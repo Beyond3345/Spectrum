@@ -6,6 +6,7 @@
 //! `services/jyutpingService.js`).
 
 mod error;
+pub mod jyutping;
 mod maths;
 
 pub use error::ConvertError;
