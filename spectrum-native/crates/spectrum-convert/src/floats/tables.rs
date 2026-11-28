@@ -4,8 +4,8 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use super::js::{WS, is_space, regex, trim};
 use super::{TableEdges, TableLines, TableMerge, TableModel, TableNote, TablePartRule, TableRules};
+use crate::js::{WS, is_space, regex, trim};
 
 /// The merge that covers cell (r, c), if any.
 pub fn merge_at(merges: &[TableMerge], r: usize, c: usize) -> Option<TableMerge> {

@@ -1,12 +1,12 @@
 //! A LaTeX table: tabular, tabularx or xltabular, with booktabs or ruled lines, merged cells, S columns and notes.
 
 use super::figures::{label_line, placed, placement_of};
-use super::js::{one_line, trim};
 use super::tables::{
     escape_cell, fit_merges, fit_part_rules, free_runs, header_rows, is_number, merge_at,
     number_format, table_notes, table_rules,
 };
 use super::{TableEnv, TableLines, TableModel};
+use crate::js::{one_line, trim};
 
 fn indented(lines: &[String]) -> impl Iterator<Item = String> + '_ {
     lines.iter().map(|line| format!("    {line}"))

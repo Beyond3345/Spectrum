@@ -3,7 +3,7 @@
 //! deserialise from the JSON 2.8 keeps (`floats.d.ts`).
 
 mod figures;
-mod js;
+
 mod markdown;
 mod table_latex;
 mod tables;

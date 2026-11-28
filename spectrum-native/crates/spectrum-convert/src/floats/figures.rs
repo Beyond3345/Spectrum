@@ -1,10 +1,10 @@
 //! LaTeX figures: one image, a TikZ diagram, or several images in one figure.
 
-use super::js::{fixed, one_line, trim};
 use super::tables::escape_cell;
 use super::{
     FigureAlign, FigureLabels, FigureLayout, FigureOptions, FigureSet, FigureSize, SizeMode,
 };
+use crate::js::{fixed, one_line, trim};
 
 /// 1 → `\linewidth`, 0.75 → `0.75\linewidth`
 pub fn width_arg(fraction: f64) -> String {

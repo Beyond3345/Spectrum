@@ -2,16 +2,16 @@
 //! whitespace, `toFixed`, `String(number)` and `Math.round`.
 
 /// JavaScript's `\s` (and what `trim()` takes off) as the inside of a regex class.
-pub(super) const WS: &str =
+pub(crate) const WS: &str =
     r"\t\n\x0B\x0C\r \xA0\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}";
 
-/// A pattern written in this module. Every one is compiled by the tests, so a typo fails them.
+/// A pattern written in this crate. Every one is compiled by the tests, so a typo fails them.
 #[allow(
     clippy::expect_used,
     reason = "constant patterns, each compiled by the tests"
 )]
-pub(super) fn regex(pattern: &str) -> regex::Regex {
-    regex::Regex::new(pattern).expect("a constant pattern in floats")
+pub(crate) fn regex(pattern: &str) -> regex::Regex {
+    regex::Regex::new(pattern).expect("a constant pattern in spectrum-convert")
 }
 
 /// A pattern that needs look-around or backtracking. Compiled by the tests too.
@@ -19,12 +19,44 @@ pub(super) fn regex(pattern: &str) -> regex::Regex {
     clippy::expect_used,
     reason = "constant patterns, each compiled by the tests"
 )]
-pub(super) fn fancy(pattern: &str) -> fancy_regex::Regex {
-    fancy_regex::Regex::new(pattern).expect("a constant pattern in floats")
+pub(crate) fn fancy(pattern: &str) -> fancy_regex::Regex {
+    fancy_regex::Regex::new(pattern).expect("a constant pattern in spectrum-convert")
+}
+
+/// The matches of a look-around pattern, as JavaScript's `matchAll` gives them. A match that runs
+/// out of backtracking (fancy-regex's limit) ends the list, as no match would.
+pub(crate) fn captures<'t>(
+    re: &fancy_regex::Regex,
+    text: &'t str,
+) -> impl Iterator<Item = fancy_regex::Captures<'t, str>> {
+    re.captures_iter(text).map_while(Result::ok)
+}
+
+/// `re.test(text)` for a look-around pattern.
+pub(crate) fn is_match(re: &fancy_regex::Regex, text: &str) -> bool {
+    re.is_match(text).unwrap_or(false)
+}
+
+/// `text.replace(re, fn)` with a global look-around pattern.
+pub(crate) fn replace_all(
+    re: &fancy_regex::Regex,
+    text: &str,
+    mut with: impl FnMut(&fancy_regex::Captures<'_, str>) -> String,
+) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut last = 0;
+    for caps in captures(re, text) {
+        let Some(m) = caps.get(0) else { continue };
+        out.push_str(&text[last..m.start()]);
+        out.push_str(&with(&caps));
+        last = m.end();
+    }
+    out.push_str(&text[last..]);
+    out
 }
 
 /// JavaScript's whitespace: `\s` matches these and `trim()` takes them off.
-pub(super) fn is_space(c: char) -> bool {
+pub(crate) fn is_space(c: char) -> bool {
     matches!(
         c,
         '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'
@@ -39,13 +71,13 @@ pub(super) fn is_space(c: char) -> bool {
 }
 
 /// `text.trim()`
-pub(super) fn trim(text: &str) -> &str {
+pub(crate) fn trim(text: &str) -> &str {
     text.trim_matches(is_space)
 }
 
 /// On one line: trimmed, and each run of whitespace holding a line break one space. A blank line inside
 /// `\caption{}` is a paragraph break, which LaTeX refuses there.
-pub(super) fn one_line(text: &str) -> String {
+pub(crate) fn one_line(text: &str) -> String {
     let mut out = String::new();
     let mut run = String::new();
     for c in trim(text).chars() {
@@ -70,18 +102,18 @@ fn flush_run(out: &mut String, run: &mut String) {
 }
 
 /// `JSON.stringify(text)`
-pub(super) fn json_string(text: &str) -> String {
+pub(crate) fn json_string(text: &str) -> String {
     serde_json::to_string(text).unwrap_or_default()
 }
 
 /// `Math.round(x)`: halves go up.
-pub(super) fn round(x: f64) -> f64 {
+pub(crate) fn round(x: f64) -> f64 {
     let floor = x.floor();
     if x - floor >= 0.5 { floor + 1.0 } else { floor }
 }
 
 /// `String(x)`
-pub(super) fn number(x: f64) -> String {
+pub(crate) fn number(x: f64) -> String {
     if x.is_nan() {
         return "NaN".into();
     }
@@ -102,7 +134,7 @@ pub(super) fn number(x: f64) -> String {
 }
 
 /// `x.toFixed(digits)`: rounded on its exact value, a half going up (away from 0).
-pub(super) fn to_fixed(x: f64, digits: usize) -> String {
+pub(crate) fn to_fixed(x: f64, digits: usize) -> String {
     if x.is_nan() {
         return "NaN".into();
     }
@@ -141,7 +173,7 @@ pub(super) fn to_fixed(x: f64, digits: usize) -> String {
 }
 
 /// `+x.toFixed(digits)` as a string: 0.5, 12.5, 60.
-pub(super) fn fixed(x: f64, digits: usize) -> String {
+pub(crate) fn fixed(x: f64, digits: usize) -> String {
     number(to_fixed(x, digits).parse().unwrap_or(f64::NAN))
 }
 

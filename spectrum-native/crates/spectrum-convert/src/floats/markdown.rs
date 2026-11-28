@@ -1,10 +1,10 @@
 //! Markdown (pandoc) figures and pipe tables.
 
 use super::figures::mm;
-use super::js::{one_line, trim};
 use super::tables::{fit_merges, merge_at, widest};
 use super::typst::percent;
 use super::{FigureOptions, SizeMode, TableModel};
+use crate::js::{one_line, trim};
 
 /// A Markdown image with its label and width: `![caption](path){#label width=80%}`.
 pub fn figure_markdown(o: &FigureOptions) -> String {

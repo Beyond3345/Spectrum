@@ -21,6 +21,13 @@ pub enum ConvertError {
 }
 
 impl ConvertError {
+    pub(crate) fn io(context: impl Into<String>, source: std::io::Error) -> Self {
+        Self::Io {
+            context: context.into(),
+            source,
+        }
+    }
+
     /// The error as the app shows it.
     pub fn notice(&self) -> UserNotice {
         let title = match self {

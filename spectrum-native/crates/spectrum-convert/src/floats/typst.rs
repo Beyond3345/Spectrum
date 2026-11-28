@@ -5,7 +5,6 @@ use std::sync::LazyLock;
 use regex::{NoExpand, Regex};
 
 use super::figures::{mm, or, per_row};
-use super::js::{WS, fancy, is_space, json_string, number, one_line, regex, round, trim};
 use super::tables::{
     fit_merges, fit_part_rules, free_runs, header_rows, merge_at, table_notes, table_rules, widest,
 };
@@ -13,6 +12,7 @@ use super::{
     FigureAlign, FigureLabels, FigureOptions, FigureSet, FigureSize, SizeMode, TableLines,
     TableModel,
 };
+use crate::js::{WS, fancy, is_space, json_string, number, one_line, regex, round, trim};
 
 /// Each character that would start markup escaped: \ [ ] # $ @ <, a backtick and /, and * and _ unless inside a word.
 fn escape_markup(text: &str) -> String {
