@@ -8,7 +8,22 @@ license.workspace = true
 publish = false
 
 [dependencies]
+fancy-regex.workspace = true
+regex.workspace = true
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+sha2.workspace = true
+spectrum-checkers.workspace = true
+spectrum-compile.workspace = true
 spectrum-core.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["fs", "io-util", "process", "rt", "time"] }
+tracing.workspace = true
+typst-syntax.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 
 [lints]
 workspace = true
