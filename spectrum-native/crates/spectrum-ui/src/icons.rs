@@ -7,13 +7,14 @@ use std::borrow::Cow;
 
 use crate::IconName;
 
-/// The line icons. rust-embed reads the folder at run time in debug builds and embeds it in
-/// release builds.
+/// The line icons, and the app icon the setup page shows (`icons/app/128x128@2x.png`). rust-embed
+/// reads the folder at run time in debug builds and embeds it in release builds.
 #[derive(rust_embed::RustEmbed)]
 #[folder = "../../assets/icons/"]
 #[prefix = "icons/"]
 #[include = "ui/*.svg"]
 #[include = "brands/*.svg"]
+#[include = "app/128x128@2x.png"]
 struct LineIcons;
 
 macro_rules! line_icons {

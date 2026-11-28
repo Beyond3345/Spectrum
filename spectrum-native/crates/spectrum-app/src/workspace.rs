@@ -98,7 +98,19 @@ struct Opened {
     )>,
 }
 
-fn open_project(root: &Path) -> Opened {
+/// Moves other compilers' TeX working files into `.spectrum/aux` when the setting is on (N7). Blocking;
+/// never while a compile runs (the caller's part).
+fn tidy_aux(root: &Path, settings_file: Option<&Path>) {
+    let on = settings_file.is_none_or(|file| {
+        spectrum_core::settings::load_app_settings(file).is_ok_and(|s| s.auto_tidy_aux_files)
+    });
+    if on && let Err(err) = project::sweep_external_aux(root) {
+        tracing::warn!(%err, "can't tidy the project's TeX working files");
+    }
+}
+
+fn open_project(root: &Path, settings_file: Option<&Path>) -> Opened {
+    tidy_aux(root, settings_file);
     let meta = project::read_meta(root).ok().flatten();
     let tree = project::scan_tree(root).map_err(|e| e.notice());
     let main_file = meta.as_ref().and_then(|m| m.main_file.clone()).or_else(|| {
@@ -170,12 +182,19 @@ impl WorkspaceView {
         &self.name
     }
 
+    /// The settings file the aux sweep reads, when the shell has set the app's folders.
+    fn settings_file(cx: &App) -> Option<PathBuf> {
+        cx.try_global::<crate::shell::Paths>()
+            .map(|p| p.0.settings_file())
+    }
+
     fn load(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let root = self.root.clone();
+        let settings = Self::settings_file(cx);
         let task = cx.spawn_in(window, async move |this, cx| {
             let opened = cx
                 .background_executor()
-                .spawn(async move { open_project(&root) })
+                .spawn(async move { open_project(&root, settings.as_deref()) })
                 .await;
             let events = this
                 .update_in(cx, |this, window, cx| this.opened(opened, window, cx))
@@ -578,7 +597,20 @@ impl WorkspaceView {
         self.move_selected_to_bin(window, cx);
     }
 
+    /// Refresh asked for: tidies the TeX working files (unless a compile runs), then rescans.
     fn on_refresh(&mut self, _: &RefreshFiles, window: &mut Window, cx: &mut Context<Self>) {
-        self.refresh(window, cx);
+        if self.compiling {
+            self.refresh(window, cx);
+            return;
+        }
+        let root = self.root.clone();
+        let settings = Self::settings_file(cx);
+        cx.spawn_in(window, async move |this, cx| {
+            cx.background_executor()
+                .spawn(async move { tidy_aux(&root, settings.as_deref()) })
+                .await;
+            let _ = this.update_in(cx, WorkspaceView::refresh);
+        })
+        .detach();
     }
 }

@@ -176,6 +176,39 @@ mod mac {
         }
 
         files_tree(&mut cx, &paths, temp.path());
+        first_run(&mut cx, temp.path());
+    }
+
+    /// Blueprint 11's setup page on a fresh computer: three engine cards, two AI cards, a first project.
+    fn first_run(cx: &mut VisualTestAppContext, dir: &Path) {
+        use spectrum_app::first_run::EngineStatus;
+        let paths = app_paths(&dir.join("fresh"));
+        for (suffix, mode) in [("light", ThemeMode::Light), ("dark", ThemeMode::Dark)] {
+            set_theme(cx, mode, ColourStyle::Spectrum);
+            let (window, shell) = open_shell(cx, paths.clone());
+            cx.update_window(window.into(), |_, window, cx| {
+                shell.update(cx, |s, cx| s.show_first_run(window, cx));
+            })
+            .unwrap();
+            settle(cx);
+            let page = cx.read(|cx| shell.read(cx).first_run()).unwrap();
+            // the cards as on a Mac with MacTeX and no model yet, whatever this one has
+            cx.update(|cx| {
+                page.update(cx, |p, cx| {
+                    p.set_status(
+                        EngineStatus {
+                            tex: Some("TeX Live 2026".into()),
+                            tectonic: true,
+                            typst: Some("0.15.1".into()),
+                            pandoc: true,
+                            model: false,
+                        },
+                        cx,
+                    );
+                });
+            });
+            save(cx, window, &format!("first-run-{suffix}"));
+        }
     }
 
     /// Blueprint 1's Files tree: `diagrams/` open, `figures/` (three files) closed, line icons.

@@ -9,6 +9,7 @@ gpui_kit::actions!(
         QuickOpen,
         ShowProjects,
         ShowThemePreview,
+        ShowSetupPage,
         NewProject,
         OpenProject,
         ToggleSidebar,
