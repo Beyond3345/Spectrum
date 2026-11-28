@@ -654,7 +654,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | AG48 | MCP env variables in keychain/DPAPI, shown as dots, redacted; isolation names refused; change switches off | fe/app/McpServers.tsx | 6c | not started |
 | AG49 | MCP local ports (e.g. 23119) on macOS, never Spectrum's | fe/app/McpServers.tsx | 6c | not started |
 | AG50 | MCP host lists: npx/uvx registry hosts offered; Allow and check again; Details shows the program's error; Any host | fe/app/McpServers.tsx | 6c | not started |
-| AG51 | Proxy for agents and MCP through Spectrum's gate | be/services/networkProxy.js | 6c + 1e | not started |
+| AG51 | Proxy for agents and MCP through Spectrum's gate | be/services/networkProxy.js | 6c + 1e | partial (gate configuration in core net::gate; the gate itself is 6c) |
 | AG52 | Agents can't read `.env`, `.netrc`, `.npmrc`, `.pypirc`, private keys | be/services/agentSandbox.js | 6c | not started |
 | AG53 | Local agents on Windows: no Spectrum tools, no Direct; Codex/Claude Agent/Pi/ZCode unavailable | guide (Windows) | 6d | not started |
 
@@ -718,7 +718,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 |---|---|---|---|---|
 | S0a | Settings sheet `⌘,` with 5 groups, coloured pane icons | fe/app/SettingsSheet.tsx, fe/app/settingsNav.ts | 11a Settings window | not started |
 | S0b | Search box finds a pane by name or by a setting label | fe/app/settingsNav.ts | 11a | not started |
-| S0c | App settings from 2.8's localStorage migrated into `DATA_DIR/settings.json` | fe/app/settings.ts | 1e first-run & migration | not started (decision 25) |
+| S0c | App settings from 2.8's localStorage migrated into `DATA_DIR/settings.json` | fe/app/settings.ts | 1e first-run & migration | built (1e: read once from WebKit/WebView2 storage; other keys kept in legacy-storage.json) |
 | S0d | `.env` in the data dir for model settings; app settings win | be/services/llmService.js | 6a | not started |
 | **Appearance** | | | | |
 | S-AP1 | Theme System/Light/Dark | fe/app/appearance.ts | 0b + 11a | partial (palette commands) |
@@ -733,10 +733,10 @@ into the docked bottom-left panel the plan now draws (row L4).
 | S-SH3 | Fixed shortcuts listed (find, undo, redo, settings, LSP keys, Esc Tab) | fe/app/shortcuts.ts | 2e | not started |
 | S-SH4 | Restore all defaults; Dvorak/Colemak match labelled keys | fe/app/shortcuts.ts | 2e | not started |
 | **System & Network** | | | | |
-| S-SY1 | Proxy found from the field, macOS network settings or shell variables; shown with source, credentials hidden; Save/Clear | fe/app/ProxySettings.tsx, be/services/networkProxy.js | 1e | not started |
+| S-SY1 | Proxy found from the field, macOS network settings or shell variables; shown with source, credentials hidden; Save/Clear | fe/app/ProxySettings.tsx, be/services/networkProxy.js | 1e | partial (1e: typed, scutil and shell proxy found and used; the Settings rows are 11a) |
 | S-SY2 | Tools check, Folders, Check again | fe/app/SettingsSheet.tsx | 3e | not started |
 | S-SY3 | About with version and Licences page | fe/app/Licences.tsx | 11a | not started |
-| S-SY4 | Show the setup page again | fe/app/SettingsSheet.tsx | 1e | not started |
+| S-SY4 | Show the setup page again | fe/app/SettingsSheet.tsx | 1e | partial (palette command; the Settings button is 11a) |
 | S-SY5 | Tell me when a newer Spectrum is out | fe/app/settings.ts (updateCheck) | 10a | not started |
 | **Editor** | | | | |
 | S-ED1 | Insert `\cite` after adding a reference | fe/app/settings.ts | 7b | not started |
@@ -848,9 +848,9 @@ into the docked bottom-left panel the plan now draws (row L4).
 
 | # | Feature | 2.8.1 source | 3.0.0 session | Status |
 |---|---|---|---|---|
-| FR1 | Setup page on a computer's first start: TeX used, model (optional), first project from template or folder; Set up ticks; Skip/Continue | fe/app/FirstRunPage.tsx, fe/app/firstRun.ts | 1e first-run & migration | not started |
-| FR2 | Never shown to someone updating; reopens if quit while open | fe/app/firstRun.ts | 1e | not started |
-| FR3 | Proxy used for everything Spectrum reaches on the internet | be/services/networkProxy.js | 1e | not started |
+| FR1 | Setup page on a computer's first start: TeX used, model (optional), first project from template or folder; Set up ticks; Skip/Continue | fe/app/FirstRunPage.tsx, fe/app/firstRun.ts | 1e first-run & migration | partial (its Settings › Engines/Providers/Agents buttons say not yet until 11a; Templates opens New project until 1d) |
+| FR2 | Never shown to someone updating; reopens if quit while open | fe/app/firstRun.ts | 1e | built |
+| FR3 | Proxy used for everything Spectrum reaches on the internet | be/services/networkProxy.js | 1e | partial (net::http_client in core, git, checkers; ai, references, convert to switch; PAC not read, as 2.8) |
 | FR4 | 1.10 → 2.0 mirror stop (still read as the merge base; the notice is removed) | be/services/mirrorService.js | 1d / 8b | not started |
 
 ## Accessibility & language
@@ -928,8 +928,8 @@ New 3.0.0 requirements beyond 2.8.1. Same rules: tick when built, never delete.
 | N3 | Command palette pill in the workspace and Home headers | blueprint addendum | 1f | built |
 | N4 | Projects Home sidebar: nested folder tree with counts, Archived row, Tags, Sources | Blueprint 4 | 1d | not started |
 | N5 | Template style-guide audit (LATEX_STYLE 14 points, TYPST_STYLE 12 points) + templates tests in Rust CI | blueprint addendum | 1d | not started |
-| N6 | First run: 3 engine cards, 2 AI cards, first project | Blueprint 11 | 1e | not started |
-| N7 | Auto-sweep external compiler files into `.spectrum/aux/` on open/refresh (`autoTidyAuxFiles`, default on) | blueprint Phase 1 | 1e | not started |
+| N6 | First run: 3 engine cards, 2 AI cards, first project | Blueprint 11 | 1e | built |
+| N7 | Auto-sweep external compiler files into `.spectrum/aux/` on open/refresh (`autoTidyAuxFiles`, default on) | blueprint Phase 1 | 1e | built (Settings › Projects toggle is 11a) |
 | N8 | Research: 8 more zero-key sources (DBLP, Europe PMC, INSPIRE-HEP, DOAJ, ERIC, HAL, DataCite/Zenodo, Open Library) | blueprint Phase 7 | 7, 7b | not started |
 | N9 | Research: 5 optional key sources (NASA ADS, CORE, IEEE Xplore, Springer Nature, Scopus), keys in keystore | blueprint Phase 7 | 7, 7b | not started |
 | N10 | Pinned source pills (`researchPinnedSources`) in Settings › Search & Web, + Sources popover, discipline presets | blueprint Phase 7 | 7b, 11a | not started |
