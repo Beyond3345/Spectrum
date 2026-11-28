@@ -60,7 +60,7 @@ pub struct TreeEntry {
     pub kind: EntryKind,
 }
 
-fn hidden_name(name: &str, kind: EntryKind) -> bool {
+pub(crate) fn hidden_name(name: &str, kind: EntryKind) -> bool {
     HIDDEN.contains(&name)
         || match kind {
             EntryKind::Dir => BUILD_DIRS.contains(&name) || name.starts_with("_minted-"),

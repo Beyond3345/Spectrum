@@ -229,7 +229,10 @@ impl LanguageTool {
     /// A client for the server at `server` (as `http://127.0.0.1:8081`, no trailing `/v2`).
     pub fn new(server: impl Into<String>) -> Self {
         Self {
-            client: reqwest::Client::new(),
+            // through the proxy in use, for a LanguageTool server on the internet
+            client: spectrum_core::net::http_client()
+                .build()
+                .unwrap_or_else(|_| reqwest::Client::new()),
             server: server.into().trim_end_matches('/').to_owned(),
         }
     }

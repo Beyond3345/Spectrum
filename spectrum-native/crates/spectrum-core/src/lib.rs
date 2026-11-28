@@ -3,10 +3,13 @@
 mod error;
 mod json;
 pub mod keystore;
+pub mod legacy;
+pub mod net;
 pub mod paths;
 pub mod project;
 mod random;
 pub mod settings;
+pub mod setup;
 pub mod watcher;
 #[cfg(windows)]
 mod win32;

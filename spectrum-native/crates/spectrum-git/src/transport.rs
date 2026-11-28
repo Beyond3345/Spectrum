@@ -136,7 +136,7 @@ fn send(url: &str, auth: Option<&str>, post: Option<&str>, body: Vec<u8>) -> io:
         .enable_all()
         .build()?;
     rt.block_on(async {
-        let client = reqwest::Client::builder()
+        let client = spectrum_core::net::http_client()
             .user_agent("git/2.0 (Spectrum)")
             .connect_timeout(Duration::from_secs(30))
             .read_timeout(Duration::from_secs(120))

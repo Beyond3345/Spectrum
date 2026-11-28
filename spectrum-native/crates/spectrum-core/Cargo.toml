@@ -16,15 +16,20 @@ notify.workspace = true
 notify-debouncer-mini.workspace = true
 parking_lot.workspace = true
 regex.workspace = true
+# every crate's client starts from net::http_client; socks for SOCKS5 proxies, system-proxy for Windows'
+reqwest = { workspace = true, features = ["socks", "system-proxy"] }
+rusty-leveldb.workspace = true
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 sha2.workspace = true
 tar.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
+url.workspace = true
 zip.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
+rusqlite.workspace = true
 security-framework.workspace = true
 
 [target.'cfg(windows)'.dependencies]
@@ -32,6 +37,7 @@ windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Securit
 
 [dev-dependencies]
 tempfile.workspace = true
+tokio = { workspace = true, features = ["rt"] }
 
 [lints]
 workspace = true

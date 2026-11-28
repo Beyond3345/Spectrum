@@ -42,6 +42,12 @@ pub enum CoreError {
     NoHome,
     #[error("{0} must be a full folder path")]
     NotAbsolute(PathBuf),
+    /// 2.8's window storage exists but couldn't be read.
+    #[error("couldn't read 2.8's storage at {path}: {why}")]
+    Legacy { path: PathBuf, why: String },
+    /// A proxy that isn't `http://host:port` or `socks5://host:port`.
+    #[error("not a proxy address")]
+    BadProxy,
 }
 
 impl CoreError {
@@ -105,6 +111,17 @@ impl CoreError {
             Self::NotAbsolute(path) => UserNotice::new(
                 "Choose a full path",
                 format!("“{}” must be a full folder path.", path.display()),
+            ),
+            Self::Legacy { path, .. } => UserNotice::new(
+                "Couldn’t read Spectrum 2.8’s settings",
+                format!(
+                    "“{}” couldn’t be read, so Spectrum starts with its own settings.",
+                    path.display()
+                ),
+            ),
+            Self::BadProxy => UserNotice::new(
+                "Not a proxy",
+                "Give a proxy as http://host:port or socks5://host:port, with a name and password before the host if it needs them.",
             ),
         }
     }

@@ -58,7 +58,7 @@ pub struct GitHub {
 }
 
 pub(crate) fn http_client() -> Result<reqwest::Client> {
-    reqwest::Client::builder()
+    spectrum_core::net::http_client()
         .user_agent("Spectrum")
         .timeout(Duration::from_secs(30))
         .build()
