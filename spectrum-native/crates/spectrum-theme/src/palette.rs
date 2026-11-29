@@ -213,6 +213,23 @@ impl ToolbarSlot {
     }
 }
 
+/// The to-do wheel in the calm pastels, `(light, dark)`, in 2.8's order (`TODO_HUES`: Red, Orange, Amber, Yellow,
+/// Green, Mint, Teal, Cyan, Blue, Indigo, Purple), so a stored hue keeps its place: the toolbar's pastels where one
+/// matches, and an olive and a mint between them.
+pub const TODO_HUES: [(u32, u32); 11] = [
+    (0xb8_5d63, 0xe5_989b),
+    (0xb3_7242, 0xe6_aa7c),
+    (0x9c_7d36, 0xde_c27a),
+    (0x86_8233, 0xcf_c97c),
+    (0x46_855a, 0x8c_c99e),
+    (0x3c_8a6c, 0x82_cfae),
+    (0x3b_827a, 0x7e_cbc2),
+    (0x3e_7e99, 0x82_c4de),
+    (0x47_73b5, 0x8e_b6e8),
+    (0x65_65ad, 0xa8_a6e6),
+    (0x7e_5ca8, 0xc2_a3e6),
+];
+
 /// The left sidebar's tabs, as in 2.8.1. The Outline is docked below them, not a tab.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SidebarTab {

@@ -427,6 +427,7 @@ impl WorkspaceView {
         self.schedule_check(ix, CHECK_PAUSE, window, cx);
         self.insights_edited(cx);
         self.grammar_edited(ix, changes, cx);
+        self.todos_edited(cx);
         self.review_edited(cx);
         self.edited = true;
         self.schedule_auto_compile(window, cx);

@@ -22,6 +22,7 @@ pub mod shell;
 pub mod switcher;
 mod tags;
 pub mod theme_preview;
+pub mod todos;
 pub mod workspace;
 
 /// Spectrum's version: `$SPECTRUM_VERSION` when the build sets it (`cargo xtask package-mac

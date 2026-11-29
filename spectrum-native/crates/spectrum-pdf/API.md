@@ -53,6 +53,13 @@ the crate; the ledger links here.
   Events added: `PageChanged { page, count }`, `LayoutChanged`, `SourceHeading(ix)`, `DocumentLink`. Actions added:
   `NextPage`/`PreviousPage`/`FirstPage`/`LastPage` (Page Down/Up, Home, End), `Find` (Mod-F), `CloseFind` (Escape in `PdfFind`).
   A web link opens only `http(s):`/`mailto:` addresses.
+- Session 11c: `select` (pure): `Letters`, `hit(letters, x, y)`, `word_at`, `line_at`, `text_of`; `PdfEngine::letters(doc, page)`.
+  PdfPanel: drag selects text, Option/Alt-double-click a word (a plain double click stays SyncTeX's `DoubleClicked`), triple-click
+  a line; `selected_text()`, `copy_selection`, `select_page(Option<page>)`, `clear_selection`; actions `Copy` (Mod-C) and
+  `SelectAll` (Mod-A, the page in view). Notes: `set_notes(Vec<NoteMark { id, page (0-based), x, y, text }>)`, `notes()`,
+  `show_notes()`; pins on the pages, the sidebar's Notes tab (`SidebarTab::Notes`). Right-click on a page: Copy, Select all on
+  this page, Add a note here, Add to-do here. Events added: `AddNote { page, x, y }`, `AddTodo { page }`, `RemoveNotes(ids)`,
+  `ClearNotes(ids)` (the app asks first). The pane's message wraps (at most 360 px wide).
 - Review (7c): `PdfEngine::facts(path) -> Future<Result<PdfFacts { version, encrypted, title, author, lang, outline, tagged,
   fonts: Option<Vec<FontFacts { name, embedded, type3 }>>, pages: Vec<PageFacts { width, height, chars, small_chars (under
   6 pt), outside, text }> }>>` (read-only, on the PDFium thread; a password-shut PDF answers `encrypted` with no pages). No

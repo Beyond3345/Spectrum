@@ -257,6 +257,7 @@ impl WorkspaceView {
         });
         let ix = self.docs.len() - 1;
         self.doc_opened(ix, window, cx);
+        self.sync_todo_marks(cx);
     }
 
     fn on_document_event(
@@ -285,6 +286,7 @@ impl WorkspaceView {
                             .position(|d| d.document.downgrade() == document);
                         // a file deleted outside isn't put back by the pause
                         if let Some(ix) = ix.filter(|&ix| !this.docs[ix].deleted) {
+                            this.write_back_marks(ix, cx);
                             this.save(ix, window, cx).detach();
                         }
                     });
@@ -413,6 +415,8 @@ impl WorkspaceView {
 
     /// Takes a file out of the tabs without saving it (it was closed, or moved to the Bin).
     pub(super) fn drop_doc(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+        // what the highlights moved is written as the file is left
+        self.write_back_marks(ix, cx);
         self.doc_closed(ix);
         let closed = self.docs.remove(ix);
         if self.open_file.as_ref() == Some(&closed.rel) {

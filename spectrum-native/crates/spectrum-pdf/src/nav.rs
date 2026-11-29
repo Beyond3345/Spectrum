@@ -151,6 +151,26 @@ pub(crate) fn links(doc: &PdfDocument<'_>, page: &PdfPage<'_>, index: usize) -> 
     out
 }
 
+/// A page's letters with their boxes (generated breaks have none).
+pub(crate) fn page_letters(
+    page: &PdfPage<'_>,
+    index: usize,
+) -> Result<crate::select::Letters, PdfError> {
+    let height = page.height().value;
+    let text = page.text().map_err(|e| PdfError::Text {
+        page: u32::try_from(index + 1).unwrap_or(u32::MAX),
+        detail: e.to_string(),
+    })?;
+    Ok(text
+        .chars()
+        .iter()
+        .map(|c| {
+            let rect = c.loose_bounds().ok().map(|r| page_box(index, height, r));
+            (c.unicode_char().unwrap_or(' '), rect)
+        })
+        .collect())
+}
+
 /// Every match of `query` on a page, each as the boxes it covers (a match across a line break
 /// covers two). Case is ignored and any white space matches any other, a line break too.
 pub(crate) fn search_page(

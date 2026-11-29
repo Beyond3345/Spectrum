@@ -19,6 +19,8 @@ pub enum SidebarTab {
     #[default]
     Contents,
     Pages,
+    /// The shown PDF's sticky notes (session 11c).
+    Notes,
 }
 
 /// The sidebar's width: 2.8's, or less in a narrow pane so the pages keep most of it.
@@ -106,6 +108,7 @@ impl PdfPanel {
         let list = match tab {
             SidebarTab::Contents => self.contents(theme, cx),
             SidebarTab::Pages => self.thumbnails(width, window, theme, cx),
+            SidebarTab::Notes => self.notes_list(theme, cx),
         };
         div()
             .flex_none()
@@ -121,13 +124,16 @@ impl PdfPanel {
                     Segmented::new("pdf-sidebar-tabs")
                         .item("Contents")
                         .item("Pages")
-                        .selected(usize::from(tab == SidebarTab::Pages))
+                        .item("Notes")
+                        .count(2, self.marks.notes.len())
+                        .selected(match tab {
+                            SidebarTab::Contents => 0,
+                            SidebarTab::Pages => 1,
+                            SidebarTab::Notes => 2,
+                        })
                         .on_select(move |&ix, _, cx| {
-                            let tab = if ix == 0 {
-                                SidebarTab::Contents
-                            } else {
-                                SidebarTab::Pages
-                            };
+                            let tab = [SidebarTab::Contents, SidebarTab::Pages, SidebarTab::Notes]
+                                [ix.min(2)];
                             let _ = weak.update(cx, |p, cx| p.set_sidebar(true, tab, cx));
                         }),
                 ),

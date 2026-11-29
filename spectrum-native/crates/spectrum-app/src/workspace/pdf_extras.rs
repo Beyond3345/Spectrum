@@ -270,10 +270,10 @@ impl WorkspaceView {
         };
         self.set_view_mode(view, window, cx);
         let (zoom, spread) = (zoom_of(&l.pdf_zoom), l.two_page);
-        let tab = if l.pdf_sidebar_tab == "pages" {
-            SidebarTab::Pages
-        } else {
-            SidebarTab::Contents
+        let tab = match l.pdf_sidebar_tab.as_str() {
+            "pages" => SidebarTab::Pages,
+            "notes" => SidebarTab::Notes,
+            _ => SidebarTab::Contents,
         };
         let open = l.pdf_sidebar_open;
         let page = self
@@ -313,10 +313,10 @@ impl WorkspaceView {
             outline_open: self.outline_open,
             pdf_zoom: zoom_value(pdf.zoom()),
             pdf_sidebar_open: open,
-            pdf_sidebar_tab: if tab == SidebarTab::Pages {
-                "pages"
-            } else {
-                "contents"
+            pdf_sidebar_tab: match tab {
+                SidebarTab::Pages => "pages",
+                SidebarTab::Notes => "notes",
+                SidebarTab::Contents => "contents",
             }
             .into(),
             two_page: pdf.spread(),
@@ -387,7 +387,7 @@ impl WorkspaceView {
             }
             PdfPanelEvent::DocumentLink => self.open_linked_document(window, cx),
             PdfPanelEvent::ZoomChanged(_) | PdfPanelEvent::LayoutChanged => self.remember_view(cx),
-            _ => {}
+            other => self.on_pdf_todo_event(other, window, cx),
         }
     }
 

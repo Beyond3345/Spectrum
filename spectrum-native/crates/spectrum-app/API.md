@@ -269,3 +269,24 @@ the crate; the ledger links here.
   top-level block, display maths by the bundled Typst, pictures from the project, Mermaid from `.spectrum/mermaid/<sha1>.png`;
   follows the editor's top line (`EditorView::top_line`); a double click goes to the line.
 - Snapshots `pdf-extras-*` (`SPECTRUM_SNAPSHOT_ONLY=pdf` renders only these).
+
+## To-dos and PDF notes (session 11c; `todos.rs`, `todos/{store,view,row}.rs`, `workspace/todos.rs`)
+
+- `todos::TodoStore::new(root, cx)`: the project's to-dos, groups, PDF notes and the marks in its source (`load`, `scan(files)`,
+  `mine`, `groups`, `notes`, `source() -> &[SourceTodo { file, line, text, kind }]`, `counts`, `hues`, `save`, `remove(ids) ->
+  removed` (for Undo), `add(text, link, group, Placement)`, `change_groups`, `save_note`, `remove_notes`, `line_of`, `where_is`);
+  writes on the background executor, a failed one put back; emits `StoreEvent::{Changed, Failed(UserNotice)}`.
+- `todos::TodosPanel::new(store, window, cx)` (the sidebar's To-dos tab, Blueprint 8's language): add field with + and the group
+  menu, search, Open/Done/All with counts, rows (tick, colour dot, text edited by double-click (Return / Cmd-Return in the note
+  saves, Escape puts back), note in two lines until clicked, link tag, ··· menu: Edit, Add a note, Move up/down/to, Delete), groups
+  (fold, Rename, Move up/down, Colour, Delete group with Undo), starter chips, New group, Clear done with Undo, drag to a group, the
+  top or between rows (Escape cancels), and the marks from the files. `set_show`, `set_search`, `submit`, `toggle_done`, `delete`,
+  `move_to`, `begin_edit`, `finish_edit`, `name_group`, `move_group`, `colour_group`, `delete_group`; emits `TodosEvent::Open
+  { id, link }`.
+- Workspace: `todo_store()`, `todos_panel()`, `show_todos(cx)`; the To-dos tab's badge counts open ones (yours and the source's);
+  action `spectrum::AddTodoHere` (the editor's right-click menu: the selected words, else the line) and the PDF page's Add to-do
+  here / Add a note here ask in a sheet; highlights follow typing and are written back on autosave and when the file closes
+  ("text changed" / "text removed"); notes and to-dos follow a rename in the sidebar; Insights gets the store
+  (`InsightsPanel::set_todos(TodoList { open, items: Vec<ListedTodo> })`, `InsightsEvent::OpenTodo(link)`).
+- Snapshots `todos-{,narrow-}{light,dark}` (`SPECTRUM_SNAPSHOT_ONLY=todos`); spectrum-pdf's `pdf-{selection-notes,notes-tab,
+  message-narrow}-{light,dark}`.
