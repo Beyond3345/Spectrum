@@ -118,6 +118,26 @@ the crate; the ledger links here.
 - Tests: `workspace/lsp_items/tests.rs` (fixtures, and `spectrum-lsp-fake` when built); snapshots
   `editor-{completion,hover,fixes}-{light,dark}`.
 
+## Settings (session 11a; `settings.rs`, `settings/*.rs`)
+
+- `settings::SettingsView::new(AppPaths, window, cx)`: Blueprint 3's window over whatever is showing (`ShellView::show_settings(Option<Pane>)`,
+  `settings()`; action `ShowSettings` (Mod-,), the palette's "Settings…", both sidebars' Settings row; the `settings::OpenAt(Pane)` global
+  picks the pane the next `ShowSettings` opens on). `show(pane)`, `pane()`, `search_for(query)`, `found()`, `settings()`, `change(f)` (here
+  at once, then `update_app_settings`, in order); emits `SettingsEvent::{Changed(settings), Close, ShowSetupPage}`. Escape or Done closes.
+- `settings::catalogue`: `Band` (5), `Pane` (18: `ALL`, `name`, `band`, `icon`), `fields(pane) -> Vec<Field { label, help, keys, kind:
+  Kind::{Heading, Toggle, Choice, Text, LongText, Secret, Number, Section(Section)} }>`, `index(pane)` (labels, choices, each section's own
+  labels), `search(query)` (2.8's `findSections`), `section_labels`, `NOT_ROWS`, `stored` / `parsed` (a choice's serde name). A row added
+  here is searchable; `settings/tests.rs` fails when a 2.8 `settings.ts` key has no row.
+- `settings::apply::{apply, apply_rest, theme_mode, colour_style, accent, LookPrefs}`: live apply (theme, accent, the see-through window
+  through the `LookPrefs` global the shell's canvas reads, editor look/typing/keys). main.rs gives `init` the saved theme and colour style;
+  the palette's appearance commands save them too.
+- Keys typed into Settings go to the keystore (`settings::rows::store_key`); settings keep `spectrum-key:` references.
+  `WorkspaceView::use_settings(settings, window, cx)` applies a change to an open workspace (PDF paper, compile reads, checks re-run).
+- Hooks for other sessions: Agents' cards (6f), Skills (6g), the LanguageTool download (5d), Opening files (10a) and This computer's name
+  (8b) are `Section::{LocalAgents, Skills, NotYet}` rows reading "Not in this build yet" (`SettingsView::section`).
+- Snapshots: `SPECTRUM_SNAPSHOT=settings cargo test -p spectrum-app --test snapshot` renders `settings-*` alone (also in the full run),
+  including `settings-narrow-*` at the window's smallest size.
+
 ## Insert menu, Insert figure and Insert table (session 2f; `insert.rs`, `insert/*.rs`, `workspace/{inserting,outline}.rs`)
 
 - `insert::FloatsPanel` (Blueprint 13; an overlay with Figure / Table, two columns from 900 px, stacked below): `new(FloatsTab,

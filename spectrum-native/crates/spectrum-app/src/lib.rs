@@ -11,6 +11,7 @@ pub mod insert;
 pub mod references;
 pub mod research;
 pub mod runtime;
+pub mod settings;
 pub mod shell;
 pub mod switcher;
 mod tags;

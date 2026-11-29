@@ -3,11 +3,13 @@
 //! Colours come from the plan's design (`docs/gpui-rewrite-plan.html`). Read them through
 //! `cx.global::<SpectrumTheme>()`; no other crate holds a hex value.
 
+mod accent;
 mod editor;
 mod kit;
 mod palette;
 mod tokens;
 
+pub use accent::{ACCENTS, Accent};
 pub use editor::{
     DEFAULT_FONT_SIZE, EDITOR_FONTS, EDITOR_THEMES, EditorColours, EditorFont, EditorPrefs,
     EditorTheme, cursor_blink_interval, editor_font_family, parse_hex,
@@ -81,6 +83,7 @@ pub struct SpectrumTheme {
     dark: bool,
     colours: Colours,
     editor_prefs: EditorPrefs,
+    accent: Accent,
 }
 
 impl Global for SpectrumTheme {}
@@ -130,6 +133,7 @@ impl SpectrumTheme {
             dark,
             colours: tokens.into(),
             editor_prefs: EditorPrefs::default(),
+            accent: Accent::CalmSlate,
         }
     }
 
@@ -140,6 +144,7 @@ impl SpectrumTheme {
         let mut theme = Self::new(mode, style, cx.window_appearance());
         if let Some(old) = cx.try_global::<Self>() {
             theme.editor_prefs = old.editor_prefs.clone();
+            theme.recolour(old.accent);
         }
         kit::sync(&theme, cx);
         cx.set_global(theme);

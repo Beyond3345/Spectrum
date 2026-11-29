@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 /// Harper rules renamed since a rule could be ignored: ignoring the old name ignores the new.
 const RENAMED: &[(&str, &str)] = &[("NobelPeacePrize", "NobelNoble")];
 
-pub(super) fn user_dictionary(data_dir: &Path) -> PathBuf {
+pub(crate) fn user_dictionary(data_dir: &Path) -> PathBuf {
     data_dir.join("dictionary.txt")
 }
 
@@ -27,7 +27,7 @@ pub(super) fn word_key(word: &str) -> String {
     word.replace('’', "'").trim().to_owned()
 }
 
-pub(super) fn read_words(file: &Path) -> Vec<String> {
+pub(crate) fn read_words(file: &Path) -> Vec<String> {
     std::fs::read_to_string(file)
         .map(|text| {
             text.lines()
@@ -39,7 +39,7 @@ pub(super) fn read_words(file: &Path) -> Vec<String> {
 }
 
 /// Adds a word to a list, keeping it sorted. Refuses what isn't one word.
-pub(super) fn add_word(file: &Path, word: &str) -> io::Result<()> {
+pub(crate) fn add_word(file: &Path, word: &str) -> io::Result<()> {
     let word = word_key(word);
     if word.is_empty() || word.chars().count() > 100 || word.contains(char::is_whitespace) {
         return Err(io::Error::new(
@@ -58,6 +58,18 @@ pub(super) fn add_word(file: &Path, word: &str) -> io::Result<()> {
     }
     let mut text = words.join("\n");
     text.push('\n');
+    spectrum_core::write_atomic(file, text.as_bytes()).map_err(io::Error::other)
+}
+
+/// Takes a word off a list (Settings › Spelling & grammar › Your dictionary).
+pub(crate) fn remove_word(file: &Path, word: &str) -> io::Result<()> {
+    let word = word_key(word);
+    let mut words = read_words(file);
+    words.retain(|w| *w != word);
+    let mut text = words.join("\n");
+    if !text.is_empty() {
+        text.push('\n');
+    }
     spectrum_core::write_atomic(file, text.as_bytes()).map_err(io::Error::other)
 }
 

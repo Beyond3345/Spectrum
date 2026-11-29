@@ -10,6 +10,7 @@ gpui_kit::actions!(
         ShowProjects,
         ShowThemePreview,
         ShowSetupPage,
+        ShowSettings,
         NewProject,
         GoUpFolder,
         OpenProject,
@@ -66,6 +67,9 @@ pub fn bind_keys(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new(keys!("shift-p"), ShowCommandPalette, None),
         KeyBinding::new(keys!("p"), QuickOpen, None),
+        // 2.8's Settings key (fixed: `fixed_shortcuts` lists it)
+        KeyBinding::new(keys!(","), ShowSettings, None),
+        KeyBinding::new("escape", crate::settings::CloseSettings, Some("Settings")),
         // 2.8's sidebar shortcut
         KeyBinding::new(keys!("\\"), ToggleSidebar, Some("Workspace")),
         KeyBinding::new(keys!("enter"), CompileProject, Some("Workspace")),

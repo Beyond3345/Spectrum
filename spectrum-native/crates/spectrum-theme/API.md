@@ -34,3 +34,6 @@ the crate; the ledger links here.
   `ToolsTab` (4: Logs, Review, Versions, GitHub) — each with `ALL`, `name()`, `colours()` (the
   plan's pastels, tested against the plan HTML), `COMPILE`, `ThemeMode` {Light, Dark, System},
   `ColourStyle` {Spectrum, Simple}, `PRISM`, (scope bars: `EditorColours::scope_bar`), `RADIUS_PANEL/CARD/CONTROL`, `SIDEBAR_WIDTH`.
+- Accent (11a): `Accent::{CalmSlate, Colour(rgb)}` (`from_setting(value, custom)`), `ACCENTS` (2.8's values and colours; "system" is
+  Calm Slate, the plan's own tokens, since GPUI can't read the system accent), `SpectrumTheme::set_accent(accent, cx)` (Compile's fill and
+  label, focus ring, selection; `apply` keeps it), `accent_choice()`.

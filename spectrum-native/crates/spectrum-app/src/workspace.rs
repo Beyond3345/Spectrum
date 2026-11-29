@@ -53,13 +53,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 pub(crate) use checks::dictionaries_dir;
-pub(crate) use compile::engines_dir;
 pub use compile::{CompileAsk, LastCompile, set_toolchain};
+pub(crate) use compile::{engines_dir, forget_toolchain, toolchain};
 pub use compile_settings::MenuInfo;
 pub use documents::Preview;
 pub use files::FileKind;
 pub use jump::Jump;
 pub use logs::LogFilter;
+pub(crate) use words::{add_word, read_words, remove_word, user_dictionary};
 
 /// What the workspace shows beside the sidebar (2.8's Editor / Split / PDF, Cmd/Ctrl+1 2 3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -431,6 +432,32 @@ impl WorkspaceView {
     /// Marks a compile as running or finished; Compile shows a progress ring while it runs.
     pub fn set_compiling(&mut self, compiling: bool, cx: &mut Context<Self>) {
         self.compiling = compiling;
+        cx.notify();
+    }
+
+    /// Settings changed (the Settings window): what the workspace reads from them applies now; the
+    /// checks run again when what they check changed.
+    pub fn use_settings(
+        &mut self,
+        settings: AppSettings,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let checks = |s: &AppSettings| {
+            (
+                s.spell_check,
+                s.languages.clone(),
+                s.english_grammar,
+                s.grammar_style,
+                s.oxford_comma,
+            )
+        };
+        let recheck = checks(&self.settings) != checks(&settings);
+        self.settings = settings;
+        self.colour_pages(cx);
+        if recheck {
+            self.recheck_with_new_words(window, cx);
+        }
         cx.notify();
     }
 

@@ -25,7 +25,7 @@ use std::time::Duration;
 /// Lines of live output kept for the PDF's place.
 const LIVE_LINES: usize = 400;
 
-type SharedToolchain = Shared<Task<Option<Arc<Toolchain>>>>;
+pub(crate) type SharedToolchain = Shared<Task<Option<Arc<Toolchain>>>>;
 
 /// This computer's engines, found once per run (the search PATH takes up to four seconds).
 struct Toolchains(SharedToolchain);
@@ -65,7 +65,7 @@ fn find_toolchain(paths: Option<AppPaths>) -> Option<Arc<Toolchain>> {
 }
 
 /// Finds the engines again at the next compile (after a download).
-pub(super) fn forget_toolchain(cx: &mut App) {
+pub(crate) fn forget_toolchain(cx: &mut App) {
     if cx.has_global::<Toolchains>() {
         cx.remove_global::<Toolchains>();
     }
@@ -78,7 +78,7 @@ pub(crate) fn engines_dir() -> Option<PathBuf> {
         .or_else(bundled_dir)
 }
 
-pub(super) fn toolchain(cx: &mut App) -> SharedToolchain {
+pub(crate) fn toolchain(cx: &mut App) -> SharedToolchain {
     if let Some(found) = cx.try_global::<Toolchains>() {
         return found.0.clone();
     }

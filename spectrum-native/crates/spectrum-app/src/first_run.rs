@@ -10,7 +10,7 @@ use gpui_kit::{
     ParentElement, PathPromptOptions, Render, SharedString, Styled, Window, div, img, prelude::*,
     px, white,
 };
-use spectrum_core::{AppPaths, UserNotice, project};
+use spectrum_core::{AppPaths, project};
 use spectrum_theme::{RADIUS_CARD, RADIUS_CONTROL, SpectrumTheme, ToolbarSlot};
 use spectrum_ui::{Icon, SpectrumIcon, TITLE_BAR_HEIGHT, TitleBar, Tone, icon, panel, show_notice};
 use std::path::PathBuf;
@@ -97,13 +97,15 @@ impl FirstRunView {
         .detach();
     }
 
-    /// Settings panes arrive with the Settings window (session 11a); until then the page says so.
+    /// Opens Settings on the pane a card names (Engines, Providers, Agents).
     fn settings(pane: &'static str, window: &mut Window, cx: &mut App) {
-        let notice = UserNotice::new(
-            format!("Settings › {pane}"),
-            format!("Settings › {pane} isn’t in this build yet."),
-        );
-        show_notice(window, cx, &notice, Tone::Info);
+        if let Some(pane) = crate::settings::catalogue::Pane::ALL
+            .into_iter()
+            .find(|p| p.name() == pane)
+        {
+            cx.set_global(crate::settings::OpenAt(pane));
+        }
+        window.dispatch_action(Box::new(crate::actions::ShowSettings), cx);
     }
 }
 
