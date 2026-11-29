@@ -574,3 +574,21 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
      the repo**; 10b's packaging must bundle them.
 209. **Deferred**: Mermaid in Markdown (9e), 2.8's proxy gate for confined Tectonic (the sandbox
      already allows port 443 directly), hover messages and `\ref` completion (5c), the Settings UI (11a).
+
+## Language-server and checker UI (session 5c)
+
+210. **Spectrum's own completions are merged with the language server's in every language**
+     (commands, environments, `\end`, labels, citations, files, packages, siunitx units, Typst and
+     Markdown items); 2.8 used Tinymist alone for Typst. Fuzzy-ranked with a docs pane. (`completion.rs`)
+211. **User snippets appear in the list only on Ctrl-Space**, so typing prose stays quiet.
+212. **Popover keys come first in the keystroke interceptor**, ahead of Vim and the shortcut table.
+     (`view/modal.rs`)
+213. **Popovers are redesigned in the plan's tokens with line icons**. (`view/{completion,language}.rs`)
+214. **TexLab's document symbols replace the tree-sitter Outline only when they have at least as many
+     headings.** (`workspace/language.rs`)
+215. **A project's own words are filtered in the app** rather than added to the speller, because the
+     speller is shared across projects. Ignored rules now reach the checks; `.txt` files are checked.
+216. **Rename across files puts back already-written closed files if any write fails.** (`rename.rs`)
+217. **A compile diagnostic the language server also reports is shown once.**
+218. **Deferred**: find references (LS5), a syntax check before compiling (LS7), the rest of LS12,
+     Outline across `\input`, a "Before rename" checkpoint, `completionItem/resolve`.
