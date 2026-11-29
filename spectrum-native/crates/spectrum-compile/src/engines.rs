@@ -1,6 +1,7 @@
 //! The engines: the manifest of pinned releases (`assets/engines.json`), SHA-256 checks of a file on disk,
 //! and where each program is, as 2.8's `engineService.js` and `findExecutable` found them.
 
+mod downloads;
 mod search_path;
 
 use std::collections::BTreeMap;
@@ -12,6 +13,10 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use spectrum_core::AppPaths;
 
+pub use downloads::{
+    DownloadError, DownloadEvent, Downloader, EngineDownload, EngineList, OnDemand, PandocFound,
+    PandocList, TypstAvailable, TypstList,
+};
 pub use search_path::{system_search_path, unix_search_path, windows_search_path, with_tex_folder};
 
 use crate::CompileError;
@@ -159,6 +164,7 @@ pub struct Engines {
     downloads: PathBuf,
     search_path: OsString,
     built_in_typst: String,
+    tinymist_version: String,
 }
 
 impl Engines {
@@ -175,6 +181,7 @@ impl Engines {
             downloads: paths.data_dir.join("engines"),
             search_path,
             built_in_typst: manifest.typst.built_in.clone(),
+            tinymist_version: manifest.tinymist.release.version.clone(),
         }
     }
 
@@ -227,6 +234,30 @@ impl Engines {
             }
             Some(_) => None,
         }
+    }
+
+    /// The Typst versions downloaded into `engines/typst/<version>`, oldest first.
+    pub fn installed_typst(&self) -> Vec<String> {
+        let dir = self.downloads.join("typst");
+        let mut versions: Vec<String> = std::fs::read_dir(&dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|entry| entry.file_name().into_string().ok())
+            .filter(|v| is_version(v) && dir.join(v).join(format!("typst{EXE}")).is_file())
+            .collect();
+        versions.sort_by(|a, b| version_order(a, b));
+        versions
+    }
+
+    /// The pinned Tinymist Spectrum downloaded into `engines/tinymist/<version>`, so a newer pin asks for its own.
+    pub fn tinymist(&self) -> Option<PathBuf> {
+        let file = self
+            .downloads
+            .join("tinymist")
+            .join(&self.tinymist_version)
+            .join(format!("tinymist{EXE}"));
+        file.is_file().then_some(file)
     }
 
     /// The Typst version Spectrum carries.
@@ -344,18 +375,22 @@ pub async fn version_of(executable: &Path) -> Option<String> {
 
 /// `version` is `minimum` or later, comparing numbers part by part (`3.8.3` ≥ `3.8`).
 pub fn at_least(version: &str, minimum: &str) -> bool {
+    version_order(version, minimum).is_ge()
+}
+
+fn version_order(left: &str, right: &str) -> std::cmp::Ordering {
     let parts = |v: &str| -> Vec<u64> { v.split('.').map(|p| p.parse().unwrap_or(0)).collect() };
-    let (left, right) = (parts(version), parts(minimum));
+    let (left, right) = (parts(left), parts(right));
     for i in 0..left.len().max(right.len()) {
         let (a, b) = (
             left.get(i).copied().unwrap_or(0),
             right.get(i).copied().unwrap_or(0),
         );
         if a != b {
-            return a > b;
+            return a.cmp(&b);
         }
     }
-    true
+    std::cmp::Ordering::Equal
 }
 
 #[cfg(test)]

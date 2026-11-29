@@ -10,14 +10,16 @@ mod runner;
 #[cfg(target_os = "macos")]
 mod sandbox;
 mod synctex;
+mod system_check;
 mod trust;
 
 pub use blocked::blocked_notes;
 pub use engines::{
-    Asset, EngineManifest, Engines, PandocMinimum, PandocRelease, Release, TARGET, TinymistRelease,
-    TypstRelease, TypstReleases, at_least, bundled_dir, find_executable, sha256_file,
-    system_search_path, unix_search_path, verify_sha256, version_of, windows_search_path,
-    with_tex_folder,
+    Asset, DownloadError, DownloadEvent, Downloader, EngineDownload, EngineList, EngineManifest,
+    Engines, OnDemand, PandocFound, PandocList, PandocMinimum, PandocRelease, Release, TARGET,
+    TinymistRelease, TypstAvailable, TypstList, TypstRelease, TypstReleases, at_least, bundled_dir,
+    find_executable, sha256_file, system_search_path, unix_search_path, verify_sha256, version_of,
+    windows_search_path, with_tex_folder,
 };
 pub use error::CompileError;
 pub use log_parser::{
@@ -35,6 +37,7 @@ pub use synctex::{
     EditHit, SyncBox, SyncHit, Synctex, SynctexError, SynctexStore, decode_synctex,
     windows_code_page_label,
 };
+pub use system_check::{Check, CheckStatus, SystemChecker, SystemReport, parse_version, tex_name};
 pub use trust::{is_trusted, set_trusted};
 
 /// A pattern written in this crate. Every one is compiled by the tests, so a typo fails them.

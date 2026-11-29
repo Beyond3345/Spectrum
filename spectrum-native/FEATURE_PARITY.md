@@ -241,7 +241,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | LS6 | Rename `F2` across the project incl. `.bib`, listing files and counts, Before rename checkpoint, rollback if a save fails | fe/editor/lsp/rename.ts | 5c | not started |
 | LS7 | Syntax check before compiling: lists missing braces / mismatched environments, asks, Cancel goes to the first | fe/app/EditorPage.tsx | 5c | not started |
 | LS8 | TexLab completion on (3.0.0 change, decision 43) | — | 5c | partial |
-| LS9 | Tinymist 0.15.10 download (31 MB, SHA-256) from Settings › Engines › Typst | be/routes/engines.js | 3e engine downloads | not started |
+| LS9 | Tinymist 0.15.10 download (31 MB, SHA-256) from Settings › Engines › Typst | be/routes/engines.js | 3e engine downloads | partial (logic in spectrum-compile; UI 11a) |
 | LS10 | Tinymist completion, hovers, definition, references, rename, errors as you type, linter warnings | fe/editor/lsp/tinymist.ts | 5c | not started |
 | LS11 | Format document with typstyle `⇧⌥F` | fe/editor/lsp/tinymist.ts | 5c | not started |
 | LS12 | Tinymist errors replace compile marks when the project is on its Typst version | fe/app/EditorPage.tsx | 5c | not started |
@@ -295,7 +295,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | CE4 | Engines pdfLaTeX, XeLaTeX, LuaLaTeX, Latexmk (`-norc`), Tectonic, Auto | be/services/compileService.js | 3a | partial |
 | CE5 | Auto picks from `% !TEX program` and packages, falls back to Tectonic | be/services/compileService.js | 3a | partial |
 | CE6 | Built-in Tectonic 0.17 downloads bundle and packages on first use; offline compile says so | be/services/engineService.js | 3a | partial |
-| CE7 | Built-in Typst 0.15.1; projects pin a version; older versions installed/removed in Settings | be/services/typstService.js | 3a + 3e | partial (pin only) |
+| CE7 | Built-in Typst 0.15.1; projects pin a version; older versions installed/removed in Settings | be/services/typstService.js | 3a + 3e | partial (pin; install/remove logic; UI 11a) |
 | CE8 | Markdown via pandoc to LaTeX or Typst (PDF engine per project) | be/services/markdownService.js | 3a | partial |
 | CE9 | Compiler (this project) saved in `.spectrum/settings.json`; Use the default; Use for all projects | fe/app/EditorPage.tsx | 3d | partial (settings fields in core) |
 | CE10 | Auto compile Off or after 1–10 s pause; newer auto compile replaces a stale one | fe/app/EditorPage.tsx | 3d | not started |
@@ -321,7 +321,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | CE30 | Windows: Trust only turns on shell escape; matched by folder creation time | be/services/trustService.js | 3b | partial |
 | CE31 | Confined Tectonic reaches the network through Spectrum's proxy gate | be/services/networkProxy.js | 3d | not started (decision 65) |
 | CE32 | Tectonic warm-up | be/services/tectonicWarmUp.js | 3d | not started (decision 65) |
-| CE33 | Biber for Tectonic: downloaded on need; notice over the PDF with one-click download and recompile when offline | fe/editor/BiberNotice.tsx, be/routes/engines.js | 3e | not started |
+| CE33 | Biber for Tectonic: downloaded on need; notice over the PDF with one-click download and recompile when offline | fe/editor/BiberNotice.tsx, be/routes/engines.js | 3e | partial (download logic; download-on-need in the runner and the PDF notice not started) |
 | CE34 | Live output while compiling: engine output in the PDF's place, with a status line (file downloading/reading, counts); per engine setting | fe/editor/LiveCompile.tsx | 3d | partial (Output events) |
 | CE35 | Open Logs when a compile fails (setting) | fe/app/settings.ts | 3d | not started |
 | CE36 | Checkpoint after a successful compile | be/services/versionService.js | 8 | not started |
@@ -348,12 +348,12 @@ into the docked bottom-left panel the plan now draws (row L4).
 | # | Feature | 2.8.1 source | 3.0.0 session | Status |
 |---|---|---|---|---|
 | EN1 | Engines manifest with pinned versions and SHA-256 | be/data/engines.json | 3a | built (decision 61) |
-| EN2 | Install/remove Typst versions; default version setting | be/routes/engines.js | 3e engine downloads | not started |
-| EN3 | Download/remove Tinymist | be/routes/engines.js | 3e | not started |
-| EN4 | Download pandoc 3.12.1 on request | be/routes/engines.js | 3e | not started |
-| EN5 | Download/remove Biber for Tectonic | be/routes/engines.js | 3e | not started |
-| EN6 | System check: which TeX tools are found, broken or missing, with install hints; Check again | fe/app/SettingsSheet.tsx, be/routes/system.js | 3e | not started |
-| EN7 | Python and `ddgs` found, which Python DDGS uses | be/services/python.js | 3e | not started |
+| EN2 | Install/remove Typst versions; default version setting | be/routes/engines.js | 3e engine downloads | partial (install/remove in spectrum-compile; default-version setting and UI 11a) |
+| EN3 | Download/remove Tinymist | be/routes/engines.js | 3e | partial (logic in spectrum-compile; UI 11a) |
+| EN4 | Download pandoc 3.12.1 on request | be/routes/engines.js | 3e | partial (downloads pandoc 3.14 per the 3.0.0 pins; UI 11a) |
+| EN5 | Download/remove Biber for Tectonic | be/routes/engines.js | 3e | partial (logic in spectrum-compile; UI 11a) |
+| EN6 | System check: which TeX tools are found, broken or missing, with install hints; Check again | fe/app/SettingsSheet.tsx, be/routes/system.js | 3e | partial (logic in spectrum-compile; UI 11a) |
+| EN7 | Python and `ddgs` found, which Python DDGS uses | be/services/python.js | 3e | partial (logic in spectrum-compile; UI 11a) |
 | EN8 | App data and default projects folder paths shown | fe/app/SettingsSheet.tsx | 11a Settings window | not started |
 
 ## PDF
@@ -737,7 +737,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | S-SH4 | Restore all defaults; Dvorak/Colemak match labelled keys | fe/app/shortcuts.ts | 2e | not started |
 | **System & Network** | | | | |
 | S-SY1 | Proxy found from the field, macOS network settings or shell variables; shown with source, credentials hidden; Save/Clear | fe/app/ProxySettings.tsx, be/services/networkProxy.js | 1e | partial (1e: typed, scutil and shell proxy found and used; the Settings rows are 11a) |
-| S-SY2 | Tools check, Folders, Check again | fe/app/SettingsSheet.tsx | 3e | not started |
+| S-SY2 | Tools check, Folders, Check again | fe/app/SettingsSheet.tsx | 3e | partial (logic in spectrum-compile; UI 11a) |
 | S-SY3 | About with version and Licences page | fe/app/Licences.tsx | 11a | not started |
 | S-SY4 | Show the setup page again | fe/app/SettingsSheet.tsx | 1e | partial (palette command; the Settings button is 11a) |
 | S-SY5 | Tell me when a newer Spectrum is out | fe/app/settings.ts (updateCheck) | 10a | not started |
@@ -751,8 +751,8 @@ into the docked bottom-left panel the plan now draws (row L4).
 | **Engines** | | | | |
 | S-EN1 | Open Logs on failure; Underline boxes | fe/app/settings.ts | 3d | not started |
 | S-EN2 | LaTeX tab: compiler, auto compile, error handling, bib tool, draft, precompile, syntax check, live output per engine, TeX folder, xjyutping folder | fe/app/SettingsSheet.tsx | 3d + 11a | not started |
-| S-EN3 | Typst tab: default version, install/remove versions, Tinymist | fe/app/SettingsSheet.tsx | 3e | not started |
-| S-EN4 | Markdown tab: PDF engine, pandoc download | fe/app/SettingsSheet.tsx | 3e | not started |
+| S-EN3 | Typst tab: default version, install/remove versions, Tinymist | fe/app/SettingsSheet.tsx | 3e | partial (logic in spectrum-compile; UI 11a) |
+| S-EN4 | Markdown tab: PDF engine, pandoc download | fe/app/SettingsSheet.tsx | 3e | partial (logic in spectrum-compile; UI 11a) |
 | S-EN5 | Changed for this project marker vs defaults | fe/app/SettingsSheet.tsx | 3d | not started |
 | **Spelling & grammar** | | | | |
 | S-LA1 | Languages list with search, Add a language, Download per dictionary, project list (Give this project its own list / Use my list) | fe/app/SettingsSheet.tsx | 5d | not started |
