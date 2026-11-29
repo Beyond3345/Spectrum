@@ -28,8 +28,15 @@ const PASSED: [&str; 9] = [
 
 pub(crate) struct Running {
     control: Arc<Mutex<Controller>>,
-    /// `None` while it runs; then its exit code, or `Some(None)` when the worker failed or it was killed.
-    exit: watch::Receiver<Option<Option<i32>>>,
+    exit: watch::Receiver<Exit>,
+}
+
+/// The program's state as the worker reports it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Exit {
+    Running,
+    /// Its exit code, or `None` when the worker failed or it was killed.
+    Ended(Option<i32>),
 }
 
 fn refused(error: impl std::fmt::Display) -> SandboxError {
@@ -109,7 +116,7 @@ pub(crate) async fn spawn(
     let (mut out_w, out_r) = tokio::io::duplex(64 * 1024);
     let (mut err_w, err_r) = tokio::io::duplex(64 * 1024);
     let (in_w, mut in_r) = tokio::io::duplex(64 * 1024);
-    let (exited, exit) = watch::channel(None);
+    let (exited, exit) = watch::channel(Exit::Running);
     let runtime = tokio::runtime::Handle::current();
     // the worker's events are read on a thread of their own: its pipe blocks
     let events = session.events;
@@ -124,7 +131,9 @@ pub(crate) async fn spawn(
                     let _ = runtime.block_on(err_w.write_all(&data));
                 }
                 Ok(Event::Warning { message }) => tracing::warn!("Windows isolation: {message}"),
-                Ok(Event::Exit { code: ended, .. }) => code = i32::try_from(ended).ok(),
+                Ok(Event::Exit {
+                    code: exit_code, ..
+                }) => code = i32::try_from(exit_code).ok(),
                 Ok(Event::Error { message, .. }) => {
                     let _ = runtime.block_on(err_w.write_all(message.as_bytes()));
                 }
@@ -134,7 +143,7 @@ pub(crate) async fn spawn(
                 }
             }
         }
-        let _ = exited.send(Some(code));
+        let _ = exited.send(Exit::Ended(code));
     });
     let writer = control.clone();
     tokio::spawn(async move {
@@ -166,8 +175,11 @@ pub(crate) async fn spawn(
 
 impl Running {
     pub(crate) async fn wait(&mut self) -> Option<i32> {
-        let ended = self.exit.wait_for(Option::is_some).await.ok()?;
-        (*ended).flatten()
+        let state = self.exit.wait_for(|s| *s != Exit::Running).await.ok()?;
+        match *state {
+            Exit::Ended(code) => code,
+            Exit::Running => None,
+        }
     }
 
     /// The worker ends the whole job at once: there is no asking first on Windows.
