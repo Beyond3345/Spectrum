@@ -170,7 +170,10 @@ impl WorkspaceView {
             .as_ref()
             .map(|f| format!("/ {}", f.to_string_lossy().replace('\\', "/")))
             .unwrap_or_default();
+        // the left gives way first (the file name, then the project's), so Compile never clips
         let left = div()
+            .flex_shrink(1.)
+            .min_w_0()
             .flex()
             .items_center()
             .gap(px(6.))
@@ -197,7 +200,7 @@ impl WorkspaceView {
             )
             .child("—")
             .child(self.switcher_button(theme, cx))
-            .child(file);
+            .child(div().min_w_0().truncate().child(file));
         let pill = PalettePill::new("palette-pill", "Search commands & files…")
             .keys(shortcut_label(
                 &ShowCommandPalette,
@@ -224,9 +227,11 @@ impl WorkspaceView {
             });
         // session 10a puts the update pill before Compile
         let right = div()
+            .flex_none()
             .flex()
             .items_center()
             .gap(px(8.))
+            .pl(px(8.))
             .pr(px(10.))
             .child(views)
             .child(
@@ -253,9 +258,12 @@ impl WorkspaceView {
             .h(px(TITLE_BAR_HEIGHT))
             .bg(theme.bg_app)
             .border_color(theme.border)
-            .child(left)
-            .child(pill)
-            .child(right)
+            .child(
+                spectrum_ui::title_bar_row()
+                    .child(left)
+                    .child(pill)
+                    .child(right),
+            )
     }
 
     /// A template's working copy (2.8's bar): Save template keeps the changes in the template, Done
@@ -371,13 +379,15 @@ impl WorkspaceView {
         theme: &SpectrumTheme,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
+        // a long project name ends in an ellipsis (the switcher shows it whole)
         let label = div()
+            .max_w(px(160.))
             .flex()
             .items_center()
             .gap(px(4.))
             .text_size(px(12.))
             .text_color(theme.text_secondary)
-            .child(self.name.clone())
+            .child(div().min_w_0().truncate().child(self.name.clone()))
             .child(icon(SpectrumIcon::ChevronDown, 11., theme.text_tertiary));
         let data = self.switcher.clone();
         let entity = cx.entity().downgrade();
@@ -848,6 +858,7 @@ impl Render for WorkspaceView {
             .child(
                 div().flex_1().min_h_0().p(px(4.)).child(
                     h_resizable("workspace-panes")
+                        .with_state(&self.panes)
                         .child(
                             resizable_panel()
                                 .size(px(SIDEBAR_WIDTH))

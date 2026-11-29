@@ -350,10 +350,16 @@ impl EditorView {
         let caret = self.caret_bounds(menu.range.start, cx)?;
         let theme = cx.global::<SpectrumTheme>().clone();
         let width = frame.bounds.size.width;
+        // 280 px, or the pane less its margins; under the word, or over it when it won't fit below
+        let menu_w = px(280.).min(width - px(16.));
         let left = (caret.left() - frame.bounds.left())
-            .min(width - px(288.))
+            .min(width - menu_w - px(8.))
             .max(px(8.));
-        let top = caret.bottom() - frame.bounds.top() + px(4.);
+        #[allow(clippy::cast_precision_loss)]
+        let height = px(FIX_ROW * menu.items.len().max(1) as f32 + 40.);
+        let below = caret.bottom() - frame.bounds.top() + px(4.);
+        let fits_below = below + height <= frame.bounds.size.height;
+        let above = frame.bounds.size.height - (caret.top() - frame.bounds.top()) + px(4.);
         let rows = menu.items.iter().enumerate().map(|(ix, item)| {
             let (glyph, slot) = match item.kind {
                 FixKind::Suggestion => (SpectrumIcon::Check, ToolbarSlot::Grammar),
@@ -368,7 +374,9 @@ impl EditorView {
                 .items_center()
                 .gap(px(8.))
                 .rounded(px(8.))
-                .when(ix == selected, |d| d.bg(theme.accent_soft))
+                .when(ix == selected, |d| {
+                    d.bg(theme.toolbar(ToolbarSlot::Grammar).active)
+                })
                 .hover(|s| s.bg(theme.bg_hover))
                 .cursor_pointer()
                 .on_click(cx.listener(move |this, _, _, cx| this.choose_fix(ix, cx)))
@@ -392,8 +400,14 @@ impl EditorView {
                 .occlude()
                 .absolute()
                 .left(left)
-                .top(top)
-                .w(px(280.))
+                .map(|d| {
+                    if fits_below {
+                        d.top(below)
+                    } else {
+                        d.bottom(above)
+                    }
+                })
+                .w(menu_w)
                 .p(px(4.))
                 .flex()
                 .flex_col()

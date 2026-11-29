@@ -387,14 +387,18 @@ impl HomeView {
         let last = crumbs.len() - 1;
         let trail = crumbs.into_iter().enumerate().map(|(ix, (label, to))| {
             let hover = theme.text;
+            // a deep trail shortens each crumb with an ellipsis rather than pushing the pill off
             div()
+                .min_w_0()
                 .flex()
                 .items_center()
                 .gap(px(6.))
-                .child(div().text_color(theme.text_tertiary).child("/"))
+                .child(div().flex_none().text_color(theme.text_tertiary).child("/"))
                 .child(
                     div()
                         .id(("crumb", ix))
+                        .min_w_0()
+                        .truncate()
                         .when(ix == last, |d| d.text_color(theme.text_secondary))
                         .when(ix != last, |d| d.text_color(theme.text_tertiary))
                         .when_some(to.filter(|_| ix != last), |d, to| {
@@ -412,39 +416,48 @@ impl HomeView {
             .bg(theme.bg_app)
             .border_color(theme.border)
             .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .text_size(px(12.))
-                    .child(spectrum_mark(theme, 19.))
+                spectrum_ui::title_bar_row()
                     .child(
                         div()
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(theme.text)
-                            .child("Spectrum"),
+                            .flex_shrink(1.)
+                            .min_w_0()
+                            .flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .text_size(px(12.))
+                            .child(spectrum_mark(theme, 19.))
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(theme.text)
+                                    .child("Spectrum"),
+                            )
+                            .children(trail),
                     )
-                    .children(trail),
-            )
-            .child(
-                div()
-                    .pr(px(10.))
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    // Home's palette holds commands only; Quick Open's files belong to a project
                     .child(
-                        PalettePill::new("palette-pill", "Search commands…")
-                            .keys(shortcut_label(
-                                &ShowCommandPalette,
-                                &["Spectrum Home"],
-                                window,
-                            ))
-                            .on_click(|_, window, cx| {
-                                window.dispatch_action(Box::new(ShowCommandPalette), cx);
-                            }),
-                    )
-                    .child(self.new_button(theme, cx)),
+                        div()
+                            .flex_shrink(1.)
+                            .min_w_0()
+                            .pl(px(8.))
+                            .pr(px(10.))
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            // Home's palette holds commands only; Quick Open's files belong to a project
+                            .child(
+                                PalettePill::new("palette-pill", "Search commands…")
+                                    .keys(shortcut_label(
+                                        &ShowCommandPalette,
+                                        &["Spectrum Home"],
+                                        window,
+                                    ))
+                                    .on_click(|_, window, cx| {
+                                        window.dispatch_action(Box::new(ShowCommandPalette), cx);
+                                    }),
+                            )
+                            .child(self.new_button(theme, cx)),
+                    ),
             )
     }
 }

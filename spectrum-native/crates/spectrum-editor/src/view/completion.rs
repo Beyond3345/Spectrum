@@ -377,8 +377,10 @@ impl EditorView {
         let rows = menu.shown.len().min(ROWS);
         let height = px(ROW_HEIGHT * rows as f32 + 8.);
         let width = frame.bounds.size.width;
+        // 340 px, or the pane less its margins in a narrow pane
+        let list_w = px(LIST_WIDTH).min(width - px(16.));
         let left = (caret.left() - frame.bounds.left() - px(30.))
-            .min(width - px(LIST_WIDTH) - px(8.))
+            .min(width - list_w - px(8.))
             .max(px(8.));
         let below = caret.bottom() - frame.bounds.top() + px(4.);
         let top = if below + height > frame.bounds.size.height {
@@ -401,9 +403,9 @@ impl EditorView {
                     .with_highlights(ranked.ranges.iter().map(|r| {
                         (
                             r.clone(),
+                            // Blueprint 10's matched letters: bold, not coloured
                             HighlightStyle {
-                                font_weight: Some(FontWeight::SEMIBOLD),
-                                color: Some(theme.accent),
+                                font_weight: Some(FontWeight::BOLD),
                                 ..HighlightStyle::default()
                             },
                         )
@@ -416,7 +418,9 @@ impl EditorView {
                     .items_center()
                     .gap(px(8.))
                     .rounded(px(8.))
-                    .when(selected, |d| d.bg(theme.accent_soft))
+                    .when(selected, |d| {
+                        d.bg(theme.toolbar(ToolbarSlot::Grammar).active)
+                    })
                     .hover(|s| s.bg(theme.bg_hover))
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| this.accept_completion(row, cx)))
@@ -446,7 +450,7 @@ impl EditorView {
             .get(menu.selected)
             .and_then(|r| menu.items[r.index].documentation.clone())
             .filter(|d| !d.trim().is_empty())
-            .filter(|_| left + px(LIST_WIDTH + DOCS_WIDTH + 12.) < width)
+            .filter(|_| left + list_w + px(DOCS_WIDTH + 12.) < width)
             .map(|doc| {
                 div()
                     .w(px(DOCS_WIDTH))
@@ -478,7 +482,7 @@ impl EditorView {
                     div()
                         .id("completion-list")
                         .occlude()
-                        .w(px(LIST_WIDTH))
+                        .w(list_w)
                         .h(height)
                         .p(px(4.))
                         .bg(theme.bg_panel)

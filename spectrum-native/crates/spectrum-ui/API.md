@@ -13,13 +13,14 @@ the crate; the ledger links here.
 - `SplitButton::primary(id, label, theme)` (solid Calm Slate pill, white semibold label; `.compiling(bool)`
   turns a ring in place of play, `.on_click`, `.on_menu`); `prism_bar(theme)` for brand moments.
 - `Segmented::new(id).item(label).icon_item(icon).selected(ix).on_select(|&ix, w, cx|)`; `sidebar_tabs(id, SidebarTab, theme)`.
-- `FileRow::new(id, name, glyph, tint).depth(n).folder(open).count(n).active().selected().on_click()` (tree row with
-  chevron); `PalettePill::new(id, label).keys(Option<label>).on_click()` (header pill); `key_tag(theme, keys)`; `panel(theme)` (16 px), `card(theme)` (12 px), `pane_bar(theme)`.
+- `FileRow::new(id, name, glyph, tint).depth(n).folder(open).count(n).badge(label).active().selected().on_click()` (tree row with
+  chevron; `badge`: a mono tag after the name, Blueprint 1's "Main"); `PalettePill::new(id, label).keys(Option<label>).on_click()` (header pill, 300 px giving way to 120); `key_tag(theme, keys)`; `panel(theme)` (16 px), `card(theme)` (12 px), `pane_bar(theme)`.
 - `show_notice(window, cx, &UserNotice, Tone)` toast; `confirm(window, cx, title, message, ok, on_ok)` (red OK).
 - `PaletteView::new(Vec<PaletteItem { label, detail, shortcut, icon: Option<(Icon, Hsla)> }>, PaletteText, window, cx)` → `PaletteEvent::{Confirmed(ix), Dismissed}`; `.listed()`.
   `fuzzy::rank(query, items, paths) -> Vec<FuzzyMatch { index, score, ranges }>` (nucleo, byte ranges).
 - `shortcut_label(action, contexts, window)`, `IconName` (Lucide),
-  `TitleBar`, `titlebar_options(title)`, `TITLE_BAR_HEIGHT`; re-exports `input::{Input, InputState, InputEvent}`,
+  `TitleBar`, `titlebar_options(title)`, `TITLE_BAR_HEIGHT`, `title_bar_row()` (a TitleBar's one child: its parts give way in a
+  narrow window instead of clipping; the kit's bar never shrinks); re-exports `input::{Input, InputState, InputEvent}`,
   `menu::{ContextMenuExt, DropdownMenu, PopupMenu, PopupMenuItem, menu_icon(SpectrumIcon)}`, `slider::{Slider, SliderState,
   SliderEvent, SliderValue}`, `resizable::{h_resizable (no resting hairline), resizable_panel, ResizableState}`.
 - Session 1d: `sheet(id, theme, width, title, on_dismiss, body)` (dimmed backdrop + 16 px panel) with `sheet_actions(buttons)`;
