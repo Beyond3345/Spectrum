@@ -16,6 +16,7 @@ use crate::layout::SHAPED_LINE_CAP;
 use crate::{Language, Selection};
 
 mod find;
+mod hunks;
 mod ime;
 mod language;
 mod lines;

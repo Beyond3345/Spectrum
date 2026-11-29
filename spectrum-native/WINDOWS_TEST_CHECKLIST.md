@@ -223,3 +223,11 @@ GitHub signed in), so the upgrade path is real. Tick each box; note anything odd
 
 - [ ] Folder and project tiles line up at small and large icon sizes; a folder tile's … opens its menu.
 - [ ] In the switcher, Back to <folder>, Go to Home and Up to <parent> › <folder> all work.
+
+## Assistant
+
+- [ ] Ctrl+L toggles the panel; its composer takes typing and IME input.
+- [ ] Alt+/ shows ghost text; Tab takes it.
+- [ ] Accept and Reject work by click; Ctrl+Z undoes an Accept.
+- [ ] Display maths in answers renders with the bundled typst.exe, with no console window.
+- [ ] A streamed answer arrives from a real provider using a key stored with DPAPI.

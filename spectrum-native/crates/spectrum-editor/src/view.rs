@@ -10,6 +10,7 @@ mod edit;
 mod find;
 mod find_bar;
 mod frame;
+mod hunks;
 mod input;
 mod language;
 mod lines;
@@ -39,6 +40,8 @@ use crate::{Bias, Change, FoldRange, HighlightSpan, Selection, SelectionSet};
 
 pub use actions::init;
 pub(crate) use frame::{Frame, FrameLine, Gutter};
+pub(crate) use hunks::{BlockLayout, replaced_lines};
+pub use hunks::{GhostEvent, HunkBlock, HunkEvent};
 pub use language::{
     FixAction, FixItem, FixKind, FixMenu, HOVER_DELAY, HoverInfo, HoverKind, HoverSection,
     LanguageEvent,
@@ -120,6 +123,7 @@ pub(crate) struct Decorations {
     pub squiggles: Vec<Squiggle>,
     pub markers: Vec<LineMarker>,
     pub ghost: Option<GhostText>,
+    pub hunks: Vec<HunkBlock>,
 }
 
 /// The line at the top of the view and how far it is scrolled past, so text above that is
@@ -207,10 +211,13 @@ pub struct EditorView {
     /// Vim's state while Vim's keys are on; Emacs' mark and prefix.
     vim: Option<crate::vim::Vim>,
     emacs: modal::Emacs,
+    blocks: hunks::BlockCache,
     _subscriptions: Vec<Subscription>,
 }
 
 impl EventEmitter<EditorEvent> for EditorView {}
+impl EventEmitter<HunkEvent> for EditorView {}
+impl EventEmitter<GhostEvent> for EditorView {}
 
 impl Focusable for EditorView {
     fn focus_handle(&self, _: &App) -> FocusHandle {
@@ -280,6 +287,7 @@ impl EditorView {
             decorations: Decorations::default(),
             vim: None,
             emacs: modal::Emacs::default(),
+            blocks: hunks::BlockCache::default(),
             _subscriptions: subscriptions,
         };
         this.rescan_todos(cx);
@@ -459,6 +467,7 @@ impl EditorView {
         if let Some(ghost) = &mut d.ghost {
             ghost.offset = map(ghost.offset, Bias::Right);
         }
+        hunks::follow_blocks(&mut d.hunks, changes);
 
         let document = self.document.read(cx);
         let buffer = document.buffer();

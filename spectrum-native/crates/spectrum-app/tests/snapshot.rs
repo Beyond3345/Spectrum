@@ -472,6 +472,80 @@ def f(x):
         first_run(&mut cx, temp.path());
         writing_loop(&mut cx, &paths, temp.path());
         projects_home(&mut cx, temp.path());
+        assistant(&mut cx, &paths, temp.path());
+    }
+
+    /// An answer as it streams (Markdown, a formula drawn by Typst, a change on its way), then its
+    /// changes as hunks in the editor.
+    fn assistant(cx: &mut VisualTestAppContext, paths: &AppPaths, dir: &Path) {
+        use futures::StreamExt as _;
+        use spectrum_ai::StreamEvent;
+        use spectrum_ai::assistant::{Ask, QuickAction};
+        let answer = "I tightened the opening and fixed a **typo**:\n\n- *sends* rather than *maps*, to match the course notes;\n- the reference keeps `\\textcite`.\n\nThe definition reads\n\n\\[ f(x) = \\sum_{i=1}^{n} \\frac{x_i^2}{2} \\]\n\n<<<<<<< SEARCH\nA function $f \\colon X \\to Y$ sends every element of its \\emph{domain} $X$ to exactly one element of its co-domain $Y$; see \\textcite{knuth84} and Section~\\ref{sec:functions} for the notation used below.\n=======\nA function $f \\colon X \\to Y$ sends each element of its \\emph{domain} $X$ to exactly one element of its co-domain $Y$ (see \\textcite{knuth84}).\n>>>>>>> REPLACE\n<<<<<<< SEARCH\nLet $f(x) = x^2$. The questions below follow the course notes.\n=======\nLet $f(x) = x^2$. The questions below follow the course notes from week 3.\n>>>>>>> REPLACE\n";
+        let cut = answer.find("=======").unwrap();
+        let typst = spectrum_compile::find_executable(
+            "typst",
+            &std::ffi::OsString::from(std::env::var("PATH").unwrap_or_default()),
+        );
+        for (suffix, mode) in [("light", ThemeMode::Light), ("dark", ThemeMode::Dark)] {
+            set_theme(cx, mode, ColourStyle::Spectrum);
+            let root = dir.join(format!("assistant-{suffix}")).join("thesis-2026");
+            std::fs::create_dir_all(&root).unwrap();
+            std::fs::write(root.join("main.tex"), LATEX).unwrap();
+            let (window, shell) = open_shell(cx, paths.clone());
+            cx.update_window(window.into(), |_, window, cx| {
+                shell.update(cx, |s, cx| s.open_project(root.clone(), window, cx));
+            })
+            .unwrap();
+            settle(cx);
+            let workspace = cx.read(|cx| shell.read(cx).workspace()).unwrap();
+            let sender = std::rc::Rc::new(std::cell::RefCell::new(None));
+            let keep = sender.clone();
+            cx.update(|cx| {
+                workspace.update(cx, |w, _| {
+                    w.set_assistant_source(std::rc::Rc::new(move |_, _| {
+                        let (tx, rx) = futures::channel::mpsc::unbounded();
+                        *keep.borrow_mut() = Some(tx);
+                        rx.boxed()
+                    }));
+                });
+            });
+            cx.update_window(window.into(), |_, window, cx| {
+                workspace.update(cx, |w, cx| w.set_assistant_open(true, window, cx));
+            })
+            .unwrap();
+            let panel = cx.read(|cx| workspace.read(cx).assistant()).unwrap();
+            cx.update(|cx| panel.update(cx, |p, _| p.set_typst(typst.clone())));
+            cx.update(|cx| {
+                panel.update(cx, |p, cx| {
+                    p.send(
+                        Ask::Quick {
+                            action: QuickAction::Polish,
+                            note: String::new(),
+                        },
+                        cx,
+                    );
+                });
+            });
+            settle(cx);
+            let say = |text: &str| {
+                let tx = sender.borrow();
+                tx.as_ref()
+                    .unwrap()
+                    .unbounded_send(StreamEvent::TextDelta(text.into()))
+                    .unwrap();
+            };
+            say(&answer[..cut]);
+            // Typst draws the formula in the background
+            for _ in 0..10 {
+                settle(cx);
+            }
+            save(cx, window, &format!("assistant-streaming-{suffix}"));
+            say(&answer[cut..]);
+            sender.borrow_mut().take();
+            settle(cx);
+            save(cx, window, &format!("assistant-hunks-{suffix}"));
+        }
     }
 
     /// Blueprint 1's document, small enough to compile in a second with any TeX.

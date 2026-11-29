@@ -9456,6 +9456,7 @@ dependencies = [
  "futures",
  "gpui-kit",
  "image",
+ "pulldown-cmark",
  "regex",
  "serde_json",
  "spectrum-ai",

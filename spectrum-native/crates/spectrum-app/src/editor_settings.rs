@@ -63,9 +63,7 @@ mod tests {
                 "editor::GoToLine",
                 "spectrum::SaveCheckpoint",
                 "spectrum::CompileOpenDocument",
-                "spectrum::ToggleAssistant",
                 "spectrum::CheckGrammar",
-                "editor::SuggestCompletion",
             ]
         );
     }

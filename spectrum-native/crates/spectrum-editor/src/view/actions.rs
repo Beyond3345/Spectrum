@@ -274,8 +274,8 @@ impl EditorView {
     }
 
     fn collapse_selections(&mut self, cx: &mut Context<Self>) {
-        // Escape hides the maths preview first, as in 2.8
-        if self.dismiss_maths(cx) {
+        // Escape hides ghost text and the maths preview first, as in 2.8
+        if self.dismiss_ghost(cx) || self.dismiss_maths(cx) {
             return;
         }
         self.snippet = None;

@@ -47,9 +47,9 @@ pub use syntax::{
 };
 pub use todos::{Todo, todos};
 pub use view::{
-    DiffHunk, EditorEvent, EditorView, FixAction, FixItem, FixKind, FixMenu, GhostText,
-    HOVER_DELAY, HoverInfo, HoverKind, HoverSection, HunkKind, KEY_CONTEXT, KeyMode, LanguageEvent,
-    LineMarker, MATHS_PREVIEW_DELAY, MarkerKind, Motion, PreviewEvent, Squiggle, SquiggleKind,
-    TodoGone, TodoMark, TypingSettings, init,
+    DiffHunk, EditorEvent, EditorView, FixAction, FixItem, FixKind, FixMenu, GhostEvent, GhostText,
+    HOVER_DELAY, HoverInfo, HoverKind, HoverSection, HunkBlock, HunkEvent, HunkKind, KEY_CONTEXT,
+    KeyMode, LanguageEvent, LineMarker, MATHS_PREVIEW_DELAY, MarkerKind, Motion, PreviewEvent,
+    Squiggle, SquiggleKind, TodoGone, TodoMark, TypingSettings, init,
 };
 pub use vim::VimMode;
