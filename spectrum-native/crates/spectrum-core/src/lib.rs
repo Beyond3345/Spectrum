@@ -2,6 +2,7 @@
 
 mod error;
 pub mod folders;
+pub mod import;
 mod json;
 pub mod keystore;
 pub mod legacy;
