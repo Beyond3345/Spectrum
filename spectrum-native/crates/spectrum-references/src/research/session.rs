@@ -21,32 +21,7 @@ use crate::resolve::{Resolver, iso_now};
 use crate::search::SearchConfig;
 use crate::zotero::Zotero;
 
-/// This computer's keys for the sources (never stored in a session). Empty when not set.
-#[derive(Debug, Clone, Default)]
-pub struct ResearchKeys {
-    pub openalex_key: String,
-    /// OpenAlex's polite pool.
-    pub openalex_email: String,
-    pub semantic_scholar_key: String,
-    pub ncbi_key: String,
-}
-
-impl ResearchKeys {
-    fn redact(&self, message: &str) -> String {
-        let out = [
-            &self.openalex_key,
-            &self.openalex_email,
-            &self.semantic_scholar_key,
-            &self.ncbi_key,
-        ]
-        .iter()
-        .filter(|k| k.len() >= 6)
-        .fold(message.to_owned(), |m, k| {
-            m.replace(k.as_str(), "[redacted]")
-        });
-        out.chars().take(300).collect()
-    }
-}
+use super::keys::ResearchKeys;
 
 /// A search: the question, the sources by id, and the filters.
 #[derive(Debug, Clone, Default)]

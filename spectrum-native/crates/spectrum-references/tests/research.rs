@@ -56,6 +56,7 @@ fn keys() -> ResearchKeys {
         openalex_email: "me@example.com".into(),
         semantic_scholar_key: String::new(),
         ncbi_key: "ncbi-secret-key".into(),
+        ..ResearchKeys::default()
     }
 }
 
@@ -368,4 +369,104 @@ async fn filters_reach_the_sources_and_the_new_ones_answer() {
         1,
         "DBLP's paper and its CoRR copy are one work"
     );
+}
+
+/// The five key sources against their recorded answers: off without a key, the key where each service wants it,
+/// never in the session's log.
+#[tokio::test(flavor = "multi_thread")]
+async fn key_sources_send_their_keys_and_stay_off_without_one() {
+    use spectrum_references::research::sources::{all_sources, available};
+    let server = Server::start(|req| match req.path.as_str() {
+        "/ads/search/query" => json(200, &fixture("research/ads.json")),
+        "/core/search/works" => json(200, &fixture("research/core.json")),
+        "/ieee/search/articles" => json(200, &fixture("research/ieee.json")),
+        "/springer/meta/v2/json" => json(200, &fixture("research/springer.json")),
+        "/scopus/search/scopus" => json(
+            401,
+            r#"{"service-error":{"status":{"statusCode":"AUTHENTICATION_ERROR","statusText":"Invalid API Key scopus-secret-key"}}}"#,
+        ),
+        _ => text(404, "text/plain", "not found"),
+    })
+    .await;
+    let resolver = Resolver::new(Http::new(Endpoints::local(&server.base)));
+    let services = Services {
+        resolver: &resolver,
+        search: None,
+        zotero: None,
+        model: None,
+    };
+    let dir = project();
+    let all = sources(&["ads", "core", "ieee", "springer", "scopus"]);
+    let query = ResearchQuery {
+        question: "cmos".into(),
+        sources: all.clone(),
+        year_from: Some(2015),
+        preprints: true,
+        ..ResearchQuery::default()
+    };
+
+    // no keys: nothing is asked, and each says what it needs
+    let none = ResearchKeys::default();
+    let s = search_research(dir.path(), &query, &none, services)
+        .await
+        .unwrap();
+    assert!(server.requests.lock().is_empty());
+    assert!(
+        s.runs[0].per_source["ieee"]
+            .error
+            .as_deref()
+            .unwrap()
+            .contains("IEEE Xplore needs your API key")
+    );
+    let off: Vec<&str> = all_sources()
+        .iter()
+        .filter(|s| !available(**s, &none))
+        .map(|s| s.id())
+        .collect();
+    assert_eq!(off, ["ads", "core", "ieee", "springer", "scopus"]);
+
+    let mut keys = ResearchKeys::default();
+    for id in &all {
+        keys.source_keys
+            .insert(id.clone(), format!("{id}-secret-key"));
+    }
+    let s = search_research(dir.path(), &query, &keys, services)
+        .await
+        .unwrap();
+    let ads = &server.hits("/ads/")[0];
+    assert_eq!(ads.headers["authorization"], "Bearer ads-secret-key");
+    assert!(ads.q("q").contains("year:2015-3000"));
+    let core = &server.hits("/core/")[0];
+    assert_eq!(core.headers["authorization"], "Bearer core-secret-key");
+    assert!(core.q("q").contains("yearPublished>=2015"));
+    let ieee = &server.hits("/ieee/")[0];
+    assert_eq!(
+        (ieee.q("apikey"), ieee.q("start_year")),
+        ("ieee-secret-key", "2015")
+    );
+    assert_eq!(
+        server.hits("/springer/")[0].q("api_key"),
+        "springer-secret-key"
+    );
+    let scopus = &server.hits("/scopus/")[0];
+    assert_eq!(scopus.headers["x-els-apikey"], "scopus-secret-key");
+    assert_eq!(scopus.q("query"), "TITLE-ABS-KEY(cmos) AND PUBYEAR > 2014");
+
+    let run = &s.runs[0];
+    assert_eq!(
+        run.per_source["ads"].count, 1,
+        "the 1996 paper is before 2015"
+    );
+    assert_eq!(run.per_source["core"].count, 2);
+    assert_eq!(run.per_source["ieee"].count, 2);
+    assert_eq!(run.per_source["springer"].count, 2);
+    let refused = run.per_source["scopus"].error.as_deref().unwrap();
+    assert!(!refused.contains("scopus-secret-key"), "{refused}");
+    let saved = std::fs::read_to_string(
+        dir.path()
+            .join(".spectrum/research")
+            .join(format!("{}.json", s.id)),
+    )
+    .unwrap();
+    assert!(!saved.contains("secret-key"));
 }

@@ -1,12 +1,14 @@
 //! The research sources, one adapter each behind [`Source`]: 2.8's eight (OpenAlex, Semantic Scholar, arXiv,
 //! Crossref, PubMed, the web through the search connections, Zotero, the project's `.bib`) and the plan's
-//! zero-key additions (DBLP, Europe PMC, INSPIRE-HEP, DOAJ, ERIC, HAL, DataCite/Zenodo, Open Library). Which are
+//! zero-key additions (DBLP, Europe PMC, INSPIRE-HEP, DOAJ, ERIC, HAL, DataCite/Zenodo, Open Library) and the five
+//! that need the user's key (NASA ADS, CORE, IEEE Xplore, Springer Nature, Scopus). Which are
 //! pinned comes from `researchPinnedSources`; discipline presets pick a set.
 
 mod bib;
 mod crossref;
 mod dblp;
 mod extra;
+mod keyed;
 mod openalex;
 mod pubmed;
 mod scholarly;
@@ -17,11 +19,12 @@ mod zotero;
 use futures::future::BoxFuture;
 use spectrum_core::AppSettings;
 
+pub use keyed::{parse_ads, parse_core, parse_ieee, parse_scopus, parse_springer};
 pub(crate) use openalex::search_openalex;
 pub use pubmed::parse_pubmed;
 pub(crate) use semantic_scholar::search_semantic_scholar;
 
-use super::{ResearchResult, session::ResearchKeys};
+use super::{ResearchKeys, ResearchResult};
 use crate::dedupe::BibFile;
 use crate::error::RefError;
 use crate::resolve::Resolver;
@@ -53,6 +56,10 @@ pub trait Source: Send + Sync {
     fn name(&self) -> &'static str {
         self.label()
     }
+    /// Off until the user sets its key (the five optional-key sources).
+    fn needs_key(&self) -> bool {
+        false
+    }
     fn search<'a>(
         &'a self,
         question: &'a str,
@@ -77,11 +84,21 @@ static SOURCES: &[&dyn Source] = &[
     &extra::HAL,
     &extra::DATACITE,
     &extra::OPEN_LIBRARY,
+    &keyed::ADS,
+    &keyed::CORE,
+    &keyed::IEEE,
+    &keyed::SPRINGER,
+    &keyed::SCOPUS,
 ];
 
 /// Every source, in the order the Research tab lists them.
 pub fn all_sources() -> &'static [&'static dyn Source] {
     SOURCES
+}
+
+/// Whether a source can search now: a key source only once its key is set.
+pub fn available(source: &dyn Source, keys: &ResearchKeys) -> bool {
+    !source.needs_key() || !keys.source_key(source.id()).is_empty()
 }
 
 pub fn source(id: &str) -> Option<&'static dyn Source> {
@@ -149,9 +166,17 @@ impl Preset {
     pub fn sources(self) -> &'static [&'static str] {
         match self {
             Self::General => DEFAULT_PINNED,
-            Self::CsEng => &["dblp", "semanticscholar", "arxiv", "openalex", "crossref"],
+            Self::CsEng => &[
+                "dblp",
+                "semanticscholar",
+                "arxiv",
+                "ieee",
+                "openalex",
+                "crossref",
+            ],
             Self::PhysicsAstro => &[
                 "inspire",
+                "ads",
                 "arxiv",
                 "openalex",
                 "semanticscholar",
@@ -159,6 +184,7 @@ impl Preset {
             ],
             Self::Biomed => &[
                 "pubmed",
+                "scopus",
                 "europepmc",
                 "semanticscholar",
                 "openalex",
