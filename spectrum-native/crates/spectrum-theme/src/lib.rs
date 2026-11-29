@@ -20,7 +20,8 @@ use gpui_kit::{App, Global, Hsla, WindowAppearance, rgb, rgba};
 use std::ops::Deref;
 
 pub use palette::{
-    AreaColours, AreaHue, COMPILE, COMPILE_LABEL, PRISM, SidebarTab, ToolbarSlot, ToolsTab,
+    AreaColours, AreaHue, COMPILE, COMPILE_LABEL, PRISM, SidebarTab, TODO_HUES, ToolbarSlot,
+    ToolsTab,
 };
 pub use tokens::{
     Colours, RADIUS_CARD, RADIUS_CONTROL, RADIUS_PANEL, SIDEBAR_WIDTH, SYNTAX_COMMENT, Tokens,
@@ -200,6 +201,17 @@ impl SpectrumTheme {
     /// An editor toolbar button's pastel colours.
     pub fn toolbar(&self, slot: ToolbarSlot) -> Calm {
         self.calm(slot.colours())
+    }
+
+    /// A to-do's or group's colour: its place on the wheel in the calm pastels (wraps), the same in both colour
+    /// styles because here colour is what ties a highlight to its row.
+    pub fn todo_hue(&self, ix: usize) -> Hsla {
+        self.pick(palette::TODO_HUES[ix % palette::TODO_HUES.len()])
+    }
+
+    /// A to-do's highlight in the editor: its colour over the page, soft enough for any editor theme's text.
+    pub fn todo_wash(&self, ix: usize) -> Hsla {
+        tint(self.todo_hue(ix), if self.dark { 0.24 } else { 0.26 })
     }
 
     /// A sidebar tab's pastel colours: its label, and the tint behind the open file's row.

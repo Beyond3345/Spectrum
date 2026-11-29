@@ -33,6 +33,7 @@ gpui_kit::actions!(
         ToggleTools,
         ToggleAssistant,
         InsertFigure,
+        AddTodoHere,
         InsertTable,
         ToggleReferences,
         ToggleInsights,

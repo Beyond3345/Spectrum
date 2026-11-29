@@ -75,9 +75,20 @@ impl InsightsPanel {
         }
     }
 
+    fn tab_count(&self, report: &Report, tab: Tab) -> usize {
+        match (&self.todos, tab) {
+            (Some(list), Tab::Todos) => list.items.len(),
+            _ => Self::count(report, tab),
+        }
+    }
+
     fn header(&self, theme: &SpectrumTheme) -> impl IntoElement {
         let calm = theme.toolbar(ToolbarSlot::Insights);
-        let todos = self.report.as_ref().map(|r| r.insights.todos.len());
+        let todos = self
+            .todos
+            .as_ref()
+            .map(|t| t.open)
+            .or_else(|| self.report.as_ref().map(|r| r.insights.todos.len()));
         pane_bar(theme)
             .gap(px(6.))
             .child(icon(SpectrumIcon::Insights, 14., calm.fg))
@@ -119,7 +130,7 @@ impl InsightsPanel {
             let count = report
                 .as_deref()
                 .filter(|_| tab != Tab::Overview)
-                .map(|r| Self::count(r, tab));
+                .map(|r| self.tab_count(r, tab));
             div()
                 .id(("insights-tab", ix))
                 .flex_none()
@@ -392,14 +403,27 @@ impl InsightsPanel {
             .child(label_text(note, 10.5, theme.text_tertiary));
         body = body.child(Self::metadata(report, &theme));
         // Blueprint 8's foot: the first to-dos
-        let todos: Vec<_> = i
-            .todos
-            .iter()
-            .take(3)
-            .enumerate()
-            .map(|(ix, t)| Self::todo_row(("insights-todo", ix), t, &theme, cx))
-            .collect();
-        body = body.when(!i.todos.is_empty(), |b| {
+        let todos: Vec<AnyElement> = match &self.todos {
+            Some(list) => list
+                .items
+                .iter()
+                .take(3)
+                .enumerate()
+                .map(|(ix, t)| {
+                    Self::listed_row(("insights-todo", ix), t, &theme, cx).into_any_element()
+                })
+                .collect(),
+            None => i
+                .todos
+                .iter()
+                .take(3)
+                .enumerate()
+                .map(|(ix, t)| {
+                    Self::todo_row(("insights-todo", ix), t, &theme, cx).into_any_element()
+                })
+                .collect(),
+        };
+        body = body.when(!todos.is_empty(), |b| {
             b.child(
                 div()
                     .flex()
@@ -517,6 +541,58 @@ impl InsightsPanel {
         heading_numbers(headings, &report.compiled.headings)
     }
 
+    /// A to-do from the project's list: its colour's dot (a mark in the source keeps the figure tint), its text
+    /// and its place tag.
+    fn listed_row(
+        id: (&'static str, usize),
+        todo: &super::ListedTodo,
+        theme: &SpectrumTheme,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let dot = todo.hue.map_or_else(
+            || theme.toolbar(ToolbarSlot::Figure).fg,
+            |h| theme.todo_hue(h),
+        );
+        let hover = theme.bg_hover;
+        let link = todo.link.clone();
+        div()
+            .id(id)
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .px(px(4.))
+            .py(px(3.))
+            .rounded(px(6.))
+            .hover(move |s| s.bg(hover))
+            .cursor_pointer()
+            .child(div().flex_none().size(px(7.)).rounded_full().bg(dot))
+            .child(
+                label_text(todo.text.clone(), 11., theme.text)
+                    .flex_1()
+                    .min_w_0(),
+            )
+            .children(todo.tag.clone().map(|tag| {
+                div()
+                    .flex_none()
+                    .max_w(px(140.))
+                    .truncate()
+                    .px(px(6.))
+                    .py(px(1.))
+                    .rounded(px(6.))
+                    .border_1()
+                    .border_color(theme.border)
+                    .font_family(editor_font_family())
+                    .text_size(px(9.5))
+                    .text_color(theme.text_secondary)
+                    .child(tag)
+            }))
+            .on_click(cx.listener(move |_, _, _, cx| {
+                if let Some(link) = link.clone() {
+                    cx.emit(InsightsEvent::OpenTodo(link));
+                }
+            }))
+    }
+
     fn todo_row(
         id: (&'static str, usize),
         todo: &Row,
@@ -563,7 +639,7 @@ impl InsightsPanel {
     fn list(&self, report: &Report, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.global::<SpectrumTheme>().clone();
         let tab = self.tab;
-        if Self::count(report, tab) == 0 {
+        if self.tab_count(report, tab) == 0 {
             return label_text(tab.empty(), 12., theme.text_tertiary)
                 .py(px(24.))
                 .w_full()
@@ -619,6 +695,15 @@ impl InsightsPanel {
                         ))
                         .on_click(cx.listener(move |_, _, _, cx| Self::jump(&file, line, cx)))
                         .into_any_element()
+                })
+                .collect(),
+            Tab::Todos if self.todos.is_some() => self
+                .todos
+                .iter()
+                .flat_map(|l| l.items.iter())
+                .enumerate()
+                .map(|(ix, t)| {
+                    Self::listed_row(("insights-todos", ix), t, &theme, cx).into_any_element()
                 })
                 .collect(),
             Tab::Todos => i

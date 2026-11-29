@@ -24,6 +24,10 @@ mod mac {
     mod grammar {
         include!("snapshot/grammar.rs");
     }
+    /// Session 11c's To-dos tab.
+    mod todos {
+        include!("snapshot/todos.rs");
+    }
 
     /// Session 7c's Tools › Review.
     mod review {
@@ -454,11 +458,12 @@ def f(x):
 
         let temp = tempfile::tempdir().unwrap();
         let paths = app_paths(temp.path());
-        // SPECTRUM_SNAPSHOT_ONLY=pdf: the PDF pane's extras (4c); =insights: Document insights (11d)
+        // SPECTRUM_SNAPSHOT_ONLY=pdf: the PDF pane's extras (4c); =insights: Document insights (11d); =todos (11c)
         let only: Option<fn(&mut VisualTestAppContext, &AppPaths, &Path)> =
             match std::env::var("SPECTRUM_SNAPSHOT_ONLY").as_deref() {
                 Ok("pdf") => Some(pdf_extras),
                 Ok("insights") => Some(insights),
+                Ok("todos") => Some(todos::screens),
                 _ => None,
             };
         if let Some(only) = only {
@@ -500,6 +505,7 @@ def f(x):
         if std::env::var("SPECTRUM_SNAPSHOT_ONLY").as_deref() == Ok("audit") {
             spectrum_app::runtime::init().unwrap();
             audit::screens(&mut cx, &paths, temp.path(), &project);
+            todos::screens(&mut cx, &paths, temp.path());
             first_run(&mut cx, temp.path());
             projects_home(&mut cx, temp.path());
             assistant(&mut cx, &paths, temp.path());
@@ -568,6 +574,7 @@ def f(x):
         told::told(&mut cx, temp.path());
         audit::narrow(&mut cx, &paths, temp.path());
         insights(&mut cx, &paths, temp.path());
+        todos::screens(&mut cx, &paths, temp.path());
         review::screens(&mut cx, &paths, temp.path());
         pdf_extras(&mut cx, &paths, temp.path());
         grammar::grammar(&mut cx, temp.path());

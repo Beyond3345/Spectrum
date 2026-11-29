@@ -19,6 +19,7 @@ mod facts;
 pub mod layout;
 mod nav;
 mod presentation;
+pub mod select;
 pub mod text;
 mod view;
 
@@ -33,6 +34,6 @@ pub use nav::{LinkTarget, MAX_MATCHES, OutlineEntry, PdfLink, PdfTarget};
 pub use presentation::PresentationView;
 pub use text::{PageBox, TextLine};
 pub use view::{
-    Accessory, CloseFind, Find, FirstPage, FitPage, FitWidth, LastPage, NextPage, PdfPanel,
-    PdfPanelEvent, PreviousPage, SidebarTab, ZoomIn, ZoomOut, bind_keys,
+    Accessory, CloseFind, Copy, Find, FirstPage, FitPage, FitWidth, LastPage, NextPage, NoteMark,
+    PdfPanel, PdfPanelEvent, PreviousPage, SelectAll, SidebarTab, ZoomIn, ZoomOut, bind_keys,
 };

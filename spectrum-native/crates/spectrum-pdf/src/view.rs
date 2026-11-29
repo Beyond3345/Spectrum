@@ -10,11 +10,13 @@
 //! Contents / Pages sidebar (`sidebar`), two-page view and presentation mode.
 
 mod find;
+mod marks;
 mod nav;
 mod sidebar;
 mod toolbar;
 
 pub use find::CloseFind;
+pub use marks::NoteMark;
 pub use sidebar::SidebarTab;
 
 use crate::cache::{DEFAULT_BUDGET, Focus, TileCache, TileKey};
@@ -49,7 +51,9 @@ gpui_kit::actions!(
         PreviousPage,
         FirstPage,
         LastPage,
-        Find
+        Find,
+        Copy,
+        SelectAll
     ]
 );
 
@@ -80,6 +84,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new(keys!("0"), FitWidth, ctx),
         KeyBinding::new(keys!("9"), FitPage, ctx),
         KeyBinding::new(keys!("f"), Find, ctx),
+        KeyBinding::new(keys!("c"), Copy, ctx),
+        KeyBinding::new(keys!("a"), SelectAll, ctx),
         KeyBinding::new("pagedown", NextPage, ctx),
         KeyBinding::new("pageup", PreviousPage, ctx),
         KeyBinding::new("home", FirstPage, ctx),
@@ -105,6 +111,14 @@ pub enum PdfPanelEvent {
     SourceHeading(usize),
     /// A link into another document (`\externaldocument`) was clicked.
     DocumentLink,
+    /// The menu's Add a note here: page 0-based, the point in PDF points from its top left.
+    AddNote { page: usize, x: f32, y: f32 },
+    /// The menu's Add to-do here (page 0-based).
+    AddTodo { page: usize },
+    /// A note's × in the Notes list.
+    RemoveNotes(Vec<String>),
+    /// Notes' Clear all (the app asks first).
+    ClearNotes(Vec<String>),
 }
 
 /// How long a pulse takes to fade once its time is up (2.8's half second).
@@ -188,6 +202,8 @@ pub struct PdfPanel {
     thumb_jobs: HashMap<usize, Task<()>>,
     thumb_scroll: ScrollHandle,
     accessory: Option<Accessory>,
+    /// The text selection, notes and the right-click menu's place.
+    marks: marks::Marks,
 }
 
 impl PdfPanel {
@@ -237,6 +253,7 @@ impl PdfPanel {
             thumb_jobs: HashMap::new(),
             thumb_scroll: ScrollHandle::new(),
             accessory: None,
+            marks: marks::Marks::default(),
             engine: PdfEngine::shared(),
             shown: None,
             pending: None,
@@ -499,6 +516,9 @@ impl PdfPanel {
 
     fn on_mouse_down(&mut self, e: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.focus_handle, cx);
+        if self.select_down(e, cx) {
+            return;
+        }
         if e.click_count == 2
             && let Some((page, x, y)) = self.point_on_page(e.position)
         {
@@ -507,7 +527,9 @@ impl PdfPanel {
     }
 
     fn on_mouse_up(&mut self, e: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let selected = self.select_up();
         if e.click_count == 1
+            && !selected
             && let Some(link) = self.link_at(e.position).cloned()
         {
             self.follow(link, cx);
@@ -515,6 +537,7 @@ impl PdfPanel {
     }
 
     fn on_mouse_move(&mut self, e: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
+        self.select_move(e, cx);
         let over = self.link_at(e.position).is_some();
         if over != self.over_link {
             self.over_link = over;
@@ -757,6 +780,25 @@ pub(crate) fn to_image(bitmap: Bitmap) -> Option<Image> {
     Some(Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])))
 }
 
+/// The pane's message (no PDF yet, or why it can't show): wraps in a narrow pane rather than running off its edges.
+fn message_box(text: String, theme: &SpectrumTheme) -> impl IntoElement {
+    div()
+        .size_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .p(px(16.))
+        .child(
+            div()
+                .w_full()
+                .max_w(px(360.))
+                .text_center()
+                .text_size(px(13.))
+                .text_color(theme.text_secondary)
+                .child(text),
+        )
+}
+
 fn paper(colour: PageColour) -> Hsla {
     let [r, g, b] = colour.paper();
     rgb(u32::from(r) << 16 | u32::from(g) << 8 | u32::from(b)).into()
@@ -831,6 +873,7 @@ impl Render for PdfPanel {
             }
             let (_, h) = self.view_size();
             self.want_links(layout.visible(self.scroll.y, self.scroll.y + h), cx);
+            self.want_letters(layout.visible(self.scroll.y, self.scroll.y + h), cx);
             pages = self.draw_pages(&doc, &layout, bucket, &theme);
             self.sync_page_box(window, cx);
         }
@@ -839,7 +882,6 @@ impl Render for PdfPanel {
             .then(|| self.sidebar_panel(sidebar_width, window, &theme, cx));
         self.sidebar_shown = if sidebar.is_some() { sidebar_width } else { 0. };
         let find_bar = self.find_bar(&theme, cx);
-
         div()
             .id("pdf-panel")
             .track_focus(&self.focus_handle)
@@ -852,6 +894,8 @@ impl Render for PdfPanel {
             .on_action(cx.listener(|this, _: &PreviousPage, _, cx| this.page_by(-1, cx)))
             .on_action(cx.listener(|this, _: &FirstPage, _, cx| this.page_to_end(false, cx)))
             .on_action(cx.listener(|this, _: &LastPage, _, cx| this.page_to_end(true, cx)))
+            .on_action(cx.listener(|this, _: &Copy, _, cx| this.copy_selection(cx)))
+            .on_action(cx.listener(|this, _: &SelectAll, _, cx| this.select_page(None, cx)))
             .on_action(cx.listener(|this, _: &Find, window, cx| {
                 if this.shown.is_some() {
                     this.open_find(window, cx);
@@ -880,20 +924,9 @@ impl Render for PdfPanel {
                         .on_pinch(cx.listener(Self::on_pinch))
                         .child(measure)
                         .children(pages)
-                        .when_some(message, |d, text| {
-                            d.child(
-                                div()
-                                    .size_full()
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .p(px(24.))
-                                    .text_size(px(13.))
-                                    .text_color(theme.text_secondary)
-                                    .child(text),
-                            )
-                        })
-                        .children(find_bar),
+                        .when_some(message, |d, text| d.child(message_box(text, &theme)))
+                        .children(find_bar)
+                        .map(|d| Self::with_page_menu(d, cx)),
                 ),
             )
     }
@@ -969,6 +1002,9 @@ impl PdfPanel {
                         );
                     }
                 }
+            }
+            for mark in self.page_marks(i, layout.scale, theme) {
+                page = page.child(mark);
             }
             if let Some(pulse) = &self.pulse {
                 let strength = pulse.strength();

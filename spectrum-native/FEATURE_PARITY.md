@@ -61,7 +61,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 |---|---|---|---|---|
 | L1 | Collapsible left sidebar, `⌘\` | fe/app/EditorPage.tsx | 1c | built |
 | L2 | Files / Research / To-dos tabs at the top of the sidebar | fe/app/EditorPage.tsx | 1c | partial (only Files works; an extra Outline tab) |
-| L3 | To-dos tab badge counting open to-dos | fe/app/EditorPage.tsx | 11c to-dos & PDF notes | not started |
+| L3 | To-dos tab badge counting open to-dos | fe/app/EditorPage.tsx | 11c to-dos & PDF notes | built (11c: the count after "To-dos", yours open and the source's marks) |
 | L4 | Outline docked as a collapsible panel at the bottom-left, above Settings | fe/app/EditorPage.tsx | 2b (data) + 1c follow-up (dock) | built (4b: the open file's headings, a click goes to one) |
 | L5 | Editor left/centre, PDF right, resizable split remembered per project | fe/app/EditorPage.tsx (Layout) | 1c / 4b | partial (split resizes, not remembered) |
 | L6 | View modes Editor / Split / PDF with `⌘1 ⌘2 ⌘3` and a header switcher | fe/app/EditorPage.tsx | 4b | built (4b: `⌘1 ⌘2 ⌘3`, a switcher in the title bar, palette commands) |
@@ -364,7 +364,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | PDF2 | Zoom: pinch, `⌘`+wheel, `⌘=`/`⌘−`; fit width `⌘0`, fit page `⌘9` | fe/editor/PdfPreview.tsx | 4a | built (`spectrum_pdf::bind_keys`; 2.8's menu of fixed sizes became −/+ and a Fit width/Fit page switch) |
 | PDF3 | Page colours: White/Cream/Sepia/Grey in light, Dark/Black/Dimmed/White in dark | fe/editor/PdfPreview.tsx | 4a | built (`PageColour`, 2.8's CSS filters exactly; the ··· menu to pick one is 4b's) |
 | PDF4 | Two-page view | fe/app/EditorPage.tsx | 4c PDF extras | built (4c: ··· menu; pages in pairs, fit modes fit two across) |
-| PDF5 | Sticky notes on the PDF ("Add a note here"), saved in `.spectrum/notes` | fe/app/EditorPage.tsx, be/routes/notes.js | 11c to-dos & PDF notes | not started |
+| PDF5 | Sticky notes on the PDF ("Add a note here"), saved in `.spectrum/notes` | fe/app/EditorPage.tsx, be/routes/notes.js | 11c to-dos & PDF notes | built (11c: pins on the pages, the PDF sidebar's Notes tab, × with Undo, Clear all asks) |
 | PDF6 | Links work: contents, `\ref`, `\eqref`, `\cite` jump; web links open the browser; links into a linked document open its PDF | fe/editor/PdfPreview.tsx | 4c (was 4b) | partial (4c: contents, `\ref`, `\eqref`, `\cite` jump; web links open the browser; a link into another document opens the first `\externaldocument`'s PDF, as PDFium doesn't name the file) |
 | PDF7 | Double-click PDF → source line (SyncTeX for LaTeX; word matching for Typst/Markdown; Tinymist exact on its version) | fe/editor/synctex.ts, be/services/synctex.js | 3c + 4b | partial (4b: SyncTeX for LaTeX, word matching for Typst/Markdown and when SyncTeX has no answer; Tinymist's exact place: 4c) |
 | PDF8 | Double-click source → PDF scrolls there | fe/editor/synctex.ts | 3c + 4b | built (4b: double-click or `⌘`-click; Typst/Markdown by the line's words) |
@@ -379,10 +379,10 @@ into the docked bottom-left panel the plan now draws (row L4).
 | PDF17 | Download the PDF (Finder-style "Thesis v1.2 2.pdf" naming) | fe/app/EditorPage.tsx, tauri/src/main.rs (download_path) | 4c | built (4c: into Downloads, Finder-style numbering, revealed; main under the project's name) |
 | PDF18 | Export to Word (.docx) | be/routes/projects.js (export/docx) | 11b import, export & transfer | removed (user, 29 Nov) |
 | PDF19 | Send page to agent (right-click), with the source line of the spot | fe/editor/agent/handoff.ts | 6e agent workspace UI | not started |
-| PDF20 | Add to-do here on a PDF page | fe/app/EditorPage.tsx | 11c | not started |
+| PDF20 | Add to-do here on a PDF page | fe/app/EditorPage.tsx | 11c | built (11c: the page's right-click menu) |
 | PDF21 | Live (Typst): Tinymist's preview as you type; says why when it can't show, Back to the PDF | fe/editor/liveFrame.ts, be/routes/tinymist.js | 4c | built (4c: Tinymist lays out the unsaved text 300 ms after each edit into the PDF pane; the bar says why when it can't, Back to the PDF) |
 | PDF22 | Markdown live preview (eye): maths, Mermaid, numbered refs, pictures; follows scroll; double-click goes to the line | fe/editor/MarkdownPreview.tsx, fe/editor/previewText.ts | 4c | partial (4c: display maths, numbered references, pictures, follows scroll, double-click to the line; Mermaid shows Spectrum's kept picture, else its code until 9e's renderer; inline maths is styled text) |
-| PDF25 | Select text in the PDF by dragging (double-click a word only when it doesn't jump to source; triple-click a line), Copy with ⌘C/Ctrl+C and the right-click menu, Select all on a page | fe/editor/PdfPreview.tsx (pdf.js text layer) | 11c (gap found 30 Nov; Blueprint 4 DoD p4-2) | not started |
+| PDF25 | Select text in the PDF by dragging (double-click a word only when it doesn't jump to source; triple-click a line), Copy with ⌘C/Ctrl+C and the right-click menu, Select all on a page | fe/editor/PdfPreview.tsx (pdf.js text layer) | 11c (gap found 30 Nov; Blueprint 4 DoD p4-2) | built (11c: drag, triple-click a line, Option/Alt-double-click a word, ⌘C/Ctrl+C, right-click Copy and Select all on this page) |
 | PDF23 | Chapter-only compile named in the PDF pane | fe/app/EditorPage.tsx | 3d | built (3d) |
 | PDF24 | 100-page TikZ PDF within memory budget; tile cache | — | 4a | built (peak 127.6 MB of 128; `tests/perf.rs`) |
 
@@ -428,21 +428,21 @@ into the docked bottom-left panel the plan now draws (row L4).
 | O2 | With TexLab: whole document across `\input`, section numbers from the last compile, figures/tables by caption | fe/editor/lsp/outline.ts | 5c | partial (TexLab's symbols for the open file, numbered after a compile, floats by caption; across \input: not yet) |
 | O3 | Typst outline follows `#include` at any depth, numbered from the last compile, whole document when a chapter is open | fe/editor/outlines.ts | 2b | not started |
 | O4 | Markdown outline | fe/editor/outlines.ts | 2b | not started |
-| TD1 | Mine: to-dos with tick box, text, optional link (source line found again by text, PDF page, reference), Edit, Delete | fe/editor/TodosList.tsx, fe/editor/todos.ts | 11c to-dos & PDF notes | not started |
-| TD2 | In the source: `\todo`, `\missingfigure`, `\fixme`, fixme `\fx*`, `TODO`/`FIXME`/`XXX`, `// TODO`, `<!-- TODO -->` | fe/editor/todos.ts | 11c | not started |
-| TD3 | Add box with Return or +, stays at the top; Open/Done/All with counts | fe/editor/TodosList.tsx | 11c | not started |
-| TD4 | Add to-do here (editor right-click) links selected words or the line | fe/app/EditorPage.tsx | 11c | not started |
-| TD5 | Notes on a to-do (up to 4000 chars), two lines until clicked | fe/editor/TodosList.tsx | 11c | not started |
-| TD6 | Edit in place by double-click; Return / ⌘Return saves, Esc reverts | fe/editor/TodosList.tsx | 11c | not started |
-| TD7 | Delete and Clear done with Undo | fe/editor/TodosList.tsx | 11c | not started |
-| TD8 | Groups: New group, starter groups (Checking, Spelling, References, Still to write) showing their colour, fold, rename, move up/down, delete (keeps to-dos, Undo) | fe/editor/TodosList.tsx | 11c | not started |
-| TD9 | Drag to a group, to the top, or between to-dos; Esc cancels; Move up/down/to group from the row's arrows button | fe/editor/TodosList.tsx | 11c | not started |
-| TD10 | Colours from the wheel without blue; group colour; ungrouped get the least-similar of five | fe/editor/todos.ts | 11c | not started |
-| TD11 | Highlight of linked words in the to-do's colour, follows typing; "text changed" / "text removed" | fe/editor/todoHighlights.ts | 11c | not started |
-| TD12 | New to-dos go at the end or by line (setting) | fe/app/settings.ts (todoPlacement) | 11c | not started |
-| TD13 | Sidebar search finds to-dos by text, notes, links and group | fe/editor/TodosList.tsx | 11c | not started |
+| TD1 | Mine: to-dos with tick box, text, optional link (source line found again by text, PDF page, reference), Edit, Delete | fe/editor/TodosList.tsx, fe/editor/todos.ts | 11c to-dos & PDF notes | built (11c) |
+| TD2 | In the source: `\todo`, `\missingfigure`, `\fixme`, fixme `\fx*`, `TODO`/`FIXME`/`XXX`, `// TODO`, `<!-- TODO -->` | fe/editor/todos.ts | 11c | built (11c: spectrum-editor `todos`, listed under "From comments in your files") |
+| TD3 | Add box with Return or +, stays at the top; Open/Done/All with counts | fe/editor/TodosList.tsx | 11c | built (11c) |
+| TD4 | Add to-do here (editor right-click) links selected words or the line | fe/app/EditorPage.tsx | 11c | built (11c) |
+| TD5 | Notes on a to-do (up to 4000 chars), two lines until clicked | fe/editor/TodosList.tsx | 11c | built (11c) |
+| TD6 | Edit in place by double-click; Return / ⌘Return saves, Esc reverts | fe/editor/TodosList.tsx | 11c | built (11c) |
+| TD7 | Delete and Clear done with Undo | fe/editor/TodosList.tsx | 11c | built (11c: an Undo toast) |
+| TD8 | Groups: New group, starter groups (Checking, Spelling, References, Still to write) showing their colour, fold, rename, move up/down, delete (keeps to-dos, Undo) | fe/editor/TodosList.tsx | 11c | built (11c) |
+| TD9 | Drag to a group, to the top, or between to-dos; Esc cancels; Move up/down/to group from the row's arrows button | fe/editor/TodosList.tsx | 11c | built (11c: Move up/down/to in the row's ··· menu) |
+| TD10 | Colours from the wheel without blue; group colour; ungrouped get the least-similar of five | fe/editor/todos.ts | 11c | built (11c: the calm pastels of the 11-hue wheel) |
+| TD11 | Highlight of linked words in the to-do's colour, follows typing; "text changed" / "text removed" | fe/editor/todoHighlights.ts | 11c | built (11c: written back on autosave and when the file closes) |
+| TD12 | New to-dos go at the end or by line (setting) | fe/app/settings.ts (todoPlacement) | 11c | built (11c) |
+| TD13 | Sidebar search finds to-dos by text, notes, links and group | fe/editor/TodosList.tsx | 11c | built (11c: a search field in the tab) |
 | TD14 | Send to agent on a to-do | fe/editor/agent/handoff.ts | 6e | not started |
-| TD15 | Each to-do a file in `.spectrum/todos`; groups in project settings; old order kept | be/routes/todos.js | 11c | not started |
+| TD15 | Each to-do a file in `.spectrum/todos`; groups in project settings; old order kept | be/routes/todos.js | 11c | built (11c) |
 
 ## Document insights
 
@@ -746,7 +746,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | S-ED1 | Insert `\cite` after adding a reference | fe/app/settings.ts | 7b | built (Auto-insert \cite) |
 | S-ED2 | Typing: Continue lists, Close maths delimiters | fe/app/settings.ts | 2d | built (11a rows, applied live) |
 | S-ED3 | Show the maths at the cursor | fe/app/settings.ts | 2d | built (11a row, applied live) |
-| S-ED4 | New to-dos go | fe/app/settings.ts | 11c | partial (11a: the choice; to-dos are 11c's) |
+| S-ED4 | New to-dos go | fe/app/settings.ts | 11c | built (11a: the choice; 11c: to-dos follow it) |
 | S-ED5 | Jump between source and PDF: double-click switch, highlight colour (accent/yellow/green/pink/blue/custom), seconds; PDF follows the open file | fe/app/settings.ts | 4b | partial (4b reads the switch, colour and seconds; the Settings UI: 11a; PDF follows the open file: 4c; 11a: switch, colour, custom colour, seconds, PDF follows the open file; following is 4c's) |
 | S-ED6 | Font, size, keys, light/dark themes, colours | fe/app/settings.ts | 2e | built (11a: font, custom font, size, keys, light/dark themes, per-role colours per mode, applied live) |
 | **Engines** | | | | |
@@ -884,7 +884,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | DK4 | API keys from 2.8 (Keychain service names, `keys.dpapi`) still read | be/services/keyStore.js | 1b | built (crate tests) |
 | DK5 | `trusted-projects.json` format | be/services/trustService.js | 3b | built |
 | DK6 | SyncTeX cache location and code-page decoding | be/services/synctex.js | 3c | built (legacy 1.4/1.7 caches not read, decision 33) |
-| DK7 | `.spectrum/todos`, `.spectrum/notes`, `.spectrum/research`, chats, todo groups | be/routes/*.js | 11c / 7b / 6b | not started |
+| DK7 | `.spectrum/todos`, `.spectrum/notes`, `.spectrum/research`, chats, todo groups | be/routes/*.js | 11c / 7b / 6b | partial (11c: to-dos, notes and groups; research 7b; chats 6b) |
 | DK8 | Checkpoint store compatible with 2.8 and 1.10.4 | be/services/versionService.js | 8 | not started |
 | DK9 | `github.json`, `zotero.json`, settings repo clone, `.git/info/exclude` | be/services/githubService.js | 8b / 7 | not started |
 | DK10 | Agent memory, sessions, transcripts, instruction approvals on this computer | be/services/agentMemory.js | 6c / 6g | partial (6c: a run's folders, journals and the MCP list; transcripts 6e, memory and approvals 6g) |

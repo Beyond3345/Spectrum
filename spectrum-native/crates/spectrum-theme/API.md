@@ -37,3 +37,5 @@ the crate; the ledger links here.
 - Accent (11a): `Accent::{CalmSlate, Colour(rgb)}` (`from_setting(value, custom)`), `ACCENTS` (2.8's values and colours; "system" is
   Calm Slate, the plan's own tokens, since GPUI can't read the system accent), `SpectrumTheme::set_accent(accent, cx)` (Compile's fill and
   label, focus ring, selection; `apply` keeps it), `accent_choice()`.
+- To-dos (11c): `TODO_HUES` (11 calm `(light, dark)` pairs in 2.8's wheel order, Red … Purple), `SpectrumTheme::todo_hue(ix)`
+  (the dot and group colour, the same in both colour styles), `todo_wash(ix)` (the editor's highlight).
