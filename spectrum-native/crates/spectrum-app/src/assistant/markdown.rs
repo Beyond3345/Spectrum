@@ -302,7 +302,8 @@ pub(crate) fn parse(markdown: &str) -> Vec<Block> {
 /// What a display formula looks like now: its image, or its source while it's drawn or when it
 /// can't be.
 pub(crate) enum MathsView {
-    Image(std::sync::Arc<gpui_kit::Image>),
+    /// The picture and its width and height in pixels.
+    Image(std::sync::Arc<gpui_kit::Image>, (f32, f32)),
     Source,
 }
 
@@ -529,11 +530,11 @@ fn render_block(
                 .into_any_element()
         }
         Block::Maths(tex) => match maths(tex) {
-            MathsView::Image(image) => div()
+            MathsView::Image(image, (width, height)) => div()
                 .flex()
                 .justify_center()
                 .py(px(2.))
-                .child(gpui_kit::img(image).max_w_full())
+                .child(gpui_kit::img(image).w(px(width)).h(px(height)).max_w_full())
                 .into_any_element(),
             MathsView::Source => div()
                 .p(px(8.))

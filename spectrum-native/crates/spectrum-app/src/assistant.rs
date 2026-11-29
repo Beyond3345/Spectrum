@@ -88,7 +88,9 @@ impl Entry {
 
 enum MathsState {
     Drawing,
-    Ready(Arc<gpui_kit::Image>),
+    /// The picture and its size in pixels, known before GPUI decodes it, so the thread's height
+    /// is right in the frame it arrives and the scroll to the foot lands there.
+    Ready(Arc<gpui_kit::Image>, (f32, f32)),
     Failed,
 }
 
@@ -461,10 +463,13 @@ impl AssistantPanel {
         });
         cx.spawn(async move |this, cx| {
             let state = match drawing.await {
-                Ok(svg) => MathsState::Ready(Arc::new(gpui_kit::Image::from_bytes(
-                    gpui_kit::ImageFormat::Svg,
-                    svg,
-                ))),
+                Ok(svg) => match maths::svg_size(&svg) {
+                    Some(size) => MathsState::Ready(
+                        Arc::new(gpui_kit::Image::from_bytes(gpui_kit::ImageFormat::Svg, svg)),
+                        size,
+                    ),
+                    None => MathsState::Failed,
+                },
                 Err(err) => {
                     tracing::debug!(%err, "display maths shown as its source");
                     MathsState::Failed
@@ -482,7 +487,9 @@ impl AssistantPanel {
 
     fn maths_view(&self, tex: &str, theme: &SpectrumTheme) -> markdown::MathsView {
         match self.maths.get(&format!("{}{tex}", hex_of(theme.text))) {
-            Some(MathsState::Ready(image)) => markdown::MathsView::Image(image.clone()),
+            Some(MathsState::Ready(image, size)) => {
+                markdown::MathsView::Image(image.clone(), *size)
+            }
             _ => markdown::MathsView::Source,
         }
     }

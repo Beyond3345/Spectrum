@@ -406,6 +406,23 @@ pub(crate) fn document(maths: &str, colour: &str) -> String {
     )
 }
 
+/// An SVG's `width` and `height` (Typst writes points) in pixels, as GPUI draws it.
+pub(crate) fn svg_size(svg: &[u8]) -> Option<(f32, f32)> {
+    let head = std::str::from_utf8(svg.get(..svg.len().min(400))?).ok()?;
+    let tag = &head[..head.find('>')?];
+    let value = |name: &str| -> Option<f32> {
+        let from = tag.find(&format!(" {name}=\""))? + name.len() + 3;
+        let text = &tag[from..from + tag[from..].find('"')?];
+        let number: f32 = text.trim_end_matches("pt").parse().ok()?;
+        Some(if text.ends_with("pt") {
+            number * 4. / 3.
+        } else {
+            number
+        })
+    };
+    Some((value("width")?, value("height")?))
+}
+
 /// Draws a Typst document to SVG with the Typst at `typst`. Blocking: run it off the UI thread.
 pub(crate) fn render(typst: &Path, source: &str) -> Result<Vec<u8>, String> {
     use std::io::Write;
@@ -457,5 +474,12 @@ mod tests {
             assert_eq!(tex_to_typst(tex).as_deref(), Some(typst), "{tex}");
         }
         assert_eq!(tex_to_typst(r"\weird{x}"), None);
+    }
+
+    #[test]
+    fn an_svgs_size_is_read_in_pixels() {
+        let svg = br#"<svg viewBox="0 0 72 36" width="72pt" height="36pt" xmlns="http://www.w3.org/2000/svg"></svg>"#;
+        assert_eq!(svg_size(svg), Some((96., 48.)));
+        assert_eq!(svg_size(b"<svg></svg>"), None);
     }
 }
