@@ -153,6 +153,8 @@ pub struct LastCompile {
     pub only: Option<String>,
     /// Documents compiled first for their cross-references, and whether each compiled.
     pub linked: Vec<(PathBuf, bool)>,
+    /// The PDF it made, in the build folder.
+    pub pdf: Option<PathBuf>,
 }
 
 /// What a compile is asked to do.
@@ -563,6 +565,7 @@ impl WorkspaceView {
             biber_missing: outcome.biber_missing,
             only: outcome.only,
             linked: outcome.linked,
+            pdf: outcome.pdf.clone(),
         });
         self.log = outcome.log;
         self.refresh_insights(cx);

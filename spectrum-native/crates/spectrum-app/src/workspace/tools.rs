@@ -1,5 +1,5 @@
 //! The Tools panel under the editor and the PDF: its tabs and the compile's summary; the Logs
-//! tab's body is `logs.rs`. Review, Versions and GitHub arrive with their sessions.
+//! tab's body is `logs.rs`, Review's is `crate::review` (session 7c). Versions and GitHub arrive with 8b.
 
 use super::WorkspaceView;
 use super::view::not_built;
@@ -58,9 +58,18 @@ impl WorkspaceView {
         theme: &SpectrumTheme,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
+        let logs = self.tools_tab == ToolsTab::Logs;
+        let body = match self.review_panel().filter(|_| !logs) {
+            Some(review) => gpui_kit::div()
+                .flex_1()
+                .min_h_0()
+                .child(review.clone())
+                .into_any_element(),
+            None => self.logs_body(theme, cx),
+        };
         let tabs = ToolsTab::ALL.iter().enumerate().map(|(ix, &tab)| {
             let calm = theme.tools_tab(tab);
-            let on = tab == ToolsTab::Logs;
+            let on = tab == self.tools_tab;
             let glyph = match tab {
                 ToolsTab::Logs => SpectrumIcon::Logs,
                 ToolsTab::Review => SpectrumIcon::Review,
@@ -76,11 +85,10 @@ impl WorkspaceView {
             tag(("tools-tab", ix), "", look, theme)
                 .child(icon(glyph, 11., calm.fg))
                 .child(tab.name())
-                .on_click(move |_, window, cx| {
-                    if !on {
-                        not_built(window, cx, tab.name(), "its own panel");
-                    }
-                })
+                .on_click(cx.listener(move |this, _, window, cx| match tab {
+                    ToolsTab::Logs | ToolsTab::Review => this.set_tools_tab(tab, window, cx),
+                    _ => not_built(window, cx, tab.name(), "its own panel"),
+                }))
         });
         let hover = theme.bg_hover;
         panel(theme)
@@ -113,7 +121,7 @@ impl WorkspaceView {
                                     .truncate()
                                     .text_size(px(12.))
                                     .text_color(theme.text_secondary)
-                                    .child(self.compile_summary()),
+                                    .when(logs, |d| d.child(self.compile_summary())),
                             ),
                     )
                     .child(
@@ -136,7 +144,7 @@ impl WorkspaceView {
                             .on_click(cx.listener(|this, _, _, cx| this.set_tools_open(false, cx))),
                     ),
             )
-            .child(self.logs_body(theme, cx))
+            .child(body)
     }
 
     /// The running compile's output, where the PDF is (Settings' `liveOutput`): the last lines,

@@ -665,19 +665,19 @@ into the docked bottom-left panel the plan now draws (row L4).
 
 | # | Feature | 2.8.1 source | 3.0.0 session | Status |
 |---|---|---|---|---|
-| RV1 | Tools › Review: a panel per check with icon, line, status and Run; Run all; Reset | fe/editor/tools/ReviewTab.tsx | 7c review & preflight | not started |
-| RV2 | Compiles first only for PDF checks and only when the PDF is stale | fe/editor/tools/reviewRun.ts | 7c | not started |
-| RV3 | Compile and layout checks (errors, overfull, ??, missing glyphs, rerun, duplicate destinations, page sizes, text past edge) | fe/editor/preflight/run.ts | 7c | partial (checks in logic in spectrum-references, PDF facts from 7c) |
-| RV4 | References and assets (missing entries/labels, duplicates, missing fields, bad DOIs, uncited, missing images, unreferenced floats, TexLab) | fe/editor/preflight/run.ts | 7c | partial (checks in logic in spectrum-references, incl. TexLab diagnostics passed in; panel in 7c) |
-| RV5 | Privacy and blind review (secrets, `\todo`, TODO, highlights; Double-blind: `\author`, `\thanks`, acknowledgements, PDF Author) | fe/editor/preflight/run.ts | 7c | partial (checks in logic in spectrum-references; panel in 7c) |
-| RV6 | Accessibility (title, language, tags, bookmarks, small text, textless pages, alt text, skipped headings, vague links); Tags and alt text switch; Screen reader view | fe/editor/preflight/pdfFacts.ts | 7c | partial (checks in logic in spectrum-references, PDF facts from 7c; Screen reader view in 7c) |
-| RV7 | Submission readiness (PDF version, encryption, unembedded/Type 3 fonts, absolute paths, case-only names, image formats, file names, abstract, keywords) | fe/editor/preflight/run.ts | 7c | partial (checks in logic in spectrum-references, PDF facts from 7c) |
-| RV8 | Verify citations: Crossref/doi.org, arXiv, OpenAlex; retracted/unknown/differing with record and link; which .bib read | fe/editor/tools/ReferenceCheck.tsx, be/services/referenceCheck.js | 7 + 7c | partial (logic in spectrum-references; panel in 7c) |
-| RV9 | AI review: summary, strengths, score, confidence, limits, Major/Minor/Note points with line; parts of ~160k chars with progress; Stop keeps parts | be/services/reviewService.js | 7c + 6a | not started |
-| RV10 | Typst and Markdown documents run their subsets | fe/editor/tools/ReviewTab.tsx | 7c | partial (Markdown and Typst subsets in logic in spectrum-references; panel in 7c) |
-| RV11 | "Compile first" instead of false all-clear; unreadable PDF says why | fe/editor/tools/ReviewTab.tsx | 7c | not started |
-| RV12 | Rows jump to line or PDF page; Show in PDF; Fix with AI per row or group; Dismiss; Send to agent | fe/editor/tools/ReviewTab.tsx | 7c | not started |
-| RV13 | Status line (last run, source changed since); Copy report as Markdown; latest run kept until quit | fe/editor/tools/ReviewTab.tsx | 7c | not started |
+| RV1 | Tools › Review: a panel per check with icon, line, status and Run; Run all; Reset | fe/editor/tools/ReviewTab.tsx | 7c review & preflight | built (7c: Blueprint 7 rows with icon, brief, status and Run; Run all / Stop; Reset) |
+| RV2 | Compiles first only for PDF checks and only when the PDF is stale | fe/editor/tools/reviewRun.ts | 7c | built (7c: compiles only for PDF groups when the last compile isn’t this document’s or a source file or .bib is newer than its PDF) |
+| RV3 | Compile and layout checks (errors, overfull, ??, missing glyphs, rerun, duplicate destinations, page sizes, text past edge) | fe/editor/preflight/run.ts | 7c | built (7c: PDF facts via spectrum-pdf `PdfEngine::facts`) |
+| RV4 | References and assets (missing entries/labels, duplicates, missing fields, bad DOIs, uncited, missing images, unreferenced floats, TexLab) | fe/editor/preflight/run.ts | 7c | built (7c: TexLab diagnostics for every file kept for the run) |
+| RV5 | Privacy and blind review (secrets, `\todo`, TODO, highlights; Double-blind: `\author`, `\thanks`, acknowledgements, PDF Author) | fe/editor/preflight/run.ts | 7c | built (7c: Double-blind switch) |
+| RV6 | Accessibility (title, language, tags, bookmarks, small text, textless pages, alt text, skipped headings, vague links); Tags and alt text switch; Screen reader view | fe/editor/preflight/pdfFacts.ts | 7c | partial (7c: built with the Tags and alt text switch and Screen reader view; a tagged PDF’s figure alt text isn’t read, as pdfium-render has no safe struct-tree API, so the source’s alt= keys are checked and the row says so) |
+| RV7 | Submission readiness (PDF version, encryption, unembedded/Type 3 fonts, absolute paths, case-only names, image formats, file names, abstract, keywords) | fe/editor/preflight/run.ts | 7c | built (7c: Type 3 fonts as PDFium’s embedded fonts with no font file) |
+| RV8 | Verify citations: Crossref/doi.org, arXiv, OpenAlex; retracted/unknown/differing with record and link; which .bib read | fe/editor/tools/ReferenceCheck.tsx, be/services/referenceCheck.js | 7 + 7c | built (7c: panel; reads the .bib files the document loads, else every one, and says which) |
+| RV9 | AI review: summary, strengths, score, confidence, limits, Major/Minor/Note points with line; parts of ~160k chars with progress; Stop keeps parts | be/services/reviewService.js | 7c + 6a | built (7c: Main model through the Assistant’s source; parts of 160k characters with progress; Stop keeps the parts done) |
+| RV10 | Typst and Markdown documents run their subsets | fe/editor/tools/ReviewTab.tsx | 7c | built (7c: Typst and Markdown show no Accessibility or Submission rows; their References tags) |
+| RV11 | "Compile first" instead of false all-clear; unreadable PDF says why | fe/editor/tools/ReviewTab.tsx | 7c | built (7c: no compile of this document gives Compile first, never an old log; an unreadable PDF says why) |
+| RV12 | Rows jump to line or PDF page; Show in PDF; Fix with AI per row or group; Dismiss; Send to agent | fe/editor/tools/ReviewTab.tsx | 7c | partial (7c: jumps, page, Show in PDF, Fix with AI per row and group, Dismiss; Send to agent goes to the Assistant until 6e’s agent workspace lands) |
+| RV13 | Status line (last run, source changed since); Copy report as Markdown; latest run kept until quit | fe/editor/tools/ReviewTab.tsx | 7c | built (7c: source changed follows edits in Spectrum only; Copy report; results kept per project until quit) |
 
 ## Versions & checkpoints
 

@@ -17,6 +17,11 @@ mod mac {
         include!("snapshot/audit.rs");
     }
 
+    /// Session 7c's Tools › Review.
+    mod review {
+        include!("snapshot/review.rs");
+    }
+
     use gpui_kit::{
         AppContext, Entity, Focusable, VisualTestAppContext, WindowHandle, base::Root, px, size,
     };
@@ -399,6 +404,10 @@ def f(x):
         save(cx, window, &format!("editor-layers-{suffix}"));
     }
 
+    #[allow(
+        clippy::too_many_lines,
+        reason = "every case in order, and the ONLY switches"
+    )]
     pub fn main() {
         if std::env::var_os("SPECTRUM_SNAPSHOT").is_none() {
             eprintln!("snapshot: skipped (set SPECTRUM_SNAPSHOT=1 to render)");
@@ -438,6 +447,12 @@ def f(x):
             cx.update(spectrum_editor::init);
             spectrum_app::runtime::init().unwrap();
             insights(&mut cx, &paths, temp.path());
+            return;
+        }
+        // SPECTRUM_SNAPSHOT_ONLY=review: just Tools › Review (session 7c)
+        if std::env::var("SPECTRUM_SNAPSHOT_ONLY").as_deref() == Ok("review") {
+            cx.update(spectrum_editor::init);
+            review::screens(&mut cx, &paths, temp.path());
             return;
         }
         // SPECTRUM_SNAPSHOT_ONLY=insert: just the Insert figure and table pictures
@@ -534,6 +549,7 @@ def f(x):
         insert_tools(&mut cx, &paths, temp.path());
         audit::narrow(&mut cx, &paths, temp.path());
         insights(&mut cx, &paths, temp.path());
+        review::screens(&mut cx, &paths, temp.path());
     }
 
     /// Blueprint 8's Document insights: a thesis with an `\input` chapter, a kept `.aux` for the numbers and

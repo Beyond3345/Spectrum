@@ -191,6 +191,25 @@ the crate; the ledger links here.
 - Tests: `insights/tests.rs`; snapshots `insights-{overview,headings,labels}-{240,430}-{light,dark}`, `insights-workspace-*`
   (`SPECTRUM_SNAPSHOT_ONLY=insights`).
 
+## Tools › Review (session 7c; `review.rs`, `review/{run,view}.rs`, `workspace/{review,tools}.rs`)
+
+- `review::ReviewPanel::new(root, Source, cx)` (the Review tab's body, Blueprint 7's rows): `set_doc`, `set_ai_ready`, `run(Vec<Check>)`
+  (emits `Run`), `stop`, `reset`, `set_open(check, bool)`, `dismiss(id)`, `restore_dismissed`, `set_anonymous`, `set_accessibility_tags`,
+  `note_change`, `run_all_checks`, `results() -> &Results`, `last_run() -> Option<&LastRun { at, doc, changed }>`, `group_status`,
+  `scroll_to_end`, `reader_sheet(cx)` (the screen reader view); the workspace feeds it with `set_step`, `set_group(group, result, done)`,
+  `ran(doc)`. Emits `ReviewEvent::{Run(Vec<Check>), Stop, Jump { file, line }, ShowPage(page), ShowInPdf { file, line }, Fix { prompt,
+  file, line }, SendToAgent(text)}`. `Check::{Group(Group), Verify, Ai}` (`ALL`, `label`, `brief`, `description`, `tags(doc, a11y)`),
+  `checks_for(doc)` (Typst and Markdown: no Accessibility or Submission). Results are kept per project root until Spectrum quits.
+  Verify citations and the AI review run in the panel (`review/run.rs`: `verify_entries` + `check_references` on Tokio; the AI review
+  through the Assistant's `Source` with `ModelRole::Main`, a part at a time, Stop keeps the parts done).
+- Workspace: `tools_tab()`, `set_tools_tab(ToolsTab, window, cx)` (Logs and Review; Versions and GitHub still say "not in this build"),
+  `review_panel()`. A run saves, reads the source off the UI thread (TexLab's diagnostics for every file kept from `lsp_diagnostics`),
+  shows the source half, then for the PDF groups compiles first unless the last compile is this document's and its PDF is newer than
+  every file it reads and every `.bib` (polls the compile every 200 ms), and reads the PDF with `PdfEngine::facts`. No compile of this
+  document: gaps say "Compile first", never an old log. `LastCompile.pdf` added. Fix with AI opens the file at the line and sends an
+  `Ask::Chat` to the Assistant; Send to agent goes to the Assistant too (the agent workspace is 6e).
+- Tests: `review/tests.rs`, `tests/review.rs`; snapshots `review-{,narrow-}{light,dark}{,-idle,-ai}` (`SPECTRUM_SNAPSHOT_ONLY=review`).
+
 ## Plan audit (session 11f)
 
 - `SPECTRUM_SNAPSHOT_ONLY=audit` renders the audited screens (workspace, Home, Assistant, Tools/Logs, palette, first run, the
