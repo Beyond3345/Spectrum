@@ -13,6 +13,7 @@ mod sandbox;
 mod synctex;
 mod system_check;
 mod trust;
+mod warm_up;
 
 pub use blocked::blocked_notes;
 pub use engines::{
@@ -32,7 +33,7 @@ pub use process::CancelToken;
 pub use runner::{
     BibTool, CompileEvent, CompileOutcome, CompileRequest, CompileStatus, LatexEngine,
     MarkdownEngine, Runner, SourceCopy, Toolchain, Trust, compile, external_documents,
-    kept_aux_labels,
+    kept_aux_labels, page_colour_lines, stop_preamble_formats,
 };
 #[cfg(target_os = "macos")]
 pub use sandbox::{CompileSandbox, Confinement};
@@ -42,6 +43,7 @@ pub use synctex::{
 };
 pub use system_check::{Check, CheckStatus, SystemChecker, SystemReport, parse_version, tex_name};
 pub use trust::{is_trusted, set_trusted};
+pub use warm_up::{WarmUpState, tectonic_online, warm_up_state, warm_up_tectonic};
 
 /// A pattern written in this crate. Every one is compiled by the tests, so a typo fails them.
 #[allow(
