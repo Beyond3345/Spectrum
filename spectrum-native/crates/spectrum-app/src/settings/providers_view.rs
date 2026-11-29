@@ -52,12 +52,26 @@ fn api_name(p: Option<&Preset>) -> &'static str {
 }
 
 /// A mark in a small tile: one line colour, or the AI band's colour for Full marks.
-fn mark_tile(theme: &SpectrumTheme, mark: SpectrumIcon, full: bool) -> gpui_kit::Div {
-    let colour = if full {
-        theme.toolbar(ToolbarSlot::Grammar).fg
-    } else {
-        theme.text_secondary
-    };
+/// The pastel a provider’s mark is drawn in (Blueprint 12: `OpenAI` sage, Anthropic apricot, Gemini slate
+/// blue …); the calm palette's, so Simple style draws them neutral.
+fn brand_slot(id: &str) -> ToolbarSlot {
+    match id {
+        "openai" => ToolbarSlot::Diagram,
+        "anthropic" => ToolbarSlot::Figure,
+        "gemini" | "google" => ToolbarSlot::Grammar,
+        "deepseek" => ToolbarSlot::Jyutping,
+        "ollama" | "ollama-cloud" => ToolbarSlot::Assistant,
+        "moonshot" | "kimi" => ToolbarSlot::Insights,
+        "qwen" | "dashscope" => ToolbarSlot::Agent,
+        "glm" | "zhipu" | "zai" => ToolbarSlot::Table,
+        "meta" | "llama" => ToolbarSlot::Insert,
+        _ => ToolbarSlot::Tools,
+    }
+}
+
+/// A provider's line mark in its pastel; Full marks sit on a tile of that colour.
+fn mark_tile(theme: &SpectrumTheme, id: &str, full: bool) -> gpui_kit::Div {
+    let calm = theme.toolbar(brand_slot(id));
     div()
         .flex_none()
         .size(px(30.))
@@ -65,10 +79,10 @@ fn mark_tile(theme: &SpectrumTheme, mark: SpectrumIcon, full: bool) -> gpui_kit:
         .items_center()
         .justify_center()
         .rounded(px(8.))
-        .bg(theme.bg_subtle)
-        .border_1()
-        .border_color(theme.border)
-        .child(icon(mark, 17., colour))
+        .when(full, |d| {
+            d.bg(calm.active).border_1().border_color(calm.hover)
+        })
+        .child(icon(brand_mark(id), 18., calm.fg))
 }
 
 fn card(theme: &SpectrumTheme) -> gpui_kit::Div {
@@ -149,7 +163,7 @@ impl SettingsView {
                 .flex()
                 .items_center()
                 .gap(px(10.))
-                .child(mark_tile(theme, brand_mark(&conn.id), self.full_marks()))
+                .child(mark_tile(theme, &conn.id, self.full_marks()))
                 .child(
                     div()
                         .flex_1()
@@ -408,7 +422,7 @@ impl SettingsView {
                     .px(px(8.))
                     .border_b_1()
                     .border_color(theme.border)
-                    .child(mark_tile(theme, brand_mark(&id), full))
+                    .child(mark_tile(theme, &id, full))
                     .child(
                         div()
                             .flex_1()

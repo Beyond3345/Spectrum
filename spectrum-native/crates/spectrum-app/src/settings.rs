@@ -359,7 +359,7 @@ impl SettingsView {
                         .gap(px(8.))
                         .text_size(px(12.5))
                         .text_color(if on { theme.text } else { theme.text_secondary })
-                        .when(on, |d| d.bg(theme.bg_selected))
+                        .when(on, |d| d.bg(calm.active))
                         .when(!on, |d| d.hover(move |s| s.bg(hover)))
                         .cursor_pointer()
                         .child(icon(pane.icon(), 14., calm.fg))

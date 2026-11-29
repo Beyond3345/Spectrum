@@ -159,7 +159,45 @@ pub(super) fn field_row(
                 }
             };
             let short = options.len() <= 4 && options.iter().all(|(_, l)| l.chars().count() <= 14);
-            if short {
+            if field.keys == ["accent"] {
+                // Blueprint 3: the accent's own colour behind its name
+                let pick = Rc::new(pick);
+                let labels: Vec<SharedString> =
+                    options.iter().map(|(_, l)| l.clone().into()).collect();
+                let current = selected
+                    .and_then(|ix| labels.get(ix).cloned())
+                    .unwrap_or_default();
+                spectrum_ui::menu_button(
+                    id,
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .px(px(10.))
+                        .py(px(3.))
+                        .rounded(px(6.))
+                        .bg(theme.accent_muted)
+                        .text_size(px(12.))
+                        .text_color(theme.accent_muted_label)
+                        .child(current)
+                        .child(spectrum_ui::icon(
+                            spectrum_ui::SpectrumIcon::ChevronDown,
+                            11.,
+                            theme.accent_muted_label,
+                        )),
+                    move |menu, _, _| {
+                        labels.iter().enumerate().fold(menu, |menu, (ix, label)| {
+                            let pick = pick.clone();
+                            menu.item(
+                                spectrum_ui::menu::PopupMenuItem::new(label.clone())
+                                    .checked(selected == Some(ix))
+                                    .on_click(move |_, _, cx| pick(ix, cx)),
+                            )
+                        })
+                    },
+                )
+                .into_any_element()
+            } else if short {
                 options
                     .iter()
                     .fold(Segmented::new(id), |seg, (_, label)| {

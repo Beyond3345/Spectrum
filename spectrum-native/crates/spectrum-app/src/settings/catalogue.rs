@@ -494,14 +494,14 @@ pub fn fields(pane: Pane) -> Vec<Field> {
         Pane::Appearance => vec![
             choice!(
                 "Theme",
-                "Follow the system’s appearance, or keep Light or Dark",
+                "Follow macOS or Windows appearance, or lock to Light or Dark",
                 "theme",
                 &[("system", "System"), ("light", "Light"), ("dark", "Dark")],
                 theme
             ),
             choice!(
                 "Colour style",
-                "Calm pastel hues across areas, or neutral Simple monochrome",
+                "Calm pastel Spectrum hues across areas, or neutral Simple monochrome",
                 "colourStyle",
                 &[("spectrum", "Spectrum"), ("simple", "Simple")],
                 colour_style
@@ -529,20 +529,20 @@ pub fn fields(pane: Pane) -> Vec<Field> {
             ),
             choice!(
                 "Provider & agent marks",
-                "One set of line marks, or each mark in its brand’s colour",
+                "Uniform line marks in calm pastels, or each mark on a tile of its colour",
                 "logos",
                 &[("line", "Line marks"), ("full", "Full")],
                 logos
             ),
             toggle!(
-                "See-through window",
-                "The desktop shows faintly through the window’s edges (macOS blur, Windows Mica)",
+                "Window vibrancy",
+                "macOS blur / Windows 11 Mica: the desktop shows faintly through the window’s edges",
                 "glass",
                 glass
             ),
             Field {
                 label: "Clarity",
-                help: "How much shows through while the see-through window is on",
+                help: "How much shows through while Window vibrancy is on",
                 keys: &["glassClarity"],
                 kind: Kind::Number {
                     get: |s| s.glass_clarity,
@@ -562,7 +562,7 @@ pub fn fields(pane: Pane) -> Vec<Field> {
             ),
             choice!(
                 "PDF page colour (Dark)",
-                "How pages show in Dark mode; figures keep their hues",
+                "Smart luminance inversion preserving figure hues in Dark mode",
                 "pdfPageDark",
                 PDF_DARK,
                 pdf_page_dark
