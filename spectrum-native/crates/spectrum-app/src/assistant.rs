@@ -8,7 +8,7 @@ pub(crate) mod markdown;
 pub(crate) mod maths;
 #[cfg(test)]
 mod tests;
-mod told;
+pub(crate) mod told;
 mod view;
 
 pub use told::ProjectFn;

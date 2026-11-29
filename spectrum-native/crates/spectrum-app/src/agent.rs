@@ -3,6 +3,7 @@
 //! changes, which wait in the changes tray until the user reviews them, one hunk at a time.
 
 pub mod handoff;
+pub mod host;
 pub mod hunks;
 pub mod thread;
 pub mod transcript;
