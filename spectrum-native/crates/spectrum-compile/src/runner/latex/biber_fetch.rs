@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use tokio::sync::mpsc;
 
-use super::super::{CompileEvent, Job};
+use super::super::{CompileEvent, Job, LatexEngine};
 use crate::{CancelToken, DownloadEvent, Downloader, EngineDownload};
 
 /// One Biber download at a time in this process: a compile that asks while one runs waits for it and then finds
@@ -26,9 +26,25 @@ pub(crate) fn status_text(size_mb: Option<u64>, received: u64, total: Option<u64
     }
 }
 
+/// The Biber a compile runs Tectonic with: Spectrum's own, which Tectonic runs for any biblatex document, so it is
+/// downloaded first when it isn't there yet. `None` for another engine.
+pub(super) async fn biber_for(
+    job: &mut Job<'_>,
+    engine: LatexEngine,
+    tex: &str,
+) -> Option<PathBuf> {
+    if engine != LatexEngine::Tectonic {
+        return None;
+    }
+    match job.tools.engines.tectonic_biber() {
+        None if super::command::needs_biber(tex) => fetch(job).await,
+        found => found,
+    }
+}
+
 /// The Biber, downloaded now, or `None` when there's no manifest, it couldn't be downloaded (offline, say; the log
 /// says why) or the compile was stopped meanwhile.
-pub(super) async fn fetch(job: &mut Job<'_>) -> Option<PathBuf> {
+async fn fetch(job: &mut Job<'_>) -> Option<PathBuf> {
     let manifest = job.tools.manifest.clone()?;
     let version = manifest.biber.version.clone();
     let size = manifest.biber.asset().and_then(|a| a.size);

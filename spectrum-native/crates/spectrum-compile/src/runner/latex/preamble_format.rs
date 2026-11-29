@@ -284,11 +284,12 @@ impl Plan {
 
     /// Starts the passes from the ready format (`-fmt`, before the main file), and says so in the log with the
     /// preamble's own log from when it was made.
-    pub(super) fn use_in(&self, job: &mut Job<'_>, args: &mut Vec<OsString>, tmp_dir: &Path) {
+    pub(super) fn use_in(&self, job: &mut Job<'_>, args: &mut Vec<OsString>) {
         let Some(ready) = &self.ready else {
             return;
         };
-        let file = windows_safe(&ready.file, tmp_dir);
+        let tmp_dir = super::super::files::sibling(&job.request.out_dir, "-tmp");
+        let file = windows_safe(&ready.file, &tmp_dir);
         args.insert(
             args.len().saturating_sub(1),
             format!("-fmt={}", slashed(&file)).into(),
@@ -301,19 +302,17 @@ impl Plan {
 
     /// Why a pass that started from the format failed, when it ended in an error of pdfTeX's own or made no PDF:
     /// pdfTeX's fault, else the failed pass's last words. `None` when it didn't start from one or failed otherwise.
-    pub(super) fn failed(
-        &self,
-        pass: &Exit,
-        log: &str,
-        pdf: &Path,
-        cancel: &CancelToken,
-    ) -> Option<String> {
+    /// The failed pass's log is dropped: the compile without the format gives its own.
+    pub(super) fn failed(&self, job: &mut Job<'_>, pass: &Exit) -> Option<String> {
         self.ready.as_ref()?;
-        if pass.code == Some(0) || pass.timed_out || pass.stopped || cancel.is_cancelled() {
+        if pass.code == Some(0) || pass.timed_out || pass.stopped || job.cancel.is_cancelled() {
             return None;
         }
+        let pdf = job.request.out_dir.join(format!("{}.pdf", self.base));
         let fault = crate::regex(FORMAT_FAULT);
-        if !fault.is_match(log) && pdf.is_file() {
+        let log = job.take_log();
+        if !fault.is_match(&log) && pdf.is_file() {
+            job.sink.log = log;
             return None;
         }
         let mut why = log

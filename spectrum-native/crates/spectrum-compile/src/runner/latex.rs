@@ -431,14 +431,7 @@ async fn build_with(
         env.set("FONTCONFIG_FILE", file);
     }
     let tex = read_text(&main.abs);
-    // Tectonic runs Biber for any biblatex document, so Spectrum's is downloaded first when it isn't there yet
-    let biber = match engine {
-        LatexEngine::Tectonic => match engines.tectonic_biber() {
-            None if command::needs_biber(&tex) => biber_fetch::fetch(job).await,
-            found => found,
-        },
-        _ => None,
-    };
+    let biber = biber_fetch::biber_for(job, engine, &tex).await;
     if job.cancel.is_cancelled() {
         return CompileOutcome::stopped(name, job.take_log());
     }
@@ -532,7 +525,7 @@ async fn build_with(
         &project_files,
     );
     if let Some(plan) = &format {
-        plan.use_in(job, &mut args, &tmp_dir);
+        plan.use_in(job, &mut args);
     }
     let limit = command::pass_limit(engine);
     let pass_log = |out: &Path| unwrap_log(&read_text(&out.join(format!("{base}.log"))));
@@ -603,17 +596,10 @@ async fn build_with(
     // a pass that started from the format and ended in an error of pdfTeX's own, or made no PDF: once more without
     // it, and where that compiles, the format is never used again
     if let Some(plan) = &format
-        && let Some(why) = plan.failed(
-            &pass,
-            &job.sink.log,
-            &out_dir.join(format!("{base}.pdf")),
-            job.cancel,
-        )
+        && let Some(why) = plan.failed(job, &pass)
     {
-        let _ = job.take_log();
-        return plan
-            .retry(&why, Box::pin(build_with(job, engine, main, markdown)))
-            .await;
+        let again = Box::pin(build_with(job, engine, main, markdown));
+        return plan.retry(&why, again).await;
     }
     if pass.stopped || job.cancel.is_cancelled() {
         return CompileOutcome::stopped(name, job.take_log());
