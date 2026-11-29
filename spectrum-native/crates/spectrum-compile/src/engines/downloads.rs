@@ -575,6 +575,7 @@ fn make_executable(file: &Path) -> Result<(), DownloadError> {
 }
 
 #[cfg(not(unix))]
+#[allow(clippy::unnecessary_wraps)] // the same signature as the Unix one, which can fail
 fn make_executable(_: &Path) -> Result<(), DownloadError> {
     Ok(())
 }

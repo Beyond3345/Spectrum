@@ -91,6 +91,8 @@ actions are verb-noun (`CompileProject`); `Foo::new` constructs, `Foo::load` is 
 ## Platforms
 
 - Targets: `aarch64-apple-darwin`, `x86_64-pc-windows-msvc`. No macOS x64.
+- A function split by platform keeps one signature; where one side can't fail, put
+  `#[allow(clippy::unnecessary_wraps)]` on that side with the reason (Windows CI rejects it otherwise).
 - `PathBuf` always, never string-joined paths. Every Windows child process gets `CREATE_NO_WINDOW`
   (`0x0800_0000`).
 - `unsafe` only in FFI modules (`hunspell_ffi.rs`, PDFium engine, macOS and Win32 calls), each with
