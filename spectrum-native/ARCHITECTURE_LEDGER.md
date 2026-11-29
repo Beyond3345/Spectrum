@@ -6,14 +6,14 @@ What exists, so no session duplicates it. Update at the end of every session. Ke
 
 | Crate | Kind | Depends on |
 |-------|------|------------|
-| spectrum-core | pure lib | — |
+| spectrum-core | pure lib | — (reqwest, rusqlite on macOS, rusty-leveldb) |
 | spectrum-compile, -ai, -references, -convert | pure lib | core |
 | spectrum-git | pure lib | core (git2 without https or ssh, similar, reqwest) |
 
 | spectrum-compile, -ai, -git, -convert | pure lib | core |
 | spectrum-references | pure lib | core, ai, compile (fancy-regex, quick-xml, reqwest, sha1, uuid) |
 | spectrum-lsp | pure lib | — (lsp-types, tokio, url) |
-| spectrum-checkers | pure lib | — (harper-core, Hunspell C++ via cc, reqwest) |
+| spectrum-checkers | pure lib | core (harper-core, Hunspell C++ via cc, reqwest) |
 | spectrum-theme | GPUI lib | — |
 | spectrum-ui | GPUI lib | theme |
 | spectrum-editor | GPUI lib | core, theme, ui (ropey) |
@@ -85,6 +85,11 @@ What exists, so no session duplicates it. Update at the end of every session. Ke
   Session 10a: update pill before Compile in `title_bar`, update card in Home (`// session 10a` comments).
 - `file_ops::{create_file, create_folder, rename, move_to_bin, editable, unfit_name, BIN}` (blocking; background only).
 - `theme_preview::ThemePreviewView` — reachable from the palette ("Show theme preview").
+- `first_run::FirstRunView` (Blueprint 11; `FirstRunEvent::{Leave, Templates, Opened(root)}`, `set_status(EngineStatus)`),
+  `first_run::{EngineStatus, tex_name}`; `ShellView::show_first_run`, `first_run()`; action `ShowSetupPage`.
+  `shell::Paths(AppPaths)` global (set by ShellView). main.rs runs `setup::prepare_start` before the window and
+  `net::discover` on a thread. The workspace runs `sweep_external_aux` off the UI thread on open and on RefreshFiles
+  (not while compiling; setting `autoTidyAuxFiles`).
 
 ### spectrum-core
 
@@ -101,6 +106,17 @@ What exists, so no session duplicates it. Update at the end of every session. Ke
   `make_unique_folder`, `scan_tree` → `TreeEntry { rel, kind: EntryKind }`, `is_hidden_path`,
   `detect_main_file`, `conflict_copies`, `extract_zip`, `extract_arxiv`.
 - `watcher`: `ProjectWatcher::new(root, debounce)` → `Receiver<FsEvent>` (`Changed`, `Removed`, `Error`).
+- `legacy`: 2.8's localStorage, read-only from copies: `system_locations()`, `storage_locations(home, local)`,
+  `find_storage`, `read_storage` → `StorageItems` (WebKit SQLite on macOS, WebView2 LevelDB in memory), `SETTINGS_KEY`.
+- `setup`: `prepare_start(&paths, &locations) -> SetupState` (`DATA_DIR/setup.json`; settings.json from 2.8 once,
+  other keys to `legacy-storage.json`), `.first_run_due(projects)`, `finish_first_run`.
+- `net`: `http_client()` (every crate's reqwest builder; proxy in use), `client_builder(Option<&Proxy>)`, `discover(&paths)`
+  (typed `network.json`, then `scutil --proxy`, then login shell; blocking), `use_proxy`, `current_proxy`,
+  `parse_proxy`, `typed_proxy`, `save_typed_proxy`, `system_proxy`, `shell_proxy`, `bypasses`, `no_proxy_list`;
+  `Proxy { server: ProxyServer, no_proxy, source: ProxySource }`. `net::gate`: `SCHOLARLY_HOSTS`, `TOOL_HOSTS`,
+  `clean_host(s)`, `host_allowed`, `gate_env(port)`.
+- `project::sweep_external_aux(root) -> SweepReport { moved, skipped: (rel, SkipReason) }` into `aux_dir(root)`
+  (`.spectrum/aux`); `project::open_folder(registry, folder)`. `AppPaths::{setup_file, legacy_storage_file, network_file}`.
 - `keystore`: `KeyStore<S: SecretStore>` (`store_keys`, `with_keys`, `held_values`, `hold_values`),
   `SystemSecretStore::new(&AppPaths)` (Keychain / DPAPI), `key_ref`, `ref_id`.
 

@@ -34,6 +34,13 @@ GitHub signed in), so the upgrade path is real. Tick each box; note anything odd
 
 ## Data from 2.8 (spectrum-core)
 
+- [ ] Updating from 2.8 brings its settings over (read from WebView2's Local Storage) and doesn't
+      show the setup page.
+- [ ] A fresh install shows the setup page, and it comes back if Spectrum is quit while it's open.
+- [ ] The setup page's engine cards show MiKTeX or TeX Live correctly.
+- [ ] A typed proxy and the Windows system proxy are both used.
+- [ ] The aux-file sweep skips a `.log` that TeXworks has open.
+
 - [ ] API keys saved by 2.8 (`%APPDATA%\com.beyond3345.spectrum\keys.dpapi`) are read without
       re-entering them, and no PowerShell window appears.
 - [ ] A key added in 3.0.0 is still there after quitting and reopening.

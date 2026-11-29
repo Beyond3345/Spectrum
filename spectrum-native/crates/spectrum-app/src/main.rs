@@ -4,7 +4,7 @@ use gpui_kit::{
     AppContext, Bounds, WindowBackgroundAppearance, WindowBounds, WindowOptions, px, size,
 };
 use spectrum_app::shell::ShellView;
-use spectrum_core::AppPaths;
+use spectrum_core::{AppPaths, legacy, net, project, setup};
 use spectrum_theme::{ColourStyle, ThemeMode};
 use std::process::ExitCode;
 use std::time::Instant;
@@ -30,6 +30,22 @@ fn main() -> ExitCode {
         }
     };
 
+    // 2.8's settings brought over once, and whether this is a fresh computer's first start
+    let first_run = match setup::prepare_start(&paths, &legacy::system_locations()) {
+        Ok(state) => {
+            let listed =
+                project::load_registry(&paths.registry_file()).map_or(0, |r| r.projects.len());
+            state.first_run_due(listed)
+        }
+        Err(err) => {
+            tracing::warn!(%err, "can't settle the first start");
+            false
+        }
+    };
+    // the proxy, off the main thread: scutil and the login shell take a moment
+    let found = paths.clone();
+    std::thread::spawn(move || net::use_proxy(net::discover(&found)));
+
     gpui_kit::application()
         .with_assets(spectrum_ui::Assets)
         .run(move |cx| {
@@ -52,7 +68,13 @@ fn main() -> ExitCode {
                 ..WindowOptions::default()
             };
             let opened = gpui_kit::open_window(options, cx, |window, cx| {
-                cx.new(|cx| ShellView::new(paths, window, cx))
+                cx.new(|cx| {
+                    let mut shell = ShellView::new(paths, window, cx);
+                    if first_run {
+                        shell.show_first_run(window, cx);
+                    }
+                    shell
+                })
             });
             match opened {
                 Ok(_) => tracing::info!(elapsed_ms = started.elapsed().as_millis(), "window open"),

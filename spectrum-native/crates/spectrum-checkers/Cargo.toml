@@ -17,6 +17,7 @@ serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 reqwest = { workspace = true, features = ["form"] }
 parking_lot.workspace = true
+spectrum-core.workspace = true
 
 [build-dependencies]
 cc.workspace = true

@@ -351,3 +351,24 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
      Helper card can override it. (`add.rs`)
 127. **Deferred to 7b/7c**: notes and PDF download (RS7), citation assistant (RS9), claims ledger
      (RS10), model search and DDGS (WS1), AI review (RV9), and every UI.
+
+## First run, settings migration, proxy, aux sweep (session 1e)
+
+128. **2.8's settings are read from the WebView's own storage, read-only**: on macOS
+     `~/Library/WebKit/com.beyond3345.spectrum/WebsiteData/Default/<salt>/<origin>/LocalStorage/
+     localstorage.sqlite3` (SQLite WAL, table `ItemTable`, UTF-16LE values, origin
+     `http://127.0.0.1:38787`), found on this Mac with all 100 fields; on Windows WebView2's
+     `EBWebView\Default\Local Storage\leveldb`, tested only with generated fixtures. The database
+     and its `-wal` are copied to a temp folder and the copy is read. (`legacy.rs`)
+129. **Migration writes `settings.json` only if it doesn't exist yet**, keeping unknown fields; other
+     `spectrum-*` keys go to `legacy-storage.json`; `setup.json` records that it ran. If 2.8's
+     storage exists but can't be read, no setup page is shown and the read is retried next start.
+130. **No PAC proxy files**: 2.8 never read them. The typed proxy stays in 2.8's `network.json`
+     (0600); otherwise reqwest's system-proxy support follows macOS/Windows settings. Every crate
+     should build its client with `spectrum_core::net::http_client()` (ai, references and convert
+     still to switch). (`net.rs`)
+131. **The aux sweep moves a file only when a `.tex` with the same name sits beside it**, reads Git
+     tracking straight from `.git/index`, and moves nothing if the index can't be read. (`aux_sweep.rs`)
+132. **API keys 2.8 kept outside the keychain are migrated as they are.** (`setup.rs`)
+133. **The setup page's Settings buttons show "not in this build yet" until 11a**; Templates… opens
+     Home's New project. (`first_run.rs`)

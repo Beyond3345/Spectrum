@@ -3,16 +3,17 @@
 
 use crate::actions::{
     CompileProject, MoveFileToBin, NewFile, NewFolder, NewProject, QuickOpen, RefreshFiles,
-    RenameFile, ShowCommandPalette, ShowProjects, ShowThemePreview, ToggleSidebar,
+    RenameFile, ShowCommandPalette, ShowProjects, ShowSetupPage, ShowThemePreview, ToggleSidebar,
     UseDarkAppearance, UseLightAppearance, UseSimpleColours, UseSpectrumColours,
     UseSystemAppearance,
 };
+use crate::first_run::{FirstRunEvent, FirstRunView};
 use crate::home::{HomeEvent, HomeView};
 use crate::theme_preview::ThemePreviewView;
 use crate::workspace::{WorkspaceEvent, WorkspaceView};
 use gpui_kit::Hsla;
 use gpui_kit::{
-    Action, AnyView, App, AppContext, Context, Entity, FocusHandle, Focusable, IntoElement,
+    Action, AnyView, App, AppContext, Context, Entity, FocusHandle, Focusable, Global, IntoElement,
     ParentElement, Render, Styled, Subscription, Window, div, prelude::*,
 };
 use spectrum_core::AppPaths;
@@ -29,6 +30,7 @@ pub enum ScreenKind {
     Home,
     Workspace,
     ThemePreview,
+    FirstRun,
 }
 
 /// A palette row's icon colour: one of the workspace's calm pastels, or plain grey.
@@ -66,6 +68,7 @@ const ALL: &[ScreenKind] = &[
     ScreenKind::Home,
     ScreenKind::Workspace,
     ScreenKind::ThemePreview,
+    ScreenKind::FirstRun,
 ];
 const WORKSPACE: &[ScreenKind] = &[ScreenKind::Workspace];
 const BIN_LABEL: &str = if cfg!(windows) {
@@ -167,7 +170,20 @@ pub fn commands() -> Vec<Command> {
             SpectrumIcon::Home.into(),
             Tint::Plain,
             Box::new(ShowProjects),
-            &[ScreenKind::Workspace, ScreenKind::ThemePreview],
+            &[
+                ScreenKind::Workspace,
+                ScreenKind::ThemePreview,
+                ScreenKind::FirstRun,
+            ],
+        ),
+        // Settings › System & Network's button until the Settings window (11a)
+        c(
+            "Show the setup page",
+            "App",
+            SpectrumIcon::Settings.into(),
+            Tint::Plain,
+            Box::new(ShowSetupPage),
+            &[ScreenKind::Home, ScreenKind::Workspace],
         ),
         c(
             "New project…",
@@ -198,7 +214,13 @@ enum Screen {
     Home(Entity<HomeView>),
     Workspace(Entity<WorkspaceView>),
     ThemePreview(Entity<ThemePreviewView>),
+    FirstRun(Entity<FirstRunView>),
 }
+
+/// The app's folders, for views that read settings (the workspace's aux sweep).
+pub struct Paths(pub AppPaths);
+
+impl Global for Paths {}
 
 enum Picked {
     Command(Vec<Box<dyn Action>>),
@@ -223,6 +245,7 @@ impl ShellView {
                 SpectrumTheme::apply(theme.mode, theme.style, cx);
             }
         });
+        cx.set_global(Paths(paths.clone()));
         let home = cx.new(|cx| HomeView::new(paths.clone(), window, cx));
         let mut this = Self {
             paths,
@@ -251,6 +274,52 @@ impl ShellView {
         cx.notify();
     }
 
+    /// Shows the setup page (on a fresh computer's first start, or asked for again).
+    pub fn show_first_run(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let page = cx.new(|cx| FirstRunView::new(self.paths.clone(), window, cx));
+        self.screen_sub = Some(
+            cx.subscribe_in(&page, window, |this, _, event, window, cx| {
+                this.finish_first_run(cx);
+                match event {
+                    FirstRunEvent::Leave => this.show_home(window, cx),
+                    FirstRunEvent::Templates => {
+                        this.show_home(window, cx);
+                        if let Screen::Home(home) = &this.screen {
+                            let focus = home.focus_handle(cx);
+                            // after Home's first frame, so its New project field takes the focus
+                            cx.defer_in(window, move |_, window, cx| {
+                                focus.dispatch_action(&NewProject, window, cx);
+                            });
+                        }
+                    }
+                    FirstRunEvent::Opened(root) => this.open_project(root.clone(), window, cx),
+                }
+            }),
+        );
+        self.screen = Screen::FirstRun(page);
+        cx.notify();
+    }
+
+    /// The setup page was left: it doesn't open by itself again.
+    fn finish_first_run(&self, cx: &mut Context<Self>) {
+        let paths = self.paths.clone();
+        cx.background_executor()
+            .spawn(async move {
+                if let Err(err) = spectrum_core::setup::finish_first_run(&paths) {
+                    tracing::warn!(%err, "can't record that the setup page was left");
+                }
+            })
+            .detach();
+    }
+
+    /// The setup page, if it is showing.
+    pub fn first_run(&self) -> Option<Entity<FirstRunView>> {
+        match &self.screen {
+            Screen::FirstRun(v) => Some(v.clone()),
+            _ => None,
+        }
+    }
+
     /// Opens the project in `root` in the workspace.
     pub fn open_project(&mut self, root: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         let workspace = cx.new(|cx| WorkspaceView::new(root, window, cx));
@@ -270,6 +339,7 @@ impl ShellView {
             Screen::Home(_) => ScreenKind::Home,
             Screen::Workspace(_) => ScreenKind::Workspace,
             Screen::ThemePreview(_) => ScreenKind::ThemePreview,
+            Screen::FirstRun(_) => ScreenKind::FirstRun,
         }
     }
 
@@ -277,6 +347,7 @@ impl ShellView {
         match &self.screen {
             Screen::Home(v) => Some(v.focus_handle(cx)),
             Screen::Workspace(v) => Some(v.focus_handle(cx)),
+            Screen::FirstRun(v) => Some(v.focus_handle(cx)),
             Screen::ThemePreview(_) => None,
         }
     }
@@ -287,7 +358,7 @@ impl ShellView {
         let contexts: &[&str] = match kind {
             ScreenKind::Home => &["Spectrum Home"],
             ScreenKind::Workspace => &["Spectrum Workspace FileTree"],
-            ScreenKind::ThemePreview => &["Spectrum"],
+            ScreenKind::ThemePreview | ScreenKind::FirstRun => &["Spectrum"],
         };
         let commands = commands_for(kind);
         let theme = cx.global::<SpectrumTheme>();
@@ -405,6 +476,7 @@ impl Render for ShellView {
             Screen::Home(v) => v.clone().into(),
             Screen::Workspace(v) => v.clone().into(),
             Screen::ThemePreview(v) => v.clone().into(),
+            Screen::FirstRun(v) => v.clone().into(),
         };
         let theme = cx.global::<SpectrumTheme>();
         div()
@@ -414,6 +486,9 @@ impl Render for ShellView {
             }))
             .on_action(cx.listener(|this, _: &QuickOpen, window, cx| this.quick_open(window, cx)))
             .on_action(cx.listener(|this, _: &ShowProjects, window, cx| this.show_home(window, cx)))
+            .on_action(cx.listener(|this, _: &ShowSetupPage, window, cx| {
+                this.show_first_run(window, cx);
+            }))
             .on_action(cx.listener(|this, _: &ShowThemePreview, window, cx| {
                 this.screen = Screen::ThemePreview(cx.new(|cx| ThemePreviewView::new(window, cx)));
                 this.screen_sub = None;

@@ -1,6 +1,7 @@
 //! Projects: ordinary folders anywhere on disk, each with its metadata in `.spectrum/project.json`, listed in
 //! `DATA_DIR/registry.json` (2.8's `projectService.js`).
 
+mod aux_sweep;
 mod import;
 mod main_file;
 mod tree;
@@ -14,6 +15,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+pub use aux_sweep::{SkipReason, SweepReport, aux_dir, sweep_external_aux};
 pub use import::{extract_arxiv, extract_zip};
 pub use main_file::{conflict_copies, detect_main_file};
 pub use tree::{EntryKind, TreeEntry, is_hidden_path, scan_tree};
@@ -308,6 +310,73 @@ pub fn create_project(
     }
 }
 
+/// Takes an existing folder as a project in place (2.8's `openFolder`): its `project.json` kept, or one
+/// written for a folder that was never a project, and listed. A Finder copy of a listed project gets an id
+/// of its own. Returns the folder (its real path) and its metadata.
+// ponytail: 2.8 also refused a sync app's cloud copy and a folder inside another project; Home's Open
+// folder (session 1d) adds those checks
+pub fn open_folder(
+    registry_file: &Path,
+    folder: &Path,
+) -> Result<(PathBuf, ProjectMeta), CoreError> {
+    let root = fs::canonicalize(folder).map_err(|e| CoreError::io("couldn't find", folder, e))?;
+    if !root.is_dir() {
+        return Err(CoreError::io(
+            "couldn't open",
+            &root,
+            io::Error::other("not a folder"),
+        ));
+    }
+    let found = read_meta(&root)?;
+    let registry = load_registry(registry_file)?;
+    let mut id = found
+        .as_ref()
+        .filter(|m| m.has_valid_id())
+        .map(|m| m.id.clone());
+    if let Some(own) = &id
+        && registry
+            .projects
+            .iter()
+            .any(|p| &p.id == own && p.path != root)
+    {
+        id = None;
+    }
+    let id = match id.or_else(|| {
+        registry
+            .projects
+            .iter()
+            .find(|p| p.path == root)
+            .map(|p| p.id.clone())
+    }) {
+        Some(id) => id,
+        None => random::uuid_v4()?,
+    };
+    let folder_name = root.file_name().map_or_else(
+        || "Untitled".to_owned(),
+        |n| n.to_string_lossy().into_owned(),
+    );
+    let mut meta = found.clone().unwrap_or_else(|| {
+        let mut fresh = ProjectMeta::default();
+        // a folder that was never a project is in its author's layout, as a new project is
+        fresh.extra.insert("layout".into(), Value::from(2));
+        fresh
+    });
+    if meta.id != id || meta.name.is_empty() {
+        meta.name = folder_name;
+    }
+    meta.id = id;
+    meta.template_draft = None;
+    meta.normalise();
+    if meta.main_file.is_none() {
+        meta.main_file = detect_main_file(&root, &[])?;
+    }
+    if found.as_ref() != Some(&meta) {
+        write_meta(&root, &meta)?;
+    }
+    register(registry_file, &root, &meta)?;
+    Ok((root, meta))
+}
+
 /// Now as JavaScript's `new Date().toISOString()`: `2026-11-28T09:30:00.000Z`.
 pub(crate) fn now_iso() -> String {
     let since = SystemTime::now()
@@ -389,6 +458,33 @@ mod tests {
         });
         assert!(failed.is_err());
         assert!(!parent.join("Paper 2").exists());
+    }
+
+    #[test]
+    fn opens_a_folder_in_place_and_gives_a_copy_its_own_id() {
+        let dir = tempfile::tempdir().unwrap();
+        let registry = dir.path().join("registry.json");
+        let paper = dir.path().join("paper");
+        fs::create_dir_all(&paper).unwrap();
+        fs::write(
+            paper.join("main.tex"),
+            "\\documentclass{article}\n\\begin{document}\nx\n\\end{document}\n",
+        )
+        .unwrap();
+        let (root, meta) = open_folder(&registry, &paper).unwrap();
+        assert_eq!(meta.name, "paper");
+        assert_eq!(meta.main_file.as_deref(), Some("main.tex"));
+        assert!(meta.has_valid_id());
+        // again: the same project
+        assert_eq!(open_folder(&registry, &paper).unwrap().1.id, meta.id);
+        // a Finder copy carries the original's project.json
+        let copy = dir.path().join("paper copy");
+        fs::create_dir_all(copy.join(APP_DIR)).unwrap();
+        fs::copy(meta_file(&root), meta_file(&copy)).unwrap();
+        let (_, copied) = open_folder(&registry, &copy).unwrap();
+        assert_ne!(copied.id, meta.id);
+        assert_eq!(copied.name, "paper copy");
+        assert_eq!(load_registry(&registry).unwrap().projects.len(), 2);
     }
 
     #[test]

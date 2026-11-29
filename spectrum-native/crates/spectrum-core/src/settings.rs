@@ -204,6 +204,8 @@ pub struct AppSettings {
     pub editor_font_size: f64,
     pub editor_keymap: EditorKeymap,
     pub update_check: bool,
+    /// New in 3.0: other compilers' TeX working files are moved into `.spectrum/aux` on open and refresh.
+    pub auto_tidy_aux_files: bool,
     /// '' = the default ([`crate::AppPaths::projects_dir`]).
     pub projects_dir: String,
     pub search_provider: SearchProvider,
@@ -318,6 +320,7 @@ impl Default for AppSettings {
             editor_font_size: 13.0,
             editor_keymap: EditorKeymap::Default,
             update_check: true,
+            auto_tidy_aux_files: true,
             projects_dir: s(),
             search_provider: SearchProvider::Llm,
             search_provider_key: s(),

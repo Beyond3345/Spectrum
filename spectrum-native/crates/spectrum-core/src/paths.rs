@@ -60,6 +60,21 @@ impl AppPaths {
         self.data_dir.join("registry.json")
     }
 
+    /// What the first starts decided: 2.8's settings brought over, the setup page's state.
+    pub fn setup_file(&self) -> PathBuf {
+        self.data_dir.join("setup.json")
+    }
+
+    /// 2.8's other window-storage keys as they were, for the parts of 3.0 that take them over.
+    pub fn legacy_storage_file(&self) -> PathBuf {
+        self.data_dir.join("legacy-storage.json")
+    }
+
+    /// The proxy typed in Settings › System & Network, `{ "proxy": "…" }`, as 2.8 kept it.
+    pub fn network_file(&self) -> PathBuf {
+        self.data_dir.join("network.json")
+    }
+
     /// Windows' DPAPI-sealed API keys.
     pub fn keys_file(&self) -> PathBuf {
         self.data_dir.join("keys.dpapi")
