@@ -168,7 +168,7 @@ impl WorkspaceView {
         let file = self
             .open_file
             .as_ref()
-            .map(|f| format!(" / {}", f.to_string_lossy().replace('\\', "/")))
+            .map(|f| format!("/ {}", f.to_string_lossy().replace('\\', "/")))
             .unwrap_or_default();
         let left = div()
             .flex()
@@ -195,7 +195,9 @@ impl WorkspaceView {
                     .text_color(theme.text)
                     .child("Spectrum"),
             )
-            .child(format!("— {}{file}", self.name));
+            .child("—")
+            .child(self.switcher_button(theme, cx))
+            .child(file);
         let pill = PalettePill::new("palette-pill", "Search commands & files…")
             .keys(shortcut_label(
                 &ShowCommandPalette,
@@ -251,6 +253,151 @@ impl WorkspaceView {
             .child(left)
             .child(pill)
             .child(right)
+    }
+
+    /// A template's working copy (2.8's bar): Save template keeps the changes in the template, Done
+    /// closes the copy (asking first when changes aren't saved).
+    fn template_bar(
+        &self,
+        theme: &SpectrumTheme,
+        cx: &mut Context<Self>,
+    ) -> Option<impl IntoElement + use<>> {
+        let id = self.template_draft.clone()?;
+        let paths = cx.try_global::<crate::shell::Paths>()?.0.clone();
+        let (root, save_paths) = (self.root.clone(), paths.clone());
+        let save = spectrum_ui::PillButton::secondary("template-save", "Save template").on_click(
+            move |_, window, cx| {
+                let (root, paths) = (root.clone(), save_paths.clone());
+                let task = cx
+                    .background_executor()
+                    .spawn(async move { crate::home::templates(&paths).save_draft(&root) });
+                window
+                    .spawn(cx, async move |cx| {
+                        let saved = task.await;
+                        let _ = cx.update(|window, cx| match saved {
+                            Ok(t) => {
+                                let n = UserNotice::new(
+                                    format!("Saved the “{}” template.", t.label),
+                                    "",
+                                );
+                                show_notice(window, cx, &n, Tone::Success);
+                            }
+                            Err(err) => show_notice(window, cx, &err.notice(), Tone::Error),
+                        });
+                    })
+                    .detach();
+            },
+        );
+        let root = self.root.clone();
+        let entity = cx.entity().downgrade();
+        let done = spectrum_ui::PillButton::primary("template-done", "Done").on_click(
+            move |_, window, cx| {
+                let close = |discard: bool, window: &mut Window, cx: &mut App| {
+                    let (root, paths, entity) = (root.clone(), paths.clone(), entity.clone());
+                    let (job_root, job_paths) = (root.clone(), paths.clone());
+                    let task = cx.background_executor().spawn(async move {
+                        crate::home::templates(&job_paths).close_draft(&job_root, discard)
+                    });
+                    window
+                        .spawn(cx, async move |cx| {
+                            let closed = task.await;
+                            let _ = cx.update(|window, cx| match closed {
+                                Ok(()) => {
+                                    let _ = entity
+                                        .update(cx, |_, cx| cx.emit(WorkspaceEvent::ShowProjects));
+                                }
+                                Err(spectrum_core::CoreError::UnsavedTemplate) => {
+                                    let (root, paths, entity) =
+                                        (root.clone(), paths.clone(), entity.clone());
+                                    spectrum_ui::confirm(
+                                        window,
+                                        cx,
+                                        "Close without saving the template?".into(),
+                                        "Your changes since the last Save template are lost."
+                                            .into(),
+                                        "Close".into(),
+                                        move |_, cx| {
+                                            let (root, paths, entity) =
+                                                (root.clone(), paths.clone(), entity.clone());
+                                            cx.background_executor()
+                                                .spawn(async move {
+                                                    crate::home::templates(&paths)
+                                                        .close_draft(&root, true)
+                                                })
+                                                .detach();
+                                            let _ = entity.update(cx, |_, cx| {
+                                                cx.emit(WorkspaceEvent::ShowProjects);
+                                            });
+                                        },
+                                    );
+                                }
+                                Err(err) => show_notice(window, cx, &err.notice(), Tone::Error),
+                            });
+                        })
+                        .detach();
+                };
+                close(false, window, cx);
+            },
+        );
+        Some(
+            div()
+                .flex_none()
+                .h(px(40.))
+                .px(px(14.))
+                .flex()
+                .items_center()
+                .gap(px(10.))
+                .bg(theme.accent_soft)
+                .border_b_1()
+                .border_color(theme.border)
+                .text_size(px(13.))
+                .child(icon(SpectrumIcon::Editor, 15., theme.accent))
+                .child(
+                    div()
+                        .flex_1()
+                        .child(format!("You’re editing a copy of the “{id}” template. Save template keeps your changes in it.")),
+                )
+                .child(save)
+                .child(done),
+        )
+    }
+
+    /// The project's name, opening the project switcher (Home's folders and projects).
+    fn switcher_button(
+        &self,
+        theme: &SpectrumTheme,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let label = div()
+            .flex()
+            .items_center()
+            .gap(px(4.))
+            .text_size(px(12.))
+            .text_color(theme.text_secondary)
+            .child(self.name.clone())
+            .child(icon(SpectrumIcon::ChevronDown, 11., theme.text_tertiary));
+        let data = self.switcher.clone();
+        let entity = cx.entity().downgrade();
+        let pick: crate::switcher::OnPick = std::rc::Rc::new(move |to, _, cx| {
+            let _ = entity.update(cx, |_, cx| cx.emit(WorkspaceEvent::Switch(to)));
+        });
+        spectrum_ui::menu_button(
+            "project-switcher",
+            label,
+            move |menu, window, cx| match &data {
+                Some(data) => crate::switcher::menu(
+                    data,
+                    crate::switcher::start(data).as_deref(),
+                    &pick,
+                    menu,
+                    window,
+                    cx,
+                ),
+                None => menu.item(
+                    spectrum_ui::menu::PopupMenuItem::new("Reading the projects…").disabled(true),
+                ),
+            },
+        )
     }
 
     /// Compile's menu: the LaTeX engine this project compiles with, and Stop while one runs.
@@ -622,6 +769,7 @@ impl Render for WorkspaceView {
             .bg(theme.bg_app)
             .text_color(theme.text)
             .child(self.title_bar(&theme, window, cx))
+            .children(self.template_bar(&theme, cx))
             .child(
                 div().flex_1().min_h_0().p(px(4.)).child(
                     h_resizable("workspace-panes")

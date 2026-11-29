@@ -55,6 +55,8 @@ pub enum ViewMode {
 pub enum WorkspaceEvent {
     /// Back to Home.
     ShowProjects,
+    /// The project switcher picked another project, or Home at a folder.
+    Switch(crate::switcher::SwitchTo),
 }
 
 /// Which folders are open in each project's Files tree, kept while the app runs so a project
@@ -155,6 +157,10 @@ pub struct WorkspaceView {
     /// The title bar's Spectrum mark, drawn for the text colour it was made with.
     mark: Option<(gpui_kit::Hsla, Arc<gpui_kit::Image>)>,
     _subscriptions: Vec<Subscription>,
+    /// The header's project switcher list, read when the workspace opens.
+    switcher: Option<std::rc::Rc<crate::switcher::SwitcherData>>,
+    /// The project is a working copy of this template (Edit template in the gallery).
+    template_draft: Option<String>,
 }
 
 impl EventEmitter<WorkspaceEvent> for WorkspaceView {}
@@ -319,9 +325,37 @@ impl WorkspaceView {
             naming: None,
             watcher: None,
             load_task: None,
+            switcher: None,
+            template_draft: None,
         };
         this.load(window, cx);
+        this.load_switcher(cx);
         this
+    }
+
+    fn load_switcher(&self, cx: &mut Context<Self>) {
+        let Some(paths) = cx.try_global::<crate::shell::Paths>().map(|p| p.0.clone()) else {
+            return;
+        };
+        let root = self.root.clone();
+        cx.spawn(async move |this, cx| {
+            let (data, draft) = cx
+                .background_executor()
+                .spawn(async move {
+                    let draft = project::read_meta(&root)
+                        .ok()
+                        .flatten()
+                        .and_then(|m| m.template_draft);
+                    (crate::switcher::SwitcherData::load(&paths, &root), draft)
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.template_draft = draft;
+                this.switcher = Some(std::rc::Rc::new(data));
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     pub fn root(&self) -> &Path {

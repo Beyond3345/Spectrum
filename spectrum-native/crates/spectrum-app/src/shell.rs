@@ -10,6 +10,7 @@ use crate::actions::{
 };
 use crate::first_run::{FirstRunEvent, FirstRunView};
 use crate::home::{HomeEvent, HomeView};
+use crate::switcher::SwitchTo;
 use crate::theme_preview::ThemePreviewView;
 use crate::workspace::{WorkspaceEvent, WorkspaceView};
 use gpui_kit::Hsla;
@@ -381,13 +382,23 @@ impl ShellView {
     /// Opens the project in `root` in the workspace.
     pub fn open_project(&mut self, root: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         let workspace = cx.new(|cx| WorkspaceView::new(root, window, cx));
-        self.screen_sub =
-            Some(
-                cx.subscribe_in(&workspace, window, |this, _, event, window, cx| {
-                    let WorkspaceEvent::ShowProjects = event;
+        self.screen_sub = Some(cx.subscribe_in(
+            &workspace,
+            window,
+            |this, _, event, window, cx| match event {
+                WorkspaceEvent::ShowProjects => this.show_home(window, cx),
+                WorkspaceEvent::Switch(SwitchTo::Project(root)) => {
+                    this.open_project(root.clone(), window, cx);
+                }
+                WorkspaceEvent::Switch(SwitchTo::Folder(folder)) => {
                     this.show_home(window, cx);
-                }),
-            );
+                    if let Screen::Home(home) = &this.screen {
+                        let folder = folder.clone();
+                        home.update(cx, |h, cx| h.open_folder(folder, cx));
+                    }
+                }
+            },
+        ));
         self.screen = Screen::Workspace(workspace);
         cx.notify();
     }
@@ -468,6 +479,14 @@ impl ShellView {
         self.palette_sub = Some(cx.subscribe_in(&palette, window, Self::on_palette));
         self.palette = Some((palette, picked));
         cx.notify();
+    }
+
+    /// Home, if it is showing.
+    pub fn home(&self) -> Option<Entity<HomeView>> {
+        match &self.screen {
+            Screen::Home(h) => Some(h.clone()),
+            _ => None,
+        }
     }
 
     /// The open project's workspace, if one is showing.
