@@ -28,7 +28,7 @@ const GATE: &[&[&str]] = &[
         "-D",
         "warnings",
     ],
-    &["test", "--workspace"],
+    &["test", "--workspace", "--no-fail-fast"],
 ];
 
 fn main() -> ExitCode {
