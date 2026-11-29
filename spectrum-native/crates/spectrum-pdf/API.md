@@ -25,8 +25,14 @@ the crate; the ledger links here.
   (tiles in view ± half a view, nearest first); `Zoom::stepped(scale, n)` (×1.1, 2.8's).
 - `PdfPanel::new(window, cx)`: `.open(path)` (also reloads, no flash), `.set_page_colour`, `.set_zoom`/`.zoom()`,
   `.page() -> Option<(page, count)>`, `.cache_bytes()`, `.release_textures(cx)` (call when hidden/minimised).
-  `PdfPanelEvent::{Loaded { pages }, Failed(PdfError), ZoomChanged(Zoom)}`. Actions (`pdf`): ZoomIn, ZoomOut,
+  `.path()`, `.page_lines(page) -> Option<Future<Result<Vec<TextLine>>>>`, `.pulse(Vec<PageBox>, colour, hold, cx)`
+  (scrolls to the first box, holds, fades over 0.5 s; no boxes clears it), `.pulsing()`.
+  `PdfPanelEvent::{Loaded { pages }, Failed(PdfError), ZoomChanged(Zoom), DoubleClicked { page, x, y }}` (page 0-based,
+  points from its top left). Actions (`pdf`): ZoomIn, ZoomOut,
   FitWidth, FitPage; `bind_keys(cx)`: Mod-= / Mod-+ / Mod-- / Mod-0 / Mod-9 in context `PdfPanel`. Draws line
   icons `icons/ui/pdf-*.svg`: the app's asset source must serve `assets/icons` at `icons/` (session 1f).
 - Snapshots: `SPECTRUM_SNAPSHOT=1 cargo test -p spectrum-pdf --test snapshot` → `target/snapshots/pdf-*.png`.
   Perf: `cargo test --release -p spectrum-pdf --test perf -- --ignored --nocapture` (`SPECTRUM_PDF_PERF=<pdf>`).
+- Text (4b): `PdfEngine::lines(doc, page) -> Future<Result<Vec<TextLine { text, x, y, width, height }>>>` (points from
+  the page's top left; `PdfError::Text`), `text::{join_lines, line_at(lines, y), find_words(lines, words) -> Range of
+  lines}`, `PageBox { page (0-based), x, y, width, height }`. Selection, links, search and notes: session 4c.

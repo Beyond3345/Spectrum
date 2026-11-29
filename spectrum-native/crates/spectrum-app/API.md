@@ -12,11 +12,11 @@ the crate; the ledger links here.
   `open_project(root)`, `workspace()`, `palette()`); `shell::commands_for(ScreenKind)` lists the palette's commands
   (`Command { label, section, icon, tint: Tint, action, on }`). Workspace and Home title bars carry the palette pill.
 - `home::HomeView` (`HomeEvent::Open(root)`), `home::{load_projects, new_project, time_ago, ProjectCard}`.
-- `workspace::WorkspaceView` (`WorkspaceEvent::ShowProjects`; `open(rel)` (opens the folders above it), `refresh`,
+- `workspace::WorkspaceView` (`WorkspaceEvent::ShowProjects`; `open(rel, window, cx)` (opens the folders above it), `refresh`,
   `quick_open_items(theme)`, `set_compiling(bool)`, `set_expanded(rel, open)`, `is_expanded`, `visible_rows`, `selected`,
   `open_file`). Files is a tree (`workspace/files.rs`: `file_items`, `visible`, `tree_key`; files before folders, all
   folders start closed, open folders kept per project in memory for the app's run; arrows/Home/End/Enter on rows): title bar, 268 px sidebar (Files / Research / To-dos tabs, Outline and
-  Settings docked at its foot; session 2b fills the Outline in `workspace/sidebar.rs`), editor slot, PDF slot. Sessions 2c and 4b replace `editor_pane` / `pdf_pane` in `workspace/view.rs`.
+  Settings docked at its foot, the version in the Settings row), the editor pane (toolbar, tabs, editor or preview), the PDF pane, the Tools panel under both.
   Session 10a: update pill before Compile in `title_bar`, update card in Home (`// session 10a` comments).
 - `file_ops::{create_file, create_folder, rename, move_to_bin, editable, unfit_name, BIN}` (blocking; background only).
 - `theme_preview::ThemePreviewView` — reachable from the palette ("Show theme preview").
@@ -25,3 +25,25 @@ the crate; the ledger links here.
   `shell::Paths(AppPaths)` global (set by ShellView). main.rs runs `setup::prepare_start` before the window and
   `net::discover` on a thread. The workspace runs `sweep_external_aux` off the UI thread on open and on RefreshFiles
   (not while compiling; setting `autoTidyAuxFiles`).
+
+## The writing loop (session 4b; `workspace/{documents,compile,jump,checks,marks,tools}.rs`)
+
+- Open files: one `SharedDocument` + `EditorView` per file, as tabs. `editor()`, `tabs()`, `is_dirty(rel, cx)`,
+  `is_deleted(rel)`, `preview() -> Option<&Preview::{Image(path), Binary(bytes)}>`, `save_active`, `close_tab(rel)`,
+  `outline() -> &[OutlineItem]`. A file saves atomically with its line endings 1.5 s after typing stops and before a
+  compile; the watcher reloads a clean file, asks for a changed one, marks a deleted one. A `.pdf` opens in the PDF pane.
+- Compile: `compile(auto, window, cx)` (saves, then `Runner` on Tokio; a new one stops the running one),
+  `stop_compile`, `is_compiling`, `compile_target()` (main file, else the open document), `last_compile() ->
+  Option<&LastCompile { status, engine, error }>`, `diagnostics()`, `compile_summary()`, `engine()` /
+  `set_engine(CompileEngine)` (kept in the project's `.spectrum/settings.json`), `squiggles(rel)`.
+  `workspace::set_toolchain(Toolchain, cx)` replaces the engines found at start (tests); the app looks beside the
+  executable or in `$SPECTRUM_ENGINES`. Build folder: `<cache>/<project id>/build/<main>`; SyncTeX in `<cache>/<id>/synctex`.
+- Jumps: `jump_to(rel, Jump::{Line(n), Range(bytes)})`, `show_in_pdf` (the cursor's line, pulsed in the PDF),
+  `jump_from_pdf(page, x, y)` (what a double-click on the PDF does). LaTeX by `SynctexStore`; Typst/Markdown by words.
+- Layout: `ViewMode::{Editor, Split, Pdf}` (`view_mode`, `set_view_mode`), `tools_open` / `set_tools_open`, `pdf() -> &Entity<PdfPanel>`.
+- Checks: TexLab (`built_in("texlab")` or the PATH's) and Tinymist (`Engines::tinymist`) start per project when found;
+  spelling and grammar run 350 ms after typing stops (dictionaries: `$SPECTRUM_DICTIONARIES`, `../Resources/dictionaries`,
+  beside the executable, the repo's `dictionaries/`). All four feed `marks::Marks`, merged into the editor.
+- Actions added: StopCompile, SaveFile (Mod-S), CloseTab, ShowEditorOnly / ShowEditorAndPdf / ShowPdfOnly (Mod-1/2/3),
+  ToggleTools. `spectrum <folder>` opens that folder's project at start.
+- Tests: `tests/writing_loop.rs` (headless, real engines, skips with a reason); snapshots `loop-{split,pulse,editor,pdf,error}-{light,dark}`.

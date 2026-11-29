@@ -32,3 +32,5 @@ the crate; the ledger links here.
   (`.spectrum/aux`); `project::open_folder(registry, folder)`. `AppPaths::{setup_file, legacy_storage_file, network_file}`.
 - `keystore`: `KeyStore<S: SecretStore>` (`store_keys`, `with_keys`, `held_values`, `hold_values`),
   `SystemSecretStore::new(&AppPaths)` (Keychain / DPAPI), `key_ref`, `ref_id`.
+- `write_atomic(path, bytes)`: a temp file in the same folder, then a rename, keeping the file's permissions (the
+  editor's saves use it).
