@@ -9,9 +9,15 @@ use crate::runtime::spawn_tokio;
 use futures::FutureExt as _;
 use futures::future::Shared;
 use gpui_kit::{App, Context, Global, Task, Window};
+use spectrum_checkers::detect::{Detector, traditional_of};
 use spectrum_checkers::{
     Dialect, DocKind, EnglishSpeller, GrammarChecker, GrammarOptions, Lint, OxfordComma,
+    SpellChecker,
 };
+use std::collections::HashMap;
+
+mod languages;
+pub(super) use languages::language_runs;
 use spectrum_core::settings::{self, AppSettings, EnglishGrammar};
 use spectrum_editor::{Buffer, Change, PointUtf16, Squiggle, SquiggleKind};
 use spectrum_lsp::lsp_types::{
@@ -114,25 +120,47 @@ fn lint_marks(lints: Vec<Lint>, kind: SquiggleKind, len: usize) -> Vec<Mark> {
 }
 
 /// Up to eight spelling suggestions for a word, worked out off the UI thread (Hunspell can take
-/// a moment on a long word); none without the dictionaries.
-pub(super) fn suggestions(word: String, dialect: Dialect, cx: &mut App) -> Task<Vec<String>> {
+/// a moment on a long word); none without the dictionaries. `lang` is a downloaded language's tag (from
+/// the lint's `Spelling:<tag>` rule), English when None; Traditional Chinese offers the Traditional forms.
+pub(super) fn suggestions(
+    word: String,
+    dialect: Dialect,
+    lang: Option<String>,
+    cx: &mut App,
+) -> Task<Vec<String>> {
     let loading = checkers(dialect, cx);
     cx.background_executor().spawn(async move {
         let checkers = loading.await;
-        checkers.speller.as_ref().map_or_else(Vec::new, |speller| {
-            speller
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .suggest(&word)
-        })
+        match lang.as_deref() {
+            Some("zh-TW") => traditional_of(&word),
+            Some(tag) => checkers.other(tag).map_or_else(Vec::new, |c| {
+                let mut found = c
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .suggest(&word);
+                found.truncate(8);
+                found
+            }),
+            None => checkers.speller.as_ref().map_or_else(Vec::new, |speller| {
+                speller
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .suggest(&word)
+            }),
+        }
     })
 }
 
 /// The spelling and grammar checkers, loaded once per run.
-struct Checkers {
+pub(super) struct Checkers {
     /// `None` when the dictionaries aren't found.
     speller: Option<Mutex<EnglishSpeller>>,
-    grammar: GrammarChecker,
+    pub grammar: GrammarChecker,
+    /// Which listed language each paragraph is in (session 5d).
+    detector: Detector,
+    /// Downloaded dictionaries, opened when first needed (`None`: broken).
+    others: Mutex<HashMap<String, Option<Arc<Mutex<SpellChecker>>>>>,
+    data_dir: Option<PathBuf>,
 }
 
 type SharedCheckers = Shared<Task<Arc<Checkers>>>;
@@ -167,10 +195,13 @@ pub(super) fn dialect(settings: &AppSettings) -> Dialect {
         .unwrap_or_default()
 }
 
-fn checkers(dialect: Dialect, cx: &mut App) -> SharedCheckers {
+pub(super) fn checkers(dialect: Dialect, cx: &mut App) -> SharedCheckers {
     if let Some(found) = cx.try_global::<CheckersGlobal>() {
         return found.0.clone();
     }
+    let data_dir = cx
+        .try_global::<crate::shell::Paths>()
+        .map(|p| p.0.data_dir.clone());
     let task = cx
         .background_executor()
         .spawn(async move {
@@ -188,6 +219,9 @@ fn checkers(dialect: Dialect, cx: &mut App) -> SharedCheckers {
             Arc::new(Checkers {
                 speller: speller.map(Mutex::new),
                 grammar: GrammarChecker::new(dictionaries.as_deref()),
+                detector: Detector::new(),
+                others: Mutex::new(HashMap::new()),
+                data_dir,
             })
         })
         .shared();
@@ -367,6 +401,7 @@ impl WorkspaceView {
         self.give_words(ix, cx);
         if ix == 0 {
             self.reload_language_words(cx);
+            self.load_project_languages(window, cx);
         }
         self.mark_compile(ix, cx);
         self.schedule_check(ix, Duration::ZERO, window, cx);
@@ -390,6 +425,7 @@ impl WorkspaceView {
         }
         self.schedule_check(ix, CHECK_PAUSE, window, cx);
         self.insights_edited(cx);
+        self.grammar_edited(ix, changes, cx);
         self.edited = true;
         self.schedule_auto_compile(window, cx);
     }
@@ -442,6 +478,7 @@ impl WorkspaceView {
             ignored_rules: self.lang.ignored_rules.to_vec(),
             runs: None,
         };
+        let languages = self.effective_languages();
         let loading = checkers(options.dialect, cx);
         let document = self.docs[ix].document.downgrade();
         self.docs[ix].check = cx.spawn_in(window, async move |this, cx| {
@@ -458,12 +495,12 @@ impl WorkspaceView {
             let (spelling, grammar) = cx
                 .background_executor()
                 .spawn(async move {
-                    let mut spelling = match &checkers.speller {
-                        Some(speller) if spell => speller
-                            .lock()
-                            .unwrap_or_else(PoisonError::into_inner)
-                            .check(&text, kind),
-                        _ => Vec::new(),
+                    // each paragraph in its listed language (session 5d)
+                    let runs = language_runs(&checkers, &text, kind, &languages);
+                    let mut spelling = if spell {
+                        languages::spell_by_language(&checkers, &text, kind, &runs, &languages)
+                    } else {
+                        Vec::new()
                     };
                     // the user's and the project's words
                     spelling.retain(|l| {
@@ -471,14 +508,24 @@ impl WorkspaceView {
                             .get(l.range.clone())
                             .is_some_and(|word| super::words::is_own(word, &own_set))
                     });
-                    let grammar = if grammar {
-                        checkers
-                            .grammar
-                            .check(&text, kind, &options, &own_words, &stop)
-                            .lints
-                    } else {
-                        Vec::new()
-                    };
+                    let mut grammar_lints = Vec::new();
+                    if grammar {
+                        for (dialect, runs) in languages::english_runs(&runs) {
+                            let options = GrammarOptions {
+                                dialect,
+                                runs: Some(runs),
+                                ..options.clone()
+                            };
+                            grammar_lints.extend(
+                                checkers
+                                    .grammar
+                                    .check(&text, kind, &options, &own_words, &stop)
+                                    .lints,
+                            );
+                        }
+                        grammar_lints.sort_by_key(|l| l.range.start);
+                    }
+                    let grammar = grammar_lints;
                     (spelling, grammar)
                 })
                 .await;

@@ -552,6 +552,7 @@ impl WorkspaceView {
         let tools_open = self.tools_open;
         let assistant_open = self.assistant_open();
         let insights_open = self.insights_open();
+        let grammar_open = self.grammar_open();
         let insert = self.insert_button(theme, cx);
         let button = |(slot, glyph, name, comes_with): (
             ToolbarSlot,
@@ -567,6 +568,10 @@ impl WorkspaceView {
             } else if slot == ToolbarSlot::Insights {
                 button.active(insights_open).on_click(|_, window, cx| {
                     window.dispatch_action(Box::new(crate::actions::ToggleInsights), cx);
+                })
+            } else if slot == ToolbarSlot::Grammar {
+                button.active(grammar_open).on_click(|_, window, cx| {
+                    window.dispatch_action(Box::new(crate::actions::CheckGrammar), cx);
                 })
             } else if slot == ToolbarSlot::Assistant {
                 button.active(assistant_open).on_click(|_, window, cx| {
@@ -656,6 +661,11 @@ impl WorkspaceView {
         self.sync_source_contents(cx);
         let live_bar = self.live_bar(theme, cx);
         let body = match self.live_output() {
+            // Check grammar in the PDF's place (session 5d)
+            _ if self.grammar_open() => match self.grammar() {
+                Some(panel) => return div().size_full().child(panel.clone()).into_any_element(),
+                None => self.pdf.clone().into_any_element(),
+            },
             // Document insights in the PDF's place (session 11d)
             _ if self.insights_open() => match self.insights() {
                 Some(panel) => return div().size_full().child(panel.clone()).into_any_element(),
@@ -840,6 +850,7 @@ impl Render for WorkspaceView {
             .on_action(cx.listener(Self::on_toggle_assistant))
             .on_action(cx.listener(Self::on_toggle_references))
             .on_action(cx.listener(Self::on_toggle_insights))
+            .on_action(cx.listener(Self::on_check_grammar))
             .on_action(cx.listener(Self::on_suggest))
             .on_action(
                 cx.listener(|this, _: &crate::actions::InsertFigure, window, cx| {

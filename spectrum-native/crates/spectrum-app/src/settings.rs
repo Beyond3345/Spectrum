@@ -8,6 +8,7 @@
 pub mod apply;
 pub mod catalogue;
 mod engines;
+mod languages;
 mod lists;
 mod people;
 mod providers;
@@ -293,7 +294,10 @@ impl SettingsView {
                 self.check_tools(false, cx);
             }
             Pane::Engines => self.load_engines(cx),
-            Pane::Language => self.load_dictionary(cx),
+            Pane::Language => {
+                self.load_dictionary(cx);
+                self.load_languages(cx);
+            }
             Pane::GitHub => self.load_github(cx),
             Pane::Zotero => self.load_zotero(cx),
             Pane::Agents => self.load_mcp(cx),
@@ -519,7 +523,8 @@ impl SettingsView {
             Section::EditorColours => self.colours_section(field, found, theme, window, cx),
             Section::Typst => self.typst_section(field, found, theme, cx),
             Section::Pandoc => self.pandoc_section(field, found, theme, cx),
-            Section::Languages => self.languages_section(field, found, theme, cx),
+            Section::Languages => self.languages_section(field, found, theme, window, cx),
+            Section::LanguageTool => self.languagetool_section(field, found, theme, cx),
             Section::Dictionary => self.dictionary_section(field, found, theme, window, cx),
             Section::Snippets => self.snippets_section(theme, window, cx),
             Section::ClearCheckpoints => self.checkpoints_section(field, found, theme, cx),

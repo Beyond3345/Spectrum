@@ -20,6 +20,10 @@ mod mac {
     mod audit {
         include!("snapshot/audit.rs");
     }
+    /// Session 5d's grammar panel and languages pane.
+    mod grammar {
+        include!("snapshot/grammar.rs");
+    }
 
     use gpui_kit::{
         AppContext, Entity, Focusable, VisualTestAppContext, WindowHandle, base::Root, px, size,
@@ -414,11 +418,12 @@ def f(x):
             platform,
             std::sync::Arc::new(spectrum_ui::Assets),
         );
-        // `SPECTRUM_SNAPSHOT=settings` renders Settings alone, `=told` session 6g's screens
+        // `SPECTRUM_SNAPSHOT=settings` renders Settings alone, `=told` session 6g's screens, `=grammar` 5d's
         let alone: Option<fn(&mut VisualTestAppContext, &Path)> =
             match std::env::var("SPECTRUM_SNAPSHOT").as_deref() {
                 Ok("settings") => Some(settings_window),
                 Ok("told") => Some(told::told),
+                Ok("grammar") => Some(grammar::grammar),
                 _ => None,
             };
         if let Some(alone) = alone {
@@ -553,6 +558,7 @@ def f(x):
         audit::narrow(&mut cx, &paths, temp.path());
         insights(&mut cx, &paths, temp.path());
         pdf_extras(&mut cx, &paths, temp.path());
+        grammar::grammar(&mut cx, temp.path());
     }
 
     const PREVIEW_MD: &str = "---\ntitle: Field notes\nauthor: Ann Lee\nnumbersections: true\n---\n\n# Introduction {#sec:intro}\n\nThe energy is $E = mc^2$, as @eq:energy says, and @fig:plot shows it [@einstein1905].\n\n$$ E = mc^2 $$ {#eq:energy}\n\n![A plot of the energy](plot.png){#fig:plot}\n\n| Mass | Energy |\n|------|--------|\n| 1    | 9e16   |\n\nTable: Mass and energy {#tbl:me}\n\n## Method\n\nSee @tbl:me and @sec:intro.\n\n```mermaid\ngraph TD; A-->B\n```\n";

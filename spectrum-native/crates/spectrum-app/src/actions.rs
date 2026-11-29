@@ -36,6 +36,7 @@ gpui_kit::actions!(
         InsertTable,
         ToggleReferences,
         ToggleInsights,
+        CheckGrammar,
         UseLightAppearance,
         UseDarkAppearance,
         UseSystemAppearance,

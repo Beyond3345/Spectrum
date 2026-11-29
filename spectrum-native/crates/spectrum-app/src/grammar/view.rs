@@ -1,0 +1,460 @@
+//! Drawing the grammar panel in the plan's calm look, as Blueprint 8 draws Insights: the Grammar-teal title
+//! row, a scrolling list of issue cards (kind, message, the sentence with the issue tinted, fixes as pills),
+//! the notes on what wasn't checked, and a footer with the two house rules.
+
+use super::{
+    GrammarEvent, GrammarPanel, NoteAction, State, coverage_notes, fix_label, kind_label,
+    rule_label,
+};
+use gpui_kit::{
+    AnyElement, Context, FontWeight, Hsla, IntoElement, ParentElement, Render, SharedString,
+    Styled, Window, div, prelude::*, px,
+};
+use spectrum_checkers::catalogue::{language_name, names_list};
+use spectrum_core::settings::OxfordComma;
+use spectrum_theme::{SpectrumTheme, ToolbarSlot};
+use spectrum_ui::{IconButton, SpectrumIcon, icon, pane_bar, panel};
+
+fn text(t: impl Into<SharedString>, size: f32, colour: Hsla) -> gpui_kit::Div {
+    div().text_size(px(size)).text_color(colour).child(t.into())
+}
+
+/// A small pill: tinted for a fix, quiet for Ignore.
+fn pill(
+    id: impl Into<gpui_kit::ElementId>,
+    label: impl Into<SharedString>,
+    fix: bool,
+    theme: &SpectrumTheme,
+) -> gpui_kit::Stateful<gpui_kit::Div> {
+    let calm = theme.toolbar(ToolbarSlot::Grammar);
+    let (bg, fg, hover) = if fix {
+        (calm.active, calm.text, calm.hover)
+    } else {
+        (theme.bg_panel, theme.text_secondary, theme.bg_hover)
+    };
+    div()
+        .id(id.into())
+        .flex_none()
+        .max_w_full()
+        .h(px(24.))
+        .px(px(9.))
+        .flex()
+        .items_center()
+        .rounded_full()
+        .border_1()
+        .border_color(if fix { calm.active } else { theme.border })
+        .bg(bg)
+        .text_size(px(11.5))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(fg)
+        .hover(move |s| s.bg(hover))
+        .cursor_pointer()
+        .child(div().truncate().child(label.into()))
+}
+
+const OXFORD: [(OxfordComma, &str); 3] = [
+    (OxfordComma::Avoid, "Flag it"),
+    (OxfordComma::Require, "Require it"),
+    (OxfordComma::Off, "Don’t check"),
+];
+
+impl GrammarPanel {
+    fn header(&self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> impl IntoElement {
+        let calm = theme.toolbar(ToolbarSlot::Grammar);
+        let langs: Vec<String> = if self.coverage.is_empty() {
+            self.languages.clone()
+        } else {
+            self.coverage.iter().map(|c| c.lang.clone()).collect()
+        };
+        let file = if self.file.is_empty() {
+            "this file"
+        } else {
+            self.file.as_str()
+        };
+        let checking = matches!(self.state, State::Checking { .. });
+        pane_bar(theme)
+            .gap(px(6.))
+            .child(icon(SpectrumIcon::Grammar, 14., calm.fg))
+            .child(
+                div()
+                    .flex_none()
+                    .text_size(px(11.5))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(calm.text)
+                    .child("Grammar"),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_size(px(11.))
+                    .text_color(theme.text_tertiary)
+                    .child(format!("{} · {file}", names_list(&langs))),
+            )
+            .child(
+                IconButton::plain("grammar-again", SpectrumIcon::Refresh, theme)
+                    .tooltip("Check again")
+                    .on_click(cx.listener(move |_, _, _, cx| {
+                        if !checking {
+                            cx.emit(GrammarEvent::Recheck);
+                        }
+                    })),
+            )
+            .child(
+                IconButton::plain("grammar-close", spectrum_ui::IconName::Close, theme)
+                    .tooltip("Close and show the PDF")
+                    .on_click(cx.listener(|_, _, _, cx| cx.emit(GrammarEvent::Close))),
+            )
+    }
+
+    fn message(line: impl Into<SharedString>, theme: &SpectrumTheme) -> gpui_kit::Div {
+        div()
+            .py(px(6.))
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .child(text(line, 11.5, theme.text_secondary))
+    }
+
+    #[allow(clippy::too_many_lines)]
+    fn body(&self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let calm = theme.toolbar(ToolbarSlot::Grammar);
+        let file = if self.file.is_empty() {
+            "this file"
+        } else {
+            self.file.as_str()
+        };
+        let mut out: Vec<AnyElement> = Vec::new();
+        match &self.state {
+            State::Checking { languagetool } => {
+                let line = if *languagetool {
+                    "Checking with LanguageTool… A long file can take a minute.".to_owned()
+                } else {
+                    format!("Checking {file}…")
+                };
+                let row = Self::message(line, theme)
+                    .child(icon(SpectrumIcon::Spinner, 12., theme.text_tertiary))
+                    .when(*languagetool, |d| {
+                        d.child(
+                            pill("grammar-cancel", "Cancel", false, theme)
+                                .on_click(cx.listener(|_, _, _, cx| cx.emit(GrammarEvent::Cancel))),
+                        )
+                    });
+                out.push(row.into_any_element());
+                return out;
+            }
+            State::Cancelled => {
+                out.push(
+                    Self::message("Cancelled.", theme)
+                        .child(
+                            pill("grammar-again-text", "Check again", false, theme).on_click(
+                                cx.listener(|_, _, _, cx| cx.emit(GrammarEvent::Recheck)),
+                            ),
+                        )
+                        .into_any_element(),
+                );
+                return out;
+            }
+            State::Unsupported => {
+                out.push(
+                    text(
+                        "Grammar checking works on LaTeX, Typst, Markdown and .txt files. Open one to check it.",
+                        11.5,
+                        theme.text_secondary,
+                    )
+                    .into_any_element(),
+                );
+                return out;
+            }
+            State::Error(error) => {
+                out.push(text(error.clone(), 11.5, theme.red).into_any_element());
+                return out;
+            }
+            State::Done => {}
+        }
+        if self.changed {
+            out.push(
+                Self::message("The file changed during the check.", theme)
+                    .child(
+                        pill("grammar-changed", "Check again", false, theme)
+                            .on_click(cx.listener(|_, _, _, cx| cx.emit(GrammarEvent::Recheck))),
+                    )
+                    .into_any_element(),
+            );
+        }
+        let checked = self
+            .coverage
+            .iter()
+            .any(|c| c.state == super::CoverageState::Checked);
+        let many = {
+            let mut langs: Vec<&str> = self
+                .coverage
+                .iter()
+                .filter(|c| c.state == super::CoverageState::Checked)
+                .map(|c| c.lang.as_str())
+                .collect();
+            langs.dedup();
+            langs.len() > 1
+        };
+        if self.issues.is_empty() && checked {
+            out.push(
+                div()
+                    .py(px(6.))
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(icon(SpectrumIcon::Check, 13., calm.fg))
+                    .child(text(
+                        format!("No grammar issues found in {file}."),
+                        11.5,
+                        theme.text_secondary,
+                    ))
+                    .into_any_element(),
+            );
+        }
+        if !self.issues.is_empty() {
+            let n = self.issues.len();
+            out.push(
+                div()
+                    .flex()
+                    .child(
+                        div()
+                            .px(px(7.))
+                            .py(px(2.))
+                            .rounded(px(6.))
+                            .bg(calm.active)
+                            .text_color(calm.text)
+                            .text_size(px(10.5))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(format!("{n} {}", if n == 1 { "issue" } else { "issues" })),
+                    )
+                    .into_any_element(),
+            );
+        }
+        let mut sorted: Vec<&super::Issue> = self.issues.iter().collect();
+        sorted.sort_by_key(|i| i.lint.range.start);
+        for issue in sorted {
+            out.push(self.card(issue, many, theme, cx).into_any_element());
+        }
+        for (k, note) in coverage_notes(&self.coverage).into_iter().enumerate() {
+            let action = note.action.map(|a| {
+                let (label, event) = match a {
+                    NoteAction::OpenSettings => ("Open Settings", GrammarEvent::OpenSettings),
+                    NoteAction::DownloadLanguageTool => (
+                        "Download (about 300 MB)",
+                        GrammarEvent::DownloadLanguageTool,
+                    ),
+                };
+                pill(("grammar-note", k), label, false, theme)
+                    .on_click(cx.listener(move |_, _, _, cx| cx.emit(event.clone())))
+            });
+            out.push(
+                div()
+                    .p(px(9.))
+                    .rounded(px(10.))
+                    .bg(theme.bg_subtle)
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.))
+                    .child(text(note.text, 11., theme.text_secondary))
+                    .children(note.details.map(|d| text(d, 10.5, theme.text_tertiary)))
+                    .children(action.map(|a| div().flex().child(a)))
+                    .into_any_element(),
+            );
+        }
+        out
+    }
+
+    fn card(
+        &self,
+        issue: &super::Issue,
+        many: bool,
+        theme: &SpectrumTheme,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let calm = theme.toolbar(ToolbarSlot::Grammar);
+        let id = issue.id;
+        let active = self.active == Some(id);
+        let mut kind = kind_label(&issue.lint.kind).to_owned();
+        if many {
+            kind = format!("{kind} · {}", language_name(&issue.lang));
+        }
+        let excerpt = self
+            .excerpt(&issue.lint.range, cx)
+            .map(|(before, hit, after)| {
+                div()
+                    .text_size(px(11.))
+                    .text_color(theme.text_tertiary)
+                    .flex()
+                    .flex_wrap()
+                    .child(before)
+                    .child(
+                        div()
+                            .px(px(2.))
+                            .rounded(px(3.))
+                            .bg(calm.active)
+                            .text_color(theme.text)
+                            .child(if hit.is_empty() { " ".to_owned() } else { hit }),
+                    )
+                    .child(after)
+            });
+        let fixes = if issue.lint.fixable {
+            issue
+                .lint
+                .suggestions
+                .iter()
+                .take(3)
+                .enumerate()
+                .map(|(k, fix)| {
+                    pill(("grammar-fix", id * 4 + k), fix_label(fix), true, theme)
+                        .on_click(
+                            cx.listener(move |_, _, _, cx| cx.emit(GrammarEvent::Apply(id, k))),
+                        )
+                        .into_any_element()
+                })
+                .collect::<Vec<_>>()
+        } else {
+            issue
+                .lint
+                .suggestions
+                .first()
+                .map(|fix| {
+                    text(
+                        format!(
+                            "Suggested: {}, edit by hand around the markup.",
+                            fix_label(fix)
+                        ),
+                        10.5,
+                        theme.text_tertiary,
+                    )
+                    .into_any_element()
+                })
+                .into_iter()
+                .collect()
+        };
+        let rule = rule_label(&issue.lint.rule);
+        div()
+            .id(("grammar-issue", id))
+            .p(px(10.))
+            .rounded(px(12.))
+            .border_1()
+            .border_color(if active { calm.fg } else { theme.border })
+            .bg(theme.bg_panel)
+            .flex()
+            .flex_col()
+            .gap(px(5.))
+            .cursor_pointer()
+            .on_click(cx.listener(move |_, _, _, cx| cx.emit(GrammarEvent::Select(id))))
+            .child(
+                div()
+                    .text_size(px(10.5))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(calm.text)
+                    .child(kind),
+            )
+            .child(text(issue.lint.message.clone(), 12., theme.text))
+            .children(excerpt)
+            .child(
+                div()
+                    .pt(px(2.))
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(px(5.))
+                    .children(fixes)
+                    .child(div().flex_1())
+                    .child(
+                        pill(("grammar-ignore", id), "Ignore", false, theme).on_click(
+                            cx.listener(move |this, _, _, cx| this.drop_issues(&[id], cx)),
+                        ),
+                    )
+                    .child(
+                        pill(("grammar-ignore-rule", id), "Ignore rule", false, theme)
+                            .tooltip(spectrum_ui::tip(format!(
+                                "Stop flagging “{rule}” in this project"
+                            )))
+                            .on_click(cx.listener(move |_, _, _, cx| {
+                                cx.emit(GrammarEvent::IgnoreRule(id));
+                            })),
+                    ),
+            )
+    }
+
+    fn footer(&self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> impl IntoElement {
+        let style = self.style;
+        let selected = OXFORD.iter().position(|(o, _)| *o == self.oxford);
+        let this = cx.entity().downgrade();
+        div()
+            .flex_none()
+            .px(px(10.))
+            .py(px(7.))
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap_x(px(12.))
+            .gap_y(px(6.))
+            .border_t_1()
+            .border_color(theme.border)
+            .bg(theme.bg_subtle)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(spectrum_ui::toggle(
+                        "grammar-style",
+                        style,
+                        "Include style suggestions",
+                        cx.listener(|_, on: &bool, _, cx| cx.emit(GrammarEvent::SetStyle(*on))),
+                    ))
+                    .child(text("Style suggestions", 11., theme.text_secondary)),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(text("Serial comma", 11., theme.text_secondary))
+                    .child(spectrum_ui::choice_menu(
+                        "grammar-oxford",
+                        theme,
+                        OXFORD.iter().map(|(_, l)| SharedString::from(*l)).collect(),
+                        selected,
+                        move |ix, _, cx| {
+                            if let Some((oxford, _)) = OXFORD.get(ix) {
+                                let _ = this
+                                    .update(cx, |_, cx| cx.emit(GrammarEvent::SetOxford(*oxford)));
+                            }
+                        },
+                    )),
+            )
+    }
+}
+
+impl Render for GrammarPanel {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.global::<SpectrumTheme>().clone();
+        let body = self.body(&theme, cx);
+        panel(&theme)
+            .size_full()
+            .flex()
+            .flex_col()
+            .track_focus(&self.focus_handle)
+            .key_context("Grammar")
+            .child(self.header(&theme, cx))
+            .child(
+                div()
+                    .id("grammar-body")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .p(px(12.))
+                    .flex()
+                    .flex_col()
+                    .gap(px(8.))
+                    .children(body),
+            )
+            .child(self.footer(&theme, cx))
+    }
+}
