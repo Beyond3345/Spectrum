@@ -417,6 +417,7 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
      `ToolHost`, so the agent crate doesn't depend on every tool crate. (`agent.rs`)
 149. **Direct mode's before-ai checkpoint skips node_modules, target and TeX build files**, as 3.0.0
      checkpoints do. The agent can still edit them; they just aren't backed up. (`workspace.rs`)
+     **Confirmed by the user, 29 Nov.**
 150. **The confinement watchdog is a second process in the group**, not 2.8's inherited fd 3.
      (`sandbox/unix.rs`)
 151. **MCP server pins hash differently from 2.8**, so each MCP server needs one re-Check after
