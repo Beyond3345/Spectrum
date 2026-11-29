@@ -134,7 +134,7 @@ the crate; the ledger links here.
   the palette's appearance commands save them too.
 - Keys typed into Settings go to the keystore (`settings::rows::store_key`); settings keep `spectrum-key:` references.
   `WorkspaceView::use_settings(settings, window, cx)` applies a change to an open workspace (PDF paper, compile reads, checks re-run).
-- Hooks for other sessions: Agents' cards (6f), the LanguageTool download (5d), Opening files (10a) and This computer's name
+- Hooks for other sessions: Agents' cards (6f), Opening files (10a) and This computer's name
   (8b) are `Section::{LocalAgents, NotYet}` rows reading "Not in this build yet" (`SettingsView::section`).
 - Snapshots: `SPECTRUM_SNAPSHOT=settings cargo test -p spectrum-app --test snapshot` renders `settings-*` alone (also in the full run),
   including `settings-narrow-*` at the window's smallest size.
@@ -206,6 +206,27 @@ the crate; the ledger links here.
   Tinymist's `LspEvent::TypstWords` feeds the Typst word count.
 - Tests: `insights/tests.rs`; snapshots `insights-{overview,headings,labels}-{240,430}-{light,dark}`, `insights-workspace-*`
   (`SPECTRUM_SNAPSHOT_ONLY=insights`).
+
+## Languages and Check grammar (session 5d; `grammar.rs`, `grammar/*.rs`, `languages.rs`, `workspace/grammar.rs`, `workspace/checks/languages.rs`, `settings/languages.rs`)
+
+- `grammar::GrammarPanel` (in the PDF pane's place, like Insights): `start(file, languages, document, State, cx)`, `finish(GrammarResult
+  { issues, coverage }, changed)`, `fail`, `follow(&[Change])` (issues move with edits, go when their text does), `drop_issues`,
+  `set_active`, `set_rules(style, oxford)`, `state()`, `issues()`, `coverage()`; emits `GrammarEvent` (jump, fix, Ignore, Ignore rule,
+  Recheck, Close, Open Settings, Download LanguageTool). Pure: `coverage_notes` (what wasn't checked and why), `kind_label`,
+  `rule_label`, `fix_label`.
+- Workspace: `grammar_open`, `set_grammar_open(bool)`, `grammar()`, `effective_languages()` (the project's own list, else yours);
+  `spectrum::CheckGrammar` (Shift-Mod-;), the toolbar's Grammar button, palette "Check grammar". `route`: English to Harper or
+  LanguageTool per setting, other languages to LanguageTool, else none. The panel's issues are the `panel` marks layer. Ignore rule:
+  Harper's in the project's ignored rules, LanguageTool's as 2.8's `languageToolIgnored` `"lang:RULE": true` in `.spectrum/settings.json`.
+  `project_languages(root)` / `set_project_languages(root, Option<list>)`: 2.8's `language.languages`.
+- Checks as you type: each paragraph spelled in its detected language (English dialects by `EnglishSpeller`, downloaded dictionaries,
+  zh-TW stray Simplified as `Spelling:zh-TW` with Traditional suggestions); Harper per English dialect's runs.
+- `languages` global: `server(cx)` (the one `LocalServer`), `download_languagetool`, `cancel_languagetool`, `remove_languagetool`,
+  `download_dictionary(tag)`, `progress_text`, `size_text`; windows redraw twice a second while anything downloads.
+- Settings › Spelling & grammar: `Section::Languages` (You / This project, each language's spelling and grammar line, Download, Make
+  first, Remove, Add a language with search, Remove unused dictionaries) and `Section::LanguageTool` (Off / On this computer, Download
+  with progress and Cancel, Remove).
+- Snapshots: `SPECTRUM_SNAPSHOT=grammar` renders `grammar-workspace-{default,narrow}-*` and `settings-language-{default,narrow}-*`.
 
 ## Plan audit (session 11f)
 
