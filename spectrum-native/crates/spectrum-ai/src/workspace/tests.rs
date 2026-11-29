@@ -2,7 +2,6 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::Path;
 
 use super::reader::collect;
 use super::*;
@@ -537,8 +536,9 @@ fn direct_editing_does_not_start_when_the_checkpoint_could_not_hold_a_file_the_a
     // build folders
     let locked = root.join("Desktop.INI");
     fs::write(&locked, "x").unwrap();
-    let chmod =
-        |path: &Path, mode| fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+    let chmod = |path: &std::path::Path, mode| {
+        fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+    };
     chmod(&locked, 0);
     // nor when the same files were checkpointed already
     for attempt in ["first", "again"] {

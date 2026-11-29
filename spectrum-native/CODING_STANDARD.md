@@ -27,10 +27,30 @@ last commit, what's done, what's next in order, files in flight, decisions so fa
 Commit work in progress often (a WIP commit is fine). If the session stops, a fresh session continues
 from this note and the branch instead of replaying the old one.
 
+## Plan audit (every UI session, before reporting)
+
+The blueprints are samples of the design, not complete specs: they may leave features out. Their
+**design** is the target to emulate closely; their **contents** are not a limit.
+
+1. Render the plan's mockups for your screens: `python3 spectrum-native/tools/mockup_shots.py <ids>`
+   (e.g. `6 6B`) writes `target/mockups/blueprint-<id>-{light,dark}.png` with the plan's own CSS.
+2. Put each of your snapshots beside the matching mockup (light and dark) and audit the design: the
+   structure, hierarchy and order of what the mockup shows; its controls and how they look; colours
+   (tokens, pastel hues, tints, badges), radii, spacing, type sizes and weights; line icons. What the
+   mockup shows should be there and look like the mockup.
+3. Fix every difference in design. Additions are fine where they're logical, such as a 2.8.1 feature
+   the blueprint didn't account for, but each must be designed in the blueprints' own language so the
+   screen still reads as one with them. Where the mockup can't be followed exactly (e.g. it's drawn
+   wider than the panel it lives in), keep its structure and colours and adapt only the layout.
+4. List additions and adaptations in your report under **Plan deviations** (what, why, file) so they
+   go into DECISIONS.md. Screens the plan doesn't draw follow the nearest blueprint's design.
+
 ## Before you report
 
 Merge the latest `rust-gpui-rewrite-v3` into your branch, resolve any conflicts keeping both sides'
-behaviour, and run the gate again, so the coordinator's merge is clean.
+behaviour, and run the gate again, so the coordinator's merge is clean. Then run
+`cargo xtask check-windows` (clippy for Windows on this Mac via cargo-xwin) and fix everything it
+reports: code behind `cfg(windows)` is never compiled by the Mac gate, and CI is too late to find it.
 
 ## Decisions
 
@@ -115,6 +135,10 @@ actions are verb-noun (`CompileProject`); `Foo::new` constructs, `Foo::load` is 
 - No hex colours outside `spectrum-theme`. Read colours from `cx.global::<SpectrumTheme>()`.
 - 4 px spacing scale; 16/12/10 px radii (panel/card/control, plan Section 3). Never colour alone: pair it with an
   icon, label or state.
+- **Nothing clipped or overlapping.** Every panel must fit at its narrowest allowed width (the
+  sidebar's minimum and its default 268 px, a narrow Split pane) with no cut-off labels, buttons or
+  tabs: shorten, wrap, move into a menu, or scroll with fade edges. UI sessions add snapshot cases
+  at those widths and look for clipping before reporting.
 - Australian English in the UI ("Bin", "colour").
 
 ## Platforms

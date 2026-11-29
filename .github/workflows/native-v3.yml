@@ -5,8 +5,22 @@ name: Native 3.0.0
 on:
   push:
     branches: [rust-gpui-rewrite-v3]
-    paths: ['spectrum-native/**', '.github/workflows/native-v3.yml']
+    # code and what the tests read; decision logs, checklists and tracker ticks don't run it
+    paths:
+      - 'spectrum-native/crates/**'
+      - 'spectrum-native/assets/**'
+      - 'spectrum-native/Cargo.*'
+      - 'spectrum-native/*.toml'
+      - 'spectrum-native/.cargo/**'
+      - 'docs/gpui-rewrite-plan.html'
+      - 'templates/**'
+      - '.github/workflows/native-v3.yml'
   workflow_dispatch:
+
+# a newer push cancels a run still going, so only the latest commit is reported
+concurrency:
+  group: native-v3-${{ github.ref }}
+  cancel-in-progress: true
 
 # the gate runs crates' build scripts, so it can only read
 permissions:
