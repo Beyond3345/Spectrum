@@ -624,10 +624,12 @@ pub async fn check_references(
     resolver: &Resolver,
     entries: &[(BibEntry, String, usize)],
 ) -> Vec<CheckRow> {
-    let checked = entries
+    // gathered first: a stream holding the closure isn't Send for every lifetime, so Tokio couldn't run it
+    let checked: Vec<_> = entries
         .iter()
         .take(MAX_ENTRIES)
-        .map(|(e, f, l)| check_entry(resolver, e, f, *l));
+        .map(|(e, f, l)| check_entry(resolver, e, f, *l))
+        .collect();
     let mut rows: Vec<CheckRow> = futures::stream::iter(checked).buffered(4).collect().await;
     rows.extend(entries.iter().skip(MAX_ENTRIES).map(|(e, f, l)| CheckRow {
         note: format!("Only the first {MAX_ENTRIES} entries are checked at a time."),

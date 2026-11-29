@@ -21,6 +21,11 @@ mod mac {
         include!("snapshot/audit.rs");
     }
 
+    /// Session 7c's Tools › Review.
+    mod review {
+        include!("snapshot/review.rs");
+    }
+
     use gpui_kit::{
         AppContext, Entity, Focusable, VisualTestAppContext, WindowHandle, base::Root, px, size,
     };
@@ -457,6 +462,12 @@ def f(x):
             only(&mut cx, &paths, temp.path());
             return;
         }
+        // SPECTRUM_SNAPSHOT_ONLY=review: just Tools › Review (session 7c)
+        if std::env::var("SPECTRUM_SNAPSHOT_ONLY").as_deref() == Ok("review") {
+            cx.update(spectrum_editor::init);
+            review::screens(&mut cx, &paths, temp.path());
+            return;
+        }
         // SPECTRUM_SNAPSHOT_ONLY=insert: just the Insert figure and table pictures
         if std::env::var("SPECTRUM_SNAPSHOT_ONLY").as_deref() == Ok("insert") {
             cx.update(spectrum_editor::init);
@@ -552,6 +563,7 @@ def f(x):
         told::told(&mut cx, temp.path());
         audit::narrow(&mut cx, &paths, temp.path());
         insights(&mut cx, &paths, temp.path());
+        review::screens(&mut cx, &paths, temp.path());
         pdf_extras(&mut cx, &paths, temp.path());
     }
 

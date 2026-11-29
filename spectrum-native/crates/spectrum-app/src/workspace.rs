@@ -26,6 +26,7 @@ mod pdf_extras;
 mod preview;
 mod references;
 mod rename;
+mod review;
 mod sidebar;
 mod suggest;
 mod told;
@@ -151,6 +152,10 @@ pub struct WorkspaceView {
 
     view: ViewMode,
     tools_open: bool,
+    /// The Tools panel's open tab.
+    tools_tab: spectrum_theme::ToolsTab,
+    /// Tools › Review and its run (session 7c).
+    review: review::Review,
     /// Compile's menu is showing.
     compile_menu: bool,
     /// What the compile menu read from disk when it opened.
@@ -352,6 +357,8 @@ impl WorkspaceView {
             outline_includes: Task::ready(()),
             view: ViewMode::default(),
             tools_open: false,
+            tools_tab: spectrum_theme::ToolsTab::Logs,
+            review: review::Review::default(),
             compile_menu: false,
             menu_info: compile_settings::MenuInfo::default(),
             menu_task: Task::ready(()),

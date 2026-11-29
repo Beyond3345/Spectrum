@@ -53,3 +53,7 @@ the crate; the ledger links here.
   Events added: `PageChanged { page, count }`, `LayoutChanged`, `SourceHeading(ix)`, `DocumentLink`. Actions added:
   `NextPage`/`PreviousPage`/`FirstPage`/`LastPage` (Page Down/Up, Home, End), `Find` (Mod-F), `CloseFind` (Escape in `PdfFind`).
   A web link opens only `http(s):`/`mailto:` addresses.
+- Review (7c): `PdfEngine::facts(path) -> Future<Result<PdfFacts { version, encrypted, title, author, lang, outline, tagged,
+  fonts: Option<Vec<FontFacts { name, embedded, type3 }>>, pages: Vec<PageFacts { width, height, chars, small_chars (under
+  6 pt), outside, text }> }>>` (read-only, on the PDFium thread; a password-shut PDF answers `encrypted` with no pages). No
+  struct-tree alt text: pdfium-render has no safe API for it.
