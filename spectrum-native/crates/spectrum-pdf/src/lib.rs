@@ -16,6 +16,7 @@ pub mod cache;
 mod colour;
 mod engine;
 pub mod layout;
+mod nav;
 pub mod text;
 mod view;
 
@@ -25,5 +26,6 @@ pub use engine::{
     find_library, page_pixels,
 };
 pub use layout::Zoom;
+pub use nav::{LinkTarget, MAX_MATCHES, OutlineEntry, PdfLink, PdfTarget};
 pub use text::{PageBox, TextLine};
 pub use view::{FitPage, FitWidth, PdfPanel, PdfPanelEvent, ZoomIn, ZoomOut, bind_keys};
