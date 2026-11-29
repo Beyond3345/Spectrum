@@ -17,6 +17,7 @@ use crate::{Language, Selection};
 
 mod find;
 mod ime;
+mod marks;
 mod smart;
 
 const NESTED: &str = "\\begin{document}\n\\begin{enumerate}\n  \\item Find the domain.\n  \\begin{align*}\n    x &= 1\n  \\end{align*}\n\\end{enumerate}\n\\end{document}\n";

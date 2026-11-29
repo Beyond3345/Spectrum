@@ -12,8 +12,10 @@ mod frame;
 mod input;
 mod mouse;
 pub(crate) mod movement;
+mod preview;
 #[cfg(test)]
 mod tests;
+mod todo_marks;
 mod typing;
 
 use std::ops::Range;
@@ -34,6 +36,8 @@ use crate::{Bias, Change, FoldRange, HighlightSpan, Selection, SelectionSet};
 pub use actions::init;
 pub(crate) use frame::{Frame, FrameLine, Gutter};
 pub use movement::Motion;
+pub use preview::{MATHS_PREVIEW_DELAY, PreviewEvent};
+pub use todo_marks::{TodoGone, TodoMark};
 pub use typing::TypingSettings;
 
 /// The key context editor bindings live in.
@@ -184,6 +188,8 @@ pub struct EditorView {
     closed_brackets: Vec<usize>,
     snippet: Option<typing::SnippetSession>,
     find: find::Find,
+    todos: todo_marks::TodoState,
+    maths: preview::MathsPreview,
     drag: Option<mouse::Drag>,
     gutter_hovered: bool,
     decorations: Decorations,
@@ -216,7 +222,7 @@ impl EditorView {
             }),
         ];
         let lines = document.read(cx).buffer().len_lines();
-        Self {
+        let mut this = Self {
             document,
             selections: SelectionSet::default(),
             focus_handle,
@@ -243,11 +249,15 @@ impl EditorView {
             closed_brackets: Vec::new(),
             snippet: None,
             find: find::Find::default(),
+            todos: todo_marks::TodoState::default(),
+            maths: preview::MathsPreview::default(),
             drag: None,
             gutter_hovered: false,
             decorations: Decorations::default(),
             _subscriptions: subscriptions,
-        }
+        };
+        this.rescan_todos(cx);
+        this
     }
 
     pub fn document(&self) -> &Entity<SharedDocument> {
@@ -292,6 +302,7 @@ impl EditorView {
                 .retain(|at| line.start <= *at && *at <= line.end);
         }
         self.reveal_cursors(cx);
+        self.schedule_maths_preview(cx);
         self.autoscroll = true;
         self.restart_blink(cx);
         cx.notify();
@@ -385,6 +396,9 @@ impl EditorView {
                     cx.emit(EditorEvent::SelectionsChanged);
                 }
                 self.follow(changes, cx);
+                self.follow_todo_marks(changes, origin.is_some(), cx);
+                self.rescan_todos(cx);
+                self.schedule_maths_preview(cx);
                 if self.is_finding() {
                     self.search_again(cx);
                 }
@@ -616,11 +630,16 @@ impl Render for EditorView {
         )
         .child(EditorElement::new(cx.entity()));
         // the find bar sits outside the editor's key context, so its keys never edit the text
-        div().relative().size_full().child(editor).children(
-            self.find
-                .bar
-                .clone()
-                .map(|bar| div().absolute().top(px(8.)).right(px(20.)).child(bar)),
-        )
+        div()
+            .relative()
+            .size_full()
+            .child(editor)
+            .children(self.maths_popover(cx))
+            .children(
+                self.find
+                    .bar
+                    .clone()
+                    .map(|bar| div().absolute().top(px(8.)).right(px(20.)).child(bar)),
+            )
     }
 }

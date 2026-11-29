@@ -39,6 +39,7 @@ pub use syntax::{
 };
 pub use todos::{Todo, todos};
 pub use view::{
-    DiffHunk, EditorEvent, EditorView, GhostText, HunkKind, KEY_CONTEXT, LineMarker, MarkerKind,
-    Motion, Squiggle, SquiggleKind, TypingSettings, init,
+    DiffHunk, EditorEvent, EditorView, GhostText, HunkKind, KEY_CONTEXT, LineMarker,
+    MATHS_PREVIEW_DELAY, MarkerKind, Motion, PreviewEvent, Squiggle, SquiggleKind, TodoGone,
+    TodoMark, TypingSettings, init,
 };

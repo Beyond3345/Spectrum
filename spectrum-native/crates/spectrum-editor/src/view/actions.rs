@@ -53,6 +53,8 @@ actions!(
         Cancel,
         /// Opens the find and replace bar.
         Find,
+        /// Compiles the picture, table or display maths at the cursor alone.
+        PreviewFigure,
     ]
 );
 
@@ -91,7 +93,7 @@ pub fn init(cx: &mut App) {
         "alt-backspace" => DeleteWordLeft, "alt-delete" => DeleteWordRight,
         "cmd-a" => SelectAll, "cmd-z" => Undo, "cmd-shift-z" => Redo,
         "cmd-c" => Copy, "cmd-x" => Cut, "cmd-v" => Paste,
-        "cmd-f" => Find, "alt-cmd-[" => Fold, "alt-cmd-]" => Unfold,
+        "cmd-f" => Find, "cmd-alt-p" => PreviewFigure, "alt-cmd-[" => Fold, "alt-cmd-]" => Unfold,
         "ctrl-alt-[" => FoldAll, "ctrl-alt-]" => UnfoldAll,
     }
     #[cfg(not(target_os = "macos"))]
@@ -104,7 +106,7 @@ pub fn init(cx: &mut App) {
         "ctrl-a" => SelectAll, "ctrl-z" => Undo, "ctrl-y" => Redo, "ctrl-shift-z" => Redo,
         "ctrl-c" => Copy, "ctrl-x" => Cut, "ctrl-v" => Paste,
         "ctrl-insert" => Copy, "shift-delete" => Cut, "shift-insert" => Paste,
-        "ctrl-f" => Find, "ctrl-shift-[" => Fold, "ctrl-shift-]" => Unfold,
+        "ctrl-f" => Find, "shift-alt-p" => PreviewFigure, "ctrl-shift-[" => Fold, "ctrl-shift-]" => Unfold,
         "ctrl-alt-[" => FoldAll, "ctrl-alt-]" => UnfoldAll,
     }
     cx.bind_keys(bindings);
@@ -171,6 +173,9 @@ pub(super) fn bind(mut root: Div, cx: &mut Context<EditorView>) -> Div {
         Cancel => |this, cx| this.collapse_selections(cx),
     }
     root.on_action(cx.listener(|this, _: &Find, window, cx| this.deploy_find(window, cx)))
+        .on_action(cx.listener(|this, _: &PreviewFigure, _, cx| {
+            this.preview_figure(cx);
+        }))
         .on_action(cx.listener(|this, _: &super::find_bar::FindNext, _, cx| {
             this.find_next(true, cx);
         }))
@@ -203,6 +208,10 @@ impl EditorView {
     }
 
     fn collapse_selections(&mut self, cx: &mut Context<Self>) {
+        // Escape hides the maths preview first, as in 2.8
+        if self.dismiss_maths(cx) {
+            return;
+        }
         self.snippet = None;
         let mut selections = self.selections.clone();
         selections.collapse_to_primary();
