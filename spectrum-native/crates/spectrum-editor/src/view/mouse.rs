@@ -50,6 +50,15 @@ impl EditorView {
             return;
         };
         window.focus(&self.focus_handle, cx);
+        self.close_popovers(cx);
+        if event.button == MouseButton::Right {
+            let over_text =
+                event.position.x - frame.bounds.left() >= frame.gutter.text_x - gpui::px(3.);
+            if let Some(offset) = frame.offset_at(event.position).filter(|_| over_text) {
+                self.secondary_click(offset, cx);
+            }
+            return;
+        }
         if event.button != MouseButton::Left {
             return;
         }
@@ -103,6 +112,11 @@ impl EditorView {
             unit,
         });
         self.drag_select(offset, cx);
+        // ⌘-click (Ctrl-click) goes to the definition, as F12 does
+        if unit == Unit::Character && event.modifiers.secondary(cx) && !event.modifiers.alt {
+            self.drag = None;
+            cx.emit(super::LanguageEvent::Definition { offset });
+        }
     }
 
     /// Selects from where the drag began to `offset`, by the drag's unit.
@@ -132,11 +146,20 @@ impl EditorView {
         &mut self,
         event: &MouseMoveEvent,
         hovered_gutter: bool,
+        hovered_text: bool,
         cx: &mut Context<Self>,
     ) {
         if self.gutter_hovered != hovered_gutter {
             self.gutter_hovered = hovered_gutter;
             cx.notify();
+        }
+        if event.pressed_button.is_none() {
+            let offset = self
+                .frame
+                .as_ref()
+                .filter(|_| hovered_text)
+                .and_then(|frame| frame.offset_at(event.position));
+            self.hover_moved(offset, cx);
         }
         let (Some(frame), Some(drag)) = (self.frame.clone(), &self.drag) else {
             return;
@@ -177,6 +200,7 @@ impl EditorView {
     ) {
         // a trackpad sends pixels (with the system's momentum); a wheel sends lines
         let delta = event.delta.pixel_delta(line_height * 3.);
+        self.hide_hover(cx);
         self.scroll_by(-delta.y, cx);
     }
 

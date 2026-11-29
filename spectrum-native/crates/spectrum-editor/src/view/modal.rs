@@ -113,6 +113,10 @@ impl EditorView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.popover_key(keystroke, window, cx) {
+            cx.stop_propagation();
+            return;
+        }
         let mode = KeyMode::get(cx);
         if mode != KeyMode::Vim && self.vim.take().is_some() {
             cx.notify();
@@ -131,6 +135,20 @@ impl EditorView {
         if used {
             cx.stop_propagation();
         }
+    }
+
+    /// Up, Down, Page Up/Down, Return, Tab and Escape go to an open completion list or fix menu
+    /// first; any other key closes the hover.
+    fn popover_key(&mut self, k: &Keystroke, window: &Window, cx: &mut Context<Self>) -> bool {
+        if !self.focus_handle.is_focused(window) || k.is_modifier_key() {
+            return false;
+        }
+        self.hide_hover(cx);
+        if k.modifiers.modified() {
+            return false;
+        }
+        let key = k.key.as_str();
+        self.fixes_key(key, cx) || self.completion_key(key, cx)
     }
 
     fn vim_key(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {

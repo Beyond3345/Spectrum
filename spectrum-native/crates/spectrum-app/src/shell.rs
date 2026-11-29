@@ -2,11 +2,11 @@
 //! and Quick Open over whichever is showing.
 
 use crate::actions::{
-    CloseTab, CompileProject, MoveFileToBin, NewFile, NewFolder, NewProject, QuickOpen,
-    RefreshFiles, RenameFile, SaveFile, ShowCommandPalette, ShowEditorAndPdf, ShowEditorOnly,
-    ShowPdfOnly, ShowProjects, ShowSetupPage, ShowThemePreview, StopCompile, ToggleReferences,
-    ToggleSidebar, ToggleTools, UseDarkAppearance, UseLightAppearance, UseSimpleColours,
-    UseSpectrumColours, UseSystemAppearance,
+    CloseTab, CompileOpenDocument, CompileProject, MoveFileToBin, NewFile, NewFolder, NewProject,
+    QuickOpen, RecompileAll, RecompileFromScratch, RefreshFiles, RenameFile, SaveFile,
+    ShowCommandPalette, ShowEditorAndPdf, ShowEditorOnly, ShowPdfOnly, ShowProjects, ShowSetupPage,
+    ShowThemePreview, StopCompile, ToggleReferences, ToggleSidebar, ToggleTools, UseDarkAppearance,
+    UseLightAppearance, UseSimpleColours, UseSpectrumColours, UseSystemAppearance,
 };
 use crate::first_run::{FirstRunEvent, FirstRunView};
 use crate::home::{HomeEvent, HomeView};
@@ -160,11 +160,35 @@ pub fn commands() -> Vec<Command> {
             WORKSPACE,
         ),
         c(
+            "Compile the open document",
+            "Project",
+            SpectrumIcon::Compile.into(),
+            Tint::Compile,
+            Box::new(CompileOpenDocument),
+            WORKSPACE,
+        ),
+        c(
             "Stop compiling",
             "Project",
             SpectrumIcon::Compile.into(),
             Tint::Compile,
             Box::new(StopCompile),
+            WORKSPACE,
+        ),
+        c(
+            "Recompile from scratch",
+            "Project",
+            SpectrumIcon::Refresh.into(),
+            Tint::Compile,
+            Box::new(RecompileFromScratch),
+            WORKSPACE,
+        ),
+        c(
+            "Recompile all",
+            "Project",
+            SpectrumIcon::Refresh.into(),
+            Tint::Compile,
+            Box::new(RecompileAll),
             WORKSPACE,
         ),
         c(

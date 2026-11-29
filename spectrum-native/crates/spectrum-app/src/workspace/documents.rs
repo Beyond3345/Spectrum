@@ -32,6 +32,8 @@ pub(super) struct OpenDoc {
     pub marks: Marks,
     /// The version the language server was last sent.
     pub lsp_version: i32,
+    /// The language server's errors in this file (0-based line, message), for the syntax check before compiling.
+    pub lsp_errors: Vec<(usize, String)>,
     pub autosave: Task<()>,
     /// The spelling and grammar check waiting for typing to pause.
     pub check: Task<()>,
@@ -229,8 +231,11 @@ impl WorkspaceView {
         let editor = cx.new(|cx| EditorView::new(document.clone(), window, cx));
         let subscriptions = vec![
             cx.subscribe_in(&document, window, Self::on_document_event),
+            // the maths and figure previews it asks for
+            cx.subscribe_in(&editor, window, Self::on_preview_event),
             // the dirty mark on the tab
             cx.observe(&document, |_, _, cx| cx.notify()),
+            cx.subscribe_in(&editor, window, Self::on_language_event),
         ];
         editor.focus_handle(cx).focus(window, cx);
         // a CRLF file's text is LF in memory; hashing what a save would write keeps the two alike
@@ -243,6 +248,7 @@ impl WorkspaceView {
             deleted: false,
             marks: Marks::default(),
             lsp_version: 0,
+            lsp_errors: Vec::new(),
             autosave: Task::ready(()),
             check: Task::ready(()),
             _subscriptions: subscriptions,
@@ -265,6 +271,7 @@ impl WorkspaceView {
             DocumentEvent::Edited { changes, .. } => {
                 self.docs[ix].marks.follow(changes);
                 self.doc_edited(ix, changes, window, cx);
+                self.figure_edited(ix, window, cx);
                 let document = document.downgrade();
                 self.docs[ix].autosave = cx.spawn_in(window, async move |this, cx| {
                     cx.background_executor().timer(AUTOSAVE).await;

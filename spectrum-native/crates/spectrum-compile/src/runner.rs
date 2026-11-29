@@ -3,10 +3,14 @@
 //! `markdownService.js` ran them. Output streams as it comes; a newer compile cancels the one running.
 
 mod command;
-mod files;
+pub(crate) mod files;
 mod latex;
 mod markdown;
 mod typst;
+
+pub(crate) use files::new_dir;
+pub use latex::{page_colour_lines, stop_preamble_formats};
+pub use typst::{ExportOutcome, TypstExport, export_typst, stop_typst_watch};
 
 use std::path::{Path, PathBuf};
 
@@ -14,6 +18,8 @@ use tokio::sync::mpsc;
 
 use crate::process::LogSink;
 use crate::{CancelToken, Diagnostic, Engines};
+
+pub use latex::{external_documents, kept_aux_labels};
 
 /// The LaTeX engine a compile asks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -92,6 +98,10 @@ pub enum Trust {
 
 /// One compile.
 #[derive(Debug, Clone)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "independent compile switches"
+)]
 pub struct CompileRequest {
     pub project_root: PathBuf,
     /// The main file, relative to the project (`chapters/thesis.tex`, `main.typ`, `notes.md`).
@@ -111,6 +121,35 @@ pub struct CompileRequest {
     pub typst_version: Option<String>,
     /// The document's `sys.inputs`.
     pub typst_inputs: Vec<(String, String)>,
+    /// This computer's own folder for the project (`<cache>/<project id>`): each document's kept build files
+    /// (`build-files/<doc>/<engine>`), its last good `.aux` (`aux-files/<doc>`) and preamble formats. `None` is a
+    /// scratch build that keeps nothing (a preview, the warm-up).
+    pub cache_dir: Option<PathBuf>,
+    /// Recompile from scratch: the document's kept build files are cleared first.
+    pub fresh: bool,
+    /// Only the open chapter: this project file, when the document `\include`s it, is typeset alone with
+    /// `\includeonly` (one pass, the PDF beside the source left as the last full compile's).
+    pub only_file: Option<PathBuf>,
+    /// Compile with page colour: `#rrggbb` for the PDF's pages, unless the document sets its own.
+    pub page_colour: Option<String>,
+    /// Precompile the preamble (a pdfLaTeX format, remade when the preamble changes).
+    pub precompile: bool,
+    /// A copy of the main file TeX runs instead (Jyutping's auto mode, the page colour's, a preview), whose
+    /// folders TeX searches first; the log and `SyncTeX` are given back as the project's files.
+    pub source_copy: Option<SourceCopy>,
+    /// More folders for TeX's and Lua's inputs (the xjyutping folders), after the document's own.
+    pub tex_dirs: Vec<PathBuf>,
+    /// More font folders for `XeLaTeX`/`LuaLaTeX` (the bundled CJK fonts).
+    pub font_dirs: Vec<PathBuf>,
+    /// The engine latexmk runs (`XeLaTeX` or `LuaLaTeX`); `None` is pdfLaTeX.
+    pub latexmk_engine: Option<LatexEngine>,
+}
+
+/// A copy of a document made for one compile: its folder and main file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourceCopy {
+    pub root: PathBuf,
+    pub main: PathBuf,
 }
 
 impl CompileRequest {
@@ -127,6 +166,15 @@ impl CompileRequest {
             draft: false,
             typst_version: None,
             typst_inputs: Vec::new(),
+            cache_dir: None,
+            fresh: false,
+            only_file: None,
+            page_colour: None,
+            precompile: false,
+            source_copy: None,
+            tex_dirs: Vec::new(),
+            font_dirs: Vec::new(),
+            latexmk_engine: None,
         }
     }
 }
@@ -143,6 +191,9 @@ pub struct Toolchain {
     pub csl: Option<PathBuf>,
     /// Spectrum's pandoc filter for `@fig:x` cross-references (2.8's `data/pandoc/crossref.lua`).
     pub crossref_filter: Option<PathBuf>,
+    /// The engine downloads' manifest, for Biber downloaded when a Tectonic compile needs it; `None` downloads
+    /// nothing.
+    pub manifest: Option<std::sync::Arc<crate::EngineManifest>>,
     /// The Mac's compile sandbox; `None` runs every compile unconfined (Windows, for now).
     #[cfg(target_os = "macos")]
     pub sandbox: Option<std::sync::Arc<crate::CompileSandbox>>,
@@ -156,6 +207,7 @@ impl Toolchain {
             typst_fonts: Vec::new(),
             csl: None,
             crossref_filter: None,
+            manifest: None,
             #[cfg(target_os = "macos")]
             sandbox: std::env::var_os("HOME").map(|home| {
                 std::sync::Arc::new(crate::CompileSandbox::new(
@@ -174,6 +226,8 @@ pub enum CompileEvent {
     Engine(String),
     /// One line of output, as it came.
     Output(String),
+    /// What a step outside the engine is doing ("Downloading Biber (12 MB)… 40%"); empty when it's done.
+    Status(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -207,10 +261,17 @@ pub struct CompileOutcome {
     pub error: Option<String>,
     /// The built-in Tectonic needs Spectrum's Biber for this document, and it isn't downloaded.
     pub biber_missing: bool,
+    /// Documents this one `\externaldocument`s, compiled first because their `.aux` was stale: each with whether it
+    /// compiled.
+    pub linked: Vec<(PathBuf, bool)>,
+    /// The chapter typeset alone (Only the open chapter), as the document `\include`s it.
+    pub only: Option<String>,
+    /// The copy of the document `SyncTeX` names files under (hand it to `SynctexStore::keep(.., copy)`).
+    pub synctex_copy: Option<PathBuf>,
 }
 
 impl CompileOutcome {
-    fn failed(engine: &str, error: impl Into<String>, log: String) -> Self {
+    pub(crate) fn failed(engine: &str, error: impl Into<String>, log: String) -> Self {
         Self {
             status: CompileStatus::Failed,
             engine: engine.to_owned(),
@@ -222,7 +283,15 @@ impl CompileOutcome {
             log,
             error: Some(error.into()),
             biber_missing: false,
+            linked: Vec::new(),
+            only: None,
+            synctex_copy: None,
         }
+    }
+
+    /// A compile that didn't run, and why (the caller found a reason before it started).
+    pub fn refused(engine: &str, error: impl Into<String>) -> Self {
+        Self::failed(engine, error, String::new())
     }
 
     fn stopped(engine: &str, log: String) -> Self {
@@ -307,7 +376,7 @@ pub async fn compile(
     match files::kind_of(&main.abs) {
         files::Kind::Typst => typst::compile(&mut job, &main, None).await,
         files::Kind::Markdown => markdown::compile(&mut job, &main).await,
-        files::Kind::Latex => latex::compile_document(&mut job, request.engine, &main, None).await,
+        files::Kind::Latex => latex::compile_with_links(&mut job, request.engine, &main).await,
     }
 }
 

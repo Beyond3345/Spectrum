@@ -27,6 +27,19 @@ last commit, what's done, what's next in order, files in flight, decisions so fa
 Commit work in progress often (a WIP commit is fine). If the session stops, a fresh session continues
 from this note and the branch instead of replaying the old one.
 
+## Plan audit (every UI session, before reporting)
+
+1. Render the plan's mockups for your screens: `python3 spectrum-native/tools/mockup_shots.py <ids>`
+   (e.g. `6 6B`) writes `target/mockups/blueprint-<id>-{light,dark}.png` with the plan's own CSS.
+2. Put each of your snapshots beside the matching mockup (light and dark) and audit, item by item:
+   structure and order of sections, tabs, controls and labels; which elements exist (nothing missing,
+   nothing invented in their place); colours (tokens, pastel hues, tints, badges), radii, spacing,
+   type sizes and weights; icons (the plan's line icons).
+3. Fix every difference. Where the mockup can't be followed exactly (e.g. it's drawn wider than the
+   panel it lives in), keep its structure, order and colours and adapt only the layout; list each such
+   case in your report under **Plan deviations** (what, why, file) so it goes into DECISIONS.md.
+4. Screens the plan doesn't draw are audited against the nearest blueprint's style the same way.
+
 ## Before you report
 
 Merge the latest `rust-gpui-rewrite-v3` into your branch, resolve any conflicts keeping both sides'
@@ -115,6 +128,10 @@ actions are verb-noun (`CompileProject`); `Foo::new` constructs, `Foo::load` is 
 - No hex colours outside `spectrum-theme`. Read colours from `cx.global::<SpectrumTheme>()`.
 - 4 px spacing scale; 16/12/10 px radii (panel/card/control, plan Section 3). Never colour alone: pair it with an
   icon, label or state.
+- **Nothing clipped or overlapping.** Every panel must fit at its narrowest allowed width (the
+  sidebar's minimum and its default 268 px, a narrow Split pane) with no cut-off labels, buttons or
+  tabs: shorten, wrap, move into a menu, or scroll with fade edges. UI sessions add snapshot cases
+  at those widths and look for clipping before reporting.
 - Australian English in the UI ("Bin", "colour").
 
 ## Platforms

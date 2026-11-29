@@ -162,6 +162,13 @@ The blueprint now carries mockups for every major screen (Blueprints 4–12) and
   mismatched `\addbibresource`/`\printbibliography` vs `\bibliography` pairs) as one undoable edit
   with a short confirmation.
 
+### UI conformance (user, 29 Nov)
+
+Every UI session audits its snapshots against the plan's mockups before reporting
+(`spectrum-native/tools/mockup_shots.py` renders them with the plan's own CSS; CODING_STANDARD.md "Plan
+audit"), fixing differences in structure, elements, colours, spacing and icons, and logging any
+unavoidable deviation. Session 11f audits the screens merged before this rule.
+
 ### Removed from 3.0.0 (user, 29 Nov)
 
 Not rebuilt: the 1.10 migration notice; Change template (template transfer, all four routes);
@@ -254,6 +261,7 @@ they can run in parallel sessions, each in its own worktree, because they don't 
 | 11c | To-dos and PDF sticky notes | `spectrum-app`, `spectrum-pdf` | 2b, 4b | |
 | 11d | Document insights panel | `spectrum-app` | 2b, 3a | |
 | 11e | Accessibility and copy pass (screen reader, keyboard, reduce transparency, AU English) | all UI | all UI | |
+| 11f | Plan conformance audit of the screens merged before the audit rule: workspace (BP1), Home (BP4), Assistant (BP5), Tools/Logs (BP7), palette (BP10), first run (BP11), editor popovers; plus a no-clipping sweep at narrowest widths | `spectrum-app`, `spectrum-ui`, `spectrum-editor` | 7b, 11a, 2f | Every listed screen matches its mockup or has a logged deviation |
 | 10a | Single instance, menus, quit flush, updater | `spectrum-app` | all UI | |
 | 10b | Mac bundle, sign, notarise, DMG + probe | `spectrum-xtask` | 10a | Hand test passes |
 | 10c | Windows installer/updater/uninstaller | `spectrum-win-setup` | 10a, 6d | 2.8.x → 3.0.0 update keeps projects and keys.dpapi |

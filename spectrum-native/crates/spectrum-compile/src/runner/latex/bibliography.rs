@@ -1,11 +1,16 @@
 //! The programs between TeX passes: BibTeX or Biber (2.8's `runBibliography`), and the index and glossaries.
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
+
+use sha2::{Digest, Sha256};
 
 use super::super::command::{self, DEFAULT_LIMIT};
 use super::super::{BibTool, Job};
-use super::{Build, aux_with_inputs, is_miktex, kept_files, read_text};
+use super::kept::{BIB_RECORD, aux_with_inputs, kept_files};
+use super::latexmk::about_file;
+use super::{Build, is_miktex, read_text};
 
 /// BibTeX or Biber after a pass, when the .aux cites anything or names a bibliography: the tool chosen, else a
 /// `% !BIB program = biber` comment's, else Biber for biblatex. 0, or Biber's code when it failed.
@@ -37,6 +42,23 @@ pub(super) async fn run(job: &mut Job<'_>, build: &Build<'_>, tex: &str, dirs: &
     if use_biber && cfg!(windows) {
         bib_copies(out_dir, base, dirs);
     }
+    // Biber takes a second or two, most of an edit's compile, and makes the same .bbl from the same control
+    // file, .bib files and Biber: with all three as they were for the kept .bbl, it isn't run. ponytail: BibTeX
+    // always runs (a twentieth of a second)
+    let record = out_dir.join(format!("{base}{BIB_RECORD}"));
+    let bbl = || crate::sha256_file(&out_dir.join(format!("{base}.bbl"))).unwrap_or_default();
+    let reads = if use_biber {
+        biber_reads(out_dir, base, dirs, &build.env.path(), home().as_deref())
+    } else {
+        None
+    };
+    if let Some(reads) = &reads
+        && read_text(&record) == bib_record(reads, &bbl())
+    {
+        job.note("[spectrum note] The bibliography is unchanged, so Biber wasn’t run.");
+        return 0;
+    }
+    let _ = std::fs::remove_file(&record);
     // MiKTeX's bibtex asks before installing a missing .bst, as its engines do
     if !use_biber && is_miktex(job, &build.env, program) {
         args.insert(0, "--enable-installer".into());
@@ -50,7 +72,13 @@ pub(super) async fn run(job: &mut Job<'_>, build: &Build<'_>, tex: &str, dirs: &
             );
             exit.code.unwrap_or(1).max(1)
         }
-        Ok(_) => 0,
+        Ok(_) => {
+            let made = bbl();
+            if let Some(reads) = reads.filter(|_| !made.is_empty()) {
+                let _ = std::fs::write(&record, bib_record(&reads, &made));
+            }
+            0
+        }
         Err(err) if use_biber => {
             job.note(&format!("[spectrum] Biber could not run: {err}. Install Biber with your TeX distribution and compile again."));
             1
@@ -60,6 +88,80 @@ pub(super) async fn run(job: &mut Job<'_>, build: &Build<'_>, tex: &str, dirs: &
             0
         }
     }
+}
+
+/// The record kept beside a .bbl: what Biber read to make it, and the .bbl it made.
+fn bib_record(reads: &str, bbl: &str) -> String {
+    format!("{reads}\n{bbl}")
+}
+
+fn home() -> Option<PathBuf> {
+    std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from)
+}
+
+/// Each file Biber is told to read (`<bcf:datasource type="file" datatype="bibtex"
+/// glob="false">refs.bib</bcf:datasource>`): its attributes and its name.
+fn bcf_sources(bcf: &str) -> Vec<(String, String)> {
+    crate::regex(r"<bcf:datasource\b([^>]*)>([^<]*)</bcf:datasource>")
+        .captures_iter(bcf)
+        .map(|c| (c[1].to_owned(), c[2].to_owned()))
+        .collect()
+}
+
+/// A source Biber reads as one file by its name: not a pattern, nor an address.
+fn plain_source(attributes: &str, name: &str) -> bool {
+    attributes.contains(r#"type="file""#)
+        && !attributes.contains(r#"glob="true""#)
+        && !crate::regex(r"[&*?\[\]{}]|^\w+://").is_match(name)
+}
+
+/// Everything Biber reads for `<base>.bcf`, as one hash: the control file (the citations, the style's sorting
+/// and data model, the options), each .bib file's bytes, found as Biber finds it (the build folder, then
+/// BIBINPUTS' folders, `dirs`), the Biber it would run and the user's own biber.conf. `None` when it can't be
+/// told, and Biber then runs: no control file, a source that isn't a plain file in those folders (a pattern, an
+/// address, one TeX's own tree holds), or no Biber.
+fn biber_reads(
+    out_dir: &Path,
+    base: &str,
+    dirs: &[&Path],
+    search_path: &OsStr,
+    home: Option<&Path>,
+) -> Option<String> {
+    let bcf = std::fs::read(out_dir.join(format!("{base}.bcf"))).ok()?;
+    let biber = crate::find_executable("biber", search_path)?;
+    let mut hash = Sha256::new();
+    hash.update(&bcf);
+    for (attributes, name) in bcf_sources(&String::from_utf8_lossy(&bcf)) {
+        if !plain_source(&attributes, &name) {
+            return None;
+        }
+        let found = std::iter::once(out_dir)
+            .chain(dirs.iter().copied())
+            .find_map(|dir| {
+                std::fs::read(crate::paths::resolve(dir, Path::new(name.trim()))).ok()
+            })?;
+        hash.update(format!("\n{name}\n"));
+        hash.update(found);
+    }
+    let conf = Path::new("biber").join("biber.conf");
+    let confs = home.into_iter().flat_map(|home| {
+        let xdg = std::env::var_os("XDG_CONFIG_HOME")
+            .filter(|dir| !dir.is_empty())
+            .map_or_else(|| home.join(".config"), PathBuf::from);
+        [
+            home.join(".biber.conf"),
+            home.join("Library").join(&conf),
+            xdg.join(&conf),
+        ]
+    });
+    for file in std::iter::once(biber).chain(confs) {
+        hash.update(format!("\n{}", about_file(Some(&file))));
+    }
+    Some(hash.finalize().iter().fold(String::new(), |mut hex, byte| {
+        use std::fmt::Write;
+        let _ = write!(hex, "{byte:02x}");
+        hex
+    }))
 }
 
 /// Perl on Windows reads a folder named in BIBINPUTS through the system's code page, so Biber can't find a .bib
@@ -81,12 +183,9 @@ pub(super) fn bib_copies(out_dir: &Path, base: &str, dirs: &[&Path]) {
     }
     let bcf = read_text(&out_dir.join(format!("{base}.bcf")));
     let mut copied = Vec::new();
-    for c in crate::regex(r"<bcf:datasource\b([^>]*)>([^<]*)</bcf:datasource>").captures_iter(&bcf)
-    {
-        let (attributes, name) = (&c[1], c[2].trim());
-        let plain = attributes.contains(r#"type="file""#)
-            && !attributes.contains(r#"glob="true""#)
-            && !crate::regex(r"[&*?\[\]{}]|^\w+://").is_match(name)
+    for (attributes, name) in bcf_sources(&bcf) {
+        let name = name.trim();
+        let plain = plain_source(&attributes, name)
             && !Path::new(name).is_absolute()
             && !name.split(['/', '\\']).any(|p| p == "..");
         // already in the build folder as the document's own: left alone
@@ -233,6 +332,65 @@ pub(super) async fn run_indexers(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What Biber reads decides whether it runs again: the control file, each .bib as Biber finds it, the Biber
+    /// and the user's biber.conf.
+    #[cfg(unix)]
+    #[test]
+    fn what_biber_reads_is_one_hash_or_can_t_be_told() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let (out, project, bin, home) = (
+            dir.path().join("out"),
+            dir.path().join("project"),
+            dir.path().join("bin"),
+            dir.path().join("home"),
+        );
+        for d in [&out, &project, &bin, &home] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        let source = |name: &str, glob: &str| {
+            format!(
+                r#"<bcf:datasource type="file" datatype="bibtex" glob="{glob}">{name}</bcf:datasource>"#
+            )
+        };
+        std::fs::write(out.join("main.bcf"), source("refs.bib", "false")).unwrap();
+        std::fs::write(project.join("refs.bib"), "@book{a}").unwrap();
+        let path = bin.clone().into_os_string();
+        let reads = |out: &Path| biber_reads(out, "main", &[&project], &path, Some(&home));
+        // no Biber on the PATH: it can't be told, so Biber (or its error) runs
+        assert_eq!(reads(&out), None);
+        std::fs::write(bin.join("biber"), "#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(bin.join("biber"), std::fs::Permissions::from_mode(0o755))
+            .unwrap();
+        let first = reads(&out).unwrap();
+        assert_eq!(first.len(), 64);
+        assert_eq!(reads(&out).unwrap(), first);
+        assert_eq!(bib_record(&first, "abc"), format!("{first}\nabc"));
+
+        // a .bib changed, a biber.conf appeared, the control file changed
+        std::fs::write(project.join("refs.bib"), "@book{b}").unwrap();
+        let edited = reads(&out).unwrap();
+        assert_ne!(edited, first);
+        std::fs::write(home.join(".biber.conf"), "x").unwrap();
+        let configured = reads(&out).unwrap();
+        assert_ne!(configured, edited);
+        // the build folder's own .bib is found first
+        std::fs::write(out.join("refs.bib"), "@book{a}").unwrap();
+        assert_ne!(reads(&out).unwrap(), configured);
+
+        // a pattern, an address, a file that isn't there, no control file
+        for (name, glob) in [
+            ("*.bib", "false"),
+            ("refs.bib", "true"),
+            ("https://example.org/x.bib", "false"),
+            ("gone.bib", "false"),
+        ] {
+            std::fs::write(out.join("main.bcf"), source(name, glob)).unwrap();
+            assert_eq!(reads(&out), None, "{name}");
+        }
+        assert_eq!(reads(&project), None);
+    }
 
     #[test]
     fn bib_files_are_copied_only_for_non_ascii_folders() {
