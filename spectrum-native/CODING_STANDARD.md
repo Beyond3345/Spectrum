@@ -20,8 +20,9 @@ Read this and `ARCHITECTURE_LEDGER.md` at the start of every session. Full ratio
 ## Handoff note (so a reset never means replaying a long session)
 
 After every commit, and before any long build or test run, overwrite
-`/Users/beyond555/Documents/CodingProjects/OpenPrism/spectrum/.claude/v3/handoff/<session>.md`
-(absolute path, git-ignored, shared by every worktree) with under 40 lines: branch and worktree path,
+`.claude/v3/handoff/<session>.md` **inside your own worktree** (git-ignored; worktree isolation
+blocks writes elsewhere; the coordinator reads it at
+`spectrum/.claude/worktrees/agent-<id>/.claude/v3/handoff/<session>.md`) with under 40 lines: branch and worktree path,
 last commit, what's done, what's next in order, files in flight, decisions so far, open questions.
 Commit work in progress often (a WIP commit is fine). If the session stops, a fresh session continues
 from this note and the branch instead of replaying the old one.
