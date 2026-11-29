@@ -34,6 +34,11 @@ mod mac {
         include!("snapshot/review.rs");
     }
 
+    /// Session 10a's update pill and Home banner.
+    mod update {
+        include!("snapshot/update.rs");
+    }
+
     use gpui_kit::{
         AppContext, Entity, Focusable, VisualTestAppContext, WindowHandle, base::Root, px, size,
     };
@@ -464,6 +469,7 @@ def f(x):
                 Ok("pdf") => Some(pdf_extras),
                 Ok("insights") => Some(insights),
                 Ok("todos") => Some(todos::screens),
+                Ok("update") => Some(update::screens),
                 _ => None,
             };
         if let Some(only) = only {
@@ -576,6 +582,7 @@ def f(x):
         insights(&mut cx, &paths, temp.path());
         todos::screens(&mut cx, &paths, temp.path());
         review::screens(&mut cx, &paths, temp.path());
+        update::screens(&mut cx, &paths, temp.path());
         pdf_extras(&mut cx, &paths, temp.path());
         grammar::grammar(&mut cx, temp.path());
     }
