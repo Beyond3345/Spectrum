@@ -9454,6 +9454,7 @@ name = "spectrum-app"
 version = "3.0.0"
 dependencies = [
  "base64 0.22.1",
+ "directories",
  "futures",
  "gpui-kit",
  "image",
@@ -9462,6 +9463,7 @@ dependencies = [
  "resvg 0.46.0",
  "serde",
  "serde_json",
+ "sha1",
  "spectrum-ai",
  "spectrum-checkers",
  "spectrum-compile",

@@ -206,7 +206,7 @@ impl Drop for StopOnDrop {
 }
 
 impl WorkspaceView {
-    fn server(&self, kind: ServerKind) -> Option<&Arc<LanguageServer>> {
+    pub(super) fn server(&self, kind: ServerKind) -> Option<&Arc<LanguageServer>> {
         self.servers
             .iter()
             .find(|s| s.kind == kind)
@@ -242,6 +242,8 @@ impl WorkspaceView {
         }
         let tools = toolchain(cx);
         let root = self.root.clone();
+        // Typst Live's PDFs (session 4c): this computer's cache, never beside the source
+        let live = self.cache_dir.join("live").join("$name");
         cx.spawn_in(window, async move |this, cx| {
             let Some(tools) = tools.await else { return };
             for kind in wanted {
@@ -252,8 +254,10 @@ impl WorkspaceView {
                         .or_else(|| tools.engines.find("texlab"))
                         .map(|program| ServerConfig::texlab(program, root.clone())),
                     ServerKind::Tinymist => tools.engines.tinymist().map(|program| {
-                        ServerConfig::tinymist(program, root.clone())
-                            .with_env("TYPST_PACKAGE_CACHE_PATH", tools.typst_packages.clone())
+                        let mut config = ServerConfig::tinymist(program, root.clone())
+                            .with_env("TYPST_PACKAGE_CACHE_PATH", tools.typst_packages.clone());
+                        config.settings["outputPath"] = live.to_string_lossy().into();
+                        config
                     }),
                 };
                 let Some(config) = config else {

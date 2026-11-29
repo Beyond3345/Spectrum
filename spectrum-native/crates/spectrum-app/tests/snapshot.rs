@@ -413,6 +413,13 @@ def f(x):
 
         let temp = tempfile::tempdir().unwrap();
         let paths = app_paths(temp.path());
+        // SPECTRUM_SNAPSHOT_ONLY=pdf: just the PDF pane's extras (session 4c)
+        if std::env::var("SPECTRUM_SNAPSHOT_ONLY").as_deref() == Ok("pdf") {
+            cx.update(spectrum_editor::init);
+            spectrum_app::runtime::init().unwrap();
+            pdf_extras(&mut cx, &paths, temp.path());
+            return;
+        }
         // SPECTRUM_SNAPSHOT_ONLY=insert: just the Insert figure and table pictures
         if std::env::var("SPECTRUM_SNAPSHOT_ONLY").as_deref() == Ok("insert") {
             cx.update(spectrum_editor::init);
@@ -490,6 +497,71 @@ def f(x):
         widths(&mut cx, temp.path());
         settings_window(&mut cx, temp.path());
         insert_tools(&mut cx, &paths, temp.path());
+        pdf_extras(&mut cx, &paths, temp.path());
+    }
+
+    const PREVIEW_MD: &str = "---\ntitle: Field notes\nauthor: Ann Lee\nnumbersections: true\n---\n\n# Introduction {#sec:intro}\n\nThe energy is $E = mc^2$, as @eq:energy says, and @fig:plot shows it [@einstein1905].\n\n$$ E = mc^2 $$ {#eq:energy}\n\n![A plot of the energy](plot.png){#fig:plot}\n\n| Mass | Energy |\n|------|--------|\n| 1    | 9e16   |\n\nTable: Mass and energy {#tbl:me}\n\n## Method\n\nSee @tbl:me and @sec:intro.\n\n```mermaid\ngraph TD; A-->B\n```\n";
+
+    /// Session 4c: the Markdown preview in the PDF's place, Typst Live saying why it can't show,
+    /// at the default window and at its smallest (860 px), light and dark.
+    fn pdf_extras(cx: &mut VisualTestAppContext, paths: &AppPaths, dir: &Path) {
+        for (suffix, mode) in [("light", ThemeMode::Light), ("dark", ThemeMode::Dark)] {
+            set_theme(cx, mode, ColourStyle::Spectrum);
+            let notes = dir.join(format!("md-{suffix}")).join("notes");
+            std::fs::create_dir_all(&notes).unwrap();
+            std::fs::write(notes.join("main.md"), PREVIEW_MD).unwrap();
+            let mut plot = image::RgbaImage::new(160, 90);
+            for (x, y, p) in plot.enumerate_pixels_mut() {
+                let on = y > 85 - (x * x) / 300;
+                *p = image::Rgba(if on {
+                    [70, 110, 200, 255]
+                } else {
+                    [236, 240, 248, 255]
+                });
+            }
+            plot.save(notes.join("plot.png")).unwrap();
+            let slides = dir.join(format!("typ-{suffix}")).join("slides");
+            std::fs::create_dir_all(&slides).unwrap();
+            std::fs::write(slides.join("main.typ"), "= Slides\nHello.\n").unwrap();
+            for (width, name) in [(1280., "default"), (860., "narrow")] {
+                for (root, kind) in [(&notes, "md"), (&slides, "live")] {
+                    let mut shell = None;
+                    let window = cx
+                        .open_offscreen_window(size(px(width), px(760.)), |window, cx| {
+                            let view = cx.new(|cx| ShellView::new(paths.clone(), window, cx));
+                            shell = Some(view.clone());
+                            cx.new(|cx| Root::new(view, window, cx))
+                        })
+                        .unwrap();
+                    let shell = shell.unwrap();
+                    cx.update_window(window.into(), |_, window, cx| {
+                        shell.update(cx, |s, cx| s.open_project(root.clone(), window, cx));
+                    })
+                    .unwrap();
+                    settle(cx);
+                    let workspace = cx.read(|cx| shell.read(cx).workspace()).unwrap();
+                    cx.update_window(window.into(), |_, window, cx| {
+                        workspace.update(cx, |w, cx| {
+                            if kind == "md" {
+                                w.toggle_preview(window, cx);
+                            } else {
+                                w.toggle_live(window, cx);
+                            }
+                        });
+                    })
+                    .unwrap();
+                    for _ in 0..20 {
+                        settle(cx);
+                    }
+                    if kind == "md" {
+                        assert!(cx.read(|cx| workspace.read(cx).preview_shown()));
+                    } else {
+                        assert!(cx.read(|cx| workspace.read(cx).live_shown().is_some()));
+                    }
+                    save(cx, window, &format!("pdf-extras-{kind}-{name}-{suffix}"));
+                }
+            }
+        }
     }
 
     /// Blueprint 13A and 13B: Insert figure with two project figures as sub-figures, Insert table

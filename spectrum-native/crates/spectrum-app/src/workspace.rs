@@ -18,7 +18,10 @@ mod language;
 mod logs;
 mod lsp_items;
 mod marks;
+mod md_preview;
+mod md_text;
 mod outline;
+mod pdf_extras;
 mod preview;
 mod references;
 mod rename;
@@ -211,6 +214,8 @@ pub struct WorkspaceView {
     assistant_source: Option<crate::assistant::Source>,
     /// Research and the Reference Helper (session 7b).
     refs: references::Refs,
+    /// The PDF pane's memory, documents, Live and Markdown preview (session 4c).
+    extras: pdf_extras::PdfExtras,
 }
 
 impl EventEmitter<WorkspaceEvent> for WorkspaceView {}
@@ -315,7 +320,7 @@ impl WorkspaceView {
                     }
                     PdfPanelEvent::Loaded { pages } => tracing::info!(pages, "PDF loaded"),
                     PdfPanelEvent::Failed(err) => tracing::warn!(%err, "the PDF didn't load"),
-                    PdfPanelEvent::ZoomChanged(_) => {}
+                    other => this.on_pdf_event(other, window, cx),
                 },
             ),
             cx.observe_global::<SpectrumTheme>(Self::colour_pages),
@@ -394,6 +399,7 @@ impl WorkspaceView {
             assistant: None,
             assistant_source: None,
             refs: references::Refs::default(),
+            extras: pdf_extras::PdfExtras::default(),
         };
         this.load(window, cx);
         this.load_switcher(cx);
@@ -554,6 +560,7 @@ impl WorkspaceView {
 
     /// Another file shows in the editor's place (or none).
     fn active_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.follow_open_file(window, cx);
         self.outline.clear();
         self.refresh_outline_after(Duration::ZERO, window, cx);
         cx.notify();
@@ -632,6 +639,7 @@ impl WorkspaceView {
         self.settings = opened.settings;
         self.colour_pages(cx);
         self.main_file = opened.main_file.map(PathBuf::from);
+        self.read_view_memory(window, cx);
         self.set_tree(opened.tree, window, cx);
         if let Some(main) = self.main_file.clone() {
             self.open(&main, window, cx);
@@ -675,6 +683,7 @@ impl WorkspaceView {
             Ok(entries) => {
                 self.items = file_items(&entries);
                 self.loaded = true;
+                self.read_documents(window, cx);
                 let exists = |p: &Option<PathBuf>| {
                     p.as_ref()
                         .is_none_or(|p| self.items.iter().any(|i| &i.rel == p))

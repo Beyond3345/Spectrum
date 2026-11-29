@@ -17,6 +17,7 @@ mod colour;
 mod engine;
 pub mod layout;
 mod nav;
+mod presentation;
 pub mod text;
 mod view;
 
@@ -27,5 +28,9 @@ pub use engine::{
 };
 pub use layout::Zoom;
 pub use nav::{LinkTarget, MAX_MATCHES, OutlineEntry, PdfLink, PdfTarget};
+pub use presentation::PresentationView;
 pub use text::{PageBox, TextLine};
-pub use view::{FitPage, FitWidth, PdfPanel, PdfPanelEvent, ZoomIn, ZoomOut, bind_keys};
+pub use view::{
+    Accessory, CloseFind, Find, FirstPage, FitPage, FitWidth, LastPage, NextPage, PdfPanel,
+    PdfPanelEvent, PreviousPage, SidebarTab, ZoomIn, ZoomOut, bind_keys,
+};

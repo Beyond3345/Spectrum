@@ -172,3 +172,20 @@ the crate; the ledger links here.
   first when it isn't). Action `spectrum::ToggleReferences` (palette: "Show or hide the Reference Helper").
 - `tags::{tag, Look, badge, hue}`: the plan's `.tag` pill. Snapshots `research-*`, `reference-helper-*`, `standard-menu-*` (also
   at 200/268 px and 280/900 px).
+
+## PDF extras (session 4c; `workspace/{pdf_extras,md_preview,md_text}.rs`)
+
+- Memory: `<cache>/<project id>/view.json` (this computer's) keeps the layout (sidebar collapsed, view, Outline open, PDF zoom,
+  PDF sidebar and tab, two-page view) and each document's page (newest 200); written 0.5 s after a change, read on open.
+- PDF follows the open file (setting `pdfFollowsFile`): another document, or a chapter whose `% !TEX root` names one, shows its
+  PDF (beside it, else its build folder) at its page; `subfiles`/`standalone` files leave it. `compile_target()` then builds
+  the document showing. The bar's document switcher (two or more documents), Download (into Downloads, Finder-style
+  "Thesis v1.2 2.pdf", then revealed), Live (`.typ`) and the eye (`.md`) are the PdfPanel's accessory.
+  `show_pdf_of(doc)`, `download_pdf`, `toggle_live`, `back_to_pdf`, `toggle_preview`, `live_shown()`, `preview_shown()`.
+- Typst Live: Tinymist's `tinymist.exportPdf` of the unsaved text into `<cache>/live/<name>.pdf` (its `outputPath`), 300 ms
+  after each edit, shown in the PDF pane; a bar says what shows or why it can't, with Back to the PDF.
+- `MarkdownPreview` (2.8's): pandoc Markdown read as 2.8's `previewText.ts` (`md_text::prepare`: front matter, numbered
+  headings, `@fig:`/`@tbl:`/`@eq:`/`@sec:` references, `[@key]`, notes), drawn by the Assistant's Markdown renderer per
+  top-level block, display maths by the bundled Typst, pictures from the project, Mermaid from `.spectrum/mermaid/<sha1>.png`;
+  follows the editor's top line (`EditorView::top_line`); a double click goes to the line.
+- Snapshots `pdf-extras-*` (`SPECTRUM_SNAPSHOT_ONLY=pdf` renders only these).

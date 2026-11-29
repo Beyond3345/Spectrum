@@ -463,6 +463,11 @@ impl EditorView {
         cx.notify();
     }
 
+    /// The line (0-based) at the top of the view, for a preview that follows the scroll.
+    pub fn top_line(&self) -> usize {
+        self.anchor.line
+    }
+
     /// Scrolls by `delta` pixels (down is positive) at the next frame.
     pub fn scroll_by(&mut self, delta: Pixels, cx: &mut Context<Self>) {
         self.pending_scroll += delta;

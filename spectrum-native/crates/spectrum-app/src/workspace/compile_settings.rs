@@ -34,7 +34,7 @@ pub struct MenuInfo {
 const TRUST_MESSAGE: &str = "Its LaTeX compiles will run unconfined and with full shell escape, so the document and its packages can run programs on this computer. Trust only a project that is yours or that you have checked.";
 
 /// A project's documents: every `.typ` and `.md`, and each `.tex` with a `\documentclass` near its top.
-fn documents(root: &Path, files: &[PathBuf]) -> Vec<PathBuf> {
+pub(super) fn documents(root: &Path, files: &[PathBuf]) -> Vec<PathBuf> {
     let mut docs: Vec<PathBuf> = files
         .iter()
         .filter(|f| is_document(f))

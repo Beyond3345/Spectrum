@@ -5,7 +5,7 @@
 //! accept or reject. The words of every request are `spectrum_ai::assistant`'s.
 
 pub(crate) mod markdown;
-mod maths;
+pub(crate) mod maths;
 #[cfg(test)]
 mod tests;
 mod view;
@@ -496,7 +496,7 @@ impl AssistantPanel {
 }
 
 /// A colour as `#rrggbb`, for Typst.
-fn hex_of(colour: gpui_kit::Hsla) -> String {
+pub(crate) fn hex_of(colour: gpui_kit::Hsla) -> String {
     let c = gpui_kit::Rgba::from(colour);
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let byte = |v: f32| (v.clamp(0., 1.) * 255.).round() as u8;

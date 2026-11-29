@@ -71,7 +71,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | L10 | Open-file tabs in the top bar | fe/app/EditorPage.tsx | 4b (was 2c: needs the editor in the workspace) | built (4b: tabs in the editor pane with an unsaved dot and close; no cap of six) |
 | L11 | Compile split button and Save checkpoint in the header | fe/app/EditorPage.tsx | 3d compile extras / 8 | partial (3d: the split menu, Compile is Stop while running; Save checkpoint: 8) |
 | L12 | Project switcher in the header (folders in place, TeX/Typ/MD marks) | fe/app/ProjectSwitcher.tsx | 1d projects page & templates | built (engine line icons for TeX/Typ/MD, folders as submenus) |
-| L13 | Per-project layout memory (sidebar collapsed, view, split, outline open, PDF zoom, PDF sidebar tab) | fe/app/EditorPage.tsx (DEFAULT_LAYOUT) | 4c PDF extras | not started |
+| L13 | Per-project layout memory (sidebar collapsed, view, split, outline open, PDF zoom, PDF sidebar tab) | fe/app/EditorPage.tsx (DEFAULT_LAYOUT) | 4c PDF extras | partial (4c: sidebar collapsed, view, Outline open, PDF zoom, PDF sidebar and tab, two-page view per project in `<cache>/view.json`; the split width isn't kept) |
 | L14 | Header keeps one height whether the sidebar shows or not | fe/app/EditorPage.tsx | 1c | built |
 | L15 | Esc then Tab moves focus out of the editor | fe/app/shortcuts.ts | 2d | not started |
 
@@ -363,25 +363,25 @@ into the docked bottom-left panel the plan now draws (row L4).
 | PDF1 | PDF preview fits the page width by default | fe/editor/PdfPreview.tsx | 4a | built (PdfPanel; wired into the workspace in 4b) |
 | PDF2 | Zoom: pinch, `⌘`+wheel, `⌘=`/`⌘−`; fit width `⌘0`, fit page `⌘9` | fe/editor/PdfPreview.tsx | 4a | built (`spectrum_pdf::bind_keys`; 2.8's menu of fixed sizes became −/+ and a Fit width/Fit page switch) |
 | PDF3 | Page colours: White/Cream/Sepia/Grey in light, Dark/Black/Dimmed/White in dark | fe/editor/PdfPreview.tsx | 4a | built (`PageColour`, 2.8's CSS filters exactly; the ··· menu to pick one is 4b's) |
-| PDF4 | Two-page view | fe/app/EditorPage.tsx | 4c PDF extras | not started |
+| PDF4 | Two-page view | fe/app/EditorPage.tsx | 4c PDF extras | built (4c: ··· menu; pages in pairs, fit modes fit two across) |
 | PDF5 | Sticky notes on the PDF ("Add a note here"), saved in `.spectrum/notes` | fe/app/EditorPage.tsx, be/routes/notes.js | 11c to-dos & PDF notes | not started |
-| PDF6 | Links work: contents, `\ref`, `\eqref`, `\cite` jump; web links open the browser; links into a linked document open its PDF | fe/editor/PdfPreview.tsx | 4c (was 4b) | not started |
+| PDF6 | Links work: contents, `\ref`, `\eqref`, `\cite` jump; web links open the browser; links into a linked document open its PDF | fe/editor/PdfPreview.tsx | 4c (was 4b) | partial (4c: contents, `\ref`, `\eqref`, `\cite` jump; web links open the browser; a link into another document opens the first `\externaldocument`'s PDF, as PDFium doesn't name the file) |
 | PDF7 | Double-click PDF → source line (SyncTeX for LaTeX; word matching for Typst/Markdown; Tinymist exact on its version) | fe/editor/synctex.ts, be/services/synctex.js | 3c + 4b | partial (4b: SyncTeX for LaTeX, word matching for Typst/Markdown and when SyncTeX has no answer; Tinymist's exact place: 4c) |
 | PDF8 | Double-click source → PDF scrolls there | fe/editor/synctex.ts | 3c + 4b | built (4b: double-click or `⌘`-click; Typst/Markdown by the line's words) |
 | PDF9 | Jump highlight fades; colour and duration settings; double-click jumping can be turned off | fe/app/settings.ts (sync*) | 4b | partial (4b: the PDF's pulse holds for the setting's seconds and fades, in the setting's colour; the switch is honoured; the landed source line's own highlight isn't drawn; Settings UI: 11a) |
-| PDF10 | Document outline sidebar: Contents (PDF bookmarks, current marked, or source headings) and Pages (thumbnails, current outlined) | fe/editor/PdfSidebar.tsx | 4c | not started |
-| PDF11 | Find in PDF `⌘F` with previous/next and all matches highlighted (slim bar) | fe/editor/PdfFindBar.tsx, fe/editor/pdfFind.ts | 4c (was 4b) | not started |
-| PDF12 | Editable page number; Page Up/Down, Home, End | fe/editor/PdfPreview.tsx | 4c (was 4b) | not started |
-| PDF13 | Each document's PDF opens at the page it was left at | fe/app/EditorPage.tsx | 4c | not started |
-| PDF14 | Presentation mode: full screen, one page, arrows and Escape | fe/editor/PdfPresentation.tsx | 4c | not started |
-| PDF15 | PDF follows the open file (setting, on): another document's source or a `% !TEX root` chapter shows its PDF; Compile builds what shows | fe/app/EditorPage.tsx | 4c (was 4b) | not started |
-| PDF16 | Page bar names the showing PDF and switches between documents' PDFs | fe/app/EditorPage.tsx | 4c (was 4b) | not started |
-| PDF17 | Download the PDF (Finder-style "Thesis v1.2 2.pdf" naming) | fe/app/EditorPage.tsx, tauri/src/main.rs (download_path) | 4c | not started |
+| PDF10 | Document outline sidebar: Contents (PDF bookmarks, current marked, or source headings) and Pages (thumbnails, current outlined) | fe/editor/PdfSidebar.tsx | 4c | built (4c: Contents with the section being read marked, the Outline's headings for a PDF without bookmarks; Pages with thumbnails drawn near the view, current outlined) |
+| PDF11 | Find in PDF `⌘F` with previous/next and all matches highlighted (slim bar) | fe/editor/PdfFindBar.tsx, fe/editor/pdfFind.ts | 4c (was 4b) | built (4c: slim bar over the pages, every match marked, Enter / Shift+Enter, Escape; matches across line breaks) |
+| PDF12 | Editable page number; Page Up/Down, Home, End | fe/editor/PdfPreview.tsx | 4c (was 4b) | built (4c: page box in the bar; Page Up/Down by a row in two-page view, Home, End) |
+| PDF13 | Each document's PDF opens at the page it was left at | fe/app/EditorPage.tsx | 4c | built (4c: each document's page in `<cache>/view.json`, newest 200) |
+| PDF14 | Presentation mode: full screen, one page, arrows and Escape | fe/editor/PdfPresentation.tsx | 4c | built (4c: full-screen window of its own; arrows, Space, Enter, Page Up/Down, Home/End, a click; Escape back at the page reached) |
+| PDF15 | PDF follows the open file (setting, on): another document's source or a `% !TEX root` chapter shows its PDF; Compile builds what shows | fe/app/EditorPage.tsx | 4c (was 4b) | built (4c: setting honoured; `% !TEX root` chapters; subfiles/standalone leave it; Compile builds what shows) |
+| PDF16 | Page bar names the showing PDF and switches between documents' PDFs | fe/app/EditorPage.tsx | 4c (was 4b) | built (4c: the bar names the PDF and switches between the documents' PDFs when there are two or more) |
+| PDF17 | Download the PDF (Finder-style "Thesis v1.2 2.pdf" naming) | fe/app/EditorPage.tsx, tauri/src/main.rs (download_path) | 4c | built (4c: into Downloads, Finder-style numbering, revealed; main under the project's name) |
 | PDF18 | Export to Word (.docx) | be/routes/projects.js (export/docx) | 11b import, export & transfer | removed (user, 29 Nov) |
 | PDF19 | Send page to agent (right-click), with the source line of the spot | fe/editor/agent/handoff.ts | 6e agent workspace UI | not started |
 | PDF20 | Add to-do here on a PDF page | fe/app/EditorPage.tsx | 11c | not started |
-| PDF21 | Live (Typst): Tinymist's preview as you type; says why when it can't show, Back to the PDF | fe/editor/liveFrame.ts, be/routes/tinymist.js | 4c | not started |
-| PDF22 | Markdown live preview (eye): maths, Mermaid, numbered refs, pictures; follows scroll; double-click goes to the line | fe/editor/MarkdownPreview.tsx, fe/editor/previewText.ts | 4c | not started |
+| PDF21 | Live (Typst): Tinymist's preview as you type; says why when it can't show, Back to the PDF | fe/editor/liveFrame.ts, be/routes/tinymist.js | 4c | built (4c: Tinymist lays out the unsaved text 300 ms after each edit into the PDF pane; the bar says why when it can't, Back to the PDF) |
+| PDF22 | Markdown live preview (eye): maths, Mermaid, numbered refs, pictures; follows scroll; double-click goes to the line | fe/editor/MarkdownPreview.tsx, fe/editor/previewText.ts | 4c | partial (4c: display maths, numbered references, pictures, follows scroll, double-click to the line; Mermaid shows Spectrum's kept picture, else its code until 9e's renderer; inline maths is styled text) |
 | PDF23 | Chapter-only compile named in the PDF pane | fe/app/EditorPage.tsx | 3d | built (3d) |
 | PDF24 | 100-page TikZ PDF within memory budget; tile cache | — | 4a | built (peak 127.6 MB of 128; `tests/perf.rs`) |
 
