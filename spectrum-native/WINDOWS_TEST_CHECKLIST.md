@@ -286,3 +286,9 @@ GitHub signed in), so the upgrade path is real. Tick each box; note anything odd
 - [ ] texcount counts a project in a non-ASCII folder (e.g. 大學).
 - [ ] With MiKTeX and no Perl, the note says why the count is estimated.
 - [ ] Tinymist's word count appears after a Typst compile.
+
+## Narrow windows (audit)
+
+- [ ] Workspace and Home title bars at the smallest window: nothing clipped, window buttons clear.
+- [ ] Research's "Pin in Settings" opens Settings › Search & Web.
+- [ ] The find bar wraps in a narrow editor.
