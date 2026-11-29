@@ -117,6 +117,8 @@ pub struct WorkspaceView {
     tree_scroll: ScrollHandle,
     tab: SidebarTab,
     sidebar_open: bool,
+    /// The sidebar | editor-and-PDF split, so the sidebar's width can be set (tests, the narrow sweep).
+    panes: Entity<spectrum_ui::resizable::ResizableState>,
     /// The Outline docked at the sidebar's foot is expanded.
     outline_open: bool,
     /// A compile is running (Compile shows its progress ring).
@@ -382,6 +384,7 @@ impl WorkspaceView {
             tree_scroll: ScrollHandle::new(),
             tab: SidebarTab::Files,
             sidebar_open: true,
+            panes: cx.new(|_| spectrum_ui::resizable::ResizableState::default()),
             outline_open: true,
             compiling: false,
             naming: None,
@@ -998,6 +1001,13 @@ impl WorkspaceView {
             });
         });
         task.detach();
+    }
+
+    /// Sets the sidebar's width (kept between 200 and 440 px), as a drag of its edge would.
+    pub fn set_sidebar_width(&mut self, width: f32, window: &mut Window, cx: &mut Context<Self>) {
+        self.panes.update(cx, |p, cx| {
+            p.resize_panel(0, gpui_kit::px(width), window, cx);
+        });
     }
 
     fn on_toggle_sidebar(&mut self, _: &ToggleSidebar, _: &mut Window, cx: &mut Context<Self>) {

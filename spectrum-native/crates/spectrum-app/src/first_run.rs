@@ -123,6 +123,8 @@ fn tag_box(theme: &SpectrumTheme) -> gpui_kit::Div {
         .border_1()
         .border_color(theme.border)
         .bg(theme.bg_panel)
+        // the plan's `.tag` is mono
+        .font_family(spectrum_theme::editor_font_family())
         .text_size(px(12.))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(theme.text_secondary)
@@ -487,12 +489,8 @@ impl Render for FirstRunView {
             .h(px(TITLE_BAR_HEIGHT))
             .bg(theme.bg_app)
             .border_color(theme.border)
-            .child(
-                div()
-                    .text_size(px(12.))
-                    .font_weight(FontWeight::BOLD)
-                    .child(format!("Spectrum {}", crate::VERSION)),
-            )
+            // Blueprint 11's title bar holds only Skip: no version in a title bar (standing rule)
+            .child(div())
             .child(
                 div()
                     .pr(px(10.))

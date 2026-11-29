@@ -7,8 +7,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use gpui_kit::{
-    AnyElement, AppContext as _, Context, Entity, Focusable as _, IntoElement, ParentElement,
-    StatefulInteractiveElement as _, Styled, Subscription, Window, div, px,
+    AnyElement, AppContext as _, Context, Entity, Focusable as _, IntoElement, Subscription, Window,
 };
 use spectrum_core::UserNotice;
 use spectrum_editor::{Edit, SelectionSet, Transaction};
@@ -16,10 +15,8 @@ use spectrum_references::{
     CitationStandard, CiteSyntax, DocLanguage, Locator, SyncOptions, citation_command,
     detect_setup, format_citation, one_edit, switch_standard,
 };
-use spectrum_theme::{SidebarTab, SpectrumTheme, ToolbarSlot};
-use spectrum_ui::{SpectrumIcon, Tone, icon, show_notice};
-
-use crate::tags::{Look, tag};
+use spectrum_theme::SidebarTab;
+use spectrum_ui::{Tone, show_notice};
 
 use super::compile::slashed;
 use super::{FileKind, Jump, WorkspaceView};
@@ -160,55 +157,16 @@ impl WorkspaceView {
         }
     }
 
-    /// The foot of the editor column: the Assistant or the Reference Helper, with their tab strip.
-    pub(super) fn bottom_slot(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let theme = &cx.global::<SpectrumTheme>().clone();
-        let helper = self
-            .refs
-            .helper
-            .clone()
-            .filter(|_| self.refs.open && self.refs.helper_shown);
-        let assistant = self
-            .assistant
-            .as_ref()
-            .filter(|a| a.open && !self.reference_helper_open())
-            .map(|a| a.panel.clone());
-        if helper.is_none() && assistant.is_none() {
-            return None;
+    /// The foot of the editor column: the Assistant or the Reference Helper. Each draws the two tabs in
+    /// its own header (Blueprints 5 and 6B).
+    pub(super) fn bottom_slot(&self, _: &mut Context<Self>) -> Option<AnyElement> {
+        if self.refs.open && self.refs.helper_shown {
+            return self.refs.helper.clone().map(IntoElement::into_any_element);
         }
-        let body = match (helper, assistant) {
-            (Some(h), _) => return Some(h.into_any_element()),
-            (None, Some(a)) => a.into_any_element(),
-            (None, None) => return None,
-        };
-        let lavender = theme.toolbar(ToolbarSlot::Assistant);
-        let tabs = div()
-            .flex()
-            .items_center()
-            .gap(px(5.))
-            .child(
-                tag("slot-assistant", "", Look::Tint(lavender), theme)
-                    .child(icon(SpectrumIcon::Assistant, 11., lavender.text))
-                    .child("Assistant"),
-            )
-            .child(
-                tag("slot-references", "", Look::Plain, theme)
-                    .child(icon(SpectrumIcon::Cite, 11., theme.text_secondary))
-                    .child("References Helper")
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.show_reference_helper(true, window, cx);
-                    })),
-            );
-        Some(
-            div()
-                .size_full()
-                .flex()
-                .flex_col()
-                .gap(px(4.))
-                .child(div().flex_none().flex().child(tabs).child(div().flex_1()))
-                .child(div().flex_1().min_h_0().child(body))
-                .into_any_element(),
-        )
+        self.assistant
+            .as_ref()
+            .filter(|a| a.open)
+            .map(|a| a.panel.clone().into_any_element())
     }
 
     fn on_research_event(

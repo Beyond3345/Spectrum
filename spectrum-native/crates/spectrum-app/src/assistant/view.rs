@@ -3,16 +3,18 @@
 //! Markdown) and the message box with the selection chip and Send/Stop.
 
 use gpui_kit::{
-    AnyElement, ClickEvent, Context, FontWeight, IntoElement, ParentElement, Render, SharedString,
-    Styled, Window, div, prelude::*, px,
+    AnyElement, ClickEvent, Context, FontWeight, HighlightStyle, IntoElement, ParentElement,
+    Render, SharedString, Styled, StyledText, Window, div, prelude::*, px,
 };
 use spectrum_ai::assistant::{Ask, LANGUAGES, QuickAction};
-use spectrum_theme::{SpectrumTheme, ToolbarSlot};
+use spectrum_ai::{Effort, EffortLevel};
+use spectrum_theme::{RADIUS_CONTROL, SpectrumTheme, ToolbarSlot};
 use spectrum_ui::input::Textarea;
 use spectrum_ui::menu::PopupMenuItem;
-use spectrum_ui::{Icon, IconButton, IconName, SpectrumIcon, icon, menu_button, panel, pastel};
+use spectrum_ui::{Icon, IconButton, IconName, PillButton, SpectrumIcon, icon, menu_button, panel};
 
 use super::{AssistantEvent, AssistantPanel, Entry, markdown};
+use crate::tags::{Look, tag};
 
 /// A quiet pill with a line icon and a label.
 fn pill(
@@ -41,29 +43,71 @@ fn pill(
 }
 
 impl AssistantPanel {
-    fn header(theme: &SpectrumTheme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    /// Blueprint 5's `.mk-toolbar`: the panel's tabs as `.tag` pills on the subtle bar, the effort and
+    /// what the chat has cost on the right, then New chat and close.
+    fn header(&self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let hover = theme.bg_hover;
+        let lavender = theme.toolbar(ToolbarSlot::Assistant);
+        let status = self.effort.map(|effort| {
+            let effort = match effort {
+                Effort::Default => "Default",
+                Effort::Fast => "Fast",
+                Effort::Level(level) => match level {
+                    EffortLevel::None => "None",
+                    EffortLevel::Minimal => "Minimal",
+                    EffortLevel::Low => "Low",
+                    EffortLevel::Medium => "Med",
+                    EffortLevel::High => "High",
+                    EffortLevel::Xhigh => "X-high",
+                    EffortLevel::Max => "Max",
+                },
+            };
+            div()
+                .min_w_0()
+                .flex()
+                .items_center()
+                .gap(px(5.))
+                .text_size(px(11.))
+                .text_color(theme.text_secondary)
+                .child(
+                    div()
+                        .flex_none()
+                        .size(px(7.))
+                        .rounded_full()
+                        .bg(theme.green),
+                )
+                .child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .child(format!("Effort: {effort} • ${:.2}", self.spent)),
+                )
+        });
         div()
             .flex_none()
-            .h(px(36.))
-            .px(px(10.))
+            .min_h(px(36.))
+            .px(px(8.))
+            .py(px(5.))
             .flex()
             .items_center()
-            .gap(px(6.))
+            .gap(px(4.))
+            .bg(theme.bg_subtle)
             .border_b_1()
             .border_color(theme.border)
-            .child(icon(
-                SpectrumIcon::Assistant,
-                15.,
-                pastel(theme, ToolbarSlot::Assistant),
-            ))
             .child(
-                div()
-                    .text_size(px(13.))
-                    .font_weight(FontWeight::SEMIBOLD)
+                tag("assistant-tab", "", Look::Tint(lavender), theme)
+                    .child(icon(SpectrumIcon::Assistant, 11., lavender.text))
                     .child("Assistant"),
             )
-            .child(div().flex_1())
+            .child(
+                tag("references-tab", "", Look::Plain, theme)
+                    .cursor_pointer()
+                    .child(icon(SpectrumIcon::Cite, 11., theme.text_secondary))
+                    .child("References Helper")
+                    .on_click(cx.listener(|_, _, _, cx| cx.emit(AssistantEvent::ShowReferences))),
+            )
+            .child(div().flex_1().min_w(px(4.)))
+            .children(status)
             .child(
                 IconButton::plain("assistant-new", IconName::SquarePen, theme)
                     .tooltip("New chat")
@@ -160,18 +204,21 @@ impl AssistantPanel {
 
     fn entry(&self, ix: usize, e: &Entry, theme: &SpectrumTheme) -> AnyElement {
         if e.user {
+            // Blueprint 5: the whole width, on the subtle surface, "You:" in bold
             return div()
-                .flex()
-                .justify_end()
+                .px(px(10.))
+                .py(px(8.))
+                .rounded(px(RADIUS_CONTROL))
+                .bg(theme.bg_subtle)
+                .text_size(px(13.))
                 .child(
-                    div()
-                        .max_w(gpui_kit::relative(0.85))
-                        .px(px(10.))
-                        .py(px(6.))
-                        .rounded(px(12.))
-                        .bg(theme.toolbar(ToolbarSlot::Assistant).active)
-                        .text_size(px(13.))
-                        .child(e.text.clone()),
+                    StyledText::new(format!("You: {}", e.text)).with_highlights([(
+                        0..4,
+                        HighlightStyle {
+                            font_weight: Some(FontWeight::BOLD),
+                            ..HighlightStyle::default()
+                        },
+                    )]),
                 )
                 .into_any_element();
         }
@@ -262,32 +309,19 @@ impl AssistantPanel {
         let selection = (self.selection)(cx);
         let calm = theme.toolbar(ToolbarSlot::Assistant);
         let use_selection = self.use_selection;
-        let send = div()
-            .id("assistant-send")
-            .flex_none()
-            .size(px(28.))
-            .rounded_full()
-            .flex()
-            .items_center()
-            .justify_center()
-            .cursor_pointer()
-            .bg(if running {
-                theme.bg_subtle
+        // Blueprint 5's Send: a Calm Slate pill (Stop, quiet, while an answer comes)
+        let send = if running {
+            PillButton::secondary("assistant-send", "Stop")
+        } else {
+            PillButton::primary("assistant-send", "Send")
+        }
+        .on_click(cx.listener(move |this, _, window, cx| {
+            if running {
+                this.stop(cx);
             } else {
-                theme.accent_muted
-            })
-            .child(if running {
-                icon(IconName::Square, 12., theme.text)
-            } else {
-                icon(IconName::ArrowUp, 14., theme.accent_muted_label)
-            })
-            .on_click(cx.listener(move |this, _, window, cx| {
-                if running {
-                    this.stop(cx);
-                } else {
-                    this.send_typed(window, cx);
-                }
-            }));
+                this.send_typed(window, cx);
+            }
+        }));
         div()
             .flex_none()
             .p(px(8.))
@@ -366,7 +400,7 @@ impl Render for AssistantPanel {
             .flex()
             .flex_col()
             .overflow_hidden()
-            .child(Self::header(&theme, cx))
+            .child(self.header(&theme, cx))
             .child(Self::actions(&theme, cx))
             .child(
                 div()

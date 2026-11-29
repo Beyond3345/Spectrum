@@ -3,10 +3,12 @@
 
 use super::WorkspaceView;
 use super::view::not_built;
-use gpui_kit::{Context, FontWeight, IntoElement, ParentElement, Styled, div, prelude::*, px};
+use gpui_kit::{Context, IntoElement, ParentElement, Styled, div, prelude::*, px};
 use spectrum_compile::{CompileStatus, Severity};
 use spectrum_theme::{SpectrumTheme, ToolsTab};
-use spectrum_ui::{SpectrumIcon, icon, panel};
+use spectrum_ui::{IconName, SpectrumIcon, icon, panel};
+
+use crate::tags::{Look, tag};
 
 /// How tall the panel is.
 // ponytail: a fixed height; make it a resizable row with the per-project layout memory (L13)
@@ -65,21 +67,14 @@ impl WorkspaceView {
                 ToolsTab::Versions => SpectrumIcon::Checkpoint,
                 ToolsTab::Github => SpectrumIcon::Github,
             };
-            div()
-                .id(("tools-tab", ix))
-                .h(px(24.))
-                .px(px(9.))
-                .flex()
-                .items_center()
-                .gap(px(6.))
-                .rounded_full()
-                .text_size(px(12.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(calm.text)
-                .when(on, |d| d.bg(calm.active))
-                .hover(move |s| s.bg(calm.hover))
-                .cursor_pointer()
-                .child(icon(glyph, 14., calm.fg))
+            // Blueprint 7: each tab a `.tag` pill in its pastel, the open one on its tint
+            let look = if on {
+                Look::Tint(calm)
+            } else {
+                Look::Text(calm.text)
+            };
+            tag(("tools-tab", ix), "", look, theme)
+                .child(icon(glyph, 11., calm.fg))
                 .child(tab.name())
                 .on_click(move |_, window, cx| {
                     if !on {
@@ -93,37 +88,51 @@ impl WorkspaceView {
             .flex()
             .flex_col()
             .child(
+                // Blueprint 7's `.mk-toolbar`: the subtle bar, "Close ✕" at its end
                 div()
                     .flex_none()
                     .h(px(36.))
                     .px(px(8.))
                     .flex()
                     .items_center()
-                    .gap(px(4.))
+                    .gap(px(5.))
+                    .bg(theme.bg_subtle)
                     .border_b_1()
                     .border_color(theme.border)
                     .children(tabs)
-                    .child(div().flex_1())
                     .child(
                         div()
-                            .text_size(px(12.))
-                            .text_color(theme.text_secondary)
-                            .child(self.compile_summary()),
+                            .flex_1()
+                            .min_w_0()
+                            .pl(px(6.))
+                            .flex()
+                            .justify_end()
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_size(px(12.))
+                                    .text_color(theme.text_secondary)
+                                    .child(self.compile_summary()),
+                            ),
                     )
                     .child(
                         div()
                             .id("tools-close")
+                            .flex_none()
                             .ml(px(6.))
-                            .size(px(22.))
+                            .h(px(22.))
+                            .px(px(6.))
                             .flex()
                             .items_center()
-                            .justify_center()
+                            .gap(px(4.))
                             .rounded_full()
-                            .text_size(px(15.))
+                            .text_size(px(11.))
                             .text_color(theme.text_tertiary)
                             .hover(move |s| s.bg(hover))
                             .cursor_pointer()
-                            .child("×")
+                            .child("Close")
+                            .child(icon(IconName::Close, 11., theme.text_tertiary))
                             .on_click(cx.listener(|this, _, _, cx| this.set_tools_open(false, cx))),
                     ),
             )
