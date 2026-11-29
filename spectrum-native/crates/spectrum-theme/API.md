@@ -15,10 +15,21 @@ the crate; the ledger links here.
   calm workspace chrome `toolbar(ToolbarSlot)` / `sidebar_tab(SidebarTab)` / `tools_tab(ToolsTab)
   -> Calm { fg (icon), text (label, 4.5:1), hover, active (12% tint) }` (neutral in Simple style),
   `scope_bar_color(level)`, `prism() -> [Hsla; 6]` (brand only), `syntax_comment()`, `is_dark()`.
-- Editor themes: `EDITOR_THEMES: &[EditorTheme { id, name, dark, colours: [u32; 12] }]` in 2.8's order (background,
-  foreground, gutter, active_line, selection, cursor, command, comment, bracket, math, argument, environment; `ROLES`
-  names them), `EditorTheme::get(id)`, `default_for(dark)`, `.colours() -> EditorColours`; `SpectrumTheme::editor()`
-  (Spectrum Light / Dark until 2e adds the picker). `editor_font_family()`, `cursor_blink_interval(cx)` (the kit's setting).
+- Editor themes: `EDITOR_THEMES: &[EditorTheme { id, name, dark, colours: [u32; 12] }]`: the new Spectrum Light / Dark
+  (defaults), 2.8's Spectrum pair as `spectrum-light-classic` / `spectrum-dark-classic`, then 2.8.1's other 26 in its order
+  (30 in all). `EditorTheme::ROLES` = `(2.8 key, label)` in table order (bg, fg, gutter, activeLine, selection, cursor,
+  command, comment, bracket, math, arg, env); `EditorTheme::get(id)`, `default_for(dark)`, `for_mode(id, dark)` (2.8's
+  `themeFor`: unknown or other-mode id → the mode's default), `.colours() -> EditorColours` (`scope_bar(level)`).
+- Picker: `EditorPrefs { light, dark, overrides: [[Option<u32>; 12]; 2], font: EditorFont }` (2.8's `editorThemeLight`,
+  `editorThemeDark`, `editorColours`); `set_override(dark, key, "#rrggbb[aa]")` drops bad keys/colours, `theme(dark)`,
+  `colours(dark)` (2.8's `chosenColours`). `parse_hex`. `SpectrumTheme::editor() -> EditorColours` (the chosen theme for
+  this appearance with overrides), `editor_theme()`, `editor_prefs()`, `SpectrumTheme::set_editor_prefs(prefs, cx)`
+  (redraws windows; `apply` keeps the prefs across appearance changes).
+- Fonts: `EditorFont { id, custom_name, size }` (`editorFont`, `editorFontCustom`, `editorFontSize`): `family()` (2.8's
+  `editorFontFamily`), `font()` (falls back to the plan's mono), `size()` (clamped 8–32). `EDITOR_FONTS` `(id, label,
+  family)` per platform; the four bundled (JetBrains Mono, Fira Code, IBM Plex Mono, Source Code Pro; `assets/fonts/`, OFL)
+  are registered by `init`. `editor_font_family()` is the plan's mono for code outside the editor (logs).
+  `cursor_blink_interval(cx)` (the kit's setting).
 - `AreaHue` (12, `ALL`, `colours()`), `ToolbarSlot` (10), `SidebarTab` (3: Files, Research, To-dos),
   `ToolsTab` (4: Logs, Review, Versions, GitHub) — each with `ALL`, `name()`, `colours()` (the
   plan's pastels, tested against the plan HTML), `COMPILE`, `ThemeMode` {Light, Dark, System},

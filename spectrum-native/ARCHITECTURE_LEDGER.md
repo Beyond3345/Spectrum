@@ -220,6 +220,8 @@ Each crate's API is in `crates/<crate>/API.md`; read only the ones your session 
 ## Globals
 
 - `SpectrumTheme` (spectrum-theme); the kit's `Theme` is driven from it, never edited directly.
+  It carries `EditorPrefs` (editor theme per appearance, colours, font; 2e). spectrum-editor: `TypingSettings`, `KeyMode`
+  (Standard/Vim/Emacs). `spectrum_app::editor_settings::apply(&settings, cx)` sets all three and binds the shortcut table.
 - spectrum-app: `shell::Paths` (the app's folders), the workspace's engines (`workspace::set_toolchain`) and checkers, each
   found once per run off the UI thread.
 
