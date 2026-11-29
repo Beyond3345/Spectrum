@@ -666,9 +666,12 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
 239. **The version comes from the `releases/latest` redirect as before; only then is that release's
      `latest.json` and `.sig` fetched.** No GitHub API calls and nothing about the user is sent. A
      release without a valid signed manifest still gets the notice, with only the release page.
-240. **The release key pair is the user's to create** (the private key goes in a GitHub Actions
-     secret, the public key into the app). Until it exists, beta builds embed a placeholder key that
-     verifies nothing, so they only offer the release page. Ask before the first 3.0.x release.
+240. **The release key pair was set up on 29 Nov at the user's request.** Its Ed25519 seed is in the
+     maintainer's Keychain ("Spectrum update signing key") and in the `SPECTRUM_UPDATE_KEY` GitHub
+     Actions secret, nowhere else. The public key is `spectrum-native/assets/update-key.pub`, and the
+     app compiles it in. `cargo xtask sign-manifest latest.json` signs (and refuses a seed that doesn't
+     match the committed public key); `cargo xtask update-key public` prints the public key. To change
+     keys, ship the new public key in an update signed with the old one.
 241. **The macOS swap replaces the bundle the app is running from, wherever it is**, not a hard-coded
      `/Applications/Spectrum.app`; if that folder can't be written, it opens the downloaded DMG.
 242. **The self-updater is its own session, 10e (Fable)**: signature checks and swapping a running

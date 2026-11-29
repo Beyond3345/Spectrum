@@ -231,8 +231,8 @@ The notice above stays, and it now leads to an in-app update instead of only the
 - **Cadence** (decision 238): keep the 6-hour re-ask and 30-minute retry above (the 2.8.1 fix);
   Blueprint 14's 24 h is the "Later" reminder on Home.
 - **Release side** (10b/10c): package-mac also writes the `.app.tar.gz`; CI writes and signs
-  `latest.json` with the release key from a GitHub Actions secret. The user creates that key pair and
-  secret before the first 3.0.x release (decision 240).
+  `latest.json` with `cargo xtask sign-manifest` using the `SPECTRUM_UPDATE_KEY` secret; the public key
+  is `spectrum-native/assets/update-key.pub` (set up 29 Nov, decision 240).
 - Session **10e** (Fable) builds it; 10a keeps single instance, menus and quit flush.
 
 ## Order of work

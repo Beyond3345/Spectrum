@@ -6,13 +6,16 @@
 //! behind `cfg(windows)` is checked before it reaches CI.
 //! `cargo xtask fetch-pdfium [--target <triple>]` downloads the pinned PDFium (`assets/pdfium.json`)
 //! into `target/pdfium/<triple>/`, where spectrum-pdf's tests and a dev build find it.
+//! `cargo xtask update-key public` / `sign-manifest <file>`: the self-updater's release key (`sign.rs`).
 //! `cargo xtask package-mac [--version <v>] [--out <folder>]` builds, signs and checks the Apple
 //! silicon DMG (`package_mac.rs`).
 
 #[cfg(target_os = "macos")]
 mod package_mac;
 mod pdfium;
+mod sign;
 
+use std::io::Write as _;
 use std::process::{Command, ExitCode};
 
 const GATE: &[&[&str]] = &[
@@ -57,10 +60,27 @@ fn main() -> ExitCode {
             }
         }
         Some("package-mac") => package_mac(&args[1..]),
+        Some("update-key") if args.get(1).map(String::as_str) == Some("public") => {
+            report(sign::public_key().and_then(|k| Ok(writeln!(std::io::stdout(), "{k}")?)))
+        }
+        Some("sign-manifest") if args.len() == 2 => report(
+            sign::sign_manifest(std::path::Path::new(&args[1]))
+                .map(|out| eprintln!("signed: {}", out.display())),
+        ),
         _ => {
             eprintln!(
-                "usage: cargo xtask check | check-windows | fetch-pdfium [--target <triple>] | package-mac [--version <v>] [--out <folder>]"
+                "usage: cargo xtask check | check-windows | fetch-pdfium [--target <triple>] | package-mac [--version <v>] [--out <folder>] | update-key public | sign-manifest <latest.json>"
             );
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn report(result: anyhow::Result<()>) -> ExitCode {
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("{e:#}");
             ExitCode::FAILURE
         }
     }
