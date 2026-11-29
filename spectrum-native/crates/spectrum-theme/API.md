@@ -22,4 +22,4 @@ the crate; the ledger links here.
 - `AreaHue` (12, `ALL`, `colours()`), `ToolbarSlot` (10), `SidebarTab` (3: Files, Research, To-dos),
   `ToolsTab` (4: Logs, Review, Versions, GitHub) — each with `ALL`, `name()`, `colours()` (the
   plan's pastels, tested against the plan HTML), `COMPILE`, `ThemeMode` {Light, Dark, System},
-  `ColourStyle` {Spectrum, Simple}, `PRISM`, `SCOPE_BARS`, `RADIUS_PANEL/CARD/CONTROL`, `SIDEBAR_WIDTH`.
+  `ColourStyle` {Spectrum, Simple}, `PRISM`, (scope bars: `EditorColours::scope_bar`), `RADIUS_PANEL/CARD/CONTROL`, `SIDEBAR_WIDTH`.

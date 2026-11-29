@@ -192,7 +192,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | E23 | File deleted on disk marked in its tab instead of re-created by a save | fe/editor/heldFiles.ts | 4b (was 2c: needs the editor in the workspace) | not started |
 | E24 | Editor font: system, 4 bundled (JetBrains Mono, Fira Code, IBM Plex Mono, Source Code Pro) or any installed by name; font size | fe/app/settings.ts | 2e | not started |
 | E25 | Editor themes, light and dark chosen separately: Spectrum, GitHub, One, Solarized, Xcode, Tokyo Night, Catppuccin, Gruvbox, Nord, Dracula, Monokai, Rosé Pine, Ayu, Texifier-like, Overleaf-like | fe/editor/editorThemes.ts | 2e | not started |
-| E26 | 2.8's Spectrum themes kept as Spectrum Classic Light/Dark; new Spectrum Light/Dark the default | REWRITE_V3_PLAN (fix) | 2e | not started |
+| E26 | 2.8's Spectrum themes kept as Spectrum Light Classic/Dark; new Spectrum Light/Dark the default | REWRITE_V3_PLAN (fix) | 2e | not started |
 | E27 | Each theme colour changeable per mode (bg, fg, gutter, active line, selection, cursor, command, comment, bracket, maths, argument, environment) | fe/app/settings.ts (editorColours) | 2e | not started |
 | E28 | Editing keys Standard / Vim / Emacs; `:w` saves in Vim | fe/editor/keymaps.ts | 2e | not started |
 | E29 | Shortcuts customisable (see Settings S-SH) | fe/app/shortcuts.ts | 2e | not started |

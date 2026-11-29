@@ -17,8 +17,7 @@ use gpui_kit::{App, Global, Hsla, WindowAppearance, rgb, rgba};
 use std::ops::Deref;
 
 pub use palette::{
-    AreaColours, AreaHue, COMPILE, COMPILE_LABEL, PRISM, SCOPE_BARS, SidebarTab, ToolbarSlot,
-    ToolsTab,
+    AreaColours, AreaHue, COMPILE, COMPILE_LABEL, PRISM, SidebarTab, ToolbarSlot, ToolsTab,
 };
 pub use tokens::{
     Colours, RADIUS_CARD, RADIUS_CONTROL, RADIUS_PANEL, SIDEBAR_WIDTH, SYNTAX_COMMENT, Tokens,
@@ -201,10 +200,10 @@ impl SpectrumTheme {
         self.calm(tab.colours())
     }
 
-    /// The scope gutter bar for nesting `level` (cycles every six); bars keep their hue in
-    /// Simple style too.
+    /// The scope gutter bar for nesting `level`, from the active editor theme's own syntax colours
+    /// (see [`EditorColours::scope_bar`]); bars keep their hue in Simple style too.
     pub fn scope_bar_color(&self, level: usize) -> Hsla {
-        self.pick(SCOPE_BARS[level % SCOPE_BARS.len()])
+        self.editor().colours().scope_bar(level)
     }
 
     /// The six prism stops, left to right. Brand moments only.
@@ -219,7 +218,7 @@ impl SpectrumTheme {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]
@@ -238,7 +237,7 @@ mod tests {
     }
 
     /// WCAG relative luminance of an opaque colour.
-    fn luminance(c: Hsla) -> f32 {
+    pub(crate) fn luminance(c: Hsla) -> f32 {
         let c = c.to_rgb();
         let lin = |v: f32| {
             if v <= 0.040_45 {
@@ -251,7 +250,7 @@ mod tests {
     }
 
     /// WCAG contrast of `fg` on `bg`, a tint laid over the opaque `base`.
-    fn contrast(fg: Hsla, bg: Hsla, base: Hsla) -> f32 {
+    pub(crate) fn contrast(fg: Hsla, bg: Hsla, base: Hsla) -> f32 {
         let (a, b) = (luminance(fg), luminance(base.blend(bg)));
         (a.max(b) + 0.05) / (a.min(b) + 0.05)
     }

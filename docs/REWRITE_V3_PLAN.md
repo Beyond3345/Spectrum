@@ -79,8 +79,8 @@ The blueprint (updated by the user on 29 Nov) now holds these rules itself; this
 ### Editor themes (session 2e)
 
 Port all of 2.8's editor themes (`apps/frontend/src/editor/editorThemes.ts`) with their exact
-colours. 2.8's Spectrum Light and Spectrum Dark are kept, renamed **Spectrum Classic Light** and
-**Spectrum Classic Dark** (ids `spectrum-classic-light` / `spectrum-classic-dark`). 3.0.0's new
+colours. 2.8's Spectrum Light and Spectrum Dark are kept, renamed **Spectrum Light Classic** and
+**Spectrum Dark Classic** (ids `spectrum-light-classic` / `spectrum-dark-classic`). 3.0.0's new
 **Spectrum Light / Dark** (ids `spectrum-light` / `spectrum-dark`, the defaults) use the plan's
 editor design: `bg-code` background, plan syntax colours (commands green, brackets amber,
 environment names purple, maths magenta) and the plan's text and gutter tokens. A 2.8 setting of

@@ -158,8 +158,10 @@ pub(super) fn paint(
                 strong,
             } in pieces.into_iter().flatten()
             {
-                let colour = theme
-                    .scope_bar_color(usize::from(level) - 1)
+                // the active editor theme's own rails, so they match the code's colours
+                let colour = look
+                    .colours
+                    .scope_bar(usize::from(level) - 1)
                     .opacity(if strong { ACTIVE_BAR } else { RESTING_BAR });
                 window.paint_quad(
                     fill(

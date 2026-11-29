@@ -143,16 +143,6 @@ pub const PRISM: [u32; 6] = [
     0xf0_5747, 0xf1_a33c, 0xf8_d84a, 0x6c_db6c, 0x3b_82f7, 0xb2_60eb,
 ];
 
-/// Nesting colours of the editor's scope gutter bars, `(light, dark)`, outermost first.
-pub const SCOPE_BARS: [(u32, u32); 6] = [
-    (0xd2_3855, 0xff_7b86),
-    (0xc4_6d01, 0xf5_b82e),
-    (0x2f_9e44, 0x52_d67a),
-    (0x06_7fa1, 0x22_c3f5),
-    (0x00_73df, 0x62_a8ff),
-    (0x89_4ec6, 0xc0_84fc),
-];
-
 /// The Compile button's solid fill, Calm Slate Mono, `(light, dark)`.
 pub const COMPILE: (u32, u32) = (0x3b_6ea5, 0x4c_7fb5);
 
