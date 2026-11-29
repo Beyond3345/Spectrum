@@ -133,11 +133,16 @@ impl EditorView {
         true
     }
 
-    pub(crate) fn click_hunk(&mut self, event: HunkEvent, cx: &mut Context<Self>) {
+    /// What a click on a block's button does: Reject takes it away, then the event goes out.
+    pub fn press_hunk(&mut self, event: HunkEvent, cx: &mut Context<Self>) {
         if let HunkEvent::Reject(id) = event {
             self.remove_hunk(id, cx);
         }
         cx.emit(event);
+    }
+
+    pub fn ghost_text(&self) -> Option<&super::GhostText> {
+        self.decorations.ghost.as_ref()
     }
 
     /// Tab with ghost text showing at the cursor: puts it in. False when there is none.

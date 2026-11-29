@@ -70,7 +70,7 @@ impl EditorView {
             .into_iter()
             .find(|(bounds, _)| bounds.contains(&event.position))
         {
-            self.click_hunk(hunk, cx);
+            self.press_hunk(hunk, cx);
             return;
         }
         let x = event.position.x - frame.bounds.left();

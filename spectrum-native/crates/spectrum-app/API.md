@@ -64,3 +64,18 @@ the crate; the ledger links here.
   `ShellView::home()`. The workspace shows the template working copy's Save template / Done bar.
 - Actions: GoUpFolder (Mod-Up, Home), ToggleSidebar also in Home. Snapshots `projects-home-*`, `customise-folder-*`,
   `template-gallery-*`; `tests/templates.rs` checks and compiles every bundled template (skips with a reason).
+
+## Assistant (session 6b; `assistant.rs`, `assistant/*.rs`, `workspace/{assistant,suggest}.rs`)
+
+- `assistant::AssistantPanel::new(ContextFn, SelectionFn, Source, window, cx)`: `send(Ask)`, `stop`, `new_chat`, `set_typst`,
+  `note_edits`, `offer_fix`, `is_running`, `focus_input`; emits `AssistantEvent::{Edits { entry, path, blocks, selection }, Close}`.
+  `Source = Rc<dyn Fn(ModelRole, Request) -> EventStream>`; `provider_source(Option<AppPaths>)` reads settings and keys per
+  request off the UI thread and pumps `LlmClient` on Tokio. Markdown (`assistant/markdown.rs`, pulldown-cmark) and display maths
+  (`assistant/maths.rs`: LaTeX → Typst maths → SVG by the bundled Typst, cached; the source shows when it can't).
+- Workspace: `set_assistant_source` (tests), `assistant()`, `assistant_open()`, `set_assistant_open`, `offered_in(rel)`,
+  `suggestions_sent()`. The panel sits under the editor (340 px); edits become `HunkBlock`s; Accept saves a "Before AI changes"
+  checkpoint first (once per answer, or every time with `checkpointEveryApply`), then compiles (`compileAfterApply`) and offers
+  Fix with AI in the panel when that fails (`offerFixAfterApply`).
+- Actions: `spectrum::ToggleAssistant` (Mod-L), `editor::SuggestCompletion` (Alt-/; Fast model, given up by typing, asked again
+  after 600 ms of rest); both keys come from the editor's shortcut table (2e), so Settings can change them.
+- Tests: `assistant/tests.rs`, `tests/assistant.rs` (scripted model); snapshots `assistant-{streaming,hunks}-{light,dark}`.

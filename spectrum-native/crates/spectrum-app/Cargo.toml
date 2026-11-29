@@ -31,6 +31,8 @@ spectrum-diagram.workspace = true
 trash.workspace = true
 # Home's thumbnails: the PNG 2.8 also reads, and the frames GPUI draws
 image.workspace = true
+# the Assistant's answers as GPUI blocks
+pulldown-cmark = { workspace = true, default-features = false }
 
 [dev-dependencies]
 tempfile.workspace = true

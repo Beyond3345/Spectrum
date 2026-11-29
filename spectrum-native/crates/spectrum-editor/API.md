@@ -88,3 +88,8 @@ the crate; the ledger links here.
   Normal mode draws a block cursor and refuses text input (IME too); a calm pill bottom-right shows the mode, pending keys,
   the `:` line or Emacs' prefix. `:w` dispatches `spectrum::SaveFile`, `:q` `spectrum::CloseTab`, Emacs' `M-g g`
   `editor::GoToLine` (by name, so the editor needs no app types).
+- Suggested edits (6b): `set_hunk_blocks(Vec<HunkBlock { id, range (whole lines; empty = lines put in), text }>)` tints the
+  replaced lines (− in the gutter) and draws `text` in block rows under them (+) with Accept and Reject; ranges follow edits.
+  A click emits `HunkEvent::{Accept(id), Reject(id)}` (Reject has already taken the block away; `press_hunk` does what a click
+  does); the owner then calls `apply_hunk(id) -> bool` (one undo step) or `remove_hunk(id)`; `hunk_blocks()`.
+- Ghost text: Tab takes it (`GhostEvent::Accepted`, then the edit), Escape drops it (`GhostEvent::Dismissed`); `ghost_text()`.

@@ -27,6 +27,7 @@ gpui_kit::actions!(
         ShowEditorAndPdf,
         ShowPdfOnly,
         ToggleTools,
+        ToggleAssistant,
         UseLightAppearance,
         UseDarkAppearance,
         UseSystemAppearance,
@@ -34,6 +35,10 @@ gpui_kit::actions!(
         UseSimpleColours,
     ]
 );
+
+// AI autocomplete, named as the editor's shortcut table (2e) binds it (Alt-/ in the editor);
+// the workspace answers it, as only it knows the models
+gpui_kit::actions!(editor, [SuggestCompletion]);
 
 /// `mod-…` with the platform's command key.
 #[cfg(target_os = "macos")]
