@@ -559,3 +559,18 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
 203. **Deferred**: presets (A3), chat history (A7/A15), personas (A8, 6g), the model menu (A9), web
      search (WS4), whole-project translate and side-by-side review (6e), the Logs-row Fix button (3d),
      syntax colour in the new-text hunk rows.
+
+## Compile extras (session 3d)
+
+204. **Maths and figure previews compile with TeX and draw with PDFium** (not KaTeX): no JavaScript
+     engine, and the document's own macros work. The preview card uses the PDF pane's paper colour.
+     (`workspace/preview.rs`)
+205. **Page colour moved into the compile menu**; while it's on, the PDF pane stops tinting pages.
+     (`compile_settings.rs`)
+206. **Syntax check looks at open files only**, jumps to the first error, then asks. (`compile_settings.rs`)
+207. **Scratch builds (previews, checks) write no PDF beside the source.** Kept `.aux` files live in the
+     app cache (`<cache>/<project id>/aux-files/`), outside the project.
+208. **xjyutping and the CJK fonts are found via an environment variable, the bundle's `Resources`, or
+     the repo**; 10b's packaging must bundle them.
+209. **Deferred**: Mermaid in Markdown (9e), 2.8's proxy gate for confined Tectonic (the sandbox
+     already allows port 443 directly), hover messages and `\ref` completion (5c), the Settings UI (11a).

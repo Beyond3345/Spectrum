@@ -62,7 +62,6 @@ mod tests {
             [
                 "editor::GoToLine",
                 "spectrum::SaveCheckpoint",
-                "spectrum::CompileOpenDocument",
                 "spectrum::CheckGrammar",
             ]
         );

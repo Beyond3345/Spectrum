@@ -31,6 +31,11 @@ pub(crate) struct PassOptions {
     pub(crate) trust: Trust,
     /// latexmk's engine switch (`xelatex` → `-xelatex`); `-pdf` without one.
     pub(crate) latexmk_engine: Option<&'static str>,
+    /// Only the open chapter: the one `\include`d chapter to typeset (`\includeonly`), by the same first line
+    /// as draft's.
+    pub(crate) only: Option<String>,
+    /// The document's own engine options (`% !TEX options`, a recipe step's), last before the file.
+    pub(crate) extra: Vec<String>,
 }
 
 /// The shell escape, always said on the command line so a setting in the TeX installation doesn't decide it
@@ -66,10 +71,17 @@ pub(crate) fn build_args(
         | LatexEngine::Auto => {
             // draft: images drawn as boxes, which a first line passes to graphicx; the file it inputs still names
             // the job. ponytail: a name TeX would read as code (with %, # or braces) keeps its images
-            let input = if options.draft
+            // only: the one \include'd chapter to typeset (\includeonly), by the same first line
+            let first: String = options
+                .only
+                .iter()
+                .map(|only| format!(r"\includeonly{{{only}}}"))
+                .chain(options.draft.then(|| DRAFT_IMAGES.to_owned()))
+                .collect();
+            let input = if !first.is_empty()
                 && !main.contains(['\\', '{', '}', '%', '#', '&', '~', '^', '$'])
             {
-                format!(r"{DRAFT_IMAGES}\input{{{main}}}")
+                format!(r"{first}\input{{{main}}}")
             } else {
                 main.to_owned()
             };
@@ -79,6 +91,7 @@ pub(crate) fn build_args(
             args.extend(halt.iter().map(|s| (*s).to_owned()));
             args.push(shell.to_owned());
             args.push(format!("-output-directory={out_dir}"));
+            args.extend(options.extra.iter().cloned());
             args.push(input);
         }
         LatexEngine::Latexmk => {
@@ -287,6 +300,35 @@ mod tests {
         );
         assert_eq!(draft_odd_name.last().unwrap(), "./50%.tex");
         assert!(draft_odd_name.contains(&"-no-shell-escape".into()));
+    }
+
+    #[test]
+    fn one_chapter_and_the_document_s_options_go_before_the_file() {
+        let options = PassOptions {
+            only: Some("chapters/one".into()),
+            extra: vec!["-8bit".into(), "-recorder".into()],
+            ..PassOptions::default()
+        };
+        assert_eq!(
+            args(LatexEngine::PdfLatex, &options)[4..],
+            [
+                "-output-directory=/b/out",
+                "-8bit",
+                "-recorder",
+                r"\includeonly{chapters/one}\input{./main.tex}"
+            ]
+        );
+        let draft = PassOptions {
+            draft: true,
+            ..options.clone()
+        };
+        assert_eq!(
+            args(LatexEngine::LuaLatex, &draft).last().unwrap(),
+            r"\includeonly{chapters/one}\PassOptionsToPackage{draft}{graphicx}\input{./main.tex}"
+        );
+        // latexmk and Tectonic choose their own passes and take neither
+        assert!(!args(LatexEngine::Latexmk, &options).contains(&"-8bit".to_owned()));
+        assert!(!args(LatexEngine::Tectonic, &options).contains(&"-8bit".to_owned()));
     }
 
     #[test]

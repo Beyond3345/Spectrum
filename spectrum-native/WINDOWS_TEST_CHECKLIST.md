@@ -72,6 +72,11 @@ GitHub signed in), so the upgrade path is real. Tick each box; note anything odd
 - [ ] With the PDF open in Acrobat, compiling warns that it's open in another program.
 - [ ] A `.bat` latexmk runs.
 - [ ] MiKTeX installs a missing package without a prompt.
+- [ ] Stop ends a compile and the Typst watcher, with no console windows.
+- [ ] Jyutping documents compile with MiKTeX's XeLaTeX.
+- [ ] Biber downloads when a compile needs it.
+- [ ] Maths and figure previews render.
+- [ ] Biber finds `.bib` files under a project path with non-English characters.
 - [ ] Tectonic finds Windows fonts (e.g. a document using `\setmainfont{Segoe UI}`).
 
 ## Engine downloads and system check

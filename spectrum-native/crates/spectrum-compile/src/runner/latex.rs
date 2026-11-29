@@ -2,9 +2,19 @@
 //! folder, BibTeX or Biber and the index and glossary programs between them while a pass asks for another or
 //! changed what TeX reads back, then the PDF beside the source.
 
+mod biber_fetch;
 mod bibliography;
+mod fontconfig;
+mod kept;
+mod latexmk;
+mod links;
+mod page_colour;
+mod preamble_format;
+mod recipe;
 
-use std::collections::BTreeMap;
+pub use page_colour::page_colour_lines;
+pub use preamble_format::stop_preamble_formats;
+
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -14,8 +24,13 @@ use super::{CompileEvent, CompileOutcome, CompileStatus, Job, LatexEngine};
 use crate::process::{self, Env, Exit, Spawn};
 use crate::{CompileError, parse_tex_log};
 
+pub use kept::kept_aux_labels;
+use kept::{aux_with_inputs, kept_files};
+pub(super) use links::compile_with_links;
+pub use links::external_documents;
+
 const TECTONIC_DOWNLOAD_ERROR: &str = "Tectonic couldn’t reach its server to download the TeX packages this document needs. Check the internet connection and compile again, or install TeX Live (MacTeX on a Mac, MiKTeX on Windows).";
-const BIBLATEX_NOTE: &str = "\n[spectrum] biblatex with Biber needs the Biber that matches the built-in Tectonic, which isn’t downloaded. Download it from Settings › Engines › LaTeX, or install TeX Live or MiKTeX.";
+const BIBLATEX_NOTE: &str = "\n[spectrum] biblatex with Biber needs the Biber that matches the built-in Tectonic, which Spectrum couldn’t download just now. Download Biber in Logs, or from Settings › Engines › LaTeX, or install TeX Live or MiKTeX.";
 const BIBLATEX_VERSION_NOTE: &str = "\n[spectrum] This document uses biblatex, and Tectonic’s bundled biblatex needs a different biber version than the one installed. Compile it with Auto, pdfLaTeX or XeLaTeX instead.";
 
 /// A Markdown document's LaTeX: the .md it came from, whose folder TeX also searches and beside which the PDF
@@ -34,6 +49,11 @@ pub(super) async fn compile_document(
     markdown: Option<FromMarkdown<'_>>,
 ) -> CompileOutcome {
     let markdown = markdown.unwrap_or_default();
+    if markdown.source.is_none()
+        && let Some(coloured) = page_colour::compile_coloured(job, engine, main).await
+    {
+        return coloured;
+    }
     if engine != LatexEngine::Auto {
         return build_with(job, engine, main, markdown).await;
     }
@@ -139,102 +159,6 @@ fn before(dirs: &[&Path], name: &str) -> OsString {
         .into()
 }
 
-/// Windows has no font system Tectonic knows, so it is pointed at the Windows and per-user font folders by one
-/// small fontconfig file, written once. ponytail: a font put in a folder later isn't seen until the file goes.
-#[cfg_attr(
-    not(windows),
-    allow(dead_code, reason = "Windows only; tested everywhere")
-)]
-fn fontconfig_xml(system_root: &Path, local: Option<&Path>, cache: &Path) -> String {
-    let xml = |p: &Path| {
-        p.to_string_lossy()
-            .replace('&', "&amp;")
-            .replace('<', "&lt;")
-            .replace('>', "&gt;")
-    };
-    let mut lines = vec![
-        r#"<?xml version="1.0"?>"#.to_owned(),
-        r#"<!DOCTYPE fontconfig SYSTEM "fonts.dtd">"#.to_owned(),
-        "<fontconfig>".to_owned(),
-        format!("  <dir>{}</dir>", xml(&system_root.join("Fonts"))),
-    ];
-    if let Some(local) = local {
-        lines.push(format!(
-            "  <dir>{}</dir>",
-            xml(&local.join("Microsoft").join("Windows").join("Fonts"))
-        ));
-    }
-    lines.push(format!("  <cachedir>{}</cachedir>", xml(cache)));
-    lines.push("</fontconfig>".to_owned());
-    lines.push(String::new());
-    lines.join("\n")
-}
-
-#[cfg(windows)]
-fn tectonic_fontconfig(engines_dir: &Path) -> Option<PathBuf> {
-    let file = engines_dir.join("fonts.conf");
-    if !file.exists() {
-        let root = std::env::var_os("SystemRoot")
-            .map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
-        let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
-        let text = fontconfig_xml(
-            &root,
-            local.as_deref(),
-            &engines_dir.join("fontconfig-cache"),
-        );
-        std::fs::create_dir_all(engines_dir).ok()?;
-        std::fs::write(&file, text).ok()?;
-    }
-    Some(file)
-}
-
-/// The files a pass may change that TeX reads back (everything but the PDF, `SyncTeX` and the logs), with their
-/// bytes, to tell whether another pass is due.
-pub(super) fn kept_files(out_dir: &Path) -> BTreeMap<String, Vec<u8>> {
-    fn walk(dir: &Path, rel: &Path, out: &mut BTreeMap<String, Vec<u8>>) {
-        let Ok(entries) = std::fs::read_dir(dir) else {
-            return;
-        };
-        for entry in entries.flatten() {
-            let rel = rel.join(entry.file_name());
-            let path = entry.path();
-            if entry.file_type().is_ok_and(|t| t.is_dir()) {
-                walk(&path, &rel, out);
-                continue;
-            }
-            let name = slashed(&rel);
-            let lower = name.to_lowercase();
-            let skipped = [".pdf", ".log", ".blg", ".ilg", ".glg", ".synctex.gz"]
-                .iter()
-                .any(|ext| lower.ends_with(ext));
-            if !skipped && let Ok(bytes) = std::fs::read(&path) {
-                out.insert(name, bytes);
-            }
-        }
-    }
-    let mut out = BTreeMap::new();
-    walk(out_dir, Path::new(""), &mut out);
-    out
-}
-
-/// The .aux with the `\include`d chapters' .aux files it `\@input`s.
-pub(super) fn aux_with_inputs(out_dir: &Path, rel: &str) -> String {
-    fn visit(out_dir: &Path, rel: &str, seen: &mut Vec<String>, text: &mut String) {
-        if seen.iter().any(|s| s == rel) || rel.split(['/', '\\']).any(|p| p == "..") {
-            return;
-        }
-        seen.push(rel.to_owned());
-        let own = read_text(&out_dir.join(rel));
-        text.push_str(&own);
-        for c in crate::regex(r"\\@input\{([^}]+)\}").captures_iter(&own) {
-            visit(out_dir, &c[1], seen, text);
-        }
-    }
-    let mut text = String::new();
-    visit(out_dir, rel, &mut Vec::new(), &mut text);
-    text
-}
-
 /// TeX breaks its log's lines at 79 characters.
 fn unwrap_log(log: &str) -> String {
     crate::regex(r"(?m)^(.{79})\r?\n")
@@ -305,6 +229,7 @@ async fn confine(
     job: &mut Job<'_>,
     engine: LatexEngine,
     env: &mut Env,
+    build_dir: &Path,
     tmp_dir: &Path,
     biber: Option<&Path>,
 ) -> Option<String> {
@@ -315,7 +240,7 @@ async fn confine(
     let sandbox = job.tools.sandbox.clone()?;
     let search_path = env.path();
     let confine = crate::sandbox::ConfineRequest {
-        build: &request.out_dir,
+        build: build_dir,
         tmp: tmp_dir,
         search_path: &search_path,
         tectonic: engine == LatexEngine::Tectonic,
@@ -341,6 +266,7 @@ async fn confine(
     _job: &mut Job<'_>,
     _engine: LatexEngine,
     _env: &mut Env,
+    _build_dir: &Path,
     _tmp_dir: &Path,
     _biber: Option<&Path>,
 ) -> Option<String> {
@@ -355,6 +281,8 @@ async fn build_with(
     markdown: FromMarkdown<'_>,
 ) -> CompileOutcome {
     let name = engine.name();
+    // the warm-up gives way while a compile of the user's runs Tectonic
+    let _tectonic_run = (engine == LatexEngine::Tectonic).then(crate::warm_up::tectonic_run);
     let request = job.request;
     let root = request.project_root.clone();
     // Tectonic would run it as its Biber: a program a project brought with it
@@ -365,40 +293,68 @@ async fn build_with(
             String::new(),
         );
     }
-    let out_dir = request.out_dir.as_path();
-    let tmp_dir = files::sibling(out_dir, "-tmp");
-    if let Err(error) = files::fresh_dir(out_dir).and_then(|()| files::fresh_dir(&tmp_dir)) {
+    let run_dir = request.out_dir.as_path();
+    let tmp_dir = files::sibling(run_dir, "-tmp");
+    if let Err(error) = files::fresh_dir(run_dir).and_then(|()| files::fresh_dir(&tmp_dir)) {
         return CompileOutcome::failed(name, error, String::new());
     }
+    // latexmk builds in a folder of the document's own that stays between compiles (latexmk.rs); every other
+    // build, in the folder just emptied. Kept under the .md for a Markdown document
+    let held = latexmk::Held::claim(request, engine, &main.rel);
+    let held_dir = held.as_ref().map(|held| held.dir.clone());
+    let out_dir = held_dir.as_deref().unwrap_or(run_dir);
     // run from the main file's folder, as TeXShop, LaTeX Workshop and Tectonic do, so \input paths are
     // relative to it; the project root stays on the search paths too
     let main_dir = main.dir().to_path_buf();
     let base = main.base();
     let md_dir = markdown.source.and_then(Path::parent);
-    let mut source_dirs: Vec<&Path> = vec![&main_dir];
+    // a copy of the document (Jyutping's auto mode, the page colour's, a preview): its folders are searched first,
+    // the main file's copy before the main file's folder, the copy's root before the rest
+    let copy = request.source_copy.as_ref();
+    let copy_dirs: Vec<PathBuf> = copy
+        .map(|c| {
+            let rel = crate::paths::relative_under(&root, &main_dir).unwrap_or_default();
+            vec![c.root.join(rel), c.root.clone()]
+        })
+        .unwrap_or_default();
+    let mut source_dirs: Vec<&Path> = copy_dirs.iter().take(1).map(PathBuf::as_path).collect();
+    source_dirs.push(&main_dir);
+    source_dirs.extend(copy_dirs.iter().skip(1).map(PathBuf::as_path));
     if let Some(md) = md_dir.filter(|d| *d != main_dir) {
         source_dirs.push(md);
     }
     source_dirs.push(&root);
+    let tex_dirs: Vec<&Path> = request.tex_dirs.iter().map(PathBuf::as_path).collect();
+    let font_dirs: Vec<&Path> = request.font_dirs.iter().map(PathBuf::as_path).collect();
 
     let engines = &job.tools.engines;
     let mut env = Env::safe_system();
     env.set("PATH", engines.search_path());
-    for var in ["TEXINPUTS", "BIBINPUTS", "BSTINPUTS"] {
+    let with_tex: Vec<&Path> = source_dirs.iter().chain(&tex_dirs).copied().collect();
+    env.set("TEXINPUTS", before(&with_tex, "TEXINPUTS"));
+    for var in ["BIBINPUTS", "BSTINPUTS"] {
         env.set(var, before(&source_dirs, var));
+    }
+    if !tex_dirs.is_empty() {
+        env.set("LUAINPUTS", before(&tex_dirs, "LUAINPUTS"));
+    }
+    if !font_dirs.is_empty() {
+        for var in ["OPENTYPEFONTS", "TTFONTS"] {
+            env.set(var, before(&font_dirs, var));
+        }
     }
     #[cfg(windows)]
     if engine == LatexEngine::Tectonic
-        && let Some(file) = tectonic_fontconfig(engines.engines_dir())
+        && let Some(file) = fontconfig::tectonic_fontconfig(engines.engines_dir())
     {
         env.set("FONTCONFIG_FILE", file);
     }
     let tex = read_text(&main.abs);
-    let biber = if engine == LatexEngine::Tectonic {
-        engines.tectonic_biber()
-    } else {
-        None
-    };
+    let biber = biber_fetch::biber_for(job, engine, &tex).await;
+    if job.cancel.is_cancelled() {
+        return CompileOutcome::stopped(name, job.take_log());
+    }
+    let engines = &job.tools.engines;
     if let Some(biber) = &biber {
         with_biber(&mut env, biber, &engines.biber_cache());
     }
@@ -407,7 +363,7 @@ async fn build_with(
         env.set("openout_any", "a");
     }
     // on a Mac every program of the compile runs confined, unless the user trusts the project
-    let profile = confine(job, engine, &mut env, &tmp_dir, biber.as_deref()).await;
+    let profile = confine(job, engine, &mut env, out_dir, &tmp_dir, biber.as_deref()).await;
     let confined = profile.is_some();
     let build = Build {
         env,
@@ -416,29 +372,55 @@ async fn build_with(
         profile,
     };
 
-    let options = PassOptions {
-        halt_on_error: request.halt_on_error,
-        draft: request.draft,
-        trust: request.trust,
-        latexmk_engine: markdown.latexmk_engine,
-    };
+    // the document's own steps and engine options (recipe.rs), which take the place of Spectrum's passes
+    let full = engine.multi_pass() && !request.draft;
+    let (steps, extra) = recipe::for_compile(job, &tex, markdown.source.is_some(), full, confined);
+    let multi_pass = engine.multi_pass() && steps.is_none();
+    let latexmk_engine = markdown
+        .latexmk_engine
+        .or(request.latexmk_engine.map(LatexEngine::name));
+    // what the last compile of the document kept goes in first (kept.rs), so another document's .aux of the
+    // same name doesn't take the place of its own
+    let stamp = held
+        .as_ref()
+        .map(|_| latexmk::Held::stamp(request, latexmk_engine, &build.env))
+        .unwrap_or_default();
+    let mut keeping =
+        kept::Keeping::open(request, &main.rel, engine, multi_pass, held, stamp, out_dir);
     let main_name = main
         .abs
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let mut args = build_args(
-        engine,
-        &slashed(out_dir),
-        &format!("./{main_name}"),
-        &options,
-    );
+    let input = copy.map_or_else(|| format!("./{main_name}"), |c| slashed(&c.main));
+    let only = if multi_pass {
+        links::only_chapter(job, &tex, &main_dir, &input, keeping.has_kept())
+    } else {
+        None
+    };
+    let options = PassOptions {
+        halt_on_error: request.halt_on_error,
+        draft: request.draft,
+        trust: request.trust,
+        latexmk_engine,
+        only: only.clone(),
+        extra,
+    };
+    let mut args = build_args(engine, &slashed(out_dir), &input, &options);
     if engine == LatexEngine::Tectonic {
         // Tectonic ignores TEXINPUTS; its unstable search-path option does the same job. It looks in the
         // folder of the file it runs first
+        let runs_in = copy
+            .and_then(|c| c.main.parent())
+            .map_or_else(|| slashed(&main_dir), slashed);
         let mut dirs: Vec<String> = Vec::new();
-        for dir in source_dirs.iter().map(|d| slashed(d)) {
-            if dir != slashed(&main_dir) && !dirs.contains(&dir) {
+        for dir in source_dirs
+            .iter()
+            .chain(&tex_dirs)
+            .chain(&font_dirs)
+            .map(|d| slashed(d))
+        {
+            if dir != runs_in && !dirs.contains(&dir) {
                 dirs.push(dir);
             }
         }
@@ -464,16 +446,37 @@ async fn build_with(
             let _ = std::fs::create_dir_all(out_dir.join(from_main));
         }
     }
+    // other documents' kept .aux go in it too, where TeX looks first, for \externaldocument to find
+    keeping.bring_others(&root, &main_dir, &project_files, out_dir);
 
     job.sink.event(CompileEvent::Engine(name.to_owned()));
+    // the precompiled preamble: a format made for the preamble as it is now, or one to make behind this compile
+    let format = preamble_format::Plan::of(
+        job,
+        engine,
+        &tex,
+        main,
+        markdown.source.is_some(),
+        &build.env,
+        &options,
+        &project_files,
+    );
+    if let Some(plan) = &format {
+        plan.use_in(job, &mut args);
+    }
     let limit = command::pass_limit(engine);
     let pass_log = |out: &Path| unwrap_log(&read_text(&out.join(format!("{base}.log"))));
     let mut before_files = kept_files(out_dir);
     let mut bib_status = 0;
-    let mut pass = match build
-        .run(job, &program, args.clone(), &main_dir, limit)
-        .await
-    {
+    let first = match &steps {
+        Some(steps) => recipe::run(job, &build, steps, &input, &main_dir, &options).await,
+        None => {
+            build
+                .run(job, &program, args.clone(), &main_dir, limit)
+                .await
+        }
+    };
+    let mut pass = match first {
         Ok(pass) => pass,
         Err(err) => {
             return CompileOutcome::failed(
@@ -487,7 +490,18 @@ async fn build_with(
     let carry_on = |pass: &Exit, job: &Job<'_>| {
         !(pass.timed_out || job.cancel.is_cancelled() || halt && pass.code != Some(0))
     };
-    if engine.multi_pass() && !request.draft && carry_on(&pass, job) {
+    if keeping.in_latexmk_folder() && pass.code == Some(0) {
+        latexmk::note_no_pass(job, out_dir, &base);
+    }
+    // an error in a file kept from the last compile: once more from scratch, below
+    let kept_failed = |pass: &Exit, job: &Job<'_>, keeping: &kept::Keeping<'_>| {
+        pass.code != Some(0)
+            && !pass.timed_out
+            && !job.cancel.is_cancelled()
+            && keeping.failed(&pass_log(out_dir))
+    };
+    let mut retry = kept_failed(&pass, job, &keeping);
+    if multi_pass && !request.draft && only.is_none() && !retry && carry_on(&pass, job) {
         // what BibTeX reads, so a citation only a kept list put there goes again
         let cites = |out: &Path| {
             crate::regex(r"(?m)^\\(?:citation|bibdata|bibstyle)\{.*$")
@@ -529,9 +543,26 @@ async fn build_with(
                 }
             };
             log = pass_log(out_dir);
+            // a kept file can break a later pass too: natbib's on the .aux pass 1 wrote from a kept plain .bbl
+            retry = kept_failed(&pass, job, &keeping);
+            if retry {
+                break;
+            }
         }
     }
+    if retry {
+        drop(keeping);
+        return kept::again_from_scratch(job, engine, main, markdown).await;
+    }
 
+    // a pass that started from the format and ended in an error of pdfTeX's own, or made no PDF: once more without
+    // it, and where that compiles, the format is never used again
+    if let Some(plan) = &format
+        && let Some(why) = plan.failed(job, &pass)
+    {
+        let again = Box::pin(build_with(job, engine, main, markdown));
+        return plan.retry(&why, again).await;
+    }
     if pass.stopped || job.cancel.is_cancelled() {
         return CompileOutcome::stopped(name, job.take_log());
     }
@@ -570,6 +601,10 @@ async fn build_with(
     if biber_missing {
         job.note(BIBLATEX_NOTE);
     }
+    // the copy's paths as the project's, before the log is read for diagnostics
+    if let Some(c) = copy {
+        job.sink.log = crate::copy_log_paths(&job.sink.log, &c.root, &root);
+    }
     let diagnostics = |job: &Job<'_>| {
         files::project_paths(
             parse_tex_log(&job.sink.log, &root),
@@ -583,8 +618,10 @@ async fn build_with(
             r"(?i)failed to download|failure downloading|couldn't get it from the internet",
         )
         .is_match(&job.sink.log);
-    let made_pdf = out_dir.join(format!("{base}.pdf"));
+    keeping.hand_over(run_dir, &base);
+    let made_pdf = run_dir.join(format!("{base}.pdf"));
     if tectonic_offline || !made_pdf.is_file() {
+        keeping.forget();
         let error = if tectonic_offline {
             TECTONIC_DOWNLOAD_ERROR
         } else {
@@ -602,16 +639,35 @@ async fn build_with(
         Some(md) => md.with_extension("pdf"),
         None => main_dir.join(format!("{base}.pdf")),
     };
-    let pdf_copy = match files::copy_pdf(&root, &made_pdf, &target) {
-        Ok(copy) => Some(copy),
-        Err(warning) => {
-            job.note(&warning);
-            None
+    // a scratch build's PDF stays in its build folder, and a chapter alone is shown, never written over the
+    // document's PDF
+    let pdf_copy = if request.cache_dir.is_none() || only.is_some() {
+        None
+    } else {
+        match files::copy_pdf(&root, &made_pdf, &target) {
+            Ok(copy) => Some(copy),
+            Err(warning) => {
+                job.note(&warning);
+                None
+            }
         }
     };
+    keeping.keep(
+        out_dir,
+        only.as_deref(),
+        code == Some(0),
+        request.draft,
+        &pass_log(out_dir),
+    );
     // SyncTeX jumps don't point into the .md, so a Markdown compile keeps none
-    let synctex = Some(out_dir.join(format!("{base}.synctex.gz")))
+    let synctex = Some(run_dir.join(format!("{base}.synctex.gz")))
         .filter(|s| markdown.source.is_none() && s.is_file());
+    // a format for this preamble, made and tried behind this compile, for the next one
+    if code == Some(0)
+        && let Some(plan) = format
+    {
+        plan.prepare();
+    }
     CompileOutcome {
         status: if code == Some(0) {
             CompileStatus::Succeeded
@@ -627,6 +683,9 @@ async fn build_with(
         log: job.take_log(),
         error: None,
         biber_missing,
+        linked: Vec::new(),
+        only,
+        synctex_copy: copy.map(|c| c.root.clone()),
     }
 }
 
@@ -652,30 +711,6 @@ mod tests {
             unwrap_log(&format!("{long}\nyz\nshort\n")),
             format!("{long}yz\nshort\n")
         );
-    }
-
-    #[test]
-    fn kept_files_skip_outputs_and_aux_inputs_are_followed() {
-        let dir = tempfile::tempdir().unwrap();
-        let out = dir.path();
-        std::fs::create_dir_all(out.join("chapters")).unwrap();
-        std::fs::write(
-            out.join("main.aux"),
-            "\\@input{chapters/one.aux}\n\\citation{a}\n",
-        )
-        .unwrap();
-        std::fs::write(
-            out.join("chapters/one.aux"),
-            "\\citation{b}\n\\@input{main.aux}",
-        )
-        .unwrap();
-        for skipped in ["main.pdf", "main.log", "main.synctex.gz", "main.blg"] {
-            std::fs::write(out.join(skipped), "x").unwrap();
-        }
-        let kept: Vec<_> = kept_files(out).into_keys().collect();
-        assert_eq!(kept, ["chapters/one.aux", "main.aux"]);
-        let aux = aux_with_inputs(out, "main.aux");
-        assert!(aux.contains("\\citation{a}") && aux.contains("\\citation{b}"));
     }
 
     #[test]
@@ -709,20 +744,5 @@ mod tests {
         );
         let sep = if cfg!(windows) { ";" } else { ":" };
         assert_eq!(value, OsString::from(format!("/p/ch{sep}/p{sep}")));
-    }
-
-    #[test]
-    fn fontconfig_names_the_windows_font_folders() {
-        let xml = fontconfig_xml(
-            Path::new("C:/Windows"),
-            Some(Path::new("C:/Users/A&B/AppData/Local")),
-            Path::new("C:/cache"),
-        );
-        assert!(
-            xml.contains("<dir>C:/Windows/Fonts</dir>")
-                || xml.contains(r"<dir>C:/Windows\Fonts</dir>")
-        );
-        assert!(xml.contains("A&amp;B"));
-        assert!(xml.contains("<cachedir>C:/cache</cachedir>"));
     }
 }

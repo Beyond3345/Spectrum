@@ -71,6 +71,9 @@ impl Setup {
             self.dir.path().join("build").join(main),
         );
         request.engine = engine;
+        // the project's own folder on this computer: without one a compile is a scratch build, which leaves no
+        // PDF beside the source
+        request.cache_dir = Some(self.dir.path().join("cache"));
         request
     }
 

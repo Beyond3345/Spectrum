@@ -400,3 +400,94 @@ fn typst_loop_compile_and_jump_by_words(cx: &mut TestAppContext) {
         assert_ne!(w.squiggles(Path::new("main.typ")), []);
     });
 }
+
+const THESIS: &str = "\\documentclass{report}\n\\usepackage{amsmath}\n\\newcommand{\\R}{\\mathbb{R}}\n\\begin{document}\n\\include{chapters/one}\n\\include{chapters/two}\n\\end{document}\n";
+const CHAPTER_ONE: &str = "\\chapter{One}\\label{ch:one}\nThe square $x^2 + 1$ is never zero.\n\\begin{equation}\n  \\int_0^1 x\\,dx = \\tfrac12\n\\end{equation}\n";
+const CHAPTER_TWO: &str = "\\chapter{Two}\nSee Chapter~\\ref{ch:one}.\n";
+
+/// Session 3d: Only the open chapter and Whole document, Recompile from scratch, the compile menu's
+/// documents, the Logs filter and the maths and figure previews, with this computer's pdfLaTeX.
+#[gpui_kit::test]
+fn compile_extras_chapters_scratch_and_previews(cx: &mut TestAppContext) {
+    use spectrum_app::workspace::{CompileAsk, LogFilter};
+    use spectrum_core::settings::CompileEngine;
+    if !pdfium() || !has("pdflatex") {
+        return;
+    }
+    let mut t = open(
+        &[
+            ("thesis.tex", THESIS),
+            ("chapters/one.tex", CHAPTER_ONE),
+            ("chapters/two.tex", CHAPTER_TWO),
+            ("notes.md", "# Notes\n"),
+        ],
+        cx,
+    );
+    t.update(|w, _, cx| w.set_engine(CompileEngine::PdfLatex, cx));
+    assert_eq!(t.compile(), CompileStatus::Succeeded);
+    assert_eq!(t.pdf_pages(), Some(2));
+
+    // the open chapter alone, named in the PDF pane, then the whole document again
+    t.open_file("chapters/two.tex");
+    t.update(|w, _, cx| w.set_chapter_only(true, cx));
+    assert_eq!(t.compile(), CompileStatus::Succeeded);
+    t.cx.read(|cx| {
+        let last = t.workspace.read(cx).last_compile().unwrap();
+        assert_eq!(last.only.as_deref(), Some("chapters/two"));
+    });
+    t.update(|w, window, cx| {
+        w.compile_with(
+            CompileAsk {
+                whole: true,
+                ..CompileAsk::default()
+            },
+            window,
+            cx,
+        );
+    });
+    t.wait("the whole document", |w, _| !w.is_compiling());
+    t.cx.read(|cx| assert!(t.workspace.read(cx).last_compile().unwrap().only.is_none()));
+
+    // from scratch still compiles; the menu lists the documents
+    t.update(|w, window, cx| {
+        w.compile_with(
+            CompileAsk {
+                fresh: true,
+                ..CompileAsk::default()
+            },
+            window,
+            cx,
+        );
+    });
+    t.wait("the compile from scratch", |w, _| !w.is_compiling());
+    t.cx.read(|cx| {
+        let last = t.workspace.read(cx).last_compile().unwrap();
+        assert_eq!(last.status, CompileStatus::Succeeded);
+    });
+    t.update(|w, _, cx| w.toggle_compile_menu(cx));
+    t.wait("the menu's documents", |w, _| w.menu_info().docs.len() == 2);
+    t.update(|w, _, cx| w.toggle_compile_menu(cx));
+
+    t.update(|w, _, cx| w.set_log_filter(LogFilter::Errors, cx));
+    t.cx.read(|cx| assert_eq!(t.workspace.read(cx).log_filter(), LogFilter::Errors));
+
+    // the maths at the cursor, with the thesis's preamble, and Preview this figure
+    t.open_file("chapters/one.tex");
+    t.put_cursor("^2 + 1");
+    t.wait("the maths preview", |w, _| w.maths_rendered() > 0);
+    t.cx.read(|cx| {
+        assert_eq!(
+            t.workspace.read(cx).maths_pictures(),
+            1,
+            "drawn, not a note"
+        );
+    });
+    t.put_cursor("\\int_0");
+    t.update(|w, _, cx| {
+        w.editor()
+            .unwrap()
+            .update(cx, spectrum_editor::EditorView::preview_figure);
+    });
+    t.wait("the figure preview", |w, _| w.figure_drawn());
+    t.cx.read(|cx| assert_eq!(t.workspace.read(cx).figure_preview(), Some("equation")));
+}
