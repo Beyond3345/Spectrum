@@ -8,6 +8,9 @@ mod latex;
 mod markdown;
 mod typst;
 
+pub(crate) use files::new_dir;
+pub use latex::{page_colour_lines, stop_preamble_formats};
+
 use std::path::{Path, PathBuf};
 
 use tokio::sync::mpsc;
@@ -185,6 +188,9 @@ pub struct Toolchain {
     pub csl: Option<PathBuf>,
     /// Spectrum's pandoc filter for `@fig:x` cross-references (2.8's `data/pandoc/crossref.lua`).
     pub crossref_filter: Option<PathBuf>,
+    /// The engine downloads' manifest, for Biber downloaded when a Tectonic compile needs it; `None` downloads
+    /// nothing.
+    pub manifest: Option<std::sync::Arc<crate::EngineManifest>>,
     /// The Mac's compile sandbox; `None` runs every compile unconfined (Windows, for now).
     #[cfg(target_os = "macos")]
     pub sandbox: Option<std::sync::Arc<crate::CompileSandbox>>,
@@ -198,6 +204,7 @@ impl Toolchain {
             typst_fonts: Vec::new(),
             csl: None,
             crossref_filter: None,
+            manifest: None,
             #[cfg(target_os = "macos")]
             sandbox: std::env::var_os("HOME").map(|home| {
                 std::sync::Arc::new(crate::CompileSandbox::new(

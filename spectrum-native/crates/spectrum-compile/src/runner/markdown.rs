@@ -426,6 +426,10 @@ pub(super) async fn compile(job: &mut Job<'_>, main: &MainFile) -> CompileOutcom
         return super::typst::compile(job, main, Some(typ)).await;
     }
     let (engine, latexmk_engine) = unicode_engine(job, request.engine, &text);
+    if let Some(hex) = &request.page_colour {
+        let made = read_text(&out_file);
+        let _ = std::fs::write(&out_file, latex::page_colour_lines(&made, hex));
+    }
     let generated_main = MainFile {
         abs: out_file,
         rel: main.rel.clone(),

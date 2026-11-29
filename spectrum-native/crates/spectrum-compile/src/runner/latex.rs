@@ -2,7 +2,14 @@
 //! folder, BibTeX or Biber and the index and glossary programs between them while a pass asks for another or
 //! changed what TeX reads back, then the PDF beside the source.
 
+mod biber_fetch;
 mod bibliography;
+mod page_colour;
+mod preamble_format;
+
+pub use page_colour::page_colour_lines;
+pub(super) use page_colour::typst_fill;
+pub use preamble_format::stop_preamble_formats;
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -15,7 +22,7 @@ use crate::process::{self, Env, Exit, Spawn};
 use crate::{CompileError, parse_tex_log};
 
 const TECTONIC_DOWNLOAD_ERROR: &str = "Tectonic couldn’t reach its server to download the TeX packages this document needs. Check the internet connection and compile again, or install TeX Live (MacTeX on a Mac, MiKTeX on Windows).";
-const BIBLATEX_NOTE: &str = "\n[spectrum] biblatex with Biber needs the Biber that matches the built-in Tectonic, which isn’t downloaded. Download it from Settings › Engines › LaTeX, or install TeX Live or MiKTeX.";
+const BIBLATEX_NOTE: &str = "\n[spectrum] biblatex with Biber needs the Biber that matches the built-in Tectonic, which Spectrum couldn’t download just now. Download Biber in Logs, or from Settings › Engines › LaTeX, or install TeX Live or MiKTeX.";
 const BIBLATEX_VERSION_NOTE: &str = "\n[spectrum] This document uses biblatex, and Tectonic’s bundled biblatex needs a different biber version than the one installed. Compile it with Auto, pdfLaTeX or XeLaTeX instead.";
 
 /// A Markdown document's LaTeX: the .md it came from, whose folder TeX also searches and beside which the PDF
@@ -34,6 +41,11 @@ pub(super) async fn compile_document(
     markdown: Option<FromMarkdown<'_>>,
 ) -> CompileOutcome {
     let markdown = markdown.unwrap_or_default();
+    if markdown.source.is_none()
+        && let Some(coloured) = page_colour::compile_coloured(job, engine, main).await
+    {
+        return coloured;
+    }
     if engine != LatexEngine::Auto {
         return build_with(job, engine, main, markdown).await;
     }
@@ -355,6 +367,8 @@ async fn build_with(
     markdown: FromMarkdown<'_>,
 ) -> CompileOutcome {
     let name = engine.name();
+    // the warm-up gives way while a compile of the user's runs Tectonic
+    let _tectonic_run = (engine == LatexEngine::Tectonic).then(crate::warm_up::tectonic_run);
     let request = job.request;
     let root = request.project_root.clone();
     // Tectonic would run it as its Biber: a program a project brought with it
@@ -417,11 +431,18 @@ async fn build_with(
         env.set("FONTCONFIG_FILE", file);
     }
     let tex = read_text(&main.abs);
-    let biber = if engine == LatexEngine::Tectonic {
-        engines.tectonic_biber()
-    } else {
-        None
+    // Tectonic runs Biber for any biblatex document, so Spectrum's is downloaded first when it isn't there yet
+    let biber = match engine {
+        LatexEngine::Tectonic => match engines.tectonic_biber() {
+            None if command::needs_biber(&tex) => biber_fetch::fetch(job).await,
+            found => found,
+        },
+        _ => None,
     };
+    if job.cancel.is_cancelled() {
+        return CompileOutcome::stopped(name, job.take_log());
+    }
+    let engines = &job.tools.engines;
     if let Some(biber) = &biber {
         with_biber(&mut env, biber, &engines.biber_cache());
     }
@@ -499,6 +520,20 @@ async fn build_with(
     }
 
     job.sink.event(CompileEvent::Engine(name.to_owned()));
+    // the precompiled preamble: a format made for the preamble as it is now, or one to make behind this compile
+    let format = preamble_format::Plan::of(
+        job,
+        engine,
+        &tex,
+        main,
+        markdown.source.is_some(),
+        &build.env,
+        &options,
+        &project_files,
+    );
+    if let Some(plan) = &format {
+        plan.use_in(job, &mut args, &tmp_dir);
+    }
     let limit = command::pass_limit(engine);
     let pass_log = |out: &Path| unwrap_log(&read_text(&out.join(format!("{base}.log"))));
     let mut before_files = kept_files(out_dir);
@@ -565,6 +600,21 @@ async fn build_with(
         }
     }
 
+    // a pass that started from the format and ended in an error of pdfTeX's own, or made no PDF: once more without
+    // it, and where that compiles, the format is never used again
+    if let Some(plan) = &format
+        && let Some(why) = plan.failed(
+            &pass,
+            &job.sink.log,
+            &out_dir.join(format!("{base}.pdf")),
+            job.cancel,
+        )
+    {
+        let _ = job.take_log();
+        return plan
+            .retry(&why, Box::pin(build_with(job, engine, main, markdown)))
+            .await;
+    }
     if pass.stopped || job.cancel.is_cancelled() {
         return CompileOutcome::stopped(name, job.take_log());
     }
@@ -649,6 +699,12 @@ async fn build_with(
     // SyncTeX jumps don't point into the .md, so a Markdown compile keeps none
     let synctex = Some(out_dir.join(format!("{base}.synctex.gz")))
         .filter(|s| markdown.source.is_none() && s.is_file());
+    // a format for this preamble, made and tried behind this compile, for the next one
+    if code == Some(0)
+        && let Some(plan) = format
+    {
+        plan.prepare();
+    }
     CompileOutcome {
         status: if code == Some(0) {
             CompileStatus::Succeeded

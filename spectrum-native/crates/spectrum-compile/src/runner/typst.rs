@@ -72,6 +72,21 @@ pub(super) async fn compile(
     }
     let base = main.base();
     let built = out_dir.join(format!("{base}.pdf"));
+    // Compile with page colour: the page's fill before the document (one that sets its own fill keeps it), the main
+    // file `#include`d from standard input so errors and jumps still name its files and lines
+    let source = match (
+        source,
+        request
+            .page_colour
+            .as_deref()
+            .and_then(super::latex::typst_fill),
+    ) {
+        (Some(text), Some(fill)) => Some(fill + &text),
+        (None, Some(fill)) => serde_json::to_string(&format!("/{}", main.rel))
+            .ok()
+            .map(|rel| format!("{fill}#include {rel}\n")),
+        (source, None) => source,
+    };
     let input = if source.is_some() {
         PathBuf::from("-")
     } else {

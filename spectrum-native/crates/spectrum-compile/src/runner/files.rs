@@ -128,6 +128,25 @@ pub(crate) fn sibling(out_dir: &Path, suffix: &str) -> PathBuf {
     PathBuf::from(name)
 }
 
+/// A new empty folder in `parent` named `<prefix><unique>` (made with `parent` when it's missing).
+pub(crate) fn new_dir(parent: &Path, prefix: &str) -> std::io::Result<PathBuf> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    std::fs::create_dir_all(parent)?;
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    loop {
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let dir = parent.join(format!("{prefix}{}-{nanos:x}-{n}", std::process::id()));
+        match std::fs::create_dir(&dir) {
+            Ok(()) => return Ok(dir),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e),
+        }
+    }
+}
+
 /// An empty folder at `dir` (what an earlier compile left there goes).
 pub(crate) fn fresh_dir(dir: &Path) -> Result<(), String> {
     match std::fs::remove_dir_all(dir) {
