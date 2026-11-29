@@ -212,10 +212,11 @@ pub(crate) fn delete_message(plan: &DeletePlan, bin: &str) -> String {
         } else {
             "include"
         };
-        message.push_str(&format!(
-            " {} still {verb} it, and won’t compile until that line is removed.",
-            plan.users.join(", ")
-        ));
+        message.push(' ');
+        message.push_str(&plan.users.join(", "));
+        message.push_str(" still ");
+        message.push_str(verb);
+        message.push_str(" it, and won’t compile until that line is removed.");
     }
     message
 }

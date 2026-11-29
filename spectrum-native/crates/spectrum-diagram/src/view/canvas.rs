@@ -184,24 +184,24 @@ fn ellipse_points(bounds: Bounds<Pixels>) -> Vec<Point<Pixels>> {
 
 /// A rounded rectangle's outline.
 fn rounded_points(bounds: Bounds<Pixels>, radius: Pixels) -> Vec<Point<Pixels>> {
-    let r = radius
+    let radius = radius
         .min(bounds.size.width / 2.)
         .min(bounds.size.height / 2.);
     let (l, t) = (bounds.origin.x, bounds.origin.y);
     let (rt, b) = (l + bounds.size.width, t + bounds.size.height);
-    if r <= px(0.5) {
+    if radius <= px(0.5) {
         return vec![point(l, t), point(rt, t), point(rt, b), point(l, b)];
     }
     let corner = |cx: Pixels, cy: Pixels, from: f32| {
         (0..=6u8).map(move |i| {
-            let a = (from + f32::from(i) * 15.).to_radians();
-            point(cx + r * a.cos(), cy + r * a.sin())
+            let angle = (from + f32::from(i) * 15.).to_radians();
+            point(cx + radius * angle.cos(), cy + radius * angle.sin())
         })
     };
-    corner(rt - r, t + r, 270.)
-        .chain(corner(rt - r, b - r, 0.))
-        .chain(corner(l + r, b - r, 90.))
-        .chain(corner(l + r, t + r, 180.))
+    corner(rt - radius, t + radius, 270.)
+        .chain(corner(rt - radius, b - radius, 0.))
+        .chain(corner(l + radius, b - radius, 90.))
+        .chain(corner(l + radius, t + radius, 180.))
         .collect()
 }
 
@@ -268,7 +268,10 @@ fn paint_text(
         .collect();
     #[allow(clippy::cast_precision_loss, reason = "a handful of lines")]
     let height = line_height * lines.len() as f32;
-    let width = lines.iter().map(|l| l.width()).fold(px(0.), Pixels::max);
+    let width = lines
+        .iter()
+        .map(gpui_kit::ShapedLine::width)
+        .fold(px(0.), Pixels::max);
     if let Some(paper) = backing {
         let pad = px(2.);
         window.paint_quad(fill(

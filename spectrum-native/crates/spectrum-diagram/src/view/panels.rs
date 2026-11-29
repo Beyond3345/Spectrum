@@ -133,16 +133,15 @@ impl ComposerView {
             .iter()
             .find(|f| f.id == field)
             .map(|f| f.input.clone());
-        if let (Some(written), Some(input)) = (written, input) {
-            if input.read(cx).value().as_ref() != written {
-                input.update(cx, |state, cx| state.set_value(written, window, cx));
-            }
+        if let (Some(written), Some(input)) = (written, input)
+            && input.read(cx).value().as_ref() != written
+        {
+            input.update(cx, |state, cx| state.set_value(written, window, cx));
         }
     }
 
     /// A tile of the palette: the part's small drawing over its name.
     fn part_tile(
-        &self,
         part: &Part,
         chosen: bool,
         colours: CanvasColours,
@@ -291,7 +290,7 @@ impl ComposerView {
             let tiles: Vec<AnyElement> = shown
                 .into_iter()
                 .map(|part| {
-                    self.part_tile(
+                    Self::part_tile(
                         part,
                         editable && part.tool == editor.tool,
                         colours,
@@ -321,7 +320,6 @@ impl ComposerView {
     }
 
     fn field_row(
-        &self,
         editor: &Editor,
         field: &Field,
         theme: &SpectrumTheme,
@@ -417,7 +415,6 @@ impl ComposerView {
     }
 
     pub(super) fn inspector(
-        &self,
         editor: &Editor,
         theme: &SpectrumTheme,
         cx: &mut Context<Self>,
@@ -449,7 +446,7 @@ impl ComposerView {
                 panel = panel.child(heading(hue, title));
                 if editor.session.can_draw() {
                     for field in &inspector.fields {
-                        panel = panel.child(self.field_row(editor, field, theme, cx));
+                        panel = panel.child(Self::field_row(editor, field, theme, cx));
                     }
                 }
             }

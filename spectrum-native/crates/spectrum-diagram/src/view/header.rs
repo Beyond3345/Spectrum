@@ -128,6 +128,17 @@ impl ComposerView {
             }
         }
 
+        let right = Self::header_right(editor, roomy, theme, cx);
+        bar.child(title_bar_row().gap(px(8.)).child(left).child(right))
+    }
+
+    /// The header's right: Undo and Redo, Style, Compile, Save, Insert and the More menu.
+    fn header_right(
+        editor: &Editor,
+        roomy: bool,
+        theme: &SpectrumTheme,
+        cx: &mut Context<Self>,
+    ) -> gpui_kit::Div {
         let mut right = div().flex().flex_none().items_center().gap(px(5.));
         if editor.session.drawable() {
             let dim = |on: bool| if on { 1. } else { 0.35 };
@@ -196,19 +207,17 @@ impl ComposerView {
                 cx.listener(|this, _, window, cx| this.refresh(window, cx)),
             ));
         }
-        right = right
+        right
             .child(
                 PillButton::primary("insert", "Insert")
                     .on_click(cx.listener(|this, _, window, cx| this.insert(window, cx))),
             )
-            .child(self.more_menu(editor, roomy, compiles, theme, cx));
-        bar.child(title_bar_row().gap(px(8.)).child(left).child(right))
+            .child(Self::more_menu(editor, roomy, compiles, theme, cx))
     }
 
     /// Everything else the header does: the selection's edits, Export, Settings and Delete, and
     /// in a narrow window Compile and Save too.
     fn more_menu(
-        &self,
         editor: &Editor,
         roomy: bool,
         compiles: bool,
@@ -238,10 +247,10 @@ impl ComposerView {
                     };
                 if !roomy {
                     if compiles {
-                        menu = menu.item(item("Compile", true, |t, w, cx| t.compile(w, cx)));
+                        menu = menu.item(item("Compile", true, super::ComposerView::compile));
                     }
                     menu = menu
-                        .item(item("Save", true, |t, w, cx| t.refresh(w, cx)))
+                        .item(item("Save", true, super::ComposerView::refresh))
                         .separator();
                 }
                 menu.item(item("Copy", selected, |t, _, cx| {
@@ -256,14 +265,14 @@ impl ComposerView {
                     t.paste(clip, w, cx);
                 }))
                 .item(item("Delete the selection", selected, |t, w, cx| {
-                    t.remove(w, cx)
+                    t.remove(w, cx);
                 }))
                 .separator()
                 .item(item("Export as PDF…", exportable, |t, w, cx| {
-                    t.export(false, w, cx)
+                    t.export(false, w, cx);
                 }))
                 .item(item("Export as PNG image…", exportable, |t, w, cx| {
-                    t.export(true, w, cx)
+                    t.export(true, w, cx);
                 }))
                 .separator()
                 .item(item("Diagram composer settings…", true, |_, _, cx| {
@@ -275,7 +284,7 @@ impl ComposerView {
                 }))
                 .separator()
                 .item(item("Delete this diagram…", true, |t, w, cx| {
-                    t.delete(w, cx)
+                    t.delete(w, cx);
                 }))
             },
         )
@@ -530,7 +539,7 @@ impl ComposerView {
                             .checked(prefs.grid == kind)
                             .on_click(move |_, _, cx| {
                                 let _ = view.update(cx, |this, cx| {
-                                    this.change_prefs(|p| p.grid = kind, cx)
+                                    this.change_prefs(|p| p.grid = kind, cx);
                                 });
                             }),
                     );
@@ -542,7 +551,7 @@ impl ComposerView {
                             .checked(prefs.minimap)
                             .on_click(move |_, _, cx| {
                                 let _ = minimap.update(cx, |this, cx| {
-                                    this.change_prefs(|p| p.minimap = !p.minimap, cx)
+                                    this.change_prefs(|p| p.minimap = !p.minimap, cx);
                                 });
                             }),
                     )
@@ -551,7 +560,7 @@ impl ComposerView {
                             .checked(prefs.dark)
                             .on_click(move |_, _, cx| {
                                 let _ = dark.update(cx, |this, cx| {
-                                    this.change_prefs(|p| p.dark = !p.dark, cx)
+                                    this.change_prefs(|p| p.dark = !p.dark, cx);
                                 });
                             }),
                     )
@@ -625,10 +634,10 @@ impl ComposerView {
                 .flex()
                 .flex_col()
                 .child(centre)
-                .children(self.preview_pane(editor, theme, cx)),
+                .children(Self::preview_pane(editor, theme, cx)),
         );
         if drawing {
-            row = row.child(self.inspector(editor, theme, cx));
+            row = row.child(Self::inspector(editor, theme, cx));
         }
         div()
             .flex_1()
@@ -640,7 +649,6 @@ impl ComposerView {
     }
 
     pub(super) fn failed(
-        &self,
         theme: &SpectrumTheme,
         rel: &str,
         why: &str,

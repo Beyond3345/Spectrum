@@ -35,18 +35,14 @@ impl ComposerView {
         });
     }
 
-    pub(super) fn preview_pane(
-        &self,
+    /// The bar: the fold, the title, how the compile stands and Show the log.
+    fn preview_bar(
         editor: &Editor,
+        stale: bool,
         theme: &SpectrumTheme,
         cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
-        if editor.session.language() == DiagramLanguage::Mermaid {
-            return None;
-        }
+    ) -> gpui_kit::Div {
         let preview = &editor.preview;
-        let stale = preview.source.as_deref() != Some(editor.on_disk.as_str())
-            || editor.session.is_changed();
         let troubled = preview.troubled();
         let status = preview.status_line(stale);
         let hint = match editor.session.language() {
@@ -137,10 +133,17 @@ impl ComposerView {
                     })),
             );
         }
-        if !editor.preview_open {
-            return Some(bar.into_any_element());
-        }
+        bar
+    }
 
+    /// What went wrong, each error's line a way into the code; then the log when asked for.
+    fn preview_notes(
+        editor: &Editor,
+        theme: &SpectrumTheme,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let preview = &editor.preview;
+        let troubled = preview.troubled();
         // what went wrong, each error's line a way into the code; then the log when asked for
         let mut notes: Vec<AnyElement> = Vec::new();
         if preview.status == PreviewStatus::Failed && preview.errors.is_empty() {
@@ -195,6 +198,26 @@ impl ComposerView {
                     .into_any_element(),
             );
         }
+        notes
+    }
+
+    pub(super) fn preview_pane(
+        editor: &Editor,
+        theme: &SpectrumTheme,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        if editor.session.language() == DiagramLanguage::Mermaid {
+            return None;
+        }
+        let preview = &editor.preview;
+        let stale = preview.source.as_deref() != Some(editor.on_disk.as_str())
+            || editor.session.is_changed();
+        let bar = Self::preview_bar(editor, stale, theme, cx);
+        if !editor.preview_open {
+            return Some(bar.into_any_element());
+        }
+
+        let notes = Self::preview_notes(editor, theme, cx);
         let picture = match &preview.page {
             Some(page) => {
                 // drawn on white, as it prints; dimmed while it is not the diagram as it stands

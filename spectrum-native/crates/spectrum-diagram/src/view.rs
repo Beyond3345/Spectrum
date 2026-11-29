@@ -1,13 +1,16 @@
 //! The composer window's root view (Blueprint 9): the gallery for a new diagram, then one diagram
 //! with its header, the studio's palette, the canvas or the code, the compiled preview and the
-//! inspector. `actions.rs` holds what it does; the other files here draw its parts.
+//! inspector. `actions.rs`, `pointer.rs` and `saving.rs` hold what it does; the other files here
+//! draw its parts.
 
 mod actions;
 mod canvas;
 mod gallery;
 mod header;
 mod panels;
+mod pointer;
 mod preview_pane;
+mod saving;
 mod widgets;
 
 use crate::format::DiagramLanguage;
@@ -194,6 +197,8 @@ pub(crate) struct FieldInput {
 }
 
 /// One open diagram.
+// each flag is its own state of the window, not a mode to fold into an enum
+#[allow(clippy::struct_excessive_bools)]
 pub(crate) struct Editor {
     pub rel: String,
     pub session: Session,
@@ -252,7 +257,7 @@ pub struct ComposerView {
     /// The tool a new drawing opens with, when the gallery found it through one of its symbols.
     pub(crate) first_tool: Option<String>,
     pub(crate) thumbs: widgets::Thumbs,
-    _load: Option<Task<()>>,
+    load: Option<Task<()>>,
 }
 
 impl EventEmitter<ComposerEvent> for ComposerView {}
@@ -283,7 +288,7 @@ impl ComposerView {
             options,
             first_tool: None,
             thumbs: widgets::Thumbs::default(),
-            _load: None,
+            load: None,
         };
         match file {
             Some(rel) => view.open(rel, window, cx),
@@ -359,7 +364,7 @@ impl Render for ComposerView {
             _ => None,
         };
         let body = if let Some((rel, why)) = failed {
-            self.failed(&theme, &rel, &why, cx).into_any_element()
+            Self::failed(&theme, &rel, &why, cx).into_any_element()
         } else if matches!(self.screen, Screen::Gallery(_)) {
             self.gallery(&theme, window, cx).into_any_element()
         } else if matches!(self.screen, Screen::Editor(_)) {

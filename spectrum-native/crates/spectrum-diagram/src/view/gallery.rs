@@ -2,25 +2,18 @@
 //! the views (Recently used, Standard, All and the five categories), the starters as cards with
 //! their line drawings, the symbols a search finds, and the new file's name.
 
-use super::widgets::{alpha, tag};
-use super::{
-    ComposerEvent, ComposerView, CreateDiagram, GALLERY_CONTEXT, NextStarter, PreviousStarter,
-    Screen,
-};
+mod render;
+
+use super::{ComposerEvent, ComposerView, CreateDiagram, NextStarter, PreviousStarter, Screen};
 use crate::catalogue::{
     self, Found, FoundSymbol, NAME_HELP, Section, Starter, View, categories, free_name, name_ok,
     new_file_text, path_for, sections_for, standard, starter, used_now,
 };
 use crate::files;
-use crate::format::{DIAGRAM_FOLDER, DiagramLanguage};
+use crate::format::DiagramLanguage;
 use crate::studio::CodeContext;
-use gpui_kit::{
-    AnyElement, AppContext as _, ClickEvent, Context, Entity, FontWeight, ImageSource, IntoElement,
-    ParentElement, SharedString, Styled, Subscription, Task, Window, div, img, prelude::*, px,
-};
-use spectrum_theme::{SpectrumTheme, editor_font_family};
-use spectrum_ui::input::{Input, InputEvent, InputState};
-use spectrum_ui::{PillButton, SpectrumIcon, icon};
+use gpui_kit::{AppContext as _, Context, Entity, Subscription, Task, Window};
+use spectrum_ui::input::{InputEvent, InputState};
 use std::collections::HashSet;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,7 +45,7 @@ pub(crate) struct Gallery {
     pub error: String,
     pub busy: bool,
     _subscriptions: Vec<Subscription>,
-    _tasks: Vec<Task<()>>,
+    tasks: Vec<Task<()>>,
 }
 
 /// What the gallery lists now, worked out once a frame.
@@ -145,7 +138,7 @@ impl Gallery {
             error: String::new(),
             busy: false,
             _subscriptions: subscriptions,
-            _tasks: vec![task],
+            tasks: vec![task],
         }
     }
 
@@ -343,12 +336,12 @@ impl ComposerView {
         }
         let name = gallery.name.read(cx).value().trim().to_owned();
         if !name_ok(&name) {
-            gallery.error = NAME_HELP.to_owned();
+            NAME_HELP.clone_into(&mut gallery.error);
             cx.notify();
             return;
         }
         let Some(text) = text else {
-            gallery.error = "This starter’s drawing couldn’t be read.".to_owned();
+            "This starter’s drawing couldn’t be read.".clone_into(&mut gallery.error);
             cx.notify();
             return;
         };
@@ -376,7 +369,7 @@ impl ComposerView {
                         this.open(rel, window, cx);
                     }
                     Ok(false) => {
-                        gallery.error = format!("There’s already a {rel}. Choose another name.")
+                        gallery.error = format!("There’s already a {rel}. Choose another name.");
                     }
                     Err(why) => gallery.error = why,
                 }
@@ -384,399 +377,8 @@ impl ComposerView {
             });
         });
         if let Screen::Gallery(gallery) = &mut self.screen {
-            gallery._tasks.push(task);
+            gallery.tasks.push(task);
         }
         cx.notify();
-    }
-
-    fn card(
-        &mut self,
-        starter: &'static Starter,
-        section: &str,
-        selected: bool,
-        theme: &SpectrumTheme,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let reason = self.unavailable(starter);
-        let hue = starter
-            .studio()
-            .map_or(theme.text_tertiary, |s| theme.toolbar(s.slot()).text);
-        let thumb = self.thumbs.get(
-            starter,
-            if reason.is_some() {
-                theme.text_tertiary
-            } else {
-                hue
-            },
-        );
-        let choice = Choice {
-            starter: starter.id.clone(),
-            tool: None,
-        };
-        let card = div()
-            .id(SharedString::from(format!(
-                "starter-{section}-{}",
-                starter.id
-            )))
-            .flex()
-            .flex_col()
-            .gap(px(5.))
-            .p(px(8.))
-            .rounded(px(12.))
-            .border_1()
-            .border_color(if selected { hue } else { theme.border })
-            .bg(if selected {
-                alpha(hue, 0.08)
-            } else {
-                theme.bg_panel
-            })
-            .child(
-                div()
-                    .h(px(58.))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded(px(8.))
-                    .border_1()
-                    .border_color(theme.border)
-                    .bg(theme.bg_app)
-                    .child(img(ImageSource::Image(thumb)).w(px(64.)).h(px(40.))),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .gap(px(6.))
-                    .child(
-                        div()
-                            .min_w_0()
-                            .truncate()
-                            .text_size(px(12.5))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(starter.title.clone()),
-                    )
-                    .child(tag(theme, starter.language().badge(), false)),
-            )
-            .child(
-                div()
-                    .h(px(30.))
-                    .overflow_hidden()
-                    .text_size(px(11.))
-                    .line_height(px(15.))
-                    .text_color(theme.text_secondary)
-                    .child(reason.map_or_else(|| starter.blurb.clone(), str::to_owned)),
-            )
-            .child(
-                div()
-                    .truncate()
-                    .font_family(editor_font_family())
-                    .text_size(px(10.5))
-                    .text_color(theme.text_tertiary)
-                    .child(starter.packages().join(", ")),
-            );
-        if reason.is_some() {
-            return card.opacity(0.55).into_any_element();
-        }
-        card.cursor_pointer()
-            .hover(move |s| s.border_color(hue))
-            .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
-                this.choose(choice.clone(), window, cx);
-                // a double-click makes it
-                if event.click_count() > 1 {
-                    this.create(window, cx);
-                }
-            }))
-            .into_any_element()
-    }
-
-    pub(super) fn gallery(
-        &mut self,
-        theme: &SpectrumTheme,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let Some(listing) = self.listing() else {
-            return div().into_any_element();
-        };
-        let columns: u16 = match f32::from(window.viewport_size().width) {
-            w if w >= 1180. => 4,
-            w if w >= 940. => 3,
-            _ => 2,
-        };
-        let chosen = listing.chosen.clone();
-        let is = |starter: &Starter, tool: Option<&String>| {
-            chosen
-                .as_ref()
-                .is_some_and(|c| c.starter == starter.id && c.tool.as_ref() == tool)
-        };
-        // each starter is chosen at its first card when a view lists it twice
-        let mut marked = false;
-        let mut sections: Vec<AnyElement> = Vec::new();
-        for section in &listing.sections {
-            let cards: Vec<AnyElement> = section
-                .starters
-                .iter()
-                .map(|s| {
-                    let selected = !marked && is(s, None);
-                    marked |= selected;
-                    self.card(s, &section.id, selected, theme, cx)
-                })
-                .collect();
-            sections.push(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(7.))
-                    .child(
-                        div()
-                            .text_size(px(11.))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(theme.text_secondary)
-                            .child(section.label.clone()),
-                    )
-                    .child(div().grid().grid_cols(columns).gap(px(8.)).children(cards))
-                    .into_any_element(),
-            );
-        }
-        if !listing.symbols.is_empty() {
-            let chips: Vec<AnyElement> = listing
-                .symbols
-                .iter()
-                .enumerate()
-                .map(|(ix, found)| {
-                    let selected = is(found.starter, Some(&found.tool));
-                    let choice = Choice {
-                        starter: found.starter.id.clone(),
-                        tool: Some(found.tool.clone()),
-                    };
-                    let hue = found
-                        .starter
-                        .studio()
-                        .map_or(theme.text_secondary, |s| theme.toolbar(s.slot()).text);
-                    div()
-                        .id(("symbol", ix))
-                        .px(px(9.))
-                        .py(px(4.))
-                        .rounded(px(8.))
-                        .border_1()
-                        .border_color(if selected { hue } else { theme.border })
-                        .bg(if selected {
-                            alpha(hue, 0.08)
-                        } else {
-                            theme.bg_panel
-                        })
-                        .text_size(px(11.5))
-                        .cursor_pointer()
-                        .child(format!("{}, in {}", found.label, found.starter.title))
-                        .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
-                            this.choose(choice.clone(), window, cx);
-                            if event.click_count() > 1 {
-                                this.create(window, cx);
-                            }
-                        }))
-                        .into_any_element()
-                })
-                .collect();
-            sections.push(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(7.))
-                    .child(
-                        div()
-                            .text_size(px(11.))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(theme.text_secondary)
-                            .child("Symbols"),
-                    )
-                    .child(div().flex().flex_wrap().gap(px(6.)).children(chips))
-                    .into_any_element(),
-            );
-        }
-        let Screen::Gallery(gallery) = &self.screen else {
-            return div().into_any_element();
-        };
-        if listing.searching && listing.choices.is_empty() {
-            sections.push(
-                div()
-                    .text_color(theme.text_tertiary)
-                    .child(format!("No diagram or symbol matches “{}”", gallery.query))
-                    .into_any_element(),
-            );
-        }
-
-        // the views, down the side; a search lists everything it finds instead
-        let mut views: Vec<(Shown, String)> = Vec::new();
-        if self.prefs.recent.iter().any(|id| starter(id).is_some()) {
-            views.push((Shown::Recent, "Recently used".into()));
-        }
-        views.push((Shown::Standard, "Standard".into()));
-        views.push((Shown::All, "All".into()));
-        views.extend(
-            categories()
-                .iter()
-                .enumerate()
-                .map(|(ix, c)| (Shown::Category(ix), c.label.clone())),
-        );
-        let nav = (!listing.searching).then(|| {
-            div()
-                .w(px(150.))
-                .flex_none()
-                .flex()
-                .flex_col()
-                .gap(px(2.))
-                .children(views.into_iter().enumerate().map(|(ix, (shown, label))| {
-                    let on = gallery.shown == shown;
-                    div()
-                        .id(("gallery-view", ix))
-                        .px(px(9.))
-                        .py(px(5.))
-                        .rounded(px(8.))
-                        .cursor_pointer()
-                        .text_size(px(12.))
-                        .when(on, |d| {
-                            d.bg(theme.bg_selected).font_weight(FontWeight::SEMIBOLD)
-                        })
-                        .text_color(if on { theme.text } else { theme.text_secondary })
-                        .hover(|s| s.bg(theme.bg_hover))
-                        .child(label)
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            if let Screen::Gallery(gallery) = &mut this.screen {
-                                gallery.shown = shown;
-                            }
-                            this.gallery_follow(window, cx);
-                            cx.notify();
-                        }))
-                }))
-        });
-
-        let chosen_starter = chosen.as_ref().and_then(|c| starter(&c.starter));
-        let extension = chosen_starter
-            .map_or(DiagramLanguage::Tikz, Starter::language)
-            .extension();
-        // a starter whose studio isn't here yet still makes its file: it opens as code
-        let note = chosen_starter.and_then(|s| {
-            let drawing = s.drawing()?;
-            let studio = s.studio()?;
-            self.options.studios.for_drawing(&drawing).is_none().then(|| {
-                format!("{} isn’t in this build yet: this starter opens as code, ready to compile and insert.", studio.name())
-            })
-        });
-        let field = |input: &Entity<InputState>| {
-            div()
-                .rounded(px(8.))
-                .border_1()
-                .border_color(theme.border_strong)
-                .bg(theme.bg_panel)
-                .child(Input::new(input).appearance(false))
-        };
-        let footer = div()
-            .flex()
-            .flex_none()
-            .flex_wrap()
-            .items_center()
-            .gap(px(10.))
-            .pt(px(10.))
-            .border_t_1()
-            .border_color(theme.border)
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(5.))
-                    .child(div().font_weight(FontWeight::SEMIBOLD).child("Name"))
-                    .child(
-                        div()
-                            .text_color(theme.text_tertiary)
-                            .child(format!("{DIAGRAM_FOLDER}/")),
-                    )
-                    .child(field(&gallery.name).w(px(170.)))
-                    .child(
-                        div()
-                            .text_color(theme.text_tertiary)
-                            .child(format!(".{extension}")),
-                    ),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w(px(140.))
-                    .text_size(px(11.5))
-                    .text_color(if gallery.error.is_empty() {
-                        theme.text_tertiary
-                    } else {
-                        theme.red
-                    })
-                    .child(if gallery.error.is_empty() {
-                        note.unwrap_or_default()
-                    } else {
-                        gallery.error.clone()
-                    }),
-            )
-            .child(
-                PillButton::primary("create-diagram", "Create")
-                    .disabled(gallery.busy || chosen.is_none())
-                    .on_click(cx.listener(|this, _, window, cx| this.create(window, cx))),
-            );
-
-        div()
-            .id("composer-gallery")
-            .key_context(GALLERY_CONTEXT)
-            .on_action(cx.listener(Self::on_next_starter))
-            .on_action(cx.listener(Self::on_previous_starter))
-            .on_action(cx.listener(Self::on_create))
-            .flex_1()
-            .min_h_0()
-            .flex()
-            .flex_col()
-            .gap(px(12.))
-            .p(px(18.))
-            .child(
-                div()
-                    .text_size(px(18.))
-                    .font_weight(FontWeight::BOLD)
-                    .child("Draw a diagram"),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .pl(px(9.))
-                    .rounded(px(8.))
-                    .border_1()
-                    .border_color(theme.border_strong)
-                    .bg(theme.bg_panel)
-                    .child(icon(SpectrumIcon::Search, 13., theme.text_tertiary))
-                    .child(
-                        div()
-                            .flex_1()
-                            .child(Input::new(&gallery.search).appearance(false)),
-                    ),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .flex()
-                    .gap(px(14.))
-                    .children(nav)
-                    .child(
-                        div()
-                            .id("gallery-cards")
-                            .flex_1()
-                            .min_w_0()
-                            .h_full()
-                            .overflow_y_scroll()
-                            .flex()
-                            .flex_col()
-                            .gap(px(14.))
-                            .pr(px(4.))
-                            .children(sections),
-                    ),
-            )
-            .child(footer)
-            .into_any_element()
     }
 }
