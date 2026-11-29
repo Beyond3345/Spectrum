@@ -382,7 +382,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | PDF20 | Add to-do here on a PDF page | fe/app/EditorPage.tsx | 11c | not started |
 | PDF21 | Live (Typst): Tinymist's preview as you type; says why when it can't show, Back to the PDF | fe/editor/liveFrame.ts, be/routes/tinymist.js | 4c | built (4c: Tinymist lays out the unsaved text 300 ms after each edit into the PDF pane; the bar says why when it can't, Back to the PDF) |
 | PDF22 | Markdown live preview (eye): maths, Mermaid, numbered refs, pictures; follows scroll; double-click goes to the line | fe/editor/MarkdownPreview.tsx, fe/editor/previewText.ts | 4c | partial (4c: display maths, numbered references, pictures, follows scroll, double-click to the line; Mermaid shows Spectrum's kept picture, else its code until 9e's renderer; inline maths is styled text) |
-| PDF24 | Select text in the PDF by dragging (double-click a word only when it doesn't jump to source; triple-click a line), Copy with ⌘C/Ctrl+C and the right-click menu, Select all on a page | fe/editor/PdfPreview.tsx (pdf.js text layer) | 11c (gap found 30 Nov; Blueprint 4 DoD p4-2) | not started |
+| PDF25 | Select text in the PDF by dragging (double-click a word only when it doesn't jump to source; triple-click a line), Copy with ⌘C/Ctrl+C and the right-click menu, Select all on a page | fe/editor/PdfPreview.tsx (pdf.js text layer) | 11c (gap found 30 Nov; Blueprint 4 DoD p4-2) | not started |
 | PDF23 | Chapter-only compile named in the PDF pane | fe/app/EditorPage.tsx | 3d | built (3d) |
 | PDF24 | 100-page TikZ PDF within memory budget; tile cache | — | 4a | built (peak 127.6 MB of 128; `tests/perf.rs`) |
 
