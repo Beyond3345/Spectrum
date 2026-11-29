@@ -30,6 +30,15 @@ use spectrum_ui::{Tone, show_notice};
 
 use crate::runtime::spawn_tokio;
 
+/// The Research tab's "Pin in Settings": Settings opens on Search & Web, where "Research sources" picks
+/// and orders the pinned pills (`researchPinnedSources`).
+pub fn pin_in_settings(window: &mut Window, cx: &mut App) {
+    cx.set_global(crate::settings::OpenAt(
+        crate::settings::catalogue::Pane::Search,
+    ));
+    window.dispatch_action(Box::new(crate::actions::ShowSettings), cx);
+}
+
 /// The selected text in the editor, for Find citations for selection.
 pub type SelectionFn = Rc<dyn Fn(&App) -> Option<String>>;
 

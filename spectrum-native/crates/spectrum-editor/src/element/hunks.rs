@@ -157,16 +157,11 @@ pub(super) fn paint_blocks(
     let blocks = frame.lines.iter().flat_map(|fl| fl.blocks.iter());
     let labels = blocks.flat_map(|b| [&b.accept, &b.reject]);
     for ((bounds, event), label) in buttons(frame).into_iter().zip(labels) {
-        let (fill_colour, ink) = match event {
-            HunkEvent::Accept(_) => (theme.green.opacity(0.2), theme.green),
-            HunkEvent::Reject(_) => (theme.text_tertiary.opacity(0.14), theme.text_tertiary),
+        let fill_colour = match event {
+            HunkEvent::Accept(_) => theme.toolbar(spectrum_theme::ToolbarSlot::Diagram).active,
+            HunkEvent::Reject(_) => theme.toolbar(spectrum_theme::ToolbarSlot::Insert).active,
         };
-        window.paint_quad(
-            fill(bounds, fill_colour)
-                .corner_radii(bounds.size.height / 2.)
-                .border_widths(px(1.))
-                .border_color(ink.opacity(0.35)),
-        );
+        window.paint_quad(fill(bounds, fill_colour).corner_radii(bounds.size.height / 2.));
         let at = point(
             bounds.left() + PILL_PAD,
             bounds.top() + (bounds.size.height - frame.look.line_height) / 2.,

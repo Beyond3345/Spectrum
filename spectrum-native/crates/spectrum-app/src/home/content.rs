@@ -186,8 +186,11 @@ impl HomeView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let grid = self.layout() == Layout::Grid;
+        // 220 px, giving way first in a narrow window so the place's name keeps its room
         let search = div()
             .w(px(220.))
+            .flex_shrink(1.)
+            .min_w(px(110.))
             .h(px(28.))
             .px(px(9.))
             .flex()
@@ -202,6 +205,7 @@ impl HomeView {
             .child(
                 div()
                     .flex_1()
+                    .min_w_0()
                     .child(Input::new(&self.search).appearance(false)),
             );
         let entity = cx.entity();
@@ -315,12 +319,13 @@ impl HomeView {
             .child(
                 div()
                     .flex_1()
-                    .min_w_0()
+                    .min_w(px(110.))
                     .flex()
                     .items_baseline()
                     .gap(px(8.))
                     .child(
                         div()
+                            .min_w(px(44.))
                             .text_size(px(16.))
                             .font_weight(FontWeight::BOLD)
                             .truncate()

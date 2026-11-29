@@ -143,15 +143,17 @@ impl WorkspaceView {
             .zip(diagnostic.line)
             .map(|(path, line)| (path, (line as usize).saturating_sub(1)));
         let hover = theme.bg_hover;
+        // Blueprint 7's rows: the subtle surface, 8 px corners
         div()
             .id(("log", ix))
-            .min_h(px(24.))
-            .px(px(8.))
-            .py(px(3.))
+            .min_h(px(28.))
+            .px(px(9.))
+            .py(px(6.))
             .flex()
             .items_start()
             .gap(px(8.))
             .rounded(px(8.))
+            .bg(theme.bg_subtle)
             .text_size(px(12.))
             .when(target.is_some(), |d| {
                 d.cursor_pointer().hover(move |s| s.bg(hover))
@@ -167,7 +169,7 @@ impl WorkspaceView {
                     .child(div().size(px(7.)).rounded_full().bg(colour))
                     .child(
                         div()
-                            .font_weight(FontWeight::MEDIUM)
+                            .font_weight(FontWeight::BOLD)
                             .text_color(theme.text_secondary)
                             .child(group.label()),
                     ),
@@ -182,6 +184,8 @@ impl WorkspaceView {
             .child(
                 div()
                     .flex_none()
+                    .max_w(px(180.))
+                    .truncate()
                     .text_color(theme.text_tertiary)
                     .child(place),
             )
@@ -395,11 +399,11 @@ impl WorkspaceView {
                 .flex_1()
                 .min_h_0()
                 .overflow_y_scroll()
-                .px(px(6.))
-                .pb(px(6.))
+                .px(px(8.))
+                .pb(px(8.))
                 .flex()
                 .flex_col()
-                .gap(px(1.))
+                .gap(px(5.))
                 .children(failure)
                 .children(rows)
                 .into_any_element()

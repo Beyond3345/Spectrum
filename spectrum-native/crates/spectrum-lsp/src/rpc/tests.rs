@@ -169,3 +169,20 @@ async fn closed_stream_fails_waiting_and_later_requests() {
     let later = connection.request("y", json!(null), LONG).await;
     assert!(matches!(later, Err(LspError::Exited)));
 }
+
+#[test]
+fn tinymist_word_counts() {
+    let ok = json!({ "status": "compileSuccess", "path": "/p/main.typ",
+        "wordsCount": { "words": 12, "chars": 60, "spaces": 11, "cjkChars": 2 } });
+    assert_eq!(
+        event("tinymist/compileStatus", ok),
+        Some(LspEvent::TypstWords {
+            path: "/p/main.typ".into(),
+            words: 12,
+            chars: 60,
+            cjk_chars: 2
+        })
+    );
+    let compiling = json!({ "status": "compiling", "path": "/p/main.typ", "wordsCount": null });
+    assert_eq!(event("tinymist/compileStatus", compiling), None);
+}

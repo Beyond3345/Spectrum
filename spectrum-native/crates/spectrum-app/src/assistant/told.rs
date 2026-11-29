@@ -412,7 +412,13 @@ impl AssistantPanel {
             .gap(px(6.))
             .child(chip("assistant-persona-chip").child(picker))
             .when(self.told.project.is_some(), |d| {
-                d.child(agents).children(use_it)
+                d.child(agents).children(use_it).child(
+                    chip("assistant-memory")
+                        .tooltip(tip("Project instructions and memory: AGENTS.md, remembered lines, other agents’ files"))
+                        .child(icon(IconName::BookMarked, 11., calm.fg))
+                        .child("Memory")
+                        .on_click(cx.listener(|_, _, _, cx| cx.emit(AssistantEvent::ShowInstructions))),
+                )
             })
             .children(skill)
             .into_any_element()
@@ -428,7 +434,11 @@ impl AssistantPanel {
         let matches = self.slash_matches();
         let calm = theme.toolbar(ToolbarSlot::Assistant);
         // over the thread, above the message box: it never pushes the box out of the panel
+        // at most four rows high, so it never reaches the panel's header in the smallest window; more scroll
         let mut list = div()
+            .id("assistant-slash")
+            .max_h(px(136.))
+            .overflow_y_scroll()
             .absolute()
             .left(px(8.))
             .right(px(8.))

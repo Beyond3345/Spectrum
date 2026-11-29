@@ -676,3 +676,42 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
      `/Applications/Spectrum.app`; if that folder can't be written, it opens the downloaded DMG.
 242. **The self-updater is its own session, 10e (Fable)**: signature checks and swapping a running
      app are where a mistake costs users their install. 10a keeps the notice (U1–U7).
+
+## Document insights (session 11d)
+
+243. **Insights opens in the PDF pane's place**, from the toolbar's Insights button or the palette
+     (`ToggleInsights`), so the editor keeps its width. (`spectrum-app/src/workspace/insights.rs`)
+244. **Unused and duplicate labels, missing citations and references to no label come from the
+     syntax tree, not TexLab**, so they work without TexLab and cover closed files.
+     (`insights/scan.rs`)
+245. **Figures and Tables list captioned floats only** (as LaTeX numbers them), from the outline.
+     Read time is 230 words a minute; section bars count with the spell checker's prose mask.
+     Counting runs off the UI thread: texcount with a 20 s limit (stdin when the path isn't ASCII,
+     for Windows), Tinymist's word count for Typst (`LspEvent::TypstWords`), prose words for Markdown.
+246. **Plan deviations**: added in Blueprint 8's style: the tab row (scrolls under a fade), a second
+     tile row, Words detail, submission metadata with Copy, the footer; the to-do tag reads "N open"
+     with the to-do icon so the header fits at 240 px; tiles go 2×2 in a narrow pane.
+247. **Deferred**: a Pages tile (2.8 showed the PDF's page count); a time limit on `typst eval`.
+
+## Plan conformance audit and no-clipping sweep (session 11f)
+
+248. **Title bars shrink in a fixed order at narrow widths**: file name, project name, then the
+     palette pill (300 → 120 px). Compile and the window controls never clip.
+     (`spectrum_ui::title_bar_row`)
+249. **Popover selected rows use the palette's calm blue, not the user's accent**, so completion,
+     hover and the fix menu read the same in every accent. The fix menu opens above the word when it
+     can't fit below. The Assistant panel is capped at 62% of the column height.
+250. **The Assistant header shows effort ("Default / Fast / Med…") and the chat's running cost.**
+251. **Plan deviations, per screen** (everything else now matches its mockup):
+     - Workspace (BP1): the toolbar has no fill at rest (decision 80); the Home, sidebar and view
+       buttons, tab strip and Files header stay; added a Main tag; the Settings version is mono.
+     - Home (BP4): the user's header and grid are kept (decision "Home grid…"); rose active row.
+     - Assistant (BP5): tabs are Assistant / References Helper, in the panel's own header; edits stay
+       inline in the editor as hunks rather than cards in the thread.
+     - Tools/Logs (BP7): Review, Versions and GitHub bodies belong to 7c and 8b; the compile summary
+       and filter pills were added.
+     - Palette (BP10): a 580 px dialog; section words sit beside shortcuts.
+     - First run (BP11): line icons for Providers and Agents; no version in the title bar.
+     - Editor popovers: bold matches, calm-blue selection, sage/coral Accept/Reject.
+252. **Deferred**: the PDF pane's audit (its empty/error message doesn't wrap, `spectrum-pdf/src/view.rs`)
+     waits for 4c to merge; the Local Agents tab and tool-call rows wait for 6e/6c.

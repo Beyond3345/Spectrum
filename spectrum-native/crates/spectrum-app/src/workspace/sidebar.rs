@@ -112,6 +112,9 @@ impl WorkspaceView {
                 .when(is_dir && !open && item.children > 0, |r| {
                     r.count(item.children)
                 })
+                .when(self.main_file.as_ref() == Some(&item.rel), |r| {
+                    r.badge("Main")
+                })
                 .active(self.open_file.as_ref() == Some(&item.rel))
                 .selected(self.selected.as_ref() == Some(&item.rel))
                 .on_click(cx.listener(move |this, _, window, cx| {
@@ -353,6 +356,7 @@ impl WorkspaceView {
                     .child(
                         div()
                             .text_size(px(11.))
+                            .font_family(spectrum_theme::editor_font_family())
                             .text_color(theme.text_tertiary)
                             .child(crate::VERSION),
                     )

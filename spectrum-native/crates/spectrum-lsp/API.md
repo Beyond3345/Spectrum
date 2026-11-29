@@ -13,7 +13,7 @@ the crate; the ledger links here.
   `did_change(uri, version, changes)` (UTF-16 ranges), `did_save`, `did_close`; `pin_main(path).await`.
 - Requests: `completion`, `hover`, `definition`, `rename`, `document_symbol`, generic `request::<R>` and
   `notify::<N>`; a timeout or a dropped future sends `$/cancelRequest`. `capabilities()`, `kind()`, `shutdown().await`.
-- `LspEvent::{Diagnostics, ShowMessage, Restarting{attempt, delay}, Restarted, Failed}`; `LspError` (thiserror).
+- `LspEvent::{Diagnostics, ShowMessage, Restarting{attempt, delay}, Restarted, Failed, TypstWords{path, words, chars, cjk_chars}}` (the last from Tinymist's `tinymist/compileStatus`); `LspError` (thiserror).
 - Crash: 3 restarts (delay doubles from 500 ms; count resets after 60 s up), documents re-opened, main re-pinned.
 - `file_uri(path)`; `pub use lsp_types`. Test bin `spectrum-lsp-fake` (never shipped); `tests/real_servers.rs`
   runs TexLab/Tinymist when found (`SPECTRUM_TEXLAB`, `SPECTRUM_TINYMIST`, PATH, 2.8 binaries), else prints skipped.

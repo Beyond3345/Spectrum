@@ -170,7 +170,10 @@ impl WorkspaceView {
             .as_ref()
             .map(|f| format!("/ {}", f.to_string_lossy().replace('\\', "/")))
             .unwrap_or_default();
+        // the left gives way first (the file name, then the project's), so Compile never clips
         let left = div()
+            .flex_shrink(1.)
+            .min_w_0()
             .flex()
             .items_center()
             .gap(px(6.))
@@ -197,7 +200,7 @@ impl WorkspaceView {
             )
             .child("—")
             .child(self.switcher_button(theme, cx))
-            .child(file);
+            .child(div().min_w_0().truncate().child(file));
         let pill = PalettePill::new("palette-pill", "Search commands & files…")
             .keys(shortcut_label(
                 &ShowCommandPalette,
@@ -224,9 +227,11 @@ impl WorkspaceView {
             });
         // session 10a puts the update pill before Compile
         let right = div()
+            .flex_none()
             .flex()
             .items_center()
             .gap(px(8.))
+            .pl(px(8.))
             .pr(px(10.))
             .child(views)
             .child(
@@ -253,9 +258,12 @@ impl WorkspaceView {
             .h(px(TITLE_BAR_HEIGHT))
             .bg(theme.bg_app)
             .border_color(theme.border)
-            .child(left)
-            .child(pill)
-            .child(right)
+            .child(
+                spectrum_ui::title_bar_row()
+                    .child(left)
+                    .child(pill)
+                    .child(right),
+            )
     }
 
     /// A template's working copy (2.8's bar): Save template keeps the changes in the template, Done
@@ -371,13 +379,15 @@ impl WorkspaceView {
         theme: &SpectrumTheme,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
+        // a long project name ends in an ellipsis (the switcher shows it whole)
         let label = div()
+            .max_w(px(160.))
             .flex()
             .items_center()
             .gap(px(4.))
             .text_size(px(12.))
             .text_color(theme.text_secondary)
-            .child(self.name.clone())
+            .child(div().min_w_0().truncate().child(self.name.clone()))
             .child(icon(SpectrumIcon::ChevronDown, 11., theme.text_tertiary));
         let data = self.switcher.clone();
         let entity = cx.entity().downgrade();
@@ -541,6 +551,7 @@ impl WorkspaceView {
     ) -> impl IntoElement + use<> {
         let tools_open = self.tools_open;
         let assistant_open = self.assistant_open();
+        let insights_open = self.insights_open();
         let insert = self.insert_button(theme, cx);
         let button = |(slot, glyph, name, comes_with): (
             ToolbarSlot,
@@ -553,6 +564,10 @@ impl WorkspaceView {
                 button
                     .active(tools_open)
                     .on_click(|_, window, cx| window.dispatch_action(Box::new(ToggleTools), cx))
+            } else if slot == ToolbarSlot::Insights {
+                button.active(insights_open).on_click(|_, window, cx| {
+                    window.dispatch_action(Box::new(crate::actions::ToggleInsights), cx);
+                })
             } else if slot == ToolbarSlot::Assistant {
                 button.active(assistant_open).on_click(|_, window, cx| {
                     window.dispatch_action(Box::new(ToggleAssistant), cx);
@@ -635,8 +650,13 @@ impl WorkspaceView {
             .children(self.figure_panel(theme, cx))
     }
 
-    fn pdf_pane(&self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn pdf_pane(&self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> AnyElement {
         let body = match self.live_output() {
+            // Document insights in the PDF's place (session 11d)
+            _ if self.insights_open() => match self.insights() {
+                Some(panel) => return div().size_full().child(panel.clone()).into_any_element(),
+                None => self.pdf.clone().into_any_element(),
+            },
             Some(lines) => {
                 Self::live_pane(lines, self.compile_status_line(), theme).into_any_element()
             }
@@ -694,6 +714,7 @@ impl WorkspaceView {
             .flex_col()
             .children(bar)
             .child(div().flex_1().min_h_0().child(body))
+            .into_any_element()
     }
 }
 
@@ -811,6 +832,7 @@ impl Render for WorkspaceView {
             }))
             .on_action(cx.listener(Self::on_toggle_assistant))
             .on_action(cx.listener(Self::on_toggle_references))
+            .on_action(cx.listener(Self::on_toggle_insights))
             .on_action(cx.listener(Self::on_suggest))
             .on_action(
                 cx.listener(|this, _: &crate::actions::InsertFigure, window, cx| {
@@ -836,6 +858,7 @@ impl Render for WorkspaceView {
             .child(
                 div().flex_1().min_h_0().p(px(4.)).child(
                     h_resizable("workspace-panes")
+                        .with_state(&self.panes)
                         .child(
                             resizable_panel()
                                 .size(px(SIDEBAR_WIDTH))

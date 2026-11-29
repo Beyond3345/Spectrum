@@ -195,6 +195,7 @@ pub struct FileRow {
     /// `Some(open)` for a folder.
     folder: Option<bool>,
     count: Option<usize>,
+    badge: Option<SharedString>,
     active: bool,
     selected: bool,
     on_click: Option<ClickHandler>,
@@ -215,6 +216,7 @@ impl FileRow {
             depth: 0,
             folder: None,
             count: None,
+            badge: None,
             active: false,
             selected: false,
             on_click: None,
@@ -236,6 +238,12 @@ impl FileRow {
     /// Shown dimmed on the right (a closed folder's item count).
     pub fn count(mut self, count: usize) -> Self {
         self.count = Some(count);
+        self
+    }
+
+    /// A small tag after the name (Blueprint 1's "Main" on the main file).
+    pub fn badge(mut self, badge: impl Into<SharedString>) -> Self {
+        self.badge = Some(badge.into());
         self
     }
 
@@ -301,6 +309,22 @@ impl RenderOnce for FileRow {
             })
             .child(icon(self.glyph, 15., self.tint))
             .child(div().flex_1().min_w_0().truncate().child(self.label))
+            .when_some(self.badge, |d, badge| {
+                d.child(
+                    div()
+                        .flex_none()
+                        .px(px(6.))
+                        .rounded_full()
+                        .bg(theme.bg_panel)
+                        .border_1()
+                        .border_color(theme.border)
+                        .font_family(spectrum_theme::editor_font_family())
+                        .text_size(px(10.5))
+                        .font_weight(FontWeight::NORMAL)
+                        .text_color(theme.text_secondary)
+                        .child(badge),
+                )
+            })
             .when_some(self.count, |d, n| {
                 d.child(
                     div()
@@ -355,8 +379,10 @@ impl RenderOnce for PalettePill {
         let strong = theme.border_strong;
         div()
             .id(self.id)
-            .flex_none()
+            // 300 px, giving way first (down to 120) in a narrow window; the label truncates
+            .flex_shrink(4.)
             .w(px(300.))
+            .min_w(px(120.))
             .h(px(26.))
             .pl(px(10.))
             .pr(px(4.))

@@ -257,7 +257,18 @@ fn shape_block(block: &HunkBlock, look: &Look, window: &mut Window, cx: &App) ->
     BlockLayout {
         id: block.id,
         lines,
-        accept: label("Accept", look.colours.foreground),
-        reject: label("Reject", look.colours.foreground),
+        // Blueprint 5's tags: Accept in sage, Reject in dusty coral, each on its own tint
+        accept: label(
+            "Accept",
+            cx.global::<spectrum_theme::SpectrumTheme>()
+                .toolbar(spectrum_theme::ToolbarSlot::Diagram)
+                .text,
+        ),
+        reject: label(
+            "Reject",
+            cx.global::<spectrum_theme::SpectrumTheme>()
+                .toolbar(spectrum_theme::ToolbarSlot::Insert)
+                .text,
+        ),
     }
 }

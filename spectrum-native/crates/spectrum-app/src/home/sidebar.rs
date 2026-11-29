@@ -127,9 +127,10 @@ fn row(id: impl Into<SharedString>, theme: &SpectrumTheme, active: bool) -> Stat
         .cursor_pointer()
         .map(|d| {
             if active {
-                d.bg(theme.bg_selected)
+                // Blueprint 4's `.mk-file.on`: the Files rose at 13%, as the workspace's open file
+                d.bg(theme.sidebar_tab(spectrum_theme::SidebarTab::Files).active)
                     .text_color(theme.text)
-                    .font_weight(FontWeight::MEDIUM)
+                    .font_weight(FontWeight::SEMIBOLD)
             } else {
                 d.text_color(theme.text_secondary)
                     .hover(move |s| s.bg(hover))

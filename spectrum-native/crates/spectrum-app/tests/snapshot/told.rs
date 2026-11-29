@@ -1,6 +1,6 @@
-//! Session 6g: the Assistant's persona picker, `AGENTS.md` chip and `/` skills menu, the Project instructions
-//! sheet, and Settings › Skills (list, files, new skill), at the default window and its smallest (860 × 520).
-//! `SPECTRUM_SNAPSHOT=told` renders these alone. (A module of `snapshot.rs`'s `mod mac`.)
+// Session 6g: the Assistant's persona picker, `AGENTS.md` chip and `/` skills menu, the Project instructions
+// sheet, and Settings › Skills (list, files, new skill), at the default window and its smallest (860 × 520).
+// `SPECTRUM_SNAPSHOT=told` renders these alone. (Included by `snapshot.rs` into `mod mac::told`.)
 
 use super::{
     AppContext, AppPaths, ColourStyle, Entity, LATEX, Path, Root, ShellView, ThemeMode,

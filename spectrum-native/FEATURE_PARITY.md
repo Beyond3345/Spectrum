@@ -447,14 +447,14 @@ into the docked bottom-left panel the plan now draws (row L4).
 
 | # | Feature | 2.8.1 source | 3.0.0 session | Status |
 |---|---|---|---|---|
-| DI1 | Panel in the PDF's place with tabs Overview, Headings, Figures, Tables, Equations, Labels, Citations, To-dos, with counts | fe/editor/InsightsPanel.tsx | 11d document insights | not started |
-| DI2 | Rows show number and page from the last compile (.aux; Typst eval), click jumps | fe/editor/insights.ts | 11d | not started |
-| DI3 | Markdown: headings/figures/tables/equations/citations/labels from source; prose word count | fe/editor/insights.ts | 11d | not started |
-| DI4 | Overview: counts, submission metadata (title, authors, keywords, date, abstract), Copy submission metadata | fe/editor/InsightsPanel.tsx | 11d | not started |
-| DI5 | texcount word counts; says why when none (not found, its error); Windows non-ASCII paths | be/services/statsService.js | 11d | not started |
-| DI6 | Tinymist word count of the PDF for Typst | fe/editor/lsp/tinymist.ts | 11d | not started |
-| DI7 | Unused/duplicate labels and missing citations from TexLab marked | fe/editor/InsightsPanel.tsx | 11d | not started |
-| DI8 | Out-of-date marker when source changed; Refresh | fe/editor/InsightsPanel.tsx | 11d | not started |
+| DI1 | Panel in the PDF's place with tabs Overview, Headings, Figures, Tables, Equations, Labels, Citations, To-dos, with counts | fe/editor/InsightsPanel.tsx | 11d document insights | built |
+| DI2 | Rows show number and page from the last compile (.aux; Typst eval), click jumps | fe/editor/insights.ts | 11d | built |
+| DI3 | Markdown: headings/figures/tables/equations/citations/labels from source; prose word count | fe/editor/insights.ts | 11d | built |
+| DI4 | Overview: counts, submission metadata (title, authors, keywords, date, abstract), Copy submission metadata | fe/editor/InsightsPanel.tsx | 11d | built |
+| DI5 | texcount word counts; says why when none (not found, its error); Windows non-ASCII paths | be/services/statsService.js | 11d | built |
+| DI6 | Tinymist word count of the PDF for Typst | fe/editor/lsp/tinymist.ts | 11d | built |
+| DI7 | Unused/duplicate labels and missing citations from TexLab marked | fe/editor/InsightsPanel.tsx | 11d | built (from the syntax tree, not TexLab; see 11d report) |
+| DI8 | Out-of-date marker when source changed; Refresh | fe/editor/InsightsPanel.tsx | 11d | built |
 
 ## Research & references
 
@@ -941,7 +941,7 @@ New 3.0.0 requirements beyond 2.8.1. Same rules: tick when built, never delete.
 | N7 | Auto-sweep external compiler files into `.spectrum/tex-build/` on open/refresh (`autoTidyAuxFiles`, default on) | blueprint Phase 1 | 1e | built (Settings › Projects toggle is 11a) |
 | N8 | Research: 8 more zero-key sources (DBLP, Europe PMC, INSPIRE-HEP, DOAJ, ERIC, HAL, DataCite/Zenodo, Open Library) | blueprint Phase 7 | 7, 7b | built |
 | N9 | Research: 5 optional key sources (NASA ADS, CORE, IEEE Xplore, Springer Nature, Scopus), keys in keystore | blueprint Phase 7 | 7, 7b | built |
-| N10 | Pinned source pills (`researchPinnedSources`) in Settings › Search & Web, + Sources popover, discipline presets | blueprint Phase 7 | 7b, 11a | partial (pills, popover, presets, pin in Research; Settings › Search & Web is 11a) |
+| N10 | Pinned source pills (`researchPinnedSources`) in Settings › Search & Web, + Sources popover, discipline presets | blueprint Phase 7 | 7b, 11a, 11f | built (pills, popover, presets, pin in Research; Settings › Search & Web (11a); Research's Pin in Settings opens it (11f)) |
 | N11 | Reference Helper: entry-type picker and BibLaTeX (default) / BibTeX toggle on the draft card | Blueprint 6B | 7, 7b | built |
 | N12 | Settings › Appearance: Accent colour (Calm Slate default), Provider & agent marks (Line / Full) | Blueprint 3 | 11a | built (11a) |
 | N13 | Composer studio: Circuits (snap grid, wire routing, sub-circuits, siunitx default, CircuiTikZ + CeTZ/Zap) | Blueprint 9A | 9c | not started |
@@ -956,7 +956,7 @@ New 3.0.0 requirements beyond 2.8.1. Same rules: tick when built, never delete.
 | N23 | Insert Figure tool: drop/paste/pick, tile picker, sub-figures, crop, alt text, auto packages | Blueprint 13A | 2f | built (2f) |
 | N24 | Insert Table tool: editable grid, clickable rules, siunitx S columns, merges, CSV paste | Blueprint 13B | 2f | built (2f) |
 | N25 | Citation Standard switcher (APA 7 default; Harvard, IEEE, Chicago, MLA, Vancouver, Nature, ACS, Springer/LNCS) that rewrites the bibliography preamble or Typst `#bibliography` and removes stale code in one undoable edit | Blueprint 6B, Phase 7 | 7b | built |
-| N26 | Every screen matches its blueprint mockup (structure, elements, colours, spacing, icons) or has a logged deviation; nothing clipped at narrowest widths | user, 29 Nov | every UI session; 11f for earlier screens | not started |
+| N26 | Every screen matches its blueprint mockup (structure, elements, colours, spacing, icons) or has a logged deviation; nothing clipped at narrowest widths | user, 29 Nov | every UI session; 11f for earlier screens | built for the screens before the rule (11f: workspace, Home, Assistant, Tools/Logs, palette, first run, editor popovers; deviations logged; `*-narrow-*` snapshots); later sessions keep it |
 | N19 | siunitx value fields by default in the Composer (accepts `\qty{}{}`, formats typed units; raw toggle) | blueprint addendum | 9c–9e | not started |
 
 ## Deferred by session 2b (now owned by 2f)

@@ -7,7 +7,7 @@ the crate; the ledger links here.
 
 - `runtime::init()`, `runtime::spawn_tokio(fut).await -> Result<T, RuntimeError>` — every Tokio
   future from GPUI code goes through this.
-- `VERSION` (`$SPECTRUM_VERSION` at build time, else the crate's; Settings rows, first run, `spectrum --version`).
+- `VERSION` (`$SPECTRUM_VERSION` at build time, else the crate's; the sidebars' Settings rows, Settings, `spectrum --version`).
   `log_resources(&paths)`: one info line "bundled resources" with where PDFium, Tectonic, Typst, TexLab, the
   dictionaries and templates were found (main.rs calls it on a thread; `cargo xtask package-mac` checks it).
 - `init(mode, style, cx)`: kit, theme, key bindings. `shell::ShellView::new(AppPaths, window, cx)` is the window root:
@@ -17,13 +17,13 @@ the crate; the ledger links here.
 - `home::HomeView` (`HomeEvent::Open(root)`), `home::{load_projects, new_project, time_ago, ProjectCard}` (see below).
 - `workspace::WorkspaceView` (`WorkspaceEvent::ShowProjects`; `open(rel, window, cx)` (opens the folders above it), `refresh`,
   `quick_open_items(theme)`, `set_compiling(bool)`, `set_expanded(rel, open)`, `is_expanded`, `visible_rows`, `selected`,
-  `open_file`). Files is a tree (`workspace/files.rs`: `file_items`, `visible`, `tree_key`; files before folders, all
+  `open_file`, `set_sidebar_width(px)` (as a drag of its edge; the narrow sweep)). Files is a tree (the main file wears a "Main" tag) (`workspace/files.rs`: `file_items`, `visible`, `tree_key`; files before folders, all
   folders start closed, open folders kept per project in memory for the app's run; arrows/Home/End/Enter on rows): title bar, 268 px sidebar (Files / Research / To-dos tabs, Outline and
   Settings docked at its foot, the version in the Settings row), the editor pane (toolbar, tabs, editor or preview), the PDF pane, the Tools panel under both.
   Session 10a: update pill before Compile in `title_bar`, update card in Home (`// session 10a` comments).
 - `file_ops::{create_file, create_folder, rename, move_to_bin, editable, unfit_name, BIN}` (blocking; background only).
 - `theme_preview::ThemePreviewView` — reachable from the palette ("Show theme preview").
-- `first_run::FirstRunView` (Blueprint 11; `FirstRunEvent::{Leave, Templates, Opened(root)}`, `set_status(EngineStatus)`),
+- `first_run::FirstRunView` (Blueprint 11, no version in its title bar; `FirstRunEvent::{Leave, Templates, Opened(root)}`, `set_status(EngineStatus)`),
   `first_run::{EngineStatus, tex_name}`; `ShellView::show_first_run`, `first_run()`; action `ShowSetupPage`.
   `shell::Paths(AppPaths)` global (set by ShellView). main.rs runs `setup::prepare_start` before the window and
   `net::discover` on a thread. The workspace runs `sweep_external_aux` off the UI thread on open and on RefreshFiles
@@ -91,7 +91,8 @@ the crate; the ledger links here.
 ## Assistant (session 6b; `assistant.rs`, `assistant/*.rs`, `workspace/{assistant,suggest}.rs`)
 
 - `assistant::AssistantPanel::new(ContextFn, SelectionFn, Source, window, cx)`: `send(Ask)`, `stop`, `new_chat`, `set_typst`,
-  `note_edits`, `offer_fix`, `is_running`, `focus_input`; emits `AssistantEvent::{Edits { entry, path, blocks, selection }, Close}`.
+  `note_edits`, `offer_fix`, `is_running`, `focus_input`; emits `AssistantEvent::{Edits { entry, path, blocks, selection }, Close, ShowReferences}`.
+  Its header (Blueprint 5) carries the Assistant / References Helper tabs, the last request's effort and the chat's cost.
   `Source = Rc<dyn Fn(ModelRole, Request) -> EventStream>`; `provider_source(Option<AppPaths>)` reads settings and keys per
   request off the UI thread and pumps `LlmClient` on Tokio. Markdown (`assistant/markdown.rs`, pulldown-cmark) and display maths
   (`assistant/maths.rs`: LaTeX → Typst maths → SVG by the bundled Typst, cached; the source shows when it can't).
@@ -160,7 +161,7 @@ the crate; the ledger links here.
 
 - `research::ResearchPanel::new(root, Option<AppPaths>, SelectionFn, window, cx)` (the sidebar's Research tab, Blueprint 6):
   `reload`, `set_tab(Tab::{Search, Claims, Zotero})`, `set_sources_open`, `search`, `open_session(Option<id>)`,
-  `find_citations`, `zotero_sync(added)`; emits `ResearchEvent::{Cite(keys), BibWritten { added }, Jump { file, line },
+  `find_citations`, `zotero_sync(added)`; `research::pin_in_settings(window, cx)` (its "Pin in Settings": Settings › Search & Web); emits `ResearchEvent::{Cite(keys), BibWritten { added }, Jump { file, line },
   Open(rel), Task(ResearchTask)}`. `research::services::{load, zotero}` read settings and the keystore per lookup.
 - `references::ReferenceHelper::new(root, Option<AppPaths>, window, cx)` (Blueprint 6B, beside the Assistant): `resolve`,
   `set_document(text, DocLanguage)` (setup and the ON STANDARD CHANGE preview), `note_switch`, `set_setup`,
@@ -182,10 +183,32 @@ the crate; the ledger links here.
 - Assistant: `set_project(ProjectFn)` (the workspace sets it), `refresh_told` (deferred, off the UI thread), `set_persona`,
   `persona`, `set_message(text)` (as if typed; `/word` opens the skills menu), `pick_skill(id)`, `picked_skill`. Every request's
   `Context.instructions` = persona (or default) and `/` skill blocks, then the approved AGENTS.md and remembered lines. New events
-  `AssistantEvent::{OpenFile(rel), ShowInstructions}`; header button "Project instructions and memory".
+  `AssistantEvent::{OpenFile(rel), ShowInstructions}` (the chip row's Memory chip).
 - Workspace: `project_link()`, `show_instructions`, `instructions_sheet()`; a saved instruction file (any `read_by` path) is
   approved/allowed as the user's own (`Instructions::saved`).
 - Settings: `SettingsView::set_project(Option<root>)` (the shell sets it from the open workspace; Skills' "This project" scope),
   `open_skill(id)`, `new_skill()`, `skills()`; `settings::tag_colour`. The Skills pane replaces 11a's placeholder.
-- Snapshots: `SPECTRUM_SNAPSHOT=told` (also in the full run; cases in `tests/mac/told.rs`): `assistant-told-*`, `assistant-skill-*`,
+- Snapshots: `SPECTRUM_SNAPSHOT=told` (also in the full run; cases in `tests/snapshot/told.rs`): `assistant-told-*`, `assistant-skill-*`,
   `instructions-sheet-*`, `settings-skills-*`, `settings-skill-files-*`, `settings-skill-new-*`, each also `-narrow-` at 860 × 520.
+## Document insights (session 11d; `insights.rs`, `insights/*.rs`, `workspace/insights.rs`)
+
+- `insights::InsightsPanel::new(root, cache_dir, cx)` (Blueprint 8, in the PDF pane's place): `refresh(Request { doc, files, open,
+  dirty, tools: Option<Arc<Toolchain>>, typst_version }, cx)` (scan and counts on the background executor), `clear`, `set_tab(Tab)`,
+  `tab`, `report() -> Option<&Report { doc, insights, texcount, compiled, stale }>`, `is_busy`, `set_typst_words(Option<TypstWords>)`;
+  emits `InsightsEvent::{Jump { file, line (from 0) }, Refresh}`. Tabs: Overview (tiles, section word bars, words, problems,
+  submission metadata with Copy, the first to-dos), Headings, Figures, Tables, Equations, Labels, Citations, To-dos.
+- Pure: `insights::scan(doc, &files, &mut read) -> Insights` (LaTeX/Typst from the editor's tree and outline, the include chain in
+  reading order; Markdown from the outline and its source; `.bib` keys from the BibTeX outline), `with_numbers`, `metadata_text`,
+  `heading_numbers`, `read_minutes` (230 wpm), `parse_labels` / `parse_headings` (`.aux`), `parse_texcount`, `problems_sentence`,
+  `grouped`. texcount runs from the toolchain's search path (20 s, stdin fallback for unreadable paths); Typst numbers by `typst eval`.
+- Workspace: `insights_open`, `set_insights_open(bool)`, `insights()`; the toolbar's Insights button and `spectrum::ToggleInsights`
+  (palette: "Show or hide Document Insights"). Read again on open, Refresh, each compile, and 600 ms after an edit while shown;
+  Tinymist's `LspEvent::TypstWords` feeds the Typst word count.
+- Tests: `insights/tests.rs`; snapshots `insights-{overview,headings,labels}-{240,430}-{light,dark}`, `insights-workspace-*`
+  (`SPECTRUM_SNAPSHOT_ONLY=insights`).
+
+## Plan audit (session 11f)
+
+- `SPECTRUM_SNAPSHOT_ONLY=audit` renders the audited screens (workspace, Home, Assistant, Tools/Logs, palette, first run, the
+  editor's popovers) at the default size and at their narrowest (`*-narrow-*`: the 860 × 520 window, sidebar 200 px, editor
+  pane 280 px), light and dark (`tests/snapshot/audit.rs`, also in the full run); `settings-from-research-*` checks Pin in Settings.

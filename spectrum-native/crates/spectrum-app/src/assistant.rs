@@ -60,6 +60,8 @@ pub enum AssistantEvent {
     OpenFile(String),
     /// Show the Project instructions sheet (`AGENTS.md`, memory, other agents' files).
     ShowInstructions,
+    /// The header's References Helper tab.
+    ShowReferences,
 }
 
 /// One message of the chat.
@@ -124,6 +126,9 @@ pub struct AssistantPanel {
     maths: HashMap<String, MathsState>,
     /// The document didn't build after an applied change: offer Fix with AI.
     fix_offer: bool,
+    /// The effort of the last request and what this chat has cost (Blueprint 5's header status).
+    effort: Option<spectrum_ai::Effort>,
+    spent: f64,
     scroll: ScrollHandle,
     /// The persona, a `/` skill and the project's notes (session 6g).
     told: told::Told,
@@ -174,6 +179,8 @@ impl AssistantPanel {
             typst: None,
             maths: HashMap::new(),
             fix_offer: false,
+            effort: None,
+            spent: 0.,
             scroll: ScrollHandle::new(),
             told: told::Told::default(),
             _subscriptions: subscriptions,
@@ -266,6 +273,7 @@ impl AssistantPanel {
         let effort = settings
             .as_ref()
             .map_or(spectrum_ai::Effort::Default, |s| ModelRole::Main.effort(s));
+        self.effort = Some(effort);
         context.instructions = self.told_instructions(settings.as_ref());
         // a `/` skill goes with this request only
         self.told.skill = None;
@@ -320,6 +328,7 @@ impl AssistantPanel {
         self.stop(cx);
         self.entries.clear();
         self.fix_offer = false;
+        self.spent = 0.;
         cx.notify();
     }
 
@@ -363,9 +372,9 @@ impl AssistantPanel {
                     e.blocks = markdown::parse(&e.text);
                 }
             }
+            StreamEvent::Usage(usage) => self.spent += usage.cost.unwrap_or(0.),
             StreamEvent::ReasoningDelta(_)
             | StreamEvent::ToolCall(_)
-            | StreamEvent::Usage(_)
             | StreamEvent::Retrying { .. } => {}
         }
         cx.notify();
