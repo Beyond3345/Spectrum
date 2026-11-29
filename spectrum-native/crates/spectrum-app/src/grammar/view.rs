@@ -7,8 +7,8 @@ use super::{
     rule_label,
 };
 use gpui_kit::{
-    AnyElement, Context, FontWeight, HighlightStyle, Hsla, IntoElement, ParentElement, Render, SharedString,
-    Styled, StyledText, Window, div, prelude::*, px,
+    AnyElement, Context, FontWeight, HighlightStyle, Hsla, IntoElement, ParentElement, Render,
+    SharedString, Styled, StyledText, Window, div, prelude::*, px,
 };
 use spectrum_checkers::catalogue::{language_name, names_list};
 use spectrum_core::settings::OxfordComma;
