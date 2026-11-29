@@ -4,6 +4,7 @@
 mod aux_sweep;
 mod import;
 mod main_file;
+mod manage;
 mod tree;
 
 use std::collections::BTreeMap;
@@ -18,6 +19,10 @@ use serde_json::{Map, Value};
 pub use aux_sweep::{SkipReason, SweepReport, aux_dir, sweep_external_aux};
 pub use import::{extract_arxiv, extract_zip};
 pub use main_file::{conflict_copies, detect_main_file};
+pub use manage::{
+    duplicate_project, is_present, relocate_project, remove_project, rename_project, set_archived,
+    set_tags, thumbnail_file, thumbnail_target, update_meta,
+};
 pub use tree::{EntryKind, TreeEntry, is_hidden_path, scan_tree};
 
 use crate::{CoreError, json, random};

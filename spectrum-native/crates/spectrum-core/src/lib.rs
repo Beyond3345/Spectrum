@@ -1,6 +1,7 @@
 //! Paths, project model, settings, keystore, file watcher, events and errors.
 
 mod error;
+pub mod folders;
 mod json;
 pub mod keystore;
 pub mod legacy;

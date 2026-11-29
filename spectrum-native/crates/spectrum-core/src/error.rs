@@ -48,9 +48,19 @@ pub enum CoreError {
     /// A proxy that isn't `http://host:port` or `socks5://host:port`.
     #[error("not a proxy address")]
     BadProxy,
+    /// A project action refused, with 2.8's words for why (`title`: what couldn't be done).
+    #[error("{detail}")]
+    Refused { title: String, detail: String },
 }
 
 impl CoreError {
+    pub(crate) fn refused(title: &str, detail: impl Into<String>) -> Self {
+        Self::Refused {
+            title: title.to_owned(),
+            detail: detail.into(),
+        }
+    }
+
     pub(crate) fn io(action: &'static str, path: &Path, source: std::io::Error) -> Self {
         Self::Io {
             action,
@@ -123,6 +133,7 @@ impl CoreError {
                 "Not a proxy",
                 "Give a proxy as http://host:port or socks5://host:port, with a name and password before the host if it needs them.",
             ),
+            Self::Refused { title, detail } => UserNotice::new(title.clone(), detail.clone()),
         }
     }
 }
