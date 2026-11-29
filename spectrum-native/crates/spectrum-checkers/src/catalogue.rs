@@ -7,6 +7,9 @@ use std::sync::LazyLock;
 
 use serde::Deserialize;
 
+mod names;
+pub use names::{language_name, names_list};
+
 /// A downloadable file: its URL, SHA-256 (lowercase hex) and size in bytes.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Pinned(pub String, pub String, pub u64);
@@ -230,6 +233,16 @@ mod tests {
         assert_eq!(af.download_bytes(), 4969 + 1_214_886 + 31_492);
         assert!(c.entry("zh-TW").unwrap().spelling.is_none());
         assert_eq!(c.entry("ja").unwrap().script.as_deref(), Some("Han"));
+        assert!(
+            c.languages.iter().all(|e| language_name(&e.tag) != e.tag),
+            "every language named"
+        );
+        let tags = ["en-AU".to_owned(), "zh-TW".to_owned(), "fr".to_owned()];
+        assert_eq!(
+            names_list(&tags),
+            "Australian English, Traditional Chinese and French"
+        );
+        assert_eq!(names_list(&tags[..1]), "Australian English");
     }
 
     #[test]

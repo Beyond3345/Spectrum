@@ -440,6 +440,7 @@ impl WorkspaceView {
             },
             style: self.settings.grammar_style,
             ignored_rules: self.lang.ignored_rules.to_vec(),
+            runs: None,
         };
         let loading = checkers(options.dialect, cx);
         let document = self.docs[ix].document.downgrade();

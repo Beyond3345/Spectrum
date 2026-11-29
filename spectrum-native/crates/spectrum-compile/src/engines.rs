@@ -15,7 +15,8 @@ use spectrum_core::AppPaths;
 
 pub use downloads::{
     DownloadError, DownloadEvent, Downloader, EngineDownload, EngineList, OnDemand, PandocFound,
-    PandocList, TypstAvailable, TypstList,
+    PandocList, TypstAvailable, TypstList, extract_archive, fetch_asset, find_file, remove_all,
+    rename_over,
 };
 pub use search_path::{system_search_path, unix_search_path, windows_search_path, with_tex_folder};
 

@@ -8,6 +8,7 @@ pub mod detect;
 mod harper;
 #[allow(unsafe_code)]
 mod hunspell_ffi;
+pub mod install;
 mod languagetool;
 mod masking;
 mod spelling;
@@ -17,7 +18,10 @@ use std::path::Path;
 
 pub use harper::{GrammarChecker, GrammarOptions, GrammarReport, OxfordComma};
 pub use hunspell_ffi::SpellChecker;
-pub use languagetool::{LanguageTool, LanguageToolOptions};
+pub use languagetool::{
+    LanguageTool, LanguageToolOptions, LocalServer, ServerError, languagetool_on,
+    set_languagetool_on,
+};
 pub use masking::{mask, prose_words};
 pub use spelling::EnglishSpeller;
 
@@ -47,6 +51,9 @@ pub struct Lint {
     pub source: LintSource,
     /// The rule's id (Harper's group name, LanguageTool's rule id, `Spelling` for Hunspell).
     pub rule: String,
+    /// What kind of problem it is, in Harper's names (`Agreement`, `WordChoice`, `Spelling`); LanguageTool's
+    /// categories are given the nearest of them.
+    pub kind: String,
 }
 
 /// The markup a file is written in, which decides how it is masked.

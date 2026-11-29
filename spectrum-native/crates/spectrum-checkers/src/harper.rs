@@ -42,6 +42,9 @@ pub struct GrammarOptions {
     pub style: bool,
     /// Harper rules the user turned off for the project.
     pub ignored_rules: Vec<String>,
+    /// Only these paragraphs (byte ranges of the masked source, as language detection gives them); every
+    /// paragraph when None.
+    pub runs: Option<Vec<std::ops::Range<usize>>>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -138,6 +141,7 @@ impl Linter {
                         fixable: true,
                         source: LintSource::Grammar,
                         rule: rule.clone(),
+                        kind: format!("{:?}", lint.lint_kind),
                     },
                 });
             }
@@ -287,7 +291,8 @@ impl GrammarChecker {
 
         let mut parts: Vec<Vec<std::ops::Range<usize>>> = Vec::new();
         let mut size = usize::MAX;
-        for run in paragraphs(&prose) {
+        let runs = options.runs.clone().unwrap_or_else(|| paragraphs(&prose));
+        for run in runs {
             if size >= PART_CHARS {
                 parts.push(Vec::new());
                 size = 0;

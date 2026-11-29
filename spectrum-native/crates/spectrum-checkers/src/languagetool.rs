@@ -13,6 +13,29 @@ use crate::harper::GrammarReport;
 use crate::masking::{mask, paragraphs};
 use crate::{DocKind, Fix, Lint, LintSource};
 
+mod server;
+pub use server::{LocalServer, ServerError};
+
+/// Whether LanguageTool is on ("On this computer"), from 2.8's `DATA_DIR/languagetool.json` (`{ "mode": "local" }`);
+/// off unless the user turned it on.
+pub fn languagetool_on(data_dir: &std::path::Path) -> bool {
+    std::fs::read_to_string(data_dir.join("languagetool.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .is_some_and(|v| v["mode"] == "local")
+}
+
+/// Turns LanguageTool on or off, in 2.8's file.
+pub fn set_languagetool_on(data_dir: &std::path::Path, on: bool) -> std::io::Result<()> {
+    std::fs::create_dir_all(data_dir)?;
+    let text = format!(
+        "{:#}\n",
+        serde_json::json!({ "mode": if on { "local" } else { "off" } })
+    );
+    spectrum_core::write_atomic(&data_dir.join("languagetool.json"), text.as_bytes())
+        .map_err(std::io::Error::other)
+}
+
 /// Paragraphs go in parts of at most this many UTF-16 units, so a check stops between them.
 pub const PART_UNITS: usize = 20_000;
 const PART_TIMEOUT: Duration = Duration::from_secs(120);
@@ -26,6 +49,8 @@ pub struct LanguageToolOptions {
     pub spelt: bool,
     /// Style suggestions on: LanguageTool's picky level.
     pub style: bool,
+    /// Only these paragraphs (byte ranges, as language detection gives them); every paragraph when None.
+    pub runs: Option<Vec<Range<usize>>>,
 }
 
 pub struct LanguageTool {
@@ -79,6 +104,30 @@ struct Replacement {
 #[derive(Deserialize)]
 struct Rule {
     id: String,
+    category: Option<Category>,
+}
+
+#[derive(Deserialize)]
+struct Category {
+    id: String,
+}
+
+/// LanguageTool's categories as Harper's kinds, as 2.8's grammar panel shows them.
+fn kind_of(category: &str) -> &'static str {
+    match category {
+        "GRAMMAR" => "Grammar",
+        "TYPOGRAPHY" => "Formatting",
+        "CASING" => "Capitalization",
+        "PUNCTUATION" => "Punctuation",
+        "TYPOS" | "COMPOUNDING" => "Spelling",
+        "CONFUSED_WORDS" | "COLLOCATIONS" | "FALSE_FRIENDS" => "WordChoice",
+        "STYLE" | "PLAIN_ENGLISH" | "WIKIPEDIA" | "GENDER_NEUTRALITY" => "Style",
+        "REDUNDANCY" => "Redundancy",
+        "REPETITIONS" | "REPETITIONS_STYLE" => "Repetition",
+        "NONSTANDARD_PHRASES" => "Nonstandard",
+        "SEMANTICS" => "Usage",
+        _ => "Miscellaneous",
+    }
 }
 
 fn units(s: &str) -> usize {
@@ -229,10 +278,8 @@ impl LanguageTool {
     /// A client for the server at `server` (as `http://127.0.0.1:8081`, no trailing `/v2`).
     pub fn new(server: impl Into<String>) -> Self {
         Self {
-            // through the proxy in use, for a LanguageTool server on the internet
-            client: spectrum_core::net::http_client()
-                .build()
-                .unwrap_or_else(|_| reqwest::Client::new()),
+            // only ever a server on this computer: never through a proxy
+            client: server::local_client(),
             server: server.into().trim_end_matches('/').to_owned(),
         }
     }
@@ -248,7 +295,8 @@ impl LanguageTool {
         cancel: &AtomicBool,
     ) -> GrammarReport {
         let prose = mask(source, kind);
-        let chunks = parts(source, &prose, &paragraphs(&prose), PART_UNITS);
+        let runs = options.runs.clone().unwrap_or_else(|| paragraphs(&prose));
+        let chunks = parts(source, &prose, &runs, PART_UNITS);
         let mut report = GrammarReport {
             parts: chunks.len(),
             ..GrammarReport::default()
@@ -280,6 +328,13 @@ impl LanguageTool {
                         .map(|r| Fix::Replace(r.value))
                         .collect(),
                     source: LintSource::Grammar,
+                    kind: kind_of(
+                        m.rule
+                            .as_ref()
+                            .and_then(|r| r.category.as_ref())
+                            .map_or("", |c| c.id.as_str()),
+                    )
+                    .to_owned(),
                     rule: m.rule.map_or_else(|| "LANGUAGETOOL".to_owned(), |r| r.id),
                 });
             }
