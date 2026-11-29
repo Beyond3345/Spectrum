@@ -1,0 +1,357 @@
+\documentclass[11pt,a4paper]{article}   % 11 pt text on A4 paper
+
+% References
+\usepackage{csquotes}                   % quotation marks that follow the document's language
+\usepackage[backend=biber,style=apa,natbib=true]{biblatex} % APA 7; compile with Biber
+\DeclareLanguageMapping{australian}{british-apa}
+\usepackage{xurl}                       % allow long bibliography URLs to wrap within the page
+\addbibresource{references.bib}
+
+% Page
+\usepackage[margin=25mm]{geometry}      % 25 mm margins all round
+\usepackage{parskip}                    % a blank line between paragraphs instead of an indent
+\usepackage[australian]{babel}          % Australian hyphenation, and \today as 17 October 2026
+\usepackage{iftex}                      % tells which TeX engine is running
+\ifPDFTeX                               % for pdfLaTeX only:
+  \usepackage[T1]{fontenc}              % proper accented letters, and text that copies cleanly from the PDF
+  \usepackage{lmodern}                  % Latin Modern, a crisp scalable version of the default font
+\fi                                     % XeLaTeX, LuaLaTeX and Tectonic already use Unicode fonts
+\usepackage{microtype}                  % small spacing tweaks so lines break more evenly
+
+% Maths
+\usepackage{amsmath}                    % align, cases, matrices and \text inside maths
+\usepackage{amssymb}                    % extra symbols such as \mathbb{R}
+\usepackage{mathtools}                  % fixes and extras for amsmath, such as \coloneqq
+\usepackage{amsthm}                     % theorem, definition and proof environments
+
+% Figures and tables
+\usepackage{graphicx}                   % \includegraphics, for photos and saved plots
+\usepackage{subcaption}                 % sub-figures (a), (b), each with its own caption and label
+\usepackage{booktabs}                   % \toprule, \midrule and \bottomrule for clean tables
+\usepackage{tabularx}                   % tables that stretch to the line, with wrapping X columns
+\usepackage{siunitx}                    % numbers and units: \qty{6.6}{\kilo\watt}, aligned table columns
+\sisetup{group-separator={,},group-minimum-digits=4,group-digits=integer,per-mode=symbol} % 7,790 with a comma, 0.3574 left whole, and V/µs
+\usepackage{multirow}                   % cells merged down the rows
+\usepackage{threeparttable}             % notes under a table
+
+% Code
+\usepackage{xcolor}                     % named colours for the code highlighting below
+\usepackage{listings}                   % highlighted code blocks and \lstinline, with no shell-escape
+\usepackage{algorithm}                  % numbered, captioned boxes for algorithms
+\usepackage{algpseudocode}              % pseudocode commands: \State, \If, \While, \Function, ...
+\algrenewcommand\algorithmicrequire{\textbf{Input:}}    % \Require prints Input: rather than Require:
+\algrenewcommand\algorithmicensure{\textbf{Output:}}    % \Ensure prints Output: rather than Ensure:
+
+% How code looks: set language=... per listing (Python, C, Java, Matlab, bash, SQL, ...).
+% Under pdfLaTeX listings only reads plain ASCII, so keep accents and emoji out of code.
+\lstdefinestyle{report}{
+  basicstyle       = \ttfamily\small,
+  keywordstyle     = \color{blue!70!black}\bfseries,
+  commentstyle     = \color{green!40!black}\itshape,
+  stringstyle      = \color{red!60!black},
+  numbers          = left,              % line numbers down the left
+  numberstyle      = \tiny\color{gray},
+  frame            = single,
+  rulecolor        = \color{gray!40},
+  backgroundcolor  = \color{gray!5},
+  breaklines       = true,              % wrap long lines instead of running off the page
+  postbreak        = \mbox{\textcolor{gray}{$\hookrightarrow$}\space},
+  columns          = fullflexible,      % natural letter spacing, not fixed-width columns
+  keepspaces       = true,
+  showstringspaces = false,
+  upquote          = true,              % straight quotes, as typed
+  tabsize          = 4,
+  xleftmargin      = 1.5em,             % room for the line numbers
+  framexleftmargin = 0.5em
+}
+\lstset{style=report}
+
+% Links
+\usepackage[hidelinks]{hyperref}        % clickable cross-references and citations, without coloured boxes
+\hypersetup{                            % details shown in the PDF viewer's document properties
+  pdftitle  = {A stress test for the converter},
+  pdfauthor = {Your Name},
+  pdflang   = {en-AU}
+}
+\usepackage[capitalise,noabbrev]{cleveref} % \cref{fig:x} writes "Figure 1.1" for you; load after hyperref
+
+% Theorem-like environments, all sharing one counter per section: Theorem 2.1, Example 2.2, ...
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{example}[theorem]{Example}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+\newenvironment{solution}{\begin{proof}[Solution]}{\end{proof}}
+
+\title{A stress test for the converter}
+\author{Your Name}
+\date{3 November 2026}
+
+\begin{document}
+
+\maketitle
+
+\section{Text and references}\label{sec:text}
+
+This document exercises every construct of the house style. Spectrum reads it, and \cref{sec:maths,sec:floats} hold the maths and the floats. \cref{sec:code} has the code.
+
+As \textcite{Masters2013} shows, output follows the sun \parencite{Duffie2013}. A page can be cited
+too \parencite[p.~12]{Lamport1994}, two works at once \parencite{Masters2013,Duffie2013}, and the author and year alone:
+\citeauthor{Knuth1984} and \citeyear{Lamport1994}.\footnote{A footnote with a
+  link to \href{https://example.com}{an example}.}
+
+% A comment on a line of its own comes over as a comment.
+
+Single quotes look like `this'. A web address such as \url{https://typst.app} is a link, and code in
+a sentence reads \lstinline|heapq.heappop(queue)|.
+
+\begin{itemize}
+  \item A bullet point with \emph{emphasis} and \textbf{weight}.
+  \item Another, with \textsc{small capitals}.
+\end{itemize}
+
+\begin{enumerate}
+  \item The first step.
+  \item The second step.
+\end{enumerate}
+
+\begin{description}
+  \item[Term] What the term means.
+\end{description}
+
+Quantities are typed as text: a resistor of \qty{4.7}{\kilo\ohm}, a slew rate of \qty{13}{\volt\per\micro\second}, a supply of \qty{\pm 15}{\volt}, a
+length of \qty{1.2 \pm 0.1}{\metre} and a resistance of \qty{47e3}{\ohm}. A year gave \num{7790} hours of light at a
+pitch of \ang{22.5}, the panel reached \qty{65}{\degreeCelsius}, its efficiency was \qty{19.0}{\percent}, the gravity there is \qty{9.81}{\metre\per\second\squared} and
+the coefficient is \qty{0.004}{\per\kelvin}. In maths a quantity stays text: \(f_{c} \approx \qty{1.03}{\kilo\hertz}\).
+
+\section{Maths}\label{sec:maths}
+
+For \(\mathbf{x} \in {\mathbb{R}}^{n}\) and a matrix \(A\) with \(\operatorname{tr}A = 0\), the gain of the stage is
+\begin{equation}\label{eq:gain}
+  A_{\text{v}} = - \frac{R_{f}}{R_{\text{in}}},\quad\eta_{\text{ref}}\left\lbrack 1 - \beta\,\left( T_{c} - T_{\text{ref}} \right) \right\rbrack.
+\end{equation}
+The derivation has one number, \cref{eq:derived}:
+\begin{equation}\label{eq:derived}
+  \begin{aligned}
+p(\lambda) & \coloneqq  \det(A - \lambda I) \\
+ & = (\lambda - 3)(\lambda + 1).
+\end{aligned}
+\end{equation}
+An unnumbered display:
+\[
+  f(x) = \begin{cases}
+1 & x > 0 \\
+0 & \text{otherwise}
+\end{cases},\quad\begin{pmatrix}
+1 & 2 \\
+2 & 1
+\end{pmatrix}
+\]
+
+\begin{theorem}[Euclid]\label{thm:euclid}
+There are infinitely many prime numbers.
+\end{theorem}
+
+\begin{proof}
+Suppose there were finitely many. Their product plus one has a prime factor not in the list.
+\end{proof}
+
+\begin{lemma}\label{lem:split}
+Every integer greater than one is a product of primes.
+\end{lemma}
+
+\begin{corollary}\label{cor:many}
+\cref{thm:euclid,lem:split} together give unique factorisation.
+\end{corollary}
+
+\begin{definition}\label{def:prime}
+A number is \emph{prime} when it has exactly two divisors.
+\end{definition}
+
+\begin{example}\label{ex:first}
+Find \(x\) when \(2x = 4\).
+\end{example}
+
+\begin{solution}
+Divide both sides by 2, so \(x = 2\).
+\end{solution}
+
+\begin{remark}
+Any proof needs only one prime outside the list, as \cref{def:prime,ex:first} suggest.
+\end{remark}
+
+\section{Floats}\label{sec:floats}
+
+\cref{fig:site} is a photo, \cref{fig:energy} has two panels, \cref{fig:measured,fig:modelled}, \cref{fig:divider,fig:box} are drawn in Typst, and \cref{fig:left,fig:right} sit side by side.
+
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=0.5\linewidth,height=0.8\textheight,keepaspectratio]{figures/site.png}
+    \caption{The site, from the north.}
+    \label{fig:site}
+\end{figure}
+
+\begin{figure}[ht]
+    \centering
+    \begin{subfigure}[t]{0.48\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/measured.png}
+        \caption{Measured output.}
+        \label{fig:measured}
+    \end{subfigure}\hfill
+    \begin{subfigure}[t]{0.48\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/modelled.png}
+        \caption{Modelled output.}
+        \label{fig:modelled}
+    \end{subfigure}
+    \caption{Energy across the year.}
+    \label{fig:energy}
+\end{figure}
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics{diagrams/divider.pdf}
+  \caption{A divider, drawn in plain Typst.}
+  \label{fig:divider}
+\end{figure}
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics{diagrams/converted-2.pdf}
+  \caption{A box drawn by the figure itself.}
+  \label{fig:box}
+\end{figure}
+
+\begin{figure}[ht]
+    \centering
+    \begin{minipage}[t]{0.48\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/measured.png}
+        \caption{Measured on its own.}
+        \label{fig:left}
+    \end{minipage}\hfill
+    \begin{minipage}[t]{0.48\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/modelled.png}
+        \caption{Modelled on its own.}
+        \label{fig:right}
+    \end{minipage}
+\end{figure}
+
+\cref{tab:seasons} lines its numbers up, \cref{tab:grouped} groups its heading, \cref{tab:results} has a note and
+\cref{tab:parts} stretches to the line.
+
+\begin{table}[ht]
+    \centering
+    \caption{Energy by season, measured and modelled.}
+    \label{tab:seasons}
+    \begin{tabular}{lS[table-format=4.0]S[table-format=4.0]S[table-format=-1.1]}
+        \toprule
+        Season & {Measured (kWh)} & {Modelled (kWh)} & {Difference (\%)} \\
+        \midrule
+        Summer & 2740 & 2810 & 2.6 \\
+        Winter & 1110 & 1050 & -5.4 \\
+        \midrule
+        Year & 7790 & 7790 & 0.0 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\begin{table}[ht]
+    \centering
+    \caption{Energy by season, with a grouped heading.}
+    \label{tab:grouped}
+    \begin{tabular}{lS[table-format=4.0]S[table-format=4.1]}
+        \toprule
+        \multirow{2}{*}{Season} & \multicolumn{2}{c}{Energy (kWh)} \\
+        \cmidrule(lr){2-3}
+         & {Measured} & {Modelled} \\
+        \midrule
+        Summer & 2740 & 2810.5 \\
+        Winter & 1110 & 1050.0 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\begin{table}[ht]
+    \centering
+    \begin{threeparttable}
+        \caption{Results of the two methods.}
+        \label{tab:results}
+        \begin{tabular}{lS[table-format=1.2]}
+            \toprule
+            Method & {Score\tnote{a}} \\
+            \midrule
+            Ours & 0.91 \\
+            The method before & 0.84 \\
+            \bottomrule
+        \end{tabular}
+        \begin{tablenotes}
+            \small
+            \item[a] Averaged over five runs.
+        \end{tablenotes}
+    \end{threeparttable}
+\end{table}
+
+\begin{table}[ht]
+    \centering
+    \caption{Parts, with a column that wraps.}
+    \label{tab:parts}
+    \begin{tabularx}{\linewidth}{llX}
+        \toprule
+        Part & Value & Purpose \\
+        \midrule
+        \(R_{\text{in}}\) & \qty{4.7}{\kilo\ohm} & sets the input current \\
+        Op-amp & TL071 & JFET-input op-amp on a \qty{\pm 15}{\volt} supply \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\section{Code}\label{sec:code}
+
+\cref{lst:python,lst:c} are listings, and \cref{alg:dijkstra} is pseudocode.
+
+\begin{lstlisting}[language=Python, caption={Dijkstra's algorithm in Python.}, label={lst:python}]
+import heapq
+
+def shortest(graph, start):
+    queue = [(0, start)]  # the nearest vertex comes out first
+    return heapq.heappop(queue)
+\end{lstlisting}
+
+\begin{lstlisting}[language=C, caption={Relaxing an edge in C.}, label={lst:c}]
+int relax(int dist[], int u, int v, int w)
+{
+    return dist[u] + w < dist[v];
+}
+\end{lstlisting}
+
+\begin{algorithm}[ht]
+  \caption{Shortest distances from one vertex.}
+  \label{alg:dijkstra}
+  \begin{algorithmic}[1]
+    \Require a graph \(G\) with weights \(w\) and a start vertex \(s\)
+    \Ensure the distance \(d(v)\) to every vertex \(v\)
+    \State \(d(v) \leftarrow \infty\) for every vertex \(v\), and \(d(s) \leftarrow 0\)
+    \While{the queue \(Q\) is not empty}
+      \State \(u \leftarrow \Call{ExtractMin}{Q}\) \Comment{nearest first}
+      \ForAll{edges \((u,v)\)}
+        \If{\(d(u) + w(u,v) < d(v)\)}
+          \State \(d(v) \leftarrow d(u) + w(u,v)\)
+        \EndIf
+      \EndFor
+    \EndWhile
+    \State \Return \(d\)
+  \end{algorithmic}
+\end{algorithm}
+
+\include{chapters/results}
+
+\printbibliography
+
+\end{document}
