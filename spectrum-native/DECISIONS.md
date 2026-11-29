@@ -613,3 +613,21 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
      −Row/−Col, Merge down, Unmerge, a None preset, and the table float/placement box.
 224. **Deferred**: keyboard buttons for table rules (I16) and the "changed from preset" note; Draw a
      diagram… and Jyutping… in the Insert menu say "not in this build" until 9b; the to-do store (11c).
+
+## Research, references, Zotero and the citation switcher (session 7b)
+
+225. **Source key references live in settings (`researchSourceKeys`), the keys in the keystore**
+     (Keychain / DPAPI). The five key sources (NASA ADS, CORE v3, IEEE Xplore, Springer Nature,
+     Scopus) stay off until a key is set. (`spectrum-references/src/research/keys.rs`)
+226. **The citation switcher's BibTeX mode is always natbib; MLA has no BibTeX style**, so switching
+     a BibTeX project to MLA says so and offers biblatex. One table holds all nine standards.
+     (`style_switch.rs`)
+227. **The Zotero key moves into the keystore as `zotero` on first read**; `zotero.json` keeps only
+     `serverId`. A 2.8 key migrates without the user re-entering it.
+228. **Plan deviations**: the question box, filters, sessions and workflows were added in the plan's
+     style; the Research tab wraps at 200 px; "of 18" counts sources without Web, Zotero and .bib;
+     "Pin in Settings" opens + Sources until the Settings window (11a) lands; Blueprint 6B stacks
+     below ~480 px, its fields sit behind "Edit fields", and the standard ▾ shows what each writes.
+229. **Deferred**: Draft related work, Verify claims and Deep research (tasks built, they need the
+     agent, 6e), `record_claim`, note and PDF download, Zotero `\cite` completion (editor), Zotero
+     sync on save/open/focus, claim → to-do (11c), the card edition menu.

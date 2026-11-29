@@ -255,3 +255,11 @@ GitHub signed in), so the upgrade path is real. Tick each box; note anything odd
 - [ ] Rows pasted from Excel fill table cells; IME typing works in table cells.
 - [ ] Esc closes the panel; Ctrl+V inside it takes an image.
 - [ ] An SVG with text converts with its fonts.
+
+## Research and references
+
+- [ ] A source key saves to DPAPI and that source's search returns results.
+- [ ] Zotero: Allow, Disconnect and the library picker.
+- [ ] Switching the citation standard, then Ctrl+Z, undoes the whole switch.
+- [ ] Insert puts `\cite{…}` at the cursor.
+- [ ] A 2.8 `zotero.json` key migrates into the keystore.
