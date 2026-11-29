@@ -55,6 +55,16 @@ pub use typing::TypingSettings;
 /// The key context editor bindings live in.
 pub const KEY_CONTEXT: &str = "Editor";
 
+/// An image pasted or dropped on the editor, for the Insert figure tool (2.8 sent it there rather
+/// than into the text). A drop has already put the cursor where it landed.
+#[derive(Clone, Debug)]
+pub enum ImageEvent {
+    /// A screenshot or copied picture, without text.
+    Pasted(gpui::Image),
+    /// Image files dropped, or copied in the file manager and pasted.
+    Files(Vec<std::path::PathBuf>),
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum EditorEvent {
     /// This view changed the text.
@@ -218,6 +228,7 @@ pub struct EditorView {
 impl EventEmitter<EditorEvent> for EditorView {}
 impl EventEmitter<HunkEvent> for EditorView {}
 impl EventEmitter<GhostEvent> for EditorView {}
+impl EventEmitter<ImageEvent> for EditorView {}
 
 impl Focusable for EditorView {
     fn focus_handle(&self, _: &App) -> FocusHandle {
@@ -316,6 +327,65 @@ impl EditorView {
 
     /// Replaces the selections (clipped to the text), scrolls the primary into view and opens
     /// any fold a cursor landed in.
+    /// Puts `text` at the primary cursor in place of its selection, laid out as `layout` says, as
+    /// one undo step; `select` (found in what went in) is then selected, else the cursor goes after
+    /// it. The Insert menu and the figure and table tools use this. Returns what went in, where.
+    pub fn insert_at_cursor(
+        &mut self,
+        text: &str,
+        layout: crate::insert::InsertLayout,
+        select: Option<&str>,
+        cx: &mut Context<Self>,
+    ) -> Range<usize> {
+        let primary = self.selections.primary().range();
+        let doc = self.document.read(cx).buffer().text();
+        let (range, insert) =
+            crate::insert::layout_insert(&doc, primary.start, primary.end, text, layout);
+        let start = range.start;
+        let end = start + insert.len();
+        let selection = select
+            .filter(|s| !s.is_empty())
+            .and_then(|s| insert.find(s).map(|at| start + at..start + at + s.len()))
+            .map_or_else(
+                || SelectionSet::cursor(end),
+                |r| SelectionSet::new(vec![Selection::new(r.start, r.end)], 0),
+            );
+        self.document.update(cx, |d, _| d.break_undo_group());
+        let tx = crate::Transaction::new(vec![crate::Edit::new(range, &insert)])
+            .with_selections(selection)
+            .with_kind(crate::EditKind::Other);
+        self.edit(tx, cx);
+        self.document.update(cx, |d, _| d.break_undo_group());
+        cx.notify();
+        start..end
+    }
+
+    fn dropped(
+        &mut self,
+        paths: &gpui::ExternalPaths,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let figures: Vec<_> = paths
+            .paths()
+            .iter()
+            .filter(|p| crate::insert::is_figure_file(p))
+            .cloned()
+            .collect();
+        if figures.is_empty() {
+            return;
+        }
+        // the figure goes where it was dropped
+        if let Some(offset) = self
+            .frame
+            .as_ref()
+            .and_then(|f| f.offset_at(window.mouse_position()))
+        {
+            self.set_selections(SelectionSet::cursor(offset), cx);
+        }
+        cx.emit(ImageEvent::Files(figures));
+    }
+
     pub fn set_selections(&mut self, mut selections: SelectionSet, cx: &mut Context<Self>) {
         selections.clip(self.document.read(cx).buffer());
         self.goal_x = None;
@@ -677,6 +747,11 @@ impl Render for EditorView {
         div()
             .relative()
             .size_full()
+            .on_drop(
+                cx.listener(|this, paths: &gpui::ExternalPaths, window, cx| {
+                    this.dropped(paths, window, cx);
+                }),
+            )
             .child(editor)
             .children(self.maths_popover(cx))
             .children(self.completion_popover(cx))

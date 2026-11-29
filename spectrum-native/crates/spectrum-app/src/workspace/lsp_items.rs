@@ -471,6 +471,7 @@ pub(super) fn symbol_outline(
                         detail: String::new(),
                         range: bytes,
                         line,
+                        file: None,
                     })
                 }
                 SymbolKind::METHOD => Some(OutlineItem {
@@ -480,6 +481,7 @@ pub(super) fn symbol_outline(
                     detail: String::new(),
                     range: bytes,
                     line,
+                    file: None,
                 }),
                 _ => None,
             }

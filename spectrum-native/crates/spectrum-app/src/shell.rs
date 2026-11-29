@@ -2,11 +2,12 @@
 //! and Quick Open over whichever is showing.
 
 use crate::actions::{
-    CloseTab, CompileOpenDocument, CompileProject, MoveFileToBin, NewFile, NewFolder, NewProject,
-    QuickOpen, RecompileAll, RecompileFromScratch, RefreshFiles, RenameFile, SaveFile,
-    ShowCommandPalette, ShowEditorAndPdf, ShowEditorOnly, ShowPdfOnly, ShowProjects, ShowSettings,
-    ShowSetupPage, ShowThemePreview, StopCompile, ToggleSidebar, ToggleTools, UseDarkAppearance,
-    UseLightAppearance, UseSimpleColours, UseSpectrumColours, UseSystemAppearance,
+    CloseTab, CompileOpenDocument, CompileProject, InsertFigure, InsertTable, MoveFileToBin,
+    NewFile, NewFolder, NewProject, QuickOpen, RecompileAll, RecompileFromScratch, RefreshFiles,
+    RenameFile, SaveFile, ShowCommandPalette, ShowEditorAndPdf, ShowEditorOnly, ShowPdfOnly,
+    ShowProjects, ShowSettings, ShowSetupPage, ShowThemePreview, StopCompile, ToggleSidebar,
+    ToggleTools, UseDarkAppearance, UseLightAppearance, UseSimpleColours, UseSpectrumColours,
+    UseSystemAppearance,
 };
 use crate::first_run::{FirstRunEvent, FirstRunView};
 use crate::home::{HomeEvent, HomeView};
@@ -230,6 +231,22 @@ pub fn commands() -> Vec<Command> {
             SpectrumIcon::LayoutPdf.into(),
             Tint::Plain,
             Box::new(ShowPdfOnly),
+            WORKSPACE,
+        ),
+        c(
+            "Insert figure…",
+            "Insert",
+            SpectrumIcon::Figure.into(),
+            Tint::Toolbar(ToolbarSlot::Figure),
+            Box::new(InsertFigure),
+            WORKSPACE,
+        ),
+        c(
+            "Insert table…",
+            "Insert",
+            SpectrumIcon::Table.into(),
+            Tint::Toolbar(ToolbarSlot::Table),
+            Box::new(InsertTable),
             WORKSPACE,
         ),
         c(

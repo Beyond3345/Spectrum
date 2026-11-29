@@ -7,6 +7,7 @@ pub mod editor_settings;
 pub mod file_ops;
 pub mod first_run;
 pub mod home;
+pub mod insert;
 pub mod runtime;
 pub mod settings;
 pub mod shell;
@@ -52,6 +53,7 @@ pub fn init(
     spectrum_theme::init(cx);
     spectrum_theme::SpectrumTheme::apply(mode, style, cx);
     actions::bind_keys(cx);
+    insert::bind_keys(cx);
     spectrum_editor::init(cx);
     spectrum_pdf::bind_keys(cx);
 }

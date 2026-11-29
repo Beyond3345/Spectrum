@@ -9459,6 +9459,7 @@ dependencies = [
  "image",
  "pulldown-cmark",
  "regex",
+ "resvg 0.46.0",
  "serde",
  "serde_json",
  "spectrum-ai",
@@ -9480,6 +9481,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "trash",
+ "unicode-normalization",
 ]
 
 [[package]]

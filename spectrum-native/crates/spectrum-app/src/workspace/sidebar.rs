@@ -270,6 +270,7 @@ impl WorkspaceView {
                 let top = self.outline.iter().map(|i| i.level).min().unwrap_or(0);
                 let rows = self.outline.iter().enumerate().map(|(ix, item)| {
                     let line = item.line;
+                    let file = item.file.clone();
                     let float = item.kind != spectrum_editor::OutlineKind::Heading;
                     div()
                         .id(("outline", ix))
@@ -290,7 +291,10 @@ impl WorkspaceView {
                         .cursor_pointer()
                         .child(div().min_w_0().truncate().child(item.title.clone()))
                         .on_click(cx.listener(move |this, _, window, cx| {
-                            if let Some(editor) = this.editor() {
+                            // a heading in a file the document pulls in opens that file there
+                            if let Some(file) = &file {
+                                this.jump_to(file, super::jump::Jump::Line(line), window, cx);
+                            } else if let Some(editor) = this.editor() {
                                 editor.update(cx, |editor, cx| editor.go_to_line(line, cx));
                                 editor.focus_handle(cx).focus(window, cx);
                             }
