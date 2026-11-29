@@ -2,10 +2,20 @@
 //! agents tabs. The Spectrum agent runs `spectrum_ai::agent::run_turn` on the project and proposes
 //! changes, which wait in the changes tray until the user reviews them, one hunk at a time.
 
+mod cards;
+mod changes;
+mod composer;
 pub mod handoff;
 pub mod host;
 pub mod hunks;
+mod panel;
+mod review;
+mod run;
 pub mod thread;
 pub mod transcript;
 pub mod tray;
+mod turns;
 pub mod usage;
+mod view;
+
+pub use panel::{AgentContext, AgentContextFn, AgentPanel, AgentPanelEvent, ApplyRequest, Dot};
