@@ -1,27 +1,31 @@
-//! The PDF pane's bar: page indicator on the left; on the right a pill with zoom out, the zoom
-//! and zoom in, then the Fit width / Fit page switch. Calm workspace chrome: neutral icons, no
-//! fills at rest. Icons are the blueprint's line set (`assets/icons/ui`).
+//! The PDF pane's bar (the blueprint's "Page 1 / 8 • 125% • Fit Width"): the sidebar switch and the
+//! page box on the left; on the right a pill with zoom out, the zoom and zoom in, the Fit width /
+//! Fit page switch, what the app adds (Download, Live…) and the ··· menu (Find, two-page view,
+//! presentation). A narrow pane moves the zoom, then the fit switch, into the menu. Calm workspace
+//! chrome: neutral icons, no fills at rest; the blueprint's line icons (`assets/icons/ui`).
 
-use super::PdfPanel;
+use super::{PdfPanel, SidebarTab};
 use crate::layout::Zoom;
 use gpui_kit::{
-    ClickEvent, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, prelude::*, px, svg,
+    ClickEvent, Context, ElementId, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::*, px, svg,
 };
 use spectrum_theme::SpectrumTheme;
-use spectrum_ui::{Segmented, pane_bar};
+use spectrum_ui::input::Input;
+use spectrum_ui::menu::PopupMenuItem;
+use spectrum_ui::{Segmented, menu_button, pane_bar};
 
-/// A line icon from `assets/icons/ui`, served by the app's asset source.
-fn line_icon(name: &str) -> SharedString {
-    format!("icons/ui/{name}.svg").into()
-}
+/// Below these pane widths the zoom pill, then the fit switch, go into the ··· menu.
+const ZOOM_FROM: f32 = 360.;
+const FIT_FROM: f32 = 520.;
 
-fn tool_button(
-    id: &'static str,
-    icon: &str,
+/// A quiet round icon button; `icon` is an asset path (`icons/ui/…` or a Lucide `icons/…`).
+pub(super) fn tool_button(
+    id: impl Into<ElementId>,
+    icon: &'static str,
     theme: &SpectrumTheme,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut gpui_kit::App) + 'static,
-) -> impl IntoElement {
+) -> gpui_kit::Stateful<gpui_kit::Div> {
     div()
         .id(id)
         .size(px(24.))
@@ -34,7 +38,7 @@ fn tool_button(
         .cursor_pointer()
         .child(
             svg()
-                .path(line_icon(icon))
+                .path(SharedString::from(icon))
                 .size(px(15.))
                 .text_color(theme.text_secondary),
         )
@@ -42,15 +46,13 @@ fn tool_button(
 }
 
 impl PdfPanel {
+    #[allow(clippy::too_many_lines, reason = "the bar's parts in their order")]
     pub(super) fn toolbar(
         &self,
         theme: &SpectrumTheme,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let page = match self.page() {
-            Some((page, count)) => format!("Page {} of {count}", page + 1),
-            None => "No PDF yet".to_owned(),
-        };
         let percent = format!("{}%", (self.scale_now() * 100.).round());
         let fit = match self.zoom {
             Zoom::FitWidth => 0,
@@ -64,17 +66,61 @@ impl PdfPanel {
                 let _ = entity.update(cx, f);
             }
         };
+        let width = self.pane_width();
+        let (show_zoom, show_fit) = (width >= ZOOM_FROM, width >= FIT_FROM);
         let fit_entity = cx.entity().downgrade();
         let shown = self.shown.is_some();
+        let count = self.page().map(|(_, n)| n);
+        let extra = self.accessory.clone().map(|f| f(shown, window, cx));
+        let sidebar_on = self.sidebar_open;
+        let (spread, tab) = (self.spread, self.sidebar_tab);
+        let menu_entity = cx.entity().downgrade();
         pane_bar(theme)
+            .gap(px(4.))
             .text_size(px(12.))
             .text_color(theme.text_secondary)
-            .child(div().pl(px(4.)).child(page))
-            .child(div().flex_1())
             .when(shown, |bar| {
+                bar.child(
+                    tool_button(
+                        "pdf-sidebar",
+                        "icons/ui/sidebar.svg",
+                        theme,
+                        on(|p, cx| p.set_sidebar(!p.sidebar_open, p.sidebar_tab, cx)),
+                    )
+                    .when(sidebar_on, |b| b.bg(theme.bg_selected)),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .gap(px(4.))
+                        .child(
+                            div()
+                                .w(px(38.))
+                                .h(px(22.))
+                                .px(px(4.))
+                                .flex()
+                                .items_center()
+                                .rounded(px(8.))
+                                .border_1()
+                                .border_color(theme.border)
+                                .bg(theme.bg_panel)
+                                .text_color(theme.text)
+                                .child(Input::new(&self.page_input).appearance(false)),
+                        )
+                        .child(format!("/ {}", count.unwrap_or(0))),
+                )
+            })
+            .when(!shown, |bar| {
+                bar.child(div().pl(px(4.)).child("No PDF yet"))
+            })
+            .child(div().flex_1().min_w(px(4.)))
+            .when(shown && show_zoom, |bar| {
                 bar.child(
                     div()
                         .flex()
+                        .flex_none()
                         .items_center()
                         .gap(px(2.))
                         .p(px(2.))
@@ -84,7 +130,7 @@ impl PdfPanel {
                         .border_color(theme.border)
                         .child(tool_button(
                             "pdf-zoom-out",
-                            "pdf-zoom-out",
+                            "icons/ui/pdf-zoom-out.svg",
                             theme,
                             on(|p, cx| p.step(-1, cx)),
                         ))
@@ -99,20 +145,23 @@ impl PdfPanel {
                         )
                         .child(tool_button(
                             "pdf-zoom-in",
-                            "pdf-zoom-in",
+                            "icons/ui/pdf-zoom-in.svg",
                             theme,
                             on(|p, cx| p.step(1, cx)),
                         )),
                 )
-                .child(
+            })
+            .when(shown && show_fit, |bar| {
+                bar.child(
                     div()
-                        .ml(px(6.))
+                        .ml(px(2.))
                         .flex()
+                        .flex_none()
                         .items_center()
                         .gap(px(6.))
                         .child(
                             svg()
-                                .path(line_icon("pdf-fit"))
+                                .path("icons/ui/pdf-fit.svg")
                                 .size(px(15.))
                                 .text_color(theme.text_tertiary),
                         )
@@ -130,6 +179,101 @@ impl PdfPanel {
                                     let _ = fit_entity.update(cx, |p, cx| p.set_zoom(zoom, cx));
                                 }),
                         ),
+                )
+            })
+            .when_some(extra, |bar, extra| {
+                bar.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(2.))
+                        .min_w_0()
+                        .overflow_hidden()
+                        .when(shown, |d| {
+                            d.child(
+                                div()
+                                    .flex_none()
+                                    .w(px(1.))
+                                    .h(px(16.))
+                                    .mx(px(2.))
+                                    .bg(theme.border),
+                            )
+                        })
+                        .child(extra),
+                )
+            })
+            .when(shown, |bar| {
+                bar.child(
+                    div().flex_none().child(menu_button(
+                        "pdf-more",
+                        svg()
+                            .path("icons/ellipsis.svg")
+                            .size(px(15.))
+                            .text_color(theme.text_secondary),
+                        move |menu, _, _| {
+                            let w = menu_entity.clone();
+                            let act =
+                                move |f: fn(&mut PdfPanel, &mut Window, &mut Context<PdfPanel>)| {
+                                    let w = w.clone();
+                                    move |_: &ClickEvent,
+                                      window: &mut Window,
+                                      cx: &mut gpui_kit::App| {
+                                    let _ = w.update(cx, |p, cx| f(p, window, cx));
+                                }
+                                };
+                            let mut menu = menu
+                                .item(PopupMenuItem::new("Find in PDF").on_click(act(
+                                    |p, w, cx| {
+                                        p.open_find(w, cx);
+                                    },
+                                )))
+                                .item(
+                                    PopupMenuItem::new("Two-page view")
+                                        .checked(spread)
+                                        .on_click(act(|p, _, cx| p.set_spread(!p.spread, cx))),
+                                )
+                                .item(
+                                    PopupMenuItem::new("Presentation mode")
+                                        .on_click(act(|p, _, cx| p.present(cx))),
+                                )
+                                .item(
+                                    PopupMenuItem::new("Page thumbnails")
+                                        .checked(sidebar_on && tab == SidebarTab::Pages)
+                                        .on_click(act(|p, _, cx| {
+                                            let on = !(p.sidebar_open
+                                                && p.sidebar_tab == SidebarTab::Pages);
+                                            p.set_sidebar(on, SidebarTab::Pages, cx);
+                                        })),
+                                );
+                            if !show_zoom {
+                                menu = menu
+                                    .separator()
+                                    .item(
+                                        PopupMenuItem::new("Zoom in")
+                                            .on_click(act(|p, _, cx| p.step(1, cx))),
+                                    )
+                                    .item(
+                                        PopupMenuItem::new("Zoom out")
+                                            .on_click(act(|p, _, cx| p.step(-1, cx))),
+                                    );
+                            }
+                            if !show_fit {
+                                menu = menu
+                                    .separator()
+                                    .item(
+                                        PopupMenuItem::new("Fit width").checked(fit == 0).on_click(
+                                            act(|p, _, cx| p.set_zoom(Zoom::FitWidth, cx)),
+                                        ),
+                                    )
+                                    .item(
+                                        PopupMenuItem::new("Fit page").checked(fit == 1).on_click(
+                                            act(|p, _, cx| p.set_zoom(Zoom::FitPage, cx)),
+                                        ),
+                                    );
+                            }
+                            menu
+                        },
+                    )),
                 )
             })
     }

@@ -111,9 +111,111 @@ pub fn find_words(lines: &[TextLine], words: &[&str]) -> Option<std::ops::Range<
     })
 }
 
+/// Where `query` is in a page's letters (char indices), ignoring case; any white space in it
+/// matches any run of white space, a line break too (2.8's Find).
+pub fn find_all(letters: &[char], query: &str) -> Vec<std::ops::Range<usize>> {
+    let words: Vec<Vec<char>> = query
+        .split_whitespace()
+        .map(|w| w.chars().flat_map(char::to_lowercase).collect())
+        .collect();
+    if words.is_empty() {
+        return Vec::new();
+    }
+    let lower: Vec<char> = letters
+        .iter()
+        // one lower-case letter per letter keeps the indices (an İ's two don't matter here)
+        .map(|c| c.to_lowercase().next().unwrap_or(*c))
+        .collect();
+    let mut out = Vec::new();
+    let mut start = 0;
+    'scan: while start < lower.len() {
+        let mut at = start;
+        for (n, word) in words.iter().enumerate() {
+            if n > 0 {
+                let gap = at;
+                while at < lower.len() && lower[at].is_whitespace() {
+                    at += 1;
+                }
+                if at == gap {
+                    start += 1;
+                    continue 'scan;
+                }
+            }
+            if !lower[at..].starts_with(word) {
+                start += 1;
+                continue 'scan;
+            }
+            at += word.len();
+        }
+        out.push(start..at);
+        start = at;
+    }
+    out
+}
+
+/// The boxes a match's letters cover: one per line, joining the letters' own boxes.
+pub fn match_boxes(letters: &[(char, Option<PageBox>)]) -> Vec<PageBox> {
+    let mut out: Vec<PageBox> = Vec::new();
+    for b in letters
+        .iter()
+        .filter_map(|(c, b)| b.filter(|_| !c.is_whitespace()))
+    {
+        match out.last_mut() {
+            // on the same line: its middle is inside the box so far
+            Some(last)
+                if last.page == b.page
+                    && b.y + b.height / 2. >= last.y
+                    && b.y + b.height / 2. <= last.y + last.height =>
+            {
+                let right = (last.x + last.width).max(b.x + b.width);
+                let bottom = (last.y + last.height).max(b.y + b.height);
+                last.x = last.x.min(b.x);
+                last.y = last.y.min(b.y);
+                last.width = right - last.x;
+                last.height = bottom - last.y;
+            }
+            _ => out.push(b),
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_words_ignoring_case_and_line_breaks() {
+        let page: Vec<char> = "The Zebra and the\r\nzebra crossing. zebrazebra"
+            .chars()
+            .collect();
+        assert_eq!(find_all(&page, "zebra").len(), 4);
+        assert_eq!(find_all(&page, "the zebra"), vec![0..9, 14..24]);
+        assert_eq!(find_all(&page, "  ").len(), 0);
+        assert_eq!(find_all(&page, "zebras").len(), 0);
+    }
+
+    #[test]
+    fn a_match_covers_one_box_per_line() {
+        let at = |x: f32, y: f32| {
+            Some(PageBox {
+                page: 0,
+                x,
+                y,
+                width: 5.,
+                height: 10.,
+            })
+        };
+        let boxes = match_boxes(&[
+            ('a', at(0., 0.)),
+            ('b', at(5., 1.)),
+            ('\n', None),
+            ('c', at(0., 20.)),
+        ]);
+        assert_eq!(boxes.len(), 2);
+        assert_eq!((boxes[0].width, boxes[0].height), (10., 11.));
+        assert_eq!(boxes[1].y, 20.);
+    }
 
     fn run(text: &str, x: f32, y: f32, width: f32) -> TextLine {
         TextLine {

@@ -1,0 +1,16 @@
+% The navigation test's fixture: `pdflatex links.tex` twice (TeX Live 2026) gives links.pdf.
+% Bookmarks from hyperref, a \ref to a later page, a web link and a word to find on two pages.
+\documentclass[11pt]{article}
+\usepackage[a5paper,margin=18mm]{geometry}
+\usepackage{hyperref}
+\pdfinfoomitdate=1 \pdftrailerid{} \pdfsuppressptexinfo=-1
+\begin{document}
+\section{Introduction}
+See Section~\ref{sec:method} for the method, and \url{https://example.org/spectrum}.
+The word zebra appears here.
+\subsection{Background}
+Some background.
+\newpage
+\section{Method}\label{sec:method}
+Another zebra, and a Zebra.
+\end{document}

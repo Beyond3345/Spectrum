@@ -157,3 +157,52 @@ fn reads_a_pages_text_as_lines_with_boxes() {
     ));
     engine.close(doc.id);
 }
+
+fn links_fixture() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/links.pdf")
+}
+
+#[test]
+fn reads_bookmarks_links_and_finds_words() {
+    use spectrum_pdf::LinkTarget;
+    let Some(engine) = engine() else { return };
+    let doc = block_on(engine.open(links_fixture())).unwrap();
+    let outline = block_on(engine.outline(doc.id)).unwrap();
+    let titles: Vec<(&str, usize)> = outline
+        .iter()
+        .map(|e| (e.title.as_str(), e.level))
+        .collect();
+    assert_eq!(
+        titles,
+        [("Introduction", 0), ("Background", 1), ("Method", 0)]
+    );
+    let method = outline[2].target.unwrap();
+    assert_eq!(method.page, 1);
+    assert!(method.y.is_some_and(|y| y > 0. && y < 200.), "{method:?}");
+
+    let links = block_on(engine.links(doc.id, 0)).unwrap();
+    assert!(
+        links
+            .iter()
+            .any(|l| matches!(&l.target, LinkTarget::Page(t) if t.page == 1)),
+        "the ref goes to page 2: {links:?}"
+    );
+    assert!(
+        links.iter().any(
+            |l| matches!(&l.target, LinkTarget::Web(u) if u == "https://example.org/spectrum")
+        )
+    );
+    assert!(links.iter().all(|l| l.area.page == 0 && l.area.width > 0.));
+
+    let found = block_on(engine.search(doc.id, "zebra")).unwrap();
+    assert_eq!(found.len(), 3, "zebra twice and Zebra once: {found:?}");
+    assert_eq!(found[0][0].page, 0);
+    assert_eq!(found[2][0].page, 1);
+    assert_eq!(
+        block_on(engine.search(doc.id, "no such words"))
+            .unwrap()
+            .len(),
+        0
+    );
+    engine.close(doc.id);
+}
