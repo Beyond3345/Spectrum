@@ -353,7 +353,9 @@ async fn run_pandoc(
     // a ```mermaid block's picture, which the crossref filter looks for
     env.set(
         "SPECTRUM_MERMAID_DIR",
-        job.root().join(".spectrum").join("mermaid"),
+        job.root()
+            .join(spectrum_core::project::APP_DIR)
+            .join("mermaid"),
     );
     let exit = process::run(
         Spawn {

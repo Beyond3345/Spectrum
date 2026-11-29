@@ -241,7 +241,7 @@ impl EditorView {
     }
 
     /// Where `motion` takes a cursor at `head`, and the x to keep aiming for when it moved by row.
-    fn motion_target(
+    pub(super) fn motion_target(
         &mut self,
         head: usize,
         motion: Motion,

@@ -43,6 +43,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+pub(crate) use checks::dictionaries_dir;
+pub(crate) use compile::engines_dir;
 pub use compile::{CompileAsk, LastCompile, set_toolchain};
 pub use compile_settings::MenuInfo;
 pub use documents::Preview;
@@ -214,7 +216,7 @@ struct Opened {
     )>,
 }
 
-/// Moves other compilers' TeX working files into `.spectrum/aux` when the setting is on (N7). Blocking;
+/// Moves other compilers' TeX working files into `.spectrum/tex-build` (`project::aux_dir`) when the setting is on (N7). Blocking;
 /// never while a compile runs (the caller's part).
 fn tidy_aux(root: &Path, settings_file: Option<&Path>) {
     let on = settings_file.is_none_or(|file| {

@@ -1,0 +1,617 @@
+//! Vim's keys as a translation layer: a state machine that reads the text and the cursor and
+//! answers with [`Op`]s (select, one transaction of edits, undo, save) that the view carries out
+//! through its own commands. It never touches the buffer. No GPUI here.
+//!
+//! As far as 2.8's `@replit/codemirror-vim` went for writing: counts, registers (unnamed, `0`–`9`,
+//! `-`, `a`–`z`/`A`–`Z`, `+`/`*` clipboard, `_`), motions (`h j k l w b e W B E 0 ^ $ gg G f F t T ;
+//! , % { }` and Ctrl-d/u/f/b), operators `d c y > <` with motions, doubled and on text objects
+//! (`iw aw iW aW`, brackets, quotes), `x X s S r ~ J D C Y p P u` Ctrl-r `.`, `i I a A o O`, `v V`
+//! and their operators, `/ ? n N * #`, and `:w :wq :x :q :N :s :%s :noh :u :red :d`.
+
+mod commands;
+mod ex;
+mod motion;
+mod moves;
+#[cfg(test)]
+mod tests;
+
+use std::collections::HashMap;
+use std::ops::Range;
+
+use motion as m;
+
+/// The indent `>` and `<` add and take (the editor's four spaces).
+const SHIFT: &str = "    ";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VimMode {
+    Normal,
+    Insert,
+    Visual,
+    VisualLine,
+}
+
+impl VimMode {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Normal => "Normal",
+            Self::Insert => "Insert",
+            Self::Visual => "Visual",
+            Self::VisualLine => "Visual line",
+        }
+    }
+}
+
+/// What the view does for a key.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Op {
+    /// Puts the cursor (or a selection) here.
+    Select {
+        anchor: usize,
+        head: usize,
+    },
+    /// One transaction (ranges from before it), then the cursor at `cursor` (after it).
+    Edit {
+        edits: Vec<(Range<usize>, String)>,
+        cursor: usize,
+    },
+    Undo,
+    Redo,
+    /// Opens and closes one undo step around an insert (`cw…` then Escape undoes at once).
+    BeginGroup,
+    EndGroup,
+    /// Typing replayed by `.`.
+    Type(String),
+    Backspace,
+    Newline,
+    /// Puts text on the system clipboard (the `+` and `*` registers).
+    Clipboard(String),
+    /// Dispatches a GPUI action by name (`:w` saves with `spectrum::SaveFile`).
+    Dispatch(&'static str),
+}
+
+/// What [`Vim::key`] needs to know about the editor.
+pub(crate) struct Ctx<'a> {
+    pub text: &'a str,
+    /// The primary cursor's offset.
+    pub cursor: usize,
+    /// The system clipboard's text, for `"+p`.
+    pub clipboard: Option<String>,
+    /// Lines on screen, for Ctrl-d and Ctrl-f.
+    pub page: usize,
+}
+
+#[derive(Default, Debug, PartialEq, Eq)]
+pub(crate) struct Outcome {
+    /// The key was Vim's; nothing else should see it.
+    pub consumed: bool,
+    pub ops: Vec<Op>,
+    /// Keys to feed back one at a time, each after the last one's ops are done (`.`).
+    pub replay: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct Register {
+    text: String,
+    linewise: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Operator {
+    Delete,
+    Change,
+    Yank,
+    Indent,
+    Outdent,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    Exclusive,
+    Inclusive,
+    Linewise,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Await {
+    None,
+    Register,
+    Find { forward: bool, till: bool },
+    Replace,
+    G,
+    Z,
+    Object { around: bool },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct FindChar {
+    target: char,
+    forward: bool,
+    till: bool,
+}
+
+/// One editor's Vim state.
+#[derive(Debug)]
+pub struct Vim {
+    mode: VimMode,
+    count: Option<usize>,
+    /// The count typed before the operator.
+    op_count: Option<usize>,
+    register: Option<char>,
+    operator: Option<Operator>,
+    awaiting: Await,
+    registers: HashMap<char, Register>,
+    last_find: Option<FindChar>,
+    last_search: Option<(String, bool)>,
+    /// The column `j` and `k` aim for.
+    goal: Option<usize>,
+    /// Visual mode's fixed end and moving cursor.
+    anchor: usize,
+    cursor: usize,
+    /// `:`, `/` or `?` and what is typed after it.
+    command: Option<String>,
+    pub(crate) message: Option<String>,
+    /// The keys of the change being made, and of the last one, for `.`.
+    recording: Vec<String>,
+    last_change: Vec<String>,
+    replaying: bool,
+    /// Text a `"+` yank or delete puts on the system clipboard, sent with the key's ops.
+    to_clipboard: Option<String>,
+}
+
+impl Default for Vim {
+    fn default() -> Self {
+        Self {
+            mode: VimMode::Normal,
+            count: None,
+            op_count: None,
+            register: None,
+            operator: None,
+            awaiting: Await::None,
+            registers: HashMap::new(),
+            last_find: None,
+            last_search: None,
+            goal: None,
+            anchor: 0,
+            cursor: 0,
+            command: None,
+            message: None,
+            recording: Vec::new(),
+            last_change: Vec::new(),
+            replaying: false,
+            to_clipboard: None,
+        }
+    }
+}
+
+/// Where a motion goes and how an operator takes the text up to it.
+#[derive(Clone, Copy)]
+struct Target {
+    to: usize,
+    kind: Kind,
+}
+
+impl Vim {
+    pub fn mode(&self) -> VimMode {
+        self.mode
+    }
+
+    /// What the mode indicator shows after the mode: the command line, or the keys pending.
+    pub fn pending(&self) -> String {
+        if let Some(command) = &self.command {
+            return command.clone();
+        }
+        let mut out = String::new();
+        if let Some(r) = self.register {
+            out.push('"');
+            out.push(r);
+        }
+        for n in [self.op_count, self.count].into_iter().flatten() {
+            out.push_str(&n.to_string());
+        }
+        if let Some(op) = self.operator {
+            out.push(match op {
+                Operator::Delete => 'd',
+                Operator::Change => 'c',
+                Operator::Yank => 'y',
+                Operator::Indent => '>',
+                Operator::Outdent => '<',
+            });
+        }
+        out
+    }
+
+    /// While replaying `.`, typing is Vim's to carry out.
+    pub(crate) fn set_replaying(&mut self, replaying: bool) {
+        self.replaying = replaying;
+    }
+
+    fn reset_pending(&mut self) {
+        self.count = None;
+        self.op_count = None;
+        self.register = None;
+        self.operator = None;
+        self.awaiting = Await::None;
+    }
+
+    fn total_count(&self) -> usize {
+        self.op_count.unwrap_or(1) * self.count.unwrap_or(1)
+    }
+
+    /// Handles one key: `h`, `$`, `escape`, `enter`, `backspace`, `ctrl-r`, …
+    pub(crate) fn key(&mut self, key: &str, ctx: &Ctx) -> Outcome {
+        if self.mode == VimMode::Insert {
+            return self.insert_key(key, ctx);
+        }
+        if self.command.is_some() {
+            return self.command_key(key, ctx);
+        }
+        self.message = None;
+        if !matches!(self.mode, VimMode::Visual | VimMode::VisualLine) {
+            self.cursor = ctx.cursor.min(m::last_char(ctx.text, ctx.cursor));
+            if !self.replaying {
+                self.recording.push(key.to_owned());
+            }
+        }
+        let mut out = Outcome {
+            consumed: true,
+            ..Outcome::default()
+        };
+        let pass = self.normal_key(key, ctx, &mut out);
+        if let Some(text) = self.to_clipboard.take() {
+            out.ops.push(Op::Clipboard(text));
+        }
+        if pass {
+            out.consumed = false;
+            if self.recording.last().is_some_and(|k| k == key) {
+                self.recording.pop();
+            }
+        }
+        if self.operator.is_none()
+            && self.awaiting == Await::None
+            && self.count.is_none()
+            && self.register.is_none()
+            && self.mode == VimMode::Normal
+        {
+            self.recording.clear();
+        }
+        out
+    }
+
+    fn insert_key(&mut self, key: &str, ctx: &Ctx) -> Outcome {
+        let mut out = Outcome::default();
+        if key == "escape" || key == "ctrl-[" {
+            self.mode = VimMode::Normal;
+            if !self.replaying {
+                self.recording.push("escape".into());
+                self.last_change = std::mem::take(&mut self.recording);
+            }
+            out.consumed = true;
+            out.ops.push(Op::EndGroup);
+            let start = m::line_start(ctx.text, ctx.cursor);
+            let back = if ctx.cursor > start {
+                m::prev(ctx.text, ctx.cursor)
+            } else {
+                ctx.cursor
+            };
+            out.ops.push(cursor(back));
+            return out;
+        }
+        if self.replaying {
+            out.consumed = true;
+            match key {
+                "backspace" => out.ops.push(Op::Backspace),
+                "enter" => out.ops.push(Op::Newline),
+                text if !text.starts_with("ctrl-") && text.chars().count() == 1 => {
+                    out.ops.push(Op::Type(text.to_owned()));
+                }
+                _ => {}
+            }
+        } else if key == "backspace" || key == "enter" || key.chars().count() == 1 {
+            self.recording.push(key.to_owned());
+        }
+        out
+    }
+
+    fn command_key(&mut self, key: &str, ctx: &Ctx) -> Outcome {
+        let mut out = Outcome {
+            consumed: true,
+            ..Outcome::default()
+        };
+        let Some(command) = self.command.as_mut() else {
+            return out;
+        };
+        match key {
+            "escape" | "ctrl-[" | "ctrl-c" => self.command = None,
+            "backspace" => {
+                command.pop();
+                if command.is_empty() {
+                    self.command = None;
+                }
+            }
+            "enter" => {
+                let line = self.command.take().unwrap_or_default();
+                if let Some(pattern) = line.strip_prefix('/') {
+                    self.search(pattern, true, ctx, &mut out);
+                } else if let Some(pattern) = line.strip_prefix('?') {
+                    self.search(pattern, false, ctx, &mut out);
+                } else if let Some(ex) = line.strip_prefix(':') {
+                    ex::run(self, ex, ctx, &mut out);
+                }
+                if self.mode != VimMode::Normal {
+                    self.mode = VimMode::Normal;
+                }
+            }
+            text if text.chars().count() == 1 => command.push_str(text),
+            "space" => command.push(' '),
+            _ => {}
+        }
+        out
+    }
+
+    /// Returns true when the key isn't Vim's after all (Escape with nothing pending, keys with ⌘).
+    #[allow(clippy::too_many_lines)]
+    fn normal_key(&mut self, key: &str, ctx: &Ctx, out: &mut Outcome) -> bool {
+        let text = ctx.text;
+        let visual = matches!(self.mode, VimMode::Visual | VimMode::VisualLine);
+        let one_char = key.chars().count() == 1;
+        let ch = key.chars().next().unwrap_or(' ');
+        match self.awaiting {
+            Await::Register => {
+                self.awaiting = Await::None;
+                if one_char {
+                    self.register = Some(ch);
+                }
+                return false;
+            }
+            Await::Find { forward, till } => {
+                self.awaiting = Await::None;
+                if one_char {
+                    let find = FindChar {
+                        target: ch,
+                        forward,
+                        till,
+                    };
+                    self.last_find = Some(find);
+                    self.find_motion(find, ctx, out);
+                } else {
+                    self.reset_pending();
+                }
+                return false;
+            }
+            Await::Replace => {
+                self.awaiting = Await::None;
+                if one_char || key == "enter" {
+                    let with = if key == "enter" {
+                        "\n".to_owned()
+                    } else {
+                        key.to_owned()
+                    };
+                    self.replace_chars(&with, ctx, out);
+                }
+                self.reset_pending();
+                return false;
+            }
+            Await::G => {
+                self.awaiting = Await::None;
+                match key {
+                    "g" => {
+                        let line = self.count.map_or(0, |n| n.saturating_sub(1));
+                        let to = m::first_non_blank(text, m::line_offset(text, line));
+                        self.apply_motion(
+                            Target {
+                                to,
+                                kind: Kind::Linewise,
+                            },
+                            ctx,
+                            out,
+                        );
+                    }
+                    "e" | "E" => {
+                        let mut to = self.cursor;
+                        for _ in 0..self.total_count() {
+                            to = m::word_back(text, to, key == "E");
+                        }
+                        self.apply_motion(
+                            Target {
+                                to,
+                                kind: Kind::Inclusive,
+                            },
+                            ctx,
+                            out,
+                        );
+                    }
+                    "v" => {}
+                    _ => self.reset_pending(),
+                }
+                return false;
+            }
+            Await::Z => {
+                // zz, zt, zb: the view keeps the cursor in sight already
+                self.awaiting = Await::None;
+                self.reset_pending();
+                return false;
+            }
+            Await::Object { around } => {
+                self.awaiting = Await::None;
+                if let Some(range) = self.object(key, around, ctx) {
+                    self.take_object(range, ctx, out);
+                } else {
+                    self.reset_pending();
+                }
+                return false;
+            }
+            Await::None => {}
+        }
+
+        // counts: 0 is a motion unless a count is being typed
+        if let Some(d) = ch
+            .to_digit(10)
+            .filter(|d| one_char && (*d > 0 || self.count.is_some()))
+        {
+            self.count = Some(
+                self.count
+                    .unwrap_or(0)
+                    .saturating_mul(10)
+                    .saturating_add(d as usize)
+                    .min(99_999),
+            );
+            return false;
+        }
+
+        if let Some(target) = self.motion(key, ctx) {
+            self.apply_motion(target, ctx, out);
+            return false;
+        }
+
+        let operator = match key {
+            "d" => Some(Operator::Delete),
+            "c" => Some(Operator::Change),
+            "y" => Some(Operator::Yank),
+            ">" => Some(Operator::Indent),
+            "<" => Some(Operator::Outdent),
+            _ => None,
+        };
+        if let Some(op) = operator {
+            if visual {
+                let range = self.visual_range(text);
+                let linewise = self.mode == VimMode::VisualLine;
+                self.leave_visual();
+                self.operate(op, range, linewise, ctx, out);
+                self.reset_pending();
+            } else if self.operator == Some(op) {
+                // dd, cc, yy, >>, <<: whole lines
+                let lines = self.total_count();
+                let first = m::line_start(text, self.cursor);
+                let last_line =
+                    (m::line_index(text, self.cursor) + lines - 1).min(m::line_count(text) - 1);
+                let end = m::line_end(text, m::line_offset(text, last_line));
+                self.operate(op, first..end, true, ctx, out);
+                self.reset_pending();
+            } else {
+                self.operator = Some(op);
+                self.op_count = self.count.take();
+            }
+            return false;
+        }
+
+        if self.operator.is_some() && (key == "i" || key == "a") {
+            self.awaiting = Await::Object { around: key == "a" };
+            return false;
+        }
+        if visual && (key == "i" || key == "a") {
+            self.awaiting = Await::Object { around: key == "a" };
+            return false;
+        }
+
+        let count = self.total_count();
+        match key {
+            "escape" | "ctrl-[" | "ctrl-c" => {
+                let idle =
+                    self.operator.is_none() && self.count.is_none() && self.register.is_none();
+                if visual {
+                    self.leave_visual();
+                    out.ops.push(cursor(self.cursor));
+                } else if idle {
+                    self.reset_pending();
+                    return true;
+                }
+                self.reset_pending();
+            }
+            "\"" => self.awaiting = Await::Register,
+            "f" | "F" | "t" | "T" => {
+                self.awaiting = Await::Find {
+                    forward: key == "f" || key == "t",
+                    till: key == "t" || key == "T",
+                };
+            }
+            "g" => self.awaiting = Await::G,
+            "z" => self.awaiting = Await::Z,
+            "r" => self.awaiting = Await::Replace,
+            ":" => {
+                self.command = Some(":".into());
+                self.reset_pending();
+            }
+            "/" | "?" => {
+                self.command = Some(key.into());
+                self.reset_pending();
+            }
+            "n" | "N" => {
+                if let Some((pattern, forward)) = self.last_search.clone() {
+                    let forward = forward == (key == "n");
+                    let saved = self.last_search.clone();
+                    self.search(&pattern, forward, ctx, out);
+                    self.last_search = saved;
+                }
+                self.reset_pending();
+            }
+            "*" | "#" => {
+                let word = m::word_object(text, self.cursor, false, false);
+                if !word.is_empty() {
+                    let pattern = format!("\\b{}\\b", regex::escape(&text[word]));
+                    self.search(&pattern, key == "*", ctx, out);
+                }
+                self.reset_pending();
+            }
+            "u" if !visual => {
+                for _ in 0..count {
+                    out.ops.push(Op::Undo);
+                }
+                self.reset_pending();
+            }
+            "ctrl-r" => {
+                for _ in 0..count {
+                    out.ops.push(Op::Redo);
+                }
+                self.reset_pending();
+            }
+            "." => {
+                if !self.last_change.is_empty() {
+                    out.replay = self.last_change.clone();
+                }
+                self.recording.clear();
+                self.reset_pending();
+            }
+            "v" | "V" => {
+                let mode = if key == "v" {
+                    VimMode::Visual
+                } else {
+                    VimMode::VisualLine
+                };
+                if self.mode == mode {
+                    self.leave_visual();
+                    out.ops.push(cursor(self.cursor));
+                } else {
+                    if !visual {
+                        self.anchor = self.cursor;
+                    }
+                    self.mode = mode;
+                    out.ops.push(self.visual_select(text));
+                }
+                self.reset_pending();
+            }
+            "o" if visual => {
+                std::mem::swap(&mut self.anchor, &mut self.cursor);
+                out.ops.push(self.visual_select(text));
+            }
+            _ if visual => self.visual_command(key, ctx, out),
+            _ => return self.normal_command(key, ctx, out),
+        }
+        false
+    }
+}
+
+fn cursor(at: usize) -> Op {
+    Op::Select {
+        anchor: at,
+        head: at,
+    }
+}
+
+fn toggle_case(c: char) -> char {
+    if c.is_uppercase() {
+        c.to_lowercase().next().unwrap_or(c)
+    } else {
+        c.to_uppercase().next().unwrap_or(c)
+    }
+}

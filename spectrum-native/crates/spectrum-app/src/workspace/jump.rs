@@ -112,9 +112,17 @@ pub(super) fn line_words(line: &str) -> Vec<String> {
                     chars.next();
                 }
                 if chars.peek() == Some(&'(') {
+                    let mut depth = 0usize;
                     for n in chars.by_ref() {
-                        if n == ')' {
-                            break;
+                        match n {
+                            '(' => depth += 1,
+                            ')' => {
+                                depth = depth.saturating_sub(1);
+                                if depth == 0 {
+                                    break;
+                                }
+                            }
+                            _ => {}
                         }
                     }
                 }
@@ -465,5 +473,14 @@ mod tests {
         assert_eq!(markup(Path::new("notes.markdown")), "markdown");
         assert_eq!(markup(Path::new("main.tex")), "latex");
         assert_eq!(markup(Path::new("refs.bib")), "");
+    }
+
+    #[test]
+    fn typst_nested_parens_do_not_leak_arguments_into_line_words() {
+        assert_eq!(
+            line_words(r#"#text(fill: rgb(1, 2, 3), weight: "bold")[Hello world]"#),
+            ["Hello", "world"],
+            "nested parentheses inside a Typst function call should all be skipped"
+        );
     }
 }

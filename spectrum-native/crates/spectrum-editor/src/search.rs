@@ -112,9 +112,12 @@ impl Matcher {
                 } else {
                     (usize::from(after.as_bytes()[0] - b'0'), 1)
                 };
-                match captures.get(group) {
-                    Some(m) if group > 0 => out.push_str(m.as_str()),
-                    _ => out.push_str(&rest[at..at + 1 + used]),
+                if group > 0 && group < captures.len() {
+                    if let Some(m) = captures.get(group) {
+                        out.push_str(m.as_str());
+                    }
+                } else {
+                    out.push_str(&rest[at..at + 1 + used]);
                 }
                 rest = &after[used..];
             } else {
@@ -211,6 +214,23 @@ mod tests {
                 "ab"
             ),
             Vec::<Range<usize>>::new()
+        );
+    }
+
+    #[test]
+    fn regex_replacement_clears_unmatched_optional_capture_group() {
+        let q = SearchQuery {
+            text: "(foo)(bar)?".into(),
+            regex: true,
+            ..SearchQuery::default()
+        };
+        let m = q.matcher().unwrap().unwrap();
+        let found = m.find_all("foo");
+        assert_eq!(found, [0..3]);
+        assert_eq!(
+            m.replacement("foo", found[0].clone(), "$1-$2"),
+            "foo-",
+            "an existing optional capture group that did not match should expand to empty"
         );
     }
 }

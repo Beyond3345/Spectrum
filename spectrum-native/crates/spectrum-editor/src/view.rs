@@ -10,6 +10,8 @@ mod find;
 mod find_bar;
 mod frame;
 mod input;
+mod lines;
+mod modal;
 mod mouse;
 pub(crate) mod movement;
 mod preview;
@@ -35,6 +37,7 @@ use crate::{Bias, Change, FoldRange, HighlightSpan, Selection, SelectionSet};
 
 pub use actions::init;
 pub(crate) use frame::{Frame, FrameLine, Gutter};
+pub use modal::KeyMode;
 pub use movement::Motion;
 pub use preview::{MATHS_PREVIEW_DELAY, PreviewEvent};
 pub use todo_marks::{TodoGone, TodoMark};
@@ -193,6 +196,9 @@ pub struct EditorView {
     drag: Option<mouse::Drag>,
     gutter_hovered: bool,
     decorations: Decorations,
+    /// Vim's state while Vim's keys are on; Emacs' mark and prefix.
+    vim: Option<crate::vim::Vim>,
+    emacs: modal::Emacs,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -211,7 +217,14 @@ impl EditorView {
         cx: &mut Context<Self>,
     ) -> Self {
         let focus_handle = cx.focus_handle();
+        let view = cx.entity().downgrade();
         let subscriptions = vec![
+            // Vim and Emacs see every key before the key bindings do
+            cx.intercept_keystrokes(move |event, window, cx| {
+                if let Some(view) = view.upgrade() {
+                    view.update(cx, |this, cx| this.intercept(&event.keystroke, window, cx));
+                }
+            }),
             cx.subscribe(&document, Self::on_document_event),
             cx.on_focus(&focus_handle, window, |this, _, cx| this.restart_blink(cx)),
             cx.on_blur(&focus_handle, window, |this, _, cx| {
@@ -254,6 +267,8 @@ impl EditorView {
             drag: None,
             gutter_hovered: false,
             decorations: Decorations::default(),
+            vim: None,
+            emacs: modal::Emacs::default(),
             _subscriptions: subscriptions,
         };
         this.rescan_todos(cx);
@@ -621,6 +636,12 @@ impl EditorView {
 
 impl Render for EditorView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Vim starts in Normal mode as soon as its keys are chosen
+        match (KeyMode::get(cx), self.vim.is_some()) {
+            (KeyMode::Vim, false) => self.vim = Some(crate::vim::Vim::default()),
+            (KeyMode::Standard | KeyMode::Emacs, true) => self.vim = None,
+            _ => {}
+        }
         let editor = actions::bind(
             div()
                 .size_full()
@@ -635,6 +656,10 @@ impl Render for EditorView {
             .size_full()
             .child(editor)
             .children(self.maths_popover(cx))
+            .children(
+                self.mode_indicator(cx)
+                    .map(|pill| div().absolute().bottom(px(8.)).right(px(20.)).child(pill)),
+            )
             .children(
                 self.find
                     .bar

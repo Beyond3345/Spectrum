@@ -1,7 +1,9 @@
-//! The workspace header's project switcher (2.8's `ProjectSwitcher`): Home's folders and projects in
-//! Home's order, each folder a submenu opened in place, the open project ticked, and "Back to <folder>"
-//! for Home at the project's folder. It opens at Home or at the project's folder (Settings › Projects ›
-//! Project switcher opens at). The list is read off the UI thread when the workspace opens.
+//! The workspace header's project switcher (2.8's `ProjectSwitcher`): "Back to <folder>" and "Go to
+//! Home" on top, then "↑ Up to <parent>" (the parent folder's contents, one level up) and "Browse all
+//! folders (Home)" when nested, then the folder's own folders and projects in Home's order, each folder
+//! a submenu opened in place and the open project ticked. It opens at Home or at the project's folder
+//! (Settings › Projects › Project switcher opens at). The list is read off the UI thread when the
+//! workspace opens.
 
 use crate::home::{Item, home_order, newest_in};
 use crate::home::{Kind, ProjectCard, load_projects};
@@ -67,6 +69,32 @@ impl SwitcherData {
             .unwrap_or_else(|| "Home".into())
     }
 
+    /// The rows above the list when the menu opens at `at`.
+    fn top(&self, at: Option<&str>) -> Vec<Top> {
+        let mut rows = Vec::new();
+        if let Some(folder) = self.home_folder() {
+            rows.push(Top::Back {
+                name: self.folder_name(),
+                folder,
+            });
+        }
+        rows.push(Top::GoHome);
+        let parent = at
+            .and_then(|id| self.tree.folder(id))
+            .and_then(|f| f.parent.as_deref())
+            .and_then(|p| self.tree.folder(p));
+        if let Some(p) = parent {
+            rows.push(Top::Up {
+                name: p.name.clone(),
+                folder: p.id.clone(),
+            });
+        }
+        if at.is_some() {
+            rows.push(Top::BrowseHome);
+        }
+        rows
+    }
+
     /// The folders and projects in `at`, in Home's order: never archived, missing or template copies,
     /// but always the open one.
     fn level(&self, at: Option<&str>) -> Vec<Item> {
@@ -90,6 +118,19 @@ impl SwitcherData {
     }
 }
 
+/// A row above the switcher's list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Top {
+    /// Home at the open project's folder.
+    Back { name: String, folder: String },
+    /// Home's top.
+    GoHome,
+    /// The parent folder's contents, as a submenu.
+    Up { name: String, folder: String },
+    /// Home's top as a submenu.
+    BrowseHome,
+}
+
 fn kind_icon(kind: Kind) -> SpectrumIcon {
     crate::home::kind_icon(kind)
 }
@@ -107,28 +148,43 @@ pub fn menu(
         .min_w(gpui_kit::px(240.))
         .max_h(gpui_kit::px(480.))
         .scrollable(true);
-    let back = data.folder_name();
-    let folder = data.home_folder();
-    let pick = on_pick.clone();
-    menu = menu
-        .item(
-            PopupMenuItem::new(format!("Back to {back}"))
-                .icon(menu_icon(SpectrumIcon::Home))
-                .on_click(move |_, window, cx| pick(SwitchTo::Folder(folder.clone()), window, cx)),
-        )
-        .separator();
-    // opening at the project's folder: Home's top is one submenu away
-    if at.is_some() {
+    let mut jumps = true;
+    for row in data.top(at) {
+        // the submenus sit apart from the jumps
+        let submenu = matches!(row, Top::Up { .. } | Top::BrowseHome);
+        if submenu && jumps {
+            menu = menu.separator();
+            jumps = false;
+        }
         let (d, p) = (data.clone(), on_pick.clone());
-        menu = menu.submenu_with_icon(
-            Some(menu_icon(SpectrumIcon::Home)),
-            "Home",
-            window,
-            cx,
-            move |m, w, cx| self::menu_level(&d, None, &p, m, w, cx),
-        );
-        menu = menu.separator();
+        menu = match row {
+            Top::Back { name, folder } => menu.item(
+                PopupMenuItem::new(format!("Back to {name}"))
+                    .icon(menu_icon(SpectrumIcon::FolderOpen))
+                    .on_click(move |_, w, cx| p(SwitchTo::Folder(Some(folder.clone())), w, cx)),
+            ),
+            Top::GoHome => menu.item(
+                PopupMenuItem::new("Go to Home")
+                    .icon(menu_icon(SpectrumIcon::Home))
+                    .on_click(move |_, w, cx| p(SwitchTo::Folder(None), w, cx)),
+            ),
+            Top::Up { name, folder } => menu.submenu_with_icon(
+                Some(menu_icon(SpectrumIcon::FolderOpen)),
+                format!("↑ Up to {name}"),
+                window,
+                cx,
+                move |m, w, cx| menu_level(&d, Some(&folder), &p, m, w, cx),
+            ),
+            Top::BrowseHome => menu.submenu_with_icon(
+                Some(menu_icon(SpectrumIcon::Home)),
+                "Browse all folders (Home)",
+                window,
+                cx,
+                move |m, w, cx| menu_level(&d, None, &p, m, w, cx),
+            ),
+        };
     }
+    menu = menu.separator();
     menu_level(data, at, on_pick, menu, window, cx)
 }
 
@@ -214,5 +270,84 @@ mod tests {
         assert_eq!(start(&data), None);
         let inside = data.level(data.home_folder().as_deref());
         assert_eq!(inside.len(), 1);
+    }
+
+    /// Projects at Home's top, in `Y2T1` and in `Y2T1 / Assignments`; the switcher opened from `open`.
+    fn nested(open: &str) -> (SwitcherData, String, String) {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = AppPaths::new(
+            dir.path().join("d"),
+            dir.path().join("l"),
+            dir.path().join("S"),
+        );
+        let mut roots = std::collections::HashMap::new();
+        for name in ["Top", "Notes", "Essay"] {
+            let root = crate::home::new_project(&paths, name).unwrap();
+            let id = spectrum_core::project::read_meta(&root)
+                .unwrap()
+                .unwrap()
+                .id;
+            roots.insert(name, (root, id));
+        }
+        let (mut y2, mut asg) = (String::new(), String::new());
+        update_folders(&paths.settings_file(), |t| {
+            y2 = t.add("Y2T1", None).unwrap();
+            asg = t.add("Assignments", Some(&y2)).unwrap();
+            t.place_project(&roots["Notes"].1, Some(&y2));
+            t.place_project(&roots["Essay"].1, Some(&asg));
+        })
+        .unwrap();
+        (SwitcherData::load(&paths, &roots[open].0), y2, asg)
+    }
+
+    #[test]
+    fn at_homes_top_only_go_to_home() {
+        let (data, _, _) = nested("Top");
+        assert_eq!(data.top(start(&data).as_deref()), vec![Top::GoHome]);
+    }
+
+    #[test]
+    fn in_a_top_folder_back_then_home_then_browse() {
+        let (data, y2, _) = nested("Notes");
+        let at = data.home_folder();
+        assert_eq!(
+            data.top(at.as_deref()),
+            vec![
+                Top::Back {
+                    name: "Y2T1".into(),
+                    folder: y2,
+                },
+                Top::GoHome,
+                Top::BrowseHome,
+            ]
+        );
+    }
+
+    #[test]
+    fn deeply_nested_goes_up_to_the_parent_and_lists_its_folders() {
+        let (data, y2, asg) = nested("Essay");
+        let at = data.home_folder();
+        assert_eq!(at.as_deref(), Some(asg.as_str()));
+        assert_eq!(
+            data.top(at.as_deref()),
+            vec![
+                Top::Back {
+                    name: "Assignments".into(),
+                    folder: asg,
+                },
+                Top::GoHome,
+                Top::Up {
+                    name: "Y2T1".into(),
+                    folder: y2.clone(),
+                },
+                Top::BrowseHome,
+            ]
+        );
+        // up one level: Assignments beside Notes, without going back to Home
+        let up = data.level(Some(&y2));
+        assert!(matches!(&up[0], Item::Folder(f) if f.name == "Assignments"));
+        assert!(matches!(&up[1], Item::Project(p) if p.name == "Notes"));
+        // opening at Home's top: no Up, no Browse, Back still names the project's folder
+        assert_eq!(data.top(None).len(), 2);
     }
 }

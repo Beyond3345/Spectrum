@@ -396,10 +396,7 @@ impl Templates {
         if base.is_empty() {
             "template".clone_into(&mut base);
         }
-        let device = matches!(base.as_str(), "con" | "prn" | "aux" | "nul")
-            || (base.len() == 4
-                && (base.starts_with("com") || base.starts_with("lpt"))
-                && base.as_bytes()[3].is_ascii_digit());
+        let device = crate::names::is_reserved_device(&base);
         if device {
             base.push_str("-template");
         }

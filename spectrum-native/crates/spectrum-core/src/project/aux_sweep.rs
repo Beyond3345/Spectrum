@@ -1,5 +1,5 @@
 //! Tidies the TeX working files another compiler (`TeXShop`, VS Code's LaTeX Workshop, latexmk in a
-//! terminal) leaves beside the sources into `<project>/.spectrum/aux/<rel-path>`, on project open and on an
+//! terminal) leaves beside the sources into `<project>/.spectrum/tex-build/<rel-path>`, on project open and on an
 //! explicit refresh, never while a compile runs (the caller's part). Setting `autoTidyAuxFiles`.
 //!
 //! A file is moved only when it ends in a working-file extension and a `.tex` with its stem sits beside
@@ -66,14 +66,62 @@ pub struct SweepReport {
     pub skipped: Vec<(PathBuf, SkipReason)>,
 }
 
-/// Where the swept files go.
+/// Where the swept files go. Not `aux`: that's a Windows device name, which Windows can't create
+/// and OneDrive refuses to sync even from a Mac.
 pub fn aux_dir(root: &Path) -> PathBuf {
-    root.join(APP_DIR).join("aux")
+    root.join(APP_DIR).join(TEX_BUILD)
 }
 
-/// Moves stray TeX working files into `.spectrum/aux/<rel-path>`, replacing older copies there. Blocking:
+const TEX_BUILD: &str = "tex-build";
+/// The folder 3.0.0's first builds swept into, moved to [`aux_dir`] by the next sweep.
+const LEGACY_AUX: &str = "aux";
+
+/// Moves a `.spectrum/aux` left by an earlier build into `.spectrum/tex-build` and removes it, so a
+/// project in OneDrive stops failing to sync. A file already in `tex-build` is newer and kept; the
+/// old copy is a stale build file and goes. Returns how many files moved.
+fn migrate_legacy_aux(root: &Path) -> usize {
+    let legacy = root.join(APP_DIR).join(LEGACY_AUX);
+    match fs::symlink_metadata(&legacy) {
+        Ok(meta) if meta.is_dir() => {}
+        _ => return 0,
+    }
+    let target = aux_dir(root);
+    let mut moved = 0;
+    let mut stack = vec![PathBuf::new()];
+    while let Some(rel) = stack.pop() {
+        let Ok(entries) = fs::read_dir(legacy.join(&rel)) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let rel = rel.join(entry.file_name());
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
+            if kind.is_dir() {
+                stack.push(rel);
+            } else if kind.is_file() && !target.join(&rel).exists() {
+                let to = target.join(&rel);
+                if to.parent().is_some_and(|p| fs::create_dir_all(p).is_ok())
+                    && fs::rename(legacy.join(&rel), &to).is_ok()
+                {
+                    moved += 1;
+                }
+            }
+        }
+    }
+    if let Err(err) = fs::remove_dir_all(&legacy) {
+        tracing::warn!(%err, dir = %legacy.display(), "couldn't remove the old .spectrum/aux folder");
+    } else {
+        tracing::info!(moved, "moved .spectrum/aux to .spectrum/tex-build");
+    }
+    moved
+}
+
+/// Moves stray TeX working files into `.spectrum/tex-build/<rel-path>`, replacing older copies there, after
+/// moving any `.spectrum/aux` an earlier build left (a name that breaks OneDrive). Blocking:
 /// call it off the UI thread, and not while a compile runs.
 pub fn sweep_external_aux(root: &Path) -> Result<SweepReport, CoreError> {
+    migrate_legacy_aux(root);
     sweep_at(root, SystemTime::now())
 }
 
@@ -124,7 +172,7 @@ fn sweep_at(root: &Path, now: SystemTime) -> Result<SweepReport, CoreError> {
     if !report.moved.is_empty() {
         tracing::info!(
             moved = report.moved.len(),
-            "tidied TeX working files into .spectrum/aux"
+            "tidied TeX working files into .spectrum/tex-build"
         );
     }
     Ok(report)
@@ -193,7 +241,7 @@ mod tests {
             ("chapters/intro.aux", "intro"),
             ("data/run.log", "not TeX's"),
             ("notes.bbl", "no notes.tex beside it"),
-            (".spectrum/aux/main.aux", "stale"),
+            (".spectrum/tex-build/main.aux", "stale"),
             ("node_modules/x/main.tex", "x"),
             ("node_modules/x/main.aux", "left"),
         ] {
@@ -344,5 +392,33 @@ mod tests {
                 .iter()
                 .all(|(_, r)| *r == SkipReason::Tracked)
         );
+    }
+
+    #[test]
+    fn an_old_aux_folder_moves_into_tex_build_and_goes() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let old = root.join(APP_DIR).join(LEGACY_AUX);
+        fs::create_dir_all(old.join("chapters")).unwrap();
+        fs::write(old.join("main.log"), "old log").unwrap();
+        fs::write(old.join("chapters/intro.aux"), "intro").unwrap();
+        fs::write(old.join("main.bbl"), "old bbl").unwrap();
+        fs::create_dir_all(aux_dir(root)).unwrap();
+        fs::write(aux_dir(root).join("main.bbl"), "newer bbl").unwrap();
+        assert_eq!(migrate_legacy_aux(root), 2);
+        assert!(!old.exists(), "the aux folder is gone");
+        assert_eq!(
+            fs::read_to_string(aux_dir(root).join("main.log")).unwrap(),
+            "old log"
+        );
+        assert!(aux_dir(root).join("chapters/intro.aux").is_file());
+        assert_eq!(
+            fs::read_to_string(aux_dir(root).join("main.bbl")).unwrap(),
+            "newer bbl"
+        );
+        // nothing to do the second time, and a project without one is left alone
+        assert_eq!(migrate_legacy_aux(root), 0);
+        sweep_external_aux(root).unwrap();
+        assert!(!old.exists());
     }
 }

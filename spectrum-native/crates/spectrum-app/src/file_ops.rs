@@ -21,23 +21,7 @@ fn shown(rel: &Path) -> String {
 /// trailing dot or space, and CON and the like are devices. Refused on every system for a name
 /// typed here, since the project may be opened on Windows.
 pub fn unfit_name(name: &str) -> bool {
-    let stem = name
-        .split('.')
-        .next()
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    let device = matches!(stem.as_str(), "con" | "prn" | "aux" | "nul")
-        || (stem.len() == 4
-            && (stem.starts_with("com") || stem.starts_with("lpt"))
-            && stem.as_bytes()[3].is_ascii_digit());
-    name.is_empty()
-        || name == "."
-        || name == ".."
-        || name
-            .chars()
-            .any(|c| matches!(c, '<' | '>' | ':' | '"' | '|' | '?' | '*' | '\\') || c.is_control())
-        || name.ends_with(['.', ' '])
-        || device
+    spectrum_core::names::sync_safe(name).is_err()
 }
 
 const UNFIT: &str = "That name can't be used on Windows or in a sync app. Choose another one.";

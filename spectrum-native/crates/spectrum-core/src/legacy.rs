@@ -159,6 +159,8 @@ mod tests {
 
     /// 2.8's storage for this platform's format under `home` / `local_data`, holding `items`.
     pub(crate) fn fixture(home: &Path, local_data: &Path, items: &[(&str, &str)]) {
+        // each platform uses one of the two folders
+        let _ = (home, local_data);
         if cfg!(target_os = "macos") {
             #[cfg(target_os = "macos")]
             {

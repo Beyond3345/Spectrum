@@ -487,3 +487,55 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
      all 20 LaTeX and Typst templates offline.
 180. **Deferred**: multi-select drag; Save as new template from the working-copy bar; moving pre-2.1
      layouts (P38); open-folder cloud and nested checks; Settings controls (11a); GitHub view (8b).
+
+## Beta packaging (`cargo xtask package-mac`)
+
+181. **Entitlements are `disable-library-validation` only**; 2.8's two JIT entitlements were for Node,
+     which 3.0.0 doesn't ship. (`package_mac/plan.rs`)
+182. **The version comes from `$SPECTRUM_VERSION` at build time** (`spectrum_app::VERSION`), so a beta
+     shows "3.0.0-beta.1" in `--version` and Settings; CFBundleVersion equals the short version.
+183. **Bundled fonts are checked against 2.8's `fonts.json` hashes; each DMG gets its own `.sha256`**.
+184. **No Developer ID identity is in this Mac's keychain, so betas are signed ad hoc** with the
+     hardened runtime (as 2.8 was) and not notarised. 10b adds real signing and notarisation.
+185. **Engines in the beta are 2.8's own builds** where they report the manifest's versions.
+186. **beta.1 (29 Nov)**: `builds/Spectrum_3.0.0-beta.1_aarch64.dmg`, 172.7 MB, SHA-256
+     `18e35741c12689a80b3850f5f755c5ad3dbc8e0e1e1789e4835f7e18b78a9346`. Checked on the mounted DMG:
+     /Applications link, `codesign --verify --deep --strict`, arm64-only binaries, no build-folder
+     paths in `otool -L`, `--version`, and a launch that found PDFium, engines, dictionaries and
+     templates inside the bundle and opened its window. Not hand-tested (per the user, betas wait).
+
+## Sync-safe names (urgent fix, user, 29 Nov)
+
+187. **The sweep's folder is `.spectrum/tex-build`, not `.spectrum/aux`**: `AUX` is a Windows device
+     name, so Windows can't create it and OneDrive refuses to sync it even from a Mac. The next sweep
+     moves an existing `.spectrum/aux` into `tex-build` (keeping any newer copy already there) and
+     removes it, clearing the sync error. (`aux_sweep.rs`)
+188. **One name check for the whole app**: `spectrum_core::names::sync_safe` rejects Windows device
+     names (CON, PRN, AUX, NUL, COM0–9, LPT0–9, any case, with or without an extension), OneDrive and
+     SharePoint names (`.lock`, `desktop.ini`, `~$…`, `_vti_`), `< > : " / \ | ? *` and control
+     characters, and leading/trailing spaces or trailing dots. The four separate copies of the
+     device check (project, template, import, the app's file actions) now call it.
+189. **A test scans every crate's source** for `.spectrum/…` literals and `APP_DIR` joins and runs each
+     segment through `sync_safe`, so a reserved internal name fails the gate. The one deliberate
+     exception, the legacy `aux` folder the migration reads, is a named constant the scan skips.
+
+## Editor themes, fonts, shortcuts, Vim (session 2e)
+
+190. **All 28 of 2.8's editor themes plus the new Spectrum pair (30)**, each checked against
+     `editorThemes.ts` by a test; light/dark picks and the 12 per-role overrides follow 2.8's
+     `themeFor` / `chosenColours`; scope bars still follow the chosen theme.
+191. **The four mono fonts are unpacked from WOFF to TTF** because DirectWrite won't load WOFF; OFL
+     texts in `assets/fonts/`, THIRD_PARTY_NOTICES updated. Font size is clamped to 8–32. (`prefs.rs`)
+192. **2d's line commands (E12, E14–E18) were built here** because the shortcut table binds them.
+     (`view/lines.rs`)
+193. **Shortcut rows bind by action name**; the six whose actions don't exist yet (e.g. Go to line,
+     E11) bind once those actions land. (`keymap.rs`)
+194. **Vim uses the regex crate's pattern syntax; `:q` / `:wq` close the tab.** Deferred: marks,
+     macros, visual block, and `.` replaying text typed through an input method. (`vim/ex.rs`)
+
+## Home grid, folder menu, switcher (user's UX polish)
+
+195. **The title bar's Home button keeps honouring the "Home opens on" setting** (default Home root);
+     the switcher's "Go to Home" always goes to the root. (`workspace/view.rs`)
+196. **"↑ Up to <parent>" is one parent submenu**, not the whole ancestor chain; its folders open as
+     submenus, and "Browse all folders (Home)" covers the root. (`switcher.rs`)

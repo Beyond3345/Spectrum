@@ -48,7 +48,9 @@ the crate; the ledger links here.
   `set_ghost_text(Option<GhostText { offset, text }>)` (may hold several lines).
 - Actions (namespace `editor`): Move*/Select* (Left, Right, Up, Down, WordLeft, WordRight, ToLineStart, ToLineEnd, PageUp,
   PageDown, ToStart, ToEnd), SelectAll, Backspace, Delete, DeleteWordLeft/Right, Newline, Tab, Outdent, Undo, Redo, Copy, Cut,
-  Paste, Fold, Unfold, FoldAll, UnfoldAll, Cancel. Not wired into the workspace yet (4b).
+  Paste, Fold, Unfold, FoldAll, UnfoldAll, Cancel; 2e: IndentLines, OutdentLines, ToggleComment (`%`, `//`, `<!-- -->`),
+  MoveLinesUp/Down, DuplicateLinesUp/Down, DeleteLines, Bold, Italic, Emphasis (2.8's `wrapIn`), SelectNextMatch,
+  SelectAllMatches, AddCursorAbove/Below, GoToMatchingBracket.
 - Perf: `cargo test --release -p spectrum-editor --test perf -- --ignored --nocapture` (core, language layer); `--test frames` (view).
 - Input, find, typing (2d). `EditorView` is a full `EntityInputHandler`: a composition is typed at every cursor (the
   platform's ranges are the primary's), is one undo step, is underlined, and the candidate window sits under it
@@ -72,3 +74,17 @@ the crate; the ledger links here.
 - To-dos: `set_todo_marks(Vec<TodoMark { id, range, hue, title, words, gone: Option<TodoGone::{Removed, Changed}> }>)`
   and `todo_marks()` (ranges follow edits as 2.8's `todoHighlights.ts`: a view's edit is the person's, `origin: None` is a
   program's); `TODO` / `\todo` forms are washed on their own. `environment_at_cursor(cx)` (LaTeX) for the status line.
+- Shortcuts (2e), `keymap`: `SHORTCUTS: &[Shortcut { id, label, group: ShortcutGroup, mac, other, action: Option<&str>,
+  contexts }]` is 2.8's table (ids, labels, groups, per-platform defaults in 2.8's notation); each row names its GPUI action
+  and key contexts, so `bind_shortcuts(&settings.shortcuts, cx)` binds editor, PDF and app keys alike, replacing whatever was
+  bound to those actions (call after the other bindings; `init` binds the defaults). Rows whose action isn't registered yet
+  wait for it: `editor::GoToLine`, `editor::SuggestCompletion`, `spectrum::SaveCheckpoint`, `spectrum::CompileOpenDocument`,
+  `spectrum::ToggleAssistant`, `spectrum::CheckGrammar` (name a new action so and its key binds). Settings helpers (11a):
+  `shortcut(id)`, `shortcut_key(overrides, id, mac)`, `canonical`, `format_shortcut` (⇧⌘K / Ctrl+Shift+K), `to_keystrokes`
+  (GPUI), `from_keystroke` (recording), `shortcut_problem(binding, id, overrides, mac)` (2.8's messages), `fixed_shortcuts(mac)`.
+- Vim and Emacs (2e): `KeyMode::{Standard, Vim, Emacs}` is a global (`KeyMode::from_settings`); every `EditorView` holds a
+  keystroke interceptor that, when its editor is focused, turns keys into its own commands before the key bindings
+  (`src/vim.rs` is a pure state machine answering ops; Emacs is a table in `view/modal.rs`). `vim_mode() -> Option<VimMode>`;
+  Normal mode draws a block cursor and refuses text input (IME too); a calm pill bottom-right shows the mode, pending keys,
+  the `:` line or Emacs' prefix. `:w` dispatches `spectrum::SaveFile`, `:q` `spectrum::CloseTab`, Emacs' `M-g g`
+  `editor::GoToLine` (by name, so the editor needs no app types).

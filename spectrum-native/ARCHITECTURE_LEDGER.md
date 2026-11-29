@@ -35,7 +35,7 @@ What exists, so no session duplicates it. Update at the end of every session. Ke
 
 ## Tooling
 
-- `cargo xtask check`: the gate (fmt, clippy `-D warnings`, test). `cargo xtask fetch-pdfium`: PDFium for tests and dev builds.
+- `cargo xtask check`: the gate (fmt, clippy `-D warnings`, test). `cargo xtask fetch-pdfium`: PDFium for tests and dev builds. `cargo xtask package-mac --version <v>`: the Apple silicon app and DMG, checked from the DMG ([API.md](crates/spectrum-xtask/API.md)).
 - `SPECTRUM_SNAPSHOT=1 cargo test -p spectrum-app --test snapshot`: renders views offscreen to
   `target/snapshots/*.png` (Mac only; cases live in its `mod mac`). Add a case there for every new view.
 - `cargo test --release -p spectrum-editor --test frames -- --ignored --nocapture`: the editor's frame times in an
@@ -220,6 +220,8 @@ Each crate's API is in `crates/<crate>/API.md`; read only the ones your session 
 ## Globals
 
 - `SpectrumTheme` (spectrum-theme); the kit's `Theme` is driven from it, never edited directly.
+  It carries `EditorPrefs` (editor theme per appearance, colours, font; 2e). spectrum-editor: `TypingSettings`, `KeyMode`
+  (Standard/Vim/Emacs). `spectrum_app::editor_settings::apply(&settings, cx)` sets all three and binds the shortcut table.
 - spectrum-app: `shell::Paths` (the app's folders), the workspace's engines (`workspace::set_toolchain`) and checkers, each
   found once per run off the UI thread.
 

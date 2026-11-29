@@ -96,7 +96,10 @@ fn kept_source(root: &Path, main_rel: &str, text: &str) -> std::io::Result<PathB
     } else {
         format!("{main_rel}.typ")
     };
-    let file = root.join(".spectrum").join("compile").join(name);
+    let file = root
+        .join(spectrum_core::project::APP_DIR)
+        .join("compile")
+        .join(name);
     if std::fs::read_to_string(&file).ok().as_deref() != Some(text) {
         if let Some(dir) = file.parent() {
             std::fs::create_dir_all(dir)?;

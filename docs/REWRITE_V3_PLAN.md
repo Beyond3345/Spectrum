@@ -107,7 +107,7 @@ The blueprint now carries mockups for every major screen (Blueprints 4–12) and
   optional AI cards (Models & Providers; Local Agents & MCP), first project; never shown to updaters.
 - **Auto-sweep of external compiler files (1a follow-up, in 1e)**: on project open or refresh (never
   mid-compile) move stray TeX working files (.aux, .log, .bbl, .synctex.gz, .fls, .fdb_latexmk …)
-  into `<project>/.spectrum/aux/<rel-path>`, skipping files changed in the last 2 s, locked files,
+  into `<project>/.spectrum/tex-build/<rel-path>`, skipping files changed in the last 2 s, locked files,
   symlinks and Git-tracked files; setting `autoTidyAuxFiles`, default on, in Settings › Projects.
 - **Research (7, 7b)**: 18 sources (5 default, 8 more zero-key, 5 optional key sources), user-pinned
   source pills (`researchPinnedSources`) and discipline presets; Reference Helper separate from

@@ -60,10 +60,15 @@ pub(crate) enum Sheet {
     Universe(Entity<UniverseView>),
 }
 
-/// The templates Spectrum ships: `$SPECTRUM_TEMPLATES`, the app bundle's (`Resources/templates`, or
-/// `templates` beside the program on Windows), else the repository's in a dev build.
+/// The templates Spectrum ships.
 pub(crate) fn templates(paths: &AppPaths) -> Templates {
-    let seed = std::env::var_os("SPECTRUM_TEMPLATES")
+    Templates::new(paths, templates_dir())
+}
+
+/// Where the bundled templates are: `$SPECTRUM_TEMPLATES`, the app bundle's (`Resources/templates`,
+/// or `templates` beside the program on Windows), else the repository's in a dev build.
+pub(crate) fn templates_dir() -> PathBuf {
+    std::env::var_os("SPECTRUM_TEMPLATES")
         .map(PathBuf::from)
         .or_else(|| {
             let exe = std::env::current_exe().ok()?;
@@ -72,8 +77,7 @@ pub(crate) fn templates(paths: &AppPaths) -> Templates {
                 .into_iter()
                 .find(|d| d.join("manifest.json").is_file())
         })
-        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../templates"));
-    Templates::new(paths, seed)
+        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../templates"))
 }
 
 /// 2.8's blank projects for Typst and Markdown; LaTeX's is the Simple document.

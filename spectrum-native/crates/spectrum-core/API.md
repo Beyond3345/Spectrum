@@ -29,7 +29,7 @@ the crate; the ledger links here.
   `Proxy { server: ProxyServer, no_proxy, source: ProxySource }`. `net::gate`: `SCHOLARLY_HOSTS`, `TOOL_HOSTS`,
   `clean_host(s)`, `host_allowed`, `gate_env(port)`.
 - `project::sweep_external_aux(root) -> SweepReport { moved, skipped: (rel, SkipReason) }` into `aux_dir(root)`
-  (`.spectrum/aux`); `project::open_folder(registry, folder)`. `AppPaths::{setup_file, legacy_storage_file, network_file}`.
+  (`.spectrum/tex-build`, migrating an old `.spectrum/aux`); `names::{sync_safe, is_reserved_device, NameProblem}`: the one check for file and folder names; `project::open_folder(registry, folder)`. `AppPaths::{setup_file, legacy_storage_file, network_file}`.
 - `keystore`: `KeyStore<S: SecretStore>` (`store_keys`, `with_keys`, `held_values`, `hold_values`),
   `SystemSecretStore::new(&AppPaths)` (Keychain / DPAPI), `key_ref`, `ref_id`.
 - `write_atomic(path, bytes)`: a temp file in the same folder, then a rename, keeping the file's permissions (the

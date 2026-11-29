@@ -19,10 +19,10 @@ mod mac {
     use spectrum_app::theme_preview::ThemePreviewView;
     use spectrum_core::AppPaths;
     use spectrum_editor::{
-        DiffHunk, EditorView, GhostText, HunkKind, Language, LineMarker, MarkerKind, Selection,
-        SelectionSet, SharedDocument, Squiggle, SquiggleKind,
+        DiffHunk, EditorView, GhostText, HunkKind, KeyMode, Language, LineMarker, MarkerKind,
+        Selection, SelectionSet, SharedDocument, Squiggle, SquiggleKind,
     };
-    use spectrum_theme::{ColourStyle, ThemeMode};
+    use spectrum_theme::{ColourStyle, EditorPrefs, SpectrumTheme, ThemeMode};
     use std::path::{Path, PathBuf};
     use std::time::Duration;
 
@@ -223,6 +223,66 @@ def f(x):
         (window, editor.unwrap())
     }
 
+    /// 2.8's themes through the picker (Classic in both modes, Dracula, Solarized), each with one
+    /// of the bundled fonts, and Vim's Normal and Visual modes with the mode pill.
+    fn editor_theme_snapshots(cx: &mut VisualTestAppContext) {
+        for (name, mode, theme, font) in [
+            (
+                "classic-light",
+                ThemeMode::Light,
+                "spectrum-light-classic",
+                "system",
+            ),
+            (
+                "classic-dark",
+                ThemeMode::Dark,
+                "spectrum-dark-classic",
+                "system",
+            ),
+            ("dracula", ThemeMode::Dark, "dracula", "fira-code"),
+            (
+                "solarized-light",
+                ThemeMode::Light,
+                "solarized-light",
+                "jetbrains-mono",
+            ),
+            (
+                "gruvbox-dark",
+                ThemeMode::Dark,
+                "gruvbox-dark",
+                "ibm-plex-mono",
+            ),
+            (
+                "github-light",
+                ThemeMode::Light,
+                "github-light",
+                "source-code-pro",
+            ),
+        ] {
+            set_theme(cx, mode, ColourStyle::Spectrum);
+            let mut prefs = EditorPrefs {
+                light: theme.into(),
+                dark: theme.into(),
+                ..EditorPrefs::default()
+            };
+            prefs.font.id = font.into();
+            cx.update(|cx| SpectrumTheme::set_editor_prefs(prefs, cx));
+            let (window, _) = open_editor(cx, LATEX, Language::Latex, "= \\mathbb{R}");
+            save(cx, window, &format!("editor-theme-{name}"));
+        }
+        set_theme(cx, ThemeMode::Light, ColourStyle::Spectrum);
+        cx.update(|cx| {
+            SpectrumTheme::set_editor_prefs(EditorPrefs::default(), cx);
+            cx.set_global(KeyMode::Vim);
+        });
+        let (window, _) = open_editor(cx, LATEX, Language::Latex, "{Functions}");
+        cx.simulate_keystrokes(window.into(), "2 d");
+        save(cx, window, "editor-vim-normal");
+        cx.simulate_keystrokes(window.into(), "escape v e e");
+        save(cx, window, "editor-vim-visual");
+        cx.update(|cx| cx.set_global(KeyMode::Standard));
+    }
+
     /// The editor in each language, then every layer it can paint over one file.
     fn editor_snapshots(cx: &mut VisualTestAppContext, suffix: &str) {
         for (name, text, language, needle) in [
@@ -358,6 +418,7 @@ def f(x):
         let project = mockup_project(temp.path());
 
         cx.update(spectrum_editor::init);
+        editor_theme_snapshots(&mut cx);
         for (suffix, mode) in [("light", ThemeMode::Light), ("dark", ThemeMode::Dark)] {
             set_theme(&mut cx, mode, ColourStyle::Spectrum);
             editor_snapshots(&mut cx, suffix);

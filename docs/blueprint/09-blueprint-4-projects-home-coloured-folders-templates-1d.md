@@ -51,11 +51,10 @@ Settings
 **Folders** & **Projects**
 Sort: Modified  •  Grid | List
 
+MOSFET Labs
 4 projects
 
-MOSFET Labs
-
-Updated 2h ago • Customisable colour & symbol
+Folder…
 
 1. Introduction
 

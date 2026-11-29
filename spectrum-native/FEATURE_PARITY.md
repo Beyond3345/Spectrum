@@ -178,24 +178,24 @@ into the docked bottom-left panel the plan now draws (row L4).
 | E9 | Long lines wrap under their own indent; formulas break between terms | fe/editor/latexEditor.ts | 2c | built (in the editor view; in the workspace since 4b) |
 | E10 | Find and replace `⌘F`, find next/previous (`F3`/`⇧F3` on Windows) | fe/app/EditorPage.tsx (@codemirror/search) | 2d | built (bar in the editor view: case, whole word, regex, count, Replace, All) |
 | E11 | Go to line `⌃G` | fe/app/shortcuts.ts | 2d | not started |
-| E12 | Multiple cursors: `⌘D` next match, `⇧⌘L` all matches, `⌥⌘↑/↓` cursor above/below | fe/app/shortcuts.ts | 2d | not started |
+| E12 | Multiple cursors: `⌘D` next match, `⇧⌘L` all matches, `⌥⌘↑/↓` cursor above/below | fe/app/shortcuts.ts | 2d | built (2e: ⌘D, ⇧⌘L, ⌥⌘↑/↓ as editor actions, bound from the shortcut table) |
 | E13 | Alt-click adds a cursor, in every file | guide (TexLab) | 2d | built (Alt-click in the view; in the workspace since 4b) |
-| E14 | Indent/unindent `⌘] ⌘[`, Tab on a selection indents, Tab alone indents at the cursor (4 spaces) | fe/editor/latexEditor.ts | 2d | partial (Tab and Shift-Tab in the view; `⌘] ⌘[` are 2d's) |
-| E15 | Comment/uncomment `⌘/` (per language) | fe/app/shortcuts.ts | 2d | not started |
-| E16 | Move lines `⌥↑/↓`, duplicate `⇧⌥↑/↓`, delete lines `⇧⌘K` | fe/app/shortcuts.ts | 2d | not started |
-| E17 | Bold/italic/emphasis `⌘B ⌘I ⇧⌘E` wrap in `\textbf`/`\textit`/`\emph` (language-aware) | fe/app/shortcuts.ts | 2d | not started |
-| E18 | Go to matching bracket `⇧⌘\` | fe/app/shortcuts.ts | 2d | not started |
+| E14 | Indent/unindent `⌘] ⌘[`, Tab on a selection indents, Tab alone indents at the cursor (4 spaces) | fe/editor/latexEditor.ts | 2d | built (Tab and Shift-Tab; 2e: `⌘] ⌘[` as IndentLines / OutdentLines) |
+| E15 | Comment/uncomment `⌘/` (per language) | fe/app/shortcuts.ts | 2d | built (2e: `%` in LaTeX and BibTeX, `//` in Typst, `<!-- -->` around Markdown lines) |
+| E16 | Move lines `⌥↑/↓`, duplicate `⇧⌥↑/↓`, delete lines `⇧⌘K` | fe/app/shortcuts.ts | 2d | built (2e) |
+| E17 | Bold/italic/emphasis `⌘B ⌘I ⇧⌘E` wrap in `\textbf`/`\textit`/`\emph` (language-aware) | fe/app/shortcuts.ts | 2d | built (2e: 2.8's `wrapIn`, which wrapped in `\textbf` and kin in every language) |
+| E18 | Go to matching bracket `⇧⌘\` | fe/app/shortcuts.ts | 2d | built (2e) |
 | E19 | IME input (Cantonese, Pinyin, Japanese) | — | 2d | partial (complete handler, compositions at every cursor, tested through GPUI's input handler; hand tests on a real IME pending: Windows checklist) |
 | E20 | Save `⌘S`; unsaved marks on tabs | fe/app/EditorPage.tsx | 4b (was 2c: needs the editor in the workspace) | built (4b; also saves 1.5 s after typing stops, as 2.8) |
 | E21 | Unsaved changes flushed on quit; "Changes weren't saved" if not | tauri/src/main.rs (flush) | 10a | not started |
 | E22 | File changed on disk reloads when clean; asks keep mine / use theirs / compare when dirty; the unused text kept in a checkpoint | fe/editor/heldFiles.ts, fe/app/EditorPage.tsx | 4b + 8 (was 2c + 8) | partial (4b: a clean file reloads; a changed one asks keep mine / use the file on disk; compare and the checkpoint of the unused text: 8b) |
 | E23 | File deleted on disk marked in its tab instead of re-created by a save | fe/editor/heldFiles.ts | 4b (was 2c: needs the editor in the workspace) | built (4b: the tab reads "deleted", the pause-and-save leaves it, Save asks before putting it back) |
-| E24 | Editor font: system, 4 bundled (JetBrains Mono, Fira Code, IBM Plex Mono, Source Code Pro) or any installed by name; font size | fe/app/settings.ts | 2e | not started |
-| E25 | Editor themes, light and dark chosen separately: Spectrum, GitHub, One, Solarized, Xcode, Tokyo Night, Catppuccin, Gruvbox, Nord, Dracula, Monokai, Rosé Pine, Ayu, Texifier-like, Overleaf-like | fe/editor/editorThemes.ts | 2e | not started |
-| E26 | 2.8's Spectrum themes kept as Spectrum Light Classic/Dark; new Spectrum Light/Dark the default | REWRITE_V3_PLAN (fix) | 2e | not started |
-| E27 | Each theme colour changeable per mode (bg, fg, gutter, active line, selection, cursor, command, comment, bracket, maths, argument, environment) | fe/app/settings.ts (editorColours) | 2e | not started |
-| E28 | Editing keys Standard / Vim / Emacs; `:w` saves in Vim | fe/editor/keymaps.ts | 2e | not started |
-| E29 | Shortcuts customisable (see Settings S-SH) | fe/app/shortcuts.ts | 2e | not started |
+| E24 | Editor font: system, 4 bundled (JetBrains Mono, Fira Code, IBM Plex Mono, Source Code Pro) or any installed by name; font size | fe/app/settings.ts | 2e | built (2e: system, the four bundled and a typed name, size; the Settings pane is 11a's) |
+| E25 | Editor themes, light and dark chosen separately: Spectrum, GitHub, One, Solarized, Xcode, Tokyo Night, Catppuccin, Gruvbox, Nord, Dracula, Monokai, Rosé Pine, Ayu, Texifier-like, Overleaf-like | fe/editor/editorThemes.ts | 2e | built (2e: all 28 of 2.8's themes, picked per appearance from settings; the picker's pane is 11a's) |
+| E26 | 2.8's Spectrum themes kept as Spectrum Light Classic/Dark; new Spectrum Light/Dark the default | REWRITE_V3_PLAN (fix) | 2e | built (2e) |
+| E27 | Each theme colour changeable per mode (bg, fg, gutter, active line, selection, cursor, command, comment, bracket, maths, argument, environment) | fe/app/settings.ts (editorColours) | 2e | built (2e: `editorColours` per mode on top of the theme; the colour wells are 11a's) |
+| E28 | Editing keys Standard / Vim / Emacs; `:w` saves in Vim | fe/editor/keymaps.ts | 2e | built (2e: Vim (modes, motions, operators, text objects, registers, `.`, search, `:w :s :N`) and Emacs keys as a layer over the editor's commands; mode pill) |
+| E29 | Shortcuts customisable (see Settings S-SH) | fe/app/shortcuts.ts | 2e | built (2e: 2.8's table bound from `shortcuts` in settings; the recording pane is 11a's) |
 | E30 | Errors and warnings of the last compile underlined at their place, hover for the message | fe/editor/compileMarks.ts | 3d / 5c | partial (4b/3d: underlines and gutter dots; the hover message: 5c) |
 | E31 | Overfull/underfull boxes not underlined unless the setting is on | fe/app/settings.ts (underlineBoxWarnings) | 5c | not started |
 | E32 | Right-click menu: Cut, Copy, Paste, Preview this figure, Add to-do here, Cite from Zotero…, Jyutping wraps, Format document, spelling fixes | fe/app/EditorPage.tsx | 4b (+ owners; was 2c) | partial (4b: Cut, Copy, Paste; the other items with their owners) |
@@ -233,7 +233,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 
 | # | Feature | 2.8.1 source | 3.0.0 session | Status |
 |---|---|---|---|---|
-| LS1 | TexLab 5.26 bundled, started per open project | be/services/texlabService.js | 5a/5c | partial (4b starts TexLab and Tinymist for a project when this computer has them and keeps open files in step; bundling: 10) |
+| LS1 | TexLab 5.26 bundled, started per open project | be/services/texlabService.js | 5a/5c | partial (4b starts TexLab and Tinymist for a project when this computer has them and keeps open files in step; bundled in the app by `cargo xtask package-mac`) |
 | LS2 | TexLab squiggles: undefined refs/cites, duplicate/unused labels, missing braces, wrong `\end`, `.bib` mistakes, with hover message | fe/editor/lsp/texlab.ts | 5c | partial (4b: underlines from the server's diagnostics, not yet run against a real TexLab; hover message: 5c) |
 | LS3 | Hover shows a citation's entry or what a `\ref` points to | fe/editor/lsp/texlab.ts | 5c | not started |
 | LS4 | Go to definition `F12` / `⌘`-click on `\ref`, `\cite`, `\input` | fe/editor/lsp/texlab.ts | 5c | not started |
@@ -731,10 +731,10 @@ into the docked bottom-left panel the plan now draws (row L4).
 | S-AP5 | See-through window (Liquid Glass/frosted) with Clarity; solid under Reduce transparency | tauri/src/main.rs (follow_glass) | 0b + 11a | partial (blurred window, decision 20) |
 | S-AP6 | PDF page colour for light and dark | fe/app/settings.ts | 4a + 11a | partial (colours built; the Settings rows are 11a's) |
 | **Shortcuts** | | | | |
-| S-SH1 | Every shortcut listed by group; click and press keys; Delete removes; Escape cancels | fe/app/shortcuts.ts | 2e + 11a | not started |
-| S-SH2 | Clashes marked; system shortcuts refused; canvas key clashes explained | fe/app/shortcuts.ts | 2e | not started |
-| S-SH3 | Fixed shortcuts listed (find, undo, redo, settings, LSP keys, Esc Tab) | fe/app/shortcuts.ts | 2e | not started |
-| S-SH4 | Restore all defaults; Dvorak/Colemak match labelled keys | fe/app/shortcuts.ts | 2e | not started |
+| S-SH1 | Every shortcut listed by group; click and press keys; Delete removes; Escape cancels | fe/app/shortcuts.ts | 2e + 11a | partial (2e: the table, labels and recording helper in `spectrum_editor::keymap`; the pane is 11a's) |
+| S-SH2 | Clashes marked; system shortcuts refused; canvas key clashes explained | fe/app/shortcuts.ts | 2e | partial (2e: `shortcut_problem` gives 2.8's messages; showing them is 11a's) |
+| S-SH3 | Fixed shortcuts listed (find, undo, redo, settings, LSP keys, Esc Tab) | fe/app/shortcuts.ts | 2e | partial (2e: `fixed_shortcuts`; listing them is 11a's) |
+| S-SH4 | Restore all defaults; Dvorak/Colemak match labelled keys | fe/app/shortcuts.ts | 2e | partial (2e: an empty `shortcuts` is the defaults; GPUI matches Dvorak/Colemak keys by their character: hand test) |
 | **System & Network** | | | | |
 | S-SY1 | Proxy found from the field, macOS network settings or shell variables; shown with source, credentials hidden; Save/Clear | fe/app/ProxySettings.tsx, be/services/networkProxy.js | 1e | partial (1e: typed, scutil and shell proxy found and used; the Settings rows are 11a) |
 | S-SY2 | Tools check, Folders, Check again | fe/app/SettingsSheet.tsx | 3e | partial (logic in spectrum-compile; UI 11a) |
@@ -747,7 +747,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | S-ED3 | Show the maths at the cursor | fe/app/settings.ts | 2d | partial (obeyed through `TypingSettings`; the Settings row is 11a's) |
 | S-ED4 | New to-dos go | fe/app/settings.ts | 11c | not started |
 | S-ED5 | Jump between source and PDF: double-click switch, highlight colour (accent/yellow/green/pink/blue/custom), seconds; PDF follows the open file | fe/app/settings.ts | 4b | partial (4b reads the switch, colour and seconds; the Settings UI: 11a; PDF follows the open file: 4c) |
-| S-ED6 | Font, size, keys, light/dark themes, colours | fe/app/settings.ts | 2e | not started |
+| S-ED6 | Font, size, keys, light/dark themes, colours | fe/app/settings.ts | 2e | partial (2e: every one read from settings and applied; the pane is 11a's) |
 | **Engines** | | | | |
 | S-EN1 | Open Logs on failure; Underline boxes | fe/app/settings.ts | 3d | not started |
 | S-EN2 | LaTeX tab: compiler, auto compile, error handling, bib tool, draft, precompile, syntax check, live output per engine, TeX folder, xjyutping folder | fe/app/SettingsSheet.tsx | 3d + 11a | partial (3d: the compile menu carries the compiler, auto compile, bib tool, draft, precompile, syntax check; the Settings tab: 11a) |
@@ -822,7 +822,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | OS11 | Bin / Recycle Bin for deletes | be/routes/projects.js (trash) | 1c | built |
 | OS12 | Liquid Glass app icon on macOS 26; Fluent icons on Windows; SF Symbols on Mac | fe/app/Icon.tsx | 10b / 0b | not started |
 | OS13 | Windows: per-user installer, no admin, Start menu, `%APPDATA%\com.beyond3345.spectrum` | src-tauri (NSIS) | 10c | not started |
-| OS14 | Mac DMG layout, ad-hoc signing, hardened runtime, macOS 13.5+ | tauri/tauri.conf.json | 10b | not started |
+| OS14 | Mac DMG layout, ad-hoc signing, hardened runtime, macOS 13.5+ | tauri/tauri.conf.json | 10b | partial (beta: `cargo xtask package-mac` builds the app and DMG, ad hoc or Developer ID with the hardened runtime, 13.5+, document types; no Finder window layout, notarising: 10b) |
 | OS15 | Links open in the default browser | tauri plugin opener | 10a | not started |
 | OS16 | Data dir `com.beyond3345.spectrum`, Windows `Ctrl` for `⌘` key labels | — | 1a / 2e | built (paths) |
 
@@ -864,7 +864,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | AX2 | Every icon button labelled for screen readers (2.8 used aria-label throughout) | fe/** | 11e accessibility & copy pass | not started |
 | AX3 | Full keyboard operation: menus, palette, review keys, to-do moves without a mouse | fe/editor/TodosList.tsx, fe/editor/HunkReview.tsx | 11e | not started |
 | AX4 | Reduce transparency gives solid surfaces | fe/styles | 0b + 11e | not started |
-| AX5 | Windows shortcut table (`Ctrl`, `Alt`, F3, `Ctrl+Y`) | fe/app/shortcuts.ts | 2e | not started |
+| AX5 | Windows shortcut table (`Ctrl`, `Alt`, F3, `Ctrl+Y`) | fe/app/shortcuts.ts | 2e | built (2e: Ctrl for Mod, Alt alternatives, F3 / Shift+F3, Ctrl+Y, ⇧⌥P preview) |
 | AX6 | Typst templates export as PDF/UA-1 with `alt-text.typ` for equations | templates/typst-* | 1d + 3d | partial (1d: every Typst template compiles as PDF/UA-1 with alt-text.typ; export UI 3d) |
 
 ## On-disk compatibility
@@ -932,7 +932,7 @@ New 3.0.0 requirements beyond 2.8.1. Same rules: tick when built, never delete.
 | N4 | Projects Home sidebar: nested folder tree with counts, Archived row, Tags, Sources | Blueprint 4 | 1d | built |
 | N5 | Template style-guide audit (LATEX_STYLE 14 points, TYPST_STYLE 12 points) + templates tests in Rust CI | blueprint addendum | 1d | built |
 | N6 | First run: 3 engine cards, 2 AI cards, first project | Blueprint 11 | 1e | built |
-| N7 | Auto-sweep external compiler files into `.spectrum/aux/` on open/refresh (`autoTidyAuxFiles`, default on) | blueprint Phase 1 | 1e | built (Settings › Projects toggle is 11a) |
+| N7 | Auto-sweep external compiler files into `.spectrum/tex-build/` on open/refresh (`autoTidyAuxFiles`, default on) | blueprint Phase 1 | 1e | built (Settings › Projects toggle is 11a) |
 | N8 | Research: 8 more zero-key sources (DBLP, Europe PMC, INSPIRE-HEP, DOAJ, ERIC, HAL, DataCite/Zenodo, Open Library) | blueprint Phase 7 | 7, 7b | not started |
 | N9 | Research: 5 optional key sources (NASA ADS, CORE, IEEE Xplore, Springer Nature, Scopus), keys in keystore | blueprint Phase 7 | 7, 7b | not started |
 | N10 | Pinned source pills (`researchPinnedSources`) in Settings › Search & Web, + Sources popover, discipline presets | blueprint Phase 7 | 7b, 11a | not started |

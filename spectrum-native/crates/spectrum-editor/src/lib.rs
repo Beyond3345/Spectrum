@@ -7,6 +7,7 @@ mod display;
 mod document;
 mod element;
 mod history;
+pub mod keymap;
 mod layout;
 mod maths;
 mod model;
@@ -20,6 +21,7 @@ mod tex_context;
 mod todos;
 mod typing;
 mod view;
+mod vim;
 
 pub use buffer::{Bias, Buffer, Change, LineEnding, Point, PointUtf16};
 pub use document::{Applied, Document, Edit, Transaction};
@@ -39,7 +41,8 @@ pub use syntax::{
 };
 pub use todos::{Todo, todos};
 pub use view::{
-    DiffHunk, EditorEvent, EditorView, GhostText, HunkKind, KEY_CONTEXT, LineMarker,
+    DiffHunk, EditorEvent, EditorView, GhostText, HunkKind, KEY_CONTEXT, KeyMode, LineMarker,
     MATHS_PREVIEW_DELAY, MarkerKind, Motion, PreviewEvent, Squiggle, SquiggleKind, TodoGone,
     TodoMark, TypingSettings, init,
 };
+pub use vim::VimMode;

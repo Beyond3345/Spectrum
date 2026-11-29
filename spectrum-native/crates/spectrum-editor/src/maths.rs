@@ -102,13 +102,17 @@ fn closer_at(text: &str, closer: &str, from: usize) -> Option<usize> {
     None
 }
 
-/// `\n[ \t]*\n` somewhere in the text.
+/// `\n[ \t]*\r?\n` somewhere in the text.
 fn has_blank_line(text: &str) -> bool {
     text.split('\n')
         .skip(1)
         .collect::<Vec<_>>()
         .split_last()
-        .is_some_and(|(_, inner)| inner.iter().any(|l| l.trim_matches([' ', '\t']).is_empty()))
+        .is_some_and(|(_, inner)| {
+            inner
+                .iter()
+                .any(|l| l.trim_matches([' ', '\t', '\r']).is_empty())
+        })
 }
 
 /// Where a Markdown paragraph starts before `pos` (pandoc's maths never crosses a blank line).
@@ -126,7 +130,7 @@ pub fn paragraph_start(text: &str, pos: usize) -> usize {
         let rest = &bytes[from + i + 1..pos];
         let spaces = rest
             .iter()
-            .take_while(|b| **b == b' ' || **b == b'\t')
+            .take_while(|b| **b == b' ' || **b == b'\t' || **b == b'\r')
             .count();
         if rest.get(spaces) == Some(&b'\n') {
             start = from + i + 1 + spaces + 1;
@@ -386,5 +390,34 @@ mod tests {
         assert_eq!(fig("\\begin{tikzpicture} \\draw |(0,0);"), None);
         assert_eq!(figure_at("one two three", 4..7).unwrap().piece, "two");
         assert_eq!(figure_at("one   three", 3..6), None);
+    }
+
+    #[test]
+    fn crlf_blank_line_stops_inline_maths_and_splits_markdown_paragraphs() {
+        let crlf = "Price is $10\r\n\r\nAnother $20 here.";
+        let pos = crlf.find("10").unwrap();
+        assert_eq!(
+            maths_at(crlf, pos, 0),
+            None,
+            "a CRLF blank line must stop inline $ maths just like LF does"
+        );
+
+        let md_crlf = "First paragraph.\r\n\r\nSecond $x + y$ paragraph.";
+        let md_pos = md_crlf.find("x + y").unwrap();
+        let expected_start = md_crlf.find("Second").unwrap();
+        assert_eq!(
+            paragraph_start(md_crlf, md_pos),
+            expected_start,
+            "paragraph_start must recognise CRLF blank lines on Windows"
+        );
+    }
+
+    #[test]
+    fn maths_at_handles_cjk_and_emoji_around_delimiters() {
+        let text = "中文 🚀 $a^2 + b^2 = c^2$ 粵拼";
+        let pos = text.find("b^2").unwrap();
+        let span = maths_at(text, pos, 0).unwrap();
+        assert_eq!(span.tex, "a^2 + b^2 = c^2");
+        assert!(!span.display);
     }
 }

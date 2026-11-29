@@ -594,30 +594,63 @@ impl HomeView {
         let entity = cx.entity();
         let menu_folder = f.clone();
         let el = if grid {
-            base.w(px(176. * scale))
+            // the project card's size and three rows, so folders and projects line up on a row
+            let width = 176. * scale;
+            let (menu_entity, more_folder) = (entity.clone(), f.clone());
+            let more = menu_button(
+                SharedString::from(format!("folder-more-{}", f.id)),
+                div()
+                    .px(px(4.))
+                    .py(px(6.))
+                    .child(more_dots(theme.text_tertiary)),
+                move |menu, window, cx| {
+                    HomeView::folder_menu(&menu_entity, &more_folder, menu, window, cx)
+                },
+            );
+            let (border, hover) = (tint.opacity(0.28), tint.opacity(0.55));
+            base.w(px(width))
                 .p(px(10.))
                 .flex()
                 .flex_col()
-                .gap(px(4.))
+                .gap(px(6.))
                 .rounded(px(RADIUS_CARD))
-                .bg(tint.opacity(0.09))
+                .bg(theme.bg_subtle)
                 .border_1()
-                .border_color(tint.opacity(0.28))
+                .border_color(border)
+                .hover(move |s| s.border_color(hover))
+                .child(
+                    div()
+                        .flex_none()
+                        .h(px(width * 0.56))
+                        .rounded(px(6.))
+                        .bg(tint.opacity(0.10))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(folder_glyph(theme, f, 34. * scale.sqrt())),
+                )
                 .child(
                     div()
                         .flex()
                         .items_center()
-                        .justify_between()
-                        .child(folder_glyph(theme, f, 20. * scale.sqrt()))
+                        .gap(px(6.))
+                        .child(name.flex_1())
                         .child(count_tag),
                 )
-                .child(name.mt(px(4.)))
                 .child(
                     div()
-                        .truncate()
-                        .text_size(px(11.))
-                        .text_color(theme.text_tertiary)
-                        .child(sub),
+                        .flex()
+                        .items_center()
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .text_size(px(11.))
+                                .text_color(theme.text_tertiary)
+                                .child(sub),
+                        )
+                        .child(more),
                 )
                 .into_any_element()
         } else {

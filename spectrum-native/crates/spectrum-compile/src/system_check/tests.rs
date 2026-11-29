@@ -1,5 +1,3 @@
-use spectrum_core::AppPaths;
-
 use super::*;
 
 /// `--version` as each program prints it: TeX Live 2026 on macOS 27 and Tectonic 0.17.0 from Homebrew (captured
@@ -174,7 +172,7 @@ async fn the_check_runs_what_it_finds_and_remembers_what_worked() {
         ),
     );
     script("biber", "echo 'lipo: bad' >&2; exit 1");
-    let paths = AppPaths::new(
+    let paths = spectrum_core::AppPaths::new(
         dir.path().join("data"),
         dir.path().join("logs"),
         dir.path().join("p"),
