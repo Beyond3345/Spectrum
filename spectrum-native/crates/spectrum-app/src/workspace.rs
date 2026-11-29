@@ -9,10 +9,14 @@ mod compile;
 mod documents;
 mod files;
 mod jump;
+mod language;
+mod lsp_items;
 mod marks;
+mod rename;
 mod sidebar;
 mod tools;
 mod view;
+mod words;
 
 use crate::actions::{MoveFileToBin, NewFile, NewFolder, RefreshFiles, RenameFile, ToggleSidebar};
 use crate::file_ops::{self, BIN};
@@ -156,6 +160,8 @@ pub struct WorkspaceView {
     log: String,
     servers: Vec<checks::Server>,
     servers_starting: bool,
+    /// What the language requests need (project words, own words) and the ones in flight.
+    lang: language::LanguageGlue,
     /// The title bar's Spectrum mark, drawn for the text colour it was made with.
     mark: Option<(gpui_kit::Hsla, Arc<gpui_kit::Image>)>,
     _subscriptions: Vec<Subscription>,
@@ -308,6 +314,7 @@ impl WorkspaceView {
             log: String::new(),
             servers: Vec::new(),
             servers_starting: false,
+            lang: language::LanguageGlue::default(),
             mark: None,
             _subscriptions: subscriptions,
             focus_handle,
@@ -442,6 +449,7 @@ impl WorkspaceView {
                         state.syntax().map(|syntax| syntax.outline(state.buffer()))
                     })
                     .unwrap_or_default();
+                this.outline_from_server(cx);
                 cx.notify();
             });
         });

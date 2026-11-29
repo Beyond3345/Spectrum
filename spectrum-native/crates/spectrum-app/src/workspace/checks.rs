@@ -4,6 +4,7 @@
 
 use super::WorkspaceView;
 use super::compile::toolchain;
+use super::marks::{Mark, Note};
 use crate::runtime::spawn_tokio;
 use futures::FutureExt as _;
 use futures::future::Shared;
@@ -63,7 +64,7 @@ fn content_change(change: &Change) -> TextDocumentContentChangeEvent {
 }
 
 /// A server's diagnostics as underlines; one with no width takes the word (or character) there.
-fn lsp_squiggles(buffer: &Buffer, diagnostics: &[lsp_types::Diagnostic]) -> Vec<Squiggle> {
+fn lsp_marks(buffer: &Buffer, diagnostics: &[lsp_types::Diagnostic]) -> Vec<Mark> {
     let offset = |p: Position| {
         buffer.point_utf16_to_offset(PointUtf16 {
             line: p.line as usize,
@@ -87,23 +88,44 @@ fn lsp_squiggles(buffer: &Buffer, diagnostics: &[lsp_types::Diagnostic]) -> Vec<
                 Some(DiagnosticSeverity::WARNING) => SquiggleKind::Warning,
                 Some(_) => SquiggleKind::Info,
             };
-            (start < end).then_some(Squiggle {
-                range: start..end,
-                kind,
+            (start < end).then(|| Mark {
+                squiggle: Squiggle {
+                    range: start..end,
+                    kind,
+                },
+                note: Note::Message(d.message.clone()),
             })
         })
         .collect()
 }
 
-fn lint_squiggles(lints: &[Lint], kind: SquiggleKind, len: usize) -> Vec<Squiggle> {
+fn lint_marks(lints: Vec<Lint>, kind: SquiggleKind, len: usize) -> Vec<Mark> {
     lints
-        .iter()
+        .into_iter()
         .filter(|l| l.range.start < l.range.end && l.range.end <= len)
-        .map(|l| Squiggle {
-            range: l.range.clone(),
-            kind,
+        .map(|l| Mark {
+            squiggle: Squiggle {
+                range: l.range.clone(),
+                kind,
+            },
+            note: Note::Lint(l),
         })
         .collect()
+}
+
+/// Up to eight spelling suggestions for a word, worked out off the UI thread (Hunspell can take
+/// a moment on a long word); none without the dictionaries.
+pub(super) fn suggestions(word: String, dialect: Dialect, cx: &mut App) -> Task<Vec<String>> {
+    let loading = checkers(dialect, cx);
+    cx.background_executor().spawn(async move {
+        let checkers = loading.await;
+        checkers.speller.as_ref().map_or_else(Vec::new, |speller| {
+            speller
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .suggest(&word)
+        })
+    })
 }
 
 /// The spelling and grammar checkers, loaded once per run.
@@ -137,7 +159,7 @@ pub(crate) fn dictionaries_dir() -> Option<PathBuf> {
     places.into_iter().find(|p| p.is_dir())
 }
 
-fn dialect(settings: &AppSettings) -> Dialect {
+pub(super) fn dialect(settings: &AppSettings) -> Dialect {
     settings
         .languages
         .iter()
@@ -192,7 +214,10 @@ impl WorkspaceView {
     }
 
     /// The open file's server, its URI there and its language.
-    fn doc_server(&self, ix: usize) -> Option<(&Arc<LanguageServer>, Uri, &'static str)> {
+    pub(super) fn doc_server(
+        &self,
+        ix: usize,
+    ) -> Option<(&Arc<LanguageServer>, Uri, &'static str)> {
         let rel = &self.docs[ix].rel;
         let (kind, language) = language_of(rel)?;
         let uri = file_uri(&self.root.join(rel)).ok()?;
@@ -311,11 +336,11 @@ impl WorkspaceView {
             file_uri(&self.root.join(&self.docs[ix].rel)).is_ok_and(|uri| uri == params.uri)
         });
         let Some(ix) = ix else { return };
-        let squiggles = lsp_squiggles(
+        let marks = lsp_marks(
             self.docs[ix].document.read(cx).buffer(),
             &params.diagnostics,
         );
-        self.docs[ix].marks.lsp = squiggles;
+        self.docs[ix].marks.lsp = marks;
         self.show_marks(ix, cx);
     }
 
@@ -323,6 +348,10 @@ impl WorkspaceView {
     /// is checked.
     pub(super) fn doc_opened(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
         self.lsp_open(ix, cx);
+        self.give_words(ix, cx);
+        if ix == 0 {
+            self.reload_language_words(cx);
+        }
         self.mark_compile(ix, cx);
         self.schedule_check(ix, Duration::ZERO, window, cx);
         self.start_servers(window, cx);
@@ -348,12 +377,14 @@ impl WorkspaceView {
         self.schedule_auto_compile(window, cx);
     }
 
-    pub(super) fn doc_saved(&mut self, ix: usize, _: &mut Context<Self>) {
+    pub(super) fn doc_saved(&mut self, ix: usize, cx: &mut Context<Self>) {
         if let Some((server, uri, _)) = self.doc_server(ix)
             && self.docs[ix].lsp_version > 0
         {
             server.did_save(&uri);
         }
+        // its labels, commands and keys, for the other files' completions
+        self.reload_language_words(cx);
     }
 
     pub(super) fn doc_closed(&mut self, ix: usize) {
@@ -363,19 +394,26 @@ impl WorkspaceView {
     }
 
     /// Checks a file's spelling and grammar once typing has paused for `pause`.
-    fn schedule_check(
+    pub(super) fn schedule_check(
         &mut self,
         ix: usize,
         pause: Duration,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let kind = DocKind::from_path(&self.docs[ix].rel);
+        let rel = &self.docs[ix].rel;
+        let kind = DocKind::from_path(rel);
+        let text_file = rel
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("txt"));
         let spell = self.settings.spell_check;
         let grammar = self.settings.english_grammar == EnglishGrammar::Harper;
-        if kind == DocKind::Plain || !(spell || grammar) {
+        // plain text is checked in .txt files only, not in .bib, .sty or code
+        if (kind == DocKind::Plain && !text_file) || !(spell || grammar) {
             return;
         }
+        let own_set = self.own_word_set();
+        let own_words = self.lang.own_words.clone();
         let options = GrammarOptions {
             dialect: dialect(&self.settings),
             oxford: match self.settings.oxford_comma {
@@ -384,7 +422,7 @@ impl WorkspaceView {
                 settings::OxfordComma::Off => OxfordComma::Off,
             },
             style: self.settings.grammar_style,
-            ignored_rules: Vec::new(),
+            ignored_rules: self.lang.ignored_rules.to_vec(),
         };
         let loading = checkers(options.dialect, cx);
         let document = self.docs[ix].document.downgrade();
@@ -402,17 +440,23 @@ impl WorkspaceView {
             let (spelling, grammar) = cx
                 .background_executor()
                 .spawn(async move {
-                    let spelling = match &checkers.speller {
+                    let mut spelling = match &checkers.speller {
                         Some(speller) if spell => speller
                             .lock()
                             .unwrap_or_else(PoisonError::into_inner)
                             .check(&text, kind),
                         _ => Vec::new(),
                     };
+                    // the user's and the project's words
+                    spelling.retain(|l| {
+                        !text
+                            .get(l.range.clone())
+                            .is_some_and(|word| super::words::is_own(word, &own_set))
+                    });
                     let grammar = if grammar {
                         checkers
                             .grammar
-                            .check(&text, kind, &options, &[], &stop)
+                            .check(&text, kind, &options, &own_words, &stop)
                             .lints
                     } else {
                         Vec::new()
@@ -432,8 +476,8 @@ impl WorkspaceView {
                     return;
                 };
                 let marks = &mut this.docs[ix].marks;
-                marks.spelling = lint_squiggles(&spelling, SquiggleKind::Spelling, len);
-                marks.grammar = lint_squiggles(&grammar, SquiggleKind::Grammar, len);
+                marks.spelling = lint_marks(spelling, SquiggleKind::Spelling, len);
+                marks.grammar = lint_marks(grammar, SquiggleKind::Grammar, len);
                 this.show_marks(ix, cx);
             });
         });
@@ -473,7 +517,7 @@ mod tests {
             message: "Undefined reference".into(),
             ..Default::default()
         };
-        let squiggles = lsp_squiggles(
+        let squiggles = lsp_marks(
             document.buffer(),
             &[
                 diagnostic(at(0, 5), at(0, 18), Some(DiagnosticSeverity::WARNING)),
@@ -482,10 +526,14 @@ mod tests {
             ],
         );
         let text = document.buffer().text();
-        assert_eq!(&text[squiggles[0].range.clone()], "\\ref{nowhere}");
-        assert_eq!(squiggles[0].kind, SquiggleKind::Warning);
-        assert_eq!(&text[squiggles[1].range.clone()], "\\ref{nowhere}");
-        assert_eq!(squiggles[1].kind, SquiggleKind::Error);
+        assert_eq!(&text[squiggles[0].squiggle.range.clone()], "\\ref{nowhere}");
+        assert_eq!(squiggles[0].squiggle.kind, SquiggleKind::Warning);
+        assert_eq!(
+            squiggles[0].note,
+            Note::Message("Undefined reference".into())
+        );
+        assert_eq!(&text[squiggles[1].squiggle.range.clone()], "\\ref{nowhere}");
+        assert_eq!(squiggles[1].squiggle.kind, SquiggleKind::Error);
     }
 
     #[test]

@@ -784,6 +784,7 @@ impl Render for WorkspaceView {
                         .child(resizable_panel().child(main)),
                 ),
             )
+            .children(self.rename_sheet(&theme, cx))
             .when(self.engine_menu, |d| {
                 // a click anywhere else (the chevron too) closes the menu
                 d.child(div().absolute().inset_0().occlude().on_mouse_down(

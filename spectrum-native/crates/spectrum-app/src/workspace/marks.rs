@@ -1,27 +1,52 @@
 //! What is underlined in one open file, by who found it: the last compile, the language server,
 //! the spelling check and the grammar check. The editor holds one list, so the four are kept
-//! apart here, carried through each edit, and merged whenever one of them changes.
+//! apart here, carried through each edit, and merged whenever one of them changes. The server's
+//! and the checks' marks keep what they say, for the hover and the quick-fix menu.
 
+use spectrum_checkers::Lint;
 use spectrum_compile::{Diagnostic, DiagnosticKind, Severity};
 use spectrum_editor::{Bias, Buffer, Change, LineMarker, MarkerKind, Squiggle, SquiggleKind};
 use std::ops::Range;
 
+/// What a mark says.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum Note {
+    /// A language server's message.
+    Message(String),
+    /// A spelling or grammar problem, with its fixes.
+    Lint(Lint),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Mark {
+    pub squiggle: Squiggle,
+    pub note: Note,
+}
+
 #[derive(Default)]
 pub(super) struct Marks {
     pub compile: Vec<Squiggle>,
-    pub lsp: Vec<Squiggle>,
-    pub spelling: Vec<Squiggle>,
-    pub grammar: Vec<Squiggle>,
+    pub lsp: Vec<Mark>,
+    pub spelling: Vec<Mark>,
+    pub grammar: Vec<Mark>,
 }
 
 impl Marks {
-    fn layers(&mut self) -> [&mut Vec<Squiggle>; 4] {
-        [
-            &mut self.compile,
-            &mut self.lsp,
-            &mut self.spelling,
-            &mut self.grammar,
-        ]
+    fn layers(&mut self) -> [&mut Vec<Squiggle>; 1] {
+        [&mut self.compile]
+    }
+
+    fn noted(&mut self) -> [&mut Vec<Mark>; 3] {
+        [&mut self.lsp, &mut self.spelling, &mut self.grammar]
+    }
+
+    /// The server's and the checks' marks that touch `offset`.
+    pub fn notes_at(&self, offset: usize) -> impl Iterator<Item = &Mark> {
+        self.lsp
+            .iter()
+            .chain(&self.spelling)
+            .chain(&self.grammar)
+            .filter(move |m| m.squiggle.range.start <= offset && offset <= m.squiggle.range.end)
     }
 
     /// Moves every mark through an edit, as the editor moves the ones it shows.
@@ -38,14 +63,33 @@ impl Marks {
             }
             layer.retain(|s| s.range.start < s.range.end);
         }
+        for layer in self.noted() {
+            for mark in layer.iter_mut() {
+                let range = &mut mark.squiggle.range;
+                *range = map(range.start, Bias::Right)..map(range.end, Bias::Left);
+            }
+            layer.retain(|m| m.squiggle.range.start < m.squiggle.range.end);
+        }
     }
 
-    /// Every layer, in the order of the text.
+    /// Every layer, in the order of the text. A compile mark the language server also made (the
+    /// same problem, found twice) is left out: the server's follows the text as it changes.
     pub fn merged(&self) -> Vec<Squiggle> {
-        let mut all: Vec<Squiggle> = [&self.compile, &self.lsp, &self.spelling, &self.grammar]
-            .into_iter()
-            .flatten()
+        let overlaps = |a: &Range<usize>, b: &Range<usize>| a.start < b.end && b.start < a.end;
+        let compile = self.compile.iter().filter(|c| {
+            !self
+                .lsp
+                .iter()
+                .any(|l| overlaps(&c.range, &l.squiggle.range))
+        });
+        let mut all: Vec<Squiggle> = compile
             .cloned()
+            .chain(
+                [&self.lsp, &self.spelling, &self.grammar]
+                    .into_iter()
+                    .flatten()
+                    .map(|m| m.squiggle.clone()),
+            )
             .collect();
         all.sort_by_key(|s| (s.range.start, s.range.end));
         all
@@ -61,7 +105,7 @@ impl Marks {
         let mut markers: Vec<LineMarker> = self
             .compile
             .iter()
-            .chain(&self.lsp)
+            .chain(self.lsp.iter().map(|m| &m.squiggle))
             .map(|s| LineMarker {
                 line: buffer.offset_to_point(s.range.start).line,
                 kind: match s.kind {
@@ -197,9 +241,12 @@ mod tests {
                 Path::new("main.tex"),
                 true,
             ),
-            spelling: vec![Squiggle {
-                range: 11..16,
-                kind: SquiggleKind::Spelling,
+            spelling: vec![Mark {
+                squiggle: Squiggle {
+                    range: 11..16,
+                    kind: SquiggleKind::Spelling,
+                },
+                note: Note::Message("gamma".into()),
             }],
             ..Marks::default()
         };
@@ -212,6 +259,20 @@ mod tests {
         );
         marks.follow(&applied.changes);
         assert_eq!(marks.compile[0].range, 10..20);
+        assert_eq!(marks.merged().len(), 2);
+        assert_eq!(
+            marks.notes_at(17).count(),
+            1,
+            "the spelling mark moved with the text"
+        );
+        // the server finding the same problem hides the compile's copy
+        marks.lsp.push(Mark {
+            squiggle: Squiggle {
+                range: 10..14,
+                kind: SquiggleKind::Error,
+            },
+            note: Note::Message("Undefined".into()),
+        });
         assert_eq!(marks.merged().len(), 2);
         let markers = marks.markers(document.buffer());
         assert_eq!(markers.len(), 1, "spelling has no gutter dot");
