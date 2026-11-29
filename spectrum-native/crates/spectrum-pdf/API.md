@@ -36,3 +36,7 @@ the crate; the ledger links here.
 - Text (4b): `PdfEngine::lines(doc, page) -> Future<Result<Vec<TextLine { text, x, y, width, height }>>>` (points from
   the page's top left; `PdfError::Text`), `text::{join_lines, line_at(lines, y), find_words(lines, words) -> Range of
   lines}`, `PageBox { page (0-based), x, y, width, height }`. Selection, links, search and notes: session 4c.
+- Review (7c): `PdfEngine::facts(path) -> Future<Result<PdfFacts { version, encrypted, title, author, lang, outline, tagged,
+  fonts: Option<Vec<FontFacts { name, embedded, type3 }>>, pages: Vec<PageFacts { width, height, chars, small_chars (under
+  6 pt), outside, text }> }>>` (read-only, on the PDFium thread; a password-shut PDF answers `encrypted` with no pages). No
+  struct-tree alt text: pdfium-render has no safe API for it.

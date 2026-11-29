@@ -15,6 +15,7 @@
 pub mod cache;
 mod colour;
 mod engine;
+mod facts;
 pub mod layout;
 pub mod text;
 mod view;
@@ -24,6 +25,7 @@ pub use engine::{
     Bitmap, DocId, PageSize, PdfDoc, PdfEngine, PdfError, PixelRect, RenderRequest, candidates,
     find_library, page_pixels,
 };
+pub use facts::{FontFacts, PageFacts, PdfFacts};
 pub use layout::Zoom;
 pub use text::{PageBox, TextLine};
 pub use view::{FitPage, FitWidth, PdfPanel, PdfPanelEvent, ZoomIn, ZoomOut, bind_keys};
