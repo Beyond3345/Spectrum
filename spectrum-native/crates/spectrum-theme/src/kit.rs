@@ -9,9 +9,9 @@ use gpui_kit::{App, px, white};
 /// front stops the kit enumerating every installed font (about 120 ms at startup) to find a
 /// fallback for its defaults.
 #[cfg(target_os = "macos")]
-const FONTS: (&str, &str) = (".AppleSystemUIFont", "SF Mono");
+pub(crate) const FONTS: (&str, &str) = (".AppleSystemUIFont", "SF Mono");
 #[cfg(not(target_os = "macos"))]
-const FONTS: (&str, &str) = ("Segoe UI", "Consolas");
+pub(crate) const FONTS: (&str, &str) = ("Segoe UI", "Consolas");
 
 /// Initialises the component kit with Spectrum's fonts already set. Call instead of
 /// `gpui_kit::init`, before [`SpectrumTheme::apply`].

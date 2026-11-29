@@ -3,10 +3,14 @@
 //! Colours come from the plan's design (`docs/gpui-rewrite-plan.html`). Read them through
 //! `cx.global::<SpectrumTheme>()`; no other crate holds a hex value.
 
+mod editor;
 mod kit;
 mod palette;
 mod tokens;
 
+pub use editor::{
+    EDITOR_THEMES, EditorColours, EditorTheme, cursor_blink_interval, editor_font_family,
+};
 pub use kit::init;
 
 use gpui_kit::{App, Global, Hsla, WindowAppearance, rgb, rgba};
