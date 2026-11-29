@@ -26,7 +26,7 @@ pub use sheet::{
 
 /// Text fields: a kit input with Spectrum's theme applied through spectrum-theme.
 pub mod input {
-    pub use gpui_kit::component::input::{Input, InputEvent, InputState};
+    pub use gpui_kit::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
 }
 
 /// Right-click menus.
