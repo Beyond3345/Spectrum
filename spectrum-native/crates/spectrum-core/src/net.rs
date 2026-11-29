@@ -303,6 +303,7 @@ fn restrict(file: &Path) -> Result<(), CoreError> {
 }
 
 #[cfg(not(unix))]
+#[allow(clippy::unnecessary_wraps)] // the same signature as the Unix one, which can fail
 fn restrict(_: &Path) -> Result<(), CoreError> {
     // %APPDATA% is the user's own already
     Ok(())
