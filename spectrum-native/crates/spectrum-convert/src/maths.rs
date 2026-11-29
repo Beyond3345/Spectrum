@@ -20,10 +20,6 @@ mod writer;
 mod tests;
 
 /// TeX maths as Typst maths, or `None` where tex2typst throws (a parse error or a construct it can't write).
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "called by the converter, merged next")
-)]
 pub(crate) fn tex2typst(tex: &str) -> Option<String> {
     let tree = parser::parse_tex(tex)?;
     let tree = macros::expand_predefined_macros(tree)?;

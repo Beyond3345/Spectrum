@@ -1,0 +1,280 @@
+//! One file's state through the conversion (2.8's `newState`): the constructs held as tokens
+//! (blocks), the typed text standing in for an inline token, the pieces of LaTeX pandoc writes as
+//! Typst, and the text kept out of every pass (held).
+
+use super::re::{g, re, replace};
+use crate::floats::{FigureSize, TableModel};
+
+/// An inline token's Typst: in markup and in maths.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Inline {
+    pub text: String,
+    pub maths: String,
+}
+
+/// `\includegraphics` options as a size; natural: the image's own size, only cropped.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct ImageSize {
+    pub size: FigureSize,
+    pub natural: bool,
+}
+
+/// The picture in a figure or a panel.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Graphic {
+    /// A TikZ picture or a standalone drawing, compiled to PDF: its number in the context.
+    Picture { n: usize, size: Option<ImageSize> },
+    /// A standalone drawing's own PDF, or None when neither it nor its source is there.
+    Standalone {
+        path: Option<String>,
+        size: Option<ImageSize>,
+    },
+    /// An image file, or None when it isn't in the project.
+    Image {
+        path: Option<String>,
+        size: Option<ImageSize>,
+    },
+}
+
+/// One panel of a figure: a sub-figure or a minipage.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Panel {
+    pub graphic: Option<Graphic>,
+    pub top: bool,
+    pub centre: bool,
+    pub caption: Option<usize>,
+    pub label: Option<String>,
+}
+
+/// How a figure's panels are labelled.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PanelLabels {
+    /// Sub-figures (a), (b).
+    Sub,
+    /// Figures side by side, each with its own caption.
+    Separate,
+    /// Pictures under one caption.
+    None,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Layout {
+    Single(Graphic),
+    Panels {
+        labels: PanelLabels,
+        panels: Vec<Panel>,
+        columns: usize,
+    },
+    /// Anything else (text, a box), a piece; table: a table float with no tabular.
+    Content {
+        content: usize,
+        table: bool,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Figure {
+    pub placement: String,
+    pub caption: Option<usize>,
+    pub label: Option<String>,
+    pub layout: Layout,
+}
+
+/// One tabular as the table tool's model, its cells pieces.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Tabular {
+    /// The model without its cells.
+    pub model: TableModel,
+    pub cells: Vec<Vec<Option<usize>>>,
+    pub widths: Option<Vec<String>>,
+    pub long: bool,
+    /// A tabular with no rules and no space at its sides, as Typst to LaTeX writes a `#grid`.
+    pub grid: bool,
+    /// An xltabular's own caption, as LaTeX.
+    pub caption: Option<String>,
+    pub label: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Table {
+    pub float: bool,
+    pub placement: String,
+    pub tables: Vec<Tabular>,
+    pub caption: Option<usize>,
+    pub label: Option<String>,
+    /// (mark, text piece)
+    pub notes: Vec<(String, usize)>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Listing {
+    pub code: String,
+    pub language: String,
+    /// The caption as LaTeX, until the pre-pass makes it a piece.
+    pub caption_source: Option<String>,
+    pub caption: Option<usize>,
+    pub label: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Algorithm {
+    pub placement: String,
+    pub caption: Option<usize>,
+    pub label: Option<String>,
+    /// (Input: or Output:, text piece)
+    pub inputs: Vec<(&'static str, usize)>,
+    /// (level, text piece)
+    pub lines: Vec<(usize, usize)>,
+    pub numbered: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Theorem {
+    pub name: String,
+    pub title: Option<usize>,
+    pub label: Option<String>,
+    pub body: usize,
+}
+
+/// A held construct.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum BlockKind {
+    Raw(String),
+    Figure(Box<Figure>),
+    Table(Box<Table>),
+    Listing(Listing),
+    Algorithm(Algorithm),
+    Theorem(Theorem),
+    Titlepage {
+        body: usize,
+    },
+    Abstract {
+        body: usize,
+    },
+    Columns {
+        count: f64,
+        body: usize,
+    },
+    /// `\maketitle`, `\tableofcontents`, `\listoffigures`, `\listoftables` or `\appendix`.
+    Page(String),
+    Numbering {
+        style: String,
+    },
+    Bibliography {
+        title: Option<String>,
+    },
+    Include {
+        path: String,
+    },
+}
+
+impl BlockKind {
+    /// 2.8's `kind`.
+    pub(crate) fn name(&self) -> &str {
+        match self {
+            Self::Raw(_) => "raw",
+            Self::Figure(_) => "figure",
+            Self::Table(_) => "table",
+            Self::Listing(_) => "listing",
+            Self::Algorithm(_) => "algorithm",
+            Self::Theorem(_) => "theorem",
+            Self::Titlepage { .. } => "titlepage",
+            Self::Abstract { .. } => "abstract",
+            Self::Columns { .. } => "columns",
+            Self::Page(name) => name,
+            Self::Numbering { .. } => "numbering",
+            Self::Bibliography { .. } => "bibliography",
+            Self::Include { .. } => "include",
+        }
+    }
+}
+
+/// The date `\maketitle` prints.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum MetaDate {
+    Today,
+    None,
+    Piece(usize),
+}
+
+/// The main file's title block, each part a piece.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Meta {
+    pub title: Option<usize>,
+    pub author: Option<usize>,
+    pub date: MetaDate,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct State {
+    pub file: String,
+    pub source: String,
+    pub blocks: Vec<BlockKind>,
+    pub inlines: Vec<Inline>,
+    pub pieces: Vec<String>,
+    pub held: Vec<String>,
+    pub comments: Vec<String>,
+    pub meta: Option<Meta>,
+}
+
+impl State {
+    pub(crate) fn new(file: &str, source: &str) -> Self {
+        Self {
+            file: file.to_owned(),
+            source: source.to_owned(),
+            ..Self::default()
+        }
+    }
+
+    /// Holds a construct: its token, a paragraph of its own.
+    pub(crate) fn block(&mut self, kind: BlockKind) -> String {
+        self.blocks.push(kind);
+        format!("\n\nSPXB{}X\n\n", self.blocks.len() - 1)
+    }
+
+    /// A block of Typst as it is.
+    pub(crate) fn raw(&mut self, typst: impl Into<String>) -> String {
+        self.block(BlockKind::Raw(typst.into()))
+    }
+
+    /// A comment inside a paragraph, a line of its own wherever pandoc puts it.
+    pub(crate) fn comment(&mut self, typst: String) -> String {
+        self.comments.push(typst);
+        format!("SPXC{}X", self.comments.len() - 1)
+    }
+
+    /// An inline token for Typst text, which in maths is that text as content.
+    pub(crate) fn inline(&mut self, text: &str) -> String {
+        self.inline_maths(text, &format!("#[{text}]"))
+    }
+
+    /// An inline token with its text in markup and in maths.
+    pub(crate) fn inline_maths(&mut self, text: &str, maths: &str) -> String {
+        self.inlines.push(Inline {
+            text: text.to_owned(),
+            maths: maths.to_owned(),
+        });
+        format!("SPXI{}X", self.inlines.len() - 1)
+    }
+
+    /// Text kept out of every pass.
+    pub(crate) fn hold(&mut self, text: &str) -> String {
+        self.held.push(text.to_owned());
+        format!("SPXH{}X", self.held.len() - 1)
+    }
+
+    /// text with each held token's text back.
+    pub(crate) fn restore(&self, text: &str) -> String {
+        replace(re!(r"SPXH(\d+)X"), text, |m| {
+            match g(m, 1).parse::<usize>().ok().and_then(|n| self.held.get(n)) {
+                Some(held) => self.restore(held),
+                None => g(m, 0).to_owned(),
+            }
+        })
+    }
+
+    /// The line of a construct in its file, found by its first characters.
+    pub(crate) fn line_of(&self, snippet: &str) -> Option<usize> {
+        crate::service::common::line_of(&self.source, snippet)
+    }
+}

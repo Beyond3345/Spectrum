@@ -19,6 +19,7 @@ mod regions;
 mod service;
 #[allow(dead_code, reason = "the converters calling it are merged next")]
 mod tex;
+mod to_typst;
 #[allow(dead_code, reason = "the converters calling it are merged next")]
 mod typst_read;
 #[allow(dead_code, reason = "the converters calling it are merged next")]
@@ -27,5 +28,6 @@ mod units;
 pub use error::ConvertError;
 pub use regions::Region;
 pub use service::{
-    CheckMessage, Checks, ConvertOptions, Count, FLOAT_KINDS, LabelCheck, Note, UseCheck, WordCheck,
+    CheckMessage, Checks, Conversion, ConvertOptions, Count, FLOAT_KINDS, LabelCheck, Note,
+    UseCheck, WordCheck, latex_to_typst,
 };
