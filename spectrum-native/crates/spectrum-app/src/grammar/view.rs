@@ -7,8 +7,8 @@ use super::{
     rule_label,
 };
 use gpui_kit::{
-    AnyElement, Context, FontWeight, Hsla, IntoElement, ParentElement, Render, SharedString,
-    Styled, Window, div, prelude::*, px,
+    AnyElement, Context, FontWeight, HighlightStyle, Hsla, IntoElement, ParentElement, Render, SharedString,
+    Styled, StyledText, Window, div, prelude::*, px,
 };
 use spectrum_checkers::catalogue::{language_name, names_list};
 use spectrum_core::settings::OxfordComma;
@@ -283,21 +283,22 @@ impl GrammarPanel {
         let excerpt = self
             .excerpt(&issue.lint.range, cx)
             .map(|(before, hit, after)| {
+                // one wrapping line of text with the issue tinted, so it never runs past the card
+                let hit = if hit.is_empty() { " ".to_owned() } else { hit };
+                let range = before.len()..before.len() + hit.len();
                 div()
                     .text_size(px(11.))
                     .text_color(theme.text_tertiary)
-                    .flex()
-                    .flex_wrap()
-                    .child(before)
                     .child(
-                        div()
-                            .px(px(2.))
-                            .rounded(px(3.))
-                            .bg(calm.active)
-                            .text_color(theme.text)
-                            .child(if hit.is_empty() { " ".to_owned() } else { hit }),
+                        StyledText::new(format!("{before}{hit}{after}")).with_highlights([(
+                            range,
+                            HighlightStyle {
+                                color: Some(theme.text),
+                                background_color: Some(calm.active),
+                                ..HighlightStyle::default()
+                            },
+                        )]),
                     )
-                    .child(after)
             });
         let fixes = if issue.lint.fixable {
             issue
