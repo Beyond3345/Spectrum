@@ -228,6 +228,9 @@ fn answer(method: &str, params: &Value, settings: &Value) -> Result<Value, Strin
 }
 
 fn event(method: &str, params: Value) -> Option<LspEvent> {
+    if method == "tinymist/compileStatus" {
+        return typst_words(&params);
+    }
     let parsed = match method {
         PublishDiagnostics::METHOD => serde_json::from_value(params).map(LspEvent::Diagnostics),
         ShowMessage::METHOD => serde_json::from_value(params).map(LspEvent::ShowMessage),
@@ -237,6 +240,26 @@ fn event(method: &str, params: Value) -> Option<LspEvent> {
     parsed
         .inspect_err(|err| tracing::warn!("bad {method} from the server: {err}"))
         .ok()
+}
+
+/// A successful Tinymist compile's word count; nothing for any other status.
+fn typst_words(params: &Value) -> Option<LspEvent> {
+    if params["status"] != "compileSuccess" {
+        return None;
+    }
+    let count = &params["wordsCount"];
+    let n = |key: &str| {
+        count[key]
+            .as_u64()
+            .and_then(|n| usize::try_from(n).ok())
+            .unwrap_or(0)
+    };
+    count.is_object().then(|| LspEvent::TypstWords {
+        path: params["path"].as_str().unwrap_or_default().to_owned(),
+        words: n("words"),
+        chars: n("chars"),
+        cjk_chars: n("cjkChars"),
+    })
 }
 
 #[cfg(test)]

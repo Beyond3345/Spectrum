@@ -9481,6 +9481,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "trash",
+ "tree-sitter",
  "unicode-normalization",
 ]
 
