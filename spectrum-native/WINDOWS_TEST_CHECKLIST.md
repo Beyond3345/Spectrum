@@ -263,3 +263,15 @@ GitHub signed in), so the upgrade path is real. Tick each box; note anything odd
 - [ ] Switching the citation standard, then Ctrl+Z, undoes the whole switch.
 - [ ] Insert puts `\cite{…}` at the cursor.
 - [ ] A 2.8 `zotero.json` key migrates into the keystore.
+
+## Settings window
+
+- [ ] Ctrl+, opens Settings; Escape closes it.
+- [ ] A provider key saves to DPAPI and the assistant then uses it.
+- [ ] Mica shows with Window vibrancy, and Clarity changes it.
+- [ ] Shortcut recording works, and the Windows key is refused.
+- [ ] Typst, Pandoc and Tinymist download and remove.
+- [ ] A proxy saves and is used.
+- [ ] GitHub device sign-in.
+- [ ] Choose… folder works, and a OneDrive folder is refused where the plan says so.
+- [ ] At the narrowest window nothing in Settings clips.

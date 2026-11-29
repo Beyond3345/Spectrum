@@ -631,3 +631,21 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
 229. **Deferred**: Draft related work, Verify claims and Deep research (tasks built, they need the
      agent, 6e), `record_claim`, note and PDF download, Zotero `\cite` completion (editor), Zotero
      sync on save/open/focus, claim → to-do (11c), the card edition menu.
+
+## Settings window (session 11a)
+
+230. **Settings opens as a full-window overlay over the current screen, not a separate OS window**,
+     so the workspace and its state stay where they are underneath. It opens from the sidebar rows,
+     the palette and Cmd/Ctrl+, and closes with Escape. (`spectrum-app/src/shell.rs`)
+231. **2.8's accent value `system` maps to Calm Slate.** (`spectrum-theme/src/accent.rs`)
+232. **Provider marks are a line icon on a pastel tile; 3.0.0 ships no brand logos.**
+     (`settings/providers_view.rs`)
+233. **Window vibrancy tints the canvas alpha** (Mica on Windows, vibrancy on macOS); Clarity is its
+     own row. (`settings/apply.rs`)
+234. **The theme is read in `main.rs` before the first window opens**, and the palette's appearance
+     commands now save to settings.
+235. **Plan deviations**: segmented controls in place of the mockup's text tags; Clarity as its own
+     row; available providers as rows, not cards; the help text for marks doesn't show asset paths.
+236. **Deferred**: agent cards (6f), skills (6g), LanguageTool and dictionary downloads (5d), file
+     associations (10a), computer name and Sync now (8b); Test connection, Ollama refresh, model
+     search, price currencies, the project-override marker.
