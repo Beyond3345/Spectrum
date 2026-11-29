@@ -430,3 +430,60 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
      Deferred: 6e (run store, ToolHost wiring for web search and PDF pictures, outside-tools switch,
      draft previews), 6f (profiles, keep-alive, `.cmd` shims, sign-in wording), 6g (skills copy,
      instruction-file rule, memory).
+
+## First writing loop (session 4b)
+
+154. **The Tools panel sits under both the editor and the PDF**, as 2.8's did. (`workspace/view.rs`)
+155. **The SyncTeX pulse follows the sync-highlight setting through theme tokens**, so its default is
+     amber (2.8's), not the calm accent. (`jump.rs`)
+156. **No tab limit and no Cmd+W to close a tab**, since 2.8 reserves Cmd+W. (`documents.rs`)
+157. **Autosave after 1.5 s idle; CRLF files stay CRLF; deleted files are marked, not closed.**
+158. **`spectrum <folder>` opens that project**, and `$SPECTRUM_ENGINES` / `$SPECTRUM_DICTIONARIES`
+     override where engines and dictionaries are found (for tests and packaging). (`main.rs`)
+159. **SyncTeX doesn't pass the Windows ANSI code page yet** (non-ASCII paths on Windows; hand test).
+160. **Typst and Markdown jumps match words**, as 2.8 did; Tinymist's exact jump is 4c. Completion and
+     hover popovers are not built yet (5c).
+
+## IME, find, smart typing (session 2d)
+
+161. **A backslash in the find box is always literal** outside regex mode; 2.8 read `\t` in `\textbf`
+     as a tab. (`search.rs`)
+162. **Typing `$` over a selection wraps it in `$…$`** (row C8). (`typing.rs`)
+163. **Markdown lists continue on Enter whatever the setting**, as CodeMirror did. (`view/typing.rs`)
+164. **Snippet field `${0}` is visited last, and reaching it ends the snippet.** (`snippets.rs`)
+165. **The find bar closes with a "Done" pill** (there's no X line icon) and sits outside the editor's
+     key context. (`find_bar.rs`)
+166. **Maths and figure previews are requested through editor events and rendered by the app**, not
+     inside the editor; the renderer itself (and the document's own macros) is 3d.
+
+## LaTeX ↔ Typst converter and Jyutping (session 9a)
+
+167. **tex2typst is ported inside spectrum-convert** because the existing Rust port is GPL; 2,887
+     maths cases match 2.8's JS exactly.
+168. **`floats` is a public module** so the Insert Figure/Table session (2f) reuses it.
+169. **A stored Jyutping setting that fails its checks counts as "none".** (`jyutping/service.rs`)
+170. **pandoc's output is normalised to LF; the conversion record keeps 2.8's key order.**
+171. **A picture whose LaTeX has errors is marked "not compiled"**; 2.8 kept the PDF TeX produced past
+     the errors. The notes say "unknown" where 2.8 printed "null". (`service/compile.rs`, `notes.rs`)
+172. **Verified against 2.8 itself**: on the same inputs, output, `notes.md` and `conversion.json` are
+     byte-identical to 2.8's apart from version, timestamp and the two differences above.
+
+## Projects Home, folders, templates (session 1d)
+
+173. **Folder symbols use 2.8's Fluent icon set (MIT) on both platforms** (`assets/icons/symbols`).
+174. **Folder and tag colours are the toolbar pastels** (full hue in Simple style); "No colour" is the
+     Grammar blue. (`home/sidebar.rs`)
+175. **Home's view preferences live in `projects-view.json`**, seeded once from 2.8's migrated
+     `legacy-storage.json`. (`folders/prefs.rs`)
+176. **Sheets (Customise Folder, gallery) are drawn by spectrum-ui's own sheet**, not the kit's.
+177. **2.8 bug fixed**: Typst and Markdown main files were dropped from a project's metadata on save.
+178. **Typst Universe packages are unpacked by Spectrum itself; template copies skip leftovers and
+     links; templates aren't shared across computers.**
+179. **Template audit**: simple-document gets the full standard preamble; maths- and electronics-notes
+     reorder packages, use an upright d and move siunitx; coding-report's caption gains its full stop;
+     report-thesis uses `\unit` on an axis label; slides renames a heading; non-venue LaTeX templates
+     align their xurl comments; the three Typst report/notes templates gain alt text; markdown-article
+     is set to en-AU, A4, 11 pt, 25 mm. The CV keeps its heading group. `tests/templates.rs` compiles
+     all 20 LaTeX and Typst templates offline.
+180. **Deferred**: multi-select drag; Save as new template from the working-copy bar; moving pre-2.1
+     layouts (P38); open-folder cloud and nested checks; Settings controls (11a); GitHub view (8b).

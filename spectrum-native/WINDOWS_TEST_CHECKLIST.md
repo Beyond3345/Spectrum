@@ -173,3 +173,37 @@ GitHub signed in), so the upgrade path is real. Tick each box; note anything odd
 - [ ] A Direct-mode session takes its before-AI checkpoint first.
 - [ ] Checking an MCP stdio server works.
 - [ ] An ACP agent's terminal is confined and is killed when the session ends.
+
+## Writing loop (open, compile, PDF, SyncTeX)
+
+- [ ] Ctrl+S keeps a CRLF file CRLF; Ctrl+Enter compiles; Ctrl+1/2/3 switch Editor/Split/PDF.
+- [ ] Double-clicking the PDF jumps to the source; double-click or Ctrl-click in the source pulses the PDF.
+- [ ] SyncTeX works in a project whose path has non-English characters.
+- [ ] Editing a file in another program reloads it; deleting it marks it as deleted.
+- [ ] The PDF reloads after a compile while it's also open in another viewer.
+- [ ] TexLab and Tinymist start with no console window; images open as a preview; the engine menu works.
+
+## IME, find and typing
+
+- [ ] Microsoft Pinyin: compose, pick a candidate, Esc cancels; one composition is one undo step.
+- [ ] Microsoft Cantonese/Jyutping, including Extension B characters (e.g. 𨋢); the candidate window sits at the caret.
+- [ ] Composing with two cursors types at both.
+- [ ] AltGr characters (`{`, `\`, `$` on German or Polish layouts) type and auto-pair, and don't trigger shortcuts.
+- [ ] Shift+Alt+P previews the figure at the cursor; Ctrl+F, F3 and Shift+F3 find.
+
+## Converter and Jyutping
+
+- [ ] The Jyutping copy strips the `\\?\` path prefix.
+- [ ] Log paths in Jyutping compiles are matched regardless of case.
+- [ ] A CRLF document converts both ways.
+
+## Projects Home and templates
+
+- [ ] Move to Recycle Bin, Show in File Explorer and Locate… work.
+- [ ] Customise Folder accepts an emoji from Win+.
+- [ ] Project thumbnails render.
+- [ ] 2.8's folders, tags and thumbnails show up after updating.
+- [ ] The template tests run with no console flash.
+- [ ] Creating, finishing and deleting a template working copy works while its files are open elsewhere.
+- [ ] Importing a zip with `:` or `CON` in file names is handled cleanly.
+- [ ] Typst Universe and arXiv imports work through a proxy.
