@@ -617,13 +617,13 @@ into the docked bottom-left panel the plan now draws (row L4).
 | AG8 | Chips: open file, selection, compile log, open to-dos (first message), research session | fe/editor/agent/parts.tsx | 6e | not started |
 | AG9 | `/` lists commands and skills; a picked skill goes whole | fe/editor/agent/parts.tsx | 6e + 6g | not started |
 | AG10 | Pictures: paste, drop or choose up to 4; non-vision models told one was left out | fe/editor/agent/pictures.tsx | 6e | not started |
-| AG11 | Spectrum agent tools: search text, project map, bibliography, exact-text edit, propose new/deleted file, compile, look at a draft page or figure (Open in composer), literature search, to-dos, load skill | be/services/agentRunService.js, be/services/researchTools.js | 6c | not started |
-| AG12 | Agent compiles its changes on a copy, fixes the first error, three tries; untrusted compile | be/services/agentRunService.js | 6c | not started |
+| AG11 | Spectrum agent tools: search text, project map, bibliography, exact-text edit, propose new/deleted file, compile, look at a draft page or figure (Open in composer), literature search, to-dos, load skill | be/services/agentRunService.js, be/services/researchTools.js | 6c | partial (6c: the loop, every tool with 2.8's schema; files, search, map, compile, to-dos, plan, question and memory run here; references, skills, web search and page pictures come through `ToolHost`, wired in 6e) |
+| AG12 | Agent compiles its changes on a copy, fixes the first error, three tries; untrusted compile | be/services/agentRunService.js | 6c | built (6c engine: untrusted compile of a copy with the proposals; needs the app's toolchain) |
 | AG13 | Live step cards with time; streamed answer | fe/editor/agent/SpectrumAgentTab.tsx | 6e | not started |
-| AG14 | Stop keeps prepared changes and words; Continue (25-step limit, cut-off, failure) in the same run for an hour, else a new run told what happened | be/routes/agent.js | 6c | not started |
-| AG15 | Steer now: queued message handed over between steps; queue survives reload | be/routes/agent.js (steer) | 6c + 6e | not started |
-| AG16 | Plan: untick steps, Edit as text, Approve and run, Approve and ask before each file, Keep planning; auto-plan for larger tasks | fe/editor/agent/parts.tsx | 6c + 6e | not started |
-| AG17 | Questions with choices and own words; waiting plan/question costs nothing and persists | fe/editor/agent/parts.tsx | 6c | not started |
+| AG14 | Stop keeps prepared changes and words; Continue (25-step limit, cut-off, failure) in the same run for an hour, else a new run told what happened | be/routes/agent.js | 6c | partial (6c: Stop keeps changes and words, Continue from the kept conversation; the run store and its hour are 6e) |
+| AG15 | Steer now: queued message handed over between steps; queue survives reload | be/routes/agent.js (steer) | 6c + 6e | partial (6c: steered messages read between steps, late ones handed back; the queue's store is 6e) |
+| AG16 | Plan: untick steps, Edit as text, Approve and run, Approve and ask before each file, Keep planning; auto-plan for larger tasks | fe/editor/agent/parts.tsx | 6c + 6e | partial (6c engine: Plan turns, steps ticked, ask before each file; UI 6e) |
+| AG17 | Questions with choices and own words; waiting plan/question costs nothing and persists | fe/editor/agent/parts.tsx | 6c | partial (6c engine: a question or plan ends the turn and waits in the conversation; UI and persistence 6e) |
 | AG18 | `AGENTS.md` chip: create, open, in use; Use it approval for files from elsewhere; folder/override/local files excluded | fe/editor/agent/instructionCard.ts, be/services/agentInstructions.js | 6g personas, skills & memory | not started |
 | AG19 | Other agents' instruction files (CLAUDE.md, GEMINI.md, copilot, cursor rules, .agents, .pi, .qoder) held out of isolated copies with Allow / Leave out / Allow all / Leave all out, keyed by content | fe/editor/agent/InstructionFiles.tsx | 6g | not started |
 | AG20 | Memory: suggested lines kept only on Add; edit/delete/add; 30 lines × 300 chars; on this computer only | be/services/agentMemory.js | 6g | not started |
@@ -638,13 +638,13 @@ into the docked bottom-left panel the plan now draws (row L4).
 | AG29 | Send to agent from PDF notes, to-dos, Review rows (file, line, source lines) | fe/editor/agent/handoff.ts | 6e | not started |
 | AG30 | Automations: compile after applying, offer Fix with AI on failure | fe/app/settings.ts | 6e | not started |
 | AG31 | Local agents tab: pick an installed ACP agent from a row; sessions history; New session | fe/editor/agent/LocalAgentTab.tsx | 6f local agents & adapters | not started |
-| AG32 | Isolated (default): Seatbelt on macOS, project copy and private home; apply/reject text, new, deleted, binary files; recovery journals | be/services/agentSandbox.js, be/services/agentWorkspace.js | 6c | not started |
-| AG33 | Direct: edits in place with recovery copies before each task; warns it can't leave out AGENTS.md | be/services/agentService.js | 6c | not started |
-| AG34 | Isolated agent stays up 5 minutes between turns; applied files become its base, rejected ones are reverted in its copy | be/services/agentSessionService.js | 6c | not started |
-| AG35 | Network per agent: Any host / Listed hosts only; Allow card for a refused host | be/services/agentNetwork.js | 6c | not started |
-| AG36 | Refuses projects with links, files >50 MB, >500 MB or 10,000 files | be/services/agentSandbox.js | 6c | not started |
+| AG32 | Isolated (default): Seatbelt on macOS, project copy and private home; apply/reject text, new, deleted, binary files; recovery journals | be/services/agentSandbox.js, be/services/agentWorkspace.js | 6c | partial (6c: Seatbelt, copy, SHA-256 proposal, apply with 3-way merge, recovery journals; UI 6e) |
+| AG33 | Direct: edits in place with recovery copies before each task; warns it can't leave out AGENTS.md | be/services/agentService.js | 6c | partial (6c: before-ai checkpoint, no start when a file can't be saved; the notice is 6e) |
+| AG34 | Isolated agent stays up 5 minutes between turns; applied files become its base, rejected ones are reverted in its copy | be/services/agentSessionService.js | 6c | partial (6c: applied files rebase the draft, rejected ones revert, the draft follows the project; keeping an agent 5 minutes is 6f) |
+| AG35 | Network per agent: Any host / Listed hosts only; Allow card for a refused host | be/services/agentNetwork.js | 6c | partial (6c: the gate, a refused host reported; the setting and the Allow card are 6e/6f) |
+| AG36 | Refuses projects with links, files >50 MB, >500 MB or 10,000 files | be/services/agentSandbox.js | 6c | built (6c) |
 | AG37 | Windows isolation: LPAC AppContainer, file grants, job object; no host list yet | be/services/agentSandboxWindows.js | 6d | not started |
-| AG38 | Local agents get Spectrum's tools (compile, get_log, project_map, search_text, bib_entries, bib_search, literature_search, fetch_bibtex, list_todos, suggest_todo, load_skill) on macOS | be/routes/agent.js (/mcp) | 6c | not started |
+| AG38 | Local agents get Spectrum's tools (compile, get_log, project_map, search_text, bib_entries, bib_search, literature_search, fetch_bibtex, list_todos, suggest_todo, load_skill) on macOS | be/routes/agent.js (/mcp) | 6c | partial (6c: `spectrum-tools`, pure Rust, runs inside Seatbelt and the Windows worker: compile, get_log, project_map, search_text, list_todos, suggest_todo, load_skill; the bibliography and literature tools wait for a host that links spectrum-references) |
 | AG39 | Use from another agent: Offer this project's tools, copy command for Claude Code or MCP config; secret per switch-on, ends at quit | fe/editor/agent/OutsideTools.tsx, be/routes/outsideTools.js | 6c + 6e | not started |
 | AG40 | Profiles: OpenCode 2, Codex, Claude Agent, Gemini CLI, Antigravity, Copilot CLI, Cursor, Kimi Code, Hermes, Qoder, Pi, DeepSeek Harness, ZCode; WorkBuddy planned | be/services/agentProfiles.js | 6f | not started |
 | AG41 | Agent found in installer folders, `/Applications`, package managers, Homebrew | be/services/agentProfiles.js | 6f | not started |
@@ -653,12 +653,12 @@ into the docked bottom-left panel the plan now draws (row L4).
 | AG44 | Sign-in needed / Ended without changes / refused key named with the way back | be/services/agentSessionService.js | 6f | not started |
 | AG45 | Persona to local agents via system prompt or first message; persona change starts a new session told the history | be/services/agentSessionService.js | 6f + 6g | not started |
 | AG46 | Skills copied into the agent's private home before each session, marked as Spectrum's | be/services/skillService.js | 6g | not started |
-| AG47 | MCP servers for the Spectrum agent: add by command, Check lists tools, switch on; run isolated; non-read-only tools ask first | fe/app/McpServers.tsx, be/services/mcpServers.js | 6c + 11a | not started |
-| AG48 | MCP env variables in keychain/DPAPI, shown as dots, redacted; isolation names refused; change switches off | fe/app/McpServers.tsx | 6c | not started |
-| AG49 | MCP local ports (e.g. 23119) on macOS, never Spectrum's | fe/app/McpServers.tsx | 6c | not started |
-| AG50 | MCP host lists: npx/uvx registry hosts offered; Allow and check again; Details shows the program's error; Any host | fe/app/McpServers.tsx | 6c | not started |
-| AG51 | Proxy for agents and MCP through Spectrum's gate | be/services/networkProxy.js | 6c + 1e | partial (gate configuration in core net::gate; the gate itself is 6c) |
-| AG52 | Agents can't read `.env`, `.netrc`, `.npmrc`, `.pypirc`, private keys | be/services/agentSandbox.js | 6c | not started |
+| AG47 | MCP servers for the Spectrum agent: add by command, Check lists tools, switch on; run isolated; non-read-only tools ask first | fe/app/McpServers.tsx, be/services/mcpServers.js | 6c + 11a | partial (6c engine: add, Check, pinned tools, on, isolated, ask first; stdio and Streamable HTTP; Settings UI 11a) |
+| AG48 | MCP env variables in keychain/DPAPI, shown as dots, redacted; isolation names refused; change switches off | fe/app/McpServers.tsx | 6c | partial (6c engine: values in the key store or a 0600 file, hidden from output, reserved names refused; UI 11a) |
+| AG49 | MCP local ports (e.g. 23119) on macOS, never Spectrum's | fe/app/McpServers.tsx | 6c | partial (6c engine; UI 11a) |
+| AG50 | MCP host lists: npx/uvx registry hosts offered; Allow and check again; Details shows the program's error; Any host | fe/app/McpServers.tsx | 6c | partial (6c engine: per-server hosts, refused hosts kept and named first in a failure; UI 11a) |
+| AG51 | Proxy for agents and MCP through Spectrum's gate | be/services/networkProxy.js | 6c + 1e | partial (6c: the gate goes on through the proxy, HTTP CONNECT or SOCKS5; wiring per agent is 6f) |
+| AG52 | Agents can't read `.env`, `.netrc`, `.npmrc`, `.pypirc`, private keys | be/services/agentSandbox.js | 6c | built (6c: Seatbelt rule, workspace reader and the agent's own tools share one list) |
 | AG53 | Local agents on Windows: no Spectrum tools, no Direct; Codex/Claude Agent/Pi/ZCode unavailable | guide (Windows) | 6d | not started |
 
 ## Review & preflight
@@ -880,7 +880,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | DK7 | `.spectrum/todos`, `.spectrum/notes`, `.spectrum/research`, chats, todo groups | be/routes/*.js | 11c / 7b / 6b | not started |
 | DK8 | Checkpoint store compatible with 2.8 and 1.10.4 | be/services/versionService.js | 8 | not started |
 | DK9 | `github.json`, `zotero.json`, settings repo clone, `.git/info/exclude` | be/services/githubService.js | 8b / 7 | not started |
-| DK10 | Agent memory, sessions, transcripts, instruction approvals on this computer | be/services/agentMemory.js | 6c / 6g | not started |
+| DK10 | Agent memory, sessions, transcripts, instruction approvals on this computer | be/services/agentMemory.js | 6c / 6g | partial (6c: a run's folders, journals and the MCP list; transcripts 6e, memory and approvals 6g) |
 | DK11 | Composer diagram files with trailer, composer settings blobs | fe/diagram/fileFormat.ts | 9b | not started |
 | DK12 | `models-dev.json` cache | be/services/modelsDev.js | 6a | built |
 | DK13 | Snippets, personas, project folders, tag colours parsed from settings (raw JSON until then) | fe/app/settings.ts | 2d / 6g / 1d | partial (decision 25) |

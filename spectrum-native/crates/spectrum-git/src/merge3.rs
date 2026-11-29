@@ -189,7 +189,7 @@ pub(crate) fn merge3(base: &str, local: &str, cloud: &str) -> Option<String> {
 
 /// `merge3` on bytes, any encoding byte for byte (as Latin-1), CRLF read as LF: `None` for a binary file
 /// (a NUL in the first 8000 bytes) or a conflict. The result has the line ends `local` has.
-pub(crate) fn merge_text(base: &[u8], local: &[u8], cloud: &[u8]) -> Option<Vec<u8>> {
+pub fn merge_text(base: &[u8], local: &[u8], cloud: &[u8]) -> Option<Vec<u8>> {
     let binary = |b: &[u8]| b[..b.len().min(8000)].contains(&0);
     if [base, local, cloud].iter().any(|b| binary(b)) {
         return None;
