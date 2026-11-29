@@ -30,7 +30,10 @@ spectrum-pdf.workspace = true
 spectrum-diagram.workspace = true
 trash.workspace = true
 # Home's thumbnails: the PNG 2.8 also reads, and the frames GPUI draws
-image.workspace = true
+image = { workspace = true, features = ["jpeg", "gif", "webp", "bmp", "tiff"] }
+# Insert figure: SVG drawn to PNG for pdfLaTeX (the resvg GPUI already builds), names without accents
+resvg.workspace = true
+unicode-normalization.workspace = true
 # the maths and figure previews, drawn crisp as an SVG holding a 2× PNG
 base64.workspace = true
 # the Assistant's answers as GPUI blocks

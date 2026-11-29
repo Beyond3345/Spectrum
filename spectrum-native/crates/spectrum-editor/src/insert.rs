@@ -322,9 +322,8 @@ pub fn block_at(doc: &str, from: usize, to: usize, block: &str) -> String {
 }
 
 /// Image files the Insert figure tool takes: what LaTeX reads as it is, and what it converts.
-pub const FIGURE_EXTENSIONS: [&str; 14] = [
+pub const FIGURE_EXTENSIONS: [&str; 13] = [
     "png", "jpg", "jpeg", "pdf", "eps", "gif", "webp", "heic", "heif", "bmp", "tif", "tiff", "svg",
-    "avif",
 ];
 
 /// A file the Insert figure tool takes, by its extension.
