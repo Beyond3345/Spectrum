@@ -23,7 +23,7 @@ fn tool(
     let (panel, cx) =
         cx.add_window_view(|window, cx| FloatsPanel::new(FloatsTab::Table, context, window, cx));
     panel.update_in(cx, |p, window, cx| {
-        p.set_table(ROWS, &["l", "S", "l"], "Amplifier results.", window, cx)
+        p.set_table(ROWS, &["l", "S", "l"], "Amplifier results.", window, cx);
     });
     (panel, cx)
 }
@@ -132,7 +132,7 @@ fn typst_and_markdown_tables(cx: &mut TestAppContext) {
         "{}",
         g.text
     );
-    assert!(g.request.packages.is_empty());
+    assert_eq!(g.request.packages, Vec::<String>::new());
 }
 
 #[gpui_kit::test]

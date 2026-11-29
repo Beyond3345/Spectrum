@@ -55,7 +55,7 @@ fn generated(panel: &Entity<FloatsPanel>, cx: &mut VisualTestContext) -> super::
 fn nothing_picked_is_a_problem_not_a_source(cx: &mut TestAppContext) {
     let (panel, cx) = tool(cx, Language::Latex);
     let g = generated(&panel, cx);
-    assert!(g.text.is_empty());
+    assert_eq!(g.text, "");
     assert!(g.problem.unwrap().contains("Drop, paste or choose"));
 }
 
@@ -82,7 +82,7 @@ fn one_image_in_typst(cx: &mut TestAppContext) {
     let g = generated(&panel, cx);
     assert!(g.text.starts_with("#figure("), "{}", g.text);
     assert!(g.text.contains("alt: \"What it shows.\""), "{}", g.text);
-    assert!(g.request.packages.is_empty());
+    assert_eq!(g.request.packages, Vec::<String>::new());
 }
 
 #[gpui_kit::test]
@@ -115,7 +115,7 @@ fn sub_figures_grid_separate_and_one_caption(cx: &mut TestAppContext) {
     assert_eq!(g.request.packages, ["graphicx", "subcaption", "float"]);
 
     panel.update_in(cx, |p, window, cx| {
-        p.figure.set_layout(Layout::Grid, window, cx)
+        p.figure.set_layout(Layout::Grid, window, cx);
     });
     panel.update_in(cx, |p, window, cx| {
         p.pick_project_file("figures/cat.png", true, window, cx);
@@ -128,7 +128,7 @@ fn sub_figures_grid_separate_and_one_caption(cx: &mut TestAppContext) {
     assert!(g.text.contains("{0.31\\linewidth}"), "{}", g.text);
 
     panel.update_in(cx, |p, window, cx| {
-        p.figure.set_layout(Layout::Separate, window, cx)
+        p.figure.set_layout(Layout::Separate, window, cx);
     });
     let g = generated(&panel, cx);
     assert!(
@@ -139,7 +139,7 @@ fn sub_figures_grid_separate_and_one_caption(cx: &mut TestAppContext) {
     assert_eq!(g.request.packages, ["graphicx", "float"]);
 
     panel.update_in(cx, |p, window, cx| {
-        p.figure.set_layout(Layout::Sub, window, cx)
+        p.figure.set_layout(Layout::Sub, window, cx);
     });
     panel.update(cx, |p, _| {
         p.figure.letters = false;
