@@ -252,7 +252,8 @@ impl ComposerView {
         cx.notify();
     }
 
-    pub(crate) fn set_tab(&mut self, tab: Tab, window: &mut Window, cx: &mut Context<Self>) {
+    /// Shows the canvas or the code.
+    pub fn set_tab(&mut self, tab: Tab, window: &mut Window, cx: &mut Context<Self>) {
         let Some(editor) = self.editor_mut() else {
             return;
         };

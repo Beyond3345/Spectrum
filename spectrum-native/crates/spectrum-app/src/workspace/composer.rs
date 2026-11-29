@@ -74,6 +74,8 @@ pub(super) struct Composers {
     /// The files Edit diagram is offered for.
     files: HashSet<PathBuf>,
     finding: Option<Task<()>>,
+    /// Closes the windows with the project.
+    closing: Option<Subscription>,
 }
 
 impl Composers {
@@ -280,6 +282,16 @@ impl WorkspaceView {
         };
         let opened = gpui_kit::open_window(window_options, cx, |window, cx| {
             cx.new(|cx| ComposerView::new(options, file, window, cx))
+        });
+        // the project left (another opened, or Home): its composers close, saving as they go
+        self.composers.closing.get_or_insert_with(|| {
+            cx.on_release(|this: &mut Self, cx| {
+                for open in this.composers.open.drain(..) {
+                    let _ = open
+                        .window
+                        .update(cx, |_, window, _| window.remove_window());
+                }
+            })
         });
         match opened {
             Ok((composer, view)) => {

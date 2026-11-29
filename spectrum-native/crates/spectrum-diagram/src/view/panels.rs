@@ -259,21 +259,16 @@ impl ComposerView {
             }));
 
         let groups = studio.palette(drawing, editor.studio_tab);
-        let parts: usize = groups.iter().map(|g| g.parts.len()).sum();
         let query = editor.find.read(cx).value().trim().to_lowercase();
-        let mut panel = panel.child(switch);
-        // worth a search once there is more than a screenful
-        if parts > 12 {
-            panel = panel.child(
-                div()
-                    .rounded(px(6.))
-                    .border_1()
-                    .border_color(theme.border)
-                    .bg(theme.bg_panel)
-                    .text_size(px(11.5))
-                    .child(Input::new(&editor.find).appearance(false)),
-            );
-        }
+        let mut panel = panel.child(switch).child(
+            div()
+                .rounded(px(6.))
+                .border_1()
+                .border_color(theme.border)
+                .bg(theme.bg_panel)
+                .text_size(px(11.5))
+                .child(Input::new(&editor.find).appearance(false)),
+        );
         for group in groups {
             let shown: Vec<&Part> = group
                 .parts

@@ -11,6 +11,8 @@ mod panels;
 mod pointer;
 mod preview_pane;
 mod saving;
+#[cfg(test)]
+mod tests;
 mod widgets;
 
 use crate::format::DiagramLanguage;
