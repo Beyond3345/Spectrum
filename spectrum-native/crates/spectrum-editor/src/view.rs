@@ -5,11 +5,13 @@
 //! decorations. The drawing is `element.rs`; this file is state and the API other crates use.
 
 mod actions;
+mod completion;
 mod edit;
 mod find;
 mod find_bar;
 mod frame;
 mod input;
+mod language;
 mod lines;
 mod modal;
 mod mouse;
@@ -37,6 +39,10 @@ use crate::{Bias, Change, FoldRange, HighlightSpan, Selection, SelectionSet};
 
 pub use actions::init;
 pub(crate) use frame::{Frame, FrameLine, Gutter};
+pub use language::{
+    FixAction, FixItem, FixKind, FixMenu, HOVER_DELAY, HoverInfo, HoverKind, HoverSection,
+    LanguageEvent,
+};
 pub use modal::KeyMode;
 pub use movement::Motion;
 pub use preview::{MATHS_PREVIEW_DELAY, PreviewEvent};
@@ -193,6 +199,8 @@ pub struct EditorView {
     find: find::Find,
     todos: todo_marks::TodoState,
     maths: preview::MathsPreview,
+    completion: completion::CompletionState,
+    language: language::LanguageState,
     drag: Option<mouse::Drag>,
     gutter_hovered: bool,
     decorations: Decorations,
@@ -231,6 +239,7 @@ impl EditorView {
                 this.document.update(cx, |d, _| d.break_undo_group());
                 this._blink = Task::ready(());
                 this.cursor_visible = false;
+                this.close_popovers(cx);
                 cx.notify();
             }),
         ];
@@ -264,6 +273,8 @@ impl EditorView {
             find: find::Find::default(),
             todos: todo_marks::TodoState::default(),
             maths: preview::MathsPreview::default(),
+            completion: completion::CompletionState::default(),
+            language: language::LanguageState::default(),
             drag: None,
             gutter_hovered: false,
             decorations: Decorations::default(),
@@ -317,6 +328,8 @@ impl EditorView {
                 .retain(|at| line.start <= *at && *at <= line.end);
         }
         self.reveal_cursors(cx);
+        self.completion_follows_cursor(cx);
+        self.close_fixes(cx);
         self.schedule_maths_preview(cx);
         self.autoscroll = true;
         self.restart_blink(cx);
@@ -406,6 +419,7 @@ impl EditorView {
         match event {
             DocumentEvent::Edited { changes, origin } => {
                 if *origin != Some(cx.entity_id()) {
+                    self.close_popovers(cx);
                     self.selections = self.selections.map(changes);
                     self.map_typing_state(changes);
                     cx.emit(EditorEvent::SelectionsChanged);
@@ -656,6 +670,8 @@ impl Render for EditorView {
             .size_full()
             .child(editor)
             .children(self.maths_popover(cx))
+            .children(self.completion_popover(cx))
+            .children(self.language_popover(cx))
             .children(
                 self.mode_indicator(cx)
                     .map(|pill| div().absolute().bottom(px(8.)).right(px(20.)).child(pill)),

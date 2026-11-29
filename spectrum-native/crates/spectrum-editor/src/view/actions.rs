@@ -74,6 +74,16 @@ actions!(
         AddCursorAbove,
         AddCursorBelow,
         GoToMatchingBracket,
+        /// Opens the completion list at the cursor, with the user's snippets.
+        ShowCompletions,
+        /// Goes to where the label, citation, command or file at the cursor is defined.
+        GoToDefinition,
+        /// Renames the label, citation key or command at the cursor across the project.
+        RenameSymbol,
+        /// Shows the quick fixes for the underline at the cursor.
+        ShowFixes,
+        /// Formats a Typst document (typstyle, through Tinymist).
+        FormatDocument,
     ]
 );
 
@@ -98,6 +108,8 @@ pub fn init(cx: &mut App) {
         "shift-pageup" => SelectPageUp, "shift-pagedown" => SelectPageDown,
         "backspace" => Backspace, "shift-backspace" => Backspace, "delete" => Delete,
         "enter" => Newline, "tab" => Tab, "shift-tab" => Outdent, "escape" => Cancel,
+        "ctrl-space" => ShowCompletions, "f12" => GoToDefinition, "f2" => RenameSymbol,
+        "shift-alt-f" => FormatDocument,
     }
     super::find_bar::bind_keys(&mut bindings);
     #[cfg(target_os = "macos")]
@@ -112,7 +124,7 @@ pub fn init(cx: &mut App) {
         "alt-backspace" => DeleteWordLeft, "alt-delete" => DeleteWordRight,
         "cmd-a" => SelectAll, "cmd-z" => Undo, "cmd-shift-z" => Redo,
         "cmd-c" => Copy, "cmd-x" => Cut, "cmd-v" => Paste,
-        "cmd-f" => Find,
+        "cmd-f" => Find, "cmd-." => ShowFixes, "alt-escape" => ShowCompletions,
     }
     #[cfg(not(target_os = "macos"))]
     bind! {
@@ -124,7 +136,7 @@ pub fn init(cx: &mut App) {
         "ctrl-a" => SelectAll, "ctrl-z" => Undo, "ctrl-y" => Redo, "ctrl-shift-z" => Redo,
         "ctrl-c" => Copy, "ctrl-x" => Cut, "ctrl-v" => Paste,
         "ctrl-insert" => Copy, "shift-delete" => Cut, "shift-insert" => Paste,
-        "ctrl-f" => Find,
+        "ctrl-f" => Find, "ctrl-." => ShowFixes,
     }
     cx.bind_keys(bindings);
     crate::keymap::bind_shortcuts(&std::collections::BTreeMap::new(), cx);
@@ -210,6 +222,22 @@ pub(super) fn bind(mut root: Div, cx: &mut Context<EditorView>) -> Div {
         }))
         .on_action(cx.listener(|this, _: &AddCursorBelow, window, cx| {
             this.add_cursors(true, window, cx);
+        }))
+        .on_action(cx.listener(|this, _: &ShowCompletions, _, cx| {
+            this.show_completions(true, cx);
+        }))
+        .on_action(cx.listener(|this, _: &GoToDefinition, _, cx| {
+            this.ask_at_cursor(|offset| super::LanguageEvent::Definition { offset }, cx);
+        }))
+        .on_action(cx.listener(|this, _: &RenameSymbol, _, cx| {
+            this.ask_at_cursor(|offset| super::LanguageEvent::Rename { offset }, cx);
+        }))
+        .on_action(cx.listener(|this, _: &ShowFixes, _, cx| {
+            this.ask_at_cursor(|offset| super::LanguageEvent::Fixes { offset }, cx);
+        }))
+        .on_action(cx.listener(|this, _: &FormatDocument, _, cx| {
+            this.close_popovers(cx);
+            cx.emit(super::LanguageEvent::Format);
         }))
         .on_action(cx.listener(|this, _: &PreviewFigure, _, cx| {
             this.preview_figure(cx);

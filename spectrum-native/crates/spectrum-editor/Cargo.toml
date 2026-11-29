@@ -12,6 +12,7 @@ publish = false
 ropey = { workspace = true, features = ["metric_chars", "metric_lines_lf", "metric_utf16"] }
 tracing.workspace = true
 regex.workspace = true
+serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 thiserror.workspace = true
 gpui.workspace = true

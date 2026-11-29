@@ -9588,6 +9588,7 @@ dependencies = [
  "gpui-pre-platform",
  "regex",
  "ropey",
+ "serde",
  "serde_json",
  "smallvec",
  "spectrum-core",
