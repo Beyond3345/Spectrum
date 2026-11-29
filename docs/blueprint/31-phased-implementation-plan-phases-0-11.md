@@ -4,7 +4,7 @@ Each phase ends with a **runnable, testable milestone**. Never start Phase N+1 u
 `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test --workspace`.
 Check off milestones as Opus 5.5 completes them (progress is saved automatically in your browser).
 
-**Build sessions: 33 of 52 merged** (ticked by the build as each session lands; the
+**Build sessions: 33 of 53 merged** (ticked by the build as each session lands; the
 phase checkboxes below tick when a phase's Definition of Done is fully met on macOS and Windows)
 `0a` Workspace, standard, ledger, dependency audit
 `0b` Theme + smoke window
@@ -49,10 +49,11 @@ phase checkboxes below tick when a phase's Definition of Done is fully met on ma
 `9c` Composer studio: Circuits (Blueprint 9A)
 `9d` Composer studios: Structures & Mechanics; Maths & Geometry (9B, 9C)
 `9e` Composer studios: Plots & Data; Graphs & Flow (9D, 9E)
-`10a` Single instance, menus, quit flush, updater
-`10b` Mac bundle, sign, notarise, DMG + probe
-`10c` Windows installer/updater/uninstaller
+`10a` Single instance, menus, quit flush, update notice (U1–U7)
+`10b` Mac bundle, ad-hoc sign, DMG + `.app.tar.gz` + signed `latest.json` + probe
+`10c` Windows installer/updater/uninstaller (`--update --pid --silent`)
 `10d` Performance audit + 30-min soak
+`10e` Verified self-updater (Blueprint 14): signed manifest, download, macOS bundle swap helper, Windows setup hand-off, Update sheet, pill and Home banner
 `11a` Settings window (18 panes: 2.8's 19 minus Document parsers, search, Appearance, Models, About/Licences)
 `11c` To-dos and PDF sticky notes
 `11d` Document insights panel
