@@ -70,7 +70,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | L9 | Editor top bar with Insert, Figure, Table, Diagram, Jyutping, Assistant, Grammar, Insights, Tools, Agent | fe/app/EditorPage.tsx | 1c | partial (buttons say "isn't in this build yet") |
 | L10 | Open-file tabs in the top bar | fe/app/EditorPage.tsx | 4b (was 2c: needs the editor in the workspace) | built (4b: tabs in the editor pane with an unsaved dot and close; no cap of six) |
 | L11 | Compile split button and Save checkpoint in the header | fe/app/EditorPage.tsx | 3d compile extras / 8 | partial (button only) |
-| L12 | Project switcher in the header (folders in place, TeX/Typ/MD marks) | fe/app/ProjectSwitcher.tsx | 1d projects page & templates | not started |
+| L12 | Project switcher in the header (folders in place, TeX/Typ/MD marks) | fe/app/ProjectSwitcher.tsx | 1d projects page & templates | built (engine line icons for TeX/Typ/MD, folders as submenus) |
 | L13 | Per-project layout memory (sidebar collapsed, view, split, outline open, PDF zoom, PDF sidebar tab) | fe/app/EditorPage.tsx (DEFAULT_LAYOUT) | 4c PDF extras | not started |
 | L14 | Header keeps one height whether the sidebar shows or not | fe/app/EditorPage.tsx | 1c | built |
 | L15 | Esc then Tab moves focus out of the editor | fe/app/shortcuts.ts | 2d | not started |
@@ -81,37 +81,37 @@ into the docked bottom-left panel the plan now draws (row L4).
 |---|---|---|---|---|
 | P1 | Projects are plain folders; new ones in `~/Documents/Spectrum` (`Documents\Spectrum` on Windows) | be/services/projectService.js | 1a | built |
 | P2 | Projects page lists every project wherever its folder is | fe/app/ProjectPage.tsx | 1c | built |
-| P3 | Home of folders, opened in place with a path back up and `⌘↑` | fe/app/Home.tsx | 1d projects page & templates | not started |
-| P4 | Folders as large coloured tiles or a list, each folder keeping its own layout and sort | fe/app/Home.tsx | 1d | partial (grid/list toggle only) |
-| P5 | Icon size slider in the icons view | fe/app/ProjectPage.tsx | 1d | not started |
-| P6 | Sort: Newest first, Oldest first, Created, Modified | fe/app/ProjectPage.tsx | 1d | not started |
+| P3 | Home of folders, opened in place with a path back up and `⌘↑` | fe/app/Home.tsx | 1d projects page & templates | built |
+| P4 | Folders as large coloured tiles or a list, each folder keeping its own layout and sort | fe/app/Home.tsx | 1d | built |
+| P5 | Icon size slider in the icons view | fe/app/ProjectPage.tsx | 1d | built |
+| P6 | Sort: Newest first, Oldest first, Created, Modified | fe/app/ProjectPage.tsx | 1d | built |
 | P7 | Search projects | fe/app/ProjectPage.tsx | 1c | built |
-| P8 | Hide/show the projects sidebar | fe/app/ProjectPage.tsx | 1d | not started |
-| P9 | Each project row shows the first page of its last PDF (thumbnail) | be/routes/projects.js (thumbnail) | 1d | not started |
-| P10 | Project folders: New folder…, Rename…, Delete… (contents move up), nested folders | fe/app/folders.ts | 1d | not started |
-| P11 | Move a project into a folder by dragging or Move to folder… | fe/app/folders.ts | 1d | not started |
-| P12 | Customise Folder…: colour row (No colour + 7 tag colours), ~190 symbols in categories, any emoji | fe/app/CustomiseFolderSheet.tsx | 1d | not started |
-| P13 | Tags: New tag, Tags… on a project, right-click a tag to rename it or choose its colour | fe/app/ProjectPage.tsx | 1d | not started |
-| P14 | Archive / Unarchive a project; Archived view | fe/app/ProjectPage.tsx, be/routes/projects.js | 1d | partial (archived hidden on Home) |
-| P15 | Duplicate a project | fe/app/ProjectPage.tsx (copy) | 1d | not started |
-| P16 | Rename project | fe/app/ProjectPage.tsx | 1d | not started |
-| P17 | Remove from list (keeps the folder) | fe/app/ProjectPage.tsx | 1d | not started |
-| P18 | Move project to the Bin / Recycle Bin, asking first | fe/app/ProjectPage.tsx | 1d | not started |
-| P19 | Show in Finder / Show in File Explorer | fe/app/ProjectPage.tsx | 1d | not started |
-| P20 | Missing project marked; Locate… points it at the moved folder | fe/app/ProjectPage.tsx (relocate) | 1d | not started |
-| P21 | Open existing folder… as a project in place, without copying | fe/app/ProjectPage.tsx | 1d | partial (OpenProject action) |
-| P22 | New project: choose LaTeX, Typst or Markdown first, then a template or Blank project | fe/app/ProjectPage.tsx | 1d | partial (Simple document only, decision 73) |
-| P23 | Blank project here… inside the open folder | fe/app/ProjectPage.tsx | 1d | not started |
-| P24 | Choose where to create the project (folder picker) | fe/app/ProjectPage.tsx | 1d | not started |
-| P25 | Upload a .zip… (Overleaf export) as a new project; a Git repo inside is left out | be/routes/projects.js (import-zip) | 1a + 1d | partial (core extract_zip) |
-| P26 | From arXiv…: an arXiv ID or URL becomes a project, with live progress | be/routes/arxiv.js, be/services/arxivService.js | 1a + 1d | partial (core extract_arxiv) |
+| P8 | Hide/show the projects sidebar | fe/app/ProjectPage.tsx | 1d | built |
+| P9 | Each project row shows the first page of its last PDF (thumbnail) | be/routes/projects.js (thumbnail) | 1d | built (first page of the PDF beside the main file; 2.8's cached PNG shared) |
+| P10 | Project folders: New folder…, Rename…, Delete… (contents move up), nested folders | fe/app/folders.ts | 1d | built |
+| P11 | Move a project into a folder by dragging or Move to folder… | fe/app/folders.ts | 1d | partial (drag or Move to folder… one item at a time; Home's multi-select not yet) |
+| P12 | Customise Folder…: colour row (No colour + 7 tag colours), ~190 symbols in categories, any emoji | fe/app/CustomiseFolderSheet.tsx | 1d | built (symbols drawn with their Fluent UI line twins) |
+| P13 | Tags: New tag, Tags… on a project, right-click a tag to rename it or choose its colour | fe/app/ProjectPage.tsx | 1d | built |
+| P14 | Archive / Unarchive a project; Archived view | fe/app/ProjectPage.tsx, be/routes/projects.js | 1d | built |
+| P15 | Duplicate a project | fe/app/ProjectPage.tsx (copy) | 1d | built |
+| P16 | Rename project | fe/app/ProjectPage.tsx | 1d | built |
+| P17 | Remove from list (keeps the folder) | fe/app/ProjectPage.tsx | 1d | built |
+| P18 | Move project to the Bin / Recycle Bin, asking first | fe/app/ProjectPage.tsx | 1d | built |
+| P19 | Show in Finder / Show in File Explorer | fe/app/ProjectPage.tsx | 1d | built |
+| P20 | Missing project marked; Locate… points it at the moved folder | fe/app/ProjectPage.tsx (relocate) | 1d | built |
+| P21 | Open existing folder… as a project in place, without copying | fe/app/ProjectPage.tsx | 1d | partial (in place, refused folders checked; 2.8's cloud-copy and nested-project checks not yet) |
+| P22 | New project: choose LaTeX, Typst or Markdown first, then a template or Blank project | fe/app/ProjectPage.tsx | 1d | built |
+| P23 | Blank project here… inside the open folder | fe/app/ProjectPage.tsx | 1d | built (New lands in the open Home folder and its place on disk) |
+| P24 | Choose where to create the project (folder picker) | fe/app/ProjectPage.tsx | 1d | built |
+| P25 | Upload a .zip… (Overleaf export) as a new project; a Git repo inside is left out | be/routes/projects.js (import-zip) | 1a + 1d | built |
+| P26 | From arXiv…: an arXiv ID or URL becomes a project, with live progress | be/routes/arxiv.js, be/services/arxivService.js | 1a + 1d | built |
 | P27 | Sync with GitHub in a project's menu | fe/app/ProjectPage.tsx | 8b GitHub sync & settings repo | not started |
 | P28 | Change template… in a project's menu | fe/app/ProjectPage.tsx | 11b import, export & transfer | removed (user, 29 Nov) |
 | P29 | Convert to Typst project… / Convert to LaTeX project… in a project's menu | fe/app/ProjectPage.tsx | 9a | not started |
-| P30 | Save as template… from a project (Home and editor) | fe/app/ProjectPage.tsx | 1d | not started |
-| P31 | Back to <folder> in the editor's project menu opens Home at the project's folder | fe/app/EditorPage.tsx | 1d | not started |
-| P32 | Open Spectrum on Home or All projects (setting) | fe/app/settings.ts (openOn) | 1d | not started |
-| P33 | Project switcher opens at Home or the project's folder (setting) | fe/app/settings.ts (switcherOpensAt) | 1d | not started |
+| P30 | Save as template… from a project (Home and editor) | fe/app/ProjectPage.tsx | 1d | partial (Home's project menu; the editor's project menu not yet) |
+| P31 | Back to <folder> in the editor's project menu opens Home at the project's folder | fe/app/EditorPage.tsx | 1d | built (the switcher's Back to <folder>) |
+| P32 | Open Spectrum on Home or All projects (setting) | fe/app/settings.ts (openOn) | 1d | partial (read from the settings; the Settings control is 11a) |
+| P33 | Project switcher opens at Home or the project's folder (setting) | fe/app/settings.ts (switcherOpensAt) | 1d | partial (read from the settings; the Settings control is 11a) |
 | P34 | Projects in a sync app's folder warned about, with Move to this computer… (copies and checks every file) | be/routes/projects.js (move-here), be/services/syncService.js | 8b | partial (sync roots detected, decision 27) |
 | P35 | 1.10 migration notice: mirrored projects named, files the cloud copy has listed, Show in Finder, Dismiss | be/services/mirrorService.js, be/routes/sync.js | 1d | removed (user, 29 Nov) |
 | P36 | Project list follows outside changes (folder moved, file added in Finder) | be/services/projectService.js | 1a | built |
@@ -123,16 +123,16 @@ into the docked bottom-left panel the plan now draws (row L4).
 
 | # | Feature | 2.8.1 source | 3.0.0 session | Status |
 |---|---|---|---|---|
-| T1 | Template gallery: general templates first, Academic (ACL, CVPR, NeurIPS, ICML, arXiv) | fe/app/ProjectPage.tsx, templates/manifest.json | 1d | not started |
-| T2 | All 24 bundled templates (8 LaTeX general, 5 conference, 7 Typst, 4 Markdown) ship and compile | templates/ | 1d | partial (Simple document used) |
-| T3 | Search templates | fe/app/ProjectPage.tsx | 1d | not started |
-| T4 | Edit template: a working copy with Save template / Save as new template / Done bar | fe/app/ProjectPage.tsx, be/services/templateService.js | 1d | not started |
-| T5 | Continue editing a template copy kept until Done | fe/app/ProjectPage.tsx | 1d | not started |
-| T6 | Save as new template asks name, section and one-line description | fe/app/ProjectPage.tsx | 1d | not started |
-| T7 | Your templates marked Yours and deletable; edited built-ins marked Edited | fe/app/ProjectPage.tsx | 1d | not started |
-| T8 | Restore original for an edited built-in; unedited built-ins follow updates | be/services/templateService.js | 1d | not started |
-| T9 | Upload a template | be/routes/projects.js (templates/upload) | 1d | not started |
-| T10 | Typst Universe: searchable gallery section; a template becomes a project | fe/app/UniverseSheet.tsx, be/services/universeService.js | 1d | not started |
+| T1 | Template gallery: general templates first, Academic (ACL, CVPR, NeurIPS, ICML, arXiv) | fe/app/ProjectPage.tsx, templates/manifest.json | 1d | built |
+| T2 | All 24 bundled templates (8 LaTeX general, 5 conference, 7 Typst, 4 Markdown) ship and compile | templates/ | 1d | built (all 24 compile offline in tests/templates.rs) |
+| T3 | Search templates | fe/app/ProjectPage.tsx | 1d | built |
+| T4 | Edit template: a working copy with Save template / Save as new template / Done bar | fe/app/ProjectPage.tsx, be/services/templateService.js | 1d | partial (Edit template opens the working copy with Save template and Done; Save as new template from the bar not yet) |
+| T5 | Continue editing a template copy kept until Done | fe/app/ProjectPage.tsx | 1d | built |
+| T6 | Save as new template asks name, section and one-line description | fe/app/ProjectPage.tsx | 1d | built (Save as template… sheet) |
+| T7 | Your templates marked Yours and deletable; edited built-ins marked Edited | fe/app/ProjectPage.tsx | 1d | built |
+| T8 | Restore original for an edited built-in; unedited built-ins follow updates | be/services/templateService.js | 1d | built |
+| T9 | Upload a template | be/routes/projects.js (templates/upload) | 1d | built |
+| T10 | Typst Universe: searchable gallery section; a template becomes a project | fe/app/UniverseSheet.tsx, be/services/universeService.js | 1d | built |
 
 ## Files & sidebar
 
@@ -507,8 +507,8 @@ into the docked bottom-left panel the plan now draws (row L4).
 
 | # | Feature | 2.8.1 source | 3.0.0 session | Status |
 |---|---|---|---|---|
-| IM1 | Overleaf/any `.zip` import (unsafe entries refused outright, decision 23) | be/services/projectService.js | 1a + 1d | partial |
-| IM2 | arXiv source import | be/services/arxivService.js | 1a + 1d | partial |
+| IM1 | Overleaf/any `.zip` import (unsafe entries refused outright, decision 23) | be/services/projectService.js | 1a + 1d | built |
+| IM2 | arXiv source import | be/services/arxivService.js | 1a + 1d | built |
 | IM3 | Open a file from Finder: its project, or a new project from its document's folder | tauri/src/main.rs, be/routes/projects.js (open-file) | 10a | not started |
 | IM4 | Change template… Quick switch (preamble swap, checkpoint, no model) | fe/app/TransferPanel.tsx | 11b import, export & transfer | removed (user, 29 Nov) |
 | IM5 | Change template… Classic (LaTeX source with the main model) | be/services/transferAgent | 11b | removed (user, 29 Nov) |
@@ -865,7 +865,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | AX3 | Full keyboard operation: menus, palette, review keys, to-do moves without a mouse | fe/editor/TodosList.tsx, fe/editor/HunkReview.tsx | 11e | not started |
 | AX4 | Reduce transparency gives solid surfaces | fe/styles | 0b + 11e | not started |
 | AX5 | Windows shortcut table (`Ctrl`, `Alt`, F3, `Ctrl+Y`) | fe/app/shortcuts.ts | 2e | not started |
-| AX6 | Typst templates export as PDF/UA-1 with `alt-text.typ` for equations | templates/typst-* | 1d + 3d | not started |
+| AX6 | Typst templates export as PDF/UA-1 with `alt-text.typ` for equations | templates/typst-* | 1d + 3d | partial (1d: every Typst template compiles as PDF/UA-1 with alt-text.typ; export UI 3d) |
 
 ## On-disk compatibility
 
@@ -883,9 +883,9 @@ into the docked bottom-left panel the plan now draws (row L4).
 | DK10 | Agent memory, sessions, transcripts, instruction approvals on this computer | be/services/agentMemory.js | 6c / 6g | partial (6c: a run's folders, journals and the MCP list; transcripts 6e, memory and approvals 6g) |
 | DK11 | Composer diagram files with trailer, composer settings blobs | fe/diagram/fileFormat.ts | 9b | not started |
 | DK12 | `models-dev.json` cache | be/services/modelsDev.js | 6a | built |
-| DK13 | Snippets, personas, project folders, tag colours parsed from settings (raw JSON until then) | fe/app/settings.ts | 2d / 6g / 1d | partial (decision 25) |
+| DK13 | Snippets, personas, project folders, tag colours parsed from settings (raw JSON until then) | fe/app/settings.ts | 2d / 6g / 1d | partial (decision 25; 1d: project folders and tag colours typed) |
 | DK14 | Per-machine shared settings files and `.spectrum/open/<machine>.json` names | be/services/presenceService.js | 8b | not started |
-| DK15 | Templates edited by the user and their own templates kept across updates | be/services/templateService.js | 1d | not started |
+| DK15 | Templates edited by the user and their own templates kept across updates | be/services/templateService.js | 1d | built |
 
 ## Removed in 2.8.x (not targets, kept for the record)
 
@@ -929,8 +929,8 @@ New 3.0.0 requirements beyond 2.8.1. Same rules: tick when built, never delete.
 | N1 | Line icons (92 SVGs) everywhere; coloured dots only for tags and status | blueprint addendum | 1f, every UI session | partial (1f: asset source, `SpectrumIcon`, the whole shell; later screens use them as they land) |
 | N2 | Files tree keeps collapsible folders (`diagrams/`, `figures/`, subfolders) | blueprint addendum | 1f | built |
 | N3 | Command palette pill in the workspace and Home headers | blueprint addendum | 1f | built |
-| N4 | Projects Home sidebar: nested folder tree with counts, Archived row, Tags, Sources | Blueprint 4 | 1d | not started |
-| N5 | Template style-guide audit (LATEX_STYLE 14 points, TYPST_STYLE 12 points) + templates tests in Rust CI | blueprint addendum | 1d | not started |
+| N4 | Projects Home sidebar: nested folder tree with counts, Archived row, Tags, Sources | Blueprint 4 | 1d | built |
+| N5 | Template style-guide audit (LATEX_STYLE 14 points, TYPST_STYLE 12 points) + templates tests in Rust CI | blueprint addendum | 1d | built |
 | N6 | First run: 3 engine cards, 2 AI cards, first project | Blueprint 11 | 1e | built |
 | N7 | Auto-sweep external compiler files into `.spectrum/aux/` on open/refresh (`autoTidyAuxFiles`, default on) | blueprint Phase 1 | 1e | built (Settings › Projects toggle is 11a) |
 | N8 | Research: 8 more zero-key sources (DBLP, Europe PMC, INSPIRE-HEP, DOAJ, ERIC, HAL, DataCite/Zenodo, Open Library) | blueprint Phase 7 | 7, 7b | not started |
@@ -944,7 +944,7 @@ New 3.0.0 requirements beyond 2.8.1. Same rules: tick when built, never delete.
 | N16 | Composer studio: Plots & Data (CSV preview, 9 series, Bode, groupplot, 3D, histograms, annotations) | Blueprint 9D | 9e | not started |
 | N17 | Composer studio: Graphs & Flow (flowcharts, state machines, block diagrams, swimlanes → TikZ/Fletcher/Mermaid) | Blueprint 9E | 9e | not started |
 | N18 | Every 2.8.1 `spectrum-diagram v1` file (including form, tikzcd, fletcher, Mermaid, plain TikZ modes) opens in its parent studio | blueprint Phase 9 | 9b–9e | not started |
-| N20 | No version in title bars: Spectrum mark + "Spectrum" top-left; version in the Settings row of both sidebars | blueprint addendum | shell follow-up (next shell session) | partial (4b: the workspace's title bar and Settings row; Home: 1d) |
+| N20 | No version in title bars: Spectrum mark + "Spectrum" top-left; version in the Settings row of both sidebars | blueprint addendum | shell follow-up (next shell session) | built (4b: workspace; 1d: Home's title bar and Settings row) |
 | N21 | Composer two-way Code ↔ Canvas sync with verbatim passthrough of unknown lines (fixes 2.8.1's detach) | blueprint Phase 9 | 9b–9e | not started |
 | N22 | Circuits: per-component capability flags (polarity/invert/mirror) and IC package pin numbers | Blueprint 9A | 9c | not started |
 | N23 | Insert Figure tool: drop/paste/pick, tile picker, sub-figures, crop, alt text, auto packages | Blueprint 13A | 2f | not started |

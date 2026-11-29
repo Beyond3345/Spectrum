@@ -11,7 +11,7 @@ the crate; the ledger links here.
   Home ↔ workspace ↔ theme preview, with the palette over them (`show_command_palette`, `quick_open`,
   `open_project(root)`, `workspace()`, `palette()`); `shell::commands_for(ScreenKind)` lists the palette's commands
   (`Command { label, section, icon, tint: Tint, action, on }`). Workspace and Home title bars carry the palette pill.
-- `home::HomeView` (`HomeEvent::Open(root)`), `home::{load_projects, new_project, time_ago, ProjectCard}`.
+- `home::HomeView` (`HomeEvent::Open(root)`), `home::{load_projects, new_project, time_ago, ProjectCard}` (see below).
 - `workspace::WorkspaceView` (`WorkspaceEvent::ShowProjects`; `open(rel, window, cx)` (opens the folders above it), `refresh`,
   `quick_open_items(theme)`, `set_compiling(bool)`, `set_expanded(rel, open)`, `is_expanded`, `visible_rows`, `selected`,
   `open_file`). Files is a tree (`workspace/files.rs`: `file_items`, `visible`, `tree_key`; files before folders, all
@@ -47,3 +47,17 @@ the crate; the ledger links here.
 - Actions added: StopCompile, SaveFile (Mod-S), CloseTab, ShowEditorOnly / ShowEditorAndPdf / ShowPdfOnly (Mod-1/2/3),
   ToggleTools. `spectrum <folder>` opens that folder's project at start.
 - Tests: `tests/writing_loop.rs` (headless, real engines, skips with a reason); snapshots `loop-{split,pulse,editor,pdf,error}-{light,dark}`.
+
+## Projects Home (session 1d; `home.rs`, `home/*.rs`, `switcher.rs`)
+
+- `home::HomeView`: `place() -> &Place::{Home(Option<folder>), All, Archived, Tag, GitHub}`, `go(place)`,
+  `open_folder(Option<id>)`, `show_customise(folder)`, `show_gallery()`. Sidebar, tiles/list, menus, sheets (name,
+  tags, Move to folder, New project, From arXiv, Save as template), `customise::CustomiseView`, `gallery::GalleryView`,
+  `universe::UniverseView`. Thumbnails: `home/thumbs.rs` (PDFium via spectrum-pdf, PNG kept as 2.8 keeps it).
+  `home::{Item, Kind, home_order, newest_in, new_project_in, templates(&paths)}` (bundled templates: `$SPECTRUM_TEMPLATES`,
+  `../Resources/templates`, `templates` beside the exe, else the repo's).
+- `switcher::{SwitcherData::load(&paths, root), menu(..), start, SwitchTo::{Project, Folder}, OnPick}`; the workspace
+  header's project name opens it and emits `WorkspaceEvent::Switch(SwitchTo)`, which `ShellView` follows.
+  `ShellView::home()`. The workspace shows the template working copy's Save template / Done bar.
+- Actions: GoUpFolder (Mod-Up, Home), ToggleSidebar also in Home. Snapshots `projects-home-*`, `customise-folder-*`,
+  `template-gallery-*`; `tests/templates.rs` checks and compiles every bundled template (skips with a reason).
