@@ -4,15 +4,20 @@
 //! [`LlmConfig`] names (see [`role_config`] for the four model roles) and yields [`StreamEvent`]s. Run it on
 //! Tokio (from GPUI, through `spectrum_app::runtime::spawn_tokio`).
 
+pub mod agent;
 mod client;
 mod endpoint;
 mod error;
+pub mod network;
 mod ollama;
 mod presets;
 mod prices;
 mod provider;
 mod roles;
+pub mod sandbox;
+mod tools_main;
 mod types;
+pub mod workspace;
 
 pub use client::{EventStream, LlmClient, LlmConfig};
 pub use endpoint::normalize_chat_endpoint;
@@ -29,6 +34,7 @@ pub use provider::{
 };
 pub use roles::{ModelRole, role_config, role_config_refs};
 pub use tokio_util::sync::CancellationToken;
+pub use tools_main::tools_main;
 pub use types::{
     AssistantMessage, Message, Part, Replay, Request, StopReason, StreamEvent, Tool, ToolCall,
     Usage,

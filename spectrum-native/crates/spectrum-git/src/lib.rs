@@ -22,4 +22,5 @@ pub use sync::{Backup, BackupOptions, Link, ProjectStatus, ProjectSync};
 
 pub use diff::{FileDiff, Hunk, HunkKind, TextChanges, WordChange, diff_bytes, diff_text};
 pub use error::{GitError, Result};
+pub use merge3::merge_text;
 pub use util::{is_text, secret_looking};
