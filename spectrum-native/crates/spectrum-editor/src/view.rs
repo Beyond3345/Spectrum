@@ -6,6 +6,8 @@
 
 mod actions;
 mod edit;
+mod find;
+mod find_bar;
 mod frame;
 mod input;
 mod mouse;
@@ -181,6 +183,7 @@ pub struct EditorView {
     /// Closers the editor added after an opener, which typing the closer steps over.
     closed_brackets: Vec<usize>,
     snippet: Option<typing::SnippetSession>,
+    find: find::Find,
     drag: Option<mouse::Drag>,
     gutter_hovered: bool,
     decorations: Decorations,
@@ -239,6 +242,7 @@ impl EditorView {
             marked: Vec::new(),
             closed_brackets: Vec::new(),
             snippet: None,
+            find: find::Find::default(),
             drag: None,
             gutter_hovered: false,
             decorations: Decorations::default(),
@@ -381,6 +385,9 @@ impl EditorView {
                     cx.emit(EditorEvent::SelectionsChanged);
                 }
                 self.follow(changes, cx);
+                if self.is_finding() {
+                    self.search_again(cx);
+                }
             }
             DocumentEvent::Parsed => self.cache.clear(),
             DocumentEvent::FoldsChanged => self.refold(cx),
@@ -600,13 +607,20 @@ impl EditorView {
 
 impl Render for EditorView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        actions::bind(
+        let editor = actions::bind(
             div()
                 .size_full()
                 .track_focus(&self.focus_handle)
                 .key_context(KEY_CONTEXT),
             cx,
         )
-        .child(EditorElement::new(cx.entity()))
+        .child(EditorElement::new(cx.entity()));
+        // the find bar sits outside the editor's key context, so its keys never edit the text
+        div().relative().size_full().child(editor).children(
+            self.find
+                .bar
+                .clone()
+                .map(|bar| div().absolute().top(px(8.)).right(px(20.)).child(bar)),
+        )
     }
 }

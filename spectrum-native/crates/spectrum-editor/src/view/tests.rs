@@ -15,6 +15,7 @@ use super::*;
 use crate::layout::SHAPED_LINE_CAP;
 use crate::{Language, Selection};
 
+mod find;
 mod ime;
 mod smart;
 

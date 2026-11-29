@@ -51,6 +51,8 @@ actions!(
         UnfoldAll,
         /// Back to one cursor.
         Cancel,
+        /// Opens the find and replace bar.
+        Find,
     ]
 );
 
@@ -76,6 +78,7 @@ pub fn init(cx: &mut App) {
         "backspace" => Backspace, "shift-backspace" => Backspace, "delete" => Delete,
         "enter" => Newline, "tab" => Tab, "shift-tab" => Outdent, "escape" => Cancel,
     }
+    super::find_bar::bind_keys(&mut bindings);
     #[cfg(target_os = "macos")]
     bind! {
         "alt-left" => MoveWordLeft, "alt-right" => MoveWordRight,
@@ -88,7 +91,7 @@ pub fn init(cx: &mut App) {
         "alt-backspace" => DeleteWordLeft, "alt-delete" => DeleteWordRight,
         "cmd-a" => SelectAll, "cmd-z" => Undo, "cmd-shift-z" => Redo,
         "cmd-c" => Copy, "cmd-x" => Cut, "cmd-v" => Paste,
-        "alt-cmd-[" => Fold, "alt-cmd-]" => Unfold,
+        "cmd-f" => Find, "alt-cmd-[" => Fold, "alt-cmd-]" => Unfold,
         "ctrl-alt-[" => FoldAll, "ctrl-alt-]" => UnfoldAll,
     }
     #[cfg(not(target_os = "macos"))]
@@ -101,7 +104,7 @@ pub fn init(cx: &mut App) {
         "ctrl-a" => SelectAll, "ctrl-z" => Undo, "ctrl-y" => Redo, "ctrl-shift-z" => Redo,
         "ctrl-c" => Copy, "ctrl-x" => Cut, "ctrl-v" => Paste,
         "ctrl-insert" => Copy, "shift-delete" => Cut, "shift-insert" => Paste,
-        "ctrl-shift-[" => Fold, "ctrl-shift-]" => Unfold,
+        "ctrl-f" => Find, "ctrl-shift-[" => Fold, "ctrl-shift-]" => Unfold,
         "ctrl-alt-[" => FoldAll, "ctrl-alt-]" => UnfoldAll,
     }
     cx.bind_keys(bindings);
@@ -167,7 +170,15 @@ pub(super) fn bind(mut root: Div, cx: &mut Context<EditorView>) -> Div {
         Unfold => |this, cx| this.fold_at_cursor(false, cx),
         Cancel => |this, cx| this.collapse_selections(cx),
     }
-    root
+    root.on_action(cx.listener(|this, _: &Find, window, cx| this.deploy_find(window, cx)))
+        .on_action(cx.listener(|this, _: &super::find_bar::FindNext, _, cx| {
+            this.find_next(true, cx);
+        }))
+        .on_action(
+            cx.listener(|this, _: &super::find_bar::FindPrevious, _, cx| {
+                this.find_next(false, cx);
+            }),
+        )
 }
 
 impl EditorView {
