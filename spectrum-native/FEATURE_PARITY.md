@@ -115,7 +115,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | P34 | Projects in a sync app's folder warned about, with Move to this computer… (copies and checks every file) | be/routes/projects.js (move-here), be/services/syncService.js | 8b | partial (sync roots detected, decision 27) |
 | P35 | 1.10 migration notice: mirrored projects named, files the cloud copy has listed, Show in Finder, Dismiss | be/services/mirrorService.js, be/routes/sync.js | 1d | removed (user, 29 Nov) |
 | P36 | Project list follows outside changes (folder moved, file added in Finder) | be/services/projectService.js | 1a | built |
-| P37 | "Spectrum needs to be opened again" guard for a stale window | tauri/src/main.rs | 10a | not started |
+| P37 | "Spectrum needs to be opened again" guard for a stale window | tauri/src/main.rs | 10a | built (not needed: 3.0.0 has no local server for a window to lose) |
 | P38 | Pre-2.1 project: diagrams and images moved into `diagrams/` and `figures/` with a checkpoint first | be/services/projectService.js | 1d | not started |
 | P39 | Get started block on Home was removed in 2.6.4; first-run page replaces it | CHANGELOG 2.6.4 | 1e first-run & migration | n/a (not a target) |
 
@@ -187,7 +187,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | E18 | Go to matching bracket `⇧⌘\` | fe/app/shortcuts.ts | 2d | built (2e) |
 | E19 | IME input (Cantonese, Pinyin, Japanese) | — | 2d | partial (complete handler, compositions at every cursor, tested through GPUI's input handler; hand tests on a real IME pending: Windows checklist) |
 | E20 | Save `⌘S`; unsaved marks on tabs | fe/app/EditorPage.tsx | 4b (was 2c: needs the editor in the workspace) | built (4b; also saves 1.5 s after typing stops, as 2.8) |
-| E21 | Unsaved changes flushed on quit; "Changes weren't saved" if not | tauri/src/main.rs (flush) | 10a | not started |
+| E21 | Unsaved changes flushed on quit; "Changes weren't saved" if not | tauri/src/main.rs (flush) | 10a | built (quit, the close button and leaving a project write every changed file first; a failed write stops it and says so) |
 | E22 | File changed on disk reloads when clean; asks keep mine / use theirs / compare when dirty; the unused text kept in a checkpoint | fe/editor/heldFiles.ts, fe/app/EditorPage.tsx | 4b + 8 (was 2c + 8) | partial (4b: a clean file reloads; a changed one asks keep mine / use the file on disk; compare and the checkpoint of the unused text: 8b) |
 | E23 | File deleted on disk marked in its tab instead of re-created by a save | fe/editor/heldFiles.ts | 4b (was 2c: needs the editor in the workspace) | built (4b: the tab reads "deleted", the pause-and-save leaves it, Save asks before putting it back) |
 | E24 | Editor font: system, 4 bundled (JetBrains Mono, Fira Code, IBM Plex Mono, Source Code Pro) or any installed by name; font size | fe/app/settings.ts | 2e | built (2e: system, the four bundled and a typed name, size; the Settings pane is 11a's) |
@@ -510,7 +510,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 |---|---|---|---|---|
 | IM1 | Overleaf/any `.zip` import (unsafe entries refused outright, decision 23) | be/services/projectService.js | 1a + 1d | built |
 | IM2 | arXiv source import | be/services/arxivService.js | 1a + 1d | built |
-| IM3 | Open a file from Finder: its project, or a new project from its document's folder | tauri/src/main.rs, be/routes/projects.js (open-file) | 10a | not started |
+| IM3 | Open a file from Finder: its project, or a new project from its document's folder | tauri/src/main.rs, be/routes/projects.js (open-file) | 10a | built (`project::open_file`) |
 | IM4 | Change template… Quick switch (preamble swap, checkpoint, no model) | fe/app/TransferPanel.tsx | 11b import, export & transfer | removed (user, 29 Nov) |
 | IM5 | Change template… Classic (LaTeX source with the main model) | be/services/transferAgent | 11b | removed (user, 29 Nov) |
 | IM6 | Change template… From the PDF: parser → Markdown with maths and figures → main model writes into the template; vision layout check | fe/app/TransferPanel.tsx | 11b | removed (user, 29 Nov) |
@@ -741,7 +741,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | S-SY2 | Tools check, Folders, Check again | fe/app/SettingsSheet.tsx | 3e | built (11a: 3e's system check with Check again; folders) |
 | S-SY3 | About with version and Licences page | fe/app/Licences.tsx | 11a | built (11a: About with version; Licences sheet from THIRD_PARTY_NOTICES.md) |
 | S-SY4 | Show the setup page again | fe/app/SettingsSheet.tsx | 1e | built (11a) |
-| S-SY5 | Tell me when a newer Spectrum is out | fe/app/settings.ts (updateCheck) | 10a | partial (11a: the switch; the check itself is 10a's) |
+| S-SY5 | Tell me when a newer Spectrum is out | fe/app/settings.ts (updateCheck) | 10a | built |
 | **Editor** | | | | |
 | S-ED1 | Insert `\cite` after adding a reference | fe/app/settings.ts | 7b | built (Auto-insert \cite) |
 | S-ED2 | Typing: Continue lists, Close maths delimiters | fe/app/settings.ts | 2d | built (11a rows, applied live) |
@@ -768,7 +768,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | S-DC3 | University styles switches | fe/app/settings.ts | 9c | partial (11a: MU Style switch; read by 9c) |
 | **Projects** | | | | |
 | S-PR1 | Open Spectrum on; project switcher opens at; default folder (sync folders refused) | fe/app/SettingsSheet.tsx | 1d | built (11a: Open Spectrum on, switcher, default folder typed or chosen; a folder in a sync app is refused) |
-| S-PR2 | Opening files: default app per kind on macOS (LaTeX, .bib, other TeX, Typst, Markdown) | fe/app/SettingsSheet.tsx, tauri/src/main.rs | 10a | not started (10a; 11a's row says not in this build yet) |
+| S-PR2 | Opening files: default app per kind on macOS (LaTeX, .bib, other TeX, Typst, Markdown) | fe/app/SettingsSheet.tsx, tauri/src/main.rs | 10a | built (macOS switches; Windows shows each kind's state and how to choose Spectrum) |
 | S-PR3 | Your other computers: same settings on each, this computer's name | fe/app/SettingsSheet.tsx | 8b | partial (11a: Use the same settings on each computer; this computer's name is 8b's) |
 | **Checkpoints** | | | | |
 | S-CP1 | On compile, warn on failure, before every apply, clearing out | fe/app/settings.ts | 8 | built (11a: the three switches; Clearing out deletes automatic checkpoints older than a week/month/three months/a year in every project) |
@@ -810,34 +810,34 @@ into the docked bottom-left panel the plan now draws (row L4).
 
 | # | Feature | 2.8.1 source | 3.0.0 session | Status |
 |---|---|---|---|---|
-| OS1 | Single instance: a second launch or file open goes to the running app | tauri/src/main.rs | 10a | not started |
-| OS2 | Window size and position remembered | tauri/src/main.rs (window_state) | 10a | not started |
+| OS1 | Single instance: a second launch or file open goes to the running app | tauri/src/main.rs | 10a | built (macOS socket in the data folder, Windows named pipe) |
+| OS2 | Window size and position remembered | tauri/src/main.rs (window_state) | 10a | built (`DATA_DIR/window-state.json`, same display) |
 | OS3 | File associations: .tex/.ltx/.bib (owner), .sty/.cls/.clo/.dtx/.ins/.bst/.bbx/.cbx/.lbx/.dbx, .typ, .md/.markdown (alternate); PDFs never | tauri/tauri.conf.json | 10b / 10c | not started |
-| OS4 | Claims default app for TeX/.bib on first macOS launch; per-kind switches; previous app restored when released | tauri/src/main.rs (claim_defaults) | 10a | not started |
-| OS5 | Opened files (Finder/Explorer, Open With) open in their project | tauri/src/main.rs (RunEvent::Opened) | 10a | not started |
-| OS6 | App menu with Quit flushing unsaved editors first | tauri/src/main.rs (quit, flush) | 10a | not started |
+| OS4 | Claims default app for TeX/.bib on first macOS launch; per-kind switches; previous app restored when released | tauri/src/main.rs (claim_defaults) | 10a | built (release builds; 2.8's marker and previous-apps files) |
+| OS5 | Opened files (Finder/Explorer, Open With) open in their project | tauri/src/main.rs (RunEvent::Opened) | 10a | built |
+| OS6 | App menu with Quit flushing unsaved editors first | tauri/src/main.rs (quit, flush) | 10a | built (macOS menu bar; Cmd+Q, the close button, Dock Quit) |
 | OS7 | Composer windows numbered (diagram, diagram-2…) | tauri/src/main.rs | 9b | not started |
-| OS8 | Full-screen tracking (layout adjusts) | tauri/src/main.rs | 10a | not started |
-| OS9 | Splash while starting | tauri/tauri.conf.json (splash) | 10a | not started |
+| OS8 | Full-screen tracking (layout adjusts) | tauri/src/main.rs | 10a | built (the title bar drops the traffic-light room in full screen) |
+| OS9 | Splash while starting | tauri/tauri.conf.json (splash) | 10a | built (replaced: no server to wait for; the window opens in Spectrum's colours) |
 | OS10 | Native folder and file pickers | fe/app/desktop.ts | 1c | partial |
 | OS11 | Bin / Recycle Bin for deletes | be/routes/projects.js (trash) | 1c | built |
 | OS12 | Liquid Glass app icon on macOS 26; Fluent icons on Windows; SF Symbols on Mac | fe/app/Icon.tsx | 10b / 0b | not started |
 | OS13 | Windows: per-user installer, no admin, Start menu, `%APPDATA%\com.beyond3345.spectrum` | src-tauri (NSIS) | 10c | not started |
 | OS14 | Mac DMG layout, ad-hoc signing, hardened runtime, macOS 13.5+ | tauri/tauri.conf.json | 10b | partial (beta: `cargo xtask package-mac` builds the app and DMG, ad hoc or Developer ID with the hardened runtime, 13.5+, document types; no Finder window layout, notarising: 10b) |
-| OS15 | Links open in the default browser | tauri plugin opener | 10a | not started |
+| OS15 | Links open in the default browser | tauri plugin opener | 10a | built (`cx.open_url`) |
 | OS16 | Data dir `com.beyond3345.spectrum`, Windows `Ctrl` for `⌘` key labels | — | 1a / 2e | built (paths) |
 
 ## Update notice
 
 | # | Feature | 2.8.1 source | 3.0.0 session | Status |
 |---|---|---|---|---|
-| U1 | Check GitHub's latest release with a HEAD request, nothing about the user sent; setting turns it off | be/services/updateService.js | 10a | not started |
-| U2 | At startup and every 6 h; success cached 6 h, failure retried after 30 min and never cached as "no update" (fix) | REWRITE_V3_PLAN | 10a | not started |
-| U3 | Semver comparison; betas notify betas only | REWRITE_V3_PLAN | 10a | not started |
-| U4 | Pill in the title bar and card on Home (2.8.1: projects page only) | fe/app/UpdateNotice.tsx | 10a | not started |
-| U5 | Check for updates in the palette and About | REWRITE_V3_PLAN | 10a | not started |
-| U6 | Open the release page in the default browser (2.8.1's link didn't open; fix) | fe/app/UpdateNotice.tsx | 10a | not started |
-| U7 | Not now hides that version | REWRITE_V3_PLAN | 10a | not started |
+| U1 | Check GitHub's latest release with a HEAD request, nothing about the user sent; setting turns it off | be/services/updateService.js | 10a | built |
+| U2 | At startup and every 6 h; success cached 6 h, failure retried after 30 min and never cached as "no update" (fix) | REWRITE_V3_PLAN | 10a | built |
+| U3 | Semver comparison; betas notify betas only | REWRITE_V3_PLAN | 10a | built |
+| U4 | Pill in the title bar and card on Home (2.8.1: projects page only) | fe/app/UpdateNotice.tsx | 10a | built |
+| U5 | Check for updates in the palette and About | REWRITE_V3_PLAN | 10a | built |
+| U6 | Open the release page in the default browser (2.8.1's link didn't open; fix) | fe/app/UpdateNotice.tsx | 10a | built |
+| U7 | Not now hides that version | REWRITE_V3_PLAN | 10a | built (the pill's Not now; Home's Later hides the banner for a day) |
 | U8 | Signed `latest.json` (Ed25519 + SHA-256); a bad or missing signature falls back to the release page | Blueprint 14 | 10e (+10b/10c release side) | not started |
 | U9 | Update sheet: versions, verified mark, What's new, progress, Skip this version, Release page, Restart to Update | Blueprint 14 | 10e | not started |
 | U10 | Sage pill before Compile and Home banner (Later = 24 h) lead to the sheet | Blueprint 14 | 10e | not started |

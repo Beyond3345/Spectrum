@@ -55,6 +55,8 @@ pub(crate) struct PaneState {
     pub dark_colours: bool,
     pub licences: bool,
     pub skills: super::skills::SkillsState,
+    /// Opening files: which app opens each kind, as the system said (session 10a).
+    pub opening: super::opening::OpeningState,
 }
 
 const NOTICES: &str = include_str!("../../../../../THIRD_PARTY_NOTICES.md");
@@ -475,6 +477,15 @@ impl SettingsView {
                             }),
                         ),
                     ),
+            ))
+            .child(setting_row(
+                theme,
+                "Check for updates",
+                "Asks GitHub’s release page now and says what it found",
+                false,
+                PillButton::secondary("about-updates", "Check now").on_click(|_, window, cx| {
+                    crate::update::check_now(window, cx);
+                }),
             ))
             .child(setting_row(
                 theme,

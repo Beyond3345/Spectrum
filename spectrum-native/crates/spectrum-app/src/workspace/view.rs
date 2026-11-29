@@ -225,7 +225,8 @@ impl WorkspaceView {
                 };
                 window.dispatch_action(action, cx);
             });
-        // session 10a puts the update pill before Compile
+        // a newer Spectrum: the pill before Compile (session 10a)
+        let update_pill = crate::update::pill(theme, cx);
         let right = div()
             .flex_none()
             .flex()
@@ -234,6 +235,7 @@ impl WorkspaceView {
             .pl(px(8.))
             .pr(px(10.))
             .child(views)
+            .children(update_pill)
             .child(
                 // while it runs, Compile is Stop
                 SplitButton::primary(
@@ -259,7 +261,7 @@ impl WorkspaceView {
             .bg(theme.bg_app)
             .border_color(theme.border)
             .child(
-                spectrum_ui::title_bar_row()
+                crate::window_state::title_row(window)
                     .child(left)
                     .child(pill)
                     .child(right),
