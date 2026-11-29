@@ -322,3 +322,10 @@ GitHub signed in), so the upgrade path is real. Tick each box; note anything odd
 - [ ] LanguageTool starts (Java with no console window) and checks a German paragraph.
 - [ ] A dictionary downloads and spell-checks.
 - [ ] A project's own language list survives a reopen.
+
+## To-dos, PDF notes and selection
+
+- [ ] Ctrl+C copies text selected in the PDF.
+- [ ] Alt-double-click selects a word in the PDF.
+- [ ] Deleting a to-do shows the Undo toast, and Undo brings it back.
+- [ ] Dragging a to-do into a group works.
