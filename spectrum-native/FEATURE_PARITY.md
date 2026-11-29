@@ -949,6 +949,7 @@ New 3.0.0 requirements beyond 2.8.1. Same rules: tick when built, never delete.
 | N22 | Circuits: per-component capability flags (polarity/invert/mirror) and IC package pin numbers | Blueprint 9A | 9c | not started |
 | N23 | Insert Figure tool: drop/paste/pick, tile picker, sub-figures, crop, alt text, auto packages | Blueprint 13A | 2f | not started |
 | N24 | Insert Table tool: editable grid, clickable rules, siunitx S columns, merges, CSV paste | Blueprint 13B | 2f | not started |
+| N25 | Citation Standard switcher (APA 7 default; Harvard, IEEE, Chicago, MLA, Vancouver, Nature, ACS, Springer/LNCS) that rewrites the bibliography preamble or Typst `#bibliography` and removes stale code in one undoable edit | Blueprint 6B, Phase 7 | 7b | not started |
 | N19 | siunitx value fields by default in the Composer (accepts `\qty{}{}`, formats typed units; raw toggle) | blueprint addendum | 9c–9e | not started |
 
 ## Deferred by session 2b (now owned by 2f)

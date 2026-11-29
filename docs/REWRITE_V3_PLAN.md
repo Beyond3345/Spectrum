@@ -152,6 +152,16 @@ The blueprint now carries mockups for every major screen (Blueprints 4–12) and
   rules, siunitx `S` alignment, merges and CSV paste; auto-added preamble packages.
 - **No handbook for 3.0.0.** `docs/handbook/` stays as it is for 2.8; 3.0.0 doesn't write or update one.
 
+### Blueprint update of 29 Nov (fourth)
+
+- **Citation Standard switcher in the Reference Helper (7b, `style_switch.rs`)**: APA 7 default, plus
+  Harvard, IEEE, Chicago, MLA, Vancouver, Nature, ACS and Springer/LNCS. Changing the standard (or
+  BibLaTeX ↔ BibTeX) finds the main document's bibliography setup, rewrites the `\usepackage`/options
+  block (or Typst `#bibliography("refs.bib", style: "…")`) for the new standard, and removes the old
+  standard's leftovers (superseded natbib/cite/`\bibliographystyle`, stale `\DeclareLanguageMapping`,
+  mismatched `\addbibresource`/`\printbibliography` vs `\bibliography` pairs) as one undoable edit
+  with a short confirmation.
+
 ### Removed from 3.0.0 (user, 29 Nov)
 
 Not rebuilt: the 1.10 migration notice; Change template (template transfer, all four routes);

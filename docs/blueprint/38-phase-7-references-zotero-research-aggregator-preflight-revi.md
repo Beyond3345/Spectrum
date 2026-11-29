@@ -28,6 +28,8 @@ Crate: spectrum-references
 
 - **Separate Reference Helper (quick `references` model):** Distinct from the Research tab; resolves pasted DOIs, arXiv IDs, URLs, or selected text into a draft card with an **entry/source type selector** (`@article`, `@inproceedings`, `@book`, `@online`, `@misc`, etc.), a **BibLaTeX (Biber) default | BibTeX** format toggle, duplicate check against `refs.bib`, and one-click Add & `\cite`.
 
+- **Citation Standard Switcher & Automatic Preamble Rewriter (`style_switch.rs`):** Selectable bibliography standards right inside the Reference Manager with **APA 7** as default plus **Harvard**, **IEEE**, **Chicago**, **MLA**, **Vancouver**, **Nature**, **ACS**, and **Springer/LNCS**. When a user changes standard (or switches `BibLaTeX (Biber) ↔ BibTeX`), Spectrum automatically scans the main document's preamble, rewrites the bibliography `\usepackage` / options block (or Typst `#bibliography("refs.bib", style: "...")`) to match the new standard, and **strips stale/conflicting code** from the old standard (e.g., removing superseded `natbib`/`cite`/`\bibliographystyle`, stale `\DeclareLanguageMapping{...}{...-apa}`, or old `\addbibresource`/`\printbibliography` vs `\bibliography` pairs) as a single undoable edit with a brief status confirmation.
+
 - **Research & Claims Ledger UI:** Saved research sessions, **Claims Ledger** ("Verify claims" against sources), "Draft related work", "Find citations for selection", "Deep research", and Web Search connections (Model built-in search, SerpApi/Google Scholar, Exa, Tavily, Brave Search, DDGS, Unpaywall).
 
 - Note: Document Parsers (MinerU/Mathpix) and Change Template (template transfer) were explicitly removed by the user on 29 Nov and are not rebuilt.
@@ -38,5 +40,5 @@ Crate: spectrum-references
 
 #### Definition of Done
 
-Pasting a DOI or arXiv ID generates a valid BibTeX entry; Research tab returns deduplicated results across all enabled academic sources (5 default + 8 extended zero-key + 5 optional-key), with user-configurable pinned pills in `Settings › Search & Web`.
+Pasting a DOI or arXiv ID generates a valid BibTeX entry; switching Citation Standards (APA 7 default → Harvard/IEEE/Chicago/MLA/Vancouver/Nature/ACS/Springer) automatically rewrites the document's bibliography `\usepackage`/preamble (or Typst `#bibliography`) and removes stale code; Research tab returns deduplicated results across all enabled academic sources (5 default + 8 extended zero-key + 5 optional-key), with user-configurable pinned pills in `Settings › Search & Web`.
 Preflight Review reports missing references, anonymity leaks, and layout warnings with click-to-jump links.
