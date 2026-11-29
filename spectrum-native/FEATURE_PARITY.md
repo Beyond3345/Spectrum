@@ -932,7 +932,7 @@ New 3.0.0 requirements beyond 2.8.1. Same rules: tick when built, never delete.
 | N4 | Projects Home sidebar: nested folder tree with counts, Archived row, Tags, Sources | Blueprint 4 | 1d | built |
 | N5 | Template style-guide audit (LATEX_STYLE 14 points, TYPST_STYLE 12 points) + templates tests in Rust CI | blueprint addendum | 1d | built |
 | N6 | First run: 3 engine cards, 2 AI cards, first project | Blueprint 11 | 1e | built |
-| N7 | Auto-sweep external compiler files into `.spectrum/aux/` on open/refresh (`autoTidyAuxFiles`, default on) | blueprint Phase 1 | 1e | built (Settings › Projects toggle is 11a) |
+| N7 | Auto-sweep external compiler files into `.spectrum/tex-build/` on open/refresh (`autoTidyAuxFiles`, default on) | blueprint Phase 1 | 1e | built (Settings › Projects toggle is 11a) |
 | N8 | Research: 8 more zero-key sources (DBLP, Europe PMC, INSPIRE-HEP, DOAJ, ERIC, HAL, DataCite/Zenodo, Open Library) | blueprint Phase 7 | 7, 7b | not started |
 | N9 | Research: 5 optional key sources (NASA ADS, CORE, IEEE Xplore, Springer Nature, Scopus), keys in keystore | blueprint Phase 7 | 7, 7b | not started |
 | N10 | Pinned source pills (`researchPinnedSources`) in Settings › Search & Web, + Sources popover, discipline presets | blueprint Phase 7 | 7b, 11a | not started |

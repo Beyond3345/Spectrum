@@ -6,6 +6,7 @@ pub mod import;
 mod json;
 pub mod keystore;
 pub mod legacy;
+pub mod names;
 pub mod net;
 pub mod paths;
 pub mod project;

@@ -503,3 +503,18 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
      /Applications link, `codesign --verify --deep --strict`, arm64-only binaries, no build-folder
      paths in `otool -L`, `--version`, and a launch that found PDFium, engines, dictionaries and
      templates inside the bundle and opened its window. Not hand-tested (per the user, betas wait).
+
+## Sync-safe names (urgent fix, user, 29 Nov)
+
+187. **The sweep's folder is `.spectrum/tex-build`, not `.spectrum/aux`**: `AUX` is a Windows device
+     name, so Windows can't create it and OneDrive refuses to sync it even from a Mac. The next sweep
+     moves an existing `.spectrum/aux` into `tex-build` (keeping any newer copy already there) and
+     removes it, clearing the sync error. (`aux_sweep.rs`)
+188. **One name check for the whole app**: `spectrum_core::names::sync_safe` rejects Windows device
+     names (CON, PRN, AUX, NUL, COM0–9, LPT0–9, any case, with or without an extension), OneDrive and
+     SharePoint names (`.lock`, `desktop.ini`, `~$…`, `_vti_`), `< > : " / \ | ? *` and control
+     characters, and leading/trailing spaces or trailing dots. The four separate copies of the
+     device check (project, template, import, the app's file actions) now call it.
+189. **A test scans every crate's source** for `.spectrum/…` literals and `APP_DIR` joins and runs each
+     segment through `sync_safe`, so a reserved internal name fails the gate. The one deliberate
+     exception, the legacy `aux` folder the migration reads, is a named constant the scan skips.

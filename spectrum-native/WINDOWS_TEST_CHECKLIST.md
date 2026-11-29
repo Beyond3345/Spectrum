@@ -40,6 +40,8 @@ GitHub signed in), so the upgrade path is real. Tick each box; note anything odd
 - [ ] The setup page's engine cards show MiKTeX or TeX Live correctly.
 - [ ] A typed proxy and the Windows system proxy are both used.
 - [ ] The aux-file sweep skips a `.log` that TeXworks has open.
+- [ ] Build files are swept into `.spectrum\tex-build`; a project with an old `.spectrum\aux` (made by an earlier beta on a Mac) syncs in OneDrive after one sweep.
+- [ ] Naming a file or folder `aux`, `CON.tex`, `desktop.ini` or `notes.` is refused with a clear message.
 
 - [ ] API keys saved by 2.8 (`%APPDATA%\com.beyond3345.spectrum\keys.dpapi`) are read without
       re-entering them, and no PowerShell window appears.

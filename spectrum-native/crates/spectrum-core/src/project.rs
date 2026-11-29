@@ -234,10 +234,7 @@ pub fn sanitise_folder_name(name: &str) -> String {
         .next()
         .unwrap_or_default()
         .to_ascii_lowercase();
-    let device = matches!(stem.as_str(), "con" | "prn" | "aux" | "nul")
-        || (stem.len() == 4
-            && (stem.starts_with("com") || stem.starts_with("lpt"))
-            && stem.as_bytes()[3].is_ascii_digit());
+    let device = crate::names::is_reserved_device(&stem);
     if short.is_empty() {
         "Untitled".to_owned()
     } else if device {
