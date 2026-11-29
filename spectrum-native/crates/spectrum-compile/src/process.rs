@@ -124,7 +124,7 @@ fn secret_name(name: &OsStr) -> bool {
 }
 
 /// Gives a Windows child no console window; nothing elsewhere.
-pub(crate) fn no_window(command: &mut tokio::process::Command) {
+pub fn no_window(command: &mut tokio::process::Command) {
     #[cfg(windows)]
     command.creation_flags(CREATE_NO_WINDOW);
     #[cfg(not(windows))]

@@ -169,6 +169,7 @@ async fn a_check_sends_its_fields_and_maps_each_match_back_into_the_file() {
         disabled_rules: vec!["A".into(), "B".into()],
         spelt: true,
         style: false,
+        runs: None,
     };
     let report = lt
         .check(source, DocKind::Latex, &options, &AtomicBool::new(false))

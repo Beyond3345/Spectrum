@@ -134,7 +134,7 @@ the crate; the ledger links here.
   the palette's appearance commands save them too.
 - Keys typed into Settings go to the keystore (`settings::rows::store_key`); settings keep `spectrum-key:` references.
   `WorkspaceView::use_settings(settings, window, cx)` applies a change to an open workspace (PDF paper, compile reads, checks re-run).
-- Hooks for other sessions: Agents' cards (6f), the LanguageTool download (5d), Opening files (10a) and This computer's name
+- Hooks for other sessions: Agents' cards (6f), Opening files (10a) and This computer's name
   (8b) are `Section::{LocalAgents, NotYet}` rows reading "Not in this build yet" (`SettingsView::section`).
 - Snapshots: `SPECTRUM_SNAPSHOT=settings cargo test -p spectrum-app --test snapshot` renders `settings-*` alone (also in the full run),
   including `settings-narrow-*` at the window's smallest size.
@@ -207,6 +207,27 @@ the crate; the ledger links here.
 - Tests: `insights/tests.rs`; snapshots `insights-{overview,headings,labels}-{240,430}-{light,dark}`, `insights-workspace-*`
   (`SPECTRUM_SNAPSHOT_ONLY=insights`).
 
+## Languages and Check grammar (session 5d; `grammar.rs`, `grammar/*.rs`, `languages.rs`, `workspace/grammar.rs`, `workspace/checks/languages.rs`, `settings/languages.rs`)
+
+- `grammar::GrammarPanel` (in the PDF pane's place, like Insights): `start(file, languages, document, State, cx)`, `finish(GrammarResult
+  { issues, coverage }, changed)`, `fail`, `follow(&[Change])` (issues move with edits, go when their text does), `drop_issues`,
+  `set_active`, `set_rules(style, oxford)`, `state()`, `issues()`, `coverage()`; emits `GrammarEvent` (jump, fix, Ignore, Ignore rule,
+  Recheck, Close, Open Settings, Download LanguageTool). Pure: `coverage_notes` (what wasn't checked and why), `kind_label`,
+  `rule_label`, `fix_label`.
+- Workspace: `grammar_open`, `set_grammar_open(bool)`, `grammar()`, `effective_languages()` (the project's own list, else yours);
+  `spectrum::CheckGrammar` (Shift-Mod-;), the toolbar's Grammar button, palette "Check grammar". `route`: English to Harper or
+  LanguageTool per setting, other languages to LanguageTool, else none. The panel's issues are the `panel` marks layer. Ignore rule:
+  Harper's in the project's ignored rules, LanguageTool's as 2.8's `languageToolIgnored` `"lang:RULE": true` in `.spectrum/settings.json`.
+  `project_languages(root)` / `set_project_languages(root, Option<list>)`: 2.8's `language.languages`.
+- Checks as you type: each paragraph spelled in its detected language (English dialects by `EnglishSpeller`, downloaded dictionaries,
+  zh-TW stray Simplified as `Spelling:zh-TW` with Traditional suggestions); Harper per English dialect's runs.
+- `languages` global: `server(cx)` (the one `LocalServer`), `download_languagetool`, `cancel_languagetool`, `remove_languagetool`,
+  `download_dictionary(tag)`, `progress_text`, `size_text`; windows redraw twice a second while anything downloads.
+- Settings › Spelling & grammar: `Section::Languages` (You / This project, each language's spelling and grammar line, Download, Make
+  first, Remove, Add a language with search, Remove unused dictionaries) and `Section::LanguageTool` (Off / On this computer, Download
+  with progress and Cancel, Remove).
+- Snapshots: `SPECTRUM_SNAPSHOT=grammar` renders `grammar-workspace-{default,narrow}-*` and `settings-language-{default,narrow}-*`.
+
 ## Tools › Review (session 7c; `review.rs`, `review/{run,view}.rs`, `workspace/{review,tools}.rs`)
 
 - `review::ReviewPanel::new(root, Source, cx)` (the Review tab's body, Blueprint 7's rows): `set_doc`, `set_ai_ready`, `run(Vec<Check>)`
@@ -248,3 +269,24 @@ the crate; the ledger links here.
   top-level block, display maths by the bundled Typst, pictures from the project, Mermaid from `.spectrum/mermaid/<sha1>.png`;
   follows the editor's top line (`EditorView::top_line`); a double click goes to the line.
 - Snapshots `pdf-extras-*` (`SPECTRUM_SNAPSHOT_ONLY=pdf` renders only these).
+
+## To-dos and PDF notes (session 11c; `todos.rs`, `todos/{store,view,row}.rs`, `workspace/todos.rs`)
+
+- `todos::TodoStore::new(root, cx)`: the project's to-dos, groups, PDF notes and the marks in its source (`load`, `scan(files)`,
+  `mine`, `groups`, `notes`, `source() -> &[SourceTodo { file, line, text, kind }]`, `counts`, `hues`, `save`, `remove(ids) ->
+  removed` (for Undo), `add(text, link, group, Placement)`, `change_groups`, `save_note`, `remove_notes`, `line_of`, `where_is`);
+  writes on the background executor, a failed one put back; emits `StoreEvent::{Changed, Failed(UserNotice)}`.
+- `todos::TodosPanel::new(store, window, cx)` (the sidebar's To-dos tab, Blueprint 8's language): add field with + and the group
+  menu, search, Open/Done/All with counts, rows (tick, colour dot, text edited by double-click (Return / Cmd-Return in the note
+  saves, Escape puts back), note in two lines until clicked, link tag, ··· menu: Edit, Add a note, Move up/down/to, Delete), groups
+  (fold, Rename, Move up/down, Colour, Delete group with Undo), starter chips, New group, Clear done with Undo, drag to a group, the
+  top or between rows (Escape cancels), and the marks from the files. `set_show`, `set_search`, `submit`, `toggle_done`, `delete`,
+  `move_to`, `begin_edit`, `finish_edit`, `name_group`, `move_group`, `colour_group`, `delete_group`; emits `TodosEvent::Open
+  { id, link }`.
+- Workspace: `todo_store()`, `todos_panel()`, `show_todos(cx)`; the To-dos tab's badge counts open ones (yours and the source's);
+  action `spectrum::AddTodoHere` (the editor's right-click menu: the selected words, else the line) and the PDF page's Add to-do
+  here / Add a note here ask in a sheet; highlights follow typing and are written back on autosave and when the file closes
+  ("text changed" / "text removed"); notes and to-dos follow a rename in the sidebar; Insights gets the store
+  (`InsightsPanel::set_todos(TodoList { open, items: Vec<ListedTodo> })`, `InsightsEvent::OpenTodo(link)`).
+- Snapshots `todos-{,narrow-}{light,dark}` (`SPECTRUM_SNAPSHOT_ONLY=todos`); spectrum-pdf's `pdf-{selection-notes,notes-tab,
+  message-narrow}-{light,dark}`.

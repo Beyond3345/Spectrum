@@ -7,7 +7,7 @@ use crate::actions::{MoveFileToBin, NewFile, NewFolder, RefreshFiles, RenameFile
 use crate::file_ops::BIN;
 use gpui_kit::{
     AnyElement, Context, Focusable, FontWeight, Hsla, IntoElement, MouseButton, ParentElement,
-    Styled, div, prelude::*, px,
+    Styled, Window, div, prelude::*, px,
 };
 use spectrum_theme::{SidebarTab, SpectrumTheme, ToolbarSlot};
 use spectrum_ui::input::Input;
@@ -68,6 +68,18 @@ fn menu(menu: PopupMenu, on_file: bool) -> PopupMenu {
 }
 
 impl WorkspaceView {
+    /// Shows a sidebar tab, as a click on it would.
+    pub fn show_sidebar_tab(
+        &mut self,
+        tab: SidebarTab,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.tab = tab;
+        self.sidebar_tab_changed(tab, window, cx);
+        cx.notify();
+    }
+
     fn name_field(&self, theme: &SpectrumTheme) -> Option<AnyElement> {
         let naming = self.naming.as_ref()?;
         Some(
@@ -371,13 +383,13 @@ impl WorkspaceView {
         theme: &SpectrumTheme,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        let tabs = sidebar_tabs("sidebar-tabs", self.tab, theme).on_select(cx.listener(
-            |this, ix: &usize, window, cx| {
+        let tabs = sidebar_tabs("sidebar-tabs", self.tab, theme)
+            .count(2, self.open_todos(cx))
+            .on_select(cx.listener(|this, ix: &usize, window, cx| {
                 this.tab = SidebarTab::ALL[*ix];
                 this.sidebar_tab_changed(this.tab, window, cx);
                 cx.notify();
-            },
-        ));
+            }));
         let body = match self.tab {
             SidebarTab::Files => div()
                 .flex_1()
@@ -393,11 +405,9 @@ impl WorkspaceView {
                 .min_h_0()
                 .children(self.refs.research.clone())
                 .into_any_element(),
-            tab => {
-                let comes = match tab {
-                    SidebarTab::Research => "Opening Research…",
-                    _ => "The project's to-dos show here.",
-                };
+            SidebarTab::Todos => self.todos_tab().into_any_element(),
+            tab @ SidebarTab::Research => {
+                let comes = "Opening Research…";
                 div()
                     .flex_1()
                     .min_h_0()

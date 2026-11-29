@@ -6,10 +6,12 @@ pub mod assistant;
 pub mod editor_settings;
 pub mod file_ops;
 pub mod first_run;
+pub mod grammar;
 pub mod home;
 pub mod insert;
 pub mod insights;
 pub mod instructions;
+pub mod languages;
 pub mod references;
 pub mod research;
 pub mod review;
@@ -19,6 +21,7 @@ pub mod shell;
 pub mod switcher;
 mod tags;
 pub mod theme_preview;
+pub mod todos;
 pub mod workspace;
 
 /// Spectrum's version: `$SPECTRUM_VERSION` when the build sets it (`cargo xtask package-mac

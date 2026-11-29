@@ -31,3 +31,5 @@ the crate; the ledger links here.
 - Session 11a, Settings' rows: `setting_row(theme, label, help, found, control)` (label over help, control right, hairline; `found`
   tints it for a search), `setting_heading`, `toggle(id, on, label, f)` (the kit's switch), `choice_menu(id, theme, options, selected, f)`,
   `pick_menu(id, theme, label, options, selected, f)`, `field_box(theme, width)`, `status_chip(theme, ok, text)`.
+- Session 11c: `show_undo(window, cx, message, on_undo)` (a toast with Undo; hides itself); `Segmented::fill()`, `.count(ix, n)`
+  (a number after a choice's label: the To-dos tab's badge, Open/Done/All, the PDF's Notes).

@@ -14,6 +14,7 @@ mod random;
 pub mod settings;
 pub mod setup;
 pub mod template;
+pub mod todos;
 pub mod universe;
 pub mod watcher;
 #[cfg(windows)]

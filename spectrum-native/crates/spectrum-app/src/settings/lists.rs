@@ -16,22 +16,6 @@ use spectrum_ui::input::Input;
 use spectrum_ui::{PillButton, Segmented, Tone, choice_menu, field_box, setting_row, toggle};
 use std::rc::Rc;
 
-/// The languages Spectrum checks (the dialects of its English dictionaries), with their names.
-pub(crate) const LANGUAGES: &[(&str, &str)] = &[
-    ("en-AU", "Australian English"),
-    ("en-GB", "British English"),
-    ("en-US", "American English"),
-    ("en-CA", "Canadian English"),
-    ("en-IN", "Indian English"),
-];
-
-fn language_name(tag: &str) -> String {
-    LANGUAGES
-        .iter()
-        .find(|(t, _)| *t == tag)
-        .map_or_else(|| tag.to_owned(), |(_, n)| (*n).to_owned())
-}
-
 const KIND_NAMES: [(Language, &str, &str); 3] = [
     (Language::Latex, "latex", "LaTeX"),
     (Language::Typst, "typst", "Typst"),
@@ -219,92 +203,6 @@ impl SettingsView {
                     )
                     .child(field_box(theme, 110.).child(Input::new(&input).appearance(false))),
             ));
-        }
-        out.into_any_element()
-    }
-
-    pub(super) fn languages_section(
-        &mut self,
-        field: &Field,
-        found: bool,
-        theme: &SpectrumTheme,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let languages = self.settings.languages.clone();
-        let missing: Vec<(&str, &str)> = LANGUAGES
-            .iter()
-            .copied()
-            .filter(|(t, _)| !languages.iter().any(|l| l == t))
-            .collect();
-        let tags: Vec<String> = missing.iter().map(|(t, _)| (*t).to_owned()).collect();
-        let this = cx.entity().downgrade();
-        let mut out = div().child(setting_row(
-            theme,
-            field.label,
-            field.help,
-            found,
-            spectrum_ui::pick_menu(
-                "language-add",
-                theme,
-                "Add a language",
-                missing
-                    .iter()
-                    .map(|(_, n)| SharedString::from(*n))
-                    .collect(),
-                None,
-                move |ix, _, cx: &mut App| {
-                    if let Some(tag) = tags.get(ix).cloned() {
-                        let _ = this.update(cx, |v, cx| {
-                            v.change(move |s| s.languages.push(tag.clone()), cx);
-                        });
-                    }
-                },
-            ),
-        ));
-        for (ix, tag) in languages.iter().enumerate() {
-            let tag_owned = tag.clone();
-            let first = ix == 0;
-            out = out.child(
-                list_row(theme)
-                    .child(div().flex_1().child(language_name(tag)))
-                    .child(div().text_color(theme.text_tertiary).child(if first {
-                        "Fallback"
-                    } else {
-                        ""
-                    }))
-                    .when(!first, |d| {
-                        let tag = tag_owned.clone();
-                        d.child(
-                            PillButton::secondary(
-                                SharedString::from(format!("language-first-{ix}")),
-                                "Make first",
-                            )
-                            .on_click(cx.listener(
-                                move |this, _, _, cx| {
-                                    let tag = tag.clone();
-                                    this.change(
-                                        move |s| {
-                                            s.languages.retain(|l| *l != tag);
-                                            s.languages.insert(0, tag.clone());
-                                        },
-                                        cx,
-                                    );
-                                },
-                            )),
-                        )
-                    })
-                    .child(
-                        PillButton::secondary(
-                            SharedString::from(format!("language-remove-{ix}")),
-                            "Remove",
-                        )
-                        .disabled(languages.len() == 1)
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            let tag = tag_owned.clone();
-                            this.change(move |s| s.languages.retain(|l| *l != tag), cx);
-                        })),
-                    ),
-            );
         }
         out.into_any_element()
     }

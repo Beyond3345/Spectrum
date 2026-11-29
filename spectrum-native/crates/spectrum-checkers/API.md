@@ -19,3 +19,21 @@ the crate; the ledger links here.
   Paragraph lint cache: a re-check after an edit re-lints one paragraph.
 - `LanguageTool::new(server).check(..).await -> GrammarReport` (async reqwest; no server management).
 - Perf: `cargo test --release -p spectrum-checkers --test perf -- --ignored --nocapture`.
+
+## Languages (session 5d; `catalogue.rs`, `detect.rs`, `install.rs`, `languagetool/server.rs`)
+
+- `Lint.kind` (Harper/LanguageTool category for the panel). `GrammarOptions.runs` / `LanguageToolOptions.runs`: check only these byte
+  ranges (one language's paragraphs).
+- `catalogue::Catalogue::bundled()` (`assets/languages.json`, 2.8's 90 languages with pinned URL + SHA-256 + bytes): `entry(tag)`,
+  `listed(&settings.languages)` (known tags, max `MAX_LANGUAGES`, en-AU when empty); `dictionary_state(data_dir, entry) ->
+  DictionaryState`, `downloads_dir`, `is_installed`, `aff_encoding`, `language_name(tag)`, `names_list(&[tag])` ("German and Korean").
+- `detect`: `Detector::new()`, `verdict(..)`, `runs(text, kind, &languages, &mut Vote) -> LanguageRuns { runs_of(lang), languages() }`:
+  2.8's order (markup: babel, polyglossia, Typst `text(lang:)`, Markdown `lang`, Pandoc spans; then script; then a dictionary vote
+  through the caller's `Vote` returning `VoteAnswer { words, accepted, missing }`). `resolve`, `listed_for`, `fallback_of`, `script_of`;
+  OpenCC: `stray_simplified`, `traditional_of`, `chinese_forms`.
+- `install`: `install_dictionary(..).await` (SHA-256, encoding, self-test, atomic, cancellable), `open_dictionary(data_dir, tag)`,
+  `prune_dictionaries(data_dir, keep)`; `LanguageToolPins::bundled()` (`assets/languagetool.json`: LanguageTool 6.8 + Temurin per
+  platform), `install_languagetool(..).await` with `Progress`, `remove_languagetool`, `installed_java`, `languagetool_folder`.
+- `LocalServer::new()` (Arc): `ensure(java, folder).await -> url` (a free localhost port), `touch`, `stop`, `is_running`, `stopped`;
+  stops itself after `IDLE` (10 min) unused. The LanguageTool client never uses a proxy. `languagetool_on(data_dir)` /
+  `set_languagetool_on` (`DATA_DIR/languagetool.json`).

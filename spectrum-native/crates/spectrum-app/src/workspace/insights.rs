@@ -43,6 +43,7 @@ impl WorkspaceView {
                         this.jump_to(file, Jump::Line(*line), window, cx);
                     }
                     InsightsEvent::Refresh => this.refresh_insights(cx),
+                    InsightsEvent::OpenTodo(link) => this.open_todo_link(None, link, window, cx),
                 });
             self.insights = Some(Insights {
                 panel,
@@ -51,12 +52,16 @@ impl WorkspaceView {
                 pending: Task::ready(()),
             });
         }
+        if open && self.grammar_open() {
+            self.set_grammar_open(false, window, cx);
+        }
         if let Some(insights) = &mut self.insights {
             insights.open = open;
         }
         if open {
             self.show_pdf_pane(cx);
             self.refresh_insights(cx);
+            self.feed_insights(cx);
         }
         cx.notify();
     }
