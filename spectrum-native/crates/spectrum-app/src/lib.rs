@@ -9,6 +9,7 @@ pub mod first_run;
 pub mod home;
 pub mod insert;
 pub mod insights;
+pub mod instructions;
 pub mod references;
 pub mod research;
 pub mod runtime;

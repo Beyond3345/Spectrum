@@ -11,7 +11,7 @@ mod build;
 mod context;
 mod drafts;
 mod edit;
-mod outside;
+pub(crate) mod outside;
 mod project;
 mod registry;
 mod search;

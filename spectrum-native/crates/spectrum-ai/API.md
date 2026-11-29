@@ -84,3 +84,31 @@ the crate; the ledger links here.
   (whole-line hunks, each block diffed by `spectrum_git::diff_text`; trailing spaces forgiven; the selection's copy first).
 - Autocomplete: `autocomplete_request(&Context, cursor, heading, environment)` (Fast effort, 4000/400 chars around the cursor),
   `clean_completion(answer, before_cursor)`.
+
+## spectrum-ai personas, skills, memory, instruction files (session 6g; blocking file IO, call off the UI thread)
+
+- `personas`: `Persona { id, name, colour, prompt }` (the settings' `personas`, 2.8's shape), `starter_personas()` (the four),
+  `personas(&Value)` (starters while never set), `reset_personas`, `resolve_instructions(&[Persona], default, Option<id>)`,
+  `user_instructions(instructions, Option<(skill id, body)>)` → the marked `<user-instructions>` / `<skill>` blocks.
+- `skills`: `SkillStore::new(data_dir, seed_dir, version)` (`.with_home(home)` for tests) over 2.8's folders
+  (`DATA_DIR/skills/{bundled,own,state.json}`; bundled copied from the seed with `manifest.json` and the licence files when
+  version or manifest change): `seed`, `list(Option<project>) -> Vec<Skill { id, name, description, author, licence, version,
+  source: SkillSource, files, compatibility, enabled, project: Option<bool>, active }>` (`.group()`), `active(project) ->
+  Vec<ActiveSkill { id, description, dir, stamp }>`, `set_enabled`, `create(&NewSkill)`, `import(folder)` (regular files only,
+  hidden names left behind), `duplicate`, `delete`, `files`, `read_file`, `write_file` (own only, sync-safe names), `load ->
+  LoadedSkill`, `picked(id, project) -> (id, body)` (a `/` skill, refused while off), `share_status -> ShareStatus`,
+  `set_sharing(bool)` (links/junctions in `~/.agents/skills`, `~/.claude/skills` only where `~/.agents`/`~/.claude` exist).
+  Free: `is_skill_id` (Agent Skills name + `sync_safe`), `skill_id(name)`, `SKILL_GROUPS`, `group_skills(&[Skill], query)`,
+  `project_skills(&Value, id, Option<bool>)`, `set_project_skill(root, id, Option<bool>)` (`.spectrum/settings.json` `skills`),
+  `read_front_matter -> FrontMatter { data, body }`, `skill_body`, `sync_agent_skills(home, &[ActiveSkill], folders, only_add)`
+  (copies into a local agent's private home before a session, each marked `SKILL_MARK`; refuses a link on the way; 6f calls
+  it), `agent_skill_folders(agent)`.
+- `memory`: `Memory::new(data_dir, project_id)` (`DATA_DIR/agent-memory/<id>.json`): `lines`, `add` (once; the only writer, so a
+  suggested line is kept only on Add), `edit`, `delete`, `block()`; `MAX_MEMORY_LINES` 30, `MAX_MEMORY_CHARS` 300.
+- `instructions`: `Instructions::new(root, cache_dir)` (`<cache>/agent-instructions.json`, 2.8's `{ hash, files, left }`): `status
+  -> InstructionsStatus { exists, approved, hash, chars, truncated }`, `approve(hash)`, `saved(rel, content)` (an editor save
+  approves/allows), `block()`, `withheld(&Files)` (the `withheld` argument of `workspace::initialise`), `files() ->
+  Vec<InstructionFile { path, hash, read_by, state: FileState::{Allowed, Left, Ask} }>`, `choose(Choice::{Allow, Leave}, &[(rel,
+  hash)])`. `read_by(rel)`, `INSTRUCTIONS_FILE`, `MAX_INSTRUCTIONS`, `starter_instructions(main, language)`,
+  `project_notes(root, cache_dir, data_dir, id)` (approved AGENTS.md, then memory).
+- `StoreError::{Refused(user copy), Io, Core}` (`.notice()`).
