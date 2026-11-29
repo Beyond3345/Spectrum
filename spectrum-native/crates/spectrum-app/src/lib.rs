@@ -2,6 +2,7 @@
 //! and what they share, starting with the Tokio bridge (`spectrum_app::runtime::spawn_tokio`).
 
 pub mod actions;
+pub mod agent;
 pub mod assistant;
 pub mod editor_settings;
 pub mod file_ops;
