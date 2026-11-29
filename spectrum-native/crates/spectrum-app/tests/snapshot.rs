@@ -12,10 +12,16 @@
 
 #[cfg(target_os = "macos")]
 mod mac {
-    use gpui_kit::{AppContext, Entity, VisualTestAppContext, WindowHandle, base::Root, px, size};
+    use gpui_kit::{
+        AppContext, Entity, Focusable, VisualTestAppContext, WindowHandle, base::Root, px, size,
+    };
     use spectrum_app::shell::ShellView;
     use spectrum_app::theme_preview::ThemePreviewView;
     use spectrum_core::AppPaths;
+    use spectrum_editor::{
+        DiffHunk, EditorView, GhostText, HunkKind, Language, LineMarker, MarkerKind, Selection,
+        SelectionSet, SharedDocument, Squiggle, SquiggleKind,
+    };
     use spectrum_theme::{ColourStyle, ThemeMode};
     use std::path::{Path, PathBuf};
     use std::time::Duration;
@@ -91,6 +97,228 @@ mod mac {
         cx.update(|cx| spectrum_app::init(mode, style, cx));
     }
 
+    /// Blueprint 1's code area: a nested enumerate and align* from line 27, with a paragraph
+    /// long enough to wrap above it.
+    const LATEX: &str = r"\documentclass[11pt]{article}
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage[style=authoryear]{biblatex}
+\addbibresource{refs.bib}
+\newcommand{\R}{\mathbb{R}}
+
+\title{Domains and Co-domains}
+\author{A. Student}
+
+\begin{document}
+\maketitle
+
+\section{Functions}\label{sec:functions}
+% the worked example from week 3
+A function $f \colon X \to Y$ sends every element of its \emph{domain} $X$ to exactly one element of its co-domain $Y$; see \textcite{knuth84} and Section~\ref{sec:functions} for the notation used below.
+
+\subsection{A worked example}
+Let $f(x) = x^2$. The questions below follow the course notes.
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=0.6\textwidth]{figures/plot.pdf}
+  \caption{The graph of $f$.}\label{fig:plot}
+\end{figure}
+
+\begin{enumerate}
+  \item Find the domain of f.
+  \begin{align*}
+    \text{Domain} &= \mathbb{R} \\
+    \text{Co-domain} &= [0, \infty)
+  \end{align*}
+\end{enumerate}
+
+\printbibliography
+\end{document}
+";
+
+    const TYPST: &str = r#"#import "@preview/cetz:0.4.2": canvas, draw
+#set page(paper: "a4", margin: 2.5cm)
+#set text(font: "New Computer Modern", size: 11pt)
+
+= Domains and co-domains <intro>
+A function $f: X -> Y$ sends every element of its _domain_ to exactly one element of its *co-domain*; see @knuth84 and @intro. // TODO cite the notes
+
+#let square(x) = {
+  if x < 0 {
+    panic("negative")
+  } else {
+    calc.pow(x, 2)
+  }
+}
+
+== A worked example
++ Find the domain of $f(x) = x^2$.
+  $ "Domain" &= RR \
+    "Co-domain" &= [0, oo) $
++ Sketch the graph.
+
+#figure(
+  canvas({
+    draw.line((0, 0), (2, 4), stroke: 0.6pt)
+  }),
+  caption: [The graph of $f$.],
+) <plot>
+
+#bibliography("refs.bib")
+"#;
+
+    const MARKDOWN: &str = r"---
+title: Domains and co-domains
+author: A. Student
+---
+
+# Functions
+
+A function $f \colon X \to Y$ sends every element of its *domain* to exactly one element of its **co-domain**. See the [course notes](https://example.org/notes) and `refs.bib`.
+
+## A worked example
+
+1. Find the domain of $f(x) = x^2$.
+2. Sketch the graph.
+   - [x] axes
+   - [ ] the curve
+
+> The co-domain is not the range.
+
+```python
+def f(x):
+    return x ** 2
+```
+
+| Set       | Value         |
+|-----------|---------------|
+| Domain    | all reals     |
+| Co-domain | $[0, \infty)$ |
+
+~~Old remark~~ <!-- TODO tidy -->
+";
+
+    /// The editor alone in a window, focused, with the cursor at the first `needle`.
+    fn open_editor(
+        cx: &mut VisualTestAppContext,
+        text: &str,
+        language: Language,
+        needle: &str,
+    ) -> (WindowHandle<Root>, Entity<EditorView>) {
+        let mut editor = None;
+        let window = cx
+            .open_offscreen_window(size(px(820.), px(860.)), |window, cx| {
+                let document = cx.new(|cx| SharedDocument::new(text, Some(language), cx));
+                let view = cx.new(|cx| EditorView::new(document, window, cx));
+                view.update(cx, |v, cx| {
+                    window.focus(&v.focus_handle(cx), cx);
+                    let at = text.find(needle).unwrap();
+                    v.set_selections(SelectionSet::cursor(at), cx);
+                });
+                editor = Some(view.clone());
+                cx.new(|cx| Root::new(view, window, cx))
+            })
+            .unwrap();
+        (window, editor.unwrap())
+    }
+
+    /// The editor in each language, then every layer it can paint over one file.
+    fn editor_snapshots(cx: &mut VisualTestAppContext, suffix: &str) {
+        for (name, text, language, needle) in [
+            ("latex", LATEX, Language::Latex, "= \\mathbb{R}"),
+            ("typst", TYPST, Language::Typst, "calc.pow"),
+            ("markdown", MARKDOWN, Language::Markdown, "Sketch"),
+        ] {
+            let (window, _) = open_editor(cx, text, language, needle);
+            save(cx, window, &format!("editor-{name}-{suffix}"));
+        }
+
+        let (window, editor) = open_editor(cx, LATEX, Language::Latex, "{Functions}");
+        let at = |needle: &str| LATEX.find(needle).unwrap();
+        let range = |needle: &str| at(needle)..at(needle) + needle.len();
+        let line = |needle: &str| LATEX[..at(needle)].matches('\n').count();
+        cx.update(|cx| {
+            editor.update(cx, |v, cx| {
+                v.set_selections(
+                    SelectionSet::new(
+                        vec![
+                            Selection::cursor(at("{Functions}")),
+                            Selection::new(at("every element"), at("exactly one")),
+                        ],
+                        0,
+                    ),
+                    cx,
+                );
+                v.set_search_matches(
+                    vec![range("domain} $X$"), range("domain $Y$"), range("domain of f")],
+                    Some(1),
+                    cx,
+                );
+                v.set_squiggles(
+                    vec![
+                        Squiggle {
+                            range: range("knuth84"),
+                            kind: SquiggleKind::Error,
+                        },
+                        Squiggle {
+                            range: range("notation"),
+                            kind: SquiggleKind::Spelling,
+                        },
+                        Squiggle {
+                            range: range("The questions below"),
+                            kind: SquiggleKind::Grammar,
+                        },
+                        Squiggle {
+                            range: range("[ht]"),
+                            kind: SquiggleKind::Warning,
+                        },
+                    ],
+                    cx,
+                );
+                v.set_diff_hunks(
+                    vec![
+                        DiffHunk {
+                            lines: line("\\title")..line("\\title") + 1,
+                            kind: HunkKind::Removed,
+                        },
+                        DiffHunk {
+                            lines: line("\\author")..line("\\author") + 1,
+                            kind: HunkKind::Added,
+                        },
+                    ],
+                    cx,
+                );
+                v.set_line_markers(
+                    vec![
+                        LineMarker {
+                            line: line("A function"),
+                            kind: MarkerKind::Error,
+                        },
+                        LineMarker {
+                            line: line("\\begin{figure}"),
+                            kind: MarkerKind::Warning,
+                        },
+                        LineMarker {
+                            line: line("% the worked"),
+                            kind: MarkerKind::Todo,
+                        },
+                    ],
+                    cx,
+                );
+                v.set_ghost_text(
+                    Some(GhostText {
+                        offset: at("Let $f(x) = x^2$.") + "Let $f(x) = x^2$.".len(),
+                        text: " It is defined for every real $x$,\nso its domain is all of $\\mathbb{R}$.".into(),
+                    }),
+                    cx,
+                );
+                v.toggle_fold(line("\\begin{figure}"), cx);
+            });
+        });
+        save(cx, window, &format!("editor-layers-{suffix}"));
+    }
+
     pub fn main() {
         if std::env::var_os("SPECTRUM_SNAPSHOT").is_none() {
             eprintln!("snapshot: skipped (set SPECTRUM_SNAPSHOT=1 to render)");
@@ -129,8 +357,10 @@ mod mac {
         }
         let project = mockup_project(temp.path());
 
+        cx.update(spectrum_editor::init);
         for (suffix, mode) in [("light", ThemeMode::Light), ("dark", ThemeMode::Dark)] {
             set_theme(&mut cx, mode, ColourStyle::Spectrum);
+            editor_snapshots(&mut cx, suffix);
             let (window, _) = open_shell(&mut cx, paths.clone());
             save(&mut cx, window, &format!("home-{suffix}"));
 
