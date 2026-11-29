@@ -269,6 +269,8 @@ async fn back_up_makes_a_private_repository_and_the_other_computer_gets_and_sync
         machine_name: name.into(),
         home: tmp.join("home"),
         sync_roots: Vec::new(),
+        data_dir: None,
+        research_merge: None,
     };
     let (mac, win) = (engine("Mac"), engine("Windows"));
 
@@ -447,6 +449,8 @@ async fn the_https_transport_fetches_over_reqwest_with_the_token_as_a_header() {
         machine_name: "Mac".into(),
         home: dir.path().join("home"),
         sync_roots: Vec::new(),
+        data_dir: None,
+        research_merge: None,
     };
     // the served repository has no project.json, so registering fails after the clone and the folder goes;
     // what matters here is that the clone came through the transport with the header

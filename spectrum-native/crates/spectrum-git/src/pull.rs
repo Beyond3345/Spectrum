@@ -15,8 +15,8 @@ use serde_json::Value;
 use crate::compiled::compiled_pdfs;
 use crate::error::{GitError, Result};
 use crate::merge_rules::{
-    Pick, conflict_copy_path, decide, deletion_brake, merge_bib_files, merge_chat_files,
-    merge_meta, place_if_unchanged, respell_keys,
+    Pick, ResearchMerge, conflict_copy_path, decide, deletion_brake, merge_bib_files,
+    merge_chat_files, merge_meta, merge_session_files, place_if_unchanged, respell_keys,
 };
 use crate::merge3::merge_text;
 use crate::repo::{
@@ -87,15 +87,21 @@ fn is(re: &LazyLock<Option<Regex>>, key: &str) -> bool {
     re.as_ref().is_some_and(|re| re.is_match(key))
 }
 
-/// A .spectrum file changed on both sides, merged, or `None` to keep this computer's (never a copy).
-fn merge_app_file(key: &str, base: Option<&[u8]>, ours: &[u8], theirs: &[u8]) -> Option<Vec<u8>> {
+/// A .spectrum file changed on both sides, merged, or `None` to keep this computer's (never a copy): chats
+/// by message, research sessions by search (with the caller's `research`; without one this computer's
+/// stays), and project.json, settings.json, to-dos and notes key by key.
+fn merge_app_file(
+    key: &str,
+    base: Option<&[u8]>,
+    ours: &[u8],
+    theirs: &[u8],
+    research: Option<&ResearchMerge>,
+) -> Option<Vec<u8>> {
     if is(&CHAT, key) {
         return merge_chat_files(ours, theirs).map(|(d, _)| d);
     }
-    // ponytail: a research session changed on both sides keeps this computer's (2.8 merges its searches,
-    // which needs the research crate's result matching); port mergeSessionFiles with that crate
     if is(&RESEARCH, key) {
-        return None;
+        return research.and_then(|r| merge_session_files(ours, theirs, r));
     }
     let obj = |b: &[u8]| match serde_json::from_slice(b) {
         Ok(Value::Object(m)) => Some(m),
@@ -104,6 +110,22 @@ fn merge_app_file(key: &str, base: Option<&[u8]>, ours: &[u8], theirs: &[u8]) ->
     let (o, t) = (obj(ours)?, obj(theirs)?);
     let b = base.and_then(obj);
     serde_json::to_vec_pretty(&Value::Object(merge_meta(b.as_ref(), &o, &t, 0))).ok()
+}
+
+/// Whether this computer already holds GitHub's copy of `rel` as a conflicted copy with the same bytes: a
+/// pull that wrote its files and then never moved the branch (a crash, a power cut) is run again from the
+/// start, and must not put a second copy beside the first.
+fn copied_before(rel: &str, theirs: Oid, ours: &Files) -> bool {
+    let slash = rel.rfind('/').map_or(0, |i| i + 1);
+    let (dir, name) = rel.split_at(slash);
+    let (stem, ext) = match name.rfind('.') {
+        Some(dot) if dot > 0 => name.split_at(dot),
+        _ => (name, ""),
+    };
+    let start = format!("{dir}{stem} ({} ", crate::repo::OWN_COPY);
+    ours.iter().any(|(r, (oid, _))| {
+        *oid == theirs && r.starts_with(&start) && r.ends_with(ext) && !r[slash..].contains('/')
+    })
 }
 
 // ports of 2.8's planMerge, writeDecisions and mergeOrigin, kept whole so they read side by side
@@ -115,6 +137,7 @@ fn plan_merge(
     theirs: &Files,
     compiled: &HashSet<String>,
     side: SideFn,
+    research: Option<&ResearchMerge>,
 ) -> Result<Plan> {
     let read = |oid: Oid| -> Result<Vec<u8>> { Ok(repo.find_blob(oid)?.content().to_vec()) };
     let names = |m: &Files| m.keys().cloned().collect::<Vec<_>>();
@@ -207,7 +230,7 @@ fn plan_merge(
             let app = key.starts_with(".spectrum/");
             let base_bytes = bb.clone().unwrap_or_default();
             let data = if app {
-                merge_app_file(&key, bb.as_deref(), &ob, &tb)
+                merge_app_file(&key, bb.as_deref(), &ob, &tb, research)
             } else if compiled.contains(&key) || !is_text(&f.rel) {
                 None
             } else {
@@ -226,7 +249,7 @@ fn plan_merge(
                     data: Some(data),
                     mode: oo.mode,
                 });
-            } else if !app && !compiled.contains(&key) {
+            } else if !app && !compiled.contains(&key) && !copied_before(&f.rel, tt.oid, ours) {
                 copies.push(Outcome {
                     rel: conflict_copy_path(&f.rel, "GitHub", chrono::Local::now()),
                     oid: None,
@@ -582,6 +605,8 @@ pub(crate) struct MergeOptions<'a> {
     pub message: &'a str,
     /// A "Before pull from GitHub" checkpoint when files here change.
     pub checkpoint: bool,
+    /// How a research session changed on both sides joins its results.
+    pub research: Option<&'a ResearchMerge>,
 }
 
 /// Merges origin's fetched branch into this computer's committed one, under the caller's project lock.
@@ -620,6 +645,7 @@ pub(crate) fn merge_origin(root: &Path, o: &MergeOptions) -> Result<PullResult> 
         &theirs_files,
         &compiled,
         o.side,
+        o.research,
     )?;
     let kept = |rel: &str| compiled.contains(&key_of(rel)) || kept_out(rel) || secret_looking(rel);
     let working: Vec<&Decision> = plan
