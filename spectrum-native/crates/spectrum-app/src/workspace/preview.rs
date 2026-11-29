@@ -78,7 +78,7 @@ fn crisp(width: u32, height: u32, rgba: Vec<u8>) -> Option<Arc<Image>> {
 }
 
 /// The first page of `pdf`, drawn at `scale` logical pixels per point (twice that in pixels).
-async fn draw(pdf: &Path, scale: f32) -> Result<Arc<Image>, String> {
+async fn draw(pdf: &Path, scale: f32, colour: PageColour) -> Result<Arc<Image>, String> {
     let engine = PdfEngine::shared().map_err(|e| e.to_string())?;
     let doc = engine.open(pdf).await.map_err(|e| e.to_string())?;
     let size = *doc.pages.first().ok_or("The preview has no page.")?;
@@ -88,7 +88,7 @@ async fn draw(pdf: &Path, scale: f32) -> Result<Arc<Image>, String> {
             doc: doc.id,
             page: 0,
             scale: scale * 2.,
-            colour: PageColour::White,
+            colour,
             rects: vec![PixelRect {
                 x: 0,
                 y: 0,
@@ -252,7 +252,9 @@ impl WorkspaceView {
                         compile_preview(&tools, &root, &main_rel, &document, engine, &out, &cancel)
                             .await;
                     match &outcome.pdf {
-                        Some(pdf) => draw(pdf, MATHS_SCALE).await.map(Rendered::Image),
+                        Some(pdf) => draw(pdf, MATHS_SCALE, PageColour::White)
+                            .await
+                            .map(Rendered::Image),
                         None if cancel.is_cancelled() => Err(String::new()),
                         None => Ok(Rendered::Note(note_of(&outcome))),
                     }
@@ -313,6 +315,8 @@ impl WorkspaceView {
             busy: true,
         });
         cx.notify();
+        // the figure on the PDF pane's paper (the maths draws its own colours)
+        let paper = self.paper(cx);
         let main = self.preview_main(rel);
         let main_file = self.root.join(&main);
         let engine = self.preview_engine();
@@ -343,7 +347,7 @@ impl WorkspaceView {
                         let outcome =
                             compile_preview(&tools, &root, &main, &document, engine, &out, &cancel).await;
                         match &outcome.pdf {
-                            Some(pdf) => draw(pdf, FIGURE_SCALE).await.map(Rendered::Image),
+                            Some(pdf) => draw(pdf, FIGURE_SCALE, paper).await.map(Rendered::Image),
                             None if cancel.is_cancelled() => Err(String::new()),
                             None => Ok(Rendered::Note(note_of(&outcome))),
                         }

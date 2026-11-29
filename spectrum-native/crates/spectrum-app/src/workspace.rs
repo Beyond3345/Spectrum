@@ -413,15 +413,20 @@ impl WorkspaceView {
     }
 
     /// The PDF's pages in Settings' colour for the theme showing (light or dark).
-    pub(super) fn colour_pages(&mut self, cx: &mut Context<Self>) {
-        let colour = if cx.global::<SpectrumTheme>().is_dark() {
+    /// The paper the PDF pane shows: the page colour Settings give for the light or dark look.
+    pub(super) fn paper(&self, cx: &App) -> PageColour {
+        if cx.global::<SpectrumTheme>().is_dark() {
             PageColour::from(self.settings.pdf_page_dark)
         } else if self.compiles_with_page_colour() {
             // the colour is in the PDF itself: tinting it again would double it
             PageColour::White
         } else {
             PageColour::from(self.settings.pdf_page_light)
-        };
+        }
+    }
+
+    pub(super) fn colour_pages(&mut self, cx: &mut Context<Self>) {
+        let colour = self.paper(cx);
         self.pdf
             .update(cx, |pdf, cx| pdf.set_page_colour(colour, cx));
     }
