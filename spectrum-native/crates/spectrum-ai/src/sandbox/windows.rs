@@ -45,6 +45,8 @@ fn refused(error: impl std::fmt::Display) -> SandboxError {
     ))
 }
 
+// one place for the worker's start-up, event pump and control channel, kept together on purpose
+#[allow(clippy::too_many_lines)]
 pub(crate) async fn spawn(
     options: &SpawnOptions,
     launch: &Launch,
@@ -138,8 +140,8 @@ pub(crate) async fn spawn(
                     let _ = runtime.block_on(err_w.write_all(message.as_bytes()));
                 }
                 Ok(Event::Started { .. }) => {}
-                Err(error) => {
-                    let _ = runtime.block_on(err_w.write_all(error.to_string().as_bytes()));
+                Err(failure) => {
+                    let _ = runtime.block_on(err_w.write_all(failure.to_string().as_bytes()));
                 }
             }
         }
