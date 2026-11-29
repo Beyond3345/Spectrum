@@ -27,3 +27,6 @@ the crate; the ledger links here.
   |menu, window, cx| menu)` (a quiet button opening a menu); `spectrum_mark(theme, size)` (the header mark: the user's
   squircle and page, pastel bars; mono in Simple); `pastel(theme, ToolbarSlot)` (full hue in both styles, for what the user
   picked); `folder_symbol(name, size, colour)` (`icons/symbols/<name>.svg`, Fluent UI, MIT); `dot`, `more_dots`, `tip(text)`.
+- Session 11a, Settings' rows: `setting_row(theme, label, help, found, control)` (label over help, control right, hairline; `found`
+  tints it for a search), `setting_heading`, `toggle(id, on, label, f)` (the kit's switch), `choice_menu(id, theme, options, selected, f)`,
+  `pick_menu(id, theme, label, options, selected, f)`, `field_box(theme, width)`, `status_chip(theme, ok, text)`.

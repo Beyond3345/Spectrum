@@ -401,9 +401,9 @@ impl HomeView {
                                 .text_color(theme.text_tertiary)
                                 .child(crate::VERSION),
                         )
-                        .on_click(cx.listener(|_, _, window, cx| {
-                            super::not_built(window, cx, "Settings", "the settings window");
-                        })),
+                        .on_click(|_, window, cx| {
+                            window.dispatch_action(Box::new(crate::actions::ShowSettings), cx);
+                        }),
                 );
 
         div()

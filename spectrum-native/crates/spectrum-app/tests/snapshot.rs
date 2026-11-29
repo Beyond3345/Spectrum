@@ -389,6 +389,12 @@ def f(x):
             platform,
             std::sync::Arc::new(spectrum_ui::Assets),
         );
+        // `SPECTRUM_SNAPSHOT=settings` renders Settings alone
+        if std::env::var_os("SPECTRUM_SNAPSHOT").is_some_and(|v| v == "settings") {
+            let temp = tempfile::tempdir().unwrap();
+            settings_window(&mut cx, temp.path());
+            return;
+        }
 
         for (name, mode, style) in [
             ("theme-light", ThemeMode::Light, ColourStyle::Spectrum),
@@ -473,6 +479,68 @@ def f(x):
         writing_loop(&mut cx, &paths, temp.path());
         projects_home(&mut cx, temp.path());
         assistant(&mut cx, &paths, temp.path());
+        settings_window(&mut cx, temp.path());
+    }
+
+    /// Settings (Blueprints 3 and 12): Appearance, Providers, Shortcuts, Engines, a search, and the
+    /// Editor pane at the window's smallest size.
+    fn settings_window(cx: &mut VisualTestAppContext, dir: &Path) {
+        use spectrum_app::settings::catalogue::Pane;
+        let paths = app_paths(&dir.join("settings"));
+        std::fs::create_dir_all(&paths.data_dir).unwrap();
+        // a main model with a key, and a second provider kept with its own
+        std::fs::write(
+            paths.settings_file(),
+            r#"{ "llmProvider": "openai", "llmApiKey": "spectrum-key:0123456789abcdef0123456789abcdef",
+                "providerSaved": { "anthropic": { "key": "spectrum-key:fedcba9876543210fedcba9876543210",
+                "endpoint": "https://api.anthropic.com/v1/messages", "model": "" } },
+                "shortcuts": { "comment": "Mod-b" } }"#,
+        )
+        .unwrap();
+        for (suffix, mode) in [("light", ThemeMode::Light), ("dark", ThemeMode::Dark)] {
+            set_theme(cx, mode, ColourStyle::Spectrum);
+            let (window, shell) = open_shell(cx, paths.clone());
+            cx.simulate_keystrokes(window.into(), "cmd-,");
+            settle(cx);
+            let view = cx.read(|cx| shell.read(cx).settings()).unwrap();
+            save(cx, window, &format!("settings-appearance-{suffix}"));
+            for (pane, name) in [
+                (Pane::Providers, "providers"),
+                (Pane::Models, "models"),
+                (Pane::Shortcuts, "shortcuts"),
+                (Pane::Engines, "engines"),
+                (Pane::System, "system"),
+            ] {
+                cx.update_window(window.into(), |_, window, cx| {
+                    view.update(cx, |v, cx| v.show(pane, window, cx));
+                })
+                .unwrap();
+                save(cx, window, &format!("settings-{name}-{suffix}"));
+            }
+            cx.update_window(window.into(), |_, window, cx| {
+                view.update(cx, |v, cx| v.search_for("spell", window, cx));
+            })
+            .unwrap();
+            save(cx, window, &format!("settings-search-{suffix}"));
+
+            // the window's smallest size: nothing clipped in the rail or the rows
+            let mut narrow = None;
+            let small = cx
+                .open_offscreen_window(size(px(860.), px(520.)), |window, cx| {
+                    let shell = cx.new(|cx| ShellView::new(paths.clone(), window, cx));
+                    narrow = Some(shell.clone());
+                    cx.new(|cx| Root::new(shell, window, cx))
+                })
+                .unwrap();
+            let narrow = narrow.unwrap();
+            for (pane, name) in [(Pane::Editor, "editor"), (Pane::Providers, "providers")] {
+                cx.update_window(small.into(), |_, window, cx| {
+                    narrow.update(cx, |s, cx| s.show_settings(Some(pane), window, cx));
+                })
+                .unwrap();
+                save(cx, small, &format!("settings-narrow-{name}-{suffix}"));
+            }
+        }
     }
 
     /// An answer as it streams (Markdown, a formula drawn by Typst, a change on its way), then its

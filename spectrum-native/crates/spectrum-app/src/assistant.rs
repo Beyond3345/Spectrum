@@ -4,7 +4,7 @@
 //! log. Edits come back as SEARCH/REPLACE blocks, which the workspace shows in the editor as hunks to
 //! accept or reject. The words of every request are `spectrum_ai::assistant`'s.
 
-mod markdown;
+pub(crate) mod markdown;
 mod maths;
 #[cfg(test)]
 mod tests;

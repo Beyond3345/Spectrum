@@ -492,15 +492,6 @@ impl Render for HomeView {
     }
 }
 
-/// Says plainly that a control's feature isn't in this build yet.
-pub(crate) fn not_built(window: &mut Window, cx: &mut App, name: &str, comes_with: &str) {
-    let notice = UserNotice::new(
-        format!("{name} isn’t in this build yet"),
-        format!("It arrives with {comes_with}."),
-    );
-    show_notice(window, cx, &notice, Tone::Info);
-}
-
 /// `SpectrumIcon` for a project's kind.
 pub(crate) fn kind_icon(kind: Kind) -> SpectrumIcon {
     match kind {

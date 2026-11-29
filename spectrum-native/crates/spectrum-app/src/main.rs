@@ -6,7 +6,6 @@ use gpui_kit::{
 };
 use spectrum_app::shell::ShellView;
 use spectrum_core::{AppPaths, legacy, net, project, setup};
-use spectrum_theme::{ColourStyle, ThemeMode};
 use std::process::ExitCode;
 use std::time::Instant;
 
@@ -65,7 +64,14 @@ fn main() -> ExitCode {
         .with_assets(spectrum_ui::Assets)
         .run(move |cx| {
             tracing::debug!(elapsed_ms = started.elapsed().as_millis(), "platform up");
-            spectrum_app::init(ThemeMode::System, ColourStyle::Spectrum, cx);
+            // the appearance Settings keep, before the first frame
+            let settings = spectrum_core::settings::load_app_settings(&paths.settings_file())
+                .unwrap_or_default();
+            spectrum_app::init(
+                spectrum_app::settings::apply::theme_mode(&settings),
+                spectrum_app::settings::apply::colour_style(&settings),
+                cx,
+            );
             tracing::debug!(elapsed_ms = started.elapsed().as_millis(), "theme applied");
 
             let options = WindowOptions {

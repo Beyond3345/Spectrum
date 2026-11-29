@@ -2,7 +2,6 @@
 //! right-click menu, and the Outline and Settings docked at its foot.
 
 use super::files::{FileItem, visible};
-use super::view::not_built;
 use super::{FileKind, NameFor, WorkspaceView};
 use crate::actions::{MoveFileToBin, NewFile, NewFolder, RefreshFiles, RenameFile};
 use crate::file_ops::BIN;
@@ -354,7 +353,7 @@ impl WorkspaceView {
                             .child(crate::VERSION),
                     )
                     .on_click(|_, window, cx| {
-                        not_built(window, cx, "Settings", "the settings window");
+                        window.dispatch_action(Box::new(crate::actions::ShowSettings), cx);
                     }),
             )
     }

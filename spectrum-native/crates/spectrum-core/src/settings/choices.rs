@@ -17,7 +17,8 @@ macro_rules! choice {
 
 choice!(Theme { System = "system", Light = "light", Dark = "dark" });
 choice!(
-    /// `System` follows the macOS accent colour; `Custom` uses `accent_custom`.
+    /// `System` followed the macOS accent colour in 2.8; 3.0 can't read it, so it is the plan's Calm Slate there.
+    /// `Custom` uses `accent_custom`.
     Accent {
         System = "system", Spectrum = "spectrum", Blue = "blue", Purple = "purple", Pink = "pink", Red = "red",
         Orange = "orange", Yellow = "yellow", Green = "green", Graphite = "graphite", Custom = "custom",

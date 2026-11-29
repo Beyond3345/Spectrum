@@ -662,7 +662,7 @@ impl WorkspaceView {
     }
 
     /// The lists changed: read them again, then check every open file.
-    fn recheck_with_new_words(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn recheck_with_new_words(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let root = self.root.clone();
         let data_dir = cx
             .try_global::<crate::shell::Paths>()

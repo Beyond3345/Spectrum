@@ -10,12 +10,16 @@ pub mod fuzzy;
 mod icons;
 mod notice;
 mod palette;
+mod rows;
 mod sheet;
 
 pub use buttons::{IconButton, SplitButton, prism_bar};
 pub use controls::{FileRow, PalettePill, Segmented, card, key_tag, pane_bar, panel, sidebar_tabs};
 pub use notice::{Tone, confirm, notice_message, show_notice};
 pub use palette::{PaletteEvent, PaletteItem, PaletteText, PaletteView};
+pub use rows::{
+    choice_menu, field_box, pick_menu, setting_heading, setting_row, status_chip, toggle,
+};
 
 /// The kit's Lucide icons: the fallback where none of the 92 line icons fits.
 pub use gpui_kit::assets::IconName;

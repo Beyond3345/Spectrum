@@ -354,7 +354,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | EN5 | Download/remove Biber for Tectonic | be/routes/engines.js | 3e | partial (logic in spectrum-compile; UI 11a) |
 | EN6 | System check: which TeX tools are found, broken or missing, with install hints; Check again | fe/app/SettingsSheet.tsx, be/routes/system.js | 3e | partial (logic in spectrum-compile; UI 11a) |
 | EN7 | Python and `ddgs` found, which Python DDGS uses | be/services/python.js | 3e | partial (logic in spectrum-compile; UI 11a) |
-| EN8 | App data and default projects folder paths shown | fe/app/SettingsSheet.tsx | 11a Settings window | not started |
+| EN8 | App data and default projects folder paths shown | fe/app/SettingsSheet.tsx | 11a Settings window | built (11a: System & Network › Folders, with Show) |
 
 ## PDF
 
@@ -395,7 +395,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | D4 | Tools opens on Logs when the last compile had errors | fe/app/EditorPage.tsx | 3d | built (3d) |
 | D5 | Fix with AI on a log error: fix compiled on a copy first, "Builds." / "Still fails at"; opens Settings › Models without a model | fe/editor/tools/LogsTab.tsx | 6b | partial (Fix with AI offered in the Assistant after an applied change fails to build; Logs-row button is 3d's) |
 | D6 | Status line of the compile (compileStatus) | fe/editor/compileStatus.ts | 3d | built (3d) |
-| D7 | Diagnostic details / Copy diagnostics in Settings | fe/app/SettingsSheet.tsx | 11a | not started |
+| D7 | Diagnostic details / Copy diagnostics in Settings | fe/app/SettingsSheet.tsx | 11a | built (11a: System & Network › About › Copy diagnostics) |
 
 ## Spelling & grammar
 
@@ -719,79 +719,79 @@ into the docked bottom-left panel the plan now draws (row L4).
 
 | # | Feature | 2.8.1 source | 3.0.0 session | Status |
 |---|---|---|---|---|
-| S0a | Settings sheet `⌘,` with 5 groups, coloured pane icons | fe/app/SettingsSheet.tsx, fe/app/settingsNav.ts | 11a Settings window | not started |
-| S0b | Search box finds a pane by name or by a setting label | fe/app/settingsNav.ts | 11a | not started |
+| S0a | Settings sheet `⌘,` with 5 groups, coloured pane icons | fe/app/SettingsSheet.tsx, fe/app/settingsNav.ts | 11a Settings window | built (11a: a full-window Settings over the screen, Cmd/Ctrl+, , palette, sidebars' Settings row; 5 bands, line icons) |
+| S0b | Search box finds a pane by name or by a setting label | fe/app/settingsNav.ts | 11a | built (11a: index collected from the rows, their choices and sections' labels) |
 | S0c | App settings from 2.8's localStorage migrated into `DATA_DIR/settings.json` | fe/app/settings.ts | 1e first-run & migration | built (1e: read once from WebKit/WebView2 storage; other keys kept in legacy-storage.json) |
 | S0d | `.env` in the data dir for model settings; app settings win | be/services/llmService.js | 6a | not started |
 | **Appearance** | | | | |
-| S-AP1 | Theme System/Light/Dark | fe/app/appearance.ts | 0b + 11a | partial (palette commands) |
-| S-AP2 | Accent colour: follow macOS, Spectrum (wheel), Blue, Purple, Pink, Red, Orange, Yellow, Green, Graphite, custom | fe/app/appearance.ts | 0b + 11a | not started |
-| S-AP3 | Colour style Spectrum/Simple | fe/app/appearance.ts | 0b + 11a | partial (palette commands) |
-| S-AP4 | Logos: line marks or full logos | fe/app/settings.ts | 11a | not started |
-| S-AP5 | See-through window (Liquid Glass/frosted) with Clarity; solid under Reduce transparency | tauri/src/main.rs (follow_glass) | 0b + 11a | partial (blurred window, decision 20) |
-| S-AP6 | PDF page colour for light and dark | fe/app/settings.ts | 4a + 11a | partial (colours built; the Settings rows are 11a's) |
+| S-AP1 | Theme System/Light/Dark | fe/app/appearance.ts | 0b + 11a | built (11a; saved, read at start) |
+| S-AP2 | Accent colour: follow macOS, Spectrum (wheel), Blue, Purple, Pink, Red, Orange, Yellow, Green, Graphite, custom | fe/app/appearance.ts | 0b + 11a | built (11a: 2.8's colours; 2.8's "system" is Calm Slate, the plan's tokens; Custom #rrggbb) |
+| S-AP3 | Colour style Spectrum/Simple | fe/app/appearance.ts | 0b + 11a | built (11a) |
+| S-AP4 | Logos: line marks or full logos | fe/app/settings.ts | 11a | partial (11a: the switch and the marks in Providers; Full draws the line marks in the AI band's colour, as 3.0 ships no full logos) |
+| S-AP5 | See-through window (Liquid Glass/frosted) with Clarity; solid under Reduce transparency | tauri/src/main.rs (follow_glass) | 0b + 11a | partial (11a: switch and Clarity tint the window's canvas over the blur; Reduce transparency is 11e's) |
+| S-AP6 | PDF page colour for light and dark | fe/app/settings.ts | 4a + 11a | built (11a rows; 4a colours) |
 | **Shortcuts** | | | | |
-| S-SH1 | Every shortcut listed by group; click and press keys; Delete removes; Escape cancels | fe/app/shortcuts.ts | 2e + 11a | partial (2e: the table, labels and recording helper in `spectrum_editor::keymap`; the pane is 11a's) |
-| S-SH2 | Clashes marked; system shortcuts refused; canvas key clashes explained | fe/app/shortcuts.ts | 2e | partial (2e: `shortcut_problem` gives 2.8's messages; showing them is 11a's) |
-| S-SH3 | Fixed shortcuts listed (find, undo, redo, settings, LSP keys, Esc Tab) | fe/app/shortcuts.ts | 2e | partial (2e: `fixed_shortcuts`; listing them is 11a's) |
-| S-SH4 | Restore all defaults; Dvorak/Colemak match labelled keys | fe/app/shortcuts.ts | 2e | partial (2e: an empty `shortcuts` is the defaults; GPUI matches Dvorak/Colemak keys by their character: hand test) |
+| S-SH1 | Every shortcut listed by group; click and press keys; Delete removes; Escape cancels | fe/app/shortcuts.ts | 2e + 11a | built (11a: record by click, Escape cancels, Delete/Backspace removes) |
+| S-SH2 | Clashes marked; system shortcuts refused; canvas key clashes explained | fe/app/shortcuts.ts | 2e | built (11a: clashes marked in words, system and fixed keys refused with 2.8's messages; tool keys in Diagram composer) |
+| S-SH3 | Fixed shortcuts listed (find, undo, redo, settings, LSP keys, Esc Tab) | fe/app/shortcuts.ts | 2e | built (11a) |
+| S-SH4 | Restore all defaults; Dvorak/Colemak match labelled keys | fe/app/shortcuts.ts | 2e | partial (11a: Restore all defaults; Dvorak/Colemak: hand test) |
 | **System & Network** | | | | |
-| S-SY1 | Proxy found from the field, macOS network settings or shell variables; shown with source, credentials hidden; Save/Clear | fe/app/ProxySettings.tsx, be/services/networkProxy.js | 1e | partial (1e: typed, scutil and shell proxy found and used; the Settings rows are 11a) |
-| S-SY2 | Tools check, Folders, Check again | fe/app/SettingsSheet.tsx | 3e | partial (logic in spectrum-compile; UI 11a) |
-| S-SY3 | About with version and Licences page | fe/app/Licences.tsx | 11a | not started |
-| S-SY4 | Show the setup page again | fe/app/SettingsSheet.tsx | 1e | partial (palette command; the Settings button is 11a) |
-| S-SY5 | Tell me when a newer Spectrum is out | fe/app/settings.ts (updateCheck) | 10a | not started |
+| S-SY1 | Proxy found from the field, macOS network settings or shell variables; shown with source, credentials hidden; Save/Clear | fe/app/ProxySettings.tsx, be/services/networkProxy.js | 1e | built (11a: typed proxy saved and used at once, the one in use shown with its source, credentials masked) |
+| S-SY2 | Tools check, Folders, Check again | fe/app/SettingsSheet.tsx | 3e | built (11a: 3e's system check with Check again; folders) |
+| S-SY3 | About with version and Licences page | fe/app/Licences.tsx | 11a | built (11a: About with version; Licences sheet from THIRD_PARTY_NOTICES.md) |
+| S-SY4 | Show the setup page again | fe/app/SettingsSheet.tsx | 1e | built (11a) |
+| S-SY5 | Tell me when a newer Spectrum is out | fe/app/settings.ts (updateCheck) | 10a | partial (11a: the switch; the check itself is 10a's) |
 | **Editor** | | | | |
-| S-ED1 | Insert `\cite` after adding a reference | fe/app/settings.ts | 7b | not started |
-| S-ED2 | Typing: Continue lists, Close maths delimiters | fe/app/settings.ts | 2d | partial (the editor obeys them through `TypingSettings`; the Settings rows are 11a's) |
-| S-ED3 | Show the maths at the cursor | fe/app/settings.ts | 2d | partial (obeyed through `TypingSettings`; the Settings row is 11a's) |
-| S-ED4 | New to-dos go | fe/app/settings.ts | 11c | not started |
-| S-ED5 | Jump between source and PDF: double-click switch, highlight colour (accent/yellow/green/pink/blue/custom), seconds; PDF follows the open file | fe/app/settings.ts | 4b | partial (4b reads the switch, colour and seconds; the Settings UI: 11a; PDF follows the open file: 4c) |
-| S-ED6 | Font, size, keys, light/dark themes, colours | fe/app/settings.ts | 2e | partial (2e: every one read from settings and applied; the pane is 11a's) |
+| S-ED1 | Insert `\cite` after adding a reference | fe/app/settings.ts | 7b | partial (11a: the switch; inserting is 7b's) |
+| S-ED2 | Typing: Continue lists, Close maths delimiters | fe/app/settings.ts | 2d | built (11a rows, applied live) |
+| S-ED3 | Show the maths at the cursor | fe/app/settings.ts | 2d | built (11a row, applied live) |
+| S-ED4 | New to-dos go | fe/app/settings.ts | 11c | partial (11a: the choice; to-dos are 11c's) |
+| S-ED5 | Jump between source and PDF: double-click switch, highlight colour (accent/yellow/green/pink/blue/custom), seconds; PDF follows the open file | fe/app/settings.ts | 4b | partial (11a: switch, colour, custom colour, seconds, PDF follows the open file; following is 4c's) |
+| S-ED6 | Font, size, keys, light/dark themes, colours | fe/app/settings.ts | 2e | built (11a: font, custom font, size, keys, light/dark themes, per-role colours per mode, applied live) |
 | **Engines** | | | | |
-| S-EN1 | Open Logs on failure; Underline boxes | fe/app/settings.ts | 3d | not started |
-| S-EN2 | LaTeX tab: compiler, auto compile, error handling, bib tool, draft, precompile, syntax check, live output per engine, TeX folder, xjyutping folder | fe/app/SettingsSheet.tsx | 3d + 11a | partial (3d: the compile menu carries the compiler, auto compile, bib tool, draft, precompile, syntax check; the Settings tab: 11a) |
-| S-EN3 | Typst tab: default version, install/remove versions, Tinymist | fe/app/SettingsSheet.tsx | 3e | partial (logic in spectrum-compile; UI 11a) |
-| S-EN4 | Markdown tab: PDF engine, pandoc download | fe/app/SettingsSheet.tsx | 3e | partial (logic in spectrum-compile; UI 11a) |
-| S-EN5 | Changed for this project marker vs defaults | fe/app/SettingsSheet.tsx | 3d | partial (3d: the menu offers Use the default / Use for all projects for a project's own choice; the Settings marker: 11a) |
+| S-EN1 | Open Logs on failure; Underline boxes | fe/app/settings.ts | 3d | built (11a rows; 3d reads them) |
+| S-EN2 | LaTeX tab: compiler, auto compile, error handling, bib tool, draft, precompile, syntax check, live output per engine, TeX folder, xjyutping folder | fe/app/SettingsSheet.tsx | 3d + 11a | built (11a: every compile default, live output per engine, TeX and xjyutping folders) |
+| S-EN3 | Typst tab: default version, install/remove versions, Tinymist | fe/app/SettingsSheet.tsx | 3e | built (11a: default version, download/remove each version with progress, Tinymist) |
+| S-EN4 | Markdown tab: PDF engine, pandoc download | fe/app/SettingsSheet.tsx | 3e | built (11a: PDF engine, Pandoc found/download/remove) |
+| S-EN5 | Changed for this project marker vs defaults | fe/app/SettingsSheet.tsx | 3d | partial (3d menu; the Settings marker for an open project's own choice is not shown yet) |
 | **Spelling & grammar** | | | | |
-| S-LA1 | Languages list with search, Add a language, Download per dictionary, project list (Give this project its own list / Use my list) | fe/app/SettingsSheet.tsx | 5d | not started |
-| S-LA2 | Check spelling as you type; English grammar Harper/LanguageTool; style suggestions; serial comma | fe/app/settings.ts | 5d | not started |
-| S-LA3 | LanguageTool download/remove | fe/app/SettingsSheet.tsx | 5d | not started |
-| S-LA4 | Your dictionary: add/remove words | fe/app/SettingsSheet.tsx | 5d | not started |
+| S-LA1 | Languages list with search, Add a language, Download per dictionary, project list (Give this project its own list / Use my list) | fe/app/SettingsSheet.tsx | 5d | partial (11a: languages list, Add a language (English dialects), Make first, Remove; dictionary downloads and the project list are 5d's) |
+| S-LA2 | Check spelling as you type; English grammar Harper/LanguageTool; style suggestions; serial comma | fe/app/settings.ts | 5d | built (11a rows; checks re-run on change) |
+| S-LA3 | LanguageTool download/remove | fe/app/SettingsSheet.tsx | 5d | not started (5d; 11a's row says not in this build yet) |
+| S-LA4 | Your dictionary: add/remove words | fe/app/SettingsSheet.tsx | 5d | built (11a: add, click to remove, DATA_DIR/dictionary.txt) |
 | **Snippets** | | | | |
-| S-SN1 | Create/Edit/Delete snippets, Works in, Reset to defaults | fe/app/SnippetsPane.tsx | 2d | not started |
+| S-SN1 | Create/Edit/Delete snippets, Works in, Reset to defaults | fe/app/SnippetsPane.tsx | 2d | built (11a: create, edit (name, trigger, works in, body), delete, reset to defaults) |
 | **Diagram composer** | | | | |
-| S-DC1 | Canvas background, grid every N, dark canvas, minimap, tool keys | fe/app/settings.ts | 9b | not started |
-| S-DC2 | New drawings: symbols from other packages, BMD side, Mohr shear axis, vector names, diagram fills/opacity, siunitx | fe/app/settings.ts | 9c/9d | not started |
-| S-DC3 | University styles switches | fe/app/settings.ts | 9c | not started |
+| S-DC1 | Canvas background, grid every N, dark canvas, minimap, tool keys | fe/app/settings.ts | 9b | partial (11a: background, grid every, dark canvas, minimap, tool keys; read by the composer, 9b) |
+| S-DC2 | New drawings: symbols from other packages, BMD side, Mohr shear axis, vector names, diagram fills/opacity, siunitx | fe/app/settings.ts | 9c/9d | partial (11a: every new-drawing row incl. structure diagrams' on/fill/opacity; read by 9c/9d) |
+| S-DC3 | University styles switches | fe/app/settings.ts | 9c | partial (11a: MU Style switch; read by 9c) |
 | **Projects** | | | | |
-| S-PR1 | Open Spectrum on; project switcher opens at; default folder (sync folders refused) | fe/app/SettingsSheet.tsx | 1d | not started |
-| S-PR2 | Opening files: default app per kind on macOS (LaTeX, .bib, other TeX, Typst, Markdown) | fe/app/SettingsSheet.tsx, tauri/src/main.rs | 10a | not started |
-| S-PR3 | Your other computers: same settings on each, this computer's name | fe/app/SettingsSheet.tsx | 8b | not started |
+| S-PR1 | Open Spectrum on; project switcher opens at; default folder (sync folders refused) | fe/app/SettingsSheet.tsx | 1d | built (11a: Open Spectrum on, switcher, default folder typed or chosen; a folder in a sync app is refused) |
+| S-PR2 | Opening files: default app per kind on macOS (LaTeX, .bib, other TeX, Typst, Markdown) | fe/app/SettingsSheet.tsx, tauri/src/main.rs | 10a | not started (10a; 11a's row says not in this build yet) |
+| S-PR3 | Your other computers: same settings on each, this computer's name | fe/app/SettingsSheet.tsx | 8b | partial (11a: Use the same settings on each computer; this computer's name is 8b's) |
 | **Checkpoints** | | | | |
-| S-CP1 | On compile, warn on failure, before every apply, clearing out | fe/app/settings.ts | 8 | not started |
+| S-CP1 | On compile, warn on failure, before every apply, clearing out | fe/app/settings.ts | 8 | built (11a: the three switches; Clearing out deletes automatic checkpoints older than a week/month/three months/a year in every project) |
 | **GitHub** | | | | |
-| S-GH1 | Account sign-in/out, token, device code steps; settings repo switch; Sync settings now | fe/app/GitHubSettings.tsx | 8 + 8b | not started |
+| S-GH1 | Account sign-in/out, token, device code steps; settings repo switch; Sync settings now | fe/app/GitHubSettings.tsx | 8 + 8b | partial (11a: device sign-in with code, token, sign out, settings repository switch; Sync settings now is 8b's) |
 | **Providers** | | | | |
-| S-PV1 | Connected and available providers; connect once with key, endpoint, region; Edit, Disconnect (waits for running models) | fe/app/ProvidersPane.tsx | 6a + 11a | partial (presets in 6a) |
+| S-PV1 | Connected and available providers; connect once with key, endpoint, region; Edit, Disconnect (waits for running models) | fe/app/ProvidersPane.tsx | 6a + 11a | built (11a: Connected cards with marks, Available list, connect with key/endpoint/region, Edit, Disconnect blocked while a model runs on it) |
 | S-PV2 | Test connection: model list, no message sent, plain-language failure reasons | fe/app/connectionTest.ts, be/routes/llm.js | 6a | not started (decision 53) |
-| S-PV3 | Custom endpoint / Other (OpenAI-compatible, plain http needs no key); Ollama with Refresh; Ollama Cloud | fe/app/ProvidersPane.tsx | 6a | partial |
-| S-PV4 | Keys in Keychain/DPAPI with `spectrum-key:` refs; fallback to settings with reason | fe/app/keys.ts, be/services/keyStore.js | 1b | partial (keystore) |
-| S-PV5 | Keys sent only to the address they were entered for | be/services/providers.js | 6a | partial |
+| S-PV3 | Custom endpoint / Other (OpenAI-compatible, plain http needs no key); Ollama with Refresh; Ollama Cloud | fe/app/ProvidersPane.tsx | 6a | partial (11a: custom endpoint, Ollama without key; live model Refresh not yet) |
+| S-PV4 | Keys in Keychain/DPAPI with `spectrum-key:` refs; fallback to settings with reason | fe/app/keys.ts, be/services/keyStore.js | 1b | built (11a: keys typed in Settings go to the keystore) |
+| S-PV5 | Keys sent only to the address they were entered for | be/services/providers.js | 6a | built (11a: a key is written only where its host is) |
 | **Models** | | | | |
-| S-MO1 | Default roles: main, quick, vision; each may use another provider | fe/app/ModelsPane.tsx | 6a + 11a | partial |
-| S-MO2 | Reasoning effort Off–Max, only the model's levels; Recommended | fe/app/ModelsPane.tsx | 6a | partial |
-| S-MO3 | Models in the menus switch (model in use can't be switched off); search across providers | fe/app/ModelsPane.tsx | 11a | not started |
-| S-MO4 | Prices per model in 14 currencies; models.dev auto prices every 6 h, Update now, off switch; local models never priced | fe/app/ModelsPane.tsx, be/services/modelsDev.js | 6a + 11a | partial (PriceCache) |
+| S-MO1 | Default roles: main, quick, vision; each may use another provider | fe/app/ModelsPane.tsx | 6a + 11a | built (11a: main, quick, vision, each from any connection) |
+| S-MO2 | Reasoning effort Off–Max, only the model's levels; Recommended | fe/app/ModelsPane.tsx | 6a | built (11a: the main model's own levels, Recommended) |
+| S-MO3 | Models in the menus switch (model in use can't be switched off); search across providers | fe/app/ModelsPane.tsx | 11a | partial (11a: switches per model, in-use ones locked; search across providers not yet) |
+| S-MO4 | Prices per model in 14 currencies; models.dev auto prices every 6 h, Update now, off switch; local models never priced | fe/app/ModelsPane.tsx, be/services/modelsDev.js | 6a + 11a | partial (11a: auto prices switch, Update now, US dollar prices for the models in use; other models and currencies not yet) |
 | S-MO5 | Context length shown | fe/app/ModelsPane.tsx | 11a | not started |
 | **Agents** | | | | |
 | S-AG1 | Agent cards: logo, status chip (Supported/In progress/Untested), program found, Test, sign-in command, key, adapter, next step | fe/app/AgentSettings.tsx | 6f | not started |
 | S-AG2 | Advanced: program, launcher arguments, runtime folders; import login files; Codex key vs ChatGPT login | fe/app/AgentSettings.tsx | 6f | not started |
 | S-AG3 | Network per agent; local-port switch for OpenCode 2 and Antigravity | fe/app/AgentSettings.tsx | 6f | not started |
-| S-AG4 | MCP servers section; Automations | fe/app/McpServers.tsx | 6c + 6e | not started |
+| S-AG4 | MCP servers section; Automations | fe/app/McpServers.tsx | 6c + 6e | partial (11a: MCP servers list, add (stdio or URL), on/off, remove; Automations switches) |
 | **Personas** | | | | |
-| S-PE1 | Default instructions; personas with name, colour, instructions; Create/Edit/Delete/Reset; four starters | fe/app/SettingsSheet.tsx, fe/editor/personas.ts | 6g | not started |
+| S-PE1 | Default instructions; personas with name, colour, instructions; Create/Edit/Delete/Reset; four starters | fe/app/SettingsSheet.tsx, fe/editor/personas.ts | 6g | built (11a: default instructions; personas create/edit/delete/reset, four starters) |
 | **Skills** | | | | |
 | S-SK1 | Skills in groups with search; card shows author, licence, version, files, script needs | fe/app/SettingsSheet.tsx, be/services/skillService.js | 6g | not started |
 | S-SK2 | Switch per skill for All projects / This project | fe/app/skills.ts | 6g | not started |
@@ -799,9 +799,9 @@ into the docked bottom-left panel the plan now draws (row L4).
 | S-SK4 | Share skills with other agents (`~/.agents/skills`, `~/.claude/skills`, only where present) | be/routes/skills.js (share) | 6g | not started |
 | S-SK5 | 19 bundled skills (12 K-Dense, 7 Spectrum) with licences | skills/manifest.json | 6g | not started |
 | **Search & Web** | | | | |
-| S-SW1 | Default search, connections with keys, SerpApi engine, research keys and emails (OpenAlex, NCBI, Unpaywall), search model | fe/app/SettingsSheet.tsx | 7b + 11a | not started |
+| S-SW1 | Default search, connections with keys, SerpApi engine, research keys and emails (OpenAlex, NCBI, Unpaywall), search model | fe/app/SettingsSheet.tsx | 7b + 11a | partial (11a: default search, its key, SerpApi engine, pinned research sources, OpenAlex/Unpaywall emails, NCBI key, search model; per-connection key list not shown) |
 | **Zotero** | | | | |
-| S-ZO1 | Status, Allow in Zotero…, collections, citing, completion switch | fe/editor/ZoteroCite.tsx | 7b | not started |
+| S-ZO1 | Status, Allow in Zotero…, collections, citing, completion switch | fe/editor/ZoteroCite.tsx | 7b | partial (11a: status, Allow in Zotero…, forget, Check again, completion switch; collections and citing are 7b's) |
 | **Document parsers** | | | | |
 | S-DP1 | Parser choice and per-parser endpoint/key/app ID, Other protocol | fe/app/parsers.ts | 11b | removed (user, 29 Nov) |
 
@@ -937,7 +937,7 @@ New 3.0.0 requirements beyond 2.8.1. Same rules: tick when built, never delete.
 | N9 | Research: 5 optional key sources (NASA ADS, CORE, IEEE Xplore, Springer Nature, Scopus), keys in keystore | blueprint Phase 7 | 7, 7b | not started |
 | N10 | Pinned source pills (`researchPinnedSources`) in Settings › Search & Web, + Sources popover, discipline presets | blueprint Phase 7 | 7b, 11a | not started |
 | N11 | Reference Helper: entry-type picker and BibLaTeX (default) / BibTeX toggle on the draft card | Blueprint 6B | 7, 7b | not started |
-| N12 | Settings › Appearance: Accent colour (Calm Slate default), Provider & agent marks (Line / Full) | Blueprint 3 | 11a | not started |
+| N12 | Settings › Appearance: Accent colour (Calm Slate default), Provider & agent marks (Line / Full) | Blueprint 3 | 11a | built (11a) |
 | N13 | Composer studio: Circuits (snap grid, wire routing, sub-circuits, siunitx default, CircuiTikZ + CeTZ/Zap) | Blueprint 9A | 9c | not started |
 | N14 | Composer studio: Structures & Mechanics (beams, trusses, reactions, AFD/SFD/BMD, Mohr, fluid statics) | Blueprint 9B | 9d | not started |
 | N15 | Composer studio: Maths & Geometry (vectors, constructions, conics, matrix warp, Venn, commutative diagrams) | Blueprint 9C | 9d | not started |

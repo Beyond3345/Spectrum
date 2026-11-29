@@ -4,12 +4,13 @@
 use crate::actions::{
     CloseTab, CompileOpenDocument, CompileProject, MoveFileToBin, NewFile, NewFolder, NewProject,
     QuickOpen, RecompileAll, RecompileFromScratch, RefreshFiles, RenameFile, SaveFile,
-    ShowCommandPalette, ShowEditorAndPdf, ShowEditorOnly, ShowPdfOnly, ShowProjects, ShowSetupPage,
-    ShowThemePreview, StopCompile, ToggleSidebar, ToggleTools, UseDarkAppearance,
+    ShowCommandPalette, ShowEditorAndPdf, ShowEditorOnly, ShowPdfOnly, ShowProjects, ShowSettings,
+    ShowSetupPage, ShowThemePreview, StopCompile, ToggleSidebar, ToggleTools, UseDarkAppearance,
     UseLightAppearance, UseSimpleColours, UseSpectrumColours, UseSystemAppearance,
 };
 use crate::first_run::{FirstRunEvent, FirstRunView};
 use crate::home::{HomeEvent, HomeView};
+use crate::settings::{SettingsEvent, SettingsView};
 use crate::switcher::SwitchTo;
 use crate::theme_preview::ThemePreviewView;
 use crate::workspace::{WorkspaceEvent, WorkspaceView};
@@ -259,7 +260,18 @@ pub fn commands() -> Vec<Command> {
                 ScreenKind::FirstRun,
             ],
         ),
-        // Settings › System & Network's button until the Settings window (11a)
+        c(
+            "Settings…",
+            "App",
+            SpectrumIcon::Settings.into(),
+            Tint::Plain,
+            Box::new(ShowSettings),
+            &[
+                ScreenKind::Home,
+                ScreenKind::Workspace,
+                ScreenKind::ThemePreview,
+            ],
+        ),
         c(
             "Show the setup page",
             "App",
@@ -316,6 +328,7 @@ pub struct ShellView {
     palette: Option<(Entity<PaletteView>, Picked)>,
     screen_sub: Option<Subscription>,
     palette_sub: Option<Subscription>,
+    settings: Option<(Entity<SettingsView>, Subscription)>,
     _appearance: Subscription,
 }
 
@@ -331,7 +344,7 @@ impl ShellView {
         cx.set_global(Paths(paths.clone()));
         let settings =
             spectrum_core::settings::load_app_settings(&paths.settings_file()).unwrap_or_default();
-        crate::editor_settings::apply(&settings, cx);
+        crate::settings::apply::apply_rest(&settings, cx);
         let home = cx.new(|cx| HomeView::new(paths.clone(), window, cx));
         let mut this = Self {
             paths,
@@ -339,6 +352,7 @@ impl ShellView {
             palette: None,
             screen_sub: None,
             palette_sub: None,
+            settings: None,
             _appearance: appearance,
         };
         this.watch_home(&home, window, cx);
@@ -524,6 +538,65 @@ impl ShellView {
         }
     }
 
+    /// Opens Settings over the screen (also Cmd/Ctrl+, , the palette and the sidebars' Settings row),
+    /// on `pane` when given.
+    pub fn show_settings(
+        &mut self,
+        pane: Option<crate::settings::catalogue::Pane>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let view = if let Some((view, _)) = &self.settings {
+            view.clone()
+        } else {
+            let view = cx.new(|cx| SettingsView::new(self.paths.clone(), window, cx));
+            let sub = cx.subscribe_in(&view, window, Self::on_settings);
+            self.settings = Some((view.clone(), sub));
+            view
+        };
+        if let Some(pane) = pane {
+            view.update(cx, |v, cx| v.show(pane, window, cx));
+        }
+        view.focus_handle(cx).focus(window, cx);
+        cx.notify();
+    }
+
+    /// Settings, while open.
+    pub fn settings(&self) -> Option<Entity<SettingsView>> {
+        self.settings.as_ref().map(|(v, _)| v.clone())
+    }
+
+    fn on_settings(
+        &mut self,
+        _: &Entity<SettingsView>,
+        event: &SettingsEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            SettingsEvent::Changed(settings) => {
+                let settings = (**settings).clone();
+                crate::settings::apply::apply(&settings, cx);
+                if let Screen::Workspace(w) = &self.screen {
+                    w.update(cx, |w, cx| w.use_settings(settings, window, cx));
+                }
+            }
+            SettingsEvent::Close => self.close_settings(window, cx),
+            SettingsEvent::ShowSetupPage => {
+                self.close_settings(window, cx);
+                self.show_first_run(window, cx);
+            }
+        }
+    }
+
+    fn close_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.settings = None;
+        if let Some(focus) = self.screen_focus(cx) {
+            focus.focus(window, cx);
+        }
+        cx.notify();
+    }
+
     /// The palette open now, for tests.
     pub fn palette(&self) -> Option<Entity<PaletteView>> {
         self.palette.as_ref().map(|(p, _)| p.clone())
@@ -569,7 +642,31 @@ impl ShellView {
 
     fn set_theme(mode: Option<ThemeMode>, style: Option<ColourStyle>, cx: &mut App) {
         let theme = cx.global::<SpectrumTheme>();
-        SpectrumTheme::apply(mode.unwrap_or(theme.mode), style.unwrap_or(theme.style), cx);
+        let (mode, style) = (mode.unwrap_or(theme.mode), style.unwrap_or(theme.style));
+        SpectrumTheme::apply(mode, style, cx);
+        // kept, as Settings › Appearance keeps it
+        let Some(file) = cx.try_global::<Paths>().map(|p| p.0.settings_file()) else {
+            return;
+        };
+        cx.background_executor()
+            .spawn(async move {
+                use spectrum_core::settings::{ColourStyle as Style, Theme};
+                let saved = spectrum_core::settings::update_app_settings(&file, |s| {
+                    s.theme = match mode {
+                        ThemeMode::Light => Theme::Light,
+                        ThemeMode::Dark => Theme::Dark,
+                        ThemeMode::System => Theme::System,
+                    };
+                    s.colour_style = match style {
+                        ColourStyle::Spectrum => Style::Spectrum,
+                        ColourStyle::Simple => Style::Simple,
+                    };
+                });
+                if let Err(err) = saved {
+                    tracing::warn!(%err, "can't keep the appearance");
+                }
+            })
+            .detach();
     }
 }
 
@@ -589,6 +686,13 @@ impl Render for ShellView {
             }))
             .on_action(cx.listener(|this, _: &QuickOpen, window, cx| this.quick_open(window, cx)))
             .on_action(cx.listener(|this, _: &ShowProjects, window, cx| this.show_home(window, cx)))
+            .on_action(cx.listener(|this, _: &ShowSettings, window, cx| {
+                let pane = cx.try_global::<crate::settings::OpenAt>().map(|o| o.0);
+                if pane.is_some() {
+                    cx.remove_global::<crate::settings::OpenAt>();
+                }
+                this.show_settings(pane, window, cx);
+            }))
             .on_action(cx.listener(|this, _: &ShowSetupPage, window, cx| {
                 this.show_first_run(window, cx);
             }))
@@ -614,8 +718,13 @@ impl Render for ShellView {
             })
             .relative()
             .size_full()
-            .bg(theme.bg_app)
+            // the see-through window: the canvas lets the desktop show through its edges
+            .bg(theme.bg_app.opacity(
+                cx.try_global::<crate::settings::apply::LookPrefs>()
+                    .map_or(1.0, |l| l.canvas_alpha()),
+            ))
             .child(screen)
+            .children(self.settings.as_ref().map(|(s, _)| s.clone()))
             .children(self.palette.as_ref().map(|(p, _)| p.clone()))
     }
 }
