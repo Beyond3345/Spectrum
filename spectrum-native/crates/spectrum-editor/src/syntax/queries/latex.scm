@@ -49,6 +49,8 @@
   (author_declaration command: _ @command)
   (bibstyle_include command: _ @command)
   (bibtex_include command: _ @command)
+  ; \addbibresource is the one command node without a `command` field
+  (biblatex_include "\\addbibresource" @command)
   (caption command: _ @command)
   (changes_replaced command: _ @command)
   (citation command: _ @command)

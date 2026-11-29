@@ -9287,7 +9287,10 @@ dependencies = [
  "cc",
  "codebook-tree-sitter-latex",
  "codebook-tree-sitter-typst",
+ "gpui-pre",
+ "gpui-pre-platform",
  "ropey",
+ "smallvec",
  "spectrum-core",
  "spectrum-theme",
  "spectrum-ui",
@@ -9295,6 +9298,7 @@ dependencies = [
  "tree-sitter",
  "tree-sitter-language",
  "tree-sitter-md",
+ "unicode-segmentation",
 ]
 
 [[package]]

@@ -65,6 +65,38 @@ pub enum HighlightRole {
 }
 
 impl HighlightRole {
+    /// Every role, for a theme to cover.
+    pub const ALL: [Self; 28] = [
+        Self::Comment,
+        Self::Command,
+        Self::Keyword,
+        Self::Environment,
+        Self::Bracket,
+        Self::Delimiter,
+        Self::Operator,
+        Self::Math,
+        Self::MathDelimiter,
+        Self::String,
+        Self::Number,
+        Self::Constant,
+        Self::Heading,
+        Self::HeadingMarker,
+        Self::Label,
+        Self::Reference,
+        Self::Citation,
+        Self::Emphasis,
+        Self::Strong,
+        Self::Strikethrough,
+        Self::Code,
+        Self::Link,
+        Self::Field,
+        Self::Variable,
+        Self::Escape,
+        Self::ListMarker,
+        Self::Quote,
+        Self::Placeholder,
+    ];
+
     /// The role a query capture names (`@math_delimiter`). Captures starting with `_` are helpers.
     fn from_capture(name: &str) -> Option<Self> {
         Some(match name {
