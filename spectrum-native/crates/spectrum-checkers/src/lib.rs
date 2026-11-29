@@ -3,6 +3,8 @@
 //! Every checker reads LaTeX, Typst and Markdown through [`mask`], which turns markup into spaces at
 //! the same byte offsets, and answers [`Lint`]s whose `range` is a byte range in the source.
 
+pub mod catalogue;
+pub mod detect;
 mod harper;
 #[allow(unsafe_code)]
 mod hunspell_ffi;
