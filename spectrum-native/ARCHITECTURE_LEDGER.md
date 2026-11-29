@@ -13,7 +13,7 @@ What exists, so no session duplicates it. Update at the end of every session. Ke
 | spectrum-checkers | pure lib | — (harper-core, Hunspell C++ via cc, reqwest) |
 | spectrum-theme | GPUI lib | — |
 | spectrum-ui | GPUI lib | theme |
-| spectrum-editor | GPUI lib | core, theme, ui (ropey) |
+| spectrum-editor | GPUI lib | core, theme, ui (ropey, gpui-pre as `gpui`; never gpui-kit, not even for tests) |
 
 | spectrum-ui | GPUI lib | theme, core (UserNotice) |
 | spectrum-editor | GPUI lib | core, theme, ui |
@@ -29,6 +29,8 @@ What exists, so no session duplicates it. Update at the end of every session. Ke
 - `cargo xtask check`: the gate (fmt, clippy `-D warnings`, test).
 - `SPECTRUM_SNAPSHOT=1 cargo test -p spectrum-app --test snapshot`: renders views offscreen to
   `target/snapshots/*.png` (Mac only; cases live in its `mod mac`). Add a case there for every new view.
+- `cargo test --release -p spectrum-editor --test frames -- --ignored --nocapture`: the editor's frame times in an
+  offscreen window (Mac only). A view's logic is tested headless with `#[gpui::test]` (see `spectrum-editor/src/view/tests.rs`).
 
 ## Public API
 
@@ -43,6 +45,10 @@ What exists, so no session duplicates it. Update at the end of every session. Ke
   calm workspace chrome `toolbar(ToolbarSlot)` / `sidebar_tab(SidebarTab)` / `tools_tab(ToolsTab)
   -> Calm { fg (icon), text (label, 4.5:1), hover, active (12% tint) }` (neutral in Simple style),
   `scope_bar_color(level)`, `prism() -> [Hsla; 6]` (brand only), `syntax_comment()`, `is_dark()`.
+- Editor themes: `EDITOR_THEMES: &[EditorTheme { id, name, dark, colours: [u32; 12] }]` in 2.8's order (background,
+  foreground, gutter, active_line, selection, cursor, command, comment, bracket, math, argument, environment; `ROLES`
+  names them), `EditorTheme::get(id)`, `default_for(dark)`, `.colours() -> EditorColours`; `SpectrumTheme::editor()`
+  (Spectrum Light / Dark until 2e adds the picker). `editor_font_family()`, `cursor_blink_interval(cx)` (the kit's setting).
 - `AreaHue` (12, `ALL`, `colours()`), `ToolbarSlot` (10), `SidebarTab` (3: Files, Research, To-dos),
   `ToolsTab` (4: Logs, Review, Versions, GitHub) — each with `ALL`, `name()`, `colours()` (the
   plan's pastels, tested against the plan HTML), `COMPILE`, `ThemeMode` {Light, Dark, System},
@@ -182,7 +188,7 @@ What exists, so no session duplicates it. Update at the end of every session. Ke
 - Tests: `tests/streams.rs` + `tests/bodies.rs` on a local server (`tests/support/server.rs`), fixtures in
   `tests/fixtures/*.sse`. No network.
 
-### spectrum-editor (document core and language layer; the decision and what 2b–2e do: `crates/spectrum-editor/DESIGN.md`)
+### spectrum-editor (document core, language layer and the view; the decision and what 2d–4b do: `crates/spectrum-editor/DESIGN.md`)
 
 - Own editor on own core, not the kit's `Editor`. No GPUI in the core. Offsets are UTF-8 bytes.
 - `Buffer` (read-only from outside): `from_text` (CRLF/CR → LF in memory, `line_ending()` kept, `file_text()`
@@ -211,7 +217,23 @@ What exists, so no session duplicates it. Update at the end of every session. Ke
   Vec<FoldRange { start_line, end_line, hidden }>`. `ScopeMap::new(lang, &buffer)`, `.update(&buffer, &changes)`,
   `.depth(line) -> 0..=MAX_SCOPE_DEPTH`, `.innermost(line)`, `.scope(line, level) -> Option<Scope { level,
   open_line, close_line }>`. `todos(lang, &buffer) -> Vec<Todo { line, offset, kind, text }>`.
-- Perf: `cargo test --release -p spectrum-editor --test perf -- --ignored --nocapture`.
+- `Syntax::edit` gives the tree up after `FOREGROUND_BUDGET` (3 ms); `.tree()` is then `None` until a background
+  parse is accepted (`SharedDocument` does this). `ScopeMap::max_depth`, `.opens(line, level)`, `.closes(line, level)`.
+- View (2c): `init(cx)` (default keys under `KEY_CONTEXT` "Editor"; warms the highlight queries). `SharedDocument::new(text,
+  Option<Language>, cx)` is one open file shared by its views: `document()`, `buffer()`, `syntax()`, `scopes()`, `folds()`,
+  `apply(tx, &selections, origin, cx)`, `undo`, `redo`, `break_undo_group`, `begin_undo_group` / `end_undo_group`,
+  `mark_saved`; emits `DocumentEvent::{Edited { changes, origin }, Parsed, FoldsChanged}`.
+- `EditorView::new(Entity<SharedDocument>, window, cx)` (Focusable; emits `EditorEvent::{Edited, SelectionsChanged}`):
+  `document()`, `selections()`, `set_selections`, `go_to_line(line)`, `caret_bounds(offset)` (window rectangle, for
+  popovers), `edit(Transaction)`, `type_text`, `move_cursors(Motion, extend, window, cx)`, `scroll_by(px)`,
+  `toggle_fold(line)`, `fold_all`, `unfold_all`, `is_folded`. Layers set from outside, following edits until set again:
+  `set_diff_hunks(Vec<DiffHunk { lines, kind: HunkKind }>)`, `set_search_matches(ranges, active)`,
+  `set_squiggles(Vec<Squiggle { range, kind: SquiggleKind }>)`, `set_line_markers(Vec<LineMarker { line, kind: MarkerKind }>)`,
+  `set_ghost_text(Option<GhostText { offset, text }>)` (may hold several lines).
+- Actions (namespace `editor`): Move*/Select* (Left, Right, Up, Down, WordLeft, WordRight, ToLineStart, ToLineEnd, PageUp,
+  PageDown, ToStart, ToEnd), SelectAll, Backspace, Delete, DeleteWordLeft/Right, Newline, Tab, Outdent, Undo, Redo, Copy, Cut,
+  Paste, Fold, Unfold, FoldAll, UnfoldAll, Cancel. Not wired into the workspace yet (4b).
+- Perf: `cargo test --release -p spectrum-editor --test perf -- --ignored --nocapture` (core, language layer); `--test frames` (view).
 
 ### spectrum-win-sandbox (lib: Spectrum's side, every platform; bin `spectrum-win-sandbox.exe`: the worker)
 

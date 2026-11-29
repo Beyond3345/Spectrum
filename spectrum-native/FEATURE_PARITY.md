@@ -68,7 +68,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | L7 | Panels take the PDF's place with Close and the view switcher: Tools, Grammar, Insights, Floats, Agent | fe/app/EditorPage.tsx, fe/editor/ToolsPanel.tsx | 4b | not started |
 | L8 | Toggleable Assistant panel (`⌘L`) | fe/editor/Composer.tsx | 6b | not started |
 | L9 | Editor top bar with Insert, Figure, Table, Diagram, Jyutping, Assistant, Grammar, Insights, Tools, Agent | fe/app/EditorPage.tsx | 1c | partial (buttons say "isn't in this build yet") |
-| L10 | Open-file tabs in the top bar | fe/app/EditorPage.tsx | 2c | not started |
+| L10 | Open-file tabs in the top bar | fe/app/EditorPage.tsx | 4b (was 2c: needs the editor in the workspace) | not started |
 | L11 | Compile split button and Save checkpoint in the header | fe/app/EditorPage.tsx | 3d compile extras / 8 | partial (button only) |
 | L12 | Project switcher in the header (folders in place, TeX/Typ/MD marks) | fe/app/ProjectSwitcher.tsx | 1d projects page & templates | not started |
 | L13 | Per-project layout memory (sidebar collapsed, view, split, outline open, PDF zoom, PDF sidebar tab) | fe/app/EditorPage.tsx (DEFAULT_LAYOUT) | 4c PDF extras | not started |
@@ -161,35 +161,35 @@ into the docked bottom-left panel the plan now draws (row L4).
 | F21 | Conflicted copies marked in the list with Compare, Use this copy, Delete copy | fe/editor/SyncBanners.tsx, be/routes/projects.js (conflict-copy) | 8b | partial (core conflict_copies) |
 | F22 | Hidden: `.spectrum`, `.git`, build files; non-UTF-8 names shown | be/services/projectService.js | 1a | built (also hides node_modules etc., decision 24) |
 | F23 | File dots by kind (3.0.0 addition, decision 69) | — | 1c | built |
-| F24 | Open a binary or image file shows a preview instead of text | fe/app/EditorPage.tsx | 2c | not started |
+| F24 | Open a binary or image file shows a preview instead of text | fe/app/EditorPage.tsx | 4b (was 2c: needs the editor in the workspace) | not started |
 
 ## Editor
 
 | # | Feature | 2.8.1 source | 3.0.0 session | Status |
 |---|---|---|---|---|
-| E1 | Text buffer, undo/redo grouped by pause and word | fe/editor/latexEditor.ts (CodeMirror) | 2a | partial (core, no view) |
+| E1 | Text buffer, undo/redo grouped by pause and word | fe/editor/latexEditor.ts (CodeMirror) | 2a | partial (core and view; not in the workspace until 4b) |
 | E2 | CRLF/CR files kept as they were on save | — | 2a | partial (core) |
-| E3 | LaTeX highlighting | fe/latex/lang.ts | 2b | not started |
-| E4 | Typst highlighting (fast on 20k-line files) | fe/editor/typstChunks.ts | 2b | not started |
-| E5 | Markdown highlighting | fe/editor/languages.ts | 2b | not started |
-| E6 | BibTeX highlighting | fe/editor/languages.ts | 2b | not started |
-| E7 | Folding with gutter; Fold/Unfold `⌥⌘[ ]`, Fold all/Unfold all `⌃⌥[ ]` | fe/app/shortcuts.ts | 2b | not started |
-| E8 | Line numbers, active line, bracket matching | fe/editor/latexEditor.ts | 2c | not started |
-| E9 | Long lines wrap under their own indent; formulas break between terms | fe/editor/latexEditor.ts | 2c | not started |
+| E3 | LaTeX highlighting | fe/latex/lang.ts | 2b | partial (in the editor view; the view is not in the workspace until 4b) |
+| E4 | Typst highlighting (fast on 20k-line files) | fe/editor/typstChunks.ts | 2b | partial (in the editor view; the view is not in the workspace until 4b) |
+| E5 | Markdown highlighting | fe/editor/languages.ts | 2b | partial (in the editor view; the view is not in the workspace until 4b) |
+| E6 | BibTeX highlighting | fe/editor/languages.ts | 2b | partial (in the editor view; the view is not in the workspace until 4b) |
+| E7 | Folding with gutter; Fold/Unfold `⌥⌘[ ]`, Fold all/Unfold all `⌃⌥[ ]` | fe/app/shortcuts.ts | 2b | partial (gutter chevrons and the four shortcuts in the view; not in the workspace until 4b) |
+| E8 | Line numbers, active line, bracket matching | fe/editor/latexEditor.ts | 2c | partial (line numbers, current line, the bracket pair at the cursor; not in the workspace until 4b) |
+| E9 | Long lines wrap under their own indent; formulas break between terms | fe/editor/latexEditor.ts | 2c | partial (in the editor view; the view is not in the workspace until 4b) |
 | E10 | Find and replace `⌘F`, find next/previous (`F3`/`⇧F3` on Windows) | fe/app/EditorPage.tsx (@codemirror/search) | 2d | not started |
 | E11 | Go to line `⌃G` | fe/app/shortcuts.ts | 2d | not started |
 | E12 | Multiple cursors: `⌘D` next match, `⇧⌘L` all matches, `⌥⌘↑/↓` cursor above/below | fe/app/shortcuts.ts | 2d | not started |
-| E13 | Alt-click adds a cursor, in every file | guide (TexLab) | 2d | not started |
-| E14 | Indent/unindent `⌘] ⌘[`, Tab on a selection indents, Tab alone indents at the cursor (4 spaces) | fe/editor/latexEditor.ts | 2d | not started |
+| E13 | Alt-click adds a cursor, in every file | guide (TexLab) | 2d | partial (Alt-click in the view; not in the workspace until 4b) |
+| E14 | Indent/unindent `⌘] ⌘[`, Tab on a selection indents, Tab alone indents at the cursor (4 spaces) | fe/editor/latexEditor.ts | 2d | partial (Tab and Shift-Tab in the view; `⌘] ⌘[` are 2d's) |
 | E15 | Comment/uncomment `⌘/` (per language) | fe/app/shortcuts.ts | 2d | not started |
 | E16 | Move lines `⌥↑/↓`, duplicate `⇧⌥↑/↓`, delete lines `⇧⌘K` | fe/app/shortcuts.ts | 2d | not started |
 | E17 | Bold/italic/emphasis `⌘B ⌘I ⇧⌘E` wrap in `\textbf`/`\textit`/`\emph` (language-aware) | fe/app/shortcuts.ts | 2d | not started |
 | E18 | Go to matching bracket `⇧⌘\` | fe/app/shortcuts.ts | 2d | not started |
-| E19 | IME input (Cantonese, Pinyin, Japanese) | — | 2d | not started |
-| E20 | Save `⌘S`; unsaved marks on tabs | fe/app/EditorPage.tsx | 2c | not started |
+| E19 | IME input (Cantonese, Pinyin, Japanese) | — | 2d | partial (typing and one composition; 2d completes and hand-tests it) |
+| E20 | Save `⌘S`; unsaved marks on tabs | fe/app/EditorPage.tsx | 4b (was 2c: needs the editor in the workspace) | not started |
 | E21 | Unsaved changes flushed on quit; "Changes weren't saved" if not | tauri/src/main.rs (flush) | 10a | not started |
-| E22 | File changed on disk reloads when clean; asks keep mine / use theirs / compare when dirty; the unused text kept in a checkpoint | fe/editor/heldFiles.ts, fe/app/EditorPage.tsx | 2c + 8 | not started |
-| E23 | File deleted on disk marked in its tab instead of re-created by a save | fe/editor/heldFiles.ts | 2c | not started |
+| E22 | File changed on disk reloads when clean; asks keep mine / use theirs / compare when dirty; the unused text kept in a checkpoint | fe/editor/heldFiles.ts, fe/app/EditorPage.tsx | 4b + 8 (was 2c + 8) | not started |
+| E23 | File deleted on disk marked in its tab instead of re-created by a save | fe/editor/heldFiles.ts | 4b (was 2c: needs the editor in the workspace) | not started |
 | E24 | Editor font: system, 4 bundled (JetBrains Mono, Fira Code, IBM Plex Mono, Source Code Pro) or any installed by name; font size | fe/app/settings.ts | 2e | not started |
 | E25 | Editor themes, light and dark chosen separately: Spectrum, GitHub, One, Solarized, Xcode, Tokyo Night, Catppuccin, Gruvbox, Nord, Dracula, Monokai, Rosé Pine, Ayu, Texifier-like, Overleaf-like | fe/editor/editorThemes.ts | 2e | not started |
 | E26 | 2.8's Spectrum themes kept as Spectrum Classic Light/Dark; new Spectrum Light/Dark the default | REWRITE_V3_PLAN (fix) | 2e | not started |
@@ -198,10 +198,10 @@ into the docked bottom-left panel the plan now draws (row L4).
 | E29 | Shortcuts customisable (see Settings S-SH) | fe/app/shortcuts.ts | 2e | not started |
 | E30 | Errors and warnings of the last compile underlined at their place, hover for the message | fe/editor/compileMarks.ts | 3d / 5c | not started |
 | E31 | Overfull/underfull boxes not underlined unless the setting is on | fe/app/settings.ts (underlineBoxWarnings) | 5c | not started |
-| E32 | Right-click menu: Cut, Copy, Paste, Preview this figure, Add to-do here, Cite from Zotero…, Jyutping wraps, Format document, spelling fixes | fe/app/EditorPage.tsx | 2c (+ owners) | not started |
-| E33 | Scope bars by nesting depth (3.0.0 plan addition) | plan | 2c | not started |
+| E32 | Right-click menu: Cut, Copy, Paste, Preview this figure, Add to-do here, Cite from Zotero…, Jyutping wraps, Format document, spelling fixes | fe/app/EditorPage.tsx | 4b (+ owners; was 2c) | not started |
+| E33 | Scope bars by nesting depth (3.0.0 plan addition) | plan | 2c | partial (built in the view, click to jump; not in the workspace until 4b) |
 | E34 | Paste or drop an image into the editor saves it to `figures/` and opens Insert figure | fe/app/EditorPage.tsx | 2f Insert & floats | not started |
-| E35 | Large files stay fast (20k lines) | fe/editor/typstChunks.ts | 2c | not started |
+| E35 | Large files stay fast (20k lines) | fe/editor/typstChunks.ts | 2c | partial (measured in the view: 14 ms open, 1.4 ms keystroke, 0.3 ms scroll; not in the workspace until 4b) |
 
 ### Smart editing, completion & snippets
 

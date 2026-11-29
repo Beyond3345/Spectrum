@@ -1,7 +1,7 @@
 # spectrum-editor: design
 
 Session 2a, 28 Nov 2026. The decision the rest of Phase 2 builds on. Session 2b (29 Nov) added the
-language layer.
+language layer, session 2c (29 Nov) the view and its element.
 
 ## Options
 
@@ -181,6 +181,69 @@ The plan's "typically < 0.3 ms" reparse is 0.7 ms with this grammar; still well 
 Compiling a highlight query costs ~30 ms once per language per run; `ParsedTree::parse` does it on
 the background thread, a small file's first highlight pays it on the UI thread.
 
+## The view and its element (built in 2c)
+
+GPUI code: `src/model.rs`, `view.rs` (+ `view/`), `element.rs` (+ `element/gutter.rs`), `layout.rs`,
+`display.rs`, `style.rs`. `spectrum-editor` still does not import the kit.
+
+- **`SharedDocument`** (an entity) is one open file: the `Document`, its `Syntax`, `ScopeMap` and
+  folds, kept current through every change. Views share it; each **`EditorView`** owns its
+  selections, scroll position, closed folds and decorations. A change by one view reaches the
+  others as `DocumentEvent::Edited`, and they move their selections and decorations through it.
+- **Only the lines on screen are shaped.** Each line's row count sits in a running total
+  (`RowIndex`); a line never shaped holds a guess from its length, and gets its true count when
+  it is drawn. The scroll position is the top line plus an offset into it, so lines measured
+  later, above or below, never move what is on screen. Scrolling walks line by line from that
+  anchor; a jump of more than two screens goes by the guesses and is corrected as it lands.
+- **A line is shaped once, whole**, then cut into rows. Wrap points come from GPUI's line wrapper
+  (Unicode line breaking, grapheme-safe) with 2.8's hanging indent (the line's indent plus four
+  columns) and 2.8's formula breaks (after `= + &` and a `,` outside a number, before `\cdot`,
+  `\leq` and the like), which are fed to the wrapper as spaces in a copy of the text.
+- **The shaped-line cache** is keyed (line, buffer version, wrap width) and capped at 2,000. A
+  frame in which nothing changed reads no text and shapes nothing. After an edit every key has a
+  new version, so a miss looks the line up by content (text, highlight spans, ghost text, width):
+  a keystroke reshapes the line it changed, not the screen. Without that second key a keystroke
+  cost 3.9 ms of reshaping; GPUI's own layout cache forgets a line two frames after it was last
+  shaped.
+- **Tabs** are widened to four-column stops in the shaped text, and **ghost text** is put into
+  the shaped line where it stands: it pushes the rest of the line along, and each of its line
+  breaks starts a row, so a suggestion of several lines moves the lines below it down without a
+  separate block layer. Columns map both ways, so clicks and cursors never land inside either.
+- **Paint order**: current line, diff tint, selections, search matches and the bracket pair,
+  squiggles, text, cursors; then the gutter (scope bars, line numbers, dots, fold chevrons) and
+  the scrollbar thumb.
+- **Scope bars** are continuous rails, 2.5 px wide and 5 px apart, snapped to whole device pixels
+  (2 px and 5 px at 100%). A rail is rounded and inset 3 px where its scope opens and closes; a
+  line that closes one scope and opens the next (`} else {`) shows both ends. The innermost scope
+  around the cursor is drawn at 0.9, the others at 0.5. A click on a rail goes to its scope's
+  opening line, or to its closing line when the cursor is already on the opening one.
+- **Folds are whole lines.** A closed fold hides the lines inside it; a closing `\end{…}` or `}`
+  keeps its own line (CodeMirror joined it to the first). A cursor sent inside opens the fold.
+- **A reparse has 3 ms** (`FOREGROUND_BUDGET`). A key that changes what the rest of a big file
+  means (an unclosed `$` or `{` above 10,000 lines) took 50 ms to reparse; now the tree is given
+  up, the old one (moved along with the edits) keeps colouring the text, and `SharedDocument`
+  parses in the background. `init` compiles the four highlight queries in the background too.
+
+Measured in an offscreen window with the Mac text system, same 20,000-line file, 900 px wide,
+release, other builds running
+(`cargo test --release -p spectrum-editor --test frames -- --ignored --nocapture`):
+
+| | Median | p99 | Kit (2a) | Plan |
+|---|---|---|---|---|
+| Open in an open window: document, view, first frame | 14.1 ms | 15.8 ms | 32–42 ms | < 30 ms |
+| Open in a new window | 18.5 ms | 27 ms | | |
+| Idle frame | 0.43 ms | 0.55 ms | 0.8–0.9 ms | < 4 ms |
+| Keystroke to frame (words, a command, Enter) | 1.44 ms | 1.61 ms | 1.8–2.4 ms | < 4 ms |
+| Keystroke to frame, an unclosed `$` or `{` | 4.17 ms | 4.58 ms | | < 4 ms |
+| Scroll frame | 0.26 ms | 0.65 ms | 0.8–1.0 ms | < 4 ms |
+| Jump to a far line and draw | 1.9 ms | 2.2 ms | | |
+
+A keystroke is about 1 ms of incremental reparse, 0.45 ms of highlighting and 0.25 ms of paint.
+The unclosed `$` is the one number over the plan's 4 ms: its 3 ms budget and the frame. 2d's
+bracket and `$` closing removes most of those keystrokes.
+
+The view's own tests run headless on both systems (GPUI's test platform: `src/view/tests.rs`).
+
 ## What 2b–2e do differently from the plan
 
 - **Bytes, not chars.** ropey 2 is byte-indexed; every offset in the crate's API is a UTF-8 byte.
@@ -203,6 +266,25 @@ the background thread, a small file's first highlight pays it on the UI thread.
   `SelectionSet`. The display map needs three layers from the start: wrap, fold, and **blocks**
   (rows that are not in the buffer) for diff hunks and their Accept / Reject row. The gutter is
   ours, so Snippet A applies as written.
+  Done, except blocks: rows that are not in the buffer exist for ghost text only (they are rows
+  of the line they belong to). A removed line of a diff hunk and its Accept / Reject row need a
+  row count added per line in `RowIndex` and painted by the element; that is 6b's, and
+  `set_diff_hunks` tints lines until then. Snippet A's bars are drawn as rails, not per line.
+- **For 2d**: `view/input.rs` already is an `EntityInputHandler` (typing, one composition as one
+  undo step, the caret's rectangle for the candidate window); 2d hand-tests it, and handles a
+  composition at several cursors. Smart typing hooks in at `EditorView::type_text` and
+  `newline`; find sets `set_search_matches`; completion and hover anchor on `caret_bounds`.
+  Cursor moves and Backspace already step by grapheme. Still 2d's: `⌘D`, `⇧⌘L`, cursors above and
+  below, comment, move and duplicate lines, `⌘]` `⌘[`, go to line's UI, go to matching bracket
+  (`movement::matching_bracket` finds the pair), a timer for drag-scrolling past the edge.
+- **For 2e**: add 2.8's themes as rows of `spectrum_theme::EDITOR_THEMES` and make
+  `SpectrumTheme::editor()` read the two settings; the font and size are `view/frame.rs`'s
+  `prepare`. Keys are bound in `view/actions.rs` under `KEY_CONTEXT`; Vim binds in the same
+  context and needs a block cursor from `Frame::caret`.
+- **For 4b**: `spectrum_editor::init(cx)` at startup; one `SharedDocument` per open file (decode
+  it first), one `EditorView` per pane; `go_to_line` for SyncTeX and the outline; save with
+  `buffer().file_text()` then `mark_saved`. Tabs, save, reload on disk change and the right-click
+  menu are the workspace's.
 - **2d (input, IME, search, snippets)** builds `EntityInputHandler` on `range_from_utf16` /
   `range_to_utf16` and wraps a composition in an undo group. Find is ours and uses `regex` on the
   rope. Backspace and cursor movement must step by grapheme cluster, which the core leaves to the
