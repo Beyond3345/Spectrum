@@ -796,4 +796,17 @@ mod tests {
         let stored = std::fs::read_to_string(dir.path().join(".spectrum/settings.json")).unwrap();
         assert!(stored.contains("\"de:DE_CASE\": true"), "{stored}");
     }
+
+    #[test]
+    fn a_projects_own_list_round_trips_in_2_8s_key() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(project_languages(dir.path()), None);
+        let list = vec!["en-GB".to_owned(), "de".to_owned()];
+        set_project_languages(dir.path(), Some(list.clone())).unwrap();
+        assert_eq!(project_languages(dir.path()), Some(list));
+        let stored = std::fs::read_to_string(dir.path().join(".spectrum/settings.json")).unwrap();
+        assert!(stored.contains("\"languages\""), "{stored}");
+        set_project_languages(dir.path(), None).unwrap();
+        assert_eq!(project_languages(dir.path()), None);
+    }
 }
