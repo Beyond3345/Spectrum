@@ -7,6 +7,8 @@ use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
+use spectrum_core::net::{ProxyServer, ProxySource, parse_proxy};
+
 use super::*;
 
 /// A TLS `ClientHello` naming `host` (none when empty), with another extension before the name.
@@ -82,8 +84,7 @@ fn a_host_is_a_name_as_typed_or_pasted_and_a_list_matches_a_name_or_everything_b
     assert!(!host_allowed("evilcdn.example.org", &list));
     assert!(!host_allowed("api.example.com.evil.net", &list));
     assert!(!host_allowed("example.com", &list));
-    assert_eq!(tool_hosts().len(), 12);
-    assert_eq!(clean_hosts(&tool_hosts()), tool_hosts());
+    assert_eq!(clean_hosts(&TOOL_HOSTS), TOOL_HOSTS);
 }
 
 #[test]
@@ -314,70 +315,6 @@ async fn the_gate_opens_a_tunnel_to_a_listed_host_on_port_443_only_and_only_for_
     assert!(TcpStream::connect(("127.0.0.1", port)).await.is_err());
 }
 
-#[test]
-fn what_tells_a_program_of_the_gate() {
-    let env: HashMap<String, String> = proxy_env(41234).into_iter().collect();
-    for name in ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"] {
-        assert_eq!(env[name], "http://127.0.0.1:41234");
-    }
-    assert_eq!(env["NO_PROXY"], "localhost,127.0.0.1,::1");
-    assert_eq!(env["no_proxy"], env["NO_PROXY"]);
-    assert_eq!(env["NODE_USE_ENV_PROXY"], "1");
-}
-
-#[test]
-fn a_proxy_is_written_http_or_socks5_with_a_port_and_its_name_and_password_are_never_shown() {
-    let p = parse_proxy("http://proxy.corp.example:8080", false).unwrap();
-    assert_eq!(
-        (p.scheme, p.host.as_str(), p.port, p.user.clone()),
-        (ProxyScheme::Http, "proxy.corp.example", 8080, None)
-    );
-    let p = parse_proxy(" socks5h://me:p%40ss@127.0.0.1:1080/ ", false).unwrap();
-    assert_eq!(
-        (p.scheme, p.host.as_str(), p.port),
-        (ProxyScheme::Socks5, "127.0.0.1", 1080)
-    );
-    assert_eq!(
-        (p.user.as_deref(), p.pass.as_deref()),
-        (Some("me"), Some("p@ss"))
-    );
-    assert_eq!(proxy_text(&p), "socks5://•••@127.0.0.1:1080");
-    assert_eq!(
-        proxy_text(&parse_proxy("http://[::1]:3128", false).unwrap()),
-        "http://[::1]:3128"
-    );
-    assert_eq!(
-        parse_proxy("proxy.example:3128", true).unwrap().host,
-        "proxy.example"
-    );
-    for bad in [
-        "",
-        "proxy.example:3128",
-        "http://proxy.example",
-        "https://proxy.example:443",
-        "ftp://x:21",
-        "http://proxy.example:0",
-        "http://proxy.example:99999",
-        "http://proxy.example:8080/path",
-        "http://proxy.example:8080?x=1",
-        "http://pro xy:8080",
-        "http://:8080",
-    ] {
-        assert_eq!(parse_proxy(bad, false), None, "{bad}");
-    }
-    let list = no_proxy_list("localhost, .corp.example  *.intra.example:8080,,10.0.0.1");
-    assert_eq!(
-        list,
-        ["localhost", ".corp.example", "*.intra.example", "10.0.0.1"]
-    );
-    assert!(bypasses("git.corp.example", &list));
-    assert!(bypasses("corp.example", &list));
-    assert!(bypasses("a.intra.example", &list));
-    assert!(!bypasses("corp.example.org", &list));
-    assert!(!bypasses("notcorp.example", &list));
-    assert!(bypasses("anything.example", &["*".to_owned()]));
-}
-
 /// A proxy on this computer that tunnels everything to `upstream`, asking for `login` when given, and says
 /// what it was asked for.
 async fn fake_proxy(
@@ -482,7 +419,7 @@ async fn a_tunnel_through_an_http_or_a_socks5_proxy_with_a_name_and_password_to_
             assert_eq!(echoed(&mut socket, b"through").await, b"through");
             assert_eq!(*asked.lock().unwrap(), ["only.the.proxy.knows:443"]);
             if login.is_some() {
-                let wrong = Proxy {
+                let wrong = ProxyServer {
                     pass: Some("wrong".into()),
                     ..proxy
                 };
@@ -508,9 +445,11 @@ async fn the_gate_goes_on_through_the_proxy_for_a_listed_host_or_any_host_and_ne
     let upstream = echo().await;
     let (proxy_port, asked) = fake_proxy(false, None, upstream).await;
     let proxy = move || {
-        let mut p = parse_proxy(&format!("http://127.0.0.1:{proxy_port}"), false)?;
-        p.no_proxy = vec![".direct.example".to_owned()];
-        Some(p)
+        Some(Proxy {
+            server: parse_proxy(&format!("http://127.0.0.1:{proxy_port}"), false)?,
+            no_proxy: vec![".direct.example".to_owned()],
+            source: ProxySource::Typed,
+        })
     };
     let listed = open_gate(GateOptions {
         hosts: Some(Arc::new(|| {

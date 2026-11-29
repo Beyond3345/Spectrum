@@ -1,148 +1,13 @@
-//! The user's proxy, which the gate goes on through (2.8's `networkProxy.js`): for a network that reaches the
-//! internet only through one (a company proxy, or a proxy app). Finding it (Settings, the system's network
-//! settings, the login shell) is the app's part; here are its form and the tunnel through it.
+//! The tunnel through the user's proxy, which the gate goes on through (2.8's `throughProxy`): for a network that
+//! reaches the internet only through one (a company proxy, or a proxy app). The proxy itself, and how it is
+//! found, is `spectrum_core::net`'s.
 
 use std::time::Duration;
 
 use base64::Engine;
+use spectrum_core::net::{ProxyScheme, ProxyServer};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ProxyScheme {
-    Http,
-    Socks5,
-}
-
-/// A proxy: `http://host:port` or `socks5://host:port`, with a name and password if it needs them.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Proxy {
-    pub scheme: ProxyScheme,
-    pub host: String,
-    pub port: u16,
-    pub user: Option<String>,
-    pub pass: Option<String>,
-    /// The hosts it is not used for ([`no_proxy_list`]).
-    pub no_proxy: Vec<String>,
-}
-
-/// `%41` as the byte it stands for.
-fn percent_decoded(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        let hex = (bytes[i] == b'%')
-            .then(|| text.get(i + 1..i + 3))
-            .flatten()
-            .and_then(|h| u8::from_str_radix(h, 16).ok());
-        if let Some(byte) = hex {
-            out.push(byte);
-            i += 3;
-        } else {
-            out.push(bytes[i]);
-            i += 1;
-        }
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
-/// A proxy as written; a variable's value (`bare`) may leave out `http://`. `None` when it is none of these: no
-/// port, another scheme, a path or a query.
-pub fn parse_proxy(value: &str, bare: bool) -> Option<Proxy> {
-    let text = value.trim();
-    if text.is_empty() || text.len() > 2048 || text.chars().any(char::is_whitespace) {
-        return None;
-    }
-    let (scheme, rest) = match text.split_once("://") {
-        Some((scheme, rest)) => (scheme.to_lowercase(), rest),
-        None if bare => ("http".to_owned(), text),
-        None => return None,
-    };
-    let scheme = match scheme.as_str() {
-        "http" => ProxyScheme::Http,
-        "socks5" | "socks5h" => ProxyScheme::Socks5,
-        _ => return None,
-    };
-    let rest = rest.strip_suffix('/').unwrap_or(rest);
-    if rest.contains(['/', '?', '#']) {
-        return None;
-    }
-    let (login, address) = match rest.rsplit_once('@') {
-        Some((login, address)) => (Some(login), address),
-        None => (None, rest),
-    };
-    let (host, port) = address.rsplit_once(':')?;
-    let host = host
-        .strip_prefix('[')
-        .and_then(|h| h.strip_suffix(']'))
-        .unwrap_or(host);
-    let port: u16 = port.parse().ok().filter(|p| *p > 0)?;
-    if host.is_empty() {
-        return None;
-    }
-    let (user, pass) = match login.filter(|l| !l.is_empty()) {
-        Some(login) => {
-            let (user, pass) = login.split_once(':').unwrap_or((login, ""));
-            (Some(percent_decoded(user)), Some(percent_decoded(pass)))
-        }
-        None => (None, None),
-    };
-    Some(Proxy {
-        scheme,
-        host: host.to_owned(),
-        port,
-        user,
-        pass,
-        no_proxy: Vec::new(),
-    })
-}
-
-/// A proxy as Spectrum shows it, its name and password masked.
-pub fn proxy_text(p: &Proxy) -> String {
-    let scheme = match p.scheme {
-        ProxyScheme::Http => "http",
-        ProxyScheme::Socks5 => "socks5",
-    };
-    let login = if p.user.is_some() { "•••@" } else { "" };
-    let host = if p.host.contains(':') {
-        format!("[{}]", p.host)
-    } else {
-        p.host.clone()
-    };
-    format!("{scheme}://{login}{host}:{}", p.port)
-}
-
-/// The hosts a proxy is not used for, from `NO_PROXY` or the system's exceptions: names, .names and *.names.
-pub fn no_proxy_list(value: &str) -> Vec<String> {
-    value
-        .split(|c: char| c == ',' || c.is_whitespace())
-        .map(|h| {
-            let h = h.trim().to_lowercase();
-            match h.rsplit_once(':') {
-                Some((name, port))
-                    if !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit()) =>
-                {
-                    name.to_owned()
-                }
-                _ => h,
-            }
-        })
-        .filter(|h| !h.is_empty())
-        .take(200)
-        .collect()
-}
-
-/// Whether `host` is one the proxy is not used for.
-pub fn bypasses(host: &str, list: &[String]) -> bool {
-    list.iter().any(|entry| {
-        let name = entry
-            .strip_prefix("*.")
-            .or_else(|| entry.strip_prefix('.'))
-            .unwrap_or(entry);
-        entry == "*" || host == name || host.ends_with(&format!(".{name}"))
-    })
-}
 
 async fn read_some(socket: &mut TcpStream, got: &mut Vec<u8>) -> Result<(), String> {
     let mut chunk = [0u8; 1024];
@@ -173,7 +38,7 @@ async fn send(socket: &mut TcpStream, bytes: &[u8]) -> Result<(), String> {
 
 async fn http_connect(
     socket: &mut TcpStream,
-    proxy: &Proxy,
+    proxy: &ProxyServer,
     host: &str,
     port: u16,
 ) -> Result<(), String> {
@@ -210,7 +75,7 @@ async fn http_connect(
 
 async fn socks5_connect(
     socket: &mut TcpStream,
-    proxy: &Proxy,
+    proxy: &ProxyServer,
     host: &str,
     port: u16,
 ) -> Result<(), String> {
@@ -276,7 +141,11 @@ async fn socks5_connect(
 
 /// A tunnel to host:port through the user's proxy: HTTP CONNECT for an `http://` proxy, SOCKS5 CONNECT for a
 /// `socks5://` one, the name given to the proxy to look up. The error is words for the user.
-pub async fn through_proxy(proxy: &Proxy, host: &str, port: u16) -> Result<TcpStream, String> {
+pub async fn through_proxy(
+    proxy: &ProxyServer,
+    host: &str,
+    port: u16,
+) -> Result<TcpStream, String> {
     let tunnel = async {
         let mut socket = TcpStream::connect((proxy.host.as_str(), proxy.port))
             .await

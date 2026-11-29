@@ -453,3 +453,117 @@ async fn the_file_helper_reads_and_writes_the_agents_copy_from_inside_its_isolat
         .unwrap_err();
     assert!(err.to_string().contains("exceeds 1 MB"), "{err}");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_an_acp_agent_asks_of_spectrum_runs_inside_the_sessions_isolation() {
+    use serde_json::json;
+    use spectrum_ai::acp::{AcpClient, AcpEvent, SessionClient};
+    if !confines() {
+        return;
+    }
+    let p = place();
+    let outside = p.root.join("private.txt");
+    std::fs::write(&outside, "personal").unwrap();
+    std::fs::write(p.workspace.join("main.tex"), "one\ntwo\n").unwrap();
+    let session = SpawnOptions {
+        workspace: p.workspace.clone(),
+        home: p.home.clone(),
+        ..SpawnOptions::default()
+    };
+    let helper = FileHelper {
+        tools: TOOLS.into(),
+        session: session.clone(),
+    };
+    let (tx, mut events) = tokio::sync::mpsc::unbounded_channel();
+    let client = SessionClient::new(p.workspace.clone(), Arc::new(helper), session, tx);
+    let path = |rel: &str| p.workspace.join(rel).to_string_lossy().into_owned();
+    let ask = |method: &str, params: serde_json::Value| client.request(method.to_owned(), params);
+
+    // files: read and written by the helper inside isolation
+    let read = ask(
+        "fs/read_text_file",
+        json!({ "path": path("main.tex"), "line": 2 }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(read["content"], "two\n");
+    ask(
+        "fs/write_text_file",
+        json!({ "path": path("sub/new.tex"), "content": "new" }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        std::fs::read_to_string(p.workspace.join("sub/new.tex")).unwrap(),
+        "new"
+    );
+    for bad in [
+        json!({ "path": "main.tex" }),
+        json!({ "path": outside }),
+        json!({ "path": path(".git/config") }),
+    ] {
+        assert!(ask("fs/read_text_file", bad).await.is_err());
+    }
+
+    // a terminal: the program runs confined, its output is kept, and it can be ended
+    let script = format!(
+        "echo started; cat '{}' 2>/dev/null && echo LEAK; echo \"home=$HOME extra=$EXTRA path=[$DYLD_X]\"",
+        outside.display()
+    );
+    let env = json!([{ "name": "EXTRA", "value": "yes" }, { "name": "DYLD_X", "value": "no" }, { "name": "HOME", "value": "/" }]);
+    let made = ask(
+        "terminal/create",
+        json!({ "command": "/bin/sh", "args": ["-c", script], "env": env }),
+    )
+    .await
+    .unwrap();
+    let id = made["terminalId"].clone();
+    assert!(
+        matches!(events.recv().await, Some(AcpEvent::Terminal { command, .. }) if command == "/bin/sh")
+    );
+    let exit = ask("terminal/wait_for_exit", json!({ "terminalId": id }))
+        .await
+        .unwrap();
+    assert_eq!(exit["exitCode"], 0);
+    let out = ask("terminal/output", json!({ "terminalId": id }))
+        .await
+        .unwrap();
+    let text = out["output"].as_str().unwrap();
+    assert!(text.contains("started") && !text.contains("LEAK"), "{text}");
+    assert!(
+        text.contains(&format!("home={} extra=yes path=[]", p.home.display())),
+        "{text}"
+    );
+    assert_eq!(out["truncated"], false);
+    assert_eq!(out["exitStatus"]["exitCode"], 0);
+
+    let forever = ask(
+        "terminal/create",
+        json!({ "command": "/bin/sleep", "args": ["300"] }),
+    )
+    .await
+    .unwrap();
+    ask(
+        "terminal/kill",
+        json!({ "terminalId": forever["terminalId"] }),
+    )
+    .await
+    .unwrap();
+    let wait = ask(
+        "terminal/wait_for_exit",
+        json!({ "terminalId": forever["terminalId"] }),
+    );
+    let ended = tokio::time::timeout(Duration::from_secs(10), wait)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(ended["exitCode"].is_null(), "{ended}");
+    ask("terminal/release", json!({ "terminalId": id }))
+        .await
+        .unwrap();
+    assert!(
+        ask("terminal/output", json!({ "terminalId": id }))
+            .await
+            .is_err()
+    );
+}

@@ -12,8 +12,11 @@ pub fn tools_main(args: &[String]) -> u8 {
             u8::try_from(crate::sandbox::file_op_main(op, Path::new(file))).unwrap_or(1)
         }
         _ => {
-            let _ = writeln!(std::io::stderr(), "{USAGE}");
-            2
+            let code = crate::mcp::serve_main(args);
+            if code == 2 {
+                let _ = writeln!(std::io::stderr(), "{USAGE}");
+            }
+            code
         }
     }
 }

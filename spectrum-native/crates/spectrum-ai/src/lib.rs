@@ -1,13 +1,20 @@
 //! LLM providers, assistant edits, agent loop, MCP and ACP.
 //!
-//! So far: the streaming model client. [`LlmClient::stream`] sends a [`Request`] to the provider an
+//! The streaming model client: [`LlmClient::stream`] sends a [`Request`] to the provider an
 //! [`LlmConfig`] names (see [`role_config`] for the four model roles) and yields [`StreamEvent`]s. Run it on
 //! Tokio (from GPUI, through `spectrum_app::runtime::spawn_tokio`).
+//!
+//! The agent engine: [`agent`] (the Spectrum agent's turn and its tools), [`workspace`] (where an agent works:
+//! the isolated copy and its proposal, or the project after a checkpoint), [`sandbox`] and [`network`] (what a
+//! program an agent's work starts may reach), [`mcp`] (the user's MCP servers, and Spectrum's own tools server)
+//! and [`acp`] (the bridge to local agents).
 
+pub mod acp;
 pub mod agent;
 mod client;
 mod endpoint;
 mod error;
+pub mod mcp;
 pub mod network;
 mod ollama;
 mod presets;

@@ -23,95 +23,13 @@ use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
-pub use proxy::{
-    Proxy, ProxyScheme, bypasses, no_proxy_list, parse_proxy, proxy_text, through_proxy,
+pub use proxy::through_proxy;
+// the gate's configuration, shared with Settings › Agents: the lists, how a typed host is cleaned and matched,
+// and the variables that point a program at the gate
+pub use spectrum_core::net::gate::{
+    SCHOLARLY_HOSTS, TOOL_HOSTS, clean_host, clean_hosts, gate_env, host_allowed,
 };
-
-/// The hosts Spectrum's own tools server reaches from inside an agent's isolation (`literature_search`,
-/// `fetch_bibtex`, `check_references`).
-pub const SCHOLARLY_HOSTS: [&str; 9] = [
-    "api.openalex.org",
-    "api.crossref.org",
-    "doi.org",
-    "data.crossref.org",
-    "api.datacite.org",
-    "data.crosscite.org",
-    "export.arxiv.org",
-    "arxiv.org",
-    "api.semanticscholar.org",
-];
-/// With those, what its compile downloads on first use, as an agent's private home starts with neither: a Typst
-/// package, and Tectonic's TeX files (the relay hands on to the data host).
-pub const COMPILE_HOSTS: [&str; 3] = [
-    "packages.typst.org",
-    "relay.fullyjustified.net",
-    "data1.fullyjustified.net",
-];
-
-/// Every host Spectrum's tools need: [`SCHOLARLY_HOSTS`] and [`COMPILE_HOSTS`].
-pub fn tool_hosts() -> Vec<String> {
-    SCHOLARLY_HOSTS
-        .iter()
-        .chain(&COMPILE_HOSTS)
-        .map(|h| (*h).to_owned())
-        .collect()
-}
-
-fn label(text: &str) -> bool {
-    let ok = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit();
-    let b = text.as_bytes();
-    (1..=63).contains(&b.len())
-        && ok(b[0])
-        && ok(b[b.len() - 1])
-        && b.iter().all(|&c| ok(c) || c == b'-')
-}
-
-/// A name with a dot, or `*.name` for every host below one; never an address.
-fn is_host(host: &str) -> bool {
-    let name = host.strip_prefix("*.").unwrap_or(host);
-    let Some((rest, top)) = name.rsplit_once('.') else {
-        return false;
-    };
-    let top = top.as_bytes();
-    (1..=253).contains(&name.len())
-        && rest.split('.').all(label)
-        && (2..=63).contains(&top.len())
-        && top[0].is_ascii_lowercase()
-        && top
-            .iter()
-            .all(|&c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
-}
-
-/// A host as the user typed it (a pasted link gives its host), or `None` when it is not a host name.
-pub fn clean_host(value: &str) -> Option<String> {
-    let lower = value.trim().to_lowercase();
-    let scheme = lower
-        .find("://")
-        .filter(|&at| at > 0 && lower[..at].bytes().all(|b| b.is_ascii_lowercase()));
-    let rest = scheme.map_or(lower.as_str(), |at| &lower[at + 3..]);
-    let host = rest.split(['/', ':', '?', '#']).next().unwrap_or_default();
-    let host = host.strip_suffix('.').unwrap_or(host);
-    is_host(host).then(|| host.to_owned())
-}
-
-/// A saved list, as it is used: valid hosts only, each once, 100 at most.
-pub fn clean_hosts<S: AsRef<str>>(list: &[S]) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    for host in list.iter().filter_map(|h| clean_host(h.as_ref())) {
-        if !out.contains(&host) {
-            out.push(host);
-        }
-    }
-    out.truncate(100);
-    out
-}
-
-/// Whether `host` is on the list: by its name, or below a `*.name`.
-pub fn host_allowed<S: AsRef<str>>(host: &str, list: &[S]) -> bool {
-    list.iter()
-        .map(AsRef::as_ref)
-        .any(|entry| entry == host || (entry.starts_with("*.") && host.ends_with(&entry[1..])))
-}
+use spectrum_core::net::{Proxy, bypasses};
 
 /// What isolation refuses without a list too (a service on this computer), by any of the computer's own
 /// addresses: loopback, the unspecified address, and every address a socket here can be bound to.
@@ -232,7 +150,10 @@ impl Gate {
 
     /// What tells a program of this gate.
     pub fn env(&self) -> Vec<(String, String)> {
-        proxy_env(self.port)
+        gate_env(self.port)
+            .into_iter()
+            .map(|(name, value)| (name.to_owned(), value))
+            .collect()
     }
 
     pub fn close(self) {
@@ -321,7 +242,9 @@ async fn serve(mut client: TcpStream, options: &GateOptions) -> std::io::Result<
     }
     let (name, port) = target.rsplit_once(':').unwrap_or_default();
     let host = name.to_lowercase();
-    if port != "443" || !is_host(&host) || host.starts_with('*') {
+    // a name with a dot, never an address or a pattern
+    let named = clean_host(&host).as_deref() == Some(host.as_str()) && !host.starts_with('*');
+    if port != "443" || !named {
         let why = "Spectrum’s isolation allows HTTPS to a named host on port 443 only.";
         return refuse(&mut client, "403 Forbidden", why).await;
     }
@@ -343,7 +266,7 @@ async fn serve(mut client: TcpStream, options: &GateOptions) -> std::io::Result<
             if resolves_here(&host).await {
                 return refuse(&mut client, "502 Bad Gateway", nowhere).await;
             }
-            through_proxy(&proxy, &host, 443).await
+            through_proxy(&proxy.server, &host, 443).await
         }
         None => match target_of(&host, options).await {
             Some(address) => TcpStream::connect(address)
@@ -406,20 +329,4 @@ async fn resolves_here(host: &str) -> bool {
     tokio::time::timeout(Duration::from_millis(1500), lookup)
         .await
         .unwrap_or(false)
-}
-
-/// What tells a program of the gate: the proxy variables, and Node's own switch to honour them.
-pub fn proxy_env(port: u16) -> Vec<(String, String)> {
-    let url = format!("http://127.0.0.1:{port}");
-    let direct = "localhost,127.0.0.1,::1";
-    let mut env: Vec<(String, String)> = ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"]
-        .iter()
-        .map(|name| ((*name).to_owned(), url.clone()))
-        .collect();
-    env.extend([
-        ("NO_PROXY".to_owned(), direct.to_owned()),
-        ("no_proxy".to_owned(), direct.to_owned()),
-        ("NODE_USE_ENV_PROXY".to_owned(), "1".to_owned()),
-    ]);
-    env
 }
