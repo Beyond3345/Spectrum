@@ -115,6 +115,10 @@ actions are verb-noun (`CompileProject`); `Foo::new` constructs, `Foo::load` is 
 - No hex colours outside `spectrum-theme`. Read colours from `cx.global::<SpectrumTheme>()`.
 - 4 px spacing scale; 16/12/10 px radii (panel/card/control, plan Section 3). Never colour alone: pair it with an
   icon, label or state.
+- **Nothing clipped or overlapping.** Every panel must fit at its narrowest allowed width (the
+  sidebar's minimum and its default 268 px, a narrow Split pane) with no cut-off labels, buttons or
+  tabs: shorten, wrap, move into a menu, or scroll with fade edges. UI sessions add snapshot cases
+  at those widths and look for clipping before reporting.
 - Australian English in the UI ("Bin", "colour").
 
 ## Platforms
