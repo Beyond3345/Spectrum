@@ -31,7 +31,8 @@ pub use log_paths::copy_log_paths;
 pub use process::CancelToken;
 pub use runner::{
     BibTool, CompileEvent, CompileOutcome, CompileRequest, CompileStatus, LatexEngine,
-    MarkdownEngine, Runner, SourceCopy, Toolchain, Trust, compile,
+    MarkdownEngine, Runner, SourceCopy, Toolchain, Trust, compile, external_documents,
+    kept_aux_labels,
 };
 #[cfg(target_os = "macos")]
 pub use sandbox::{CompileSandbox, Confinement};

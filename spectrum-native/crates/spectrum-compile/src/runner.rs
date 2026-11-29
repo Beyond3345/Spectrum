@@ -15,6 +15,8 @@ use tokio::sync::mpsc;
 use crate::process::LogSink;
 use crate::{CancelToken, Diagnostic, Engines};
 
+pub use latex::{external_documents, kept_aux_labels};
+
 /// The LaTeX engine a compile asks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum LatexEngine {
@@ -361,7 +363,7 @@ pub async fn compile(
     match files::kind_of(&main.abs) {
         files::Kind::Typst => typst::compile(&mut job, &main, None).await,
         files::Kind::Markdown => markdown::compile(&mut job, &main).await,
-        files::Kind::Latex => latex::compile_document(&mut job, request.engine, &main, None).await,
+        files::Kind::Latex => latex::compile_with_links(&mut job, request.engine, &main).await,
     }
 }
 

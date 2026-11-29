@@ -90,13 +90,13 @@ pub(crate) fn main_file(root: &Path, rel: &Path) -> Result<MainFile, String> {
     }
 }
 
-fn starts_with_dash(path: &Path) -> bool {
+pub(crate) fn starts_with_dash(path: &Path) -> bool {
     path.file_name()
         .is_some_and(|n| n.to_string_lossy().starts_with('-'))
 }
 
 /// `abs` if it's a file in the project, by its name on disk (macOS finds Main.tex as main.tex).
-fn project_file(root: &Path, abs: &Path) -> Option<MainFile> {
+pub(crate) fn project_file(root: &Path, abs: &Path) -> Option<MainFile> {
     relative_under(root, abs)?;
     if !abs.is_file() {
         return None;

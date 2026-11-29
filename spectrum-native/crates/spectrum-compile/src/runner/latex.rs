@@ -3,8 +3,11 @@
 //! changed what TeX reads back, then the PDF beside the source.
 
 mod bibliography;
+mod kept;
+mod latexmk;
+mod links;
+mod recipe;
 
-use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -13,6 +16,11 @@ use super::files::{self, MainFile};
 use super::{CompileEvent, CompileOutcome, CompileStatus, Job, LatexEngine};
 use crate::process::{self, Env, Exit, Spawn};
 use crate::{CompileError, parse_tex_log};
+
+pub use kept::kept_aux_labels;
+use kept::{aux_with_inputs, kept_files};
+pub(super) use links::compile_with_links;
+pub use links::external_documents;
 
 const TECTONIC_DOWNLOAD_ERROR: &str = "Tectonic couldn’t reach its server to download the TeX packages this document needs. Check the internet connection and compile again, or install TeX Live (MacTeX on a Mac, MiKTeX on Windows).";
 const BIBLATEX_NOTE: &str = "\n[spectrum] biblatex with Biber needs the Biber that matches the built-in Tectonic, which isn’t downloaded. Download it from Settings › Engines › LaTeX, or install TeX Live or MiKTeX.";
@@ -188,53 +196,6 @@ fn tectonic_fontconfig(engines_dir: &Path) -> Option<PathBuf> {
     Some(file)
 }
 
-/// The files a pass may change that TeX reads back (everything but the PDF, `SyncTeX` and the logs), with their
-/// bytes, to tell whether another pass is due.
-pub(super) fn kept_files(out_dir: &Path) -> BTreeMap<String, Vec<u8>> {
-    fn walk(dir: &Path, rel: &Path, out: &mut BTreeMap<String, Vec<u8>>) {
-        let Ok(entries) = std::fs::read_dir(dir) else {
-            return;
-        };
-        for entry in entries.flatten() {
-            let rel = rel.join(entry.file_name());
-            let path = entry.path();
-            if entry.file_type().is_ok_and(|t| t.is_dir()) {
-                walk(&path, &rel, out);
-                continue;
-            }
-            let name = slashed(&rel);
-            let lower = name.to_lowercase();
-            let skipped = [".pdf", ".log", ".blg", ".ilg", ".glg", ".synctex.gz"]
-                .iter()
-                .any(|ext| lower.ends_with(ext));
-            if !skipped && let Ok(bytes) = std::fs::read(&path) {
-                out.insert(name, bytes);
-            }
-        }
-    }
-    let mut out = BTreeMap::new();
-    walk(out_dir, Path::new(""), &mut out);
-    out
-}
-
-/// The .aux with the `\include`d chapters' .aux files it `\@input`s.
-pub(super) fn aux_with_inputs(out_dir: &Path, rel: &str) -> String {
-    fn visit(out_dir: &Path, rel: &str, seen: &mut Vec<String>, text: &mut String) {
-        if seen.iter().any(|s| s == rel) || rel.split(['/', '\\']).any(|p| p == "..") {
-            return;
-        }
-        seen.push(rel.to_owned());
-        let own = read_text(&out_dir.join(rel));
-        text.push_str(&own);
-        for c in crate::regex(r"\\@input\{([^}]+)\}").captures_iter(&own) {
-            visit(out_dir, &c[1], seen, text);
-        }
-    }
-    let mut text = String::new();
-    visit(out_dir, rel, &mut Vec::new(), &mut text);
-    text
-}
-
 /// TeX breaks its log's lines at 79 characters.
 fn unwrap_log(log: &str) -> String {
     crate::regex(r"(?m)^(.{79})\r?\n")
@@ -305,6 +266,7 @@ async fn confine(
     job: &mut Job<'_>,
     engine: LatexEngine,
     env: &mut Env,
+    build_dir: &Path,
     tmp_dir: &Path,
     biber: Option<&Path>,
 ) -> Option<String> {
@@ -315,7 +277,7 @@ async fn confine(
     let sandbox = job.tools.sandbox.clone()?;
     let search_path = env.path();
     let confine = crate::sandbox::ConfineRequest {
-        build: &request.out_dir,
+        build: build_dir,
         tmp: tmp_dir,
         search_path: &search_path,
         tectonic: engine == LatexEngine::Tectonic,
@@ -341,6 +303,7 @@ async fn confine(
     _job: &mut Job<'_>,
     _engine: LatexEngine,
     _env: &mut Env,
+    _build_dir: &Path,
     _tmp_dir: &Path,
     _biber: Option<&Path>,
 ) -> Option<String> {
@@ -365,11 +328,16 @@ async fn build_with(
             String::new(),
         );
     }
-    let out_dir = request.out_dir.as_path();
-    let tmp_dir = files::sibling(out_dir, "-tmp");
-    if let Err(error) = files::fresh_dir(out_dir).and_then(|()| files::fresh_dir(&tmp_dir)) {
+    let run_dir = request.out_dir.as_path();
+    let tmp_dir = files::sibling(run_dir, "-tmp");
+    if let Err(error) = files::fresh_dir(run_dir).and_then(|()| files::fresh_dir(&tmp_dir)) {
         return CompileOutcome::failed(name, error, String::new());
     }
+    // latexmk builds in a folder of the document's own that stays between compiles (latexmk.rs); every other
+    // build, in the folder just emptied. Kept under the .md for a Markdown document
+    let held = latexmk::Held::claim(request, engine, &main.rel);
+    let held_dir = held.as_ref().map(|held| held.dir.clone());
+    let out_dir = held_dir.as_deref().unwrap_or(run_dir);
     // run from the main file's folder, as TeXShop, LaTeX Workshop and Tectonic do, so \input paths are
     // relative to it; the project root stays on the search paths too
     let main_dir = main.dir().to_path_buf();
@@ -430,7 +398,7 @@ async fn build_with(
         env.set("openout_any", "a");
     }
     // on a Mac every program of the compile runs confined, unless the user trusts the project
-    let profile = confine(job, engine, &mut env, &tmp_dir, biber.as_deref()).await;
+    let profile = confine(job, engine, &mut env, out_dir, &tmp_dir, biber.as_deref()).await;
     let confined = profile.is_some();
     let build = Build {
         env,
@@ -439,25 +407,41 @@ async fn build_with(
         profile,
     };
 
-    let options = PassOptions {
-        halt_on_error: request.halt_on_error,
-        draft: request.draft,
-        trust: request.trust,
-        latexmk_engine: markdown
-            .latexmk_engine
-            .or(request.latexmk_engine.map(LatexEngine::name)),
-    };
+    // the document's own steps and engine options (recipe.rs), which take the place of Spectrum's passes
+    let full = engine.multi_pass() && !request.draft;
+    let (steps, extra) = recipe::for_compile(job, &tex, markdown.source.is_some(), full, confined);
+    let multi_pass = engine.multi_pass() && steps.is_none();
+    let latexmk_engine = markdown
+        .latexmk_engine
+        .or(request.latexmk_engine.map(LatexEngine::name));
+    // what the last compile of the document kept goes in first (kept.rs), so another document's .aux of the
+    // same name doesn't take the place of its own
+    let stamp = held
+        .as_ref()
+        .map(|_| latexmk::Held::stamp(request, latexmk_engine, &build.env))
+        .unwrap_or_default();
+    let mut keeping =
+        kept::Keeping::open(request, &main.rel, engine, multi_pass, held, stamp, out_dir);
     let main_name = main
         .abs
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let mut args = build_args(
-        engine,
-        &slashed(out_dir),
-        &copy.map_or_else(|| format!("./{main_name}"), |c| slashed(&c.main)),
-        &options,
-    );
+    let input = copy.map_or_else(|| format!("./{main_name}"), |c| slashed(&c.main));
+    let only = if multi_pass {
+        links::only_chapter(job, &tex, &main_dir, &input, keeping.has_kept())
+    } else {
+        None
+    };
+    let options = PassOptions {
+        halt_on_error: request.halt_on_error,
+        draft: request.draft,
+        trust: request.trust,
+        latexmk_engine,
+        only: only.clone(),
+        extra,
+    };
+    let mut args = build_args(engine, &slashed(out_dir), &input, &options);
     if engine == LatexEngine::Tectonic {
         // Tectonic ignores TEXINPUTS; its unstable search-path option does the same job. It looks in the
         // folder of the file it runs first
@@ -497,16 +481,23 @@ async fn build_with(
             let _ = std::fs::create_dir_all(out_dir.join(from_main));
         }
     }
+    // other documents' kept .aux go in it too, where TeX looks first, for \externaldocument to find
+    keeping.bring_others(&root, &main_dir, &project_files, out_dir);
 
     job.sink.event(CompileEvent::Engine(name.to_owned()));
     let limit = command::pass_limit(engine);
     let pass_log = |out: &Path| unwrap_log(&read_text(&out.join(format!("{base}.log"))));
     let mut before_files = kept_files(out_dir);
     let mut bib_status = 0;
-    let mut pass = match build
-        .run(job, &program, args.clone(), &main_dir, limit)
-        .await
-    {
+    let first = match &steps {
+        Some(steps) => recipe::run(job, &build, steps, &input, &main_dir, &options).await,
+        None => {
+            build
+                .run(job, &program, args.clone(), &main_dir, limit)
+                .await
+        }
+    };
+    let mut pass = match first {
         Ok(pass) => pass,
         Err(err) => {
             return CompileOutcome::failed(
@@ -520,7 +511,18 @@ async fn build_with(
     let carry_on = |pass: &Exit, job: &Job<'_>| {
         !(pass.timed_out || job.cancel.is_cancelled() || halt && pass.code != Some(0))
     };
-    if engine.multi_pass() && !request.draft && carry_on(&pass, job) {
+    if keeping.in_latexmk_folder() && pass.code == Some(0) {
+        latexmk::note_no_pass(job, out_dir, &base);
+    }
+    // an error in a file kept from the last compile: once more from scratch, below
+    let kept_failed = |pass: &Exit, job: &Job<'_>, keeping: &kept::Keeping<'_>| {
+        pass.code != Some(0)
+            && !pass.timed_out
+            && !job.cancel.is_cancelled()
+            && keeping.failed(&pass_log(out_dir))
+    };
+    let mut retry = kept_failed(&pass, job, &keeping);
+    if multi_pass && !request.draft && only.is_none() && !retry && carry_on(&pass, job) {
         // what BibTeX reads, so a citation only a kept list put there goes again
         let cites = |out: &Path| {
             crate::regex(r"(?m)^\\(?:citation|bibdata|bibstyle)\{.*$")
@@ -562,7 +564,16 @@ async fn build_with(
                 }
             };
             log = pass_log(out_dir);
+            // a kept file can break a later pass too: natbib's on the .aux pass 1 wrote from a kept plain .bbl
+            retry = kept_failed(&pass, job, &keeping);
+            if retry {
+                break;
+            }
         }
+    }
+    if retry {
+        drop(keeping);
+        return kept::again_from_scratch(job, engine, main, markdown).await;
     }
 
     if pass.stopped || job.cancel.is_cancelled() {
@@ -620,8 +631,10 @@ async fn build_with(
             r"(?i)failed to download|failure downloading|couldn't get it from the internet",
         )
         .is_match(&job.sink.log);
-    let made_pdf = out_dir.join(format!("{base}.pdf"));
+    keeping.hand_over(run_dir, &base);
+    let made_pdf = run_dir.join(format!("{base}.pdf"));
     if tectonic_offline || !made_pdf.is_file() {
+        keeping.forget();
         let error = if tectonic_offline {
             TECTONIC_DOWNLOAD_ERROR
         } else {
@@ -639,15 +652,28 @@ async fn build_with(
         Some(md) => md.with_extension("pdf"),
         None => main_dir.join(format!("{base}.pdf")),
     };
-    let pdf_copy = match files::copy_pdf(&root, &made_pdf, &target) {
-        Ok(copy) => Some(copy),
-        Err(warning) => {
-            job.note(&warning);
-            None
+    // a scratch build's PDF stays in its build folder, and a chapter alone is shown, never written over the
+    // document's PDF
+    let pdf_copy = if request.cache_dir.is_none() || only.is_some() {
+        None
+    } else {
+        match files::copy_pdf(&root, &made_pdf, &target) {
+            Ok(copy) => Some(copy),
+            Err(warning) => {
+                job.note(&warning);
+                None
+            }
         }
     };
+    keeping.keep(
+        out_dir,
+        only.as_deref(),
+        code == Some(0),
+        request.draft,
+        &pass_log(out_dir),
+    );
     // SyncTeX jumps don't point into the .md, so a Markdown compile keeps none
-    let synctex = Some(out_dir.join(format!("{base}.synctex.gz")))
+    let synctex = Some(run_dir.join(format!("{base}.synctex.gz")))
         .filter(|s| markdown.source.is_none() && s.is_file());
     CompileOutcome {
         status: if code == Some(0) {
@@ -665,7 +691,7 @@ async fn build_with(
         error: None,
         biber_missing,
         linked: Vec::new(),
-        only: None,
+        only,
         synctex_copy: copy.map(|c| c.root.clone()),
     }
 }
@@ -692,30 +718,6 @@ mod tests {
             unwrap_log(&format!("{long}\nyz\nshort\n")),
             format!("{long}yz\nshort\n")
         );
-    }
-
-    #[test]
-    fn kept_files_skip_outputs_and_aux_inputs_are_followed() {
-        let dir = tempfile::tempdir().unwrap();
-        let out = dir.path();
-        std::fs::create_dir_all(out.join("chapters")).unwrap();
-        std::fs::write(
-            out.join("main.aux"),
-            "\\@input{chapters/one.aux}\n\\citation{a}\n",
-        )
-        .unwrap();
-        std::fs::write(
-            out.join("chapters/one.aux"),
-            "\\citation{b}\n\\@input{main.aux}",
-        )
-        .unwrap();
-        for skipped in ["main.pdf", "main.log", "main.synctex.gz", "main.blg"] {
-            std::fs::write(out.join(skipped), "x").unwrap();
-        }
-        let kept: Vec<_> = kept_files(out).into_keys().collect();
-        assert_eq!(kept, ["chapters/one.aux", "main.aux"]);
-        let aux = aux_with_inputs(out, "main.aux");
-        assert!(aux.contains("\\citation{a}") && aux.contains("\\citation{b}"));
     }
 
     #[test]
