@@ -167,7 +167,9 @@ struct Fixture {
 
 fn connect(script: Script) -> Fixture {
     let dir = tempfile::tempdir().unwrap();
-    let workspace = std::fs::canonicalize(dir.path()).unwrap().join("work");
+    let workspace = spectrum_core::paths::real_path(dir.path())
+        .unwrap()
+        .join("work");
     std::fs::create_dir_all(&workspace).unwrap();
     std::fs::write(workspace.join("main.tex"), "one\ntwo\nthree\n").unwrap();
     std::fs::write(workspace.join(".env"), "KEY=1").unwrap();

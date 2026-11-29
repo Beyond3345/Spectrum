@@ -649,3 +649,27 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
 236. **Deferred**: agent cards (6f), skills (6g), LanguageTool and dictionary downloads (5d), file
      associations (10a), computer name and Sync now (8b); Test connection, Ollama refresh, model
      search, price currencies, the project-override marker.
+
+## Windows paths for agents (CI fix, 29 Nov)
+
+237. **An agent's working folder is canonical without Windows' `\\?\` prefix**
+     (`spectrum_core::paths::real_path`). Under the prefix `/` isn't a separator, so an ACP agent that
+     joined paths with `/` had every file write refused, and its file links came out mixed
+     (`file:///w/copy\sec/intro.tex`). CI's Windows tests found it; `check-windows` lints only, so
+     Windows test runs still come from CI.
+
+## Blueprint 14: verified self-updater (user, 29 Nov)
+
+238. **The check still runs at startup and every 6 hours, retrying failures after 30 minutes.**
+     Blueprint 14 says "24 h check", but a day-long cache is what hid 2.8.1's release (entry 45). Its
+     24 h becomes the Home banner's "Later" reminder.
+239. **The version comes from the `releases/latest` redirect as before; only then is that release's
+     `latest.json` and `.sig` fetched.** No GitHub API calls and nothing about the user is sent. A
+     release without a valid signed manifest still gets the notice, with only the release page.
+240. **The release key pair is the user's to create** (the private key goes in a GitHub Actions
+     secret, the public key into the app). Until it exists, beta builds embed a placeholder key that
+     verifies nothing, so they only offer the release page. Ask before the first 3.0.x release.
+241. **The macOS swap replaces the bundle the app is running from, wherever it is**, not a hard-coded
+     `/Applications/Spectrum.app`; if that folder can't be written, it opens the downloaded DMG.
+242. **The self-updater is its own session, 10e (Fable)**: signature checks and swapping a running
+     app are where a mistake costs users their install. 10a keeps the notice (U1–U7).
