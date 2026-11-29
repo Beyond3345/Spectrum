@@ -1,6 +1,7 @@
 //! What Home's menus do (2.8's `menuFor`, `folderMenu`, `tagMenu`): open, rename, duplicate, tags, move
 //! to a folder, save as template, show in Finder, archive, remove from the list, move to the Bin,
-//! Locate…; folders' New folder, rename, Customise Folder, colour and delete; tags' rename and colour.
+//! Locate…; folders' New folder, rename, Customise Folder (their colour, symbol and emoji live there
+//! only) and delete; tags' rename and colour.
 //! Blocking work runs off the UI thread through `HomeView::background`.
 
 use super::sheets::{PromptFor, Sheet};
@@ -8,7 +9,7 @@ use super::sidebar::tag_colour_name;
 use super::{HomeEvent, HomeView, Place, ProjectCard, tilde};
 use crate::file_ops::BIN;
 use gpui_kit::{Context, Entity, PathPromptOptions, Window, px};
-use spectrum_core::folders::{FolderColour, Item, ProjectFolder, TAG_COLOURS};
+use spectrum_core::folders::{Item, ProjectFolder, TAG_COLOURS};
 use spectrum_core::project;
 use spectrum_core::{CoreError, UserNotice};
 use spectrum_ui::menu::{PopupMenu, PopupMenuItem};
@@ -124,8 +125,7 @@ impl HomeView {
             f.id.clone(),
             f.clone(),
         );
-        let mut menu = menu
-            .min_w(px(200.))
+        menu.min_w(px(200.))
             .item(item(entity, "Open", move |this, _, cx| {
                 this.open_folder(Some(a.clone()), cx);
             }))
@@ -143,26 +143,6 @@ impl HomeView {
                 cx.notify();
             }))
             .separator()
-            .label("Colour");
-        let none = f.id.clone();
-        menu = menu.item(
-            item(entity, "No colour", move |this, w, cx| {
-                let id = none.clone();
-                this.change_tree(w, cx, move |t| t.set_colour(&id, None));
-            })
-            .checked(f.colour.is_none()),
-        );
-        for colour in FolderColour::ALL {
-            let id = f.id.clone();
-            menu = menu.item(
-                item(entity, colour.name(), move |this, w, cx| {
-                    let id = id.clone();
-                    this.change_tree(w, cx, move |t| t.set_colour(&id, Some(colour)));
-                })
-                .checked(f.colour == Some(colour)),
-            );
-        }
-        menu.separator()
             .item(item(entity, "Delete…", move |this, w, cx| {
                 this.delete_folder(&g, w, cx);
             }))
