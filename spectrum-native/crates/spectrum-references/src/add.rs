@@ -348,11 +348,15 @@ pub async fn resolve_items(
     let mut ctx = bib_context(root, bib_file)?;
     let style = style.unwrap_or(ctx.style);
     let index = ctx.index.clone();
-    let outcomes: Vec<Outcome> =
-        futures::stream::iter(items.iter().map(|item| lookup(resolver, item, &index)))
-            .buffered(4)
-            .collect()
-            .await;
+    // the futures made first: a closure inside the stream's type makes the whole future not Send
+    let lookups: Vec<_> = items
+        .iter()
+        .map(|item| lookup(resolver, item, &index))
+        .collect();
+    let outcomes: Vec<Outcome> = futures::stream::iter(lookups)
+        .buffered(4)
+        .collect()
+        .await;
     let mut drafted = ctx.taken.clone();
     let mut results = Vec::new();
     for (item, outcome) in items.iter().zip(outcomes) {

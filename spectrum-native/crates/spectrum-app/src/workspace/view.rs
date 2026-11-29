@@ -765,6 +765,7 @@ impl Render for WorkspaceView {
                 this.set_view_mode(ViewMode::Pdf, window, cx);
             }))
             .on_action(cx.listener(Self::on_toggle_assistant))
+            .on_action(cx.listener(Self::on_toggle_references))
             .on_action(cx.listener(Self::on_suggest))
             .on_action(cx.listener(|this, _: &ToggleTools, _, cx| {
                 this.set_tools_open(!this.tools_open, cx);

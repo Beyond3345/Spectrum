@@ -471,6 +471,19 @@ async fn key_sources_send_their_keys_and_stay_off_without_one() {
     assert!(!saved.contains("secret-key"));
 }
 
+fn runs_on_another_thread<T: Send>(_: &T) {}
+
+/// The app runs lookups on its Tokio runtime from the UI thread, so their futures must be Send (a RefCell held
+/// across an await in `reference_records` once made them not).
+#[test]
+fn lookups_are_send() {
+    let resolver = Resolver::new(Http::default());
+    let root = std::path::Path::new(".");
+    runs_on_another_thread(&spectrum_references::suggest_citations(&resolver, None, None, "x", 3));
+    runs_on_another_thread(&spectrum_references::add_reference(&resolver, root, "10.1/x", "", true));
+    runs_on_another_thread(&spectrum_references::resolve_references(&resolver, root, "x", "", None, true));
+}
+
 /// Find citations for selection without a model: the passage's own words searched on OpenAlex, unranked.
 #[tokio::test(flavor = "multi_thread")]
 async fn citations_for_a_passage_without_a_model() {

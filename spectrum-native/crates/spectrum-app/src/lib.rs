@@ -7,6 +7,8 @@ pub mod editor_settings;
 pub mod file_ops;
 pub mod first_run;
 pub mod home;
+pub mod references;
+pub mod research;
 pub mod runtime;
 pub mod shell;
 pub mod switcher;

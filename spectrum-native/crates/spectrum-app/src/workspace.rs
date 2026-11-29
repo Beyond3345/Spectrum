@@ -11,6 +11,7 @@ mod documents;
 mod files;
 mod jump;
 mod marks;
+mod references;
 mod sidebar;
 mod suggest;
 mod tools;
@@ -168,6 +169,8 @@ pub struct WorkspaceView {
     /// The Assistant panel and the edits it offers, made when first opened.
     assistant: Option<assistant::Assistant>,
     assistant_source: Option<crate::assistant::Source>,
+    /// Research and the Reference Helper (session 7b).
+    refs: references::Refs,
 }
 
 impl EventEmitter<WorkspaceEvent> for WorkspaceView {}
@@ -336,6 +339,7 @@ impl WorkspaceView {
             template_draft: None,
             assistant: None,
             assistant_source: None,
+            refs: references::Refs::default(),
         };
         this.load(window, cx);
         this.load_switcher(cx);

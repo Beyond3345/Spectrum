@@ -1,0 +1,411 @@
+//! The Reference Helper (Blueprint 6B; 2.8's References mode and `ReferenceDraftCard.tsx`), separate from
+//! Research and sharing the Assistant's place: a DOI, arXiv ID, link, ISBN, title, formatted citation, BibTeX
+//! or RIS pasted and looked up (the quick `references` model splits free text), each new one a draft card with
+//! its entry type, fields, key, locator and BibLaTeX (default) / BibTeX format, checked against the project's
+//! `.bib`, then Add (& `\cite`). The Citation Standard menu rewrites the main document's bibliography setup.
+
+mod card;
+#[cfg(test)]
+mod tests;
+mod view;
+
+use std::path::PathBuf;
+
+use gpui_kit::{
+    App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, ScrollHandle,
+    Subscription, Window,
+};
+use spectrum_core::AppPaths;
+use spectrum_references::{
+    BibSetup, CitationStandard, Draft, ItemResult, Locator, Resolved, Status, Style,
+    commit_reference, new_entry, resolve_references,
+};
+use spectrum_ui::input::{InputEvent, TextareaState};
+
+pub(crate) use card::DraftCard;
+
+use crate::research::services;
+use crate::runtime::spawn_tokio;
+
+pub enum ReferencesEvent {
+    /// Cite these keys at the cursor (with the locator on the last).
+    Cite {
+        keys: Vec<String>,
+        locator: Option<Locator>,
+    },
+    /// Entries went into the `.bib` (the Zotero collection follows).
+    BibWritten {
+        added: Vec<String>,
+    },
+    /// Rewrite the main document's bibliography setup for this standard, with biblatex or natbib.
+    SwitchStandard {
+        standard: CitationStandard,
+        biblatex: bool,
+    },
+    /// Research's Find citations for selection.
+    FindCitations,
+    Close,
+}
+
+// independent switches of the panel, not a state machine
+#[allow(clippy::struct_excessive_bools)]
+pub struct ReferenceHelper {
+    focus_handle: FocusHandle,
+    root: PathBuf,
+    paths: Option<AppPaths>,
+    input: Entity<TextareaState>,
+    pub(crate) busy: bool,
+    pub(crate) status: String,
+    pub(crate) cards: Vec<DraftCard>,
+    /// Results that aren't drafts: added, already in the `.bib`, to choose, not found.
+    pub(crate) others: Vec<ItemResult>,
+    pub(crate) bib_file: String,
+    bib_included: bool,
+    /// The project's keys, lower case.
+    keys: Vec<String>,
+    /// How the cards write entries: BibLaTeX (Biber) unless the project or the user says BibTeX.
+    pub(crate) biblatex: bool,
+    legacy_urls: bool,
+    /// The main document's setup, as the workspace last read it.
+    pub(crate) setup: BibSetup,
+    pub(crate) model: String,
+    pub(crate) auto_cite: bool,
+    /// The Citation Standard list is open.
+    pub(crate) standard_open: bool,
+    scroll: ScrollHandle,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl EventEmitter<ReferencesEvent> for ReferenceHelper {}
+
+impl Focusable for ReferenceHelper {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus_handle.clone()
+    }
+}
+
+impl ReferenceHelper {
+    pub fn new(
+        root: PathBuf,
+        paths: Option<AppPaths>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let input = cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .auto_grow(1, 5)
+                .submit_on_enter(true)
+                .placeholder("Paste a DOI, arXiv ID, link, title, citation or BibTeX")
+        });
+        let subscriptions =
+            vec![
+                cx.subscribe_in(&input, window, |this, _, e: &InputEvent, window, cx| {
+                    if let InputEvent::PressEnter { shift: false, .. } = e {
+                        this.resolve(window, cx);
+                    }
+                }),
+            ];
+        let mut this = Self {
+            focus_handle: cx.focus_handle(),
+            root,
+            paths,
+            input,
+            busy: false,
+            status: String::new(),
+            cards: Vec::new(),
+            others: Vec::new(),
+            bib_file: String::new(),
+            bib_included: true,
+            keys: Vec::new(),
+            biblatex: true,
+            legacy_urls: false,
+            setup: BibSetup::default(),
+            model: String::new(),
+            auto_cite: true,
+            standard_open: false,
+            scroll: ScrollHandle::new(),
+            _subscriptions: subscriptions,
+        };
+        this.read_settings(cx);
+        this
+    }
+
+    /// The quick model's name and the Insert `\cite` setting.
+    fn read_settings(&mut self, cx: &mut Context<Self>) {
+        let paths = self.paths.clone();
+        cx.spawn(async move |this, cx| {
+            let read = cx
+                .background_executor()
+                .spawn(async move {
+                    let loaded = services::load(paths.as_ref());
+                    let model = loaded.model.map(|m| m.config.model).unwrap_or_default();
+                    (model, loaded.settings.auto_insert_cite)
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                (this.model, this.auto_cite) = read;
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn focus_input(&self, window: &mut Window, cx: &mut Context<Self>) {
+        self.input.update(cx, |i, cx| i.focus(window, cx));
+    }
+
+    /// Opens or closes the Citation Standard list.
+    pub fn set_standard_open(&mut self, open: bool, cx: &mut Context<Self>) {
+        self.standard_open = open;
+        cx.notify();
+    }
+
+    /// Shows a lookup's drafts and results as a paste would (for a test, or a lookup made elsewhere).
+    pub fn show_resolved(
+        &mut self,
+        resolved: Resolved,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.take(resolved, window, cx);
+    }
+
+    /// The main document's bibliography setup; the cards follow its biblatex or BibTeX.
+    pub fn set_setup(&mut self, setup: BibSetup, cx: &mut Context<Self>) {
+        if let Some(b) = setup.biblatex {
+            self.biblatex = b;
+        }
+        self.setup = setup;
+        cx.notify();
+    }
+
+    pub(crate) fn style(&self) -> Style {
+        Style {
+            biblatex: self.biblatex,
+            legacy_urls: self.legacy_urls && !self.biblatex,
+        }
+    }
+
+    pub(crate) fn taken(&self) -> std::collections::HashSet<String> {
+        self.keys.iter().cloned().collect()
+    }
+
+    fn set_auto_cite(&mut self, on: bool, cx: &mut Context<Self>) {
+        self.auto_cite = on;
+        if let Some(paths) = self.paths.clone() {
+            cx.background_executor()
+                .spawn(async move {
+                    if let Err(err) =
+                        spectrum_core::settings::update_app_settings(&paths.settings_file(), |s| {
+                            s.auto_insert_cite = on;
+                        })
+                    {
+                        tracing::warn!(%err, "couldn't save Insert \\cite");
+                    }
+                })
+                .detach();
+        }
+        cx.notify();
+    }
+
+    /// What a lookup gave: drafts become cards; the rest are listed.
+    fn take(&mut self, resolved: Resolved, window: &mut Window, cx: &mut Context<Self>) {
+        self.bib_file.clone_from(&resolved.bib_file);
+        self.bib_included = resolved.bib_included;
+        self.keys.clone_from(&resolved.keys);
+        self.legacy_urls = resolved.style.legacy_urls;
+        if self.setup.biblatex.is_none() {
+            self.biblatex = resolved.style.biblatex;
+        }
+        let added = resolved.added();
+        if !added.is_empty() {
+            cx.emit(ReferencesEvent::BibWritten { added });
+        }
+        for r in resolved.results {
+            if r.status == Status::Draft {
+                self.cards.push(DraftCard::new(r, window, cx));
+            } else {
+                self.others.push(r);
+            }
+        }
+        cx.notify();
+    }
+
+    /// Looks up what's pasted; every new reference comes back as a draft to check.
+    pub fn resolve(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let text = self.input.read(cx).value().trim().to_owned();
+        if text.is_empty() || self.busy {
+            return;
+        }
+        self.busy = true;
+        self.status = "Looking it up…".into();
+        self.cards.clear();
+        self.others.clear();
+        cx.notify();
+        let (root, paths) = (self.root.clone(), self.paths.clone());
+        cx.spawn_in(window, async move |this, cx| {
+            let out = spawn_tokio(async move {
+                let loaded = tokio::task::spawn_blocking(move || services::load(paths.as_ref()))
+                    .await
+                    .map_err(|e| e.to_string())?;
+                resolve_references(
+                    &loaded.resolver,
+                    &root,
+                    &text,
+                    "",
+                    loaded.model.as_ref(),
+                    true,
+                )
+                .await
+                .map_err(|e| e.to_string())
+            })
+            .await
+            .map_err(|e| e.to_string())
+            .and_then(|r| r);
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.busy = false;
+                match out {
+                    Ok(resolved) => {
+                        this.status.clear();
+                        this.input.update(cx, |i, cx| i.set_value("", window, cx));
+                        this.take(resolved, window, cx);
+                    }
+                    Err(e) => this.status = e,
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// A candidate picked from a title search, looked up as a draft.
+    fn choose(&mut self, candidate: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.busy = true;
+        cx.notify();
+        let (root, paths) = (self.root.clone(), self.paths.clone());
+        cx.spawn_in(window, async move |this, cx| {
+            let out = spawn_tokio(async move {
+                let loaded = tokio::task::spawn_blocking(move || services::load(paths.as_ref()))
+                    .await
+                    .map_err(|e| e.to_string())?;
+                spectrum_references::add_reference(&loaded.resolver, &root, &candidate, "", true)
+                    .await
+                    .map_err(|e| e.to_string())
+            })
+            .await
+            .map_err(|e| e.to_string())
+            .and_then(|r| r);
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.busy = false;
+                match out {
+                    Ok(resolved) => {
+                        this.others.retain(|r| r.status != Status::Choose);
+                        this.take(resolved, window, cx);
+                    }
+                    Err(e) => this.status = e,
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// A blank card for an entry typed by hand.
+    fn new_by_hand(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let root = self.root.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            let made = cx
+                .background_executor()
+                .spawn(async move { new_entry(&root, "") })
+                .await;
+            let _ = this.update_in(cx, |this, window, cx| match made {
+                Ok(resolved) => this.take(resolved, window, cx),
+                Err(e) => {
+                    this.status = e.to_string();
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// Writes card `ix` into the `.bib` in the card's format; `cite` cites it at the cursor after.
+    fn add(&mut self, ix: usize, cite: bool, cx: &mut Context<Self>) {
+        let Some(card) = self.cards.get(ix) else {
+            return;
+        };
+        let draft: Draft = card.draft(cx);
+        let locator = card.locator(cx);
+        let input = card.result.input.clone();
+        let (root, bib, style) = (self.root.clone(), self.bib_file.clone(), self.style());
+        self.busy = true;
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let out = spawn_tokio(async move { commit_reference(&root, &draft, &bib, &input, Some(style)).await })
+                .await
+                .map_err(|e| e.to_string())
+                .and_then(|r| r.map_err(|e| e.to_string()));
+            let _ = this.update(cx, |this, cx| {
+                this.busy = false;
+                match out {
+                    Ok(resolved) => {
+                        let r = resolved.results.first();
+                        let key = r.map(|r| r.key.clone()).unwrap_or_default();
+                        let added = resolved.added();
+                        match r.map(|r| r.status) {
+                            Some(Status::Added | Status::Duplicate) if !key.is_empty() => {
+                                this.status = if added.is_empty() {
+                                    format!("{} already has it as {key}.", resolved.bib_file)
+                                } else if resolved.bib_included {
+                                    format!("Added {key} to {}.", resolved.bib_file)
+                                } else {
+                                    format!(
+                                        "Added {key} to {}, which the main file doesn’t include yet.",
+                                        resolved.bib_file
+                                    )
+                                };
+                                if ix < this.cards.len() {
+                                    this.cards.remove(ix);
+                                }
+                                this.keys.push(key.to_lowercase());
+                                if !added.is_empty() {
+                                    cx.emit(ReferencesEvent::BibWritten { added });
+                                }
+                                if cite {
+                                    cx.emit(ReferencesEvent::Cite { keys: vec![key], locator });
+                                }
+                            }
+                            _ => this.status = r.map(|r| r.message.clone()).unwrap_or_default(),
+                        }
+                    }
+                    Err(e) => this.status = e,
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn switch(&mut self, standard: CitationStandard, cx: &mut Context<Self>) {
+        cx.emit(ReferencesEvent::SwitchStandard {
+            standard,
+            biblatex: self.biblatex,
+        });
+    }
+
+    fn set_biblatex(&mut self, on: bool, cx: &mut Context<Self>) {
+        if self.biblatex == on {
+            return;
+        }
+        self.biblatex = on;
+        // a document already set up follows the format (BibLaTeX ↔ BibTeX), keeping its standard
+        if self.setup.biblatex.is_some() {
+            let standard = self.setup.standard.unwrap_or_default();
+            cx.emit(ReferencesEvent::SwitchStandard {
+                standard,
+                biblatex: on,
+            });
+        }
+        cx.notify();
+    }
+}

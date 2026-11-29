@@ -417,11 +417,7 @@ impl WorkspaceView {
         theme: &SpectrumTheme,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        let panel = self
-            .assistant
-            .as_ref()
-            .filter(|a| a.open)
-            .map(|a| a.panel.clone());
+        let panel = self.bottom_slot(cx);
         div()
             .size_full()
             .flex()

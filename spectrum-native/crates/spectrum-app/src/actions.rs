@@ -28,6 +28,7 @@ gpui_kit::actions!(
         ShowPdfOnly,
         ToggleTools,
         ToggleAssistant,
+        ToggleReferences,
         UseLightAppearance,
         UseDarkAppearance,
         UseSystemAppearance,

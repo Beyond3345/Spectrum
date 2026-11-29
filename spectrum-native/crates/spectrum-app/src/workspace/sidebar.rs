@@ -365,8 +365,9 @@ impl WorkspaceView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let tabs = sidebar_tabs("sidebar-tabs", self.tab, theme).on_select(cx.listener(
-            |this, ix: &usize, _, cx| {
+            |this, ix: &usize, window, cx| {
                 this.tab = SidebarTab::ALL[*ix];
+                this.sidebar_tab_changed(this.tab, window, cx);
                 cx.notify();
             },
         ));
@@ -380,11 +381,14 @@ impl WorkspaceView {
                 .child(self.header(theme, cx))
                 .child(self.files(theme, cx))
                 .into_any_element(),
+            SidebarTab::Research if self.refs.research.is_some() => div()
+                .flex_1()
+                .min_h_0()
+                .children(self.refs.research.clone())
+                .into_any_element(),
             tab => {
                 let comes = match tab {
-                    SidebarTab::Research => {
-                        "Sources and reading notes show here (spectrum-references)."
-                    }
+                    SidebarTab::Research => "Opening Research…",
                     _ => "The project's to-dos show here.",
                 };
                 div()
