@@ -57,9 +57,8 @@ pub fn bind_keys(cx: &mut App) {
         // 2.8's sidebar shortcut
         KeyBinding::new(keys!("\\"), ToggleSidebar, Some("Workspace")),
         KeyBinding::new(keys!("enter"), CompileProject, Some("Workspace")),
-        // 2.8's Save, close tab and view keys
+        // 2.8's Save and view keys
         KeyBinding::new(keys!("s"), SaveFile, Some("Workspace")),
-        KeyBinding::new(keys!("w"), CloseTab, Some("Workspace")),
         KeyBinding::new(keys!("1"), ShowEditorOnly, Some("Workspace")),
         KeyBinding::new(keys!("2"), ShowEditorAndPdf, Some("Workspace")),
         KeyBinding::new(keys!("3"), ShowPdfOnly, Some("Workspace")),

@@ -249,18 +249,21 @@ impl WorkspaceView {
             .and_then(|m| m.0.get(&root).cloned())
             .unwrap_or_default();
         let pdf = cx.new(|cx| PdfPanel::new(window, cx));
-        let subscriptions = vec![cx.subscribe_in(
-            &pdf,
-            window,
-            |this, _, event: &PdfPanelEvent, window, cx| match event {
-                PdfPanelEvent::DoubleClicked { page, x, y } => {
-                    this.jump_from_pdf(*page, *x, *y, window, cx);
-                }
-                PdfPanelEvent::Loaded { pages } => tracing::info!(pages, "PDF loaded"),
-                PdfPanelEvent::Failed(err) => tracing::warn!(%err, "the PDF didn't load"),
-                PdfPanelEvent::ZoomChanged(_) => {}
-            },
-        )];
+        let subscriptions = vec![
+            cx.subscribe_in(
+                &pdf,
+                window,
+                |this, _, event: &PdfPanelEvent, window, cx| match event {
+                    PdfPanelEvent::DoubleClicked { page, x, y } => {
+                        this.jump_from_pdf(*page, *x, *y, window, cx);
+                    }
+                    PdfPanelEvent::Loaded { pages } => tracing::info!(pages, "PDF loaded"),
+                    PdfPanelEvent::Failed(err) => tracing::warn!(%err, "the PDF didn't load"),
+                    PdfPanelEvent::ZoomChanged(_) => {}
+                },
+            ),
+            cx.observe_global::<SpectrumTheme>(Self::colour_pages),
+        ];
         // until the project's own id is read: a folder that was never a project keeps this one
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
         root.hash(&mut hasher);
@@ -329,6 +332,17 @@ impl WorkspaceView {
     pub fn set_compiling(&mut self, compiling: bool, cx: &mut Context<Self>) {
         self.compiling = compiling;
         cx.notify();
+    }
+
+    /// The PDF's pages in Settings' colour for the theme showing (light or dark).
+    fn colour_pages(&mut self, cx: &mut Context<Self>) {
+        let colour = if cx.global::<SpectrumTheme>().is_dark() {
+            PageColour::from(self.settings.pdf_page_dark)
+        } else {
+            PageColour::from(self.settings.pdf_page_light)
+        };
+        self.pdf
+            .update(cx, |pdf, cx| pdf.set_page_colour(colour, cx));
     }
 
     fn cache_dir(root: &Path, id: &str, cx: &App) -> PathBuf {
@@ -472,15 +486,8 @@ impl WorkspaceView {
             self.cache_dir.join("synctex"),
             None,
         )));
-        let dark = cx.global::<SpectrumTheme>().is_dark();
-        let colour = if dark {
-            PageColour::from(opened.settings.pdf_page_dark)
-        } else {
-            PageColour::from(opened.settings.pdf_page_light)
-        };
-        self.pdf
-            .update(cx, |pdf, cx| pdf.set_page_colour(colour, cx));
         self.settings = opened.settings;
+        self.colour_pages(cx);
         self.main_file = opened.main_file.map(PathBuf::from);
         self.set_tree(opened.tree, window, cx);
         if let Some(main) = self.main_file.clone() {

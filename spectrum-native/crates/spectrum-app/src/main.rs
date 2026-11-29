@@ -46,6 +46,12 @@ fn main() -> ExitCode {
     let found = paths.clone();
     std::thread::spawn(move || net::use_proxy(net::discover(&found)));
 
+    // `spectrum <folder>` opens that folder's project straight away
+    let folder = std::env::args_os()
+        .nth(1)
+        .map(std::path::PathBuf::from)
+        .filter(|p| p.is_dir());
+
     gpui_kit::application()
         .with_assets(spectrum_ui::Assets)
         .run(move |cx| {
@@ -70,7 +76,9 @@ fn main() -> ExitCode {
             let opened = gpui_kit::open_window(options, cx, |window, cx| {
                 cx.new(|cx| {
                     let mut shell = ShellView::new(paths, window, cx);
-                    if first_run {
+                    if let Some(root) = folder {
+                        shell.open_project(root, window, cx);
+                    } else if first_run {
                         shell.show_first_run(window, cx);
                     }
                     shell

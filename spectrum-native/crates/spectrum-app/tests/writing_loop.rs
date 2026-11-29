@@ -325,6 +325,31 @@ fn latex_loop_edit_save_compile_and_jump(cx: &mut TestAppContext) {
             .unwrap()
             .contains("\\nosuchcommand")
     );
+
+    deleted_outside(&mut t, &one);
+}
+
+/// A file deleted outside the app is marked in its tab, and typing on doesn't put it back.
+fn deleted_outside(t: &mut Loop<'_>, one: &Path) {
+    std::fs::remove_file(t.root.join(one)).unwrap();
+    let gone = one.to_path_buf();
+    t.wait("the deleted mark", move |w, _| w.is_deleted(&gone));
+    t.update(|w, _, cx| {
+        w.editor().unwrap().update(cx, |e, cx| e.type_text("x", cx));
+    });
+    t.cx.executor().advance_clock(Duration::from_secs(3));
+    t.cx.run_until_parked();
+    std::thread::sleep(Duration::from_millis(200));
+    t.cx.run_until_parked();
+    assert!(
+        !t.root.join(one).exists(),
+        "the pause-and-save left it deleted"
+    );
+    assert_eq!(
+        t.cx.read(|cx| t.workspace.read(cx).tabs().len()),
+        2,
+        "its tab stays"
+    );
 }
 
 #[gpui_kit::test]

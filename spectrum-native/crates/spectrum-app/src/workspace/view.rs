@@ -313,10 +313,6 @@ impl WorkspaceView {
                         )),
                     )
             })
-            .on_mouse_down_out(cx.listener(|this, _, _, cx| {
-                this.engine_menu = false;
-                cx.notify();
-            }))
     }
 
     /// The open files as tabs: a dot for unsaved changes, "deleted" for a file that went.
@@ -640,6 +636,16 @@ impl Render for WorkspaceView {
                         .child(resizable_panel().child(main)),
                 ),
             )
-            .when(self.engine_menu, |d| d.child(self.engine_menu(&theme, cx)))
+            .when(self.engine_menu, |d| {
+                // a click anywhere else (the chevron too) closes the menu
+                d.child(div().absolute().inset_0().occlude().on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, _, _, cx| {
+                        this.engine_menu = false;
+                        cx.notify();
+                    }),
+                ))
+                .child(self.engine_menu(&theme, cx))
+            })
     }
 }

@@ -488,7 +488,15 @@ The measurements agree with the model to within two per cent.
                 });
             };
 
-            update(cx, &|w, window, cx| w.compile(false, window, cx));
+            // the real key binding compiles, from the editor
+            cx.simulate_keystrokes(window.into(), "cmd-enter");
+            assert!(
+                cx.read(|cx| {
+                    let w = workspace.read(cx);
+                    w.is_compiling() || w.last_compile().is_some()
+                }),
+                "Cmd+Enter compiles"
+            );
             compiled(cx, &workspace);
             if cx.read(|cx| workspace.read(cx).pdf().read(cx).page().is_none()) {
                 eprintln!("snapshot: no TeX (or PDFium) on this computer, so no loop-* pictures");
@@ -502,17 +510,21 @@ The measurements agree with the model to within two per cent.
             update(cx, &|w, window, cx| w.show_in_pdf(window, cx));
             save(cx, window, &format!("loop-pulse-{suffix}"));
 
-            update(cx, &|w, window, cx| {
-                w.set_view_mode(ViewMode::Editor, window, cx);
-            });
+            // 2.8's view keys
+            cx.simulate_keystrokes(window.into(), "cmd-1");
+            assert_eq!(
+                cx.read(|cx| workspace.read(cx).view_mode()),
+                ViewMode::Editor
+            );
             save(cx, window, &format!("loop-editor-{suffix}"));
-            update(cx, &|w, window, cx| {
-                w.set_view_mode(ViewMode::Pdf, window, cx);
-            });
+            cx.simulate_keystrokes(window.into(), "cmd-3");
+            assert_eq!(cx.read(|cx| workspace.read(cx).view_mode()), ViewMode::Pdf);
             save(cx, window, &format!("loop-pdf-{suffix}"));
-            update(cx, &|w, window, cx| {
-                w.set_view_mode(ViewMode::Split, window, cx);
-            });
+            cx.simulate_keystrokes(window.into(), "cmd-2");
+            assert_eq!(
+                cx.read(|cx| workspace.read(cx).view_mode()),
+                ViewMode::Split
+            );
 
             // an undefined command: the underline, the gutter dot and the Logs row
             cursor_at(cx, "Find the domain");
