@@ -23,6 +23,8 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
 - Blueprint second update (29 Nov): line icons everywhere (dots only for tags/status), collapsible
   folders in Files, palette pill in headers, aux-file sweep, 18 research sources, Reference Helper
   type/format pickers, template style audit, and the Composer as 5 visual studios.
+- Every UI session audits against the plan's mockups (rendered by `tools/mockup_shots.py`) and logs
+  any deviation; session 11f audits screens merged before this rule (user, 29 Nov).
 - No handbook for 3.0.0 (user, 29 Nov). Version moves out of title bars into the Settings row.
 - Keep 2.8's Spectrum editor theme as **Spectrum Classic** (Light and Dark) beside 3.0.0's new
   Spectrum editor theme.
