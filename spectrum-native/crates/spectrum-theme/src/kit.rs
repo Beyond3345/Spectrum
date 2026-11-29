@@ -21,6 +21,14 @@ pub fn init(cx: &mut App) {
     theme.mono_font_family = FONTS.1.into();
     cx.set_global(theme);
     gpui_kit::init(cx);
+    // 2.8's four bundled editor fonts, from memory: no file to find beside the app
+    let fonts = crate::editor::BUNDLED_FONTS
+        .iter()
+        .map(|bytes| std::borrow::Cow::Borrowed(*bytes))
+        .collect();
+    if let Err(err) = cx.text_system().add_fonts(fonts) {
+        tracing::warn!(%err, "can't load the bundled editor fonts");
+    }
     // a theme installed before init has no registered light and dark configs; take the kit's
     let registry = ThemeRegistry::global(cx);
     let (light, dark) = (

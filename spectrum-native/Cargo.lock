@@ -9687,6 +9687,7 @@ version = "3.0.0"
 dependencies = [
  "gpui-kit",
  "serde_json",
+ "tracing",
 ]
 
 [[package]]
