@@ -280,3 +280,9 @@ GitHub signed in), so the upgrade path is real. Tick each box; note anything odd
 
 - [ ] An ACP agent (Claude Code, Gemini CLI) in Isolated mode reads and writes files in its copy, and the changes come back for review.
 - [ ] The agent's file links open the right file.
+
+## Document insights
+
+- [ ] texcount counts a project in a non-ASCII folder (e.g. 大學).
+- [ ] With MiKTeX and no Perl, the note says why the count is estimated.
+- [ ] Tinymist's word count appears after a Typst compile.

@@ -676,3 +676,19 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
      `/Applications/Spectrum.app`; if that folder can't be written, it opens the downloaded DMG.
 242. **The self-updater is its own session, 10e (Fable)**: signature checks and swapping a running
      app are where a mistake costs users their install. 10a keeps the notice (U1–U7).
+
+## Document insights (session 11d)
+
+243. **Insights opens in the PDF pane's place**, from the toolbar's Insights button or the palette
+     (`ToggleInsights`), so the editor keeps its width. (`spectrum-app/src/workspace/insights.rs`)
+244. **Unused and duplicate labels, missing citations and references to no label come from the
+     syntax tree, not TexLab**, so they work without TexLab and cover closed files.
+     (`insights/scan.rs`)
+245. **Figures and Tables list captioned floats only** (as LaTeX numbers them), from the outline.
+     Read time is 230 words a minute; section bars count with the spell checker's prose mask.
+     Counting runs off the UI thread: texcount with a 20 s limit (stdin when the path isn't ASCII,
+     for Windows), Tinymist's word count for Typst (`LspEvent::TypstWords`), prose words for Markdown.
+246. **Plan deviations**: added in Blueprint 8's style: the tab row (scrolls under a fade), a second
+     tile row, Words detail, submission metadata with Copy, the footer; the to-do tag reads "N open"
+     with the to-do icon so the header fits at 240 px; tiles go 2×2 in a narrow pane.
+247. **Deferred**: a Pages tile (2.8 showed the PDF's page count); a time limit on `typst eval`.
