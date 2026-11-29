@@ -1,0 +1,503 @@
+//! What checks the text as it is written: TexLab and Tinymist (started for the project when this
+//! computer has them, kept in step with every open file) and the spelling and grammar checks
+//! (350 ms after typing pauses, off the UI thread). All of them answer with underlines.
+
+use super::WorkspaceView;
+use super::compile::toolchain;
+use crate::runtime::spawn_tokio;
+use futures::FutureExt as _;
+use futures::future::Shared;
+use gpui_kit::{App, Context, Global, Task, Window};
+use spectrum_checkers::{
+    Dialect, DocKind, EnglishSpeller, GrammarChecker, GrammarOptions, Lint, OxfordComma,
+};
+use spectrum_core::settings::{self, AppSettings, EnglishGrammar};
+use spectrum_editor::{Buffer, Change, PointUtf16, Squiggle, SquiggleKind};
+use spectrum_lsp::lsp_types::{
+    self, DiagnosticSeverity, Position, PublishDiagnosticsParams, TextDocumentContentChangeEvent,
+    Uri,
+};
+use spectrum_lsp::{LanguageServer, LspEvent, ServerConfig, ServerKind, file_uri};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+/// Typing pauses this long before the spelling and grammar checks run.
+const CHECK_PAUSE: Duration = Duration::from_millis(350);
+
+pub(super) struct Server {
+    kind: ServerKind,
+    handle: Arc<LanguageServer>,
+    _events: Task<()>,
+}
+
+/// The server that reads a file, and what it calls the file's language.
+fn language_of(rel: &Path) -> Option<(ServerKind, &'static str)> {
+    match rel
+        .extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase())
+        .as_deref()
+    {
+        Some("tex" | "ltx" | "sty" | "cls") => Some((ServerKind::TexLab, "latex")),
+        Some("bib") => Some((ServerKind::TexLab, "bibtex")),
+        Some("typ") => Some((ServerKind::Tinymist, "typst")),
+        _ => None,
+    }
+}
+
+/// One edit as the language server wants it: the replaced range in UTF-16 and the new text.
+fn content_change(change: &Change) -> TextDocumentContentChangeEvent {
+    let position = |p: PointUtf16| Position {
+        line: u32::try_from(p.line).unwrap_or(u32::MAX),
+        character: u32::try_from(p.column).unwrap_or(u32::MAX),
+    };
+    TextDocumentContentChangeEvent {
+        range: Some(lsp_types::Range {
+            start: position(change.start_utf16),
+            end: position(change.old_end_utf16),
+        }),
+        range_length: None,
+        text: change.inserted.clone(),
+    }
+}
+
+/// A server's diagnostics as underlines; one with no width takes the word (or character) there.
+fn lsp_squiggles(buffer: &Buffer, diagnostics: &[lsp_types::Diagnostic]) -> Vec<Squiggle> {
+    let offset = |p: Position| {
+        buffer.point_utf16_to_offset(PointUtf16 {
+            line: p.line as usize,
+            column: p.character as usize,
+        })
+    };
+    diagnostics
+        .iter()
+        .filter_map(|d| {
+            let (start, mut end) = (offset(d.range.start), offset(d.range.end));
+            if end <= start {
+                let rest = buffer.slice(start..buffer.len()).to_string();
+                let word = rest
+                    .find(|c: char| c.is_whitespace())
+                    .unwrap_or(rest.len())
+                    .max(rest.chars().next().map_or(0, char::len_utf8));
+                end = start + word;
+            }
+            let kind = match d.severity {
+                Some(DiagnosticSeverity::ERROR) | None => SquiggleKind::Error,
+                Some(DiagnosticSeverity::WARNING) => SquiggleKind::Warning,
+                Some(_) => SquiggleKind::Info,
+            };
+            (start < end).then_some(Squiggle {
+                range: start..end,
+                kind,
+            })
+        })
+        .collect()
+}
+
+fn lint_squiggles(lints: &[Lint], kind: SquiggleKind, len: usize) -> Vec<Squiggle> {
+    lints
+        .iter()
+        .filter(|l| l.range.start < l.range.end && l.range.end <= len)
+        .map(|l| Squiggle {
+            range: l.range.clone(),
+            kind,
+        })
+        .collect()
+}
+
+/// The spelling and grammar checkers, loaded once per run.
+struct Checkers {
+    /// `None` when the dictionaries aren't found.
+    speller: Option<Mutex<EnglishSpeller>>,
+    grammar: GrammarChecker,
+}
+
+type SharedCheckers = Shared<Task<Arc<Checkers>>>;
+
+struct CheckersGlobal(SharedCheckers);
+
+impl Global for CheckersGlobal {}
+
+/// Where the Hunspell dictionaries are: `$SPECTRUM_DICTIONARIES`, the app bundle's Resources
+/// (macOS), beside the executable, then the repository's folder when developing.
+fn dictionaries_dir() -> Option<PathBuf> {
+    let mut places: Vec<PathBuf> = std::env::var_os("SPECTRUM_DICTIONARIES")
+        .map(PathBuf::from)
+        .into_iter()
+        .collect();
+    if let Some(dir) = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(Path::to_path_buf))
+    {
+        places.push(dir.join("../Resources/dictionaries"));
+        places.push(dir.join("dictionaries"));
+    }
+    places.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../dictionaries"));
+    places.into_iter().find(|p| p.is_dir())
+}
+
+fn dialect(settings: &AppSettings) -> Dialect {
+    settings
+        .languages
+        .iter()
+        .find_map(|tag| Dialect::from_tag(tag))
+        .unwrap_or_default()
+}
+
+fn checkers(dialect: Dialect, cx: &mut App) -> SharedCheckers {
+    if let Some(found) = cx.try_global::<CheckersGlobal>() {
+        return found.0.clone();
+    }
+    let task = cx
+        .background_executor()
+        .spawn(async move {
+            let dictionaries = dictionaries_dir();
+            let speller = dictionaries.as_deref().and_then(|dir| {
+                EnglishSpeller::open(dir, dialect)
+                    .map_err(|err| tracing::warn!(%err, "no spelling check"))
+                    .ok()
+            });
+            if dictionaries.is_none() {
+                tracing::warn!(
+                    "the dictionaries folder wasn't found, so there's no spelling check"
+                );
+            }
+            Arc::new(Checkers {
+                speller: speller.map(Mutex::new),
+                grammar: GrammarChecker::new(dictionaries.as_deref()),
+            })
+        })
+        .shared();
+    cx.set_global(CheckersGlobal(task.clone()));
+    task
+}
+
+/// Sets the flag when a check's task is dropped (typing went on), so the grammar check stops
+/// between paragraphs.
+struct StopOnDrop(Arc<AtomicBool>);
+
+impl Drop for StopOnDrop {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+}
+
+impl WorkspaceView {
+    fn server(&self, kind: ServerKind) -> Option<&Arc<LanguageServer>> {
+        self.servers
+            .iter()
+            .find(|s| s.kind == kind)
+            .map(|s| &s.handle)
+    }
+
+    /// The open file's server, its URI there and its language.
+    fn doc_server(&self, ix: usize) -> Option<(&Arc<LanguageServer>, Uri, &'static str)> {
+        let rel = &self.docs[ix].rel;
+        let (kind, language) = language_of(rel)?;
+        let uri = file_uri(&self.root.join(rel)).ok()?;
+        Some((self.server(kind)?, uri, language))
+    }
+
+    /// Starts TexLab and Tinymist for the project, when it has files for them and this computer
+    /// has the servers. Without one, its files go without its diagnostics.
+    pub(super) fn start_servers(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let wanted: Vec<ServerKind> = [ServerKind::TexLab, ServerKind::Tinymist]
+            .into_iter()
+            .filter(|kind| {
+                self.server(*kind).is_none()
+                    && self
+                        .items
+                        .iter()
+                        .any(|i| language_of(&i.rel).is_some_and(|(k, _)| k == *kind))
+            })
+            .collect();
+        if wanted.is_empty() || std::mem::replace(&mut self.servers_starting, true) {
+            return;
+        }
+        let tools = toolchain(cx);
+        let root = self.root.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            let Some(tools) = tools.await else { return };
+            for kind in wanted {
+                let config = match kind {
+                    ServerKind::TexLab => tools
+                        .engines
+                        .built_in("texlab")
+                        .or_else(|| tools.engines.find("texlab"))
+                        .map(|program| ServerConfig::texlab(program, root.clone())),
+                    ServerKind::Tinymist => tools.engines.tinymist().map(|program| {
+                        ServerConfig::tinymist(program, root.clone())
+                            .with_env("TYPST_PACKAGE_CACHE_PATH", tools.typst_packages.clone())
+                    }),
+                };
+                let Some(config) = config else {
+                    tracing::info!(?kind, "this computer doesn't have the language server");
+                    continue;
+                };
+                match spawn_tokio(LanguageServer::start(config)).await {
+                    Ok(Ok((server, events))) => {
+                        let _ = this.update_in(cx, |this, window, cx| {
+                            this.server_started(kind, server, events, window, cx);
+                        });
+                    }
+                    Ok(Err(err)) => tracing::warn!(%err, ?kind, "the language server didn't start"),
+                    Err(err) => tracing::warn!(%err, ?kind, "the language server didn't start"),
+                }
+            }
+            let _ = this.update(cx, |this, _| this.servers_starting = false);
+        })
+        .detach();
+    }
+
+    fn server_started(
+        &mut self,
+        kind: ServerKind,
+        server: LanguageServer,
+        mut events: tokio::sync::mpsc::UnboundedReceiver<LspEvent>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        tracing::info!(?kind, "language server started");
+        let server = Arc::new(server);
+        let pump = cx.spawn_in(window, async move |this, cx| {
+            while let Some(event) = events.recv().await {
+                let sent = this.update(cx, |this, cx| match event {
+                    LspEvent::Diagnostics(params) => this.lsp_diagnostics(&params, cx),
+                    LspEvent::Failed { message } => {
+                        tracing::warn!(?kind, message, "the language server stopped for good");
+                    }
+                    _ => {}
+                });
+                if sent.is_err() {
+                    break;
+                }
+            }
+        });
+        self.servers.push(Server {
+            kind,
+            handle: server.clone(),
+            _events: pump,
+        });
+        for ix in 0..self.docs.len() {
+            self.lsp_open(ix, cx);
+        }
+        // the whole project is checked from its main file, open or not
+        if let Some(main) = self.compile_target().map(|m| self.root.join(m))
+            && language_of(&main).is_some_and(|(k, _)| k == kind)
+        {
+            cx.background_executor()
+                .spawn(async move {
+                    let pinned = spawn_tokio(async move { server.pin_main(&main).await }).await;
+                    if let Ok(Err(err)) = pinned {
+                        tracing::debug!(%err, "the language server didn't take the main file");
+                    }
+                })
+                .detach();
+        }
+    }
+
+    fn lsp_open(&mut self, ix: usize, cx: &mut Context<Self>) {
+        let Some((server, uri, language)) = self.doc_server(ix) else {
+            return;
+        };
+        let text = self.docs[ix].document.read(cx).buffer().text();
+        server.did_open(uri, language, 1, text);
+        self.docs[ix].lsp_version = 1;
+    }
+
+    fn lsp_diagnostics(&mut self, params: &PublishDiagnosticsParams, cx: &mut Context<Self>) {
+        let ix = (0..self.docs.len()).find(|&ix| {
+            file_uri(&self.root.join(&self.docs[ix].rel)).is_ok_and(|uri| uri == params.uri)
+        });
+        let Some(ix) = ix else { return };
+        let squiggles = lsp_squiggles(
+            self.docs[ix].document.read(cx).buffer(),
+            &params.diagnostics,
+        );
+        self.docs[ix].marks.lsp = squiggles;
+        self.show_marks(ix, cx);
+    }
+
+    /// A file was opened: the server hears of it, the last compile's marks come back, and it
+    /// is checked.
+    pub(super) fn doc_opened(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.lsp_open(ix, cx);
+        self.mark_compile(ix, cx);
+        self.schedule_check(ix, Duration::ZERO, window, cx);
+        self.start_servers(window, cx);
+        self.land(window, cx);
+    }
+
+    pub(super) fn doc_edited(
+        &mut self,
+        ix: usize,
+        changes: &[Change],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some((server, uri, _)) = self.doc_server(ix)
+            && self.docs[ix].lsp_version > 0
+        {
+            let version = self.docs[ix].lsp_version + 1;
+            server.did_change(&uri, version, changes.iter().map(content_change).collect());
+            self.docs[ix].lsp_version = version;
+        }
+        self.schedule_check(ix, CHECK_PAUSE, window, cx);
+        self.edited = true;
+        self.schedule_auto_compile(window, cx);
+    }
+
+    pub(super) fn doc_saved(&mut self, ix: usize, _: &mut Context<Self>) {
+        if let Some((server, uri, _)) = self.doc_server(ix)
+            && self.docs[ix].lsp_version > 0
+        {
+            server.did_save(&uri);
+        }
+    }
+
+    pub(super) fn doc_closed(&mut self, ix: usize) {
+        if let Some((server, uri, _)) = self.doc_server(ix) {
+            server.did_close(&uri);
+        }
+    }
+
+    /// Checks a file's spelling and grammar once typing has paused for `pause`.
+    fn schedule_check(
+        &mut self,
+        ix: usize,
+        pause: Duration,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let kind = DocKind::from_path(&self.docs[ix].rel);
+        let spell = self.settings.spell_check;
+        let grammar = self.settings.english_grammar == EnglishGrammar::Harper;
+        if kind == DocKind::Plain || !(spell || grammar) {
+            return;
+        }
+        let options = GrammarOptions {
+            dialect: dialect(&self.settings),
+            oxford: match self.settings.oxford_comma {
+                settings::OxfordComma::Avoid => OxfordComma::Avoid,
+                settings::OxfordComma::Require => OxfordComma::Require,
+                settings::OxfordComma::Off => OxfordComma::Off,
+            },
+            style: self.settings.grammar_style,
+            ignored_rules: Vec::new(),
+        };
+        let loading = checkers(options.dialect, cx);
+        let document = self.docs[ix].document.downgrade();
+        self.docs[ix].check = cx.spawn_in(window, async move |this, cx| {
+            cx.background_executor().timer(pause).await;
+            let checkers = loading.await;
+            let Ok((text, version)) =
+                document.read_with(cx, |d, _| (d.buffer().text(), d.document().version()))
+            else {
+                return;
+            };
+            let stop = Arc::new(AtomicBool::new(false));
+            let _stop_on_drop = StopOnDrop(stop.clone());
+            let len = text.len();
+            let (spelling, grammar) = cx
+                .background_executor()
+                .spawn(async move {
+                    let spelling = match &checkers.speller {
+                        Some(speller) if spell => speller
+                            .lock()
+                            .unwrap_or_else(PoisonError::into_inner)
+                            .check(&text, kind),
+                        _ => Vec::new(),
+                    };
+                    let grammar = if grammar {
+                        checkers
+                            .grammar
+                            .check(&text, kind, &options, &[], &stop)
+                            .lints
+                    } else {
+                        Vec::new()
+                    };
+                    (spelling, grammar)
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                let ix = this
+                    .docs
+                    .iter()
+                    .position(|d| d.document.downgrade() == document);
+                // typed into since: the check that edit started answers instead
+                let Some(ix) = ix
+                    .filter(|&ix| this.docs[ix].document.read(cx).document().version() == version)
+                else {
+                    return;
+                };
+                let marks = &mut this.docs[ix].marks;
+                marks.spelling = lint_squiggles(&spelling, SquiggleKind::Spelling, len);
+                marks.grammar = lint_squiggles(&grammar, SquiggleKind::Grammar, len);
+                this.show_marks(ix, cx);
+            });
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use spectrum_editor::{Document, Edit, SelectionSet, Transaction};
+    use std::time::Instant;
+
+    #[test]
+    fn edits_reach_the_server_in_utf16() {
+        let mut document = Document::from_text("a 😀 b\nsecond\n");
+        let at = "a 😀 ".len();
+        let applied = document.apply(
+            Transaction::new(vec![Edit::new(at..at + 1, "bee")]),
+            &SelectionSet::default(),
+            Instant::now(),
+        );
+        let change = content_change(&applied.changes[0]);
+        let range = change.range.unwrap();
+        // the emoji is two UTF-16 units
+        assert_eq!((range.start.line, range.start.character), (0, 5));
+        assert_eq!((range.end.line, range.end.character), (0, 6));
+        assert_eq!(change.text, "bee");
+    }
+
+    #[test]
+    fn server_diagnostics_become_underlines() {
+        let document = Document::from_text("a 😀 \\ref{nowhere} b\n");
+        let at = |line, character| Position { line, character };
+        let diagnostic = |start, end, severity| lsp_types::Diagnostic {
+            range: lsp_types::Range { start, end },
+            severity,
+            message: "Undefined reference".into(),
+            ..Default::default()
+        };
+        let squiggles = lsp_squiggles(
+            document.buffer(),
+            &[
+                diagnostic(at(0, 5), at(0, 18), Some(DiagnosticSeverity::WARNING)),
+                // no width: the word there
+                diagnostic(at(0, 5), at(0, 5), None),
+            ],
+        );
+        let text = document.buffer().text();
+        assert_eq!(&text[squiggles[0].range.clone()], "\\ref{nowhere}");
+        assert_eq!(squiggles[0].kind, SquiggleKind::Warning);
+        assert_eq!(&text[squiggles[1].range.clone()], "\\ref{nowhere}");
+        assert_eq!(squiggles[1].kind, SquiggleKind::Error);
+    }
+
+    #[test]
+    fn files_go_to_their_server() {
+        assert_eq!(
+            language_of(Path::new("refs.bib")),
+            Some((ServerKind::TexLab, "bibtex"))
+        );
+        assert_eq!(
+            language_of(Path::new("main.typ")),
+            Some((ServerKind::Tinymist, "typst"))
+        );
+        assert_eq!(language_of(Path::new("notes.md")), None);
+    }
+}

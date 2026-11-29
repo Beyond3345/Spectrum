@@ -62,13 +62,13 @@ into the docked bottom-left panel the plan now draws (row L4).
 | L1 | Collapsible left sidebar, `⌘\` | fe/app/EditorPage.tsx | 1c | built |
 | L2 | Files / Research / To-dos tabs at the top of the sidebar | fe/app/EditorPage.tsx | 1c | partial (only Files works; an extra Outline tab) |
 | L3 | To-dos tab badge counting open to-dos | fe/app/EditorPage.tsx | 11c to-dos & PDF notes | not started |
-| L4 | Outline docked as a collapsible panel at the bottom-left, above Settings | fe/app/EditorPage.tsx | 2b (data) + 1c follow-up (dock) | not started |
+| L4 | Outline docked as a collapsible panel at the bottom-left, above Settings | fe/app/EditorPage.tsx | 2b (data) + 1c follow-up (dock) | built (4b: the open file's headings, a click goes to one) |
 | L5 | Editor left/centre, PDF right, resizable split remembered per project | fe/app/EditorPage.tsx (Layout) | 1c / 4b | partial (split resizes, not remembered) |
-| L6 | View modes Editor / Split / PDF with `⌘1 ⌘2 ⌘3` and a header switcher | fe/app/EditorPage.tsx | 4b | not started |
-| L7 | Panels take the PDF's place with Close and the view switcher: Tools, Grammar, Insights, Floats, Agent | fe/app/EditorPage.tsx, fe/editor/ToolsPanel.tsx | 4b | not started |
+| L6 | View modes Editor / Split / PDF with `⌘1 ⌘2 ⌘3` and a header switcher | fe/app/EditorPage.tsx | 4b | built (4b: `⌘1 ⌘2 ⌘3`, a switcher in the title bar, palette commands) |
+| L7 | Panels take the PDF's place with Close and the view switcher: Tools, Grammar, Insights, Floats, Agent | fe/app/EditorPage.tsx, fe/editor/ToolsPanel.tsx | 4b | partial (4b: a Tools panel under the editor and PDF, toggled from the toolbar, with Logs; the other panels come with their sessions) |
 | L8 | Toggleable Assistant panel (`⌘L`) | fe/editor/Composer.tsx | 6b | not started |
 | L9 | Editor top bar with Insert, Figure, Table, Diagram, Jyutping, Assistant, Grammar, Insights, Tools, Agent | fe/app/EditorPage.tsx | 1c | partial (buttons say "isn't in this build yet") |
-| L10 | Open-file tabs in the top bar | fe/app/EditorPage.tsx | 4b (was 2c: needs the editor in the workspace) | not started |
+| L10 | Open-file tabs in the top bar | fe/app/EditorPage.tsx | 4b (was 2c: needs the editor in the workspace) | built (4b: tabs in the editor pane with an unsaved dot and close; no cap of six) |
 | L11 | Compile split button and Save checkpoint in the header | fe/app/EditorPage.tsx | 3d compile extras / 8 | partial (button only) |
 | L12 | Project switcher in the header (folders in place, TeX/Typ/MD marks) | fe/app/ProjectSwitcher.tsx | 1d projects page & templates | not started |
 | L13 | Per-project layout memory (sidebar collapsed, view, split, outline open, PDF zoom, PDF sidebar tab) | fe/app/EditorPage.tsx (DEFAULT_LAYOUT) | 4c PDF extras | not started |
@@ -161,35 +161,35 @@ into the docked bottom-left panel the plan now draws (row L4).
 | F21 | Conflicted copies marked in the list with Compare, Use this copy, Delete copy | fe/editor/SyncBanners.tsx, be/routes/projects.js (conflict-copy) | 8b | partial (core conflict_copies) |
 | F22 | Hidden: `.spectrum`, `.git`, build files; non-UTF-8 names shown | be/services/projectService.js | 1a | built (also hides node_modules etc., decision 24) |
 | F23 | File dots by kind (3.0.0 addition, decision 69) | — | 1c | superseded by N1's file-type line icons (1f) |
-| F24 | Open a binary or image file shows a preview instead of text | fe/app/EditorPage.tsx | 4b (was 2c: needs the editor in the workspace) | not started |
+| F24 | Open a binary or image file shows a preview instead of text | fe/app/EditorPage.tsx | 4b (was 2c: needs the editor in the workspace) | built (4b: images are drawn, other non-text files get a card with their size, a `.pdf` opens in the PDF pane) |
 
 ## Editor
 
 | # | Feature | 2.8.1 source | 3.0.0 session | Status |
 |---|---|---|---|---|
-| E1 | Text buffer, undo/redo grouped by pause and word | fe/editor/latexEditor.ts (CodeMirror) | 2a | partial (core and view; not in the workspace until 4b) |
-| E2 | CRLF/CR files kept as they were on save | — | 2a | partial (core) |
-| E3 | LaTeX highlighting | fe/latex/lang.ts | 2b | partial (in the editor view; the view is not in the workspace until 4b) |
-| E4 | Typst highlighting (fast on 20k-line files) | fe/editor/typstChunks.ts | 2b | partial (in the editor view; the view is not in the workspace until 4b) |
-| E5 | Markdown highlighting | fe/editor/languages.ts | 2b | partial (in the editor view; the view is not in the workspace until 4b) |
-| E6 | BibTeX highlighting | fe/editor/languages.ts | 2b | partial (in the editor view; the view is not in the workspace until 4b) |
-| E7 | Folding with gutter; Fold/Unfold `⌥⌘[ ]`, Fold all/Unfold all `⌃⌥[ ]` | fe/app/shortcuts.ts | 2b | partial (gutter chevrons and the four shortcuts in the view; not in the workspace until 4b) |
-| E8 | Line numbers, active line, bracket matching | fe/editor/latexEditor.ts | 2c | partial (line numbers, current line, the bracket pair at the cursor; not in the workspace until 4b) |
-| E9 | Long lines wrap under their own indent; formulas break between terms | fe/editor/latexEditor.ts | 2c | partial (in the editor view; the view is not in the workspace until 4b) |
+| E1 | Text buffer, undo/redo grouped by pause and word | fe/editor/latexEditor.ts (CodeMirror) | 2a | built (core and view; in the workspace since 4b) |
+| E2 | CRLF/CR files kept as they were on save | — | 2a | built (4b saves with the file's endings; tested with a CRLF file) |
+| E3 | LaTeX highlighting | fe/latex/lang.ts | 2b | built (in the editor view; in the workspace since 4b) |
+| E4 | Typst highlighting (fast on 20k-line files) | fe/editor/typstChunks.ts | 2b | built (in the editor view; in the workspace since 4b) |
+| E5 | Markdown highlighting | fe/editor/languages.ts | 2b | built (in the editor view; in the workspace since 4b) |
+| E6 | BibTeX highlighting | fe/editor/languages.ts | 2b | built (in the editor view; in the workspace since 4b) |
+| E7 | Folding with gutter; Fold/Unfold `⌥⌘[ ]`, Fold all/Unfold all `⌃⌥[ ]` | fe/app/shortcuts.ts | 2b | built (gutter chevrons and the four shortcuts in the view; in the workspace since 4b) |
+| E8 | Line numbers, active line, bracket matching | fe/editor/latexEditor.ts | 2c | built (line numbers, current line, the bracket pair at the cursor; in the workspace since 4b) |
+| E9 | Long lines wrap under their own indent; formulas break between terms | fe/editor/latexEditor.ts | 2c | built (in the editor view; in the workspace since 4b) |
 | E10 | Find and replace `⌘F`, find next/previous (`F3`/`⇧F3` on Windows) | fe/app/EditorPage.tsx (@codemirror/search) | 2d | not started |
 | E11 | Go to line `⌃G` | fe/app/shortcuts.ts | 2d | not started |
 | E12 | Multiple cursors: `⌘D` next match, `⇧⌘L` all matches, `⌥⌘↑/↓` cursor above/below | fe/app/shortcuts.ts | 2d | not started |
-| E13 | Alt-click adds a cursor, in every file | guide (TexLab) | 2d | partial (Alt-click in the view; not in the workspace until 4b) |
+| E13 | Alt-click adds a cursor, in every file | guide (TexLab) | 2d | built (Alt-click in the view; in the workspace since 4b) |
 | E14 | Indent/unindent `⌘] ⌘[`, Tab on a selection indents, Tab alone indents at the cursor (4 spaces) | fe/editor/latexEditor.ts | 2d | partial (Tab and Shift-Tab in the view; `⌘] ⌘[` are 2d's) |
 | E15 | Comment/uncomment `⌘/` (per language) | fe/app/shortcuts.ts | 2d | not started |
 | E16 | Move lines `⌥↑/↓`, duplicate `⇧⌥↑/↓`, delete lines `⇧⌘K` | fe/app/shortcuts.ts | 2d | not started |
 | E17 | Bold/italic/emphasis `⌘B ⌘I ⇧⌘E` wrap in `\textbf`/`\textit`/`\emph` (language-aware) | fe/app/shortcuts.ts | 2d | not started |
 | E18 | Go to matching bracket `⇧⌘\` | fe/app/shortcuts.ts | 2d | not started |
 | E19 | IME input (Cantonese, Pinyin, Japanese) | — | 2d | partial (typing and one composition; 2d completes and hand-tests it) |
-| E20 | Save `⌘S`; unsaved marks on tabs | fe/app/EditorPage.tsx | 4b (was 2c: needs the editor in the workspace) | not started |
+| E20 | Save `⌘S`; unsaved marks on tabs | fe/app/EditorPage.tsx | 4b (was 2c: needs the editor in the workspace) | built (4b; also saves 1.5 s after typing stops, as 2.8) |
 | E21 | Unsaved changes flushed on quit; "Changes weren't saved" if not | tauri/src/main.rs (flush) | 10a | not started |
-| E22 | File changed on disk reloads when clean; asks keep mine / use theirs / compare when dirty; the unused text kept in a checkpoint | fe/editor/heldFiles.ts, fe/app/EditorPage.tsx | 4b + 8 (was 2c + 8) | not started |
-| E23 | File deleted on disk marked in its tab instead of re-created by a save | fe/editor/heldFiles.ts | 4b (was 2c: needs the editor in the workspace) | not started |
+| E22 | File changed on disk reloads when clean; asks keep mine / use theirs / compare when dirty; the unused text kept in a checkpoint | fe/editor/heldFiles.ts, fe/app/EditorPage.tsx | 4b + 8 (was 2c + 8) | partial (4b: a clean file reloads; a changed one asks keep mine / use the file on disk; compare and the checkpoint of the unused text: 8b) |
+| E23 | File deleted on disk marked in its tab instead of re-created by a save | fe/editor/heldFiles.ts | 4b (was 2c: needs the editor in the workspace) | built (4b: the tab reads "deleted", the pause-and-save leaves it, Save asks before putting it back) |
 | E24 | Editor font: system, 4 bundled (JetBrains Mono, Fira Code, IBM Plex Mono, Source Code Pro) or any installed by name; font size | fe/app/settings.ts | 2e | not started |
 | E25 | Editor themes, light and dark chosen separately: Spectrum, GitHub, One, Solarized, Xcode, Tokyo Night, Catppuccin, Gruvbox, Nord, Dracula, Monokai, Rosé Pine, Ayu, Texifier-like, Overleaf-like | fe/editor/editorThemes.ts | 2e | not started |
 | E26 | 2.8's Spectrum themes kept as Spectrum Light Classic/Dark; new Spectrum Light/Dark the default | REWRITE_V3_PLAN (fix) | 2e | not started |
@@ -198,10 +198,10 @@ into the docked bottom-left panel the plan now draws (row L4).
 | E29 | Shortcuts customisable (see Settings S-SH) | fe/app/shortcuts.ts | 2e | not started |
 | E30 | Errors and warnings of the last compile underlined at their place, hover for the message | fe/editor/compileMarks.ts | 3d / 5c | not started |
 | E31 | Overfull/underfull boxes not underlined unless the setting is on | fe/app/settings.ts (underlineBoxWarnings) | 5c | not started |
-| E32 | Right-click menu: Cut, Copy, Paste, Preview this figure, Add to-do here, Cite from Zotero…, Jyutping wraps, Format document, spelling fixes | fe/app/EditorPage.tsx | 4b (+ owners; was 2c) | not started |
-| E33 | Scope bars by nesting depth (3.0.0 plan addition) | plan | 2c | partial (built in the view, click to jump; not in the workspace until 4b) |
+| E32 | Right-click menu: Cut, Copy, Paste, Preview this figure, Add to-do here, Cite from Zotero…, Jyutping wraps, Format document, spelling fixes | fe/app/EditorPage.tsx | 4b (+ owners; was 2c) | partial (4b: Cut, Copy, Paste; the other items with their owners) |
+| E33 | Scope bars by nesting depth (3.0.0 plan addition) | plan | 2c | built (built in the view, click to jump; in the workspace since 4b) |
 | E34 | Paste or drop an image into the editor saves it to `figures/` and opens Insert figure | fe/app/EditorPage.tsx | 2f Insert & floats | not started |
-| E35 | Large files stay fast (20k lines) | fe/editor/typstChunks.ts | 2c | partial (measured in the view: 14 ms open, 1.4 ms keystroke, 0.3 ms scroll; not in the workspace until 4b) |
+| E35 | Large files stay fast (20k lines) | fe/editor/typstChunks.ts | 2c | built (measured in the view: 14 ms open, 1.4 ms keystroke, 0.3 ms scroll; in the workspace since 4b) |
 
 ### Smart editing, completion & snippets
 
@@ -233,8 +233,8 @@ into the docked bottom-left panel the plan now draws (row L4).
 
 | # | Feature | 2.8.1 source | 3.0.0 session | Status |
 |---|---|---|---|---|
-| LS1 | TexLab 5.26 bundled, started per open project | be/services/texlabService.js | 5a/5c | partial (client in spectrum-lsp) |
-| LS2 | TexLab squiggles: undefined refs/cites, duplicate/unused labels, missing braces, wrong `\end`, `.bib` mistakes, with hover message | fe/editor/lsp/texlab.ts | 5c | not started |
+| LS1 | TexLab 5.26 bundled, started per open project | be/services/texlabService.js | 5a/5c | partial (4b starts TexLab and Tinymist for a project when this computer has them and keeps open files in step; bundling: 10) |
+| LS2 | TexLab squiggles: undefined refs/cites, duplicate/unused labels, missing braces, wrong `\end`, `.bib` mistakes, with hover message | fe/editor/lsp/texlab.ts | 5c | partial (4b: underlines from the server's diagnostics, not yet run against a real TexLab; hover message: 5c) |
 | LS3 | Hover shows a citation's entry or what a `\ref` points to | fe/editor/lsp/texlab.ts | 5c | not started |
 | LS4 | Go to definition `F12` / `⌘`-click on `\ref`, `\cite`, `\input` | fe/editor/lsp/texlab.ts | 5c | not started |
 | LS5 | Find references `⇧F12` in a panel under the editor | fe/editor/lsp/texlab.ts | 5c | not started |
@@ -289,17 +289,17 @@ into the docked bottom-left panel the plan now draws (row L4).
 
 | # | Feature | 2.8.1 source | 3.0.0 session | Status |
 |---|---|---|---|---|
-| CE1 | Compile `⌘↩` builds the main file | be/services/compileService.js | 3a + 4b | partial (runner; button not wired) |
+| CE1 | Compile `⌘↩` builds the main file | be/services/compileService.js | 3a + 4b | built (4b: button, `⌘↩`, palette) |
 | CE2 | Compile the open document `⇧⌘↩`; menu lists other documents to compile once | fe/app/EditorPage.tsx | 3d | not started |
-| CE3 | Compile becomes Stop while running; Stop compilation keeps the last PDF | be/routes/compile.js | 3a + 3d | partial (cancel in runner) |
-| CE4 | Engines pdfLaTeX, XeLaTeX, LuaLaTeX, Latexmk (`-norc`), Tectonic, Auto | be/services/compileService.js | 3a | partial |
+| CE3 | Compile becomes Stop while running; Stop compilation keeps the last PDF | be/routes/compile.js | 3a + 3d | partial (4b: Stop compiling in Compile's menu and the palette, the last PDF stays; the button itself turning into Stop: 3d) |
+| CE4 | Engines pdfLaTeX, XeLaTeX, LuaLaTeX, Latexmk (`-norc`), Tectonic, Auto | be/services/compileService.js | 3a | partial (runner; 4b: the engine is chosen in Compile's menu and kept in the project) |
 | CE5 | Auto picks from `% !TEX program` and packages, falls back to Tectonic | be/services/compileService.js | 3a | partial |
 | CE6 | Built-in Tectonic 0.17 downloads bundle and packages on first use; offline compile says so | be/services/engineService.js | 3a | partial |
 | CE7 | Built-in Typst 0.15.1; projects pin a version; older versions installed/removed in Settings | be/services/typstService.js | 3a + 3e | partial (pin; install/remove logic; UI 11a) |
 | CE8 | Markdown via pandoc to LaTeX or Typst (PDF engine per project) | be/services/markdownService.js | 3a | partial |
 | CE9 | Compiler (this project) saved in `.spectrum/settings.json`; Use the default; Use for all projects | fe/app/EditorPage.tsx | 3d | partial (settings fields in core) |
-| CE10 | Auto compile Off or after 1–10 s pause; newer auto compile replaces a stale one | fe/app/EditorPage.tsx | 3d | not started |
-| CE11 | Typst Auto compile As you type (0.3 s) | fe/app/EditorPage.tsx | 3d | not started |
+| CE10 | Auto compile Off or after 1–10 s pause; newer auto compile replaces a stale one | fe/app/EditorPage.tsx | 3d | partial (4b runs it from the saved choice, a newer one replacing a stale one; the menu to choose it: 3d) |
+| CE11 | Typst Auto compile As you type (0.3 s) | fe/app/EditorPage.tsx | 3d | partial (4b runs it from the saved choice; the menu to choose it: 3d) |
 | CE12 | Bibliography tool Auto/BibTeX/Biber; `% !BIB program` | be/services/compileService.js | 3a | partial |
 | CE13 | Fast draft mode (one pass, images as boxes) | be/services/compileService.js | 3a + 3d | partial (draft flag) |
 | CE14 | Compile error handling: Try despite errors / Stop on first error | fe/app/settings.ts | 3a + 3d | partial (halt_on_error) |
@@ -322,8 +322,8 @@ into the docked bottom-left panel the plan now draws (row L4).
 | CE31 | Confined Tectonic reaches the network through Spectrum's proxy gate | be/services/networkProxy.js | 3d | not started (decision 65) |
 | CE32 | Tectonic warm-up | be/services/tectonicWarmUp.js | 3d | not started (decision 65) |
 | CE33 | Biber for Tectonic: downloaded on need; notice over the PDF with one-click download and recompile when offline | fe/editor/BiberNotice.tsx, be/routes/engines.js | 3e | partial (download logic; download-on-need in the runner and the PDF notice not started) |
-| CE34 | Live output while compiling: engine output in the PDF's place, with a status line (file downloading/reading, counts); per engine setting | fe/editor/LiveCompile.tsx | 3d | partial (Output events) |
-| CE35 | Open Logs when a compile fails (setting) | fe/app/settings.ts | 3d | not started |
+| CE34 | Live output while compiling: engine output in the PDF's place, with a status line (file downloading/reading, counts); per engine setting | fe/editor/LiveCompile.tsx | 3d | partial (4b: the output shows in the PDF's place for engines the setting names; the status line: 3d) |
+| CE35 | Open Logs when a compile fails (setting) | fe/app/settings.ts | 3d | partial (4b honours the setting; its switch: 11a) |
 | CE36 | Checkpoint after a successful compile | be/services/versionService.js | 8 | not started |
 | CE37 | MiKTeX installs missing packages without asking (hidden window) | be/services/compileService.js | 3a | partial |
 | CE38 | TeX folder for a second TeX installation, searched before PATH | fe/app/settings.ts (texFolder) | 3a + 11a | partial (with_tex_folder) |
@@ -365,17 +365,17 @@ into the docked bottom-left panel the plan now draws (row L4).
 | PDF3 | Page colours: White/Cream/Sepia/Grey in light, Dark/Black/Dimmed/White in dark | fe/editor/PdfPreview.tsx | 4a | built (`PageColour`, 2.8's CSS filters exactly; the ··· menu to pick one is 4b's) |
 | PDF4 | Two-page view | fe/app/EditorPage.tsx | 4c PDF extras | not started |
 | PDF5 | Sticky notes on the PDF ("Add a note here"), saved in `.spectrum/notes` | fe/app/EditorPage.tsx, be/routes/notes.js | 11c to-dos & PDF notes | not started |
-| PDF6 | Links work: contents, `\ref`, `\eqref`, `\cite` jump; web links open the browser; links into a linked document open its PDF | fe/editor/PdfPreview.tsx | 4b | not started |
-| PDF7 | Double-click PDF → source line (SyncTeX for LaTeX; word matching for Typst/Markdown; Tinymist exact on its version) | fe/editor/synctex.ts, be/services/synctex.js | 3c + 4b | partial (parser) |
-| PDF8 | Double-click source → PDF scrolls there | fe/editor/synctex.ts | 3c + 4b | partial (parser) |
-| PDF9 | Jump highlight fades; colour and duration settings; double-click jumping can be turned off | fe/app/settings.ts (sync*) | 4b | not started |
+| PDF6 | Links work: contents, `\ref`, `\eqref`, `\cite` jump; web links open the browser; links into a linked document open its PDF | fe/editor/PdfPreview.tsx | 4c (was 4b) | not started |
+| PDF7 | Double-click PDF → source line (SyncTeX for LaTeX; word matching for Typst/Markdown; Tinymist exact on its version) | fe/editor/synctex.ts, be/services/synctex.js | 3c + 4b | partial (4b: SyncTeX for LaTeX, word matching for Typst/Markdown and when SyncTeX has no answer; Tinymist's exact place: 4c) |
+| PDF8 | Double-click source → PDF scrolls there | fe/editor/synctex.ts | 3c + 4b | built (4b: double-click or `⌘`-click; Typst/Markdown by the line's words) |
+| PDF9 | Jump highlight fades; colour and duration settings; double-click jumping can be turned off | fe/app/settings.ts (sync*) | 4b | partial (4b: the PDF's pulse holds for the setting's seconds and fades, in the setting's colour; the switch is honoured; the landed source line's own highlight isn't drawn; Settings UI: 11a) |
 | PDF10 | Document outline sidebar: Contents (PDF bookmarks, current marked, or source headings) and Pages (thumbnails, current outlined) | fe/editor/PdfSidebar.tsx | 4c | not started |
-| PDF11 | Find in PDF `⌘F` with previous/next and all matches highlighted (slim bar) | fe/editor/PdfFindBar.tsx, fe/editor/pdfFind.ts | 4b | not started |
-| PDF12 | Editable page number; Page Up/Down, Home, End | fe/editor/PdfPreview.tsx | 4b | not started |
+| PDF11 | Find in PDF `⌘F` with previous/next and all matches highlighted (slim bar) | fe/editor/PdfFindBar.tsx, fe/editor/pdfFind.ts | 4c (was 4b) | not started |
+| PDF12 | Editable page number; Page Up/Down, Home, End | fe/editor/PdfPreview.tsx | 4c (was 4b) | not started |
 | PDF13 | Each document's PDF opens at the page it was left at | fe/app/EditorPage.tsx | 4c | not started |
 | PDF14 | Presentation mode: full screen, one page, arrows and Escape | fe/editor/PdfPresentation.tsx | 4c | not started |
-| PDF15 | PDF follows the open file (setting, on): another document's source or a `% !TEX root` chapter shows its PDF; Compile builds what shows | fe/app/EditorPage.tsx | 4b | not started |
-| PDF16 | Page bar names the showing PDF and switches between documents' PDFs | fe/app/EditorPage.tsx | 4b | not started |
+| PDF15 | PDF follows the open file (setting, on): another document's source or a `% !TEX root` chapter shows its PDF; Compile builds what shows | fe/app/EditorPage.tsx | 4c (was 4b) | not started |
+| PDF16 | Page bar names the showing PDF and switches between documents' PDFs | fe/app/EditorPage.tsx | 4c (was 4b) | not started |
 | PDF17 | Download the PDF (Finder-style "Thesis v1.2 2.pdf" naming) | fe/app/EditorPage.tsx, tauri/src/main.rs (download_path) | 4c | not started |
 | PDF18 | Export to Word (.docx) | be/routes/projects.js (export/docx) | 11b import, export & transfer | removed (user, 29 Nov) |
 | PDF19 | Send page to agent (right-click), with the source line of the spot | fe/editor/agent/handoff.ts | 6e agent workspace UI | not started |
@@ -389,10 +389,10 @@ into the docked bottom-left panel the plan now draws (row L4).
 
 | # | Feature | 2.8.1 source | 3.0.0 session | Status |
 |---|---|---|---|---|
-| D1 | Log parsed: errors first, warnings, file and line, for pdfLaTeX/XeLaTeX/LuaLaTeX/Latexmk/Tectonic | fe/editor/compileLog.ts, be/services/compileLog.js | 3c | partial (parser) |
-| D2 | Typst diagnostics parsed | be/services/typstService.js | 3c | partial |
-| D3 | Tools › Logs: Warnings and errors list, rows jump to the line; Full log | fe/editor/tools/LogsTab.tsx | 3d | not started |
-| D4 | Tools opens on Logs when the last compile had errors | fe/app/EditorPage.tsx | 3d | not started |
+| D1 | Log parsed: errors first, warnings, file and line, for pdfLaTeX/XeLaTeX/LuaLaTeX/Latexmk/Tectonic | fe/editor/compileLog.ts, be/services/compileLog.js | 3c | built (4b: underlines, gutter dots and the Logs list) |
+| D2 | Typst diagnostics parsed | be/services/typstService.js | 3c | built (4b: underlines, gutter dots and the Logs list) |
+| D3 | Tools › Logs: Warnings and errors list, rows jump to the line; Full log | fe/editor/tools/LogsTab.tsx | 3d | partial (4b: the list, rows jump to the line; Full log and the rest: 3d) |
+| D4 | Tools opens on Logs when the last compile had errors | fe/app/EditorPage.tsx | 3d | partial (4b: with the "open Logs when a compile fails" setting; always-on-errors: 3d) |
 | D5 | Fix with AI on a log error: fix compiled on a copy first, "Builds." / "Still fails at"; opens Settings › Models without a model | fe/editor/tools/LogsTab.tsx | 6b | not started |
 | D6 | Status line of the compile (compileStatus) | fe/editor/compileStatus.ts | 3d | not started |
 | D7 | Diagnostic details / Copy diagnostics in Settings | fe/app/SettingsSheet.tsx | 11a | not started |
@@ -401,7 +401,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 
 | # | Feature | 2.8.1 source | 3.0.0 session | Status |
 |---|---|---|---|---|
-| SG1 | Spelling as you type in `.tex`, `.typ`, `.md`, `.txt`, red underline (setting) | fe/editor/spellcheck.ts | 5c | partial (checker crate) |
+| SG1 | Spelling as you type in `.tex`, `.typ`, `.md`, `.txt`, red underline (setting) | fe/editor/spellcheck.ts | 5c | partial (4b: underlines 350 ms after typing stops in `.tex`, `.typ`, `.md`, with the setting; `.txt` and the fixes menu: 5c) |
 | SG2 | Hunspell 1.7.6 with SCOWL en_AU-large + AussieDic + en_US-recognition chain | be/services/spellService.js | 5b | partial |
 | SG3 | US, British, Canadian, Indian English dictionaries | be/services/spellService.js | 5b | partial |
 | SG4 | Right-click: suggestions, Add to dictionary, Add to project dictionary, Ignore | fe/app/EditorPage.tsx | 5c | not started |
@@ -423,7 +423,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 
 | # | Feature | 2.8.1 source | 3.0.0 session | Status |
 |---|---|---|---|---|
-| O1 | Outline of the main file's headings, click to jump | fe/editor/outline.ts | 2b | not started |
+| O1 | Outline of the main file's headings, click to jump | fe/editor/outline.ts | 2b | built (4b: of the open file, in the docked Outline) |
 | O2 | With TexLab: whole document across `\input`, section numbers from the last compile, figures/tables by caption | fe/editor/lsp/outline.ts | 5c | not started |
 | O3 | Typst outline follows `#include` at any depth, numbered from the last compile, whole document when a chapter is open | fe/editor/outlines.ts | 2b | not started |
 | O4 | Markdown outline | fe/editor/outlines.ts | 2b | not started |
@@ -746,7 +746,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | S-ED2 | Typing: Continue lists, Close maths delimiters | fe/app/settings.ts | 2d | not started |
 | S-ED3 | Show the maths at the cursor | fe/app/settings.ts | 2d | not started |
 | S-ED4 | New to-dos go | fe/app/settings.ts | 11c | not started |
-| S-ED5 | Jump between source and PDF: double-click switch, highlight colour (accent/yellow/green/pink/blue/custom), seconds; PDF follows the open file | fe/app/settings.ts | 4b | not started |
+| S-ED5 | Jump between source and PDF: double-click switch, highlight colour (accent/yellow/green/pink/blue/custom), seconds; PDF follows the open file | fe/app/settings.ts | 4b | partial (4b reads the switch, colour and seconds; the Settings UI: 11a; PDF follows the open file: 4c) |
 | S-ED6 | Font, size, keys, light/dark themes, colours | fe/app/settings.ts | 2e | not started |
 | **Engines** | | | | |
 | S-EN1 | Open Logs on failure; Underline boxes | fe/app/settings.ts | 3d | not started |
@@ -944,7 +944,7 @@ New 3.0.0 requirements beyond 2.8.1. Same rules: tick when built, never delete.
 | N16 | Composer studio: Plots & Data (CSV preview, 9 series, Bode, groupplot, 3D, histograms, annotations) | Blueprint 9D | 9e | not started |
 | N17 | Composer studio: Graphs & Flow (flowcharts, state machines, block diagrams, swimlanes → TikZ/Fletcher/Mermaid) | Blueprint 9E | 9e | not started |
 | N18 | Every 2.8.1 `spectrum-diagram v1` file (including form, tikzcd, fletcher, Mermaid, plain TikZ modes) opens in its parent studio | blueprint Phase 9 | 9b–9e | not started |
-| N20 | No version in title bars: Spectrum mark + "Spectrum" top-left; version in the Settings row of both sidebars | blueprint addendum | shell follow-up (next shell session) | not started |
+| N20 | No version in title bars: Spectrum mark + "Spectrum" top-left; version in the Settings row of both sidebars | blueprint addendum | shell follow-up (next shell session) | partial (4b: the workspace's title bar and Settings row; Home: 1d) |
 | N21 | Composer two-way Code ↔ Canvas sync with verbatim passthrough of unknown lines (fixes 2.8.1's detach) | blueprint Phase 9 | 9b–9e | not started |
 | N22 | Circuits: per-component capability flags (polarity/invert/mirror) and IC package pin numbers | Blueprint 9A | 9c | not started |
 | N23 | Insert Figure tool: drop/paste/pick, tile picker, sub-figures, crop, alt text, auto packages | Blueprint 13A | 2f | not started |

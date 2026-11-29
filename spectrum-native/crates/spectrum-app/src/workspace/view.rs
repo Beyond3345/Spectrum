@@ -1,18 +1,28 @@
-//! Drawing the workspace: title bar, the three panes and the editor toolbar (Snippet B).
+//! Drawing the workspace: title bar (view switcher, Compile and its engine menu), the sidebar,
+//! the editor pane with its toolbar and tabs, the PDF pane and the Tools panel (Snippet B).
 
-use super::{WorkspaceEvent, WorkspaceView};
-use crate::actions::{CompileProject, ShowCommandPalette, ToggleSidebar};
+use super::compile::ENGINES;
+use super::documents::Preview;
+use super::tools::TOOLS_HEIGHT;
+use super::{ViewMode, WorkspaceEvent, WorkspaceView};
+use crate::actions::{
+    CloseTab, CompileProject, SaveFile, ShowCommandPalette, ShowEditorAndPdf, ShowEditorOnly,
+    ShowPdfOnly, StopCompile, ToggleSidebar, ToggleTools,
+};
 use gpui_kit::{
-    AnyElement, App, Context, FontWeight, IntoElement, ParentElement, Render, Styled, Window, div,
+    AnyElement, App, Context, FontWeight, Image, ImageFormat, IntoElement, MouseButton,
+    MouseDownEvent, ObjectFit, ParentElement, Render, Styled, StyledImage, Window, div, img,
     prelude::*, px,
 };
 use spectrum_core::UserNotice;
-use spectrum_theme::{SIDEBAR_WIDTH, SpectrumTheme, ToolbarSlot};
+use spectrum_theme::{ColourStyle, SIDEBAR_WIDTH, SpectrumTheme, ToolbarSlot};
+use spectrum_ui::menu::ContextMenuExt;
 use spectrum_ui::resizable::{h_resizable, resizable_panel};
 use spectrum_ui::{
-    IconButton, PalettePill, SpectrumIcon, SplitButton, TITLE_BAR_HEIGHT, TitleBar, Tone, icon,
-    pane_bar, panel, shortcut_label, show_notice,
+    IconButton, PalettePill, Segmented, SpectrumIcon, SplitButton, TITLE_BAR_HEIGHT, TitleBar,
+    Tone, card, icon, pane_bar, panel, shortcut_label, show_notice,
 };
+use std::sync::Arc;
 
 /// The editor toolbar, left to right along the calm pastel spectrum: warm authoring, then cool
 /// inspection and AI (plan Section 3).
@@ -94,7 +104,7 @@ fn slot(
     glyph: SpectrumIcon,
     title: String,
     line: &'static str,
-) -> impl IntoElement + use<> {
+) -> gpui_kit::Div {
     div()
         .size_full()
         .flex()
@@ -118,7 +128,37 @@ fn slot(
         )
 }
 
+/// The Spectrum mark's SVG with its frame in `ink`, so its own pastel bars show on either theme
+/// (GPUI draws an icon in one colour, and an image's `currentColor` as black).
+fn mark_image(ink: gpui_kit::Hsla, cx: &App) -> Option<Arc<Image>> {
+    let svg = cx
+        .asset_source()
+        .load(&SpectrumIcon::SpectrumMark.path())
+        .ok()??;
+    let rgb = gpui_kit::Rgba::from(ink);
+    // channels are 0..=1
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let byte = |channel: f32| (channel * 255.).round() as u8;
+    let ink = format!("#{:02x}{:02x}{:02x}", byte(rgb.r), byte(rgb.g), byte(rgb.b));
+    let svg = String::from_utf8_lossy(&svg).replace("currentColor", &ink);
+    Some(Arc::new(Image::from_bytes(
+        ImageFormat::Svg,
+        svg.into_bytes(),
+    )))
+}
+
 impl WorkspaceView {
+    /// The mark beside "Spectrum": pastel bars in Spectrum style, one colour in Simple.
+    fn mark(&self, theme: &SpectrumTheme) -> AnyElement {
+        match &self.mark {
+            Some((_, image)) if theme.style == ColourStyle::Spectrum => img(image.clone())
+                .size(px(19.))
+                .flex_none()
+                .into_any_element(),
+            _ => icon(SpectrumIcon::SpectrumMark, 19., theme.text_secondary).into_any_element(),
+        }
+    }
+
     fn title_bar(
         &self,
         theme: &SpectrumTheme,
@@ -147,12 +187,13 @@ impl WorkspaceView {
                     .tooltip("Show or hide the sidebar")
                     .on_click(|_, window, cx| window.dispatch_action(Box::new(ToggleSidebar), cx)),
             )
+            // no version here: it is in the sidebar's Settings row
+            .child(div().ml(px(4.)).child(self.mark(theme)))
             .child(
                 div()
-                    .ml(px(4.))
                     .font_weight(FontWeight::BOLD)
                     .text_color(theme.text)
-                    .child(concat!("Spectrum ", env!("CARGO_PKG_VERSION"))),
+                    .child("Spectrum"),
             )
             .child(format!("— {}{file}", self.name));
         let pill = PalettePill::new("palette-pill", "Search commands & files…")
@@ -162,21 +203,47 @@ impl WorkspaceView {
                 window,
             ))
             .on_click(|_, window, cx| window.dispatch_action(Box::new(ShowCommandPalette), cx));
+        let views = Segmented::new("view-mode")
+            .icon_item(SpectrumIcon::LayoutEditor)
+            .icon_item(SpectrumIcon::LayoutSplit)
+            .icon_item(SpectrumIcon::LayoutPdf)
+            .selected(match self.view {
+                ViewMode::Editor => 0,
+                ViewMode::Split => 1,
+                ViewMode::Pdf => 2,
+            })
+            .on_select(|&ix, window, cx| {
+                let action: Box<dyn gpui_kit::Action> = match ix {
+                    0 => Box::new(ShowEditorOnly),
+                    1 => Box::new(ShowEditorAndPdf),
+                    _ => Box::new(ShowPdfOnly),
+                };
+                window.dispatch_action(action, cx);
+            });
         // session 10a puts the update pill before Compile
-        let right = div().flex().items_center().gap(px(8.)).pr(px(10.)).child(
-            SplitButton::primary(
-                "compile",
-                if self.compiling {
-                    "Compiling"
-                } else {
-                    "Compile"
-                },
-                theme,
-            )
-            .compiling(self.compiling)
-            .on_click(|_, window, cx| window.dispatch_action(Box::new(CompileProject), cx))
-            .on_menu(|_, window, cx| not_built(window, cx, "Compile options", "the compiler")),
-        );
+        let right = div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .pr(px(10.))
+            .child(views)
+            .child(
+                SplitButton::primary(
+                    "compile",
+                    if self.compiling {
+                        "Compiling"
+                    } else {
+                        "Compile"
+                    },
+                    theme,
+                )
+                .compiling(self.compiling)
+                .on_click(|_, window, cx| window.dispatch_action(Box::new(CompileProject), cx))
+                .on_menu(cx.listener(|this, _, _, cx| {
+                    this.engine_menu = !this.engine_menu;
+                    cx.notify();
+                })),
+            );
         TitleBar::new()
             .h(px(TITLE_BAR_HEIGHT))
             .bg(theme.bg_app)
@@ -186,58 +253,289 @@ impl WorkspaceView {
             .child(right)
     }
 
-    fn editor_pane(&self, theme: &SpectrumTheme) -> impl IntoElement + use<> {
+    /// Compile's menu: the LaTeX engine this project compiles with, and Stop while one runs.
+    fn engine_menu(
+        &self,
+        theme: &SpectrumTheme,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let (hover, tick) = (theme.bg_hover, theme.text_secondary);
+        let row = move |id: &'static str, label: &'static str, ticked: bool| {
+            div()
+                .id(id)
+                .h(px(28.))
+                .px(px(8.))
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .rounded(px(8.))
+                .text_size(px(13.))
+                .hover(move |s| s.bg(hover))
+                .cursor_pointer()
+                .child(
+                    div()
+                        .w(px(14.))
+                        .when(ticked, |d| d.child(icon(SpectrumIcon::Check, 14., tick))),
+                )
+                .child(label)
+        };
+        let engines = ENGINES.iter().map(|&(engine, label)| {
+            row(label, label, self.options.engine == engine)
+                .on_click(cx.listener(move |this, _, _, cx| this.set_engine(engine, cx)))
+        });
+        card(theme)
+            .absolute()
+            .top(px(TITLE_BAR_HEIGHT + 2.))
+            .right(px(10.))
+            .w(px(190.))
+            .p(px(4.))
+            .occlude()
+            .shadow_md()
+            .text_color(theme.text)
+            .child(
+                div()
+                    .px(px(8.))
+                    .py(px(4.))
+                    .text_size(px(11.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(theme.text_tertiary)
+                    .child("LaTeX engine"),
+            )
+            .children(engines)
+            .when(self.compiling, |menu| {
+                menu.child(div().my(px(4.)).h(px(1.)).bg(theme.border))
+                    .child(
+                        row("stop-compile", "Stop compiling", false).on_click(cx.listener(
+                            |this, _, _, cx| {
+                                this.engine_menu = false;
+                                this.stop_compile(cx);
+                            },
+                        )),
+                    )
+            })
+    }
+
+    /// The open files as tabs: a dot for unsaved changes, "deleted" for a file that went.
+    fn tab_strip(&self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let hover = theme.bg_hover;
+        let tabs = self.docs.iter().enumerate().map(|(ix, doc)| {
+            let name = doc
+                .rel
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let active = self.open_file.as_ref() == Some(&doc.rel);
+            let dirty = doc.document.read(cx).document().is_dirty();
+            let (open, close) = (doc.rel.clone(), doc.rel.clone());
+            div()
+                .id(("tab", ix))
+                .h(px(24.))
+                .pl(px(9.))
+                .pr(px(3.))
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(px(5.))
+                .rounded(px(8.))
+                .text_size(px(12.))
+                .text_color(if active {
+                    theme.text
+                } else {
+                    theme.text_secondary
+                })
+                .when(active, |d| {
+                    d.bg(theme.bg_selected).font_weight(FontWeight::MEDIUM)
+                })
+                .hover(move |s| s.bg(hover))
+                .cursor_pointer()
+                .when(doc.deleted, Styled::line_through)
+                .child(name)
+                .when(doc.deleted, |d| {
+                    d.child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(theme.text_tertiary)
+                            .child("deleted"),
+                    )
+                })
+                .when(dirty, |d| {
+                    d.child(div().size(px(6.)).rounded_full().bg(theme.text_tertiary))
+                })
+                .child(
+                    div()
+                        .id(("tab-close", ix))
+                        .size(px(18.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded_full()
+                        .text_size(px(14.))
+                        .text_color(theme.text_tertiary)
+                        .hover(move |s| s.bg(hover))
+                        .child("×")
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            cx.stop_propagation();
+                            this.close_tab(&close, window, cx);
+                        })),
+                )
+                .on_click(cx.listener(move |this, _, window, cx| this.open(&open, window, cx)))
+        });
+        div()
+            .id("tabs")
+            .flex_none()
+            .h(px(30.))
+            .px(px(6.))
+            .flex()
+            .items_center()
+            .gap(px(2.))
+            .overflow_x_scroll()
+            .border_b_1()
+            .border_color(theme.border)
+            .children(tabs)
+    }
+
+    /// An image, or a card for a file that isn't text, in the editor's place.
+    fn preview_pane(&self, preview: &Preview, theme: &SpectrumTheme) -> AnyElement {
+        let name = self
+            .open_file
+            .as_ref()
+            .map(|f| f.to_string_lossy().replace('\\', "/"))
+            .unwrap_or_default();
+        match preview {
+            Preview::Image(path) => div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .gap(px(10.))
+                .p(px(24.))
+                .child(
+                    img(path.clone())
+                        .max_w_full()
+                        .max_h(gpui_kit::relative(0.85))
+                        .object_fit(ObjectFit::Contain),
+                )
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(theme.text_tertiary)
+                        .child(name),
+                )
+                .into_any_element(),
+            Preview::Binary(size) => {
+                let size = if *size >= 1 << 20 {
+                    format!("{}.{} MB", size >> 20, ((size % (1 << 20)) * 10) >> 20)
+                } else {
+                    format!("{} kB", size.div_ceil(1024))
+                };
+                slot(
+                    theme,
+                    SpectrumIcon::FileImage,
+                    name,
+                    "This file isn’t text, so there’s nothing to edit.",
+                )
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(theme.text_tertiary)
+                        .child(size),
+                )
+                .into_any_element()
+            }
+        }
+    }
+
+    fn editor_pane(
+        &self,
+        theme: &SpectrumTheme,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let tools_open = self.tools_open;
         let button = |(slot, glyph, name, comes_with): (
             ToolbarSlot,
             SpectrumIcon,
             &'static str,
             &'static str,
         )| {
-            IconButton::pastel(name, glyph, slot, theme)
-                .tooltip(name)
-                .on_click(move |_, window, cx| not_built(window, cx, name, comes_with))
+            let button = IconButton::pastel(name, glyph, slot, theme).tooltip(name);
+            if slot == ToolbarSlot::Tools {
+                button
+                    .active(tools_open)
+                    .on_click(|_, window, cx| window.dispatch_action(Box::new(ToggleTools), cx))
+            } else {
+                button.on_click(move |_, window, cx| not_built(window, cx, name, comes_with))
+            }
         };
         let (warm, cool) = TOOLBAR.split_at(5);
-        let title = self.open_file.as_ref().map_or_else(
-            || "No file open".to_owned(),
-            |f| f.to_string_lossy().replace('\\', "/"),
-        );
+        let body = if let Some(preview) = &self.preview {
+            self.preview_pane(preview, theme)
+        } else if let Some(doc) = self.active() {
+            div()
+                .id("editor-area")
+                .size_full()
+                // a double-click (2.8) or Cmd/Ctrl-click shows the line in the PDF; the editor
+                // has moved the cursor there by the time this runs
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|_, event: &MouseDownEvent, window, cx| {
+                        if event.click_count == 2 || event.modifiers.secondary(cx) {
+                            cx.defer_in(window, Self::show_in_pdf);
+                        }
+                    }),
+                )
+                .child(doc.editor.clone())
+                .context_menu(|menu, _, cx| {
+                    // the editor's own actions, by name: it keeps the types to itself
+                    [
+                        ("Cut", "editor::Cut"),
+                        ("Copy", "editor::Copy"),
+                        ("Paste", "editor::Paste"),
+                    ]
+                    .into_iter()
+                    .fold(menu, |menu, (label, name)| {
+                        match cx.build_action(name, None) {
+                            Ok(action) => menu.menu(label, action),
+                            Err(_) => menu,
+                        }
+                    })
+                })
+                .into_any_element()
+        } else {
+            let title = self.open_file.as_ref().map_or_else(
+                || "No file open".to_owned(),
+                |f| f.to_string_lossy().replace('\\', "/"),
+            );
+            let line = if self.open_file.is_some() {
+                "Opening…"
+            } else {
+                "Choose a file in the sidebar, or press Cmd/Ctrl+P."
+            };
+            slot(theme, SpectrumIcon::FileText, title, line).into_any_element()
+        };
         panel(theme)
             .size_full()
             .flex()
             .flex_col()
+            .overflow_hidden()
             .child(
                 pane_bar(theme)
                     .children(warm.iter().copied().map(button))
                     .child(div().flex_1())
                     .children(cool.iter().copied().map(button)),
             )
-            .child(div().flex_1().min_h_0().bg(theme.bg_code).child(slot(
-                theme,
-                SpectrumIcon::FileText,
-                title,
-                "The code editor fills this pane (spectrum-editor).",
-            )))
+            .when(!self.docs.is_empty(), |d| {
+                d.child(self.tab_strip(theme, cx))
+            })
+            .child(div().flex_1().min_h_0().bg(theme.bg_code).child(body))
     }
 
-    fn pdf_pane(theme: &SpectrumTheme) -> impl IntoElement + use<> {
-        panel(theme)
-            .size_full()
-            .flex()
-            .flex_col()
-            .child(
-                pane_bar(theme)
-                    .justify_center()
-                    .text_size(px(12.))
-                    .text_color(theme.text_secondary)
-                    .child("No PDF yet"),
-            )
-            .child(div().flex_1().min_h_0().bg(theme.bg_subtle).child(slot(
-                theme,
-                SpectrumIcon::LayoutPdf,
-                "PDF preview".to_owned(),
-                "Compiled pages show here (spectrum-pdf).",
-            )))
+    fn pdf_pane(&self, theme: &SpectrumTheme) -> impl IntoElement + use<> {
+        let body = match self.live_output() {
+            Some(lines) => Self::live_pane(lines, theme).into_any_element(),
+            None => self.pdf.clone().into_any_element(),
+        };
+        panel(theme).size_full().overflow_hidden().child(body)
     }
 }
 
@@ -250,7 +548,40 @@ fn gap(child: impl IntoElement) -> AnyElement {
 impl Render for WorkspaceView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<SpectrumTheme>().clone();
+        // drawn once a theme: the same image is the same texture every frame
+        if self.mark.as_ref().is_none_or(|(ink, _)| *ink != theme.text) {
+            self.mark = mark_image(theme.text, cx).map(|image| (theme.text, image));
+        }
         let sidebar = self.sidebar(&theme, cx);
+        let panes = h_resizable("editor-pdf")
+            .child(
+                resizable_panel()
+                    .size(px(560.))
+                    .size_range(px(280.)..px(10_000.))
+                    .visible(self.view != ViewMode::Pdf)
+                    .child(gap(self.editor_pane(&theme, cx))),
+            )
+            .child(
+                resizable_panel()
+                    .size(px(430.))
+                    .size_range(px(240.)..px(10_000.))
+                    .visible(self.view != ViewMode::Editor)
+                    .child(gap(self.pdf_pane(&theme))),
+            );
+        let main = div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(div().flex_1().min_h_0().child(panes))
+            .when(self.tools_open, |d| {
+                d.child(
+                    div()
+                        .flex_none()
+                        .h(px(TOOLS_HEIGHT))
+                        .p(px(4.))
+                        .child(self.tools_panel(&theme, cx)),
+                )
+            });
         div()
             .id("workspace")
             .track_focus(&self.focus_handle)
@@ -261,9 +592,30 @@ impl Render for WorkspaceView {
             .on_action(cx.listener(Self::on_rename))
             .on_action(cx.listener(Self::on_bin))
             .on_action(cx.listener(Self::on_refresh))
-            .on_action(cx.listener(|_, _: &CompileProject, window, cx| {
-                not_built(window, cx, "Compiling", "the compiler");
+            .on_action(cx.listener(|this, _: &CompileProject, window, cx| {
+                this.show_pdf_pane(cx);
+                this.compile(false, window, cx);
             }))
+            .on_action(cx.listener(|this, _: &StopCompile, _, cx| this.stop_compile(cx)))
+            .on_action(cx.listener(|this, _: &SaveFile, window, cx| this.save_active(window, cx)))
+            .on_action(cx.listener(|this, _: &CloseTab, window, cx| {
+                if let Some(rel) = this.open_file.clone() {
+                    this.close_tab(&rel, window, cx);
+                }
+            }))
+            .on_action(cx.listener(|this, _: &ShowEditorOnly, window, cx| {
+                this.set_view_mode(ViewMode::Editor, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ShowEditorAndPdf, window, cx| {
+                this.set_view_mode(ViewMode::Split, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ShowPdfOnly, window, cx| {
+                this.set_view_mode(ViewMode::Pdf, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ToggleTools, _, cx| {
+                this.set_tools_open(!this.tools_open, cx);
+            }))
+            .relative()
             .size_full()
             .flex()
             .flex_col()
@@ -281,19 +633,19 @@ impl Render for WorkspaceView {
                                 .visible(self.sidebar_open)
                                 .child(gap(sidebar)),
                         )
-                        .child(
-                            resizable_panel()
-                                .size(px(560.))
-                                .size_range(px(280.)..px(10_000.))
-                                .child(gap(self.editor_pane(&theme))),
-                        )
-                        .child(
-                            resizable_panel()
-                                .size(px(430.))
-                                .size_range(px(240.)..px(10_000.))
-                                .child(gap(Self::pdf_pane(&theme))),
-                        ),
+                        .child(resizable_panel().child(main)),
                 ),
             )
+            .when(self.engine_menu, |d| {
+                // a click anywhere else (the chevron too) closes the menu
+                d.child(div().absolute().inset_0().occlude().on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, _, _, cx| {
+                        this.engine_menu = false;
+                        cx.notify();
+                    }),
+                ))
+                .child(self.engine_menu(&theme, cx))
+            })
     }
 }

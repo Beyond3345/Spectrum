@@ -4,8 +4,10 @@
 //! sharp ones arrive; a reload keeps the old document on screen until the new one's visible tiles
 //! are ready (no white flash).
 //!
-//! Session 4b adds selection, links, search, the SyncTeX pulse and page navigation; 4c the
-//! outline sidebar, two-page view, presentation and page memory.
+//! A double-click on a page is reported in the page's points ([`PdfPanelEvent::DoubleClicked`],
+//! for the jump to the source) and [`PdfPanel::pulse`] marks where a source line landed with
+//! rectangles that fade. Session 4c adds selection, links, search, the outline sidebar, two-page
+//! view, presentation and page memory.
 
 mod toolbar;
 
@@ -13,17 +15,18 @@ use crate::cache::{DEFAULT_BUDGET, Focus, TileCache, TileKey};
 use crate::colour::PageColour;
 use crate::engine::{Bitmap, DocId, PdfDoc, PdfEngine, PdfError, RenderRequest, page_pixels};
 use crate::layout::{Layout, MAX_ZOOM, MIN_ZOOM, WantedTile, Zoom};
+use crate::text::{PageBox, TextLine};
 use gpui_kit::{
     App, Bounds, Context, EventEmitter, FocusHandle, Focusable, Hsla, InteractiveElement,
-    IntoElement, KeyBinding, MouseButton, ParentElement, PinchEvent, Pixels, Point, Render,
-    RenderImage, ScrollDelta, ScrollEvent, Styled, Subscription, Task, TouchPhase, Window, canvas,
-    div, img, point, prelude::*, px, rgb,
+    IntoElement, KeyBinding, MouseButton, MouseDownEvent, ParentElement, PinchEvent, Pixels, Point,
+    Render, RenderImage, ScrollDelta, ScrollEvent, Styled, Subscription, Task, TouchPhase, Window,
+    canvas, div, img, point, prelude::*, px, rgb,
 };
 use spectrum_theme::SpectrumTheme;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 gpui_kit::actions!(pdf, [ZoomIn, ZoomOut, FitWidth, FitPage]);
 
@@ -58,6 +61,28 @@ pub enum PdfPanelEvent {
     Failed(PdfError),
     /// The zoom changed (for the per-project layout memory).
     ZoomChanged(Zoom),
+    /// A double-click on a page (0-based), in points from its top left: SyncTeX's inverse jump.
+    DoubleClicked { page: usize, x: f32, y: f32 },
+}
+
+/// How long a pulse takes to fade once its time is up (2.8's half second).
+const FADE: Duration = Duration::from_millis(500);
+
+/// Where a source line landed: rectangles that show for `hold`, then fade.
+struct Pulse {
+    boxes: Vec<PageBox>,
+    colour: Hsla,
+    started: Instant,
+    hold: Duration,
+    _task: Task<()>,
+}
+
+impl Pulse {
+    /// 1 while it holds, down to 0 through the fade.
+    fn strength(&self) -> f32 {
+        let over = self.started.elapsed().saturating_sub(self.hold);
+        1. - (over.as_secs_f32() / FADE.as_secs_f32()).min(1.)
+    }
 }
 
 /// After a pinch or ⌘-scroll stops this long, pages are drawn at the new scale.
@@ -93,6 +118,7 @@ pub struct PdfPanel {
     /// starts in its middle rather than at its left edge).
     recentre: bool,
     opening_task: Option<Task<()>>,
+    pulse: Option<Pulse>,
 }
 
 impl PdfPanel {
@@ -125,6 +151,7 @@ impl PdfPanel {
             settling: None,
             recentre: true,
             opening_task: None,
+            pulse: None,
         }
     }
 
@@ -195,6 +222,103 @@ impl PdfPanel {
             layout.page_at(self.scroll.y + self.view_size().1 / 3.),
             layout.pages.len(),
         ))
+    }
+
+    /// The PDF showing.
+    pub fn path(&self) -> Option<&std::path::Path> {
+        self.shown.as_ref().map(|doc| doc.path.as_path())
+    }
+
+    /// A page's text as lines (page 0-based), read on the PDFium thread; `None` with no PDF.
+    pub fn page_lines(
+        &self,
+        page: usize,
+    ) -> Option<impl Future<Output = Result<Vec<TextLine>, PdfError>> + Send + 'static> {
+        let engine = self.engine.as_ref().ok()?;
+        Some(engine.lines(self.shown.as_ref()?.id, page as u32))
+    }
+
+    /// Scrolls to the first of `boxes` and marks them all in `colour` for `hold`, then lets them
+    /// fade: where a line of the source landed (SyncTeX's forward jump). No boxes clears it.
+    pub fn pulse(
+        &mut self,
+        boxes: Vec<PageBox>,
+        colour: Hsla,
+        hold: Duration,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(first) = boxes.first().copied() else {
+            self.pulse = None;
+            cx.notify();
+            return;
+        };
+        if let Some(doc) = &self.shown
+            && let Some(page) = self.layout(doc).pages.get(first.page).copied()
+        {
+            let scale = self.scale_now();
+            let (top, bottom) = (
+                page.y + first.y * scale,
+                page.y + (first.y + first.height) * scale,
+            );
+            let (_, h) = self.view_size();
+            // already in view: the page stays still, as 2.8's scrollIntoView did
+            if top < self.scroll.y || bottom > self.scroll.y + h {
+                self.scroll.y = top - h / 3.;
+            }
+        }
+        let task = cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(hold).await;
+            let frames = FADE.as_millis() / 16;
+            for _ in 0..=frames {
+                cx.background_executor()
+                    .timer(Duration::from_millis(16))
+                    .await;
+                if this.update(cx, |_, cx| cx.notify()).is_err() {
+                    return;
+                }
+            }
+            let _ = this.update(cx, |panel, cx| {
+                panel.pulse = None;
+                cx.notify();
+            });
+        });
+        self.pulse = Some(Pulse {
+            boxes,
+            colour,
+            started: Instant::now(),
+            hold,
+            _task: task,
+        });
+        cx.notify();
+    }
+
+    /// The boxes being pulsed now.
+    pub fn pulsing(&self) -> &[PageBox] {
+        self.pulse.as_ref().map_or(&[], |p| p.boxes.as_slice())
+    }
+
+    /// The page and point (in its points, from its top left) under a window position.
+    fn point_on_page(&self, at: Point<Pixels>) -> Option<(usize, f32, f32)> {
+        let doc = self.shown.as_ref()?;
+        let layout = self.layout(doc);
+        let origin = self.viewport.origin;
+        let (x, y) = (
+            f32::from(at.x - origin.x) + self.scroll.x,
+            f32::from(at.y - origin.y) + self.scroll.y,
+        );
+        let page = layout.page_at(y);
+        let b = layout.pages.get(page)?;
+        let inside = x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
+        inside.then(|| (page, (x - b.x) / layout.scale, (y - b.y) / layout.scale))
+    }
+
+    fn on_mouse_down(&mut self, e: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus(&self.focus_handle, cx);
+        if e.click_count == 2
+            && let Some((page, x, y)) = self.point_on_page(e.position)
+        {
+            cx.emit(PdfPanelEvent::DoubleClicked { page, x, y });
+        }
     }
 
     /// Bytes of tiles held now and at most so far.
@@ -520,10 +644,7 @@ impl Render for PdfPanel {
                     .min_h_0()
                     .overflow_hidden()
                     .bg(theme.bg_subtle)
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _, window, cx| window.focus(&this.focus_handle, cx)),
-                    )
+                    .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
                     .on_scroll(cx.listener(Self::on_scroll))
                     .on_pinch(cx.listener(Self::on_pinch))
                     .child(measure)
@@ -597,6 +718,24 @@ impl PdfPanel {
                         .w(px(r.width.0 as f32 * fx))
                         .h(px(r.height.0 as f32 * fy)),
                 );
+            }
+            if let Some(pulse) = &self.pulse {
+                let strength = pulse.strength();
+                for mark in pulse.boxes.iter().filter(|m| m.page == i) {
+                    // a little air round the line, as 2.8's highlight had
+                    page = page.child(
+                        div()
+                            .absolute()
+                            .left(px(mark.x * layout.scale - 2.))
+                            .top(px(mark.y * layout.scale - 2.))
+                            .w(px(mark.width * layout.scale + 4.))
+                            .h(px(mark.height * layout.scale + 4.))
+                            .rounded(px(3.))
+                            .bg(pulse.colour.opacity(0.28 * strength))
+                            .border_1()
+                            .border_color(pulse.colour.opacity(0.85 * strength)),
+                    );
+                }
             }
             out.push(page.into_any_element());
         }

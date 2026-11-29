@@ -43,14 +43,14 @@ Each crate's API is in `crates/<crate>/API.md`; read only the ones your session 
 
 - `spectrum-theme` — [API.md](crates/spectrum-theme/API.md)
 - `spectrum-ui` — [API.md](crates/spectrum-ui/API.md) — the only crate besides theme that imports `gpui_kit::component`
-- `spectrum-app` — [API.md](crates/spectrum-app/API.md) — lib
+- `spectrum-app` — [API.md](crates/spectrum-app/API.md) — lib; the writing loop (open, save, compile, PDF, jumps, checks) is `workspace/`
 - `spectrum-core` — [API.md](crates/spectrum-core/API.md)
 - `spectrum-compile` — [API.md](crates/spectrum-compile/API.md) — depends on spectrum-core; tokio `process`
 - `spectrum-checkers` — [API.md](crates/spectrum-checkers/API.md)
 - `spectrum-lsp` — [API.md](crates/spectrum-lsp/API.md) — needs a Tokio runtime; the caller finds the binaries
 - `spectrum-ai` — [API.md](crates/spectrum-ai/API.md) — session 6a: providers only
 - `spectrum-editor` — [API.md](crates/spectrum-editor/API.md) — document core, language layer and the view; the decision and what 2d–4b do: `crates/spectrum-editor/DESIGN.md`
-- `spectrum-pdf` — [API.md](crates/spectrum-pdf/API.md) — session 4a: engine, cache, colours, panel; 4b adds selection, links, search, SyncTeX pulse, notes
+- `spectrum-pdf` — [API.md](crates/spectrum-pdf/API.md) — 4a: engine, cache, colours, panel; 4b: page text, double-click, SyncTeX pulse; 4c: selection, links, search, notes
 - `spectrum-win-sandbox` — [API.md](crates/spectrum-win-sandbox/API.md) — lib: Spectrum's side, every platform; bin `spectrum-win-sandbox.exe`: the worker
 - `spectrum-git` — [API.md](crates/spectrum-git/API.md) — session 8; blocking calls go off the UI thread, async ones on the Tokio runtime
 - `spectrum-references` — [API.md](crates/spectrum-references/API.md) — session 7: logic only; 7b/7c build the UI. Async network on Tokio; file IO blocking
@@ -58,12 +58,15 @@ Each crate's API is in `crates/<crate>/API.md`; read only the ones your session 
 ## Globals
 
 - `SpectrumTheme` (spectrum-theme); the kit's `Theme` is driven from it, never edited directly.
+- spectrum-app: `shell::Paths` (the app's folders), the workspace's engines (`workspace::set_toolchain`) and checkers, each
+  found once per run off the UI thread.
 
 ## Events and actions
 
 - `spectrum_app::actions` (namespace `spectrum`): ShowCommandPalette (Mod-Shift-P), QuickOpen (Mod-P), ShowProjects,
   ShowThemePreview, NewProject (Mod-N, Home), OpenProject, ToggleSidebar (Mod-\), NewFile (Mod-N), NewFolder
   (Mod-Shift-N), RenameFile (F2, FileTree), MoveFileToBin (Cmd-Backspace / Delete, FileTree), RefreshFiles,
-  CompileProject (Mod-Enter), UseLight/Dark/SystemAppearance, UseSpectrum/SimpleColours. Key contexts: `Spectrum` >
-  `Home` | `Workspace` > `FileTree`; `Palette`.
-- `HomeEvent::Open`, `WorkspaceEvent::ShowProjects`, `PaletteEvent::{Confirmed, Dismissed}`.
+  CompileProject (Mod-Enter), StopCompile, SaveFile (Mod-S), CloseTab, ShowEditorOnly / ShowEditorAndPdf / ShowPdfOnly
+  (Mod-1/2/3), ToggleTools, UseLight/Dark/SystemAppearance, UseSpectrum/SimpleColours. Key contexts: `Spectrum` >
+  `Home` | `Workspace` > `FileTree` | `Editor` | `PdfPanel`; `Palette`.
+- `HomeEvent::Open`, `WorkspaceEvent::ShowProjects`, `PaletteEvent::{Confirmed, Dismissed}`, `PdfPanelEvent::DoubleClicked`.

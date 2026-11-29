@@ -407,6 +407,138 @@ def f(x):
 
         files_tree(&mut cx, &paths, temp.path());
         first_run(&mut cx, temp.path());
+        writing_loop(&mut cx, &paths, temp.path());
+    }
+
+    /// Blueprint 1's document, small enough to compile in a second with any TeX.
+    const LOOP_TEX: &str = r"\documentclass[11pt]{article}
+\usepackage{amsmath, amssymb}
+\usepackage[a5paper, margin=18mm]{geometry}
+
+\begin{document}
+
+\section{Analysis Problems}\label{sec:analysis}
+A function sends every element of its domain to exactly one element of its co-domain. The questions below follow the course notes.
+
+\subsection{Regions of operation}
+\begin{enumerate}
+  \item Find the domain of $f$.
+  \begin{align*}
+    \text{Domain} &= \mathbb{R} \\
+    \text{Co-domain} &= [0, \infty)
+  \end{align*}
+  \item Sketch the graph of $f$ on the interval from zero to four.
+\end{enumerate}
+
+\section{Experiments}
+The measurements agree with the model to within two per cent.
+
+\end{document}
+";
+
+    type Workspace = spectrum_app::workspace::WorkspaceView;
+
+    /// Waits for the compile the workspace is running, redrawing meanwhile.
+    fn compiled(cx: &mut VisualTestAppContext, workspace: &Entity<Workspace>) {
+        for _ in 0..600 {
+            settle(cx);
+            if !cx.read(|cx| workspace.read(cx).is_compiling()) {
+                break;
+            }
+        }
+        settle(cx);
+    }
+
+    /// The writing loop with this computer's TeX: the editor beside a PDF it really compiled, the
+    /// pulse of a forward jump, the three view modes, and an error in the editor and the Logs list.
+    fn writing_loop(cx: &mut VisualTestAppContext, paths: &AppPaths, dir: &Path) {
+        use spectrum_app::workspace::ViewMode;
+        spectrum_app::runtime::init().unwrap();
+        for (suffix, mode) in [("light", ThemeMode::Light), ("dark", ThemeMode::Dark)] {
+            let root = dir.join(format!("loop-{suffix}")).join("thesis-2026");
+            std::fs::create_dir_all(root.join("figures")).unwrap();
+            std::fs::write(root.join("main.tex"), LOOP_TEX).unwrap();
+            std::fs::write(root.join("refs.bib"), "@book{knuth, title={The TeXbook}}\n").unwrap();
+            set_theme(cx, mode, ColourStyle::Spectrum);
+            let (window, shell) = open_shell(cx, paths.clone());
+            cx.update_window(window.into(), |_, window, cx| {
+                shell.update(cx, |s, cx| s.open_project(root.clone(), window, cx));
+            })
+            .unwrap();
+            settle(cx);
+            let workspace = cx.read(|cx| shell.read(cx).workspace()).unwrap();
+            let update = |cx: &mut VisualTestAppContext,
+                          f: &dyn Fn(
+                &mut Workspace,
+                &mut gpui_kit::Window,
+                &mut gpui_kit::Context<Workspace>,
+            )| {
+                cx.update_window(window.into(), |_, window, cx| {
+                    workspace.update(cx, |w, cx| f(w, window, cx));
+                })
+                .unwrap();
+            };
+            let cursor_at = |cx: &mut VisualTestAppContext, needle: &'static str| {
+                update(cx, &|w, _, cx| {
+                    let editor = w.editor().unwrap();
+                    editor.update(cx, |e, cx| {
+                        let at = e.document().read(cx).buffer().text().find(needle).unwrap();
+                        e.set_selections(SelectionSet::cursor(at), cx);
+                    });
+                });
+            };
+
+            // the real key binding compiles, from the editor
+            cx.simulate_keystrokes(window.into(), "cmd-enter");
+            assert!(
+                cx.read(|cx| {
+                    let w = workspace.read(cx);
+                    w.is_compiling() || w.last_compile().is_some()
+                }),
+                "Cmd+Enter compiles"
+            );
+            compiled(cx, &workspace);
+            if cx.read(|cx| workspace.read(cx).pdf().read(cx).page().is_none()) {
+                eprintln!("snapshot: no TeX (or PDFium) on this computer, so no loop-* pictures");
+                return;
+            }
+            cursor_at(cx, "\\text{Domain}");
+            save(cx, window, &format!("loop-split-{suffix}"));
+
+            // the forward jump's pulse, at full strength
+            cursor_at(cx, "Sketch the graph");
+            update(cx, &|w, window, cx| w.show_in_pdf(window, cx));
+            save(cx, window, &format!("loop-pulse-{suffix}"));
+
+            // 2.8's view keys
+            cx.simulate_keystrokes(window.into(), "cmd-1");
+            assert_eq!(
+                cx.read(|cx| workspace.read(cx).view_mode()),
+                ViewMode::Editor
+            );
+            save(cx, window, &format!("loop-editor-{suffix}"));
+            cx.simulate_keystrokes(window.into(), "cmd-3");
+            assert_eq!(cx.read(|cx| workspace.read(cx).view_mode()), ViewMode::Pdf);
+            save(cx, window, &format!("loop-pdf-{suffix}"));
+            cx.simulate_keystrokes(window.into(), "cmd-2");
+            assert_eq!(
+                cx.read(|cx| workspace.read(cx).view_mode()),
+                ViewMode::Split
+            );
+
+            // an undefined command: the underline, the gutter dot and the Logs row
+            cursor_at(cx, "Find the domain");
+            update(cx, &|w, window, cx| {
+                w.editor()
+                    .unwrap()
+                    .update(cx, |e, cx| e.type_text("\\nosuchcommand ", cx));
+                w.set_tools_open(true, cx);
+                w.compile(false, window, cx);
+            });
+            compiled(cx, &workspace);
+            assert_ne!(cx.read(|cx| workspace.read(cx).diagnostics().len()), 0);
+            save(cx, window, &format!("loop-error-{suffix}"));
+        }
     }
 
     /// Blueprint 11's setup page on a fresh computer: three engine cards, two AI cards, a first project.

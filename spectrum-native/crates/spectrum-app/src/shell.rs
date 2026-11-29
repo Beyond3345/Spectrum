@@ -2,9 +2,10 @@
 //! and Quick Open over whichever is showing.
 
 use crate::actions::{
-    CompileProject, MoveFileToBin, NewFile, NewFolder, NewProject, QuickOpen, RefreshFiles,
-    RenameFile, ShowCommandPalette, ShowProjects, ShowSetupPage, ShowThemePreview, ToggleSidebar,
-    UseDarkAppearance, UseLightAppearance, UseSimpleColours, UseSpectrumColours,
+    CloseTab, CompileProject, MoveFileToBin, NewFile, NewFolder, NewProject, QuickOpen,
+    RefreshFiles, RenameFile, SaveFile, ShowCommandPalette, ShowEditorAndPdf, ShowEditorOnly,
+    ShowPdfOnly, ShowProjects, ShowSetupPage, ShowThemePreview, StopCompile, ToggleSidebar,
+    ToggleTools, UseDarkAppearance, UseLightAppearance, UseSimpleColours, UseSpectrumColours,
     UseSystemAppearance,
 };
 use crate::first_run::{FirstRunEvent, FirstRunView};
@@ -78,6 +79,8 @@ const BIN_LABEL: &str = if cfg!(windows) {
 
 /// Every command, in the palette's order before anything is typed. Icons are the line set's
 /// (Blueprint 10); Bin and Refresh use the kit's Lucide, which the 92 don't cover.
+// one flat list, a row a command
+#[allow(clippy::too_many_lines)]
 pub fn commands() -> Vec<Command> {
     let c = |label, section, icon: Icon, tint, action: Box<dyn Action>, on| Command {
         label,
@@ -153,6 +156,62 @@ pub fn commands() -> Vec<Command> {
             SpectrumIcon::Compile.into(),
             Tint::Compile,
             Box::new(CompileProject),
+            WORKSPACE,
+        ),
+        c(
+            "Stop compiling",
+            "Project",
+            SpectrumIcon::Compile.into(),
+            Tint::Compile,
+            Box::new(StopCompile),
+            WORKSPACE,
+        ),
+        c(
+            "Save",
+            "Files",
+            SpectrumIcon::FileText.into(),
+            files,
+            Box::new(SaveFile),
+            WORKSPACE,
+        ),
+        c(
+            "Close tab",
+            "Files",
+            SpectrumIcon::FileText.into(),
+            Tint::Plain,
+            Box::new(CloseTab),
+            WORKSPACE,
+        ),
+        c(
+            "Show the editor only",
+            "View",
+            SpectrumIcon::LayoutEditor.into(),
+            Tint::Plain,
+            Box::new(ShowEditorOnly),
+            WORKSPACE,
+        ),
+        c(
+            "Show the editor and PDF",
+            "View",
+            SpectrumIcon::LayoutSplit.into(),
+            Tint::Plain,
+            Box::new(ShowEditorAndPdf),
+            WORKSPACE,
+        ),
+        c(
+            "Show the PDF only",
+            "View",
+            SpectrumIcon::LayoutPdf.into(),
+            Tint::Plain,
+            Box::new(ShowPdfOnly),
+            WORKSPACE,
+        ),
+        c(
+            "Show or hide the Tools panel",
+            "View",
+            SpectrumIcon::Tools.into(),
+            Tint::Toolbar(ToolbarSlot::Tools),
+            Box::new(ToggleTools),
             WORKSPACE,
         ),
         c(
@@ -456,7 +515,7 @@ impl ShellView {
             }
             Picked::File(paths) => {
                 if let (Some(rel), Screen::Workspace(w)) = (paths.get(*ix), &self.screen) {
-                    w.update(cx, |w, cx| w.open(rel, cx));
+                    w.update(cx, |w, cx| w.open(rel, window, cx));
                 }
             }
         }

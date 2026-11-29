@@ -133,3 +133,27 @@ fn errors_say_what_happened() {
     assert!(matches!(closed, Err(PdfError::Closed)));
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn reads_a_pages_text_as_lines_with_boxes() {
+    let Some(engine) = engine() else { return };
+    let doc = block_on(engine.open(fixture())).unwrap();
+    let lines = block_on(engine.lines(doc.id, 0)).unwrap();
+    let heading = &lines[0];
+    assert!(heading.text.contains("Analysis problems"), "{lines:?}");
+    // 18 mm margins on A5: the heading starts at the left margin, near the top
+    assert!(
+        (heading.x - 51.).abs() < 3. && heading.y < 90.,
+        "{heading:?}"
+    );
+    let found = spectrum_pdf::text::find_words(&lines, &["keep", "their", "hue"]).unwrap();
+    let line = &lines[found.start];
+    assert!(line.y > heading.y && line.width > 100., "{line:?}");
+    let under = spectrum_pdf::text::line_at(&lines, line.y + line.height / 2.).unwrap();
+    assert_eq!(under.text, line.text);
+    assert!(matches!(
+        block_on(engine.lines(doc.id, 9)),
+        Err(PdfError::Text { page: 10, .. })
+    ));
+    engine.close(doc.id);
+}

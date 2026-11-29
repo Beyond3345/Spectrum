@@ -1,29 +1,56 @@
 //! The project workspace (plan Blueprint 1): title bar with the Compile button, the 268 px
-//! sidebar (tab strip and file list), the editor slot and the PDF slot, side by side and
-//! resizable. File IO runs on the background executor; the folder is watched for outside changes.
+//! sidebar (tab strip, file list, Outline), the editor and the PDF side by side and resizable,
+//! and the Tools panel below them. The writing loop lives in the submodules: open files
+//! (`documents`), Compile (`compile`), the jumps between source and PDF (`jump`) and the checks
+//! (`checks`). File IO runs on the background executor; the folder is watched for outside changes.
 
+mod checks;
+mod compile;
+mod documents;
 mod files;
+mod jump;
+mod marks;
 mod sidebar;
+mod tools;
 mod view;
 
 use crate::actions::{MoveFileToBin, NewFile, NewFolder, RefreshFiles, RenameFile, ToggleSidebar};
 use crate::file_ops::{self, BIN};
+use documents::OpenDoc;
 use files::{FileItem, TreeKey, TreeMove, ancestors, file_items, tree_key, visible};
 use gpui_kit::{
     App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, Global, KeyDownEvent,
     ScrollHandle, Subscription, Task, Window,
 };
-use spectrum_core::UserNotice;
+use spectrum_compile::{Diagnostic, Runner, SynctexStore};
 use spectrum_core::project::{self, TreeEntry};
-use spectrum_core::watcher::ProjectWatcher;
+use spectrum_core::settings::CompileDefaults;
+use spectrum_core::watcher::{FsEvent, ProjectWatcher};
+use spectrum_core::{AppSettings, UserNotice};
+use spectrum_editor::OutlineItem;
+use spectrum_pdf::{PageColour, PdfPanel, PdfPanelEvent};
 use spectrum_theme::{SidebarTab, SpectrumTheme};
 use spectrum_ui::input::{InputEvent, InputState};
 use spectrum_ui::{PaletteItem, Tone, show_notice};
 use std::collections::{HashMap, HashSet};
+use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
+pub use compile::{LastCompile, set_toolchain};
+pub use documents::Preview;
 pub use files::FileKind;
+pub use jump::Jump;
+
+/// What the workspace shows beside the sidebar (2.8's Editor / Split / PDF, Cmd/Ctrl+1 2 3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ViewMode {
+    Editor,
+    #[default]
+    Split,
+    Pdf,
+}
 
 pub enum WorkspaceEvent {
     /// Back to Home.
@@ -77,6 +104,57 @@ pub struct WorkspaceView {
     watcher: Option<ProjectWatcher>,
     /// Reads the project, then follows the watcher; dropped with the view.
     load_task: Option<Task<()>>,
+    /// The root as the watcher may spell it (`/private/var/…` for `/var/…`).
+    real_root: Option<PathBuf>,
+
+    /// The open text files, in tab order; `open_file` names the one showing.
+    docs: Vec<OpenDoc>,
+    /// Shown in the editor's place when the open file isn't text.
+    preview: Option<Preview>,
+    /// A jump waiting for its file to be read.
+    pending_jump: Option<(PathBuf, Jump)>,
+    /// The last "couldn't find it" a jump showed, so it isn't said twice running.
+    jump_notice: Option<String>,
+    /// The open file's headings, for the Outline.
+    outline: Vec<OutlineItem>,
+    outline_task: Task<()>,
+
+    view: ViewMode,
+    tools_open: bool,
+    /// Compile's engine menu is showing.
+    engine_menu: bool,
+    pdf: Entity<PdfPanel>,
+    /// The document whose PDF shows, which SyncTeX's files are kept by.
+    pdf_doc: Option<PathBuf>,
+
+    /// The project's main file: what Compile builds.
+    main_file: Option<PathBuf>,
+    project_id: String,
+    /// This computer's own files for the project (build folders, SyncTeX).
+    cache_dir: PathBuf,
+    settings: AppSettings,
+    /// The app's compile defaults with the project's own choices over them.
+    options: CompileDefaults,
+    runner: Arc<Runner>,
+    synctex: Option<Arc<SynctexStore>>,
+    /// Counts compiles, so one that a newer compile stopped doesn't show its result.
+    compile_id: u64,
+    compile_task: Option<Task<()>>,
+    auto_compile: Task<()>,
+    /// Edited since the last compile began.
+    edited: bool,
+    /// The running compile's output and engine.
+    live: Vec<String>,
+    live_engine: Option<String>,
+    diagnostics: Vec<Diagnostic>,
+    last_compile: Option<LastCompile>,
+    /// The last compile's whole output (the Logs tab of session 3d shows it).
+    log: String,
+    servers: Vec<checks::Server>,
+    servers_starting: bool,
+    /// The title bar's Spectrum mark, drawn for the text colour it was made with.
+    mark: Option<(gpui_kit::Hsla, Arc<gpui_kit::Image>)>,
+    _subscriptions: Vec<Subscription>,
 }
 
 impl EventEmitter<WorkspaceEvent> for WorkspaceView {}
@@ -90,7 +168,14 @@ impl Focusable for WorkspaceView {
 /// What opening a project reads before the first frame shows its files.
 struct Opened {
     name: Option<String>,
+    id: Option<String>,
     main_file: Option<String>,
+    /// The main file's PDF from an earlier compile, beside it.
+    pdf: Option<PathBuf>,
+    settings: AppSettings,
+    /// The project's own compile choices (`.spectrum/settings.json`).
+    compile: Option<serde_json::Value>,
+    real_root: Option<PathBuf>,
     tree: Result<Vec<TreeEntry>, UserNotice>,
     watcher: Option<(
         ProjectWatcher,
@@ -125,8 +210,26 @@ fn open_project(root: &Path, settings_file: Option<&Path>) -> Opened {
             None
         }
     };
+    let pdf = main_file
+        .as_ref()
+        .map(|main| root.join(main).with_extension("pdf"))
+        .filter(|pdf| pdf.is_file());
+    let settings = settings_file
+        .and_then(|file| spectrum_core::settings::load_app_settings(file).ok())
+        .unwrap_or_default();
+    let compile = spectrum_core::settings::read_project_settings(root)
+        .ok()
+        .and_then(|s| s.compile);
     Opened {
+        id: meta
+            .as_ref()
+            .map(|m| m.id.clone())
+            .filter(|id| !id.is_empty()),
         name: meta.map(|m| m.name),
+        pdf,
+        settings,
+        compile,
+        real_root: std::fs::canonicalize(root).ok(),
         main_file,
         tree,
         watcher,
@@ -145,7 +248,60 @@ impl WorkspaceView {
             .try_global::<ExpandedFolders>()
             .and_then(|m| m.0.get(&root).cloned())
             .unwrap_or_default();
+        let pdf = cx.new(|cx| PdfPanel::new(window, cx));
+        let subscriptions = vec![
+            cx.subscribe_in(
+                &pdf,
+                window,
+                |this, _, event: &PdfPanelEvent, window, cx| match event {
+                    PdfPanelEvent::DoubleClicked { page, x, y } => {
+                        this.jump_from_pdf(*page, *x, *y, window, cx);
+                    }
+                    PdfPanelEvent::Loaded { pages } => tracing::info!(pages, "PDF loaded"),
+                    PdfPanelEvent::Failed(err) => tracing::warn!(%err, "the PDF didn't load"),
+                    PdfPanelEvent::ZoomChanged(_) => {}
+                },
+            ),
+            cx.observe_global::<SpectrumTheme>(Self::colour_pages),
+        ];
+        // until the project's own id is read: a folder that was never a project keeps this one
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        root.hash(&mut hasher);
+        let project_id = format!("folder-{:016x}", hasher.finish());
+        let cache_dir = Self::cache_dir(&root, &project_id, cx);
         let mut this = Self {
+            real_root: None,
+            docs: Vec::new(),
+            preview: None,
+            pending_jump: None,
+            jump_notice: None,
+            outline: Vec::new(),
+            outline_task: Task::ready(()),
+            view: ViewMode::default(),
+            tools_open: false,
+            engine_menu: false,
+            pdf,
+            pdf_doc: None,
+            main_file: None,
+            project_id,
+            cache_dir,
+            settings: AppSettings::default(),
+            options: CompileDefaults::default(),
+            runner: Arc::new(Runner::new()),
+            synctex: None,
+            compile_id: 0,
+            compile_task: None,
+            auto_compile: Task::ready(()),
+            edited: false,
+            live: Vec::new(),
+            live_engine: None,
+            diagnostics: Vec::new(),
+            last_compile: None,
+            log: String::new(),
+            servers: Vec::new(),
+            servers_starting: false,
+            mark: None,
+            _subscriptions: subscriptions,
             focus_handle,
             tree_focus: cx.focus_handle(),
             root,
@@ -178,6 +334,94 @@ impl WorkspaceView {
         cx.notify();
     }
 
+    /// The PDF's pages in Settings' colour for the theme showing (light or dark).
+    fn colour_pages(&mut self, cx: &mut Context<Self>) {
+        let colour = if cx.global::<SpectrumTheme>().is_dark() {
+            PageColour::from(self.settings.pdf_page_dark)
+        } else {
+            PageColour::from(self.settings.pdf_page_light)
+        };
+        self.pdf
+            .update(cx, |pdf, cx| pdf.set_page_colour(colour, cx));
+    }
+
+    fn cache_dir(root: &Path, id: &str, cx: &App) -> PathBuf {
+        cx.try_global::<crate::shell::Paths>().map_or_else(
+            || root.join(".spectrum").join("cache"),
+            |paths| paths.0.project_cache_dir(id),
+        )
+    }
+
+    pub fn view_mode(&self) -> ViewMode {
+        self.view
+    }
+
+    /// Editor only, editor and PDF, or PDF only.
+    pub fn set_view_mode(&mut self, view: ViewMode, window: &mut Window, cx: &mut Context<Self>) {
+        self.view = view;
+        if view == ViewMode::Editor {
+            // nothing shows them: their GPU textures go until the pane is back
+            self.pdf.update(cx, PdfPanel::release_textures);
+        } else if view == ViewMode::Pdf {
+            let focus = self.pdf.focus_handle(cx);
+            focus.focus(window, cx);
+        }
+        cx.notify();
+    }
+
+    pub fn tools_open(&self) -> bool {
+        self.tools_open
+    }
+
+    /// Shows or hides the Tools panel under the editor and the PDF.
+    pub fn set_tools_open(&mut self, open: bool, cx: &mut Context<Self>) {
+        self.tools_open = open;
+        cx.notify();
+    }
+
+    /// The PDF pane.
+    pub fn pdf(&self) -> &Entity<PdfPanel> {
+        &self.pdf
+    }
+
+    /// The open file's headings, as the Outline lists them.
+    pub fn outline(&self) -> &[OutlineItem] {
+        &self.outline
+    }
+
+    /// The open file changed: its headings are read again (after `pause`, while typing).
+    fn refresh_outline_after(
+        &mut self,
+        pause: Duration,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.outline_task = cx.spawn_in(window, async move |this, cx| {
+            cx.background_executor().timer(pause).await;
+            let _ = this.update(cx, |this, cx| {
+                this.outline = this
+                    .active()
+                    .and_then(|doc| {
+                        let state = doc.document.read(cx);
+                        state.syntax().map(|syntax| syntax.outline(state.buffer()))
+                    })
+                    .unwrap_or_default();
+                cx.notify();
+            });
+        });
+    }
+
+    fn refresh_outline(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.refresh_outline_after(Duration::from_millis(250), window, cx);
+    }
+
+    /// Another file shows in the editor's place (or none).
+    fn active_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.outline.clear();
+        self.refresh_outline_after(Duration::ZERO, window, cx);
+        cx.notify();
+    }
+
     pub fn project_name(&self) -> &str {
         &self.name
     }
@@ -205,8 +449,12 @@ impl WorkspaceView {
             if let Some(events) = events {
                 use futures::StreamExt as _;
                 let mut events = events;
-                while events.next().await.is_some() {
-                    if this.update_in(cx, WorkspaceView::refresh).is_err() {
+                while let Some(event) = events.next().await {
+                    let seen = this.update_in(cx, |this, window, cx| {
+                        this.on_fs_event(&event, window, cx);
+                        this.refresh(window, cx);
+                    });
+                    if seen.is_err() {
                         break;
                     }
                 }
@@ -220,15 +468,39 @@ impl WorkspaceView {
         opened: Opened,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Option<futures::channel::mpsc::UnboundedReceiver<()>> {
+    ) -> Option<futures::channel::mpsc::UnboundedReceiver<FsEvent>> {
         if let Some(name) = opened.name {
             self.name = name;
         }
-        self.open_file = opened.main_file.map(PathBuf::from);
-        if let Some(main) = self.open_file.clone() {
-            self.reveal(&main, cx);
+        if let Some(id) = opened.id {
+            self.cache_dir = Self::cache_dir(&self.root, &id, cx);
+            self.project_id = id;
         }
+        self.real_root = opened.real_root;
+        self.options =
+            compile::compile_options(&opened.settings.compile_defaults, opened.compile.as_ref());
+        // ponytail: Windows' ANSI code page isn't read yet, so a SyncTeX file naming a path in
+        // it (non-UTF-8 TeX on a non-ASCII path) gives no jump; pass GetACP() when core has it
+        self.synctex = Some(Arc::new(SynctexStore::new(
+            self.root.clone(),
+            self.cache_dir.join("synctex"),
+            None,
+        )));
+        self.settings = opened.settings;
+        self.colour_pages(cx);
+        self.main_file = opened.main_file.map(PathBuf::from);
         self.set_tree(opened.tree, window, cx);
+        if let Some(main) = self.main_file.clone() {
+            self.open(&main, window, cx);
+            // the PDF of an earlier compile shows until the next one
+            if let Some(pdf) = opened.pdf {
+                self.pdf_doc = Some(main);
+                self.pdf.update(cx, |panel, cx| panel.open(pdf, cx));
+            }
+        }
+        // the engines are looked for now, so the first compile doesn't wait for them
+        drop(compile::toolchain(cx));
+        self.start_servers(window, cx);
         let (watcher, rx) = opened.watcher?;
         self.watcher = Some(watcher);
         // the watcher's channel blocks, so a plain thread waits on it and wakes the UI; it ends when
@@ -237,8 +509,8 @@ impl WorkspaceView {
         let spawned = std::thread::Builder::new()
             .name("spectrum-watch".into())
             .spawn(move || {
-                while rx.recv().is_ok() {
-                    if tx.unbounded_send(()).is_err() {
+                while let Ok(event) = rx.recv() {
+                    if tx.unbounded_send(event).is_err() {
                         break;
                     }
                 }
@@ -264,8 +536,14 @@ impl WorkspaceView {
                     p.as_ref()
                         .is_none_or(|p| self.items.iter().any(|i| &i.rel == p))
                 };
-                if !exists(&self.open_file) {
+                // an open file that went stays in its tab, marked deleted
+                let open_tab = self
+                    .open_file
+                    .as_ref()
+                    .is_some_and(|f| self.doc_index(f).is_some());
+                if !exists(&self.open_file) && !open_tab {
                     self.open_file = None;
+                    self.preview = None;
                 }
                 if !exists(&self.selected) {
                     self.selected = None;
@@ -287,16 +565,6 @@ impl WorkspaceView {
             let _ = this.update_in(cx, |this, window, cx| this.set_tree(tree, window, cx));
         });
         task.detach();
-    }
-
-    /// Opens a file in the editor slot, opening the folders above it in the tree.
-    pub fn open(&mut self, rel: &Path, cx: &mut Context<Self>) {
-        self.selected = Some(rel.to_path_buf());
-        if self.items.iter().any(|i| i.rel == rel && !i.is_dir()) {
-            self.open_file = Some(rel.to_path_buf());
-        }
-        self.reveal(rel, cx);
-        cx.notify();
     }
 
     /// Whether `rel` is an open folder in the Files tree.
@@ -359,7 +627,7 @@ impl WorkspaceView {
     }
 
     /// Arrows, Home, End and Enter on the Files tree (2.8's keys).
-    fn on_tree_key(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn on_tree_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let k = &event.keystroke;
         if self.naming.is_some() || k.modifiers.modified() {
             return;
@@ -382,7 +650,7 @@ impl WorkspaceView {
             }
             TreeMove::Expand(rel) => self.set_expanded(&rel, true, cx),
             TreeMove::Collapse(rel) => self.set_expanded(&rel, false, cx),
-            TreeMove::Open(rel) => self.open(&rel, cx),
+            TreeMove::Open(rel) => self.open(&rel, window, cx),
         }
     }
 
@@ -508,11 +776,22 @@ impl WorkspaceView {
             let _ = this.update_in(cx, |this, window, cx| match done {
                 Ok(()) => {
                     match what {
-                        NameFor::NewFile => this.open_file = Some(target.clone()),
-                        NameFor::Rename(from) if this.open_file.as_ref() == Some(&from) => {
-                            this.open_file = Some(target.clone());
+                        NameFor::NewFile => this.show_file(&target, window, cx),
+                        NameFor::Rename(from) => {
+                            this.doc_renamed(&from, &target);
+                            if let Some(rest) = this
+                                .open_file
+                                .as_ref()
+                                .and_then(|f| f.strip_prefix(&from).ok())
+                            {
+                                this.open_file = Some(if rest.as_os_str().is_empty() {
+                                    target.clone()
+                                } else {
+                                    target.join(rest)
+                                });
+                            }
                         }
-                        _ => {}
+                        NameFor::NewFolder => {}
                     }
                     this.reveal(&target, cx);
                     this.selected = Some(target);
@@ -562,6 +841,11 @@ impl WorkspaceView {
                     .unwrap_or_default();
                 match done {
                     Ok(()) => {
+                        // its tab (and those of files inside a folder) goes with it
+                        while let Some(ix) = this.docs.iter().position(|d| d.rel.starts_with(&rel))
+                        {
+                            this.drop_doc(ix, window, cx);
+                        }
                         let notice = UserNotice::new(format!("Moved “{shown}” to the {BIN}"), "");
                         show_notice(window, cx, &notice, Tone::Success);
                         this.refresh(window, cx);

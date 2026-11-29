@@ -20,4 +20,6 @@ pub fn init(
     spectrum_theme::init(cx);
     spectrum_theme::SpectrumTheme::apply(mode, style, cx);
     actions::bind_keys(cx);
+    spectrum_editor::init(cx);
+    spectrum_pdf::bind_keys(cx);
 }
