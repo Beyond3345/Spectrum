@@ -8,6 +8,7 @@ pub mod file_ops;
 pub mod first_run;
 pub mod home;
 pub mod insert;
+pub mod instructions;
 pub mod references;
 pub mod research;
 pub mod runtime;

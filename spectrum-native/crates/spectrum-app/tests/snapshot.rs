@@ -12,6 +12,7 @@
 
 #[cfg(target_os = "macos")]
 mod mac {
+    mod told;
     use gpui_kit::{
         AppContext, Entity, Focusable, VisualTestAppContext, WindowHandle, base::Root, px, size,
     };
@@ -395,6 +396,12 @@ def f(x):
             settings_window(&mut cx, temp.path());
             return;
         }
+        // `SPECTRUM_SNAPSHOT=told` renders session 6g's alone
+        if std::env::var_os("SPECTRUM_SNAPSHOT").is_some_and(|v| v == "told") {
+            let temp = tempfile::tempdir().unwrap();
+            told::told(&mut cx, temp.path());
+            return;
+        }
 
         for (name, mode, style) in [
             ("theme-light", ThemeMode::Light, ColourStyle::Spectrum),
@@ -490,6 +497,7 @@ def f(x):
         widths(&mut cx, temp.path());
         settings_window(&mut cx, temp.path());
         insert_tools(&mut cx, &paths, temp.path());
+        told::told(&mut cx, temp.path());
     }
 
     /// Blueprint 13A and 13B: Insert figure with two project figures as sub-figures, Insert table

@@ -133,8 +133,8 @@ the crate; the ledger links here.
   the palette's appearance commands save them too.
 - Keys typed into Settings go to the keystore (`settings::rows::store_key`); settings keep `spectrum-key:` references.
   `WorkspaceView::use_settings(settings, window, cx)` applies a change to an open workspace (PDF paper, compile reads, checks re-run).
-- Hooks for other sessions: Agents' cards (6f), Skills (6g), the LanguageTool download (5d), Opening files (10a) and This computer's name
-  (8b) are `Section::{LocalAgents, Skills, NotYet}` rows reading "Not in this build yet" (`SettingsView::section`).
+- Hooks for other sessions: Agents' cards (6f), the LanguageTool download (5d), Opening files (10a) and This computer's name
+  (8b) are `Section::{LocalAgents, NotYet}` rows reading "Not in this build yet" (`SettingsView::section`).
 - Snapshots: `SPECTRUM_SNAPSHOT=settings cargo test -p spectrum-app --test snapshot` renders `settings-*` alone (also in the full run),
   including `settings-narrow-*` at the window's smallest size.
 
@@ -172,3 +172,20 @@ the crate; the ledger links here.
   first when it isn't). Action `spectrum::ToggleReferences` (palette: "Show or hide the Reference Helper").
 - `tags::{tag, Look, badge, hue}`: the plan's `.tag` pill. Snapshots `research-*`, `reference-helper-*`, `standard-menu-*` (also
   at 200/268 px and 280/900 px).
+
+## Personas, skills, project instructions (session 6g; `instructions.rs`, `instructions/sheet.rs`, `assistant/told.rs`, `settings/skills.rs`, `workspace/told.rs`)
+
+- `instructions::{skills_dir() ($SPECTRUM_SKILLS, Resources/skills, skills beside the exe, else the repo's), skill_store(&paths),
+  ProjectLink { root, id, cache_dir, main_file }}` (`.instructions()`, `.memory(&paths)`); `instructions::sheet::InstructionsSheet`
+  (AGENTS.md with Use it, the remembered lines, other agents' files with Allow / Leave out / Allow all / Leave all out) emits
+  `InstructionsEvent::{Close, Open(rel), Changed}`; `sheet::agent_name(id)`.
+- Assistant: `set_project(ProjectFn)` (the workspace sets it), `refresh_told` (deferred, off the UI thread), `set_persona`,
+  `persona`, `set_message(text)` (as if typed; `/word` opens the skills menu), `pick_skill(id)`, `picked_skill`. Every request's
+  `Context.instructions` = persona (or default) and `/` skill blocks, then the approved AGENTS.md and remembered lines. New events
+  `AssistantEvent::{OpenFile(rel), ShowInstructions}`; header button "Project instructions and memory".
+- Workspace: `project_link()`, `show_instructions`, `instructions_sheet()`; a saved instruction file (any `read_by` path) is
+  approved/allowed as the user's own (`Instructions::saved`).
+- Settings: `SettingsView::set_project(Option<root>)` (the shell sets it from the open workspace; Skills' "This project" scope),
+  `open_skill(id)`, `new_skill()`, `skills()`; `settings::tag_colour`. The Skills pane replaces 11a's placeholder.
+- Snapshots: `SPECTRUM_SNAPSHOT=told` (also in the full run; cases in `tests/mac/told.rs`): `assistant-told-*`, `assistant-skill-*`,
+  `instructions-sheet-*`, `settings-skills-*`, `settings-skill-files-*`, `settings-skill-new-*`, each also `-narrow-` at 860 × 520.

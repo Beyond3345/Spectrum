@@ -65,6 +65,11 @@ impl AssistantPanel {
             )
             .child(div().flex_1())
             .child(
+                IconButton::plain("assistant-instructions", IconName::BookMarked, theme)
+                    .tooltip("Project instructions and memory")
+                    .on_click(cx.listener(|_, _, _, cx| cx.emit(AssistantEvent::ShowInstructions))),
+            )
+            .child(
                 IconButton::plain("assistant-new", IconName::SquarePen, theme)
                     .tooltip("New chat")
                     .on_click(cx.listener(|this, _, _, cx| this.new_chat(cx))),
@@ -290,12 +295,15 @@ impl AssistantPanel {
             }));
         div()
             .flex_none()
+            .relative()
             .p(px(8.))
             .border_t_1()
             .border_color(theme.border)
             .flex()
             .flex_col()
             .gap(px(6.))
+            .children(self.slash_menu(theme, cx))
+            .child(self.told_chips(theme, cx))
             .when_some(selection, |d, label| {
                 d.child(
                     div()

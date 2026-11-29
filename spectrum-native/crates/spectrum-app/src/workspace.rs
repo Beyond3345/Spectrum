@@ -24,6 +24,7 @@ mod references;
 mod rename;
 mod sidebar;
 mod suggest;
+mod told;
 mod tools;
 mod view;
 mod words;
@@ -209,6 +210,11 @@ pub struct WorkspaceView {
     /// The Assistant panel and the edits it offers, made when first opened.
     assistant: Option<assistant::Assistant>,
     assistant_source: Option<crate::assistant::Source>,
+    /// The Project instructions sheet, while open (session 6g).
+    instructions_sheet: Option<(
+        Entity<crate::instructions::sheet::InstructionsSheet>,
+        Subscription,
+    )>,
     /// Research and the Reference Helper (session 7b).
     refs: references::Refs,
 }
@@ -393,6 +399,7 @@ impl WorkspaceView {
             package_task: Task::ready(()),
             assistant: None,
             assistant_source: None,
+            instructions_sheet: None,
             refs: references::Refs::default(),
         };
         this.load(window, cx);

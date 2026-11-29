@@ -8,7 +8,10 @@ pub(crate) mod markdown;
 mod maths;
 #[cfg(test)]
 mod tests;
+mod told;
 mod view;
+
+pub use told::ProjectFn;
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -53,6 +56,10 @@ pub enum AssistantEvent {
     },
     /// The panel's close button.
     Close,
+    /// Open this project file in the editor (the `AGENTS.md` chip).
+    OpenFile(String),
+    /// Show the Project instructions sheet (`AGENTS.md`, memory, other agents' files).
+    ShowInstructions,
 }
 
 /// One message of the chat.
@@ -118,6 +125,8 @@ pub struct AssistantPanel {
     /// The document didn't build after an applied change: offer Fix with AI.
     fix_offer: bool,
     scroll: ScrollHandle,
+    /// The persona, a `/` skill and the project's notes (session 6g).
+    told: told::Told,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -146,8 +155,10 @@ impl AssistantPanel {
         let subscriptions =
             vec![
                 cx.subscribe_in(&input, window, |this, _, event: &InputEvent, window, cx| {
-                    if let InputEvent::PressEnter { shift: false, .. } = event {
-                        this.send_typed(window, cx);
+                    match event {
+                        InputEvent::PressEnter { shift: false, .. } => this.send_typed(window, cx),
+                        InputEvent::Change => this.typed_changed(cx),
+                        _ => {}
                     }
                 }),
             ];
@@ -164,6 +175,7 @@ impl AssistantPanel {
             maths: HashMap::new(),
             fix_offer: false,
             scroll: ScrollHandle::new(),
+            told: told::Told::default(),
             _subscriptions: subscriptions,
         }
     }
@@ -183,6 +195,16 @@ impl AssistantPanel {
 
     fn send_typed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let text = self.input.read(cx).value().trim().to_owned();
+        // Return in the `/` menu picks its first skill
+        if let Some(first) = self.slash_matches().into_iter().next() {
+            self.pick_skill(first.id, window, cx);
+            return;
+        }
+        let text = if text.is_empty() && self.told.skill.is_some() {
+            "Follow the skill’s instructions for this file.".to_owned()
+        } else {
+            text
+        };
         if text.is_empty() || self.running.is_some() {
             return;
         }
@@ -238,10 +260,15 @@ impl AssistantPanel {
                 text: e.text.clone(),
             })
             .collect();
-        let effort = cx
+        let settings = cx
             .try_global::<crate::shell::Paths>()
-            .and_then(|p| spectrum_core::settings::load_app_settings(&p.0.settings_file()).ok())
-            .map_or(spectrum_ai::Effort::Default, |s| ModelRole::Main.effort(&s));
+            .and_then(|p| spectrum_core::settings::load_app_settings(&p.0.settings_file()).ok());
+        let effort = settings
+            .as_ref()
+            .map_or(spectrum_ai::Effort::Default, |s| ModelRole::Main.effort(s));
+        context.instructions = self.told_instructions(settings.as_ref());
+        // a `/` skill goes with this request only
+        self.told.skill = None;
         let request = assistant::request(&ask, &context, &history, effort);
         let cancel = request.cancel.clone();
         self.entries
