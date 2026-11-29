@@ -50,3 +50,25 @@ the crate; the ledger links here.
   PageDown, ToStart, ToEnd), SelectAll, Backspace, Delete, DeleteWordLeft/Right, Newline, Tab, Outdent, Undo, Redo, Copy, Cut,
   Paste, Fold, Unfold, FoldAll, UnfoldAll, Cancel. Not wired into the workspace yet (4b).
 - Perf: `cargo test --release -p spectrum-editor --test perf -- --ignored --nocapture` (core, language layer); `--test frames` (view).
+- Input, find, typing (2d). `EditorView` is a full `EntityInputHandler`: a composition is typed at every cursor (the
+  platform's ranges are the primary's), is one undo step, is underlined, and the candidate window sits under it
+  (`bounds_for_range`, window coordinates). The keyboard path pairs maths and brackets; `type_text` stays plain.
+- `TypingSettings { continue_lists, close_maths, maths_preview, snippets: Rc<[UserSnippet]> }` is a GPUI global:
+  `TypingSettings::from_settings(&AppSettings)` then `cx.set_global(..)` whenever settings change; `TypingSettings::get(cx)`
+  falls back to everything on with the starters. Snippets: `UserSnippet { id, name, trigger, kinds: Vec<Language>, body }`,
+  `clean_snippets(&Value)` (2.8's rules; not a list = `default_snippets()`), `expand(body, indent) -> Result<Expansion
+  { text, fields }, SnippetError>`, `trigger_before(line_before, language, &snippets)`; `EditorView::insert_snippet(&snippet,
+  range, cx)` for the Insert menu (Tab / Shift-Tab walk its fields, `${0}` last).
+- Find: `SearchQuery { text, case_sensitive, whole_word, regex }`, `.matcher() -> Option<Result<Matcher, SearchError>>`,
+  `Matcher::find_all(&str)`, `.replacement(text, range, with)` (`$&`, `$1`, `$$`). `EditorView::deploy_find(window, cx)`
+  (⌘F / Ctrl+F; the bar sits over the editor's top right, outside its key context), `set_search_query`, `find_next(forward)`
+  (⌘G ⇧⌘G / F3 ⇧F3), `replace_next(with)`, `replace_all(with) -> usize` (one undo step), `close_find`, `is_finding`.
+  Matches are found on the background executor and follow edits. Actions: `Find`, `FindNext`, `FindPrevious`, `PreviewFigure`.
+- Previews: `EditorView` also emits `PreviewEvent::{Maths(MathsSpan { range, tex, display }), MathsHidden, Figure(FigurePiece
+  { piece, name })}`. Maths is asked for after the cursor rests `MATHS_PREVIEW_DELAY` (250 ms) in LaTeX or Markdown maths;
+  answer with `set_maths_image(tex, impl Into<ImageSource>)` or `set_maths_note(tex, "No preview: …")`; Escape hides it
+  until the cursor leaves. `preview_figure(cx)` (⌥⌘P / Shift+Alt+P) emits `Figure` with the piece 2.8's `figureAt` chose.
+  Pure helpers: `maths_at(text, pos, start)`, `paragraph_start(text, pos)` (Markdown), `figure_at(text, selection)`.
+- To-dos: `set_todo_marks(Vec<TodoMark { id, range, hue, title, words, gone: Option<TodoGone::{Removed, Changed}> }>)`
+  and `todo_marks()` (ranges follow edits as 2.8's `todoHighlights.ts`: a view's edit is the person's, `origin: None` is a
+  program's); `TODO` / `\todo` forms are washed on their own. `environment_at_cursor(cx)` (LaTeX) for the status line.
