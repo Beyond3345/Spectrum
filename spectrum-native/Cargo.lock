@@ -9447,6 +9447,7 @@ dependencies = [
  "futures",
  "gpui-kit",
  "image",
+ "regex",
  "serde_json",
  "spectrum-ai",
  "spectrum-checkers",

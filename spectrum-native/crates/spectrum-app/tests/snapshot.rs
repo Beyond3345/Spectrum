@@ -408,6 +408,7 @@ def f(x):
         files_tree(&mut cx, &paths, temp.path());
         first_run(&mut cx, temp.path());
         writing_loop(&mut cx, &paths, temp.path());
+        projects_home(&mut cx, temp.path());
     }
 
     /// Blueprint 1's document, small enough to compile in a second with any TeX.
@@ -601,6 +602,118 @@ The measurements agree with the model to within two per cent.
                 "main, refs, diagrams, circuit, figures: {rows:?}"
             );
             save(cx, window, &format!("files-tree-{suffix}"));
+        }
+    }
+
+    /// A page as a thumbnail: white, a title bar and lines of text, as 2.8 keeps one.
+    fn thumbnail(paths: &AppPaths, id: &str, title_width: u32) {
+        let (w, h) = (360u32, 500u32);
+        let mut page = image::RgbaImage::from_pixel(w, h, image::Rgba([255, 255, 255, 255]));
+        let mut bar = |y: u32, len: u32, height: u32, shade: u8| {
+            for yy in y..y + height {
+                for x in 36..36 + len {
+                    page.put_pixel(x, yy, image::Rgba([shade, shade, shade, 255]));
+                }
+            }
+        };
+        bar(40, title_width, 12, 40);
+        for i in 0..14 {
+            bar(78 + i * 18, 288 - (i * 37 % 90), 5, 175);
+        }
+        let file = paths.project_cache_dir(id).join("thumbnail.png");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        page.save(file).unwrap();
+    }
+
+    /// Blueprint 4's Home: nested folders with colours and a symbol, tags, archived projects and
+    /// thumbnails; then Customise Folder and the template gallery over it.
+    fn projects_home(cx: &mut VisualTestAppContext, dir: &Path) {
+        use spectrum_core::folders::{FolderColour, FolderMark, update_folders};
+        use spectrum_core::project;
+        let paths = app_paths(&dir.join("home"));
+        let make = |name: &str| {
+            let root = spectrum_app::home::new_project(&paths, name).unwrap();
+            let meta = project::read_meta(&root).unwrap().unwrap();
+            (root, meta.id)
+        };
+        let reg = paths.registry_file();
+        let (_, biasing) = make("Ass3 — Biasing");
+        let (dsp_root, dsp) = make("DSP Summary");
+        std::fs::write(
+            dsp_root.join("main.typ"),
+            "= Signal Processing Notes
+",
+        )
+        .unwrap();
+        project::update_meta(&reg, &dsp_root, |m| m.main_file = Some("main.typ".into())).unwrap();
+        let (thesis_root, thesis) = make("Thesis draft");
+        project::set_tags(&reg, &thesis_root, &["Thesis".into()]).unwrap();
+        let (ieee_root, ieee) = make("IEEE paper");
+        project::set_tags(&reg, &ieee_root, &["IEEE 2026".into(), "Thesis".into()]).unwrap();
+        let mut placed = Vec::new();
+        for name in [
+            "Lab 1",
+            "Lab 2",
+            "Week 3 notes",
+            "Week 4 notes",
+            "Past paper 2024",
+        ] {
+            placed.push(make(name).1);
+        }
+        for name in ["Old essay", "2024 report"] {
+            let (root, _) = make(name);
+            project::set_archived(&reg, &root, true).unwrap();
+        }
+        thumbnail(&paths, &biasing, 150);
+        thumbnail(&paths, &dsp, 210);
+        thumbnail(&paths, &thesis, 120);
+        thumbnail(&paths, &ieee, 180);
+        let mut ankie = String::new();
+        update_folders(&paths.settings_file(), |t| {
+            let steam = t.add("STEAM", None).unwrap();
+            let y2 = t.add("Y2T1", None).unwrap();
+            ankie = t.add("Ankie", Some(&y2)).unwrap();
+            let assignments = t.add("Assignments", Some(&y2)).unwrap();
+            let notes = t.add("Notes", Some(&y2)).unwrap();
+            let papers = t.add("Practice Papers", Some(&y2)).unwrap();
+            let mosfet = t.add("MOSFET Labs", None).unwrap();
+            t.set_colour(&ankie, Some(FolderColour::Orange));
+            t.set_colour(&assignments, Some(FolderColour::Green));
+            t.set_colour(&notes, Some(FolderColour::Purple));
+            t.set_mark(&notes, FolderMark::Symbol("book".into()));
+            t.set_colour(&papers, Some(FolderColour::Red));
+            t.set_colour(&mosfet, Some(FolderColour::Green));
+            t.set_mark(&mosfet, FolderMark::Symbol("bolt".into()));
+            for (id, folder) in placed
+                .iter()
+                .zip([&mosfet, &mosfet, &notes, &notes, &papers])
+            {
+                t.place_project(id, Some(folder));
+            }
+            t.place_project(&biasing, Some(&steam));
+            t.place_project(&biasing, None);
+            let _ = assignments;
+        })
+        .unwrap();
+        for (suffix, mode) in [("light", ThemeMode::Light), ("dark", ThemeMode::Dark)] {
+            set_theme(cx, mode, ColourStyle::Spectrum);
+            let (window, shell) = open_shell(cx, paths.clone());
+            settle(cx);
+            save(cx, window, &format!("projects-home-{suffix}"));
+
+            let home = cx.read(|cx| shell.read(cx).home()).unwrap();
+            cx.update_window(window.into(), |_, window, cx| {
+                home.update(cx, |h, cx| h.show_customise(&ankie, window, cx));
+            })
+            .unwrap();
+            save(cx, window, &format!("customise-folder-{suffix}"));
+
+            cx.update_window(window.into(), |_, window, cx| {
+                home.update(cx, |h, cx| h.show_gallery(window, cx));
+            })
+            .unwrap();
+            settle(cx);
+            save(cx, window, &format!("template-gallery-{suffix}"));
         }
     }
 }

@@ -1,33 +1,56 @@
-//! Home: the project folders as a grid or a list, with search and New project (plan Section 3,
-//! "Projects Home & Templates"). The plan draws no mockup for it, so it uses Blueprint 1's system:
-//! one 16 px panel on the app surface, 12 px cards, the Projects area's rose for folders.
+//! Projects Home (plan Blueprint 4): a sidebar with Home, All Projects, the folder tree with counts,
+//! Tags, GitHub and Archived, and Templates and Typst Universe at its foot; the main panel shows the open
+//! folder's folders and projects (or a list view) as tiles with PDF thumbnails or as a list, with sort,
+//! search and an icon-size slider. Folders, tags and view preferences are 2.8's (spectrum-core).
 
+// view builders: one element tree per method, kept on the view so they read like it; a menu's rows
+// each clone what they act on
+#![allow(
+    clippy::too_many_lines,
+    clippy::unused_self,
+    clippy::many_single_char_names
+)]
+
+mod actions;
+mod content;
+mod customise;
+mod gallery;
 mod projects;
+mod sheet_view;
+mod sheets;
+mod sidebar;
+mod thumbs;
+mod universe;
 
-use crate::actions::{NewProject, OpenProject, ShowCommandPalette};
+use crate::actions::{GoUpFolder, NewProject, OpenProject, ShowCommandPalette, ToggleSidebar};
 use gpui_kit::{
-    AnyElement, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight,
-    IntoElement, ParentElement, Render, SharedString, Styled, Subscription, Window, div,
-    prelude::*, px, white,
+    App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight,
+    IntoElement, ParentElement, Render, RenderImage, SharedString, Styled, Subscription, Window,
+    div, prelude::*, px,
 };
-pub use projects::{ProjectCard, load_projects, new_project, time_ago};
-use spectrum_core::{AppPaths, UserNotice};
-use spectrum_theme::{AreaHue, RADIUS_CONTROL, SpectrumTheme};
-use spectrum_ui::input::{Input, InputEvent, InputState};
+pub use projects::{
+    Item, Kind, ProjectCard, home_order, load_projects, new_project, new_project_in, newest_in,
+    time_ago,
+};
+pub(crate) use sheets::templates;
+use spectrum_core::folders::{self, HomePrefs, Layout, ProjectFolders};
+use spectrum_core::settings::{load_app_settings, update_app_settings};
+use spectrum_core::{AppPaths, CoreError, UserNotice};
+use spectrum_theme::SpectrumTheme;
+use spectrum_ui::input::{InputEvent, InputState};
+use spectrum_ui::slider::{SliderEvent, SliderState, SliderValue};
 use spectrum_ui::{
-    PalettePill, Segmented, SpectrumIcon, TITLE_BAR_HEIGHT, TitleBar, Tone, card, fuzzy, icon,
-    panel, prism_bar, shortcut_label, show_notice,
+    PalettePill, SpectrumIcon, TITLE_BAR_HEIGHT, TitleBar, Tone, fuzzy, shortcut_label,
+    show_notice, spectrum_mark,
 };
-use std::path::PathBuf;
-use std::time::SystemTime;
+use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 /// A folder as people say it: `~/Documents/Spectrum`, not the full home path.
-fn tilde(path: &std::path::Path) -> String {
-    match std::env::home_dir().and_then(|home| {
-        path.strip_prefix(home)
-            .ok()
-            .map(std::path::Path::to_path_buf)
-    }) {
+pub(crate) fn tilde(path: &Path) -> String {
+    match std::env::home_dir().and_then(|home| path.strip_prefix(home).ok().map(Path::to_path_buf))
+    {
         Some(rest) => format!("~/{}", rest.display()),
         None => path.display().to_string(),
     }
@@ -37,21 +60,37 @@ pub enum HomeEvent {
     Open(PathBuf),
 }
 
+/// What the main panel shows: Home (at the top or in a folder) or one of the list views.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Place {
+    Home(Option<String>),
+    All,
+    Archived,
+    Tag(String),
+    GitHub,
+}
+
 pub struct HomeView {
     focus_handle: FocusHandle,
     paths: AppPaths,
+    /// Every listed project but template working copies, archived ones included.
     projects: Vec<ProjectCard>,
+    tree: ProjectFolders,
+    tag_colours: BTreeMap<String, String>,
+    prefs: HomePrefs,
+    place: Place,
     loaded: bool,
     search: Entity<InputState>,
-    grid: bool,
-    naming: Option<Entity<InputState>>,
+    icon_size: Entity<SliderState>,
+    thumbs: HashMap<String, Arc<RenderImage>>,
+    sheet: Option<sheets::Sheet>,
     subscriptions: Vec<Subscription>,
 }
 
 impl EventEmitter<HomeEvent> for HomeView {}
 
 impl Focusable for HomeView {
-    fn focus_handle(&self, _: &gpui_kit::App) -> FocusHandle {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus_handle.clone()
     }
 }
@@ -61,7 +100,7 @@ impl HomeView {
         let focus_handle = cx.focus_handle();
         focus_handle.focus(window, cx);
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search projects"));
-        let sub = cx.subscribe_in(
+        let search_sub = cx.subscribe_in(
             &search,
             window,
             |this, _, event: &InputEvent, window, cx| match event {
@@ -70,58 +109,142 @@ impl HomeView {
                 _ => {}
             },
         );
+        let prefs = folders::load_prefs(&paths);
+        let icon_size = cx.new(|_| {
+            SliderState::new()
+                .min(0.75)
+                .max(2.)
+                .step(0.25)
+                .default_value({
+                    #[allow(clippy::cast_possible_truncation, reason = "0.75 to 2")]
+                    let size = prefs.icon_size as f32;
+                    size
+                })
+        });
+        let size_sub = cx.subscribe(&icon_size, |this, _, event: &SliderEvent, cx| {
+            let (SliderEvent::Change(SliderValue::Single(v))
+            | SliderEvent::Release(SliderValue::Single(v))) = event
+            else {
+                return;
+            };
+            this.prefs.icon_size = f64::from(*v);
+            if matches!(event, SliderEvent::Release(_)) {
+                this.save_prefs(cx);
+            }
+            cx.notify();
+        });
+        let settings = load_app_settings(&paths.settings_file()).unwrap_or_default();
+        let place = match settings.open_on {
+            spectrum_core::settings::OpenOn::All => Place::All,
+            spectrum_core::settings::OpenOn::Home => Place::Home(None),
+        };
         let this = Self {
             focus_handle,
+            tree: ProjectFolders::clean(&settings.project_folders),
+            tag_colours: settings.tag_colours,
             paths,
             projects: Vec::new(),
+            prefs,
+            place,
             loaded: false,
             search,
-            grid: true,
-            naming: None,
-            subscriptions: vec![sub],
+            icon_size,
+            thumbs: HashMap::new(),
+            sheet: None,
+            subscriptions: vec![search_sub, size_sub],
         };
         this.reload(window, cx);
         this
     }
 
-    fn reload(&self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Reads the project list afresh, then the thumbnails.
+    pub(crate) fn reload(&self, window: &mut Window, cx: &mut Context<Self>) {
         let paths = self.paths.clone();
         cx.spawn_in(window, async move |this, cx| {
             let loaded = cx
                 .background_executor()
-                .spawn(async move { load_projects(&paths) })
+                .spawn({
+                    let paths = paths.clone();
+                    async move { load_projects(&paths) }
+                })
                 .await;
-            let _ = this.update_in(cx, |this, window, cx| {
+            let Ok(projects) = this.update_in(cx, |this, window, cx| {
                 this.loaded = true;
+                cx.notify();
                 match loaded {
-                    Ok(projects) => this.projects = projects,
-                    Err(notice) => show_notice(window, cx, &notice, Tone::Error),
+                    Ok(projects) => {
+                        this.projects.clone_from(&projects);
+                        projects
+                    }
+                    Err(notice) => {
+                        show_notice(window, cx, &notice, Tone::Error);
+                        Vec::new()
+                    }
                 }
+            }) else {
+                return;
+            };
+            let thumbs = cx
+                .background_executor()
+                .spawn(thumbs::load_thumbnails(paths, projects))
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.thumbs = thumbs.into_iter().collect();
                 cx.notify();
             });
         })
         .detach();
     }
 
-    /// The projects the search leaves, in order.
-    fn shown(&self, cx: &gpui_kit::App) -> Vec<&ProjectCard> {
-        let query = self.search.read(cx).value();
-        if query.trim().is_empty() {
-            return self.projects.iter().collect();
-        }
-        let names: Vec<&str> = self.projects.iter().map(|p| p.name.as_str()).collect();
-        fuzzy::rank(&query, &names, false)
+    /// Where Home is (for tests and the switcher's "Back to …").
+    pub fn place(&self) -> &Place {
+        &self.place
+    }
+
+    pub fn go(&mut self, place: Place, cx: &mut Context<Self>) {
+        self.place = place;
+        cx.notify();
+    }
+
+    /// Opens Home at a folder (`None`: the top).
+    pub fn open_folder(&mut self, folder: Option<String>, cx: &mut Context<Self>) {
+        self.go(Place::Home(folder), cx);
+    }
+
+    /// Opens a sheet over Home, for tests (Customise Folder, the gallery).
+    pub fn show_customise(&mut self, folder: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_customise(folder.to_owned(), window, cx);
+    }
+
+    pub fn show_gallery(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_gallery(window, cx);
+    }
+
+    fn query(&self, cx: &App) -> String {
+        self.search.read(cx).value().trim().to_owned()
+    }
+
+    /// The projects a search matches, in every folder (2.8 searches across Home).
+    fn found(&self, query: &str, archived: bool) -> Vec<&ProjectCard> {
+        let pool: Vec<&ProjectCard> = self
+            .projects
+            .iter()
+            .filter(|p| p.archived == archived)
+            .collect();
+        let names: Vec<&str> = pool.iter().map(|p| p.name.as_str()).collect();
+        fuzzy::rank(query, &names, false)
             .into_iter()
-            .map(|m| &self.projects[m.index])
+            .map(|m| pool[m.index])
             .collect()
     }
 
-    fn open(project: &ProjectCard, window: &mut Window, cx: &mut Context<Self>) {
+    fn open_project(&mut self, project: &ProjectCard, window: &mut Window, cx: &mut Context<Self>) {
         if project.missing {
             let notice = UserNotice::new(
-                format!("Can't open “{}”", project.name),
-                format!("Its folder isn't at {} any more.", project.path.display()),
-            );
+                format!("Can’t open “{}”", project.name),
+                format!("Its folder isn’t at {} any more.", tilde(&project.path)),
+            )
+            .with_action("Choose Locate… in its menu to point it at the folder.");
             show_notice(window, cx, &notice, Tone::Error);
         } else {
             cx.emit(HomeEvent::Open(project.path.clone()));
@@ -129,330 +252,162 @@ impl HomeView {
     }
 
     fn open_first(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(first) = self.shown(cx).first().map(|p| (*p).clone()) {
-            Self::open(&first, window, cx);
+        let query = self.query(cx);
+        let first = if query.is_empty() {
+            None
+        } else {
+            self.found(&query, self.place == Place::Archived)
+                .first()
+                .map(|p| (*p).clone())
+        };
+        if let Some(first) = first {
+            self.open_project(&first, window, cx);
         }
     }
 
     fn on_open(&mut self, _: &OpenProject, window: &mut Window, cx: &mut Context<Self>) {
-        self.open_first(window, cx);
+        self.open_existing(window, cx);
     }
 
     fn on_new(&mut self, _: &NewProject, window: &mut Window, cx: &mut Context<Self>) {
-        self.begin_new(window, cx);
+        self.begin_blank(window, cx);
     }
 
-    fn begin_new(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let input = cx.new(|cx| InputState::new(window, cx).placeholder("Project name"));
-        input.update(cx, |i, cx| i.focus(window, cx));
-        let sub = cx.subscribe_in(
-            &input,
+    fn on_go_up(&mut self, _: &GoUpFolder, _: &mut Window, cx: &mut Context<Self>) {
+        if let Place::Home(Some(id)) = &self.place {
+            let parent = self.tree.folder(id).and_then(|f| f.parent.clone());
+            self.open_folder(parent, cx);
+        }
+    }
+
+    fn on_toggle_sidebar(&mut self, _: &ToggleSidebar, _: &mut Window, cx: &mut Context<Self>) {
+        self.prefs.sidebar_collapsed = !self.prefs.sidebar_collapsed;
+        self.save_prefs(cx);
+        cx.notify();
+    }
+
+    /// The open folder's layout and sort, or the list views' layout.
+    fn layout(&self) -> Layout {
+        match &self.place {
+            Place::Home(at) => self.prefs.home_view(at.as_deref()).0,
+            _ => self.prefs.layout,
+        }
+    }
+
+    pub(crate) fn save_prefs(&self, cx: &mut Context<Self>) {
+        let (paths, prefs) = (self.paths.clone(), self.prefs.clone());
+        cx.background_executor()
+            .spawn(async move {
+                if let Err(err) = folders::save_prefs(&paths, &prefs) {
+                    tracing::warn!(%err, "couldn't keep the Projects page's view");
+                }
+            })
+            .detach();
+    }
+
+    /// Changes the folder tree here and in the settings file.
+    pub(crate) fn change_tree(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        f: impl FnOnce(&mut ProjectFolders) + Send + 'static,
+    ) {
+        f(&mut self.tree);
+        let tree = self.tree.clone();
+        let file = self.paths.settings_file();
+        cx.notify();
+        // ponytail: the whole tree is written as this window has it; a second window's change in between
+        // is lost, as when 2.8 synced the tree between computers (newest wins)
+        self.background(
             window,
-            |this, input, event: &InputEvent, window, cx| match event {
-                InputEvent::PressEnter { .. } => {
-                    let name = input.read(cx).value().to_string();
-                    this.create(name, window, cx);
-                }
-                InputEvent::Blur => {
-                    this.naming = None;
-                    cx.notify();
-                }
-                _ => {}
-            },
+            cx,
+            move || folders::update_folders(&file, |t| *t = tree),
+            |_, _, _, _| {},
         );
-        self.subscriptions.push(sub);
-        self.naming = Some(input);
-        cx.notify();
     }
 
-    fn create(&mut self, name: String, window: &mut Window, cx: &mut Context<Self>) {
-        self.naming = None;
+    /// Changes the tag colours here and in the settings file.
+    pub(crate) fn change_tag_colours(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        f: impl FnOnce(&mut BTreeMap<String, String>),
+    ) {
+        f(&mut self.tag_colours);
+        let colours = self.tag_colours.clone();
+        let file = self.paths.settings_file();
         cx.notify();
-        let paths = self.paths.clone();
+        self.background(
+            window,
+            cx,
+            move || update_app_settings(&file, |s| s.tag_colours = colours),
+            |_, _, _, _| {},
+        );
+    }
+
+    /// Runs blocking `job` off the UI thread, then `done` with its result; an error shows as a notice.
+    pub(crate) fn background<T: Send + 'static>(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        job: impl FnOnce() -> Result<T, CoreError> + Send + 'static,
+        done: impl FnOnce(&mut Self, T, &mut Window, &mut Context<Self>) + 'static,
+    ) {
         cx.spawn_in(window, async move |this, cx| {
-            let made = cx
-                .background_executor()
-                .spawn(async move { new_project(&paths, &name) })
-                .await;
-            let _ = this.update_in(cx, |_, window, cx| match made {
-                Ok(root) => cx.emit(HomeEvent::Open(root)),
-                Err(notice) => show_notice(window, cx, &notice, Tone::Error),
+            let result = cx.background_executor().spawn(async move { job() }).await;
+            let _ = this.update_in(cx, |this, window, cx| match result {
+                Ok(value) => done(this, value, window, cx),
+                Err(err) => show_notice(window, cx, &err.notice(), Tone::Error),
             });
         })
         .detach();
     }
 
-    fn header(
+    /// The title bar (Blueprint 4): the Spectrum mark, "Spectrum / Projects / Home / …" (each part
+    /// opens its folder), the palette pill and + New.
+    fn title_bar(
         &self,
         theme: &SpectrumTheme,
-        count: usize,
+        window: &Window,
         cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
-        let new_fill = theme.area(AreaHue::Flow).band;
-        let folder = tilde(&self.paths.projects_dir);
-        let subtitle = match count {
-            1 => format!("1 project in {folder}"),
-            n => format!("{n} projects in {folder}"),
-        };
-        let search = div()
-            .w(px(240.))
-            .h(px(32.))
-            .px(px(10.))
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .rounded(px(RADIUS_CONTROL))
-            .bg(theme.bg_subtle)
-            .border_1()
-            .border_color(theme.border)
-            .text_size(px(13.))
-            .child(icon(SpectrumIcon::Search, 14., theme.text_tertiary))
-            .child(
-                div()
-                    .flex_1()
-                    .child(Input::new(&self.search).appearance(false)),
-            );
-        let layout = Segmented::new("home-layout")
-            .icon_item(SpectrumIcon::ViewGrid)
-            .icon_item(SpectrumIcon::ViewList)
-            .selected(usize::from(!self.grid))
-            .on_select(cx.listener(|this, ix: &usize, _, cx| {
-                this.grid = *ix == 0;
-                cx.notify();
-            }));
-        let new = div()
-            .id("new-project")
-            .h(px(32.))
-            .px(px(14.))
-            .flex()
-            .items_center()
-            .gap(px(6.))
-            .rounded(px(RADIUS_CONTROL))
-            .bg(new_fill)
-            .hover(move |s| s.bg(new_fill.opacity(0.9)))
-            .text_color(white())
-            .text_size(px(13.))
-            .font_weight(FontWeight::SEMIBOLD)
-            .cursor_pointer()
-            .child(icon(SpectrumIcon::Insert, 15., white()))
-            .child("New project")
-            .on_click(cx.listener(|this, _, window, cx| this.begin_new(window, cx)));
-        div()
-            .flex()
-            .items_end()
-            .gap(px(12.))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .gap(px(6.))
-                    .child(prism_bar(theme).w(px(44.)).h(px(4.)))
-                    .child(
-                        div()
-                            .text_size(px(24.))
-                            .font_weight(FontWeight::BOLD)
-                            .child("Projects"),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(12.))
-                            .text_color(theme.text_tertiary)
-                            .truncate()
-                            .child(subtitle),
-                    ),
-            )
-            .child(search)
-            .child(layout)
-            .child(new)
-    }
-
-    fn name_card(&self, theme: &SpectrumTheme) -> Option<impl IntoElement + use<>> {
-        let input = self.naming.as_ref()?;
-        Some(
-            card(theme)
-                .p(px(14.))
-                .flex()
-                .items_center()
-                .gap(px(12.))
-                .border_color(theme.accent)
-                .child(icon(
-                    SpectrumIcon::Folder,
-                    18.,
-                    theme.area(AreaHue::Projects).text,
-                ))
-                .child(
-                    div()
-                        .flex_1()
-                        .text_size(px(14.))
-                        .child(Input::new(input).appearance(false)),
-                )
-                .child(
-                    div()
-                        .text_size(px(12.))
-                        .text_color(theme.text_tertiary)
-                        .child("Enter makes it from the Simple document template"),
-                ),
-        )
-    }
-
-    fn project_meta(project: &ProjectCard, now: SystemTime) -> String {
-        let when = time_ago(&project.updated_at, now);
-        match (&project.main_file, when.is_empty()) {
-            (Some(main), false) => format!("{main} · {when}"),
-            (Some(main), true) => main.clone(),
-            (None, _) => when,
+    ) -> TitleBar {
+        let mut crumbs: Vec<(SharedString, Option<Place>)> = vec![("Projects".into(), None)];
+        match &self.place {
+            Place::Home(at) => {
+                crumbs.push(("Home".into(), Some(Place::Home(None))));
+                for f in self.tree.path(at.as_deref()) {
+                    crumbs.push((f.name.clone().into(), Some(Place::Home(Some(f.id.clone())))));
+                }
+            }
+            Place::All => crumbs.push(("All Projects".into(), None)),
+            Place::Archived => crumbs.push(("Archived".into(), None)),
+            Place::Tag(tag) => crumbs.push((tag.clone().into(), None)),
+            Place::GitHub => crumbs.push(("GitHub".into(), None)),
         }
-    }
-
-    fn project_tile(
-        &self,
-        ix: usize,
-        project: &ProjectCard,
-        theme: &SpectrumTheme,
-        now: SystemTime,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let area = theme.area(AreaHue::Projects);
-        let meta: SharedString = if project.missing {
-            "Folder missing".into()
-        } else {
-            Self::project_meta(project, now).into()
-        };
-        let meta_colour = if project.missing {
-            theme.red
-        } else {
-            theme.text_tertiary
-        };
-        let glyph = div()
-            .flex_none()
-            .size(px(if self.grid { 40. } else { 30. }))
-            .rounded(px(if self.grid { RADIUS_CONTROL } else { 8. }))
-            .bg(area.soft)
-            .flex()
-            .items_center()
-            .justify_center()
-            .child(icon(
-                SpectrumIcon::Folder,
-                if self.grid { 20. } else { 16. },
-                area.text,
-            ));
-        let name = div()
-            .text_size(px(14.))
-            .font_weight(FontWeight::SEMIBOLD)
-            .truncate()
-            .child(project.name.clone());
-        let meta = div()
-            .text_size(px(12.))
-            .text_color(meta_colour)
-            .truncate()
-            .child(meta);
-        let clicked = project.clone();
-        let base = div()
-            .id(("project", ix))
-            .cursor_pointer()
-            .on_click(cx.listener(move |_, _, window, cx| Self::open(&clicked, window, cx)));
-        let strong = theme.border_strong;
-        if self.grid {
-            base.w(px(232.))
-                .child(
-                    card(theme)
-                        .p(px(14.))
-                        .flex()
-                        .flex_col()
-                        .gap(px(12.))
-                        .hover(move |s| s.border_color(strong))
-                        .child(glyph)
-                        .child(div().flex().flex_col().gap(px(2.)).child(name).child(meta)),
-                )
-                .into_any_element()
-        } else {
-            let hover = theme.bg_hover;
-            base.h(px(48.))
-                .px(px(10.))
-                .flex()
-                .items_center()
-                .gap(px(12.))
-                .rounded(px(RADIUS_CONTROL))
-                .hover(move |s| s.bg(hover))
-                .child(glyph)
-                .child(div().flex_1().min_w_0().child(name))
-                .child(div().w(px(220.)).flex_none().child(meta))
-                .into_any_element()
-        }
-    }
-
-    fn empty_state(theme: &SpectrumTheme, searching: bool) -> impl IntoElement + use<> {
-        let (title, line) = if searching {
-            (
-                "No project has that name",
-                "Try fewer letters, or clear the search.",
-            )
-        } else {
-            (
-                "No projects yet",
-                "New project makes one from the Simple document template.",
-            )
-        };
-        div()
-            .flex_1()
-            .flex()
-            .flex_col()
-            .items_center()
-            .justify_center()
-            .gap(px(8.))
-            .child(icon(
-                SpectrumIcon::FolderOpen,
-                32.,
-                theme.area(AreaHue::Projects).text,
-            ))
-            .child(
-                div()
-                    .text_size(px(15.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(title),
-            )
-            .child(
-                div()
-                    .text_size(px(13.))
-                    .text_color(theme.text_tertiary)
-                    .child(line),
-            )
-    }
-}
-
-impl Render for HomeView {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = cx.global::<SpectrumTheme>().clone();
-        let shown: Vec<ProjectCard> = self.shown(cx).into_iter().cloned().collect();
-        let searching = !self.search.read(cx).value().trim().is_empty();
-        let now = SystemTime::now();
-        let tiles: Vec<AnyElement> = shown
-            .iter()
-            .enumerate()
-            .map(|(ix, p)| self.project_tile(ix, p, &theme, now, cx))
-            .collect();
-        let content = if !self.loaded {
-            div().flex_1().into_any_element()
-        } else if tiles.is_empty() {
-            Self::empty_state(&theme, searching).into_any_element()
-        } else {
+        let last = crumbs.len() - 1;
+        let trail = crumbs.into_iter().enumerate().map(|(ix, (label, to))| {
+            let hover = theme.text;
             div()
-                .id("projects")
-                .flex_1()
-                .min_h_0()
-                .overflow_y_scroll()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .child(div().text_color(theme.text_tertiary).child("/"))
                 .child(
                     div()
-                        .flex()
-                        .when(self.grid, |d| d.flex_wrap().gap(px(12.)))
-                        .when(!self.grid, |d| d.flex_col().gap(px(2.)))
-                        .children(tiles),
+                        .id(("crumb", ix))
+                        .when(ix == last, |d| d.text_color(theme.text_secondary))
+                        .when(ix != last, |d| d.text_color(theme.text_tertiary))
+                        .when_some(to.filter(|_| ix != last), |d, to| {
+                            d.cursor_pointer()
+                                .hover(move |s| s.text_color(hover))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.go(to.clone(), cx);
+                                }))
+                        })
+                        .child(label),
                 )
-                .into_any_element()
-        };
-        let title = TitleBar::new()
+        });
+        TitleBar::new()
             .h(px(TITLE_BAR_HEIGHT))
             .bg(theme.bg_app)
             .border_color(theme.border)
@@ -460,37 +415,55 @@ impl Render for HomeView {
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(8.))
+                    .gap(px(6.))
                     .text_size(px(12.))
-                    .text_color(theme.text_secondary)
+                    .child(spectrum_mark(theme, 19.))
                     .child(
                         div()
                             .font_weight(FontWeight::BOLD)
                             .text_color(theme.text)
-                            .child(concat!("Spectrum ", env!("CARGO_PKG_VERSION"))),
+                            .child("Spectrum"),
                     )
-                    .child("— Projects"),
+                    .children(trail),
             )
-            // Home's palette holds commands only; Quick Open's files belong to a project
             .child(
-                div().pr(px(10.)).child(
-                    PalettePill::new("palette-pill", "Search commands…")
-                        .keys(shortcut_label(
-                            &ShowCommandPalette,
-                            &["Spectrum Home"],
-                            window,
-                        ))
-                        .on_click(|_, window, cx| {
-                            window.dispatch_action(Box::new(ShowCommandPalette), cx);
-                        }),
-                ),
-            );
+                div()
+                    .pr(px(10.))
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    // Home's palette holds commands only; Quick Open's files belong to a project
+                    .child(
+                        PalettePill::new("palette-pill", "Search commands…")
+                            .keys(shortcut_label(
+                                &ShowCommandPalette,
+                                &["Spectrum Home"],
+                                window,
+                            ))
+                            .on_click(|_, window, cx| {
+                                window.dispatch_action(Box::new(ShowCommandPalette), cx);
+                            }),
+                    )
+                    .child(self.new_button(theme, cx)),
+            )
+    }
+}
+
+impl Render for HomeView {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.global::<SpectrumTheme>().clone();
+        let title = self.title_bar(&theme, window, cx);
+        let main = self.content(&theme, window, cx);
+        let sheet = self.render_sheet(&theme, window, cx);
         div()
             .id("home")
             .track_focus(&self.focus_handle)
             .key_context("Home")
             .on_action(cx.listener(Self::on_new))
             .on_action(cx.listener(Self::on_open))
+            .on_action(cx.listener(Self::on_go_up))
+            .on_action(cx.listener(Self::on_toggle_sidebar))
+            .relative()
             .size_full()
             .flex()
             .flex_col()
@@ -498,20 +471,41 @@ impl Render for HomeView {
             .text_color(theme.text)
             .child(title)
             .child(
-                div().flex_1().min_h_0().p(px(8.)).child(
-                    panel(&theme)
-                        .size_full()
-                        .flex()
-                        .flex_col()
-                        .gap(px(20.))
-                        .px(px(28.))
-                        .pt(px(24.))
-                        .pb(px(16.))
-                        .child(self.header(&theme, self.projects.len(), cx))
-                        // session 10a adds the update notice card here
-                        .children(self.name_card(&theme))
-                        .child(content),
-                ),
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .when(!self.prefs.sidebar_collapsed, |d| {
+                        d.child(self.sidebar(&theme, cx))
+                    })
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .py(px(8.))
+                            .pr(px(8.))
+                            .when(self.prefs.sidebar_collapsed, |d| d.pl(px(8.)))
+                            .child(main),
+                    ),
             )
+            .children(sheet)
+    }
+}
+
+/// Says plainly that a control's feature isn't in this build yet.
+pub(crate) fn not_built(window: &mut Window, cx: &mut App, name: &str, comes_with: &str) {
+    let notice = UserNotice::new(
+        format!("{name} isn’t in this build yet"),
+        format!("It arrives with {comes_with}."),
+    );
+    show_notice(window, cx, &notice, Tone::Info);
+}
+
+/// `SpectrumIcon` for a project's kind.
+pub(crate) fn kind_icon(kind: Kind) -> SpectrumIcon {
+    match kind {
+        Kind::Latex => SpectrumIcon::EngineLatex,
+        Kind::Typst => SpectrumIcon::EngineTypst,
+        Kind::Markdown => SpectrumIcon::EngineMarkdown,
     }
 }

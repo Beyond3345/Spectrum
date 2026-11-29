@@ -88,7 +88,7 @@ pub struct HomePrefs {
     /// Sidebar folders showing without the folders inside them.
     pub closed_folders: Vec<String>,
     pub home: BTreeMap<String, HomeView>,
-    /// How large icons are, 1 being Goodnotes' size (2.8's slider: 0.6 to 1.6).
+    /// How large icons are, 1 being Goodnotes' size (2.8's slider: 0.75 to 2 in steps of 0.25).
     pub icon_size: f64,
     #[serde(flatten)]
     pub extra: BTreeMap<String, Value>,

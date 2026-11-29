@@ -11,6 +11,7 @@ gpui_kit::actions!(
         ShowThemePreview,
         ShowSetupPage,
         NewProject,
+        GoUpFolder,
         OpenProject,
         ToggleSidebar,
         NewFile,
@@ -63,6 +64,9 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new(keys!("2"), ShowEditorAndPdf, Some("Workspace")),
         KeyBinding::new(keys!("3"), ShowPdfOnly, Some("Workspace")),
         KeyBinding::new(keys!("n"), NewProject, Some("Home")),
+        // Finder's Enclosing Folder; 2.8's Home
+        KeyBinding::new(keys!("up"), GoUpFolder, Some("Home")),
+        KeyBinding::new(keys!("\\"), ToggleSidebar, Some("Home")),
         KeyBinding::new(keys!("n"), NewFile, Some("Workspace")),
         KeyBinding::new(keys!("shift-n"), NewFolder, Some("Workspace")),
         KeyBinding::new("f2", RenameFile, Some("FileTree")),

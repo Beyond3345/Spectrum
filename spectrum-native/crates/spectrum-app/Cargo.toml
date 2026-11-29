@@ -29,12 +29,13 @@ spectrum-editor.workspace = true
 spectrum-pdf.workspace = true
 spectrum-diagram.workspace = true
 trash.workspace = true
+# Home's thumbnails: the PNG 2.8 also reads, and the frames GPUI draws
+image.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
 # real offscreen rendering for snapshot tests (tests/snapshot.rs)
 gpui-kit = { workspace = true, features = ["test-support"] }
-image.workspace = true
 # the template tests (tests/templates.rs) read the manifest and the sources
 regex.workspace = true
 serde_json.workspace = true
