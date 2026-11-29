@@ -1,5 +1,9 @@
 //! Markdown in two steps, as 2.8's `compileMarkdown`: pandoc writes LaTeX (or Beamer slides) or Typst, which
-//! then compiles like any document, with the PDF beside the .md.
+//! then compiles like any document, with the PDF beside the .md. CJK text gets the bundled font ([`cjk`]), and
+//! the errors come back at their .md lines ([`trace`]).
+
+mod cjk;
+mod trace;
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -14,6 +18,7 @@ use super::{CompileOutcome, Job, LatexEngine, MarkdownEngine};
 use crate::engines::{at_least, version_of};
 use crate::paths::{relative_under, resolve, to_slash};
 use crate::process::{self, Env, Spawn};
+use crate::{Diagnostic, DiagnosticKind, Severity};
 
 const PANDOC_MISSING: &str =
     "Markdown needs pandoc. Download it from Settings › Engines › Markdown.";
@@ -122,17 +127,44 @@ fn is_slides(meta: &BTreeMap<String, Field>) -> bool {
         .is_some_and(|v| matches!(v.as_str(), "true" | "yes" | "beamer"))
 }
 
-/// The .md, then the files its front matter's `include:` names (from its folder, in the project, each once).
-fn inputs(root: &Path, main: &Path, meta: &BTreeMap<String, Field>) -> Vec<PathBuf> {
+/// The .md, then the files its front matter's `include:` names (from its folder, in the project, each once), and
+/// the names that aren't a file in the project.
+fn inputs(root: &Path, main: &Path, meta: &BTreeMap<String, Field>) -> (Vec<PathBuf>, Vec<String>) {
     let mut files = vec![main.to_path_buf()];
+    let mut missing = Vec::new();
     let dir = main.parent().unwrap_or(root);
     for name in meta.get("include").map(Field::values).unwrap_or_default() {
         let abs = resolve(dir, Path::new(name));
-        if relative_under(root, &abs).is_some() && abs.is_file() && !files.contains(&abs) {
+        if relative_under(root, &abs).is_none() || !abs.is_file() {
+            missing.push(name.to_owned());
+        } else if !files.contains(&abs) {
             files.push(abs);
         }
     }
-    files
+    (files, missing)
+}
+
+/// A warning for each name the front matter's `include:` gives that isn't a file in the project, at its line.
+fn missing_includes(missing: &[String], main: &MainFile, source: &str) -> Vec<Diagnostic> {
+    missing
+        .iter()
+        .map(|name| {
+            let line = source
+                .find(name.as_str())
+                .and_then(|k| u32::try_from(source[..k].matches('\n').count() + 1).ok());
+            Diagnostic {
+                path: Some(PathBuf::from(&main.rel)),
+                line,
+                column: line.map(|_| 1),
+                severity: Severity::Warning,
+                message: format!(
+                    "The front matter’s include: names {name}, which isn’t a file in the project."
+                ),
+                kind: DiagnosticKind::MissingFile,
+                context: None,
+            }
+        })
+        .collect()
 }
 
 /// pandoc's `--bibliography`: none when the front matter names one (pandoc reads it), else every .bib in the
@@ -321,7 +353,9 @@ async fn run_pandoc(
     // a ```mermaid block's picture, which the crossref filter looks for
     env.set(
         "SPECTRUM_MERMAID_DIR",
-        job.root().join(".spectrum").join("mermaid"),
+        job.root()
+            .join(spectrum_core::project::APP_DIR)
+            .join("mermaid"),
     );
     let exit = process::run(
         Spawn {
@@ -367,12 +401,14 @@ pub(super) async fn compile(job: &mut Job<'_>, main: &MainFile) -> CompileOutcom
     let root = job.root().to_path_buf();
     let md_dir = main.dir().to_path_buf();
     let (_, project) = files::project_entries(&root);
-    let inputs = inputs(&root, &main.abs, &meta);
-    let text: String = inputs
+    let (inputs, missing) = inputs(&root, &main.abs, &meta);
+    let parts = parts_of(&root, main, &inputs);
+    let text: String = parts
         .iter()
-        .map(|f| read_text(f))
+        .map(|p| p.text.as_str())
         .collect::<Vec<_>>()
         .join("\n\n");
+    let missing = missing_includes(&missing, main, &source);
     let mut args: Vec<OsString> = Vec::new();
     let name = format!("{}.{}", main.base(), if typst { "typ" } else { "tex" });
     let out_file = generated.join(&name);
@@ -395,11 +431,11 @@ pub(super) async fn compile(job: &mut Job<'_>, main: &MainFile) -> CompileOutcom
             .ok()
             .and_then(|b| serde_json::from_slice::<Value>(&b).ok());
         let (Ok(true), Some(mut doc)) = (read, doc) else {
-            return pandoc_failed(job, label);
+            return pandoc_failed(job, label, main, &parts);
         };
         vet_images(&mut doc, &root, &md_dir);
         if std::fs::write(&json, doc.to_string()).is_err() {
-            return pandoc_failed(job, label);
+            return pandoc_failed(job, label, main, &parts);
         }
         args.extend([json.into_os_string(), "--from=json".into()]);
         args.push(
@@ -413,24 +449,86 @@ pub(super) async fn compile(job: &mut Job<'_>, main: &MainFile) -> CompileOutcom
     }
     args.extend(common_args(job, main, &meta, &project));
     if !typst {
+        if let Some(font) = cjk::cjk_font(&text, &meta, &request.font_dirs) {
+            args.extend(cjk::latex_args(font).map(OsString::from));
+        }
         let mut media = OsString::from("--extract-media=");
         media.push(generated.join("media"));
         args.push(media);
     }
     args.extend(["-o".into(), out_file.clone().into_os_string()]);
     if !matches!(run_pandoc(job, &pandoc, args, &md_dir).await, Ok(true)) || !out_file.is_file() {
-        return pandoc_failed(job, label);
+        return pandoc_failed(job, label, main, &parts);
     }
-    if typst {
-        let typ = root_relative_images(&read_text(&out_file), &root, &md_dir);
-        return super::typst::compile(job, main, Some(typ)).await;
+    // pandoc's own warnings (a citation with no entry) follow the engine's
+    let pandoc_warnings = trace::pandoc_warnings(&job.sink.log, &parts, &main.rel);
+    let mut outcome = if typst {
+        // the page colour and the CJK font as first lines of Spectrum's, which the errors are traced through
+        let typ = format!(
+            "{}{}{}",
+            request
+                .page_colour
+                .as_deref()
+                .and_then(super::typst::page_fill)
+                .unwrap_or_default(),
+            cjk::typst_line(&text, &meta, &job.tools.typst_fonts),
+            root_relative_images(&read_text(&out_file), &root, &md_dir)
+        );
+        let mut outcome = super::typst::compile(job, main, Some(typ.clone())).await;
+        let found = std::mem::take(&mut outcome.diagnostics);
+        outcome.diagnostics = trace::trace(found, &typ, &parts, &main.rel);
+        outcome.diagnostics.extend(pandoc_warnings);
+        outcome
+    } else {
+        latex_pdf(job, main, out_file, &text, &parts, pandoc_warnings).await
+    };
+    outcome.diagnostics.extend(missing);
+    outcome
+}
+
+/// The document's files with their names in the project and their text.
+fn parts_of(root: &Path, main: &MainFile, inputs: &[PathBuf]) -> Vec<trace::Part> {
+    inputs
+        .iter()
+        .map(|abs| trace::Part {
+            abs: abs.clone(),
+            file: if *abs == main.abs {
+                main.rel.clone()
+            } else {
+                relative_under(root, abs)
+                    .map(|p| to_slash(&p))
+                    .unwrap_or_default()
+            },
+            text: read_text(abs),
+        })
+        .collect()
+}
+
+/// pandoc's LaTeX compiled like any document, with the PDF beside the .md: TeX's errors first, then its warnings,
+/// each traced to the .md and listed once, then pandoc's warnings and the characters a font has no glyph for.
+async fn latex_pdf(
+    job: &mut Job<'_>,
+    main: &MainFile,
+    out_file: PathBuf,
+    text: &str,
+    parts: &[trace::Part],
+    pandoc_warnings: Vec<Diagnostic>,
+) -> CompileOutcome {
+    let generated = read_text(&out_file);
+    let generated_name = out_file
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let (engine, latexmk_engine) = unicode_engine(job, job.request.engine, text);
+    // Compile with page colour: its lines on the \documentclass line, so the traced lines stay where they were
+    if let Some(hex) = &job.request.page_colour {
+        let _ = std::fs::write(&out_file, latex::page_colour_lines(&generated, hex));
     }
-    let (engine, latexmk_engine) = unicode_engine(job, request.engine, &text);
     let generated_main = MainFile {
         abs: out_file,
         rel: main.rel.clone(),
     };
-    latex::compile_document(
+    let mut outcome = latex::compile_document(
         job,
         engine,
         &generated_main,
@@ -439,7 +537,20 @@ pub(super) async fn compile(job: &mut Job<'_>, main: &MainFile) -> CompileOutcom
             latexmk_engine,
         }),
     )
-    .await
+    .await;
+    let mut found = trace::latex_diagnostics(&outcome.log, &generated_name);
+    found.extend(trace::latex_warnings(&outcome.log));
+    let (errors, warnings): (Vec<_>, Vec<_>) = trace::trace(found, &generated, parts, &main.rel)
+        .into_iter()
+        .partition(|d| d.severity == Severity::Error);
+    let glyphs = trace::missing_glyphs(&outcome.log, parts, &main.rel);
+    outcome.diagnostics = errors
+        .into_iter()
+        .chain(warnings)
+        .chain(pandoc_warnings)
+        .chain(glyphs)
+        .collect();
+    outcome
 }
 
 fn pandoc_problem(version: &str, typst: bool) -> Option<String> {
@@ -460,11 +571,18 @@ fn pandoc_problem(version: &str, typst: bool) -> Option<String> {
     })
 }
 
-fn pandoc_failed(job: &mut Job<'_>, label: &str) -> CompileOutcome {
+fn pandoc_failed(
+    job: &mut Job<'_>,
+    label: &str,
+    main: &MainFile,
+    parts: &[trace::Part],
+) -> CompileOutcome {
     if job.cancel.is_cancelled() {
         return CompileOutcome::stopped(label, job.take_log());
     }
-    CompileOutcome::failed(label, PANDOC_UNREADABLE, job.take_log())
+    let mut outcome = CompileOutcome::failed(label, PANDOC_UNREADABLE, job.take_log());
+    outcome.diagnostics = trace::pandoc_errors(&outcome.log, &main.rel, parts);
+    outcome
 }
 
 #[cfg(test)]

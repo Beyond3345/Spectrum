@@ -29,6 +29,32 @@ the crate; the ledger links here.
   `Output(line)`. Outcome: `status` (Succeeded/Failed/Stopped/TimedOut), `engine`, `diagnostics` (project
   paths), `pdf` (build folder), `pdf_copy` (beside the source), `synctex` (hand to `SynctexStore::keep`),
   `log` (200 kB), `error`, `biber_missing`. `out_dir` is emptied per compile; `<out_dir>-tmp`, `<out_dir>-md`.
+- Compile extras (session 3d), as request fields: `cache_dir` (`<cache>/<project id>`; `None` = a scratch build:
+  nothing kept, no PDF beside the source), `fresh` (Recompile from scratch), `only_file` (Only the open chapter:
+  `\includeonly`, one pass; outcome `only`), `page_colour` (`#rrggbb`; LaTeX by `page_colour_lines(tex, hex)` in
+  a copy, Typst and Markdown too), `precompile` (pdfLaTeX preamble format in `build-files/<doc>/pdflatex.format`,
+  made behind a good compile; `stop_preamble_formats()`), `source_copy: Option<SourceCopy { root, main }>` (TeX
+  runs the copy, its folders first; log mapped by `copy_log_paths(log, from, to)`, outcome `synctex_copy` for
+  `SynctexStore::keep`), `tex_dirs` / `font_dirs` (xjyutping, CJK fonts), `latexmk_engine`. Kept build files per
+  document per engine (`build-files/<doc>/<engine>`, `.complete` last; one pass when nothing changed; a kept file
+  TeX chokes on → once more from scratch), Biber skipped when nothing it reads changed (`<base>.bibrun`), latexmk
+  in a kept folder of its own, each document's last good `.aux` in `aux-files/<doc>`, `\externaldocument`s
+  compiled first when stale (outcome `linked`), `% !TEX recipe` / `% !TEX options` (untrusted: TeX's programs
+  and safe options only, none where not confined). `external_documents(tex)`, `kept_aux_labels(cache, doc)`.
+  A Tectonic compile of a biblatex document downloads Spectrum's Biber first (needs `Toolchain.manifest`),
+  streaming `CompileEvent::Status`. `CompileOutcome::refused(engine, why)`.
+- Typst: compiles go through a kept `typst watch` per project when `cache_dir` is set (`stop_typst_watch(root)`
+  before removing a Typst or closing a project); `export_typst(&toolchain, &request, TypstExport::{PdfA, PdfUa,
+  Png, Svg, Html}, out_dir, &cancel) -> ExportOutcome { file, diagnostics, log, error }` (PNG/SVG zipped when
+  several pages). Markdown: CJK fonts (Noto Serif SC/TC unless front matter names one), errors and warnings traced
+  to `.md` lines, missing glyphs.
+- Previews: `preview_document(tex, piece)`, `maths_document(preamble_tex, maths, display, Some((text, page)))`
+  (`Rgb`, `MATHS_PREAMBLE`), `compile_preview(&toolchain, root, main_rel, document, engine, out_dir, &cancel)`
+  (a confined scratch build from a copy), `preview_dir(cache, kind)`, `PREVIEW_MAX`.
+- Status: `compile_status(engine, &output_lines)` (2.8's `compileStatus.ts`: "Running pdfLaTeX, pass 2: reading
+  article.cls", Tectonic's download counts).
+- Warm-up: `warm_up_tectonic(&toolchain, templates, marker, online) -> WarmUpState::{Idle, Preparing, Ready}`,
+  `warm_up_state()`, `tectonic_online()`; gives way to a user's Tectonic compile.
 - Trust and sandbox: `is_trusted(&paths, id, root)`, `set_trusted(..)` (`DATA_DIR/trusted-projects.json`,
   2.8's format). Mac: `CompileSandbox::new(data_dir, home)` (`confinement()`, sandbox-exec profile, thinned
   Biber and real python3 in `DATA_DIR/compile-cache`); `blocked_notes(log, pass_log, confined, failed)`.

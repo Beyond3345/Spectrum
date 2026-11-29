@@ -69,7 +69,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | L8 | Toggleable Assistant panel (`⌘L`) | fe/editor/Composer.tsx | 6b | built (docked under the editor, 2.8's place; toolbar Assistant and ⌘L) |
 | L9 | Editor top bar with Insert, Figure, Table, Diagram, Jyutping, Assistant, Grammar, Insights, Tools, Agent | fe/app/EditorPage.tsx | 1c | partial (buttons say "isn't in this build yet") |
 | L10 | Open-file tabs in the top bar | fe/app/EditorPage.tsx | 4b (was 2c: needs the editor in the workspace) | built (4b: tabs in the editor pane with an unsaved dot and close; no cap of six) |
-| L11 | Compile split button and Save checkpoint in the header | fe/app/EditorPage.tsx | 3d compile extras / 8 | partial (button only) |
+| L11 | Compile split button and Save checkpoint in the header | fe/app/EditorPage.tsx | 3d compile extras / 8 | partial (3d: the split menu, Compile is Stop while running; Save checkpoint: 8) |
 | L12 | Project switcher in the header (folders in place, TeX/Typ/MD marks) | fe/app/ProjectSwitcher.tsx | 1d projects page & templates | built (engine line icons for TeX/Typ/MD, folders as submenus) |
 | L13 | Per-project layout memory (sidebar collapsed, view, split, outline open, PDF zoom, PDF sidebar tab) | fe/app/EditorPage.tsx (DEFAULT_LAYOUT) | 4c PDF extras | not started |
 | L14 | Header keeps one height whether the sidebar shows or not | fe/app/EditorPage.tsx | 1c | built |
@@ -196,7 +196,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | E27 | Each theme colour changeable per mode (bg, fg, gutter, active line, selection, cursor, command, comment, bracket, maths, argument, environment) | fe/app/settings.ts (editorColours) | 2e | built (2e: `editorColours` per mode on top of the theme; the colour wells are 11a's) |
 | E28 | Editing keys Standard / Vim / Emacs; `:w` saves in Vim | fe/editor/keymaps.ts | 2e | built (2e: Vim (modes, motions, operators, text objects, registers, `.`, search, `:w :s :N`) and Emacs keys as a layer over the editor's commands; mode pill) |
 | E29 | Shortcuts customisable (see Settings S-SH) | fe/app/shortcuts.ts | 2e | built (2e: 2.8's table bound from `shortcuts` in settings; the recording pane is 11a's) |
-| E30 | Errors and warnings of the last compile underlined at their place, hover for the message | fe/editor/compileMarks.ts | 3d / 5c | not started |
+| E30 | Errors and warnings of the last compile underlined at their place, hover for the message | fe/editor/compileMarks.ts | 3d / 5c | partial (4b/3d: underlines and gutter dots; the hover message: 5c) |
 | E31 | Overfull/underfull boxes not underlined unless the setting is on | fe/app/settings.ts (underlineBoxWarnings) | 5c | not started |
 | E32 | Right-click menu: Cut, Copy, Paste, Preview this figure, Add to-do here, Cite from Zotero…, Jyutping wraps, Format document, spelling fixes | fe/app/EditorPage.tsx | 4b (+ owners; was 2c) | partial (4b: Cut, Copy, Paste; the other items with their owners) |
 | E33 | Scope bars by nesting depth (3.0.0 plan addition) | plan | 2c | built (built in the view, click to jump; in the workspace since 4b) |
@@ -218,14 +218,14 @@ into the docked bottom-left panel the plan now draws (row L4).
 | C9 | `$`, `\(`, `\[`, `\left(` add closers; Backspace in an empty pair removes both (setting) | fe/editor/smartTyping.ts | 2d | built (setting read from `TypingSettings`; its Settings row is 11a's) |
 | C10 | `''` gives two quotes; `'`/`"` not auto-paired in LaTeX/Markdown, `'` not in Typst | CHANGELOG 2.6.3 | 2d | built |
 | C11 | Return after `\item` continues the list, on an empty item ends it; Typst lists too (setting) | fe/editor/smartTyping.ts | 2d | built (and Markdown lists, quotes and task items) |
-| C12 | `\ref{notes:` completes labels of a linked `\externaldocument` | fe/editor/latexEditor.ts | 3d compile extras | not started |
+| C12 | `\ref{notes:` completes labels of a linked `\externaldocument` | fe/editor/latexEditor.ts | 3d compile extras | partial (3d: `kept_aux_labels` reads a linked document's labels; the completion: 5c) |
 | C13 | Typst completion of the project's `#let` functions without Tinymist; `⌘`-click a quoted path opens it | fe/editor/latexEditor.ts | 2d | not started |
 | C14 | Markdown/Typst citation completion `@key`, `[@key]`; Markdown `@` lists labels (`@fig:`) | fe/editor/latexEditor.ts | 2d | not started |
 | C15 | Citation with a page/pages/chapter/section locator, in LaTeX, Typst and Markdown | fe/editor/citationLocator.check.ts | 7b research & references UI | not started |
 | C16 | Built-in snippets for common environments | fe/editor/userSnippets.ts | 2d | built (2.8's five starters) |
 | C17 | User snippets: name, trigger, file kinds, text with `${1:x}`, `${0}`; trigger + Tab or from Insert (+); synced with settings | fe/app/SnippetsPane.tsx, fe/editor/userSnippets.ts | 2d | partial (trigger + Tab, tab stops, from settings; `insert_snippet` for Insert (+), 2f; Settings pane S-SN1 is 11a's) |
 | C18 | Maths at the cursor drawn under it (LaTeX, Markdown) with the document's macros; note for unknown commands; Esc hides | fe/editor/mathPreview.ts, fe/editor/texMacros.ts | 2d → 3d (renderer) | partial (maths found, 250 ms rest, popover, note, Esc; the renderer and the document's macros are 3d's) |
-| C19 | Preview this figure (`⌥⌘P` / `⇧⌥P`): tikzpicture/table/figure/equation or selection compiled alone with the preamble, confined, in a panel under the editor, recompiling a second after changes | fe/editor/figurePreview.ts, be/services/figurePreview.js | 3d compile extras | partial (2d: the keys and the piece, as `PreviewEvent::Figure`) |
+| C19 | Preview this figure (`⌥⌘P` / `⇧⌥P`): tikzpicture/table/figure/equation or selection compiled alone with the preamble, confined, in a panel under the editor, recompiling a second after changes | fe/editor/figurePreview.ts, be/services/figurePreview.js | 3d compile extras | built (3d) |
 | C20 | AI autocomplete `⌥/`, accept with Tab; abandons on typing/moving/Esc and re-asks on pause | fe/app/EditorPage.tsx (suggest) | 6b | built |
 | C21 | Mermaid blocks in Markdown highlighted as diagrams | fe/editor/mermaidBlocks.ts | 2b | not started |
 
@@ -282,7 +282,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | I28 | Every xjyutping option (size, position, cell width, colours, fancy tones, lazy sounds, script, line breaks, alignment) with a live sample preview, saved with the project | fe/app/JyutpingSheet.tsx, be/routes/jyutping.js | 9a | partial (options, checks, `preview_document`/`preview_cache_key`; no sheet or preview compile yet) |
 | I29 | Chinese support added (xeCJK or luatexja-fontspec) with the chosen font; changing font/engine edits existing lines | be/services/jyutpingService.js | 9a | partial (`jyutping_preamble` swaps the CJK package and edits the font line; no UI yet) |
 | I30 | Six bundled Chinese fonts (Noto Serif/Sans TC/SC, LXGW WenKai TC/SC) or any installed font | be/data/fonts.json | 9a + 3d | partial (`BUNDLED_FONTS` with URLs and hashes, `bundled_fonts`; download is 3d) |
-| I31 | Auto/pdfLaTeX switches to XeLaTeX while Jyutping is on, logged | be/services/compileService.js | 3d | not started |
+| I31 | Auto/pdfLaTeX switches to XeLaTeX while Jyutping is on, logged | be/services/compileService.js | 3d | built (3d) |
 | I32 | Completion lists xjyutping commands; right-click wraps | fe/app/EditorPage.tsx | 9a | partial (`XJYUTPING_COMMANDS`, `jyutping_wrap`; editor wiring not done) |
 
 ## Compile & engines
@@ -290,58 +290,58 @@ into the docked bottom-left panel the plan now draws (row L4).
 | # | Feature | 2.8.1 source | 3.0.0 session | Status |
 |---|---|---|---|---|
 | CE1 | Compile `⌘↩` builds the main file | be/services/compileService.js | 3a + 4b | built (4b: button, `⌘↩`, palette) |
-| CE2 | Compile the open document `⇧⌘↩`; menu lists other documents to compile once | fe/app/EditorPage.tsx | 3d | not started |
+| CE2 | Compile the open document `⇧⌘↩`; menu lists other documents to compile once | fe/app/EditorPage.tsx | 3d | built (3d) |
 | CE3 | Compile becomes Stop while running; Stop compilation keeps the last PDF | be/routes/compile.js | 3a + 3d | partial (4b: Stop compiling in Compile's menu and the palette, the last PDF stays; the button itself turning into Stop: 3d) |
 | CE4 | Engines pdfLaTeX, XeLaTeX, LuaLaTeX, Latexmk (`-norc`), Tectonic, Auto | be/services/compileService.js | 3a | partial (runner; 4b: the engine is chosen in Compile's menu and kept in the project) |
 | CE5 | Auto picks from `% !TEX program` and packages, falls back to Tectonic | be/services/compileService.js | 3a | partial |
 | CE6 | Built-in Tectonic 0.17 downloads bundle and packages on first use; offline compile says so | be/services/engineService.js | 3a | partial |
 | CE7 | Built-in Typst 0.15.1; projects pin a version; older versions installed/removed in Settings | be/services/typstService.js | 3a + 3e | partial (pin; install/remove logic; UI 11a) |
 | CE8 | Markdown via pandoc to LaTeX or Typst (PDF engine per project) | be/services/markdownService.js | 3a | partial |
-| CE9 | Compiler (this project) saved in `.spectrum/settings.json`; Use the default; Use for all projects | fe/app/EditorPage.tsx | 3d | partial (settings fields in core) |
-| CE10 | Auto compile Off or after 1–10 s pause; newer auto compile replaces a stale one | fe/app/EditorPage.tsx | 3d | partial (4b runs it from the saved choice, a newer one replacing a stale one; the menu to choose it: 3d) |
-| CE11 | Typst Auto compile As you type (0.3 s) | fe/app/EditorPage.tsx | 3d | partial (4b runs it from the saved choice; the menu to choose it: 3d) |
+| CE9 | Compiler (this project) saved in `.spectrum/settings.json`; Use the default; Use for all projects | fe/app/EditorPage.tsx | 3d | built (3d) |
+| CE10 | Auto compile Off or after 1–10 s pause; newer auto compile replaces a stale one | fe/app/EditorPage.tsx | 3d | built (3d) |
+| CE11 | Typst Auto compile As you type (0.3 s) | fe/app/EditorPage.tsx | 3d | built (3d) |
 | CE12 | Bibliography tool Auto/BibTeX/Biber; `% !BIB program` | be/services/compileService.js | 3a | partial |
 | CE13 | Fast draft mode (one pass, images as boxes) | be/services/compileService.js | 3a + 3d | partial (draft flag) |
 | CE14 | Compile error handling: Try despite errors / Stop on first error | fe/app/settings.ts | 3a + 3d | partial (halt_on_error) |
 | CE15 | `% !TEX root` in a chapter compiles the document it names | be/services/compileService.js | 3a | partial |
 | CE16 | makeindex and makeglossaries when needed | be/services/compileService.js | 3a | partial |
 | CE17 | Extra passes only when the log asks or read-back files changed | be/services/compileService.js | 3a | partial |
-| CE18 | Build files (.aux, .bbl, .toc) kept per document per compiler; unchanged doc in one pass; damaged .aux cleared and retried | be/services/compileService.js | 3d compile extras | not started (decision 65) |
-| CE19 | Biber skipped when citations and .bib are unchanged | be/services/compileService.js | 3d | not started (decision 65) |
-| CE20 | Latexmk in a kept folder of its own, back to the last good build after error/Stop | be/services/compileService.js | 3d | not started |
-| CE21 | Precompile the preamble (pdfLaTeX format, checked to give the same pages, remade when the preamble changes) | be/services/preambleFormat.js | 3d | not started (decision 65) |
-| CE22 | Only the open chapter (`\includeonly`) with Whole document to go back | fe/app/EditorPage.tsx | 3d | not started (decision 65) |
-| CE23 | `\externaldocument` (xr-hyper): linked document compiled first when stale | be/services/compileService.js | 3d | not started (decision 65) |
-| CE24 | `% !TEX recipe = …` with `%DOC%`, `%OUTDIR%`, `%DIR%`; `% !TEX options`; untrusted runs only TeX programs | be/services/buildRecipe.js | 3d | not started (decision 65) |
-| CE25 | Recompile from scratch (clears kept files) and Recompile all (linked documents first) | fe/app/EditorPage.tsx | 3d | not started |
-| CE26 | Compile with page colour (PDF gets the preview's light page colour; document's own colour wins) | fe/app/EditorPage.tsx | 3d | not started (decision 65) |
+| CE18 | Build files (.aux, .bbl, .toc) kept per document per compiler; unchanged doc in one pass; damaged .aux cleared and retried | be/services/compileService.js | 3d compile extras | built (3d) |
+| CE19 | Biber skipped when citations and .bib are unchanged | be/services/compileService.js | 3d | built (3d) |
+| CE20 | Latexmk in a kept folder of its own, back to the last good build after error/Stop | be/services/compileService.js | 3d | built (3d) |
+| CE21 | Precompile the preamble (pdfLaTeX format, checked to give the same pages, remade when the preamble changes) | be/services/preambleFormat.js | 3d | built (3d) |
+| CE22 | Only the open chapter (`\includeonly`) with Whole document to go back | fe/app/EditorPage.tsx | 3d | built (3d) |
+| CE23 | `\externaldocument` (xr-hyper): linked document compiled first when stale | be/services/compileService.js | 3d | built (3d) |
+| CE24 | `% !TEX recipe = …` with `%DOC%`, `%OUTDIR%`, `%DIR%`; `% !TEX options`; untrusted runs only TeX programs | be/services/buildRecipe.js | 3d | built (3d) |
+| CE25 | Recompile from scratch (clears kept files) and Recompile all (linked documents first) | fe/app/EditorPage.tsx | 3d | built (3d) |
+| CE26 | Compile with page colour (PDF gets the preview's light page colour; document's own colour wins) | fe/app/EditorPage.tsx | 3d | built (3d, in the compile menu) |
 | CE27 | macOS sandbox for every LaTeX compile program incl. Markdown and composer compiles; restricted shell escape stays on | be/services/compileSandbox.js | 3b | partial (crate) |
 | CE28 | Blocked actions explained in Logs | be/services/compileSandbox.js | 3b | partial (blocked_notes) |
 | CE29 | Trust this project (asks first; full shell escape, no sandbox; kept on this computer, not in the project; copies need trust again) | be/services/trustService.js | 3b + 3d | partial (trust store) |
 | CE30 | Windows: Trust only turns on shell escape; matched by folder creation time | be/services/trustService.js | 3b | partial |
-| CE31 | Confined Tectonic reaches the network through Spectrum's proxy gate | be/services/networkProxy.js | 3d | not started (decision 65) |
-| CE32 | Tectonic warm-up | be/services/tectonicWarmUp.js | 3d | not started (decision 65) |
+| CE31 | Confined Tectonic reaches the network through Spectrum's proxy gate | be/services/networkProxy.js | 3d | partial (3d: the Mac profile lets a confined Tectonic reach port 443 directly; a proxy-only network isn't gated) |
+| CE32 | Tectonic warm-up | be/services/tectonicWarmUp.js | 3d | built (3d) |
 | CE33 | Biber for Tectonic: downloaded on need; notice over the PDF with one-click download and recompile when offline | fe/editor/BiberNotice.tsx, be/routes/engines.js | 3e | partial (download logic; download-on-need in the runner and the PDF notice not started) |
-| CE34 | Live output while compiling: engine output in the PDF's place, with a status line (file downloading/reading, counts); per engine setting | fe/editor/LiveCompile.tsx | 3d | partial (4b: the output shows in the PDF's place for engines the setting names; the status line: 3d) |
-| CE35 | Open Logs when a compile fails (setting) | fe/app/settings.ts | 3d | partial (4b honours the setting; its switch: 11a) |
+| CE34 | Live output while compiling: engine output in the PDF's place, with a status line (file downloading/reading, counts); per engine setting | fe/editor/LiveCompile.tsx | 3d | built (3d) |
+| CE35 | Open Logs when a compile fails (setting) | fe/app/settings.ts | 3d | partial (honoured, and Logs opens on errors; its switch: 11a) |
 | CE36 | Checkpoint after a successful compile | be/services/versionService.js | 8 | not started |
 | CE37 | MiKTeX installs missing packages without asking (hidden window) | be/services/compileService.js | 3a | partial |
 | CE38 | TeX folder for a second TeX installation, searched before PATH | fe/app/settings.ts (texFolder) | 3a + 11a | partial (with_tex_folder) |
 | CE39 | Login-shell PATH plus texbin/Homebrew/MiKTeX found | tauri/src/main.rs | 3a | partial |
 | CE40 | Windows: Biber finds `.bib` in folders the code page can't spell (大學) | be/services/compileService.js | 3a | partial |
-| CE41 | Markdown CJK text in Noto Serif SC/TC unless front matter names a font; XeLaTeX for it; Korean warning | be/services/markdownService.js | 3d | not started (decision 65) |
+| CE41 | Markdown CJK text in Noto Serif SC/TC unless front matter names a font; XeLaTeX for it; Korean warning | be/services/markdownService.js | 3d | built (3d) |
 | CE42 | Markdown citations APA 7 unless `csl:`; pandoc-crossref `@fig:` numbers | be/services/markdownService.js | 3a | partial (csl, crossref filter) |
 | CE43 | Markdown `include:` front matter to split files; Logs names the file of each error | be/services/markdownService.js | 3a + 3d | partial (mapping errors deferred) |
-| CE44 | Markdown errors mapped back to `.md` lines | be/services/markdownService.js | 3d | not started (decision 65) |
+| CE44 | Markdown errors mapped back to `.md` lines | be/services/markdownService.js | 3d | built (3d) |
 | CE45 | Markdown `slides: true` makes Beamer slides | be/services/markdownService.js | 3a | partial |
-| CE46 | Mermaid blocks in Markdown drawn in the PDF and Word; caption makes a numbered figure | be/routes/markdown.js (mermaid) | 3d | not started |
-| CE47 | Typst watch mode | be/services/typstService.js | 3d | not started (decision 65) |
-| CE48 | Typst export: PDF/A-2b, PDF/UA-1, PNG and SVG (zipped per page), HTML (experimental) | be/services/typstService.js | 3d | not started (SVG in decision 65) |
-| CE49 | Failed Typst export lists each place in Logs and marks the editor | fe/app/EditorPage.tsx | 3d | not started |
+| CE46 | Mermaid blocks in Markdown drawn in the PDF and Word; caption makes a numbered figure | be/routes/markdown.js (mermaid) | 3d | not started (needs 9e's Mermaid renderer; a block compiles as code meanwhile) |
+| CE47 | Typst watch mode | be/services/typstService.js | 3d | built (3d) |
+| CE48 | Typst export: PDF/A-2b, PDF/UA-1, PNG and SVG (zipped per page), HTML (experimental) | be/services/typstService.js | 3d | built (3d) |
+| CE49 | Failed Typst export lists each place in Logs and marks the editor | fe/app/EditorPage.tsx | 3d | built (3d) |
 | CE50 | Older pinned Typst handled (fletcher version, PDF include from 0.14) | be/services/typstService.js | 3a + 9b | partial |
 | CE51 | Compile writes only the PDF into the project; SyncTeX and kept files in the data folder | be/services/compileService.js | 3a | partial (decision 63) |
 | CE52 | Pre-2.1 projects: diagrams/images moved on first compile | be/services/compileService.js | 1d | not started |
-| CE53 | xjyutping folder setting overrides Spectrum's copy | fe/app/settings.ts | 3d | not started |
+| CE53 | xjyutping folder setting overrides Spectrum's copy | fe/app/settings.ts | 3d | built (3d; its field: 11a) |
 
 ### Engine downloads & system check
 
@@ -382,7 +382,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | PDF20 | Add to-do here on a PDF page | fe/app/EditorPage.tsx | 11c | not started |
 | PDF21 | Live (Typst): Tinymist's preview as you type; says why when it can't show, Back to the PDF | fe/editor/liveFrame.ts, be/routes/tinymist.js | 4c | not started |
 | PDF22 | Markdown live preview (eye): maths, Mermaid, numbered refs, pictures; follows scroll; double-click goes to the line | fe/editor/MarkdownPreview.tsx, fe/editor/previewText.ts | 4c | not started |
-| PDF23 | Chapter-only compile named in the PDF pane | fe/app/EditorPage.tsx | 3d | not started |
+| PDF23 | Chapter-only compile named in the PDF pane | fe/app/EditorPage.tsx | 3d | built (3d) |
 | PDF24 | 100-page TikZ PDF within memory budget; tile cache | — | 4a | built (peak 127.6 MB of 128; `tests/perf.rs`) |
 
 ## Diagnostics & logs
@@ -391,10 +391,10 @@ into the docked bottom-left panel the plan now draws (row L4).
 |---|---|---|---|---|
 | D1 | Log parsed: errors first, warnings, file and line, for pdfLaTeX/XeLaTeX/LuaLaTeX/Latexmk/Tectonic | fe/editor/compileLog.ts, be/services/compileLog.js | 3c | built (4b: underlines, gutter dots and the Logs list) |
 | D2 | Typst diagnostics parsed | be/services/typstService.js | 3c | built (4b: underlines, gutter dots and the Logs list) |
-| D3 | Tools › Logs: Warnings and errors list, rows jump to the line; Full log | fe/editor/tools/LogsTab.tsx | 3d | partial (4b: the list, rows jump to the line; Full log and the rest: 3d) |
-| D4 | Tools opens on Logs when the last compile had errors | fe/app/EditorPage.tsx | 3d | partial (4b: with the "open Logs when a compile fails" setting; always-on-errors: 3d) |
+| D3 | Tools › Logs: Warnings and errors list, rows jump to the line; Full log | fe/editor/tools/LogsTab.tsx | 3d | built (3d; Fix with AI: 6) |
+| D4 | Tools opens on Logs when the last compile had errors | fe/app/EditorPage.tsx | 3d | built (3d) |
 | D5 | Fix with AI on a log error: fix compiled on a copy first, "Builds." / "Still fails at"; opens Settings › Models without a model | fe/editor/tools/LogsTab.tsx | 6b | partial (Fix with AI offered in the Assistant after an applied change fails to build; Logs-row button is 3d's) |
-| D6 | Status line of the compile (compileStatus) | fe/editor/compileStatus.ts | 3d | not started |
+| D6 | Status line of the compile (compileStatus) | fe/editor/compileStatus.ts | 3d | built (3d) |
 | D7 | Diagnostic details / Copy diagnostics in Settings | fe/app/SettingsSheet.tsx | 11a | not started |
 
 ## Spelling & grammar
@@ -750,10 +750,10 @@ into the docked bottom-left panel the plan now draws (row L4).
 | S-ED6 | Font, size, keys, light/dark themes, colours | fe/app/settings.ts | 2e | partial (2e: every one read from settings and applied; the pane is 11a's) |
 | **Engines** | | | | |
 | S-EN1 | Open Logs on failure; Underline boxes | fe/app/settings.ts | 3d | not started |
-| S-EN2 | LaTeX tab: compiler, auto compile, error handling, bib tool, draft, precompile, syntax check, live output per engine, TeX folder, xjyutping folder | fe/app/SettingsSheet.tsx | 3d + 11a | not started |
+| S-EN2 | LaTeX tab: compiler, auto compile, error handling, bib tool, draft, precompile, syntax check, live output per engine, TeX folder, xjyutping folder | fe/app/SettingsSheet.tsx | 3d + 11a | partial (3d: the compile menu carries the compiler, auto compile, bib tool, draft, precompile, syntax check; the Settings tab: 11a) |
 | S-EN3 | Typst tab: default version, install/remove versions, Tinymist | fe/app/SettingsSheet.tsx | 3e | partial (logic in spectrum-compile; UI 11a) |
 | S-EN4 | Markdown tab: PDF engine, pandoc download | fe/app/SettingsSheet.tsx | 3e | partial (logic in spectrum-compile; UI 11a) |
-| S-EN5 | Changed for this project marker vs defaults | fe/app/SettingsSheet.tsx | 3d | not started |
+| S-EN5 | Changed for this project marker vs defaults | fe/app/SettingsSheet.tsx | 3d | partial (3d: the menu offers Use the default / Use for all projects for a project's own choice; the Settings marker: 11a) |
 | **Spelling & grammar** | | | | |
 | S-LA1 | Languages list with search, Add a language, Download per dictionary, project list (Give this project its own list / Use my list) | fe/app/SettingsSheet.tsx | 5d | not started |
 | S-LA2 | Check spelling as you type; English grammar Harper/LanguageTool; style suggestions; serial comma | fe/app/settings.ts | 5d | not started |

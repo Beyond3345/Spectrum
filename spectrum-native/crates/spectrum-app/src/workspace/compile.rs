@@ -13,7 +13,7 @@ use gpui_kit::{App, Context, Global, Task, Window};
 use spectrum_compile::{
     BibTool, CompileEvent, CompileOutcome, CompileRequest, CompileStatus, Diagnostic,
     EngineManifest, Engines, LatexEngine, MarkdownEngine, Severity, Toolchain, Trust, bundled_dir,
-    system_search_path, with_tex_folder,
+    system_search_path, tectonic_online, warm_up_tectonic, with_tex_folder,
 };
 use spectrum_core::settings::{self, CompileDefaults, CompileEngine, LiveOutput};
 use spectrum_core::{AppPaths, UserNotice};
@@ -55,7 +55,20 @@ fn find_toolchain(paths: Option<AppPaths>) -> Option<Arc<Toolchain>> {
         }
     };
     let engines = Engines::new(&paths, engines_dir(), system_search_path(), &manifest);
-    Some(Arc::new(Toolchain::new(engines, &paths.data_dir)))
+    let mut tools = Toolchain::new(engines, &paths.data_dir);
+    // Biber is downloaded when a Tectonic compile needs it; Typst finds the bundled CJK fonts
+    tools.manifest = Some(Arc::new(manifest));
+    tools
+        .typst_fonts
+        .extend(super::jyutping_compile::bundled_cjk_fonts());
+    Some(Arc::new(tools))
+}
+
+/// Finds the engines again at the next compile (after a download).
+pub(super) fn forget_toolchain(cx: &mut App) {
+    if cx.has_global::<Toolchains>() {
+        cx.remove_global::<Toolchains>();
+    }
 }
 
 /// The folder of the engines Spectrum carries: `$SPECTRUM_ENGINES` when developing, else beside the executable.
@@ -70,12 +83,60 @@ pub(super) fn toolchain(cx: &mut App) -> SharedToolchain {
         return found.0.clone();
     }
     let paths = cx.try_global::<Paths>().map(|p| p.0.clone());
+    let data = paths.as_ref().map(|p| p.data_dir.clone());
     let task = cx
         .background_executor()
         .spawn(async move { find_toolchain(paths) })
         .shared();
     cx.set_global(Toolchains(task.clone()));
+    // the built-in Tectonic's first compiles download for minutes: the templates warm it up behind
+    let found = task.clone();
+    cx.spawn(async move |_| {
+        if let (Some(tools), Some(data)) = (found.await, data) {
+            let warmed = spawn_tokio(async move {
+                let marker = data.join("engines").join("tectonic-warm-up.json");
+                warm_up_tectonic(&tools, latex_templates(), marker, tectonic_online).await
+            })
+            .await;
+            tracing::info!(state = ?warmed, "Tectonic warm-up");
+        }
+    })
+    .detach();
     task
+}
+
+/// The built-in LaTeX templates (their folders and main files), as the templates' manifest lists them.
+fn latex_templates() -> Vec<(PathBuf, PathBuf)> {
+    let seed = std::env::var_os("SPECTRUM_TEMPLATES")
+        .map(PathBuf::from)
+        .or_else(|| {
+            let exe = std::env::current_exe().ok()?;
+            let dir = exe.parent()?;
+            [dir.join("../Resources/templates"), dir.join("templates")]
+                .into_iter()
+                .find(|d| d.join("manifest.json").is_file())
+        })
+        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../templates"));
+    let manifest: serde_json::Value = std::fs::read(seed.join("manifest.json"))
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default();
+    let plain = |s: &str, ext: bool| {
+        !s.is_empty()
+            && s.chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || (ext && c == '.'))
+    };
+    manifest["templates"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|t| {
+            let id = t["id"].as_str()?;
+            let main = t["mainFile"].as_str()?;
+            (plain(id, false) && plain(main, true) && main.to_ascii_lowercase().ends_with(".tex"))
+                .then(|| (seed.join(id), PathBuf::from(main)))
+        })
+        .collect()
 }
 
 /// How the last compile ended, for the Logs list's heading.
@@ -84,6 +145,33 @@ pub struct LastCompile {
     pub status: CompileStatus,
     pub engine: String,
     pub error: Option<String>,
+    /// The document it built.
+    pub doc: PathBuf,
+    /// The built-in Tectonic needed Spectrum's Biber and it isn't downloaded (Logs offers it).
+    pub biber_missing: bool,
+    /// The chapter typeset alone (Only the open chapter).
+    pub only: Option<String>,
+    /// Documents compiled first for their cross-references, and whether each compiled.
+    pub linked: Vec<(PathBuf, bool)>,
+}
+
+/// What a compile is asked to do.
+#[derive(Debug, Clone, Default)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "independent switches of one compile"
+)]
+pub struct CompileAsk {
+    /// Another document than the compile target, compiled once.
+    pub doc: Option<PathBuf>,
+    /// Started by a pause in typing: says nothing when it fails, no syntax check.
+    pub auto: bool,
+    /// Recompile from scratch: the document's kept build files go first.
+    pub fresh: bool,
+    /// The whole document even when Only the open chapter is on.
+    pub whole: bool,
+    /// The syntax check has passed or was answered "Compile anyway".
+    pub checked: bool,
 }
 
 /// A project's own compile choices over the app's defaults (2.8's `effectiveCompile`): halt on
@@ -121,7 +209,7 @@ pub(super) const ENGINES: [(CompileEngine, &str); 6] = [
     (CompileEngine::Tectonic, "Tectonic"),
 ];
 
-fn latex_engine(engine: CompileEngine) -> LatexEngine {
+pub(super) fn latex_engine(engine: CompileEngine) -> LatexEngine {
     match engine {
         CompileEngine::Auto => LatexEngine::Auto,
         CompileEngine::PdfLatex => LatexEngine::PdfLatex,
@@ -205,33 +293,28 @@ impl WorkspaceView {
 
     /// Chooses the project's LaTeX engine (kept in its `.spectrum/settings.json`, as 2.8 did).
     pub fn set_engine(&mut self, engine: CompileEngine, cx: &mut Context<Self>) {
-        self.options.engine = engine;
-        self.engine_menu = false;
-        cx.notify();
-        let root = self.root.clone();
-        cx.background_executor()
-            .spawn(async move {
-                let saved = settings::update_project_settings(&root, |s| {
-                    let mut own = s
-                        .compile
-                        .take()
-                        .and_then(|v| v.as_object().cloned())
-                        .unwrap_or_default();
-                    if let Ok(name) = serde_json::to_value(engine) {
-                        own.insert("engine".into(), name);
-                    }
-                    s.compile = Some(serde_json::Value::Object(own));
-                });
-                if let Err(err) = saved {
-                    tracing::warn!(%err, "can't keep the project's engine choice");
-                }
-            })
-            .detach();
+        self.compile_menu = false;
+        self.set_compile_option("engine", serde_json::to_value(engine).ok(), cx);
     }
 
-    fn request(&self, main: &Path) -> CompileRequest {
+    /// A request for `main` with this project's choices and no extras.
+    pub(super) fn compile_request(&self, main: &Path) -> CompileRequest {
+        self.request(main, &CompileAsk::default())
+    }
+
+    fn request(&self, main: &Path, ask: &CompileAsk) -> CompileRequest {
         let out_dir = self.cache_dir.join("build").join(main);
         let mut request = CompileRequest::new(self.root.clone(), main.to_path_buf(), out_dir);
+        request.cache_dir = Some(self.cache_dir.clone());
+        request.fresh = ask.fresh;
+        request.precompile = self.options.precompile;
+        request.page_colour = self.page_colour();
+        // the open chapter, when it isn't the document itself (the runner checks the document \include's it)
+        request.only_file = self
+            .open_file
+            .clone()
+            .filter(|f| self.chapter_only && !ask.fresh && !ask.whole && f.as_path() != main)
+            .filter(|f| f.extension().is_some_and(|e| e.eq_ignore_ascii_case("tex")));
         let o = &self.options;
         request.engine = latex_engine(o.engine);
         request.markdown_engine = match o.markdown_engine {
@@ -252,7 +335,25 @@ impl WorkspaceView {
     /// Compiles the main file. A compile already running is stopped first. `auto`: started by
     /// a pause in typing, so it says nothing when it fails.
     pub fn compile(&mut self, auto: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(main) = self.compile_target() else {
+        self.compile_with(
+            CompileAsk {
+                auto,
+                ..CompileAsk::default()
+            },
+            window,
+            cx,
+        );
+    }
+
+    /// Compiles as `ask` says: the compile target or another document, from scratch, the whole
+    /// document. A non-automatic LaTeX compile asks first when TexLab found syntax errors.
+    #[allow(
+        clippy::needless_pass_by_value,
+        reason = "callers build the ask in place"
+    )]
+    pub fn compile_with(&mut self, ask: CompileAsk, window: &mut Window, cx: &mut Context<Self>) {
+        let auto = ask.auto;
+        let Some(main) = ask.doc.clone().or_else(|| self.compile_target()) else {
             if !auto {
                 let notice = UserNotice::new(
                     "There’s no document to compile",
@@ -262,13 +363,21 @@ impl WorkspaceView {
             }
             return;
         };
+        if !auto
+            && !ask.checked
+            && self.options.syntax_check
+            && !self.syntax_check_passes(&main, &ask, window, cx)
+        {
+            return;
+        }
         self.compile_id += 1;
         let id = self.compile_id;
         self.compiling = true;
         self.edited = false;
         self.live.clear();
         self.live_engine = None;
-        self.engine_menu = false;
+        self.live_status.clear();
+        self.compile_menu = false;
         cx.notify();
 
         let saved = self.save_all(window, cx);
@@ -278,7 +387,8 @@ impl WorkspaceView {
         let tex_folder = self.settings.tex_folder.clone();
         let paths = cx.try_global::<Paths>().map(|p| p.0.clone());
         let (project_id, root) = (self.project_id.clone(), self.root.clone());
-        let plain = self.request(&main);
+        let plain = self.request(&main, &ask);
+        let jyutping = super::jyutping_compile::JyutpingAsk::new(self, cx);
         let job_main = main.clone();
         self.compile_task = Some(cx.spawn_in(window, async move |this, cx| {
             saved.await;
@@ -326,15 +436,24 @@ impl WorkspaceView {
                 {
                     tools.engines = tools.engines.with_search_path(path);
                 }
-                let outcome = runner.compile(&tools, &request, Some(tx)).await;
+                // Jyutping: the xjyutping folders and fonts, and the engine or auto mode's copy it needs
+                let prepared = match jyutping.prepare(&mut request, &tools) {
+                    Ok(prepared) => prepared,
+                    Err(error) => {
+                        return CompileOutcome::refused(request.engine.name(), error);
+                    }
+                };
+                let mut outcome = runner.compile(&tools, &request, Some(tx)).await;
                 // SyncTeX's file is kept before any jump can ask for it
                 if let (Some(store), Some(built)) = (&store, &outcome.synctex) {
                     let main = request.project_root.join(&request.main_file);
                     let cwd = main.parent().unwrap_or(&request.project_root);
-                    if let Err(err) = store.keep(&slashed(&request.main_file), built, cwd, None) {
+                    let copy = outcome.synctex_copy.as_deref();
+                    if let Err(err) = store.keep(&slashed(&request.main_file), built, cwd, copy) {
                         tracing::warn!(%err, "can't keep the SyncTeX file");
                     }
                 }
+                prepared.finish(&mut outcome);
                 outcome
             })
             .await;
@@ -364,6 +483,7 @@ impl WorkspaceView {
             match event {
                 CompileEvent::Engine(engine) => self.live_engine = Some(engine),
                 CompileEvent::Output(line) => self.live.push(line),
+                CompileEvent::Status(text) => self.live_status = text,
             }
         }
         if self.live.len() > LIVE_LINES {
@@ -416,6 +536,8 @@ impl WorkspaceView {
             self.pdf_doc = Some(main.to_path_buf());
             self.pdf.update(cx, |panel, cx| panel.open(pdf.clone(), cx));
         }
+        // a failed compile with errors opens Logs (D4), as does one Settings ask to open it for
+        let has_errors = errors > 0 || outcome.biber_missing;
         let failed = matches!(
             outcome.status,
             CompileStatus::Failed | CompileStatus::TimedOut
@@ -429,7 +551,7 @@ impl WorkspaceView {
             });
             let notice = UserNotice::new("The compile didn’t finish cleanly", detail);
             show_notice(window, cx, &notice, Tone::Error);
-            if self.settings.open_logs_on_fail {
+            if self.settings.open_logs_on_fail || has_errors {
                 self.tools_open = true;
             }
         }
@@ -437,8 +559,26 @@ impl WorkspaceView {
             status: outcome.status,
             engine: outcome.engine,
             error: outcome.error,
+            doc: main.to_path_buf(),
+            biber_missing: outcome.biber_missing,
+            only: outcome.only,
+            linked: outcome.linked,
         });
         self.log = outcome.log;
+        // Recompile all: the next document in line
+        if let Some(next) = self.recompile_queue.pop() {
+            self.compile_with(
+                CompileAsk {
+                    doc: Some(next),
+                    whole: true,
+                    checked: true,
+                    ..CompileAsk::default()
+                },
+                window,
+                cx,
+            );
+            return;
+        }
         // edits made while it ran are owed another (2.8's autoWaiting)
         if self.edited {
             self.schedule_auto_compile(window, cx);

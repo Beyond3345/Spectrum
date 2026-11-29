@@ -111,7 +111,7 @@ impl Env {
             .unwrap_or_default()
     }
 
-    fn without_secrets(&self) -> impl Iterator<Item = &(OsString, OsString)> {
+    pub(crate) fn without_secrets(&self) -> impl Iterator<Item = &(OsString, OsString)> {
         self.0.iter().filter(|(name, _)| !secret_name(name))
     }
 }
@@ -397,7 +397,7 @@ fn command_for(
 }
 
 /// `CreateProcess` needs the extended-length form for a working folder beyond `MAX_PATH`.
-fn working_dir(cwd: &Path) -> PathBuf {
+pub(crate) fn working_dir(cwd: &Path) -> PathBuf {
     if cfg!(windows) && cwd.as_os_str().len() >= 248 && !cwd.to_string_lossy().starts_with(r"\\?\")
     {
         let text = cwd.to_string_lossy();

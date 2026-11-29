@@ -1,11 +1,10 @@
-//! The Tools panel under the editor and the PDF. Its Logs tab lists the last compile's errors
-//! and warnings; a click goes to the line. Review, Versions and GitHub arrive with their
-//! sessions, as does the rest of the Logs tab (the whole output, filters, fixes: session 3d).
+//! The Tools panel under the editor and the PDF: its tabs and the compile's summary; the Logs
+//! tab's body is `logs.rs`. Review, Versions and GitHub arrive with their sessions.
 
+use super::WorkspaceView;
 use super::view::not_built;
-use super::{Jump, WorkspaceView};
 use gpui_kit::{Context, FontWeight, IntoElement, ParentElement, Styled, div, prelude::*, px};
-use spectrum_compile::{CompileStatus, Diagnostic, Severity};
+use spectrum_compile::{CompileStatus, Severity};
 use spectrum_theme::{SpectrumTheme, ToolsTab};
 use spectrum_ui::{SpectrumIcon, icon, panel};
 
@@ -52,76 +51,6 @@ impl WorkspaceView {
         }
     }
 
-    fn log_row(
-        ix: usize,
-        diagnostic: &Diagnostic,
-        theme: &SpectrumTheme,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
-        // never colour alone: the word says it too
-        let (label, colour) = match diagnostic.severity {
-            Severity::Error => ("Error", theme.red),
-            Severity::Warning => ("Warning", theme.amber),
-        };
-        let place = match (&diagnostic.path, diagnostic.line) {
-            (Some(path), Some(line)) => format!("{}:{line}", super::compile::slashed(path)),
-            (Some(path), None) => super::compile::slashed(path),
-            _ => String::new(),
-        };
-        let target = diagnostic
-            .path
-            .clone()
-            .zip(diagnostic.line)
-            .map(|(path, line)| (path, (line as usize).saturating_sub(1)));
-        let hover = theme.bg_hover;
-        div()
-            .id(("log", ix))
-            .min_h(px(24.))
-            .px(px(8.))
-            .py(px(3.))
-            .flex()
-            .items_start()
-            .gap(px(8.))
-            .rounded(px(8.))
-            .text_size(px(12.))
-            .when(target.is_some(), |d| {
-                d.cursor_pointer().hover(move |s| s.bg(hover))
-            })
-            .child(
-                div()
-                    .flex_none()
-                    .w(px(62.))
-                    .flex()
-                    .items_center()
-                    .gap(px(5.))
-                    .child(div().size(px(7.)).rounded_full().bg(colour))
-                    .child(
-                        div()
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(theme.text_secondary)
-                            .child(label),
-                    ),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .text_color(theme.text)
-                    .child(diagnostic.message.clone()),
-            )
-            .child(
-                div()
-                    .flex_none()
-                    .text_color(theme.text_tertiary)
-                    .child(place),
-            )
-            .on_click(cx.listener(move |this, _, window, cx| {
-                if let Some((path, line)) = &target {
-                    this.jump_to(path, Jump::Line(*line), window, cx);
-                }
-            }))
-    }
-
     pub(super) fn tools_panel(
         &self,
         theme: &SpectrumTheme,
@@ -157,32 +86,6 @@ impl WorkspaceView {
                         not_built(window, cx, tab.name(), "its own panel");
                     }
                 })
-        });
-        let rows: Vec<_> = self
-            .diagnostics
-            .iter()
-            .enumerate()
-            .map(|(ix, d)| Self::log_row(ix, d, theme, cx).into_any_element())
-            .collect();
-        let failure = self
-            .last_compile
-            .as_ref()
-            .filter(|_| !self.compiling)
-            .and_then(|last| last.error.clone());
-        let empty = rows.is_empty().then(|| {
-            let line = if self.compiling {
-                "The errors and warnings show here when it finishes."
-            } else if self.last_compile.is_none() {
-                "Compile to see the errors and warnings here."
-            } else {
-                "No errors or warnings."
-            };
-            div()
-                .px(px(8.))
-                .py(px(6.))
-                .text_size(px(12.))
-                .text_color(theme.text_tertiary)
-                .child(line)
         });
         let hover = theme.bg_hover;
         panel(theme)
@@ -224,37 +127,33 @@ impl WorkspaceView {
                             .on_click(cx.listener(|this, _, _, cx| this.set_tools_open(false, cx))),
                     ),
             )
-            .child(
-                div()
-                    .id("tools-logs")
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .p(px(6.))
-                    .flex()
-                    .flex_col()
-                    .gap(px(1.))
-                    .when_some(failure, |d, error| {
-                        d.child(
-                            div()
-                                .px(px(8.))
-                                .py(px(4.))
-                                .text_size(px(12.))
-                                .text_color(theme.text_secondary)
-                                .child(error),
-                        )
-                    })
-                    .children(rows)
-                    .children(empty),
-            )
+            .child(self.logs_body(theme, cx))
     }
 
     /// The running compile's output, where the PDF is (Settings' `liveOutput`): the last lines,
     /// newest at the foot.
-    pub(super) fn live_pane(lines: &[String], theme: &SpectrumTheme) -> impl IntoElement + use<> {
+    pub(super) fn live_pane(
+        lines: &[String],
+        status: Option<String>,
+        theme: &SpectrumTheme,
+    ) -> impl IntoElement + use<> {
         let shown = &lines[lines.len().saturating_sub(120)..];
-        div()
-            .size_full()
+        let status = status.map(|line| {
+            div()
+                .flex_none()
+                .px(px(12.))
+                .py(px(6.))
+                .border_b_1()
+                .border_color(theme.border)
+                .bg(theme.bg_panel)
+                .text_size(px(12.))
+                .text_color(theme.text_secondary)
+                .truncate()
+                .child(line)
+        });
+        let output = div()
+            .flex_1()
+            .min_h_0()
             .flex()
             .flex_col()
             .justify_end()
@@ -274,7 +173,13 @@ impl WorkspaceView {
                     } else {
                         line.clone()
                     })
-            }))
+            }));
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .children(status)
+            .child(output)
     }
 }
 

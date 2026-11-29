@@ -9453,6 +9453,7 @@ dependencies = [
 name = "spectrum-app"
 version = "3.0.0"
 dependencies = [
+ "base64 0.22.1",
  "futures",
  "gpui-kit",
  "image",
@@ -9514,6 +9515,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+ "zip 8.6.0",
 ]
 
 [[package]]

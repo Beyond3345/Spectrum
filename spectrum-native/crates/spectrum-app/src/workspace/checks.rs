@@ -316,6 +316,12 @@ impl WorkspaceView {
             &params.diagnostics,
         );
         self.docs[ix].marks.lsp = squiggles;
+        self.docs[ix].lsp_errors = params
+            .diagnostics
+            .iter()
+            .filter(|d| d.severity == Some(spectrum_lsp::lsp_types::DiagnosticSeverity::ERROR))
+            .map(|d| (d.range.start.line as usize, d.message.clone()))
+            .collect();
         self.show_marks(ix, cx);
     }
 

@@ -65,6 +65,29 @@ the crate; the ledger links here.
 - Actions: GoUpFolder (Mod-Up, Home), ToggleSidebar also in Home. Snapshots `projects-home-*`, `customise-folder-*`,
   `template-gallery-*`; `tests/templates.rs` checks and compiles every bundled template (skips with a reason).
 
+## Compile extras (session 3d; `workspace/{compile,compile_menu,compile_settings,logs,preview,jyutping_compile}.rs`)
+
+- `compile_with(CompileAsk { doc, auto, fresh, whole, checked }, window, cx)`; `compile(auto)` wraps it. A
+  non-automatic LaTeX compile with the syntax check on goes to TexLab's first error and asks "Compile anyway?".
+  `LastCompile` adds `doc`, `biber_missing`, `only`, `linked`. Compile is Stop while it runs.
+- Menu: `toggle_compile_menu` (reads `MenuInfo { docs, trusted, recipe, typst, typst_built_in }` off the UI
+  thread), `set_compile_option(key, Option<Value>)`, `use_for_all_projects(key)`, `set_app_compile_switch(key, on)`,
+  `project_compile()`, `set_engine`, `toggle_trust`, `set_chapter_only` / `chapter_only`, `toggle_page_colour` /
+  `page_colour()` (the PDF pane stops tinting a coloured PDF), `recompile_all`, `export_typst(TypstExport)`,
+  `download_biber` / `is_downloading_biber`. Actions `CompileOpenDocument` (Mod-Shift-Enter), `RecompileFromScratch`,
+  `RecompileAll` (also in the palette).
+- Logs: `LogFilter::{All, Errors, Warnings, Boxes}` (`log_filter`, `set_log_filter`), `shows_raw_log` /
+  `set_raw_log`, `compile_log()`, `compile_status_line()` (also over the live output). Groups: errors, warnings,
+  overfull/underfull boxes; Biber's download card. Tools opens on Logs after a failed compile with errors.
+- Previews: every editor's `PreviewEvent` is answered: maths (`maths_rendered`, `maths_pictures`) and the figure
+  panel under the editor (`figure_preview`, `figure_drawn`, `close_figure_preview`), compiled with the compile
+  target's preamble and drawn by PDFium as a crisp SVG; recompiled a second after an edit.
+- Jyutping: every LaTeX compile gets the xjyutping folders (Settings' first) and the bundled CJK fonts
+  (`$SPECTRUM_XJYUTPING` / `$SPECTRUM_FONTS_DIR`, `Resources/xjyutping`, `Resources/fonts/cjk`, else the repo's);
+  xjyutping documents compile with XeLaTeX/LuaLaTeX, auto mode from a copy.
+- The Tectonic warm-up starts when the engines are first found (marker `DATA_DIR/engines/tectonic-warm-up.json`).
+- Tests: `tests/writing_loop.rs` `compile_extras_*`; snapshots `compile-menu-*`, `logs-raw-*`, `preview-figure-*`.
+
 ## Assistant (session 6b; `assistant.rs`, `assistant/*.rs`, `workspace/{assistant,suggest}.rs`)
 
 - `assistant::AssistantPanel::new(ContextFn, SelectionFn, Source, window, cx)`: `send(Ask)`, `stop`, `new_chat`, `set_typst`,
