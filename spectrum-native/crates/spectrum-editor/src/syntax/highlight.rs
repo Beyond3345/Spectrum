@@ -236,7 +236,87 @@ impl Syntax {
         if self.language == Language::Markdown {
             markdown_inline(tree, buffer, range.clone(), &mut raw);
         }
+        if matches!(self.language, Language::Markdown | Language::Typst) {
+            injections(self.language, tree, buffer, range.clone(), &mut raw);
+        }
         flatten(raw, &range)
+    }
+}
+
+/// The language a fence or raw block names (` ```latex `, ` ```typ `), among those the editor parses.
+fn injected(name: &str) -> Option<Language> {
+    Some(match name.trim().to_ascii_lowercase().as_str() {
+        "latex" | "tex" => Language::Latex,
+        "typst" | "typ" => Language::Typst,
+        "markdown" | "md" => Language::Markdown,
+        "bibtex" | "bib" | "biblatex" => Language::Bibtex,
+        _ => return None,
+    })
+}
+
+/// Code in a Markdown fence or a Typst raw block that names a language is highlighted as that
+/// language: each block near the screen is parsed on its own, its captures sitting inside the
+/// block's `Code` span.
+fn injections(
+    language: Language,
+    tree: &tree_sitter::Tree,
+    buffer: &Buffer,
+    range: Range<usize>,
+    out: &mut Vec<Raw>,
+) {
+    static FENCES: OnceLock<Option<Query>> = OnceLock::new();
+    static RAW: OnceLock<Option<Query>> = OnceLock::new();
+    let blocks = if language == Language::Markdown {
+        FENCES.get_or_init(|| {
+            compile(
+                Language::Markdown,
+                "(fenced_code_block (info_string (language) @_lang) (code_fence_content) @_content)",
+            )
+        })
+    } else {
+        RAW.get_or_init(|| {
+            compile(
+                Language::Typst,
+                "(raw_blck lang: (ident) @_lang (blob) @_content)",
+            )
+        })
+    };
+    let Some(blocks) = blocks.as_ref() else {
+        return;
+    };
+    let mut cursor = QueryCursor::new();
+    cursor.set_byte_range(range.clone());
+    let mut found = cursor.matches(blocks, tree.root_node(), RopeText(buffer.rope()));
+    let mut wanted = Vec::new();
+    while let Some(m) = found.next() {
+        let (mut lang, mut content) = (None, None);
+        for c in m.captures {
+            if c.index == 0 {
+                lang = injected(&buffer.slice(c.node.byte_range()).to_string());
+            } else {
+                content = Some(c.node.range());
+            }
+        }
+        if let (Some(lang), Some(content)) = (lang, content) {
+            wanted.push((lang, content));
+        }
+    }
+    let rope = buffer.rope();
+    for (lang, content) in wanted {
+        let Some(query) = query(lang) else {
+            continue;
+        };
+        let mut parser = Parser::new();
+        if parser.set_language(&lang.grammar()).is_err()
+            || parser.set_included_ranges(&[content]).is_err()
+        {
+            continue;
+        }
+        if let Some(inner) =
+            parser.parse_with_options(&mut |byte, _| super::rope_bytes(rope, byte), None, None)
+        {
+            captures(query, inner.root_node(), buffer, range.clone(), out);
+        }
     }
 }
 

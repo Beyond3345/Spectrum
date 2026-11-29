@@ -117,3 +117,21 @@ the crate; the ledger links here.
 - Completions name the project's labels, Bib keys, files, packages and commands (`language::scan_project`, on open and save).
 - Tests: `workspace/lsp_items/tests.rs` (fixtures, and `spectrum-lsp-fake` when built); snapshots
   `editor-{completion,hover,fixes}-{light,dark}`.
+
+## Insert menu, Insert figure and Insert table (session 2f; `insert.rs`, `insert/*.rs`, `workspace/{inserting,outline}.rs`)
+
+- `insert::FloatsPanel` (Blueprint 13; an overlay with Figure / Table, two columns from 900 px, stacked below): `new(FloatsTab,
+  FloatsContext { language, root, files, main_dir }, window, cx)`, `set_tab`, `set_context`, `add_files(paths)`, `add_image(Image)`
+  (read and converted off the UI thread: HEIC → JPEG via `sips` on macOS, GIF/WebP/BMP/TIFF → PNG, SVG → PNG at 2400 px by
+  resvg, EXIF-turned JPEGs upright), `pick_project_file(rel, several)` (for the composer's Insert as figure), `set_figure_text`,
+  `set_table(rows, align, caption)`, `source()`; emits `FloatsEvent::{Insert(InsertRequest { text, packages, first, diagrams,
+  typst_subfigure, save, done }), Close}`. Key context `Floats`: Escape closes, Cmd/Ctrl-V takes an image (`insert::bind_keys`).
+  Pure helpers in `insert::model` (file names, labels, packages, merges, pasted rows, JPEG turn; tested).
+- Workspace: `open_floats(FloatsTab)`, `floats()`; the toolbar's Figure and Table open it, `+` is the Insert menu, actions
+  `InsertFigure` / `InsertTable` (palette). An insert saves new images with `create_new` (never over a file), puts the source at
+  the cursor on lines of its own, adds the Typst sub-figure rules to the open file, then adds missing packages to the main
+  file's preamble (open: one editor edit; closed: atomic write) and says what it added. Images pasted or dropped on the editor
+  open Insert figure.
+- The Outline splices in the files a LaTeX or Typst file pulls in (read off the UI thread) and numbers floats; a click on an
+  item from another file opens it there.
+- Snapshots `insert-{figure,table}-{light,dark,narrow-light}` (`SPECTRUM_SNAPSHOT_ONLY=insert` renders only these).

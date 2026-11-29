@@ -83,6 +83,8 @@ Each crate's API is in `crates/<crate>/API.md`; read only the ones your session 
   Session 10a: update pill before Compile in `title_bar`, update card in Home (`// session 10a` comments).
 - `file_ops::{create_file, create_folder, rename, move_to_bin, editable, unfit_name, BIN}` (blocking; background only).
 - `theme_preview::ThemePreviewView` — reachable from the palette ("Show theme preview").
+- `insert::FloatsPanel` (2f): Insert figure / Insert table over the workspace; the Insert (+) menu and package additions are
+  `workspace/inserting.rs`; spectrum-editor's `insert` module holds the menu entries and the preamble edits.
 
 ### spectrum-core
 

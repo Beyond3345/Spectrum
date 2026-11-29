@@ -249,7 +249,40 @@ impl EditorView {
     /// Pastes the clipboard's text. Copied from as many cursors as there are now, each cursor
     /// gets its own line back.
     pub(crate) fn paste(&mut self, cx: &mut Context<Self>) {
-        let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) else {
+        let Some(item) = cx.read_from_clipboard() else {
+            return;
+        };
+        // a copied image file, or a screenshot, goes to Insert figure; text that comes with an
+        // image (from Word, say) pastes as text, as in 2.8
+        let mut text_entry = false;
+        for entry in item.entries() {
+            match entry {
+                gpui::ClipboardEntry::ExternalPaths(paths) => {
+                    let figures: Vec<_> = paths
+                        .paths()
+                        .iter()
+                        .filter(|p| crate::insert::is_figure_file(p))
+                        .cloned()
+                        .collect();
+                    if !figures.is_empty() {
+                        cx.emit(super::ImageEvent::Files(figures));
+                        return;
+                    }
+                }
+                gpui::ClipboardEntry::String(_) => text_entry = true,
+                gpui::ClipboardEntry::Image(_) => {}
+            }
+        }
+        if !text_entry
+            && let Some(image) = item.entries().iter().find_map(|e| match e {
+                gpui::ClipboardEntry::Image(image) => Some(image.clone()),
+                _ => None,
+            })
+        {
+            cx.emit(super::ImageEvent::Pasted(image));
+            return;
+        }
+        let Some(text) = item.text() else {
             return;
         };
         let text = text.replace("\r\n", "\n").replace('\r', "\n");
