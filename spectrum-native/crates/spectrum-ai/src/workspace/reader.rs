@@ -35,7 +35,7 @@ impl Limits {
 pub type Files = BTreeMap<String, Vec<u8>>;
 
 // 2.8's HIDDEN_ENTRIES with node_modules, .claude and .DS_Store, in lower case
-const EXCLUDED: [&str; 16] = [
+pub(crate) const EXCLUDED: [&str; 16] = [
     ".spectrum",
     ".git",
     ".ds_store",

@@ -10,7 +10,7 @@
 
 mod apply;
 mod hidden;
-mod reader;
+pub(crate) mod reader;
 mod util;
 #[cfg(windows)]
 #[allow(unsafe_code)]
