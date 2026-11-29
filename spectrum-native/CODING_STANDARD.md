@@ -1,7 +1,30 @@
 # Spectrum 3.0.0 coding standard
 
-Read this and `ARCHITECTURE_LEDGER.md` at the start of every session. Full rationale: blueprint Section 6
-(`../docs/gpui-rewrite-plan.html`). Plan and session order: `../docs/REWRITE_V3_PLAN.md`.
+Read this and `ARCHITECTURE_LEDGER.md` at the start of every session. Full rationale: blueprint section 46
+(`../docs/blueprint/46-unified-code-standard-the-spectrum-rust-gpui-bible.md`). Plan and session order: `../docs/REWRITE_V3_PLAN.md`.
+
+## Reading budget (keep each session's start small)
+
+- **Blueprint**: read `docs/blueprint/README.md` (the index) and only the sections your brief names.
+  Never read `docs/gpui-rewrite-plan.html` whole; for a mockup's exact colours or layout, grep the HTML
+  for that blueprint's own markup only. After the user edits the HTML, the coordinator runs
+  `python3 spectrum-native/tools/split_blueprint.py`.
+- **APIs**: read `crates/<crate>/API.md` only for crates you use or change, and keep your own crate's
+  `API.md` current. The ledger stays under 150 lines.
+- **Feature parity**: don't read `FEATURE_PARITY.md` whole; `grep -n '| <your session>' FEATURE_PARITY.md`
+  (and any row IDs your brief names), then edit those rows.
+- **Decisions**: read the standing rules at the top of `DECISIONS.md` and only the numbered entries
+  your brief cites.
+- **2.8 code**: open the files your brief names; search before reading whole directories.
+
+## Handoff note (so a reset never means replaying a long session)
+
+After every commit, and before any long build or test run, overwrite
+`/Users/beyond555/Documents/CodingProjects/OpenPrism/spectrum/.claude/v3/handoff/<session>.md`
+(absolute path, git-ignored, shared by every worktree) with under 40 lines: branch and worktree path,
+last commit, what's done, what's next in order, files in flight, decisions so far, open questions.
+Commit work in progress often (a WIP commit is fine). If the session stops, a fresh session continues
+from this note and the branch instead of replaying the old one.
 
 ## Decisions
 
@@ -69,7 +92,7 @@ actions are verb-noun (`CompileProject`); `Foo::new` constructs, `Foo::load` is 
 
 ## Look and copy
 
-- UI layout, colours, radii and tokens come from the plan (`../docs/gpui-rewrite-plan.html`: its
+- UI layout, colours, radii and tokens come from the plan (`../docs/blueprint/`, generated from the HTML: its
   `:root` and `[data-theme="dark"]` variables, Section 3 and the Section 3B mockups), not from 2.8's CSS.
   Redesigns are part of the plan. 2.8 is the reference for behaviour and content only, never the
   visual goal: where the plan doesn't draw a screen, design it in the plan's system (its tokens,

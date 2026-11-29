@@ -1,0 +1,23 @@
+# spectrum-ui API
+
+The public API other crates and sessions use. Keep it current when you change
+the crate; the ledger links here.
+
+## spectrum-ui (the only crate besides theme that imports `gpui_kit::component`)
+
+- Icons: `SpectrumIcon` (one variant per file of the 92 in `assets/icons/{ui,brands}`, `ALL`, `file()`, `path()`;
+  a test checks it against the folder), `Icon::{Line, Lucide}` (`From` both; Lucide only where none of the 92 fits),
+  `icon(impl Into<Icon>, size, colour)`. `Assets` serves the line icons at `icons/ui/<name>.svg` and
+  `icons/brands/<name>.svg` (rust-embed; read from disk in debug) and every Lucide icon at `icons/<name>.svg`.
+- `IconButton::pastel(id, impl Into<Icon>, ToolbarSlot, theme)` / `::plain(id, icon, theme)`; `.active .size .tooltip .on_click`.
+- `SplitButton::primary(id, label, theme)` (solid Calm Slate pill, white semibold label; `.compiling(bool)`
+  turns a ring in place of play, `.on_click`, `.on_menu`); `prism_bar(theme)` for brand moments.
+- `Segmented::new(id).item(label).icon_item(icon).selected(ix).on_select(|&ix, w, cx|)`; `sidebar_tabs(id, SidebarTab, theme)`.
+- `FileRow::new(id, name, glyph, tint).depth(n).folder(open).count(n).active().selected().on_click()` (tree row with
+  chevron); `PalettePill::new(id, label).keys(Option<label>).on_click()` (header pill); `key_tag(theme, keys)`; `panel(theme)` (16 px), `card(theme)` (12 px), `pane_bar(theme)`.
+- `show_notice(window, cx, &UserNotice, Tone)` toast; `confirm(window, cx, title, message, ok, on_ok)` (red OK).
+- `PaletteView::new(Vec<PaletteItem { label, detail, shortcut, icon: Option<(Icon, Hsla)> }>, PaletteText, window, cx)` → `PaletteEvent::{Confirmed(ix), Dismissed}`; `.listed()`.
+  `fuzzy::rank(query, items, paths) -> Vec<FuzzyMatch { index, score, ranges }>` (nucleo, byte ranges).
+- `shortcut_label(action, contexts, window)`, `IconName` (Lucide),
+  `TitleBar`, `titlebar_options(title)`, `TITLE_BAR_HEIGHT`; re-exports `input::{Input, InputState, InputEvent}`,
+  `menu::{ContextMenuExt, PopupMenu}`, `resizable::{h_resizable (no resting hairline), resizable_panel, ResizableState}`.

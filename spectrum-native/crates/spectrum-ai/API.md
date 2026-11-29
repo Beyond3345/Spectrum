@@ -1,0 +1,74 @@
+# spectrum-ai API
+
+The public API other crates and sessions use. Keep it current when you change
+the crate; the ledger links here.
+
+## spectrum-ai (session 6a: providers only)
+
+
+- `LlmClient::new()` (Clone): `.stream(LlmConfig, Request) -> EventStream` (Tokio; no GPUI executor),
+  `.list_live_models(&Preset, endpoint) -> LiveModels`, `.reads_images(&LlmConfig)`. Retries busy statuses and
+  dropped connections before anything is heard (`StreamEvent::Retrying`), drops rejected parameters.
+- `LlmConfig { endpoint, api_key (the key itself), model, provider: Option<preset id> }`;
+  `role_config(&AppSettings, ModelRole, &KeyStore)` / `role_config_refs`; `ModelRole::{Main, Fast, Vision,
+  References}` (Fast and References share 2.8's `references*` quick model), `.effort(&settings)`.
+- `Request { system, messages: Vec<Message>, tools: Vec<Tool>, effort: Effort, max_tokens, temperature,
+  cache_key, cancel: CancellationToken }`; `Message::{User(Vec<Part>), Assistant(AssistantMessage), Tool}`;
+  `Part::{Text, Image{url}}`, `Part::image(mime, bytes)`; `AssistantMessage { text, tool_calls, replay }` —
+  send `replay` back unchanged on the next tool-loop turn (thinking signatures, encrypted reasoning).
+- `StreamEvent::{TextDelta, ReasoningDelta, ToolCall, Usage, Retrying, Stop { reason, message }, Error}`;
+  tool calls and usage come just before `Stop`. `Usage { input, output, cache_read, cache_write, cost }`,
+  `StopReason::{EndTurn, ToolUse, MaxTokens, Refusal}`, `LlmError` (Display = user copy, `.notice()`).
+- `LlmProvider` (one per format: `ChatCompletions`, `AnthropicMessages`, `OpenAiResponses`; `provider(Api)`)
+  with `body(BodyParts)`, `parser() -> Box<dyn StreamParser>`.
+- Presets: `presets()`, `preset(id)`, `preset_for_endpoint`, `Preset { models, regions, recommended, .. }`,
+  `Model { levels, effort, vision }`, `EffortLevel` (7 wire levels; `colour_slot()` → eff_off..eff_max),
+  `Effort::{Default, Fast, Level}` (`From<ReasoningEffort>`), `effort_for`, `ollama_model`.
+- `PriceCache::new(data_dir).prices(refresh) -> PriceList` (`DATA_DIR/models-dev.json`, 6 h), `.price(model)`,
+  `Price::cost(&Usage)`; `normalize_model_id`, `is_local_model`, `prices_of`.
+- Tests: `tests/streams.rs` + `tests/bodies.rs` on a local server (`tests/support/server.rs`), fixtures in
+  `tests/fixtures/*.sse`. No network.
+
+## spectrum-ai agent engine (session 6c; no UI). Blocking calls (`workspace`) go off the UI thread, the rest on Tokio
+
+
+- `workspace` (2.8's limits and invariants): `Limits::DEFAULT` (50 MB, 500 MB, 10,000 files), `workspace_files(root)`
+  (refuses symlinks, hard links, reparse points, anything not a file or folder; leaves out hidden and secret names),
+  `initialise(root, run_dir, Mode::{Isolated, Direct}, withheld_fn) -> Initialised` (baseline + `work/`; Direct saves a
+  `before-ai` checkpoint and refuses when a file could not be saved), `capture_proposal(&Run)`, `changes(&Run) ->
+  Vec<Change>` (SHA-256 checked), `apply_changes(run, selected, expected, own, checkpoint) -> Vec<Applied>` (3-way merge,
+  `apply-<id>/journal.json`), `recoveries`, `recover_apply`, `rebase_change`, `refresh_draft`, `read_current`,
+  `agent_hidden(rel)`, `agent_hidden_name`, `safe_join`, `file_hash`, `unique_id`. `WorkspaceError` (Display = user copy).
+- `sandbox`: `spawn_agent_process(SpawnOptions { command, args, workspace, home, runtime_paths, forbidden_roots, env,
+  offline, gate: Option<GateOptions>, local_ports, loopback, spectrum_ports, windows_worker, windows_tier }) ->
+  AgentChild { stdin, stdout, stderr }` (`wait`, `kill`, `gate_env`, `gate_asked`; dropping it ends the process group).
+  macOS: `sandbox_profile(&ProfileOptions)` under sandbox-exec with a watchdog; Windows: spectrum-win-sandbox's worker
+  (restricted tier whenever there is a gate). `resolve_executable`, `isolation_available`, `agent_file(&FileHelper,
+  FileOp, path, bytes)` (file ops inside isolation, by the `spectrum-tools file` helper), `SandboxError`.
+- `network`: `open_gate(GateOptions { hosts, on_refused, proxy }) -> Gate` (`port`, `env`, `asked`, `close`): CONNECT to a
+  listed host on 443 only, TLS hello must name it, this computer refused; goes on through `spectrum_core::net`'s proxy
+  (`through_proxy`: HTTP CONNECT, SOCKS5). Re-exports core's `net::gate` lists and `clean_host`/`host_allowed`/`gate_env`.
+- `agent`: `run_turn(&dyn Model, &dyn ToolHost, Turn, Option<&mut Conversation>, events, CancellationToken, steer) ->
+  TurnResult` (Plan → ToolCall → Observe → Verify; `Budget { max_steps: 25, max_tokens }`). `ClientModel { client, config }`
+  is the provider's `Model`. `AgentEvent::{Thinking, Text, Step, Retry, Usage, Todo, Plan, Question, Instruction, User,
+  Notice}`; `TurnResult { reply, changes: Vec<ProposedChange>, steps, says, incomplete: Option<Incomplete>, ask:
+  Option<Ask>, plan, build, usage, unsent, todos, instructions }`. `Turn` carries 2.8's switches (`read_only`, `verify`,
+  `plan_first`, `each_file`, `resume`, `drafts`, `images`, `extra_tools`, `toolchain`, `context: ToolContext`).
+  `ToolHost` (all optional): `offers(tool)`, `call(tool, input, root)` for `HOST_TOOLS` (web_search, bib_entries,
+  bib_search, literature_search, fetch_bibtex, check_references, load_skill, read_skill_file, read_source, record_claim),
+  `render_page(pdf, page, ppi)` (view_pdf_page, preview_figure), `todos()`, `skills()`, `project_notes()`. Registry:
+  `agent_tools()`, `shared_tools()`, `ToolSpec { name, description, fields, read_only }` (`parameters()`, `checked_input`).
+  Also `project_map`, `project_context`, `search_text`, `compile(CompileJob)`, `get_log`, `log_errors`, `replace_exact`,
+  `apply_patch`, `untrusted`, `skill_text`, `DATA_RULE`, `SKILL_RULE`, `project_path`, `checked_images`.
+- `mcp`: `McpServers::new(data_dir, Arc<dyn VariableStore>)` (`KeyStore` is one): `list`, `add(NewServer)`, `remove`,
+  `set_on`, `set_network`, `set_variables`, `check(name) -> Vec<ToolInfo>` (pins the tools' hash), `server_tools() ->
+  (Vec<ExtraTool>, notes)` for `Turn::extra_tools`, `refused_hosts`, `stop`, `stop_all`; `DATA_DIR/mcp-servers.json` in
+  2.8's format plus `url` for Streamable HTTP. `ToolsServer` (Spectrum's tools over MCP; `serve_main`), run as
+  `spectrum-tools --root <copy> --state <run folder> [--compile …]`; `tools_main(args)` is the binary.
+- `acp`: `Connection::open(reader, writer, Arc<dyn AcpClient>)` (`request`, `notify`, `close`), `open_session(&conn,
+  &SessionClient, &SessionOptions) -> Opened` (initialize, authenticate, load/resume or new, presets), `prompt`, `cancel`,
+  `set_option`, `outcome_of`, `prompt_text`, `context_blocks`, `client_capabilities`. `SessionClient::new(workspace,
+  Arc<dyn AgentFiles>, SpawnOptions, events)` answers the agent: updates → `AcpEvent`, permissions and forms
+  (`answer(request_id, json)`, `end_turn`), `fs/*` through isolation, `terminal/*` confined. `AcpError::SignIn` is -32000.
+- Tests: scripted `Model` (`agent/tests`), Seatbelt on this Mac (`tests/sandbox.rs`, `tests/mcp.rs`; print "skipped"
+  inside another sandbox), gate and proxies on local sockets, a scripted ACP agent over a pipe. No network.
