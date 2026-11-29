@@ -487,3 +487,19 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
      all 20 LaTeX and Typst templates offline.
 180. **Deferred**: multi-select drag; Save as new template from the working-copy bar; moving pre-2.1
      layouts (P38); open-folder cloud and nested checks; Settings controls (11a); GitHub view (8b).
+
+## Beta packaging (`cargo xtask package-mac`)
+
+181. **Entitlements are `disable-library-validation` only**; 2.8's two JIT entitlements were for Node,
+     which 3.0.0 doesn't ship. (`package_mac/plan.rs`)
+182. **The version comes from `$SPECTRUM_VERSION` at build time** (`spectrum_app::VERSION`), so a beta
+     shows "3.0.0-beta.1" in `--version` and Settings; CFBundleVersion equals the short version.
+183. **Bundled fonts are checked against 2.8's `fonts.json` hashes; each DMG gets its own `.sha256`**.
+184. **No Developer ID identity is in this Mac's keychain, so betas are signed ad hoc** with the
+     hardened runtime (as 2.8 was) and not notarised. 10b adds real signing and notarisation.
+185. **Engines in the beta are 2.8's own builds** where they report the manifest's versions.
+186. **beta.1 (29 Nov)**: `builds/Spectrum_3.0.0-beta.1_aarch64.dmg`, 172.7 MB, SHA-256
+     `18e35741c12689a80b3850f5f755c5ad3dbc8e0e1e1789e4835f7e18b78a9346`. Checked on the mounted DMG:
+     /Applications link, `codesign --verify --deep --strict`, arm64-only binaries, no build-folder
+     paths in `otool -L`, `--version`, and a launch that found PDFium, engines, dictionaries and
+     templates inside the bundle and opened its window. Not hand-tested (per the user, betas wait).
