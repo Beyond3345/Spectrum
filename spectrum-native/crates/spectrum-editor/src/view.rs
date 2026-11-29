@@ -764,7 +764,17 @@ impl Render for EditorView {
                 self.find
                     .bar
                     .clone()
-                    .map(|bar| div().absolute().top(px(8.)).right(px(20.)).child(bar)),
+                    // right-aligned, and no wider than the pane (a narrow pane wraps its rows)
+                    .map(|bar| {
+                        div()
+                            .absolute()
+                            .top(px(8.))
+                            .left(px(8.))
+                            .right(px(20.))
+                            .flex()
+                            .justify_end()
+                            .child(bar)
+                    }),
             )
     }
 }
