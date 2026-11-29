@@ -261,9 +261,11 @@ impl EditorElement {
         );
         window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
             if phase == DispatchPhase::Bubble {
-                let over_gutter =
-                    hitbox.is_hovered(window) && EditorView::over_gutter(&frame, event.position);
-                view.update(cx, |view, cx| view.mouse_move(event, over_gutter, cx));
+                let hovered = hitbox.is_hovered(window);
+                let over_gutter = hovered && EditorView::over_gutter(&frame, event.position);
+                view.update(cx, |view, cx| {
+                    view.mouse_move(event, over_gutter, hovered && !over_gutter, cx);
+                });
             }
         });
         let view = self.view.clone();

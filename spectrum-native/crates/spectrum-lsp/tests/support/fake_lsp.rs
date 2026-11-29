@@ -1,6 +1,8 @@
 //! A stand-in language server for spectrum-lsp's tests.
 //!
 //! - `initialize`, `shutdown`, `exit` as the protocol says; `documentSymbol` answers `[]`.
+//! - `completion` answers `fakeCommand` (replacing the word before the cursor), `hover` a Markdown
+//!   hover, `definition` the start of the same file, `rename` an edit of its first three characters.
 //! - `didOpen` publishes one diagnostic whose message is `open:<text>`.
 //! - `test/crash` (notification) exits with code 1.
 //! - `$/cancelRequest` shows the message `cancelled <id>`.
@@ -34,6 +36,36 @@ fn main() {
             "shutdown" => reply(id, &Value::Null),
             "exit" => std::process::exit(0),
             "textDocument/documentSymbol" => reply(id, &json!([])),
+            "textDocument/completion" => {
+                let at = &params["position"];
+                let start = json!({ "line": at["line"], "character": 0 });
+                reply(
+                    id,
+                    &json!({ "isIncomplete": false, "items": [{
+                        "label": "fakeCommand", "kind": 3, "detail": "fake",
+                        "textEdit": { "range": { "start": start, "end": at }, "newText": "fakeCommand" }
+                    }] }),
+                );
+            }
+            "textDocument/hover" => reply(
+                id,
+                &json!({ "contents": { "kind": "markdown", "value": "**Fake** hover\n```\ncode\n```" } }),
+            ),
+            "textDocument/definition" => {
+                let range = json!({ "start": { "line": 0, "character": 0 }, "end": { "line": 0, "character": 3 } });
+                reply(
+                    id,
+                    &json!({ "uri": params["textDocument"]["uri"], "range": range }),
+                );
+            }
+            "textDocument/rename" => {
+                let range = json!({ "start": { "line": 0, "character": 0 }, "end": { "line": 0, "character": 3 } });
+                let uri = params["textDocument"]["uri"].as_str().unwrap_or_default();
+                reply(
+                    id,
+                    &json!({ "changes": { uri: [{ "range": range, "newText": params["newName"] }] } }),
+                );
+            }
             "textDocument/didOpen" => {
                 let doc = &params["textDocument"];
                 let text = doc["text"].as_str().unwrap_or_default();

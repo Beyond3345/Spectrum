@@ -274,13 +274,24 @@ impl EditorView {
         range: Range<usize>,
         cx: &mut Context<Self>,
     ) -> bool {
+        self.insert_snippet_body(&snippet.body, range, cx)
+    }
+
+    /// A body with tab stops put in place of `range`, laid out at its line's indent. `false`
+    /// when the body doesn't read.
+    pub(crate) fn insert_snippet_body(
+        &mut self,
+        body: &str,
+        range: Range<usize>,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let buffer = self.document.read(cx).buffer();
         let line = buffer.slice(buffer.line_range(buffer.offset_to_point(range.start).line));
         let indent: String = line
             .chars()
             .take_while(|c| *c == ' ' || *c == '\t')
             .collect();
-        let Ok(expansion) = expand(&snippet.body, &indent) else {
+        let Ok(expansion) = expand(body, &indent) else {
             return false;
         };
         let start = range.start;

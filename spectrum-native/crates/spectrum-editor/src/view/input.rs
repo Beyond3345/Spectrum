@@ -154,6 +154,7 @@ impl EntityInputHandler for EditorView {
         if self.marked.is_empty() && range_utf16.is_none() {
             // plain typing: smart typing may pair or step over
             self.type_keys(text, cx);
+            self.typed_for_completion(text, cx);
             return;
         }
         // a committed composition, or the accent popover replacing the letter before

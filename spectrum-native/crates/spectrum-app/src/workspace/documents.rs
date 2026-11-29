@@ -235,6 +235,7 @@ impl WorkspaceView {
             cx.subscribe_in(&editor, window, Self::on_preview_event),
             // the dirty mark on the tab
             cx.observe(&document, |_, _, cx| cx.notify()),
+            cx.subscribe_in(&editor, window, Self::on_language_event),
         ];
         editor.focus_handle(cx).focus(window, cx);
         // a CRLF file's text is LF in memory; hashing what a save would write keeps the two alike

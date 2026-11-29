@@ -3,6 +3,7 @@
 //! document. See `DESIGN.md`.
 
 mod buffer;
+mod completion;
 mod display;
 mod document;
 mod element;
@@ -24,6 +25,11 @@ mod view;
 mod vim;
 
 pub use buffer::{Bias, Buffer, Change, LineEnding, Point, PointUtf16};
+pub use completion::{
+    BibKey, CompletionInsert, CompletionItem, CompletionKind, CompletionRequest, ProjectWords,
+    RankedItem, TexScan, complete, merge, rank, scan_tex, shared_start, typst_definitions,
+    typst_labels,
+};
 pub use document::{Applied, Document, Edit, Transaction};
 pub use history::{EditKind, GROUP_INTERVAL};
 pub use maths::{FigurePiece, MathsSpan, figure_at, maths_at, paragraph_start};
@@ -41,8 +47,9 @@ pub use syntax::{
 };
 pub use todos::{Todo, todos};
 pub use view::{
-    DiffHunk, EditorEvent, EditorView, GhostEvent, GhostText, HunkBlock, HunkEvent, HunkKind,
-    KEY_CONTEXT, KeyMode, LineMarker, MATHS_PREVIEW_DELAY, MarkerKind, Motion, PreviewEvent,
+    DiffHunk, EditorEvent, EditorView, FixAction, FixItem, FixKind, FixMenu, GhostEvent, GhostText,
+    HOVER_DELAY, HoverInfo, HoverKind, HoverSection, HunkBlock, HunkEvent, HunkKind, KEY_CONTEXT,
+    KeyMode, LanguageEvent, LineMarker, MATHS_PREVIEW_DELAY, MarkerKind, Motion, PreviewEvent,
     Squiggle, SquiggleKind, TodoGone, TodoMark, TypingSettings, init,
 };
 pub use vim::VimMode;

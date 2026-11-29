@@ -70,6 +70,14 @@ impl EditorView {
     }
 
     pub(crate) fn delete(&mut self, forward: bool, word: bool, cx: &mut Context<Self>) {
+        self.delete_text(forward, word, cx);
+        // the list narrows to what is left typed, or closes
+        if self.is_completing() {
+            self.show_completions(false, cx);
+        }
+    }
+
+    fn delete_text(&mut self, forward: bool, word: bool, cx: &mut Context<Self>) {
         if !forward && !word && self.smart_backspace(cx) {
             return;
         }
