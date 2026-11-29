@@ -258,6 +258,7 @@ pub struct ComposerView {
     pub(crate) first_tool: Option<String>,
     pub(crate) thumbs: widgets::Thumbs,
     load: Option<Task<()>>,
+    _subscriptions: Vec<Subscription>,
 }
 
 impl EventEmitter<ComposerEvent> for ComposerView {}
@@ -289,6 +290,14 @@ impl ComposerView {
             first_tool: None,
             thumbs: widgets::Thumbs::default(),
             load: None,
+            // a window closed, a project left or the app quitting: what isn't saved is written
+            _subscriptions: vec![
+                cx.on_release(|this: &mut Self, _| this.flush()),
+                cx.on_app_quit(|this: &mut Self, _| {
+                    this.flush();
+                    async {}
+                }),
+            ],
         };
         match file {
             Some(rel) => view.open(rel, window, cx),

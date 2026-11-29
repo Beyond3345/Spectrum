@@ -420,11 +420,9 @@ impl WorkspaceView {
                                 PopupMenuItem::new("Draw a diagram…")
                                     .icon(menu_icon(SpectrumIcon::Diagram))
                                     .on_click(|_, window, cx| {
-                                        super::view::not_built(
-                                            window,
+                                        window.dispatch_action(
+                                            Box::new(crate::actions::DrawDiagram),
                                             cx,
-                                            "The diagram composer",
-                                            "the diagram composer",
                                         );
                                     }),
                             );
