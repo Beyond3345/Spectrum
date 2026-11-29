@@ -221,6 +221,7 @@ impl EnglishSpeller {
                 fixable: true,
                 source: LintSource::Spelling,
                 rule: "Spelling".to_owned(),
+                kind: "Spelling".to_owned(),
             })
             .collect()
     }

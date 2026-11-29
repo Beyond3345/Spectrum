@@ -50,7 +50,7 @@ Each crate's API is in `crates/<crate>/API.md`; read only the ones your session 
 - `spectrum-app` — [API.md](crates/spectrum-app/API.md) — lib; the writing loop (open, save, compile, PDF, jumps, checks) is `workspace/`
 - `spectrum-core` — [API.md](crates/spectrum-core/API.md)
 - `spectrum-compile` — [API.md](crates/spectrum-compile/API.md) — depends on spectrum-core; tokio `process`; 3d: kept builds, links, recipes, formats, page colour, Typst watch and export, previews, status line, warm-up
-- `spectrum-checkers` — [API.md](crates/spectrum-checkers/API.md)
+- `spectrum-checkers` — [API.md](crates/spectrum-checkers/API.md) — 5b checkers; 5d languages (catalogue, detection, dictionary and LanguageTool downloads, the local LanguageTool server)
 - `spectrum-lsp` — [API.md](crates/spectrum-lsp/API.md) — needs a Tokio runtime; the caller finds the binaries
 - `spectrum-ai` — [API.md](crates/spectrum-ai/API.md) — session 6a: providers only
 - `spectrum-editor` — [API.md](crates/spectrum-editor/API.md) — document core, language layer and the view; the decision and what 2d–4b do: `crates/spectrum-editor/DESIGN.md`

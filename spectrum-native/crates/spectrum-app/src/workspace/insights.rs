@@ -51,6 +51,9 @@ impl WorkspaceView {
                 pending: Task::ready(()),
             });
         }
+        if open && self.grammar_open() {
+            self.set_grammar_open(false, window, cx);
+        }
         if let Some(insights) = &mut self.insights {
             insights.open = open;
         }

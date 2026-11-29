@@ -406,19 +406,19 @@ into the docked bottom-left panel the plan now draws (row L4).
 | SG2 | Hunspell 1.7.6 with SCOWL en_AU-large + AussieDic + en_US-recognition chain | be/services/spellService.js | 5b | partial |
 | SG3 | US, British, Canadian, Indian English dictionaries | be/services/spellService.js | 5b | partial |
 | SG4 | Right-click: suggestions, Add to dictionary, Add to project dictionary, Ignore | fe/app/EditorPage.tsx | 5c | built (right-click or ⌘. / Ctrl+.: suggestions, Add to dictionary, Add to project dictionary, Ignore this rule) |
-| SG5 | Project dictionary in `.spectrum`; main dictionary editable in Settings | be/routes/language.js | 5c + 5d | partial (5c: `.spectrum/dictionary.txt` and `DATA_DIR/dictionary.txt` read and added to; Settings editor: 5d) |
-| SG6 | Languages list (AU English default); per-project list that travels | fe/app/settings.ts (languages) | 5d languages & grammar panel | not started |
-| SG7 | Language per paragraph from markup (babel, polyglossia, Typst `text(lang:)`, Markdown `lang`, Pandoc spans) then script, then dictionaries vote | be/services/grammarService.js | 5d | not started (decision 40) |
-| SG8 | Dictionary catalogue (wooorm, LibreOffice) downloaded on request with SHA-256 and self-test | be/data/languages.json | 5d | not started (decision 40) |
-| SG9 | Traditional Chinese: stray Simplified-only characters underlined with Traditional suggestions (OpenCC) | be/data/opencc | 5d | not started |
+| SG5 | Project dictionary in `.spectrum`; main dictionary editable in Settings | be/routes/language.js | 5c + 5d | built (5c: `.spectrum/dictionary.txt` and `DATA_DIR/dictionary.txt`; 11a: Settings › Your dictionary) |
+| SG6 | Languages list (AU English default); per-project list that travels | fe/app/settings.ts (languages) | 5d languages & grammar panel | built (yours in settings, a project's own in `.spectrum/settings.json` `language.languages`; Settings You / This project) |
+| SG7 | Language per paragraph from markup (babel, polyglossia, Typst `text(lang:)`, Markdown `lang`, Pandoc spans) then script, then dictionaries vote | be/services/grammarService.js | 5d | built (`spectrum_checkers::detect`, 2.8's markup.js order; spelling and grammar per paragraph) |
+| SG8 | Dictionary catalogue (wooorm, LibreOffice) downloaded on request with SHA-256 and self-test | be/data/languages.json | 5d | built (90 languages, `assets/languages.json` pins; SHA-256, encoding, self-test; cancellable) |
+| SG9 | Traditional Chinese: stray Simplified-only characters underlined with Traditional suggestions (OpenCC) | be/data/opencc | 5d | built (OpenCC stray Simplified, rule `Spelling:zh-TW`, Traditional suggestions) |
 | SG10 | Prose masking for LaTeX, Typst, Markdown | be/services/grammarService.js | 5b | partial |
-| SG11 | Check grammar `⇧⌘;`: panel in the PDF's place, issues underlined and listed with sentence, one-click fix, Ignore, Ignore rule (project) | fe/editor/GrammarPanel.tsx | 5d | not started |
+| SG11 | Check grammar `⇧⌘;`: panel in the PDF's place, issues underlined and listed with sentence, one-click fix, Ignore, Ignore rule (project) | fe/editor/GrammarPanel.tsx | 5d | built (⇧⌘; / toolbar / palette; underlined, listed with the sentence, fix pills, Ignore, Ignore rule) |
 | SG12 | Harper 3.x for English in the chosen dialect | be/services/grammarService.js | 5b | partial |
-| SG13 | LanguageTool 6.8 download (~310 MB, jars + Temurin, SHA-256), run locally only while checking; cancellable | be/services/languageToolService.js | 5d | not started (decision 40) |
-| SG14 | English grammar via Harper or LanguageTool (setting) | fe/app/settings.ts | 5d | not started |
-| SG15 | Style suggestions (off), serial comma (flagged by default) | fe/app/settings.ts | 5b + 5d | partial |
-| SG16 | Panel names the languages without a grammar checker | fe/editor/GrammarPanel.tsx | 5d | not started |
-| SG17 | Ignored rules file per project | be/routes/language.js (grammar/ignored) | 5d | not started (decision 40) |
+| SG13 | LanguageTool 6.8 download (~310 MB, jars + Temurin, SHA-256), run locally only while checking; cancellable | be/services/languageToolService.js | 5d | built (LanguageTool 6.8 + Temurin pins, SHA-256, progress, Cancel; local server only while checking, stops after 10 min idle) |
+| SG14 | English grammar via Harper or LanguageTool (setting) | fe/app/settings.ts | 5d | built (English grammar setting routes en-* to Harper or LanguageTool; Harper fills in when LanguageTool can't) |
+| SG15 | Style suggestions (off), serial comma (flagged by default) | fe/app/settings.ts | 5b + 5d | built (5b rules; Settings rows and the grammar panel's footer: Style suggestions, Serial comma) |
+| SG16 | Panel names the languages without a grammar checker | fe/editor/GrammarPanel.tsx | 5d | built (coverage notes: no checker, needs LanguageTool, not downloaded, stopped) |
+| SG17 | Ignored rules file per project | be/routes/language.js (grammar/ignored) | 5d | built (`languageToolIgnored` `"lang:RULE": true` in `.spectrum/settings.json`; Harper rules in the project's ignored rules) |
 
 ## Outline & to-dos
 
@@ -756,9 +756,9 @@ into the docked bottom-left panel the plan now draws (row L4).
 | S-EN4 | Markdown tab: PDF engine, pandoc download | fe/app/SettingsSheet.tsx | 3e | built (11a: PDF engine, Pandoc found/download/remove) |
 | S-EN5 | Changed for this project marker vs defaults | fe/app/SettingsSheet.tsx | 3d | partial (3d menu; the Settings marker for an open project's own choice is not shown yet) |
 | **Spelling & grammar** | | | | |
-| S-LA1 | Languages list with search, Add a language, Download per dictionary, project list (Give this project its own list / Use my list) | fe/app/SettingsSheet.tsx | 5d | partial (11a: languages list, Add a language (English dialects), Make first, Remove; dictionary downloads and the project list are 5d's) |
+| S-LA1 | Languages list with search, Add a language, Download per dictionary, project list (Give this project its own list / Use my list) | fe/app/SettingsSheet.tsx | 5d | built (5d: list with search, Download per dictionary, Make first, Remove, You / This project, Remove unused dictionaries) |
 | S-LA2 | Check spelling as you type; English grammar Harper/LanguageTool; style suggestions; serial comma | fe/app/settings.ts | 5d | built (11a rows; checks re-run on change) |
-| S-LA3 | LanguageTool download/remove | fe/app/SettingsSheet.tsx | 5d | not started (5d; 11a's row says not in this build yet) |
+| S-LA3 | LanguageTool download/remove | fe/app/SettingsSheet.tsx | 5d | built (Off / On this computer, Download with progress and Cancel, Remove) |
 | S-LA4 | Your dictionary: add/remove words | fe/app/SettingsSheet.tsx | 5d | built (11a: add, click to remove, DATA_DIR/dictionary.txt) |
 | **Snippets** | | | | |
 | S-SN1 | Create/Edit/Delete snippets, Works in, Reset to defaults | fe/app/SnippetsPane.tsx | 2d | built (11a: create, edit (name, trigger, works in, body), delete, reset to defaults) |

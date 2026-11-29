@@ -11,6 +11,7 @@ mod compile_menu;
 mod compile_settings;
 mod documents;
 mod files;
+mod grammar;
 mod inserting;
 mod insights;
 mod jump;
@@ -64,6 +65,7 @@ pub(crate) use compile::{engines_dir, forget_toolchain, toolchain};
 pub use compile_settings::MenuInfo;
 pub use documents::Preview;
 pub use files::FileKind;
+pub(crate) use grammar::{project_languages, set_project_languages};
 pub use jump::Jump;
 pub use logs::LogFilter;
 pub(crate) use words::{add_word, read_words, remove_word, user_dictionary};
@@ -232,6 +234,9 @@ pub struct WorkspaceView {
     extras: pdf_extras::PdfExtras,
     /// Document insights in the PDF's place (session 11d).
     insights: Option<insights::Insights>,
+    /// Check grammar in the PDF's place, and the project's own language list (session 5d).
+    grammar: Option<grammar::Grammar>,
+    project_languages: Option<Vec<String>>,
 }
 
 impl EventEmitter<WorkspaceEvent> for WorkspaceView {}
@@ -421,6 +426,8 @@ impl WorkspaceView {
             refs: references::Refs::default(),
             extras: pdf_extras::PdfExtras::default(),
             insights: None,
+            grammar: None,
+            project_languages: None,
         };
         this.load(window, cx);
         this.load_switcher(cx);
@@ -485,6 +492,8 @@ impl WorkspaceView {
         if recheck {
             self.recheck_with_new_words(window, cx);
         }
+        // Settings may have given the project its own language list (session 5d)
+        self.load_project_languages(window, cx);
         cx.notify();
     }
 
