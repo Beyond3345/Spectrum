@@ -447,14 +447,14 @@ into the docked bottom-left panel the plan now draws (row L4).
 
 | # | Feature | 2.8.1 source | 3.0.0 session | Status |
 |---|---|---|---|---|
-| DI1 | Panel in the PDF's place with tabs Overview, Headings, Figures, Tables, Equations, Labels, Citations, To-dos, with counts | fe/editor/InsightsPanel.tsx | 11d document insights | not started |
-| DI2 | Rows show number and page from the last compile (.aux; Typst eval), click jumps | fe/editor/insights.ts | 11d | not started |
-| DI3 | Markdown: headings/figures/tables/equations/citations/labels from source; prose word count | fe/editor/insights.ts | 11d | not started |
-| DI4 | Overview: counts, submission metadata (title, authors, keywords, date, abstract), Copy submission metadata | fe/editor/InsightsPanel.tsx | 11d | not started |
-| DI5 | texcount word counts; says why when none (not found, its error); Windows non-ASCII paths | be/services/statsService.js | 11d | not started |
-| DI6 | Tinymist word count of the PDF for Typst | fe/editor/lsp/tinymist.ts | 11d | not started |
-| DI7 | Unused/duplicate labels and missing citations from TexLab marked | fe/editor/InsightsPanel.tsx | 11d | not started |
-| DI8 | Out-of-date marker when source changed; Refresh | fe/editor/InsightsPanel.tsx | 11d | not started |
+| DI1 | Panel in the PDF's place with tabs Overview, Headings, Figures, Tables, Equations, Labels, Citations, To-dos, with counts | fe/editor/InsightsPanel.tsx | 11d document insights | built |
+| DI2 | Rows show number and page from the last compile (.aux; Typst eval), click jumps | fe/editor/insights.ts | 11d | built |
+| DI3 | Markdown: headings/figures/tables/equations/citations/labels from source; prose word count | fe/editor/insights.ts | 11d | built |
+| DI4 | Overview: counts, submission metadata (title, authors, keywords, date, abstract), Copy submission metadata | fe/editor/InsightsPanel.tsx | 11d | built |
+| DI5 | texcount word counts; says why when none (not found, its error); Windows non-ASCII paths | be/services/statsService.js | 11d | built |
+| DI6 | Tinymist word count of the PDF for Typst | fe/editor/lsp/tinymist.ts | 11d | built |
+| DI7 | Unused/duplicate labels and missing citations from TexLab marked | fe/editor/InsightsPanel.tsx | 11d | built (from the syntax tree, not TexLab; see 11d report) |
+| DI8 | Out-of-date marker when source changed; Refresh | fe/editor/InsightsPanel.tsx | 11d | built |
 
 ## Research & references
 

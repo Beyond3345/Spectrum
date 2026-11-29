@@ -185,8 +185,9 @@ impl InsightsPanel {
     fn tile(value: String, label: &'static str, theme: &SpectrumTheme) -> impl IntoElement {
         div()
             .flex_grow(1.)
-            .flex_basis(px(54.))
-            .min_w(px(54.))
+            // four across at the default width, two by two in a narrow pane
+            .flex_basis(px(90.))
+            .min_w(px(90.))
             .py(px(6.))
             .px(px(4.))
             .rounded(px(8.))
@@ -366,7 +367,8 @@ impl InsightsPanel {
                     ))
                     .child(
                         label_text(format!("Found {problems}."), 11., theme.text_secondary)
-                            .flex_1(),
+                            .flex_1()
+                            .min_w_0(),
                     ),
             );
         }
@@ -424,7 +426,7 @@ impl InsightsPanel {
                     .text_size(px(11.))
                     .child(
                         div()
-                            .w(px(104.))
+                            .w(px(96.))
                             .flex_none()
                             .text_color(theme.text_tertiary)
                             .child(l),

@@ -101,10 +101,14 @@ fn nodes(file: &File, out: &mut Insights, refs: &mut Refs) -> Vec<Label> {
                 }
             }
             "math_environment" => {
-                if let Some((name, start, body)) = environment(file, node)
-                    && EQUATIONS.contains(&name)
-                {
-                    equations(file, name, start, body, out);
+                if let Some((name, start, body)) = environment(file, node) {
+                    let bare = name.trim_end_matches('*');
+                    if EQUATIONS.contains(&bare) || bare == "displaymath" {
+                        out.words.maths_display += 1;
+                    }
+                    if EQUATIONS.contains(&name) {
+                        equations(file, name, start, body, out);
+                    }
                 }
             }
             "inline_formula" => out.words.maths_inline += 1,

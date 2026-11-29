@@ -503,6 +503,7 @@ def f(x):
     /// Blueprint 8's Document insights: a thesis with an `\input` chapter, a kept `.aux` for the numbers and
     /// pages; the panel alone at the PDF pane's narrowest (240 px) and default (430 px) widths, Overview and the
     /// Headings and Labels lists, then in the workspace in the PDF's place.
+    #[allow(clippy::too_many_lines, reason = "the sample document and every case")]
     fn insights(cx: &mut VisualTestAppContext, paths: &AppPaths, dir: &Path) {
         use spectrum_app::insights::{InsightsPanel, Request, Tab};
         let main = r"\documentclass{article}
