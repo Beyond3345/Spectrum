@@ -470,3 +470,34 @@ async fn key_sources_send_their_keys_and_stay_off_without_one() {
     .unwrap();
     assert!(!saved.contains("secret-key"));
 }
+
+/// Find citations for selection without a model: the passage's own words searched on OpenAlex, unranked.
+#[tokio::test(flavor = "multi_thread")]
+async fn citations_for_a_passage_without_a_model() {
+    let server = mock(false).await;
+    let resolver = Resolver::new(Http::new(Endpoints::local(&server.base)));
+    let out = spectrum_references::suggest_citations(
+        &resolver,
+        None,
+        None,
+        "Self-\\emph{attention} replaces recurrence \\cite{x} in sequence models.",
+        3,
+    )
+    .await
+    .unwrap();
+    assert_eq!(out.queries.len(), 1);
+    assert!(
+        out.queries[0].starts_with("Self-attention replaces recurrence"),
+        "{:?}",
+        out.queries
+    );
+    assert!(!out.papers.is_empty() && out.papers.len() <= 3);
+    assert!(out.papers.iter().all(|p| p.reason.is_empty()));
+    assert!(out.note.is_none());
+    assert!(!server.hits("/openalex/works").is_empty());
+    assert!(
+        spectrum_references::suggest_citations(&resolver, None, None, "  ", 3)
+            .await
+            .is_err()
+    );
+}
