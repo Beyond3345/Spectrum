@@ -135,3 +135,20 @@ the crate; the ledger links here.
 - The Outline splices in the files a LaTeX or Typst file pulls in (read off the UI thread) and numbers floats; a click on an
   item from another file opens it there.
 - Snapshots `insert-{figure,table}-{light,dark,narrow-light}` (`SPECTRUM_SNAPSHOT_ONLY=insert` renders only these).
+
+## Research, Reference Helper, Zotero (session 7b; `research.rs`, `research/*.rs`, `references.rs`, `references/*.rs`, `workspace/references.rs`, `tags.rs`)
+
+- `research::ResearchPanel::new(root, Option<AppPaths>, SelectionFn, window, cx)` (the sidebar's Research tab, Blueprint 6):
+  `reload`, `set_tab(Tab::{Search, Claims, Zotero})`, `set_sources_open`, `search`, `open_session(Option<id>)`,
+  `find_citations`, `zotero_sync(added)`; emits `ResearchEvent::{Cite(keys), BibWritten { added }, Jump { file, line },
+  Open(rel), Task(ResearchTask)}`. `research::services::{load, zotero}` read settings and the keystore per lookup.
+- `references::ReferenceHelper::new(root, Option<AppPaths>, window, cx)` (Blueprint 6B, beside the Assistant): `resolve`,
+  `set_document(text, DocLanguage)` (setup and the ON STANDARD CHANGE preview), `note_switch`, `set_setup`,
+  `set_standard_open`, `show_resolved(Resolved)`, `focus_input`; emits `ReferencesEvent::{Cite { keys, locator },
+  BibWritten, SwitchStandard { standard, biblatex }, FindCitations, ShowAssistant, Close}`.
+- Workspace: `research(window, cx)`, `show_research`, `reference_helper`, `show_reference_helper(bool)`,
+  `reference_helper_open`, `insert_citation(keys, locator)` (after the selection, `\parencite`/`\citep`/`\cite` from the main
+  file, Typst `@key`, pandoc `[@key]`), `switch_standard(standard, biblatex)` (one undoable edit on the main document, opened
+  first when it isn't). Action `spectrum::ToggleReferences` (palette: "Show or hide the Reference Helper").
+- `tags::{tag, Look, badge, hue}`: the plan's `.tag` pill. Snapshots `research-*`, `reference-helper-*`, `standard-menu-*` (also
+  at 200/268 px and 280/900 px).

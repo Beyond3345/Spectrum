@@ -7,6 +7,7 @@ mod items;
 mod new_item;
 mod sync;
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -14,6 +15,7 @@ use std::time::Duration;
 use parking_lot::Mutex;
 use reqwest::Method;
 use serde_json::{Value, json};
+use spectrum_ai::mcp::VariableStore;
 
 pub use items::{LibraryItem, ZoteroRef, clean_entry, item_identity, same_ref};
 pub use new_item::item_from_entry;
@@ -80,12 +82,17 @@ pub struct ZoteroStatus {
     pub message: Option<String>,
 }
 
-/// The Zotero client. `data_dir` holds `zotero.json`, 2.8's file for the key, kept as it was so a 2.8 data
-/// folder's permission still works.
+/// What the keystore holds the Zotero permission under.
+const HELD: &str = "zotero";
+
+/// The Zotero client. `data_dir` holds `zotero.json`, 2.8's file for the key. With a keystore
+/// ([`Zotero::with_keys`]) the key lives there and the file keeps only the database it is for; a key 2.8 left in
+/// the file moves into the keystore the first time it is read.
 #[derive(Clone)]
 pub struct Zotero {
     pub(crate) http: Http,
     data_dir: PathBuf,
+    keys: Option<Arc<dyn VariableStore>>,
     /// The prompt waiting in Zotero (the Allow prompt or the picker), which `cancel_prompt` stops.
     prompt: Arc<Mutex<Option<tokio::sync::watch::Sender<bool>>>>,
     pub(crate) last_read:
@@ -99,11 +106,19 @@ impl Zotero {
         Self {
             http,
             data_dir: data_dir.to_path_buf(),
+            keys: None,
             prompt: Arc::default(),
             last_read: Arc::default(),
             key_lock: Arc::default(),
             sync_lock: Arc::default(),
         }
+    }
+
+    /// Keeps the key in the system keystore (Keychain / DPAPI) rather than in `zotero.json`.
+    #[must_use]
+    pub fn with_keys(mut self, keys: Arc<dyn VariableStore>) -> Self {
+        self.keys = Some(keys);
+        self
     }
 
     fn key_file(&self) -> PathBuf {
@@ -261,27 +276,65 @@ impl Zotero {
         )))
     }
 
-    pub(crate) fn read_auth(&self) -> Auth {
-        let parsed: Option<Value> = std::fs::read_to_string(self.key_file())
+    fn read_file(&self) -> serde_json::Map<String, Value> {
+        std::fs::read_to_string(self.key_file())
             .ok()
-            .and_then(|t| serde_json::from_str(&t).ok());
-        let field = |k: &str| {
-            parsed
-                .as_ref()
-                .and_then(|v| v.get(k))
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .to_owned()
+            .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+            .and_then(|v| v.as_object().cloned())
+            .unwrap_or_default()
+    }
+
+    fn held_key(&self) -> String {
+        self.keys
+            .as_ref()
+            .and_then(|k| k.held(HELD).ok())
+            .and_then(|mut m| m.remove("key"))
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn read_auth(&self) -> Auth {
+        let mut file = self.read_file();
+        let field = |file: &serde_json::Map<String, Value>, k: &str| {
+            file.get(k).and_then(Value::as_str).unwrap_or("").to_owned()
         };
+        let server_id = field(&file, "serverId");
+        let Some(keys) = &self.keys else {
+            return Auth {
+                key: field(&file, "key"),
+                server_id,
+            };
+        };
+        let legacy = field(&file, "key");
+        if !legacy.is_empty() {
+            // 2.8's key in the file: into the keystore, then out of the file (kept there if the keystore refuses)
+            let held = BTreeMap::from([("key".to_owned(), legacy.clone())]);
+            match keys.hold(HELD, &held) {
+                Ok(()) => {
+                    file.remove("key");
+                    if let Err(e) = self.write_file(&Value::Object(file)) {
+                        tracing::warn!(%e, "the Zotero key moved to the keystore but zotero.json kept it");
+                    }
+                }
+                Err(e) => tracing::warn!(%e, "can't move the Zotero key into the keystore"),
+            }
+            return Auth {
+                key: legacy,
+                server_id,
+            };
+        }
         Auth {
-            key: field("key"),
-            server_id: field("serverId"),
+            key: self.held_key(),
+            server_id,
         }
     }
 
     /// Forgets the permission (Settings › Zotero's Disconnect).
     pub async fn forget_key(&self) -> Result<(), RefError> {
         let _held = self.key_lock.lock().await;
+        if let Some(keys) = &self.keys {
+            keys.hold(HELD, &BTreeMap::new())
+                .map_err(RefError::Zotero)?;
+        }
         match std::fs::remove_file(self.key_file()) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
                 Err(RefError::io("remove", &self.key_file(), e))
@@ -294,19 +347,22 @@ impl Zotero {
     pub(crate) async fn discard_key(&self, key: &str) {
         let _held = self.key_lock.lock().await;
         if !key.is_empty() && self.read_auth().key == key {
+            if let Some(keys) = &self.keys {
+                let _ = keys.hold(HELD, &BTreeMap::new());
+            }
             let _ = std::fs::remove_file(self.key_file());
         }
     }
 
-    async fn save_key(&self, key: &str, server_id: &str) -> Result<(), RefError> {
-        let _held = self.key_lock.lock().await;
+    /// `zotero.json` written whole, readable by this user only from the moment it exists.
+    fn write_file(&self, value: &Value) -> Result<(), RefError> {
         let file = self.key_file();
         std::fs::create_dir_all(&self.data_dir)
             .map_err(|e| RefError::io("create", &self.data_dir, e))?;
         let tmp = self
             .data_dir
             .join(format!("zotero.json.{}.tmp", uuid::Uuid::new_v4()));
-        let text = json!({ "key": key, "serverId": server_id }).to_string();
+        let text = value.to_string();
         let mut options = std::fs::OpenOptions::new();
         options.write(true).create_new(true);
         #[cfg(unix)]
@@ -317,6 +373,18 @@ impl Zotero {
             .and_then(|()| std::fs::rename(&tmp, &file));
         let _ = std::fs::remove_file(&tmp);
         written.map_err(|e| RefError::io("save", &file, e))
+    }
+
+    async fn save_key(&self, key: &str, server_id: &str) -> Result<(), RefError> {
+        let _held = self.key_lock.lock().await;
+        match &self.keys {
+            Some(keys) => {
+                let held = BTreeMap::from([("key".to_owned(), key.to_owned())]);
+                keys.hold(HELD, &held).map_err(RefError::Zotero)?;
+                self.write_file(&json!({ "serverId": server_id }))
+            }
+            None => self.write_file(&json!({ "key": key, "serverId": server_id })),
+        }
     }
 
     /// Whether Zotero runs, its version, its local API, and whether it takes writes (Zotero 10).

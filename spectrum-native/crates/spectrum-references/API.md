@@ -19,11 +19,26 @@ the crate; the ledger links here.
   `append_entries`, `bib_context` → `Resolved { results: Vec<ItemResult>, bib_file, bib_included, style, keys }` (`added()` keys for Zotero).
 - `SearchConfig::from_settings(&AppSettings, &KeyStore)`, `reference_records`, `web_search`. `Model { client, config }` for the
   model calls (split, triage).
-- `research`: `sources::{Source, all_sources, source, Preset, pinned_sources, DEFAULT_PINNED}` (16 adapters), `search_research(root,
+- `research`: `sources::{Source (.needs_key), all_sources, source, available(source, &keys), Preset, pinned_sources, DEFAULT_PINNED}`
+  (21 adapters; NASA ADS, CORE v3, IEEE Xplore, Springer Nature, Scopus need a key), `search_research(root,
   &ResearchQuery, &ResearchKeys, Services)` → `ResearchSession` (`.spectrum/research/<id>.json`, 2.8's shape), `merge_results`,
-  `mark_in_bib`, `get/list/update/delete_session`, `add_results`.
-- `Zotero::new(http, data_dir)` (`zotero.json`, 2.8's file): `status`, `authorise`, `cancel_prompt`, `forget_key`, `search_library`,
-  `import_refs`, `pick_citation`, `sync_collection(root, &SyncOptions) -> SyncOutcome`; `item_from_entry`, `clean_entry`.
+  `mark_in_bib`, `get/list/update/delete_session`, `add_results`. `ResearchKeys::from_settings(&AppSettings, &KeyStore)`
+  (`source_keys`, `source_key(id)`); `set_source_key(settings_file, &KeyStore, id, key)` (key in the keystore, reference in
+  settings' `researchSourceKeys`). Agent tasks: `deep_research`, `related_work`, `verify_claims` → `ResearchTask { title, skill,
+  persona, plan, prompt, research }`.
+- `suggest_citations(&Resolver, Option<&SearchConfig>, Option<&Model>, passage, max)` → `Suggested { queries, papers: Vec<Suggestion>,
+  note }` (Find citations for selection). Claims ledger (`.spectrum/research/claims/<id>.json`, 2.8's): `list_claims`, `delete_claim`,
+  `ordered_claims(&rows, worst)`, `ledger_counts`, `ledger_markdown`, `claim_todo`; `ClaimRow`, `Rating`, `ReadIn`.
+- Citations: `citation_command(main_source)` (`\parencite` / `\citep` / `\cite`), `format_citation(CiteSyntax, command, keys,
+  Option<&Locator { kind: LocatorKind, value }>)`.
+- Citation Standard: `CitationStandard` (9; `label`, `biblatex_style`, `bibtex_style` (MLA none), `typst_style`, `numeric`),
+  `detect_setup(text, DocLanguage) -> BibSetup { standard, style, biblatex, bib_files }`, `switch_standard(text, DocLanguage, to,
+  biblatex, bibs) -> Switched { text, summary }` (rewrites biblatex/natbib/plain BibTeX or Typst `#bibliography`, takes out the
+  old standard's code), `one_edit(old, new) -> (range, text)` for one undo step.
+- `Zotero::new(http, data_dir)` (`zotero.json`, 2.8's file), `.with_keys(Arc<dyn VariableStore>)` (the key in the keystore under
+  `zotero`, moved there from 2.8's file on first read; the file keeps `serverId`): `status`, `authorise`, `cancel_prompt`,
+  `forget_key`, `search_library`, `import_refs`, `pick_citation`, `sync_collection(root, &SyncOptions) -> SyncOutcome`;
+  `item_from_entry`, `clean_entry`.
 - `review`: `ReviewInput::read(root, doc, log, failed, Option<PdfFacts>)` (+ `diagnostics`, `anonymous`, `accessibility_tags`),
   `run_review` → `Vec<Finding { group, severity, message, file, line, page, fixable }>`, `review_gaps`, `check_references`.
 - Errors: `RefError` (Display = user copy, `.notice()`). Tests: `tests/{bib_roundtrip,resolve,research,zotero,review}.rs` on a local

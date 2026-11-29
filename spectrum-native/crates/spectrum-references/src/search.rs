@@ -513,7 +513,8 @@ pub async fn reference_records(
     q: &str,
     target_url: &str,
 ) -> Result<Vec<Record>, RefError> {
-    let partial: std::cell::RefCell<Option<Record>> = std::cell::RefCell::new(None);
+    // a Mutex, not a RefCell: the future goes to another thread (spawn_tokio), so it must be Send
+    let partial: parking_lot::Mutex<Option<Record>> = parking_lot::Mutex::new(None);
     let result = try_connections(config, |c| {
         let partial = &partial;
         async move {
@@ -540,7 +541,7 @@ pub async fn reference_records(
                 return Ok(found);
             }
             for record in found {
-                let previous = partial.borrow_mut().take();
+                let previous = partial.lock().take();
                 let merged = match previous {
                     Some(prev) => Record {
                         author: if prev.author.is_empty() { record.author.clone() } else { prev.author.clone() },
@@ -551,7 +552,7 @@ pub async fn reference_records(
                     None => record,
                 };
                 let done = !merged.author.is_empty() && !year_of(&merged).is_empty();
-                *partial.borrow_mut() = Some(merged.clone());
+                *partial.lock() = Some(merged.clone());
                 if done {
                     return Ok(vec![merged]);
                 }

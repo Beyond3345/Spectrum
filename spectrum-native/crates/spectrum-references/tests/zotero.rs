@@ -452,3 +452,67 @@ async fn status_permission_search_import_picker_and_collections() {
         SyncOutcome::Off
     );
 }
+
+/// The keystore's stand-in: what it holds, by name.
+#[derive(Default)]
+struct Held(Mutex<std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>>);
+
+use spectrum_ai::mcp::VariableStore;
+
+impl VariableStore for Held {
+    fn held(&self, name: &str) -> Result<std::collections::BTreeMap<String, String>, String> {
+        Ok(self.0.lock().get(name).cloned().unwrap_or_default())
+    }
+    fn hold(
+        &self,
+        name: &str,
+        values: &std::collections::BTreeMap<String, String>,
+    ) -> Result<(), String> {
+        if values.is_empty() {
+            self.0.lock().remove(name);
+        } else {
+            self.0.lock().insert(name.into(), values.clone());
+        }
+        Ok(())
+    }
+}
+
+/// Decision 122: a 2.8 key in zotero.json moves into the keystore on first use, a new permission goes straight
+/// there, and the file keeps only the database it's for.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_key_moves_into_the_keystore() {
+    let state = Arc::new(Mutex::new(State::default()));
+    let s = state.clone();
+    let server = Server::start(move |req| handle(&s, req)).await;
+    let data = tempfile::tempdir().unwrap();
+    let held = Arc::new(Held::default());
+    std::fs::write(
+        data.path().join("zotero.json"),
+        json!({ "key": "legacyKey0001", "serverId": SERVER_ID }).to_string(),
+    )
+    .unwrap();
+    let zotero =
+        Zotero::new(Http::new(Endpoints::local(&server.base)), data.path()).with_keys(held.clone());
+    assert!(zotero.status().await.authorised);
+    let file = std::fs::read_to_string(data.path().join("zotero.json")).unwrap();
+    assert!(
+        !file.contains("legacyKey0001") && file.contains(SERVER_ID),
+        "{file}"
+    );
+    assert_eq!(held.held("zotero").unwrap()["key"], "legacyKey0001");
+    assert!(
+        zotero.status().await.authorised,
+        "read from the keystore now"
+    );
+
+    let allowed = zotero.authorise().await.unwrap();
+    assert!(allowed.authorised);
+    assert_eq!(held.held("zotero").unwrap()["key"], KEY);
+    let file = std::fs::read_to_string(data.path().join("zotero.json")).unwrap();
+    assert!(!file.contains(KEY) && file.contains(SERVER_ID), "{file}");
+
+    zotero.forget_key().await.unwrap();
+    assert!(held.held("zotero").unwrap().is_empty());
+    assert!(!data.path().join("zotero.json").exists());
+    assert!(!zotero.status().await.authorised);
+}

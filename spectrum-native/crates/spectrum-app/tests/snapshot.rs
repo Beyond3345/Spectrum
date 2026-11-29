@@ -480,6 +480,8 @@ def f(x):
         writing_loop(&mut cx, &paths, temp.path());
         projects_home(&mut cx, temp.path());
         assistant(&mut cx, &paths, temp.path());
+        references(&mut cx, &paths, temp.path());
+        widths(&mut cx, temp.path());
         insert_tools(&mut cx, &paths, temp.path());
     }
 
@@ -1182,6 +1184,266 @@ The measurements agree with the model to within two per cent.
             .unwrap();
             settle(cx);
             save(cx, window, &format!("template-gallery-{suffix}"));
+        }
+    }
+    /// Research with a saved session (no network: the session is on disk), its Claims Ledger, the Reference
+    /// Helper with a draft card, and its Citation Standard list (session 7b).
+    fn references(cx: &mut VisualTestAppContext, paths: &AppPaths, dir: &Path) {
+        use spectrum_references::{Draft, ItemResult, Resolved, Status, Style};
+        let session = r#"{"id":"s1","question":"subthreshold CMOS biasing","sources":["openalex","arxiv","ieee"],"createdAt":"2026-11-28T09:00:00.000Z","updatedAt":"2026-11-29T08:30:00.000Z","runs":[{"at":"2026-11-29T08:30:00.000Z","queries":["subthreshold CMOS biasing"],"perSource":{"openalex":{"count":8},"arxiv":{"count":3},"ieee":{"count":0,"error":"IEEE Xplore needs your API key."}}}],"results":[{"id":"r1","title":"Microelectronic Circuit Design (5th ed.)","authors":["R. C. Jaeger","T. N. Blalock"],"year":"2023","venue":"McGraw-Hill","doi":"10.1036/mcd5","sources":["openalex","crossref"],"citations":412,"decision":"keep","inBib":"knuth"},{"id":"r2","title":"A 0.5 V subthreshold bias generator for ultra-low-power CMOS","authors":["L. Chen","R. Patel","K. Wong"],"year":"2024","venue":"IEEE Journal of Solid-State Circuits","doi":"10.1109/JSSC.2024.3389102","sources":["openalex","ieee"],"openAccess":"https://example.org/a.pdf","why":"Gives the bias circuit the chapter describes.","suggest":"keep","theme":"Bias circuits"},{"id":"r3","title":"Leakage in deep-submicron gates","authors":["M. Ito"],"year":"2025","venue":"arXiv","arxiv":"2501.01234","sources":["arxiv"],"preprint":true}]}"#;
+        let claim_a = r#"{"id":"c1","text":"PMOS was the first MOS logic family in production.","file":"main.tex","line":7,"keys":["knuth"],"rating":"supported","quote":"PMOS was the first MOS technology used for logic circuits","read":{"kind":"full text","page":3,"where":"research/papers/jaeger.pdf"},"createdAt":"2026-11-29T08:40:00.000Z"}"#;
+        let claim_b = r#"{"id":"c2","text":"CMOS halves static dissipation.","file":"main.tex","line":8,"keys":[],"rating":"needs-source","createdAt":"2026-11-29T08:41:00.000Z"}"#;
+        let main = "\\documentclass{article}\n\\usepackage[backend=biber,style=apa]{biblatex}\n\\DeclareLanguageMapping{english}{english-apa}\n\\addbibresource{refs.bib}\n\\begin{document}\n\\section{Logic families}\nPMOS was the first MOS logic family in production \\parencite{knuth}.\nCMOS halves static dissipation.\n\\printbibliography\n\\end{document}\n";
+        for (suffix, mode) in [("light", ThemeMode::Light), ("dark", ThemeMode::Dark)] {
+            set_theme(cx, mode, ColourStyle::Spectrum);
+            let root = dir.join(format!("refs-{suffix}")).join("thesis-2026");
+            for (rel, text) in [
+                ("main.tex", main),
+                (
+                    "refs.bib",
+                    "@book{knuth, title={The TeXbook}, author={Knuth, Donald E.}, year={1984}}\n",
+                ),
+                (".spectrum/research/s1.json", session),
+                (".spectrum/research/claims/c1.json", claim_a),
+                (".spectrum/research/claims/c2.json", claim_b),
+            ] {
+                let file = root.join(rel);
+                std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+                std::fs::write(file, text).unwrap();
+            }
+            let (window, shell) = open_shell(cx, paths.clone());
+            cx.update_window(window.into(), |_, window, cx| {
+                shell.update(cx, |s, cx| s.open_project(root.clone(), window, cx));
+            })
+            .unwrap();
+            settle(cx);
+            let workspace = cx.read(|cx| shell.read(cx).workspace()).unwrap();
+            cx.update_window(window.into(), |_, window, cx| {
+                workspace.update(cx, |w, cx| w.open(Path::new("main.tex"), window, cx));
+            })
+            .unwrap();
+            settle(cx);
+            let panel = cx
+                .update_window(window.into(), |_, window, cx| {
+                    workspace.update(cx, |w, cx| w.show_research(window, cx))
+                })
+                .unwrap();
+            settle(cx);
+            cx.update(|cx| panel.update(cx, |p, cx| p.open_session(Some("s1".into()), cx)));
+            settle(cx);
+            save(cx, window, &format!("research-{suffix}"));
+            cx.update(|cx| {
+                panel.update(cx, |p, cx| {
+                    p.set_tab(spectrum_app::research::Tab::Claims, cx);
+                });
+            });
+            settle(cx);
+            save(cx, window, &format!("research-claims-{suffix}"));
+
+            let draft = Draft {
+                kind: "article".into(),
+                key: "chen2024cmos".into(),
+                fields: [
+                    ("author", "Chen, L. and Patel, R."),
+                    ("title", "Low-Power Subthreshold CMOS Biasing"),
+                    ("journal", "IEEE Journal of Solid-State Circuits"),
+                    ("year", "2024"),
+                    ("doi", "10.1109/JSSC.2024.3389102"),
+                ]
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+                .collect(),
+            };
+            let resolved = Resolved {
+                results: vec![ItemResult {
+                    input: "10.1109/JSSC.2024.3389102".into(),
+                    status: Status::Draft,
+                    key: String::new(),
+                    bibtex: String::new(),
+                    bib_file: "refs.bib".into(),
+                    title: "Low-Power Subthreshold CMOS Biasing".into(),
+                    authors: Vec::new(),
+                    year: "2024".into(),
+                    doi: "10.1109/JSSC.2024.3389102".into(),
+                    message: String::new(),
+                    candidates: Vec::new(),
+                    draft: Some(draft),
+                    source: "doi.org".into(),
+                    verified: true,
+                    work: String::new(),
+                }],
+                bib_file: "refs.bib".into(),
+                bib_included: true,
+                style: Style {
+                    biblatex: true,
+                    legacy_urls: false,
+                },
+                keys: vec!["knuth".into()],
+            };
+            let helper = cx
+                .update_window(window.into(), |_, window, cx| {
+                    workspace.update(cx, |w, cx| {
+                        w.show_reference_helper(true, window, cx);
+                        w.reference_helper(window, cx)
+                    })
+                })
+                .unwrap();
+            cx.update_window(window.into(), |_, window, cx| {
+                helper.update(cx, |h, cx| h.show_resolved(resolved, window, cx));
+            })
+            .unwrap();
+            settle(cx);
+            save(cx, window, &format!("reference-helper-{suffix}"));
+            cx.update(|cx| helper.update(cx, |h, cx| h.set_standard_open(true, cx)));
+            settle(cx);
+            save(cx, window, &format!("standard-menu-{suffix}"));
+        }
+    }
+    /// A view on the sidebar's or the editor column's background with the sidebar's 8 px padding.
+    struct Pad(gpui_kit::AnyView);
+
+    impl gpui_kit::Render for Pad {
+        fn render(
+            &mut self,
+            _: &mut gpui_kit::Window,
+            cx: &mut gpui_kit::Context<Self>,
+        ) -> impl gpui_kit::IntoElement {
+            use gpui_kit::{ParentElement as _, Styled as _};
+            let theme = cx.global::<SpectrumTheme>();
+            gpui_kit::div()
+                .size_full()
+                .p(px(8.))
+                .bg(theme.bg_panel)
+                .text_color(theme.text)
+                .child(self.0.clone())
+        }
+    }
+
+    /// Research at the sidebar's narrowest (200 px) and default (268 px) widths, and the Reference Helper at
+    /// the editor column's narrowest (280 px) and a wide one, so nothing is clipped (session 7b).
+    fn widths(cx: &mut VisualTestAppContext, dir: &Path) {
+        use spectrum_app::references::ReferenceHelper;
+        use spectrum_app::research::{ResearchPanel, Tab};
+        for (suffix, mode) in [("light", ThemeMode::Light), ("dark", ThemeMode::Dark)] {
+            set_theme(cx, mode, ColourStyle::Spectrum);
+            let root = dir.join(format!("refs-{suffix}")).join("thesis-2026");
+            for width in [200.0_f32, 268.] {
+                let mut panel = None;
+                let window = cx
+                    .open_offscreen_window(size(px(width), px(1000.)), |window, cx| {
+                        let view = cx.new(|cx| {
+                            ResearchPanel::new(
+                                root.clone(),
+                                None,
+                                std::rc::Rc::new(|_| None),
+                                window,
+                                cx,
+                            )
+                        });
+                        panel = Some(view.clone());
+                        let pad = cx.new(|_| Pad(view.into()));
+                        cx.new(|cx| Root::new(pad, window, cx))
+                    })
+                    .unwrap();
+                let panel = panel.unwrap();
+                settle(cx);
+                save(cx, window, &format!("research-home-{width}-{suffix}"));
+                cx.update(|cx| panel.update(cx, |p, cx| p.open_session(Some("s1".into()), cx)));
+                settle(cx);
+                save(cx, window, &format!("research-session-{width}-{suffix}"));
+                cx.update(|cx| {
+                    panel.update(cx, |p, cx| {
+                        p.open_session(None, cx);
+                        p.set_sources_open(true, cx);
+                    });
+                });
+                settle(cx);
+                save(cx, window, &format!("research-sources-{width}-{suffix}"));
+                cx.update(|cx| panel.update(cx, |p, cx| p.set_tab(Tab::Claims, cx)));
+                settle(cx);
+                save(cx, window, &format!("research-claims-{width}-{suffix}"));
+                cx.update(|cx| panel.update(cx, |p, cx| p.set_tab(Tab::Zotero, cx)));
+                settle(cx);
+                save(cx, window, &format!("research-zotero-{width}-{suffix}"));
+            }
+            let main = std::fs::read_to_string(root.join("main.tex")).unwrap();
+            for width in [280.0_f32, 900.] {
+                let mut helper = None;
+                let window = cx
+                    .open_offscreen_window(size(px(width), px(1500.)), |window, cx| {
+                        let view =
+                            cx.new(|cx| ReferenceHelper::new(root.clone(), None, window, cx));
+                        helper = Some(view.clone());
+                        let pad = cx.new(|_| Pad(view.into()));
+                        cx.new(|cx| Root::new(pad, window, cx))
+                    })
+                    .unwrap();
+                let helper = helper.unwrap();
+                cx.update_window(window.into(), |_, window, cx| {
+                    helper.update(cx, |h, cx| {
+                        h.set_document(&main, spectrum_references::DocLanguage::Latex, cx);
+                        h.show_resolved(sample_draft(), window, cx);
+                    });
+                })
+                .unwrap();
+                settle(cx);
+                save(cx, window, &format!("reference-helper-{width}-{suffix}"));
+                cx.update(|cx| helper.update(cx, |h, cx| h.scroll_to_end(cx)));
+                settle(cx);
+                save(cx, window, &format!("reference-card-{width}-{suffix}"));
+                cx.update(|cx| {
+                    helper.update(cx, |h, cx| {
+                        h.scroll_to_top(cx);
+                    });
+                });
+                cx.update(|cx| helper.update(cx, |h, cx| h.set_standard_open(true, cx)));
+                settle(cx);
+                save(cx, window, &format!("standard-menu-{width}-{suffix}"));
+            }
+        }
+    }
+
+    fn sample_draft() -> spectrum_references::Resolved {
+        use spectrum_references::{Draft, ItemResult, Resolved, Status, Style};
+        let draft = Draft {
+            kind: "article".into(),
+            key: "chen2024cmos".into(),
+            fields: [
+                ("author", "Chen, L. and Patel, R."),
+                ("title", "Low-Power Subthreshold CMOS Biasing"),
+                ("journal", "IEEE JSSC"),
+                ("year", "2024"),
+                ("doi", "10.1109/JSSC.2024.3389102"),
+            ]
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect(),
+        };
+        Resolved {
+            results: vec![ItemResult {
+                input: "10.1109/JSSC.2024.3389102".into(),
+                status: Status::Draft,
+                key: String::new(),
+                bibtex: String::new(),
+                bib_file: "refs.bib".into(),
+                title: "Low-Power Subthreshold CMOS Biasing".into(),
+                authors: Vec::new(),
+                year: "2024".into(),
+                doi: "10.1109/JSSC.2024.3389102".into(),
+                message: String::new(),
+                candidates: Vec::new(),
+                draft: Some(draft),
+                source: "doi.org".into(),
+                verified: true,
+                work: String::new(),
+            }],
+            bib_file: "refs.bib".into(),
+            bib_included: true,
+            style: Style {
+                biblatex: true,
+                legacy_urls: false,
+            },
+            keys: vec!["knuth".into()],
         }
     }
 }

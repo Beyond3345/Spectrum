@@ -8,9 +8,12 @@ pub mod file_ops;
 pub mod first_run;
 pub mod home;
 pub mod insert;
+pub mod references;
+pub mod research;
 pub mod runtime;
 pub mod shell;
 pub mod switcher;
+mod tags;
 pub mod theme_preview;
 pub mod workspace;
 

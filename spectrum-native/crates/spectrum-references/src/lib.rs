@@ -11,6 +11,8 @@ mod ai;
 mod arxiv;
 mod bibtex;
 mod books;
+mod cite;
+mod claims;
 mod csl;
 mod dedupe;
 mod detect;
@@ -24,6 +26,8 @@ pub mod research;
 mod resolve;
 pub mod review;
 mod search;
+mod style_switch;
+mod suggest;
 mod text;
 mod xml;
 mod zotero;
@@ -36,6 +40,11 @@ pub use ai::Model;
 pub use arxiv::{Paper, arxiv_record_from_atom, search_arxiv};
 pub use bibtex::{
     BibEntry, Bibliography, Entry, Field, Item, Piece, line_of, parse_bib_entries, parsed_whole,
+};
+pub use cite::{CiteSyntax, Locator, LocatorKind, citation_command, format_citation};
+pub use claims::{
+    ClaimRow, Rating, ReadIn, claim_todo, delete_claim, ledger_counts, ledger_markdown,
+    list_claims, ordered as ordered_claims,
 };
 pub use csl::{
     ArxivRef, Name, Record, Summary, base_key, bib_name, display_name, issued_from_date,
@@ -60,6 +69,10 @@ pub use html::{HtmlCitation, parse_html_meta, read_html_citation, title_fits_pag
 pub use http::{Endpoints, Http};
 pub use resolve::{Candidate, Found, FoundRecord, Resolver, title_match};
 pub use search::{Connection, SearchConfig, WebHit, reference_records, web_search};
+pub use style_switch::{
+    BibSetup, CitationStandard, DocLanguage, Switched, detect_setup, one_edit, switch_standard,
+};
+pub use suggest::{Suggested, Suggestion, suggest_citations};
 pub use text::{
     clean_text, decode_entities, escape_tex_text, fold_ascii, latex_to_text, normalise_title,
     plain_tex, tex_escape,

@@ -57,7 +57,7 @@ Each crate's API is in `crates/<crate>/API.md`; read only the ones your session 
 - `spectrum-pdf` — [API.md](crates/spectrum-pdf/API.md) — 4a: engine, cache, colours, panel; 4b: page text, double-click, SyncTeX pulse; 4c: selection, links, search, notes
 - `spectrum-win-sandbox` — [API.md](crates/spectrum-win-sandbox/API.md) — lib: Spectrum's side, every platform; bin `spectrum-win-sandbox.exe`: the worker
 - `spectrum-git` — [API.md](crates/spectrum-git/API.md) — session 8; blocking calls go off the UI thread, async ones on the Tokio runtime
-- `spectrum-references` — [API.md](crates/spectrum-references/API.md) — session 7: logic only; 7b/7c build the UI. Async network on Tokio; file IO blocking
+- `spectrum-references` — [API.md](crates/spectrum-references/API.md) — session 7 logic, 7b key sources, citation standards, claims; UI in spectrum-app (`research`, `references`). Async network on Tokio; file IO blocking
 
 ### spectrum-ui (the only crate besides theme that imports `gpui_kit::component`)
 - `IconButton::spectrum(id, IconName, ToolbarSlot, theme)` / `::plain(id, icon, theme)`; `.active .size .tooltip .on_click`.

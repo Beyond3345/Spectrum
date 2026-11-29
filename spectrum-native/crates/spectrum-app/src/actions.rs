@@ -33,6 +33,7 @@ gpui_kit::actions!(
         ToggleAssistant,
         InsertFigure,
         InsertTable,
+        ToggleReferences,
         UseLightAppearance,
         UseDarkAppearance,
         UseSystemAppearance,

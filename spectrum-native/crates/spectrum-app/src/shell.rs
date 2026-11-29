@@ -5,8 +5,8 @@ use crate::actions::{
     CloseTab, CompileOpenDocument, CompileProject, InsertFigure, InsertTable, MoveFileToBin,
     NewFile, NewFolder, NewProject, QuickOpen, RecompileAll, RecompileFromScratch, RefreshFiles,
     RenameFile, SaveFile, ShowCommandPalette, ShowEditorAndPdf, ShowEditorOnly, ShowPdfOnly,
-    ShowProjects, ShowSetupPage, ShowThemePreview, StopCompile, ToggleSidebar, ToggleTools,
-    UseDarkAppearance, UseLightAppearance, UseSimpleColours, UseSpectrumColours,
+    ShowProjects, ShowSetupPage, ShowThemePreview, StopCompile, ToggleReferences, ToggleSidebar,
+    ToggleTools, UseDarkAppearance, UseLightAppearance, UseSimpleColours, UseSpectrumColours,
     UseSystemAppearance,
 };
 use crate::first_run::{FirstRunEvent, FirstRunView};
@@ -254,6 +254,14 @@ pub fn commands() -> Vec<Command> {
             SpectrumIcon::Tools.into(),
             Tint::Toolbar(ToolbarSlot::Tools),
             Box::new(ToggleTools),
+            WORKSPACE,
+        ),
+        c(
+            "Show or hide the Reference Helper",
+            "View",
+            SpectrumIcon::Cite.into(),
+            Tint::Plain,
+            Box::new(ToggleReferences),
             WORKSPACE,
         ),
         c(

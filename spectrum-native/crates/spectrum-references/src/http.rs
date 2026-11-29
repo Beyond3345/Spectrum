@@ -37,6 +37,12 @@ pub struct Endpoints {
     pub datacite: String,
     pub hal: String,
     pub eric: String,
+    /// The key sources, off until the user sets a key: NASA ADS, CORE, IEEE Xplore, Springer Nature, Scopus.
+    pub ads: String,
+    pub core: String,
+    pub ieee: String,
+    pub springer: String,
+    pub scopus: String,
     /// Zotero's local server; 127.0.0.1, never localhost, which may resolve to `::1` where Zotero doesn't listen.
     pub zotero: String,
 }
@@ -64,6 +70,11 @@ impl Default for Endpoints {
             datacite: "https://api.datacite.org".into(),
             hal: "https://api.archives-ouvertes.fr".into(),
             eric: "https://api.ies.ed.gov/eric".into(),
+            ads: "https://api.adsabs.harvard.edu/v1".into(),
+            core: "https://api.core.ac.uk/v3".into(),
+            ieee: "https://ieeexploreapi.ieee.org/api/v1".into(),
+            springer: "https://api.springernature.com".into(),
+            scopus: "https://api.elsevier.com/content".into(),
             zotero: "http://127.0.0.1:23119".into(),
         }
     }
@@ -94,6 +105,11 @@ impl Endpoints {
             datacite: at("datacite"),
             hal: at("hal"),
             eric: at("eric"),
+            ads: at("ads"),
+            core: at("core"),
+            ieee: at("ieee"),
+            springer: at("springer"),
+            scopus: at("scopus"),
             zotero: at("zotero"),
         }
     }
@@ -169,7 +185,7 @@ impl Default for Http {
 impl Http {
     pub fn new(endpoints: Endpoints) -> Self {
         let build = |policy| {
-            reqwest::Client::builder()
+            spectrum_core::net::http_client()
                 .redirect(policy)
                 .build()
                 .unwrap_or_default()

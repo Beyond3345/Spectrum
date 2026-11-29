@@ -48,11 +48,11 @@ impl Source for JsonSource {
     }
 }
 
-fn s(v: &Value, path: &str) -> String {
+pub(super) fn s(v: &Value, path: &str) -> String {
     v.pointer(path).map(str_of).unwrap_or_default()
 }
 
-fn arr<'a>(v: &'a Value, path: &str) -> impl Iterator<Item = &'a Value> + 'a {
+pub(super) fn arr<'a>(v: &'a Value, path: &str) -> impl Iterator<Item = &'a Value> + 'a {
     v.pointer(path)
         .and_then(Value::as_array)
         .into_iter()
@@ -60,7 +60,7 @@ fn arr<'a>(v: &'a Value, path: &str) -> impl Iterator<Item = &'a Value> + 'a {
 }
 
 /// "Surname, Given" (or a group's name) as "Given Surname".
-fn display(name: &str) -> String {
+pub(super) fn display(name: &str) -> String {
     parse_name(name).map_or_else(String::new, |n| {
         if n.literal.is_empty() {
             [n.given, n.family]
@@ -74,7 +74,7 @@ fn display(name: &str) -> String {
     })
 }
 
-fn doi(raw: &str) -> String {
+pub(super) fn doi(raw: &str) -> String {
     if raw.is_empty() {
         String::new()
     } else {
@@ -82,7 +82,7 @@ fn doi(raw: &str) -> String {
     }
 }
 
-fn per() -> String {
+pub(super) fn per() -> String {
     PER_SOURCE.to_string()
 }
 

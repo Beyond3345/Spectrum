@@ -2,20 +2,24 @@
 //! keeps in `.spectrum/research/<id>.json` (2.8's format), one failing source never stopping the others
 //! (2.8's `researchService.js`). The sources are adapters in [`sources`].
 
+mod keys;
 mod merge;
 mod session;
 pub mod sources;
+mod tasks;
 
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
+pub use keys::{ResearchKeys, SOURCE_KEYS, set_source_key};
 pub use merge::{mark_in_bib, merge_results};
 pub use session::{
-    AddedResult, ResearchKeys, ResearchQuery, Services, SessionChange, SessionSummary, add_results,
+    AddedResult, ResearchQuery, Services, SessionChange, SessionSummary, add_results,
     delete_session, get_session, list_sessions, search_research, update_session,
 };
+pub use tasks::{ResearchTask, deep_research, related_work, verify_claims};
 
 fn lenient_string<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
     Ok(match Value::deserialize(d)? {
