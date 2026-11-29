@@ -29,7 +29,11 @@ pub(crate) fn tag(theme: &SpectrumTheme, label: impl Into<SharedString>, on: boo
         .bg(theme.bg_panel)
         .font_family(editor_font_family())
         .text_size(px(11.))
-        .font_weight(if on { FontWeight::BOLD } else { FontWeight::SEMIBOLD })
+        .font_weight(if on {
+            FontWeight::BOLD
+        } else {
+            FontWeight::SEMIBOLD
+        })
         .text_color(if on { theme.text } else { theme.text_secondary })
         .child(label.into())
 }
@@ -61,11 +65,15 @@ pub(crate) fn studio_icon(studio: StudioId) -> SpectrumIcon {
 }
 
 /// The header's chip: the studio's line icon and name on a 15 % tint of its hue.
-pub(crate) fn chip(theme: &SpectrumTheme, glyph: impl Into<Icon>, hue: Hsla, label: impl Into<SharedString>) -> Div {
+pub(crate) fn chip(
+    theme: &SpectrumTheme,
+    glyph: impl Into<Icon>,
+    hue: Hsla,
+    label: impl Into<SharedString>,
+) -> Div {
     let _ = theme;
     div()
         .flex()
-        .flex_shrink()
         .min_w_0()
         .items_center()
         .gap(px(4.))
@@ -104,14 +112,22 @@ pub(crate) fn banner(
         .border_color(theme.border)
         .bg(soft)
         .text_size(px(12.))
-        .text_color(if warning { colour } else { theme.text_secondary })
+        .text_color(if warning {
+            colour
+        } else {
+            theme.text_secondary
+        })
         .child(div().flex_1().min_w(px(160.)).child(text.into()))
         .children(actions)
 }
 
 fn hex(colour: Hsla) -> String {
     let c = Rgba::from(colour);
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "0 to 255")]
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "0 to 255"
+    )]
     let part = |v: f32| (v.clamp(0., 1.) * 255.).round() as u8;
     format!("#{:02x}{:02x}{:02x}", part(c.r), part(c.g), part(c.b))
 }

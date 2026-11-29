@@ -3,7 +3,7 @@
 //! palette, the canvas or the code, the preview and the inspector sit in.
 
 use super::canvas::{CanvasColours, CanvasPaint, Overlay, paint_canvas};
-use super::widgets::{banner, chip, studio_icon, tag, tag_button};
+use super::widgets::{banner, chip, studio_icon, tag_button};
 use super::{CANVAS_CONTEXT, ComposerEvent, ComposerView, Disk, Drag, Editor, Screen};
 use crate::files::name_of;
 use crate::format::DiagramLanguage;
@@ -69,7 +69,9 @@ impl ComposerView {
         let studio = editor.parent_studio();
         let hue = studio.map_or(theme.text_secondary, |s| theme.toolbar(s.slot()).text);
         let label = match (editor.session.studio(), editor.session.drawing(), studio) {
-            (Some(s), Some(drawing), _) if roomy => format!("{} · {}", s.id().name(), s.output(drawing)),
+            (Some(s), Some(drawing), _) if roomy => {
+                format!("{} · {}", s.id().name(), s.output(drawing))
+            }
             (_, _, Some(studio)) => studio.name().to_owned(),
             _ => editor.session.language().badge().to_owned(),
         };
@@ -82,7 +84,6 @@ impl ComposerView {
             .gap(px(6.))
             .child(
                 div()
-                    .flex_shrink()
                     .min_w(px(40.))
                     .truncate()
                     .text_size(px(12.5))
@@ -136,7 +137,9 @@ impl ComposerView {
                         IconButton::plain("undo", IconName::Undo2, theme)
                             .size(24.)
                             .tooltip("Undo")
-                            .on_click(cx.listener(|this, _, window, cx| this.step(true, window, cx))),
+                            .on_click(
+                                cx.listener(|this, _, window, cx| this.step(true, window, cx)),
+                            ),
                     ),
                 )
                 .child(
@@ -144,11 +147,34 @@ impl ComposerView {
                         IconButton::plain("redo", IconName::Redo2, theme)
                             .size(24.)
                             .tooltip("Redo")
-                            .on_click(cx.listener(|this, _, window, cx| this.step(false, window, cx))),
+                            .on_click(
+                                cx.listener(|this, _, window, cx| this.step(false, window, cx)),
+                            ),
                     ),
                 );
         }
         let compiles = editor.session.language() != DiagramLanguage::Mermaid;
+        // the drawing's own conventions: the inspector shows them when nothing is selected
+        let styled = editor
+            .session
+            .studio()
+            .zip(editor.session.drawing())
+            .is_some_and(|(s, d)| !s.style_fields(d).is_empty());
+        if styled && editor.session.can_draw() {
+            right = right.child(tag_button(
+                theme,
+                "style",
+                "Style",
+                false,
+                cx.listener(|this, _, window, cx| {
+                    if let Some(editor) = this.editor_mut() {
+                        editor.selection.clear();
+                        editor.fields_for.clear();
+                    }
+                    this.set_tab(Tab::Draw, window, cx);
+                }),
+            ));
+        }
         if roomy {
             if compiles {
                 right = right.child(
@@ -190,32 +216,33 @@ impl ComposerView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let view = cx.entity().downgrade();
-        let selected = !editor.selection.is_empty() && editor.session.can_draw() && editor.tab == Tab::Draw;
-        let can_paste = editor.clipboard.is_some() && editor.session.can_draw() && editor.tab == Tab::Draw;
+        let selected =
+            !editor.selection.is_empty() && editor.session.can_draw() && editor.tab == Tab::Draw;
+        let can_paste =
+            editor.clipboard.is_some() && editor.session.can_draw() && editor.tab == Tab::Draw;
         let exportable = editor.preview.exportable(&editor.on_disk) && !editor.session.is_changed();
-        let style = editor
-            .session
-            .studio()
-            .zip(editor.session.drawing())
-            .is_some_and(|(s, d)| !s.style_fields(d).is_empty());
-        let _ = style;
         spectrum_ui::menu_button(
             "composer-more",
             icon(IconName::Ellipsis, 15., theme.text_secondary),
             move |mut menu, _, _| {
-                let item = |label: &'static str, enabled: bool, f: fn(&mut Self, &mut Window, &mut Context<Self>)| {
-                    let view = view.clone();
-                    PopupMenuItem::new(label)
-                        .disabled(!enabled)
-                        .on_click(move |_, window, cx| {
-                            let _ = view.update(cx, |this, cx| f(this, window, cx));
-                        })
-                };
+                let item =
+                    |label: &'static str,
+                     enabled: bool,
+                     f: fn(&mut Self, &mut Window, &mut Context<Self>)| {
+                        let view = view.clone();
+                        PopupMenuItem::new(label).disabled(!enabled).on_click(
+                            move |_, window, cx| {
+                                let _ = view.update(cx, |this, cx| f(this, window, cx));
+                            },
+                        )
+                    };
                 if !roomy {
                     if compiles {
                         menu = menu.item(item("Compile", true, |t, w, cx| t.compile(w, cx)));
                     }
-                    menu = menu.item(item("Save", true, |t, w, cx| t.refresh(w, cx))).separator();
+                    menu = menu
+                        .item(item("Save", true, |t, w, cx| t.refresh(w, cx)))
+                        .separator();
                 }
                 menu.item(item("Copy", selected, |t, _, cx| {
                     t.copy(cx);
@@ -228,10 +255,16 @@ impl ComposerView {
                     let clip = t.editor().and_then(|e| e.session.copy(&e.selection));
                     t.paste(clip, w, cx);
                 }))
-                .item(item("Delete the selection", selected, |t, w, cx| t.remove(w, cx)))
+                .item(item("Delete the selection", selected, |t, w, cx| {
+                    t.remove(w, cx)
+                }))
                 .separator()
-                .item(item("Export as PDF…", exportable, |t, w, cx| t.export(false, w, cx)))
-                .item(item("Export as PNG image…", exportable, |t, w, cx| t.export(true, w, cx)))
+                .item(item("Export as PDF…", exportable, |t, w, cx| {
+                    t.export(false, w, cx)
+                }))
+                .item(item("Export as PNG image…", exportable, |t, w, cx| {
+                    t.export(true, w, cx)
+                }))
                 .separator()
                 .item(item("Diagram composer settings…", true, |_, _, cx| {
                     cx.emit(ComposerEvent::OpenSettings);
@@ -241,17 +274,33 @@ impl ComposerView {
                     t.show_gallery(w, cx);
                 }))
                 .separator()
-                .item(item("Delete this diagram…", true, |t, w, cx| t.delete(w, cx)))
+                .item(item("Delete this diagram…", true, |t, w, cx| {
+                    t.delete(w, cx)
+                }))
             },
         )
     }
 
-    fn banners(&self, editor: &Editor, theme: &SpectrumTheme, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let mut out = Vec::new();
+    fn banners(
+        &self,
+        editor: &Editor,
+        theme: &SpectrumTheme,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let mut out: Vec<gpui_kit::Div> = Vec::new();
         let name = name_of(&editor.rel);
-        let button = |id: &'static str, label: &'static str, f: fn(&mut Self, &mut Window, &mut Context<Self>), cx: &mut Context<Self>| {
-            tag_button(theme, id, label, false, cx.listener(move |this, _, window, cx| f(this, window, cx)))
-                .into_any_element()
+        let button = |id: &'static str,
+                      label: &'static str,
+                      f: fn(&mut Self, &mut Window, &mut Context<Self>),
+                      cx: &mut Context<Self>| {
+            tag_button(
+                theme,
+                id,
+                label,
+                false,
+                cx.listener(move |this, _, window, cx| f(this, window, cx)),
+            )
+            .into_any_element()
         };
         match editor.disk {
             Disk::InStep => {}
@@ -273,14 +322,25 @@ impl ComposerView {
         }
         let session = &editor.session;
         let redraw = |cx: &mut Context<Self>| {
-            button("redraw", "Redraw from the canvas (replaces your edits)", Self::redraw, cx)
+            button(
+                "redraw",
+                "Redraw from the canvas (replaces your edits)",
+                Self::redraw,
+                cx,
+            )
         };
         if let Some(error) = session.paused() {
-            let line = error.line.map(|l| format!(" (line {l})")).unwrap_or_default();
+            let line = error
+                .line
+                .map(|l| format!(" (line {l})"))
+                .unwrap_or_default();
             out.push(banner(
                 theme,
                 false,
-                format!("The canvas is waiting for the code: {}{line}", error.message),
+                format!(
+                    "The canvas is waiting for the code: {}{line}",
+                    error.message
+                ),
                 vec![redraw(cx)],
             ));
         } else if session.drawable() && session.edited_by_hand() && editor.edited_note {
@@ -312,26 +372,38 @@ impl ComposerView {
         if !session.drawable() {
             let why = match (session.opened(), editor.parent_studio(), session.language()) {
                 (_, _, DiagramLanguage::Mermaid) => {
-                    "Mermaid diagrams are written as text. Drawing them arrives with Graphs & Flow.".to_owned()
+                    "Mermaid diagrams are written as text. Drawing them arrives with Graphs & Flow."
+                        .to_owned()
                 }
-                (Opened::NoStudio, Some(studio), _) if self.options.studios.get(studio).is_some() => format!(
-                    "{} doesn’t draw everything in this drawing yet, so it opens as code. The drawing is kept as it is.",
-                    studio.name()
-                ),
+                (Opened::NoStudio, Some(studio), _)
+                    if self.options.studios.get(studio).is_some() =>
+                {
+                    format!(
+                        "{} doesn’t draw everything in this drawing yet, so it opens as code. The drawing is kept as it is.",
+                        studio.name()
+                    )
+                }
                 (Opened::NoStudio, Some(studio), _) => format!(
                     "{} isn’t in this build yet, so this drawing opens as code. The drawing is kept as it is.",
                     studio.name()
                 ),
                 _ => "This file has no drawing Spectrum can open, so it opens as code.".to_owned(),
             };
-            out.push(banner(theme, false, why, Vec::new()).into_any_element());
+            out.push(banner(theme, false, why, Vec::new()));
         }
         out.into_iter().map(IntoElement::into_any_element).collect()
     }
 
     /// The drawing surface: the canvas with its floating controls, answering the mouse and keys.
-    fn stage(&self, editor: &Editor, theme: &SpectrumTheme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let slot = editor.parent_studio().map_or(StudioId::Graphs.slot(), StudioId::slot);
+    fn stage(
+        &self,
+        editor: &Editor,
+        theme: &SpectrumTheme,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let slot = editor
+            .parent_studio()
+            .map_or(StudioId::Graphs.slot(), StudioId::slot);
         let colours = CanvasColours::new(theme, self.prefs.dark, slot, cx);
         let grid = editor.grid();
         let overlay = Overlay {
@@ -405,7 +477,7 @@ impl ComposerView {
             .on_mouse_up(MouseButton::Left, cx.listener(Self::canvas_up))
             .on_mouse_up(MouseButton::Middle, cx.listener(Self::canvas_up))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::canvas_up))
-            .on_scroll_wheel(cx.listener(|this, event, _, cx| this.canvas_scroll(event, cx)))
+            .on_scroll(cx.listener(|this, event, _, cx| this.canvas_scroll(event, cx)))
             .on_hover(cx.listener(|this, over: &bool, _, _| {
                 if let Some(editor) = this.editor_mut() {
                     editor.hover = *over;
@@ -416,7 +488,12 @@ impl ComposerView {
     }
 
     /// The floating pill at the canvas's corner: − 100% + Fit Grid.
-    fn canvas_controls(&self, editor: &Editor, theme: &SpectrumTheme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn canvas_controls(
+        &self,
+        editor: &Editor,
+        theme: &SpectrumTheme,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let hover = theme.bg_hover;
         let step = |id: &'static str, label: String, hint: &'static str| {
             div()
@@ -434,7 +511,10 @@ impl ComposerView {
         let prefs = self.prefs.clone();
         let grid_menu = spectrum_ui::menu_button(
             "canvas-grid",
-            div().text_size(px(11.)).text_color(theme.text_secondary).child("Grid"),
+            div()
+                .text_size(px(11.))
+                .text_color(theme.text_secondary)
+                .child("Grid"),
             move |menu, _, _| {
                 let kinds = [
                     (ComposerGrid::MajorDots, "Dots, a larger dot every few"),
@@ -445,20 +525,36 @@ impl ComposerView {
                 let mut menu = menu;
                 for (kind, label) in kinds {
                     let view = view.clone();
-                    menu = menu.item(PopupMenuItem::new(label).checked(prefs.grid == kind).on_click(
-                        move |_, _, cx| {
-                            let _ = view.update(cx, |this, cx| this.change_prefs(|p| p.grid = kind, cx));
-                        },
-                    ));
+                    menu = menu.item(
+                        PopupMenuItem::new(label)
+                            .checked(prefs.grid == kind)
+                            .on_click(move |_, _, cx| {
+                                let _ = view.update(cx, |this, cx| {
+                                    this.change_prefs(|p| p.grid = kind, cx)
+                                });
+                            }),
+                    );
                 }
                 let (minimap, dark) = (view.clone(), view.clone());
                 menu.separator()
-                    .item(PopupMenuItem::new("Minimap").checked(prefs.minimap).on_click(move |_, _, cx| {
-                        let _ = minimap.update(cx, |this, cx| this.change_prefs(|p| p.minimap = !p.minimap, cx));
-                    }))
-                    .item(PopupMenuItem::new("Dark canvas").checked(prefs.dark).on_click(move |_, _, cx| {
-                        let _ = dark.update(cx, |this, cx| this.change_prefs(|p| p.dark = !p.dark, cx));
-                    }))
+                    .item(
+                        PopupMenuItem::new("Minimap")
+                            .checked(prefs.minimap)
+                            .on_click(move |_, _, cx| {
+                                let _ = minimap.update(cx, |this, cx| {
+                                    this.change_prefs(|p| p.minimap = !p.minimap, cx)
+                                });
+                            }),
+                    )
+                    .item(
+                        PopupMenuItem::new("Dark canvas")
+                            .checked(prefs.dark)
+                            .on_click(move |_, _, cx| {
+                                let _ = dark.update(cx, |this, cx| {
+                                    this.change_prefs(|p| p.dark = !p.dark, cx)
+                                });
+                            }),
+                    )
             },
         );
         div()
@@ -543,7 +639,13 @@ impl ComposerView {
             .child(row)
     }
 
-    pub(super) fn failed(&self, theme: &SpectrumTheme, rel: &str, why: &str, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    pub(super) fn failed(
+        &self,
+        theme: &SpectrumTheme,
+        rel: &str,
+        why: &str,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         div()
             .size_full()
             .flex()
@@ -563,10 +665,4 @@ impl ComposerView {
                     .on_click(cx.listener(|this, _, window, cx| this.show_gallery(window, cx))),
             )
     }
-}
-
-// the unselected tag is also what an inline value sits in
-#[allow(dead_code)]
-fn value_tag(theme: &SpectrumTheme, text: &str) -> gpui_kit::Div {
-    tag(theme, text.to_owned(), false)
 }

@@ -10,7 +10,8 @@ use std::io::{ErrorKind, Write as _};
 use std::path::{Path, PathBuf};
 
 fn abs(root: &Path, rel: &str) -> PathBuf {
-    rel.split('/').fold(root.to_path_buf(), |path, part| path.join(part))
+    rel.split('/')
+        .fold(root.to_path_buf(), |path, part| path.join(part))
 }
 
 pub(crate) fn name_of(rel: &str) -> &str {
@@ -75,7 +76,12 @@ pub(crate) enum Saved {
 
 /// Saves `text`, only over the text the file was opened or last saved as (`base`); `None` writes
 /// over whatever is there, or makes the file again.
-pub(crate) fn save(root: &Path, rel: &str, text: &str, base: Option<&str>) -> Result<Saved, String> {
+pub(crate) fn save(
+    root: &Path,
+    rel: &str,
+    text: &str,
+    base: Option<&str>,
+) -> Result<Saved, String> {
     let path = abs(root, rel);
     if let Some(base) = base {
         match fs::read_to_string(&path) {
@@ -201,7 +207,11 @@ pub(crate) fn delete_message(plan: &DeletePlan, bin: &str) -> String {
         .unwrap_or_default();
     let mut message = format!("This moves {listed}{folder} to the {bin}.");
     if !plan.users.is_empty() {
-        let verb = if plan.users.len() == 1 { "includes" } else { "include" };
+        let verb = if plan.users.len() == 1 {
+            "includes"
+        } else {
+            "include"
+        };
         message.push_str(&format!(
             " {} still {verb} it, and won’t compile until that line is removed.",
             plan.users.join(", ")
@@ -247,7 +257,14 @@ mod tests {
 
     #[test]
     fn names_and_paths() {
-        assert_eq!((name_of("diagrams/amp.tex"), stem_of("diagrams/amp.tex"), folder_of("amp.tex")), ("amp.tex", "amp", ""));
+        assert_eq!(
+            (
+                name_of("diagrams/amp.tex"),
+                stem_of("diagrams/amp.tex"),
+                folder_of("amp.tex")
+            ),
+            ("amp.tex", "amp", "")
+        );
         let dir = project();
         let taken = taken_names(dir.path());
         assert!(taken.contains("amp") && taken.contains("amp-2") && taken.len() == 2);
@@ -262,7 +279,10 @@ mod tests {
         let dir = project();
         assert_eq!(create(dir.path(), "diagrams/amp.tex", "new"), Ok(false));
         assert_eq!(read(dir.path(), "diagrams/amp.tex").unwrap(), "one\n");
-        assert_eq!(create(dir.path(), "figures/new/plot-1.tex", "new"), Ok(true));
+        assert_eq!(
+            create(dir.path(), "figures/new/plot-1.tex", "new"),
+            Ok(true)
+        );
         assert_eq!(read(dir.path(), "figures/new/plot-1.tex").unwrap(), "new");
     }
 
@@ -270,14 +290,31 @@ mod tests {
     fn a_save_only_goes_over_the_text_it_knows() {
         let dir = project();
         let rel = "diagrams/amp.tex";
-        assert_eq!(save(dir.path(), rel, "mine\n", Some("one\n")), Ok(Saved::Written));
+        assert_eq!(
+            save(dir.path(), rel, "mine\n", Some("one\n")),
+            Ok(Saved::Written)
+        );
         fs::write(abs(dir.path(), rel), "theirs\n").unwrap();
-        assert_eq!(save(dir.path(), rel, "mine again\n", Some("mine\n")), Ok(Saved::ChangedOutside));
+        assert_eq!(
+            save(dir.path(), rel, "mine again\n", Some("mine\n")),
+            Ok(Saved::ChangedOutside)
+        );
         assert_eq!(read(dir.path(), rel).unwrap(), "theirs\n");
-        assert_eq!(save(dir.path(), rel, "kept\n", None), Ok(Saved::Written), "Keep this version");
+        assert_eq!(
+            save(dir.path(), rel, "kept\n", None),
+            Ok(Saved::Written),
+            "Keep this version"
+        );
         fs::remove_file(abs(dir.path(), rel)).unwrap();
-        assert_eq!(save(dir.path(), rel, "x", Some("kept\n")), Ok(Saved::DeletedOutside));
-        assert_eq!(save(dir.path(), rel, "again\n", None), Ok(Saved::Written), "Save it again");
+        assert_eq!(
+            save(dir.path(), rel, "x", Some("kept\n")),
+            Ok(Saved::DeletedOutside)
+        );
+        assert_eq!(
+            save(dir.path(), rel, "again\n", None),
+            Ok(Saved::Written),
+            "Save it again"
+        );
     }
 
     #[test]
@@ -295,6 +332,9 @@ mod tests {
         fs::remove_file(abs(dir.path(), "diagrams/amp.pdf")).unwrap();
         let last = delete_plan(dir.path(), "diagrams/amp-2.tex");
         assert_eq!(last.folder.as_deref(), Some("diagrams"));
-        assert!(delete_message(&last, "Bin").contains("and the diagrams/ folder, which has nothing else in it"));
+        assert!(
+            delete_message(&last, "Bin")
+                .contains("and the diagrams/ folder, which has nothing else in it")
+        );
     }
 }

@@ -12,7 +12,7 @@ use gpui_kit::{
     AnyElement, Context, FontWeight, ImageSource, IntoElement, ObjectFit, ParentElement, Styled,
     StyledImage, div, img, prelude::*, px,
 };
-use spectrum_editor::SelectionSet;
+use spectrum_editor::{Selection, SelectionSet};
 use spectrum_theme::{SpectrumTheme, editor_font_family};
 use spectrum_ui::{IconName, SpectrumIcon, icon};
 
@@ -30,27 +30,34 @@ impl ComposerView {
         let line = line.clamp(1, buffer.len_lines().max(1)) - 1;
         let range = buffer.line_range(line);
         view.update(cx, |v, cx| {
-            let mut selections = SelectionSet::cursor(range.start);
-            if let Some(first) = selections.primary_mut() {
-                first.head = range.end;
-            }
-            v.set_selections(selections, cx);
+            let line = Selection::new(range.start, range.end);
+            v.set_selections(SelectionSet::new(vec![line], 0), cx);
         });
     }
 
-    pub(super) fn preview_pane(&self, editor: &Editor, theme: &SpectrumTheme, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(super) fn preview_pane(
+        &self,
+        editor: &Editor,
+        theme: &SpectrumTheme,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         if editor.session.language() == DiagramLanguage::Mermaid {
             return None;
         }
         let preview = &editor.preview;
-        let stale = preview.source.as_deref() != Some(editor.on_disk.as_str()) || editor.session.is_changed();
+        let stale = preview.source.as_deref() != Some(editor.on_disk.as_str())
+            || editor.session.is_changed();
         let troubled = preview.troubled();
         let status = preview.status_line(stale);
         let hint = match editor.session.language() {
             DiagramLanguage::Typst => "live, through Typst",
             _ => "live, through your document’s TeX",
         };
-        let chevron = if editor.preview_open { IconName::ChevronDown } else { IconName::ChevronUp };
+        let chevron = if editor.preview_open {
+            IconName::ChevronDown
+        } else {
+            IconName::ChevronUp
+        };
         let mut bar = div()
             .flex()
             .flex_none()
@@ -79,7 +86,12 @@ impl ComposerView {
                         cx.notify();
                     }))
                     .child(icon(chevron, 12., theme.text_tertiary))
-                    .child(div().flex_none().font_weight(FontWeight::BOLD).child("Compiled Preview"))
+                    .child(
+                        div()
+                            .flex_none()
+                            .font_weight(FontWeight::BOLD)
+                            .child("Compiled Preview"),
+                    )
                     .child(match &status {
                         Some(status) => div()
                             .min_w_0()
@@ -87,12 +99,20 @@ impl ComposerView {
                             .flex()
                             .items_center()
                             .gap(px(5.))
-                            .text_color(if troubled { theme.red } else { theme.text_secondary })
+                            .text_color(if troubled {
+                                theme.red
+                            } else {
+                                theme.text_secondary
+                            })
                             .when(preview.status == PreviewStatus::Compiling, |d| {
                                 d.child(icon(SpectrumIcon::Spinner, 12., theme.text_tertiary))
                             })
                             .child(status.clone()),
-                        None => div().min_w_0().truncate().text_color(theme.text_tertiary).child(format!("({hint})")),
+                        None => div()
+                            .min_w_0()
+                            .truncate()
+                            .text_color(theme.text_tertiary)
+                            .child(format!("({hint})")),
                     }),
             );
         if !preview.log.is_empty() {
@@ -103,7 +123,11 @@ impl ComposerView {
                     .cursor_pointer()
                     .text_color(theme.text_tertiary)
                     .hover(|s| s.text_color(theme.text))
-                    .child(if editor.log_open { "Hide the log ▴" } else { "Show the log ▾" })
+                    .child(if editor.log_open {
+                        "Hide the log ▴"
+                    } else {
+                        "Show the log ▾"
+                    })
                     .on_click(cx.listener(|this, _, _, cx| {
                         if let Some(editor) = this.editor_mut() {
                             editor.log_open = !editor.log_open;
@@ -123,7 +147,12 @@ impl ComposerView {
             notes.push(
                 div()
                     .text_color(theme.red)
-                    .child(preview.failure.clone().unwrap_or_else(|| "No PDF was produced.".to_owned()))
+                    .child(
+                        preview
+                            .failure
+                            .clone()
+                            .unwrap_or_else(|| "No PDF was produced.".to_owned()),
+                    )
                     .into_any_element(),
             );
         }
@@ -222,6 +251,14 @@ impl ComposerView {
                     .overflow_hidden()
                     .child(picture),
             );
-        Some(div().flex().flex_none().flex_col().child(bar).child(pane).into_any_element())
+        Some(
+            div()
+                .flex()
+                .flex_none()
+                .flex_col()
+                .child(bar)
+                .child(pane)
+                .into_any_element(),
+        )
     }
 }

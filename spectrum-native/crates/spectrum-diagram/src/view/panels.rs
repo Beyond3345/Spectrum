@@ -55,7 +55,11 @@ impl ComposerView {
         let key = format!(
             "{}\n{}",
             editor.selection.join(","),
-            fields.iter().map(|f| f.id.as_str()).collect::<Vec<_>>().join(",")
+            fields
+                .iter()
+                .map(|f| f.id.as_str())
+                .collect::<Vec<_>>()
+                .join(",")
         );
         if key == editor.fields_for {
             return;
@@ -74,7 +78,8 @@ impl ComposerView {
                     let value = match (&kind, event) {
                         // a name follows every keystroke
                         (FieldKind::Text, InputEvent::Change) => FieldValue::Text(text),
-                        (FieldKind::Number, InputEvent::Change) => match text.trim().parse::<f64>() {
+                        (FieldKind::Number, InputEvent::Change) => match text.trim().parse::<f64>()
+                        {
                             Ok(number) => FieldValue::Number(number),
                             Err(_) => return,
                         },
@@ -87,18 +92,25 @@ impl ComposerView {
                     this.field_typed(&id, &value, window, cx);
                 },
             ));
-            inputs.push(FieldInput { id: field.id.clone(), input });
+            inputs.push(FieldInput {
+                id: field.id.clone(),
+                input,
+            });
         }
         if let Some(editor) = self.editor_mut() {
             editor.fields = inputs;
             editor.fields_for = key;
-            // the two the editor always listens to, then these
-            editor._subscriptions.truncate(2);
-            editor._subscriptions.extend(subscriptions);
+            editor.field_subscriptions = subscriptions;
         }
     }
 
-    fn field_typed(&mut self, field: &str, value: &FieldValue, window: &mut Window, cx: &mut Context<Self>) {
+    fn field_typed(
+        &mut self,
+        field: &str,
+        value: &FieldValue,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(editor) = self.editor() else {
             return;
         };
@@ -116,7 +128,11 @@ impl ComposerView {
             .and_then(|i| i.fields.into_iter().find(|f| f.id == field))
             .filter(|f| f.kind == FieldKind::Value)
             .map(|f| f.value.text());
-        let input = editor.fields.iter().find(|f| f.id == field).map(|f| f.input.clone());
+        let input = editor
+            .fields
+            .iter()
+            .find(|f| f.id == field)
+            .map(|f| f.input.clone());
         if let (Some(written), Some(input)) = (written, input) {
             if input.read(cx).value().as_ref() != written {
                 input.update(cx, |state, cx| state.set_value(written, window, cx));
@@ -155,18 +171,33 @@ impl ComposerView {
             .rounded(px(7.))
             .border_1()
             .border_color(if chosen { hue } else { theme.border })
-            .bg(if chosen { alpha(hue, 0.1) } else { theme.bg_panel })
+            .bg(if chosen {
+                alpha(hue, 0.1)
+            } else {
+                theme.bg_panel
+            })
             .cursor_pointer()
             .hover(|s| s.border_color(hue))
             .text_size(px(10.5))
             .text_color(theme.text_secondary)
             .children(drawing)
-            .child(div().w_full().text_center().truncate().child(part.label.clone()))
+            .child(
+                div()
+                    .w_full()
+                    .text_center()
+                    .truncate()
+                    .child(part.label.clone()),
+            )
             .on_click(cx.listener(move |this, _, _, cx| this.pick_tool(&tool, cx)))
             .into_any_element()
     }
 
-    pub(super) fn palette(&self, editor: &Editor, theme: &SpectrumTheme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    pub(super) fn palette(
+        &self,
+        editor: &Editor,
+        theme: &SpectrumTheme,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let panel = div()
             .id("composer-palette")
             .w(px(PALETTE_WIDTH))
@@ -180,7 +211,8 @@ impl ComposerView {
             .border_r_1()
             .border_color(theme.border)
             .bg(theme.bg_app);
-        let (Some(studio), Some(drawing)) = (editor.session.studio(), editor.session.drawing()) else {
+        let (Some(studio), Some(drawing)) = (editor.session.studio(), editor.session.drawing())
+        else {
             return panel;
         };
         let slot = studio.id().slot();
@@ -200,7 +232,10 @@ impl ComposerView {
             .children(tools.into_iter().map(|tool| {
                 let on = tool.id == editor.tool;
                 let key = tool.key.map(|id| {
-                    keymap::format_shortcut(&keymap::shortcut_key(&self.prefs.shortcuts, id, MAC), MAC)
+                    keymap::format_shortcut(
+                        &keymap::shortcut_key(&self.prefs.shortcuts, id, MAC),
+                        MAC,
+                    )
                 });
                 let label = match key.filter(|k| !k.is_empty()) {
                     Some(key) => format!("{} ({key})", tool.label),
@@ -255,7 +290,15 @@ impl ComposerView {
             }
             let tiles: Vec<AnyElement> = shown
                 .into_iter()
-                .map(|part| self.part_tile(part, editable && part.tool == editor.tool, colours, theme, cx))
+                .map(|part| {
+                    self.part_tile(
+                        part,
+                        editable && part.tool == editor.tool,
+                        colours,
+                        theme,
+                        cx,
+                    )
+                })
                 .collect();
             panel = panel.child(heading(hue, group.label.clone())).child(
                 div()
@@ -277,7 +320,13 @@ impl ComposerView {
         panel
     }
 
-    fn field_row(&self, editor: &Editor, field: &Field, theme: &SpectrumTheme, cx: &mut Context<Self>) -> AnyElement {
+    fn field_row(
+        &self,
+        editor: &Editor,
+        field: &Field,
+        theme: &SpectrumTheme,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let label = div()
             .flex()
             .items_center()
@@ -285,7 +334,9 @@ impl ComposerView {
             .text_color(theme.text_tertiary)
             .child(format!("{}:", field.label))
             // the plan's "Value (siunitx)": what's typed goes in as \qty
-            .when(field.kind == FieldKind::Value, |d| d.child(tag(theme, "siunitx", false)));
+            .when(field.kind == FieldKind::Value, |d| {
+                d.child(tag(theme, "siunitx", false))
+            });
         let id = field.id.clone();
         let control: AnyElement = match &field.kind {
             FieldKind::Text | FieldKind::Value | FieldKind::Number => {
@@ -304,7 +355,8 @@ impl ComposerView {
                     .into_any_element()
             }
             FieldKind::Choice(options) => {
-                let labels: Vec<SharedString> = options.iter().map(|(_, l)| l.clone().into()).collect();
+                let labels: Vec<SharedString> =
+                    options.iter().map(|(_, l)| l.clone().into()).collect();
                 let values: Vec<String> = options.iter().map(|(v, _)| v.clone()).collect();
                 let chosen = values.iter().position(|v| *v == field.value.text());
                 let view = cx.entity().downgrade();
@@ -350,15 +402,30 @@ impl ComposerView {
         };
         let row = div().flex().gap(px(6.)).text_size(px(11.5));
         if matches!(field.kind, FieldKind::Toggle | FieldKind::Choice(_)) {
-            row.items_center().justify_between().child(label).child(control).into_any_element()
+            row.items_center()
+                .justify_between()
+                .child(label)
+                .child(control)
+                .into_any_element()
         } else {
-            row.flex_col().gap(px(3.)).child(label).child(control).into_any_element()
+            row.flex_col()
+                .gap(px(3.))
+                .child(label)
+                .child(control)
+                .into_any_element()
         }
     }
 
-    pub(super) fn inspector(&self, editor: &Editor, theme: &SpectrumTheme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    pub(super) fn inspector(
+        &self,
+        editor: &Editor,
+        theme: &SpectrumTheme,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let studio = editor.session.studio().map(|s| s.id());
-        let hue = theme.toolbar(studio.unwrap_or(StudioId::Graphs).slot()).text;
+        let hue = theme
+            .toolbar(studio.unwrap_or(StudioId::Graphs).slot())
+            .text;
         let mut panel = div()
             .id("composer-inspector")
             .w(px(INSPECTOR_WIDTH))
@@ -398,13 +465,14 @@ impl ComposerView {
         // what the code has that the canvas doesn't draw, kept verbatim
         let raw = editor.session.raw_lines();
         if raw > 0 {
-            panel = panel.child(
-                div().flex().child(tag(
-                    theme,
-                    format!("+ {raw} raw line{} preserved", if raw == 1 { "" } else { "s" }),
-                    false,
-                )),
-            );
+            panel = panel.child(div().flex().child(tag(
+                theme,
+                format!(
+                    "+ {raw} raw line{} preserved",
+                    if raw == 1 { "" } else { "s" }
+                ),
+                false,
+            )));
         }
         let output = editor
             .session

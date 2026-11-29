@@ -9,6 +9,8 @@ publish = false
 
 [dependencies]
 base64.workspace = true
+# the date in a conflicted copy's name, in local time
+chrono.workspace = true
 futures.workspace = true
 gpui-kit.workspace = true
 # the preview's page as a RenderImage frame (the version GPUI renders into), and Export PNG
@@ -18,9 +20,10 @@ serde = { workspace = true, features = ["derive"] }
 # a drawing's JSON keeps its keys in the order 2.8 wrote them
 serde_json = { workspace = true, features = ["preserve_order"] }
 sha2.workspace = true
-smallvec.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
+# Delete this diagram moves its files to the Bin
+trash.workspace = true
 unicode-normalization.workspace = true
 spectrum-core.workspace = true
 spectrum-compile.workspace = true

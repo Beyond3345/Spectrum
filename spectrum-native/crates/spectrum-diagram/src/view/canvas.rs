@@ -2,9 +2,7 @@
 //! studio's scene, what's selected with its ports, a marquee or a line being connected, and the
 //! minimap. Painted fresh each frame from a snapshot; `actions.rs` turns the mouse into gestures.
 
-use crate::scene::{
-    Dash, GridSpec, Paint, Pt, Rect, Scene, Shape, Stroke, Viewport, grid_spacing,
-};
+use crate::scene::{Dash, GridSpec, Paint, Pt, Rect, Scene, Shape, Stroke, Viewport, grid_spacing};
 use gpui_kit::{
     App, BorderStyle, Bounds, Hsla, PathBuilder, Pixels, Point, Rgba, SharedString, TextAlign,
     TextRun, Window, fill, point, px, quad, size,
@@ -30,7 +28,11 @@ impl CanvasColours {
         let theme = if dark == theme.is_dark() {
             theme
         } else {
-            let mode = if dark { ThemeMode::Dark } else { ThemeMode::Light };
+            let mode = if dark {
+                ThemeMode::Dark
+            } else {
+                ThemeMode::Light
+            };
             own = SpectrumTheme::new(mode, ColourStyle::Spectrum, cx.window_appearance());
             &own
         };
@@ -100,7 +102,10 @@ impl Frame<'_> {
 
     fn bounds(&self, rect: Rect) -> Bounds<Pixels> {
         let s = self.paint.view.scale(&self.paint.grid);
-        Bounds::new(self.at(Pt::new(rect.x, rect.y)), size(px(rect.w * s), px(rect.h * s)))
+        Bounds::new(
+            self.at(Pt::new(rect.x, rect.y)),
+            size(px(rect.w * s), px(rect.h * s)),
+        )
     }
 
     fn zoom(&self) -> f32 {
@@ -164,7 +169,10 @@ fn paint_outline(
 
 /// An ellipse in `bounds` as four cubic curves, traced into `path`.
 fn ellipse_points(bounds: Bounds<Pixels>) -> Vec<Point<Pixels>> {
-    let (cx, cy) = (bounds.origin.x + bounds.size.width / 2., bounds.origin.y + bounds.size.height / 2.);
+    let (cx, cy) = (
+        bounds.origin.x + bounds.size.width / 2.,
+        bounds.origin.y + bounds.size.height / 2.,
+    );
     let (rx, ry) = (bounds.size.width / 2., bounds.size.height / 2.);
     (0..48u8)
         .map(|i| {
@@ -176,7 +184,9 @@ fn ellipse_points(bounds: Bounds<Pixels>) -> Vec<Point<Pixels>> {
 
 /// A rounded rectangle's outline.
 fn rounded_points(bounds: Bounds<Pixels>, radius: Pixels) -> Vec<Point<Pixels>> {
-    let r = radius.min(bounds.size.width / 2.).min(bounds.size.height / 2.);
+    let r = radius
+        .min(bounds.size.width / 2.)
+        .min(bounds.size.height / 2.);
     let (l, t) = (bounds.origin.x, bounds.origin.y);
     let (rt, b) = (l + bounds.size.width, t + bounds.size.height);
     if r <= px(0.5) {
@@ -196,7 +206,13 @@ fn rounded_points(bounds: Bounds<Pixels>, radius: Pixels) -> Vec<Point<Pixels>> 
 }
 
 /// A filled arrowhead with its tip at `tip`, pointing away from `from`.
-fn paint_head(tip: Point<Pixels>, from: Point<Pixels>, colour: Hsla, zoom: f32, window: &mut Window) {
+fn paint_head(
+    tip: Point<Pixels>,
+    from: Point<Pixels>,
+    colour: Hsla,
+    zoom: f32,
+    window: &mut Window,
+) {
     let (dx, dy) = (f32::from(tip.x - from.x), f32::from(tip.y - from.y));
     let length = dx.hypot(dy);
     if length < 0.01 {
@@ -217,7 +233,10 @@ fn paint_head(tip: Point<Pixels>, from: Point<Pixels>, colour: Hsla, zoom: f32, 
     }
 }
 
-#[allow(clippy::too_many_arguments, reason = "one label's place, look and frame")]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "one label's place, look and frame"
+)]
 fn paint_text(
     centre: Point<Pixels>,
     text: &str,
@@ -242,7 +261,9 @@ fn paint_text(
                 underline: None,
                 strikethrough: None,
             };
-            window.text_system().shape_line(line, font_size, &[run], None)
+            window
+                .text_system()
+                .shape_line(line, font_size, &[run], None)
         })
         .collect();
     #[allow(clippy::cast_precision_loss, reason = "a handful of lines")]
@@ -277,20 +298,51 @@ fn paint_shape(frame: &Frame, shape: &Shape, window: &mut Window, cx: &mut App) 
     let zoom = frame.zoom();
     let look = |stroke: &Option<Stroke>| stroke.map(|s| (s, colours.paint(s.paint)));
     match shape {
-        Shape::Rect { rect, radius, fill, stroke } => {
+        Shape::Rect {
+            rect,
+            radius,
+            fill,
+            stroke,
+        } => {
             let s = frame.paint.view.scale(&frame.paint.grid);
             let points = rounded_points(frame.bounds(*rect), px(radius * s));
-            paint_outline(&points, fill.map(|f| colours.paint(f)), look(stroke), zoom, window);
+            paint_outline(
+                &points,
+                fill.map(|f| colours.paint(f)),
+                look(stroke),
+                zoom,
+                window,
+            );
         }
         Shape::Ellipse { rect, fill, stroke } => {
             let points = ellipse_points(frame.bounds(*rect));
-            paint_outline(&points, fill.map(|f| colours.paint(f)), look(stroke), zoom, window);
+            paint_outline(
+                &points,
+                fill.map(|f| colours.paint(f)),
+                look(stroke),
+                zoom,
+                window,
+            );
         }
-        Shape::Polygon { points, fill, stroke } => {
+        Shape::Polygon {
+            points,
+            fill,
+            stroke,
+        } => {
             let points: Vec<_> = points.iter().map(|p| frame.at(*p)).collect();
-            paint_outline(&points, fill.map(|f| colours.paint(f)), look(stroke), zoom, window);
+            paint_outline(
+                &points,
+                fill.map(|f| colours.paint(f)),
+                look(stroke),
+                zoom,
+                window,
+            );
         }
-        Shape::Line { points, stroke, heads } => {
+        Shape::Line {
+            points,
+            stroke,
+            heads,
+        } => {
             let points: Vec<_> = points.iter().map(|p| frame.at(*p)).collect();
             let colour = colours.paint(stroke.paint);
             let mut path = stroke_path(*stroke, zoom);
@@ -303,11 +355,24 @@ fn paint_shape(frame: &Frame, shape: &Shape, window: &mut Window, cx: &mut App) 
                     paint_head(first, second, colour, zoom, window);
                 }
                 if heads.1 {
-                    paint_head(points[points.len() - 1], points[points.len() - 2], colour, zoom, window);
+                    paint_head(
+                        points[points.len() - 1],
+                        points[points.len() - 2],
+                        colour,
+                        zoom,
+                        window,
+                    );
                 }
             }
         }
-        Shape::Curve { from, c1, c2, to, stroke, heads } => {
+        Shape::Curve {
+            from,
+            c1,
+            c2,
+            to,
+            stroke,
+            heads,
+        } => {
             let [a, b, c, d] = [*from, *c1, *c2, *to].map(|p| frame.at(p));
             let colour = colours.paint(stroke.paint);
             let mut path = stroke_path(*stroke, zoom);
@@ -323,7 +388,13 @@ fn paint_shape(frame: &Frame, shape: &Shape, window: &mut Window, cx: &mut App) 
                 paint_head(d, c, colour, zoom, window);
             }
         }
-        Shape::Text { at, text, size, paint, backed } => paint_text(
+        Shape::Text {
+            at,
+            text,
+            size,
+            paint,
+            backed,
+        } => paint_text(
             frame.at(*at),
             text,
             size * zoom,
@@ -371,11 +442,17 @@ fn paint_grid(bounds: Bounds<Pixels>, paint: &CanvasPaint, window: &mut Window) 
     let lines = |gap: f32, colour: Hsla, window: &mut Window| {
         for x in marks(paint.view.pan.0, gap, w) {
             let at = bounds.origin + point(px(x), px(0.));
-            window.paint_quad(fill(Bounds::new(at, size(px(1.), bounds.size.height)), colour));
+            window.paint_quad(fill(
+                Bounds::new(at, size(px(1.), bounds.size.height)),
+                colour,
+            ));
         }
         for y in marks(paint.view.pan.1, gap, h) {
             let at = bounds.origin + point(px(0.), px(y));
-            window.paint_quad(fill(Bounds::new(at, size(bounds.size.width, px(1.))), colour));
+            window.paint_quad(fill(
+                Bounds::new(at, size(bounds.size.width, px(1.))),
+                colour,
+            ));
         }
     };
     let colours = &paint.colours;
@@ -402,11 +479,17 @@ fn paint_grid(bounds: Bounds<Pixels>, paint: &CanvasPaint, window: &mut Window) 
     if paint.grid.origin {
         let (x, y) = paint.view.pan;
         window.paint_quad(fill(
-            Bounds::new(bounds.origin + point(px(x), px(0.)), size(px(1.), bounds.size.height)),
+            Bounds::new(
+                bounds.origin + point(px(x), px(0.)),
+                size(px(1.), bounds.size.height),
+            ),
             colours.muted,
         ));
         window.paint_quad(fill(
-            Bounds::new(bounds.origin + point(px(0.), px(y)), size(bounds.size.width, px(1.))),
+            Bounds::new(
+                bounds.origin + point(px(0.), px(y)),
+                size(bounds.size.width, px(1.)),
+            ),
             colours.muted,
         ));
     }
@@ -462,7 +545,14 @@ fn paint_minimap(bounds: Bounds<Pixels>, paint: &CanvasPaint, window: &mut Windo
         ),
         size(px(MINIMAP.0), px(MINIMAP.1)),
     );
-    window.paint_quad(quad(map, px(8.), colours.paper, px(1.), colours.line, BorderStyle::default()));
+    window.paint_quad(quad(
+        map,
+        px(8.),
+        colours.paper,
+        px(1.),
+        colours.line,
+        BorderStyle::default(),
+    ));
     // the drawing and the view together, fitted to the map
     let scale = paint.view.scale(&paint.grid);
     let seen = Rect::new(
@@ -480,7 +570,11 @@ fn paint_minimap(bounds: Bounds<Pixels>, paint: &CanvasPaint, window: &mut Windo
         )
     };
     for item in &paint.scene.items {
-        let colour = if item.line { colours.muted } else { alpha(colours.ink, 0.55) };
+        let colour = if item.line {
+            colours.muted
+        } else {
+            alpha(colours.ink, 0.55)
+        };
         window.paint_quad(fill(place(item.bounds), alpha(colour, 0.5)));
     }
     window.paint_quad(quad(
@@ -494,10 +588,18 @@ fn paint_minimap(bounds: Bounds<Pixels>, paint: &CanvasPaint, window: &mut Windo
 }
 
 /// Paints one frame of the canvas into `bounds`.
-pub(crate) fn paint_canvas(bounds: Bounds<Pixels>, paint: &CanvasPaint, window: &mut Window, cx: &mut App) {
+pub(crate) fn paint_canvas(
+    bounds: Bounds<Pixels>,
+    paint: &CanvasPaint,
+    window: &mut Window,
+    cx: &mut App,
+) {
     window.paint_quad(fill(bounds, paint.colours.paper));
     paint_grid(bounds, paint, window);
-    let frame = Frame { origin: bounds.origin, paint };
+    let frame = Frame {
+        origin: bounds.origin,
+        paint,
+    };
     for item in &paint.scene.items {
         for shape in &item.shapes {
             paint_shape(&frame, shape, window, cx);
@@ -508,7 +610,11 @@ pub(crate) fn paint_canvas(bounds: Bounds<Pixels>, paint: &CanvasPaint, window: 
         dashed_box(frame.bounds(marquee), paint.colours.hue, window);
     }
     if let Some((from, to)) = paint.overlay.connecting {
-        let stroke = Stroke { paint: Paint::Hue, width: 1.6, dash: Dash::Dashed };
+        let stroke = Stroke {
+            paint: Paint::Hue,
+            width: 1.6,
+            dash: Dash::Dashed,
+        };
         let mut path = stroke_path(stroke, 1.);
         trace(&mut path, &[frame.at(from), frame.at(to)], false);
         if let Ok(path) = path.build() {
@@ -531,7 +637,10 @@ pub(crate) fn paint_glyph(
     let scale = (f32::from(bounds.size.width) / 40.).min(f32::from(bounds.size.height) / 16.);
     let paint = CanvasPaint {
         scene: Scene::default(),
-        grid: GridSpec { unit: 1., ..GridSpec::default() },
+        grid: GridSpec {
+            unit: 1.,
+            ..GridSpec::default()
+        },
         view: Viewport {
             pan: (
                 (f32::from(bounds.size.width) - 40. * scale) / 2.,
@@ -544,7 +653,10 @@ pub(crate) fn paint_glyph(
         colours,
         overlay: Overlay::default(),
     };
-    let frame = Frame { origin: bounds.origin, paint: &paint };
+    let frame = Frame {
+        origin: bounds.origin,
+        paint: &paint,
+    };
     for shape in shapes {
         paint_shape(&frame, shape, window, cx);
     }

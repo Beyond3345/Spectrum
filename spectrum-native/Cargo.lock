@@ -9641,6 +9641,7 @@ name = "spectrum-diagram"
 version = "3.0.0"
 dependencies = [
  "base64 0.22.1",
+ "chrono",
  "futures",
  "gpui-kit",
  "image",
@@ -9648,7 +9649,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.2",
- "smallvec",
  "spectrum-compile",
  "spectrum-core",
  "spectrum-editor",
@@ -9658,6 +9658,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tracing",
+ "trash",
  "unicode-normalization",
 ]
 

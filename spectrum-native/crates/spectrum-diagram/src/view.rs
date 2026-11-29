@@ -54,21 +54,35 @@ pub const KEY_CONTEXT: &str = "Composer";
 const CANVAS_CONTEXT: &str = "ComposerCanvas";
 const GALLERY_CONTEXT: &str = "ComposerGallery";
 
+/// Cmd on a Mac, Ctrl elsewhere.
+#[cfg(target_os = "macos")]
+macro_rules! keys {
+    ($rest:literal) => {
+        concat!("cmd-", $rest)
+    };
+}
+#[cfg(not(target_os = "macos"))]
+macro_rules! keys {
+    ($rest:literal) => {
+        concat!("ctrl-", $rest)
+    };
+}
+
 /// The composer's keys: Save and Compile anywhere in its window, the rest over the drawing.
 pub fn bind_keys(cx: &mut App) {
     let canvas = Some(CANVAS_CONTEXT);
     let gallery = Some(GALLERY_CONTEXT);
     cx.bind_keys([
-        KeyBinding::new("secondary-s", SaveDiagram, Some(KEY_CONTEXT)),
-        KeyBinding::new("secondary-enter", CompileDiagram, Some(KEY_CONTEXT)),
-        KeyBinding::new("secondary-z", Undo, canvas),
-        KeyBinding::new("secondary-shift-z", Redo, canvas),
-        KeyBinding::new("secondary-y", Redo, canvas),
-        KeyBinding::new("secondary-c", Copy, canvas),
-        KeyBinding::new("secondary-x", Cut, canvas),
-        KeyBinding::new("secondary-v", Paste, canvas),
-        KeyBinding::new("secondary-d", Duplicate, canvas),
-        KeyBinding::new("secondary-a", SelectAll, canvas),
+        KeyBinding::new(keys!("s"), SaveDiagram, Some(KEY_CONTEXT)),
+        KeyBinding::new(keys!("enter"), CompileDiagram, Some(KEY_CONTEXT)),
+        KeyBinding::new(keys!("z"), Undo, canvas),
+        KeyBinding::new(keys!("shift-z"), Redo, canvas),
+        KeyBinding::new(keys!("y"), Redo, canvas),
+        KeyBinding::new(keys!("c"), Copy, canvas),
+        KeyBinding::new(keys!("x"), Cut, canvas),
+        KeyBinding::new(keys!("v"), Paste, canvas),
+        KeyBinding::new(keys!("d"), Duplicate, canvas),
+        KeyBinding::new(keys!("a"), SelectAll, canvas),
         KeyBinding::new("delete", DeleteSelection, canvas),
         KeyBinding::new("backspace", DeleteSelection, canvas),
         KeyBinding::new("escape", Cancel, canvas),
@@ -143,11 +157,26 @@ impl Prefs {
 /// What a drag on the canvas is doing.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Drag {
-    Pan { from: Point<Pixels>, pan: (f32, f32) },
+    Pan {
+        from: Point<Pixels>,
+        pan: (f32, f32),
+    },
     /// The selection, moved so far by this many grid units from where the drag began.
-    Move { from: Pt, moved: (f32, f32) },
-    Marquee { from: Pt, to: Pt, kept: Vec<String> },
-    Connect { from: String, port: Option<String>, start: Pt, to: Pt },
+    Move {
+        from: Pt,
+        moved: (f32, f32),
+    },
+    Marquee {
+        from: Pt,
+        to: Pt,
+        kept: Vec<String>,
+    },
+    Connect {
+        from: String,
+        port: Option<String>,
+        start: Pt,
+        to: Pt,
+    },
 }
 
 /// The file on disk against what this window last read or wrote.
@@ -187,6 +216,7 @@ pub(crate) struct Editor {
     /// The inspector's text boxes, and what they were made for (the selection and its fields).
     pub fields: Vec<FieldInput>,
     pub fields_for: String,
+    pub field_subscriptions: Vec<Subscription>,
     pub clipboard: Option<Value>,
     pub preview: Preview,
     pub preview_open: bool,
@@ -273,8 +303,10 @@ impl ComposerView {
 
     /// The window's title: the file's name, or the gallery's.
     pub fn title(&self) -> String {
-        self.file()
-            .map_or_else(|| "Draw a diagram".to_owned(), |rel| crate::files::name_of(rel).to_owned())
+        self.file().map_or_else(
+            || "Draw a diagram".to_owned(),
+            |rel| crate::files::name_of(rel).to_owned(),
+        )
     }
 
     /// Settings changed in the app: the canvas, tool keys and defaults follow.
@@ -312,20 +344,28 @@ impl ComposerView {
     pub fn preview_state(&self) -> Option<(Option<String>, bool)> {
         let editor = self.editor()?;
         let stale = editor.preview.source.as_deref() != Some(editor.on_disk.as_str());
-        Some((editor.preview.status_line(stale), editor.preview.pdf.is_some()))
+        Some((
+            editor.preview.status_line(stale),
+            editor.preview.pdf.is_some(),
+        ))
     }
 }
 
 impl Render for ComposerView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<SpectrumTheme>().clone();
-        let body = match &self.screen {
-            Screen::Gallery(_) => self.gallery(&theme, window, cx).into_any_element(),
-            Screen::Loading(_) => div().size_full().into_any_element(),
-            Screen::Failed { rel, why } => self
-                .failed(&theme, &rel.clone(), &why.clone(), cx)
-                .into_any_element(),
-            Screen::Editor(_) => self.editing(&theme, window, cx).into_any_element(),
+        let failed = match &self.screen {
+            Screen::Failed { rel, why } => Some((rel.clone(), why.clone())),
+            _ => None,
+        };
+        let body = if let Some((rel, why)) = failed {
+            self.failed(&theme, &rel, &why, cx).into_any_element()
+        } else if matches!(self.screen, Screen::Gallery(_)) {
+            self.gallery(&theme, window, cx).into_any_element()
+        } else if matches!(self.screen, Screen::Editor(_)) {
+            self.editing(&theme, window, cx).into_any_element()
+        } else {
+            div().flex_1().into_any_element()
         };
         div()
             .id("composer")

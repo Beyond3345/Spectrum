@@ -164,8 +164,8 @@ async fn first_page(pdf: &Path, scale: f32) -> Result<(u32, u32, Vec<u8>, (f32, 
 /// The preview's picture: page 1 at `scale` pixels per point.
 pub(crate) async fn draw_page(pdf: &Path, scale: f32) -> Result<Page, String> {
     let (width, height, bgra, points) = first_page(pdf, scale).await?;
-    let buffer = image::RgbaImage::from_raw(width, height, bgra)
-        .ok_or("The preview couldn’t be drawn.")?;
+    let buffer =
+        image::RgbaImage::from_raw(width, height, bgra).ok_or("The preview couldn’t be drawn.")?;
     Ok(Page {
         image: Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])),
         width: points.0,
@@ -216,19 +216,35 @@ mod tests {
             "two".into(),
         );
         assert!(preview.troubled() && !preview.exportable("two"));
-        assert_eq!(preview.pdf.as_deref(), Some(Path::new("a.pdf")), "the old picture stays");
+        assert_eq!(
+            preview.pdf.as_deref(),
+            Some(Path::new("a.pdf")),
+            "the old picture stays"
+        );
         assert_eq!(preview.source.as_deref(), Some("one"));
-        assert_eq!(preview.status_line(false).as_deref(), Some("Couldn’t compile"));
+        assert_eq!(
+            preview.status_line(false).as_deref(),
+            Some("Couldn’t compile")
+        );
         // TeX carries on past most errors
         preview.take(
             PreviewOutcome {
                 pdf: Some("b.pdf".into()),
-                errors: vec![PreviewError { line: None, message: "x".into() }; 2],
+                errors: vec![
+                    PreviewError {
+                        line: None,
+                        message: "x".into()
+                    };
+                    2
+                ],
                 ..PreviewOutcome::default()
             },
             "three".into(),
         );
-        assert_eq!(preview.status_line(false).as_deref(), Some("Compiled with 2 errors"));
+        assert_eq!(
+            preview.status_line(false).as_deref(),
+            Some("Compiled with 2 errors")
+        );
         assert!(preview.troubled());
     }
 }

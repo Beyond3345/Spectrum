@@ -3,7 +3,7 @@
 //! preview's compiles, Insert, Export and Delete. File IO and compiles run off the UI thread.
 
 use super::{
-    Cancel, ComposerEvent, ComposerView, CompileDiagram, Copy, Cut, DeleteSelection, Disk, Drag,
+    Cancel, CompileDiagram, ComposerEvent, ComposerView, Copy, Cut, DeleteSelection, Disk, Drag,
     Duplicate, Editor, Paste, Redo, SaveDiagram, Screen, SelectAll, Undo,
 };
 use crate::files::{self, Saved};
@@ -14,7 +14,7 @@ use crate::session::{Session, Tab};
 use crate::studio::{CodeContext, FieldValue, ToolKind};
 use gpui_kit::{
     AppContext as _, Context, Focusable as _, KeyDownEvent, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollDelta, ScrollWheelEvent, Task, Window, px,
+    MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollDelta, ScrollEvent, Task, Window,
 };
 use spectrum_core::UserNotice;
 use spectrum_editor::{
@@ -45,7 +45,11 @@ fn set_text(document: &gpui_kit::Entity<SharedDocument>, new: &str, cx: &mut gpu
     if old == new {
         return;
     }
-    let mut prefix = old.bytes().zip(new.bytes()).take_while(|(a, b)| a == b).count();
+    let mut prefix = old
+        .bytes()
+        .zip(new.bytes())
+        .take_while(|(a, b)| a == b)
+        .count();
     while !old.is_char_boundary(prefix) || !new.is_char_boundary(prefix) {
         prefix -= 1;
     }
@@ -60,7 +64,12 @@ fn set_text(document: &gpui_kit::Entity<SharedDocument>, new: &str, cx: &mut gpu
     }
     let edit = Edit::new(prefix..old.len() - suffix, &new[prefix..new.len() - suffix]);
     document.update(cx, |d, cx| {
-        d.apply(Transaction::new(vec![edit]), &SelectionSet::default(), None, cx);
+        d.apply(
+            Transaction::new(vec![edit]),
+            &SelectionSet::default(),
+            None,
+            cx,
+        );
     });
 }
 
@@ -84,16 +93,27 @@ impl Editor {
     fn tool_kind(&self) -> ToolKind {
         self.session
             .studio()
-            .and_then(|s| s.tools(self.studio_tab).into_iter().find(|t| t.id == self.tool))
+            .and_then(|s| {
+                s.tools(self.studio_tab)
+                    .into_iter()
+                    .find(|t| t.id == self.tool)
+            })
             .map_or(
-                if self.tool == "select" { ToolKind::Select } else { ToolKind::Place },
+                if self.tool == "select" {
+                    ToolKind::Select
+                } else {
+                    ToolKind::Place
+                },
                 |t| t.kind,
             )
     }
 
     /// The whole drawing in the pane.
     pub(crate) fn fit(&mut self) {
-        let size = (f32::from(self.pane.size.width), f32::from(self.pane.size.height));
+        let size = (
+            f32::from(self.pane.size.width),
+            f32::from(self.pane.size.height),
+        );
         self.view = Viewport::fit(&self.grid(), self.scene.bounds(), size);
     }
 }
@@ -128,18 +148,25 @@ impl ComposerView {
 
     fn loaded(&mut self, rel: String, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         let language = DiagramLanguage::from_path(Path::new(&rel));
-        let context = CodeContext { typst_version: self.options.typst_version.clone() };
+        let context = CodeContext {
+            typst_version: self.options.typst_version.clone(),
+        };
         let session = Session::open(text, language, &self.options.studios, context);
         let code = cx.new(|cx| {
-            SharedDocument::new(session.code().to_owned(), Language::from_path(Path::new(&rel)), cx)
+            SharedDocument::new(session.code(), Language::from_path(Path::new(&rel)), cx)
         });
         let code_view = cx.new(|cx| EditorView::new(code.clone(), window, cx));
         let find = cx.new(|cx| InputState::new(window, cx).placeholder("Find a part…"));
         let subscriptions = vec![
             cx.subscribe_in(&code, window, Self::on_code_event),
-            cx.subscribe(&find, |_, _, _: &spectrum_ui::input::InputEvent, cx| cx.notify()),
+            cx.subscribe(&find, |_, _, _: &spectrum_ui::input::InputEvent, cx| {
+                cx.notify()
+            }),
         ];
-        let tool = self.first_tool.take().unwrap_or_else(|| "select".to_owned());
+        let tool = self
+            .first_tool
+            .take()
+            .unwrap_or_else(|| "select".to_owned());
         let studio_tab = match (session.studio(), session.drawing()) {
             (Some(studio), Some(drawing)) => studio.tab_of(drawing),
             _ => 0,
@@ -161,6 +188,7 @@ impl ComposerView {
             find,
             fields: Vec::new(),
             fields_for: String::new(),
+            field_subscriptions: Vec::new(),
             clipboard: None,
             preview: Preview::default(),
             preview_open: true,
@@ -231,7 +259,10 @@ impl ComposerView {
         cx: &mut Context<Self>,
     ) {
         // a change with no origin is this view's own (the drawing wrote the code)
-        let DocumentEvent::Edited { origin: Some(_), .. } = event else {
+        let DocumentEvent::Edited {
+            origin: Some(_), ..
+        } = event
+        else {
             return;
         };
         let text = document.read(cx).buffer().text();
@@ -282,7 +313,12 @@ impl ComposerView {
 
     // ─── the canvas's mouse ───
 
-    pub(crate) fn canvas_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn canvas_down(
+        &mut self,
+        event: &MouseDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(editor) = self.editor_mut() else {
             return;
         };
@@ -292,14 +328,20 @@ impl ComposerView {
         let can_draw = editor.session.can_draw();
         // the middle button, or a drawing that can't be changed, pans
         if event.button == MouseButton::Middle || !can_draw {
-            editor.drag = Some(Drag::Pan { from: event.position, pan: editor.view.pan });
+            editor.drag = Some(Drag::Pan {
+                from: event.position,
+                pan: editor.view.pan,
+            });
             return;
         }
         let reach = REACH / editor.view.scale(&grid);
         let hit = editor.scene.hit(at, reach).map(|i| (i.id.clone(), i.line));
         match editor.tool_kind() {
             ToolKind::Place => {
-                let gesture = Gesture::Place { tool: editor.tool.clone(), at: grid.snapped(at) };
+                let gesture = Gesture::Place {
+                    tool: editor.tool.clone(),
+                    at: grid.snapped(at),
+                };
                 if let Some(placed) = editor.session.gesture(&gesture) {
                     editor.selection = placed;
                 }
@@ -315,7 +357,12 @@ impl ComposerView {
                             .find(|p| p.at.distance(at) <= reach * 2.)
                             .map(|p| p.id.clone())
                     });
-                    editor.drag = Some(Drag::Connect { from: id, port, start: at, to: at });
+                    editor.drag = Some(Drag::Connect {
+                        from: id,
+                        port,
+                        start: at,
+                        to: at,
+                    });
                 }
             }
             ToolKind::Select => match hit {
@@ -331,21 +378,37 @@ impl ComposerView {
                         editor.selection = vec![id];
                     }
                     if !line {
-                        editor.drag = Some(Drag::Move { from: grid.snapped(at), moved: (0., 0.) });
+                        editor.drag = Some(Drag::Move {
+                            from: grid.snapped(at),
+                            moved: (0., 0.),
+                        });
                     }
                     editor.fields_for.clear();
                 }
                 None => {
-                    let kept = if event.modifiers.shift { editor.selection.clone() } else { Vec::new() };
+                    let kept = if event.modifiers.shift {
+                        editor.selection.clone()
+                    } else {
+                        Vec::new()
+                    };
                     editor.selection.clone_from(&kept);
-                    editor.drag = Some(Drag::Marquee { from: at, to: at, kept });
+                    editor.drag = Some(Drag::Marquee {
+                        from: at,
+                        to: at,
+                        kept,
+                    });
                 }
             },
         }
         cx.notify();
     }
 
-    pub(crate) fn canvas_move(&mut self, event: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn canvas_move(
+        &mut self,
+        event: &MouseMoveEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(editor) = self.editor_mut() else {
             return;
         };
@@ -378,8 +441,15 @@ impl ComposerView {
                     .filter(|id| editor.scene.item(id).is_some_and(|i| !i.line))
                     .cloned()
                     .collect();
-                if editor.session.gesture(&Gesture::Move { ids, dx, dy }).is_some() {
-                    editor.drag = Some(Drag::Move { from, moved: (moved.0 + dx, moved.1 + dy) });
+                if editor
+                    .session
+                    .gesture(&Gesture::Move { ids, dx, dy })
+                    .is_some()
+                {
+                    editor.drag = Some(Drag::Move {
+                        from,
+                        moved: (moved.0 + dx, moved.1 + dy),
+                    });
                     self.changed(window, cx);
                 }
                 return;
@@ -394,14 +464,26 @@ impl ComposerView {
                 editor.selection = selection;
                 editor.drag = Some(Drag::Marquee { from, to: at, kept });
             }
-            Drag::Connect { from, port, start, .. } => {
-                editor.drag = Some(Drag::Connect { from, port, start, to: at });
+            Drag::Connect {
+                from, port, start, ..
+            } => {
+                editor.drag = Some(Drag::Connect {
+                    from,
+                    port,
+                    start,
+                    to: at,
+                });
             }
         }
         cx.notify();
     }
 
-    pub(crate) fn canvas_up(&mut self, event: &MouseUpEvent, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn canvas_up(
+        &mut self,
+        event: &MouseUpEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(editor) = self.editor_mut() else {
             return;
         };
@@ -421,7 +503,12 @@ impl ComposerView {
                 (item.id.clone(), port)
             });
             if let Some((to, to_port)) = target {
-                let gesture = Gesture::Connect { from, to, from_port: port, to_port };
+                let gesture = Gesture::Connect {
+                    from,
+                    to,
+                    from_port: port,
+                    to_port,
+                };
                 if let Some(made) = editor.session.gesture(&gesture) {
                     editor.selection = made;
                     editor.tool = "select".into();
@@ -436,7 +523,8 @@ impl ComposerView {
     }
 
     /// The wheel pans; with Cmd or Ctrl held (and a pinch) it zooms about the pointer.
-    pub(crate) fn canvas_scroll(&mut self, event: &ScrollWheelEvent, cx: &mut Context<Self>) {
+    pub(crate) fn canvas_scroll(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) {
+        let zooming = event.modifiers.secondary(cx) || event.modifiers.control;
         let Some(editor) = self.editor_mut() else {
             return;
         };
@@ -444,8 +532,10 @@ impl ComposerView {
             ScrollDelta::Pixels(by) => (f32::from(by.x), f32::from(by.y)),
             ScrollDelta::Lines(by) => (by.x * 20., by.y * 20.),
         };
-        if event.modifiers.secondary() || event.modifiers.control {
-            editor.view.zoom_about(local(event.position, editor), (dy / 240.).exp());
+        if zooming {
+            editor
+                .view
+                .zoom_about(local(event.position, editor), (dy / 240.).exp());
         } else {
             editor.view.pan = (editor.view.pan.0 + dx, editor.view.pan.1 + dy);
         }
@@ -481,7 +571,10 @@ impl ComposerView {
 
     pub(crate) fn zoom_by(&mut self, factor: f32, cx: &mut Context<Self>) {
         if let Some(editor) = self.editor_mut() {
-            let centre = (f32::from(editor.pane.size.width) / 2., f32::from(editor.pane.size.height) / 2.);
+            let centre = (
+                f32::from(editor.pane.size.width) / 2.,
+                f32::from(editor.pane.size.height) / 2.,
+            );
             editor.view.zoom_about(centre, factor);
         }
         cx.notify();
@@ -508,7 +601,11 @@ impl ComposerView {
         let Some(editor) = self.editor_mut() else {
             return;
         };
-        let stepped = if back { editor.session.undo() } else { editor.session.redo() };
+        let stepped = if back {
+            editor.session.undo()
+        } else {
+            editor.session.redo()
+        };
         if stepped {
             editor.selection.clear();
             editor.fields_for.clear();
@@ -543,7 +640,12 @@ impl ComposerView {
         self.paste(clip, window, cx);
     }
 
-    pub(crate) fn paste(&mut self, clip: Option<serde_json::Value>, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn paste(
+        &mut self,
+        clip: Option<serde_json::Value>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let (Some(editor), Some(clip)) = (self.editor_mut(), clip) else {
             return;
         };
@@ -555,12 +657,22 @@ impl ComposerView {
         }
     }
 
-    pub(crate) fn on_duplicate(&mut self, _: &Duplicate, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn on_duplicate(
+        &mut self,
+        _: &Duplicate,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let clip = self.editor().and_then(|e| e.session.copy(&e.selection));
         self.paste(clip, window, cx);
     }
 
-    pub(crate) fn on_delete(&mut self, _: &DeleteSelection, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn on_delete(
+        &mut self,
+        _: &DeleteSelection,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.remove(window, cx);
     }
 
@@ -596,7 +708,13 @@ impl ComposerView {
     }
 
     /// An inspector field changed.
-    pub(crate) fn set_field(&mut self, field: &str, value: &FieldValue, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn set_field(
+        &mut self,
+        field: &str,
+        value: &FieldValue,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(editor) = self.editor_mut() else {
             return;
         };
@@ -606,8 +724,17 @@ impl ComposerView {
         }
     }
 
-    pub(crate) fn set_style(&mut self, field: &str, value: &FieldValue, window: &mut Window, cx: &mut Context<Self>) {
-        if self.editor_mut().is_some_and(|e| e.session.set_style(field, value)) {
+    pub(crate) fn set_style(
+        &mut self,
+        field: &str,
+        value: &FieldValue,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self
+            .editor_mut()
+            .is_some_and(|e| e.session.set_style(field, value))
+        {
             self.changed(window, cx);
         }
     }
@@ -628,13 +755,23 @@ impl ComposerView {
         self.refresh(window, cx);
     }
 
-    pub(crate) fn on_compile(&mut self, _: &CompileDiagram, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn on_compile(
+        &mut self,
+        _: &CompileDiagram,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.compile(window, cx);
     }
 
     /// Saves what's here, only over the text the file was opened or last saved as. `overwrite`:
     /// over whatever is on disk now (or the file made again). Resolves to whether it's saved.
-    pub fn save(&mut self, overwrite: bool, window: &mut Window, cx: &mut Context<Self>) -> Task<bool> {
+    pub fn save(
+        &mut self,
+        overwrite: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Task<bool> {
         let root = self.options.root.clone();
         let Some(editor) = self.editor_mut() else {
             return Task::ready(true);
@@ -642,7 +779,9 @@ impl ComposerView {
         if editor.gone {
             return Task::ready(true);
         }
-        if !overwrite && (!editor.session.is_changed() || editor.disk != Disk::InStep || editor.saving) {
+        if !overwrite
+            && (!editor.session.is_changed() || editor.disk != Disk::InStep || editor.saving)
+        {
             return Task::ready(!editor.session.is_changed());
         }
         let text = editor.session.file_text();
@@ -685,10 +824,8 @@ impl ComposerView {
                         false
                     }
                     Err(why) => {
-                        let notice = UserNotice::new(
-                            format!("Couldn’t save {}", files::name_of(&rel)),
-                            why,
-                        );
+                        let notice =
+                            UserNotice::new(format!("Couldn’t save {}", files::name_of(&rel)), why);
                         show_notice(window, cx, &notice, Tone::Error);
                         false
                     }
@@ -702,7 +839,9 @@ impl ComposerView {
 
     /// Save, and for TikZ and Typst compile the preview too.
     pub(crate) fn refresh(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let mermaid = self.editor().is_some_and(|e| e.session.language() == DiagramLanguage::Mermaid);
+        let mermaid = self
+            .editor()
+            .is_some_and(|e| e.session.language() == DiagramLanguage::Mermaid);
         if mermaid {
             self.save(false, window, cx).detach();
         } else {
@@ -859,17 +998,23 @@ impl ComposerView {
         let Some(editor) = self.editor() else {
             return;
         };
-        let Some(pdf) = editor
-            .preview
-            .pdf
-            .clone()
-            .filter(|_| editor.preview.exportable(&editor.on_disk) && !editor.session.is_changed())
+        let Some(pdf) =
+            editor.preview.pdf.clone().filter(|_| {
+                editor.preview.exportable(&editor.on_disk) && !editor.session.is_changed()
+            })
         else {
-            let notice = UserNotice::new("Compile the current diagram successfully before exporting.", "");
+            let notice = UserNotice::new(
+                "Compile the current diagram successfully before exporting.",
+                "",
+            );
             show_notice(window, cx, &notice, Tone::Info);
             return;
         };
-        let name = format!("{}.{}", files::stem_of(&editor.rel), if png { "png" } else { "pdf" });
+        let name = format!(
+            "{}.{}",
+            files::stem_of(&editor.rel),
+            if png { "png" } else { "pdf" }
+        );
         let asked = cx.prompt_for_new_path(&self.options.root, Some(&name));
         cx.spawn_in(window, async move |this, cx| {
             let Ok(Ok(Some(to))) = asked.await else {
@@ -881,12 +1026,20 @@ impl ComposerView {
                     Err(why) => Err(why),
                 }
             } else {
-                std::fs::copy(&pdf, &to).map(|_| ()).map_err(|e| e.to_string())
+                std::fs::copy(&pdf, &to)
+                    .map(|_| ())
+                    .map_err(|e| e.to_string())
             };
             let _ = this.update_in(cx, |_, window, cx| {
                 let (notice, tone) = match written {
-                    Ok(()) => (UserNotice::new(format!("Exported {name}."), ""), Tone::Success),
-                    Err(why) => (UserNotice::new(format!("Couldn’t export {name}"), why), Tone::Error),
+                    Ok(()) => (
+                        UserNotice::new(format!("Exported {name}."), ""),
+                        Tone::Success,
+                    ),
+                    Err(why) => (
+                        UserNotice::new(format!("Couldn’t export {name}"), why),
+                        Tone::Error,
+                    ),
                 };
                 show_notice(window, cx, &notice, tone);
             });
@@ -930,12 +1083,12 @@ impl ComposerView {
 
     fn delete_now(&mut self, plan: files::DeletePlan, window: &mut Window, cx: &mut Context<Self>) {
         let root = self.options.root.clone();
+        self.options.compiler.stop();
         let Some(editor) = self.editor_mut() else {
             return;
         };
         editor.gone = true;
         self_stop(editor);
-        self.options.compiler.stop();
         let (rel, name) = (editor.rel.clone(), files::name_of(&editor.rel).to_owned());
         let deleting = cx.background_spawn(async move { files::delete(&root, &plan) });
         cx.spawn_in(window, async move |this, cx| {
@@ -943,7 +1096,12 @@ impl ComposerView {
             let _ = this.update_in(cx, |this, window, cx| match deleted {
                 Ok(()) => {
                     cx.emit(ComposerEvent::Saved(rel));
-                    show_notice(window, cx, &UserNotice::new(format!("Deleted {name}."), ""), Tone::Success);
+                    show_notice(
+                        window,
+                        cx,
+                        &UserNotice::new(format!("Deleted {name}."), ""),
+                        Tone::Success,
+                    );
                     this.show_gallery(window, cx);
                 }
                 Err(why) => {
@@ -959,7 +1117,11 @@ impl ComposerView {
     }
 
     /// The canvas controls change Settings › Diagram composer, which every canvas follows.
-    pub(crate) fn change_prefs(&mut self, change: impl FnOnce(&mut super::Prefs), cx: &mut Context<Self>) {
+    pub(crate) fn change_prefs(
+        &mut self,
+        change: impl FnOnce(&mut super::Prefs),
+        cx: &mut Context<Self>,
+    ) {
         change(&mut self.prefs);
         let prefs = self.prefs.clone();
         if let Some(file) = self.options.settings_file.clone() {
