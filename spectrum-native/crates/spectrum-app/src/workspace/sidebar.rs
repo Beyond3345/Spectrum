@@ -7,8 +7,8 @@ use super::{FileKind, NameFor, WorkspaceView};
 use crate::actions::{MoveFileToBin, NewFile, NewFolder, RefreshFiles, RenameFile};
 use crate::file_ops::BIN;
 use gpui_kit::{
-    AnyElement, Context, FontWeight, Hsla, IntoElement, MouseButton, ParentElement, Styled, div,
-    prelude::*, px,
+    AnyElement, Context, Focusable, FontWeight, Hsla, IntoElement, MouseButton, ParentElement,
+    Styled, div, prelude::*, px,
 };
 use spectrum_theme::{SidebarTab, SpectrumTheme, ToolbarSlot};
 use spectrum_ui::input::Input;
@@ -122,7 +122,7 @@ impl WorkspaceView {
                         this.set_expanded(&rel, !open, cx);
                         cx.notify();
                     } else {
-                        this.open(&rel, cx);
+                        this.open(&rel, window, cx);
                     }
                 }));
             rows.push(
@@ -210,8 +210,12 @@ impl WorkspaceView {
     }
 
     /// The Outline docked at the sidebar's foot (2.8.1's place for it): the open file's headings,
-    /// collapsible. The headings arrive with the editor; until then it says so.
-    fn outline(&self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    /// collapsible. A click goes to the heading.
+    fn outline_dock(
+        &self,
+        theme: &SpectrumTheme,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let file = self
             .open_file
             .as_ref()
@@ -264,13 +268,57 @@ impl WorkspaceView {
                     })),
             )
             .when(open, |d| {
+                let top = self.outline.iter().map(|i| i.level).min().unwrap_or(0);
+                let rows = self.outline.iter().enumerate().map(|(ix, item)| {
+                    let line = item.line;
+                    let float = item.kind != spectrum_editor::OutlineKind::Heading;
+                    div()
+                        .id(("outline", ix))
+                        .flex_none()
+                        .h(px(22.))
+                        .pl(px(9. + 10. * f32::from(item.level - top)))
+                        .pr(px(6.))
+                        .flex()
+                        .items_center()
+                        .rounded(px(6.))
+                        .text_size(px(12.))
+                        .text_color(if float {
+                            theme.text_tertiary
+                        } else {
+                            theme.text_secondary
+                        })
+                        .hover(move |s| s.bg(hover))
+                        .cursor_pointer()
+                        .child(div().min_w_0().truncate().child(item.title.clone()))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            if let Some(editor) = this.editor() {
+                                editor.update(cx, |editor, cx| editor.go_to_line(line, cx));
+                                editor.focus_handle(cx).focus(window, cx);
+                            }
+                        }))
+                });
                 d.child(
                     div()
-                        .px(px(9.))
-                        .pb(px(4.))
-                        .text_size(px(12.))
-                        .text_color(theme.text_tertiary)
-                        .child("Headings show here once the editor reads them."),
+                        .id("outline-list")
+                        .max_h(px(180.))
+                        .overflow_y_scroll()
+                        .flex()
+                        .flex_col()
+                        .children(rows)
+                        .when(self.outline.is_empty(), |d| {
+                            d.child(
+                                div()
+                                    .px(px(9.))
+                                    .pb(px(4.))
+                                    .text_size(px(12.))
+                                    .text_color(theme.text_tertiary)
+                                    .child(if self.editor().is_some() {
+                                        "No headings in this file."
+                                    } else {
+                                        "Open a document to see its headings."
+                                    }),
+                            )
+                        }),
                 )
             })
     }
@@ -364,7 +412,7 @@ impl WorkspaceView {
             .p(px(8.))
             .child(tabs)
             .child(body)
-            .child(self.outline(theme, cx))
+            .child(self.outline_dock(theme, cx))
             .child(Self::settings_row(theme))
     }
 }

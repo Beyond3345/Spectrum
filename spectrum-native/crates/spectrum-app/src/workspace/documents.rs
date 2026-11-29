@@ -1,0 +1,522 @@
+//! Open files: one `SharedDocument` and one editor per file, shown as tabs (2.8's model). Saving
+//! (atomic, the file's line endings kept), the pause-and-save, and what happens when a file
+//! changes or goes away outside the app. Images and other files that aren't text open as a
+//! preview in the editor's place.
+
+use super::files::{FileKind, kind_of};
+use super::marks::Marks;
+use super::{ViewMode, WorkspaceView};
+use gpui_kit::{AppContext, Context, Entity, Focusable, Subscription, Task, Window};
+use spectrum_core::UserNotice;
+use spectrum_core::watcher::FsEvent;
+use spectrum_editor::{
+    DocumentEvent, Edit, EditorView, Language, SelectionSet, SharedDocument, Transaction,
+};
+use spectrum_ui::{Tone, show_notice};
+use std::hash::{Hash, Hasher};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+/// 2.8 saved a file this long after the last keystroke.
+const AUTOSAVE: Duration = Duration::from_millis(1500);
+
+pub(super) struct OpenDoc {
+    pub rel: PathBuf,
+    pub document: Entity<SharedDocument>,
+    pub editor: Entity<EditorView>,
+    /// The file's text as last read or written, hashed: tells our own saves from outside changes.
+    pub disk: u64,
+    /// The file was removed outside the app: marked in its tab, and not put back by a save
+    /// unless the user asks.
+    pub deleted: bool,
+    pub marks: Marks,
+    /// The version the language server was last sent.
+    pub lsp_version: i32,
+    pub autosave: Task<()>,
+    /// The spelling and grammar check waiting for typing to pause.
+    pub check: Task<()>,
+    pub _subscriptions: Vec<Subscription>,
+}
+
+/// What shows in the editor's place for a file that isn't text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Preview {
+    Image(PathBuf),
+    /// A file Spectrum can't show, with its size in bytes.
+    Binary(u64),
+}
+
+fn text_hash(text: &str) -> u64 {
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    text.hash(&mut hasher);
+    hasher.finish()
+}
+
+fn name_of(rel: &Path) -> String {
+    rel.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+fn extension(rel: &Path) -> String {
+    rel.extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default()
+}
+
+/// Replaces a document's text with a file's, changing only what differs so the cursor and the
+/// scroll stay where they can, and marks it saved.
+fn replace_text(document: &Entity<SharedDocument>, new: &str, cx: &mut gpui_kit::App) {
+    let new = new.replace("\r\n", "\n").replace('\r', "\n");
+    let old = document.read(cx).buffer().text();
+    let mut prefix = old
+        .bytes()
+        .zip(new.bytes())
+        .take_while(|(a, b)| a == b)
+        .count();
+    while !old.is_char_boundary(prefix) || !new.is_char_boundary(prefix) {
+        prefix -= 1;
+    }
+    let mut suffix = old[prefix..]
+        .bytes()
+        .rev()
+        .zip(new[prefix..].bytes().rev())
+        .take_while(|(a, b)| a == b)
+        .count();
+    while !old.is_char_boundary(old.len() - suffix) || !new.is_char_boundary(new.len() - suffix) {
+        suffix -= 1;
+    }
+    let edit = Edit::new(prefix..old.len() - suffix, &new[prefix..new.len() - suffix]);
+    document.update(cx, |d, cx| {
+        d.apply(
+            Transaction::new(vec![edit]),
+            &SelectionSet::default(),
+            None,
+            cx,
+        );
+        d.mark_saved(cx);
+    });
+}
+
+impl WorkspaceView {
+    pub(super) fn doc_index(&self, rel: &Path) -> Option<usize> {
+        self.docs.iter().position(|d| d.rel == rel)
+    }
+
+    /// The file being edited, when the open file is text.
+    pub(super) fn active(&self) -> Option<&OpenDoc> {
+        let rel = self.open_file.as_deref()?;
+        self.docs.iter().find(|d| d.rel == rel)
+    }
+
+    /// The open file's editor, when it is text.
+    pub fn editor(&self) -> Option<Entity<EditorView>> {
+        self.active().map(|d| d.editor.clone())
+    }
+
+    /// The open files, in tab order.
+    pub fn tabs(&self) -> Vec<PathBuf> {
+        self.docs.iter().map(|d| d.rel.clone()).collect()
+    }
+
+    /// Whether an open file has changes that aren't saved.
+    pub fn is_dirty(&self, rel: &Path, cx: &gpui_kit::App) -> bool {
+        self.doc_index(rel)
+            .is_some_and(|ix| self.docs[ix].document.read(cx).document().is_dirty())
+    }
+
+    /// Whether an open file was removed outside the app.
+    pub fn is_deleted(&self, rel: &Path) -> bool {
+        self.doc_index(rel).is_some_and(|ix| self.docs[ix].deleted)
+    }
+
+    /// What shows instead of the editor, for an image or a file that isn't text.
+    pub fn preview(&self) -> Option<&Preview> {
+        self.preview.as_ref()
+    }
+
+    /// Opens a file in the editor slot, opening the folders above it in the tree.
+    pub fn open(&mut self, rel: &Path, window: &mut Window, cx: &mut Context<Self>) {
+        self.selected = Some(rel.to_path_buf());
+        self.reveal(rel, cx);
+        cx.notify();
+        if self.items.iter().any(|i| i.rel == rel && !i.is_dir()) {
+            self.show_file(rel, window, cx);
+        }
+    }
+
+    pub(super) fn show_file(&mut self, rel: &Path, window: &mut Window, cx: &mut Context<Self>) {
+        let ext = extension(rel);
+        if ext == "pdf" {
+            // a PDF shows where PDFs show; from editor only, the PDF comes back beside it (2.8)
+            if self.view == ViewMode::Editor {
+                self.view = ViewMode::Split;
+            }
+            self.pdf_doc = self
+                .main_file
+                .clone()
+                .filter(|main| main.with_extension("pdf") == rel);
+            let abs = self.root.join(rel);
+            self.pdf.update(cx, |pdf, cx| pdf.open(abs, cx));
+            cx.notify();
+            return;
+        }
+        self.open_file = Some(rel.to_path_buf());
+        self.preview = None;
+        if let Some(ix) = self.doc_index(rel) {
+            let focus = self.docs[ix].editor.focus_handle(cx);
+            focus.focus(window, cx);
+            self.active_changed(window, cx);
+            return;
+        }
+        let abs = self.root.join(rel);
+        // what GPUI can draw; an .eps or .tif gets the plain card
+        let drawable = matches!(
+            ext.as_str(),
+            "png" | "jpg" | "jpeg" | "gif" | "svg" | "webp" | "bmp"
+        );
+        if kind_of(rel) == FileKind::Image && drawable {
+            self.preview = Some(Preview::Image(abs));
+            self.active_changed(window, cx);
+            return;
+        }
+        let rel = rel.to_path_buf();
+        cx.spawn_in(window, async move |this, cx| {
+            let read = cx
+                .background_executor()
+                .spawn(async move { std::fs::read(&abs) })
+                .await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.file_read(rel, read, window, cx);
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn file_read(
+        &mut self,
+        rel: PathBuf,
+        read: std::io::Result<Vec<u8>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // another file was opened while this one was read
+        if self.open_file.as_ref() != Some(&rel) || self.doc_index(&rel).is_some() {
+            return;
+        }
+        let bytes = match read {
+            Ok(bytes) => bytes,
+            Err(err) => {
+                let notice =
+                    UserNotice::new(format!("Couldn’t open {}", name_of(&rel)), err.to_string());
+                show_notice(window, cx, &notice, Tone::Error);
+                self.open_file = None;
+                self.active_changed(window, cx);
+                return;
+            }
+        };
+        let size = bytes.len() as u64;
+        match String::from_utf8(bytes) {
+            Ok(text) if !text.contains('\0') => self.add_doc(rel, &text, window, cx),
+            _ => self.preview = Some(Preview::Binary(size)),
+        }
+        self.active_changed(window, cx);
+    }
+
+    fn add_doc(&mut self, rel: PathBuf, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let document = cx.new(|cx| SharedDocument::new(text, Language::from_path(&rel), cx));
+        let editor = cx.new(|cx| EditorView::new(document.clone(), window, cx));
+        let subscriptions = vec![
+            cx.subscribe_in(&document, window, Self::on_document_event),
+            // the dirty mark on the tab
+            cx.observe(&document, |_, _, cx| cx.notify()),
+        ];
+        editor.focus_handle(cx).focus(window, cx);
+        // a CRLF file's text is LF in memory; hashing what a save would write keeps the two alike
+        let disk = text_hash(&document.read(cx).buffer().file_text());
+        self.docs.push(OpenDoc {
+            rel,
+            document,
+            editor,
+            disk,
+            deleted: false,
+            marks: Marks::default(),
+            lsp_version: 0,
+            autosave: Task::ready(()),
+            check: Task::ready(()),
+            _subscriptions: subscriptions,
+        });
+        let ix = self.docs.len() - 1;
+        self.doc_opened(ix, window, cx);
+    }
+
+    fn on_document_event(
+        &mut self,
+        document: &Entity<SharedDocument>,
+        event: &DocumentEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(ix) = self.docs.iter().position(|d| d.document == *document) else {
+            return;
+        };
+        match event {
+            DocumentEvent::Edited { changes, .. } => {
+                self.docs[ix].marks.follow(changes);
+                self.doc_edited(ix, changes, window, cx);
+                let document = document.downgrade();
+                self.docs[ix].autosave = cx.spawn_in(window, async move |this, cx| {
+                    cx.background_executor().timer(AUTOSAVE).await;
+                    let _ = this.update_in(cx, |this, window, cx| {
+                        let ix = this
+                            .docs
+                            .iter()
+                            .position(|d| d.document.downgrade() == document);
+                        // a file deleted outside isn't put back by the pause
+                        if let Some(ix) = ix.filter(|&ix| !this.docs[ix].deleted) {
+                            this.save(ix, window, cx).detach();
+                        }
+                    });
+                });
+            }
+            DocumentEvent::Parsed => {}
+            DocumentEvent::FoldsChanged => return,
+        }
+        if self.active().is_some_and(|d| d.document == *document) {
+            self.refresh_outline(window, cx);
+        }
+    }
+
+    /// Writes an open file to disk if it has changes. Resolves to whether it is saved.
+    pub(super) fn save(
+        &mut self,
+        ix: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Task<bool> {
+        let doc = &self.docs[ix];
+        let state = doc.document.read(cx);
+        if !state.document().is_dirty() && !doc.deleted {
+            return Task::ready(true);
+        }
+        let (text, version) = (state.buffer().file_text(), state.document().version());
+        let (abs, hash) = (self.root.join(&doc.rel), text_hash(&text));
+        let document = doc.document.downgrade();
+        cx.spawn_in(window, async move |this, cx| {
+            let written = cx
+                .background_executor()
+                .spawn(async move { spectrum_core::write_atomic(&abs, text.as_bytes()) })
+                .await;
+            this.update_in(cx, |this, window, cx| {
+                let ix = this
+                    .docs
+                    .iter()
+                    .position(|d| d.document.downgrade() == document);
+                match (written, ix) {
+                    (Ok(()), Some(ix)) => {
+                        let doc = &mut this.docs[ix];
+                        doc.disk = hash;
+                        doc.deleted = false;
+                        // typed into while it was written: still unsaved
+                        if doc.document.read(cx).document().version() == version {
+                            doc.document.update(cx, SharedDocument::mark_saved);
+                        }
+                        this.doc_saved(ix, cx);
+                        cx.notify();
+                        true
+                    }
+                    (Ok(()), None) => true,
+                    (Err(err), _) => {
+                        show_notice(window, cx, &err.notice(), Tone::Error);
+                        false
+                    }
+                }
+            })
+            .unwrap_or(false)
+        })
+    }
+
+    /// Cmd/Ctrl+S: saves the open file. One deleted outside the app is put back only on a yes.
+    pub fn save_active(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(ix) = self.open_file.clone().and_then(|rel| self.doc_index(&rel)) else {
+            return;
+        };
+        if !self.docs[ix].deleted {
+            self.save(ix, window, cx).detach();
+            return;
+        }
+        let name = name_of(&self.docs[ix].rel);
+        let document = self.docs[ix].document.downgrade();
+        let this = cx.entity().downgrade();
+        spectrum_ui::confirm(
+            window,
+            cx,
+            format!("“{name}” was deleted outside Spectrum"),
+            "Saving puts it back with the text in the editor.".to_owned(),
+            "Save anyway".to_owned(),
+            move |window, cx| {
+                let _ = this.update(cx, |this, cx| {
+                    let ix = this
+                        .docs
+                        .iter()
+                        .position(|d| d.document.downgrade() == document);
+                    if let Some(ix) = ix {
+                        this.save(ix, window, cx).detach();
+                    }
+                });
+            },
+        );
+    }
+
+    /// Saves every changed file (not ones deleted outside), as a compile does first.
+    pub(super) fn save_all(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Task<()> {
+        let mut saves = Vec::new();
+        for ix in 0..self.docs.len() {
+            if !self.docs[ix].deleted {
+                saves.push(self.save(ix, window, cx));
+            }
+        }
+        cx.background_executor().spawn(async move {
+            for save in saves {
+                save.await;
+            }
+        })
+    }
+
+    /// Closes a tab, saving the file first.
+    pub fn close_tab(&mut self, rel: &Path, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(ix) = self.doc_index(rel) else {
+            return;
+        };
+        if !self.docs[ix].deleted {
+            self.save(ix, window, cx).detach();
+        }
+        self.drop_doc(ix, window, cx);
+    }
+
+    /// Takes a file out of the tabs without saving it (it was closed, or moved to the Bin).
+    pub(super) fn drop_doc(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.doc_closed(ix);
+        let closed = self.docs.remove(ix);
+        if self.open_file.as_ref() == Some(&closed.rel) {
+            let next = self.docs.get(ix.min(self.docs.len().saturating_sub(1)));
+            if let Some(next) = next.map(|d| d.rel.clone()) {
+                self.show_file(&next, window, cx);
+            } else {
+                self.open_file = None;
+                self.active_changed(window, cx);
+            }
+        }
+        cx.notify();
+    }
+
+    /// A file was renamed in the tree: its tab follows.
+    pub(super) fn doc_renamed(&mut self, from: &Path, to: &Path) {
+        for doc in &mut self.docs {
+            if let Ok(rest) = doc.rel.strip_prefix(from) {
+                doc.rel = if rest.as_os_str().is_empty() {
+                    to.to_path_buf()
+                } else {
+                    to.join(rest)
+                };
+            }
+        }
+    }
+
+    /// A change the watcher saw. An open file that changed is read again; one that went is
+    /// marked in its tab.
+    pub(super) fn on_fs_event(
+        &mut self,
+        event: &FsEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (FsEvent::Changed(abs) | FsEvent::Removed(abs)) = event else {
+            return;
+        };
+        // the watcher may spell the root the long way (/private/var for /var)
+        let rel = abs
+            .strip_prefix(&self.root)
+            .ok()
+            .or_else(|| {
+                let real = self.real_root.as_ref()?;
+                abs.strip_prefix(real).ok()
+            })
+            .map(Path::to_path_buf);
+        let Some(rel) = rel.filter(|rel| self.doc_index(rel).is_some()) else {
+            return;
+        };
+        let abs = self.root.join(&rel);
+        cx.spawn_in(window, async move |this, cx| {
+            // read whatever the event said: a save through a rename reports the file gone, then back
+            let read = cx
+                .background_executor()
+                .spawn(async move { std::fs::read(&abs) })
+                .await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.disk_changed(&rel, read, window, cx);
+            });
+        })
+        .detach();
+    }
+
+    fn disk_changed(
+        &mut self,
+        rel: &Path,
+        read: std::io::Result<Vec<u8>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(ix) = self.doc_index(rel) else {
+            return;
+        };
+        let text = match read.map(String::from_utf8) {
+            Ok(Ok(text)) => text,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                self.docs[ix].deleted = true;
+                cx.notify();
+                return;
+            }
+            // unreadable for now, or no longer text: leave the editor's copy alone
+            _ => return,
+        };
+        let hash = text_hash(&text);
+        let doc = &mut self.docs[ix];
+        doc.deleted = false;
+        if hash == doc.disk {
+            cx.notify();
+            return;
+        }
+        doc.disk = hash;
+        let document = doc.document.clone();
+        if !document.read(cx).document().is_dirty() {
+            replace_text(&document, &text, cx);
+            return;
+        }
+        // ponytail: keep mine or use theirs; 2.8 also offered a comparison and kept the unused
+        // text in a checkpoint, which arrive with the Versions panel (session 8b)
+        let name = name_of(rel);
+        spectrum_ui::confirm(
+            window,
+            cx,
+            format!("“{name}” changed outside Spectrum"),
+            "It also has changes here that aren’t saved. Cancel keeps yours.".to_owned(),
+            "Use the file on disk".to_owned(),
+            move |_, cx| replace_text(&document, &text, cx),
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hashes_tell_texts_apart() {
+        assert_eq!(text_hash("a\r\nb"), text_hash("a\r\nb"));
+        assert_ne!(text_hash("a\r\nb"), text_hash("a\nb"));
+        assert_eq!(extension(Path::new("figures/Plot.PNG")), "png");
+        assert_eq!(name_of(Path::new("chapters/one.tex")), "one.tex");
+    }
+}
