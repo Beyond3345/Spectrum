@@ -301,6 +301,10 @@ fn paint_under_text(
     for selection in selections.iter().filter(|s| !s.is_empty()) {
         fill_range(frame, &selection.range(), selection_colour, px(2.), window);
     }
+    // a snippet's fields while it is filled in
+    for field in view.snippet_fields() {
+        fill_range(frame, field, theme.accent_soft.opacity(0.5), px(2.), window);
+    }
     // 4. search matches, then the bracket pair at the cursor
     let (Some(first), Some(last)) = (frame.lines.first(), frame.lines.last()) else {
         return;
@@ -354,7 +358,7 @@ fn paint_under_text(
             underline(&squiggle.range, colour, true);
         }
     }
-    if let Some(marked) = view.marked_range() {
-        underline(&marked, look.colours.foreground, false);
+    for marked in view.marked_ranges() {
+        underline(marked, look.colours.foreground, false);
     }
 }

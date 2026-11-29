@@ -151,7 +151,11 @@ pub(super) fn bind(mut root: Div, cx: &mut Context<EditorView>) -> Div {
         DeleteWordRight => |this, cx| this.delete(true, true, cx),
         Newline => |this, cx| this.newline(cx),
         Tab => |this, cx| this.tab(cx),
-        Outdent => |this, cx| this.indent_lines(false, cx),
+        Outdent => |this, cx| {
+            if !this.snippet_tab(false, cx) {
+                this.indent_lines(false, cx);
+            }
+        },
         Undo => |this, cx| this.undo(cx),
         Redo => |this, cx| this.redo(cx),
         Copy => |this, cx| this.copy(false, cx),
@@ -188,6 +192,7 @@ impl EditorView {
     }
 
     fn collapse_selections(&mut self, cx: &mut Context<Self>) {
+        self.snippet = None;
         let mut selections = self.selections.clone();
         selections.collapse_to_primary();
         self.set_selections(selections, cx);

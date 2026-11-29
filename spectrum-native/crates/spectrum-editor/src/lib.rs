@@ -8,20 +8,31 @@ mod document;
 mod element;
 mod history;
 mod layout;
+mod maths;
 mod model;
 mod scope;
+mod search;
 mod selection;
+mod snippets;
 mod style;
 mod syntax;
+mod tex_context;
 mod todos;
+mod typing;
 mod view;
 
 pub use buffer::{Bias, Buffer, Change, LineEnding, Point, PointUtf16};
 pub use document::{Applied, Document, Edit, Transaction};
 pub use history::{EditKind, GROUP_INTERVAL};
+pub use maths::{FigurePiece, MathsSpan, figure_at, maths_at, paragraph_start};
 pub use model::{DocumentEvent, SharedDocument};
 pub use scope::{MAX_SCOPE_DEPTH, Scope, ScopeMap};
+pub use search::{Matcher, SearchError, SearchQuery};
 pub use selection::{Selection, SelectionSet};
+pub use snippets::{
+    Expansion, SNIPPET_BODY_MAX, SNIPPET_NAME_MAX, SnippetError, UserSnippet, clean_snippets,
+    default_snippets, expand, trigger_before,
+};
 pub use syntax::{
     BACKGROUND_PARSE_BYTES, FOREGROUND_BUDGET, FoldRange, HIGHLIGHT_OVERSCAN, HighlightRole,
     HighlightSpan, Language, OutlineItem, OutlineKind, ParsedTree, Syntax,
@@ -29,5 +40,5 @@ pub use syntax::{
 pub use todos::{Todo, todos};
 pub use view::{
     DiffHunk, EditorEvent, EditorView, GhostText, HunkKind, KEY_CONTEXT, LineMarker, MarkerKind,
-    Motion, Squiggle, SquiggleKind, init,
+    Motion, Squiggle, SquiggleKind, TypingSettings, init,
 };
