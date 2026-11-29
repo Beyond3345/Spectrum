@@ -34,3 +34,27 @@ the crate; the ledger links here.
   `SystemSecretStore::new(&AppPaths)` (Keychain / DPAPI), `key_ref`, `ref_id`.
 - `write_atomic(path, bytes)`: a temp file in the same folder, then a rename, keeping the file's permissions (the
   editor's saves use it).
+
+## Home's data, templates, Universe, imports (session 1d)
+
+- `folders`: `ProjectFolders { folders: Vec<ProjectFolder { id, name, parent, colour, symbol, emoji }>, placement }` in the
+  settings' `projectFolders` as 2.8 keeps it: `clean(&Value)` (2.8's `cleanFolders`), `to_value`, `folder`, `place_of`,
+  `children`, `add`, `rename`, `set_colour(Option<FolderColour>)`, `set_mark(FolderMark::{None, Symbol, Emoji})`,
+  `path`, `is_within`, `place_project`, `move_items(&[Item::{Project, Folder}], to)`, `delete` (contents move up),
+  `counts(ids)`, `project_location(base, at)`. `load_folders` / `update_folders(settings_file, f)`. `FolderColour` (7,
+  `name()`), `FOLDER_SYMBOLS` (195 in 7 categories), `is_folder_symbol`, `is_folder_emoji`, `by_name` (2.8's sort),
+  `TAG_COLOURS`, `tag_colour(tag, chosen)` (2.8's hash). View: `HomePrefs` (2.8's `spectrum-projects-view` shape:
+  layout, sort, sidebar, closed folders, per-folder `home_view(at) -> (Layout, HomeSort)`, `icon_size`) in
+  `DATA_DIR/projects-view.json`, first read from `legacy-storage.json`: `load_prefs(&paths)`, `save_prefs`.
+- `project::{update_meta (keeps the registry's name/tags/archived in step), rename_project, set_tags, set_archived,
+  remove_project, duplicate_project(&paths, root, name), relocate_project(registry, id, folder, refused),
+  thumbnail_file(&paths, root, id), thumbnail_target, is_present}`. `CoreError::Refused { title, detail }`.
+- `template::Templates::new(&paths, seed_dir)`: `seed`, `list -> TemplateList { templates: Vec<Template>, categories }`,
+  `path`, `dir`, `new_project(id, parent, name)`, `edit(id) -> Draft { root, meta, existing }`, `save_draft(root)`,
+  `save_as(root, label, category, description)`, `close_draft(root, discard)` (`UnsavedTemplate` until discarded),
+  `restore(id)`, `delete(id)`, `upload(zip)`; `folder_hash`, `USER`. 2.8's `DATA_DIR/templates` and `template-drafts`.
+  Lists must leave out projects whose `template_draft` is set.
+- `universe` (async, Tokio): `universe_index(&paths) -> UniverseIndex { fetched_at, packages, offline }` (`.templates(typst)`),
+  `create_universe_project(&paths, parent, name, template, version)`; `universe_templates`, `mit_compatible`, `LICENCE_NOTE`.
+- `import`: `import_zip(&paths, parent, zip, name)` (blocks), `arxiv_id(input)`, async `import_arxiv(&paths, parent,
+  input, name, FnMut(ArxivProgress::{Download { received, total }, Extract}))` (`.percent()`).

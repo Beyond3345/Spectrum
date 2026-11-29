@@ -10,6 +10,7 @@ pub mod fuzzy;
 mod icons;
 mod notice;
 mod palette;
+mod sheet;
 
 pub use buttons::{IconButton, SplitButton, prism_bar};
 pub use controls::{FileRow, PalettePill, Segmented, card, key_tag, pane_bar, panel, sidebar_tabs};
@@ -18,7 +19,10 @@ pub use palette::{PaletteEvent, PaletteItem, PaletteText, PaletteView};
 
 /// The kit's Lucide icons: the fallback where none of the 92 line icons fits.
 pub use gpui_kit::assets::IconName;
-pub use icons::{Assets, Icon, SpectrumIcon, icon};
+pub use icons::{Assets, Icon, SpectrumIcon, folder_symbol, icon};
+pub use sheet::{
+    PillButton, dot, menu_button, more_dots, pastel, sheet, sheet_actions, spectrum_mark, tip,
+};
 
 /// Text fields: a kit input with Spectrum's theme applied through spectrum-theme.
 pub mod input {
@@ -27,7 +31,17 @@ pub mod input {
 
 /// Right-click menus.
 pub mod menu {
-    pub use gpui_kit::component::menu::{ContextMenuExt, PopupMenu};
+    pub use gpui_kit::component::menu::{ContextMenuExt, DropdownMenu, PopupMenu, PopupMenuItem};
+
+    /// A line icon for a menu row (`PopupMenuItem::icon`, `submenu_with_icon`).
+    pub fn menu_icon(icon: crate::SpectrumIcon) -> gpui_kit::component::Icon {
+        gpui_kit::component::Icon::empty().path(icon.path())
+    }
+}
+
+/// The icon-size slider.
+pub mod slider {
+    pub use gpui_kit::component::slider::{Slider, SliderEvent, SliderState, SliderValue};
 }
 
 /// Resizable pane groups (the workspace's sidebar | editor | PDF split).

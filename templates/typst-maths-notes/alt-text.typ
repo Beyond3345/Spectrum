@@ -24,7 +24,7 @@
   ($c_2 = 0$, "c 2 equals 0"),
   ($upright(bold(x))' = A upright(bold(x))$, "vector x prime equals A times vector x"),
   (<eq:general>, "vector x of t equals c 1 times e to the lambda 1 t times vector v 1, plus c 2 times e to the lambda 2 t times vector v 2, for any real c 1 and c 2"),
-  ($d / (d t) lr((e^(lambda t) upright(bold(v))), size: #120%) = lambda e^(lambda t) upright(bold(v))
+  ($dif / (dif t) lr((e^(lambda t) upright(bold(v))), size: #120%) = lambda e^(lambda t) upright(bold(v))
     = e^(lambda t) A upright(bold(v)) = A lr((e^(lambda t) upright(bold(v))), size: #120%)$,
     "the derivative with respect to t of e to the lambda t times vector v equals lambda e to the lambda t vector v, which equals e to the lambda t times A vector v, which equals A times e to the lambda t vector v"),
   ($c_1, c_2$, "c 1 and c 2"),

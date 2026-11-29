@@ -1,6 +1,8 @@
 //! Paths, project model, settings, keystore, file watcher, events and errors.
 
 mod error;
+pub mod folders;
+pub mod import;
 mod json;
 pub mod keystore;
 pub mod legacy;
@@ -10,6 +12,8 @@ pub mod project;
 mod random;
 pub mod settings;
 pub mod setup;
+pub mod template;
+pub mod universe;
 pub mod watcher;
 #[cfg(windows)]
 mod win32;

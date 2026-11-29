@@ -20,4 +20,10 @@ the crate; the ledger links here.
   `fuzzy::rank(query, items, paths) -> Vec<FuzzyMatch { index, score, ranges }>` (nucleo, byte ranges).
 - `shortcut_label(action, contexts, window)`, `IconName` (Lucide),
   `TitleBar`, `titlebar_options(title)`, `TITLE_BAR_HEIGHT`; re-exports `input::{Input, InputState, InputEvent}`,
-  `menu::{ContextMenuExt, PopupMenu}`, `resizable::{h_resizable (no resting hairline), resizable_panel, ResizableState}`.
+  `menu::{ContextMenuExt, DropdownMenu, PopupMenu, PopupMenuItem, menu_icon(SpectrumIcon)}`, `slider::{Slider, SliderState,
+  SliderEvent, SliderValue}`, `resizable::{h_resizable (no resting hairline), resizable_panel, ResizableState}`.
+- Session 1d: `sheet(id, theme, width, title, on_dismiss, body)` (dimmed backdrop + 16 px panel) with `sheet_actions(buttons)`;
+  `PillButton::{primary (Calm Slate), secondary, danger}(id, label).icon().disabled().on_click()`; `menu_button(id, trigger,
+  |menu, window, cx| menu)` (a quiet button opening a menu); `spectrum_mark(theme, size)` (the header mark: the user's
+  squircle and page, pastel bars; mono in Simple); `pastel(theme, ToolbarSlot)` (full hue in both styles, for what the user
+  picked); `folder_symbol(name, size, colour)` (`icons/symbols/<name>.svg`, Fluent UI, MIT); `dot`, `more_dots`, `tip(text)`.

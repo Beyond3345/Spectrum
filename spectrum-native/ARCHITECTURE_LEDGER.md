@@ -226,9 +226,9 @@ Each crate's API is in `crates/<crate>/API.md`; read only the ones your session 
 ## Events and actions
 
 - `spectrum_app::actions` (namespace `spectrum`): ShowCommandPalette (Mod-Shift-P), QuickOpen (Mod-P), ShowProjects,
-  ShowThemePreview, NewProject (Mod-N, Home), OpenProject, ToggleSidebar (Mod-\), NewFile (Mod-N), NewFolder
+  ShowThemePreview, NewProject (Mod-N, Home), GoUpFolder (Mod-Up, Home), OpenProject, ToggleSidebar (Mod-\, also Home), NewFile (Mod-N), NewFolder
   (Mod-Shift-N), RenameFile (F2, FileTree), MoveFileToBin (Cmd-Backspace / Delete, FileTree), RefreshFiles,
   CompileProject (Mod-Enter), StopCompile, SaveFile (Mod-S), CloseTab, ShowEditorOnly / ShowEditorAndPdf / ShowPdfOnly
   (Mod-1/2/3), ToggleTools, UseLight/Dark/SystemAppearance, UseSpectrum/SimpleColours. Key contexts: `Spectrum` >
   `Home` | `Workspace` > `FileTree` | `Editor` | `PdfPanel`; `Palette`.
-- `HomeEvent::Open`, `WorkspaceEvent::ShowProjects`, `PaletteEvent::{Confirmed, Dismissed}`, `PdfPanelEvent::DoubleClicked`.
+- `HomeEvent::Open`, `WorkspaceEvent::{ShowProjects, Switch(SwitchTo)}`, `PaletteEvent::{Confirmed, Dismissed}`, `PdfPanelEvent::DoubleClicked`.

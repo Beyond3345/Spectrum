@@ -7,6 +7,7 @@ pub mod first_run;
 pub mod home;
 pub mod runtime;
 pub mod shell;
+pub mod switcher;
 pub mod theme_preview;
 pub mod workspace;
 

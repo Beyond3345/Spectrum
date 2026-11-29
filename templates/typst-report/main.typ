@@ -121,6 +121,7 @@ in June, when the sun is low and days are short.
   // a saved image works too: image("/figures/monthly.png", width: 80%)
   include "/diagrams/monthly.typ",
   caption: [Energy produced in each month of 2025.],
+  alt: "Bar chart of energy in each month of 2025, highest in December at 960 kWh and lowest in June at 300 kWh.",
 ) <fig:monthly>
 
 Grouping the months by season (@tab:seasons) makes the pattern plainer: summer produces about two and a half

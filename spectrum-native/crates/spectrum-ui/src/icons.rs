@@ -14,6 +14,8 @@ use crate::IconName;
 #[prefix = "icons/"]
 #[include = "ui/*.svg"]
 #[include = "brands/*.svg"]
+#[include = "symbols/*.svg"]
+#[include = "mark/*.svg"]
 #[include = "app/128x128@2x.png"]
 struct LineIcons;
 
@@ -199,6 +201,16 @@ pub fn icon(name: impl Into<Icon>, size: f32, colour: gpui_kit::Hsla) -> impl In
         .text_color(colour)
 }
 
+/// A folder symbol (an SF Symbol name from `spectrum_core::folders::FOLDER_SYMBOLS`), drawn with its
+/// Fluent UI twin at `icons/symbols/<name>.svg`.
+pub fn folder_symbol(name: &str, size: f32, colour: gpui_kit::Hsla) -> impl IntoElement {
+    svg()
+        .path(SharedString::from(format!("{PREFIX}symbols/{name}.svg")))
+        .flex_none()
+        .size(px(size))
+        .text_color(colour)
+}
+
 /// The app's assets: the line icons at `icons/ui/` and `icons/brands/`, then every Lucide icon.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Assets;
@@ -265,6 +277,12 @@ mod tests {
                 .unwrap()
                 .is_some()
         );
+        for (_, names) in spectrum_core::folders::FOLDER_SYMBOLS {
+            for name in *names {
+                let path = format!("{PREFIX}symbols/{name}.svg");
+                assert!(Assets.load(&path).unwrap().is_some(), "{path}");
+            }
+        }
         assert_eq!(
             Assets.list("icons/brands/").unwrap().len(),
             28,
