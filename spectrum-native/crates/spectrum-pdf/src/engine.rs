@@ -103,6 +103,11 @@ enum Job {
         String,
         oneshot::Sender<Result<Vec<Vec<PageBox>>, PdfError>>,
     ),
+    Letters(
+        DocId,
+        u32,
+        oneshot::Sender<Result<crate::select::Letters, PdfError>>,
+    ),
     Close(DocId),
 }
 
@@ -222,6 +227,17 @@ impl PdfEngine {
         async move { answer.await.map_err(|_| PdfError::Closed)? }
     }
 
+    /// A page's letters with their boxes (page 0-based), for selecting and copying its text.
+    pub fn letters(
+        &self,
+        doc: DocId,
+        page: u32,
+    ) -> impl Future<Output = Result<crate::select::Letters, PdfError>> + Send + 'static {
+        let (reply, answer) = oneshot::channel();
+        let _ = self.jobs.send(Job::Letters(doc, page, reply));
+        async move { answer.await.map_err(|_| PdfError::Closed)? }
+    }
+
     /// Frees a document. Renders of it still queued answer [`PdfError::Closed`].
     pub fn close(&self, doc: DocId) {
         let _ = self.jobs.send(Job::Close(doc));
@@ -307,6 +323,19 @@ fn actor(library: &Path, queue: &Receiver<Job>, ready: oneshot::Sender<Result<()
                     .get(&id)
                     .ok_or(PdfError::Closed)
                     .and_then(|doc| lines(doc, page));
+                let _ = reply.send(result);
+            }
+            Job::Letters(id, page, reply) => {
+                if reply.is_canceled() {
+                    continue;
+                }
+                let result = docs.get(&id).ok_or(PdfError::Closed).and_then(|doc| {
+                    let loaded = load_page(doc, page, |d| PdfError::Text {
+                        page: page + 1,
+                        detail: d,
+                    })?;
+                    crate::nav::page_letters(&loaded, page as usize)
+                });
                 let _ = reply.send(result);
             }
             Job::Outline(id, reply) => {

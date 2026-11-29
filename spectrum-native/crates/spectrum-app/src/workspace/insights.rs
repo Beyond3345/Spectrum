@@ -43,6 +43,7 @@ impl WorkspaceView {
                         this.jump_to(file, Jump::Line(*line), window, cx);
                     }
                     InsightsEvent::Refresh => this.refresh_insights(cx),
+                    InsightsEvent::OpenTodo(link) => this.open_todo_link(None, link, window, cx),
                 });
             self.insights = Some(Insights {
                 panel,
@@ -57,6 +58,7 @@ impl WorkspaceView {
         if open {
             self.show_pdf_pane(cx);
             self.refresh_insights(cx);
+            self.feed_insights(cx);
         }
         cx.notify();
     }

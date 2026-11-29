@@ -5,8 +5,7 @@
 use super::{DraggedTodo, SOURCE, TodosPanel};
 use gpui_kit::{
     AnyElement, Context, FontWeight, Hsla, InteractiveElement, IntoElement, KeyDownEvent,
-    ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window, div,
-    prelude::*, px,
+    ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window, div, px,
 };
 use spectrum_core::todos::{
     self as core, HUE_NAMES, PICKER_HUES, STARTER_GROUPS, Show, Todo, TodoLink, group_of,
@@ -35,7 +34,10 @@ pub(super) fn field(theme: &SpectrumTheme, input: &gpui_kit::Entity<InputState>)
 }
 
 pub(super) fn small(text: impl Into<SharedString>, colour: Hsla) -> gpui_kit::Div {
-    div().text_size(px(11.)).text_color(colour).child(text.into())
+    div()
+        .text_size(px(11.))
+        .text_color(colour)
+        .child(text.into())
 }
 
 fn name_of(path: &str) -> &str {
@@ -65,7 +67,12 @@ impl TodosPanel {
         })
     }
 
-    fn head(&self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn head(
+        &mut self,
+        theme: &SpectrumTheme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let store = self.store.read(cx);
         let groups = store.groups().clone();
         let counts = store.counts();
@@ -83,7 +90,11 @@ impl TodosPanel {
                 icon(
                     SpectrumIcon::Folder,
                     14.,
-                    if chosen.is_some() { tint.fg } else { theme.text_tertiary },
+                    if chosen.is_some() {
+                        tint.fg
+                    } else {
+                        theme.text_tertiary
+                    },
                 ),
                 move |menu: PopupMenu, _, _| {
                     let mut menu = menu.label("Add to");
@@ -106,14 +117,15 @@ impl TodosPanel {
                 },
             )
         });
-        let placeholder = target
-            .as_ref()
-            .map_or_else(|| "Add a to-do…".to_owned(), |g| format!("Add to {}…", groups[g].name));
-        self.add_input.update(cx, |i, cx| {
-            if i.placeholder() != placeholder.as_str() {
-                i.set_placeholder(placeholder, cx);
-            }
-        });
+        let placeholder = target.as_ref().map_or_else(
+            || "Add a to-do…".to_owned(),
+            |g| format!("Add to {}…", groups[g].name),
+        );
+        if placeholder != self.add_placeholder {
+            self.add_placeholder.clone_from(&placeholder);
+            self.add_input
+                .update(cx, |i, cx| i.set_placeholder(placeholder, window, cx));
+        }
         let show = match self.show {
             Show::Open => 0,
             Show::Done => 1,
@@ -149,7 +161,12 @@ impl TodosPanel {
                     .bg(theme.bg_subtle)
                     .text_size(px(12.))
                     .child(search_icon(theme))
-                    .child(div().flex_1().min_w_0().child(Input::new(&self.search).appearance(false))),
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .child(Input::new(&self.search).appearance(false)),
+                    ),
             )
             .child(
                 Segmented::new("todo-show")
@@ -229,13 +246,24 @@ impl TodosPanel {
             }))
     }
 
-    fn group_menu(&self, id: &str, theme: &SpectrumTheme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn group_menu(
+        &self,
+        id: &str,
+        theme: &SpectrumTheme,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let groups = self.store.read(cx).groups().clone();
-        let ordered: Vec<String> = ordered_groups(&groups).into_iter().map(|(i, _)| i.clone()).collect();
+        let ordered: Vec<String> = ordered_groups(&groups)
+            .into_iter()
+            .map(|(i, _)| i.clone())
+            .collect();
         let first = ordered.first() == Some(&id.to_owned());
         let last = ordered.last() == Some(&id.to_owned());
         let hue = core::group_hues(&groups).get(id).copied();
-        let colours: Vec<(usize, Hsla)> = PICKER_HUES.iter().map(|&h| (h, theme.todo_hue(h))).collect();
+        let colours: Vec<(usize, Hsla)> = PICKER_HUES
+            .iter()
+            .map(|&h| (h, theme.todo_hue(h)))
+            .collect();
         let me = cx.entity().downgrade();
         let id = id.to_owned();
         let name = groups.get(&id).map(|g| g.name.clone()).unwrap_or_default();
@@ -252,7 +280,7 @@ impl TodosPanel {
                 };
                 let mut menu = menu
                     .label(name.clone())
-                    .item(PopupMenuItem::new("Rename…").on_click(act(|t, id, w, cx| t.begin_naming(id, w, cx))))
+                    .item(PopupMenuItem::new("Rename…").on_click(act(TodosPanel::begin_naming)))
                     .item(
                         PopupMenuItem::new("Move up")
                             .disabled(first)
@@ -282,8 +310,9 @@ impl TodosPanel {
                         }),
                     );
                 }
-                menu.separator()
-                    .item(PopupMenuItem::new("Delete group").on_click(act(|t, id, w, cx| t.delete_group(id, w, cx))))
+                menu.separator().item(
+                    PopupMenuItem::new("Delete group").on_click(act(TodosPanel::delete_group)),
+                )
             },
         )
     }
@@ -299,7 +328,11 @@ impl TodosPanel {
     }
 
     /// A zone a dragged to-do can land in: `""` the top, else a group.
-    fn zone(&self, zone: &str, theme: &SpectrumTheme, cx: &mut Context<Self>) -> gpui_kit::Stateful<gpui_kit::Div> {
+    fn zone(
+        zone: &str,
+        theme: &SpectrumTheme,
+        cx: &mut Context<Self>,
+    ) -> gpui_kit::Stateful<gpui_kit::Div> {
         let lit = theme.sidebar_tab(SidebarTab::Todos).active;
         let key = zone.to_owned();
         div()
@@ -319,7 +352,12 @@ impl TodosPanel {
         let needle = self.needle(cx);
         let (mine, groups, source, loaded) = {
             let s = self.store.read(cx);
-            (s.mine().to_vec(), s.groups().clone(), s.source().to_vec(), s.is_loaded())
+            (
+                s.mine().to_vec(),
+                s.groups().clone(),
+                s.source().to_vec(),
+                s.is_loaded(),
+            )
         };
         let counts = core::counts(&mine, source.len());
         let hues = core::todo_hues(&mine, &groups);
@@ -329,7 +367,9 @@ impl TodosPanel {
             .filter(|t| self.show == Show::All || t.done == (self.show == Show::Done))
             .filter(|t| {
                 let link = self.link_label(t, cx).unwrap_or_default();
-                let group = groups.get(group_of(t, &groups)).map_or("", |g| g.name.as_str());
+                let group = groups
+                    .get(group_of(t, &groups))
+                    .map_or("", |g| g.name.as_str());
                 core::matches(&needle, t, &[&link, group])
             })
             .cloned()
@@ -348,8 +388,15 @@ impl TodosPanel {
                 .cloned()
                 .collect()
         };
-        let done_ids: Vec<String> = shown.iter().filter(|t| t.done).map(|t| t.id.clone()).collect();
-        let ungrouped: Vec<&Todo> = shown.iter().filter(|t| group_of(t, &groups).is_empty()).collect();
+        let done_ids: Vec<String> = shown
+            .iter()
+            .filter(|t| t.done)
+            .map(|t| t.id.clone())
+            .collect();
+        let ungrouped: Vec<&Todo> = shown
+            .iter()
+            .filter(|t| group_of(t, &groups).is_empty())
+            .collect();
         let dragging_grouped = cx.has_active_drag();
         let search = self.search.read(cx).value().trim().to_owned();
         let empty = (loaded && shown.is_empty() && shown_source.is_empty())
@@ -360,12 +407,20 @@ impl TodosPanel {
             .filter(|n| core::group_named(&groups, n).is_none())
             .collect();
         let offer = self.naming.as_ref().is_some_and(|n| n.id.is_empty())
-            || groups.values().all(|g| STARTER_GROUPS.contains(&g.name.as_str()));
+            || groups
+                .values()
+                .all(|g| STARTER_GROUPS.contains(&g.name.as_str()));
         let starter_card = needle.is_empty() && loaded && offer && !starters.is_empty();
         let mut body: Vec<AnyElement> = Vec::new();
-        let empty_in_card = empty.is_some() && starter_card && groups.is_empty() && ungrouped.is_empty();
+        let empty_in_card =
+            empty.is_some() && starter_card && groups.is_empty() && ungrouped.is_empty();
         if let Some(text) = empty.clone().filter(|_| !empty_in_card) {
-            body.push(small(text, theme.text_tertiary).px(px(4.)).py(px(6.)).into_any_element());
+            body.push(
+                small(text, theme.text_tertiary)
+                    .px(px(4.))
+                    .py(px(6.))
+                    .into_any_element(),
+            );
         }
         if !ungrouped.is_empty() || dragging_grouped {
             let rows: Vec<AnyElement> = ungrouped
@@ -373,17 +428,29 @@ impl TodosPanel {
                 .map(|t| self.row(t, hues.get(&t.id).copied(), theme, cx))
                 .collect();
             let hint = ungrouped.is_empty().then(|| {
-                small("Drop here for no group", theme.text_tertiary).px(px(4.)).py(px(6.))
+                small("Drop here for no group", theme.text_tertiary)
+                    .px(px(4.))
+                    .py(px(6.))
             });
-            body.push(self.zone("", theme, cx).children(rows).children(hint).into_any_element());
+            body.push(
+                Self::zone("", theme, cx)
+                    .children(rows)
+                    .children(hint)
+                    .into_any_element(),
+            );
         }
         for (id, g) in ordered_groups(&groups) {
-            let in_group: Vec<&Todo> = shown.iter().filter(|t| group_of(t, &groups) == id).collect();
+            let in_group: Vec<&Todo> = shown
+                .iter()
+                .filter(|t| group_of(t, &groups) == id)
+                .collect();
             if in_group.is_empty() && (!needle.is_empty() || self.show == Show::Done) {
                 continue;
             }
             let title: AnyElement = match self.naming.as_ref().filter(|n| &n.id == id) {
-                Some(_) => self.name_field(theme).unwrap_or_else(|| div().into_any_element()),
+                Some(_) => self
+                    .name_field(theme)
+                    .unwrap_or_else(|| div().into_any_element()),
                 None => div()
                     .flex()
                     .items_center()
@@ -399,7 +466,7 @@ impl TodosPanel {
                     .child(self.group_menu(id, theme, cx))
                     .into_any_element(),
             };
-            let mut zone = self.zone(id, theme, cx).pt(px(4.)).child(title);
+            let mut zone = Self::zone(id, theme, cx).pt(px(4.)).child(title);
             if !self.folded.contains(id) {
                 if in_group.is_empty() {
                     let any = mine.iter().any(|t| group_of(t, &groups) == id);
@@ -426,7 +493,9 @@ impl TodosPanel {
         if !done_ids.is_empty() {
             body.push(
                 pill("todo-clear-done", "Clear done", theme)
-                    .on_click(cx.listener(move |this, _, window, cx| this.delete(done_ids.clone(), window, cx)))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.delete(&done_ids, window, cx);
+                    }))
                     .into_any_element(),
             );
         }
@@ -435,15 +504,21 @@ impl TodosPanel {
             if starter_card {
                 let taken = core::loose_hues(&mine, &groups);
                 let chips = starters.iter().map(|name| {
-                    let colour = theme.todo_hue(core::hue_of(core::new_group(&groups, name, &taken).hue).unwrap_or(0));
+                    let colour = theme.todo_hue(
+                        core::hue_of(core::new_group(&groups, name, &taken).hue).unwrap_or(0),
+                    );
                     let name = (*name).to_owned();
-                    pill(SharedString::from(format!("todo-starter-{name}")), name.clone(), theme)
-                        .child(dot(colour, 7.))
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            if this.name_group(&name, "", window, cx) {
-                                this.naming = None;
-                            }
-                        }))
+                    pill(
+                        SharedString::from(format!("todo-starter-{name}")),
+                        name.clone(),
+                        theme,
+                    )
+                    .child(dot(colour, 7.))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        if this.name_group(&name, "", window, cx) {
+                            this.naming = None;
+                        }
+                    }))
                 });
                 new_group = new_group.child(
                     div()
@@ -453,9 +528,14 @@ impl TodosPanel {
                         .p(px(8.))
                         .rounded(px(12.))
                         .bg(theme.bg_subtle)
-                        .children(empty.filter(|_| empty_in_card).map(|t| small(t, theme.text_secondary)))
+                        .children(
+                            empty
+                                .filter(|_| empty_in_card)
+                                .map(|t| small(t, theme.text_secondary)),
+                        )
                         .child(
-                            small("Starter groups", theme.text_tertiary).font_weight(FontWeight::SEMIBOLD),
+                            small("Starter groups", theme.text_tertiary)
+                                .font_weight(FontWeight::SEMIBOLD),
                         )
                         .child(div().flex().flex_wrap().gap(px(4.)).children(chips)),
                 );
@@ -465,7 +545,9 @@ impl TodosPanel {
                 None => new_group.child(
                     pill("todo-new-group", "New group", theme)
                         .child(icon(SpectrumIcon::FolderPlus, 13., theme.text_secondary))
-                        .on_click(cx.listener(|this, _, window, cx| this.begin_naming("", window, cx))),
+                        .on_click(
+                            cx.listener(|this, _, window, cx| this.begin_naming("", window, cx)),
+                        ),
                 ),
             };
             body.push(new_group.into_any_element());
@@ -496,7 +578,7 @@ impl TodosPanel {
                     .pb(px(4.)),
                 );
                 for (ix, s) in shown_source.into_iter().enumerate() {
-                    section = section.child(self.source_row(ix, &s, theme, cx));
+                    section = section.child(Self::source_row(ix, &s, theme, cx));
                 }
             }
             body.push(section.into_any_element());
@@ -543,7 +625,7 @@ pub(super) fn pill(
 }
 
 impl Render for TodosPanel {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<SpectrumTheme>().clone();
         div()
             .id("todos")
@@ -559,7 +641,7 @@ impl Render for TodosPanel {
             .flex()
             .flex_col()
             .gap(px(8.))
-            .child(self.head(&theme, cx))
+            .child(self.head(&theme, window, cx))
             .child(self.items(&theme, cx))
     }
 }

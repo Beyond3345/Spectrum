@@ -37,6 +37,34 @@ pub fn show_notice(window: &mut Window, cx: &mut App, notice: &UserNotice, tone:
     window.push_notification(note, cx);
 }
 
+/// A toast saying what was just done (deleted, moved), with Undo, which runs `on_undo` and closes it. It hides itself
+/// after a while like any other toast.
+pub fn show_undo(
+    window: &mut Window,
+    cx: &mut App,
+    message: impl Into<gpui_kit::SharedString>,
+    on_undo: impl Fn(&mut Window, &mut App) + 'static,
+) {
+    use gpui_kit::component::button::{Button, ButtonVariants as _};
+    let on_undo = std::rc::Rc::new(on_undo);
+    let note = Notification::new()
+        .message(message)
+        .with_type(NotificationType::Info)
+        .action(move |_, _, cx| {
+            let on_undo = on_undo.clone();
+            Button::new("undo")
+                .label("Undo")
+                .ghost()
+                .on_click(cx.listener(move |note, _, window, cx| {
+                    on_undo(window, cx);
+                    note.dismiss(window, cx);
+                }))
+        })
+        // an action turns hiding off; a deleted to-do's Undo shouldn't stay up for ever
+        .autohide(true);
+    window.push_notification(note, cx);
+}
+
 /// Asks before something the user may regret (a move to the Bin): a title that is the question, a
 /// line on what happens, Cancel and a red `ok` button.
 pub fn confirm(

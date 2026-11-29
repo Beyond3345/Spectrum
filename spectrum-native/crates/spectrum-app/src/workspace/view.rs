@@ -617,6 +617,8 @@ impl WorkspaceView {
                             Err(_) => menu,
                         }
                     })
+                    .separator()
+                    .menu("Add to-do here", Box::new(crate::actions::AddTodoHere))
                 })
                 .into_any_element()
         } else {
@@ -654,6 +656,7 @@ impl WorkspaceView {
         // session 4c: the layout kept, the Outline in the PDF's Contents, Live and the preview
         self.remember_view(cx);
         self.sync_source_contents(cx);
+        self.sync_pdf_notes(cx);
         let live_bar = self.live_bar(theme, cx);
         let body = match self.live_output() {
             // Document insights in the PDF's place (session 11d)
@@ -840,6 +843,7 @@ impl Render for WorkspaceView {
             .on_action(cx.listener(Self::on_toggle_assistant))
             .on_action(cx.listener(Self::on_toggle_references))
             .on_action(cx.listener(Self::on_toggle_insights))
+            .on_action(cx.listener(Self::on_add_todo_here))
             .on_action(cx.listener(Self::on_suggest))
             .on_action(
                 cx.listener(|this, _: &crate::actions::InsertFigure, window, cx| {
@@ -878,6 +882,7 @@ impl Render for WorkspaceView {
                 ),
             )
             .children(self.rename_sheet(&theme, cx))
+            .children(self.todo_prompt(&theme, cx))
             .children(self.floats().cloned())
             .when(self.compile_menu, |d| {
                 // a click anywhere else (the chevron too) closes the menu

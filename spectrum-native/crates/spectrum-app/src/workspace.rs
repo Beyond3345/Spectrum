@@ -28,6 +28,7 @@ mod references;
 mod rename;
 mod sidebar;
 mod suggest;
+mod todos;
 mod tools;
 mod view;
 mod words;
@@ -221,6 +222,8 @@ pub struct WorkspaceView {
     extras: pdf_extras::PdfExtras,
     /// Document insights in the PDF's place (session 11d).
     insights: Option<insights::Insights>,
+    /// The to-dos, their tab and the PDF's notes (session 11c).
+    todos: todos::Todos,
 }
 
 impl EventEmitter<WorkspaceEvent> for WorkspaceView {}
@@ -335,6 +338,7 @@ impl WorkspaceView {
         root.hash(&mut hasher);
         let project_id = format!("folder-{:016x}", hasher.finish());
         let cache_dir = Self::cache_dir(&root, &project_id, cx);
+        let todos = todos::Todos::new(&root, window, cx);
         let mut this = Self {
             real_root: None,
             docs: Vec::new(),
@@ -407,6 +411,7 @@ impl WorkspaceView {
             refs: references::Refs::default(),
             extras: pdf_extras::PdfExtras::default(),
             insights: None,
+            todos,
         };
         this.load(window, cx);
         this.load_switcher(cx);
@@ -467,6 +472,7 @@ impl WorkspaceView {
         };
         let recheck = checks(&self.settings) != checks(&settings);
         self.settings = settings;
+        self.todo_settings(cx);
         self.colour_pages(cx);
         if recheck {
             self.recheck_with_new_words(window, cx);
@@ -646,6 +652,7 @@ impl WorkspaceView {
         self.settings = opened.settings;
         self.colour_pages(cx);
         self.main_file = opened.main_file.map(PathBuf::from);
+        self.todo_settings(cx);
         self.read_view_memory(window, cx);
         self.set_tree(opened.tree, window, cx);
         if let Some(main) = self.main_file.clone() {
@@ -690,6 +697,7 @@ impl WorkspaceView {
             Ok(entries) => {
                 self.items = file_items(&entries);
                 self.loaded = true;
+                self.scan_todos(cx);
                 self.read_documents(window, cx);
                 let exists = |p: &Option<PathBuf>| {
                     p.as_ref()
@@ -713,8 +721,9 @@ impl WorkspaceView {
         cx.notify();
     }
 
-    /// Rescans the folder off the UI thread.
+    /// Rescans the folder off the UI thread (and reads the to-dos again: a pull may have brought others).
     pub fn refresh(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.todos.store.update(cx, crate::todos::TodoStore::load);
         let root = self.root.clone();
         let task = cx.spawn_in(window, async move |this, cx| {
             let tree = cx
@@ -938,6 +947,7 @@ impl WorkspaceView {
                         NameFor::NewFile => this.show_file(&target, window, cx),
                         NameFor::Rename(from) => {
                             this.doc_renamed(&from, &target);
+                            this.todos_follow_rename(&from, &target, cx);
                             if let Some(rest) = this
                                 .open_file
                                 .as_ref()

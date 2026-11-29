@@ -2,7 +2,7 @@
 //! highlights, Insights and the PDF pane read. Changes show at once and are written on the background executor;
 //! a failed write puts that item back and says why (2.8's `useTodos`).
 
-use gpui_kit::{AppContext, Context, EventEmitter, Task};
+use gpui_kit::{Context, EventEmitter, Task};
 use spectrum_core::UserNotice;
 use spectrum_core::todos::{
     self as core, Counts, Groups, Note, Placement, Todo, TodoGroup, TodoLink, group_of,
@@ -178,13 +178,17 @@ impl TodoStore {
 
     fn failed(cx: &mut Context<Self>, title: &str, err: &spectrum_core::CoreError) {
         let mut notice = err.notice();
-        notice.title = title.to_owned();
+        title.clone_into(&mut notice.title);
         cx.emit(StoreEvent::Failed(notice));
     }
 
     /// Saves a new or changed to-do, showing it at once; a failed save puts that one back.
     pub fn save(&mut self, todo: Todo, cx: &mut Context<Self>) {
-        let old = self.mine.iter().position(|t| t.id == todo.id).map(|i| self.mine.remove(i));
+        let old = self
+            .mine
+            .iter()
+            .position(|t| t.id == todo.id)
+            .map(|i| self.mine.remove(i));
         self.mine.push(todo.clone());
         self.changed(cx);
         let root = self.root.clone();
@@ -195,7 +199,8 @@ impl TodoStore {
                 .await;
             if let Err(err) = saved {
                 let _ = this.update(cx, |this, cx| {
-                    this.mine.retain(|t| Some(&t.id) != old.as_ref().map(|o| &o.id));
+                    this.mine
+                        .retain(|t| Some(&t.id) != old.as_ref().map(|o| &o.id));
                     this.mine.extend(old);
                     Self::failed(cx, "Couldn’t save the to-do", &err);
                     this.changed(cx);
@@ -207,8 +212,9 @@ impl TodoStore {
 
     /// Deletes to-dos; returns them for an Undo (which saves them again). A failed delete puts that one back.
     pub fn remove(&mut self, ids: &[String], cx: &mut Context<Self>) -> Vec<Todo> {
-        let (gone, kept): (Vec<Todo>, Vec<Todo>) =
-            std::mem::take(&mut self.mine).into_iter().partition(|t| ids.contains(&t.id));
+        let (gone, kept): (Vec<Todo>, Vec<Todo>) = std::mem::take(&mut self.mine)
+            .into_iter()
+            .partition(|t| ids.contains(&t.id));
         self.mine = kept;
         self.changed(cx);
         let root = self.root.clone();
@@ -223,9 +229,12 @@ impl TodoStore {
                         .collect()
                 })
                 .await;
-            if let Some((_, err)) = failed.first() {
+            if let Some(notice) = failed.first().map(|(_, err)| err.notice()) {
                 let _ = this.update(cx, |this, cx| {
-                    Self::failed(cx, "Couldn’t delete the to-do", err);
+                    cx.emit(StoreEvent::Failed(UserNotice {
+                        title: "Couldn’t delete the to-do".into(),
+                        ..notice
+                    }));
                     this.mine.extend(failed.into_iter().map(|(t, _)| t));
                     this.changed(cx);
                 });
@@ -333,8 +342,9 @@ impl TodoStore {
 
     /// Deletes notes; returns them for an Undo.
     pub fn remove_notes(&mut self, ids: &[String], cx: &mut Context<Self>) -> Vec<Note> {
-        let (gone, kept): (Vec<Note>, Vec<Note>) =
-            std::mem::take(&mut self.notes).into_iter().partition(|n| ids.contains(&n.id));
+        let (gone, kept): (Vec<Note>, Vec<Note>) = std::mem::take(&mut self.notes)
+            .into_iter()
+            .partition(|n| ids.contains(&n.id));
         self.notes = kept;
         self.changed(cx);
         let root = self.root.clone();
@@ -349,9 +359,12 @@ impl TodoStore {
                         .collect()
                 })
                 .await;
-            if let Some((_, err)) = failed.first() {
+            if let Some(notice) = failed.first().map(|(_, err)| err.notice()) {
                 let _ = this.update(cx, |this, cx| {
-                    Self::failed(cx, "Couldn’t delete the note", err);
+                    cx.emit(StoreEvent::Failed(UserNotice {
+                        title: "Couldn’t delete the note".into(),
+                        ..notice
+                    }));
                     this.notes.extend(failed.into_iter().map(|(n, _)| n));
                     this.changed(cx);
                 });
@@ -365,7 +378,9 @@ impl TodoStore {
     pub fn line_of(&self, link: &core::LineLink) -> u32 {
         self.texts
             .get(Path::new(&link.file))
-            .map_or(link.line, |text| core::find_line(text, link.line, link.snippet.as_deref()))
+            .map_or(link.line, |text| {
+                core::find_line(text, link.line, link.snippet.as_deref())
+            })
     }
 
     /// Where a line link points now: its line, for a range its last line too, and whether its words are still

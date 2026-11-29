@@ -43,7 +43,6 @@ struct Naming {
 #[derive(Clone)]
 pub(crate) struct DraggedTodo {
     pub id: String,
-    pub text: String,
 }
 
 /// What folds besides the groups: the marks found in the files (an id never has a colon).
@@ -65,9 +64,11 @@ pub struct TodosPanel {
     /// While dragging: the row under the pointer and whether the to-do lands after it.
     drop_hint: Option<(String, bool)>,
     placement: Placement,
+    /// The add field's placeholder as last set (it names the group chosen).
+    add_placeholder: String,
     /// The main file, which page links name as "Page 3".
     main_file: Option<String>,
-    _subscriptions: Vec<Subscription>,
+    subscriptions: Vec<Subscription>,
 }
 
 impl EventEmitter<TodosEvent> for TodosPanel {}
@@ -108,8 +109,9 @@ impl TodosPanel {
             naming: None,
             drop_hint: None,
             placement: Placement::Added,
+            add_placeholder: "Add a to-do…".into(),
             main_file: None,
-            _subscriptions: subscriptions,
+            subscriptions,
         }
     }
 
@@ -166,7 +168,12 @@ impl TodosPanel {
 
     /// A to-do by id.
     fn todo(&self, id: &str, cx: &gpui_kit::App) -> Option<Todo> {
-        self.store.read(cx).mine().iter().find(|t| t.id == id).cloned()
+        self.store
+            .read(cx)
+            .mine()
+            .iter()
+            .find(|t| t.id == id)
+            .cloned()
     }
 
     fn save(&self, todo: Todo, cx: &mut Context<Self>) {
@@ -181,8 +188,8 @@ impl TodosPanel {
     }
 
     /// Deletes to-dos (one, or every done one shown), with Undo.
-    pub fn delete(&mut self, ids: Vec<String>, window: &mut Window, cx: &mut Context<Self>) {
-        let gone = self.store.update(cx, |s, cx| s.remove(&ids, cx));
+    pub fn delete(&mut self, ids: &[String], window: &mut Window, cx: &mut Context<Self>) {
+        let gone = self.store.update(cx, |s, cx| s.remove(ids, cx));
         if gone.is_empty() {
             return;
         }
@@ -249,7 +256,12 @@ impl TodosPanel {
             } else {
                 format!(" in {name}")
             };
-            format!("Moved “{}” to place {} of {}{within}", todo.text, at + 1, list.len() + 1)
+            format!(
+                "Moved “{}” to place {} of {}{within}",
+                todo.text,
+                at + 1,
+                list.len() + 1
+            )
         } else {
             format!("Moved “{}” to {name}", todo.text)
         };
@@ -265,7 +277,13 @@ impl TodosPanel {
         cx.emit(TodosEvent::Open { id, link });
     }
 
-    pub fn begin_edit(&mut self, id: &str, note: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn begin_edit(
+        &mut self,
+        id: &str,
+        note: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(todo) = self.todo(id, cx) else {
             return;
         };
@@ -279,26 +297,34 @@ impl TodosPanel {
             })
         });
         let focus_note = note.is_some() && todo.note.is_none();
-        let mut subs = vec![
-            cx.subscribe_in(&text, window, |this, _, e: &InputEvent, window, cx| match e {
+        let mut subs = vec![cx.subscribe_in(
+            &text,
+            window,
+            |this, _, e: &InputEvent, window, cx| match e {
                 InputEvent::PressEnter { .. } => this.finish_edit(true, window, cx),
-                InputEvent::Blur => this.blurred(window, cx),
+                InputEvent::Blur => Self::blurred(window, cx),
                 _ => {}
-            }),
-        ];
+            },
+        )];
         if let Some(note) = &note {
-            subs.push(cx.subscribe_in(note, window, |this, _, e: &InputEvent, window, cx| match e {
-                InputEvent::PressEnter { secondary: true, .. } => this.finish_edit(true, window, cx),
-                InputEvent::Blur => this.blurred(window, cx),
-                _ => {}
-            }));
+            subs.push(cx.subscribe_in(
+                note,
+                window,
+                |this, _, e: &InputEvent, window, cx| match e {
+                    InputEvent::PressEnter {
+                        secondary: true, ..
+                    } => this.finish_edit(true, window, cx),
+                    InputEvent::Blur => Self::blurred(window, cx),
+                    _ => {}
+                },
+            ));
         }
         if let (true, Some(note)) = (focus_note, &note) {
             note.update(cx, |n, cx| n.focus(window, cx));
         } else {
             text.update(cx, |t, cx| t.focus(window, cx));
         }
-        self._subscriptions.extend(subs);
+        self.subscriptions.extend(subs);
         self.editing = Some(Editing {
             id: id.to_owned(),
             text,
@@ -308,7 +334,7 @@ impl TodosPanel {
     }
 
     /// Clicking away saves, once neither field has the focus.
-    fn blurred(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn blurred(window: &mut Window, cx: &mut Context<Self>) {
         cx.defer_in(window, |this, window, cx| {
             let Some(edit) = &this.editing else {
                 return;
@@ -361,12 +387,17 @@ impl TodosPanel {
                 .default_value(name)
         });
         input.update(cx, |i, cx| i.focus(window, cx));
-        let sub = cx.subscribe_in(&input, window, |this, _, e: &InputEvent, window, cx| match e {
-            InputEvent::PressEnter { .. } => this.finish_naming(true, window, cx),
-            InputEvent::Blur => this.finish_naming(true, window, cx),
-            _ => {}
-        });
-        self._subscriptions.push(sub);
+        let sub = cx.subscribe_in(
+            &input,
+            window,
+            |this, _, e: &InputEvent, window, cx| match e {
+                InputEvent::PressEnter { .. } | InputEvent::Blur => {
+                    this.finish_naming(true, window, cx);
+                }
+                _ => {}
+            },
+        );
+        self.subscriptions.push(sub);
         self.naming = Some(Naming {
             id: id.to_owned(),
             input,
@@ -390,7 +421,13 @@ impl TodosPanel {
     }
 
     /// Makes or renames a group; false when another group has the name.
-    pub fn name_group(&mut self, name: &str, id: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    pub fn name_group(
+        &mut self,
+        name: &str,
+        id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let (groups, mine) = {
             let s = self.store.read(cx);
             (s.groups().clone(), s.mine().to_vec())
@@ -416,8 +453,9 @@ impl TodosPanel {
             let taken = core::loose_hues(&mine, &groups);
             (new_id, new_group(&groups, &name, &taken))
         };
-        self.store
-            .update(cx, |s, cx| s.change_groups(BTreeMap::from([(change.0, Some(change.1))]), cx));
+        self.store.update(cx, |s, cx| {
+            s.change_groups(BTreeMap::from([(change.0, Some(change.1))]), cx);
+        });
         true
     }
 
@@ -436,8 +474,9 @@ impl TodosPanel {
             hue: u32::try_from(hue).ok(),
             ..g
         };
-        self.store
-            .update(cx, |s, cx| s.change_groups(BTreeMap::from([(id.to_owned(), Some(g))]), cx));
+        self.store.update(cx, |s, cx| {
+            s.change_groups(BTreeMap::from([(id.to_owned(), Some(g))]), cx);
+        });
     }
 
     /// Deletes a group, with Undo; its to-dos keep its id, so they show in no group until it comes back.
@@ -445,14 +484,18 @@ impl TodosPanel {
         let Some(old) = self.store.read(cx).groups().get(id).cloned() else {
             return;
         };
-        self.store
-            .update(cx, |s, cx| s.change_groups(BTreeMap::from([(id.to_owned(), None)]), cx));
+        self.store.update(cx, |s, cx| {
+            s.change_groups(BTreeMap::from([(id.to_owned(), None)]), cx);
+        });
         if self.add_to == id {
             self.add_to.clear();
         }
         let store = self.store.downgrade();
         let id = id.to_owned();
-        let message = format!("Deleted the group “{}”. Its to-dos have no group now.", old.name);
+        let message = format!(
+            "Deleted the group “{}”. Its to-dos have no group now.",
+            old.name
+        );
         show_undo(window, cx, message, move |_, cx| {
             let _ = store.update(cx, |s, cx| {
                 s.change_groups(BTreeMap::from([(id.clone(), Some(old.clone()))]), cx);
@@ -462,7 +505,13 @@ impl TodosPanel {
 
     /// A drop on a zone (`""` the top, else a group): before or after the row the pointer was over, or at the
     /// end of the group.
-    fn dropped(&mut self, dragged: &DraggedTodo, zone: &str, window: &mut Window, cx: &mut Context<Self>) {
+    fn dropped(
+        &mut self,
+        dragged: &DraggedTodo,
+        zone: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let hint = self.drop_hint.take();
         let Some(todo) = self.todo(&dragged.id, cx) else {
             return;

@@ -58,3 +58,22 @@ the crate; the ledger links here.
   `create_universe_project(&paths, parent, name, template, version)`; `universe_templates`, `mit_compatible`, `LICENCE_NOTE`.
 - `import`: `import_zip(&paths, parent, zip, name)` (blocks), `arxiv_id(input)`, async `import_arxiv(&paths, parent,
   input, name, FnMut(ArxivProgress::{Download { received, total }, Extract}))` (`.percent()`).
+
+## To-dos and PDF notes (session 11c; `todos.rs`, `todos/{hues,links,order}.rs`)
+
+- 2.8's formats: `read_todos(root)` / `save_todo` / `delete_todo` (`.spectrum/todos/<id>.json`), `read_notes` / `save_note` /
+  `delete_note` (`.spectrum/notes/<id>.json`): oldest first, a conflict copy (not named `<id>.json`) or unreadable file skipped,
+  ids checked (`valid_id`, 2.8's `[A-Za-z0-9_-]{1,64}`, and `names::sync_safe`), fields a later version adds kept (`extra`),
+  whole numbers written as JavaScript does. `Todo { id, text, done, created_at, updated_at, link: Option<TodoLink>, note,
+  group, hue, order, extra }` (`new`, `from_value`, `to_value`, `touched`), `TodoLink::{Line(LineLink { file, line, snippet,
+  range: Option<Range { col, end_line, end_col, text }>, removed, extra }), Page { doc, page }, Key { key }, Other}`,
+  `Note { id, doc, page (from 1), x, y, text, colour, .. }`. Groups in the project settings' `todoGroups`: `read_groups`,
+  `groups_of`, `change_groups(root, {id: Some(group) | None})` (a later version's group fields kept), `TodoGroup { name, order,
+  hue, extra }`, `Groups`. `follow_rename(root, from, to)`, `new_id()`, `now()`, `folder(root, TODOS | NOTES)`; limits
+  `MAX_TEXT`, `MAX_NOTE`, `MAX_GROUP_NAME`, `MAX_GROUPS`, `MAX_HUE`.
+- 2.8's `todos.ts`: `order_of`, `sort_todos`, `place_at`, `new_order(list, link, Placement::{Added, Line}, now_ms)`,
+  `drop_index`, `drop_group`, `counts -> Counts { open, done, all }`, `matches`, `with_note`, `empty_text(total, Show, search)`,
+  `ordered_groups`, `group_of`, `group_name`, `group_named`, `new_group`, `move_group`. Colours as wheel places (2.8's 11):
+  `HUE_NAMES`, `PICKER_HUES` (no blue), `AUTO_HUES` (five), `STARTER_GROUPS`, `starter_hue`, `hue_distance` (wheel steps),
+  `NEAR`, `pick_hue`, `group_hues`, `todo_hues`, `loose_hues`, `hue_of`. Links: `snippet_of`, `find_line`, `find_range`,
+  `range_link`, `line_link`, `place_of` (UTF-16 columns, as 2.8 kept them), `quote_of`, `range_label`, `find_key`.

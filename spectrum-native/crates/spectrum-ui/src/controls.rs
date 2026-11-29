@@ -49,6 +49,8 @@ struct Segment {
     label: Option<SharedString>,
     icon: Option<Icon>,
     colour: Option<Hsla>,
+    /// A count after the label (the To-dos tab's open to-dos, a filter's matches).
+    count: Option<usize>,
 }
 
 /// A row of mutually exclusive choices on a subtle track; the chosen one is a raised panel chip.
@@ -78,7 +80,22 @@ impl Segmented {
             label: Some(label.into()),
             icon: None,
             colour: None,
+            count: None,
         });
+        self
+    }
+
+    /// Fills the width, each choice an equal share.
+    pub fn fill(mut self) -> Self {
+        self.fill = true;
+        self
+    }
+
+    /// Shows `n` after choice `ix`'s label (nothing for 0).
+    pub fn count(mut self, ix: usize, n: usize) -> Self {
+        if let Some(seg) = self.segments.get_mut(ix) {
+            seg.count = (n > 0).then_some(n);
+        }
         self
     }
 
@@ -87,6 +104,7 @@ impl Segmented {
             label: None,
             icon: Some(icon.into()),
             colour: None,
+            count: None,
         });
         self
     }
@@ -120,6 +138,7 @@ pub fn sidebar_tabs(
             label: Some(tab.name().into()),
             icon: None,
             colour: Some(theme.sidebar_tab(tab).text),
+            count: None,
         });
     }
     strip
@@ -172,6 +191,16 @@ impl RenderOnce for Segmented {
                     .cursor_pointer()
                     .when_some(seg.icon, |d, i| d.child(icon(i, 14., colour)))
                     .when_some(seg.label, ParentElement::child)
+                    .when_some(seg.count, |d, n| {
+                        d.gap(px(4.)).child(
+                            div()
+                                .text_size(px(10.5))
+                                .font_weight(FontWeight::MEDIUM)
+                                .font_family(spectrum_theme::editor_font_family())
+                                .opacity(0.8)
+                                .child(n.to_string()),
+                        )
+                    })
                     .when_some(on_select, move |d, f| {
                         d.on_click(move |_, w, cx| f(&ix, w, cx))
                     })
