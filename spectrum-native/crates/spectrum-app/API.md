@@ -7,6 +7,9 @@ the crate; the ledger links here.
 
 - `runtime::init()`, `runtime::spawn_tokio(fut).await -> Result<T, RuntimeError>` — every Tokio
   future from GPUI code goes through this.
+- `VERSION` (`$SPECTRUM_VERSION` at build time, else the crate's; Settings rows, first run, `spectrum --version`).
+  `log_resources(&paths)`: one info line "bundled resources" with where PDFium, Tectonic, Typst, TexLab, the
+  dictionaries and templates were found (main.rs calls it on a thread; `cargo xtask package-mac` checks it).
 - `init(mode, style, cx)`: kit, theme, key bindings. `shell::ShellView::new(AppPaths, window, cx)` is the window root:
   Home ↔ workspace ↔ theme preview, with the palette over them (`show_command_palette`, `quick_open`,
   `open_project(root)`, `workspace()`, `palette()`); `shell::commands_for(ScreenKind)` lists the palette's commands

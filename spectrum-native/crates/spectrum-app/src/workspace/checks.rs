@@ -121,7 +121,7 @@ impl Global for CheckersGlobal {}
 
 /// Where the Hunspell dictionaries are: `$SPECTRUM_DICTIONARIES`, the app bundle's Resources
 /// (macOS), beside the executable, then the repository's folder when developing.
-fn dictionaries_dir() -> Option<PathBuf> {
+pub(crate) fn dictionaries_dir() -> Option<PathBuf> {
     let mut places: Vec<PathBuf> = std::env::var_os("SPECTRUM_DICTIONARIES")
         .map(PathBuf::from)
         .into_iter()

@@ -351,7 +351,7 @@ impl WorkspaceView {
                         div()
                             .text_size(px(11.))
                             .text_color(theme.text_tertiary)
-                            .child(env!("CARGO_PKG_VERSION")),
+                            .child(crate::VERSION),
                     )
                     .on_click(|_, window, cx| {
                         not_built(window, cx, "Settings", "the settings window");

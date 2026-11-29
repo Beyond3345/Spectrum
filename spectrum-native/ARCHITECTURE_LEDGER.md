@@ -35,7 +35,7 @@ What exists, so no session duplicates it. Update at the end of every session. Ke
 
 ## Tooling
 
-- `cargo xtask check`: the gate (fmt, clippy `-D warnings`, test). `cargo xtask fetch-pdfium`: PDFium for tests and dev builds.
+- `cargo xtask check`: the gate (fmt, clippy `-D warnings`, test). `cargo xtask fetch-pdfium`: PDFium for tests and dev builds. `cargo xtask package-mac --version <v>`: the Apple silicon app and DMG, checked from the DMG ([API.md](crates/spectrum-xtask/API.md)).
 - `SPECTRUM_SNAPSHOT=1 cargo test -p spectrum-app --test snapshot`: renders views offscreen to
   `target/snapshots/*.png` (Mac only; cases live in its `mod mac`). Add a case there for every new view.
 - `cargo test --release -p spectrum-editor --test frames -- --ignored --nocapture`: the editor's frame times in an

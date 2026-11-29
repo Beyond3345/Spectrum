@@ -38,6 +38,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+pub(crate) use checks::dictionaries_dir;
+pub(crate) use compile::engines_dir;
 pub use compile::{LastCompile, set_toolchain};
 pub use documents::Preview;
 pub use files::FileKind;

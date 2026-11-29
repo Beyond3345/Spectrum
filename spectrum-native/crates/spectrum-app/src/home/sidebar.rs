@@ -399,7 +399,7 @@ impl HomeView {
                                 .text_size(px(11.))
                                 .font_family(spectrum_theme::editor_font_family())
                                 .text_color(theme.text_tertiary)
-                                .child(env!("CARGO_PKG_VERSION")),
+                                .child(crate::VERSION),
                         )
                         .on_click(cx.listener(|_, _, window, cx| {
                             super::not_built(window, cx, "Settings", "the settings window");

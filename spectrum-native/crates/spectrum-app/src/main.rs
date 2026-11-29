@@ -1,4 +1,5 @@
-//! Spectrum: windows, menus, Tokio bridge and workspace.
+//! Spectrum: windows, menus, Tokio bridge and workspace. `spectrum --version` prints the version;
+//! `spectrum <folder>` opens that project.
 
 use gpui_kit::{
     AppContext, Bounds, WindowBackgroundAppearance, WindowBounds, WindowOptions, px, size,
@@ -11,6 +12,11 @@ use std::time::Instant;
 
 fn main() -> ExitCode {
     let started = Instant::now();
+    if std::env::args_os().nth(1).is_some_and(|a| a == "--version") {
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stdout(), "Spectrum {}", spectrum_app::VERSION);
+        return ExitCode::SUCCESS;
+    }
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
@@ -44,7 +50,10 @@ fn main() -> ExitCode {
     };
     // the proxy, off the main thread: scutil and the login shell take a moment
     let found = paths.clone();
-    std::thread::spawn(move || net::use_proxy(net::discover(&found)));
+    std::thread::spawn(move || {
+        spectrum_app::log_resources(&found);
+        net::use_proxy(net::discover(&found));
+    });
 
     // `spectrum <folder>` opens that folder's project straight away
     let folder = std::env::args_os()

@@ -11,6 +11,34 @@ pub mod switcher;
 pub mod theme_preview;
 pub mod workspace;
 
+/// Spectrum's version: `$SPECTRUM_VERSION` when the build sets it (`cargo xtask package-mac
+/// --version 3.0.0-beta.1`), else the crate's.
+pub const VERSION: &str = match option_env!("SPECTRUM_VERSION") {
+    Some(version) => version,
+    None => env!("CARGO_PKG_VERSION"),
+};
+
+/// Logs where this run found what Spectrum ships (PDFium, the engines, dictionaries, templates),
+/// so a packaged build can be checked from its log. File lookups only; call it off the UI thread.
+pub fn log_resources(paths: &spectrum_core::AppPaths) {
+    let dir = workspace::engines_dir();
+    let engines = spectrum_compile::EngineManifest::bundled()
+        .ok()
+        .map(|manifest| {
+            spectrum_compile::Engines::new(paths, dir.clone(), std::ffi::OsString::new(), &manifest)
+        });
+    let engine = |name| engines.as_ref().and_then(|e| e.built_in(name));
+    tracing::info!(
+        pdfium = ?spectrum_pdf::find_library(),
+        tectonic = ?engine("tectonic"),
+        typst = ?engine("typst"),
+        texlab = ?engine("texlab"),
+        dictionaries = ?workspace::dictionaries_dir(),
+        templates = %home::templates_dir().display(),
+        "bundled resources"
+    );
+}
+
 /// Everything a window needs before it opens: the kit with Spectrum's fonts, the theme and the
 /// key bindings.
 pub fn init(
