@@ -30,11 +30,12 @@ pub fn editor_prefs(settings: &AppSettings) -> EditorPrefs {
     prefs
 }
 
-/// Hands the editor settings to the editor: its look, its smart typing and its keys (the
-/// shortcut table with the person's changes, bound in place of the defaults).
+/// Hands the editor settings to the editor: its look, its smart typing and its keys (Standard,
+/// Vim or Emacs, and the shortcut table with the person's changes in place of the defaults).
 pub fn apply(settings: &AppSettings, cx: &mut App) {
     SpectrumTheme::set_editor_prefs(editor_prefs(settings), cx);
     cx.set_global(spectrum_editor::TypingSettings::from_settings(settings));
+    cx.set_global(spectrum_editor::KeyMode::from_settings(settings));
     spectrum_editor::keymap::bind_shortcuts(&settings.shortcuts, cx);
 }
 

@@ -159,23 +159,42 @@ impl Element for EditorElement {
             window.paint_quad(fill(bounds, frame.look.colours.background));
             let theme = cx.global::<SpectrumTheme>().clone();
             // everything under the text needs the view; the text itself needs `cx` back
-            let (carets, gutter) = {
+            let (carets, gutter, block) = {
                 let view = self.view.read(cx);
                 let document = view.document().read(cx);
                 let buffer = document.buffer();
                 paint_under_text(&frame, view, buffer, &theme, focused, window);
+                let block = view.block_cursor();
                 let carets: Vec<Bounds<Pixels>> = if focused && view.cursor_visible() {
                     view.selections()
                         .iter()
                         .filter_map(|s| {
                             let at = buffer.offset_to_point(s.head);
-                            frame.caret(at.line, at.column)
+                            let caret = frame.caret(at.line, at.column)?;
+                            if !block {
+                                return Some(caret);
+                            }
+                            // Vim's Normal mode: a block over the character, one cell on an empty line
+                            let next = crate::view::movement::after(buffer, s.head);
+                            let same_line =
+                                next > s.head && buffer.offset_to_point(next).line == at.line;
+                            let width = same_line
+                                .then(|| frame.caret(at.line, at.column + (next - s.head)))
+                                .flatten()
+                                .filter(|n| {
+                                    n.origin.y == caret.origin.y && n.origin.x > caret.origin.x
+                                })
+                                .map_or(frame.look.cell, |n| n.origin.x - caret.origin.x);
+                            Some(Bounds::new(
+                                caret.origin + point(px(1.), px(0.)),
+                                size(width, caret.size.height),
+                            ))
                         })
                         .collect()
                 } else {
                     Vec::new()
                 };
-                (carets, gutter::collect(&frame, view, document))
+                (carets, gutter::collect(&frame, view, document), block)
             };
 
             let origin = frame.text_origin();
@@ -191,8 +210,14 @@ impl Element for EditorElement {
                     }
                 }
             }
+            // a block is see-through, so the character under it still reads
+            let caret_colour = if block {
+                look.colours.cursor.opacity(0.4)
+            } else {
+                look.colours.cursor
+            };
             for caret in carets {
-                window.paint_quad(fill(caret, look.colours.cursor).corner_radii(px(1.)));
+                window.paint_quad(fill(caret, caret_colour).corner_radii(px(1.)));
             }
             gutter::paint(&frame, &gutter, &theme, window, cx);
             if let Some(thumb) = frame.thumb {

@@ -259,7 +259,8 @@ impl EntityInputHandler for EditorView {
         self.set_selections(selection.into(), cx);
     }
 
+    /// Not in Vim's Normal and Visual modes either, where letters are commands.
     fn accepts_text_input(&self, window: &mut Window, _: &mut Context<Self>) -> bool {
-        self.focus_handle.is_focused(window)
+        self.focus_handle.is_focused(window) && self.takes_text()
     }
 }
