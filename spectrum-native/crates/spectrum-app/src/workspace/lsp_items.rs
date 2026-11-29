@@ -309,6 +309,17 @@ pub(super) fn hover_sections(hover: &Hover) -> Vec<HoverSection> {
     match &hover.contents {
         HoverContents::Scalar(m) => marked(m),
         HoverContents::Array(all) => all.iter().flat_map(marked).collect(),
+        HoverContents::Markup(m) if m.kind == lsp_types::MarkupKind::PlainText => {
+            let text = m.value.trim();
+            if text.is_empty() {
+                Vec::new()
+            } else {
+                vec![HoverSection {
+                    kind: HoverKind::Text,
+                    text: text.to_owned(),
+                }]
+            }
+        }
         HoverContents::Markup(m) => markdown_sections(&m.value),
     }
 }

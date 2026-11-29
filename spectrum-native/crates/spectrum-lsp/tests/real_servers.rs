@@ -6,7 +6,9 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use lsp_types::{DocumentSymbolResponse, PublishDiagnosticsParams, Uri};
+use lsp_types::{
+    CompletionResponse, DocumentSymbolResponse, Position, PublishDiagnosticsParams, Uri,
+};
 use spectrum_lsp::{LanguageServer, LspEvent, ServerConfig, file_uri};
 use tokio::sync::mpsc::UnboundedReceiver;
 
@@ -23,6 +25,10 @@ fn find(name: &str, env: &str) -> Option<PathBuf> {
         .map(PathBuf::from)
         .into_iter()
         .collect();
+    // the engines folder `cargo xtask` fetches for development and packaging
+    if let Some(dir) = std::env::var_os("SPECTRUM_ENGINES") {
+        candidates.push(PathBuf::from(dir).join(exe(name)));
+    }
     if let Some(path) = std::env::var_os("PATH") {
         candidates.extend(std::env::split_paths(&path).map(|dir| dir.join(exe(name))));
     }
@@ -145,5 +151,57 @@ async fn tinymist_diagnostics_and_outline() {
     );
     let names = outline(&server, &uri, "Einführung").await;
     assert!(names.iter().any(|n| n.contains("Einführung")), "{names:?}");
+    server.shutdown().await;
+}
+
+/// What the editor asks TexLab for (session 5c): completion in `\\ref{`, a hover, Go to definition
+/// and a rename across the document.
+#[tokio::test]
+async fn texlab_completion_hover_definition_and_rename() {
+    let Some(program) = find("texlab", "SPECTRUM_TEXLAB") else {
+        println!("skipped: no texlab (set SPECTRUM_TEXLAB or SPECTRUM_ENGINES)");
+        return;
+    };
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("main.tex");
+    let text = "\\documentclass{article}\n\\begin{document}\n\\section{Intro}\\label{sec:intro}\nSee \\ref{sec:intro} and \\ref{}.\n\\end{document}\n";
+    std::fs::write(&file, text).unwrap();
+    let mut config = ServerConfig::texlab(program, root.path().to_owned());
+    config.request_timeout = Duration::from_secs(20);
+    let (server, _events) = LanguageServer::start(config).await.unwrap();
+    let uri = file_uri(&file).unwrap();
+    server.did_open(uri.clone(), "latex", 1, text.into());
+    let at = |line, character| Position { line, character };
+    // inside the empty \ref{}: the document's label
+    let mut labels = Vec::new();
+    for _ in 0..20 {
+        let items = match server.completion(&uri, at(3, 29)).await.unwrap() {
+            Some(CompletionResponse::Array(items)) => items,
+            Some(CompletionResponse::List(list)) => list.items,
+            None => Vec::new(),
+        };
+        labels = items.into_iter().map(|i| i.label).collect();
+        if labels.iter().any(|l| l == "sec:intro") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+    assert!(labels.iter().any(|l| l == "sec:intro"), "{labels:?}");
+    let definition = server.definition(&uri, at(3, 10)).await.unwrap();
+    assert!(definition.is_some(), "the reference has a definition");
+    let hover = server.hover(&uri, at(3, 10)).await.unwrap();
+    println!("texlab hover: {hover:?}");
+    let rename = server
+        .rename(&uri, at(3, 10), "sec:start")
+        .await
+        .unwrap()
+        .expect("an edit");
+    let edits: usize = rename
+        .changes
+        .unwrap_or_default()
+        .values()
+        .map(Vec::len)
+        .sum();
+    assert!(edits >= 2, "the label and its use");
     server.shutdown().await;
 }

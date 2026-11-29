@@ -197,7 +197,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | E28 | Editing keys Standard / Vim / Emacs; `:w` saves in Vim | fe/editor/keymaps.ts | 2e | built (2e: Vim (modes, motions, operators, text objects, registers, `.`, search, `:w :s :N`) and Emacs keys as a layer over the editor's commands; mode pill) |
 | E29 | Shortcuts customisable (see Settings S-SH) | fe/app/shortcuts.ts | 2e | built (2e: 2.8's table bound from `shortcuts` in settings; the recording pane is 11a's) |
 | E30 | Errors and warnings of the last compile underlined at their place, hover for the message | fe/editor/compileMarks.ts | 3d / 5c | not started |
-| E31 | Overfull/underfull boxes not underlined unless the setting is on | fe/app/settings.ts (underlineBoxWarnings) | 5c | not started |
+| E31 | Overfull/underfull boxes not underlined unless the setting is on | fe/app/settings.ts (underlineBoxWarnings) | 5c | built (4b filters bad boxes by the setting; 5c keeps it in the merged marks) |
 | E32 | Right-click menu: Cut, Copy, Paste, Preview this figure, Add to-do here, Cite from Zotero…, Jyutping wraps, Format document, spelling fixes | fe/app/EditorPage.tsx | 4b (+ owners; was 2c) | partial (4b: Cut, Copy, Paste; the other items with their owners) |
 | E33 | Scope bars by nesting depth (3.0.0 plan addition) | plan | 2c | built (built in the view, click to jump; in the workspace since 4b) |
 | E34 | Paste or drop an image into the editor saves it to `figures/` and opens Insert figure | fe/app/EditorPage.tsx | 2f Insert & floats | not started |
@@ -234,17 +234,17 @@ into the docked bottom-left panel the plan now draws (row L4).
 | # | Feature | 2.8.1 source | 3.0.0 session | Status |
 |---|---|---|---|---|
 | LS1 | TexLab 5.26 bundled, started per open project | be/services/texlabService.js | 5a/5c | partial (4b starts TexLab and Tinymist for a project when this computer has them and keeps open files in step; bundled in the app by `cargo xtask package-mac`) |
-| LS2 | TexLab squiggles: undefined refs/cites, duplicate/unused labels, missing braces, wrong `\end`, `.bib` mistakes, with hover message | fe/editor/lsp/texlab.ts | 5c | partial (4b: underlines from the server's diagnostics, not yet run against a real TexLab; hover message: 5c) |
-| LS3 | Hover shows a citation's entry or what a `\ref` points to | fe/editor/lsp/texlab.ts | 5c | not started |
-| LS4 | Go to definition `F12` / `⌘`-click on `\ref`, `\cite`, `\input` | fe/editor/lsp/texlab.ts | 5c | not started |
+| LS2 | TexLab squiggles: undefined refs/cites, duplicate/unused labels, missing braces, wrong `\end`, `.bib` mistakes, with hover message | fe/editor/lsp/texlab.ts | 5c | built (underlines and their hover message; real TexLab checked by `tests/real_servers.rs`) |
+| LS3 | Hover shows a citation's entry or what a `\ref` points to | fe/editor/lsp/texlab.ts | 5c | built (TexLab hover over \ref / \cite, with the underline's message) |
+| LS4 | Go to definition `F12` / `⌘`-click on `\ref`, `\cite`, `\input` | fe/editor/lsp/texlab.ts | 5c | built (F12 and ⌘/Ctrl-click) |
 | LS5 | Find references `⇧F12` in a panel under the editor | fe/editor/lsp/texlab.ts | 5c | not started |
-| LS6 | Rename `F2` across the project incl. `.bib`, listing files and counts, Before rename checkpoint, rollback if a save fails | fe/editor/lsp/rename.ts | 5c | not started |
+| LS6 | Rename `F2` across the project incl. `.bib`, listing files and counts, Before rename checkpoint, rollback if a save fails | fe/editor/lsp/rename.ts | 5c | partial (F2 sheet, every file incl. .bib, count of places and files, put back if a write fails; no Before rename checkpoint yet: needs session 8's checkpoints) |
 | LS7 | Syntax check before compiling: lists missing braces / mismatched environments, asks, Cancel goes to the first | fe/app/EditorPage.tsx | 5c | not started |
-| LS8 | TexLab completion on (3.0.0 change, decision 43) | — | 5c | partial |
+| LS8 | TexLab completion on (3.0.0 change, decision 43) | — | 5c | built (TexLab items merged into Spectrum's own list) |
 | LS9 | Tinymist 0.15.10 download (31 MB, SHA-256) from Settings › Engines › Typst | be/routes/engines.js | 3e engine downloads | partial (logic in spectrum-compile; UI 11a) |
-| LS10 | Tinymist completion, hovers, definition, references, rename, errors as you type, linter warnings | fe/editor/lsp/tinymist.ts | 5c | not started |
-| LS11 | Format document with typstyle `⇧⌥F` | fe/editor/lsp/tinymist.ts | 5c | not started |
-| LS12 | Tinymist errors replace compile marks when the project is on its Typst version | fe/app/EditorPage.tsx | 5c | not started |
+| LS10 | Tinymist completion, hovers, definition, references, rename, errors as you type, linter warnings | fe/editor/lsp/tinymist.ts | 5c | partial (completion, hover, definition, rename, errors as you type; find references with LS5) |
+| LS11 | Format document with typstyle `⇧⌥F` | fe/editor/lsp/tinymist.ts | 5c | built (⇧⌥F through Tinymist) |
+| LS12 | Tinymist errors replace compile marks when the project is on its Typst version | fe/app/EditorPage.tsx | 5c | partial (a compile mark the server also made is left out; dropping all compile marks on the Typst version match: not yet) |
 | LS13 | Projects whose root has `[ ] ^ \|` skip TexLab (decision 44) | be/services/texlabService.js | 5a | built |
 | LS14 | Crash restart with backoff, documents reopened | — | 5a | partial |
 
@@ -401,11 +401,11 @@ into the docked bottom-left panel the plan now draws (row L4).
 
 | # | Feature | 2.8.1 source | 3.0.0 session | Status |
 |---|---|---|---|---|
-| SG1 | Spelling as you type in `.tex`, `.typ`, `.md`, `.txt`, red underline (setting) | fe/editor/spellcheck.ts | 5c | partial (4b: underlines 350 ms after typing stops in `.tex`, `.typ`, `.md`, with the setting; `.txt` and the fixes menu: 5c) |
+| SG1 | Spelling as you type in `.tex`, `.typ`, `.md`, `.txt`, red underline (setting) | fe/editor/spellcheck.ts | 5c | built (`.txt` too; own words left out) |
 | SG2 | Hunspell 1.7.6 with SCOWL en_AU-large + AussieDic + en_US-recognition chain | be/services/spellService.js | 5b | partial |
 | SG3 | US, British, Canadian, Indian English dictionaries | be/services/spellService.js | 5b | partial |
-| SG4 | Right-click: suggestions, Add to dictionary, Add to project dictionary, Ignore | fe/app/EditorPage.tsx | 5c | not started |
-| SG5 | Project dictionary in `.spectrum`; main dictionary editable in Settings | be/routes/language.js | 5c + 5d | not started |
+| SG4 | Right-click: suggestions, Add to dictionary, Add to project dictionary, Ignore | fe/app/EditorPage.tsx | 5c | built (right-click or ⌘. / Ctrl+.: suggestions, Add to dictionary, Add to project dictionary, Ignore this rule) |
+| SG5 | Project dictionary in `.spectrum`; main dictionary editable in Settings | be/routes/language.js | 5c + 5d | partial (5c: `.spectrum/dictionary.txt` and `DATA_DIR/dictionary.txt` read and added to; Settings editor: 5d) |
 | SG6 | Languages list (AU English default); per-project list that travels | fe/app/settings.ts (languages) | 5d languages & grammar panel | not started |
 | SG7 | Language per paragraph from markup (babel, polyglossia, Typst `text(lang:)`, Markdown `lang`, Pandoc spans) then script, then dictionaries vote | be/services/grammarService.js | 5d | not started (decision 40) |
 | SG8 | Dictionary catalogue (wooorm, LibreOffice) downloaded on request with SHA-256 and self-test | be/data/languages.json | 5d | not started (decision 40) |
@@ -424,7 +424,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | # | Feature | 2.8.1 source | 3.0.0 session | Status |
 |---|---|---|---|---|
 | O1 | Outline of the main file's headings, click to jump | fe/editor/outline.ts | 2b | built (4b: of the open file, in the docked Outline) |
-| O2 | With TexLab: whole document across `\input`, section numbers from the last compile, figures/tables by caption | fe/editor/lsp/outline.ts | 5c | not started |
+| O2 | With TexLab: whole document across `\input`, section numbers from the last compile, figures/tables by caption | fe/editor/lsp/outline.ts | 5c | partial (TexLab's symbols for the open file, numbered after a compile, floats by caption; across \input: not yet) |
 | O3 | Typst outline follows `#include` at any depth, numbered from the last compile, whole document when a chapter is open | fe/editor/outlines.ts | 2b | not started |
 | O4 | Markdown outline | fe/editor/outlines.ts | 2b | not started |
 | TD1 | Mine: to-dos with tick box, text, optional link (source line found again by text, PDF page, reference), Edit, Delete | fe/editor/TodosList.tsx, fe/editor/todos.ts | 11c to-dos & PDF notes | not started |

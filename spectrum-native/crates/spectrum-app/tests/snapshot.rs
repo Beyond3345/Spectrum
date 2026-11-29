@@ -423,6 +423,7 @@ def f(x):
             set_theme(&mut cx, mode, ColourStyle::Spectrum);
             editor_snapshots(&mut cx, suffix);
             editor_input_snapshots(&mut cx, suffix);
+            language_snapshots(&mut cx, suffix);
             let (window, _) = open_shell(&mut cx, paths.clone());
             save(&mut cx, window, &format!("home-{suffix}"));
 
@@ -661,6 +662,100 @@ The measurements agree with the model to within two per cent.
             }),
         }
         save(cx, window, &format!("editor-maths-{suffix}"));
+    }
+
+    /// Session 5c: the completion list with its documentation pane, a hover over a reference
+    /// and the quick-fix menu on a misspelt word.
+    fn language_snapshots(cx: &mut VisualTestAppContext, suffix: &str) {
+        use spectrum_editor::{
+            FixAction, FixItem, FixKind, FixMenu, HoverInfo, HoverKind, HoverSection,
+        };
+        // "\sec" typed in the text: the list, the first item's docs beside it
+        let text = LATEX.replace("Let $f(x)", "Now \\sub Let $f(x)");
+        let (window, editor) = open_editor(cx, &text, Language::Latex, " Let $f(x)");
+        cx.simulate_input(window.into(), "s");
+        settle(cx);
+        assert!(
+            cx.read(|cx| editor.read(cx).is_completing()),
+            "typing a command opens the list"
+        );
+        save(cx, window, &format!("editor-completion-{suffix}"));
+
+        // the pointer resting on \ref{sec:functions}: the server's hover and a compile warning
+        let (window, editor) = open_editor(cx, LATEX, Language::Latex, "\\maketitle");
+        let at = LATEX.find("\\ref{sec:functions}").unwrap() + 6;
+        let caret = cx.read(|cx| editor.read(cx).caret_bounds(at, cx)).unwrap();
+        cx.simulate_mouse_move(
+            window.into(),
+            caret.center(),
+            None,
+            gpui_kit::Modifiers::none(),
+        );
+        cx.advance_clock(spectrum_editor::HOVER_DELAY * 2);
+        settle(cx);
+        let info = HoverInfo {
+            range: at - 5..at + 14,
+            sections: vec![
+                HoverSection {
+                    kind: HoverKind::Warning,
+                    text: "Reference `sec:functions' on page 1 undefined.".into(),
+                },
+                HoverSection {
+                    kind: HoverKind::Text,
+                    text: "Section (Functions)".into(),
+                },
+                HoverSection {
+                    kind: HoverKind::Code,
+                    text: "\\section{Functions}\\label{sec:functions}".into(),
+                },
+            ],
+        };
+        cx.update(|cx| editor.update(cx, |v, cx| v.show_hover(info, cx)));
+        save(cx, window, &format!("editor-hover-{suffix}"));
+
+        // a misspelt word's fixes
+        let text = LATEX.replace("course notes", "corse notes");
+        let (window, editor) = open_editor(cx, &text, Language::Latex, "corse");
+        let at = text.find("corse").unwrap();
+        cx.update(|cx| {
+            editor.update(cx, |v, cx| {
+                v.set_squiggles(
+                    vec![Squiggle {
+                        range: at..at + 5,
+                        kind: SquiggleKind::Spelling,
+                    }],
+                    cx,
+                );
+                let fix = |label: &str| FixItem {
+                    label: label.into(),
+                    kind: FixKind::Suggestion,
+                    action: FixAction::Replace(label.into()),
+                };
+                v.show_fixes(
+                    FixMenu {
+                        range: at..at + 5,
+                        title: "“corse” isn’t in the dictionary".into(),
+                        items: vec![
+                            fix("course"),
+                            fix("corset"),
+                            fix("curse"),
+                            FixItem {
+                                label: "Add to your dictionary".into(),
+                                kind: FixKind::Dictionary,
+                                action: FixAction::Command("word:user:corse".into()),
+                            },
+                            FixItem {
+                                label: "Add to this project’s dictionary".into(),
+                                kind: FixKind::Dictionary,
+                                action: FixAction::Command("word:project:corse".into()),
+                            },
+                        ],
+                    },
+                    cx,
+                );
+            });
+        });
+        save(cx, window, &format!("editor-fixes-{suffix}"));
     }
 
     /// The maths as an SVG by latex and dvisvgm, in the theme's text colour; `None` without them.

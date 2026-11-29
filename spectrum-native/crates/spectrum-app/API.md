@@ -64,3 +64,18 @@ the crate; the ledger links here.
   `ShellView::home()`. The workspace shows the template working copy's Save template / Done bar.
 - Actions: GoUpFolder (Mod-Up, Home), ToggleSidebar also in Home. Snapshots `projects-home-*`, `customise-folder-*`,
   `template-gallery-*`; `tests/templates.rs` checks and compiles every bundled template (skips with a reason).
+
+## Language servers and checks in the editor (session 5c; `workspace/{language,lsp_items,rename,words}.rs`)
+
+- Each editor's `LanguageEvent` is answered: TexLab/Tinymist completions merged into Spectrum's own, hovers (the
+  underline's message, the compile's, then the server's), Go to definition (opens the file, selects the place), Rename
+  (sheet; open files one undo step each, closed files written atomically and put back if one write fails), Format (Typst),
+  and the Outline from TexLab's symbols when they have as many headings (they carry section numbers).
+- `marks::Marks` keeps each server and check mark's note (`Mark { squiggle, note: Note::{Message, Lint} }`); a compile
+  mark the server also made is left out of the merged underlines.
+- Quick fixes: spelling suggestions (Hunspell, off the UI thread), Add to your / this project's dictionary
+  (`DATA_DIR/dictionary.txt`, `.spectrum/dictionary.txt`), grammar fixes and Ignore this rule (`.spectrum/grammar.json`),
+  all 2.8's files. Own words filter spelling and reach Harper; ignored rules reach Harper. `.txt` files are checked too.
+- Completions name the project's labels, Bib keys, files, packages and commands (`language::scan_project`, on open and save).
+- Tests: `workspace/lsp_items/tests.rs` (fixtures, and `spectrum-lsp-fake` when built); snapshots
+  `editor-{completion,hover,fixes}-{light,dark}`.

@@ -72,6 +72,12 @@ fn hovers_are_text_and_code() {
         hover_sections(&plain)[0].text,
         "Knuth, D. (1984). Literate programming."
     );
+    // TexLab's plain text keeps its asterisks
+    let plain: Hover = serde_json::from_value(
+        json!({ "contents": { "kind": "plaintext", "value": "Section (A **b**)" } }),
+    )
+    .unwrap();
+    assert_eq!(hover_sections(&plain)[0].text, "Section (A **b**)");
 }
 
 #[test]
@@ -136,4 +142,69 @@ fn texlab_symbols_make_a_numbered_outline() {
             (OutlineKind::Heading, 3, "1.1 Deep", 3),
         ]
     );
+}
+
+/// `spectrum-lsp-fake`, built beside this test when the workspace's tests are built together.
+fn fake_server() -> Option<std::path::PathBuf> {
+    let exe = if cfg!(windows) {
+        "spectrum-lsp-fake.exe"
+    } else {
+        "spectrum-lsp-fake"
+    };
+    let deps = std::env::current_exe().ok()?.parent()?.to_path_buf();
+    [deps.join(exe), deps.parent()?.join(exe)]
+        .into_iter()
+        .find(|p| p.is_file())
+}
+
+#[tokio::test]
+async fn the_fake_servers_answers_reach_the_editor() {
+    let Some(program) = fake_server() else {
+        eprintln!("skipped: spectrum-lsp-fake isn't built (cargo test --workspace builds it)");
+        return;
+    };
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("main.typ");
+    let text = "abc and #te";
+    std::fs::write(&file, text).unwrap();
+    let config = spectrum_lsp::ServerConfig::tinymist(program, root.path().to_owned());
+    let (server, _events) = spectrum_lsp::LanguageServer::start(config).await.unwrap();
+    let uri = spectrum_lsp::file_uri(&file).unwrap();
+    server.did_open(uri.clone(), "typst", 1, text.into());
+    let buffer = Buffer::from_text(text);
+    let cursor = text.len();
+
+    let completion = server
+        .completion(&uri, position(&buffer, cursor))
+        .await
+        .unwrap()
+        .unwrap();
+    let items = completion_items(&buffer, completion, cursor);
+    assert_eq!(items[0].label, "fakeCommand");
+    assert_eq!((items[0].from, items[0].past), (0, 0));
+
+    let hover = server
+        .hover(&uri, position(&buffer, 1))
+        .await
+        .unwrap()
+        .unwrap();
+    let sections = hover_sections(&hover);
+    assert_eq!(sections[0].text, "Fake hover");
+    assert_eq!(sections[1].kind, HoverKind::Code);
+
+    let definition = server
+        .definition(&uri, position(&buffer, 9))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(definition_target(definition).unwrap().0, uri);
+
+    let rename = server
+        .rename(&uri, position(&buffer, 1), "xyz")
+        .await
+        .unwrap()
+        .unwrap();
+    let changes = workspace_changes(rename);
+    assert_eq!(apply_text_edits(text, &changes[0].1), "xyz and #te");
+    server.shutdown().await;
 }

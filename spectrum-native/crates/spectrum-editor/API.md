@@ -88,3 +88,21 @@ the crate; the ledger links here.
   Normal mode draws a block cursor and refuses text input (IME too); a calm pill bottom-right shows the mode, pending keys,
   the `:` line or Emacs' prefix. `:w` dispatches `spectrum::SaveFile`, `:q` `spectrum::CloseTab`, Emacs' `M-g g`
   `editor::GoToLine` (by name, so the editor needs no app types).
+- Completion, hover, fixes (5c). Pure: `complete(&CompletionRequest { text, cursor, language, file, explicit, snippets },
+  &ProjectWords) -> Vec<CompletionItem>` (2.8's LaTeX commands, environments with indented bodies, `\end{…}`, labels,
+  citations, packages, classes, files, siunitx units, `/` commands in prose; Typst and Markdown `@` keys and labels; Typst
+  `#let` definitions and built-ins; user snippets when `explicit`). Tables: `src/completion/latex.json` (made from 2.8's
+  `latexCommands.ts`, `latexEnvs.ts`, `units.js`). `CompletionItem { label, filter, detail, documentation, kind:
+  CompletionKind, insert: CompletionInsert::{Text, Snippet}, from, past, boost, server }`, `merge(own, server)` (same
+  name once, Spectrum's first), `rank(items, text, cursor) -> Vec<RankedItem>` (nucleo, each item against its own `from`),
+  `shared_start`. `ProjectWords { scans: Vec<TexScan>, bib: Vec<BibKey>, files, main_file, typst_labels, typst_defs }`,
+  `scan_tex(file, src)`, `typst_labels`, `typst_definitions`.
+- View: `set_completion_project(Arc<ProjectWords>, file)`, `show_completions(explicit)` (Ctrl-Space, `ShowCompletions`),
+  `add_server_completions(offset, items)`, `is_completing`, `completion_labels`, `accept_completion(row)`. Typing opens and
+  narrows the list (background executor); Up/Down/Page/Return/Tab (Tab fills in the shared start)/Escape drive it before
+  any key binding or Vim. `show_hover(HoverInfo { range, sections: Vec<HoverSection { kind: HoverKind, text }> })`
+  (accepted only while the pointer rests in `range`), `hover()`; `show_fixes(FixMenu { range, title, items: Vec<FixItem {
+  label, kind: FixKind, action: FixAction::{Replace, Edit, Command} }> })`, `fixes()`, `choose_fix(ix)`.
+  `EditorView` emits `LanguageEvent::{Complete { offset, explicit }, Hover { offset } (after HOVER_DELAY), Definition
+  (F12, ⌘/Ctrl-click), Rename (F2), Fixes (right-click on an underline, ⌘. / Ctrl+.), FixCommand(String), Format (⇧⌥F)}`.
+  Actions: `ShowCompletions`, `GoToDefinition`, `RenameSymbol`, `ShowFixes`, `FormatDocument`.
