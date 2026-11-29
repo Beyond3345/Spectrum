@@ -931,3 +931,6 @@ impl TableTool {
             })
     }
 }
+
+#[cfg(test)]
+mod tests;
