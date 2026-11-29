@@ -35,6 +35,9 @@ tempfile.workspace = true
 # real offscreen rendering for snapshot tests (tests/snapshot.rs)
 gpui-kit = { workspace = true, features = ["test-support"] }
 image.workspace = true
+# the template tests (tests/templates.rs) read the manifest and the sources
+regex.workspace = true
+serde_json.workspace = true
 
 # the Mac platform must start on the main thread, which libtest doesn't give tests
 [[test]]
