@@ -17,7 +17,8 @@ use gpui_kit::{App, Global, Hsla, WindowAppearance, rgb, rgba};
 use std::ops::Deref;
 
 pub use palette::{
-    AreaColours, AreaHue, COMPILE, PRISM, SCOPE_BARS, SidebarTab, ToolbarSlot, ToolsTab,
+    AreaColours, AreaHue, COMPILE, COMPILE_LABEL, PRISM, SCOPE_BARS, SidebarTab, ToolbarSlot,
+    ToolsTab,
 };
 pub use tokens::{
     Colours, RADIUS_CARD, RADIUS_CONTROL, RADIUS_PANEL, SIDEBAR_WIDTH, SYNTAX_COMMENT, Tokens,
@@ -73,8 +74,10 @@ pub struct Calm {
 pub struct SpectrumTheme {
     pub mode: ThemeMode,
     pub style: ColourStyle,
-    /// The Compile button's solid fill, Calm Slate Mono (white text on it).
+    /// The Compile button's solid fill, Calm Slate Mono.
     pub accent_muted: Hsla,
+    /// The label on `accent_muted`: white in light, `#f4f7fb` in dark.
+    pub accent_muted_label: Hsla,
     dark: bool,
     colours: Colours,
 }
@@ -118,6 +121,11 @@ impl SpectrumTheme {
             mode,
             style,
             accent_muted: hex(if dark { COMPILE.1 } else { COMPILE.0 }),
+            accent_muted_label: hex(if dark {
+                COMPILE_LABEL.1
+            } else {
+                COMPILE_LABEL.0
+            }),
             dark,
             colours: tokens.into(),
         }
@@ -213,7 +221,6 @@ impl SpectrumTheme {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui_kit::white;
 
     #[test]
     fn system_follows_appearance() {
@@ -297,13 +304,13 @@ mod tests {
         }
     }
 
-    /// Compile's white label on Calm Slate. The plan's dark Slate `#4c7fb5` gives 4.2:1, the one
-    /// label short of 4.5:1; it stays because the plan names the hex.
+    /// Compile's label on Calm Slate. The plan's dark pair (`#f4f7fb` on `#4c7fb5`) gives ~3.9:1, the
+    /// one label short of 4.5:1; it stays because the plan names both colours.
     #[test]
     fn compile_label_is_legible() {
         for theme in both() {
-            let ratio = contrast(white(), theme.accent_muted, theme.bg_app);
-            let floor = if theme.dark { 4.0 } else { 4.5 };
+            let ratio = contrast(theme.accent_muted_label, theme.accent_muted, theme.bg_app);
+            let floor = if theme.dark { 3.8 } else { 4.5 };
             assert!(ratio >= floor, "dark={} {ratio:.2}", theme.dark);
         }
     }
@@ -320,7 +327,7 @@ mod tests {
                 .map(|t| worst(&theme, theme.sidebar_tab(t), theme.sidebar_tab(t).text))
                 .into_iter()
                 .fold(f32::MAX, f32::min);
-            let compile = contrast(white(), theme.accent_muted, theme.bg_app);
+            let compile = contrast(theme.accent_muted_label, theme.accent_muted, theme.bg_app);
             eprintln!(
                 "dark={} icons {icons:.2} tabs {tabs:.2} compile {compile:.2}",
                 theme.dark

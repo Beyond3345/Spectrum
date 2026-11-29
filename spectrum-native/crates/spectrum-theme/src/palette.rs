@@ -156,6 +156,9 @@ pub const SCOPE_BARS: [(u32, u32); 6] = [
 /// The Compile button's solid fill, Calm Slate Mono, `(light, dark)`.
 pub const COMPILE: (u32, u32) = (0x3b_6ea5, 0x4c_7fb5);
 
+/// The label on Calm Slate, `(light, dark)`: white in light, the plan's `#f4f7fb` in dark.
+pub const COMPILE_LABEL: (u32, u32) = (0xff_ffff, 0xf4_f7fb);
+
 /// The editor toolbar's buttons, left to right along the calm pastel spectrum: warm for
 /// authoring, cool for inspection and AI.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

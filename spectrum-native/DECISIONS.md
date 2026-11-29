@@ -23,6 +23,7 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
 - Blueprint second update (29 Nov): line icons everywhere (dots only for tags/status), collapsible
   folders in Files, palette pill in headers, aux-file sweep, 18 research sources, Reference Helper
   type/format pickers, template style audit, and the Composer as 5 visual studios.
+- No handbook for 3.0.0 (user, 29 Nov). Version moves out of title bars into the Settings row.
 - Keep 2.8's Spectrum editor theme as **Spectrum Classic** (Light and Dark) beside 3.0.0's new
   Spectrum editor theme.
 - Fix 2.8.1's update notifier, which didn't work and didn't open the GitHub release page.
@@ -240,8 +241,8 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
     pastel icon colours. Contrast: icons ≥3.08:1 light, ≥5.29:1 dark.
 81. **Light-theme tab labels are darkened 25% toward the text colour**: the blueprint's light pastels
     give only 3.1–4.5:1 as text, below the 4.5:1 it asks for. The icon colours stay exact.
-82. **Dark-theme Compile keeps the blueprint's `#4c7fb5` with white text at 4.19:1**, the one label
-    under 4.5:1, because the blueprint names that colour. If it reads too faint, a slightly darker
+82. **Dark-theme Compile keeps the blueprint's `#4c7fb5`, now with the blueprint's `#f4f7fb` label at
+    3.90:1** (was white at 4.19:1), the one label under 4.5:1, because the blueprint names both. If it reads too faint, a slightly darker
     `#4373a8` reaches 4.6:1.
 83. **Compiling state**: the button reads "Compiling" with a turning ring; no colour change.
 84. **The Outline and Settings docks are honest placeholders** until 2b (outline) and 11a (Settings).
@@ -321,7 +322,7 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
 113. **Icons are served at `icons/ui/<name>.svg` and `icons/brands/<name>.svg`** (embedded with
      rust-embed, read from disk in debug); `SpectrumIcon` has one variant per file, checked against
      the folder. Lucide stays at `icons/<name>.svg` as the fallback.
-114. **Lucide fallbacks in use** (none of the 92 fit): disclosure chevrons, Compile's menu chevron and
+114. **Lucide fallbacks in use (since replaced by the user's 11 new line icons)** (none of the 92 fit): disclosure chevrons, Compile's menu chevron and
      progress ring, the palette prompt chevron, new file, new folder, refresh, Move to Bin, generic
      file, Home's grid/list toggles. Worth adding to the icon set later.
 115. **Files before folders, sorted by name**, as the mockup shows (2.8 put folders first).
@@ -407,3 +408,24 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
 146. **Moved to 4b**: open an image/binary as a preview, and the other rows that need the editor inside
      the workspace (L10, F24, E20, E22, E23, E32). Deferred: inline diff-hunk rows (6b), drag-scroll
      timer (2d), computing folds off the UI thread.
+
+## Agent engine (session 6c)
+
+147. **The workspace reader checks the opened file handle in-process** (no symlink, hardlink, socket,
+     oversize file) instead of a separate sandboxed reader process. (`workspace/reader.rs`)
+148. **spectrum-references depends on spectrum-ai** and reference tools reach the agent through
+     `ToolHost`, so the agent crate doesn't depend on every tool crate. (`agent.rs`)
+149. **Direct mode's before-ai checkpoint skips node_modules, target and TeX build files**, as 3.0.0
+     checkpoints do. The agent can still edit them; they just aren't backed up. (`workspace.rs`)
+150. **The confinement watchdog is a second process in the group**, not 2.8's inherited fd 3.
+     (`sandbox/unix.rs`)
+151. **MCP server pins hash differently from 2.8**, so each MCP server needs one re-Check after
+     upgrading; servers reached by URL aren't isolated (they're remote). (`mcp.rs`)
+152. **A token budget per agent run is new and off by default.** `spectrum_git::merge_text` is public
+     for the 3-way merge on apply.
+153. **Verified live on this Mac**: a confined process can't read `.git`, `.env`, keys, outside files
+     or links, or reach local ports; the process tree dies with the run; the host gate allows/denies
+     by host and port 443 with an SNI check. All 2.8 escape and tamper cases are ported and pass.
+     Deferred: 6e (run store, ToolHost wiring for web search and PDF pictures, outside-tools switch,
+     draft previews), 6f (profiles, keep-alive, `.cmd` shims, sign-in wording), 6g (skills copy,
+     instruction-file rule, memory).

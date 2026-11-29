@@ -163,3 +163,13 @@ GitHub signed in), so the upgrade path is real. Tick each box; note anything odd
 - [ ] "Cite from Zotero" brings Zotero to the front with no console window.
 - [ ] After allowing Spectrum in Zotero, collection sync works with the real Zotero app.
 - [ ] A `zotero.json` from a 2.8 data folder is still accepted.
+
+## Agent engine (spectrum-ai; type-checked only, never run on Windows)
+
+- [ ] A junction/reparse point and a hardlink in the project are refused.
+- [ ] An agent in the sandbox worker can read and write the workspace and nothing else.
+- [ ] The host gate works through the restricted tier.
+- [ ] The `spectrum-tools` MCP server and the file helper run inside the isolation.
+- [ ] A Direct-mode session takes its before-AI checkpoint first.
+- [ ] Checking an MCP stdio server works.
+- [ ] An ACP agent's terminal is confined and is killed when the session ends.

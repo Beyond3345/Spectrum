@@ -126,6 +126,32 @@ The blueprint now carries mockups for every major screen (Blueprints 4–12) and
 - **Phase 11** (11a, 11c, 11d, 11e) completes parity; done when every non-removed
   FEATURE_PARITY.md row is built and verified on macOS and Windows.
 
+### Blueprint update of 29 Nov (third)
+
+- **No version in title bars.** The top-left shows the line-squircle Spectrum mark
+  (`assets/icons/ui/spectrum-mark.svg`, 19×19: pastel bars in Spectrum style, `currentColor` in
+  Simple) and "Spectrum" beside the project breadcrumb. The version (`env!("CARGO_PKG_VERSION")`)
+  sits right-aligned in the bottom-left Settings row ("⚙ Settings    3.0.0") of both the workspace
+  and Projects Home sidebars. (1f follow-up, done by whichever session next touches the shell.)
+- **Compile label in dark is `#f4f7fb`** on `#4c7fb5` (light: white on `#3b6ea5`).
+- **Line icons: 106** (78 UI + 28 brand), including the user's 11 replacements for Lucide fallbacks.
+- **Composer: two-way Code ↔ Canvas sync** (9b–9e). Typing or pasting code in the Code tab, including
+  external CircuiTikZ/TikZ/pgfplots/stanli/tikz-cd/Typst CeTZ/Zap/Lilaq/Fletcher/Mermaid with no
+  `spectrum-diagram v1` trailer, is parsed (~250 ms debounce) onto the canvas into a shared SceneGraph
+  IR; unrecognised lines are kept verbatim as passthrough blocks ("+ N raw lines preserved"); a syntax
+  error keeps the last good scene with a quiet badge. This fixes 2.8.1, which detached the canvas
+  for good when the file's hash didn't match. Module layout per the blueprint: `format.rs`,
+  `units.rs`, `canvas/`, `studios/{circuits,structures,maths,plots,graphs}/{model,parse,codegen,
+  render,inspector}.rs`, `preview.rs`, `window.rs`.
+- **Circuits studio (9c)**: a per-component capability audit of `catalogue.json` (`hasPolarity`,
+  `canInvert`, `canMirror`) so Flip polarity and Invert are hidden where they mean nothing; IC
+  package pin numbers (`pinNumbers`) with Show: Letters | Pin # | Both.
+- **Insert Figure and Insert Table (Blueprint 13, session 2f)**: drop/paste/pick images (saved into
+  `figures/`, HEIC/WebP/SVG converted for pdfLaTeX), project figure/diagram tile picker, sub-figures,
+  grids, crop, alt text (PDF/UA-1 for Typst), caption and label; an editable table grid with clickable
+  rules, siunitx `S` alignment, merges and CSV paste; auto-added preamble packages.
+- **No handbook for 3.0.0.** `docs/handbook/` stays as it is for 2.8; 3.0.0 doesn't write or update one.
+
 ### Removed from 3.0.0 (user, 29 Nov)
 
 Not rebuilt: the 1.10 migration notice; Change template (template transfer, all four routes);
@@ -200,7 +226,7 @@ they can run in parallel sessions, each in its own worktree, because they don't 
 | 1f | Shell follow-up: line icons throughout, collapsible folders in Files, header palette pill, file-type icons | `spectrum-ui`, `spectrum-app` | 1c | Matches Blueprints 1, 10 |
 | 1d | Projects Home (Blueprint 4), folders, tags, archive, templates + style-guide audit, Typst Universe, import UI, switcher | `spectrum-app`, `spectrum-core` | 1c | FEATURE_PARITY rows ticked |
 | 1e | First run (Blueprint 11), 2.8 settings migration (localStorage → settings.json), network proxy, auto-sweep of external aux files | `spectrum-core`, `spectrum-app` | 1a | 2.8 settings carried over |
-| 2f | Insert menu and floats panel; 2b follow-ups (cross-file outline, figure numbering, fence highlighting, word to-dos) | `spectrum-editor`, `spectrum-app` | 2c | |
+| 2f | Insert menu, Insert Figure and Insert Table tools (Blueprint 13); 2b follow-ups (cross-file outline, figure numbering, fence highlighting, word to-dos) | `spectrum-editor`, `spectrum-app` | 2c | |
 | 3d | Compile extras (decision 65's list, compile menu, live output, Logs tab, export formats, Mermaid in Markdown) | `spectrum-compile`, `spectrum-app` | 3a, 4b | |
 | 3e | Engine downloads and system check (Typst versions, Tinymist, pandoc, Biber, Python) | `spectrum-compile`, `spectrum-xtask` | 3a | |
 | 4c | PDF extras (two-page, contents/pages sidebar, presentation, page memory, Typst live, Markdown preview) | `spectrum-pdf` | 4b | |

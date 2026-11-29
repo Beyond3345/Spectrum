@@ -6,7 +6,7 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::{
     Animation, AnimationExt as _, AnyElement, App, ClickEvent, ElementId, FontWeight, Hsla,
     IntoElement, ParentElement, RenderOnce, SharedString, Styled, Transformation, Window, div,
-    linear_color_stop, linear_gradient, percentage, prelude::*, px, svg, transparent_black, white,
+    linear_color_stop, linear_gradient, percentage, prelude::*, px, svg, transparent_black,
 };
 use spectrum_theme::{SpectrumTheme, ToolbarSlot};
 use std::rc::Rc;
@@ -167,13 +167,14 @@ pub fn prism_bar(theme: &SpectrumTheme) -> gpui_kit::Div {
         )
 }
 
-/// The Compile split button: a solid Calm Slate pill (`theme.accent_muted`) with a white semibold
+/// The Compile split button: a solid Calm Slate pill (`theme.accent_muted`) with a semibold
 /// label, a run part and a menu chevron. While compiling, a turning ring replaces the play icon.
 #[derive(IntoElement)]
 pub struct SplitButton {
     id: ElementId,
     label: SharedString,
     fill: Hsla,
+    ink: Hsla,
     compiling: bool,
     on_click: Option<ClickHandler>,
     on_menu: Option<ClickHandler>,
@@ -189,6 +190,7 @@ impl SplitButton {
             id: id.into(),
             label: label.into(),
             fill: theme.accent_muted,
+            ink: theme.accent_muted_label,
             compiling: false,
             on_click: None,
             on_menu: None,
@@ -213,15 +215,15 @@ impl SplitButton {
 }
 
 /// The run part's leading glyph: play, or a slowly turning ring while compiling.
-fn run_glyph(compiling: bool) -> AnyElement {
+fn run_glyph(compiling: bool, ink: Hsla) -> AnyElement {
     if !compiling {
-        return icon(SpectrumIcon::Compile, 11., white()).into_any_element();
+        return icon(SpectrumIcon::Compile, 11., ink).into_any_element();
     }
     svg()
         .path(SpectrumIcon::Spinner.path())
         .flex_none()
         .size(px(11.))
-        .text_color(white().opacity(0.85))
+        .text_color(ink.opacity(0.85))
         .with_animation(
             "compiling",
             Animation::new(Duration::from_millis(1100)).repeat(),
@@ -232,7 +234,8 @@ fn run_glyph(compiling: bool) -> AnyElement {
 
 impl RenderOnce for SplitButton {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
-        let press = |d: gpui_kit::Stateful<gpui_kit::Div>| d.hover(|s| s.bg(white().opacity(0.1)));
+        let ink = self.ink;
+        let press = |d: gpui_kit::Stateful<gpui_kit::Div>| d.hover(|s| s.bg(ink.opacity(0.1)));
         div()
             .id(self.id)
             .flex_none()
@@ -243,7 +246,7 @@ impl RenderOnce for SplitButton {
             .bg(self.fill)
             .text_size(px(12.))
             .font_weight(FontWeight::SEMIBOLD)
-            .text_color(white())
+            .text_color(ink)
             .child(
                 press(div().id("run"))
                     .h_full()
@@ -254,13 +257,13 @@ impl RenderOnce for SplitButton {
                     .pr(px(9.))
                     .rounded_l_full()
                     .cursor_pointer()
-                    .child(run_glyph(self.compiling))
+                    .child(run_glyph(self.compiling, ink))
                     .child(self.label)
                     .when_some(self.on_click, |d, f| {
                         d.on_click(move |e, w, cx| f(e, w, cx))
                     }),
             )
-            .child(div().w(px(1.)).h(px(12.)).bg(white().opacity(0.4)))
+            .child(div().w(px(1.)).h(px(12.)).bg(ink.opacity(0.4)))
             .child(
                 press(div().id("menu"))
                     .h_full()
@@ -270,7 +273,7 @@ impl RenderOnce for SplitButton {
                     .pr(px(10.))
                     .rounded_r_full()
                     .cursor_pointer()
-                    .child(icon(SpectrumIcon::ChevronDown, 12., white().opacity(0.9)))
+                    .child(icon(SpectrumIcon::ChevronDown, 12., ink.opacity(0.9)))
                     .when_some(self.on_menu, |d, f| d.on_click(move |e, w, cx| f(e, w, cx))),
             )
     }
