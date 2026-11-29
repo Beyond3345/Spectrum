@@ -29,16 +29,21 @@ from this note and the branch instead of replaying the old one.
 
 ## Plan audit (every UI session, before reporting)
 
+The blueprints are samples of the design, not complete specs: they may leave features out. Their
+**design** is the target to emulate closely; their **contents** are not a limit.
+
 1. Render the plan's mockups for your screens: `python3 spectrum-native/tools/mockup_shots.py <ids>`
    (e.g. `6 6B`) writes `target/mockups/blueprint-<id>-{light,dark}.png` with the plan's own CSS.
-2. Put each of your snapshots beside the matching mockup (light and dark) and audit, item by item:
-   structure and order of sections, tabs, controls and labels; which elements exist (nothing missing,
-   nothing invented in their place); colours (tokens, pastel hues, tints, badges), radii, spacing,
-   type sizes and weights; icons (the plan's line icons).
-3. Fix every difference. Where the mockup can't be followed exactly (e.g. it's drawn wider than the
-   panel it lives in), keep its structure, order and colours and adapt only the layout; list each such
-   case in your report under **Plan deviations** (what, why, file) so it goes into DECISIONS.md.
-4. Screens the plan doesn't draw are audited against the nearest blueprint's style the same way.
+2. Put each of your snapshots beside the matching mockup (light and dark) and audit the design: the
+   structure, hierarchy and order of what the mockup shows; its controls and how they look; colours
+   (tokens, pastel hues, tints, badges), radii, spacing, type sizes and weights; line icons. What the
+   mockup shows should be there and look like the mockup.
+3. Fix every difference in design. Additions are fine where they're logical, such as a 2.8.1 feature
+   the blueprint didn't account for, but each must be designed in the blueprints' own language so the
+   screen still reads as one with them. Where the mockup can't be followed exactly (e.g. it's drawn
+   wider than the panel it lives in), keep its structure and colours and adapt only the layout.
+4. List additions and adaptations in your report under **Plan deviations** (what, why, file) so they
+   go into DECISIONS.md. Screens the plan doesn't draw follow the nearest blueprint's design.
 
 ## Before you report
 
