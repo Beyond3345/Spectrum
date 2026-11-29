@@ -12,6 +12,7 @@ pub mod research;
 pub mod runtime;
 pub mod shell;
 pub mod switcher;
+mod tags;
 pub mod theme_preview;
 pub mod workspace;
 

@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use gpui_kit::{
     AnyElement, AppContext as _, Context, Entity, Focusable as _, IntoElement, ParentElement,
-    Styled, Subscription, Window, div, px,
+    StatefulInteractiveElement as _, Styled, Subscription, Window, div, px,
 };
 use spectrum_core::UserNotice;
 use spectrum_editor::{Edit, SelectionSet, Transaction};
@@ -16,8 +16,10 @@ use spectrum_references::{
     CitationStandard, CiteSyntax, DocLanguage, Locator, SyncOptions, citation_command,
     detect_setup, format_citation, one_edit, switch_standard,
 };
-use spectrum_theme::SidebarTab;
-use spectrum_ui::{Segmented, Tone, show_notice};
+use spectrum_theme::{SidebarTab, SpectrumTheme, ToolbarSlot};
+use spectrum_ui::{SpectrumIcon, Tone, icon, show_notice};
+
+use crate::tags::{Look, tag};
 
 use super::compile::slashed;
 use super::{FileKind, Jump, WorkspaceView};
@@ -160,6 +162,7 @@ impl WorkspaceView {
 
     /// The foot of the editor column: the Assistant or the Reference Helper, with their tab strip.
     pub(super) fn bottom_slot(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let theme = &cx.global::<SpectrumTheme>().clone();
         let helper = self
             .refs
             .helper
@@ -173,22 +176,29 @@ impl WorkspaceView {
         if helper.is_none() && assistant.is_none() {
             return None;
         }
-        let tabs = Segmented::new("panel-tabs")
-            .item("Assistant")
-            .item("References Helper")
-            .selected(usize::from(helper.is_some()))
-            .on_select(cx.listener(|this, ix: &usize, window, cx| {
-                if *ix == 1 {
-                    this.show_reference_helper(true, window, cx);
-                } else {
-                    this.show_reference_helper(false, window, cx);
-                }
-            }));
         let body = match (helper, assistant) {
-            (Some(h), _) => h.into_any_element(),
+            (Some(h), _) => return Some(h.into_any_element()),
             (None, Some(a)) => a.into_any_element(),
             (None, None) => return None,
         };
+        let lavender = theme.toolbar(ToolbarSlot::Assistant);
+        let tabs = div()
+            .flex()
+            .items_center()
+            .gap(px(5.))
+            .child(
+                tag("slot-assistant", "", Look::Tint(lavender), theme)
+                    .child(icon(SpectrumIcon::Assistant, 11., lavender.text))
+                    .child("Assistant"),
+            )
+            .child(
+                tag("slot-references", "", Look::Plain, theme)
+                    .child(icon(SpectrumIcon::Cite, 11., theme.text_secondary))
+                    .child("References Helper")
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.show_reference_helper(true, window, cx);
+                    })),
+            );
         Some(
             div()
                 .size_full()
@@ -253,6 +263,7 @@ impl WorkspaceView {
                 });
                 cx.notify();
             }
+            ReferencesEvent::ShowAssistant => self.show_reference_helper(false, window, cx),
             ReferencesEvent::Close => {
                 self.refs.open = false;
                 if let Some(editor) = self.editor() {
@@ -297,7 +308,7 @@ impl WorkspaceView {
         let language = DocLanguage::from_path(&main);
         if let Some(ix) = self.doc_index(&main) {
             let text = self.docs[ix].document.read(cx).buffer().text();
-            helper.update(cx, |h, cx| h.set_setup(detect_setup(&text, language), cx));
+            helper.update(cx, |h, cx| h.set_document(&text, language, cx));
             return;
         }
         let file = self.root.join(&main);
@@ -306,7 +317,7 @@ impl WorkspaceView {
                 .background_executor()
                 .spawn(async move { std::fs::read_to_string(file).unwrap_or_default() })
                 .await;
-            let () = helper.update(cx, |h, cx| h.set_setup(detect_setup(&text, language), cx));
+            let () = helper.update(cx, |h, cx| h.set_document(&text, language, cx));
         })
         .detach();
     }
@@ -473,7 +484,9 @@ impl WorkspaceView {
                     });
                 }
                 if let Some(helper) = &self.refs.helper {
+                    let from = detect_setup(&text, language).standard;
                     helper.update(cx, |h, cx| {
+                        h.note_switch(&text, &done.text, from, standard, cx);
                         h.set_setup(detect_setup(&done.text, language), cx);
                     });
                 }

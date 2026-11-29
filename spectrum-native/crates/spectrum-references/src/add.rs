@@ -353,10 +353,7 @@ pub async fn resolve_items(
         .iter()
         .map(|item| lookup(resolver, item, &index))
         .collect();
-    let outcomes: Vec<Outcome> = futures::stream::iter(lookups)
-        .buffered(4)
-        .collect()
-        .await;
+    let outcomes: Vec<Outcome> = futures::stream::iter(lookups).buffered(4).collect().await;
     let mut drafted = ctx.taken.clone();
     let mut results = Vec::new();
     for (item, outcome) in items.iter().zip(outcomes) {

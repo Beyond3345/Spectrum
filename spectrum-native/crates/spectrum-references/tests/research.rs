@@ -479,9 +479,15 @@ fn runs_on_another_thread<T: Send>(_: &T) {}
 fn lookups_are_send() {
     let resolver = Resolver::new(Http::default());
     let root = std::path::Path::new(".");
-    runs_on_another_thread(&spectrum_references::suggest_citations(&resolver, None, None, "x", 3));
-    runs_on_another_thread(&spectrum_references::add_reference(&resolver, root, "10.1/x", "", true));
-    runs_on_another_thread(&spectrum_references::resolve_references(&resolver, root, "x", "", None, true));
+    runs_on_another_thread(&spectrum_references::suggest_citations(
+        &resolver, None, None, "x", 3,
+    ));
+    runs_on_another_thread(&spectrum_references::add_reference(
+        &resolver, root, "10.1/x", "", true,
+    ));
+    runs_on_another_thread(&spectrum_references::resolve_references(
+        &resolver, root, "x", "", None, true,
+    ));
 }
 
 /// Find citations for selection without a model: the passage's own words searched on OpenAlex, unranked.

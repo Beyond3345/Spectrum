@@ -17,8 +17,8 @@ use gpui_kit::{
 };
 use spectrum_core::AppPaths;
 use spectrum_references::{
-    BibSetup, CitationStandard, Draft, ItemResult, Locator, Resolved, Status, Style,
-    commit_reference, new_entry, resolve_references,
+    BibSetup, CitationStandard, DocLanguage, Draft, ItemResult, Locator, Resolved, Status, Style,
+    commit_reference, detect_setup, new_entry, resolve_references, switch_standard,
 };
 use spectrum_ui::input::{InputEvent, TextareaState};
 
@@ -44,7 +44,32 @@ pub enum ReferencesEvent {
     },
     /// Research's Find citations for selection.
     FindCitations,
+    /// The Assistant tag: show the Assistant in this place.
+    ShowAssistant,
     Close,
+}
+
+/// What a standard change does to the main document, as −/+ lines.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct StandardChange {
+    pub heading: String,
+    pub removed: Vec<String>,
+    pub added: Vec<String>,
+}
+
+/// The lines `new` lacks and the lines it gains, in order (blank lines left out).
+pub(crate) fn changed_lines(old: &str, new: &str) -> (Vec<String>, Vec<String>) {
+    let gone = old
+        .lines()
+        .filter(|l| !l.trim().is_empty() && !new.lines().any(|n| n == *l))
+        .map(str::to_owned)
+        .collect();
+    let came = new
+        .lines()
+        .filter(|l| !l.trim().is_empty() && !old.lines().any(|o| o == *l))
+        .map(str::to_owned)
+        .collect();
+    (gone, came)
 }
 
 // independent switches of the panel, not a state machine
@@ -72,6 +97,8 @@ pub struct ReferenceHelper {
     pub(crate) auto_cite: bool,
     /// The Citation Standard list is open.
     pub(crate) standard_open: bool,
+    /// ON STANDARD CHANGE: the lines a change takes out and puts in.
+    pub(crate) change: Option<StandardChange>,
     scroll: ScrollHandle,
     _subscriptions: Vec<Subscription>,
 }
@@ -95,7 +122,7 @@ impl ReferenceHelper {
             TextareaState::new(window, cx)
                 .auto_grow(1, 5)
                 .submit_on_enter(true)
-                .placeholder("Paste a DOI, arXiv ID, link, title, citation or BibTeX")
+                .placeholder("DOI, arXiv ID, link or text")
         });
         let subscriptions =
             vec![
@@ -123,6 +150,7 @@ impl ReferenceHelper {
             model: String::new(),
             auto_cite: true,
             standard_open: false,
+            change: None,
             scroll: ScrollHandle::new(),
             _subscriptions: subscriptions,
         };
@@ -154,6 +182,18 @@ impl ReferenceHelper {
         self.input.update(cx, |i, cx| i.focus(window, cx));
     }
 
+    pub fn scroll_to_top(&self, cx: &mut Context<Self>) {
+        self.scroll
+            .set_offset(gpui_kit::point(gpui_kit::px(0.), gpui_kit::px(0.)));
+        cx.notify();
+    }
+
+    /// Scrolls to the foot (the last draft card).
+    pub fn scroll_to_end(&self, cx: &mut Context<Self>) {
+        self.scroll.scroll_to_bottom();
+        cx.notify();
+    }
+
     /// Opens or closes the Citation Standard list.
     pub fn set_standard_open(&mut self, open: bool, cx: &mut Context<Self>) {
         self.standard_open = open;
@@ -168,6 +208,60 @@ impl ReferenceHelper {
         cx: &mut Context<Self>,
     ) {
         self.take(resolved, window, cx);
+    }
+
+    /// The main document as it is: its setup, and what changing its standard would do (APA 7 → IEEE, or
+    /// IEEE → APA 7 for a document already on IEEE), shown before any change is made.
+    pub fn set_document(&mut self, text: &str, language: DocLanguage, cx: &mut Context<Self>) {
+        let setup = detect_setup(text, language);
+        let from = setup.standard.unwrap_or_default();
+        let to = if from == CitationStandard::Ieee {
+            CitationStandard::Apa7
+        } else {
+            CitationStandard::Ieee
+        };
+        let biblatex = setup.biblatex.unwrap_or(self.biblatex);
+        if self
+            .change
+            .as_ref()
+            .is_none_or(|c| c.heading.starts_with("ON STANDARD CHANGE"))
+            && let Ok(done) = switch_standard(text, language, to, biblatex, &[])
+        {
+            let (removed, added) = changed_lines(text, &done.text);
+            self.change = Some(StandardChange {
+                heading: format!(
+                    "ON STANDARD CHANGE (E.G. {} → {}):",
+                    from.label().to_uppercase(),
+                    to.label().to_uppercase()
+                ),
+                removed,
+                added,
+            });
+        }
+        self.set_setup(setup, cx);
+    }
+
+    /// A change just made: its −/+ lines replace the preview.
+    pub fn note_switch(
+        &mut self,
+        old: &str,
+        new: &str,
+        from: Option<CitationStandard>,
+        to: CitationStandard,
+        cx: &mut Context<Self>,
+    ) {
+        let (removed, added) = changed_lines(old, new);
+        self.change = Some(StandardChange {
+            heading: format!(
+                "LAST STANDARD CHANGE ({} → {}):",
+                from.map_or("YOUR OWN STYLE", CitationStandard::label)
+                    .to_uppercase(),
+                to.label().to_uppercase()
+            ),
+            removed,
+            added,
+        });
+        cx.notify();
     }
 
     /// The main document's bibliography setup; the cards follow its biblatex or BibTeX.

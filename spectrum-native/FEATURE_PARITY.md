@@ -221,7 +221,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | C12 | `\ref{notes:` completes labels of a linked `\externaldocument` | fe/editor/latexEditor.ts | 3d compile extras | partial (3d: `kept_aux_labels` reads a linked document's labels; the completion: 5c) |
 | C13 | Typst completion of the project's `#let` functions without Tinymist; `⌘`-click a quoted path opens it | fe/editor/latexEditor.ts | 2d | not started |
 | C14 | Markdown/Typst citation completion `@key`, `[@key]`; Markdown `@` lists labels (`@fig:`) | fe/editor/latexEditor.ts | 2d | not started |
-| C15 | Citation with a page/pages/chapter/section locator, in LaTeX, Typst and Markdown | fe/editor/citationLocator.check.ts | 7b research & references UI | not started |
+| C15 | Citation with a page/pages/chapter/section locator, in LaTeX, Typst and Markdown | fe/editor/citationLocator.check.ts | 7b research & references UI | built (spectrum-references `format_citation`; locator on the Reference Helper card) |
 | C16 | Built-in snippets for common environments | fe/editor/userSnippets.ts | 2d | built (2.8's five starters) |
 | C17 | User snippets: name, trigger, file kinds, text with `${1:x}`, `${0}`; trigger + Tab or from Insert (+); synced with settings | fe/app/SnippetsPane.tsx, fe/editor/userSnippets.ts | 2d | partial (trigger + Tab, tab stops, from settings; `insert_snippet` for Insert (+), 2f; Settings pane S-SN1 is 11a's) |
 | C18 | Maths at the cursor drawn under it (LaTeX, Markdown) with the document's macros; note for unknown commands; Esc hides | fe/editor/mathPreview.ts, fe/editor/texMacros.ts | 2d → 3d (renderer) | partial (maths found, 250 ms rest, popover, note, Esc; the renderer and the document's macros are 3d's) |
@@ -460,31 +460,31 @@ into the docked bottom-left panel the plan now draws (row L4).
 
 | # | Feature | 2.8.1 source | 3.0.0 session | Status |
 |---|---|---|---|---|
-| R1 | References mode: paste DOI, ISBN, link, arXiv ID, title, formatted citation (APA/IEEE/Chicago/MLA), BibTeX or RIS | fe/editor/Composer.tsx, be/services/referenceService.js | 7 + 7b research & references UI | partial (logic in spectrum-references: every input kind, LLM split; card in 7b) |
-| R2 | Each reference a card: entry type (Biber types), fields, key, the entry as written, edition menu, locator; Add to .bib only / Add & insert citation | fe/editor/ReferenceDraftCard.tsx | 7b | partial (drafts, Biber types, BibLaTeX/BibTeX format in logic in spectrum-references; card in 7b) |
-| R3 | New entry by hand | fe/editor/Composer.tsx | 7b | not started |
-| R4 | DOI via doi.org content negotiation (Crossref, DataCite), Crossref fallback | be/services/referenceService.js | 7 | partial (logic in spectrum-references; UI in 7b) |
-| R5 | arXiv API, published DOI preferred | be/services/referenceService.js | 7 | partial (logic in spectrum-references; UI in 7b) |
-| R6 | Links read for publisher metadata, JSON-LD, displayed BibTeX (alphaXiv); search connections for blocked pages (Exa Contents) | be/services/referenceService.js | 7 | partial (logic in spectrum-references: meta, JSON-LD, displayed BibTeX, Exa contents; UI in 7b) |
-| R7 | Title search on Crossref with candidates to choose | be/services/referenceService.js | 7 | partial (logic in spectrum-references; UI in 7b) |
-| R8 | Books from Open Library, Google Books, Crossref; cite any edition | be/routes/references.js (editions) | 7 | partial (logic in spectrum-references: ISBN, book search, editions; UI in 7b) |
-| R9 | Keys Surname+Year, accents stripped, particles joined, a/b suffixes; DOI/arXiv duplicates refused | be/services/bibEntry.js | 7 | partial (logic in spectrum-references; UI in 7b) |
-| R10 | Classic BibTeX: `howpublished` for URL in `plain`; Biber types written for BibTeX projects | be/services/bibEntry.js | 7 | partial (logic in spectrum-references; UI in 7b) |
-| R11 | Titles get LaTeX quotes keeping apostrophes; arXiv URL kept; unknown dates left empty | be/services/bibEntry.js | 7 | partial (logic in spectrum-references; UI in 7b) |
-| R12 | Insert `\cite` at the cursor after adding (setting) | fe/app/settings.ts (autoInsertCite) | 7b | not started |
-| RS1 | Research tab: question, sources (OpenAlex, Semantic Scholar, arXiv, Crossref, PubMed, .bib, Web, Zotero), years, preprints | fe/editor/research/ResearchPanel.tsx, be/services/researchService.js | 7 + 7b | partial (logic in spectrum-references: sources, years, preprints; tab in 7b) |
-| RS2 | All sources at once; one failing doesn't stop others | be/services/researchService.js | 7 | partial (logic in spectrum-references; tab in 7b) |
-| RS3 | Results merged by DOI/arXiv/title, fullest record, published over preprint | fe/editor/research/results.ts | 7 | partial (logic in spectrum-references, ISBN too; tab in 7b) |
-| RS4 | Result shows authors, year, venue, sources, citations, Open access, Preprint, In .bib | fe/editor/research/ResearchPanel.tsx | 7b | not started |
-| RS5 | Sort the results with AI: why it matters, keep/drop suggestion, theme | be/services/researchService.js | 7 + 6a | partial (logic in spectrum-references: one model call; UI in 7b) |
-| RS6 | Sessions in `.spectrum/research` with a log of searches; Search again; All/Kept/Dropped/To decide; Delete session | be/routes/research.js | 7b | partial (session files, log, change, delete in logic in spectrum-references; UI in 7b) |
-| RS7 | Keep/Drop with reason; Cite; Open note (`research/notes/<key>.md`); Get PDF (arXiv, Unpaywall, named copy) into `research/papers/` | be/routes/research.js | 7b | not started |
-| RS8 | Add kept papers to .bib through the reference look-up | be/routes/research.js | 7b | partial (add_results in logic in spectrum-references; UI in 7b) |
-| RS9 | Workflows: Find citations for selection, Draft related work, Verify claims, Deep research (open agent with task, skill, session) | fe/editor/research/CitationAssistant.tsx | 7b + 6e | not started |
-| RS10 | Claims checked ledger: Supported/Partly/Unsupported with the source's words found on their page; refresh, show in source, add to-do | fe/editor/research/ClaimsLedger.tsx, be/services/claimsLedger.js | 7b | not started |
-| RS11 | 3.0.0 addition: eight zero-key sources (DBLP, Europe PMC, INSPIRE-HEP, DOAJ, ERIC, HAL, DataCite/Zenodo, Open Library) behind the source trait | docs/gpui-rewrite-plan.html (addendum) | 7 + 7b | partial (logic in spectrum-references; pills in 7b) |
-| RS12 | 3.0.0 addition: optional key sources (NASA ADS, CORE v3, IEEE Xplore, Springer Nature, Scopus), off until a key is set | docs/gpui-rewrite-plan.html (addendum) | 7 follow-up | not started |
-| RS13 | 3.0.0 addition: pinned source pills (`researchPinnedSources`, default the five) and discipline presets | docs/gpui-rewrite-plan.html (addendum) | 7 + 7b | partial (logic in spectrum-references; popover and settings in 7b) |
+| R1 | References mode: paste DOI, ISBN, link, arXiv ID, title, formatted citation (APA/IEEE/Chicago/MLA), BibTeX or RIS | fe/editor/Composer.tsx, be/services/referenceService.js | 7 + 7b research & references UI | built (Reference Helper, 7b) |
+| R2 | Each reference a card: entry type (Biber types), fields, key, the entry as written, edition menu, locator; Add to .bib only / Add & insert citation | fe/editor/ReferenceDraftCard.tsx | 7b | built (draft card: @type ▾, key, fields, locator, entry as written; Add to refs.bib & \cite / Add to refs.bib by the Auto-insert switch) |
+| R3 | New entry by hand | fe/editor/Composer.tsx | 7b | built (New entry) |
+| R4 | DOI via doi.org content negotiation (Crossref, DataCite), Crossref fallback | be/services/referenceService.js | 7 | built |
+| R5 | arXiv API, published DOI preferred | be/services/referenceService.js | 7 | built |
+| R6 | Links read for publisher metadata, JSON-LD, displayed BibTeX (alphaXiv); search connections for blocked pages (Exa Contents) | be/services/referenceService.js | 7 | built |
+| R7 | Title search on Crossref with candidates to choose | be/services/referenceService.js | 7 | built (candidates to choose) |
+| R8 | Books from Open Library, Google Books, Crossref; cite any edition | be/routes/references.js (editions) | 7 | partial (ISBN and book lookups; the card's edition menu not yet) |
+| R9 | Keys Surname+Year, accents stripped, particles joined, a/b suffixes; DOI/arXiv duplicates refused | be/services/bibEntry.js | 7 | built |
+| R10 | Classic BibTeX: `howpublished` for URL in `plain`; Biber types written for BibTeX projects | be/services/bibEntry.js | 7 | built |
+| R11 | Titles get LaTeX quotes keeping apostrophes; arXiv URL kept; unknown dates left empty | be/services/bibEntry.js | 7 | built |
+| R12 | Insert `\cite` at the cursor after adding (setting) | fe/app/settings.ts (autoInsertCite) | 7b | built (Auto-insert \cite switch in the Reference Helper; citation after the selection) |
+| RS1 | Research tab: question, sources (OpenAlex, Semantic Scholar, arXiv, Crossref, PubMed, .bib, Web, Zotero), years, preprints | fe/editor/research/ResearchPanel.tsx, be/services/researchService.js | 7 + 7b | built |
+| RS2 | All sources at once; one failing doesn't stop others | be/services/researchService.js | 7 | built |
+| RS3 | Results merged by DOI/arXiv/title, fullest record, published over preprint | fe/editor/research/results.ts | 7 | built |
+| RS4 | Result shows authors, year, venue, sources, citations, Open access, Preprint, In .bib | fe/editor/research/ResearchPanel.tsx | 7b | built |
+| RS5 | Sort the results with AI: why it matters, keep/drop suggestion, theme | be/services/researchService.js | 7 + 6a | built (Sort with AI) |
+| RS6 | Sessions in `.spectrum/research` with a log of searches; Search again; All/Kept/Dropped/To decide; Delete session | be/routes/research.js | 7b | built |
+| RS7 | Keep/Drop with reason; Cite; Open note (`research/notes/<key>.md`); Get PDF (arXiv, Unpaywall, named copy) into `research/papers/` | be/routes/research.js | 7b | partial (Keep/Drop and Cite built; reasons, Open note and Get PDF not yet) |
+| RS8 | Add kept papers to .bib through the reference look-up | be/routes/research.js | 7b | built |
+| RS9 | Workflows: Find citations for selection, Draft related work, Verify claims, Deep research (open agent with task, skill, session) | fe/editor/research/CitationAssistant.tsx | 7b + 6e | partial (Find citations for selection built; Draft related work, Verify claims, Deep research make the agent task and wait for the agent, 6e) |
+| RS10 | Claims checked ledger: Supported/Partly/Unsupported with the source's words found on their page; refresh, show in source, add to-do | fe/editor/research/ClaimsLedger.tsx, be/services/claimsLedger.js | 7b | partial (ledger listed, rated, Problems first, Copy as table, show in source, delete; add to-do waits for the To-dos tab; record_claim is the agent's, 6e) |
+| RS11 | 3.0.0 addition: eight zero-key sources (DBLP, Europe PMC, INSPIRE-HEP, DOAJ, ERIC, HAL, DataCite/Zenodo, Open Library) behind the source trait | docs/gpui-rewrite-plan.html (addendum) | 7 + 7b | built |
+| RS12 | 3.0.0 addition: optional key sources (NASA ADS, CORE v3, IEEE Xplore, Springer Nature, Scopus), off until a key is set | docs/gpui-rewrite-plan.html (addendum) | 7 follow-up | built |
+| RS13 | 3.0.0 addition: pinned source pills (`researchPinnedSources`, default the five) and discipline presets | docs/gpui-rewrite-plan.html (addendum) | 7 + 7b | built (pills, + Sources popover, presets, pin; the Settings pane is 11a) |
 | WS1 | Web search connections: model's own search, OpenAlex, Semantic Scholar, SerpApi (Scholar/Google/Baidu), Exa, Tavily, Brave, DDGS | be/services/searchService.js | 7 | partial (logic in spectrum-references: OpenAlex, Semantic Scholar, SerpApi, Exa, Tavily, Brave; model search and DDGS not yet) |
 | WS2 | Several connections enabled with own keys; default tried first, then the others in order | be/services/searchService.js | 7 | partial (logic in spectrum-references; settings UI in 7b + 11a) |
 | WS3 | Native model search on OpenAI Responses / Claude Messages with provider sources | be/services/searchService.js | 6a + 7 | not started (decision 53) |
@@ -494,14 +494,14 @@ into the docked bottom-left panel the plan now draws (row L4).
 
 | # | Feature | 2.8.1 source | 3.0.0 session | Status |
 |---|---|---|---|---|
-| Z1 | Status: Zotero open, version, local API on, Better BibTeX | fe/editor/ZoteroCite.tsx, be/services/zoteroService.js | 7 + 7b | partial (logic in spectrum-references; UI in 7b) |
-| Z2 | Cite from Zotero (right-click in `.tex`, References card): BBT picker, Answer in Zotero / Cancel; otherwise a library search in Spectrum | fe/editor/ZoteroCite.tsx | 7b | partial (picker and library search in logic in spectrum-references; UI in 7b) |
-| Z3 | Entries added under Zotero's key, BBT key or author-year; `file` field dropped; duplicate check | be/services/zoteroService.js | 7 | partial (logic in spectrum-references; UI in 7b) |
-| Z4 | `\cite` completion lists Zotero items after 3 letters (setting) | fe/editor/zotero.ts | 7b | not started |
-| Z5 | Project collections (Zotero 10): Allow Spectrum in Zotero… once, `zotero.json`; Spectrum › name collection synced after adds, `.bib` saves, open, focus | be/services/zoteroService.js | 7 | partial (logic in spectrum-references: collection sync; the app calls it after adds, saves, open, focus in 7b) |
-| Z6 | Items matched by key/DOI/arXiv/title+year; never deletes Zotero items | be/services/zoteroService.js | 7 | partial (logic in spectrum-references; UI in 7b) |
-| Z7 | Collection recorded with the project id; "Waiting for Zotero to sync" on the other computer; Zotero 7–9 read-only | be/services/zoteroService.js | 7 | partial (logic in spectrum-references: the app passes "GitHub pull under way" in 7b) |
-| Z8 | Disconnect | fe/editor/ZoteroCite.tsx | 7b | not started |
+| Z1 | Status: Zotero open, version, local API on, Better BibTeX | fe/editor/ZoteroCite.tsx, be/services/zoteroService.js | 7 + 7b | built |
+| Z2 | Cite from Zotero (right-click in `.tex`, References card): BBT picker, Answer in Zotero / Cancel; otherwise a library search in Spectrum | fe/editor/ZoteroCite.tsx | 7b | built (Cite from Zotero picker, library search; the right-click entry waits for the editor menu) |
+| Z3 | Entries added under Zotero's key, BBT key or author-year; `file` field dropped; duplicate check | be/services/zoteroService.js | 7 | built |
+| Z4 | `\cite` completion lists Zotero items after 3 letters (setting) | fe/editor/zotero.ts | 7b | not started (needs the editor's completion source; setting kept) |
+| Z5 | Project collections (Zotero 10): Allow Spectrum in Zotero… once, `zotero.json`; Spectrum › name collection synced after adds, `.bib` saves, open, focus | be/services/zoteroService.js | 7 | partial (sync after adds, on Allow and by Sync collection; after .bib saves, open and focus not yet) |
+| Z6 | Items matched by key/DOI/arXiv/title+year; never deletes Zotero items | be/services/zoteroService.js | 7 | built |
+| Z7 | Collection recorded with the project id; "Waiting for Zotero to sync" on the other computer; Zotero 7–9 read-only | be/services/zoteroService.js | 7 | partial (the app doesn't pass a pull under way yet) |
+| Z8 | Disconnect | fe/editor/ZoteroCite.tsx | 7b | built |
 
 ## Import, convert & template transfer
 
@@ -592,7 +592,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | A3 | Try input presets | fe/editor/Composer.tsx | 6b | not started |
 | A4 | Edits as a side-by-side diff of changed parts, words marked, unchanged folded; accept/reject/edit each; PDF before and after | fe/editor/SplitDiffView.tsx, fe/editor/reviewHunks.ts | 6b | partial (inline hunks with Accept/Reject per hunk and undo; side-by-side review and PDF before/after are 6e's HunkReview) |
 | A5 | Suggested changes with Apply, Review diff, Continue in Spectrum agent | fe/editor/Composer.tsx | 6b | partial (changes shown in the editor to accept or reject; Continue in Spectrum agent is 6e) |
-| A6 | References mode in the same panel | fe/editor/Composer.tsx | 7b | not started |
+| A6 | References mode in the same panel | fe/editor/Composer.tsx | 7b | built (References Helper tab beside the Assistant) |
 | A7 | History of Assistant/References chats and pre-2.0 Edit chats, search, delete; New chat | fe/editor/ChatsList.tsx, be/routes/chats.js | 6b | not started |
 | A8 | Persona picker in Assistant, remembered per chat | fe/editor/Composer.tsx | 6b + 6g | not started |
 | A9 | Model and effort menu in the message box, kept per chat; Manage models… | fe/editor/Composer.tsx | 6b | not started |
@@ -742,7 +742,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | S-SY4 | Show the setup page again | fe/app/SettingsSheet.tsx | 1e | partial (palette command; the Settings button is 11a) |
 | S-SY5 | Tell me when a newer Spectrum is out | fe/app/settings.ts (updateCheck) | 10a | not started |
 | **Editor** | | | | |
-| S-ED1 | Insert `\cite` after adding a reference | fe/app/settings.ts | 7b | not started |
+| S-ED1 | Insert `\cite` after adding a reference | fe/app/settings.ts | 7b | built (Auto-insert \cite) |
 | S-ED2 | Typing: Continue lists, Close maths delimiters | fe/app/settings.ts | 2d | partial (the editor obeys them through `TypingSettings`; the Settings rows are 11a's) |
 | S-ED3 | Show the maths at the cursor | fe/app/settings.ts | 2d | partial (obeyed through `TypingSettings`; the Settings row is 11a's) |
 | S-ED4 | New to-dos go | fe/app/settings.ts | 11c | not started |
@@ -801,7 +801,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | **Search & Web** | | | | |
 | S-SW1 | Default search, connections with keys, SerpApi engine, research keys and emails (OpenAlex, NCBI, Unpaywall), search model | fe/app/SettingsSheet.tsx | 7b + 11a | not started |
 | **Zotero** | | | | |
-| S-ZO1 | Status, Allow in Zotero…, collections, citing, completion switch | fe/editor/ZoteroCite.tsx | 7b | not started |
+| S-ZO1 | Status, Allow in Zotero…, collections, citing, completion switch | fe/editor/ZoteroCite.tsx | 7b | partial (status, Allow, citing in Research › Zotero; the completion switch's pane is 11a) |
 | **Document parsers** | | | | |
 | S-DP1 | Parser choice and per-parser endpoint/key/app ID, Other protocol | fe/app/parsers.ts | 11b | removed (user, 29 Nov) |
 
@@ -933,10 +933,10 @@ New 3.0.0 requirements beyond 2.8.1. Same rules: tick when built, never delete.
 | N5 | Template style-guide audit (LATEX_STYLE 14 points, TYPST_STYLE 12 points) + templates tests in Rust CI | blueprint addendum | 1d | built |
 | N6 | First run: 3 engine cards, 2 AI cards, first project | Blueprint 11 | 1e | built |
 | N7 | Auto-sweep external compiler files into `.spectrum/tex-build/` on open/refresh (`autoTidyAuxFiles`, default on) | blueprint Phase 1 | 1e | built (Settings › Projects toggle is 11a) |
-| N8 | Research: 8 more zero-key sources (DBLP, Europe PMC, INSPIRE-HEP, DOAJ, ERIC, HAL, DataCite/Zenodo, Open Library) | blueprint Phase 7 | 7, 7b | not started |
-| N9 | Research: 5 optional key sources (NASA ADS, CORE, IEEE Xplore, Springer Nature, Scopus), keys in keystore | blueprint Phase 7 | 7, 7b | not started |
-| N10 | Pinned source pills (`researchPinnedSources`) in Settings › Search & Web, + Sources popover, discipline presets | blueprint Phase 7 | 7b, 11a | not started |
-| N11 | Reference Helper: entry-type picker and BibLaTeX (default) / BibTeX toggle on the draft card | Blueprint 6B | 7, 7b | not started |
+| N8 | Research: 8 more zero-key sources (DBLP, Europe PMC, INSPIRE-HEP, DOAJ, ERIC, HAL, DataCite/Zenodo, Open Library) | blueprint Phase 7 | 7, 7b | built |
+| N9 | Research: 5 optional key sources (NASA ADS, CORE, IEEE Xplore, Springer Nature, Scopus), keys in keystore | blueprint Phase 7 | 7, 7b | built |
+| N10 | Pinned source pills (`researchPinnedSources`) in Settings › Search & Web, + Sources popover, discipline presets | blueprint Phase 7 | 7b, 11a | partial (pills, popover, presets, pin in Research; Settings › Search & Web is 11a) |
+| N11 | Reference Helper: entry-type picker and BibLaTeX (default) / BibTeX toggle on the draft card | Blueprint 6B | 7, 7b | built |
 | N12 | Settings › Appearance: Accent colour (Calm Slate default), Provider & agent marks (Line / Full) | Blueprint 3 | 11a | not started |
 | N13 | Composer studio: Circuits (snap grid, wire routing, sub-circuits, siunitx default, CircuiTikZ + CeTZ/Zap) | Blueprint 9A | 9c | not started |
 | N14 | Composer studio: Structures & Mechanics (beams, trusses, reactions, AFD/SFD/BMD, Mohr, fluid statics) | Blueprint 9B | 9d | not started |
@@ -949,7 +949,7 @@ New 3.0.0 requirements beyond 2.8.1. Same rules: tick when built, never delete.
 | N22 | Circuits: per-component capability flags (polarity/invert/mirror) and IC package pin numbers | Blueprint 9A | 9c | not started |
 | N23 | Insert Figure tool: drop/paste/pick, tile picker, sub-figures, crop, alt text, auto packages | Blueprint 13A | 2f | not started |
 | N24 | Insert Table tool: editable grid, clickable rules, siunitx S columns, merges, CSV paste | Blueprint 13B | 2f | not started |
-| N25 | Citation Standard switcher (APA 7 default; Harvard, IEEE, Chicago, MLA, Vancouver, Nature, ACS, Springer/LNCS) that rewrites the bibliography preamble or Typst `#bibliography` and removes stale code in one undoable edit | Blueprint 6B, Phase 7 | 7b | not started |
+| N25 | Citation Standard switcher (APA 7 default; Harvard, IEEE, Chicago, MLA, Vancouver, Nature, ACS, Springer/LNCS) that rewrites the bibliography preamble or Typst `#bibliography` and removes stale code in one undoable edit | Blueprint 6B, Phase 7 | 7b | built |
 | N26 | Every screen matches its blueprint mockup (structure, elements, colours, spacing, icons) or has a logged deviation; nothing clipped at narrowest widths | user, 29 Nov | every UI session; 11f for earlier screens | not started |
 | N19 | siunitx value fields by default in the Composer (accepts `\qty{}{}`, formats typed units; raw toggle) | blueprint addendum | 9c–9e | not started |
 

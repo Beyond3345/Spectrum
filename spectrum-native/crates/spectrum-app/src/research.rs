@@ -158,8 +158,7 @@ impl ResearchPanel {
             cx.new(|cx| InputState::new(window, cx).placeholder("What are you looking for?"));
         let year_from = cx.new(|cx| InputState::new(window, cx).placeholder("From"));
         let year_to = cx.new(|cx| InputState::new(window, cx).placeholder("To"));
-        let zotero_query =
-            cx.new(|cx| InputState::new(window, cx).placeholder("Search your Zotero library"));
+        let zotero_query = cx.new(|cx| InputState::new(window, cx).placeholder("Search Zotero"));
         let subscriptions = vec![
             cx.subscribe_in(&question, window, |this, _, e: &InputEvent, _, cx| {
                 if let InputEvent::PressEnter { .. } = e {
@@ -241,6 +240,12 @@ impl ResearchPanel {
             });
         })
         .detach();
+    }
+
+    /// Opens or closes the `+ Sources` popover.
+    pub fn set_sources_open(&mut self, open: bool, cx: &mut Context<Self>) {
+        self.sources_open = open;
+        cx.notify();
     }
 
     pub fn set_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {

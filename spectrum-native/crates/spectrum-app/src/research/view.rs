@@ -10,14 +10,15 @@ use gpui_kit::{
 };
 use spectrum_references::research::{ResearchResult, deep_research, related_work, verify_claims};
 use spectrum_references::{Rating, ledger_counts, ledger_markdown, ordered_claims};
-use spectrum_theme::{SidebarTab, SpectrumTheme};
+use spectrum_theme::{SidebarTab, SpectrumTheme, ToolbarSlot};
 use spectrum_ui::input::Input;
 use spectrum_ui::menu::PopupMenuItem;
-use spectrum_ui::{IconButton, PillButton, Segmented, SpectrumIcon, card, icon, menu_button};
+use spectrum_ui::{IconButton, PillButton, SpectrumIcon, card, icon, menu_button};
 
 use super::sources::chip;
 use super::{ResearchEvent, ResearchPanel, Show, Tab, plural};
 use crate::home::time_ago;
+use crate::tags::{self, Look, hue, tag};
 
 fn field(
     input: &gpui_kit::Entity<spectrum_ui::input::InputState>,
@@ -81,13 +82,18 @@ pub(super) fn meta_line(r: &ResearchResult) -> String {
     .join(" • ")
 }
 
-fn rating_colours(rating: Rating, theme: &SpectrumTheme) -> (Hsla, Hsla) {
-    match rating {
-        Rating::Supported => (theme.green, theme.green_soft),
-        Rating::Partly => (theme.amber, theme.amber_soft),
-        Rating::Unsupported => (theme.red, theme.red_soft),
-        Rating::NeedsSource => (theme.orange, theme.orange_soft),
-        Rating::NotCheckable => (theme.text_secondary, theme.bg_subtle),
+/// A rating's badge in the plan's colours (Supported green, Needs cite ochre, Unsupported red).
+fn rating_badge(rating: Rating, theme: &SpectrumTheme) -> AnyElement {
+    let (label, slot) = match rating {
+        Rating::Supported => ("Supported", Some(ToolbarSlot::Diagram)),
+        Rating::Partly => ("Partly", Some(ToolbarSlot::Figure)),
+        Rating::Unsupported => ("Unsupported", Some(ToolbarSlot::Insert)),
+        Rating::NeedsSource => ("Needs cite", Some(ToolbarSlot::Table)),
+        Rating::NotCheckable => ("Not checkable", None),
+    };
+    match slot {
+        Some(slot) => tags::badge(label, hue(theme, slot)).into_any_element(),
+        None => badge(label, theme.text_secondary, theme.bg_subtle).into_any_element(),
     }
 }
 
@@ -179,6 +185,7 @@ impl ResearchPanel {
             .into_any_element()
     }
 
+    #[allow(clippy::too_many_lines)]
     fn result_card(
         &self,
         r: &ResearchResult,
@@ -225,32 +232,61 @@ impl ResearchPanel {
             .unwrap_or(0);
         let citing = self.busy.as_deref() == Some(&format!("{}:cite", r.id));
         let (keep_id, drop_id, cite_id) = (id.clone(), id.clone(), id);
-        card(theme)
+        let cite_label = match (citing, r.in_bib.is_empty()) {
+            (true, _) => "Citing…",
+            (false, true) => "+ Cite",
+            (false, false) => "Cite",
+        };
+        div()
             .p(px(9.))
+            .px(px(10.))
+            .rounded(px(9.))
+            .border_1()
+            .border_color(theme.border)
+            .bg(theme.bg_subtle)
             .flex()
             .flex_col()
             .gap(px(4.))
             .when(r.decision == "drop", |d| d.opacity(0.6))
             .child(
                 div()
-                    .id(("result-title", ix))
-                    .text_size(px(12.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(theme.text)
-                    .when_some(link, |d, link| {
-                        d.cursor_pointer()
-                            .hover(gpui_kit::Styled::underline)
-                            .on_click(move |_, _, cx| cx.open_url(&link))
-                    })
-                    .child(r.title.clone()),
+                    .flex()
+                    .items_start()
+                    .gap(px(8.))
+                    .child(
+                        div()
+                            .id(("result-title", ix))
+                            .flex_1()
+                            .min_w_0()
+                            .text_size(px(11.5))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(theme.text)
+                            .when_some(link, |d, link| {
+                                d.cursor_pointer()
+                                    .hover(gpui_kit::Styled::underline)
+                                    .on_click(move |_, _, cx| cx.open_url(&link))
+                            })
+                            .child(r.title.clone()),
+                    )
+                    .child(
+                        tag(("cite", ix), cite_label, Look::Tint(calm), theme).on_click(
+                            cx.listener(move |this, _, _, cx| {
+                                if !this.is_busy() {
+                                    this.cite(&cite_id, cx);
+                                }
+                            }),
+                        ),
+                    ),
             )
             .child(
                 div()
-                    .text_size(px(11.))
-                    .text_color(theme.text_tertiary)
+                    .text_size(px(10.5))
+                    .text_color(theme.text_secondary)
                     .child(meta_line(r)),
             )
-            .child(div().flex().flex_wrap().gap(px(3.)).children(badges))
+            .when(!badges.is_empty(), |d| {
+                d.child(div().flex().flex_wrap().gap(px(3.)).children(badges))
+            })
             .when(!r.why.is_empty(), |d| {
                 let lead = match r.suggest.as_str() {
                     "keep" => "Keep? ",
@@ -264,7 +300,7 @@ impl ResearchPanel {
                 };
                 d.child(
                     div()
-                        .text_size(px(11.))
+                        .text_size(px(10.5))
                         .text_color(theme.text_secondary)
                         .child(format!("{lead}{}{theme_note}", r.why)),
                 )
@@ -272,6 +308,7 @@ impl ResearchPanel {
             .child(
                 div()
                     .flex()
+                    .flex_wrap()
                     .items_center()
                     .gap(px(4.))
                     .child(
@@ -283,26 +320,70 @@ impl ResearchPanel {
                         chip(("drop", ix), "Drop", r.decision == "drop", theme).on_click(
                             cx.listener(move |this, _, _, cx| this.decide(&drop_id, "drop", cx)),
                         ),
-                    )
-                    .child(div().flex_1())
-                    .child(
-                        PillButton::secondary(
-                            ("cite", ix),
-                            if r.in_bib.is_empty() {
-                                "+ Cite"
-                            } else {
-                                "Cite"
-                            },
-                        )
-                        .icon(if citing {
-                            SpectrumIcon::Spinner
-                        } else {
-                            SpectrumIcon::Cite
-                        })
-                        .disabled(self.is_busy())
-                        .on_click(cx.listener(move |this, _, _, cx| this.cite(&cite_id, cx))),
                     ),
             )
+            .into_any_element()
+    }
+
+    /// Blueprint 6's ledger card: CLAIMS LEDGER (VERIFY CLAIMS), the claims quoted with their badges.
+    pub(super) fn ledger_card(&self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> AnyElement {
+        let rows: Vec<AnyElement> = ordered_claims(&self.claims, true)
+            .into_iter()
+            .take(4)
+            .enumerate()
+            .map(|(ix, c)| {
+                div()
+                    .id(("ledger-row", ix))
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .py(px(3.))
+                    .when(ix > 0, |d| d.border_t_1().border_color(theme.border))
+                    .cursor_pointer()
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_size(px(11.))
+                            .text_color(theme.text)
+                            .child(format!("\"{}\"", c.text)),
+                    )
+                    .child(rating_badge(c.rating, theme))
+                    .on_click(cx.listener(|this, _, _, cx| this.set_tab(Tab::Claims, cx)))
+                    .into_any_element()
+            })
+            .collect();
+        let empty = rows.is_empty();
+        div()
+            .p(px(8.))
+            .px(px(10.))
+            .rounded(px(9.))
+            .border_1()
+            .border_color(theme.border)
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .id("ledger-verify")
+                    .mb(px(5.))
+                    .text_size(px(10.5))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(theme.text_secondary)
+                    .cursor_pointer()
+                    .hover(|s| s.text_color(theme.text))
+                    .child("CLAIMS LEDGER (VERIFY CLAIMS)")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        let t = verify_claims(this.session.as_ref());
+                        this.task(t, cx);
+                    })),
+            )
+            .children(rows)
+            .when(empty, |d| {
+                d.child(div().text_size(px(11.)).text_color(theme.text_tertiary).child(
+                    "No claims checked yet. Verify claims checks the open file against its sources.",
+                ))
+            })
             .into_any_element()
     }
 
@@ -672,6 +753,7 @@ impl ResearchPanel {
                     },
                 )),
             )
+            .child(self.ledger_card(theme, cx))
             .child(heading("SESSIONS", theme))
             .children(sessions)
             .when(self.sessions.is_empty(), |d| {
@@ -691,7 +773,6 @@ impl ResearchPanel {
             .into_iter()
             .enumerate()
             .map(|(ix, c)| {
-                let (fg, soft) = rating_colours(c.rating, theme);
                 let (file, line, id) = (c.file.clone(), c.line, c.id.clone());
                 let read = c.read.clone();
                 card(theme)
@@ -704,7 +785,7 @@ impl ResearchPanel {
                             .flex()
                             .flex_wrap()
                             .gap(px(3.))
-                            .child(badge(c.rating.label(), fg, soft))
+                            .child(rating_badge(c.rating, theme))
                             .children(
                                 c.keys.iter().map(|k| {
                                     badge(k.clone(), theme.text_secondary, theme.bg_subtle)
@@ -817,6 +898,7 @@ impl ResearchPanel {
                     .child(
                         div()
                             .flex()
+                            .flex_wrap()
                             .gap(px(4.))
                             .child(chip("worst", "Problems first", self.worst, theme).on_click(cx.listener(
                                 |this, _, _, cx| {
@@ -842,24 +924,51 @@ impl Render for ResearchPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<SpectrumTheme>().clone();
         let tab = self.tab;
-        let tabs = Segmented::new("research-tabs")
-            .item("Search")
-            .item("Claims")
-            .item("Zotero")
-            .selected(match tab {
-                Tab::Search => 0,
-                Tab::Claims => 1,
-                Tab::Zotero => 2,
-            })
-            .on_select(cx.listener(|this, ix: &usize, _, cx| {
-                let tab = [Tab::Search, Tab::Claims, Tab::Zotero][*ix];
-                this.set_tab(tab, cx);
+        let calm = theme.sidebar_tab(SidebarTab::Research);
+        let tabs = [
+            (Tab::Search, SpectrumIcon::Search, "Search"),
+            (Tab::Claims, SpectrumIcon::Review, "Claims Ledger"),
+            (Tab::Zotero, SpectrumIcon::Zotero, "Zotero"),
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(ix, (t, glyph, label))| {
+            let on = t == tab;
+            let look = if on { Look::Tint(calm) } else { Look::Plain };
+            let colour = if on { calm.text } else { theme.text_secondary };
+            let mut pill = tag(("research-tab", ix), "", look, &theme);
+            pill = pill.child(icon(glyph, 11., colour)).child(label);
+            pill.on_click(cx.listener(move |this, _, _, cx| this.set_tab(t, cx)))
+                .into_any_element()
+        })
+        .collect::<Vec<_>>();
+        let shown = spectrum_references::research::sources::all_sources()
+            .iter()
+            .filter(|s| !matches!(s.id(), "web" | "zotero" | "bib"))
+            .count();
+        let pinned = div()
+            .id("pin-in-settings")
+            .ml_auto()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(3.))
+            .text_size(px(10.5))
+            .text_color(theme.text_tertiary)
+            .cursor_pointer()
+            .child(format!("Pinned: {} of {shown} •", self.pinned.len()))
+            .child(icon(SpectrumIcon::Settings, 10., theme.text_tertiary))
+            .child("Pin in Settings")
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.tab = Tab::Search;
+                this.sources_open = true;
+                cx.notify();
             }));
         let body = match tab {
             Tab::Search => div()
                 .flex()
                 .flex_col()
-                .gap(px(10.))
+                .gap(px(8.))
                 .child(self.search_form(&theme, cx))
                 .child(if self.session.is_some() {
                     self.session_view(&theme, cx)
@@ -877,8 +986,25 @@ impl Render for ResearchPanel {
             .size_full()
             .flex()
             .flex_col()
-            .gap(px(8.))
-            .child(div().px(px(2.)).child(tabs))
+            .rounded(px(12.))
+            .border_1()
+            .border_color(theme.border)
+            .overflow_hidden()
+            .child(
+                div()
+                    .flex_none()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(px(5.))
+                    .px(px(8.))
+                    .py(px(6.))
+                    .bg(theme.bg_subtle)
+                    .border_b_1()
+                    .border_color(theme.border)
+                    .children(tabs)
+                    .child(pinned),
+            )
             .child(
                 div()
                     .id("research-scroll")
@@ -886,8 +1012,8 @@ impl Render for ResearchPanel {
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
-                    .px(px(2.))
-                    .pb(px(8.))
+                    .bg(theme.bg_panel)
+                    .p(px(10.))
                     .child(body),
             )
     }

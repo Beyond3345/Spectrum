@@ -8,39 +8,27 @@ use gpui_kit::{
 use serde_json::Value;
 use spectrum_references::research::set_source_key;
 use spectrum_references::research::sources::{Preset, Source, all_sources, source};
-use spectrum_theme::{SidebarTab, SpectrumTheme};
+use spectrum_theme::{SidebarTab, SpectrumTheme, ToolbarSlot};
 use spectrum_ui::input::{Input, InputState};
-use spectrum_ui::{PillButton, SpectrumIcon, Tone, icon, show_notice};
+use spectrum_ui::{PillButton, Tone, show_notice};
 
 use super::ResearchPanel;
 use crate::runtime::spawn_tokio;
+use crate::tags::{Look, hue, tag};
 
-/// A pill: on (tinted, with a check) or off, its label always there.
+/// A switch in the plan's `.tag` look: on is the Research teal tint, off plain.
 pub(super) fn chip(
     id: impl Into<gpui_kit::ElementId>,
     label: impl Into<gpui_kit::SharedString>,
     on: bool,
     theme: &SpectrumTheme,
 ) -> gpui_kit::Stateful<gpui_kit::Div> {
-    let calm = theme.sidebar_tab(SidebarTab::Research);
-    div()
-        .id(id)
-        .flex_none()
-        .flex()
-        .items_center()
-        .gap(px(4.))
-        .h(px(24.))
-        .px(px(9.))
-        .rounded_full()
-        .border_1()
-        .border_color(if on { calm.fg } else { theme.border })
-        .bg(if on { calm.active } else { theme.bg_panel })
-        .text_size(px(12.))
-        .text_color(if on { calm.text } else { theme.text_secondary })
-        .cursor_pointer()
-        .hover(move |s| s.bg(calm.hover))
-        .when(on, |d| d.child(icon(SpectrumIcon::Check, 11., calm.fg)))
-        .child(label.into())
+    let look = if on {
+        Look::Tint(theme.sidebar_tab(SidebarTab::Research))
+    } else {
+        Look::Plain
+    };
+    tag(id, label, look, theme)
 }
 
 fn small_label(text: &'static str, theme: &SpectrumTheme) -> impl IntoElement + use<> {
@@ -157,52 +145,155 @@ impl ResearchPanel {
         cx.notify();
     }
 
-    /// "Pinned: 5 of 21 • ⚙ Pin in Settings", the pinned pills and `+ Sources ▾`.
+    /// The pinned pills, each in its own pastel (struck through when off), and `+ Sources ▾`.
     pub(super) fn sources_row(&self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> AnyElement {
-        let total = all_sources().len();
         let pills = self.pinned.iter().filter_map(|id| source(id)).map(|s| {
             let id = s.id();
             let on = self.chosen.contains(id) && (!s.needs_key() || self.keyed.contains(id));
-            chip(("pin", id.as_ptr() as usize), s.label(), on, theme).on_click(cx.listener(
-                move |this, _, window, cx| {
-                    if source(id)
-                        .is_some_and(spectrum_references::research::sources::Source::needs_key)
-                        && !this.keyed.contains(id)
-                    {
+            let look = if on {
+                Look::Text(source_hue(id, theme).text)
+            } else {
+                Look::Plain
+            };
+            tag(("pin", source_ix(id)), s.label(), look, theme)
+                .when(!on, |d| d.line_through().text_color(theme.text_tertiary))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    if source(id).is_some_and(Source::needs_key) && !this.keyed.contains(id) {
                         this.sources_open = true;
                         this.begin_key(id, window, cx);
                     } else {
                         this.toggle_source(id, cx);
                     }
-                },
-            ))
+                }))
         });
         let open = self.sources_open;
         div()
             .flex()
             .flex_col()
-            .gap(px(6.))
-            .child(
-                div()
-                    .text_size(px(11.))
-                    .text_color(theme.text_tertiary)
-                    .child(format!(
-                        "Pinned: {} of {total} · {} on",
-                        self.pinned.len(),
-                        self.ready_sources().len()
-                    )),
-            )
+            .gap(px(8.))
             .child(
                 div().flex().flex_wrap().gap(px(4.)).children(pills).child(
-                    chip("sources-more", "+ Sources", open, theme)
-                        .child(icon(SpectrumIcon::ChevronDown, 10., theme.text_tertiary))
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.sources_open = !this.sources_open;
-                            cx.notify();
-                        })),
+                    tag(
+                        "sources-more",
+                        if open {
+                            "+ Sources ▴"
+                        } else {
+                            "+ Sources ▾"
+                        },
+                        Look::Subtle,
+                        theme,
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.sources_open = !this.sources_open;
+                        cx.notify();
+                    })),
                 ),
             )
-            .when(open, |d| d.child(self.sources_popover(theme, cx)))
+            .child(if open {
+                self.sources_popover(theme, cx)
+            } else {
+                self.sources_summary(theme, cx)
+            })
+            .into_any_element()
+    }
+
+    /// Blueprint 6's dashed box: the +8 zero-key and +5 key sources and the presets, each name a switch.
+    fn sources_summary(&self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> AnyElement {
+        let name = |s: &'static dyn Source, this: &Self, cx: &mut Context<Self>| {
+            let id = s.id();
+            let ready = !s.needs_key() || this.keyed.contains(id);
+            let on = ready && this.chosen.contains(id);
+            div()
+                .id(("summary", source_ix(id)))
+                .cursor_pointer()
+                .text_color(if on {
+                    source_hue(id, theme).text
+                } else {
+                    theme.text_secondary
+                })
+                .when(on, |d| d.font_weight(FontWeight::SEMIBOLD))
+                .child(s.label())
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    if source(id).is_some_and(Source::needs_key) && !this.keyed.contains(id) {
+                        this.sources_open = true;
+                        this.begin_key(id, window, cx);
+                    } else {
+                        this.toggle_source(id, cx);
+                    }
+                }))
+                .into_any_element()
+        };
+        let pinned = |id: &str| self.pinned.iter().any(|p| p == id);
+        let local = ["web", "zotero", "bib"];
+        let (keyed, free): (Vec<&'static dyn Source>, Vec<&'static dyn Source>) = all_sources()
+            .iter()
+            .copied()
+            .filter(|s| !pinned(s.id()) && !local.contains(&s.id()))
+            .partition(|s| s.needs_key());
+        let line = |head: String, names: Vec<AnyElement>, theme: &SpectrumTheme| {
+            let mut row = div().flex().flex_wrap().gap_x(px(4.)).child(
+                div()
+                    .min_w_0()
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(theme.text)
+                    .child(head),
+            );
+            for (i, n) in names.into_iter().enumerate() {
+                if i > 0 {
+                    row = row.child(div().text_color(theme.text_tertiary).child("·"));
+                }
+                row = row.child(n);
+            }
+            row
+        };
+        let free_names: Vec<AnyElement> = free.iter().map(|s| name(*s, self, cx)).collect();
+        let key_names: Vec<AnyElement> = keyed.iter().map(|s| name(*s, self, cx)).collect();
+        let presets = Preset::ALL.iter().map(|p| {
+            let p = *p;
+            div()
+                .id(("preset-name", p as usize))
+                .cursor_pointer()
+                .text_color(theme.text_secondary)
+                .hover(|s| s.text_color(theme.text))
+                .child(p.label())
+                .on_click(cx.listener(move |this, _, _, cx| this.use_preset(p, cx)))
+        });
+        let mut preset_row = div()
+            .flex()
+            .flex_wrap()
+            .gap_x(px(4.))
+            .text_color(theme.text_tertiary)
+            .child("Presets:");
+        for (i, p) in presets.enumerate() {
+            if i > 0 {
+                preset_row = preset_row.child("·");
+            }
+            preset_row = preset_row.child(p);
+        }
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(3.))
+            .px(px(9.))
+            .py(px(6.))
+            .rounded(px(8.))
+            .border_1()
+            .border_dashed()
+            .border_color(theme.border)
+            .bg(theme.bg_subtle)
+            .text_size(px(10.5))
+            .text_color(theme.text_secondary)
+            .child(line(
+                format!("+{} Zero-Key:", free.len()),
+                free_names,
+                theme,
+            ))
+            .child(line(
+                format!("+{} Optional Key (Keychain/DPAPI):", keyed.len()),
+                key_names,
+                theme,
+            ))
+            .child(preset_row)
             .into_any_element()
     }
 
@@ -213,12 +304,13 @@ impl ResearchPanel {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let id = s.id();
+        let ix = source_ix(id);
         let keyed = !s.needs_key() || self.keyed.contains(id);
         let on = keyed && self.chosen.contains(id);
         let pinned = self.pinned.iter().any(|p| p == id);
         let link = |label: &'static str, key: &'static str| {
             div()
-                .id((key, id.as_ptr() as usize))
+                .id((key, ix))
                 .text_size(px(11.))
                 .text_color(theme.text_tertiary)
                 .cursor_pointer()
@@ -231,19 +323,24 @@ impl ResearchPanel {
             .items_center()
             .gap(px(6.))
             .child(
-                chip(("src", id.as_ptr() as usize), s.label(), on, theme)
-                    .when(!keyed, |d| d.opacity(0.6))
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        if this.keyed.contains(id)
-                            || !source(id).is_some_and(
-                                spectrum_references::research::sources::Source::needs_key,
-                            )
-                        {
-                            this.toggle_source(id, cx);
-                        } else {
-                            this.begin_key(id, window, cx);
-                        }
-                    })),
+                tag(
+                    ("src", ix),
+                    s.label(),
+                    if on {
+                        Look::Text(source_hue(id, theme).text)
+                    } else {
+                        Look::Plain
+                    },
+                    theme,
+                )
+                .when(!on, |d| d.line_through().text_color(theme.text_tertiary))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    if this.keyed.contains(id) || !source(id).is_some_and(Source::needs_key) {
+                        this.toggle_source(id, cx);
+                    } else {
+                        this.begin_key(id, window, cx);
+                    }
+                })),
             )
             .child(div().flex_1())
             .when(s.needs_key(), |d| {
@@ -263,7 +360,7 @@ impl ResearchPanel {
     fn sources_popover(&self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> AnyElement {
         let presets = Preset::ALL.iter().map(|p| {
             let p = *p;
-            chip(("preset", p as usize), p.label(), false, theme)
+            tag(("preset", p as usize), p.label(), Look::Plain, theme)
                 .on_click(cx.listener(move |this, _, _, cx| this.use_preset(p, cx)))
         });
         let (keyed, free): (Vec<&'static dyn Source>, Vec<&'static dyn Source>) =
@@ -275,14 +372,11 @@ impl ResearchPanel {
                 .flex_col()
                 .gap(px(6.))
                 .p(px(8.))
-                .rounded(px(10.))
+                .rounded(px(8.))
                 .bg(theme.bg_subtle)
-                .child(
-                    div()
-                        .text_size(px(11.))
-                        .text_color(theme.text_secondary)
-                        .child(format!("{label}: the key stays in this computer’s keychain. Leave it empty to forget it.")),
-                )
+                .child(div().text_size(px(11.)).text_color(theme.text_secondary).child(format!(
+                    "{label}: the key stays in this computer’s keychain. Leave it empty to forget it."
+                )))
                 .child(
                     div()
                         .h(px(28.))
@@ -296,27 +390,32 @@ impl ResearchPanel {
                 .child(
                     div()
                         .flex()
+                        .flex_wrap()
                         .gap(px(6.))
-                        .child(PillButton::primary("key-save", "Save key").on_click(cx.listener(
-                            |this, _, window, cx| this.save_key(window, cx),
-                        )))
-                        .child(PillButton::secondary("key-cancel", "Cancel").on_click(cx.listener(
-                            |this, _, _, cx| {
+                        .child(
+                            PillButton::primary("key-save", "Save key").on_click(
+                                cx.listener(|this, _, window, cx| this.save_key(window, cx)),
+                            ),
+                        )
+                        .child(PillButton::secondary("key-cancel", "Cancel").on_click(
+                            cx.listener(|this, _, _, cx| {
                                 this.key_entry = None;
                                 cx.notify();
-                            },
-                        ))),
+                            }),
+                        )),
                 )
         });
         div()
             .flex()
             .flex_col()
             .gap(px(5.))
-            .p(px(8.))
-            .rounded(px(12.))
+            .px(px(9.))
+            .py(px(6.))
+            .rounded(px(8.))
             .border_1()
+            .border_dashed()
             .border_color(theme.border)
-            .bg(theme.bg_panel)
+            .bg(theme.bg_subtle)
             .child(small_label("PRESETS", theme))
             .child(div().flex().flex_wrap().gap(px(4.)).children(presets))
             .child(small_label("ZERO-KEY SOURCES", theme))
@@ -324,6 +423,36 @@ impl ResearchPanel {
             .child(small_label("OPTIONAL KEY (KEYCHAIN / DPAPI)", theme))
             .children(keyed.into_iter().map(|s| self.source_line(s, theme, cx)))
             .children(key_box)
+            .child(
+                div()
+                    .text_size(px(10.5))
+                    .text_color(theme.text_tertiary)
+                    .child(
+                        "Pin keeps a source among the pills; Settings › Search & Web orders them.",
+                    ),
+            )
             .into_any_element()
     }
+}
+
+/// A source's place in the list, for element ids.
+fn source_ix(id: &str) -> usize {
+    all_sources().iter().position(|s| s.id() == id).unwrap_or(0)
+}
+
+/// Each source's pastel: Blueprint 6's five (OpenAlex blue, Semantic Scholar teal, arXiv red, Crossref
+/// apricot, PubMed green), the rest through the other calm hues.
+pub(super) fn source_hue(id: &str, theme: &SpectrumTheme) -> spectrum_theme::Calm {
+    use ToolbarSlot::{
+        Agent, Assistant, Diagram, Figure, Grammar, Insert, Insights, Jyutping, Table, Tools,
+    };
+    let slot = match id {
+        "openalex" => Grammar,
+        "semanticscholar" => Jyutping,
+        "arxiv" => Insert,
+        "crossref" => Figure,
+        "pubmed" => Diagram,
+        _ => [Insights, Tools, Assistant, Agent, Table][source_ix(id) % 5],
+    };
+    hue(theme, slot)
 }

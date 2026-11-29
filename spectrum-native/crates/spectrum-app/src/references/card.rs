@@ -16,6 +16,8 @@ pub(crate) struct DraftCard {
     pub fields: Vec<(String, Entity<InputState>)>,
     pub locator_kind: Option<LocatorKind>,
     pub locator: Entity<InputState>,
+    /// The fields are open for editing.
+    pub editing: bool,
 }
 
 /// The card's fields in order: the year (a web page's date), title, authors, then the rest the type shows.
@@ -97,6 +99,7 @@ impl DraftCard {
             fields,
             locator_kind: None,
             locator,
+            editing: false,
         }
     }
 

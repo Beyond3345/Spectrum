@@ -474,6 +474,7 @@ def f(x):
         projects_home(&mut cx, temp.path());
         assistant(&mut cx, &paths, temp.path());
         references(&mut cx, &paths, temp.path());
+        widths(&mut cx, temp.path());
     }
 
     /// An answer as it streams (Markdown, a formula drawn by Typst, a change on its way), then its
@@ -1178,6 +1179,153 @@ The measurements agree with the model to within two per cent.
             cx.update(|cx| helper.update(cx, |h, cx| h.set_standard_open(true, cx)));
             settle(cx);
             save(cx, window, &format!("standard-menu-{suffix}"));
+        }
+    }
+    /// A view on the sidebar's or the editor column's background with the sidebar's 8 px padding.
+    struct Pad(gpui_kit::AnyView);
+
+    impl gpui_kit::Render for Pad {
+        fn render(
+            &mut self,
+            _: &mut gpui_kit::Window,
+            cx: &mut gpui_kit::Context<Self>,
+        ) -> impl gpui_kit::IntoElement {
+            use gpui_kit::{ParentElement as _, Styled as _};
+            let theme = cx.global::<SpectrumTheme>();
+            gpui_kit::div()
+                .size_full()
+                .p(px(8.))
+                .bg(theme.bg_panel)
+                .text_color(theme.text)
+                .child(self.0.clone())
+        }
+    }
+
+    /// Research at the sidebar's narrowest (200 px) and default (268 px) widths, and the Reference Helper at
+    /// the editor column's narrowest (280 px) and a wide one, so nothing is clipped (session 7b).
+    fn widths(cx: &mut VisualTestAppContext, dir: &Path) {
+        use spectrum_app::references::ReferenceHelper;
+        use spectrum_app::research::{ResearchPanel, Tab};
+        for (suffix, mode) in [("light", ThemeMode::Light), ("dark", ThemeMode::Dark)] {
+            set_theme(cx, mode, ColourStyle::Spectrum);
+            let root = dir.join(format!("refs-{suffix}")).join("thesis-2026");
+            for width in [200.0_f32, 268.] {
+                let mut panel = None;
+                let window = cx
+                    .open_offscreen_window(size(px(width), px(1000.)), |window, cx| {
+                        let view = cx.new(|cx| {
+                            ResearchPanel::new(
+                                root.clone(),
+                                None,
+                                std::rc::Rc::new(|_| None),
+                                window,
+                                cx,
+                            )
+                        });
+                        panel = Some(view.clone());
+                        let pad = cx.new(|_| Pad(view.into()));
+                        cx.new(|cx| Root::new(pad, window, cx))
+                    })
+                    .unwrap();
+                let panel = panel.unwrap();
+                settle(cx);
+                save(cx, window, &format!("research-home-{width}-{suffix}"));
+                cx.update(|cx| panel.update(cx, |p, cx| p.open_session(Some("s1".into()), cx)));
+                settle(cx);
+                save(cx, window, &format!("research-session-{width}-{suffix}"));
+                cx.update(|cx| {
+                    panel.update(cx, |p, cx| {
+                        p.open_session(None, cx);
+                        p.set_sources_open(true, cx);
+                    });
+                });
+                settle(cx);
+                save(cx, window, &format!("research-sources-{width}-{suffix}"));
+                cx.update(|cx| panel.update(cx, |p, cx| p.set_tab(Tab::Claims, cx)));
+                settle(cx);
+                save(cx, window, &format!("research-claims-{width}-{suffix}"));
+                cx.update(|cx| panel.update(cx, |p, cx| p.set_tab(Tab::Zotero, cx)));
+                settle(cx);
+                save(cx, window, &format!("research-zotero-{width}-{suffix}"));
+            }
+            let main = std::fs::read_to_string(root.join("main.tex")).unwrap();
+            for width in [280.0_f32, 900.] {
+                let mut helper = None;
+                let window = cx
+                    .open_offscreen_window(size(px(width), px(1500.)), |window, cx| {
+                        let view =
+                            cx.new(|cx| ReferenceHelper::new(root.clone(), None, window, cx));
+                        helper = Some(view.clone());
+                        let pad = cx.new(|_| Pad(view.into()));
+                        cx.new(|cx| Root::new(pad, window, cx))
+                    })
+                    .unwrap();
+                let helper = helper.unwrap();
+                cx.update_window(window.into(), |_, window, cx| {
+                    helper.update(cx, |h, cx| {
+                        h.set_document(&main, spectrum_references::DocLanguage::Latex, cx);
+                        h.show_resolved(sample_draft(), window, cx);
+                    });
+                })
+                .unwrap();
+                settle(cx);
+                save(cx, window, &format!("reference-helper-{width}-{suffix}"));
+                cx.update(|cx| helper.update(cx, |h, cx| h.scroll_to_end(cx)));
+                settle(cx);
+                save(cx, window, &format!("reference-card-{width}-{suffix}"));
+                cx.update(|cx| {
+                    helper.update(cx, |h, cx| {
+                        h.scroll_to_top(cx);
+                    });
+                });
+                cx.update(|cx| helper.update(cx, |h, cx| h.set_standard_open(true, cx)));
+                settle(cx);
+                save(cx, window, &format!("standard-menu-{width}-{suffix}"));
+            }
+        }
+    }
+
+    fn sample_draft() -> spectrum_references::Resolved {
+        use spectrum_references::{Draft, ItemResult, Resolved, Status, Style};
+        let draft = Draft {
+            kind: "article".into(),
+            key: "chen2024cmos".into(),
+            fields: [
+                ("author", "Chen, L. and Patel, R."),
+                ("title", "Low-Power Subthreshold CMOS Biasing"),
+                ("journal", "IEEE JSSC"),
+                ("year", "2024"),
+                ("doi", "10.1109/JSSC.2024.3389102"),
+            ]
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect(),
+        };
+        Resolved {
+            results: vec![ItemResult {
+                input: "10.1109/JSSC.2024.3389102".into(),
+                status: Status::Draft,
+                key: String::new(),
+                bibtex: String::new(),
+                bib_file: "refs.bib".into(),
+                title: "Low-Power Subthreshold CMOS Biasing".into(),
+                authors: Vec::new(),
+                year: "2024".into(),
+                doi: "10.1109/JSSC.2024.3389102".into(),
+                message: String::new(),
+                candidates: Vec::new(),
+                draft: Some(draft),
+                source: "doi.org".into(),
+                verified: true,
+                work: String::new(),
+            }],
+            bib_file: "refs.bib".into(),
+            bib_included: true,
+            style: Style {
+                biblatex: true,
+                legacy_urls: false,
+            },
+            keys: vec!["knuth".into()],
         }
     }
 }
