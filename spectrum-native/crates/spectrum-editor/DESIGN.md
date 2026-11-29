@@ -244,6 +244,29 @@ bracket and `$` closing removes most of those keystrokes.
 
 The view's own tests run headless on both systems (GPUI's test platform: `src/view/tests.rs`).
 
+## Input, find and smart typing (built in 2d)
+
+GPUI code in `src/view/{input,typing,find,find_bar,preview,todo_marks}.rs`; pure logic in `src/{tex_context,typing,
+snippets,search,maths}.rs`, each with 2.8's `*.check.ts` cases as tests.
+
+- **Input methods** go through `view/input.rs`. With several cursors the platform's range is the primary's and every
+  cursor takes the same change relative to its own place (Zed's way), so a composition types at all of them. It opens
+  an undo group (after breaking the typing before it), and a commit, `unmark_text` or an empty composition closes it.
+  Smart typing never runs on composed text. Tested through GPUI's `ElementInputHandler` (`view/tests/ime.rs`): Pinyin,
+  Jyutping with a selected candidate, U+282E2 (a surrogate pair), emoji, the accent popover, two cursors, cancel, and
+  where the candidate window goes. The test platform cannot drive a real IME: hand tests remain (Windows checklist).
+- **What typing keeps by position** (a composition, closers to step over, snippet fields) is moved through this view's
+  own edits at once in `edited`: the document's event arrives only after the code that made the edit has set them anew,
+  and mapping them again there moved them twice.
+- **`tex_context`** is a hand-written scanner in place of 2.8's lookahead regex (the `regex` crate has none); it answers
+  maths/text/definition and the open environments for `$`, Return, the maths preview and Preview this figure. It scans
+  from the top of the file (a few ms at 20,000 lines), only on those keys and when the cursor rests.
+- **Find** runs `regex` over a rope snapshot on the background executor; a result for an older version is dropped and
+  the newer edit searches again. Next, Replace and All search at once on the UI thread if the text moved on.
+- **The maths preview** asks rather than renders: `PreviewEvent::Maths` after 250 ms, and the popover shows what comes
+  back. 2.8 used KaTeX in the WebView; 3.0.0 has no maths renderer yet, so the snapshot draws one with `latex` and
+  `dvisvgm`. Preview this figure (C19) is the same: the editor picks the piece, 3d compiles it.
+
 ## What 2b–2e do differently from the plan
 
 - **Bytes, not chars.** ropey 2 is byte-indexed; every offset in the crate's API is a UTF-8 byte.

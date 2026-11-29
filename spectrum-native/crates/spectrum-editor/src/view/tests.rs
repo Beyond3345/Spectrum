@@ -15,10 +15,23 @@ use super::*;
 use crate::layout::SHAPED_LINE_CAP;
 use crate::{Language, Selection};
 
+mod find;
+mod ime;
+mod marks;
+mod smart;
+
 const NESTED: &str = "\\begin{document}\n\\begin{enumerate}\n  \\item Find the domain.\n  \\begin{align*}\n    x &= 1\n  \\end{align*}\n\\end{enumerate}\n\\end{document}\n";
 
 fn editor<'a>(
     text: &str,
+    cx: &'a mut TestAppContext,
+) -> (Entity<EditorView>, &'a mut VisualTestContext) {
+    editor_in(text, Some(Language::Latex), cx)
+}
+
+fn editor_in<'a>(
+    text: &str,
+    language: Option<Language>,
     cx: &'a mut TestAppContext,
 ) -> (Entity<EditorView>, &'a mut VisualTestContext) {
     cx.update(|cx| {
@@ -30,7 +43,7 @@ fn editor<'a>(
         crate::init(cx);
     });
     let (view, cx) = cx.add_window_view(|window, cx| {
-        let document = cx.new(|cx| SharedDocument::new(text, Some(Language::Latex), cx));
+        let document = cx.new(|cx| SharedDocument::new(text, language, cx));
         let view = EditorView::new(document, window, cx);
         window.focus(&view.focus_handle, cx);
         view

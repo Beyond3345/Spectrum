@@ -361,6 +361,7 @@ def f(x):
         for (suffix, mode) in [("light", ThemeMode::Light), ("dark", ThemeMode::Dark)] {
             set_theme(&mut cx, mode, ColourStyle::Spectrum);
             editor_snapshots(&mut cx, suffix);
+            editor_input_snapshots(&mut cx, suffix);
             let (window, _) = open_shell(&mut cx, paths.clone());
             save(&mut cx, window, &format!("home-{suffix}"));
 
@@ -539,6 +540,93 @@ The measurements agree with the model to within two per cent.
             assert_ne!(cx.read(|cx| workspace.read(cx).diagnostics().len()), 0);
             save(cx, window, &format!("loop-error-{suffix}"));
         }
+    }
+
+    /// Session 2d: an input-method composition, the find bar, a snippet being filled in and the
+    /// maths preview (rendered here by latex and dvisvgm when they are installed).
+    fn editor_input_snapshots(cx: &mut VisualTestAppContext, suffix: &str) {
+        use gpui_kit::{Bounds, ElementInputHandler, InputHandler};
+
+        // Jyutping being composed in the middle of a sentence
+        let (window, editor) = open_editor(cx, LATEX, Language::Latex, " to exactly one");
+        cx.update_window(window.into(), |_, window, cx| {
+            let mut handler = ElementInputHandler::new(Bounds::default(), editor.clone());
+            handler.replace_and_mark_text_in_range(None, " nei5 hou2", Some(10..10), window, cx);
+            handler.replace_and_mark_text_in_range(None, " 你好 hou2", Some(1..3), window, cx);
+        })
+        .unwrap();
+        save(cx, window, &format!("editor-ime-{suffix}"));
+
+        // the find bar over "domain", the second match current
+        let (window, editor) = open_editor(cx, LATEX, Language::Latex, "{domain}");
+        let at = LATEX.find("{domain}").unwrap() + 1;
+        cx.update_window(window.into(), |_, window, cx| {
+            editor.update(cx, |v, cx| {
+                v.set_selections(Selection::new(at, at + 6).into(), cx);
+                v.deploy_find(window, cx);
+            });
+        })
+        .unwrap();
+        settle(cx);
+        cx.update(|cx| editor.update(cx, |v, cx| v.find_next(true, cx)));
+        save(cx, window, &format!("editor-find-{suffix}"));
+
+        // a snippet expanded by its trigger and Tab: the first field selected, the others tinted
+        let text = LATEX.replace("\\begin{enumerate}", "thm\n\\begin{enumerate}");
+        let (window, _) = open_editor(cx, &text, Language::Latex, "\n\\begin{enumerate}");
+        cx.simulate_keystrokes(window.into(), "tab");
+        save(cx, window, &format!("editor-snippet-{suffix}"));
+
+        // the maths at the cursor, under it
+        let (window, editor) = open_editor(cx, LATEX, Language::Latex, "x^2$. The");
+        // the preview waits for the cursor to rest (250 ms, on the test's clock)
+        cx.advance_clock(Duration::from_millis(300));
+        settle(cx);
+        let tex = cx
+            .read(|cx| editor.read(cx).maths_preview().map(|s| s.tex.clone()))
+            .unwrap();
+        let colour =
+            cx.read(|cx| gpui_kit::Rgba::from(cx.global::<spectrum_theme::SpectrumTheme>().text));
+        let dir = tempfile::tempdir().unwrap();
+        match render_maths(dir.path(), &tex, colour) {
+            Some(svg) => {
+                cx.update(|cx| editor.update(cx, |v, cx| v.set_maths_image(&tex, svg, cx)));
+            }
+            None => cx.update(|cx| {
+                editor.update(cx, |v, cx| {
+                    v.set_maths_note(&tex, "No preview: latex isn’t installed here.", cx);
+                });
+            }),
+        }
+        save(cx, window, &format!("editor-maths-{suffix}"));
+    }
+
+    /// The maths as an SVG by latex and dvisvgm, in the theme's text colour; `None` without them.
+    fn render_maths(dir: &Path, tex: &str, colour: gpui_kit::Rgba) -> Option<PathBuf> {
+        use std::process::Command;
+        let source = format!(
+            "\\documentclass[preview,border=1pt]{{standalone}}\\usepackage{{amsmath,amssymb,xcolor}}\\begin{{document}}\\color[rgb]{{{:.3},{:.3},{:.3}}}${tex}$\\end{{document}}",
+            colour.r, colour.g, colour.b
+        );
+        std::fs::write(dir.join("maths.tex"), source).ok()?;
+        let latex = Command::new("latex")
+            .args(["-interaction=nonstopmode", "maths.tex"])
+            .current_dir(dir)
+            .output()
+            .ok()?;
+        let svg = Command::new("dvisvgm")
+            .args([
+                "--no-fonts",
+                "--exact-bbox",
+                "--zoom=1.6",
+                "-o",
+                "maths.svg",
+                "maths.dvi",
+            ])
+            .current_dir(dir)
+            .output()
+            .ok()?;
+        (latex.status.success() && svg.status.success()).then(|| dir.join("maths.svg"))
     }
 
     /// Blueprint 11's setup page on a fresh computer: three engine cards, two AI cards, a first project.

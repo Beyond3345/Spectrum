@@ -6,12 +6,17 @@
 
 mod actions;
 mod edit;
+mod find;
+mod find_bar;
 mod frame;
 mod input;
 mod mouse;
 pub(crate) mod movement;
+mod preview;
 #[cfg(test)]
 mod tests;
+mod todo_marks;
+mod typing;
 
 use std::ops::Range;
 use std::rc::Rc;
@@ -31,6 +36,9 @@ use crate::{Bias, Change, FoldRange, HighlightSpan, Selection, SelectionSet};
 pub use actions::init;
 pub(crate) use frame::{Frame, FrameLine, Gutter};
 pub use movement::Motion;
+pub use preview::{MATHS_PREVIEW_DELAY, PreviewEvent};
+pub use todo_marks::{TodoGone, TodoMark};
+pub use typing::TypingSettings;
 
 /// The key context editor bindings live in.
 pub const KEY_CONTEXT: &str = "Editor";
@@ -174,8 +182,14 @@ pub struct EditorView {
     _blink: Task<()>,
     /// The x each cursor aims for while moving up and down.
     goal_x: Option<Vec<Pixels>>,
-    /// The text an input method is composing.
-    marked: Option<Range<usize>>,
+    /// The text an input method is composing, at every cursor (the primary's first).
+    marked: Vec<Range<usize>>,
+    /// Closers the editor added after an opener, which typing the closer steps over.
+    closed_brackets: Vec<usize>,
+    snippet: Option<typing::SnippetSession>,
+    find: find::Find,
+    todos: todo_marks::TodoState,
+    maths: preview::MathsPreview,
     drag: Option<mouse::Drag>,
     gutter_hovered: bool,
     decorations: Decorations,
@@ -208,7 +222,7 @@ impl EditorView {
             }),
         ];
         let lines = document.read(cx).buffer().len_lines();
-        Self {
+        let mut this = Self {
             document,
             selections: SelectionSet::default(),
             focus_handle,
@@ -231,12 +245,19 @@ impl EditorView {
             cursor_visible: false,
             _blink: Task::ready(()),
             goal_x: None,
-            marked: None,
+            marked: Vec::new(),
+            closed_brackets: Vec::new(),
+            snippet: None,
+            find: find::Find::default(),
+            todos: todo_marks::TodoState::default(),
+            maths: preview::MathsPreview::default(),
             drag: None,
             gutter_hovered: false,
             decorations: Decorations::default(),
             _subscriptions: subscriptions,
-        }
+        };
+        this.rescan_todos(cx);
+        this
     }
 
     pub fn document(&self) -> &Entity<SharedDocument> {
@@ -272,7 +293,16 @@ impl EditorView {
             self.selections = selections;
             cx.emit(EditorEvent::SelectionsChanged);
         }
+        // a closer is stepped over only while the cursor stays on its line, as in CodeMirror
+        if !self.closed_brackets.is_empty() {
+            let buffer = self.document.read(cx).buffer();
+            let line =
+                buffer.line_range(buffer.offset_to_point(self.selections.primary().head).line);
+            self.closed_brackets
+                .retain(|at| line.start <= *at && *at <= line.end);
+        }
         self.reveal_cursors(cx);
+        self.schedule_maths_preview(cx);
         self.autoscroll = true;
         self.restart_blink(cx);
         cx.notify();
@@ -362,9 +392,16 @@ impl EditorView {
             DocumentEvent::Edited { changes, origin } => {
                 if *origin != Some(cx.entity_id()) {
                     self.selections = self.selections.map(changes);
+                    self.map_typing_state(changes);
                     cx.emit(EditorEvent::SelectionsChanged);
                 }
                 self.follow(changes, cx);
+                self.follow_todo_marks(changes, origin.is_some(), cx);
+                self.rescan_todos(cx);
+                self.schedule_maths_preview(cx);
+                if self.is_finding() {
+                    self.search_again(cx);
+                }
             }
             DocumentEvent::Parsed => self.cache.clear(),
             DocumentEvent::FoldsChanged => self.refold(cx),
@@ -392,9 +429,6 @@ impl EditorView {
         d.squiggles.retain(|s| s.range.start < s.range.end);
         if let Some(ghost) = &mut d.ghost {
             ghost.offset = map(ghost.offset, Bias::Right);
-        }
-        if let Some(marked) = &mut self.marked {
-            *marked = map(marked.start, Bias::Left)..map(marked.end, Bias::Right);
         }
 
         let document = self.document.read(cx);
@@ -440,6 +474,26 @@ impl EditorView {
         } else if !self.folded.is_empty() {
             self.folded.retain(|f| f.hidden.start < f.hidden.end);
             self.hide_folded(cx);
+        }
+    }
+
+    /// Moves what typing keeps by position (a composition, closers to step over, a snippet's
+    /// fields) through changes. This view's own edits do it at once, in `edited`, because the
+    /// document's event only arrives after the code that made the edit has set them anew.
+    fn map_typing_state(&mut self, changes: &[Change]) {
+        let map = |offset: usize, bias: Bias| {
+            changes
+                .iter()
+                .fold(offset, |at, change| change.map_offset(at, bias))
+        };
+        for marked in &mut self.marked {
+            *marked = map(marked.start, Bias::Left)..map(marked.end, Bias::Right);
+        }
+        for at in &mut self.closed_brackets {
+            *at = map(*at, Bias::Right);
+        }
+        if let Some(snippet) = &mut self.snippet {
+            snippet.map(changes);
         }
     }
 
@@ -567,13 +621,25 @@ impl EditorView {
 
 impl Render for EditorView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        actions::bind(
+        let editor = actions::bind(
             div()
                 .size_full()
                 .track_focus(&self.focus_handle)
                 .key_context(KEY_CONTEXT),
             cx,
         )
-        .child(EditorElement::new(cx.entity()))
+        .child(EditorElement::new(cx.entity()));
+        // the find bar sits outside the editor's key context, so its keys never edit the text
+        div()
+            .relative()
+            .size_full()
+            .child(editor)
+            .children(self.maths_popover(cx))
+            .children(
+                self.find
+                    .bar
+                    .clone()
+                    .map(|bar| div().absolute().top(px(8.)).right(px(20.)).child(bar)),
+            )
     }
 }

@@ -1,0 +1,135 @@
+//! Find and replace through the bar and the keys.
+
+use super::*;
+use crate::SearchQuery;
+use crate::view::actions::Find;
+use crate::view::find_bar::{FindNext, FindPrevious};
+
+const TEXT: &str = "A domain, its co-domain\nand the domain of f.";
+
+fn finder(cx: &mut TestAppContext) -> (Entity<EditorView>, &mut VisualTestContext) {
+    // the bar's fields are the kit's
+    cx.update(|cx| {
+        spectrum_theme::init(cx);
+        SpectrumTheme::apply(ThemeMode::Light, ColourStyle::Spectrum, cx);
+    });
+    editor(TEXT, cx)
+}
+
+fn matches(view: &Entity<EditorView>, cx: &mut VisualTestContext) -> (usize, Option<usize>) {
+    cx.read(|cx| {
+        let d = view.read(cx).decorations();
+        (d.search_matches.len(), d.active_match)
+    })
+}
+
+fn search(view: &Entity<EditorView>, cx: &mut VisualTestContext, query: SearchQuery) {
+    cx.update(|_, cx| view.update(cx, |v, cx| v.set_search_query(query, cx)));
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn the_selection_becomes_the_query_and_the_keys_walk_the_matches(cx: &mut TestAppContext) {
+    let (view, cx) = finder(cx);
+    cx.update(|_, cx| {
+        view.update(cx, |v, cx| {
+            v.set_selections(Selection::new(2, 8).into(), cx);
+        });
+    });
+    cx.dispatch_action(Find);
+    cx.run_until_parked();
+    assert!(cx.read(|cx| view.read(cx).is_finding()));
+    // co-domain's "domain" too: not whole word yet
+    assert_eq!(matches(&view, cx), (3, Some(0)));
+    cx.dispatch_action(FindNext);
+    assert_eq!(spans(&view, cx), [(17, 23)]);
+    cx.dispatch_action(FindNext);
+    cx.dispatch_action(FindNext);
+    assert_eq!(spans(&view, cx), [(2, 8)], "round the end");
+    cx.dispatch_action(FindPrevious);
+    assert_eq!(spans(&view, cx), [(32, 38)]);
+    assert_eq!(matches(&view, cx), (3, Some(2)));
+    // the field is focused with its text selected: typing searches for something else
+    cx.simulate_input("its");
+    cx.run_until_parked();
+    assert_eq!(matches(&view, cx), (1, None));
+    // Escape closes the bar and takes the matches away
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert!(!cx.read(|cx| view.read(cx).is_finding()));
+    assert_eq!(matches(&view, cx).0, 0);
+    cx.simulate_input("x");
+    assert!(
+        text(&view, cx).contains('x'),
+        "the text has the focus again"
+    );
+}
+
+#[gpui::test]
+fn whole_words_patterns_and_replacing(cx: &mut TestAppContext) {
+    let (view, cx) = finder(cx);
+    cx.dispatch_action(Find);
+    search(
+        &view,
+        cx,
+        SearchQuery {
+            text: "domain".into(),
+            whole_word: true,
+            ..SearchQuery::default()
+        },
+    );
+    assert_eq!(matches(&view, cx).0, 3, "co-domain's is a word after the -");
+    search(
+        &view,
+        cx,
+        SearchQuery {
+            text: r"(\w+)-domain".into(),
+            regex: true,
+            ..SearchQuery::default()
+        },
+    );
+    assert_eq!(matches(&view, cx).0, 1);
+    // Replace selects the match first, then replaces it
+    cx.update(|_, cx| view.update(cx, |v, cx| v.replace_next("$1-range", cx)));
+    assert_eq!(spans(&view, cx), [(14, 23)]);
+    cx.update(|_, cx| view.update(cx, |v, cx| v.replace_next("$1-range", cx)));
+    assert_eq!(
+        text(&view, cx),
+        "A domain, its co-range\nand the domain of f."
+    );
+    // All is one undo step
+    search(
+        &view,
+        cx,
+        SearchQuery {
+            text: "DOMAIN".into(),
+            ..SearchQuery::default()
+        },
+    );
+    let count = cx.update(|_, cx| view.update(cx, |v, cx| v.replace_all("field", cx)));
+    assert_eq!(count, 2);
+    assert_eq!(
+        text(&view, cx),
+        "A field, its co-range\nand the field of f."
+    );
+    // (the bar has the focus, so the editor is asked directly)
+    cx.update(|_, cx| view.update(cx, super::super::EditorView::undo));
+    assert_eq!(
+        text(&view, cx),
+        "A domain, its co-range\nand the domain of f."
+    );
+    // the matches follow the text
+    cx.run_until_parked();
+    assert_eq!(matches(&view, cx).0, 2);
+    // a pattern that doesn't parse finds nothing
+    search(
+        &view,
+        cx,
+        SearchQuery {
+            text: "(".into(),
+            regex: true,
+            ..SearchQuery::default()
+        },
+    );
+    assert_eq!(matches(&view, cx).0, 0);
+}

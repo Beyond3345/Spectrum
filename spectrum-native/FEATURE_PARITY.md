@@ -176,7 +176,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | E7 | Folding with gutter; Fold/Unfold `⌥⌘[ ]`, Fold all/Unfold all `⌃⌥[ ]` | fe/app/shortcuts.ts | 2b | built (gutter chevrons and the four shortcuts in the view; in the workspace since 4b) |
 | E8 | Line numbers, active line, bracket matching | fe/editor/latexEditor.ts | 2c | built (line numbers, current line, the bracket pair at the cursor; in the workspace since 4b) |
 | E9 | Long lines wrap under their own indent; formulas break between terms | fe/editor/latexEditor.ts | 2c | built (in the editor view; in the workspace since 4b) |
-| E10 | Find and replace `⌘F`, find next/previous (`F3`/`⇧F3` on Windows) | fe/app/EditorPage.tsx (@codemirror/search) | 2d | not started |
+| E10 | Find and replace `⌘F`, find next/previous (`F3`/`⇧F3` on Windows) | fe/app/EditorPage.tsx (@codemirror/search) | 2d | built (bar in the editor view: case, whole word, regex, count, Replace, All) |
 | E11 | Go to line `⌃G` | fe/app/shortcuts.ts | 2d | not started |
 | E12 | Multiple cursors: `⌘D` next match, `⇧⌘L` all matches, `⌥⌘↑/↓` cursor above/below | fe/app/shortcuts.ts | 2d | not started |
 | E13 | Alt-click adds a cursor, in every file | guide (TexLab) | 2d | built (Alt-click in the view; in the workspace since 4b) |
@@ -185,7 +185,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | E16 | Move lines `⌥↑/↓`, duplicate `⇧⌥↑/↓`, delete lines `⇧⌘K` | fe/app/shortcuts.ts | 2d | not started |
 | E17 | Bold/italic/emphasis `⌘B ⌘I ⇧⌘E` wrap in `\textbf`/`\textit`/`\emph` (language-aware) | fe/app/shortcuts.ts | 2d | not started |
 | E18 | Go to matching bracket `⇧⌘\` | fe/app/shortcuts.ts | 2d | not started |
-| E19 | IME input (Cantonese, Pinyin, Japanese) | — | 2d | partial (typing and one composition; 2d completes and hand-tests it) |
+| E19 | IME input (Cantonese, Pinyin, Japanese) | — | 2d | partial (complete handler, compositions at every cursor, tested through GPUI's input handler; hand tests on a real IME pending: Windows checklist) |
 | E20 | Save `⌘S`; unsaved marks on tabs | fe/app/EditorPage.tsx | 4b (was 2c: needs the editor in the workspace) | built (4b; also saves 1.5 s after typing stops, as 2.8) |
 | E21 | Unsaved changes flushed on quit; "Changes weren't saved" if not | tauri/src/main.rs (flush) | 10a | not started |
 | E22 | File changed on disk reloads when clean; asks keep mine / use theirs / compare when dirty; the unused text kept in a checkpoint | fe/editor/heldFiles.ts, fe/app/EditorPage.tsx | 4b + 8 (was 2c + 8) | partial (4b: a clean file reloads; a changed one asks keep mine / use the file on disk; compare and the checkpoint of the unused text: 8b) |
@@ -214,18 +214,18 @@ into the docked bottom-left panel the plan now draws (row L4).
 | C5 | `\ref{` lists labels, `\cite{` BibTeX keys, `\usepackage{` packages, `\includegraphics{`/`\input{` project files | fe/editor/latexEditor.ts | 2d | not started |
 | C6 | `\beg` + Tab fills shared prefix to `\begin{`; environments from loaded packages/classes and the project, marked with source; maths-only ones in maths | fe/editor/latexEnvs.ts | 2d | not started |
 | C7 | Return after `\begin{…}` adds the matching `\end{…}` at the same indent | fe/editor/latexEditor.ts | 2d | not started |
-| C8 | `$` with a selection wraps it in maths; `(` brackets a selection | fe/editor/smartTyping.ts | 2d | not started |
-| C9 | `$`, `\(`, `\[`, `\left(` add closers; Backspace in an empty pair removes both (setting) | fe/editor/smartTyping.ts | 2d | not started |
-| C10 | `''` gives two quotes; `'`/`"` not auto-paired in LaTeX/Markdown, `'` not in Typst | CHANGELOG 2.6.3 | 2d | not started |
-| C11 | Return after `\item` continues the list, on an empty item ends it; Typst lists too (setting) | fe/editor/smartTyping.ts | 2d | not started |
+| C8 | `$` with a selection wraps it in maths; `(` brackets a selection | fe/editor/smartTyping.ts | 2d | built |
+| C9 | `$`, `\(`, `\[`, `\left(` add closers; Backspace in an empty pair removes both (setting) | fe/editor/smartTyping.ts | 2d | built (setting read from `TypingSettings`; its Settings row is 11a's) |
+| C10 | `''` gives two quotes; `'`/`"` not auto-paired in LaTeX/Markdown, `'` not in Typst | CHANGELOG 2.6.3 | 2d | built |
+| C11 | Return after `\item` continues the list, on an empty item ends it; Typst lists too (setting) | fe/editor/smartTyping.ts | 2d | built (and Markdown lists, quotes and task items) |
 | C12 | `\ref{notes:` completes labels of a linked `\externaldocument` | fe/editor/latexEditor.ts | 3d compile extras | not started |
 | C13 | Typst completion of the project's `#let` functions without Tinymist; `⌘`-click a quoted path opens it | fe/editor/latexEditor.ts | 2d | not started |
 | C14 | Markdown/Typst citation completion `@key`, `[@key]`; Markdown `@` lists labels (`@fig:`) | fe/editor/latexEditor.ts | 2d | not started |
 | C15 | Citation with a page/pages/chapter/section locator, in LaTeX, Typst and Markdown | fe/editor/citationLocator.check.ts | 7b research & references UI | not started |
-| C16 | Built-in snippets for common environments | fe/editor/userSnippets.ts | 2d | not started |
-| C17 | User snippets: name, trigger, file kinds, text with `${1:x}`, `${0}`; trigger + Tab or from Insert (+); synced with settings | fe/app/SnippetsPane.tsx, fe/editor/userSnippets.ts | 2d | not started |
-| C18 | Maths at the cursor drawn under it (LaTeX, Markdown) with the document's macros; note for unknown commands; Esc hides | fe/editor/mathPreview.ts, fe/editor/texMacros.ts | 2d | not started |
-| C19 | Preview this figure (`⌥⌘P` / `⇧⌥P`): tikzpicture/table/figure/equation or selection compiled alone with the preamble, confined, in a panel under the editor, recompiling a second after changes | fe/editor/figurePreview.ts, be/services/figurePreview.js | 3d compile extras | not started |
+| C16 | Built-in snippets for common environments | fe/editor/userSnippets.ts | 2d | built (2.8's five starters) |
+| C17 | User snippets: name, trigger, file kinds, text with `${1:x}`, `${0}`; trigger + Tab or from Insert (+); synced with settings | fe/app/SnippetsPane.tsx, fe/editor/userSnippets.ts | 2d | partial (trigger + Tab, tab stops, from settings; `insert_snippet` for Insert (+), 2f; Settings pane S-SN1 is 11a's) |
+| C18 | Maths at the cursor drawn under it (LaTeX, Markdown) with the document's macros; note for unknown commands; Esc hides | fe/editor/mathPreview.ts, fe/editor/texMacros.ts | 2d → 3d (renderer) | partial (maths found, 250 ms rest, popover, note, Esc; the renderer and the document's macros are 3d's) |
+| C19 | Preview this figure (`⌥⌘P` / `⇧⌥P`): tikzpicture/table/figure/equation or selection compiled alone with the preamble, confined, in a panel under the editor, recompiling a second after changes | fe/editor/figurePreview.ts, be/services/figurePreview.js | 3d compile extras | partial (2d: the keys and the piece, as `PreviewEvent::Figure`) |
 | C20 | AI autocomplete `⌥/`, accept with Tab; abandons on typing/moving/Esc and re-asks on pause | fe/app/EditorPage.tsx (suggest) | 6b | not started |
 | C21 | Mermaid blocks in Markdown highlighted as diagrams | fe/editor/mermaidBlocks.ts | 2b | not started |
 
@@ -743,8 +743,8 @@ into the docked bottom-left panel the plan now draws (row L4).
 | S-SY5 | Tell me when a newer Spectrum is out | fe/app/settings.ts (updateCheck) | 10a | not started |
 | **Editor** | | | | |
 | S-ED1 | Insert `\cite` after adding a reference | fe/app/settings.ts | 7b | not started |
-| S-ED2 | Typing: Continue lists, Close maths delimiters | fe/app/settings.ts | 2d | not started |
-| S-ED3 | Show the maths at the cursor | fe/app/settings.ts | 2d | not started |
+| S-ED2 | Typing: Continue lists, Close maths delimiters | fe/app/settings.ts | 2d | partial (the editor obeys them through `TypingSettings`; the Settings rows are 11a's) |
+| S-ED3 | Show the maths at the cursor | fe/app/settings.ts | 2d | partial (obeyed through `TypingSettings`; the Settings row is 11a's) |
 | S-ED4 | New to-dos go | fe/app/settings.ts | 11c | not started |
 | S-ED5 | Jump between source and PDF: double-click switch, highlight colour (accent/yellow/green/pink/blue/custom), seconds; PDF follows the open file | fe/app/settings.ts | 4b | partial (4b reads the switch, colour and seconds; the Settings UI: 11a; PDF follows the open file: 4c) |
 | S-ED6 | Font, size, keys, light/dark themes, colours | fe/app/settings.ts | 2e | not started |
@@ -883,7 +883,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | DK10 | Agent memory, sessions, transcripts, instruction approvals on this computer | be/services/agentMemory.js | 6c / 6g | partial (6c: a run's folders, journals and the MCP list; transcripts 6e, memory and approvals 6g) |
 | DK11 | Composer diagram files with trailer, composer settings blobs | fe/diagram/fileFormat.ts | 9b | not started |
 | DK12 | `models-dev.json` cache | be/services/modelsDev.js | 6a | built |
-| DK13 | Snippets, personas, project folders, tag colours parsed from settings (raw JSON until then) | fe/app/settings.ts | 2d / 6g / 1d | partial (decision 25) |
+| DK13 | Snippets, personas, project folders, tag colours parsed from settings (raw JSON until then) | fe/app/settings.ts | 2d / 6g / 1d | partial (decision 25; snippets parsed by spectrum-editor's `clean_snippets`, 2d) |
 | DK14 | Per-machine shared settings files and `.spectrum/open/<machine>.json` names | be/services/presenceService.js | 8b | not started |
 | DK15 | Templates edited by the user and their own templates kept across updates | be/services/templateService.js | 1d | not started |
 
@@ -958,5 +958,5 @@ New 3.0.0 requirements beyond 2.8.1. Same rules: tick when built, never delete.
 | E2b-1 | Outline across `\input` / `#include` files | fe/editor outline | 2f | not started |
 | E2b-2 | Float and Typst figure numbering in the outline | fe/editor outline | 2f | not started |
 | E2b-3 | Highlighting inside Markdown code fences and Typst raw blocks | fe/editor | 2f | not started |
-| E2b-4 | Words marked as to-dos (`todoHighlights.ts`) | fe/editor/todoHighlights.ts | 2f / 11c | not started |
-| E2b-5 | Current environment name at the cursor | fe/editor | 2f | not started |
+| E2b-4 | Words marked as to-dos (`todoHighlights.ts`) | fe/editor/todoHighlights.ts | 2f / 11c | partial (2d: highlights in the editor follow edits as 2.8's; the To-dos store feeding them is 11c's) |
+| E2b-5 | Current environment name at the cursor | fe/editor | 2f | partial (2d: `environment_at_cursor`; showing it is the status line's) |

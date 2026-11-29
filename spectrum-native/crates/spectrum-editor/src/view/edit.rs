@@ -1,5 +1,5 @@
 //! Changing the text: typing, deleting, new lines, indenting, undo and the clipboard.
-//! Smart typing (closing `$`, continuing `\item`) is session 2d's and hooks in at `type_text`.
+//! Smart typing (closing `$`, continuing `\item`) and snippets are `typing.rs`'s.
 
 use std::ops::Range;
 
@@ -23,6 +23,7 @@ impl EditorView {
 
     fn edited(&mut self, applied: &Applied, cx: &mut Context<Self>) {
         self.goal_x = None;
+        self.map_typing_state(&applied.changes);
         if !applied.changes.is_empty() {
             cx.emit(EditorEvent::Edited);
         }
@@ -69,6 +70,9 @@ impl EditorView {
     }
 
     pub(crate) fn delete(&mut self, forward: bool, word: bool, cx: &mut Context<Self>) {
+        if !forward && !word && self.smart_backspace(cx) {
+            return;
+        }
         let kind = if forward {
             EditKind::DeleteForward
         } else {
@@ -102,6 +106,9 @@ impl EditorView {
 
     /// A line break that keeps the line's indent.
     pub(crate) fn newline(&mut self, cx: &mut Context<Self>) {
+        if self.smart_newline(cx) {
+            return;
+        }
         self.replace_each(EditKind::Other, cx, |s, buffer| {
             let start = buffer.offset_to_point(s.start());
             let line = buffer.line(start.line).to_string();
@@ -115,6 +122,9 @@ impl EditorView {
 
     /// Tab: spaces to the next indent stop at a cursor; with text selected, indents its lines.
     pub(crate) fn tab(&mut self, cx: &mut Context<Self>) {
+        if self.snippet_tab(true, cx) {
+            return;
+        }
         if self.selections.iter().any(|s| !s.is_empty()) {
             self.indent_lines(true, cx);
             return;
@@ -165,6 +175,7 @@ impl EditorView {
     }
 
     pub(crate) fn undo(&mut self, cx: &mut Context<Self>) {
+        self.snippet = None;
         let origin = Some(cx.entity_id());
         if let Some(applied) = self.document.update(cx, |d, cx| d.undo(origin, cx)) {
             self.edited(&applied, cx);
@@ -172,6 +183,7 @@ impl EditorView {
     }
 
     pub(crate) fn redo(&mut self, cx: &mut Context<Self>) {
+        self.snippet = None;
         let origin = Some(cx.entity_id());
         if let Some(applied) = self.document.update(cx, |d, cx| d.redo(origin, cx)) {
             self.edited(&applied, cx);

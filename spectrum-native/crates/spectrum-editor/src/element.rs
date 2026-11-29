@@ -14,7 +14,7 @@ use gpui::{
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, ScrollEvent, Style, TextAlign,
     UnderlineStyle, Window, fill, point, px, relative, size,
 };
-use spectrum_theme::SpectrumTheme;
+use spectrum_theme::{AreaHue, SidebarTab, SpectrumTheme};
 
 use crate::view::{
     Decorations, EditorView, Frame, FrameLine, HunkKind, SquiggleKind, movement::matching_bracket,
@@ -292,6 +292,20 @@ fn paint_under_text(
             window.paint_quad(fill(full_width(fl), colour));
         }
     }
+    // to-dos: words marked as to-dos in their colour, and the TODO forms in the To-dos tab's
+    let hues: Vec<AreaHue> = AreaHue::ALL
+        .into_iter()
+        .filter(|a| a.colours().hue.is_some())
+        .collect();
+    let wash = if theme.is_dark() { 0.2 } else { 0.22 };
+    for mark in view.todo_marks().iter().filter(|m| m.gone.is_none()) {
+        let colour = theme.area(hues[mark.hue % hues.len()]).band.opacity(wash);
+        fill_range(frame, &mark.range, colour, px(2.), window);
+    }
+    let todo = theme.sidebar_tab(SidebarTab::Todos).active;
+    for form in view.todo_forms() {
+        fill_range(frame, form, todo, px(2.), window);
+    }
     // 3. selections
     let selection_colour = if focused {
         look.colours.selection
@@ -300,6 +314,10 @@ fn paint_under_text(
     };
     for selection in selections.iter().filter(|s| !s.is_empty()) {
         fill_range(frame, &selection.range(), selection_colour, px(2.), window);
+    }
+    // a snippet's fields while it is filled in
+    for field in view.snippet_fields() {
+        fill_range(frame, field, theme.accent_soft.opacity(0.5), px(2.), window);
     }
     // 4. search matches, then the bracket pair at the cursor
     let (Some(first), Some(last)) = (frame.lines.first(), frame.lines.last()) else {
@@ -354,7 +372,7 @@ fn paint_under_text(
             underline(&squiggle.range, colour, true);
         }
     }
-    if let Some(marked) = view.marked_range() {
-        underline(&marked, look.colours.foreground, false);
+    for marked in view.marked_ranges() {
+        underline(marked, look.colours.foreground, false);
     }
 }
