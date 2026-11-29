@@ -774,3 +774,17 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
 269. **Deferred / partial**: alt text inside a tagged PDF isn't read (pdfium-render has no safe API for
      it), so images are checked in the source (`alt=`) and the panel says so (RV6); Send to agent
      (RV12) waits for 6e.
+
+## Languages and the grammar panel (session 5d)
+
+270. **Dictionaries and LanguageTool download through 3e's machinery** (pinned SHA-256, self-test,
+     Cancel); the catalogue has 90 languages. LanguageTool runs on this computer only, starts for a
+     check and stops after 10 idle minutes; its client never uses a proxy. (`spectrum-checkers`)
+271. **"Ignore rule" works for Harper and LanguageTool alike**: Harper's rules go in the project's
+     ignored rules, LanguageTool's in 2.8's `languageToolIgnored` key. If LanguageTool can't check
+     English, Harper does and the panel says so. (`workspace/grammar.rs`, `grammar.rs`)
+272. **A project's own language list lives in `.spectrum/settings.json`** (2.8's place), so it travels
+     with the project.
+273. **Plan deviations**: no blueprint draws the grammar panel; it follows Blueprint 8's Insights
+     layout (title row, issue cards, notes, a footer with Style suggestions and Serial comma). The
+     Languages rows follow Blueprint 3's flat rows and segmented controls.
