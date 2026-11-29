@@ -209,3 +209,17 @@ GitHub signed in), so the upgrade path is real. Tick each box; note anything odd
 - [ ] Creating, finishing and deleting a template working copy works while its files are open elsewhere.
 - [ ] Importing a zip with `:` or `CON` in file names is handled cleanly.
 - [ ] Typst Universe and arXiv imports work through a proxy.
+
+## Editor themes, fonts, shortcuts, Vim
+
+- [ ] Each bundled font shows; "System" falls back to Consolas on Windows 10.
+- [ ] Shift+Alt+P previews; Ctrl+Shift+[ / ] fold; Ctrl+/ comments; Alt+Up/Down move lines.
+- [ ] A `shortcuts` override in settings.json works after a restart, and the old key stops.
+- [ ] Vim Normal with an input method on: `j` moves and doesn't start a composition; `:w` and Ctrl+S both save.
+- [ ] Emacs mode: Ctrl+F/K/Y and Ctrl+X Ctrl+S work instead of Find and Save.
+- [ ] On a Dvorak layout, Ctrl+<letter> follows the letter printed on the key.
+
+## Home grid and switcher
+
+- [ ] Folder and project tiles line up at small and large icon sizes; a folder tile's … opens its menu.
+- [ ] In the switcher, Back to <folder>, Go to Home and Up to <parent> › <folder> all work.

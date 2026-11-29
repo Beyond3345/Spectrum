@@ -518,3 +518,24 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
 189. **A test scans every crate's source** for `.spectrum/…` literals and `APP_DIR` joins and runs each
      segment through `sync_safe`, so a reserved internal name fails the gate. The one deliberate
      exception, the legacy `aux` folder the migration reads, is a named constant the scan skips.
+
+## Editor themes, fonts, shortcuts, Vim (session 2e)
+
+190. **All 28 of 2.8's editor themes plus the new Spectrum pair (30)**, each checked against
+     `editorThemes.ts` by a test; light/dark picks and the 12 per-role overrides follow 2.8's
+     `themeFor` / `chosenColours`; scope bars still follow the chosen theme.
+191. **The four mono fonts are unpacked from WOFF to TTF** because DirectWrite won't load WOFF; OFL
+     texts in `assets/fonts/`, THIRD_PARTY_NOTICES updated. Font size is clamped to 8–32. (`prefs.rs`)
+192. **2d's line commands (E12, E14–E18) were built here** because the shortcut table binds them.
+     (`view/lines.rs`)
+193. **Shortcut rows bind by action name**; the six whose actions don't exist yet (e.g. Go to line,
+     E11) bind once those actions land. (`keymap.rs`)
+194. **Vim uses the regex crate's pattern syntax; `:q` / `:wq` close the tab.** Deferred: marks,
+     macros, visual block, and `.` replaying text typed through an input method. (`vim/ex.rs`)
+
+## Home grid, folder menu, switcher (user's UX polish)
+
+195. **The title bar's Home button keeps honouring the "Home opens on" setting** (default Home root);
+     the switcher's "Go to Home" always goes to the root. (`workspace/view.rs`)
+196. **"↑ Up to <parent>" is one parent submenu**, not the whole ancestor chain; its folders open as
+     submenus, and "Browse all folders (Home)" covers the root. (`switcher.rs`)

@@ -9,7 +9,7 @@ Don't edit these files; edit the HTML and run the script. Read only the sections
 | [01-goals-architecture-shift-compatibility-contract.md](01-goals-architecture-shift-compatibility-contract.md) | Goals, Architecture Shift & Compatibility Contract | 1k |
 | [02-cargo-workspace-layout-pinned-dependency-stack.md](02-cargo-workspace-layout-pinned-dependency-stack.md) | Cargo Workspace Layout & Pinned Dependency Stack | 2k |
 | [03-exact-on-disk-formats-2-8-1-3-0-0-migration-reference-map.md](03-exact-on-disk-formats-2-8-1-3-0-0-migration-reference-map.md) | Exact On-Disk Formats, 2.8.1 → 3.0.0 Migration & Reference Map | 1k |
-| [04-spectrum-of-colours-theme-native-ui-simplification-matrix.md](04-spectrum-of-colours-theme-native-ui-simplification-matrix.md) | Spectrum of Colours Theme & Native UI Simplification Matrix | 5k |
+| [04-spectrum-of-colours-theme-native-ui-simplification-matrix.md](04-spectrum-of-colours-theme-native-ui-simplification-matrix.md) | Spectrum of Colours Theme & Native UI Simplification Matrix | 6k |
 | [05-visual-ui-blueprints-reference-gpui-code-snippets.md](05-visual-ui-blueprints-reference-gpui-code-snippets.md) | Visual UI Blueprints & Reference GPUI Code Snippets | 1k |
 | [06-blueprint-1-3-pane-workspace-ordered-spectrum-toolbar-nested.md](06-blueprint-1-3-pane-workspace-ordered-spectrum-toolbar-nested.md) | Blueprint 1 — 3-Pane Workspace, Ordered Spectrum Toolbar & Nested Scope Gutter | 1k |
 | [07-blueprint-2-modern-branded-windows-installer-spectrum-win-se.md](07-blueprint-2-modern-branded-windows-installer-spectrum-win-se.md) | Blueprint 2 — Modern Branded Windows Installer (`spectrum-win-setup`) | 1k |
