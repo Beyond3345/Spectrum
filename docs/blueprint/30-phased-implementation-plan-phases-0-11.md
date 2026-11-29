@@ -4,7 +4,7 @@ Each phase ends with a **runnable, testable milestone**. Never start Phase N+1 u
 `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test --workspace`.
 Check off milestones as Opus 5.5 completes them (progress is saved automatically in your browser).
 
-**Build sessions: 29 of 51 merged** (ticked by the build as each session lands; the
+**Build sessions: 30 of 52 merged** (ticked by the build as each session lands; the
 phase checkboxes below tick when a phase's Definition of Done is fully met on macOS and Windows)
 `0a` Workspace, standard, ledger, dependency audit
 `0b` Theme + smoke window
@@ -57,3 +57,4 @@ phase checkboxes below tick when a phase's Definition of Done is fully met on ma
 `11c` To-dos and PDF sticky notes
 `11d` Document insights panel
 `11e` Accessibility and copy pass (screen reader, keyboard, reduce transparency, AU English)
+`11f` Plan conformance audit of the screens merged before the audit rule: workspace (BP1), Home (BP4), Assistant (BP5), Tools/Logs (BP7), palette (BP10), first run (BP11), editor popovers; plus a no-clipping sweep at narrowest widths

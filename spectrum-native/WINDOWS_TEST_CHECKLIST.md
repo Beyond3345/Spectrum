@@ -236,3 +236,12 @@ GitHub signed in), so the upgrade path is real. Tick each box; note anything odd
 - [ ] Accept and Reject work by click; Ctrl+Z undoes an Accept.
 - [ ] Display maths in answers renders with the bundled typst.exe, with no console window.
 - [ ] A streamed answer arrives from a real provider using a key stored with DPAPI.
+
+## Completion, hover, rename and quick fixes
+
+- [ ] Ctrl+Space, type `\sec`, then Enter / Tab / Escape behave; a Pinyin composition doesn't open the list.
+- [ ] Ctrl+click and F12 on a `\ref` jump to its label.
+- [ ] F2 renames a label across .tex and .bib files and keeps CRLF line endings.
+- [ ] Right-click or Ctrl+. on a squiggle offers fixes; "Add to dictionary" writes `dictionary.txt`.
+- [ ] Hovering a `\cite` shows the entry.
+- [ ] Shift+Alt+F formats a Typst file.
