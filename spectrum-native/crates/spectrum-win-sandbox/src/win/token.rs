@@ -5,6 +5,7 @@
 //! must pass. The list holds what every user of the PC may use (Users, Everyone), the logon
 //! session (named objects, the desktop), RESTRICTED (the user's registry) and this run's own
 //! two identifiers, so the user's own files, which name only the user, are closed until granted.
+//! The two are [`Sid::restricting`] ones: Windows refuses the list an `S-1-15-…` SID.
 
 use std::os::windows::io::{AsRawHandle, OwnedHandle};
 use std::ptr::{null, null_mut};

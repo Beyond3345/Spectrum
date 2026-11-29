@@ -92,14 +92,18 @@ fn isolate(
     let name = format!("Spectrum.Sandbox.{:x}.{nanos:x}", std::process::id());
 
     // this run's own identifier: an AppContainer's, or (second tier) the one such a container
-    // would have, used only as a name no other run shares
-    let unique = if low_integrity {
-        Sid::of_container_name(&name)?
+    // would have, used only as a name no other run shares. The second tier's two identifiers
+    // go in its token's restricting list, which takes neither as Windows derives them
+    let runtime = Sid::capability(RUNTIME_CAPABILITY)?;
+    let (unique, runtime) = if low_integrity {
+        (
+            Sid::of_container_name(&name)?.restricting(),
+            runtime.restricting(),
+        )
     } else {
         let profile = cleanup.profile.insert(Profile::create(&name)?);
-        profile.sid().clone()
+        (profile.sid().clone(), runtime)
     };
-    let runtime = Sid::capability(RUNTIME_CAPABILITY)?;
     let fs = cleanup
         .fs
         .insert(WinFs::new(unique.clone(), runtime.clone())?);
@@ -125,7 +129,23 @@ fn isolate(
         Network::Gate { port } => Some(port),
         Network::None | Network::Open => None,
     };
-    let variables = cmdline::environment(&request.env, |name| std::env::var(name).ok(), gate);
+    let variables = cmdline::environment(
+        &request.env,
+        |name| std::env::var(name).ok(),
+        gate,
+        !low_integrity,
+    );
+    if !low_integrity
+        && !variables
+            .iter()
+            .any(|(name, _)| name.eq_ignore_ascii_case(cmdline::LOCAL_APP_DATA))
+    {
+        // Windows would refuse the launch with error 203, which names no variable
+        return Err(Failure::os(
+            "An AppContainer cannot start without LOCALAPPDATA in its environment, and neither \
+             the request nor Spectrum's own environment has it.",
+        ));
+    }
     let environment = cmdline::environment_block(&variables);
     let command_line = cmdline::command_line(&launch.command, &request.args);
 

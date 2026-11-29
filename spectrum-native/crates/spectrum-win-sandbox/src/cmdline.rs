@@ -34,6 +34,9 @@ pub(crate) fn command_line(command: &str, arguments: &[String]) -> String {
     line
 }
 
+/// The variable an `AppContainer` cannot start without.
+pub(crate) const LOCAL_APP_DATA: &str = "LOCALAPPDATA";
+
 /// The variables that point a program at the gate (2.8's `proxyEnv`).
 fn gate_variables(port: u16) -> [(&'static str, String); 4] {
     let url = format!("http://127.0.0.1:{port}");
@@ -49,17 +52,25 @@ fn gate_variables(port: u16) -> [(&'static str, String); 4] {
 /// request's, `SystemRoot` and `windir` from the worker's own when the request has none (Winsock
 /// and the loader need them), and with a gate its proxy variables in place of any the request
 /// carries (`ALL_PROXY` too: the user's own proxy is the gate's business).
+///
+/// A `container` (the `AppContainer` tier) gets the worker's `LOCALAPPDATA` as well when the
+/// request has none: Windows finds the container's own folder through that variable of the new
+/// environment, and without it refuses to start the program (error 203, which names nothing).
 pub(crate) fn environment(
     requested: &BTreeMap<String, String>,
     own: impl Fn(&str) -> Option<String>,
     gate: Option<u16>,
+    container: bool,
 ) -> Vec<(String, String)> {
     // Windows reads names without case
     let mut variables: BTreeMap<String, (String, String)> = requested
         .iter()
         .map(|(name, value)| (name.to_uppercase(), (name.clone(), value.clone())))
         .collect();
-    for name in ["SystemRoot", "windir"] {
+    for name in ["SystemRoot", "windir"]
+        .into_iter()
+        .chain(container.then_some(LOCAL_APP_DATA))
+    {
         if let Some(value) = own(name) {
             variables
                 .entry(name.to_uppercase())
@@ -139,12 +150,39 @@ mod tests {
             &requested(&[("b", "2"), ("A", "1"), ("PATH", "x")]),
             own,
             None,
+            false,
         );
         let names: Vec<&str> = variables.iter().map(|(n, _)| n.as_str()).collect();
         assert_eq!(names, ["A", "b", "PATH", "SystemRoot"]);
         // the request's own wins, whatever its case
-        let kept = environment(&requested(&[("SYSTEMROOT", r"D:\W")]), own, None);
+        let kept = environment(&requested(&[("SYSTEMROOT", r"D:\W")]), own, None, false);
         assert_eq!(kept, [("SYSTEMROOT".to_owned(), r"D:\W".to_owned())]);
+    }
+
+    /// Windows refuses to start an `AppContainer` whose environment has no `LOCALAPPDATA`
+    /// (error 203), so a request without one gets the worker's.
+    #[test]
+    fn a_container_gets_the_workers_local_app_data_when_the_request_has_none() {
+        let own = |name: &str| Some(format!(r"C:\own\{name}"));
+        let names = |variables: Vec<(String, String)>| -> Vec<String> {
+            variables.into_iter().map(|(name, _)| name).collect()
+        };
+        assert_eq!(
+            names(environment(&requested(&[]), own, None, true)),
+            ["LOCALAPPDATA", "SystemRoot", "windir"]
+        );
+        // the request's own wins, whatever its case; the other tier needs none
+        let kept = environment(
+            &requested(&[("LocalAppData", r"D:\L")]),
+            |_| None,
+            None,
+            true,
+        );
+        assert_eq!(kept, [("LocalAppData".to_owned(), r"D:\L".to_owned())]);
+        assert_eq!(
+            names(environment(&requested(&[]), own, None, false)),
+            ["SystemRoot", "windir"]
+        );
     }
 
     #[test]
@@ -156,6 +194,7 @@ mod tests {
             ]),
             |_| None,
             Some(4100),
+            false,
         );
         assert_eq!(
             variables,
