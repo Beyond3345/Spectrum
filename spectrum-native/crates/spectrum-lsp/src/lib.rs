@@ -35,6 +35,14 @@ pub enum LspEvent {
     Failed {
         message: String,
     },
+    /// Tinymist compiled a document (`tinymist/compileStatus`): its PDF's word count. `path` is the
+    /// document's, as Tinymist gives it.
+    TypstWords {
+        path: String,
+        words: usize,
+        chars: usize,
+        cjk_chars: usize,
+    },
 }
 
 #[derive(Debug, thiserror::Error)]

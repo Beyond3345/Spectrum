@@ -296,6 +296,12 @@ impl WorkspaceView {
                     LspEvent::Failed { message } => {
                         tracing::warn!(?kind, message, "the language server stopped for good");
                     }
+                    LspEvent::TypstWords {
+                        path,
+                        words,
+                        chars,
+                        cjk_chars,
+                    } => this.typst_words(&path, words, chars, cjk_chars, cx),
                     _ => {}
                 });
                 if sent.is_err() {
@@ -383,6 +389,7 @@ impl WorkspaceView {
             self.docs[ix].lsp_version = version;
         }
         self.schedule_check(ix, CHECK_PAUSE, window, cx);
+        self.insights_edited(cx);
         self.edited = true;
         self.schedule_auto_compile(window, cx);
     }

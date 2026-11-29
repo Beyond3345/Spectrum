@@ -212,12 +212,22 @@ impl Render for PaletteView {
             .gap(px(10.))
             .border_b_1()
             .border_color(theme.border)
+            // Blueprint 10: the field on the subtle surface, "Esc to close" at its end
+            .bg(theme.bg_subtle)
             .child(icon(self.text.icon, 16., theme.text_tertiary))
             .child(
                 div()
                     .flex_1()
+                    .min_w_0()
                     .text_size(px(14.))
                     .child(Input::new(&self.input).appearance(false)),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .text_size(px(11.))
+                    .text_color(theme.text_tertiary)
+                    .child("Esc to close"),
             );
         let list = if count == 0 {
             div()

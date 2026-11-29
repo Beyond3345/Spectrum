@@ -615,7 +615,7 @@ fn one_list_says_what_a_secret_file_is_called() {
     for alias in ["GIT~1", "ENV~1.TXT", "main.tex:stream", ".git.", ".env "] {
         assert!(super::hidden::windows_alias(alias), "{alias}");
     }
-    for name in ["main~.tex", "a~b", "notes~1x"] {
+    for name in ["main~.tex", "a~b", "notes~1x", ".", ".."] {
         assert!(!super::hidden::windows_alias(name), "{name}");
     }
 }

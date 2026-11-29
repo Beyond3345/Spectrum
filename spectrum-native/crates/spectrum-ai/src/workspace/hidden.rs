@@ -38,10 +38,11 @@ pub fn agent_hidden_name(name: &str) -> bool {
         || (cfg!(windows) && windows_alias(name))
 }
 
-/// `a:stream`, `GIT~1` or `ENV~1.TXT`, and a name ending in a dot or a space.
+/// `a:stream`, `GIT~1` or `ENV~1.TXT`, and a name ending in a dot or a space. `.` and `..` aren't names:
+/// a path that climbs out is refused as an invalid path by [`safe_join`], the same on every system.
 pub(crate) fn windows_alias(name: &str) -> bool {
     name.contains(':')
-        || name.ends_with(['.', ' '])
+        || (name.ends_with(['.', ' ']) && name != "." && name != "..")
         || name.match_indices('~').any(|(at, _)| {
             let rest = &name[at + 1..];
             let digits = rest.chars().take_while(char::is_ascii_digit).count();

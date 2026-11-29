@@ -276,6 +276,7 @@ impl Render for FindBar {
         let failed = self.status.error.is_some() || count.as_ref() == "No results";
         let find_row = div()
             .flex()
+            .flex_wrap()
             .items_center()
             .gap(px(4.))
             .child(
@@ -330,6 +331,7 @@ impl Render for FindBar {
         let replace_text = |this: &FindBar, cx: &App| this.replace.read(cx).value().to_string();
         let replace_row = div()
             .flex()
+            .flex_wrap()
             .items_center()
             .gap(px(4.))
             .pl(px(18.))
@@ -354,6 +356,8 @@ impl Render for FindBar {
             .on_action(cx.listener(|_, _: &FindNext, _, cx| cx.emit(FindEvent::Next)))
             .on_action(cx.listener(|_, _: &FindPrevious, _, cx| cx.emit(FindEvent::Previous)))
             .w(px(460.))
+            .flex_shrink(1.)
+            .min_w_0()
             .p(px(8.))
             .flex()
             .flex_col()

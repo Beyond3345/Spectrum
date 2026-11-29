@@ -275,3 +275,20 @@ GitHub signed in), so the upgrade path is real. Tick each box; note anything odd
 - [ ] GitHub device sign-in.
 - [ ] Choose… folder works, and a OneDrive folder is refused where the plan says so.
 - [ ] At the narrowest window nothing in Settings clips.
+
+## Agents and paths
+
+- [ ] An ACP agent (Claude Code, Gemini CLI) in Isolated mode reads and writes files in its copy, and the changes come back for review.
+- [ ] The agent's file links open the right file.
+
+## Document insights
+
+- [ ] texcount counts a project in a non-ASCII folder (e.g. 大學).
+- [ ] With MiKTeX and no Perl, the note says why the count is estimated.
+- [ ] Tinymist's word count appears after a Typst compile.
+
+## Narrow windows (audit)
+
+- [ ] Workspace and Home title bars at the smallest window: nothing clipped, window buttons clear.
+- [ ] Research's "Pin in Settings" opens Settings › Search & Web.
+- [ ] The find bar wraps in a narrow editor.

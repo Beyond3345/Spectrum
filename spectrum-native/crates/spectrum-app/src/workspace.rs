@@ -12,6 +12,7 @@ mod compile_settings;
 mod documents;
 mod files;
 mod inserting;
+mod insights;
 mod jump;
 mod jyutping_compile;
 mod language;
@@ -120,6 +121,8 @@ pub struct WorkspaceView {
     tree_scroll: ScrollHandle,
     tab: SidebarTab,
     sidebar_open: bool,
+    /// The sidebar | editor-and-PDF split, so the sidebar's width can be set (tests, the narrow sweep).
+    panes: Entity<spectrum_ui::resizable::ResizableState>,
     /// The Outline docked at the sidebar's foot is expanded.
     outline_open: bool,
     /// A compile is running (Compile shows its progress ring).
@@ -216,6 +219,8 @@ pub struct WorkspaceView {
     refs: references::Refs,
     /// The PDF pane's memory, documents, Live and Markdown preview (session 4c).
     extras: pdf_extras::PdfExtras,
+    /// Document insights in the PDF's place (session 11d).
+    insights: Option<insights::Insights>,
 }
 
 impl EventEmitter<WorkspaceEvent> for WorkspaceView {}
@@ -387,6 +392,7 @@ impl WorkspaceView {
             tree_scroll: ScrollHandle::new(),
             tab: SidebarTab::Files,
             sidebar_open: true,
+            panes: cx.new(|_| spectrum_ui::resizable::ResizableState::default()),
             outline_open: true,
             compiling: false,
             naming: None,
@@ -400,6 +406,7 @@ impl WorkspaceView {
             assistant_source: None,
             refs: references::Refs::default(),
             extras: pdf_extras::PdfExtras::default(),
+            insights: None,
         };
         this.load(window, cx);
         this.load_switcher(cx);
@@ -1007,6 +1014,13 @@ impl WorkspaceView {
             });
         });
         task.detach();
+    }
+
+    /// Sets the sidebar's width (kept between 200 and 440 px), as a drag of its edge would.
+    pub fn set_sidebar_width(&mut self, width: f32, window: &mut Window, cx: &mut Context<Self>) {
+        self.panes.update(cx, |p, cx| {
+            p.resize_panel(0, gpui_kit::px(width), window, cx);
+        });
     }
 
     fn on_toggle_sidebar(&mut self, _: &ToggleSidebar, _: &mut Window, cx: &mut Context<Self>) {

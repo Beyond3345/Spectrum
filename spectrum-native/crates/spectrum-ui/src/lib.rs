@@ -132,3 +132,18 @@ pub fn titlebar_options(title: &str) -> gpui_kit::TitlebarOptions {
 
 /// Height of [`TitleBar`] as Spectrum draws it.
 pub const TITLE_BAR_HEIGHT: f32 = 36.;
+
+/// The one child to give a [`TitleBar`]: it fills the bar and lets its parts give way in a narrow
+/// window (the kit's bar never shrinks below its children's widths, so loose children clip at the
+/// right edge). Put the left part, the palette pill and the right part in it.
+pub fn title_bar_row() -> gpui_kit::Div {
+    use gpui_kit::{Styled as _, div};
+    div()
+        .w(px(0.))
+        .flex_grow(1.)
+        .min_w_0()
+        .h_full()
+        .flex()
+        .items_center()
+        .justify_between()
+}

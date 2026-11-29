@@ -3022,6 +3022,109 @@
         </div>
       </div>
 
+      <!-- Blueprint 14: In-App Update Notice & Native Self-Updater (macOS & Windows — 10a) -->
+      <h3>Blueprint 14 — In-App Update Notice &amp; Native Auto-Updater (macOS &amp; Windows — <code>10a</code>)</h3>
+      <p style="font-size:12.5px;color:var(--text-secondary);margin-bottom:10px">
+        Privacy-preserving 24 h check against a signed GitHub Releases manifest (<code>latest.json</code> + Ed25519 signature, toggleable in <code>Settings &rsaquo; System &amp; Network</code>). Surfaces quietly as a <strong>titlebar pill</strong> before <code>Compile</code> and a dismissible <strong>Projects Home card</strong> — never a blocking modal — and performs verified native self-updates on both <strong>macOS</strong> (atomic <code>.app</code> swap + relaunch) and <strong>Windows</strong> (<code>spectrum-win-setup --update --pid &lt;pid&gt;</code>, zero UAC for per-user installs).
+      </p>
+
+      <!-- 14A: Quiet Entry Points (Workspace Titlebar Pill + Projects Home Notice Card) -->
+      <div style="display:grid;grid-template-columns:1.1fr 1fr;gap:12px;margin-bottom:14px">
+        <!-- Workspace Titlebar Pill -->
+        <div class="mockup-frame">
+          <div class="mockup-titlebar" style="gap:6px">
+            <span class="tl" style="background:#ff5f57"></span>
+            <span class="tl" style="background:#febc2e"></span>
+            <span class="tl" style="background:#28c840"></span>
+            <span style="margin-left:6px;font-weight:700;color:var(--text);font-size:11.5px">Spectrum</span>
+            <span style="color:var(--text-tertiary);font-size:11px">&mdash; thesis-2026</span>
+            <span style="margin-left:auto;background:rgba(70,133,90,.16);color:#46855a;border:1px solid rgba(70,133,90,.35);border-radius:99px;padding:2px 9px;font-size:10.5px;font-weight:600;display:inline-flex;align-items:center;gap:4px;cursor:pointer">
+              &#8593; v3.1.0
+            </span>
+            <span class="mk-compile" style="margin-left:2px;padding:3px 10px;font-size:10.5px">&#9654; Compile | &#9662;</span>
+          </div>
+          <div style="padding:10px 12px;background:var(--bg-panel);font-size:11px;color:var(--text-secondary)">
+            <strong>Workspace Titlebar Slot (<code>workspace/view.rs</code>):</strong> Calm sage pill sits directly before <code>Compile</code> only when a newer verified version exists. Clicking opens the Update Sheet.
+          </div>
+        </div>
+
+        <!-- Projects Home Dismissible Card -->
+        <div class="mockup-frame">
+          <div style="padding:11px 13px;background:var(--bg-panel);display:flex;flex-direction:column;gap:8px;font-size:11.5px">
+            <div style="display:flex;align-items:center;gap:9px">
+              <span style="width:26px;height:26px;border-radius:7px;background:rgba(70,133,90,.14);color:#46855a;display:inline-flex;align-items:center;justify-content:center;font-weight:700;flex:none">&#8593;</span>
+              <div style="flex:1;min-width:0">
+                <div style="font-weight:700;color:var(--text)">Spectrum 3.1.0 is ready</div>
+                <div style="font-size:10.5px;color:var(--text-secondary)">You have 3.0.0 &bull; Verified release (42 MB)</div>
+              </div>
+              <span class="tag" style="font-size:10px">Later</span>
+              <span class="mk-compile" style="margin-left:0;padding:4px 11px;font-size:10.5px">Update</span>
+            </div>
+            <div style="font-size:10.5px;color:var(--text-tertiary);border-top:1px solid var(--border);padding-top:6px">
+              <strong>Projects Home Slot (<code>home/content.rs</code>):</strong> Slim banner above the project grid; dismissing hides until the next version or 24 h reminder.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 14B: Update Sheet (Download -> Verify -> Restart to Apply) -->
+      <div class="mockup-frame" style="margin-bottom:20px">
+        <div class="mk-toolbar" style="justify-content:space-between">
+          <div style="display:flex;align-items:center;gap:7px">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" style="color:var(--text)"><rect x="2.5" y="2.5" width="19" height="19" rx="5" stroke="currentColor" stroke-width="1.7" opacity="0.78"/><path d="M13.2 5.5H8a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V9.3z" stroke="currentColor" stroke-width="1.5"/><line x1="9.5" y1="10" x2="14.3" y2="10" stroke="#d46262" stroke-width="1.6"/><line x1="9.5" y1="12" x2="13.5" y2="12" stroke="#d68c45" stroke-width="1.6"/><line x1="9.5" y1="14" x2="14.4" y2="14" stroke="#4f9b6c" stroke-width="1.6"/><line x1="9.5" y1="16" x2="12.2" y2="16" stroke="#4d80c4" stroke-width="1.6"/></svg>
+            <strong style="font-size:12px">Update Spectrum</strong>
+            <span class="tag" style="font-size:10px;font-family:var(--font-mono)">3.0.0 &rarr; 3.1.0</span>
+          </div>
+          <span class="tag" style="background:rgba(70,133,90,.15);color:#46855a;border:0;font-size:10px">&#10003; Ed25519 + SHA-256 Verified</span>
+        </div>
+        <div style="display:grid;grid-template-columns:1.15fr 1fr;background:var(--bg-panel);font-size:11.5px">
+          <!-- Left: Release Notes + Live Download / Ready State -->
+          <div style="padding:12px 14px;border-right:1px solid var(--border);display:flex;flex-direction:column;gap:9px">
+            <div style="font-size:10px;font-weight:700;color:var(--text-tertiary)">WHAT'S NEW IN 3.1.0</div>
+            <ul style="margin:0;padding-left:16px;font-size:11px;color:var(--text-secondary);display:flex;flex-direction:column;gap:3px">
+              <li>Bidirectional <code>Code &harr; Canvas</code> sync across all 5 Diagram Composer studios.</li>
+              <li>Citation Standard switcher with automatic preamble rewrite &amp; stale-code cleanup.</li>
+              <li>Sync-safe <code>.spectrum/tex-build/</code> sweep for OneDrive &amp; Windows.</li>
+            </ul>
+            <!-- Progress / Ready bar -->
+            <div style="background:var(--bg-subtle);border:1px solid var(--border);border-radius:9px;padding:8px 10px;display:flex;flex-direction:column;gap:5px">
+              <div style="display:flex;justify-content:space-between;font-size:10.5px">
+                <strong style="color:var(--text)">Downloading &amp; verifying update&hellip;</strong>
+                <span style="font-family:var(--font-mono);color:var(--text-secondary)">29.4 / 42.1 MB (70%)</span>
+              </div>
+              <div class="progress-track" style="height:6px"><div class="progress-fill" style="width:70%"></div></div>
+              <div style="font-size:10px;color:var(--text-tertiary)">All dirty buffers flush safely before restart &bull; Projects &amp; settings untouched</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;margin-top:auto">
+              <span class="tag" style="font-size:10.5px">Skip 3.1.0</span>
+              <span class="tag" style="font-size:10.5px">Release page &#8599;</span>
+              <span class="mk-compile" style="margin-left:auto;padding:5px 14px;font-size:11px">Restart to Update</span>
+            </div>
+          </div>
+
+          <!-- Right: Native OS Self-Update Pipeline -->
+          <div style="padding:12px 14px;display:flex;flex-direction:column;gap:8px;background:var(--bg-app)">
+            <div style="font-size:10px;font-weight:700;color:var(--text-tertiary)">NATIVE SELF-UPDATE MECHANISM (NO WEBVIEW / NO NSIS)</div>
+            <div style="background:var(--bg-panel);border:1px solid var(--border);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:3px">
+              <strong style="font-size:11px;color:#4773b5">macOS (Unsigned / Ad-Hoc Atomic <code>.app</code> Swap)</strong>
+              <div style="font-size:10.5px;color:var(--text-secondary)">
+                1. Download <code>Spectrum_3.1.0_aarch64.app.tar.gz</code> via <code>reqwest</code> (no browser <code>com.apple.quarantine</code> xattr!) &rarr; verify mandatory <strong>Ed25519 + SHA-256</strong>.<br/>
+                2. Extract ad-hoc signed bundle to staging dir (no Developer ID <code>codesign --strict</code> gate; check not running from read-only DMG / App Translocation).<br/>
+                3. Flush buffers &rarr; detached helper waits on <code>pid</code> &rarr; atomic swap <code>/Applications/Spectrum.app</code> (auto-rollback on error) &rarr; <code>open -n</code> relaunch.
+              </div>
+            </div>
+            <div style="background:var(--bg-panel);border:1px solid var(--border);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:3px">
+              <strong style="font-size:11px;color:#3b827a">Windows (Unsigned <code>spectrum-win-setup --update</code>)</strong>
+              <div style="font-size:10.5px;color:var(--text-secondary)">
+                1. Download <code>Spectrum_3.1.0_x64-setup.exe</code> via <code>reqwest</code> (no browser <code>Zone.Identifier</code> MOTW &rarr; avoids SmartScreen!) &rarr; verify mandatory <strong>Ed25519 + SHA-256</strong>.<br/>
+                2. Flush buffers &rarr; spawn <code>setup.exe --update --pid &lt;pid&gt; --silent</code> and exit <code>spectrum.exe</code> to release <code>.exe</code>/<code>pdfium.dll</code> locks.<br/>
+                3. Extract <code>zstd</code> payload to <code>%LOCALAPPDATA%\Programs\Spectrum</code> (no UAC) &rarr; update Registry version &rarr; relaunch.
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
 
       <h4>Complete Custom Line-Icon Sheet (28 SVGs &rarr; <code>assets/icons/brands/*.svg</code>)</h4>
       <div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:7px;margin:8px 0 18px">
@@ -3910,7 +4013,7 @@ where
       </p>
         <!-- session-tracker:start -->
         <div class="phase-dod" style="margin:14px 0 22px">
-          <strong>Build sessions: 33 of 52 merged</strong> (ticked by the build as each session lands; the
+          <strong>Build sessions: 35 of 53 merged</strong> (ticked by the build as each session lands; the
           phase checkboxes below tick when a phase's Definition of Done is fully met on macOS and Windows)
           <label class="phase-check"><input type="checkbox" data-id="s-0a" checked><span><code>0a</code> Workspace, standard, ledger, dependency audit</span></label>
           <label class="phase-check"><input type="checkbox" data-id="s-0b" checked><span><code>0b</code> Theme + smoke window</span></label>
@@ -3955,15 +4058,16 @@ where
           <label class="phase-check"><input type="checkbox" data-id="s-9c"><span><code>9c</code> Composer studio: Circuits (Blueprint 9A)</span></label>
           <label class="phase-check"><input type="checkbox" data-id="s-9d"><span><code>9d</code> Composer studios: Structures &amp; Mechanics; Maths &amp; Geometry (9B, 9C)</span></label>
           <label class="phase-check"><input type="checkbox" data-id="s-9e"><span><code>9e</code> Composer studios: Plots &amp; Data; Graphs &amp; Flow (9D, 9E)</span></label>
-          <label class="phase-check"><input type="checkbox" data-id="s-10a"><span><code>10a</code> Single instance, menus, quit flush, updater</span></label>
-          <label class="phase-check"><input type="checkbox" data-id="s-10b"><span><code>10b</code> Mac bundle, sign, notarise, DMG + probe</span></label>
-          <label class="phase-check"><input type="checkbox" data-id="s-10c"><span><code>10c</code> Windows installer/updater/uninstaller</span></label>
+          <label class="phase-check"><input type="checkbox" data-id="s-10a"><span><code>10a</code> Single instance, menus, quit flush, update notice (U1–U7)</span></label>
+          <label class="phase-check"><input type="checkbox" data-id="s-10b"><span><code>10b</code> Mac bundle, ad-hoc sign, DMG + `.app.tar.gz` + signed `latest.json` + probe</span></label>
+          <label class="phase-check"><input type="checkbox" data-id="s-10c"><span><code>10c</code> Windows installer/updater/uninstaller (`--update --pid --silent`)</span></label>
           <label class="phase-check"><input type="checkbox" data-id="s-10d"><span><code>10d</code> Performance audit + 30-min soak</span></label>
+          <label class="phase-check"><input type="checkbox" data-id="s-10e"><span><code>10e</code> Verified self-updater (Blueprint 14): signed manifest, download, macOS bundle swap helper, Windows setup hand-off, Update sheet, pill and Home banner</span></label>
           <label class="phase-check"><input type="checkbox" data-id="s-11a" checked><span><code>11a</code> Settings window (18 panes: 2.8&#x27;s 19 minus Document parsers, search, Appearance, Models, About/Licences)</span></label>
           <label class="phase-check"><input type="checkbox" data-id="s-11c"><span><code>11c</code> To-dos and PDF sticky notes</span></label>
-          <label class="phase-check"><input type="checkbox" data-id="s-11d"><span><code>11d</code> Document insights panel</span></label>
+          <label class="phase-check"><input type="checkbox" data-id="s-11d" checked><span><code>11d</code> Document insights panel</span></label>
           <label class="phase-check"><input type="checkbox" data-id="s-11e"><span><code>11e</code> Accessibility and copy pass (screen reader, keyboard, reduce transparency, AU English)</span></label>
-          <label class="phase-check"><input type="checkbox" data-id="s-11f"><span><code>11f</code> Plan conformance audit of the screens merged before the audit rule: workspace (BP1), Home (BP4), Assistant (BP5), Tools/Logs (BP7), palette (BP10), first run (BP11), editor popovers; plus a no-clipping sweep at narrowest widths</span></label>
+          <label class="phase-check"><input type="checkbox" data-id="s-11f" checked><span><code>11f</code> Plan conformance audit of the screens merged before the audit rule: workspace (BP1), Home (BP4), Assistant (BP5), Tools/Logs (BP7), palette (BP10), first run (BP11), editor popovers; plus a no-clipping sweep at narrowest widths</span></label>
         </div>
         <!-- session-tracker:end -->
 
@@ -4414,13 +4518,13 @@ where
               <ul>
                 <li>Single-instance IPC (Unix domain socket on macOS / named pipe on Windows) so double-clicking a <code>.tex</code> or <code>.typ</code> file in Finder/Explorer focuses the running window and opens the file.</li>
                 <li>Graceful quit flush: intercept <code>Cmd+Q</code> / window close to synchronously flush all dirty editor buffers before exit.</li>
-                <li>macOS native menu bar, LaunchServices default-handler registration for all 15 extensions in <code>tauri.conf.json</code>, window-state persistence (position/size/maximized), and GitHub Releases update checker (<code>updateService</code>) that can trigger <code>spectrum-win-setup --update</code> on Windows or open the DMG on macOS.</li>
+                <li>macOS native menu bar, LaunchServices default-handler registration for all 15 extensions in <code>tauri.conf.json</code>, window-state persistence (position/size/maximized), and <strong>Verified Native Auto-Updater (<code>spectrum-core::update</code>, Blueprint 14 — Unsigned/Ad-Hoc Ready):</strong> 24 h privacy-preserving check against a signed GitHub Releases manifest (<code>latest.json</code> + <strong>mandatory Ed25519 signature</strong> via <code>ed25519-dalek</code> + SHA-256 archive hash, since builds are currently unsigned on both macOS and Windows), surfacing a quiet Workspace titlebar pill (<code>&#8593; v3.x.y</code> before Compile) and dismissible Projects Home card. Clicking <em>Download &amp; Update</em> downloads via <code>reqwest</code> (avoiding browser quarantine/MOTW prompts!), verifies Ed25519 + SHA-256, flushes all dirty buffers, and self-updates natively — on <strong>macOS</strong> via a detached helper that waits for <code>pid</code> exit, atomically swaps the ad-hoc signed <code>/Applications/Spectrum.app</code> (no Developer ID <code>codesign --strict</code> requirement; auto-rollback on error; falls back to opening the DMG if read-only/App Translocation), and relaunches; on <strong>Windows</strong> by launching <code>Spectrum_&lt;ver&gt;_x64-setup.exe --update --pid &lt;pid&gt; --silent</code> (zero UAC for per-user <code>%LOCALAPPDATA%\Programs\Spectrum</code>) and relaunching.</li>
               </ul>
             </li>
             <li><strong>Release Bundling:</strong>
               <ul>
-                <li><strong>macOS (<code>aarch64-apple-darwin</code>):</strong> Bundle <code>Spectrum.app</code> with <code>libpdfium.dylib</code>, bundled engines, dictionaries, templates, skills, and fonts; sign with Developer ID, notarize, and package into DMG.</li>
-                <li><strong>Windows (<code>x86_64-pc-windows-msvc</code>):</strong> Package <code>spectrum.exe</code> + <code>pdfium.dll</code> + <code>spectrum-win-sandbox.exe</code> + engines + assets into the modern branded <code>Spectrum_3.0.0_x64-setup.exe</code> (<code>spectrum-win-setup</code>) via GitHub Actions.</li>
+                <li><strong>macOS (<code>aarch64-apple-darwin</code>):</strong> Bundle <code>Spectrum.app</code> with <code>libpdfium.dylib</code>, bundled engines, dictionaries, templates, skills, and fonts; ad-hoc sign (<code>codesign --force --deep --sign -</code>; optional Developer ID / notarization later), package into DMG + <code>.app.tar.gz</code>, and sign <code>latest.json</code> with the release Ed25519 key in CI.</li>
+                <li><strong>Windows (<code>x86_64-pc-windows-msvc</code>):</strong> Package <code>spectrum.exe</code> + <code>pdfium.dll</code> + <code>spectrum-win-sandbox.exe</code> + engines + assets into the modern branded <code>Spectrum_3.0.0_x64-setup.exe</code> (<code>spectrum-win-setup</code>, unsigned for now; signed in <code>latest.json</code> via Ed25519) via GitHub Actions.</li>
               </ul>
             </li>
             <li><strong>Performance Gate Audit:</strong>

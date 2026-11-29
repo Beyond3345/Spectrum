@@ -959,11 +959,7 @@ impl Render for ResearchPanel {
             .child(format!("Pinned: {} of {shown} •", self.pinned.len()))
             .child(icon(SpectrumIcon::Settings, 10., theme.text_tertiary))
             .child("Pin in Settings")
-            .on_click(cx.listener(|this, _, _, cx| {
-                this.tab = Tab::Search;
-                this.sources_open = true;
-                cx.notify();
-            }));
+            .on_click(|_, window, cx| super::pin_in_settings(window, cx));
         let body = match tab {
             Tab::Search => div()
                 .flex()

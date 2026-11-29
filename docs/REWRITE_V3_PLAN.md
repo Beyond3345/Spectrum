@@ -204,6 +204,37 @@ merge base (that's data compatibility, not the notice).
   a local HTTP server standing in for GitHub, and a check that the open action calls the platform
   opener with the exact tag URL.
 
+### Blueprint 14: verified self-updater (user, 29 Nov)
+
+The notice above stays, and it now leads to an in-app update instead of only the release page.
+- **Where it shows** (Blueprint 14): a calm sage `↑ v3.x.y` pill directly before Compile, only when a
+  newer *verified* version exists; a slim banner above the Home grid ("Spectrum 3.1.0 is ready / You
+  have 3.0.0 • Verified release (42 MB)", Later / Update). Never a blocking modal. The pill and Update
+  open the **Update sheet**: 3.0.0 → 3.1.0, "✓ Ed25519 + SHA-256 Verified", What's new (the release
+  notes), a progress bar while downloading and verifying, "All open files are saved before restart •
+  Projects and settings untouched", then Skip 3.1.0 / Release page ↗ / Restart to Update.
+- **Manifest**: each release carries `latest.json` (version, notes, per-platform URL, size, SHA-256)
+  and `latest.json.sig`, an Ed25519 signature checked against a public key compiled into the app
+  (`ed25519-dalek`). A missing or bad signature or hash means no in-app update: the notice falls back
+  to the release page. Builds stay unsigned/ad-hoc, so this signature is the trust anchor.
+- **Download** with `reqwest` into the app's cache folder (so no quarantine attribute on macOS and no
+  Zone.Identifier on Windows), resumable, checked before anything runs.
+- **macOS**: unpack `Spectrum_<v>_aarch64.app.tar.gz` to a staging folder beside the running bundle;
+  flush every dirty buffer; a detached helper waits for the app's pid to exit, swaps the bundle
+  atomically (rename the old one aside, move the new one in, roll back on any error), then relaunches
+  with `open -n`. Running from the DMG, App Translocation or a read-only folder → open the
+  downloaded DMG instead and say why.
+- **Windows**: download `Spectrum_<v>_x64-setup.exe`; flush buffers; run it with
+  `--update --pid <pid> --silent` and exit so `spectrum.exe` and `pdfium.dll` are free; the setup
+  waits for the pid, unpacks to `%LOCALAPPDATA%\Programs\Spectrum` (no UAC), updates the registry
+  version and relaunches.
+- **Cadence** (decision 238): keep the 6-hour re-ask and 30-minute retry above (the 2.8.1 fix);
+  Blueprint 14's 24 h is the "Later" reminder on Home.
+- **Release side** (10b/10c): package-mac also writes the `.app.tar.gz`; CI writes and signs
+  `latest.json` with `cargo xtask sign-manifest` using the `SPECTRUM_UPDATE_KEY` secret; the public key
+  is `spectrum-native/assets/update-key.pub` (set up 29 Nov, decision 240).
+- Session **10e** (Fable) builds it; 10a keeps single instance, menus and quit flush.
+
 ## Order of work
 
 `spectrum-native/FEATURE_PARITY.md` lists every 2.8.1 feature (about 630) and the session that owns
@@ -262,9 +293,10 @@ they can run in parallel sessions, each in its own worktree, because they don't 
 | 11d | Document insights panel | `spectrum-app` | 2b, 3a | |
 | 11e | Accessibility and copy pass (screen reader, keyboard, reduce transparency, AU English) | all UI | all UI | |
 | 11f | Plan conformance audit of the screens merged before the audit rule: workspace (BP1), Home (BP4), Assistant (BP5), Tools/Logs (BP7), palette (BP10), first run (BP11), editor popovers; plus a no-clipping sweep at narrowest widths | `spectrum-app`, `spectrum-ui`, `spectrum-editor` | 7b, 11a, 2f | Every listed screen matches its mockup or has a logged deviation |
-| 10a | Single instance, menus, quit flush, updater | `spectrum-app` | all UI | |
-| 10b | Mac bundle, sign, notarise, DMG + probe | `spectrum-xtask` | 10a | Hand test passes |
-| 10c | Windows installer/updater/uninstaller | `spectrum-win-setup` | 10a, 6d | 2.8.x → 3.0.0 update keeps projects and keys.dpapi |
+| 10a | Single instance, menus, quit flush, update notice (U1–U7) | `spectrum-app` | all UI | |
+| 10e | Verified self-updater (Blueprint 14): signed manifest, download, macOS bundle swap helper, Windows setup hand-off, Update sheet, pill and Home banner | `spectrum-core`, `spectrum-app` | 10a | 3.0.0-beta → newer beta updates itself on macOS; tampered manifest refused |
+| 10b | Mac bundle, ad-hoc sign, DMG + `.app.tar.gz` + signed `latest.json` + probe | `spectrum-xtask` | 10a, 10e | Hand test passes |
+| 10c | Windows installer/updater/uninstaller (`--update --pid --silent`) | `spectrum-win-setup` | 10a, 10e, 6d | 2.8.x → 3.0.0 update keeps projects and keys.dpapi |
 | 10d | Performance audit + 30-min soak | — | 10b, 10c | Blueprint targets met |
 
 Parallel once 0a lands: 1a/1b, 2a/2b, 3a/3c, 5a, 5b, 6a, 6d, 7, 8, 9a. Hold back anything that needs

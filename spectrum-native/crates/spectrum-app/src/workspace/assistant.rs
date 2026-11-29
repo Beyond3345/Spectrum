@@ -186,6 +186,7 @@ impl WorkspaceView {
     ) {
         match event {
             AssistantEvent::Close => self.set_assistant_open(false, window, cx),
+            AssistantEvent::ShowReferences => self.show_reference_helper(true, window, cx),
             AssistantEvent::Edits {
                 entry,
                 path,
@@ -425,7 +426,14 @@ impl WorkspaceView {
             .gap(px(8.))
             .child(div().flex_1().min_h_0().child(self.editor_pane(theme, cx)))
             .when_some(panel, |d, panel| {
-                d.child(div().flex_none().h(px(PANEL_HEIGHT)).child(panel))
+                // at most 62% of the column, so a short window keeps lines of the editor
+                d.child(
+                    div()
+                        .flex_none()
+                        .h(px(PANEL_HEIGHT))
+                        .max_h(gpui_kit::relative(0.62))
+                        .child(panel),
+                )
             })
     }
 
