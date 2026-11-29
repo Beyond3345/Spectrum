@@ -148,6 +148,8 @@ pub struct WorkspaceView {
     /// The running compile's output and engine.
     live: Vec<String>,
     live_engine: Option<String>,
+    /// What a step outside the engine is doing (a Biber download), for the status line.
+    live_status: String,
     diagnostics: Vec<Diagnostic>,
     last_compile: Option<LastCompile>,
     /// The last compile's whole output (the Logs tab of session 3d shows it).
@@ -301,6 +303,7 @@ impl WorkspaceView {
             edited: false,
             live: Vec::new(),
             live_engine: None,
+            live_status: String::new(),
             diagnostics: Vec::new(),
             last_compile: None,
             log: String::new(),

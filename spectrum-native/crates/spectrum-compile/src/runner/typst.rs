@@ -150,6 +150,9 @@ pub(super) async fn compile(
         log: job.take_log(),
         error: None,
         biber_missing: false,
+        linked: Vec::new(),
+        only: None,
+        synctex_copy: None,
     }
 }
 

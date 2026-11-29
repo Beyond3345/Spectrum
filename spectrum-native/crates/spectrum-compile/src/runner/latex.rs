@@ -375,17 +375,40 @@ async fn build_with(
     let main_dir = main.dir().to_path_buf();
     let base = main.base();
     let md_dir = markdown.source.and_then(Path::parent);
-    let mut source_dirs: Vec<&Path> = vec![&main_dir];
+    // a copy of the document (Jyutping's auto mode, the page colour's, a preview): its folders are searched first,
+    // the main file's copy before the main file's folder, the copy's root before the rest
+    let copy = request.source_copy.as_ref();
+    let copy_dirs: Vec<PathBuf> = copy
+        .map(|c| {
+            let rel = crate::paths::relative_under(&root, &main_dir).unwrap_or_default();
+            vec![c.root.join(rel), c.root.clone()]
+        })
+        .unwrap_or_default();
+    let mut source_dirs: Vec<&Path> = copy_dirs.iter().take(1).map(PathBuf::as_path).collect();
+    source_dirs.push(&main_dir);
+    source_dirs.extend(copy_dirs.iter().skip(1).map(PathBuf::as_path));
     if let Some(md) = md_dir.filter(|d| *d != main_dir) {
         source_dirs.push(md);
     }
     source_dirs.push(&root);
+    let tex_dirs: Vec<&Path> = request.tex_dirs.iter().map(PathBuf::as_path).collect();
+    let font_dirs: Vec<&Path> = request.font_dirs.iter().map(PathBuf::as_path).collect();
 
     let engines = &job.tools.engines;
     let mut env = Env::safe_system();
     env.set("PATH", engines.search_path());
-    for var in ["TEXINPUTS", "BIBINPUTS", "BSTINPUTS"] {
+    let with_tex: Vec<&Path> = source_dirs.iter().chain(&tex_dirs).copied().collect();
+    env.set("TEXINPUTS", before(&with_tex, "TEXINPUTS"));
+    for var in ["BIBINPUTS", "BSTINPUTS"] {
         env.set(var, before(&source_dirs, var));
+    }
+    if !tex_dirs.is_empty() {
+        env.set("LUAINPUTS", before(&tex_dirs, "LUAINPUTS"));
+    }
+    if !font_dirs.is_empty() {
+        for var in ["OPENTYPEFONTS", "TTFONTS"] {
+            env.set(var, before(&font_dirs, var));
+        }
     }
     #[cfg(windows)]
     if engine == LatexEngine::Tectonic
@@ -420,7 +443,9 @@ async fn build_with(
         halt_on_error: request.halt_on_error,
         draft: request.draft,
         trust: request.trust,
-        latexmk_engine: markdown.latexmk_engine,
+        latexmk_engine: markdown
+            .latexmk_engine
+            .or(request.latexmk_engine.map(LatexEngine::name)),
     };
     let main_name = main
         .abs
@@ -430,15 +455,23 @@ async fn build_with(
     let mut args = build_args(
         engine,
         &slashed(out_dir),
-        &format!("./{main_name}"),
+        &copy.map_or_else(|| format!("./{main_name}"), |c| slashed(&c.main)),
         &options,
     );
     if engine == LatexEngine::Tectonic {
         // Tectonic ignores TEXINPUTS; its unstable search-path option does the same job. It looks in the
         // folder of the file it runs first
+        let runs_in = copy
+            .and_then(|c| c.main.parent())
+            .map_or_else(|| slashed(&main_dir), slashed);
         let mut dirs: Vec<String> = Vec::new();
-        for dir in source_dirs.iter().map(|d| slashed(d)) {
-            if dir != slashed(&main_dir) && !dirs.contains(&dir) {
+        for dir in source_dirs
+            .iter()
+            .chain(&tex_dirs)
+            .chain(&font_dirs)
+            .map(|d| slashed(d))
+        {
+            if dir != runs_in && !dirs.contains(&dir) {
                 dirs.push(dir);
             }
         }
@@ -570,6 +603,10 @@ async fn build_with(
     if biber_missing {
         job.note(BIBLATEX_NOTE);
     }
+    // the copy's paths as the project's, before the log is read for diagnostics
+    if let Some(c) = copy {
+        job.sink.log = crate::copy_log_paths(&job.sink.log, &c.root, &root);
+    }
     let diagnostics = |job: &Job<'_>| {
         files::project_paths(
             parse_tex_log(&job.sink.log, &root),
@@ -627,6 +664,9 @@ async fn build_with(
         log: job.take_log(),
         error: None,
         biber_missing,
+        linked: Vec::new(),
+        only: None,
+        synctex_copy: copy.map(|c| c.root.clone()),
     }
 }
 

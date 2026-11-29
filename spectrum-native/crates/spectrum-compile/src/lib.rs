@@ -4,6 +4,7 @@ mod blocked;
 mod engines;
 mod error;
 mod log_parser;
+mod log_paths;
 mod paths;
 mod process;
 mod runner;
@@ -26,10 +27,11 @@ pub use log_parser::{
     Diagnostic, DiagnosticKind, Severity, last_pass, parse_tex_log, parse_typst_diagnostics,
     project_file,
 };
+pub use log_paths::copy_log_paths;
 pub use process::CancelToken;
 pub use runner::{
     BibTool, CompileEvent, CompileOutcome, CompileRequest, CompileStatus, LatexEngine,
-    MarkdownEngine, Runner, Toolchain, Trust, compile,
+    MarkdownEngine, Runner, SourceCopy, Toolchain, Trust, compile,
 };
 #[cfg(target_os = "macos")]
 pub use sandbox::{CompileSandbox, Confinement};

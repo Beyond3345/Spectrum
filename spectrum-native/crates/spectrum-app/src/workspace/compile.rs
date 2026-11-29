@@ -264,6 +264,7 @@ impl WorkspaceView {
         self.edited = false;
         self.live.clear();
         self.live_engine = None;
+        self.live_status.clear();
         self.engine_menu = false;
         cx.notify();
 
@@ -360,6 +361,7 @@ impl WorkspaceView {
             match event {
                 CompileEvent::Engine(engine) => self.live_engine = Some(engine),
                 CompileEvent::Output(line) => self.live.push(line),
+                CompileEvent::Status(text) => self.live_status = text,
             }
         }
         if self.live.len() > LIVE_LINES {
