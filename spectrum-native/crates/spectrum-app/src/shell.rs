@@ -19,8 +19,7 @@ use gpui_kit::{
 use spectrum_core::AppPaths;
 use spectrum_theme::{ColourStyle, SidebarTab, SpectrumTheme, ThemeMode, ToolbarSlot};
 use spectrum_ui::{
-    Icon, IconName, PaletteEvent, PaletteItem, PaletteText, PaletteView, SpectrumIcon,
-    shortcut_label,
+    Icon, PaletteEvent, PaletteItem, PaletteText, PaletteView, SpectrumIcon, shortcut_label,
 };
 use std::path::PathBuf;
 
@@ -135,7 +134,7 @@ pub fn commands() -> Vec<Command> {
         c(
             BIN_LABEL,
             "Files",
-            IconName::Trash.into(),
+            SpectrumIcon::Trash.into(),
             Tint::Plain,
             Box::new(MoveFileToBin),
             WORKSPACE,
@@ -143,7 +142,7 @@ pub fn commands() -> Vec<Command> {
         c(
             "Refresh files",
             "Files",
-            IconName::RefreshCw.into(),
+            SpectrumIcon::Refresh.into(),
             Tint::Plain,
             Box::new(RefreshFiles),
             WORKSPACE,
@@ -375,8 +374,7 @@ impl ShellView {
         let text = PaletteText {
             placeholder: "Type a command",
             empty: "No command has that name",
-            // Lucide fallback: the prompt chevron isn't among the 92
-            icon: IconName::ChevronRight.into(),
+            icon: SpectrumIcon::ChevronRight.into(),
             paths: false,
         };
         self.open_palette(items, Picked::Command(actions), text, window, cx);

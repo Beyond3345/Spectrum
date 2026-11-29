@@ -663,12 +663,16 @@
     margin-left: auto;
     padding: 4px 12px;
     border-radius: 99px;
-    background: var(--accent);
+    background: #3b6ea5;
     color: #fff;
     font: 600 11px/1.2 var(--font-ui);
     display: inline-flex;
     align-items: center;
     gap: 6px;
+  }
+  [data-theme="dark"] .mk-compile {
+    background: #4c7fb5;
+    color: #f4f7fb;
   }
   .mk-code {
     flex: 1;
@@ -1159,8 +1163,9 @@
         <ul style="margin-bottom:0">
           <li><strong>Usability &amp; Writing Focus First — Calm Pastel / Muted Colours:</strong> Do <strong>not</strong> put vibrant rainbow gradients on primary action buttons like <strong>Compile</strong> (it pulls focus away from the manuscript). Use a calm, solid mono/pastel accent fill (Slate Mono L <code>#3b6ea5</code> / D <code>#4c7fb5</code>) for Compile and primary buttons; keep editor chrome colours <strong>soft, pastel, and low-saturation</strong> so colours orient subtly without distracting from writing.</li>
           <li><strong>Full v2.8.1 Feature Parity:</strong> Target <strong>100% of Spectrum v2.8.1's features</strong> (tracked in <code>FEATURE_PARITY.md</code>) — no features may be omitted in v3.0.0 except the 4 items explicitly removed by the user on 29 Nov (1.10 migration notice, Change template / template transfer, PDF parsers, Export to Word).</li>
-          <li><strong>Line-Based Iconography Everywhere + 92 Custom Line SVGs:</strong> Use crisp, uniform-stroke (<code>1.8px</code>) <strong>line-style vector icons</strong> across the entire app — engines (LaTeX, Typst, Markdown), file types, folders, Home, All Projects, Archived, Sources, all 18 Settings panes, toolbars, setup cards, Diagram Composer tools, and AI providers/agents. Load the <strong>92 pre-built custom line-based SVGs</strong> from <code>assets/icons/brands/*.svg</code> (28 brand/engine marks: 12 model providers, 13 agents/MCP, 3 document engines) and <code>assets/icons/ui/*.svg</code> (64 workspace, file, toolbar, Settings, and Diagram Composer icons) synced from <code>spectrum-v3-icons/</code>. Reserve plain coloured circle dots strictly for user <strong>Tags</strong> and status dots.</li>
+          <li><strong>Line-Based Iconography Everywhere + 106 Custom Line SVGs:</strong> Use crisp, uniform-stroke (<code>1.8px</code>) <strong>line-style vector icons</strong> across the entire app — engines (LaTeX, Typst, Markdown), file types, folders, Home, All Projects, Archived, Sources, all 18 Settings panes, toolbars, setup cards, Diagram Composer tools, and AI providers/agents. Load the <strong>106 pre-built custom line-based SVGs</strong> from <code>assets/icons/brands/*.svg</code> (28 brand/engine marks: 12 model providers, 13 agents/MCP, 3 document engines) and <code>assets/icons/ui/*.svg</code> (78 workspace, file, toolbar, Settings, and Diagram Composer icons) synced from <code>spectrum-v3-icons/</code>. Reserve plain coloured circle dots strictly for user <strong>Tags</strong> and status dots.</li>
           <li><strong>Redesigned Spectrum 3.0.0 App Icon:</strong> Use the finalised transparent icon assets in <code>assets/icons/app/</code> (synced from <code>spectrum-v3-icons/</code>: slimmer original document proportions, pastel lines, subtle prismatic aura) across the app, macOS bundle (<code>icon.icns</code>), and branded Windows installer (<code>app-icon.png</code> + <code>icon.ico</code>).</li>
+          <li><strong>Top-Left Logo &amp; Version Beside Settings (No "Spectrum 3.0.0" in Titlebars):</strong> Never include the version number (<code>3.0.0</code>) in the top-left of window titlebars. Show the <strong>Option C line-squircle Spectrum mark</strong> (<code>assets/icons/ui/spectrum-mark.svg</code>, <code>19&times;19px</code>: line squircle + inner folded page + 4 pastel Spectrum bars in Spectrum mode, monochrome <code>currentColor</code> in Simple mode) + <strong><code>Spectrum</code></strong> (without version number) beside the project/breadcrumb title, and always place the app version number (<code>3.0.0</code>, via <code>env!("CARGO_PKG_VERSION")</code>) <strong>right-aligned inside the bottom-left <code>Settings</code> row</strong> (<code>&#9881; Settings &nbsp;&nbsp; 3.0.0</code>) in both the Workspace and Projects Home sidebars.</li>
           <li><strong>Keep the General Sectional Layout &amp; Collapsible File Folders:</strong> Retain the 2.8.1 spatial mental model — collapsible Left Sidebar with <strong>Files / Research / To-dos</strong> tabs at top, collapsible <strong>Outline</strong> docked at the <strong>bottom-left</strong> (above Settings), <strong>Editor on the left</strong>, <strong>PDF on the right</strong>, and toggleable Tools/Assistant/Agent panels. In the Files tree, <strong><code>diagrams/</code>, <code>figures/</code>, and all subdirectories must remain collapsible/hideable folder nodes</strong> with disclosure chevrons (never flattened paths) so images and diagrams never clutter the file list.</li>
           <li><strong>Projects Home Sidebar (Directories, Colours &amp; Archived):</strong> Keep the <strong>nested collapsible directory/folder tree</strong> directly inside the Projects sidebar under <strong>Home</strong> and <strong>All Projects</strong> (with per-folder project counts), preserve full 2.8.1 <strong>Customise Folder</strong> colour/symbol/emoji options (with coloured line-style folder icons), and keep a dedicated <strong>Archived</strong> sidebar row.</li>
           <li><strong>First-Run Setup Page (<code>1e</code>):</strong> Split the Engines step into <strong>3 equal side-by-side cards</strong> for <strong>LaTeX</strong>, <strong>Typst</strong>, and <strong>Markdown</strong> (each with its line-based engine icon and status), and split the optional AI step into <strong>2 equal side-by-side cards</strong> for <strong>Models &amp; Providers</strong> (<code>Settings &rsaquo; Providers</code>) and <strong>Local Agents &amp; MCP</strong> (<code>Settings &rsaquo; Agents</code>).</li>
@@ -1168,7 +1173,7 @@
           <li><strong>Auto-Sweep External Compiler Working Files into <code>.spectrum/aux/</code>:</strong> When a project is opened or when the user/app refreshes the project folder (never mid-compile), detect TeX working/auxiliary files left in the project directory by external compilers (<code>.aux</code>, <code>.log</code>, <code>.bbl</code>, <code>.blg</code>, <code>.bcf</code>, <code>.run.xml</code>, <code>.fls</code>, <code>.fdb_latexmk</code>, <code>.out</code>, <code>.toc</code>, <code>.lof</code>, <code>.lot</code>, <code>.synctex.gz</code>, <code>.nav</code>, <code>.snm</code>, <code>.vrb</code>, <code>.idx</code>/<code>.ind</code>/<code>.ilg</code>, <code>.glo</code>/<code>.gls</code>/<code>.glg</code>, <code>.xdv</code>, etc.) and automatically move them into <code>&lt;project&gt;/.spectrum/aux/&lt;rel-path&gt;</code> (replacing stale copies) so the project folder stays clean. Guard against active external writes (skip files modified &lt;2 s ago, locked files, symlinks, and Git-tracked files), with a toggle in Settings &rsaquo; Projects (default on).</li>
           <li><strong>Template Style-Guide Conformance Audit (<code>docs/LATEX_STYLE.md</code> &amp; <code>docs/TYPST_STYLE.md</code>):</strong> Review and update <strong>all bundled templates</strong> in <code>templates/</code> (LaTeX, Typst, and Markdown) so every non-venue template strictly conforms to the latest 14-point checklist in <code>docs/LATEX_STYLE.md</code> and 12-point checklist in <code>docs/TYPST_STYLE.md</code> (Australian English <code>en-AU</code>, A4 / 25 mm margins, ordered preamble groups with aligned comments, Biber APA + <code>AuthorYear</code> keys, <code>siunitx</code>, <code>booktabs</code>, <code>\cref</code> / <code>@label</code>, <code>alt-text.typ</code> PDF/UA-1, zero <code>@preview</code> outside <code>diagrams/</code>, offline-clean compile with Tectonic &amp; Typst 0.15.1 + Pandoc 3.14), and port <code>apps/backend/test/templates.test.js</code> into Rust CI tests.</li>
           <li><strong>Extensible 18-Source Academic Research Aggregator &amp; User-Pinned Pills (<code>7b</code>, <code>Settings &rsaquo; Search &amp; Web</code>):</strong> Expand the Research panel beyond the 5 default sources (OpenAlex, Semantic Scholar, arXiv, Crossref, PubMed) with <strong>8 additional zero-key academic APIs</strong> (DBLP, Europe PMC, INSPIRE-HEP, DOAJ, ERIC, HAL, DataCite/Zenodo, Open Library) and <strong>5 optional API-key sources</strong> (NASA ADS, CORE, IEEE Xplore, Springer Nature, Scopus — keys stored in Keychain / DPAPI). Let users choose and reorder which sources are <strong>pinned</strong> as quick pills in <code>Settings &rsaquo; Search &amp; Web</code> (<code>researchPinnedSources</code>), plus provide a compact <code>+ Sources &#9662;</code> popover with Discipline Presets in the Research panel.</li>
-          <li><strong>Diagram Composer Consolidation — Visual UI First + <code>siunitx</code> Default (9 Fragmented Modes &rarr; 5 Deep Interactive Studios):</strong> Because hand-writing raw TikZ, CircuiTikZ, and <code>pgfplots</code> is difficult, <strong>every composer must be visual direct-manipulation first</strong> with a unified 3-zone layout (left searchable draggable/clickable part &amp; tool palette, centre interactive 2D GPUI dot-grid/plot canvas + floating zoom/snap controls + bottom live compiled preview, right contextual selected-item inspector, and generated code tucked into a toggleable <em>Code</em> tab). Default value fields to <strong><code>siunitx</code> formatting</strong> (accepting verbatim <code>\qty{10}{\kilo\ohm}</code> and auto-formatting typed values to <code>\qty{...}{...}</code> per <code>LATEX_STYLE.md</code>, with a raw toggle). Retire 2.8.1's fragmented silos (<code>form</code>, <code>tikzcd</code>, <code>fletcher</code>, <code>mermaid</code>, standalone <code>tikz</code>, and debug <code>form/test</code>) and consolidate into <strong>5 powerful visual composers</strong> in <code>spectrum-diagram</code>: <strong>(1) Circuits</strong>, <strong>(2) Structures &amp; Mechanics</strong> (beams/trusses/BMD-SFD-AFD + Mohr's circle + fluid statics), <strong>(3) Maths &amp; Geometry</strong> (2D/3D vectors, parent-child constructions, conics, 2&times;2 matrix transforms, Venn, commutative diagrams), <strong>(4) Plots &amp; Data</strong> (visual series/axis/annotation builder + CSV column preview + Bode/semilog, <code>groupplot</code>, 3D surfaces/contours, histograms), and <strong>(5) Graphs &amp; Flow</strong> (drag-and-drop flowcharts, state machines, block diagrams, swimlanes &rarr; TikZ/Fletcher/Mermaid). Every legacy 2.8.1 <code>spectrum-diagram v1</code> file still opens cleanly by routing into its parent composer.</li>
+          <li><strong>Diagram Composer Consolidation — Visual UI First + Bidirectional <code>Code &harr; Canvas</code> Sync + <code>siunitx</code> Default (9 Fragmented Modes &rarr; 5 Deep Interactive Studios):</strong> Because hand-writing raw TikZ, CircuiTikZ, and <code>pgfplots</code> is difficult, <strong>every composer must be visual direct-manipulation first</strong> with a unified 3-zone layout (left searchable draggable/clickable part &amp; tool palette, centre interactive 2D GPUI dot-grid/plot canvas + floating zoom/snap controls + bottom live compiled preview, right contextual selected-item inspector, and generated code tucked into a toggleable <em>Code</em> tab). <strong>Two-way <code>Code &harr; Canvas</code> sync is required:</strong> pasting or editing code in the <em>Code</em> tab (even external CircuiTikZ/TikZ/<code>pgfplots</code>/Typst/Mermaid code with no <code>spectrum-diagram v1</code> trailer) must parse supported elements straight onto the interactive <em>Draw</em> canvas so the user can drag, reconnect, and edit them visually, while preserving any unsupported custom raw lines verbatim as passthrough blocks (never silently dropped). Default value fields to <strong><code>siunitx</code> formatting</strong> (accepting verbatim <code>\qty{10}{\kilo\ohm}</code> and auto-formatting typed values to <code>\qty{...}{...}</code> per <code>LATEX_STYLE.md</code>, with a raw toggle). Retire 2.8.1's fragmented silos (<code>form</code>, <code>tikzcd</code>, <code>fletcher</code>, <code>mermaid</code>, standalone <code>tikz</code>, and debug <code>form/test</code>) and consolidate into <strong>5 powerful visual composers</strong> in <code>spectrum-diagram</code>: <strong>(1) Circuits</strong>, <strong>(2) Structures &amp; Mechanics</strong> (beams/trusses/BMD-SFD-AFD + Mohr's circle + fluid statics), <strong>(3) Maths &amp; Geometry</strong> (2D/3D vectors, parent-child constructions, conics, 2&times;2 matrix transforms, Venn, commutative diagrams), <strong>(4) Plots &amp; Data</strong> (visual series/axis/annotation builder + CSV column preview + Bode/semilog, <code>groupplot</code>, 3D surfaces/contours, histograms), and <strong>(5) Graphs &amp; Flow</strong> (drag-and-drop flowcharts, state machines, block diagrams, swimlanes &rarr; TikZ/Fletcher/Mermaid). Every legacy 2.8.1 <code>spectrum-diagram v1</code> file still opens cleanly by routing into its parent composer.</li>
           <li><strong>Discoverable Command Palette Trigger in Main Header:</strong> Never hide the Command Palette behind a keyboard shortcut alone. Place a clickable search/command pill (<code>&#128269; Search commands &amp; files&hellip; ⌘⇧P</code>, <code>Ctrl+Shift+P</code> on Windows) directly in the top window header of both the <strong>Main Workspace</strong> and <strong>Projects Home</strong> pages so mouse users can launch any command or jump to any file in one click.</li>
         </ul>
       </div>
@@ -1407,8 +1412,9 @@
           <span class="tl" style="background:#ff5f57"></span>
           <span class="tl" style="background:#febc2e"></span>
           <span class="tl" style="background:#28c840"></span>
-          <span style="margin-left:8px;font-weight:700;color:var(--text)">Spectrum 3.0.0</span>
-          <span>&mdash; thesis-2026 / main.tex</span>
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" style="margin-left:8px;flex:none;color:var(--text)"><rect x="2.5" y="2.5" width="19" height="19" rx="5" stroke="currentColor" stroke-width="1.7" opacity="0.78"/><path d="M13.2 5.5H8a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V9.3z" stroke="currentColor" stroke-width="1.5"/><line x1="9.5" y1="10" x2="14.3" y2="10" stroke="#d46262" stroke-width="1.6"/><line x1="9.5" y1="12" x2="13.5" y2="12" stroke="#d68c45" stroke-width="1.6"/><line x1="9.5" y1="14" x2="14.4" y2="14" stroke="#4f9b6c" stroke-width="1.6"/><line x1="9.5" y1="16" x2="12.2" y2="16" stroke="#4d80c4" stroke-width="1.6"/></svg>
+          <span style="font-weight:700;color:var(--text)">Spectrum</span>
+          <span style="color:var(--text-tertiary)">&mdash; thesis-2026 / main.tex</span>
           <!-- Clickable Command Palette pill right in the main header -->
           <span style="margin:0 auto;background:var(--bg-panel);border:1px solid var(--border);border-radius:8px;padding:3px 10px;font-size:11px;color:var(--text-tertiary);display:inline-flex;align-items:center;gap:6px;cursor:pointer">
             <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.2" y2="16.2"/></svg>
@@ -1460,6 +1466,7 @@
             <div style="border-top:1px solid var(--border);padding-top:5px;font-size:10.5px;color:var(--text-tertiary);display:flex;align-items:center;gap:5px">
               <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
               <span>Settings</span>
+              <span style="margin-left:auto;font:500 10px/1 var(--font-mono);color:var(--text-tertiary)">3.0.0</span>
             </div>
           </div>
 
@@ -1687,8 +1694,9 @@
           <span class="tl" style="background:#ff5f57"></span>
           <span class="tl" style="background:#febc2e"></span>
           <span class="tl" style="background:#28c840"></span>
-          <span style="margin-left:8px;font-weight:700;color:var(--text)">Projects</span>
-          <span style="color:var(--text-tertiary)">/ Home / Research Papers</span>
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" style="margin-left:8px;flex:none;color:var(--text)"><rect x="2.5" y="2.5" width="19" height="19" rx="5" stroke="currentColor" stroke-width="1.7" opacity="0.78"/><path d="M13.2 5.5H8a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V9.3z" stroke="currentColor" stroke-width="1.5"/><line x1="9.5" y1="10" x2="14.3" y2="10" stroke="#d46262" stroke-width="1.6"/><line x1="9.5" y1="12" x2="13.5" y2="12" stroke="#d68c45" stroke-width="1.6"/><line x1="9.5" y1="14" x2="14.4" y2="14" stroke="#4f9b6c" stroke-width="1.6"/><line x1="9.5" y1="16" x2="12.2" y2="16" stroke="#4d80c4" stroke-width="1.6"/></svg>
+          <span style="font-weight:700;color:var(--text)">Spectrum</span>
+          <span style="color:var(--text-tertiary)">/ Projects / Home / Research Papers</span>
           <span style="margin-left:auto;background:var(--bg-panel);border:1px solid var(--border);border-radius:7px;padding:2px 9px;font-size:11px;color:var(--text-tertiary);display:inline-flex;align-items:center;gap:6px">
             <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.2" y2="16.2"/></svg>
             <span>Search projects or commands&hellip;</span>
@@ -1751,6 +1759,11 @@
             </div>
             <div style="margin-top:auto;border-top:1px solid var(--border);padding-top:6px;display:flex;gap:8px;font-size:10.5px;color:var(--text-secondary)">
               <span>Templates</span> &bull; <span>Typst Universe</span>
+            </div>
+            <div style="border-top:1px solid var(--border);margin-top:5px;padding-top:5px;font-size:10.5px;color:var(--text-tertiary);display:flex;align-items:center;gap:5px">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+              <span>Settings</span>
+              <span style="margin-left:auto;font:500 10px/1 var(--font-mono);color:var(--text-tertiary)">3.0.0</span>
             </div>
           </div>
           <div style="padding:12px 14px;display:flex;flex-direction:column;gap:10px">
@@ -2041,7 +2054,7 @@
       <!-- Blueprint 9: Consolidated 5-Composer Diagram Studio + Command Palette -->
       <h3>Blueprint 9 — Consolidated Diagram Composer Studio (5 Deep Domain Composers — <code>9c</code>–<code>9e</code>)</h3>
       <p style="font-size:12.5px;color:var(--text-secondary);margin-top:-2px">
-        2.8.1's 23.3k LOC across 9 overlapping modes (<code>circuitikz</code>, <code>structures</code>, <code>vectors</code>, <code>pgfplots</code>, <code>form</code>, <code>tikz</code>, <code>tikzcd</code>, <code>fletcher</code>, <code>mermaid</code>) is consolidated into <strong>5 powerful, extensible domain studios</strong> with unified GPUI canvas + parametric inspector + live code &amp; SVG/PDF preview, and dual LaTeX/Typst output:
+        2.8.1's 23.3k LOC across 9 overlapping modes (<code>circuitikz</code>, <code>structures</code>, <code>vectors</code>, <code>pgfplots</code>, <code>form</code>, <code>tikz</code>, <code>tikzcd</code>, <code>fletcher</code>, <code>mermaid</code>) is consolidated into <strong>5 powerful, extensible domain studios</strong> with unified GPUI canvas + parametric inspector + <strong>bidirectional <code>Draw &harr; Code</code> sync</strong> (pasting or editing code in <em>Code</em> parses directly onto the interactive canvas while preserving custom raw lines verbatim) + live SVG/PDF preview, and dual LaTeX/Typst output:
       </p>
 
       <div class="table-wrap">
@@ -2154,9 +2167,14 @@
             <div style="font-weight:700;font-size:10px;color:#3b827a">SELECTED: RESISTOR</div>
             <div><span style="color:var(--text-tertiary)">Label:</span> <code>R_1</code></div>
             <div><span style="color:var(--text-tertiary)">Value (<code>siunitx</code>):</span> <code>\qty{10}{\kilo\ohm}</code></div>
-            <div><span style="color:var(--text-tertiary)">Rotation:</span> <span class="tag" style="font-size:9.5px">0&deg; | 90&deg; | Flip</span></div>
+            <div><span style="color:var(--text-tertiary)">Rotation:</span> <span class="tag" style="font-size:9.5px">0&deg; | 90&deg;</span> <span style="font-size:9px;color:var(--text-tertiary)">(no polarity flip)</span></div>
             <div><span style="color:var(--text-tertiary)">Current arrow:</span> <span class="tag" style="font-size:9.5px">i_1 &rarr;</span></div>
             <div><span style="color:var(--text-tertiary)">Voltage mark:</span> <span class="tag" style="font-size:9.5px">v_R</span></div>
+            <div style="border-top:1px dashed var(--border);padding-top:5px;font-size:9.5px;color:var(--text-secondary)">
+              <strong>IC Package Pin # (any part):</strong><br/>
+              <code>G: 6 &middot; S: 7 &middot; D: 8</code> (or <code>1 / 2</code>)<br/>
+              <span style="color:var(--text-tertiary)">Show: Letters | Pin # | Both</span>
+            </div>
             <div style="margin-top:auto;border-top:1px solid var(--border);padding-top:6px;font-size:9.5px;color:var(--text-tertiary)">Output: CircuiTikZ | Typst CeTZ</div>
           </div>
         </div>
@@ -2720,6 +2738,262 @@
             <div style="border-top:1px solid var(--border);padding-top:7px;margin-top:2px;display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--text-secondary)">
               <span><strong>MCP Servers:</strong> 2 connected (stdio / SSE)</span>
               <span class="tag" style="font-size:10px">+ Add server</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Blueprint 13: Insert Figure Tool & Insert Table Tool (2f) -->
+      <h3>Blueprint 13 — Insert Figure &amp; Insert Table Tools (<code>2f</code> — Floats Panel)</h3>
+      <p style="font-size:12.5px;color:var(--text-secondary);margin-bottom:10px">
+        Opened from the pastel <strong>Img</strong> (Terracotta <code>#b37242</code>) or <strong>Tbl</strong> (Ochre <code>#9c7d36</code>) toolbar buttons or the <code>+</code> Insert menu. Generates clean LaTeX (<code>graphicx</code>/<code>booktabs</code>/<code>siunitx</code>/<code>threeparttable</code>), Typst (<code>#figure</code>/<code>#table</code> + PDF/UA-1 alt text), or Markdown, auto-inserting required preamble packages before <code>\begin{document}</code>.
+      </p>
+
+      <!-- Blueprint 13A: Insert Figure Tool -->
+      <h4>Blueprint 13A — Insert Figure Tool (Drop/Paste, Tile Picker, Sub-Figures, Crop &amp; Alt Text)</h4>
+      <div class="mockup-frame" style="margin-top:6px;margin-bottom:16px">
+        <div class="mk-toolbar" style="gap:6px;flex-wrap:wrap">
+          <span class="tag" style="background:rgba(179,114,66,.16);color:#b37242;border-color:transparent;font-weight:700;display:inline-flex;align-items:center;gap:4px">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 15l-5-5-6 6-3-3-4 4"/></svg>
+            Figure
+          </span>
+          <span class="tag" style="font-size:10.5px">Table</span>
+          <span class="tag" style="font-size:10px">LaTeX &bull; auto-packages: <code>graphicx, float, subcaption</code></span>
+          <span style="margin-left:auto;display:inline-flex;gap:5px;align-items:center">
+            <span class="tag" style="font-size:10.5px">Copy source</span>
+            <span class="mk-compile" style="margin-left:0;padding:4px 12px;font-size:11px">Insert at cursor</span>
+          </span>
+        </div>
+        <div style="display:grid;grid-template-columns:1.05fr 1.15fr;background:var(--bg-panel);font-size:11.5px">
+          <!-- Left: Dropzone, Project Figure Tiles & Multi-Image Layout -->
+          <div style="padding:12px 14px;border-right:1px solid var(--border);display:flex;flex-direction:column;gap:10px">
+            <!-- Drop / Paste / Choose box -->
+            <div style="border:1.5px dashed var(--border-strong);border-radius:10px;padding:12px;text-align:center;background:var(--bg-subtle)">
+              <div style="font-weight:600;color:var(--text)">Drop, paste (&#8984;V), or choose image(s)</div>
+              <div style="font-size:10.5px;color:var(--text-tertiary);margin-top:2px">Saved in <code>figures/</code> without overwriting &bull; HEIC / WebP / SVG auto-converted for pdfLaTeX</div>
+            </div>
+            <!-- Project figures & diagrams tile picker -->
+            <div>
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px">
+                <span style="font-size:10px;font-weight:700;color:var(--text-tertiary)">PROJECT FIGURES &amp; DIAGRAMS (CLICK TO PICK / REORDER)</span>
+                <span style="font-size:10px;color:#b37242;font-weight:600">2 selected</span>
+              </div>
+              <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px">
+                <div style="border:1.5px solid #b37242;background:rgba(179,114,66,.08);border-radius:8px;padding:6px;display:flex;flex-direction:column;gap:4px">
+                  <div style="display:flex;justify-content:space-between;align-items:center">
+                    <span class="tag" style="font-size:9px;padding:1px 4px;background:#b37242;color:#fff;border:0">(a)</span>
+                    <span style="font-size:9px;color:var(--text-tertiary)">TikZ</span>
+                  </div>
+                  <div style="height:26px;background:var(--bg-panel);border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:9.5px;color:var(--text-secondary)">circuit.tex</div>
+                  <div style="font-size:9.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600">cmos-stage</div>
+                </div>
+                <div style="border:1.5px solid #b37242;background:rgba(179,114,66,.08);border-radius:8px;padding:6px;display:flex;flex-direction:column;gap:4px">
+                  <div style="display:flex;justify-content:space-between;align-items:center">
+                    <span class="tag" style="font-size:9px;padding:1px 4px;background:#b37242;color:#fff;border:0">(b)</span>
+                    <span style="font-size:9px;color:var(--text-tertiary)">PDF</span>
+                  </div>
+                  <div style="height:26px;background:var(--bg-panel);border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:9.5px;color:var(--text-secondary)">bode.pdf</div>
+                  <div style="font-size:9.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600">bode-plot</div>
+                </div>
+                <div style="border:1px solid var(--border);background:var(--bg-subtle);border-radius:8px;padding:6px;display:flex;flex-direction:column;gap:4px">
+                  <div style="font-size:9px;color:var(--text-tertiary);text-align:right">PNG</div>
+                  <div style="height:26px;background:var(--bg-panel);border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:9.5px;color:var(--text-tertiary)">scope</div>
+                  <div style="font-size:9.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text-secondary)">waveform.png</div>
+                </div>
+                <div style="border:1px solid var(--border);background:var(--bg-subtle);border-radius:8px;padding:6px;display:flex;flex-direction:column;gap:4px">
+                  <div style="font-size:9px;color:var(--text-tertiary);text-align:right">WebP</div>
+                  <div style="height:26px;background:var(--bg-panel);border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:9.5px;color:var(--text-tertiary)">photo</div>
+                  <div style="font-size:9.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text-secondary)">die-shot.webp</div>
+                </div>
+              </div>
+            </div>
+            <!-- Multi-image arrangement -->
+            <div style="background:var(--bg-subtle);border:1px solid var(--border);border-radius:9px;padding:8px 10px;display:flex;flex-direction:column;gap:6px">
+              <div style="display:flex;justify-content:space-between;align-items:center">
+                <strong style="font-size:10.5px">Multi-image layout</strong>
+                <span style="font-size:10px;color:var(--text-tertiary)">&#9745; Line up along tops</span>
+              </div>
+              <div style="display:flex;gap:4px;flex-wrap:wrap">
+                <span class="tag" style="font-size:10px">Single</span>
+                <span class="tag" style="font-size:10px;background:rgba(179,114,66,.16);color:#b37242;border-color:transparent;font-weight:700">Sub-figures (a)(b)</span>
+                <span class="tag" style="font-size:10px">Grid (2&ndash;4 cols)</span>
+                <span class="tag" style="font-size:10px">Separate figures</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right: Metadata, Sizing/Crop, Placement & Collapsible Source -->
+          <div style="padding:12px 14px;display:flex;flex-direction:column;gap:8px">
+            <div style="display:grid;grid-template-columns:1fr 140px;gap:6px">
+              <div style="background:var(--bg-subtle);border:1px solid var(--border);border-radius:7px;padding:5px 8px">
+                <div style="font-size:9.5px;color:var(--text-tertiary)">Caption</div>
+                <div style="font-size:11px;color:var(--text)">Common-source amplifier schematic and measured Bode response.</div>
+              </div>
+              <div style="background:var(--bg-subtle);border:1px solid var(--border);border-radius:7px;padding:5px 8px">
+                <div style="font-size:9.5px;color:var(--text-tertiary)">Label</div>
+                <div style="font:600 11px/1.3 var(--font-mono);color:var(--text)">fig:cmos-bode</div>
+              </div>
+            </div>
+            <div style="background:var(--bg-subtle);border:1px solid var(--border);border-radius:7px;padding:5px 8px">
+              <div style="display:flex;justify-content:space-between;font-size:9.5px;color:var(--text-tertiary)">
+                <span>Alt text (accessibility &bull; Typst PDF/UA-1)</span>
+                <span style="color:#46855a">&#10003; Ready</span>
+              </div>
+              <div style="font-size:11px;color:var(--text-secondary)">Two-panel figure showing an NMOS common-source stage on the left and its magnitude/phase Bode plot on the right.</div>
+            </div>
+            <!-- Size & Placement row -->
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+              <div style="background:var(--bg-subtle);border:1px solid var(--border);border-radius:8px;padding:6px 8px;display:flex;flex-direction:column;gap:4px">
+                <div style="font-size:9.5px;font-weight:700;color:var(--text-tertiary)">SIZE &amp; CROP</div>
+                <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap">
+                  <span class="tag" style="font-size:9.5px;background:var(--bg-panel);color:var(--text)">Width &#9662;</span>
+                  <span class="tag" style="font-size:9.5px;font-family:var(--font-mono)">0.48\linewidth</span>
+                </div>
+                <div style="font-size:10px;color:var(--text-secondary)">&#9744; Fit in box &bull; &#9744; Crop edges</div>
+              </div>
+              <div style="background:var(--bg-subtle);border:1px solid var(--border);border-radius:8px;padding:6px 8px;display:flex;flex-direction:column;gap:4px">
+                <div style="font-size:9.5px;font-weight:700;color:var(--text-tertiary)">PLACEMENT</div>
+                <div style="display:flex;gap:3px;flex-wrap:wrap">
+                  <span class="tag" style="font-size:9.5px;padding:1px 5px;background:rgba(179,114,66,.16);color:#b37242;border:0;font-weight:700">H</span>
+                  <span class="tag" style="font-size:9.5px;padding:1px 5px">h</span>
+                  <span class="tag" style="font-size:9.5px;padding:1px 5px">t</span>
+                  <span class="tag" style="font-size:9.5px;padding:1px 5px">b</span>
+                  <span class="tag" style="font-size:9.5px;padding:1px 5px">p</span>
+                  <span class="tag" style="font-size:9.5px;padding:1px 5px">!</span>
+                </div>
+                <div style="font-size:10px;color:var(--text-secondary)">&#9744; Span both columns (<code>figure*</code>)</div>
+              </div>
+            </div>
+            <!-- Folded editable source preview -->
+            <div style="border:1px solid var(--border);border-radius:8px;overflow:hidden">
+              <div style="padding:4px 8px;background:var(--bg-subtle);border-bottom:1px solid var(--border);display:flex;justify-content:space-between;font-size:10px;color:var(--text-secondary)">
+                <span>&#9662; Generated source (editable)</span>
+                <span>What these options mean?</span>
+              </div>
+              <div style="padding:6px 9px;background:var(--bg-code);font:10px/1.45 var(--font-mono);color:var(--text-secondary)">
+                <div>\begin{figure}[H] \centering</div>
+                <div>&nbsp;&nbsp;\begin{subfigure}[t]{0.48\linewidth} \includestandalone{diagrams/cmos-stage} \caption{Schematic} \end{subfigure}\hfill</div>
+                <div>&nbsp;&nbsp;\begin{subfigure}[t]{0.48\linewidth} \includegraphics[width=\linewidth]{figures/bode-plot} \caption{Bode} \end{subfigure}</div>
+                <div>&nbsp;&nbsp;\caption{Common-source amplifier...} \label{fig:cmos-bode} \end{figure}</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Blueprint 13B: Insert Table Tool -->
+      <h4>Blueprint 13B — Insert Table Tool (Editable Grid, Clickable Rules, <code>siunitx S</code> Alignment, Merges &amp; CSV Paste)</h4>
+      <div class="mockup-frame" style="margin-top:6px;margin-bottom:20px">
+        <div class="mk-toolbar" style="gap:6px;flex-wrap:wrap">
+          <span class="tag" style="font-size:10.5px">Figure</span>
+          <span class="tag" style="background:rgba(156,125,54,.16);color:#9c7d36;border-color:transparent;font-weight:700;display:inline-flex;align-items:center;gap:4px">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="9" y1="4" x2="9" y2="20"/><line x1="15" y1="4" x2="15" y2="20"/></svg>
+            Table
+          </span>
+          <span class="tag" style="font-size:10px">Paste CSV / Excel</span>
+          <span class="tag" style="font-size:10px">Env: <code>tabularx</code> &#9662;</span>
+          <span class="tag" style="font-size:10px;background:rgba(156,125,54,.14);color:#9c7d36;border:0">Preset: Booktabs</span>
+          <span class="tag" style="font-size:10px">Grid</span>
+          <span class="tag" style="font-size:10px">Minimal</span>
+          <span style="margin-left:auto;display:inline-flex;gap:5px;align-items:center">
+            <span class="tag" style="font-size:10.5px">Copy source</span>
+            <span class="mk-compile" style="margin-left:0;padding:4px 12px;font-size:11px">Insert at cursor</span>
+          </span>
+        </div>
+        <div style="display:grid;grid-template-columns:1.35fr 0.95fr;background:var(--bg-panel);font-size:11.5px">
+          <!-- Left: Interactive Grid Editor + Alignment Controls + Clickable Rules -->
+          <div style="padding:12px 14px;border-right:1px solid var(--border);display:flex;flex-direction:column;gap:8px">
+            <!-- Selection & Structure Mini-Bar -->
+            <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center">
+              <span class="tag" style="font-size:10px">+ Row</span>
+              <span class="tag" style="font-size:10px">+ Col</span>
+              <span class="tag" style="font-size:10px">Merge (<code>\multicolumn</code>)</span>
+              <span class="tag" style="font-size:10px">Short rule (<code>\cmidrule</code>)</span>
+              <span class="tag" style="font-size:10px">Line break (<code>makecell</code>)</span>
+              <span style="margin-left:auto;font-size:10px;color:var(--text-tertiary)">Click between rows/cols to toggle rules</span>
+            </div>
+            <!-- Interactive Table Grid Preview -->
+            <div style="border:1px solid var(--border);border-radius:10px;overflow:hidden;background:var(--bg-subtle)">
+              <!-- Per-column alignment selector bar -->
+              <div style="display:grid;grid-template-columns:1.1fr 0.9fr 0.9fr 1.2fr;background:var(--bg-app);border-bottom:1px solid var(--border);font-size:9.5px;color:var(--text-secondary);text-align:center">
+                <div style="padding:4px;border-right:1px dashed var(--border)"><strong>Col 1:</strong> <span class="tag" style="font-size:9px;padding:0 4px;background:rgba(156,125,54,.16);color:#9c7d36;border:0">L</span> C R X S</div>
+                <div style="padding:4px;border-right:1px dashed var(--border)"><strong>Col 2:</strong> L C R <span class="tag" style="font-size:9px;padding:0 4px;background:rgba(70,133,90,.16);color:#46855a;border:0;font-weight:700">S (siunitx)</span></div>
+                <div style="padding:4px;border-right:1px dashed var(--border)"><strong>Col 3:</strong> L C R <span class="tag" style="font-size:9px;padding:0 4px;background:rgba(70,133,90,.16);color:#46855a;border:0;font-weight:700">S (siunitx)</span></div>
+                <div style="padding:4px"><strong>Col 4:</strong> L C R <span class="tag" style="font-size:9px;padding:0 4px;background:rgba(156,125,54,.16);color:#9c7d36;border:0">X (Fill)</span></div>
+              </div>
+              <!-- Active toprule bar -->
+              <div style="height:3px;background:#9c7d36" title="Active \toprule (click to toggle)"></div>
+              <!-- Header row -->
+              <div style="display:grid;grid-template-columns:1.1fr 0.9fr 0.9fr 1.2fr;background:var(--bg-panel);font-weight:700;font-size:11px">
+                <div style="padding:7px 9px">Stage</div>
+                <div style="padding:7px 9px;text-align:center">Gain (<code>\unit{\decibel}</code>)</div>
+                <div style="padding:7px 9px;text-align:center">Power (<code>\unit{\milli\watt}</code>)</div>
+                <div style="padding:7px 9px">Notes</div>
+              </div>
+              <!-- Active midrule bar -->
+              <div style="height:2px;background:#9c7d36" title="Active \midrule (click to toggle)"></div>
+              <!-- Data rows -->
+              <div style="display:grid;grid-template-columns:1.1fr 0.9fr 0.9fr 1.2fr;background:var(--bg-panel);font-size:11px;border-bottom:1px dashed var(--border)">
+                <div style="padding:6px 9px">Common-Source</div>
+                <div style="padding:6px 9px;text-align:right;font-family:var(--font-mono)">24.6</div>
+                <div style="padding:6px 9px;text-align:right;font-family:var(--font-mono)">1.42</div>
+                <div style="padding:6px 9px;color:var(--text-secondary)">High output swing</div>
+              </div>
+              <div style="display:grid;grid-template-columns:1.1fr 0.9fr 0.9fr 1.2fr;background:rgba(156,125,54,.07);font-size:11px;border-bottom:1px dashed var(--border)">
+                <div style="padding:6px 9px;outline:1.5px solid #9c7d36;outline-offset:-1px">Cascode</div>
+                <div style="padding:6px 9px;text-align:right;font-family:var(--font-mono)">38.2</div>
+                <div style="padding:6px 9px;text-align:right;font-family:var(--font-mono)">1.85</div>
+                <div style="padding:6px 9px;color:var(--text-secondary)">Reduced Miller effect</div>
+              </div>
+              <div style="display:grid;grid-template-columns:1.1fr 0.9fr 0.9fr 1.2fr;background:var(--bg-panel);font-size:11px">
+                <div style="padding:6px 9px">Source Follower</div>
+                <div style="padding:6px 9px;text-align:right;font-family:var(--font-mono)">-0.4</div>
+                <div style="padding:6px 9px;text-align:right;font-family:var(--font-mono)">0.90</div>
+                <div style="padding:6px 9px;color:var(--text-secondary)">Low output impedance</div>
+              </div>
+              <!-- Active bottomrule bar -->
+              <div style="height:3px;background:#9c7d36" title="Active \bottomrule (click to toggle)"></div>
+            </div>
+            <div style="font-size:10px;color:var(--text-tertiary);display:flex;justify-content:space-between">
+              <span>&#9745; Header row &bull; &#9745; Escape special chars (<code>% &amp; _ #</code>)</span>
+              <span>LaTeX / Typst <code>#table</code> / Markdown pipe</span>
+            </div>
+          </div>
+
+          <!-- Right: Caption, Notes, Placement & Folded Source -->
+          <div style="padding:12px 14px;display:flex;flex-direction:column;gap:8px">
+            <div style="background:var(--bg-subtle);border:1px solid var(--border);border-radius:7px;padding:5px 8px">
+              <div style="font-size:9.5px;color:var(--text-tertiary)">Caption (placed above table per <code>LATEX_STYLE.md</code>)</div>
+              <div style="font-size:11px;color:var(--text)">Measured performance across single-transistor amplifier topologies.</div>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+              <div style="background:var(--bg-subtle);border:1px solid var(--border);border-radius:7px;padding:5px 8px">
+                <div style="font-size:9.5px;color:var(--text-tertiary)">Label</div>
+                <div style="font:600 11px/1.3 var(--font-mono);color:var(--text)">tab:amp-perf</div>
+              </div>
+              <div style="background:var(--bg-subtle);border:1px solid var(--border);border-radius:7px;padding:5px 8px">
+                <div style="font-size:9.5px;color:var(--text-tertiary)">Multi-page</div>
+                <div style="font-size:10.5px;color:var(--text-secondary)"><code>xltabular</code> repeats header</div>
+              </div>
+            </div>
+            <div style="background:var(--bg-subtle);border:1px solid var(--border);border-radius:7px;padding:5px 8px">
+              <div style="font-size:9.5px;color:var(--text-tertiary)">Table notes (<code>threeparttable</code>)</div>
+              <div style="font-size:10.5px;color:var(--text-secondary)">Measured at V_DD = 1.8 V, T = 25 &deg;C in 65 nm CMOS.</div>
+            </div>
+            <!-- Folded editable source preview -->
+            <div style="border:1px solid var(--border);border-radius:8px;overflow:hidden;margin-top:auto">
+              <div style="padding:4px 8px;background:var(--bg-subtle);border-bottom:1px solid var(--border);display:flex;justify-content:space-between;font-size:10px;color:var(--text-secondary)">
+                <span>&#9662; Generated source (editable)</span>
+                <span>Auto-adds <code>booktabs, siunitx, tabularx</code></span>
+              </div>
+              <div style="padding:6px 9px;background:var(--bg-code);font:10px/1.45 var(--font-mono);color:var(--text-secondary)">
+                <div>\begin{table}[H] \centering</div>
+                <div>&nbsp;&nbsp;\caption{Measured performance...} \label{tab:amp-perf}</div>
+                <div>&nbsp;&nbsp;\begin{tabularx}{\linewidth}{l S[table-format=2.1] S[table-format=1.2] X}</div>
+                <div>&nbsp;&nbsp;&nbsp;&nbsp;\toprule Stage &amp; {Gain (\unit{\decibel})} &amp; {Power (\unit{\milli\watt})} &amp; Notes \\ \midrule</div>
+                <div>&nbsp;&nbsp;&nbsp;&nbsp;Common-Source &amp; 24.6 &amp; 1.42 &amp; High output swing \\ \bottomrule</div>
+                <div>&nbsp;&nbsp;\end{tabularx} \end{table}</div>
+              </div>
             </div>
           </div>
         </div>
@@ -4027,16 +4301,20 @@ where
             <li><strong>Consolidated 5-Studio Diagram Composer (Sessions <code>9c</code>, <code>9d</code>, <code>9e</code> — <code>spectrum-diagram</code>):</strong>
               <ul>
                 <li>Retire 2.8.1's fragmented standalone silos (<code>form</code>, <code>tikzcd</code>, <code>fletcher</code>, <code>mermaid</code>, basic <code>tikz</code>, and debug <code>form/test</code>) and consolidate into <strong>5 deep, extensible domain composers</strong> in a secondary GPUI window (all legacy <code>spectrum-diagram v1</code> files automatically route into their parent composer):
-                  <br>&bull; <code>9c</code> <strong>Circuits:</strong> 2D GPUI snap-grid canvas, searchable draggable component palette, orthogonal wire auto-routing + junction dots, multi-pin ICs/op-amps/MOSFETs/logic, voltage/current annotations, <strong><code>siunitx</code> value formatting by default</strong> (accepts raw <code>\qty{10}{\kilo\ohm}</code> and auto-formats typed units to <code>\qty{...}{...}</code> per <code>LATEX_STYLE.md</code>), MU Style/IEEE/IEC symbol sets, reusable sub-circuits, dual CircuiTikZ + Typst CeTZ/Zap output.
+                  <br>&bull; <code>9c</code> <strong>Circuits:</strong> 2D GPUI snap-grid canvas, searchable draggable component palette, orthogonal wire auto-routing + junction dots, multi-pin ICs/op-amps/MOSFETs/logic, <strong>per-component capability audit</strong> (audit every part in <code>catalogue.json</code> with explicit <code>hasPolarity</code> / <code>canInvert</code> / <code>canMirror</code> flags so <em>Flip polarity</em> and <em>Invert</em> are <strong>hidden</strong> on non-polarised/symmetric components like plain resistors, non-polarised capacitors, inductors, fuses, lamps, and switches), <strong>IC package pin numbers (<code>pinNumbers</code>)</strong> on <em>every</em> component that can be accessed through an IC package (MOSFET/BJT arrays like CD4007UB, op-amps, logic gates, comparators, regulators, optocouplers, transformers, custom IC blocks, and even 2-terminal parts in resistor/diode/switch arrays — e.g. <code>G: 6</code>, <code>S: 7</code>, <code>D: 8</code> or <code>Pin 1 / Pin 2</code> — with a display toggle for <em>Terminal letters (G/D/S, +/&minus;)</em> | <em>IC pin numbers (6/7/8)</em> | <em>Both</em>, positioned via collision-free lead anchors), voltage/current annotations (use <code>#[serde(default)]</code> on <code>Mark.text: String</code> so flipping polarity/side on a battery with empty voltage text never panics — fixing 2.8.1's <code>panels.tsx:229</code> crash — and legacy 2.8.1 files with <code>{"dir":"&lt;"}</code> load cleanly), <strong><code>siunitx</code> value formatting by default</strong> (accepts raw <code>\qty{10}{\kilo\ohm}</code> and auto-formats typed units to <code>\qty{...}{...}</code> per <code>LATEX_STYLE.md</code>), MU Style/IEEE/IEC symbol sets, reusable sub-circuits, dual CircuiTikZ + Typst CeTZ/Zap output.
                   <br>&bull; <code>9d</code> <strong>Structures &amp; Mechanics + Maths &amp; Geometry:</strong> <em>Structures &amp; Mechanics</em> (Beams/Frames/Trusses + live reactions/AFD/SFD/BMD/Deflection + section-cut probe + 2D/3D Mohr's circle + editable Fluid Statics); <em>Maths &amp; Geometry</em> (2D/3D vectors, parent-child constructions, auto angle/length ticks, conics, live 2&times;2 matrix warp + eigenvectors, Venn/probability trees, and Commutative Diagrams).
                   <br>&bull; <code>9e</code> <strong>Plots &amp; Data + Graphs &amp; Flow:</strong> <em>Plots &amp; Data</em> (CSV/TSV preview, all 9 series + Log/Semilog/Bode, <code>groupplot</code>, 3D surfaces/contours, histograms, interactive tangent/area annotations, <code>pgfplots</code> + Typst <code>lilaq</code>); <em>Graphs &amp; Flow</em> (flowcharts, state machines, control block diagrams, swimlanes, 1-click TikZ / Fletcher / Mermaid output).</li>
+                <li><strong>Bidirectional <code>Code &harr; Canvas</code> Sync (<code>parse.rs</code>):</strong> Typing or pasting code into the <em>Code</em> tab (including hand-written or external CircuiTikZ <code>\draw ... to[...]</code>/<code>node</code>, TikZ vectors/nodes/edges, <code>pgfplots</code> <code>axis</code>/<code>\addplot</code>, <code>stanli</code>/beam macros, <code>tikz-cd</code>, Typst CeTZ/Zap/Lilaq/Fletcher, or Mermaid diagrams with <em>no</em> <code>spectrum-diagram v1</code> trailer) parses supported primitives onto the live <em>Draw</em> canvas (debounced ~250 ms) so users can visually reposition, rewire, and tweak properties. Unrecognized custom raw lines are preserved verbatim as passthrough blocks with a subtle badge (<code>+ N raw lines preserved</code>) so pasting external code never drops hand-crafted TeX/Typst tweaks.</li>
+                <li><strong>Concrete <code>spectrum-diagram</code> Architecture (How to Build It):</strong>
+                  <br>&bull; <em>Root-cause fix over 2.8.1:</em> 2.8.1's <code>fileFormat.ts</code> detached the canvas permanently whenever the file's SHA-256 hash differed from generated code. In v3.0.0, a hash mismatch or missing trailer triggers <code>parse::auto_detect_and_parse(code)</code> into a unified <code>SceneGraph</code> IR (structured elements + <code>Vec&lt;RawBlock&gt;</code> verbatim passthroughs), keeping <em>Draw</em> and <em>Code</em> permanently in sync. Syntax errors while typing pause canvas updates (keeping the last valid scene) with a quiet inline badge.
+                  <br>&bull; <em>Module layout:</em> <code>format.rs</code> (v1 trailer + legacy 9-mode router), <code>units.rs</code> (<code>siunitx</code> default on, verbatim <code>\qty{...}{...}</code> pass-through), <code>canvas/</code> (single 120 Hz GPUI <code>DiagramCanvas</code> element with pan/zoom, snap grid, orthogonal wire auto-routing, port hit-testing, marquee select, undo/redo, and embedded 2.8.1 <code>catalogue.json</code> + symbol geometry in <code>assets/diagram/</code>), <code>studios/{circuits,structures,maths,plots,graphs}/{model,parse,codegen,render,inspector}.rs</code>, <code>preview.rs</code> (debounced <code>spectrum-compile</code> + <code>spectrum-pdf</code> 1-page GPU raster), and <code>window.rs</code> (secondary GPUI window emitting <code>DiagramEvent::Insert</code> directly to <code>WorkspaceView</code>, replacing 2.8.1's <code>BroadcastChannel</code>).</li>
                 <li>Preserves 2.8.1's exact <code>spectrum-diagram v1</code> magic trailer format and one-click "Insert into Document".</li>
               </ul>
             </li>
           </ol>
           <h4>Definition of Done</h4>
           <label class="phase-check"><input type="checkbox" data-id="p9-1"><span>Sample LaTeX paper converts to Typst (and back) and compiles with zero lost labels/citations; Jyutping sample compiles with ruby annotations.</span></label>
-          <label class="phase-check"><input type="checkbox" data-id="p9-2"><span>All 5 visual direct-manipulation Diagram Composer studios (Circuits, Structures &amp; Mechanics, Maths &amp; Geometry, Plots &amp; Data, Graphs &amp; Flow) open in a secondary window with drag-and-drop canvases, <code>siunitx</code> value formatting by default, live compiled previews, and one-click Insert into the document.</span></label>
+          <label class="phase-check"><input type="checkbox" data-id="p9-2"><span>All 5 visual direct-manipulation Diagram Composer studios (Circuits, Structures &amp; Mechanics, Maths &amp; Geometry, Plots &amp; Data, Graphs &amp; Flow) open in a secondary window with drag-and-drop canvases, bidirectional <code>Code &harr; Canvas</code> sync (pasted code reflects and is editable on the canvas), <code>siunitx</code> value formatting by default, live compiled previews, and one-click Insert into the document.</span></label>
         </div>
       </details>
 

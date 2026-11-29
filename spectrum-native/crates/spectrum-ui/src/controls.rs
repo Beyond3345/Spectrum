@@ -2,7 +2,7 @@
 //! Blueprint 1 mockup (scaled from its 185 px sidebar to the real 268 px).
 
 use crate::buttons::ClickHandler;
-use crate::{Icon, IconName, SpectrumIcon, icon};
+use crate::{Icon, SpectrumIcon, icon};
 use gpui_kit::{
     App, ClickEvent, Div, ElementId, FontWeight, Hsla, IntoElement, ParentElement, RenderOnce,
     SharedString, Styled, Window, div, prelude::*, px,
@@ -289,12 +289,11 @@ impl RenderOnce for FileRow {
                 }
             })
             .when_some(self.folder, |d, open| {
-                // Lucide fallback: the 92 line icons have no disclosure chevron
                 d.child(icon(
                     if open {
-                        IconName::ChevronDown
+                        SpectrumIcon::ChevronDown
                     } else {
-                        IconName::ChevronRight
+                        SpectrumIcon::ChevronRight
                     },
                     12.,
                     theme.text_tertiary,

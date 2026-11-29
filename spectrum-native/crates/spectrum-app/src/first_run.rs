@@ -12,9 +12,7 @@ use gpui_kit::{
 };
 use spectrum_core::{AppPaths, UserNotice, project};
 use spectrum_theme::{RADIUS_CARD, RADIUS_CONTROL, SpectrumTheme, ToolbarSlot};
-use spectrum_ui::{
-    Icon, IconName, SpectrumIcon, TITLE_BAR_HEIGHT, TitleBar, Tone, icon, panel, show_notice,
-};
+use spectrum_ui::{Icon, SpectrumIcon, TITLE_BAR_HEIGHT, TitleBar, Tone, icon, panel, show_notice};
 use std::path::PathBuf;
 
 pub use status::{EngineStatus, tex_name};
@@ -202,7 +200,7 @@ fn state(theme: &SpectrumTheme, ready: bool, label: &'static str) -> impl IntoEl
         .text_size(px(12.))
         .font_weight(FontWeight::BOLD)
         .text_color(colour)
-        .when(ready, |d| d.child(icon(IconName::Check, 12., colour)))
+        .when(ready, |d| d.child(icon(SpectrumIcon::Check, 12., colour)))
         .child(label)
 }
 

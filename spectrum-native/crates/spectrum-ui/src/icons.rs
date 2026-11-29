@@ -1,4 +1,4 @@
-//! Spectrum's 92 line icons (`assets/icons/ui` and `assets/icons/brands`: 24×24, 1.8 px stroke,
+//! Spectrum's 106 line icons (`assets/icons/ui` and `assets/icons/brands`: 24×24, 1.8 px stroke,
 //! `currentColor`) and the asset source that serves them beside the kit's Lucide set. GPUI draws an
 //! SVG as a mask, so every icon takes its colour from `text_color`.
 
@@ -19,7 +19,7 @@ struct LineIcons;
 
 macro_rules! line_icons {
     ($($dir:ident { $($variant:ident = $file:literal,)* })*) => {
-        /// One of the blueprint's 92 line icons, one variant per file.
+        /// One of the blueprint's 106 line icons, one variant per file.
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
         pub enum SpectrumIcon {
             $($($variant,)*)*
@@ -45,7 +45,10 @@ line_icons! {
         Appearance = "appearance",
         Archive = "archive",
         Assistant = "assistant",
+        Check = "check",
         Checkpoint = "checkpoint",
+        ChevronDown = "chevron-down",
+        ChevronRight = "chevron-right",
         Cite = "cite",
         Compile = "compile",
         ComposerCircuits = "composer-circuits",
@@ -62,11 +65,14 @@ line_icons! {
         Editor = "editor",
         Engines = "engines",
         Figure = "figure",
+        File = "file",
         FileBib = "file-bib",
         FileDiagram = "file-diagram",
         FileImage = "file-image",
+        FilePlus = "file-plus",
         FileText = "file-text",
         FolderOpen = "folder-open",
+        FolderPlus = "folder-plus",
         Folder = "folder",
         Github = "github",
         Grammar = "grammar",
@@ -88,6 +94,7 @@ line_icons! {
         PdfZoomOut = "pdf-zoom-out",
         Personas = "personas",
         Providers = "providers",
+        Refresh = "refresh",
         Research = "research",
         Review = "review",
         Search = "search",
@@ -96,6 +103,10 @@ line_icons! {
         Sidebar = "sidebar",
         Skills = "skills",
         Snippets = "snippets",
+        SpectrumMark = "spectrum-mark",
+        SpectrumMarkMono = "spectrum-mark-mono",
+        SpectrumMarkPage = "spectrum-mark-page",
+        Spinner = "spinner",
         System = "system",
         Table = "table",
         Todo = "todo",
@@ -103,6 +114,9 @@ line_icons! {
         ToolGrid = "tool-grid",
         ToolWire = "tool-wire",
         Tools = "tools",
+        Trash = "trash",
+        ViewGrid = "view-grid",
+        ViewList = "view-list",
         Zotero = "zotero",
     }
     brands {
@@ -236,7 +250,7 @@ mod tests {
             .collect();
         assert_eq!(named.len(), SpectrumIcon::ALL.len(), "a file named twice");
         assert_eq!(named, on_disk);
-        assert_eq!(named.len(), 92);
+        assert_eq!(named.len(), 106);
     }
 
     #[test]

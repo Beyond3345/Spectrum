@@ -1,7 +1,7 @@
 //! The pastel toolbar button, the Calm Slate Compile split button (plan Section 3B, Snippet B) and
 //! the prism bar for brand moments.
 
-use crate::{Icon, IconName, SpectrumIcon, alpha, icon};
+use crate::{Icon, SpectrumIcon, alpha, icon};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::{
     Animation, AnimationExt as _, AnyElement, App, ClickEvent, ElementId, FontWeight, Hsla,
@@ -218,8 +218,7 @@ fn run_glyph(compiling: bool) -> AnyElement {
         return icon(SpectrumIcon::Compile, 11., white()).into_any_element();
     }
     svg()
-        // Lucide fallback: the 92 line icons have no progress ring
-        .path(IconName::LoaderCircle.path())
+        .path(SpectrumIcon::Spinner.path())
         .flex_none()
         .size(px(11.))
         .text_color(white().opacity(0.85))
@@ -271,8 +270,7 @@ impl RenderOnce for SplitButton {
                     .pr(px(10.))
                     .rounded_r_full()
                     .cursor_pointer()
-                    // Lucide fallback: no chevron among the 92
-                    .child(icon(IconName::ChevronDown, 12., white().opacity(0.9)))
+                    .child(icon(SpectrumIcon::ChevronDown, 12., white().opacity(0.9)))
                     .when_some(self.on_menu, |d, f| d.on_click(move |e, w, cx| f(e, w, cx))),
             )
     }

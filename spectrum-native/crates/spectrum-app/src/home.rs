@@ -15,8 +15,8 @@ use spectrum_core::{AppPaths, UserNotice};
 use spectrum_theme::{AreaHue, RADIUS_CONTROL, SpectrumTheme};
 use spectrum_ui::input::{Input, InputEvent, InputState};
 use spectrum_ui::{
-    IconName, PalettePill, Segmented, SpectrumIcon, TITLE_BAR_HEIGHT, TitleBar, Tone, card, fuzzy,
-    icon, panel, prism_bar, shortcut_label, show_notice,
+    PalettePill, Segmented, SpectrumIcon, TITLE_BAR_HEIGHT, TitleBar, Tone, card, fuzzy, icon,
+    panel, prism_bar, shortcut_label, show_notice,
 };
 use std::path::PathBuf;
 use std::time::SystemTime;
@@ -212,10 +212,9 @@ impl HomeView {
                     .flex_1()
                     .child(Input::new(&self.search).appearance(false)),
             );
-        // Lucide fallbacks: the 92 have no grid or list view icons
         let layout = Segmented::new("home-layout")
-            .icon_item(IconName::LayoutGrid)
-            .icon_item(IconName::List)
+            .icon_item(SpectrumIcon::ViewGrid)
+            .icon_item(SpectrumIcon::ViewList)
             .selected(usize::from(!self.grid))
             .on_select(cx.listener(|this, ix: &usize, _, cx| {
                 this.grid = *ix == 0;

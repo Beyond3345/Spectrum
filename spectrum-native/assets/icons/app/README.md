@@ -1,6 +1,6 @@
 # Spectrum 3.0.0 icons
 
-`app/` is the app icon; `brands/` (28) and `ui/` (64) are the line icons the blueprint asks for
+`app/` is the app icon; `brands/` (28) and `ui/` (78) are the line icons the blueprint asks for
 everywhere: 24×24 viewBox, 1.8 px stroke, `currentColor`, so the theme tints them. Coloured dots are
 for user tags and status only. All synced from `OpenPrism/spectrum-v3-icons`.
 

@@ -13,7 +13,7 @@ use gpui_kit::{
 use spectrum_theme::{SidebarTab, SpectrumTheme, ToolbarSlot};
 use spectrum_ui::input::Input;
 use spectrum_ui::menu::{ContextMenuExt, PopupMenu};
-use spectrum_ui::{FileRow, Icon, IconButton, IconName, SpectrumIcon, icon, panel, sidebar_tabs};
+use spectrum_ui::{FileRow, Icon, IconButton, SpectrumIcon, icon, panel, sidebar_tabs};
 
 /// A row's line icon in the calm pastels Blueprint 1 gives it: sources coral, `.bib` teal,
 /// diagrams and the `diagrams/` folder green, images apricot, other folders and files grey
@@ -34,8 +34,7 @@ pub(super) fn glyph(theme: &SpectrumTheme, item: &FileItem, open: bool) -> (Icon
             SpectrumIcon::FileImage.into(),
             theme.toolbar(ToolbarSlot::Figure).fg,
         ),
-        // Lucide fallback: the 92 have no generic file
-        FileKind::Other => (IconName::File.into(), theme.text_tertiary),
+        FileKind::Other => (SpectrumIcon::File.into(), theme.text_tertiary),
         FileKind::Folder => {
             let folder = if open {
                 SpectrumIcon::FolderOpen
@@ -189,23 +188,22 @@ impl WorkspaceView {
                     .text_color(theme.text_tertiary)
                     .child(self.name.clone()),
             )
-            // Lucide fallbacks: the 92 have no new-file, new-folder or refresh icon
             .child(
-                IconButton::plain("new-file", IconName::FilePlus, theme)
+                IconButton::plain("new-file", SpectrumIcon::FilePlus, theme)
                     .tooltip("New file")
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.begin_naming(NameFor::NewFile, window, cx);
                     })),
             )
             .child(
-                IconButton::plain("new-folder", IconName::FolderPlus, theme)
+                IconButton::plain("new-folder", SpectrumIcon::FolderPlus, theme)
                     .tooltip("New folder")
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.begin_naming(NameFor::NewFolder, window, cx);
                     })),
             )
             .child(
-                IconButton::plain("refresh", IconName::RefreshCw, theme)
+                IconButton::plain("refresh", SpectrumIcon::Refresh, theme)
                     .tooltip("Refresh")
                     .on_click(cx.listener(|this, _, window, cx| this.refresh(window, cx))),
             )
@@ -251,12 +249,11 @@ impl WorkspaceView {
                             .truncate()
                             .child(format!("Outline{file}")),
                     )
-                    // Lucide fallback: no chevron among the 92
                     .child(icon(
                         if open {
-                            IconName::ChevronDown
+                            SpectrumIcon::ChevronDown
                         } else {
-                            IconName::ChevronRight
+                            SpectrumIcon::ChevronRight
                         },
                         12.,
                         theme.text_tertiary,
