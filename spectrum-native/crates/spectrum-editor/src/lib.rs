@@ -8,6 +8,8 @@ mod display;
 mod document;
 mod element;
 mod history;
+mod includes;
+pub mod insert;
 pub mod keymap;
 mod layout;
 mod maths;
@@ -32,6 +34,7 @@ pub use completion::{
 };
 pub use document::{Applied, Document, Edit, Transaction};
 pub use history::{EditKind, GROUP_INTERVAL};
+pub use includes::{Include, document_outline, includes, number_floats, resolve_include};
 pub use maths::{FigurePiece, MathsSpan, figure_at, maths_at, paragraph_start};
 pub use model::{DocumentEvent, SharedDocument};
 pub use scope::{MAX_SCOPE_DEPTH, Scope, ScopeMap};
@@ -48,8 +51,8 @@ pub use syntax::{
 pub use todos::{Todo, todos};
 pub use view::{
     DiffHunk, EditorEvent, EditorView, FixAction, FixItem, FixKind, FixMenu, GhostEvent, GhostText,
-    HOVER_DELAY, HoverInfo, HoverKind, HoverSection, HunkBlock, HunkEvent, HunkKind, KEY_CONTEXT,
-    KeyMode, LanguageEvent, LineMarker, MATHS_PREVIEW_DELAY, MarkerKind, Motion, PreviewEvent,
-    Squiggle, SquiggleKind, TodoGone, TodoMark, TypingSettings, init,
+    HOVER_DELAY, HoverInfo, HoverKind, HoverSection, HunkBlock, HunkEvent, HunkKind, ImageEvent,
+    KEY_CONTEXT, KeyMode, LanguageEvent, LineMarker, MATHS_PREVIEW_DELAY, MarkerKind, Motion,
+    PreviewEvent, Squiggle, SquiggleKind, TodoGone, TodoMark, TypingSettings, init,
 };
 pub use vim::VimMode;

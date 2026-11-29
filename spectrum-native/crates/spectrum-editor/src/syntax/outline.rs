@@ -32,6 +32,8 @@ pub struct OutlineItem {
     pub range: Range<usize>,
     /// The line the heading, float or entry starts on.
     pub line: usize,
+    /// The file it is in, when that isn't the file outlined (one it pulls in).
+    pub file: Option<std::path::PathBuf>,
 }
 
 impl Syntax {
@@ -108,6 +110,7 @@ fn item(kind: OutlineKind, level: u8, title: String, node: Node<'_>) -> OutlineI
         detail: String::new(),
         range: node.byte_range(),
         line: node.start_position().row,
+        file: None,
     }
 }
 
@@ -153,6 +156,10 @@ fn latex_float(buffer: &Buffer, env: Node<'_>) -> Option<OutlineItem> {
         .child_by_field_name("long")?;
     let name = node_text(buffer, name);
     let name = name.trim_end_matches('*');
+    // a sub-figure is part of its figure, not a float of its own
+    if name.starts_with("sub") {
+        return None;
+    }
     let supplement = if name.ends_with("figure") {
         "Figure"
     } else if name.ends_with("table") {

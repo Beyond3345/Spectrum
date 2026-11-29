@@ -446,3 +446,27 @@ fn bibtex_folds() {
     assert_eq!(got.len(), 1);
     assert_eq!((got[0].0, got[0].1), (2, 7));
 }
+
+#[test]
+fn fences_and_raw_blocks_are_highlighted_in_their_language() {
+    let text = "# Notes\n\n```latex\n\\emph{A} $x$\n```\n\n```\n\\emph{B}\n```\n";
+    let (syntax, buffer) = parsed(Language::Markdown, text);
+    let spans = syntax.highlight(&buffer, 0..buffer.len_lines());
+    assert_eq!(
+        role_at(text, &spans, "\\emph", 0),
+        Some(HighlightRole::Command)
+    );
+    // a fence that names no language stays plain code
+    assert_eq!(
+        role_at(text, &spans, "\\emph", 1),
+        Some(HighlightRole::Code)
+    );
+
+    let text = "= T\n```latex\n\\emph{x}\n```\n";
+    let (syntax, buffer) = parsed(Language::Typst, text);
+    let spans = syntax.highlight(&buffer, 0..buffer.len_lines());
+    assert_eq!(
+        role_at(text, &spans, "\\emph", 0),
+        Some(HighlightRole::Command)
+    );
+}
