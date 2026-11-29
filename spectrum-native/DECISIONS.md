@@ -539,3 +539,23 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
      the switcher's "Go to Home" always goes to the root. (`workspace/view.rs`)
 196. **"↑ Up to <parent>" is one parent submenu**, not the whole ancestor chain; its folders open as
      submenus, and "Browse all folders (Home)" covers the root. (`switcher.rs`)
+
+## Assistant (session 6b)
+
+197. **AI edits come back as SEARCH/REPLACE text blocks**, read even mid-stream and placed as
+     line-by-line hunks, rather than through a tool loop (the agent workspace, 6c/6e, has tools).
+     (`assistant.rs`)
+198. **Chat may propose edits** (2.8's chat was read-only); nothing changes until Accept, which is one
+     undo step; pending hunks move with the user's own edits.
+199. **The "Fix with AI" offer after a failed compile is a card in the panel**, since toasts can't hold
+     buttons. (`workspace/assistant.rs`)
+200. **Display maths in answers goes LaTeX → Typst → SVG through the bundled Typst** and is cached; a
+     formula that can't be converted shows its source. Formulas take their size from the SVG before
+     the image loads, so the panel stays scrolled to the bottom while streaming. (`maths.rs`)
+201. **⌥/ (autocomplete) and ⌘L (Assistant) come from 2e's shortcut table** via the
+     `editor::SuggestCompletion` / `spectrum::ToggleAssistant` actions, so Settings can change them.
+202. **A "Before AI changes" checkpoint is saved before an answer's first Accept** (before every
+     Accept with checkpointEveryApply); compileAfterApply and offerFixAfterApply follow.
+203. **Deferred**: presets (A3), chat history (A7/A15), personas (A8, 6g), the model menu (A9), web
+     search (WS4), whole-project translate and side-by-side review (6e), the Logs-row Fix button (3d),
+     syntax colour in the new-text hunk rows.
