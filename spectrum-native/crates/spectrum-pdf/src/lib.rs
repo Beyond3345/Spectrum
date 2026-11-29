@@ -15,6 +15,7 @@
 pub mod cache;
 mod colour;
 mod engine;
+mod facts;
 pub mod layout;
 mod nav;
 mod presentation;
@@ -26,6 +27,7 @@ pub use engine::{
     Bitmap, DocId, PageSize, PdfDoc, PdfEngine, PdfError, PixelRect, RenderRequest, candidates,
     find_library, page_pixels,
 };
+pub use facts::{FontFacts, PageFacts, PdfFacts};
 pub use layout::Zoom;
 pub use nav::{LinkTarget, MAX_MATCHES, OutlineEntry, PdfLink, PdfTarget};
 pub use presentation::PresentationView;

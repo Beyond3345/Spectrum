@@ -759,3 +759,18 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
 264. **Deferred**: the import-refine skill offer (IM11) and the Agent panel's own chips wait for 6e;
      6e/6f still have to call `Instructions::withheld` and `sync_agent_skills`; sending the persona to
      local agents (AG45) is 6f's; a persona per saved chat (A8) waits for saved chats (A7).
+
+## Review and preflight (session 7c)
+
+265. **The checks live in spectrum-references' existing `review` module**, not a new preflight module;
+     PDF facts come from a new read-only `PdfEngine::facts` in spectrum-pdf.
+266. **PDF checks compile first only when the PDF is stale; with nothing compiled the row says
+     "Compile first"**, never reading an old log. "Source changed" tracks edits made in Spectrum only.
+267. **Fix with AI opens the file at the line, then sends the issue to the Assistant**; Send to agent
+     also goes to the Assistant until the agent workspace (6e) lands. (`workspace/review.rs`)
+268. **Plan deviations**: Blueprint 7 shows three combined rows; Review has seven (five check groups,
+     Verify citations, AI review) in its row style, with its sage, ochre and rose status colours; the
+     Tools panel stays 210 px and scrolls.
+269. **Deferred / partial**: alt text inside a tagged PDF isn't read (pdfium-render has no safe API for
+     it), so images are checked in the source (`alt=`) and the panel says so (RV6); Send to agent
+     (RV12) waits for 6e.

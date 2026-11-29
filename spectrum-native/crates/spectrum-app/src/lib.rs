@@ -14,6 +14,7 @@ pub mod instructions;
 pub mod languages;
 pub mod references;
 pub mod research;
+pub mod review;
 pub mod runtime;
 pub mod settings;
 pub mod shell;

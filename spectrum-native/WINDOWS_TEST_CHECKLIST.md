@@ -307,3 +307,10 @@ GitHub signed in), so the upgrade path is real. Tick each box; note anything odd
 - [ ] Add folder refuses a skill folder containing a junction.
 - [ ] 2.8's skills, memory and AGENTS.md approvals still show after upgrading.
 - [ ] A skill named `con` is refused.
+
+## Review and preflight
+
+- [ ] Run all on a LaTeX project compiles first, then the PDF checks fill in.
+- [ ] Copy report pastes Markdown.
+- [ ] The screen reader view opens.
+- [ ] AI review with a real model, and Stop part-way keeps finished parts.

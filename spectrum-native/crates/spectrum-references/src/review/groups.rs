@@ -431,8 +431,12 @@ pub(crate) fn accessibility(input: &ReviewInput, cx: &Context, found: &mut Found
         }
         if input.accessibility_tags && !pdf.tagged {
             found.plain(g, Severity::Warning, "The PDF isn’t tagged, so screen readers can’t follow its headings, lists and figures".into(), true);
-        } else if input.accessibility_tags && pdf.figures_without_alt > 0 {
-            let n = pdf.figures_without_alt;
+        } else if input.accessibility_tags && pdf.figures_without_alt.is_none() {
+            found.plain(g, Severity::Info, "The PDF’s tags couldn’t be read for alternative text; the source’s images are checked for alt= instead".into(), false);
+        } else if let Some(n) = pdf
+            .figures_without_alt
+            .filter(|&n| input.accessibility_tags && n > 0)
+        {
             found.plain(
                 g,
                 Severity::Warning,

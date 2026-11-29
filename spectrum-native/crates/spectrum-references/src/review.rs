@@ -3,18 +3,27 @@
 //! and submission readiness, each finding with its file and line (or PDF page) for click-to-jump. The PDF's
 //! facts come from the caller (session 7c reads them with spectrum-pdf); nothing here reads a PDF.
 
+mod ai;
 mod check;
 mod groups;
 mod other_docs;
 mod references;
+mod report;
 mod scan;
+mod verify;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-pub use check::{CheckRow, CheckStatus, check_entry, check_references};
+pub use ai::{
+    AiFinding, AiPlan, AiReview, AiSeverity, LineRun, REVIEW_BUDGET, SourceFile, document_files,
+    merge_part, read_review, review_parts,
+};
+pub use check::{Brief, CheckRow, CheckStatus, Notice, ReadAt, check_entry, check_references};
+pub use report::{GroupResult, Results, Verified, exist_id, score_line};
+pub use verify::{BibChoice, check_counts, check_head, check_report, date_words, verify_entries};
 
 use crate::dedupe::{BibFile, BibRecord, bib_records};
 use crate::error::RefError;
@@ -108,8 +117,8 @@ pub struct PdfFacts {
     pub lang: String,
     pub outline: bool,
     pub tagged: bool,
-    /// Figures in a tagged PDF's structure without alternative text.
-    pub figures_without_alt: usize,
+    /// Figures in a tagged PDF's structure without alternative text; `None`: its tags couldn't be read.
+    pub figures_without_alt: Option<usize>,
     /// `None`: they couldn't be inspected.
     pub fonts: Option<Vec<PdfFont>>,
     pub pages: Vec<PdfPage>,

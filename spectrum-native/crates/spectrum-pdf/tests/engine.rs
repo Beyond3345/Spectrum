@@ -158,6 +158,30 @@ fn reads_a_pages_text_as_lines_with_boxes() {
     engine.close(doc.id);
 }
 
+#[test]
+fn reads_what_review_checks() {
+    let Some(engine) = engine() else { return };
+    let facts = block_on(engine.facts(fixture())).unwrap();
+    assert_eq!(facts.version, "1.7");
+    assert!(!facts.encrypted && !facts.tagged && !facts.outline);
+    assert_eq!(facts.pages.len(), 3);
+    assert!(facts.pages[0].text.contains("Analysis problems"));
+    assert!(facts.pages[0].chars > 100 && facts.pages[0].small_chars == 0);
+    // the landscape page keeps the portrait text block, so its text runs past the page's foot
+    let outside: Vec<bool> = facts.pages.iter().map(|p| p.outside).collect();
+    assert_eq!(outside, [false, false, true]);
+    assert!((facts.pages[2].width - 595.28).abs() < 0.1, "landscape");
+    let fonts = facts.fonts.unwrap();
+    assert!(
+        !fonts.is_empty() && fonts.iter().all(|f| f.embedded && !f.type3),
+        "{fonts:?}"
+    );
+    assert!(matches!(
+        block_on(engine.facts(fixture().with_file_name("none.pdf"))),
+        Err(PdfError::Open { .. })
+    ));
+}
+
 fn links_fixture() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/links.pdf")
 }

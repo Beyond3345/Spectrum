@@ -376,6 +376,7 @@ impl WorkspaceView {
     }
 
     fn lsp_diagnostics(&mut self, params: &PublishDiagnosticsParams, cx: &mut Context<Self>) {
+        self.keep_texlab(&params.uri, &params.diagnostics);
         let ix = (0..self.docs.len()).find(|&ix| {
             file_uri(&self.root.join(&self.docs[ix].rel)).is_ok_and(|uri| uri == params.uri)
         });
@@ -426,6 +427,7 @@ impl WorkspaceView {
         self.schedule_check(ix, CHECK_PAUSE, window, cx);
         self.insights_edited(cx);
         self.grammar_edited(ix, changes, cx);
+        self.review_edited(cx);
         self.edited = true;
         self.schedule_auto_compile(window, cx);
     }
