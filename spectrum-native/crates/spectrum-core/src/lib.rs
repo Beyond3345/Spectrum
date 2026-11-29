@@ -11,6 +11,7 @@ pub mod project;
 mod random;
 pub mod settings;
 pub mod setup;
+pub mod template;
 pub mod watcher;
 #[cfg(windows)]
 mod win32;

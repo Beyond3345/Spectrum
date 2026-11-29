@@ -51,6 +51,52 @@ pub enum CoreError {
     /// A project action refused, with 2.8's words for why (`title`: what couldn't be done).
     #[error("{detail}")]
     Refused { title: String, detail: String },
+    // Templates, Typst Universe and imports: Display is 2.8's copy.
+    #[error("Template names can only use letters, digits, “.”, “-” and “_”.")]
+    BadTemplateName,
+    #[error("That template doesn’t exist any more.")]
+    TemplateNotFound,
+    /// Save template on a working copy whose template was deleted meanwhile.
+    #[error("The “{name}” template doesn’t exist any more. Save it as a new template instead.")]
+    TemplateGone { name: String },
+    #[error("A template with that name already exists.")]
+    TemplateExists,
+    #[error("Give the template a name.")]
+    TemplateNeedsName,
+    #[error("Choose a section for the template.")]
+    TemplateNeedsSection,
+    /// `templates/manifest.json` exists but can't be read; it holds the user's own templates, so it is
+    /// never replaced.
+    #[error("The list of templates can’t be read, so nothing was changed.")]
+    TemplateListUnreadable,
+    #[error("This project isn’t a template being edited.")]
+    NotATemplateDraft,
+    /// Done on a working copy with changes not saved to its template: ask, then close with `discard`.
+    #[error("This template has changes that aren’t saved yet.")]
+    UnsavedTemplate,
+    #[error("“{label}” doesn’t come with Spectrum, so there’s no original to restore.")]
+    NoOriginal { label: String },
+    #[error("Only templates you made or uploaded can be deleted.")]
+    NotYourTemplate,
+    #[error("That file isn’t a valid .zip archive.")]
+    NotZip,
+    #[error("Invalid arXiv ID.")]
+    BadArxivId,
+    #[error("Couldn’t reach arXiv. Check the internet connection and try again.")]
+    ArxivUnreachable,
+    #[error("arXiv has no source for that ID. Check the ID or link.")]
+    ArxivNoSource,
+    #[error("arXiv returned an error (HTTP {0}). Try again later.")]
+    ArxivHttp(u16),
+    /// No index fetched and none kept from before.
+    #[error("Couldn’t reach Typst Universe ({0}). Connect to the internet and try again.")]
+    UniverseUnreachable(String),
+    #[error("That isn’t a Typst Universe template.")]
+    NotUniverseTemplate,
+    #[error("{name} {version} isn’t a template in Typst Universe.")]
+    UniverseMissing { name: String, version: String },
+    #[error("Couldn’t download {name} {version}. Connect to the internet and try again.")]
+    UniverseDownload { name: String, version: String },
 }
 
 impl CoreError {
@@ -134,6 +180,35 @@ impl CoreError {
                 "Give a proxy as http://host:port or socks5://host:port, with a name and password before the host if it needs them.",
             ),
             Self::Refused { title, detail } => UserNotice::new(title.clone(), detail.clone()),
+            Self::BadTemplateName | Self::TemplateNeedsName => {
+                UserNotice::new("Choose another name", self.to_string())
+            }
+            Self::TemplateNotFound | Self::TemplateGone { .. } => {
+                UserNotice::new("Template not found", self.to_string())
+            }
+            Self::TemplateExists => UserNotice::new("Template already exists", self.to_string()),
+            Self::TemplateNeedsSection => UserNotice::new("Choose a section", self.to_string()),
+            Self::TemplateListUnreadable => {
+                UserNotice::new("Templates can’t be read", self.to_string())
+                    .with_action("Fix or remove templates/manifest.json in Spectrum’s data folder.")
+            }
+            Self::NotATemplateDraft => UserNotice::new("Not a template", self.to_string()),
+            Self::UnsavedTemplate => UserNotice::new("Unsaved changes", self.to_string()),
+            Self::NoOriginal { .. } => UserNotice::new("No original", self.to_string()),
+            Self::NotYourTemplate => UserNotice::new("Can’t delete", self.to_string()),
+            Self::NotZip => UserNotice::new("Not a .zip archive", self.to_string()),
+            Self::BadArxivId
+            | Self::ArxivUnreachable
+            | Self::ArxivNoSource
+            | Self::ArxivHttp(_) => UserNotice::new("Couldn’t import from arXiv", self.to_string()),
+            Self::UniverseUnreachable(_) => {
+                UserNotice::new("Couldn’t load Typst Universe", self.to_string())
+            }
+            Self::NotUniverseTemplate
+            | Self::UniverseMissing { .. }
+            | Self::UniverseDownload { .. } => {
+                UserNotice::new("Couldn’t make the project", self.to_string())
+            }
         }
     }
 }

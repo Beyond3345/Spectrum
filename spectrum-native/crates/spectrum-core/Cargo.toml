@@ -21,10 +21,15 @@ reqwest = { workspace = true, features = ["socks", "system-proxy"] }
 rusty-leveldb.workspace = true
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
+# 2.8's template hashes (shippedHash, templateHash, files)
+sha1.workspace = true
 sha2.workspace = true
 tar.workspace = true
 thiserror.workspace = true
+# spawn_blocking: the file work after a Universe or arXiv download
+tokio = { workspace = true, features = ["rt"] }
 tracing.workspace = true
+unicode-normalization.workspace = true
 url.workspace = true
 zip.workspace = true
 
