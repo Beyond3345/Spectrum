@@ -596,3 +596,20 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
 217. **A compile diagnostic the language server also reports is shown once.**
 218. **Deferred**: find references (LS5), a syntax check before compiling (LS7), the rest of LS12,
      Outline across `\input`, a "Before rename" checkpoint, `completionItem/resolve`.
+
+## Insert menu, Insert Figure, Insert Table (session 2f)
+
+219. **The two tools share one overlay panel**: two columns from 900 px wide, stacked below that, so
+     nothing clips at the 860×520 minimum window. (`spectrum-app/src/insert.rs`)
+220. **The LaTeX Insert menu adds Footnote, Comment and Link** (parity row I1); Algorithm, Code listing
+     and Link add their packages before `\begin{document}`, once. (`spectrum-editor/src/insert.rs`)
+221. **HEIC images are converted with macOS's `sips`; on Windows they're refused with a message**
+     (no built-in converter). WebP, SVG, GIF, BMP and TIFF convert on both; rotated JPEGs are set
+     upright. (`insert/images.rs`)
+222. **Sub-figure environments aren't separate Outline items.** (`syntax/outline.rs`)
+223. **Plan deviations**: reordering images is click out and back in, not drag; table cells are
+     single-line fields that scroll instead of wrapping; additions beyond the mockups (designed in
+     Blueprint 13's style): grid column chips, a "letter the images" tick, a caption per image,
+     −Row/−Col, Merge down, Unmerge, a None preset, and the table float/placement box.
+224. **Deferred**: keyboard buttons for table rules (I16) and the "changed from preset" note; Draw a
+     diagram… and Jyutping… in the Insert menu say "not in this build" until 9b; the to-do store (11c).

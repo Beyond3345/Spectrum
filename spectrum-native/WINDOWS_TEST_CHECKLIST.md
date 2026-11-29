@@ -245,3 +245,13 @@ GitHub signed in), so the upgrade path is real. Tick each box; note anything odd
 - [ ] Right-click or Ctrl+. on a squiggle offers fixes; "Add to dictionary" writes `dictionary.txt`.
 - [ ] Hovering a `\cite` shows the entry.
 - [ ] Shift+Alt+F formats a Typst file.
+
+## Insert figure and table
+
+- [ ] Pasting a screenshot into the editor opens Insert figure.
+- [ ] Dropping a PNG from Explorer places the cursor where it lands.
+- [ ] Dropping a HEIC image shows a clear message.
+- [ ] Insert writes `figures\x.png` and adds the `\usepackage` to main.tex as one undo step.
+- [ ] Rows pasted from Excel fill table cells; IME typing works in table cells.
+- [ ] Esc closes the panel; Ctrl+V inside it takes an image.
+- [ ] An SVG with text converts with its fonts.
