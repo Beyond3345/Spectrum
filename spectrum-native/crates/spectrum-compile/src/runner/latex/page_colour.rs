@@ -12,11 +12,6 @@ pub(crate) fn is_hex_colour(hex: &str) -> bool {
     hex.len() == 7 && hex.starts_with('#') && hex[1..].bytes().all(|b| b.is_ascii_hexdigit())
 }
 
-/// Typst's page colour, before a document that `#include`s the main file (2.8's `typstFill`).
-pub(crate) fn typst_fill(hex: &str) -> Option<String> {
-    is_hex_colour(hex).then(|| format!("#set page(fill: rgb(\"{hex}\"))\n"))
-}
-
 /// Compile with page colour's lines for a LaTeX document, before its first `\documentclass` and on that line, so
 /// every line stays where it was: `#rrggbb` as the page, once xcolor or color loads (as the class or the document
 /// loads it, so a `\pagecolor` of the document's own comes later and wins), and beamer's normal text background,
@@ -222,14 +217,5 @@ mod tests {
             page_colour_lines("\\documentclass{article}", "red"),
             "\\documentclass{article}"
         );
-    }
-
-    #[test]
-    fn typst_fill_is_2_8_s_and_refuses_anything_else() {
-        assert_eq!(
-            typst_fill("#faf7f0").as_deref(),
-            Some("#set page(fill: rgb(\"#faf7f0\"))\n")
-        );
-        assert_eq!(typst_fill("#fff\")"), None);
     }
 }

@@ -6,10 +6,12 @@ mod error;
 mod log_parser;
 mod log_paths;
 mod paths;
+mod preview;
 mod process;
 mod runner;
 #[cfg(target_os = "macos")]
 mod sandbox;
+mod status;
 mod synctex;
 mod system_check;
 mod trust;
@@ -29,14 +31,20 @@ pub use log_parser::{
     project_file,
 };
 pub use log_paths::copy_log_paths;
+pub use preview::{
+    MATHS_PREAMBLE, PREVIEW_MAX, Rgb, compile_preview, maths_document, preview_dir,
+    preview_document,
+};
 pub use process::CancelToken;
 pub use runner::{
-    BibTool, CompileEvent, CompileOutcome, CompileRequest, CompileStatus, LatexEngine,
-    MarkdownEngine, Runner, SourceCopy, Toolchain, Trust, compile, external_documents,
-    kept_aux_labels, page_colour_lines, stop_preamble_formats,
+    BibTool, CompileEvent, CompileOutcome, CompileRequest, CompileStatus, ExportOutcome,
+    LatexEngine, MarkdownEngine, Runner, SourceCopy, Toolchain, Trust, TypstExport, compile,
+    export_typst, external_documents, kept_aux_labels, page_colour_lines, stop_preamble_formats,
+    stop_typst_watch,
 };
 #[cfg(target_os = "macos")]
 pub use sandbox::{CompileSandbox, Confinement};
+pub use status::compile_status;
 pub use synctex::{
     EditHit, SyncBox, SyncHit, Synctex, SynctexError, SynctexStore, decode_synctex,
     windows_code_page_label,

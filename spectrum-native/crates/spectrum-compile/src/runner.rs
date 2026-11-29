@@ -3,13 +3,14 @@
 //! `markdownService.js` ran them. Output streams as it comes; a newer compile cancels the one running.
 
 mod command;
-mod files;
+pub(crate) mod files;
 mod latex;
 mod markdown;
 mod typst;
 
 pub(crate) use files::new_dir;
 pub use latex::{page_colour_lines, stop_preamble_formats};
+pub use typst::{ExportOutcome, TypstExport, export_typst, stop_typst_watch};
 
 use std::path::{Path, PathBuf};
 
@@ -270,7 +271,7 @@ pub struct CompileOutcome {
 }
 
 impl CompileOutcome {
-    fn failed(engine: &str, error: impl Into<String>, log: String) -> Self {
+    pub(crate) fn failed(engine: &str, error: impl Into<String>, log: String) -> Self {
         Self {
             status: CompileStatus::Failed,
             engine: engine.to_owned(),
@@ -286,6 +287,11 @@ impl CompileOutcome {
             only: None,
             synctex_copy: None,
         }
+    }
+
+    /// A compile that didn't run, and why (the caller found a reason before it started).
+    pub fn refused(engine: &str, error: impl Into<String>) -> Self {
+        Self::failed(engine, error, String::new())
     }
 
     fn stopped(engine: &str, log: String) -> Self {
