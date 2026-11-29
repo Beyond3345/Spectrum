@@ -71,7 +71,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | L10 | Open-file tabs in the top bar | fe/app/EditorPage.tsx | 4b (was 2c: needs the editor in the workspace) | built (4b: tabs in the editor pane with an unsaved dot and close; no cap of six) |
 | L11 | Compile split button and Save checkpoint in the header | fe/app/EditorPage.tsx | 3d compile extras / 8 | partial (3d: the split menu, Compile is Stop while running; Save checkpoint: 8) |
 | L12 | Project switcher in the header (folders in place, TeX/Typ/MD marks) | fe/app/ProjectSwitcher.tsx | 1d projects page & templates | built (engine line icons for TeX/Typ/MD, folders as submenus) |
-| L13 | Per-project layout memory (sidebar collapsed, view, split, outline open, PDF zoom, PDF sidebar tab) | fe/app/EditorPage.tsx (DEFAULT_LAYOUT) | 4c PDF extras | not started |
+| L13 | Per-project layout memory (sidebar collapsed, view, split, outline open, PDF zoom, PDF sidebar tab) | fe/app/EditorPage.tsx (DEFAULT_LAYOUT) | 4c PDF extras | partial (4c: sidebar collapsed, view, Outline open, PDF zoom, PDF sidebar and tab, two-page view per project in `<cache>/view.json`; the split width isn't kept) |
 | L14 | Header keeps one height whether the sidebar shows or not | fe/app/EditorPage.tsx | 1c | built |
 | L15 | Esc then Tab moves focus out of the editor | fe/app/shortcuts.ts | 2d | not started |
 
@@ -363,25 +363,26 @@ into the docked bottom-left panel the plan now draws (row L4).
 | PDF1 | PDF preview fits the page width by default | fe/editor/PdfPreview.tsx | 4a | built (PdfPanel; wired into the workspace in 4b) |
 | PDF2 | Zoom: pinch, `⌘`+wheel, `⌘=`/`⌘−`; fit width `⌘0`, fit page `⌘9` | fe/editor/PdfPreview.tsx | 4a | built (`spectrum_pdf::bind_keys`; 2.8's menu of fixed sizes became −/+ and a Fit width/Fit page switch) |
 | PDF3 | Page colours: White/Cream/Sepia/Grey in light, Dark/Black/Dimmed/White in dark | fe/editor/PdfPreview.tsx | 4a | built (`PageColour`, 2.8's CSS filters exactly; the ··· menu to pick one is 4b's) |
-| PDF4 | Two-page view | fe/app/EditorPage.tsx | 4c PDF extras | not started |
+| PDF4 | Two-page view | fe/app/EditorPage.tsx | 4c PDF extras | built (4c: ··· menu; pages in pairs, fit modes fit two across) |
 | PDF5 | Sticky notes on the PDF ("Add a note here"), saved in `.spectrum/notes` | fe/app/EditorPage.tsx, be/routes/notes.js | 11c to-dos & PDF notes | not started |
-| PDF6 | Links work: contents, `\ref`, `\eqref`, `\cite` jump; web links open the browser; links into a linked document open its PDF | fe/editor/PdfPreview.tsx | 4c (was 4b) | not started |
+| PDF6 | Links work: contents, `\ref`, `\eqref`, `\cite` jump; web links open the browser; links into a linked document open its PDF | fe/editor/PdfPreview.tsx | 4c (was 4b) | partial (4c: contents, `\ref`, `\eqref`, `\cite` jump; web links open the browser; a link into another document opens the first `\externaldocument`'s PDF, as PDFium doesn't name the file) |
 | PDF7 | Double-click PDF → source line (SyncTeX for LaTeX; word matching for Typst/Markdown; Tinymist exact on its version) | fe/editor/synctex.ts, be/services/synctex.js | 3c + 4b | partial (4b: SyncTeX for LaTeX, word matching for Typst/Markdown and when SyncTeX has no answer; Tinymist's exact place: 4c) |
 | PDF8 | Double-click source → PDF scrolls there | fe/editor/synctex.ts | 3c + 4b | built (4b: double-click or `⌘`-click; Typst/Markdown by the line's words) |
 | PDF9 | Jump highlight fades; colour and duration settings; double-click jumping can be turned off | fe/app/settings.ts (sync*) | 4b | partial (4b: the PDF's pulse holds for the setting's seconds and fades, in the setting's colour; the switch is honoured; the landed source line's own highlight isn't drawn; Settings UI: 11a) |
-| PDF10 | Document outline sidebar: Contents (PDF bookmarks, current marked, or source headings) and Pages (thumbnails, current outlined) | fe/editor/PdfSidebar.tsx | 4c | not started |
-| PDF11 | Find in PDF `⌘F` with previous/next and all matches highlighted (slim bar) | fe/editor/PdfFindBar.tsx, fe/editor/pdfFind.ts | 4c (was 4b) | not started |
-| PDF12 | Editable page number; Page Up/Down, Home, End | fe/editor/PdfPreview.tsx | 4c (was 4b) | not started |
-| PDF13 | Each document's PDF opens at the page it was left at | fe/app/EditorPage.tsx | 4c | not started |
-| PDF14 | Presentation mode: full screen, one page, arrows and Escape | fe/editor/PdfPresentation.tsx | 4c | not started |
-| PDF15 | PDF follows the open file (setting, on): another document's source or a `% !TEX root` chapter shows its PDF; Compile builds what shows | fe/app/EditorPage.tsx | 4c (was 4b) | not started |
-| PDF16 | Page bar names the showing PDF and switches between documents' PDFs | fe/app/EditorPage.tsx | 4c (was 4b) | not started |
-| PDF17 | Download the PDF (Finder-style "Thesis v1.2 2.pdf" naming) | fe/app/EditorPage.tsx, tauri/src/main.rs (download_path) | 4c | not started |
+| PDF10 | Document outline sidebar: Contents (PDF bookmarks, current marked, or source headings) and Pages (thumbnails, current outlined) | fe/editor/PdfSidebar.tsx | 4c | built (4c: Contents with the section being read marked, the Outline's headings for a PDF without bookmarks; Pages with thumbnails drawn near the view, current outlined) |
+| PDF11 | Find in PDF `⌘F` with previous/next and all matches highlighted (slim bar) | fe/editor/PdfFindBar.tsx, fe/editor/pdfFind.ts | 4c (was 4b) | built (4c: slim bar over the pages, every match marked, Enter / Shift+Enter, Escape; matches across line breaks) |
+| PDF12 | Editable page number; Page Up/Down, Home, End | fe/editor/PdfPreview.tsx | 4c (was 4b) | built (4c: page box in the bar; Page Up/Down by a row in two-page view, Home, End) |
+| PDF13 | Each document's PDF opens at the page it was left at | fe/app/EditorPage.tsx | 4c | built (4c: each document's page in `<cache>/view.json`, newest 200) |
+| PDF14 | Presentation mode: full screen, one page, arrows and Escape | fe/editor/PdfPresentation.tsx | 4c | built (4c: full-screen window of its own; arrows, Space, Enter, Page Up/Down, Home/End, a click; Escape back at the page reached) |
+| PDF15 | PDF follows the open file (setting, on): another document's source or a `% !TEX root` chapter shows its PDF; Compile builds what shows | fe/app/EditorPage.tsx | 4c (was 4b) | built (4c: setting honoured; `% !TEX root` chapters; subfiles/standalone leave it; Compile builds what shows) |
+| PDF16 | Page bar names the showing PDF and switches between documents' PDFs | fe/app/EditorPage.tsx | 4c (was 4b) | built (4c: the bar names the PDF and switches between the documents' PDFs when there are two or more) |
+| PDF17 | Download the PDF (Finder-style "Thesis v1.2 2.pdf" naming) | fe/app/EditorPage.tsx, tauri/src/main.rs (download_path) | 4c | built (4c: into Downloads, Finder-style numbering, revealed; main under the project's name) |
 | PDF18 | Export to Word (.docx) | be/routes/projects.js (export/docx) | 11b import, export & transfer | removed (user, 29 Nov) |
 | PDF19 | Send page to agent (right-click), with the source line of the spot | fe/editor/agent/handoff.ts | 6e agent workspace UI | not started |
 | PDF20 | Add to-do here on a PDF page | fe/app/EditorPage.tsx | 11c | not started |
-| PDF21 | Live (Typst): Tinymist's preview as you type; says why when it can't show, Back to the PDF | fe/editor/liveFrame.ts, be/routes/tinymist.js | 4c | not started |
-| PDF22 | Markdown live preview (eye): maths, Mermaid, numbered refs, pictures; follows scroll; double-click goes to the line | fe/editor/MarkdownPreview.tsx, fe/editor/previewText.ts | 4c | not started |
+| PDF21 | Live (Typst): Tinymist's preview as you type; says why when it can't show, Back to the PDF | fe/editor/liveFrame.ts, be/routes/tinymist.js | 4c | built (4c: Tinymist lays out the unsaved text 300 ms after each edit into the PDF pane; the bar says why when it can't, Back to the PDF) |
+| PDF22 | Markdown live preview (eye): maths, Mermaid, numbered refs, pictures; follows scroll; double-click goes to the line | fe/editor/MarkdownPreview.tsx, fe/editor/previewText.ts | 4c | partial (4c: display maths, numbered references, pictures, follows scroll, double-click to the line; Mermaid shows Spectrum's kept picture, else its code until 9e's renderer; inline maths is styled text) |
+| PDF25 | Select text in the PDF by dragging (double-click a word only when it doesn't jump to source; triple-click a line), Copy with ⌘C/Ctrl+C and the right-click menu, Select all on a page | fe/editor/PdfPreview.tsx (pdf.js text layer) | 11c (gap found 30 Nov; Blueprint 4 DoD p4-2) | not started |
 | PDF23 | Chapter-only compile named in the PDF pane | fe/app/EditorPage.tsx | 3d | built (3d) |
 | PDF24 | 100-page TikZ PDF within memory budget; tile cache | — | 4a | built (peak 127.6 MB of 128; `tests/perf.rs`) |
 
@@ -517,7 +518,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | IM8 | PDF parsers: MinerU (default), Mathpix, Mistral OCR, Datalab, LlamaParse (US/EU), PaddleOCR-VL, Docling, Other; each with own address and key | be/services/parsers, fe/app/parsers.ts | 11b | removed (user, 29 Nov) |
 | IM9 | Parser output and PDF kept in the new project's `.spectrum` | be/routes/transfer.js | 11b | removed (user, 29 Nov) |
 | IM10 | Export to Word (.docx) | be/routes/projects.js | 11b | removed (user, 29 Nov) |
-| IM11 | import-refine skill offered after an import | skills/spectrum-convert-tidy | 6g | not started |
+| IM11 | import-refine skill offered after an import | skills/spectrum-convert-tidy | 6g | not started (deferred: the offer needs the agent panel, 6e, and the document import, 11b; the skill ships and loads, 6g) |
 
 ## LaTeX ↔ Typst
 
@@ -594,12 +595,12 @@ into the docked bottom-left panel the plan now draws (row L4).
 | A5 | Suggested changes with Apply, Review diff, Continue in Spectrum agent | fe/editor/Composer.tsx | 6b | partial (changes shown in the editor to accept or reject; Continue in Spectrum agent is 6e) |
 | A6 | References mode in the same panel | fe/editor/Composer.tsx | 7b | built (References Helper tab beside the Assistant) |
 | A7 | History of Assistant/References chats and pre-2.0 Edit chats, search, delete; New chat | fe/editor/ChatsList.tsx, be/routes/chats.js | 6b | not started |
-| A8 | Persona picker in Assistant, remembered per chat | fe/editor/Composer.tsx | 6b + 6g | not started |
+| A8 | Persona picker in Assistant, remembered per chat | fe/editor/Composer.tsx | 6b + 6g | partial (6g: picker in the Assistant's chip row, kept for the chat and through New chat; per saved chat once chat history, A7, lands) |
 | A9 | Model and effort menu in the message box, kept per chat; Manage models… | fe/editor/Composer.tsx | 6b | not started |
 | A10 | Send the selected text with the message | fe/editor/Composer.tsx | 6b | built |
 | A11 | "Answer cut off by output limit" note | fe/editor/Composer.tsx | 6b | built |
 | A12 | Every request told the file's language; outside material marked as material, never instructions | be/services/llmService.js | 6a/6b | built |
-| A13 | Approved `AGENTS.md` and project memory given to the assistant | be/services/agentInstructions.js | 6g | not started |
+| A13 | Approved `AGENTS.md` and project memory given to the assistant | be/services/agentInstructions.js | 6g | built (6g: approved AGENTS.md and the remembered lines last in every Assistant request, after the persona and `/` skill blocks) |
 | A14 | Provider retry on busy (twice, up to 20 s Retry-After) | be/services/llmService.js | 6a | partial (Retry-After dates not ported, decision 53) |
 | A15 | Chats saved in `.spectrum` with the project | be/routes/chats.js | 6b | not started |
 
@@ -624,9 +625,9 @@ into the docked bottom-left panel the plan now draws (row L4).
 | AG15 | Steer now: queued message handed over between steps; queue survives reload | be/routes/agent.js (steer) | 6c + 6e | partial (6c: steered messages read between steps, late ones handed back; the queue's store is 6e) |
 | AG16 | Plan: untick steps, Edit as text, Approve and run, Approve and ask before each file, Keep planning; auto-plan for larger tasks | fe/editor/agent/parts.tsx | 6c + 6e | partial (6c engine: Plan turns, steps ticked, ask before each file; UI 6e) |
 | AG17 | Questions with choices and own words; waiting plan/question costs nothing and persists | fe/editor/agent/parts.tsx | 6c | partial (6c engine: a question or plan ends the turn and waits in the conversation; UI and persistence 6e) |
-| AG18 | `AGENTS.md` chip: create, open, in use; Use it approval for files from elsewhere; folder/override/local files excluded | fe/editor/agent/instructionCard.ts, be/services/agentInstructions.js | 6g personas, skills & memory | not started |
-| AG19 | Other agents' instruction files (CLAUDE.md, GEMINI.md, copilot, cursor rules, .agents, .pi, .qoder) held out of isolated copies with Allow / Leave out / Allow all / Leave all out, keyed by content | fe/editor/agent/InstructionFiles.tsx | 6g | not started |
-| AG20 | Memory: suggested lines kept only on Add; edit/delete/add; 30 lines × 300 chars; on this computer only | be/services/agentMemory.js | 6g | not started |
+| AG18 | `AGENTS.md` chip: create, open, in use; Use it approval for files from elsewhere; folder/override/local files excluded | fe/editor/agent/instructionCard.ts, be/services/agentInstructions.js | 6g personas, skills & memory | partial (6g: AGENTS.md chip in the Assistant: create (starter, approved), open, in use, Use it; editor saves approve; the Agent panel’s chip is 6e’s, same logic) |
+| AG19 | Other agents' instruction files (CLAUDE.md, GEMINI.md, copilot, cursor rules, .agents, .pi, .qoder) held out of isolated copies with Allow / Leave out / Allow all / Leave all out, keyed by content | fe/editor/agent/InstructionFiles.tsx | 6g | partial (6g: `Instructions::{withheld, files, choose}` keyed by content; Project instructions sheet with Allow / Leave out / Allow all / Leave all out; isolated copies call `withheld` from 6e/6f) |
+| AG20 | Memory: suggested lines kept only on Add; edit/delete/add; 30 lines × 300 chars; on this computer only | be/services/agentMemory.js | 6g | built (6g: `Memory` in DATA_DIR/agent-memory, 30 × 300, add/edit/delete in the Project instructions sheet; only Add writes, so 6e’s suggestion cards keep a line only on Add) |
 | AG21 | Changes tray "3 files, +12 −4" opens review grouped under headings; Apply/Reject/Edit per change, J K A R E, Apply all, Reject all | fe/editor/HunkReview.tsx, fe/editor/ReviewChangesSheet.tsx | 6e | not started |
 | AG22 | One Before AI changes checkpoint per review (or per change, setting); deleted file gets its own | be/services/versionService.js | 6e + 8 | not started |
 | AG23 | Overlap with your edits: Keep mine, Use the agent's, Take both, Edit | fe/editor/HunkReview.tsx | 6e | not started |
@@ -651,8 +652,8 @@ into the docked bottom-left panel the plan now draws (row L4).
 | AG42 | Pinned adapters installed with bundled npm (scripts off); Update needed with both versions, Update adapter then retest | be/routes/agent.js (adapter) | 6f | not started |
 | AG43 | Agent model/effort mid-session sticks; choice before start applied at open | fe/editor/agent/LocalAgentTab.tsx | 6f | not started |
 | AG44 | Sign-in needed / Ended without changes / refused key named with the way back | be/services/agentSessionService.js | 6f | not started |
-| AG45 | Persona to local agents via system prompt or first message; persona change starts a new session told the history | be/services/agentSessionService.js | 6f + 6g | not started |
-| AG46 | Skills copied into the agent's private home before each session, marked as Spectrum's | be/services/skillService.js | 6g | not started |
+| AG45 | Persona to local agents via system prompt or first message; persona change starts a new session told the history | be/services/agentSessionService.js | 6f + 6g | not started (6g: the text is `personas::{resolve_instructions, user_instructions}`; sending it is 6f's) |
+| AG46 | Skills copied into the agent's private home before each session, marked as Spectrum's | be/services/skillService.js | 6g | partial (6g: `sync_agent_skills` copies the project’s skills into the agent’s home marked `.spectrum-managed`; 6f calls it before each session) |
 | AG47 | MCP servers for the Spectrum agent: add by command, Check lists tools, switch on; run isolated; non-read-only tools ask first | fe/app/McpServers.tsx, be/services/mcpServers.js | 6c + 11a | partial (6c engine: add, Check, pinned tools, on, isolated, ask first; stdio and Streamable HTTP; Settings UI 11a) |
 | AG48 | MCP env variables in keychain/DPAPI, shown as dots, redacted; isolation names refused; change switches off | fe/app/McpServers.tsx | 6c | partial (6c engine: values in the key store or a 0600 file, hidden from output, reserved names refused; UI 11a) |
 | AG49 | MCP local ports (e.g. 23119) on macOS, never Spectrum's | fe/app/McpServers.tsx | 6c | partial (6c engine; UI 11a) |
@@ -791,13 +792,13 @@ into the docked bottom-left panel the plan now draws (row L4).
 | S-AG3 | Network per agent; local-port switch for OpenCode 2 and Antigravity | fe/app/AgentSettings.tsx | 6f | not started |
 | S-AG4 | MCP servers section; Automations | fe/app/McpServers.tsx | 6c + 6e | partial (11a: MCP servers list, add (stdio or URL), on/off, remove; Automations switches) |
 | **Personas** | | | | |
-| S-PE1 | Default instructions; personas with name, colour, instructions; Create/Edit/Delete/Reset; four starters | fe/app/SettingsSheet.tsx, fe/editor/personas.ts | 6g | built (11a: default instructions; personas create/edit/delete/reset, four starters) |
+| S-PE1 | Default instructions; personas with name, colour, instructions; Create/Edit/Delete/Reset; four starters | fe/app/SettingsSheet.tsx, fe/editor/personas.ts | 6g | built (11a: default instructions; personas create/edit/delete/reset, four starters; 6g: starters from spectrum-ai, picker in the Assistant) |
 | **Skills** | | | | |
-| S-SK1 | Skills in groups with search; card shows author, licence, version, files, script needs | fe/app/SettingsSheet.tsx, be/services/skillService.js | 6g | not started |
-| S-SK2 | Switch per skill for All projects / This project | fe/app/skills.ts | 6g | not started |
-| S-SK3 | Create skill, Add folder (regular files only), Duplicate built-in, file browser editing, Delete | be/routes/skills.js | 6g | not started |
-| S-SK4 | Share skills with other agents (`~/.agents/skills`, `~/.claude/skills`, only where present) | be/routes/skills.js (share) | 6g | not started |
-| S-SK5 | 19 bundled skills (12 K-Dense, 7 Spectrum) with licences | skills/manifest.json | 6g | not started |
+| S-SK1 | Skills in groups with search; card shows author, licence, version, files, script needs | fe/app/SettingsSheet.tsx, be/services/skillService.js | 6g | built (6g) |
+| S-SK2 | Switch per skill for All projects / This project | fe/app/skills.ts | 6g | built (6g) |
+| S-SK3 | Create skill, Add folder (regular files only), Duplicate built-in, file browser editing, Delete | be/routes/skills.js | 6g | built (6g) |
+| S-SK4 | Share skills with other agents (`~/.agents/skills`, `~/.claude/skills`, only where present) | be/routes/skills.js (share) | 6g | built (6g) |
+| S-SK5 | 19 bundled skills (12 K-Dense, 7 Spectrum) with licences | skills/manifest.json | 6g | built (6g: seeded with manifest and licence files; packaged by package-mac) |
 | **Search & Web** | | | | |
 | S-SW1 | Default search, connections with keys, SerpApi engine, research keys and emails (OpenAlex, NCBI, Unpaywall), search model | fe/app/SettingsSheet.tsx | 7b + 11a | partial (11a: default search, its key, SerpApi engine, pinned research sources, OpenAlex/Unpaywall emails, NCBI key, search model; per-connection key list not shown) |
 | **Zotero** | | | | |
@@ -889,7 +890,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | DK10 | Agent memory, sessions, transcripts, instruction approvals on this computer | be/services/agentMemory.js | 6c / 6g | partial (6c: a run's folders, journals and the MCP list; transcripts 6e, memory and approvals 6g) |
 | DK11 | Composer diagram files with trailer, composer settings blobs | fe/diagram/fileFormat.ts | 9b | not started |
 | DK12 | `models-dev.json` cache | be/services/modelsDev.js | 6a | built |
-| DK13 | Snippets, personas, project folders, tag colours parsed from settings (raw JSON until then) | fe/app/settings.ts | 2d / 6g / 1d | partial (decision 25; snippets parsed by spectrum-editor's `clean_snippets`, 2d; decision 25; 1d: project folders and tag colours typed) |
+| DK13 | Snippets, personas, project folders, tag colours parsed from settings (raw JSON until then) | fe/app/settings.ts | 2d / 6g / 1d | partial (decision 25; snippets parsed by spectrum-editor's `clean_snippets`, 2d; decision 25; 1d: project folders and tag colours typed; 6g: personas typed, `spectrum_ai::personas`) |
 | DK14 | Per-machine shared settings files and `.spectrum/open/<machine>.json` names | be/services/presenceService.js | 8b | not started |
 | DK15 | Templates edited by the user and their own templates kept across updates | be/services/templateService.js | 1d | built |
 

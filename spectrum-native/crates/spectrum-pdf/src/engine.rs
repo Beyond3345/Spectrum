@@ -10,7 +10,8 @@
 
 use crate::colour::PageColour;
 use crate::facts::PdfFacts;
-use crate::text::{TextLine, join_lines};
+use crate::nav::{MAX_MATCHES, OutlineEntry, PdfLink};
+use crate::text::{PageBox, TextLine, join_lines};
 use crossbeam_channel::{Receiver, Sender, unbounded};
 use futures::channel::oneshot;
 use pdfium_render::prelude::{PdfBitmap, PdfBitmapFormat, PdfDocument, PdfRenderConfig, Pdfium};
@@ -97,6 +98,13 @@ enum Job {
     ),
     Lines(DocId, u32, oneshot::Sender<Result<Vec<TextLine>, PdfError>>),
     Facts(PathBuf, oneshot::Sender<Result<PdfFacts, PdfError>>),
+    Outline(DocId, oneshot::Sender<Result<Vec<OutlineEntry>, PdfError>>),
+    Links(DocId, u32, oneshot::Sender<Result<Vec<PdfLink>, PdfError>>),
+    Search(
+        DocId,
+        String,
+        oneshot::Sender<Result<Vec<Vec<PageBox>>, PdfError>>,
+    ),
     Close(DocId),
 }
 
@@ -194,6 +202,39 @@ impl PdfEngine {
         async move { answer.await.map_err(|_| PdfError::Closed)? }
     }
 
+    /// The PDF's bookmarks (empty without any).
+    pub fn outline(
+        &self,
+        doc: DocId,
+    ) -> impl Future<Output = Result<Vec<OutlineEntry>, PdfError>> + Send + 'static {
+        let (reply, answer) = oneshot::channel();
+        let _ = self.jobs.send(Job::Outline(doc, reply));
+        async move { answer.await.map_err(|_| PdfError::Closed)? }
+    }
+
+    /// A page's links (page 0-based).
+    pub fn links(
+        &self,
+        doc: DocId,
+        page: u32,
+    ) -> impl Future<Output = Result<Vec<PdfLink>, PdfError>> + Send + 'static {
+        let (reply, answer) = oneshot::channel();
+        let _ = self.jobs.send(Job::Links(doc, page, reply));
+        async move { answer.await.map_err(|_| PdfError::Closed)? }
+    }
+
+    /// Every match of `query` in the PDF, in page order, each as the boxes it covers; at most
+    /// [`MAX_MATCHES`]. Dropping the future skips it (a newer search).
+    pub fn search(
+        &self,
+        doc: DocId,
+        query: impl Into<String>,
+    ) -> impl Future<Output = Result<Vec<Vec<PageBox>>, PdfError>> + Send + 'static {
+        let (reply, answer) = oneshot::channel();
+        let _ = self.jobs.send(Job::Search(doc, query.into(), reply));
+        async move { answer.await.map_err(|_| PdfError::Closed)? }
+    }
+
     /// Frees a document. Renders of it still queued answer [`PdfError::Closed`].
     pub fn close(&self, doc: DocId) {
         let _ = self.jobs.send(Job::Close(doc));
@@ -286,6 +327,43 @@ fn actor(library: &Path, queue: &Receiver<Job>, ready: oneshot::Sender<Result<()
                     let _ = reply.send(crate::facts::read(&pdfium, &path));
                 }
             }
+            Job::Outline(id, reply) => {
+                let result = docs
+                    .get(&id)
+                    .ok_or(PdfError::Closed)
+                    .map(crate::nav::outline);
+                let _ = reply.send(result);
+            }
+            Job::Links(id, page, reply) => {
+                if reply.is_canceled() {
+                    continue;
+                }
+                let result = docs.get(&id).ok_or(PdfError::Closed).and_then(|doc| {
+                    let loaded = load_page(doc, page, |d| PdfError::Text {
+                        page: page + 1,
+                        detail: d,
+                    })?;
+                    Ok(crate::nav::links(doc, &loaded, page as usize))
+                });
+                let _ = reply.send(result);
+            }
+            Job::Search(id, query, reply) => {
+                if reply.is_canceled() {
+                    continue;
+                }
+                let result = docs.get(&id).ok_or(PdfError::Closed).and_then(|doc| {
+                    let mut out = Vec::new();
+                    for (index, page) in doc.pages().iter().enumerate() {
+                        if reply.is_canceled() || out.len() >= MAX_MATCHES {
+                            break;
+                        }
+                        out.extend(crate::nav::search_page(&page, index, &query)?);
+                    }
+                    out.truncate(MAX_MATCHES);
+                    Ok(out)
+                });
+                let _ = reply.send(result);
+            }
             Job::Close(id) => {
                 docs.remove(&id);
             }
@@ -316,6 +394,15 @@ fn open<'a>(pdfium: &'a Pdfium, path: &Path) -> Result<(PdfDocument<'a>, Vec<Pag
         return Err(fail("it has no pages".into()));
     }
     Ok((doc, pages))
+}
+
+fn load_page<'a>(
+    doc: &'a PdfDocument<'_>,
+    page: u32,
+    fail: impl Fn(String) -> PdfError,
+) -> Result<pdfium_render::prelude::PdfPage<'a>, PdfError> {
+    let index = i32::try_from(page).map_err(|e| fail(e.to_string()))?;
+    doc.pages().get(index).map_err(|e| fail(e.to_string()))
 }
 
 fn lines(doc: &PdfDocument<'_>, page: u32) -> Result<Vec<TextLine>, PdfError> {

@@ -172,7 +172,9 @@ mod tests {
         let local = dir.path().join("local");
         let program_files = dir.path().join("pf");
         let texlive = dir.path().join("texlive");
-        let user_miktex = local.join("Programs/MiKTeX/miktex/bin/x64");
+        let user_miktex = ["Programs", "MiKTeX", "miktex", "bin", "x64"]
+            .iter()
+            .fold(local.clone(), |p, part| p.join(part));
         std::fs::create_dir_all(&user_miktex).unwrap();
         for year in ["2024", "2026", "notes"] {
             std::fs::create_dir_all(texlive.join(year).join("bin/windows")).unwrap();

@@ -62,6 +62,8 @@ pub struct Layout {
     pub sizes: Vec<PageSize>,
     /// Each page's box in the column.
     pub pages: Vec<Rect>,
+    /// The bottom of each page's row (two pages share a row in two-page view).
+    pub bottoms: Vec<f32>,
     pub width: f32,
     pub height: f32,
 }
@@ -69,55 +71,79 @@ pub struct Layout {
 impl Layout {
     /// Pages in a centred column for a `viewport` (w, h) of logical pixels.
     pub fn new(sizes: &[PageSize], zoom: Zoom, viewport: (f32, f32)) -> Self {
+        Self::with_spread(sizes, zoom, viewport, false)
+    }
+
+    /// As [`Layout::new`], with `spread` putting pages side by side in pairs, 1–2, 3–4 (2.8's
+    /// two-page view): the fit modes then fit two pages across.
+    pub fn with_spread(sizes: &[PageSize], zoom: Zoom, viewport: (f32, f32), spread: bool) -> Self {
         let first = sizes.first().copied().unwrap_or(PageSize {
             width: 612.,
             height: 792.,
         });
-        let fit_width = (viewport.0 - PAD * 2.) / first.width;
+        let across = if spread {
+            (viewport.0 - PAD * 2. - GAP) / 2.
+        } else {
+            viewport.0 - PAD * 2.
+        };
+        let fit_width = across / first.width;
         let scale = match zoom {
             Zoom::Scale(s) => s,
             Zoom::FitWidth => fit_width,
             Zoom::FitPage => fit_width.min((viewport.1 - PAD * 2.) / first.height),
         }
         .clamp(MIN_ZOOM, MAX_ZOOM);
-        let widest = sizes.iter().map(|s| s.width).fold(0., f32::max) * scale;
+        let per_row = if spread { 2 } else { 1 };
+        let row_width = |row: &[PageSize]| {
+            row.iter().map(|s| s.width * scale).sum::<f32>() + GAP * (row.len() - 1) as f32
+        };
+        let widest = sizes.chunks(per_row).map(row_width).fold(0., f32::max);
         let width = viewport.0.max(widest + PAD * 2.);
         let mut y = PAD;
-        let pages = sizes
-            .iter()
-            .map(|s| {
+        let mut pages = Vec::with_capacity(sizes.len());
+        let mut bottoms = Vec::with_capacity(sizes.len());
+        for row in sizes.chunks(per_row) {
+            let mut x = ((width - row_width(row)) / 2.).round();
+            let tallest = row.iter().map(|s| s.height * scale).fold(0., f32::max);
+            for s in row {
                 let (w, h) = (s.width * scale, s.height * scale);
-                let rect = Rect {
-                    x: ((width - w) / 2.).round(),
-                    y,
-                    w,
-                    h,
-                };
-                y += h + GAP;
-                rect
-            })
-            .collect();
+                pages.push(Rect { x, y, w, h });
+                bottoms.push(y + tallest);
+                x += w + GAP;
+            }
+            y += tallest + GAP;
+        }
         Self {
             scale,
             sizes: sizes.to_vec(),
             pages,
+            bottoms,
             width,
             height: y - GAP + PAD,
         }
     }
 
-    /// The pages whose boxes meet `top..bottom`.
+    /// The pages whose rows meet `top..bottom`.
     pub fn visible(&self, top: f32, bottom: f32) -> Range<usize> {
-        let start = self.pages.partition_point(|p| p.y + p.h < top);
+        let start = self.bottoms.partition_point(|b| *b < top);
         let end = self.pages.partition_point(|p| p.y <= bottom);
         start..end.max(start)
     }
 
-    /// The page at height `y` (the one below a gap), clamped to the last.
+    /// The page at height `y` (the first of the row below a gap), clamped to the last.
     pub fn page_at(&self, y: f32) -> usize {
-        self.pages
-            .partition_point(|p| p.y + p.h + GAP <= y)
+        self.bottoms
+            .partition_point(|b| b + GAP <= y)
             .min(self.pages.len().saturating_sub(1))
+    }
+
+    /// The page under a point of the column, if any.
+    pub fn page_at_point(&self, x: f32, y: f32) -> Option<usize> {
+        let first = self.page_at(y);
+        (first..self.pages.len().min(first + 2)).find(|&i| {
+            let b = self.pages[i];
+            x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h
+        })
     }
 
     /// The render scale (device pixels per point) in thousandths, the cache's scale bucket.
@@ -193,6 +219,21 @@ mod tests {
         assert!((fit.scale - 1.).abs() < 1e-6);
         let tiny = Layout::new(&[A4], Zoom::FitWidth, (20., 20.));
         assert_eq!(tiny.scale, MIN_ZOOM);
+    }
+
+    #[test]
+    fn two_page_view_pairs_pages_across() {
+        let view = (595. * 2. + GAP + PAD * 2., 500.);
+        let layout = Layout::with_spread(&[A4; 3], Zoom::FitWidth, view, true);
+        assert!((layout.scale - 1.).abs() < 1e-6);
+        assert_eq!(layout.pages[0].y, layout.pages[1].y);
+        assert_eq!(layout.pages[1].x, layout.pages[0].x + 595. + GAP);
+        assert_eq!(layout.pages[2].y, PAD + 842. + GAP);
+        assert_eq!(layout.page_at(PAD + 842. + GAP + 1.), 2);
+        let right = (layout.pages[1].x + 5., PAD + 5.);
+        assert_eq!(layout.page_at_point(right.0, right.1), Some(1));
+        assert_eq!(layout.page_at_point(1., 1.), None);
+        assert_eq!(layout.visible(0., 20.), 0..2);
     }
 
     #[test]

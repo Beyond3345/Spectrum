@@ -134,8 +134,8 @@ the crate; the ledger links here.
   the palette's appearance commands save them too.
 - Keys typed into Settings go to the keystore (`settings::rows::store_key`); settings keep `spectrum-key:` references.
   `WorkspaceView::use_settings(settings, window, cx)` applies a change to an open workspace (PDF paper, compile reads, checks re-run).
-- Hooks for other sessions: Agents' cards (6f), Skills (6g), the LanguageTool download (5d), Opening files (10a) and This computer's name
-  (8b) are `Section::{LocalAgents, Skills, NotYet}` rows reading "Not in this build yet" (`SettingsView::section`).
+- Hooks for other sessions: Agents' cards (6f), the LanguageTool download (5d), Opening files (10a) and This computer's name
+  (8b) are `Section::{LocalAgents, NotYet}` rows reading "Not in this build yet" (`SettingsView::section`).
 - Snapshots: `SPECTRUM_SNAPSHOT=settings cargo test -p spectrum-app --test snapshot` renders `settings-*` alone (also in the full run),
   including `settings-narrow-*` at the window's smallest size.
 
@@ -174,6 +174,22 @@ the crate; the ledger links here.
 - `tags::{tag, Look, badge, hue}`: the plan's `.tag` pill. Snapshots `research-*`, `reference-helper-*`, `standard-menu-*` (also
   at 200/268 px and 280/900 px).
 
+## Personas, skills, project instructions (session 6g; `instructions.rs`, `instructions/sheet.rs`, `assistant/told.rs`, `settings/skills.rs`, `workspace/told.rs`)
+
+- `instructions::{skills_dir() ($SPECTRUM_SKILLS, Resources/skills, skills beside the exe, else the repo's), skill_store(&paths),
+  ProjectLink { root, id, cache_dir, main_file }}` (`.instructions()`, `.memory(&paths)`); `instructions::sheet::InstructionsSheet`
+  (AGENTS.md with Use it, the remembered lines, other agents' files with Allow / Leave out / Allow all / Leave all out) emits
+  `InstructionsEvent::{Close, Open(rel), Changed}`; `sheet::agent_name(id)`.
+- Assistant: `set_project(ProjectFn)` (the workspace sets it), `refresh_told` (deferred, off the UI thread), `set_persona`,
+  `persona`, `set_message(text)` (as if typed; `/word` opens the skills menu), `pick_skill(id)`, `picked_skill`. Every request's
+  `Context.instructions` = persona (or default) and `/` skill blocks, then the approved AGENTS.md and remembered lines. New events
+  `AssistantEvent::{OpenFile(rel), ShowInstructions}` (the chip row's Memory chip).
+- Workspace: `project_link()`, `show_instructions`, `instructions_sheet()`; a saved instruction file (any `read_by` path) is
+  approved/allowed as the user's own (`Instructions::saved`).
+- Settings: `SettingsView::set_project(Option<root>)` (the shell sets it from the open workspace; Skills' "This project" scope),
+  `open_skill(id)`, `new_skill()`, `skills()`; `settings::tag_colour`. The Skills pane replaces 11a's placeholder.
+- Snapshots: `SPECTRUM_SNAPSHOT=told` (also in the full run; cases in `tests/snapshot/told.rs`): `assistant-told-*`, `assistant-skill-*`,
+  `instructions-sheet-*`, `settings-skills-*`, `settings-skill-files-*`, `settings-skill-new-*`, each also `-narrow-` at 860 × 520.
 ## Document insights (session 11d; `insights.rs`, `insights/*.rs`, `workspace/insights.rs`)
 
 - `insights::InsightsPanel::new(root, cache_dir, cx)` (Blueprint 8, in the PDF pane's place): `refresh(Request { doc, files, open,
@@ -215,3 +231,20 @@ the crate; the ledger links here.
 - `SPECTRUM_SNAPSHOT_ONLY=audit` renders the audited screens (workspace, Home, Assistant, Tools/Logs, palette, first run, the
   editor's popovers) at the default size and at their narrowest (`*-narrow-*`: the 860 × 520 window, sidebar 200 px, editor
   pane 280 px), light and dark (`tests/snapshot/audit.rs`, also in the full run); `settings-from-research-*` checks Pin in Settings.
+
+## PDF extras (session 4c; `workspace/{pdf_extras,md_preview,md_text}.rs`)
+
+- Memory: `<cache>/<project id>/view.json` (this computer's) keeps the layout (sidebar collapsed, view, Outline open, PDF zoom,
+  PDF sidebar and tab, two-page view) and each document's page (newest 200); written 0.5 s after a change, read on open.
+- PDF follows the open file (setting `pdfFollowsFile`): another document, or a chapter whose `% !TEX root` names one, shows its
+  PDF (beside it, else its build folder) at its page; `subfiles`/`standalone` files leave it. `compile_target()` then builds
+  the document showing. The bar's document switcher (two or more documents), Download (into Downloads, Finder-style
+  "Thesis v1.2 2.pdf", then revealed), Live (`.typ`) and the eye (`.md`) are the PdfPanel's accessory.
+  `show_pdf_of(doc)`, `download_pdf`, `toggle_live`, `back_to_pdf`, `toggle_preview`, `live_shown()`, `preview_shown()`.
+- Typst Live: Tinymist's `tinymist.exportPdf` of the unsaved text into `<cache>/live/<name>.pdf` (its `outputPath`), 300 ms
+  after each edit, shown in the PDF pane; a bar says what shows or why it can't, with Back to the PDF.
+- `MarkdownPreview` (2.8's): pandoc Markdown read as 2.8's `previewText.ts` (`md_text::prepare`: front matter, numbered
+  headings, `@fig:`/`@tbl:`/`@eq:`/`@sec:` references, `[@key]`, notes), drawn by the Assistant's Markdown renderer per
+  top-level block, display maths by the bundled Typst, pictures from the project, Mermaid from `.spectrum/mermaid/<sha1>.png`;
+  follows the editor's top line (`EditorView::top_line`); a double click goes to the line.
+- Snapshots `pdf-extras-*` (`SPECTRUM_SNAPSHOT_ONLY=pdf` renders only these).

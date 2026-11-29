@@ -129,6 +129,13 @@ impl WorkspaceView {
             }
         })
         .detach();
+        let project = {
+            let weak = cx.entity().downgrade();
+            std::rc::Rc::new(move |cx: &gpui_kit::App| {
+                weak.upgrade().map(|w| w.read(cx).project_link())
+            })
+        };
+        panel.update(cx, |p, cx| p.set_project(project, cx));
         let subscription = cx.subscribe_in(&panel, window, Self::on_assistant_event);
         self.assistant = Some(Assistant {
             panel,
@@ -186,6 +193,8 @@ impl WorkspaceView {
     ) {
         match event {
             AssistantEvent::Close => self.set_assistant_open(false, window, cx),
+            AssistantEvent::OpenFile(rel) => self.open(Path::new(rel), window, cx),
+            AssistantEvent::ShowInstructions => self.show_instructions(window, cx),
             AssistantEvent::ShowReferences => self.show_reference_helper(true, window, cx),
             AssistantEvent::Edits {
                 entry,

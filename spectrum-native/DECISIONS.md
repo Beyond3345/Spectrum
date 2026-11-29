@@ -715,3 +715,47 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
      - Editor popovers: bold matches, calm-blue selection, sage/coral Accept/Reject.
 252. **Deferred**: the PDF pane's audit (its empty/error message doesn't wrap, `spectrum-pdf/src/view.rs`)
      waits for 4c to merge; the Local Agents tab and tool-call rows wait for 6e/6c.
+
+## PDF extras (session 4c)
+
+253. **Typst Live shows Tinymist's `exportPdf` of the unsaved text in the PDF pane** (written to
+     `<cache>/live`), not a web view: 3.0.0 has no WebView, and the PDF pane already draws, finds and
+     syncs. When Live can't show, it says why and offers "Back to the PDF".
+     (`spectrum-app/src/workspace/pdf_extras.rs`, `checks.rs`)
+254. **Find in the PDF scans letters itself** so a match can cross a line break.
+     (`spectrum-pdf/src/text.rs`)
+255. **Per-project view memory lives in `<cache>/view.json`**: each document's page, the sidebar, view,
+     Outline, zoom, PDF sidebar and tab, and two-page. Download goes to Downloads with Finder-style
+     names ("Thesis v1.2 2.pdf"). The PDF follows the open file, `% !TEX root` included.
+256. **`PdfPanel` has an accessory slot** for the app's own bar items (Live, preview, Insights).
+     (`spectrum-pdf/src/view.rs`)
+257. **Plan deviations**: Blueprint 1's text-only "Page / % / Fit" line is a calm control bar with the
+     sidebar switch, page box and ··· added; zoom (under 360 px) and fit (under 520 px) move into ···;
+     Live and the Markdown preview get a wrapping bar.
+258. **Deferred / partial**: the split width isn't kept (L13); a link into another document opens the
+     first `\externaldocument`'s PDF, because PDFium doesn't name the target file (PDF6); Mermaid
+     shows `.spectrum/mermaid/<sha1>.png` when present, else its code, until the 9e renderer, and
+     inline maths in the Markdown preview is styled text (PDF22). Live was checked against Tinymist
+     0.15.10 by hand-run script, not an automated test.
+
+## Personas, skills and project memory (session 6g)
+
+259. **Personas, skills, memory and instruction-file approvals keep 2.8's files and folders**, so
+     upgraders keep theirs; approvals are keyed by the file's content, so an edit asks again (an edit
+     saved in Spectrum's own editor counts as approval). The 19 bundled skills are seeded with their
+     licences. (`spectrum-ai/src/{personas,skills,memory,instructions}.rs`)
+260. **Copying skills into an agent's private home runs in-process with link checks**; skill ids also
+     pass `sync_safe`, so a skill named `con` is refused. New skill stamps re-copy each skill once
+     after an upgrade. (`skills/share.rs`, `skills.rs`)
+261. **Sharing with other agents uses junctions (`mklink /J`) on Windows** and symlinks on macOS, only
+     into folders that already exist (`~/.agents/skills`, `~/.claude/skills`); turning it off removes
+     them. (`skills/share.rs`)
+262. **The Assistant gets `/` skills too** (2.8 had them in the agent only): every Assistant request
+     carries the chosen persona and the approved notes.
+263. **Plan deviations**: skill cards follow Blueprint 12's provider cards, with a switch in the status
+     chip's place; a chip row (persona, AGENTS.md, skill) sits above the message box, which
+     Blueprint 5 doesn't show; the `/` menu floats over the thread, four rows high, then scrolls;
+     Project instructions (memory, Allow / Leave out) is a new sheet in the plan's style.
+264. **Deferred**: the import-refine skill offer (IM11) and the Agent panel's own chips wait for 6e;
+     6e/6f still have to call `Instructions::withheld` and `sync_agent_skills`; sending the persona to
+     local agents (AG45) is 6f's; a persona per saved chat (A8) waits for saved chats (A7).

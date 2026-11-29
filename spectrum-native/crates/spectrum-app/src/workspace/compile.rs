@@ -268,9 +268,14 @@ impl WorkspaceView {
     /// The document Compile builds: the project's main file, else the open file when it is one.
     pub fn compile_target(&self) -> Option<PathBuf> {
         let listed = |rel: &PathBuf| self.items.iter().any(|i| &i.rel == rel && !i.is_dir());
-        self.main_file
+        // PDF follows the open file: Compile builds the document whose PDF shows (PDF15)
+        let showing = self
+            .pdf_doc
             .clone()
+            .filter(|d| self.settings.pdf_follows_file && is_document(d));
+        showing
             .filter(listed)
+            .or_else(|| self.main_file.clone().filter(listed))
             .or_else(|| self.open_file.clone().filter(|f| is_document(f)))
     }
 

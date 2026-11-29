@@ -14,6 +14,7 @@ mod providers;
 mod providers_view;
 mod rows;
 mod shortcuts;
+mod skills;
 mod system;
 #[cfg(test)]
 mod tests;
@@ -24,6 +25,7 @@ use gpui_kit::{
     FontWeight, IntoElement, ParentElement, Render, ScrollHandle, SharedString, Styled,
     Subscription, Task, Window, div, prelude::*, px,
 };
+pub(crate) use lists::tag_colour;
 use spectrum_core::settings::{AppSettings, update_app_settings};
 use spectrum_core::{AppPaths, UserNotice};
 use spectrum_theme::SpectrumTheme;
@@ -54,6 +56,8 @@ type Commit = Rc<dyn Fn(&mut SettingsView, String, &mut Window, &mut Context<Set
 pub struct SettingsView {
     pub(crate) paths: AppPaths,
     pub(crate) settings: AppSettings,
+    /// The open project, whose own skill choices the Skills pane can change.
+    project: Option<std::path::PathBuf>,
     pane: Pane,
     search: Entity<InputState>,
     found: Option<Vec<(Pane, Vec<usize>)>>,
@@ -94,6 +98,7 @@ impl SettingsView {
         let mut this = Self {
             paths,
             settings,
+            project: None,
             pane: Pane::Appearance,
             search,
             found: None,
@@ -292,6 +297,7 @@ impl SettingsView {
             Pane::GitHub => self.load_github(cx),
             Pane::Zotero => self.load_zotero(cx),
             Pane::Agents => self.load_mcp(cx),
+            Pane::Skills => self.load_skills(cx),
             _ => {}
         }
         let _ = window;
@@ -525,10 +531,9 @@ impl SettingsView {
             Section::Personas => self.personas_section(theme, window, cx),
             Section::PinnedSources => self.pinned_section(field, found, theme, cx),
             Section::Zotero => self.zotero_section(field, found, theme, cx),
-            // session 6f (agent cards) and 6g (skills) build these; until then they say so
-            Section::LocalAgents | Section::Skills | Section::NotYet => {
-                rows::not_yet(field, found, theme)
-            }
+            Section::Skills => self.skills_section(theme, window, cx),
+            // session 6f (agent cards) builds these; until then they say so
+            Section::LocalAgents | Section::NotYet => rows::not_yet(field, found, theme),
         }
     }
 }

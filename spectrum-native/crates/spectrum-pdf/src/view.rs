@@ -6,31 +6,59 @@
 //!
 //! A double-click on a page is reported in the page's points ([`PdfPanelEvent::DoubleClicked`],
 //! for the jump to the source) and [`PdfPanel::pulse`] marks where a source line landed with
-//! rectangles that fade. Session 4c adds selection, links, search, the outline sidebar, two-page
-//! view, presentation and page memory.
+//! rectangles that fade. Session 4c: links, Find, the page box and page keys (`nav`, `find`), the
+//! Contents / Pages sidebar (`sidebar`), two-page view and presentation mode.
 
+mod find;
+mod nav;
+mod sidebar;
 mod toolbar;
+
+pub use find::CloseFind;
+pub use sidebar::SidebarTab;
 
 use crate::cache::{DEFAULT_BUDGET, Focus, TileCache, TileKey};
 use crate::colour::PageColour;
 use crate::engine::{Bitmap, DocId, PdfDoc, PdfEngine, PdfError, RenderRequest, page_pixels};
 use crate::layout::{Layout, MAX_ZOOM, MIN_ZOOM, WantedTile, Zoom};
+use crate::nav::{OutlineEntry, PdfLink, PdfTarget};
 use crate::text::{PageBox, TextLine};
 use gpui_kit::{
-    App, Bounds, Context, EventEmitter, FocusHandle, Focusable, Hsla, InteractiveElement,
-    IntoElement, KeyBinding, MouseButton, MouseDownEvent, ParentElement, PinchEvent, Pixels, Point,
-    Render, RenderImage, ScrollDelta, ScrollEvent, Styled, Subscription, Task, TouchPhase, Window,
-    canvas, div, img, point, prelude::*, px, rgb,
+    AnyElement, App, AppContext as _, Bounds, Context, Entity, EventEmitter, FocusHandle,
+    Focusable, Hsla, InteractiveElement, IntoElement, KeyBinding, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, ParentElement, PinchEvent, Pixels, Point, Render, RenderImage,
+    ScrollDelta, ScrollEvent, ScrollHandle, Styled, Subscription, Task, TouchPhase, Window, canvas,
+    div, img, point, prelude::*, px, rgb,
 };
 use spectrum_theme::SpectrumTheme;
+use spectrum_ui::input::{InputEvent, InputState};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-gpui_kit::actions!(pdf, [ZoomIn, ZoomOut, FitWidth, FitPage]);
+gpui_kit::actions!(
+    pdf,
+    [
+        ZoomIn,
+        ZoomOut,
+        FitWidth,
+        FitPage,
+        NextPage,
+        PreviousPage,
+        FirstPage,
+        LastPage,
+        Find
+    ]
+);
 
-/// 2.8's shortcuts in the `PdfPanel` context: Cmd (Ctrl) = / − to zoom, 0 fit width, 9 fit page.
+/// What the app adds to the PDF pane's bar (Download, Live, the document's name): drawn at its
+/// right, before the ··· menu; told whether a PDF shows. Never read the panel in it (it is drawing).
+pub type Accessory = Rc<dyn Fn(bool, &mut Window, &mut App) -> AnyElement>;
+
+/// 2.8's shortcuts in the `PdfPanel` context: Cmd (Ctrl) = / − to zoom, 0 fit width, 9 fit page,
+/// F to find; Page Up / Down, Home and End go through the pages.
 pub fn bind_keys(cx: &mut App) {
     #[cfg(target_os = "macos")]
     macro_rules! keys {
@@ -51,6 +79,12 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new(keys!("-"), ZoomOut, ctx),
         KeyBinding::new(keys!("0"), FitWidth, ctx),
         KeyBinding::new(keys!("9"), FitPage, ctx),
+        KeyBinding::new(keys!("f"), Find, ctx),
+        KeyBinding::new("pagedown", NextPage, ctx),
+        KeyBinding::new("pageup", PreviousPage, ctx),
+        KeyBinding::new("home", FirstPage, ctx),
+        KeyBinding::new("end", LastPage, ctx),
+        KeyBinding::new("escape", CloseFind, Some("PdfFind")),
     ]);
 }
 
@@ -61,8 +95,16 @@ pub enum PdfPanelEvent {
     Failed(PdfError),
     /// The zoom changed (for the per-project layout memory).
     ZoomChanged(Zoom),
+    /// Two-page view or the sidebar changed (also kept with the layout).
+    LayoutChanged,
+    /// The page in view changed (0-based): each document's PDF reopens at its page.
+    PageChanged { page: usize, count: usize },
     /// A double-click on a page (0-based), in points from its top left: SyncTeX's inverse jump.
     DoubleClicked { page: usize, x: f32, y: f32 },
+    /// A source heading in Contents was clicked (its index in `set_source_contents`).
+    SourceHeading(usize),
+    /// A link into another document (`\externaldocument`) was clicked.
+    DocumentLink,
 }
 
 /// How long a pulse takes to fade once its time is up (2.8's half second).
@@ -90,13 +132,15 @@ const SETTLE: Duration = Duration::from_millis(150);
 /// Lines of a mouse wheel notch.
 const LINE: f32 = 20.;
 
-type Image = Arc<RenderImage>;
+pub(crate) type Image = Arc<RenderImage>;
 
 struct Job {
     keys: Vec<TileKey>,
     _task: Task<()>,
 }
 
+// independent flags of the view (sidebar, spread, link under the mouse), not a state machine
+#[allow(clippy::struct_excessive_bools)]
 pub struct PdfPanel {
     focus_handle: FocusHandle,
     _subscriptions: Vec<Subscription>,
@@ -119,12 +163,40 @@ pub struct PdfPanel {
     recentre: bool,
     opening_task: Option<Task<()>>,
     pulse: Option<Pulse>,
+
+    /// Two-page view.
+    spread: bool,
+    /// A place to scroll to at the next layout.
+    target: Option<PdfTarget>,
+    page_input: Entity<InputState>,
+    /// What the page box was last set to (so typing in it isn't overwritten).
+    shown_page_text: Option<String>,
+    last_page: Option<usize>,
+    /// The shown document's links, by page, read as pages come into view.
+    links: HashMap<usize, Vec<PdfLink>>,
+    links_doc: Option<DocId>,
+    over_link: bool,
+    find: Option<find::Find>,
+    sidebar_open: bool,
+    sidebar_tab: SidebarTab,
+    /// The sidebar's width as last drawn (0 when hidden), for the pane's whole width.
+    sidebar_shown: f32,
+    outline: Vec<OutlineEntry>,
+    source_contents: Vec<(String, usize)>,
+    thumbs: HashMap<usize, Image>,
+    thumbs_doc: Option<(DocId, PageColour, u32)>,
+    thumb_jobs: HashMap<usize, Task<()>>,
+    thumb_scroll: ScrollHandle,
+    accessory: Option<Accessory>,
 }
 
 impl PdfPanel {
-    pub fn new(_window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let release = cx.on_release(|this: &mut Self, cx| {
             for image in this.cache.clear() {
+                cx.drop_image(image, None);
+            }
+            for (_, image) in this.thumbs.drain() {
                 cx.drop_image(image, None);
             }
             if let Ok(engine) = &this.engine {
@@ -133,9 +205,38 @@ impl PdfPanel {
                 }
             }
         });
+        let page_input = cx.new(|cx| InputState::new(window, cx));
+        let typed = cx.subscribe_in(
+            &page_input,
+            window,
+            |this, _, event: &InputEvent, window, cx| match event {
+                InputEvent::PressEnter { .. } => this.page_typed(true, window, cx),
+                InputEvent::Blur => this.page_typed(false, window, cx),
+                _ => {}
+            },
+        );
         Self {
             focus_handle: cx.focus_handle(),
-            _subscriptions: vec![release],
+            _subscriptions: vec![release, typed],
+            spread: false,
+            target: None,
+            page_input,
+            shown_page_text: None,
+            last_page: None,
+            links: HashMap::new(),
+            links_doc: None,
+            over_link: false,
+            find: None,
+            sidebar_open: false,
+            sidebar_tab: SidebarTab::Contents,
+            sidebar_shown: 0.,
+            outline: Vec::new(),
+            source_contents: Vec::new(),
+            thumbs: HashMap::new(),
+            thumbs_doc: None,
+            thumb_jobs: HashMap::new(),
+            thumb_scroll: ScrollHandle::new(),
+            accessory: None,
             engine: PdfEngine::shared(),
             shown: None,
             pending: None,
@@ -158,22 +259,103 @@ impl PdfPanel {
     /// Opens a PDF, or reloads it after a compile: the PDF showing stays until the new one's
     /// pages are drawn, at the same scroll position and zoom.
     pub fn open(&mut self, path: impl Into<PathBuf>, cx: &mut Context<Self>) {
+        self.open_at(path, None, cx);
+    }
+
+    /// Opens another document's PDF at `page` (0-based): it shows as soon as it is read, in place
+    /// of the one showing, at the page it was left at. `None` is [`PdfPanel::open`]'s reload.
+    pub fn open_at(
+        &mut self,
+        path: impl Into<PathBuf>,
+        page: Option<usize>,
+        cx: &mut Context<Self>,
+    ) {
         let Ok(engine) = &self.engine else { return };
         let opening = engine.open(path);
         self.opening_task = Some(cx.spawn(async move |this, cx| {
             let result = opening.await;
-            let _ = this.update(cx, |panel, cx| panel.opened(result, cx));
+            let _ = this.update(cx, |panel, cx| {
+                if let (Some(page), Ok(_)) = (page, &result) {
+                    // another document: no waiting to swap, and its own page
+                    if let Some(old) = panel.shown.take() {
+                        panel.forget(old.id, cx);
+                    }
+                    if let Some(old) = panel.pending.take() {
+                        panel.forget(old.id, cx);
+                    }
+                    panel.target = Some(PdfTarget { page, y: None });
+                }
+                panel.opened(result, cx);
+            });
         }));
+    }
+
+    /// Clears the pane: no PDF shows (a document with none yet).
+    pub fn close(&mut self, cx: &mut Context<Self>) {
+        self.opening_task = None;
+        for doc in [self.shown.take(), self.pending.take()]
+            .into_iter()
+            .flatten()
+        {
+            self.forget(doc.id, cx);
+        }
+        self.error = None;
+        self.outline.clear();
+        self.drop_thumbs(cx);
+        cx.notify();
+    }
+
+    /// What the bar shows at its right before the ··· menu (the app's Download, Live and the like).
+    pub fn set_accessory(&mut self, accessory: Accessory, cx: &mut Context<Self>) {
+        self.accessory = Some(accessory);
+        cx.notify();
+    }
+
+    pub fn spread(&self) -> bool {
+        self.spread
+    }
+
+    /// Two-page view on or off.
+    pub fn set_spread(&mut self, spread: bool, cx: &mut Context<Self>) {
+        if spread != self.spread {
+            // the page being read stays in view
+            if let Some((page, _)) = self.page() {
+                self.target = Some(PdfTarget { page, y: None });
+            }
+            self.spread = spread;
+            cx.emit(PdfPanelEvent::LayoutChanged);
+            cx.notify();
+        }
+    }
+
+    /// Presentation mode from the page being read, in a full-screen window of its own.
+    pub fn present(&mut self, cx: &mut Context<Self>) {
+        let (Some(doc), Some((page, _))) = (&self.shown, self.page()) else {
+            return;
+        };
+        let weak = cx.entity().downgrade();
+        crate::presentation::present(doc.path.clone(), page, self.colour, weak, cx);
+    }
+
+    /// A PDF began showing: its bookmarks are read and Find looks through it again.
+    fn became_shown(&mut self, cx: &mut Context<Self>) {
+        if let Some(doc) = &self.shown {
+            cx.emit(PdfPanelEvent::Loaded {
+                pages: doc.pages.len(),
+            });
+        }
+        self.read_outline(cx);
+        if self.find.is_some() {
+            self.search_soon(Duration::ZERO, cx);
+        }
     }
 
     fn opened(&mut self, result: Result<PdfDoc, PdfError>, cx: &mut Context<Self>) {
         match result {
             Ok(doc) if self.shown.is_none() => {
-                cx.emit(PdfPanelEvent::Loaded {
-                    pages: doc.pages.len(),
-                });
                 self.shown = Some(doc);
                 self.error = None;
+                self.became_shown(cx);
             }
             Ok(doc) => {
                 if let Some(old) = self.pending.replace(doc) {
@@ -252,20 +434,7 @@ impl PdfPanel {
             cx.notify();
             return;
         };
-        if let Some(doc) = &self.shown
-            && let Some(page) = self.layout(doc).pages.get(first.page).copied()
-        {
-            let scale = self.scale_now();
-            let (top, bottom) = (
-                page.y + first.y * scale,
-                page.y + (first.y + first.height) * scale,
-            );
-            let (_, h) = self.view_size();
-            // already in view: the page stays still, as 2.8's scrollIntoView did
-            if top < self.scroll.y || bottom > self.scroll.y + h {
-                self.scroll.y = top - h / 3.;
-            }
-        }
+        self.reveal(first, cx);
         let task = cx.spawn(async move |this, cx| {
             cx.background_executor().timer(hold).await;
             let frames = FADE.as_millis() / 16;
@@ -297,6 +466,23 @@ impl PdfPanel {
         self.pulse.as_ref().map_or(&[], |p| p.boxes.as_slice())
     }
 
+    /// Scrolls a box on a page into view, a third of the way down; one already in view stays
+    /// still, as 2.8's scrollIntoView did.
+    fn reveal(&mut self, b: PageBox, cx: &mut Context<Self>) {
+        self.target = None;
+        if let Some(doc) = &self.shown
+            && let Some(page) = self.layout(doc).pages.get(b.page).copied()
+        {
+            let scale = self.scale_now();
+            let (top, bottom) = (page.y + b.y * scale, page.y + (b.y + b.height) * scale);
+            let (_, h) = self.view_size();
+            if top < self.scroll.y || bottom > self.scroll.y + h {
+                self.scroll.y = top - h / 3.;
+            }
+        }
+        cx.notify();
+    }
+
     /// The page and point (in its points, from its top left) under a window position.
     fn point_on_page(&self, at: Point<Pixels>) -> Option<(usize, f32, f32)> {
         let doc = self.shown.as_ref()?;
@@ -306,10 +492,9 @@ impl PdfPanel {
             f32::from(at.x - origin.x) + self.scroll.x,
             f32::from(at.y - origin.y) + self.scroll.y,
         );
-        let page = layout.page_at(y);
-        let b = layout.pages.get(page)?;
-        let inside = x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
-        inside.then(|| (page, (x - b.x) / layout.scale, (y - b.y) / layout.scale))
+        let page = layout.page_at_point(x, y)?;
+        let b = layout.pages[page];
+        Some((page, (x - b.x) / layout.scale, (y - b.y) / layout.scale))
     }
 
     fn on_mouse_down(&mut self, e: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -318,6 +503,22 @@ impl PdfPanel {
             && let Some((page, x, y)) = self.point_on_page(e.position)
         {
             cx.emit(PdfPanelEvent::DoubleClicked { page, x, y });
+        }
+    }
+
+    fn on_mouse_up(&mut self, e: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
+        if e.click_count == 1
+            && let Some(link) = self.link_at(e.position).cloned()
+        {
+            self.follow(link, cx);
+        }
+    }
+
+    fn on_mouse_move(&mut self, e: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let over = self.link_at(e.position).is_some();
+        if over != self.over_link {
+            self.over_link = over;
+            cx.notify();
         }
     }
 
@@ -333,6 +534,7 @@ impl PdfPanel {
         for image in self.cache.clear() {
             cx.drop_image(image, None);
         }
+        self.drop_thumbs(cx);
     }
 
     fn view_size(&self) -> (f32, f32) {
@@ -340,14 +542,20 @@ impl PdfPanel {
         (f32::from(s.width), f32::from(s.height))
     }
 
+    /// The pane's whole width: the pages and the sidebar beside them.
+    fn pane_width(&self) -> f32 {
+        self.view_size().0 + self.sidebar_shown
+    }
+
     fn layout(&self, doc: &PdfDoc) -> Layout {
-        Layout::new(&doc.pages, self.zoom, self.view_size())
+        Layout::with_spread(&doc.pages, self.zoom, self.view_size(), self.spread)
     }
 
     /// Changes the zoom keeping the spot under `anchor` (viewport-relative; the middle when
     /// `None`) still.
     #[allow(clippy::many_single_char_names)]
     fn zoom_about(&mut self, zoom: Zoom, anchor: Option<Point<f32>>, cx: &mut Context<Self>) {
+        self.target = None;
         let (w, h) = self.view_size();
         let gesture = anchor.is_some();
         let anchor = anchor.unwrap_or(point(w / 2., h / 2.));
@@ -408,6 +616,7 @@ impl PdfPanel {
             };
             self.gesture_zoom((dy * per).exp(), e.position, cx);
         } else {
+            self.target = None;
             self.scroll.x -= dx;
             self.scroll.y -= dy;
             cx.notify();
@@ -543,7 +752,7 @@ impl PdfPanel {
     }
 }
 
-fn to_image(bitmap: Bitmap) -> Option<Image> {
+pub(crate) fn to_image(bitmap: Bitmap) -> Option<Image> {
     let buffer = image::RgbaImage::from_raw(bitmap.rect.width, bitmap.rect.height, bitmap.bgra)?;
     Some(Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])))
 }
@@ -570,13 +779,14 @@ impl Render for PdfPanel {
         let measure = canvas(
             move |bounds, _, cx| {
                 let _ = weak.update(cx, |panel, cx| {
-                    if panel.viewport != bounds {
-                        let resized = panel.viewport.size != bounds.size;
-                        panel.viewport = bounds;
-                        if resized {
-                            cx.notify();
-                        }
+                    if panel.viewport.size != bounds.size {
+                        // a notify while painting is lost with the frame: ask once it's drawn
+                        let me = cx.entity().downgrade();
+                        cx.defer(move |cx| {
+                            let _ = me.update(cx, |_, cx| cx.notify());
+                        });
                     }
+                    panel.viewport = bounds;
                 });
             },
             |_, (), _, _| {},
@@ -600,6 +810,7 @@ impl Render for PdfPanel {
             if std::mem::take(&mut self.recentre) {
                 self.scroll.x = (layout.width - self.view_size().0) / 2.;
             }
+            self.apply_target(&layout);
             self.clamp_scroll(&layout);
             let bucket = layout.bucket(scale_factor);
             if self.settling.is_none() {
@@ -611,17 +822,23 @@ impl Render for PdfPanel {
                         self.shown = Some(next.clone());
                         self.failed.clear();
                         self.forget(doc.id, cx);
-                        cx.emit(PdfPanelEvent::Loaded {
-                            pages: next.pages.len(),
-                        });
+                        self.became_shown(cx);
                         (doc, layout) = (next, next_layout);
                         self.clamp_scroll(&layout);
                     }
                 }
                 self.request(&doc, &layout, bucket, cx);
             }
+            let (_, h) = self.view_size();
+            self.want_links(layout.visible(self.scroll.y, self.scroll.y + h), cx);
             pages = self.draw_pages(&doc, &layout, bucket, &theme);
+            self.sync_page_box(window, cx);
         }
+        let sidebar_width = sidebar::sidebar_width(self.pane_width());
+        let sidebar = (self.sidebar_open && self.shown.is_some())
+            .then(|| self.sidebar_panel(sidebar_width, window, &theme, cx));
+        self.sidebar_shown = if sidebar.is_some() { sidebar_width } else { 0. };
+        let find_bar = self.find_bar(&theme, cx);
 
         div()
             .id("pdf-panel")
@@ -631,37 +848,53 @@ impl Render for PdfPanel {
             .on_action(cx.listener(|this, _: &ZoomOut, _, cx| this.step(-1, cx)))
             .on_action(cx.listener(|this, _: &FitWidth, _, cx| this.set_zoom(Zoom::FitWidth, cx)))
             .on_action(cx.listener(|this, _: &FitPage, _, cx| this.set_zoom(Zoom::FitPage, cx)))
+            .on_action(cx.listener(|this, _: &NextPage, _, cx| this.page_by(1, cx)))
+            .on_action(cx.listener(|this, _: &PreviousPage, _, cx| this.page_by(-1, cx)))
+            .on_action(cx.listener(|this, _: &FirstPage, _, cx| this.page_to_end(false, cx)))
+            .on_action(cx.listener(|this, _: &LastPage, _, cx| this.page_to_end(true, cx)))
+            .on_action(cx.listener(|this, _: &Find, window, cx| {
+                if this.shown.is_some() {
+                    this.open_find(window, cx);
+                }
+            }))
             .size_full()
             .flex()
             .flex_col()
             .bg(theme.bg_panel)
-            .child(self.toolbar(&theme, cx))
+            .child(self.toolbar(&theme, window, cx))
             .child(
-                div()
-                    .id("pdf-pages")
-                    .relative()
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_hidden()
-                    .bg(theme.bg_subtle)
-                    .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
-                    .on_scroll(cx.listener(Self::on_scroll))
-                    .on_pinch(cx.listener(Self::on_pinch))
-                    .child(measure)
-                    .children(pages)
-                    .when_some(message, |d, text| {
-                        d.child(
-                            div()
-                                .size_full()
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .p(px(24.))
-                                .text_size(px(13.))
-                                .text_color(theme.text_secondary)
-                                .child(text),
-                        )
-                    }),
+                div().flex_1().min_h_0().flex().children(sidebar).child(
+                    div()
+                        .id("pdf-pages")
+                        .relative()
+                        .flex_1()
+                        .min_w_0()
+                        .h_full()
+                        .overflow_hidden()
+                        .bg(theme.bg_subtle)
+                        .when(self.over_link, Styled::cursor_pointer)
+                        .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
+                        .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
+                        .on_mouse_move(cx.listener(Self::on_mouse_move))
+                        .on_scroll(cx.listener(Self::on_scroll))
+                        .on_pinch(cx.listener(Self::on_pinch))
+                        .child(measure)
+                        .children(pages)
+                        .when_some(message, |d, text| {
+                            d.child(
+                                div()
+                                    .size_full()
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .p(px(24.))
+                                    .text_size(px(13.))
+                                    .text_color(theme.text_secondary)
+                                    .child(text),
+                            )
+                        })
+                        .children(find_bar),
+                ),
             )
     }
 }
@@ -718,6 +951,24 @@ impl PdfPanel {
                         .w(px(r.width.0 as f32 * fx))
                         .h(px(r.height.0 as f32 * fy)),
                 );
+            }
+            if let Some(find) = &self.find {
+                for (n, found) in find.matches.iter().enumerate() {
+                    let current = n == find.current;
+                    for mark in found.iter().filter(|m| m.page == i) {
+                        page = page.child(
+                            div()
+                                .absolute()
+                                .left(px(mark.x * layout.scale - 1.))
+                                .top(px(mark.y * layout.scale - 1.))
+                                .w(px(mark.width * layout.scale + 2.))
+                                .h(px(mark.height * layout.scale + 2.))
+                                .rounded(px(2.))
+                                .bg(theme.amber.opacity(if current { 0.45 } else { 0.22 }))
+                                .when(current, |d| d.border_1().border_color(theme.amber)),
+                        );
+                    }
+                }
             }
             if let Some(pulse) = &self.pulse {
                 let strength = pulse.strength();

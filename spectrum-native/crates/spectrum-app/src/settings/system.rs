@@ -52,6 +52,7 @@ pub(crate) struct PaneState {
     /// Editor colours: the dark theme's, else the light one's.
     pub dark_colours: bool,
     pub licences: bool,
+    pub skills: super::skills::SkillsState,
 }
 
 const NOTICES: &str = include_str!("../../../../../THIRD_PARTY_NOTICES.md");

@@ -35,7 +35,24 @@ the crate; the ledger links here.
   Perf: `cargo test --release -p spectrum-pdf --test perf -- --ignored --nocapture` (`SPECTRUM_PDF_PERF=<pdf>`).
 - Text (4b): `PdfEngine::lines(doc, page) -> Future<Result<Vec<TextLine { text, x, y, width, height }>>>` (points from
   the page's top left; `PdfError::Text`), `text::{join_lines, line_at(lines, y), find_words(lines, words) -> Range of
-  lines}`, `PageBox { page (0-based), x, y, width, height }`. Selection, links, search and notes: session 4c.
+  lines}`, `PageBox { page (0-based), x, y, width, height }`. Text selection and notes: not yet (notes are 11c's).
+- Navigation (4c, `nav.rs`): `PdfEngine::outline(doc) -> Vec<OutlineEntry { title, level, target: Option<PdfTarget> }>`,
+  `.links(doc, page) -> Vec<PdfLink { area: PageBox, target: LinkTarget::{Page(PdfTarget), Web(url), Document} }>`,
+  `.search(doc, query) -> Vec<Vec<PageBox>>` (each match's boxes, one per line; case ignored, any white space matches any,
+  line breaks too; at most `MAX_MATCHES`). `PdfTarget { page, y: Option<f32> }` (points from the page's top).
+  `text::{find_all(letters, query), match_boxes}`. `layout::Layout::with_spread(.., spread)` (two-page rows 1–2, 3–4;
+  `bottoms`, `page_at_point`).
+- PdfPanel (4c): `open_at(path, Some(page))` (another document: shows at once, at its page), `close()`, `go_to(PdfTarget)`,
+  `go_to_page(page)` (held until the reader scrolls, so a settling pane width can't undo it), `spread`/`set_spread`,
+  `sidebar() -> (open, SidebarTab::{Contents, Pages})`/`set_sidebar`, `outline()`, `set_source_contents(Vec<(title, level)>)`
+  (Contents for a PDF without bookmarks), `open_find(window)`, `find_count()`, `present()` (full-screen
+  `PresentationView` window; arrows, Space, Page Up/Down, Home/End, Escape back at the page reached),
+  `set_accessory(Accessory)` (`Rc<dyn Fn(pdf_shown, &mut Window, &mut App) -> AnyElement>`: the app's part of the bar;
+  never read the panel in it). Bar: sidebar switch, editable page box, zoom pill (from 360 px), fit switch (from 520 px),
+  accessory, ··· menu (Find, Two-page view, Presentation mode, Page thumbnails, and zoom/fit when narrow).
+  Events added: `PageChanged { page, count }`, `LayoutChanged`, `SourceHeading(ix)`, `DocumentLink`. Actions added:
+  `NextPage`/`PreviousPage`/`FirstPage`/`LastPage` (Page Down/Up, Home, End), `Find` (Mod-F), `CloseFind` (Escape in `PdfFind`).
+  A web link opens only `http(s):`/`mailto:` addresses.
 - Review (7c): `PdfEngine::facts(path) -> Future<Result<PdfFacts { version, encrypted, title, author, lang, outline, tagged,
   fonts: Option<Vec<FontFacts { name, embedded, type3 }>>, pages: Vec<PageFacts { width, height, chars, small_chars (under
   6 pt), outside, text }> }>>` (read-only, on the PDFium thread; a password-shut PDF answers `encrypted` with no pages). No

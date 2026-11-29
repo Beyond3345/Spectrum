@@ -650,7 +650,11 @@ impl WorkspaceView {
             .children(self.figure_panel(theme, cx))
     }
 
-    fn pdf_pane(&self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> AnyElement {
+    fn pdf_pane(&mut self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> AnyElement {
+        // session 4c: the layout kept, the Outline in the PDF's Contents, Live and the preview
+        self.remember_view(cx);
+        self.sync_source_contents(cx);
+        let live_bar = self.live_bar(theme, cx);
         let body = match self.live_output() {
             // Document insights in the PDF's place (session 11d)
             _ if self.insights_open() => match self.insights() {
@@ -660,7 +664,9 @@ impl WorkspaceView {
             Some(lines) => {
                 Self::live_pane(lines, self.compile_status_line(), theme).into_any_element()
             }
-            None => self.pdf.clone().into_any_element(),
+            None => self
+                .preview_body()
+                .unwrap_or_else(|| self.pdf.clone().into_any_element()),
         };
         // a chapter typeset alone is named, with the way back to the whole document (PDF23)
         let only = self
@@ -713,6 +719,7 @@ impl WorkspaceView {
             .flex()
             .flex_col()
             .children(bar)
+            .children(live_bar)
             .child(div().flex_1().min_h_0().child(body))
             .into_any_element()
     }
@@ -873,6 +880,7 @@ impl Render for WorkspaceView {
             .children(self.rename_sheet(&theme, cx))
             .children(self.floats().cloned())
             .children(self.review_reader(cx))
+            .children(self.instructions_sheet.as_ref().map(|(s, _)| s.clone()))
             .when(self.compile_menu, |d| {
                 // a click anywhere else (the chevron too) closes the menu
                 d.child(div().absolute().inset_0().occlude().on_mouse_down(

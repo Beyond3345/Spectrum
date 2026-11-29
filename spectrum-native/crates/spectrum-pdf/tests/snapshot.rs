@@ -30,7 +30,10 @@ mod mac {
                 let file = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
                     .join("../../assets")
                     .join(path);
-                return Ok(std::fs::read(file).ok().map(Cow::Owned));
+                // the Lucide set (`icons/<name>.svg`) comes from spectrum-ui
+                if let Ok(bytes) = std::fs::read(file) {
+                    return Ok(Some(Cow::Owned(bytes)));
+                }
             }
             spectrum_ui::Assets.load(path)
         }
@@ -72,7 +75,17 @@ mod mac {
         cx.run_until_parked();
     }
 
+    /// Draws the window a few times, letting work finish between: an offscreen window draws only
+    /// when asked, and a size measured while painting needs the next frame.
+    fn draw(cx: &mut VisualTestAppContext, window: WindowHandle<Root>) {
+        for _ in 0..3 {
+            cx.capture_screenshot(window.into()).unwrap();
+            settle(cx);
+        }
+    }
+
     fn save(cx: &mut VisualTestAppContext, window: WindowHandle<Root>, name: &str) {
+        draw(cx, window);
         let image = cx.capture_screenshot(window.into()).unwrap();
         let path = out_dir().join(format!("{name}.png"));
         image.save(&path).unwrap();
@@ -85,10 +98,21 @@ mod mac {
         colour: PageColour,
         zoom: Zoom,
     ) -> (WindowHandle<Root>, Entity<PdfPanel>) {
+        open_sized(cx, mode, colour, zoom, 640., "three-pages.pdf")
+    }
+
+    fn open_sized(
+        cx: &mut VisualTestAppContext,
+        mode: ThemeMode,
+        colour: PageColour,
+        zoom: Zoom,
+        width: f32,
+        file: &str,
+    ) -> (WindowHandle<Root>, Entity<PdfPanel>) {
         cx.update(|cx| SpectrumTheme::apply(mode, ColourStyle::Spectrum, cx));
         let mut panel = None;
         let window = cx
-            .open_offscreen_window(size(px(640.), px(820.)), |window, cx| {
+            .open_offscreen_window(size(px(width), px(820.)), |window, cx| {
                 let view = cx.new(|cx| PdfPanel::new(window, cx));
                 panel = Some(view.clone());
                 let frame = cx.new(|_| Frame(view));
@@ -96,8 +120,9 @@ mod mac {
             })
             .unwrap();
         let panel = panel.unwrap();
-        let fixture =
-            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/three-pages.pdf");
+        let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures")
+            .join(file);
         cx.update(|cx| {
             panel.update(cx, |p, cx| {
                 p.set_page_colour(colour, cx);
@@ -162,6 +187,66 @@ mod mac {
         save(&mut cx, window, "pdf-black-50");
         let pages = cx.read(|cx| panel.read(cx).page());
         assert_eq!(pages, Some((0, 3)));
+
+        extras(&mut cx);
+    }
+
+    /// Session 4c: the sidebar (Contents, Pages), Find, two-page view, a page by number, and the
+    /// bar at the narrowest pane (240 px), light and dark.
+    fn extras(cx: &mut VisualTestAppContext) {
+        use spectrum_pdf::SidebarTab;
+        for (mode, colour, name) in [
+            (ThemeMode::Light, PageColour::White, "light"),
+            (ThemeMode::Dark, PageColour::Dark, "dark"),
+        ] {
+            let (window, panel) = open_sized(cx, mode, colour, Zoom::FitWidth, 640., "links.pdf");
+            cx.update(|cx| {
+                panel.update(cx, |p, cx| p.set_sidebar(true, SidebarTab::Contents, cx));
+            });
+            settle(cx);
+            let outline = cx.read(|cx| panel.read(cx).outline().len());
+            assert_eq!(outline, 3, "the bookmarks are read");
+            save(cx, window, &format!("pdf-contents-{name}"));
+
+            cx.update(|cx| {
+                panel.update(cx, |p, cx| p.set_sidebar(true, SidebarTab::Pages, cx));
+            });
+            settle(cx);
+            save(cx, window, &format!("pdf-pages-{name}"));
+
+            cx.update(|cx| {
+                panel.update(cx, |p, cx| {
+                    p.set_sidebar(false, SidebarTab::Pages, cx);
+                    p.go_to_page(1, cx);
+                });
+            });
+            draw(cx, window);
+            assert_eq!(cx.read(|cx| panel.read(cx).page()), Some((1, 2)));
+            cx.update_window(window.into(), |_, window, cx| {
+                window.focus(&panel.focus_handle(cx), cx);
+            })
+            .unwrap();
+            cx.simulate_keystrokes(window.into(), "cmd-f z e b r a");
+            // Find waits 200 ms after typing stops (the test clock)
+            cx.advance_clock(Duration::from_millis(300));
+            settle(cx);
+            let found = cx.read(|cx| panel.read(cx).find_count());
+            assert_eq!(found, Some(3), "zebra, zebra and Zebra are marked");
+            save(cx, window, &format!("pdf-find-{name}"));
+            cx.simulate_keystrokes(window.into(), "escape");
+            cx.simulate_keystrokes(window.into(), "home");
+            draw(cx, window);
+            assert_eq!(cx.read(|cx| panel.read(cx).page()), Some((0, 2)));
+
+            let (window, panel) =
+                open_sized(cx, mode, colour, Zoom::FitWidth, 900., "three-pages.pdf");
+            cx.update(|cx| panel.update(cx, |p, cx| p.set_spread(true, cx)));
+            settle(cx);
+            save(cx, window, &format!("pdf-two-page-{name}"));
+
+            let (window, _) = open_sized(cx, mode, colour, Zoom::FitWidth, 240., "links.pdf");
+            save(cx, window, &format!("pdf-narrow-{name}"));
+        }
     }
 }
 
