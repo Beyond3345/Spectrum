@@ -91,7 +91,7 @@ pub struct Context {
 
 fn file_uri(path: &Path) -> String {
     reqwest::Url::from_file_path(path).map_or_else(
-        |()| format!("file://{}", path.display()),
+        |()| format!("file://{}", path.to_string_lossy().replace('\\', "/")),
         |url| url.to_string(),
     )
 }

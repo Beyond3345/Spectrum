@@ -32,26 +32,27 @@ Don't edit these files; edit the HTML and run the script. Read only the sections
 | [24-blueprint-13-insert-figure-insert-table-tools-2f-floats-pane.md](24-blueprint-13-insert-figure-insert-table-tools-2f-floats-pane.md) | Blueprint 13 — Insert Figure & Insert Table Tools (`2f` — Floats Panel) | 1k |
 | [25-blueprint-13a-insert-figure-tool-drop-paste-tile-picker-sub.md](25-blueprint-13a-insert-figure-tool-drop-paste-tile-picker-sub.md) | Blueprint 13A — Insert Figure Tool (Drop/Paste, Tile Picker, Sub-Figures, Crop & Alt Text) | 1k |
 | [26-blueprint-13b-insert-table-tool-editable-grid-clickable-rule.md](26-blueprint-13b-insert-table-tool-editable-grid-clickable-rule.md) | Blueprint 13B — Insert Table Tool (Editable Grid, Clickable Rules, `siunitx S` Alignment,  | 1k |
-| [27-complete-custom-line-icon-sheet-28-svgs-assets-icons-brands.md](27-complete-custom-line-icon-sheet-28-svgs-assets-icons-brands.md) | Complete Custom Line-Icon Sheet (28 SVGs → `assets/icons/brands/*.svg`) | 1k |
-| [28-complete-app-wide-ui-line-icon-sheet-64-svgs-assets-icons-ui.md](28-complete-app-wide-ui-line-icon-sheet-64-svgs-assets-icons-ui.md) | Complete App-Wide UI Line-Icon Sheet (64 SVGs → `assets/icons/ui/*.svg`) | 1k |
-| [29-reference-gpui-code-snippets-canonical-patterns-for-opus-5-5.md](29-reference-gpui-code-snippets-canonical-patterns-for-opus-5-5.md) | Reference GPUI Code Snippets (Canonical Patterns for Opus 5.5) | 2k |
-| [30-phased-implementation-plan-phases-0-11.md](30-phased-implementation-plan-phases-0-11.md) | Phased Implementation Plan (Phases 0–11) | 1k |
-| [31-phase-0-workspace-bootstrap-gpui-pinning-theme-engine.md](31-phase-0-workspace-bootstrap-gpui-pinning-theme-engine.md) | PHASE 0 Workspace Bootstrap, GPUI Pinning & Theme Engine | 1k |
-| [32-phase-1-core-domain-project-folders-reusable-gpui-ui-kit.md](32-phase-1-core-domain-project-folders-reusable-gpui-ui-kit.md) | PHASE 1 Core Domain, Project Folders & Reusable GPUI UI Kit | 2k |
-| [33-phase-2-high-fps-native-code-editor-rope-tree-sitter-ime-vim.md](33-phase-2-high-fps-native-code-editor-rope-tree-sitter-ime-vim.md) | PHASE 2 High-FPS Native Code Editor (Rope + Tree-sitter + IME + Vim) | 2k |
-| [34-phase-3-compilation-pipeline-log-diagnostics-synctex.md](34-phase-3-compilation-pipeline-log-diagnostics-synctex.md) | PHASE 3 Compilation Pipeline, Log Diagnostics & SyncTeX | 1k |
-| [35-phase-4-native-gpu-pdf-viewer-pdfium-lru-tile-cache.md](35-phase-4-native-gpu-pdf-viewer-pdfium-lru-tile-cache.md) | PHASE 4 Native GPU PDF Viewer (PDFium + LRU Tile Cache) | 1k |
-| [36-phase-5-lsp-integration-in-process-spelling-grammar.md](36-phase-5-lsp-integration-in-process-spelling-grammar.md) | PHASE 5 LSP Integration & In-Process Spelling/Grammar | 1k |
-| [37-phase-6-ai-assistant-rust-agent-loop-mcp-acp-workspace.md](37-phase-6-ai-assistant-rust-agent-loop-mcp-acp-workspace.md) | PHASE 6 AI Assistant, Rust Agent Loop & MCP/ACP Workspace | 2k |
-| [38-phase-7-references-zotero-research-aggregator-preflight-revi.md](38-phase-7-references-zotero-research-aggregator-preflight-revi.md) | PHASE 7 References, Zotero, Research Aggregator & Preflight Review | 2k |
-| [39-phase-8-checkpoints-native-git-github-sync.md](39-phase-8-checkpoints-native-git-github-sync.md) | PHASE 8 Checkpoints, Native Git & GitHub Sync | 1k |
-| [40-phase-9-latex-typst-converter-jyutping-simplified-diagram-co.md](40-phase-9-latex-typst-converter-jyutping-simplified-diagram-co.md) | PHASE 9 LaTeX ↔ Typst Converter, Jyutping & Simplified Diagram Composer | 2k |
-| [41-phase-10-os-integration-packaging-signing-performance-audit.md](41-phase-10-os-integration-packaging-signing-performance-audit.md) | PHASE 10 OS Integration, Packaging, Signing & Performance Audit | 1k |
-| [42-phase-11-complete-2-8-1-parity-settings-to-dos-notes-insight.md](42-phase-11-complete-2-8-1-parity-settings-to-dos-notes-insight.md) | PHASE 11 Complete 2.8.1 Parity: Settings, To-dos/Notes, Insights & Accessibility | 1k |
-| [43-windows-build-guide-macos-windows-feature-parity-plan.md](43-windows-build-guide-macos-windows-feature-parity-plan.md) | Windows Build Guide & macOS / Windows Feature Parity Plan | 1k |
-| [44-a-closing-every-macos-vs-windows-parity-gap.md](44-a-closing-every-macos-vs-windows-parity-gap.md) | A. Closing Every macOS vs. Windows Parity Gap | 1k |
-| [45-b-modern-branded-windows-installer-updater-uninstaller-spect.md](45-b-modern-branded-windows-installer-updater-uninstaller-spect.md) | B. Modern Branded Windows Installer, Updater & Uninstaller (`spectrum-win-setup`) | 2k |
-| [46-unified-code-standard-the-spectrum-rust-gpui-bible.md](46-unified-code-standard-the-spectrum-rust-gpui-bible.md) | Unified Code Standard (The Spectrum Rust & GPUI Bible) | 2k |
-| [47-things-to-watch-for-opus-5-5-execution-playbook-landmines.md](47-things-to-watch-for-opus-5-5-execution-playbook-landmines.md) | Things to Watch For (Opus 5.5 Execution Playbook & Landmines) | 1k |
-| [48-a-opus-5-5-workflow-guardrails-preventing-drift-across-sessi.md](48-a-opus-5-5-workflow-guardrails-preventing-drift-across-sessi.md) | A. Opus 5.5 Workflow Guardrails (Preventing Drift Across Sessions) | 1k |
-| [49-b-top-10-technical-landmines-in-rust-gpui.md](49-b-top-10-technical-landmines-in-rust-gpui.md) | B. Top 10 Technical Landmines in Rust + GPUI | 2k |
+| [27-blueprint-14-in-app-update-notice-native-auto-updater-macos.md](27-blueprint-14-in-app-update-notice-native-auto-updater-macos.md) | Blueprint 14 — In-App Update Notice & Native Auto-Updater (macOS & Windows — `10a`) | 1k |
+| [28-complete-custom-line-icon-sheet-28-svgs-assets-icons-brands.md](28-complete-custom-line-icon-sheet-28-svgs-assets-icons-brands.md) | Complete Custom Line-Icon Sheet (28 SVGs → `assets/icons/brands/*.svg`) | 1k |
+| [29-complete-app-wide-ui-line-icon-sheet-64-svgs-assets-icons-ui.md](29-complete-app-wide-ui-line-icon-sheet-64-svgs-assets-icons-ui.md) | Complete App-Wide UI Line-Icon Sheet (64 SVGs → `assets/icons/ui/*.svg`) | 1k |
+| [30-reference-gpui-code-snippets-canonical-patterns-for-opus-5-5.md](30-reference-gpui-code-snippets-canonical-patterns-for-opus-5-5.md) | Reference GPUI Code Snippets (Canonical Patterns for Opus 5.5) | 2k |
+| [31-phased-implementation-plan-phases-0-11.md](31-phased-implementation-plan-phases-0-11.md) | Phased Implementation Plan (Phases 0–11) | 2k |
+| [32-phase-0-workspace-bootstrap-gpui-pinning-theme-engine.md](32-phase-0-workspace-bootstrap-gpui-pinning-theme-engine.md) | PHASE 0 Workspace Bootstrap, GPUI Pinning & Theme Engine | 1k |
+| [33-phase-1-core-domain-project-folders-reusable-gpui-ui-kit.md](33-phase-1-core-domain-project-folders-reusable-gpui-ui-kit.md) | PHASE 1 Core Domain, Project Folders & Reusable GPUI UI Kit | 2k |
+| [34-phase-2-high-fps-native-code-editor-rope-tree-sitter-ime-vim.md](34-phase-2-high-fps-native-code-editor-rope-tree-sitter-ime-vim.md) | PHASE 2 High-FPS Native Code Editor (Rope + Tree-sitter + IME + Vim) | 2k |
+| [35-phase-3-compilation-pipeline-log-diagnostics-synctex.md](35-phase-3-compilation-pipeline-log-diagnostics-synctex.md) | PHASE 3 Compilation Pipeline, Log Diagnostics & SyncTeX | 1k |
+| [36-phase-4-native-gpu-pdf-viewer-pdfium-lru-tile-cache.md](36-phase-4-native-gpu-pdf-viewer-pdfium-lru-tile-cache.md) | PHASE 4 Native GPU PDF Viewer (PDFium + LRU Tile Cache) | 1k |
+| [37-phase-5-lsp-integration-in-process-spelling-grammar.md](37-phase-5-lsp-integration-in-process-spelling-grammar.md) | PHASE 5 LSP Integration & In-Process Spelling/Grammar | 1k |
+| [38-phase-6-ai-assistant-rust-agent-loop-mcp-acp-workspace.md](38-phase-6-ai-assistant-rust-agent-loop-mcp-acp-workspace.md) | PHASE 6 AI Assistant, Rust Agent Loop & MCP/ACP Workspace | 2k |
+| [39-phase-7-references-zotero-research-aggregator-preflight-revi.md](39-phase-7-references-zotero-research-aggregator-preflight-revi.md) | PHASE 7 References, Zotero, Research Aggregator & Preflight Review | 2k |
+| [40-phase-8-checkpoints-native-git-github-sync.md](40-phase-8-checkpoints-native-git-github-sync.md) | PHASE 8 Checkpoints, Native Git & GitHub Sync | 1k |
+| [41-phase-9-latex-typst-converter-jyutping-simplified-diagram-co.md](41-phase-9-latex-typst-converter-jyutping-simplified-diagram-co.md) | PHASE 9 LaTeX ↔ Typst Converter, Jyutping & Simplified Diagram Composer | 2k |
+| [42-phase-10-os-integration-packaging-signing-performance-audit.md](42-phase-10-os-integration-packaging-signing-performance-audit.md) | PHASE 10 OS Integration, Packaging, Signing & Performance Audit | 1k |
+| [43-phase-11-complete-2-8-1-parity-settings-to-dos-notes-insight.md](43-phase-11-complete-2-8-1-parity-settings-to-dos-notes-insight.md) | PHASE 11 Complete 2.8.1 Parity: Settings, To-dos/Notes, Insights & Accessibility | 1k |
+| [44-windows-build-guide-macos-windows-feature-parity-plan.md](44-windows-build-guide-macos-windows-feature-parity-plan.md) | Windows Build Guide & macOS / Windows Feature Parity Plan | 1k |
+| [45-a-closing-every-macos-vs-windows-parity-gap.md](45-a-closing-every-macos-vs-windows-parity-gap.md) | A. Closing Every macOS vs. Windows Parity Gap | 1k |
+| [46-b-modern-branded-windows-installer-updater-uninstaller-spect.md](46-b-modern-branded-windows-installer-updater-uninstaller-spect.md) | B. Modern Branded Windows Installer, Updater & Uninstaller (`spectrum-win-setup`) | 2k |
+| [47-unified-code-standard-the-spectrum-rust-gpui-bible.md](47-unified-code-standard-the-spectrum-rust-gpui-bible.md) | Unified Code Standard (The Spectrum Rust & GPUI Bible) | 2k |
+| [48-things-to-watch-for-opus-5-5-execution-playbook-landmines.md](48-things-to-watch-for-opus-5-5-execution-playbook-landmines.md) | Things to Watch For (Opus 5.5 Execution Playbook & Landmines) | 1k |
+| [49-a-opus-5-5-workflow-guardrails-preventing-drift-across-sessi.md](49-a-opus-5-5-workflow-guardrails-preventing-drift-across-sessi.md) | A. Opus 5.5 Workflow Guardrails (Preventing Drift Across Sessions) | 1k |
+| [50-b-top-10-technical-landmines-in-rust-gpui.md](50-b-top-10-technical-landmines-in-rust-gpui.md) | B. Top 10 Technical Landmines in Rust + GPUI | 2k |

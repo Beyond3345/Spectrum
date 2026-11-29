@@ -132,3 +132,30 @@ mod tests {
         assert_eq!(paths.project_cache_dir("x"), Path::new("/d/cache/x"));
     }
 }
+
+/// `std::fs::canonicalize` without Windows' `\\?\` (or `\\?\UNC\`) prefix. Under that prefix `/` isn't a
+/// separator and the path shares no root with an ordinary one, so a folder handed to another program (an
+/// agent's working folder) or compared with paths it sends back must be in the ordinary form.
+pub fn real_path(path: &Path) -> std::io::Result<PathBuf> {
+    let real = std::fs::canonicalize(path)?;
+    let text = real.to_string_lossy();
+    Ok(if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+        PathBuf::from(format!(r"\\{rest}"))
+    } else if let Some(rest) = text.strip_prefix(r"\\?\") {
+        PathBuf::from(rest)
+    } else {
+        real
+    })
+}
+
+#[cfg(test)]
+mod real_path_tests {
+    #[test]
+    fn real_path_is_absolute_and_never_verbatim() {
+        let dir = tempfile::tempdir().unwrap();
+        let real = super::real_path(dir.path()).unwrap();
+        assert!(real.is_absolute());
+        assert!(!real.to_string_lossy().starts_with(r"\\?\"));
+        assert!(real.join("a/b.tex").starts_with(&real));
+    }
+}

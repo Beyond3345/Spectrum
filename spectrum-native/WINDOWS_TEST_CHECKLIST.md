@@ -275,3 +275,8 @@ GitHub signed in), so the upgrade path is real. Tick each box; note anything odd
 - [ ] GitHub device sign-in.
 - [ ] Choose… folder works, and a OneDrive folder is refused where the plan says so.
 - [ ] At the narrowest window nothing in Settings clips.
+
+## Agents and paths
+
+- [ ] An ACP agent (Claude Code, Gemini CLI) in Isolated mode reads and writes files in its copy, and the changes come back for review.
+- [ ] The agent's file links open the right file.
