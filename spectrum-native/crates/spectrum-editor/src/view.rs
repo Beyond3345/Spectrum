@@ -10,6 +10,7 @@ mod find;
 mod find_bar;
 mod frame;
 mod input;
+mod lines;
 mod mouse;
 pub(crate) mod movement;
 mod preview;

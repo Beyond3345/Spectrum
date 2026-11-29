@@ -17,6 +17,7 @@ use crate::{Language, Selection};
 
 mod find;
 mod ime;
+mod lines;
 mod marks;
 mod smart;
 

@@ -1,5 +1,5 @@
-//! The editor's actions and their default keys. Session 2e makes the keys customisable and adds
-//! Vim and Emacs; they bind in the same [`KEY_CONTEXT`](super::KEY_CONTEXT).
+//! The editor's actions and their fixed keys. The customisable ones (2.8's shortcut table) are
+//! bound from [`crate::keymap`]; Vim and Emacs translate keys into the same commands.
 
 use gpui::{App, AppContext as _, Context, Div, KeyBinding, actions, prelude::*};
 
@@ -55,11 +55,30 @@ actions!(
         Find,
         /// Compiles the picture, table or display maths at the cursor alone.
         PreviewFigure,
+        IndentLines,
+        OutdentLines,
+        ToggleComment,
+        MoveLinesUp,
+        MoveLinesDown,
+        DuplicateLinesUp,
+        DuplicateLinesDown,
+        DeleteLines,
+        /// Wraps the selections in `\textbf{}`.
+        Bold,
+        /// Wraps the selections in `\textit{}`.
+        Italic,
+        /// Wraps the selections in `\emph{}`.
+        Emphasis,
+        SelectNextMatch,
+        SelectAllMatches,
+        AddCursorAbove,
+        AddCursorBelow,
+        GoToMatchingBracket,
     ]
 );
 
-/// Binds the editor's default keys and compiles the highlight queries in the background.
-/// Call once at startup, after the theme.
+/// Binds the editor's fixed keys and the shortcut table's defaults, and compiles the highlight
+/// queries in the background. Call once at startup, after the theme and the app's own keys.
 pub fn init(cx: &mut App) {
     cx.background_spawn(async { crate::syntax::warm_up() })
         .detach();
@@ -93,8 +112,7 @@ pub fn init(cx: &mut App) {
         "alt-backspace" => DeleteWordLeft, "alt-delete" => DeleteWordRight,
         "cmd-a" => SelectAll, "cmd-z" => Undo, "cmd-shift-z" => Redo,
         "cmd-c" => Copy, "cmd-x" => Cut, "cmd-v" => Paste,
-        "cmd-f" => Find, "cmd-alt-p" => PreviewFigure, "alt-cmd-[" => Fold, "alt-cmd-]" => Unfold,
-        "ctrl-alt-[" => FoldAll, "ctrl-alt-]" => UnfoldAll,
+        "cmd-f" => Find,
     }
     #[cfg(not(target_os = "macos"))]
     bind! {
@@ -106,10 +124,10 @@ pub fn init(cx: &mut App) {
         "ctrl-a" => SelectAll, "ctrl-z" => Undo, "ctrl-y" => Redo, "ctrl-shift-z" => Redo,
         "ctrl-c" => Copy, "ctrl-x" => Cut, "ctrl-v" => Paste,
         "ctrl-insert" => Copy, "shift-delete" => Cut, "shift-insert" => Paste,
-        "ctrl-f" => Find, "shift-alt-p" => PreviewFigure, "ctrl-shift-[" => Fold, "ctrl-shift-]" => Unfold,
-        "ctrl-alt-[" => FoldAll, "ctrl-alt-]" => UnfoldAll,
+        "ctrl-f" => Find,
     }
     cx.bind_keys(bindings);
+    crate::keymap::bind_shortcuts(&std::collections::BTreeMap::new(), cx);
 }
 
 /// Puts the editor's action handlers on its root element.
@@ -171,8 +189,28 @@ pub(super) fn bind(mut root: Div, cx: &mut Context<EditorView>) -> Div {
         Fold => |this, cx| this.fold_at_cursor(true, cx),
         Unfold => |this, cx| this.fold_at_cursor(false, cx),
         Cancel => |this, cx| this.collapse_selections(cx),
+        IndentLines => |this, cx| this.indent_lines(true, cx),
+        OutdentLines => |this, cx| this.indent_lines(false, cx),
+        ToggleComment => |this, cx| this.toggle_comment(cx),
+        MoveLinesUp => |this, cx| this.move_lines(true, cx),
+        MoveLinesDown => |this, cx| this.move_lines(false, cx),
+        DuplicateLinesUp => |this, cx| this.duplicate_lines(true, cx),
+        DuplicateLinesDown => |this, cx| this.duplicate_lines(false, cx),
+        DeleteLines => |this, cx| this.delete_lines(cx),
+        Bold => |this, cx| this.wrap_in("textbf", cx),
+        Italic => |this, cx| this.wrap_in("textit", cx),
+        Emphasis => |this, cx| this.wrap_in("emph", cx),
+        SelectNextMatch => |this, cx| this.select_next_match(cx),
+        SelectAllMatches => |this, cx| this.select_all_matches(cx),
+        GoToMatchingBracket => |this, cx| this.go_to_matching_bracket(cx),
     }
     root.on_action(cx.listener(|this, _: &Find, window, cx| this.deploy_find(window, cx)))
+        .on_action(cx.listener(|this, _: &AddCursorAbove, window, cx| {
+            this.add_cursors(false, window, cx);
+        }))
+        .on_action(cx.listener(|this, _: &AddCursorBelow, window, cx| {
+            this.add_cursors(true, window, cx);
+        }))
         .on_action(cx.listener(|this, _: &PreviewFigure, _, cx| {
             this.preview_figure(cx);
         }))

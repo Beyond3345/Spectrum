@@ -7,6 +7,7 @@ mod display;
 mod document;
 mod element;
 mod history;
+pub mod keymap;
 mod layout;
 mod maths;
 mod model;

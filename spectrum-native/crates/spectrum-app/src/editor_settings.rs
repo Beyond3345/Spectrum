@@ -30,15 +30,44 @@ pub fn editor_prefs(settings: &AppSettings) -> EditorPrefs {
     prefs
 }
 
-/// Hands the editor settings to the editor: its look and its smart typing.
+/// Hands the editor settings to the editor: its look, its smart typing and its keys (the
+/// shortcut table with the person's changes, bound in place of the defaults).
 pub fn apply(settings: &AppSettings, cx: &mut App) {
     SpectrumTheme::set_editor_prefs(editor_prefs(settings), cx);
     cx.set_global(spectrum_editor::TypingSettings::from_settings(settings));
+    spectrum_editor::keymap::bind_shortcuts(&settings.shortcuts, cx);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use spectrum_editor::keymap::SHORTCUTS;
+    use std::collections::HashSet;
+
+    /// Every row of the shortcut table names a registered action, except the ones whose feature
+    /// comes in a later session; they bind as soon as an action of that name exists.
+    #[test]
+    fn every_shortcut_runs_a_registered_action_or_waits_for_one() {
+        let names: HashSet<&str> = gpui_kit::generate_list_of_all_registered_actions()
+            .map(|a| a.name)
+            .collect();
+        let waiting: Vec<&str> = SHORTCUTS
+            .iter()
+            .filter_map(|s| s.action)
+            .filter(|a| !names.contains(a))
+            .collect();
+        assert_eq!(
+            waiting,
+            [
+                "editor::GoToLine",
+                "spectrum::SaveCheckpoint",
+                "spectrum::CompileOpenDocument",
+                "spectrum::ToggleAssistant",
+                "spectrum::CheckGrammar",
+                "editor::SuggestCompletion",
+            ]
+        );
+    }
 
     #[test]
     fn reads_2_8s_editor_settings() {
