@@ -97,7 +97,7 @@ Throughout, $A$ is a real $2 times 2$ matrix and $upright(bold(x))(t) in RR^2$.
 
 #proof[
   Each term solves the system, since
-  $d / (d t) lr((e^(lambda t) upright(bold(v))), size: #120%) = lambda e^(lambda t) upright(bold(v))
+  $dif / (dif t) lr((e^(lambda t) upright(bold(v))), size: #120%) = lambda e^(lambda t) upright(bold(v))
   = e^(lambda t) A upright(bold(v)) = A lr((e^(lambda t) upright(bold(v))), size: #120%)$, and so does any
   linear combination of them. By @lem:independent, $upright(bold(v))_1$ and $upright(bold(v))_2$ form a basis,
   so we can choose $c_1, c_2$ to match any initial value $upright(bold(x))(0)$, and by uniqueness of solutions
@@ -136,6 +136,7 @@ Throughout, $A$ is a real $2 times 2$ matrix and $upright(bold(x))(t) in RR^2$.
     The solution of @ex:saddle (blue) leaves along $upright(bold(v))_1$ as $t$ grows. The dashed lines are the
     eigenvector directions.
   ],
+  alt: "Phase plane with dashed lines along x 2 equals x 1 and x 2 equals minus x 1, and a blue curve that starts at the point 2, 0 and leaves along x 2 equals x 1.",
 ) <fig:phase>
 
 = Summary

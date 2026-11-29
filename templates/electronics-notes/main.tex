@@ -4,7 +4,7 @@
 \usepackage{csquotes}                   % quotation marks that follow the document's language
 \usepackage[backend=biber,style=apa,natbib=true]{biblatex} % APA 7; compile with Biber
 \DeclareLanguageMapping{australian}{british-apa}
-\usepackage{xurl} % allow long bibliography URLs to wrap within the page
+\usepackage{xurl}                       % allow long bibliography URLs to wrap within the page
 \addbibresource{references.bib}
 
 % Page
@@ -17,20 +17,20 @@
   \usepackage{lmodern}                  % Latin Modern, a crisp scalable version of the default font
 \fi                                     % XeLaTeX, LuaLaTeX and Tectonic already use Unicode fonts, which print a typed ’ or é as it is
 
-% Maths and units
+% Maths
 \usepackage{amsmath}                    % align, cases, matrices and \text inside maths
 \usepackage{amssymb}                    % extra symbols such as \mathbb{R}
 \usepackage{amsthm}                     % example and proof environments
-\usepackage{siunitx}                    % \qty{4.7}{\kilo\ohm} and \unit{\hertz}; older notes use \SI, which still works
-\sisetup{per-mode = symbol}             % write units as V/µs rather than V µs⁻¹
 
 % Figures and tables
-\usepackage[american]{circuitikz}       % circuit diagrams; american = zigzag resistors and +/- voltage labels
-\usepackage{pgfplots}                   % plotting responses and data, built on TikZ
-\pgfplotsset{compat=1.18}               % use current pgfplots behaviour (label placement and so on)
+\usepackage{graphicx}                   % \includegraphics for photos, scope captures and screenshots
 \usepackage{booktabs}                   % \toprule, \midrule and \bottomrule for clean tables
 \usepackage{tabularx}                   % tables that stretch to a set width
-\usepackage{graphicx}                   % \includegraphics for photos, scope captures and screenshots
+\usepackage{siunitx}                    % numbers and units: \qty{4.7}{\kilo\ohm}, \unit{\hertz}
+\sisetup{group-separator={,},group-minimum-digits=4,group-digits=integer,per-mode=symbol} % 7,790 with a comma; V/µs, not V µs⁻¹
+\usepackage{pgfplots}                   % plotting responses and data, built on TikZ
+\pgfplotsset{compat=1.18}               % use current pgfplots behaviour (label placement and so on)
+\usepackage[american]{circuitikz}       % circuit diagrams; american = zigzag resistors and +/- voltage labels
 
 % Links
 \usepackage[hidelinks]{hyperref}        % clickable cross-references, without coloured boxes

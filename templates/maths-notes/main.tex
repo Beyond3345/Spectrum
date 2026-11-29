@@ -4,7 +4,7 @@
 \usepackage{csquotes}                   % quotation marks that follow the document's language
 \usepackage[backend=biber,style=apa,natbib=true]{biblatex} % APA 7; compile with Biber
 \DeclareLanguageMapping{australian}{british-apa}
-\usepackage{xurl} % allow long bibliography URLs to wrap within the page
+\usepackage{xurl}                       % allow long bibliography URLs to wrap within the page
 \addbibresource{references.bib}
 
 % Page
@@ -19,16 +19,16 @@
 
 % Maths
 \usepackage{amsmath}                    % align, cases, matrices and \text inside maths
-\usepackage{mathtools}                  % fixes and extras for amsmath, such as \coloneqq
 \usepackage{amssymb}                    % extra symbols such as \mathbb{R}
+\usepackage{mathtools}                  % fixes and extras for amsmath, such as \coloneqq
 \usepackage{amsthm}                     % theorem, definition and proof environments
 
 % Figures and tables
+\usepackage{booktabs}                   % \toprule, \midrule and \bottomrule for clean tables
+\usepackage{tabularx}                   % tables that stretch to a set width
 \usepackage{tikz}                       % drawing diagrams
 \usepackage{pgfplots}                   % plotting functions and data, built on TikZ
 \pgfplotsset{compat=1.18}               % use current pgfplots behaviour (label placement and so on)
-\usepackage{booktabs}                   % \toprule, \midrule and \bottomrule for clean tables
-\usepackage{tabularx}                   % tables that stretch to a set width
 
 % Links
 \usepackage[hidelinks]{hyperref}        % clickable cross-references, without coloured boxes
@@ -99,7 +99,7 @@ $\mathbf{v}_1, \mathbf{v}_2$. Then every solution of $\mathbf{x}' = A\mathbf{x}$
 
 \begin{proof}
 Each term solves the system, since
-$\frac{d}{dt}\bigl(e^{\lambda t}\mathbf{v}\bigr) = \lambda e^{\lambda t}\mathbf{v}
+$\frac{\mathrm{d}}{\mathrm{d}t}\bigl(e^{\lambda t}\mathbf{v}\bigr) = \lambda e^{\lambda t}\mathbf{v}
 = e^{\lambda t} A\mathbf{v} = A\bigl(e^{\lambda t}\mathbf{v}\bigr)$, and so does any linear
 combination of them. By \cref{lem:independent}, $\mathbf{v}_1$ and $\mathbf{v}_2$ form a basis, so we can
 choose $c_1, c_2$ to match any initial value $\mathbf{x}(0)$, and by uniqueness of solutions

@@ -63,6 +63,7 @@ low-pass filter (@fig:filter). It passes low frequencies with the gain of the am
 #figure(
   include "/diagrams/filter.typ",
   caption: [An inverting amplifier with a capacitor in its feedback path.],
+  alt: "Circuit of an op-amp whose inverting input takes v in through R in, with R f and C in parallel from the output back to that input, and the other input to earth.",
 ) <fig:filter>
 
 With an ideal op-amp the inverting input is a virtual earth, so the current through $R_"in"$ all flows
@@ -105,6 +106,7 @@ $ f_c = 1 / (2 pi R_f C). $ <eq:cutoff>
 #figure(
   include "/diagrams/bode.typ",
   caption: [Gain of the filter in @ex:design: flat at 20~dB, then falling at 20~dB per decade above $f_c$.],
+  alt: "Plot of gain against frequency on a log scale from 10 Hz to 100 kHz: flat at 20 dB, 17 dB at the cut-off near 1 kHz, then falling.",
 ) <fig:bode>
 
 = Practical limits
