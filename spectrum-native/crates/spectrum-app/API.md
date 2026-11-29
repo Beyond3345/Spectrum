@@ -172,3 +172,20 @@ the crate; the ledger links here.
   first when it isn't). Action `spectrum::ToggleReferences` (palette: "Show or hide the Reference Helper").
 - `tags::{tag, Look, badge, hue}`: the plan's `.tag` pill. Snapshots `research-*`, `reference-helper-*`, `standard-menu-*` (also
   at 200/268 px and 280/900 px).
+
+## Document insights (session 11d; `insights.rs`, `insights/*.rs`, `workspace/insights.rs`)
+
+- `insights::InsightsPanel::new(root, cache_dir, cx)` (Blueprint 8, in the PDF pane's place): `refresh(Request { doc, files, open,
+  dirty, tools: Option<Arc<Toolchain>>, typst_version }, cx)` (scan and counts on the background executor), `clear`, `set_tab(Tab)`,
+  `tab`, `report() -> Option<&Report { doc, insights, texcount, compiled, stale }>`, `is_busy`, `set_typst_words(Option<TypstWords>)`;
+  emits `InsightsEvent::{Jump { file, line (from 0) }, Refresh}`. Tabs: Overview (tiles, section word bars, words, problems,
+  submission metadata with Copy, the first to-dos), Headings, Figures, Tables, Equations, Labels, Citations, To-dos.
+- Pure: `insights::scan(doc, &files, &mut read) -> Insights` (LaTeX/Typst from the editor's tree and outline, the include chain in
+  reading order; Markdown from the outline and its source; `.bib` keys from the BibTeX outline), `with_numbers`, `metadata_text`,
+  `heading_numbers`, `read_minutes` (230 wpm), `parse_labels` / `parse_headings` (`.aux`), `parse_texcount`, `problems_sentence`,
+  `grouped`. texcount runs from the toolchain's search path (20 s, stdin fallback for unreadable paths); Typst numbers by `typst eval`.
+- Workspace: `insights_open`, `set_insights_open(bool)`, `insights()`; the toolbar's Insights button and `spectrum::ToggleInsights`
+  (palette: "Show or hide Document Insights"). Read again on open, Refresh, each compile, and 600 ms after an edit while shown;
+  Tinymist's `LspEvent::TypstWords` feeds the Typst word count.
+- Tests: `insights/tests.rs`; snapshots `insights-{overview,headings,labels}-{240,430}-{light,dark}`, `insights-workspace-*`
+  (`SPECTRUM_SNAPSHOT_ONLY=insights`).

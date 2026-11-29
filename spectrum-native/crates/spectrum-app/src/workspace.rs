@@ -12,6 +12,7 @@ mod compile_settings;
 mod documents;
 mod files;
 mod inserting;
+mod insights;
 mod jump;
 mod jyutping_compile;
 mod language;
@@ -211,6 +212,8 @@ pub struct WorkspaceView {
     assistant_source: Option<crate::assistant::Source>,
     /// Research and the Reference Helper (session 7b).
     refs: references::Refs,
+    /// Document insights in the PDF's place (session 11d).
+    insights: Option<insights::Insights>,
 }
 
 impl EventEmitter<WorkspaceEvent> for WorkspaceView {}
@@ -394,6 +397,7 @@ impl WorkspaceView {
             assistant: None,
             assistant_source: None,
             refs: references::Refs::default(),
+            insights: None,
         };
         this.load(window, cx);
         this.load_switcher(cx);

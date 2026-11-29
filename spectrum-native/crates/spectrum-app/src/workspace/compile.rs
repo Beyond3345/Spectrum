@@ -565,6 +565,7 @@ impl WorkspaceView {
             linked: outcome.linked,
         });
         self.log = outcome.log;
+        self.refresh_insights(cx);
         // Recompile all: the next document in line
         if let Some(next) = self.recompile_queue.pop() {
             self.compile_with(

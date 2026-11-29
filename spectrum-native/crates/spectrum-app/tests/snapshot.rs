@@ -413,6 +413,13 @@ def f(x):
 
         let temp = tempfile::tempdir().unwrap();
         let paths = app_paths(temp.path());
+        // SPECTRUM_SNAPSHOT_ONLY=insights: just Document insights (session 11d)
+        if std::env::var("SPECTRUM_SNAPSHOT_ONLY").as_deref() == Ok("insights") {
+            cx.update(spectrum_editor::init);
+            spectrum_app::runtime::init().unwrap();
+            insights(&mut cx, &paths, temp.path());
+            return;
+        }
         // SPECTRUM_SNAPSHOT_ONLY=insert: just the Insert figure and table pictures
         if std::env::var("SPECTRUM_SNAPSHOT_ONLY").as_deref() == Ok("insert") {
             cx.update(spectrum_editor::init);
@@ -490,6 +497,143 @@ def f(x):
         widths(&mut cx, temp.path());
         settings_window(&mut cx, temp.path());
         insert_tools(&mut cx, &paths, temp.path());
+        insights(&mut cx, &paths, temp.path());
+    }
+
+    /// Blueprint 8's Document insights: a thesis with an `\input` chapter, a kept `.aux` for the numbers and
+    /// pages; the panel alone at the PDF pane's narrowest (240 px) and default (430 px) widths, Overview and the
+    /// Headings and Labels lists, then in the workspace in the PDF's place.
+    #[allow(clippy::too_many_lines, reason = "the sample document and every case")]
+    fn insights(cx: &mut VisualTestAppContext, paths: &AppPaths, dir: &Path) {
+        use spectrum_app::insights::{InsightsPanel, Request, Tab};
+        let main = r"\documentclass{article}
+\usepackage{amsmath}
+\title{Subthreshold Biasing of CMOS Amplifiers}
+\author{A. Student \and B. Supervisor}
+\date{November 2026}
+\begin{document}
+\maketitle
+\begin{abstract}
+We bias a CD4007UB pair below threshold and measure its gain, as Section~\ref{sec:exp} shows.
+\end{abstract}
+\section{Introduction}\label{sec:intro}
+Low-power analogue design keeps transistors in weak inversion \cite{jaeger, chen}. The gain of a common-source stage then follows the drain current closely, which this report measures over three decades.
+\input{chapters/background}
+\section{Experiments}\label{sec:exp}
+We swept the gate voltage and logged the drain current \cite{jaeger}. Each sweep took twenty minutes and was repeated three times so the spread could be estimated.
+\begin{equation}\label{eq:gain}
+A_v = -g_m r_o
+\end{equation}
+\begin{figure}[ht]
+  \centering
+  \caption{Measured transfer curve of the CD4007UB.}\label{fig:curve}
+\end{figure}
+\begin{table}[ht]
+  \caption{Bias points.}\label{tab:bias}
+\end{table}
+% TODO add the CD4007UB schematic figure
+\label{old}
+\end{document}
+";
+        let background = r"\section{Background}\label{sec:bg}
+The EKV model describes weak inversion with one exponential, and Figure~\ref{fig:curve} shows how closely the measured devices follow it across the whole sweep. Equation~\eqref{eq:gain} sets the gain.
+\subsection{Weak inversion}
+Below threshold the drain current depends exponentially on the gate voltage \cite{missing}.
+\todo{Cite the EKV paper}
+";
+        let aux = r"\relax
+\newlabel{sec:intro}{{1}{1}}
+\newlabel{sec:bg}{{2}{1}}
+\newlabel{sec:exp}{{3}{2}}
+\newlabel{eq:gain}{{1}{2}}
+\newlabel{fig:curve}{{1}{2}}
+\newlabel{tab:bias}{{1}{3}}
+\@writefile{toc}{\contentsline {section}{\numberline {1}Introduction}{1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {2}Background}{1}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.1}Weak inversion}{2}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {3}Experiments}{2}{}}
+";
+        let root = dir.join("insights").join("amplifier");
+        let cache = dir.join("insights").join("cache");
+        for (path, text) in [
+            (root.join("main.tex"), main),
+            (root.join("chapters/background.tex"), background),
+            (
+                root.join("refs.bib"),
+                "@book{jaeger, title={Microelectronic Circuit Design}}\n@article{chen, title={Bias}}\n",
+            ),
+            (cache.join("aux-files/main.tex/main.aux"), aux),
+        ] {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+        let files: std::collections::HashSet<PathBuf> =
+            ["main.tex", "chapters/background.tex", "refs.bib"]
+                .into_iter()
+                .map(PathBuf::from)
+                .collect();
+        for (suffix, mode) in [("light", ThemeMode::Light), ("dark", ThemeMode::Dark)] {
+            set_theme(cx, mode, ColourStyle::Spectrum);
+            for width in [240.0_f32, 430.] {
+                let mut panel = None;
+                let window = cx
+                    .open_offscreen_window(size(px(width), px(900.)), |window, cx| {
+                        let view = cx.new(|cx| InsightsPanel::new(root.clone(), cache.clone(), cx));
+                        panel = Some(view.clone());
+                        let pad = cx.new(|_| Pad(view.into()));
+                        cx.new(|cx| Root::new(pad, window, cx))
+                    })
+                    .unwrap();
+                let panel = panel.unwrap();
+                cx.update(|cx| {
+                    panel.update(cx, |p, cx| {
+                        p.refresh(
+                            Request {
+                                doc: PathBuf::from("main.tex"),
+                                files: files.clone(),
+                                open: std::collections::HashMap::new(),
+                                dirty: false,
+                                tools: None,
+                                typst_version: None,
+                            },
+                            cx,
+                        );
+                    });
+                });
+                settle(cx);
+                let report = cx.read(|cx| panel.read(cx).report().cloned()).unwrap();
+                assert_eq!(report.insights.headings.len(), 4);
+                assert_eq!(report.compiled.labels["fig:curve"].page, "2");
+                save(cx, window, &format!("insights-overview-{width}-{suffix}"));
+                for tab in [Tab::Headings, Tab::Labels] {
+                    cx.update(|cx| panel.update(cx, |p, cx| p.set_tab(tab, cx)));
+                    settle(cx);
+                    save(
+                        cx,
+                        window,
+                        &format!("insights-{}-{width}-{suffix}", tab.name().to_lowercase()),
+                    );
+                }
+            }
+            // in the workspace, in the PDF's place
+            let (window, shell) = open_shell(cx, paths.clone());
+            cx.update_window(window.into(), |_, window, cx| {
+                shell.update(cx, |s, cx| s.open_project(root.clone(), window, cx));
+            })
+            .unwrap();
+            settle(cx);
+            let workspace = cx.read(|cx| shell.read(cx).workspace()).unwrap();
+            cx.update_window(window.into(), |_, window, cx| {
+                workspace.update(cx, |w, cx| {
+                    w.open(Path::new("main.tex"), window, cx);
+                    w.set_insights_open(true, window, cx);
+                });
+            })
+            .unwrap();
+            settle(cx);
+            std::thread::sleep(Duration::from_millis(600));
+            save(cx, window, &format!("insights-workspace-{suffix}"));
+        }
     }
 
     /// Blueprint 13A and 13B: Insert figure with two project figures as sub-figures, Insert table
