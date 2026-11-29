@@ -119,9 +119,30 @@ pub struct Report {
     pub stale: bool,
 }
 
+/// A to-do as Insights lists it, from the project's to-dos (the To-dos tab's store): yours first, then the marks in
+/// the source.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ListedTodo {
+    pub text: String,
+    /// Where it points (`main.tex:92`, `Page 3`), as its tag shows.
+    pub tag: Option<String>,
+    /// Its colour on the to-do wheel; `None` for a mark in the source.
+    pub hue: Option<usize>,
+    pub link: Option<spectrum_core::todos::TodoLink>,
+}
+
+/// The project's open to-dos: how many, and each.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct TodoList {
+    pub open: usize,
+    pub items: Vec<ListedTodo>,
+}
+
 pub enum InsightsEvent {
     /// A row was clicked: its file and line (from 0).
     Jump { file: PathBuf, line: usize },
+    /// A to-do from the list was clicked: open what it links to.
+    OpenTodo(spectrum_core::todos::TodoLink),
     /// Refresh was pressed: the owner sends a new [`Request`].
     Refresh,
 }
@@ -136,6 +157,8 @@ pub struct InsightsPanel {
     no_document: bool,
     busy: bool,
     typst_words: Option<TypstWords>,
+    /// The project's to-dos; the scan's own source marks until given.
+    todos: Option<TodoList>,
     tabs_scroll: ScrollHandle,
     task: Task<()>,
 }
@@ -161,6 +184,7 @@ impl InsightsPanel {
             no_document: false,
             busy: false,
             typst_words: None,
+            todos: None,
             tabs_scroll: ScrollHandle::new(),
             task: Task::ready(()),
         }
@@ -190,6 +214,19 @@ impl InsightsPanel {
     pub fn set_typst_words(&mut self, words: Option<TypstWords>, cx: &mut Context<Self>) {
         self.typst_words = words;
         cx.notify();
+    }
+
+    /// The project's open to-dos (yours and the marks in its files), which the header, the Overview's foot and the
+    /// To-dos tab list.
+    pub fn set_todos(&mut self, todos: TodoList, cx: &mut Context<Self>) {
+        if self.todos.as_ref() != Some(&todos) {
+            self.todos = Some(todos);
+            cx.notify();
+        }
+    }
+
+    pub fn todos(&self) -> Option<&TodoList> {
+        self.todos.as_ref()
     }
 
     /// There is no document to look at (no main file and no document open).

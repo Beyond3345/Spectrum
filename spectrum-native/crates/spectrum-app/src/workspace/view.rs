@@ -552,6 +552,7 @@ impl WorkspaceView {
         let tools_open = self.tools_open;
         let assistant_open = self.assistant_open();
         let insights_open = self.insights_open();
+        let grammar_open = self.grammar_open();
         let insert = self.insert_button(theme, cx);
         let button = |(slot, glyph, name, comes_with): (
             ToolbarSlot,
@@ -567,6 +568,10 @@ impl WorkspaceView {
             } else if slot == ToolbarSlot::Insights {
                 button.active(insights_open).on_click(|_, window, cx| {
                     window.dispatch_action(Box::new(crate::actions::ToggleInsights), cx);
+                })
+            } else if slot == ToolbarSlot::Grammar {
+                button.active(grammar_open).on_click(|_, window, cx| {
+                    window.dispatch_action(Box::new(crate::actions::CheckGrammar), cx);
                 })
             } else if slot == ToolbarSlot::Assistant {
                 button.active(assistant_open).on_click(|_, window, cx| {
@@ -617,6 +622,8 @@ impl WorkspaceView {
                             Err(_) => menu,
                         }
                     })
+                    .separator()
+                    .menu("Add to-do here", Box::new(crate::actions::AddTodoHere))
                 })
                 .into_any_element()
         } else {
@@ -654,8 +661,14 @@ impl WorkspaceView {
         // session 4c: the layout kept, the Outline in the PDF's Contents, Live and the preview
         self.remember_view(cx);
         self.sync_source_contents(cx);
+        self.sync_pdf_notes(cx);
         let live_bar = self.live_bar(theme, cx);
         let body = match self.live_output() {
+            // Check grammar in the PDF's place (session 5d)
+            _ if self.grammar_open() => match self.grammar() {
+                Some(panel) => return div().size_full().child(panel.clone()).into_any_element(),
+                None => self.pdf.clone().into_any_element(),
+            },
             // Document insights in the PDF's place (session 11d)
             _ if self.insights_open() => match self.insights() {
                 Some(panel) => return div().size_full().child(panel.clone()).into_any_element(),
@@ -845,6 +858,8 @@ impl Render for WorkspaceView {
                     this.sync_from_palette(window, cx);
                 }),
             )
+            .on_action(cx.listener(Self::on_check_grammar))
+            .on_action(cx.listener(Self::on_add_todo_here))
             .on_action(cx.listener(Self::on_suggest))
             .on_action(
                 cx.listener(|this, _: &crate::actions::InsertFigure, window, cx| {
@@ -885,6 +900,7 @@ impl Render for WorkspaceView {
             )
             .children(self.rename_sheet(&theme, cx))
             .children(self.github_sheet(&theme, cx))
+            .children(self.todo_prompt(&theme, cx))
             .children(self.floats().cloned())
             .children(self.review_reader(cx))
             .children(self.instructions_sheet.as_ref().map(|(s, _)| s.clone()))

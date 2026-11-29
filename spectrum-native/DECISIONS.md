@@ -774,3 +774,33 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
 269. **Deferred / partial**: alt text inside a tagged PDF isn't read (pdfium-render has no safe API for
      it), so images are checked in the source (`alt=`) and the panel says so (RV6); Send to agent
      (RV12) waits for 6e.
+
+## Languages and the grammar panel (session 5d)
+
+270. **Dictionaries and LanguageTool download through 3e's machinery** (pinned SHA-256, self-test,
+     Cancel); the catalogue has 90 languages. LanguageTool runs on this computer only, starts for a
+     check and stops after 10 idle minutes; its client never uses a proxy. (`spectrum-checkers`)
+271. **"Ignore rule" works for Harper and LanguageTool alike**: Harper's rules go in the project's
+     ignored rules, LanguageTool's in 2.8's `languageToolIgnored` key. If LanguageTool can't check
+     English, Harper does and the panel says so. (`workspace/grammar.rs`, `grammar.rs`)
+272. **A project's own language list lives in `.spectrum/settings.json`** (2.8's place), so it travels
+     with the project.
+273. **Plan deviations**: no blueprint draws the grammar panel; it follows Blueprint 8's Insights
+     layout (title row, issue cards, notes, a footer with Style suggestions and Serial comma). The
+     Languages rows follow Blueprint 3's flat rows and segmented controls.
+
+## To-dos, PDF notes and PDF text selection (session 11c)
+
+274. **To-dos and notes keep 2.8's on-disk formats exactly** (`.spectrum/todos/<id>.json`,
+     `.spectrum/notes/<id>.json`, `todoGroups` in project settings, unknown fields kept, whole numbers
+     without `.0`), in a store in spectrum-core that Insights now reads. Group colour distance is
+     counted in steps round the colour wheel. (`spectrum-core/src/todos.rs`, `todos/hues.rs`)
+275. **In the PDF, a plain double-click stays the SyncTeX jump, so selecting a word is
+     Option/Alt-double-click**; drag selects, triple-click selects a line, ⌘C/Ctrl+C and right-click
+     Copy, Select all on a page (PDF25). (`spectrum-pdf/src/view/marks.rs`)
+276. **Each to-do row's actions sit in one ··· menu** so a row fits the 200 px sidebar.
+     (`todos/row.rs`)
+277. **Plan deviations**: Blueprint 8 draws only the Insights card; the To-dos tab follows its language
+     (coloured dots, mono place tags, calm pastels); a clamped note ends in an ellipsis.
+278. **Deferred**: Send to agent on a to-do (TD14) and saving open steps as to-dos (AG26) are 6e's; the
+     research and chats parts of DK7.

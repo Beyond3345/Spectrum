@@ -29,6 +29,8 @@ pub(super) struct Marks {
     pub lsp: Vec<Mark>,
     pub spelling: Vec<Mark>,
     pub grammar: Vec<Mark>,
+    /// The grammar panel's issues (session 5d).
+    pub panel: Vec<Mark>,
 }
 
 impl Marks {
@@ -36,8 +38,13 @@ impl Marks {
         [&mut self.compile]
     }
 
-    fn noted(&mut self) -> [&mut Vec<Mark>; 3] {
-        [&mut self.lsp, &mut self.spelling, &mut self.grammar]
+    fn noted(&mut self) -> [&mut Vec<Mark>; 4] {
+        [
+            &mut self.lsp,
+            &mut self.spelling,
+            &mut self.grammar,
+            &mut self.panel,
+        ]
     }
 
     /// The server's and the checks' marks that touch `offset`.
@@ -46,6 +53,7 @@ impl Marks {
             .iter()
             .chain(&self.spelling)
             .chain(&self.grammar)
+            .chain(&self.panel)
             .filter(move |m| m.squiggle.range.start <= offset && offset <= m.squiggle.range.end)
     }
 
@@ -85,7 +93,7 @@ impl Marks {
         let mut all: Vec<Squiggle> = compile
             .cloned()
             .chain(
-                [&self.lsp, &self.spelling, &self.grammar]
+                [&self.lsp, &self.spelling, &self.grammar, &self.panel]
                     .into_iter()
                     .flatten()
                     .map(|m| m.squiggle.clone()),

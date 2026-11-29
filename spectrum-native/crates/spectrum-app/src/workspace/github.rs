@@ -275,8 +275,9 @@ impl WorkspaceView {
 
     /// A pull changed the project's own data (chats, to-dos, notes, research, settings): what shows it
     /// reads it again.
-    // 11c: the To-dos tab and the PDF notes reload here too
     fn project_data_changed(&mut self, cx: &mut Context<Self>) {
+        // the To-dos tab and the PDF's notes (the marks in the source follow the file tree's refresh)
+        self.todos.store.update(cx, crate::todos::TodoStore::load);
         if let Some(research) = self.refs.research.clone() {
             research.update(cx, crate::research::ResearchPanel::reload);
         }

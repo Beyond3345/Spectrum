@@ -17,7 +17,7 @@ use gpui::{
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, ScrollEvent, Style, TextAlign,
     UnderlineStyle, Window, fill, point, px, relative, size,
 };
-use spectrum_theme::{AreaHue, SidebarTab, SpectrumTheme};
+use spectrum_theme::{SidebarTab, SpectrumTheme};
 
 use crate::view::{
     Decorations, EditorView, Frame, FrameLine, HunkKind, SquiggleKind, movement::matching_bracket,
@@ -335,14 +335,14 @@ fn paint_under_text(
     }
     hunks::paint_replaced(frame, view, buffer, theme, window);
     // to-dos: words marked as to-dos in their colour, and the TODO forms in the To-dos tab's
-    let hues: Vec<AreaHue> = AreaHue::ALL
-        .into_iter()
-        .filter(|a| a.colours().hue.is_some())
-        .collect();
-    let wash = if theme.is_dark() { 0.2 } else { 0.22 };
     for mark in view.todo_marks().iter().filter(|m| m.gone.is_none()) {
-        let colour = theme.area(hues[mark.hue % hues.len()]).band.opacity(wash);
-        fill_range(frame, &mark.range, colour, px(2.), window);
+        fill_range(
+            frame,
+            &mark.range,
+            theme.todo_wash(mark.hue),
+            px(2.),
+            window,
+        );
     }
     let todo = theme.sidebar_tab(SidebarTab::Todos).active;
     for form in view.todo_forms() {

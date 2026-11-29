@@ -189,6 +189,7 @@ mod mac {
         assert_eq!(pages, Some((0, 3)));
 
         extras(&mut cx);
+        marks(&mut cx);
     }
 
     /// Session 4c: the sidebar (Contents, Pages), Find, two-page view, a page by number, and the
@@ -246,6 +247,60 @@ mod mac {
 
             let (window, _) = open_sized(cx, mode, colour, Zoom::FitWidth, 240., "links.pdf");
             save(cx, window, &format!("pdf-narrow-{name}"));
+        }
+    }
+    /// Session 11c: a page's text selected (Select all on a page) and copied, two sticky notes and the Notes
+    /// list, and the pane's message wrapping at its narrowest (240 px), light and dark.
+    fn marks(cx: &mut VisualTestAppContext) {
+        use spectrum_pdf::{NoteMark, SidebarTab};
+        for (mode, colour, name) in [
+            (ThemeMode::Light, PageColour::White, "light"),
+            (ThemeMode::Dark, PageColour::Dark, "dark"),
+        ] {
+            let (window, panel) = open_sized(cx, mode, colour, Zoom::FitWidth, 640., "links.pdf");
+            draw(cx, window);
+            let note = |id: &str, x: f32, y: f32, text: &str| NoteMark {
+                id: id.into(),
+                page: 0,
+                x,
+                y,
+                text: text.into(),
+            };
+            cx.update(|cx| {
+                panel.update(cx, |p, cx| {
+                    p.set_notes(
+                        vec![
+                            note("a", 90., 120., "Check this definition against the notes"),
+                            note("b", 300., 260., "Cite the survey here"),
+                        ],
+                        cx,
+                    );
+                    p.select_page(Some(0), cx);
+                });
+            });
+            draw(cx, window);
+            cx.update(|cx| panel.update(cx, |p, cx| p.select_page(Some(0), cx)));
+            let text = cx
+                .read(|cx| panel.read(cx).selected_text())
+                .unwrap_or_default();
+            assert!(
+                text.to_lowercase().contains("zebra"),
+                "the page's text is selected: {text:?}"
+            );
+            save(cx, window, &format!("pdf-selection-notes-{name}"));
+            cx.update(|cx| panel.update(cx, |p, cx| p.set_sidebar(true, SidebarTab::Notes, cx)));
+            save(cx, window, &format!("pdf-notes-tab-{name}"));
+
+            // nothing to show: the message wraps in the narrowest pane
+            cx.update(|cx| SpectrumTheme::apply(mode, ColourStyle::Spectrum, cx));
+            let window = cx
+                .open_offscreen_window(size(px(240.), px(520.)), |window, cx| {
+                    let view = cx.new(|cx| PdfPanel::new(window, cx));
+                    let frame = cx.new(|_| Frame(view));
+                    cx.new(|cx| Root::new(frame, window, cx))
+                })
+                .unwrap();
+            save(cx, window, &format!("pdf-message-narrow-{name}"));
         }
     }
 }

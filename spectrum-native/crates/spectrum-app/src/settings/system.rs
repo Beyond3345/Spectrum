@@ -32,6 +32,8 @@ pub(crate) enum SettingsSync {
 /// What the panes looked up or are in the middle of.
 #[derive(Default)]
 pub(crate) struct PaneState {
+    /// Spelling & grammar's languages and LanguageTool (session 5d).
+    pub languages: super::languages::LanguagesState,
     /// The proxy typed in Settings and the one in use.
     pub proxy: Option<(String, Option<net::Proxy>)>,
     pub tools: Option<SystemReport>,
