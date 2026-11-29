@@ -41,8 +41,8 @@ pub use syntax::{
 };
 pub use todos::{Todo, todos};
 pub use view::{
-    DiffHunk, EditorEvent, EditorView, GhostText, HunkKind, KEY_CONTEXT, KeyMode, LineMarker,
-    MATHS_PREVIEW_DELAY, MarkerKind, Motion, PreviewEvent, Squiggle, SquiggleKind, TodoGone,
-    TodoMark, TypingSettings, init,
+    DiffHunk, EditorEvent, EditorView, GhostEvent, GhostText, HunkBlock, HunkEvent, HunkKind,
+    KEY_CONTEXT, KeyMode, LineMarker, MATHS_PREVIEW_DELAY, MarkerKind, Motion, PreviewEvent,
+    Squiggle, SquiggleKind, TodoGone, TodoMark, TypingSettings, init,
 };
 pub use vim::VimMode;

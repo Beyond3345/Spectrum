@@ -122,7 +122,7 @@ impl EditorView {
 
     /// Tab: spaces to the next indent stop at a cursor; with text selected, indents its lines.
     pub(crate) fn tab(&mut self, cx: &mut Context<Self>) {
-        if self.snippet_tab(true, cx) {
+        if self.accept_ghost(cx) || self.snippet_tab(true, cx) {
             return;
         }
         if self.selections.iter().any(|s| !s.is_empty()) {
