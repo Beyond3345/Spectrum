@@ -16,6 +16,10 @@ the crate; the ledger links here.
   computer's ports, so no gate) and `Tier::RestrictedLowIntegrity` (Node agents: writes only its grants, reads them
   and what every user of the PC may read; `Gate` or `Open`; the gate is proxy variables only: `network_enforced`
   is false). Both: a job object (kill on close, process limit, no breakaway) and no window.
+  Known gap in the restricted tier (Windows CI run 46323122393): a program cannot open the writing end of a named
+  pipe it makes with Windows' default security, as libuv does, so Node's `spawn`/`execFile` with pipes and `net`
+  pipes fail with EPERM (`stdio: 'inherit'` works). Only the user in the token's restricting list mends it, which
+  would open all the user's files to reading: undecided.
 - The caller's part: a native `.exe` (an npm shim becomes `node.exe` + script, with `--preserve-symlinks
   --preserve-symlinks-main`); real paths (`std::fs::canonicalize`); no grant on a drive, the profile or Windows'
   folder, none overlapping; `cwd` in a grant; `TEMP`, `USERPROFILE` and the like in `env`, set to a `Write` grant.

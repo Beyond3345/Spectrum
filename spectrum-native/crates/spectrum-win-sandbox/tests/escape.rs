@@ -445,6 +445,11 @@ fn a_runtime_grant_stays_for_the_next_run() {
 }
 
 /// The reason the second tier exists: libuv names its pipes where an `AppContainer` may not.
+///
+/// It fails today (Windows CI run 46323122393, Node 22): `spawnSync … EPERM`. A pipe made with
+/// Windows' default security is open for writing to SYSTEM, Administrators and its owner, and
+/// the token's restricting list holds none of them, so Node may not open the end it made for
+/// its child. With the user in that list it passes, and every file of the user's can be read.
 #[test]
 #[ignore = "needs Node on the PATH: a Windows hand test"]
 fn node_in_the_restricted_tier_starts_a_child_with_new_pipes() {
