@@ -10,7 +10,12 @@ table writers. Depends on spectrum-core, spectrum-compile, spectrum-checkers (ma
   with `conversion/notes.md` and `.spectrum/conversion.json` (2.8's record format). The
   conversion needs pandoc ≥ the manifest's `pandoc.minimum.typst` and the built-in Typst.
   Beamer is refused.
-- `typst_to_latex(..)`: same shape (session 9a, merging).
+- `typst_to_latex(..)`: same shape. The LaTeX made is checked by compiling it with `options.engine`
+  (references with Biber).
+- `convert_project(&AppPaths, root, doc, Target::{Typst, Latex}, &options, on_step) ->
+  ConvertedProject { root, meta, conversion }`: 2.8's route. It makes a new project named
+  "<name> (Typst)" or "<name> (LaTeX)", with `main_file` set; the source is untouched. A wrong
+  extension or a missing document is `ConvertError::Refused`.
 - `ConvertOptions { toolchain: Toolchain, engine: LatexEngine, typst_version }`.
 - `Conversion { main_file, checks: Checks, notes: Vec<Note>, record: Value, regions: Vec<Region> }`.
   `.recheck(dir, &options).await -> Checks` runs the checks again on an edited copy (the AI

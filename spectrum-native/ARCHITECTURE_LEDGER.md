@@ -7,7 +7,8 @@ What exists, so no session duplicates it. Update at the end of every session. Ke
 | Crate | Kind | Depends on |
 |-------|------|------------|
 | spectrum-core | pure lib | — |
-| spectrum-compile, -ai, -references, -git, -convert | pure lib | core |
+| spectrum-compile, -ai, -references, -git | pure lib | core |
+| spectrum-convert | pure lib | core, compile, checks (typst-syntax, fancy-regex) |
 | spectrum-lsp | pure lib | — (lsp-types, tokio, url) |
 | spectrum-checkers | pure lib | — (harper-core, Hunspell C++ via cc, reqwest) |
 | spectrum-theme | GPUI lib | — |
@@ -174,6 +175,11 @@ What exists, so no session duplicates it. Update at the end of every session. Ke
   `Price::cost(&Usage)`; `normalize_model_id`, `is_local_model`, `prices_of`.
 - Tests: `tests/streams.rs` + `tests/bodies.rs` on a local server (`tests/support/server.rs`), fixtures in
   `tests/fixtures/*.sse`. No network.
+
+### spectrum-convert
+
+- LaTeX ↔ Typst conversion (`latex_to_typst`, `typst_to_latex`, `convert_project`), Jyutping
+  (`jyutping::*`) and the figure/table writers (`floats::*`): [crates/spectrum-convert/API.md](crates/spectrum-convert/API.md).
 
 ### spectrum-editor (document core only so far; the decision and what 2b–2e do: `crates/spectrum-editor/DESIGN.md`)
 

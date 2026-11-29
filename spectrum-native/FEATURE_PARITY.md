@@ -105,7 +105,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | P26 | From arXiv…: an arXiv ID or URL becomes a project, with live progress | be/routes/arxiv.js, be/services/arxivService.js | 1a + 1d | partial (core extract_arxiv) |
 | P27 | Sync with GitHub in a project's menu | fe/app/ProjectPage.tsx | 8b GitHub sync & settings repo | not started |
 | P28 | Change template… in a project's menu | fe/app/ProjectPage.tsx | 11b import, export & transfer | not started |
-| P29 | Convert to Typst project… / Convert to LaTeX project… in a project's menu | fe/app/ProjectPage.tsx | 9a | not started |
+| P29 | Convert to Typst project… / Convert to LaTeX project… in a project's menu | fe/app/ProjectPage.tsx | 9a | partial (`convert_project` in spectrum-convert; menu not wired) |
 | P30 | Save as template… from a project (Home and editor) | fe/app/ProjectPage.tsx | 1d | not started |
 | P31 | Back to <folder> in the editor's project menu opens Home at the project's folder | fe/app/EditorPage.tsx | 1d | not started |
 | P32 | Open Spectrum on Home or All projects (setting) | fe/app/settings.ts (openOn) | 1d | not started |
@@ -274,14 +274,14 @@ into the docked bottom-left panel the plan now draws (row L4).
 | I22 | Source folded away and editable; Copy the source | fe/editor/tools/FloatsTab.tsx | 2f | not started |
 | I23 | "What these options mean" explanations | fe/editor/tools/FloatsTab.tsx | 2f | not started |
 | I24 | Insert a composer diagram as a figure (`\includestandalone`, Typst `#figure(include …)`, PDF/PNG for others) | fe/editor/tools/FloatsTab.tsx | 2f + 9b | not started |
-| I25 | Jyutping sheet: Off / Apply when compiling / In the .tex file | fe/app/JyutpingSheet.tsx | 9a | not started |
-| I26 | Apply when compiling reads each paragraph whole (行 hong4 vs haang4); verbatim/code left alone | be/services/jyutpingService.js | 9a + 3d | not started |
-| I27 | In the .tex file: Add to preamble, wrap selection in `jyutpingscope` or `\xjyutping*{}`, insert scope at cursor | fe/app/JyutpingSheet.tsx | 9a | not started |
-| I28 | Every xjyutping option (size, position, cell width, colours, fancy tones, lazy sounds, script, line breaks, alignment) with a live sample preview, saved with the project | fe/app/JyutpingSheet.tsx, be/routes/jyutping.js | 9a | not started |
-| I29 | Chinese support added (xeCJK or luatexja-fontspec) with the chosen font; changing font/engine edits existing lines | be/services/jyutpingService.js | 9a | not started |
-| I30 | Six bundled Chinese fonts (Noto Serif/Sans TC/SC, LXGW WenKai TC/SC) or any installed font | be/data/fonts.json | 9a + 3d | not started |
+| I25 | Jyutping sheet: Off / Apply when compiling / In the .tex file | fe/app/JyutpingSheet.tsx | 9a | partial (setting and checks in spectrum-convert `jyutping`; no sheet yet) |
+| I26 | Apply when compiling reads each paragraph whole (行 hong4 vs haang4); verbatim/code left alone | be/services/jyutpingService.js | 9a + 3d | partial (auto-mode copy `write_auto_copy`, paragraph scopes, verbatim left alone; compile wiring is 3d) |
+| I27 | In the .tex file: Add to preamble, wrap selection in `jyutpingscope` or `\xjyutping*{}`, insert scope at cursor | fe/app/JyutpingSheet.tsx | 9a | partial (`jyutping_preamble`, `jyutping_wrap`; no sheet yet) |
+| I28 | Every xjyutping option (size, position, cell width, colours, fancy tones, lazy sounds, script, line breaks, alignment) with a live sample preview, saved with the project | fe/app/JyutpingSheet.tsx, be/routes/jyutping.js | 9a | partial (options, checks, `preview_document`/`preview_cache_key`; no sheet or preview compile yet) |
+| I29 | Chinese support added (xeCJK or luatexja-fontspec) with the chosen font; changing font/engine edits existing lines | be/services/jyutpingService.js | 9a | partial (`jyutping_preamble` swaps the CJK package and edits the font line; no UI yet) |
+| I30 | Six bundled Chinese fonts (Noto Serif/Sans TC/SC, LXGW WenKai TC/SC) or any installed font | be/data/fonts.json | 9a + 3d | partial (`BUNDLED_FONTS` with URLs and hashes, `bundled_fonts`; download is 3d) |
 | I31 | Auto/pdfLaTeX switches to XeLaTeX while Jyutping is on, logged | be/services/compileService.js | 3d | not started |
-| I32 | Completion lists xjyutping commands; right-click wraps | fe/app/EditorPage.tsx | 9a | not started |
+| I32 | Completion lists xjyutping commands; right-click wraps | fe/app/EditorPage.tsx | 9a | partial (`XJYUTPING_COMMANDS`, `jyutping_wrap`; editor wiring not done) |
 
 ## Compile & engines
 
@@ -518,9 +518,9 @@ into the docked bottom-left panel the plan now draws (row L4).
 
 | # | Feature | 2.8.1 source | 3.0.0 session | Status |
 |---|---|---|---|---|
-| LT1 | Convert to Typst project… / Convert to LaTeX project… make a new project, original untouched | fe/app/ConvertSheet.tsx, be/services/convertService.js | 9a | not started |
-| LT2 | Keeps labels, references, citations, numbered equations, figures, sub-figures, tables | be/services/convert | 9a | not started |
-| LT3 | Tidy flagged parts with the AI model (experimental, off); Review the AI's edits… | be/services/convertTidy.js | 9a + 6a | not started |
+| LT1 | Convert to Typst project… / Convert to LaTeX project… make a new project, original untouched | fe/app/ConvertSheet.tsx, be/services/convertService.js | 9a | partial (`convert_project`: new project, original untouched; no sheet yet) |
+| LT2 | Keeps labels, references, citations, numbered equations, figures, sub-figures, tables | be/services/convert | 9a | partial (spectrum-convert keeps all of them; 2.8's tests and round trips pass; no UI yet) |
+| LT3 | Tidy flagged parts with the AI model (experimental, off); Review the AI's edits… | be/services/convertTidy.js | 9a + 6a (convertTidy deferred from 9a; needs spectrum-ai) | not started |
 | LT4 | Open new project from the sheet | fe/app/ConvertSheet.tsx | 9a | not started |
 
 ## Diagram Composer
