@@ -523,6 +523,6 @@ pub async fn latex_to_typst(
         notes: ctx.notes,
         record,
         regions,
-        recheck,
+        recheck: super::Recheck::ToTypst(Box::new(recheck)),
     })
 }

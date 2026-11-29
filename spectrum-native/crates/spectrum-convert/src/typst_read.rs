@@ -138,11 +138,10 @@ pub(crate) struct CallArg<'a> {
     pub value: Option<&'a Node>,
 }
 
-/// A call: what it calls, its arguments, the content blocks after its parentheses, and itself.
+/// A call: what it calls (by name), its arguments, the content blocks after its parentheses, and itself.
 #[derive(Debug, Clone)]
 pub(crate) struct Call<'a> {
     pub name: Option<String>,
-    pub callee: &'a Node,
     pub args: Vec<CallArg<'a>>,
     pub bodies: Vec<&'a Node>,
     pub node: &'a Node,
@@ -182,7 +181,6 @@ pub(crate) fn call_of(node: Option<&Node>) -> Option<Call<'_>> {
     let (args, bodies) = args_of(node.children.get(1));
     Some(Call {
         name: callee_name(Some(callee)),
-        callee,
         args,
         bodies,
         node,

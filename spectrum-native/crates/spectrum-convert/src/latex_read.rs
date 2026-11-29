@@ -251,53 +251,6 @@ pub(crate) fn splice<T: Span>(
     out
 }
 
-/// text with each match of pattern replaced by `with(captures, text)` → (replacement, where reading
-/// carries on), or left as it is when that gives None.
-pub(crate) fn rewrite(
-    text: &str,
-    pattern: &Regex,
-    mut with: impl FnMut(&regex::Captures<'_>, &str) -> Option<(String, usize)>,
-) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut last = 0;
-    let mut from = 0;
-    while from <= text.len() {
-        let Some(caps) = pattern.captures_at(text, from) else {
-            break;
-        };
-        let Some(m) = caps.get(0) else { break };
-        if m.start() < last {
-            from = next_char(text, m.start().max(from));
-            continue;
-        }
-        match with(&caps, text) {
-            Some((replacement, end)) => {
-                out.push_str(&text[last..m.start()]);
-                out.push_str(&replacement);
-                last = end;
-                from = end.max(next_char(text, m.start()));
-            }
-            None => {
-                from = if m.is_empty() {
-                    next_char(text, m.end())
-                } else {
-                    m.end()
-                };
-            }
-        }
-    }
-    out.push_str(&text[last.min(text.len())..]);
-    out
-}
-
-/// The boundary after the character at i (or past the end).
-fn next_char(text: &str, i: usize) -> usize {
-    text[i.min(text.len())..]
-        .chars()
-        .next()
-        .map_or(text.len() + 1, |c| i + c.len_utf8())
-}
-
 /// text with each comment blanked to spaces, so constructs are found where TeX sees them and
 /// positions stay.
 pub(crate) fn mask_comments(text: &str) -> String {
@@ -457,9 +410,6 @@ impl KeyValues {
     pub(crate) fn has(&self, key: &str) -> bool {
         self.0.iter().any(|(k, _)| k == key)
     }
-    pub(crate) fn iter(&self) -> impl Iterator<Item = (&str, &str)> {
-        self.0.iter().map(|(k, v)| (k.as_str(), v.as_str()))
-    }
 }
 
 /// `key = value` options read as [`KeyValues`].
@@ -618,15 +568,5 @@ mod tests {
             "50\\% \\{x\\} \\textbackslash{}y"
         );
         assert_eq!(line_at("a\nb\nc", 2), 2);
-    }
-
-    #[test]
-    fn rewrite_reads_on_from_where_a_replacement_ends() {
-        let re = regex(r"\\x");
-        let out = rewrite("\\x{a} \\x{b}", &re, |m, t| {
-            let arg = brace_arg(t, m.get(0)?.end())?;
-            Some((format!("<{}>", arg.arg), arg.end))
-        });
-        assert_eq!(out, "<a> <b>");
     }
 }

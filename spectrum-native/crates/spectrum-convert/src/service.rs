@@ -9,12 +9,16 @@ pub(crate) mod common;
 pub(crate) mod compile;
 mod latex_to_typst;
 pub(crate) mod notes;
+mod project;
+mod typst_to_latex;
 pub(crate) mod unknown;
 
 pub use checks::{CheckMessage, Checks, Count, FLOAT_KINDS, LabelCheck, UseCheck, WordCheck};
 pub use compile::ConvertOptions;
 pub use latex_to_typst::latex_to_typst;
 pub use notes::Note;
+pub use project::{ConvertedProject, Target, convert_project};
+pub use typst_to_latex::typst_to_latex;
 
 /// A finished conversion: the new project's main file, what the checks counted, what was
 /// approximated, the conversion record and the regions marked for tidying.
@@ -26,13 +30,23 @@ pub struct Conversion {
     /// `.spectrum/conversion.json`, as written.
     pub record: serde_json::Value,
     pub regions: Vec<crate::Region>,
-    recheck: latex_to_typst::Recheck,
+    recheck: Recheck,
+}
+
+/// What a conversion's checks need to run again, by direction.
+#[derive(Debug, Clone)]
+enum Recheck {
+    ToTypst(Box<latex_to_typst::Recheck>),
+    ToLatex(Box<typst_to_latex::Recheck>),
 }
 
 impl Conversion {
     /// The checks again on dir, a copy of the new project whose files have changed since (as the
     /// AI tidying asks).
     pub async fn recheck(&self, dir: &std::path::Path, options: &ConvertOptions) -> Checks {
-        self.recheck.run(dir, options).await
+        match &self.recheck {
+            Recheck::ToTypst(r) => r.run(dir, options).await,
+            Recheck::ToLatex(r) => r.run(dir, options).await,
+        }
     }
 }
