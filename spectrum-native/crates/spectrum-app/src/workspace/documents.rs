@@ -314,6 +314,9 @@ impl WorkspaceView {
         }
         let (text, version) = (state.buffer().file_text(), state.document().version());
         let (abs, hash) = (self.root.join(&doc.rel), text_hash(&text));
+        // an instruction file saved as typed here is the user's own: approved (session 6g)
+        let told = spectrum_ai::instructions::read_by(&super::compile::slashed(&doc.rel))
+            .map(|_| (super::compile::slashed(&doc.rel), text.clone()));
         let document = doc.document.downgrade();
         cx.spawn_in(window, async move |this, cx| {
             let written = cx
@@ -335,6 +338,9 @@ impl WorkspaceView {
                             doc.document.update(cx, SharedDocument::mark_saved);
                         }
                         this.doc_saved(ix, cx);
+                        if let Some((rel, text)) = told {
+                            this.instructions_saved(rel, text, cx);
+                        }
                         cx.notify();
                         true
                     }

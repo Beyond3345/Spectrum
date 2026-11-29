@@ -587,6 +587,11 @@ impl ShellView {
             self.settings = Some((view.clone(), sub));
             view
         };
+        let project = match &self.screen {
+            Screen::Workspace(w) => Some(w.read(cx).root().to_path_buf()),
+            _ => None,
+        };
+        view.update(cx, |v, cx| v.set_project(project, cx));
         if let Some(pane) = pane {
             view.update(cx, |v, cx| v.show(pane, window, cx));
         }

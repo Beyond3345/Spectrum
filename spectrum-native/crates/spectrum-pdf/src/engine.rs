@@ -9,6 +9,7 @@
 //! the new ones are ready, then closes the old one.
 
 use crate::colour::PageColour;
+use crate::facts::PdfFacts;
 use crate::nav::{MAX_MATCHES, OutlineEntry, PdfLink};
 use crate::text::{PageBox, TextLine, join_lines};
 use crossbeam_channel::{Receiver, Sender, unbounded};
@@ -96,6 +97,7 @@ enum Job {
         oneshot::Sender<Result<Vec<Bitmap>, PdfError>>,
     ),
     Lines(DocId, u32, oneshot::Sender<Result<Vec<TextLine>, PdfError>>),
+    Facts(PathBuf, oneshot::Sender<Result<PdfFacts, PdfError>>),
     Outline(DocId, oneshot::Sender<Result<Vec<OutlineEntry>, PdfError>>),
     Links(DocId, u32, oneshot::Sender<Result<Vec<PdfLink>, PdfError>>),
     Search(
@@ -191,6 +193,17 @@ impl PdfEngine {
     ) -> impl Future<Output = Result<Vec<TextLine>, PdfError>> + Send + 'static {
         let (reply, answer) = oneshot::channel();
         let _ = self.jobs.send(Job::Lines(doc, page, reply));
+        async move { answer.await.map_err(|_| PdfError::Closed)? }
+    }
+
+    /// What Tools › Review reads from the PDF at `path` (read into memory, opened, read and closed again on the
+    /// PDFium thread): properties, fonts and each page's text and measures.
+    pub fn facts(
+        &self,
+        path: impl Into<PathBuf>,
+    ) -> impl Future<Output = Result<PdfFacts, PdfError>> + Send + 'static {
+        let (reply, answer) = oneshot::channel();
+        let _ = self.jobs.send(Job::Facts(path.into(), reply));
         async move { answer.await.map_err(|_| PdfError::Closed)? }
     }
 
@@ -337,6 +350,11 @@ fn actor(library: &Path, queue: &Receiver<Job>, ready: oneshot::Sender<Result<()
                     crate::nav::page_letters(&loaded, page as usize)
                 });
                 let _ = reply.send(result);
+            }
+            Job::Facts(path, reply) => {
+                if !reply.is_canceled() {
+                    let _ = reply.send(crate::facts::read(&pdfium, &path));
+                }
             }
             Job::Outline(id, reply) => {
                 let result = docs

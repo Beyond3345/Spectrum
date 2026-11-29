@@ -60,3 +60,7 @@ the crate; the ledger links here.
   `show_notes()`; pins on the pages, the sidebar's Notes tab (`SidebarTab::Notes`). Right-click on a page: Copy, Select all on
   this page, Add a note here, Add to-do here. Events added: `AddNote { page, x, y }`, `AddTodo { page }`, `RemoveNotes(ids)`,
   `ClearNotes(ids)` (the app asks first). The pane's message wraps (at most 360 px wide).
+- Review (7c): `PdfEngine::facts(path) -> Future<Result<PdfFacts { version, encrypted, title, author, lang, outline, tagged,
+  fonts: Option<Vec<FontFacts { name, embedded, type3 }>>, pages: Vec<PageFacts { width, height, chars, small_chars (under
+  6 pt), outside, text }> }>>` (read-only, on the PDFium thread; a password-shut PDF answers `encrypted` with no pages). No
+  struct-tree alt text: pdfium-render has no safe API for it.

@@ -71,6 +71,36 @@ fn unquote(v: &str) -> String {
     v.to_owned()
 }
 
+/// Drops an inline YAML comment (` #…`) only when outside single or double quotes.
+fn strip_yaml_comment(v: &str) -> &str {
+    let mut quote: Option<char> = None;
+    let mut prev_space = false;
+    let mut escaped = false;
+    for (i, c) in v.char_indices() {
+        if escaped {
+            escaped = false;
+            prev_space = false;
+            continue;
+        }
+        if quote == Some('"') && c == '\\' {
+            escaped = true;
+            prev_space = false;
+            continue;
+        }
+        if let Some(q) = quote {
+            if c == q {
+                quote = None;
+            }
+        } else if c == '"' || c == '\'' {
+            quote = Some(c);
+        } else if c == '#' && prev_space {
+            return &v[..i];
+        }
+        prev_space = c.is_whitespace();
+    }
+    v
+}
+
 /// The front matter's line count, its meta and whether sections are numbered.
 fn front_matter(lines: &[&str]) -> (usize, Meta, bool) {
     let mut meta = Meta::default();
@@ -109,7 +139,7 @@ fn front_matter(lines: &[&str]) -> (usize, Meta, bool) {
             continue;
         }
         key.clone_into(&mut field);
-        let value = unquote(value.split(" #").next().unwrap_or(value));
+        let value = unquote(strip_yaml_comment(value));
         match key {
             "title" => meta.title = value,
             "date" => meta.date = value,
@@ -466,5 +496,13 @@ mod tests {
             p.figures.get(&1),
             Some(&("1".to_owned(), "Flow".to_owned()))
         );
+    }
+
+    #[test]
+    fn front_matter_preserves_hashes_inside_quoted_values_and_strips_inline_comments() {
+        let doc = "---\ntitle: \"Lab #3: MOSFET Biasing\"\ndate: 2026 # draft\n---\n\nBody.\n";
+        let p = prepare(doc);
+        assert_eq!(p.meta.title, "Lab #3: MOSFET Biasing");
+        assert_eq!(p.meta.date, "2026");
     }
 }

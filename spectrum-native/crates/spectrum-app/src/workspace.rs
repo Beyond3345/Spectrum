@@ -26,9 +26,11 @@ mod pdf_extras;
 mod preview;
 mod references;
 mod rename;
+mod review;
 mod sidebar;
 mod suggest;
 mod todos;
+mod told;
 mod tools;
 mod view;
 mod words;
@@ -151,6 +153,10 @@ pub struct WorkspaceView {
 
     view: ViewMode,
     tools_open: bool,
+    /// The Tools panel's open tab.
+    tools_tab: spectrum_theme::ToolsTab,
+    /// Tools › Review and its run (session 7c).
+    review: review::Review,
     /// Compile's menu is showing.
     compile_menu: bool,
     /// What the compile menu read from disk when it opened.
@@ -216,6 +222,11 @@ pub struct WorkspaceView {
     /// The Assistant panel and the edits it offers, made when first opened.
     assistant: Option<assistant::Assistant>,
     assistant_source: Option<crate::assistant::Source>,
+    /// The Project instructions sheet, while open (session 6g).
+    instructions_sheet: Option<(
+        Entity<crate::instructions::sheet::InstructionsSheet>,
+        Subscription,
+    )>,
     /// Research and the Reference Helper (session 7b).
     refs: references::Refs,
     /// The PDF pane's memory, documents, Live and Markdown preview (session 4c).
@@ -350,6 +361,8 @@ impl WorkspaceView {
             outline_includes: Task::ready(()),
             view: ViewMode::default(),
             tools_open: false,
+            tools_tab: spectrum_theme::ToolsTab::Logs,
+            review: review::Review::default(),
             compile_menu: false,
             menu_info: compile_settings::MenuInfo::default(),
             menu_task: Task::ready(()),
@@ -408,6 +421,7 @@ impl WorkspaceView {
             package_task: Task::ready(()),
             assistant: None,
             assistant_source: None,
+            instructions_sheet: None,
             refs: references::Refs::default(),
             extras: pdf_extras::PdfExtras::default(),
             insights: None,

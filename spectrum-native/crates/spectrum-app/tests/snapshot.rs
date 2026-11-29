@@ -12,6 +12,10 @@
 
 #[cfg(target_os = "macos")]
 mod mac {
+    /// Session 6g's screens.
+    mod told {
+        include!("snapshot/told.rs");
+    }
     /// Session 11f's plan audit at the narrowest widths.
     mod audit {
         include!("snapshot/audit.rs");
@@ -19,6 +23,11 @@ mod mac {
     /// Session 11c's To-dos tab.
     mod todos {
         include!("snapshot/todos.rs");
+    }
+
+    /// Session 7c's Tools › Review.
+    mod review {
+        include!("snapshot/review.rs");
     }
 
     use gpui_kit::{
@@ -414,10 +423,16 @@ def f(x):
             platform,
             std::sync::Arc::new(spectrum_ui::Assets),
         );
-        // `SPECTRUM_SNAPSHOT=settings` renders Settings alone
-        if std::env::var_os("SPECTRUM_SNAPSHOT").is_some_and(|v| v == "settings") {
+        // `SPECTRUM_SNAPSHOT=settings` renders Settings alone, `=told` session 6g's screens
+        let alone: Option<fn(&mut VisualTestAppContext, &Path)> =
+            match std::env::var("SPECTRUM_SNAPSHOT").as_deref() {
+                Ok("settings") => Some(settings_window),
+                Ok("told") => Some(told::told),
+                _ => None,
+            };
+        if let Some(alone) = alone {
             let temp = tempfile::tempdir().unwrap();
-            settings_window(&mut cx, temp.path());
+            alone(&mut cx, temp.path());
             return;
         }
 
@@ -450,6 +465,12 @@ def f(x):
             cx.update(spectrum_editor::init);
             spectrum_app::runtime::init().unwrap();
             only(&mut cx, &paths, temp.path());
+            return;
+        }
+        // SPECTRUM_SNAPSHOT_ONLY=review: just Tools › Review (session 7c)
+        if std::env::var("SPECTRUM_SNAPSHOT_ONLY").as_deref() == Ok("review") {
+            cx.update(spectrum_editor::init);
+            review::screens(&mut cx, &paths, temp.path());
             return;
         }
         // SPECTRUM_SNAPSHOT_ONLY=insert: just the Insert figure and table pictures
@@ -545,9 +566,11 @@ def f(x):
         widths(&mut cx, temp.path());
         settings_window(&mut cx, temp.path());
         insert_tools(&mut cx, &paths, temp.path());
+        told::told(&mut cx, temp.path());
         audit::narrow(&mut cx, &paths, temp.path());
         insights(&mut cx, &paths, temp.path());
         todos::screens(&mut cx, &paths, temp.path());
+        review::screens(&mut cx, &paths, temp.path());
         pdf_extras(&mut cx, &paths, temp.path());
     }
 

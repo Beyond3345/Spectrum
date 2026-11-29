@@ -8,6 +8,9 @@
 //! the isolated copy and its proposal, or the project after a checkpoint), [`sandbox`] and [`network`] (what a
 //! program an agent's work starts may reach), [`mcp`] (the user's MCP servers, and Spectrum's own tools server)
 //! and [`acp`] (the bridge to local agents).
+//!
+//! The user's own word (session 6g): [`personas`], [`skills`] (bundled, own, sharing, an agent's home),
+//! [`memory`] (lines remembered per project) and [`instructions`] (`AGENTS.md` and other agents' files).
 
 pub mod acp;
 pub mod agent;
@@ -15,14 +18,19 @@ pub mod assistant;
 mod client;
 mod endpoint;
 mod error;
+pub mod instructions;
 pub mod mcp;
+pub mod memory;
 pub mod network;
 mod ollama;
+pub mod personas;
 mod presets;
 mod prices;
 mod provider;
 mod roles;
 pub mod sandbox;
+pub mod skills;
+mod store;
 mod tools_main;
 mod types;
 pub mod workspace;
@@ -41,6 +49,7 @@ pub use provider::{
     provider,
 };
 pub use roles::{ModelRole, role_config, role_config_refs};
+pub use store::StoreError;
 pub use tokio_util::sync::CancellationToken;
 pub use tools_main::tools_main;
 pub use types::{

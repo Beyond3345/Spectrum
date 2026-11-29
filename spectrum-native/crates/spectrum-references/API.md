@@ -40,6 +40,15 @@ the crate; the ledger links here.
   `forget_key`, `search_library`, `import_refs`, `pick_citation`, `sync_collection(root, &SyncOptions) -> SyncOutcome`;
   `item_from_entry`, `clean_entry`.
 - `review`: `ReviewInput::read(root, doc, log, failed, Option<PdfFacts>)` (+ `diagnostics`, `anonymous`, `accessibility_tags`),
-  `run_review` → `Vec<Finding { group, severity, message, file, line, page, fixable }>`, `review_gaps`, `check_references`.
+  `run_review` → `Vec<Finding { group, severity, message, file, line, page, fixable }>` (`.id()`, `.place()`), `review_gaps`,
+  `check_references`. `PdfFacts.figures_without_alt` is `Option` (`None`: tags not read, says so). 7c: `verify_entries(root,
+  doc) -> BibChoice { entries, read }` (the `.bib` files the document loads, else every one, and what was read), `check_head`,
+  `check_counts`, `check_report`, `date_words`; the AI review `AiPlan::read(root, doc)` (`document_files` in reading order,
+  `review_parts` at `REVIEW_BUDGET` 160k characters, the `.bib` keys) `.request(part, summary, &findings) -> spectrum_ai::Request`,
+  `.read_answer(part, text) -> AiReview { summary, strengths, score, confidence, findings: Vec<AiFinding>, limits, files }`
+  (`read_review`: JSON past `<think>` and single backslashes, each point anchored by its quote), `.part_line`, `.parts_limit`,
+  `merge_part`; `Results { groups: HashMap<Group, GroupResult { doc, findings, gap, waiting, pages }>, exist: Option<Result<Verified,
+  String>>, ai: Option<Result<AiReview, String>> }` with `.counts_line(&hidden)` and `.report(doc, at, &hidden)` (Copy report),
+  `exist_id`, `score_line`.
 - Errors: `RefError` (Display = user copy, `.notice()`). Tests: `tests/{bib_roundtrip,resolve,research,zotero,review}.rs` on a local
   server (`tests/support`), fixtures in `tests/fixtures`.

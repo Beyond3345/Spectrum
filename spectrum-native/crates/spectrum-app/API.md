@@ -134,8 +134,8 @@ the crate; the ledger links here.
   the palette's appearance commands save them too.
 - Keys typed into Settings go to the keystore (`settings::rows::store_key`); settings keep `spectrum-key:` references.
   `WorkspaceView::use_settings(settings, window, cx)` applies a change to an open workspace (PDF paper, compile reads, checks re-run).
-- Hooks for other sessions: Agents' cards (6f), Skills (6g), the LanguageTool download (5d), Opening files (10a) and This computer's name
-  (8b) are `Section::{LocalAgents, Skills, NotYet}` rows reading "Not in this build yet" (`SettingsView::section`).
+- Hooks for other sessions: Agents' cards (6f), the LanguageTool download (5d), Opening files (10a) and This computer's name
+  (8b) are `Section::{LocalAgents, NotYet}` rows reading "Not in this build yet" (`SettingsView::section`).
 - Snapshots: `SPECTRUM_SNAPSHOT=settings cargo test -p spectrum-app --test snapshot` renders `settings-*` alone (also in the full run),
   including `settings-narrow-*` at the window's smallest size.
 
@@ -174,6 +174,22 @@ the crate; the ledger links here.
 - `tags::{tag, Look, badge, hue}`: the plan's `.tag` pill. Snapshots `research-*`, `reference-helper-*`, `standard-menu-*` (also
   at 200/268 px and 280/900 px).
 
+## Personas, skills, project instructions (session 6g; `instructions.rs`, `instructions/sheet.rs`, `assistant/told.rs`, `settings/skills.rs`, `workspace/told.rs`)
+
+- `instructions::{skills_dir() ($SPECTRUM_SKILLS, Resources/skills, skills beside the exe, else the repo's), skill_store(&paths),
+  ProjectLink { root, id, cache_dir, main_file }}` (`.instructions()`, `.memory(&paths)`); `instructions::sheet::InstructionsSheet`
+  (AGENTS.md with Use it, the remembered lines, other agents' files with Allow / Leave out / Allow all / Leave all out) emits
+  `InstructionsEvent::{Close, Open(rel), Changed}`; `sheet::agent_name(id)`.
+- Assistant: `set_project(ProjectFn)` (the workspace sets it), `refresh_told` (deferred, off the UI thread), `set_persona`,
+  `persona`, `set_message(text)` (as if typed; `/word` opens the skills menu), `pick_skill(id)`, `picked_skill`. Every request's
+  `Context.instructions` = persona (or default) and `/` skill blocks, then the approved AGENTS.md and remembered lines. New events
+  `AssistantEvent::{OpenFile(rel), ShowInstructions}` (the chip row's Memory chip).
+- Workspace: `project_link()`, `show_instructions`, `instructions_sheet()`; a saved instruction file (any `read_by` path) is
+  approved/allowed as the user's own (`Instructions::saved`).
+- Settings: `SettingsView::set_project(Option<root>)` (the shell sets it from the open workspace; Skills' "This project" scope),
+  `open_skill(id)`, `new_skill()`, `skills()`; `settings::tag_colour`. The Skills pane replaces 11a's placeholder.
+- Snapshots: `SPECTRUM_SNAPSHOT=told` (also in the full run; cases in `tests/snapshot/told.rs`): `assistant-told-*`, `assistant-skill-*`,
+  `instructions-sheet-*`, `settings-skills-*`, `settings-skill-files-*`, `settings-skill-new-*`, each also `-narrow-` at 860 × 520.
 ## Document insights (session 11d; `insights.rs`, `insights/*.rs`, `workspace/insights.rs`)
 
 - `insights::InsightsPanel::new(root, cache_dir, cx)` (Blueprint 8, in the PDF pane's place): `refresh(Request { doc, files, open,
@@ -190,6 +206,25 @@ the crate; the ledger links here.
   Tinymist's `LspEvent::TypstWords` feeds the Typst word count.
 - Tests: `insights/tests.rs`; snapshots `insights-{overview,headings,labels}-{240,430}-{light,dark}`, `insights-workspace-*`
   (`SPECTRUM_SNAPSHOT_ONLY=insights`).
+
+## Tools › Review (session 7c; `review.rs`, `review/{run,view}.rs`, `workspace/{review,tools}.rs`)
+
+- `review::ReviewPanel::new(root, Source, cx)` (the Review tab's body, Blueprint 7's rows): `set_doc`, `set_ai_ready`, `run(Vec<Check>)`
+  (emits `Run`), `stop`, `reset`, `set_open(check, bool)`, `dismiss(id)`, `restore_dismissed`, `set_anonymous`, `set_accessibility_tags`,
+  `note_change`, `run_all_checks`, `results() -> &Results`, `last_run() -> Option<&LastRun { at, doc, changed }>`, `group_status`,
+  `scroll_to_end`, `reader_sheet(cx)` (the screen reader view); the workspace feeds it with `set_step`, `set_group(group, result, done)`,
+  `ran(doc)`. Emits `ReviewEvent::{Run(Vec<Check>), Stop, Jump { file, line }, ShowPage(page), ShowInPdf { file, line }, Fix { prompt,
+  file, line }, SendToAgent(text)}`. `Check::{Group(Group), Verify, Ai}` (`ALL`, `label`, `brief`, `description`, `tags(doc, a11y)`),
+  `checks_for(doc)` (Typst and Markdown: no Accessibility or Submission). Results are kept per project root until Spectrum quits.
+  Verify citations and the AI review run in the panel (`review/run.rs`: `verify_entries` + `check_references` on Tokio; the AI review
+  through the Assistant's `Source` with `ModelRole::Main`, a part at a time, Stop keeps the parts done).
+- Workspace: `tools_tab()`, `set_tools_tab(ToolsTab, window, cx)` (Logs and Review; Versions and GitHub still say "not in this build"),
+  `review_panel()`. A run saves, reads the source off the UI thread (TexLab's diagnostics for every file kept from `lsp_diagnostics`),
+  shows the source half, then for the PDF groups compiles first unless the last compile is this document's and its PDF is newer than
+  every file it reads and every `.bib` (polls the compile every 200 ms), and reads the PDF with `PdfEngine::facts`. No compile of this
+  document: gaps say "Compile first", never an old log. `LastCompile.pdf` added. Fix with AI opens the file at the line and sends an
+  `Ask::Chat` to the Assistant; Send to agent goes to the Assistant too (the agent workspace is 6e).
+- Tests: `review/tests.rs`, `tests/review.rs`; snapshots `review-{,narrow-}{light,dark}{,-idle,-ai}` (`SPECTRUM_SNAPSHOT_ONLY=review`).
 
 ## Plan audit (session 11f)
 

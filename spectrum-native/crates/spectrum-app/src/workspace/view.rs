@@ -884,6 +884,8 @@ impl Render for WorkspaceView {
             .children(self.rename_sheet(&theme, cx))
             .children(self.todo_prompt(&theme, cx))
             .children(self.floats().cloned())
+            .children(self.review_reader(cx))
+            .children(self.instructions_sheet.as_ref().map(|(s, _)| s.clone()))
             .when(self.compile_menu, |d| {
                 // a click anywhere else (the chevron too) closes the menu
                 d.child(div().absolute().inset_0().occlude().on_mouse_down(
