@@ -7,7 +7,7 @@ the crate; the ledger links here.
 
 - `runtime::init()`, `runtime::spawn_tokio(fut).await -> Result<T, RuntimeError>` — every Tokio
   future from GPUI code goes through this.
-- `VERSION` (`$SPECTRUM_VERSION` at build time, else the crate's; Settings rows, first run, `spectrum --version`).
+- `VERSION` (`$SPECTRUM_VERSION` at build time, else the crate's; the sidebars' Settings rows, Settings, `spectrum --version`).
   `log_resources(&paths)`: one info line "bundled resources" with where PDFium, Tectonic, Typst, TexLab, the
   dictionaries and templates were found (main.rs calls it on a thread; `cargo xtask package-mac` checks it).
 - `init(mode, style, cx)`: kit, theme, key bindings. `shell::ShellView::new(AppPaths, window, cx)` is the window root:
@@ -17,13 +17,13 @@ the crate; the ledger links here.
 - `home::HomeView` (`HomeEvent::Open(root)`), `home::{load_projects, new_project, time_ago, ProjectCard}` (see below).
 - `workspace::WorkspaceView` (`WorkspaceEvent::ShowProjects`; `open(rel, window, cx)` (opens the folders above it), `refresh`,
   `quick_open_items(theme)`, `set_compiling(bool)`, `set_expanded(rel, open)`, `is_expanded`, `visible_rows`, `selected`,
-  `open_file`). Files is a tree (`workspace/files.rs`: `file_items`, `visible`, `tree_key`; files before folders, all
+  `open_file`, `set_sidebar_width(px)` (as a drag of its edge; the narrow sweep)). Files is a tree (the main file wears a "Main" tag) (`workspace/files.rs`: `file_items`, `visible`, `tree_key`; files before folders, all
   folders start closed, open folders kept per project in memory for the app's run; arrows/Home/End/Enter on rows): title bar, 268 px sidebar (Files / Research / To-dos tabs, Outline and
   Settings docked at its foot, the version in the Settings row), the editor pane (toolbar, tabs, editor or preview), the PDF pane, the Tools panel under both.
   Session 10a: update pill before Compile in `title_bar`, update card in Home (`// session 10a` comments).
 - `file_ops::{create_file, create_folder, rename, move_to_bin, editable, unfit_name, BIN}` (blocking; background only).
 - `theme_preview::ThemePreviewView` — reachable from the palette ("Show theme preview").
-- `first_run::FirstRunView` (Blueprint 11; `FirstRunEvent::{Leave, Templates, Opened(root)}`, `set_status(EngineStatus)`),
+- `first_run::FirstRunView` (Blueprint 11, no version in its title bar; `FirstRunEvent::{Leave, Templates, Opened(root)}`, `set_status(EngineStatus)`),
   `first_run::{EngineStatus, tex_name}`; `ShellView::show_first_run`, `first_run()`; action `ShowSetupPage`.
   `shell::Paths(AppPaths)` global (set by ShellView). main.rs runs `setup::prepare_start` before the window and
   `net::discover` on a thread. The workspace runs `sweep_external_aux` off the UI thread on open and on RefreshFiles
@@ -91,7 +91,8 @@ the crate; the ledger links here.
 ## Assistant (session 6b; `assistant.rs`, `assistant/*.rs`, `workspace/{assistant,suggest}.rs`)
 
 - `assistant::AssistantPanel::new(ContextFn, SelectionFn, Source, window, cx)`: `send(Ask)`, `stop`, `new_chat`, `set_typst`,
-  `note_edits`, `offer_fix`, `is_running`, `focus_input`; emits `AssistantEvent::{Edits { entry, path, blocks, selection }, Close}`.
+  `note_edits`, `offer_fix`, `is_running`, `focus_input`; emits `AssistantEvent::{Edits { entry, path, blocks, selection }, Close, ShowReferences}`.
+  Its header (Blueprint 5) carries the Assistant / References Helper tabs, the last request's effort and the chat's cost.
   `Source = Rc<dyn Fn(ModelRole, Request) -> EventStream>`; `provider_source(Option<AppPaths>)` reads settings and keys per
   request off the UI thread and pumps `LlmClient` on Tokio. Markdown (`assistant/markdown.rs`, pulldown-cmark) and display maths
   (`assistant/maths.rs`: LaTeX → Typst maths → SVG by the bundled Typst, cached; the source shows when it can't).
@@ -160,7 +161,7 @@ the crate; the ledger links here.
 
 - `research::ResearchPanel::new(root, Option<AppPaths>, SelectionFn, window, cx)` (the sidebar's Research tab, Blueprint 6):
   `reload`, `set_tab(Tab::{Search, Claims, Zotero})`, `set_sources_open`, `search`, `open_session(Option<id>)`,
-  `find_citations`, `zotero_sync(added)`; emits `ResearchEvent::{Cite(keys), BibWritten { added }, Jump { file, line },
+  `find_citations`, `zotero_sync(added)`; `research::pin_in_settings(window, cx)` (its "Pin in Settings": Settings › Search & Web); emits `ResearchEvent::{Cite(keys), BibWritten { added }, Jump { file, line },
   Open(rel), Task(ResearchTask)}`. `research::services::{load, zotero}` read settings and the keystore per lookup.
 - `references::ReferenceHelper::new(root, Option<AppPaths>, window, cx)` (Blueprint 6B, beside the Assistant): `resolve`,
   `set_document(text, DocLanguage)` (setup and the ON STANDARD CHANGE preview), `note_switch`, `set_setup`,
@@ -172,3 +173,9 @@ the crate; the ledger links here.
   first when it isn't). Action `spectrum::ToggleReferences` (palette: "Show or hide the Reference Helper").
 - `tags::{tag, Look, badge, hue}`: the plan's `.tag` pill. Snapshots `research-*`, `reference-helper-*`, `standard-menu-*` (also
   at 200/268 px and 280/900 px).
+
+## Plan audit (session 11f)
+
+- `SPECTRUM_SNAPSHOT_ONLY=audit` renders the audited screens (workspace, Home, Assistant, Tools/Logs, palette, first run, the
+  editor's popovers) at the default size and at their narrowest (`*-narrow-*`: the 860 × 520 window, sidebar 200 px, editor
+  pane 280 px), light and dark (`tests/snapshot/audit.rs`, also in the full run); `settings-from-research-*` checks Pin in Settings.

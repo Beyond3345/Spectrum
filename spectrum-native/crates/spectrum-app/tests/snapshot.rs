@@ -12,6 +12,11 @@
 
 #[cfg(target_os = "macos")]
 mod mac {
+    /// Session 11f's plan audit at the narrowest widths.
+    mod audit {
+        include!("snapshot/audit.rs");
+    }
+
     use gpui_kit::{
         AppContext, Entity, Focusable, VisualTestAppContext, WindowHandle, base::Root, px, size,
     };
@@ -82,9 +87,19 @@ mod mac {
         cx: &mut VisualTestAppContext,
         paths: AppPaths,
     ) -> (WindowHandle<Root>, Entity<ShellView>) {
+        open_shell_sized(cx, paths, 1280., 800.)
+    }
+
+    /// The window at `width` × `height` (860 × 520 is the smallest the app allows).
+    fn open_shell_sized(
+        cx: &mut VisualTestAppContext,
+        paths: AppPaths,
+        width: f32,
+        height: f32,
+    ) -> (WindowHandle<Root>, Entity<ShellView>) {
         let mut shell = None;
         let window = cx
-            .open_offscreen_window(size(px(1280.), px(800.)), |window, cx| {
+            .open_offscreen_window(size(px(width), px(height)), |window, cx| {
                 let view = cx.new(|cx| ShellView::new(paths, window, cx));
                 shell = Some(view.clone());
                 cx.new(|cx| Root::new(view, window, cx))
@@ -199,6 +214,11 @@ def f(x):
 ~~Old remark~~ <!-- TODO tidy -->
 ";
 
+    thread_local! {
+        /// The editor windows' width: 820, or the editor pane's narrowest (280) for the sweep.
+        static EDITOR_WIDTH: std::cell::Cell<f32> = const { std::cell::Cell::new(820.) };
+    }
+
     /// The editor alone in a window, focused, with the cursor at the first `needle`.
     fn open_editor(
         cx: &mut VisualTestAppContext,
@@ -208,7 +228,7 @@ def f(x):
     ) -> (WindowHandle<Root>, Entity<EditorView>) {
         let mut editor = None;
         let window = cx
-            .open_offscreen_window(size(px(820.), px(860.)), |window, cx| {
+            .open_offscreen_window(size(px(EDITOR_WIDTH.get()), px(860.)), |window, cx| {
                 let document = cx.new(|cx| SharedDocument::new(text, Some(language), cx));
                 let view = cx.new(|cx| EditorView::new(document, window, cx));
                 view.update(cx, |v, cx| {
@@ -431,6 +451,21 @@ def f(x):
         let project = mockup_project(temp.path());
 
         cx.update(spectrum_editor::init);
+        // SPECTRUM_SNAPSHOT_ONLY=audit: the plan audit's screens (session 11f), default and narrowest
+        // SPECTRUM_SNAPSHOT_ONLY=narrow: the narrow sweep alone
+        if std::env::var("SPECTRUM_SNAPSHOT_ONLY").as_deref() == Ok("narrow") {
+            audit::narrow(&mut cx, &paths, temp.path());
+            return;
+        }
+        if std::env::var("SPECTRUM_SNAPSHOT_ONLY").as_deref() == Ok("audit") {
+            spectrum_app::runtime::init().unwrap();
+            audit::screens(&mut cx, &paths, temp.path(), &project);
+            first_run(&mut cx, temp.path());
+            projects_home(&mut cx, temp.path());
+            assistant(&mut cx, &paths, temp.path());
+            writing_loop(&mut cx, &paths, temp.path());
+            return;
+        }
         editor_theme_snapshots(&mut cx);
         for (suffix, mode) in [("light", ThemeMode::Light), ("dark", ThemeMode::Dark)] {
             set_theme(&mut cx, mode, ColourStyle::Spectrum);
@@ -490,6 +525,7 @@ def f(x):
         widths(&mut cx, temp.path());
         settings_window(&mut cx, temp.path());
         insert_tools(&mut cx, &paths, temp.path());
+        audit::narrow(&mut cx, &paths, temp.path());
     }
 
     /// Blueprint 13A and 13B: Insert figure with two project figures as sub-figures, Insert table
@@ -1109,6 +1145,12 @@ The measurements agree with the model to within two per cent.
                 });
             });
             save(cx, window, &format!("first-run-{suffix}"));
+            let (small, shell) = open_shell_sized(cx, paths.clone(), 860., 520.);
+            cx.update_window(small.into(), |_, window, cx| {
+                shell.update(cx, |s, cx| s.show_first_run(window, cx));
+            })
+            .unwrap();
+            save(cx, small, &format!("first-run-narrow-{suffix}"));
         }
     }
 
@@ -1252,6 +1294,8 @@ The measurements agree with the model to within two per cent.
             .unwrap();
             settle(cx);
             save(cx, window, &format!("template-gallery-{suffix}"));
+            let (small, _) = open_shell_sized(cx, paths.clone(), 860., 520.);
+            save(cx, small, &format!("projects-home-narrow-{suffix}"));
         }
     }
     /// Research with a saved session (no network: the session is on disk), its Claims Ledger, the Reference
