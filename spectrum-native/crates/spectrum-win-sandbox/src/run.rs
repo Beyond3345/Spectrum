@@ -31,7 +31,7 @@ const RUNTIME_CAPABILITY: &str = "spectrumSandboxRuntime";
 /// What a run must undo, whatever happened.
 struct Cleanup {
     fs: Option<WinFs>,
-    /// The per-run grants made or begun, with whether their low label is to be reset.
+    /// The per-run grants made or begun, with whether low labels in them are to be reset.
     granted: Vec<(String, bool)>,
     profile: Option<Profile>,
 }
@@ -110,7 +110,8 @@ fn isolate(
 
     for granted in &launch.grants {
         if granted.access != Access::Runtime {
-            let labelled = low_integrity && granted.access == Access::Write;
+            // in either tier: Windows labels low whatever a sandboxed program makes
+            let labelled = granted.access == Access::Write;
             cleanup.granted.push((granted.path.clone(), labelled));
         }
         for message in grant::grant(fs, granted, low_integrity)? {
@@ -142,8 +143,8 @@ fn isolate(
     {
         // Windows would refuse the launch with error 203, which names no variable
         return Err(Failure::os(
-            "An AppContainer cannot start without LOCALAPPDATA in its environment, and neither \
-             the request nor Spectrum's own environment has it.",
+            "An AppContainer cannot start without LOCALAPPDATA, and Spectrum's own environment \
+             has none.",
         ));
     }
     let environment = cmdline::environment_block(&variables);

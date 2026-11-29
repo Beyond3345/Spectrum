@@ -19,8 +19,12 @@ the crate; the ledger links here.
 - The caller's part: a native `.exe` (an npm shim becomes `node.exe` + script, with `--preserve-symlinks
   --preserve-symlinks-main`); real paths (`std::fs::canonicalize`); no grant on a drive, the profile or Windows'
   folder, none overlapping; `cwd` in a grant; `TEMP`, `USERPROFILE` and the like in `env`, set to a `Write` grant.
-  `Write`/`Read` grants are revoked after the run and refuse links and hardlinks; `Runtime` grants (engines, TeX
-  trees) stay. Scan a workspace for links again before Spectrum reads it back: the program may have made some.
+  Not an `AppContainer`'s `LOCALAPPDATA`, `TEMP` and `TMP`: Windows sets them to the container's own folder
+  (`%LOCALAPPDATA%\Packages\<run>\AC` and its `Temp`, gone with the run), and the worker passes its own
+  `LOCALAPPDATA` for that whatever `env` says (without one Windows refuses the launch, error 203).
+  `Write`/`Read` grants are revoked after the run (entries, and the low label Windows puts on what the program
+  made) and refuse links and hardlinks; `Runtime` grants (engines, TeX trees) stay, stamped once for each tier.
+  Scan a workspace for links again before Spectrum reads it back: the program may have made some.
 - Wire format v1 (`protocol`): JSON lines on the worker's stdin/stdout. A `Request`, then `Control::{Stdin { data:
   base64 }, CloseStdin, Kill}`; back come `Event::{Started, Stdout, Stderr, Warning, Exit { code, reason },
   Error { kind, message }}`. The worker's stdin closing is a kill.

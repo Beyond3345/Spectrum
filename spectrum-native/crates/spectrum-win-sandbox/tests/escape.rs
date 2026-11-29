@@ -297,6 +297,31 @@ fn an_app_container_has_no_network_and_never_this_computers_ports() {
     assert_said(&open, tier, &format!("connect {local} denied"));
 }
 
+/// Windows points an `AppContainer`'s `LOCALAPPDATA`, `TEMP` and `TMP` at the container's own
+/// folder, whatever the request says. The worker's part is that the folder is there, and gone
+/// with the run.
+#[test]
+fn an_app_container_has_a_temporary_folder_of_its_own() {
+    let bed = Bed::new();
+    let tier = Tier::AppContainer;
+    let mut request = bed.request(tier, &["temp", "-"]);
+    for name in ["LOCALAPPDATA", "TEMP", "TMP"] {
+        request
+            .env
+            .insert(name.to_owned(), text(&bed.work).to_owned());
+    }
+    let output = start(&request).wait().unwrap();
+    assert_said(&output, tier, "temp - ok ");
+    let printed = String::from_utf8_lossy(&output.stdout);
+    let made = printed
+        .lines()
+        .find_map(|line| line.strip_prefix("temp - ok "))
+        .map(Path::new)
+        .unwrap();
+    assert!(!made.starts_with(&bed.root), "{made:?}");
+    assert!(!made.exists(), "{made:?} outlived its run");
+}
+
 #[test]
 fn the_restricted_tier_is_pointed_at_the_gate_and_says_it_is_not_enforced() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();

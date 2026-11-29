@@ -53,9 +53,11 @@ fn gate_variables(port: u16) -> [(&'static str, String); 4] {
 /// and the loader need them), and with a gate its proxy variables in place of any the request
 /// carries (`ALL_PROXY` too: the user's own proxy is the gate's business).
 ///
-/// A `container` (the `AppContainer` tier) gets the worker's `LOCALAPPDATA` as well when the
-/// request has none: Windows finds the container's own folder through that variable of the new
-/// environment, and without it refuses to start the program (error 203, which names nothing).
+/// A `container` (the `AppContainer` tier) gets the worker's `LOCALAPPDATA`, whatever the
+/// request says. Windows takes that variable of the new environment for where the container's
+/// own folder is: without it the program is not started (error 203, which names nothing), and
+/// the program's `LOCALAPPDATA`, `TEMP` and `TMP` become `…\Packages\<container>\AC` and its
+/// `Temp` under it. Only under the worker's own is that the folder made with the profile.
 pub(crate) fn environment(
     requested: &BTreeMap<String, String>,
     own: impl Fn(&str) -> Option<String>,
@@ -67,15 +69,18 @@ pub(crate) fn environment(
         .iter()
         .map(|(name, value)| (name.to_uppercase(), (name.clone(), value.clone())))
         .collect();
-    for name in ["SystemRoot", "windir"]
-        .into_iter()
-        .chain(container.then_some(LOCAL_APP_DATA))
-    {
+    for name in ["SystemRoot", "windir"] {
         if let Some(value) = own(name) {
             variables
                 .entry(name.to_uppercase())
                 .or_insert((name.to_owned(), value));
         }
+    }
+    if container && let Some(value) = own(LOCAL_APP_DATA) {
+        variables.insert(
+            LOCAL_APP_DATA.to_owned(),
+            (LOCAL_APP_DATA.to_owned(), value),
+        );
     }
     if let Some(port) = gate {
         variables.remove("ALL_PROXY");
@@ -160,29 +165,30 @@ mod tests {
     }
 
     /// Windows refuses to start an `AppContainer` whose environment has no `LOCALAPPDATA`
-    /// (error 203), so a request without one gets the worker's.
+    /// (error 203), and sends its temporary files to a folder that is not there when the
+    /// variable is not the worker's own.
     #[test]
-    fn a_container_gets_the_workers_local_app_data_when_the_request_has_none() {
+    fn a_container_gets_the_workers_local_app_data_whatever_the_request_says() {
         let own = |name: &str| Some(format!(r"C:\own\{name}"));
-        let names = |variables: Vec<(String, String)>| -> Vec<String> {
-            variables.into_iter().map(|(name, _)| name).collect()
+        let local = |variables: Vec<(String, String)>| -> Vec<(String, String)> {
+            variables
+                .into_iter()
+                .filter(|(name, _)| name.eq_ignore_ascii_case(LOCAL_APP_DATA))
+                .collect()
         };
+        let workers = [(LOCAL_APP_DATA.to_owned(), r"C:\own\LOCALAPPDATA".to_owned())];
         assert_eq!(
-            names(environment(&requested(&[]), own, None, true)),
-            ["LOCALAPPDATA", "SystemRoot", "windir"]
+            local(environment(&requested(&[]), own, None, true)),
+            workers
         );
-        // the request's own wins, whatever its case; the other tier needs none
-        let kept = environment(
-            &requested(&[("LocalAppData", r"D:\L")]),
-            |_| None,
-            None,
-            true,
-        );
-        assert_eq!(kept, [("LocalAppData".to_owned(), r"D:\L".to_owned())]);
+        let asked = requested(&[("LocalAppData", r"D:\L")]);
+        assert_eq!(local(environment(&asked, own, None, true)), workers);
+        // the other tier keeps the request's, and gets none it did not ask for
         assert_eq!(
-            names(environment(&requested(&[]), own, None, false)),
-            ["SystemRoot", "windir"]
+            local(environment(&asked, own, None, false)),
+            [("LocalAppData".to_owned(), r"D:\L".to_owned())]
         );
+        assert_eq!(local(environment(&requested(&[]), own, None, false)), []);
     }
 
     #[test]
