@@ -71,7 +71,7 @@ pub(crate) fn write_pretty<T: Serialize>(path: &Path, value: &T) -> Result<(), C
 
 /// Writes through a temp file in the same folder and a rename, so readers never see half a file. Keeps the
 /// file's permissions.
-pub(crate) fn write_atomic(path: &Path, data: &[u8]) -> Result<(), CoreError> {
+pub fn write_atomic(path: &Path, data: &[u8]) -> Result<(), CoreError> {
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     let dir = path.parent().unwrap_or(Path::new("."));
     fs::create_dir_all(dir).map_err(|e| CoreError::io("couldn't create", dir, e))?;
