@@ -3,7 +3,11 @@
 //! `cargo xtask check` runs the gate every session must pass before it commits.
 //! `cargo xtask fetch-pdfium [--target <triple>]` downloads the pinned PDFium (`assets/pdfium.json`)
 //! into `target/pdfium/<triple>/`, where spectrum-pdf's tests and a dev build find it.
+//! `cargo xtask package-mac [--version <v>] [--out <folder>]` builds, signs and checks the Apple
+//! silicon DMG (`package_mac.rs`).
 
+#[cfg(target_os = "macos")]
+mod package_mac;
 mod pdfium;
 
 use std::process::{Command, ExitCode};
@@ -48,11 +52,31 @@ fn main() -> ExitCode {
                 }
             }
         }
+        Some("package-mac") => package_mac(&args[1..]),
         _ => {
-            eprintln!("usage: cargo xtask check | fetch-pdfium [--target <triple>]");
+            eprintln!(
+                "usage: cargo xtask check | fetch-pdfium [--target <triple>] | package-mac [--version <v>] [--out <folder>]"
+            );
             ExitCode::FAILURE
         }
     }
+}
+
+#[cfg(target_os = "macos")]
+fn package_mac(args: &[String]) -> ExitCode {
+    match package_mac::run_cli(args) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("package-mac: {e:#}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn package_mac(_args: &[String]) -> ExitCode {
+    eprintln!("package-mac runs on an Apple silicon Mac");
+    ExitCode::FAILURE
 }
 
 fn check() -> ExitCode {

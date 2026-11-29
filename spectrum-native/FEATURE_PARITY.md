@@ -233,7 +233,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 
 | # | Feature | 2.8.1 source | 3.0.0 session | Status |
 |---|---|---|---|---|
-| LS1 | TexLab 5.26 bundled, started per open project | be/services/texlabService.js | 5a/5c | partial (4b starts TexLab and Tinymist for a project when this computer has them and keeps open files in step; bundling: 10) |
+| LS1 | TexLab 5.26 bundled, started per open project | be/services/texlabService.js | 5a/5c | partial (4b starts TexLab and Tinymist for a project when this computer has them and keeps open files in step; bundled in the app by `cargo xtask package-mac`) |
 | LS2 | TexLab squiggles: undefined refs/cites, duplicate/unused labels, missing braces, wrong `\end`, `.bib` mistakes, with hover message | fe/editor/lsp/texlab.ts | 5c | partial (4b: underlines from the server's diagnostics, not yet run against a real TexLab; hover message: 5c) |
 | LS3 | Hover shows a citation's entry or what a `\ref` points to | fe/editor/lsp/texlab.ts | 5c | not started |
 | LS4 | Go to definition `F12` / `⌘`-click on `\ref`, `\cite`, `\input` | fe/editor/lsp/texlab.ts | 5c | not started |
@@ -822,7 +822,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | OS11 | Bin / Recycle Bin for deletes | be/routes/projects.js (trash) | 1c | built |
 | OS12 | Liquid Glass app icon on macOS 26; Fluent icons on Windows; SF Symbols on Mac | fe/app/Icon.tsx | 10b / 0b | not started |
 | OS13 | Windows: per-user installer, no admin, Start menu, `%APPDATA%\com.beyond3345.spectrum` | src-tauri (NSIS) | 10c | not started |
-| OS14 | Mac DMG layout, ad-hoc signing, hardened runtime, macOS 13.5+ | tauri/tauri.conf.json | 10b | not started |
+| OS14 | Mac DMG layout, ad-hoc signing, hardened runtime, macOS 13.5+ | tauri/tauri.conf.json | 10b | partial (beta: `cargo xtask package-mac` builds the app and DMG, ad hoc or Developer ID with the hardened runtime, 13.5+, document types; no Finder window layout, notarising: 10b) |
 | OS15 | Links open in the default browser | tauri plugin opener | 10a | not started |
 | OS16 | Data dir `com.beyond3345.spectrum`, Windows `Ctrl` for `⌘` key labels | — | 1a / 2e | built (paths) |
 

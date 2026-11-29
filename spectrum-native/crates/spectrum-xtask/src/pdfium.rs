@@ -6,7 +6,7 @@ use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-fn workspace() -> PathBuf {
+pub(crate) fn workspace() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
@@ -43,16 +43,7 @@ pub fn fetch(target: &str) -> Result<PathBuf> {
 
     std::fs::create_dir_all(&dir)?;
     let archive = dir.join("download.tgz");
-    eprintln!("downloading {url}");
-    run(Command::new("curl")
-        .args(["-fsSL", "--retry", "3", "-o"])
-        .arg(&archive)
-        .arg(url))?;
-    let got = hex(&Sha256::digest(std::fs::read(&archive)?));
-    if got != sha256 {
-        let _ = std::fs::remove_file(&archive);
-        bail!("SHA-256 mismatch for {url}: expected {sha256}, got {got}");
-    }
+    download(url, sha256, &archive)?;
 
     // relative paths: GNU tar (Git Bash on Windows) reads `C:` as a remote host
     let unpack = dir.join("unpack");
@@ -70,7 +61,28 @@ pub fn fetch(target: &str) -> Result<PathBuf> {
     Ok(library)
 }
 
-fn run(command: &mut Command) -> Result<()> {
+/// Downloads `url` to `to` and checks it against `sha256` (hex); a file that doesn't match is removed.
+pub(crate) fn download(url: &str, sha256: &str, to: &Path) -> Result<()> {
+    eprintln!("downloading {url}");
+    run(Command::new("curl")
+        .args(["-fsSL", "--retry", "3", "-o"])
+        .arg(to)
+        .arg(url))?;
+    let got = sha256_file(to)?;
+    if !got.eq_ignore_ascii_case(sha256) {
+        let _ = std::fs::remove_file(to);
+        bail!("SHA-256 mismatch for {url}: expected {sha256}, got {got}");
+    }
+    Ok(())
+}
+
+/// A file's SHA-256 as lower-case hex.
+pub(crate) fn sha256_file(path: &Path) -> Result<String> {
+    let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
+    Ok(hex(&Sha256::digest(bytes)))
+}
+
+pub(crate) fn run(command: &mut Command) -> Result<()> {
     let status = command
         .status()
         .with_context(|| format!("running {command:?}"))?;
