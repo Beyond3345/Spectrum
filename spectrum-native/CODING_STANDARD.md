@@ -48,7 +48,9 @@ The blueprints are samples of the design, not complete specs: they may leave fea
 ## Before you report
 
 Merge the latest `rust-gpui-rewrite-v3` into your branch, resolve any conflicts keeping both sides'
-behaviour, and run the gate again, so the coordinator's merge is clean.
+behaviour, and run the gate again, so the coordinator's merge is clean. Then run
+`cargo xtask check-windows` (clippy for Windows on this Mac via cargo-xwin) and fix everything it
+reports: code behind `cfg(windows)` is never compiled by the Mac gate, and CI is too late to find it.
 
 ## Decisions
 
