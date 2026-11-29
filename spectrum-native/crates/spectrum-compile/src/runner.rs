@@ -8,6 +8,8 @@ mod latex;
 mod markdown;
 mod typst;
 
+pub use typst::{ExportOutcome, TypstExport, export_typst, stop_typst_watch};
+
 use std::path::{Path, PathBuf};
 
 use tokio::sync::mpsc;

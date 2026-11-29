@@ -30,8 +30,9 @@ pub use log_parser::{
 pub use log_paths::copy_log_paths;
 pub use process::CancelToken;
 pub use runner::{
-    BibTool, CompileEvent, CompileOutcome, CompileRequest, CompileStatus, LatexEngine,
-    MarkdownEngine, Runner, SourceCopy, Toolchain, Trust, compile,
+    BibTool, CompileEvent, CompileOutcome, CompileRequest, CompileStatus, ExportOutcome,
+    LatexEngine, MarkdownEngine, Runner, SourceCopy, Toolchain, Trust, TypstExport, compile,
+    export_typst, stop_typst_watch,
 };
 #[cfg(target_os = "macos")]
 pub use sandbox::{CompileSandbox, Confinement};
