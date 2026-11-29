@@ -47,7 +47,11 @@ fn svg_to_png(bytes: &[u8]) -> Result<Vec<u8>, String> {
     let tree = usvg::Tree::from_data(bytes, &options).map_err(|e| e.to_string())?;
     let size = tree.size();
     let scale = (SVG_PIXELS / size.width().max(size.height())).max(1.);
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a few thousand pixels")]
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a few thousand pixels"
+    )]
     let (w, h) = (
         (size.width() * scale).round().max(1.) as u32,
         (size.height() * scale).round().max(1.) as u32,
@@ -120,7 +124,8 @@ pub(crate) fn prepare(name: &str, bytes: Vec<u8>, main_dir: &str) -> Result<NewI
     } else {
         let mut image = image::load_from_memory(&bytes).map_err(|_| fail())?;
         if turn > 1
-            && let Some(o) = image::metadata::Orientation::from_exif(u8::try_from(turn).unwrap_or(1))
+            && let Some(o) =
+                image::metadata::Orientation::from_exif(u8::try_from(turn).unwrap_or(1))
         {
             image.apply_orientation(o);
         }
@@ -134,7 +139,11 @@ pub(crate) fn prepare(name: &str, bytes: Vec<u8>, main_dir: &str) -> Result<NewI
     let note = if turn > 1 {
         "Turned upright as it shows here: pdfLaTeX ignores the camera’s rotation tag.".to_owned()
     } else if convert {
-        let from = if from.is_empty() { String::new() } else { format!("from {from} ") };
+        let from = if from.is_empty() {
+            String::new()
+        } else {
+            format!("from {from} ")
+        };
         format!(
             "Converted {from}to {}, which LaTeX can read.",
             if photo { "JPEG" } else { "PNG" }
@@ -178,13 +187,13 @@ pub(crate) fn read_file(path: &Path, main_dir: &str) -> Result<NewImage, String>
 pub(crate) fn from_clipboard(image: &gpui_kit::Image, main_dir: &str) -> Result<NewImage, String> {
     use gpui_kit::ImageFormat as F;
     let ext = match image.format {
-        F::Png => "png",
         F::Jpeg => "jpg",
         F::Webp => "webp",
         F::Gif => "gif",
         F::Svg => "svg",
         F::Bmp => "bmp",
         F::Tiff => "tiff",
+        // PNG, and what LaTeX can't read anyway
         _ => "png",
     };
     prepare(&format!("pasted.{ext}"), image.bytes.clone(), main_dir)
@@ -209,7 +218,10 @@ mod tests {
     fn png_goes_in_as_it_is() {
         let bytes = encoded(image::ImageFormat::Png);
         let got = prepare("My Plot.png", bytes.clone(), "").unwrap();
-        assert_eq!((got.name.as_str(), got.bytes, got.note.as_str()), ("My-Plot.png", bytes, ""));
+        assert_eq!(
+            (got.name.as_str(), got.bytes, got.note.as_str()),
+            ("My-Plot.png", bytes, "")
+        );
         assert!(got.preview.is_some());
     }
 
@@ -221,8 +233,10 @@ mod tests {
             ("c.tiff", image::ImageFormat::Tiff),
         ] {
             let got = prepare(name, encoded(format), "").unwrap();
-            assert!(got.name.ends_with(".png"), "{name}");
-            assert!(image::load_from_memory_with_format(&got.bytes, image::ImageFormat::Png).is_ok());
+            assert_eq!(ext_of(&got.name), "png", "{name}");
+            assert!(
+                image::load_from_memory_with_format(&got.bytes, image::ImageFormat::Png).is_ok()
+            );
             assert!(got.note.starts_with("Converted from"));
         }
         let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect width="20" height="10" fill="red"/></svg>"#;
@@ -235,7 +249,15 @@ mod tests {
     fn eps_and_strangers() {
         let got = prepare("old.eps", b"%!PS".to_vec(), "paper").unwrap();
         assert!(got.note.contains("paper/"));
-        assert!(prepare("notes.txt", Vec::new(), "").unwrap_err().contains("isn’t an image"));
-        assert!(prepare("broken.webp", vec![1, 2, 3], "").unwrap_err().starts_with("Couldn’t read broken.webp"));
+        assert!(
+            prepare("notes.txt", Vec::new(), "")
+                .unwrap_err()
+                .contains("isn’t an image")
+        );
+        assert!(
+            prepare("broken.webp", vec![1, 2, 3], "")
+                .unwrap_err()
+                .starts_with("Couldn’t read broken.webp")
+        );
     }
 }

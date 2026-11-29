@@ -73,7 +73,7 @@ pub(crate) fn safe_file_name(typed: &str, ext: &str) -> String {
 /// and Windows file names ignore it.
 pub(crate) fn unique_name(name: &str, taken: &HashSet<String>, dir: &str) -> String {
     let dot = name.rfind('.').unwrap_or(name.len());
-    (1..)
+    (1..=usize::MAX)
         .map(|n| {
             if n == 1 {
                 name.to_owned()
@@ -204,7 +204,11 @@ pub(crate) fn table_packages(m: &TableModel) -> Vec<&'static str> {
     if merges.iter().any(|g| g.rows > 1) {
         out.push("multirow");
     }
-    if m.breaks && m.cells.iter().any(|row| row.iter().any(|c| c.contains("\\\\"))) {
+    if m.breaks
+        && m.cells
+            .iter()
+            .any(|row| row.iter().any(|c| c.contains("\\\\")))
+    {
         out.push("makecell");
     }
     if m.env != TableEnv::Xltabular && !table_notes(&m.notes).is_empty() {
@@ -283,11 +287,24 @@ pub(crate) fn paste_cells(
 pub(crate) fn jpeg_orientation(bytes: &[u8]) -> u16 {
     let u16_at = |p: usize, le: bool| -> Option<u16> {
         let b = [*bytes.get(p)?, *bytes.get(p + 1)?];
-        Some(if le { u16::from_le_bytes(b) } else { u16::from_be_bytes(b) })
+        Some(if le {
+            u16::from_le_bytes(b)
+        } else {
+            u16::from_be_bytes(b)
+        })
     };
     let u32_at = |p: usize, le: bool| -> Option<u32> {
-        let b = [*bytes.get(p)?, *bytes.get(p + 1)?, *bytes.get(p + 2)?, *bytes.get(p + 3)?];
-        Some(if le { u32::from_le_bytes(b) } else { u32::from_be_bytes(b) })
+        let b = [
+            *bytes.get(p)?,
+            *bytes.get(p + 1)?,
+            *bytes.get(p + 2)?,
+            *bytes.get(p + 3)?,
+        ];
+        Some(if le {
+            u32::from_le_bytes(b)
+        } else {
+            u32::from_be_bytes(b)
+        })
     };
     let read = || -> Option<u16> {
         if u16_at(0, false)? != 0xffd8 {
@@ -316,18 +333,31 @@ pub(crate) fn jpeg_orientation(bytes: &[u8]) -> u16 {
 
 /// The placement letters and what each asks of LaTeX, for the toggles and their key.
 pub(crate) const PLACEMENT_LETTERS: [(&str, &str); 6] = [
-    ("H", "exactly here, no longer floating (needs the float package, which is added)"),
-    ("h", "roughly here in the text, if there is room on the page"),
+    (
+        "H",
+        "exactly here, no longer floating (needs the float package, which is added)",
+    ),
+    (
+        "h",
+        "roughly here in the text, if there is room on the page",
+    ),
     ("t", "at the top of a page"),
     ("b", "at the bottom of a page"),
     ("p", "on a separate page that holds only floats"),
-    ("!", "ignore LaTeX’s limits on how many floats a page holds and how much of it they fill"),
+    (
+        "!",
+        "ignore LaTeX’s limits on how many floats a page holds and how much of it they fill",
+    ),
 ];
 
 /// Letters with `letter` turned on or off; H stands alone.
 pub(crate) fn toggle_placement(letters: &str, letter: char) -> String {
     if letter == 'H' {
-        return if letters.contains('H') { String::new() } else { "H".into() };
+        return if letters.contains('H') {
+            String::new()
+        } else {
+            "H".into()
+        };
     }
     let mut out: String = letters.chars().filter(|c| *c != 'H').collect();
     if out.contains(letter) {

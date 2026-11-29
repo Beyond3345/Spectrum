@@ -26,6 +26,7 @@ pub use sheet::{
 
 /// Text fields: a kit input with Spectrum's theme applied through spectrum-theme.
 pub mod input {
+    pub use gpui_kit::component::Sizable;
     pub use gpui_kit::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
 }
 
@@ -33,9 +34,9 @@ pub mod input {
 pub mod menu {
     pub use gpui_kit::component::menu::{ContextMenuExt, DropdownMenu, PopupMenu, PopupMenuItem};
 
-    /// A line icon for a menu row (`PopupMenuItem::icon`, `submenu_with_icon`).
-    pub fn menu_icon(icon: crate::SpectrumIcon) -> gpui_kit::component::Icon {
-        gpui_kit::component::Icon::empty().path(icon.path())
+    /// A line icon (or a Lucide one) for a menu row (`PopupMenuItem::icon`, `submenu_with_icon`).
+    pub fn menu_icon(icon: impl Into<crate::Icon>) -> gpui_kit::component::Icon {
+        gpui_kit::component::Icon::empty().path(icon.into().path())
     }
 }
 

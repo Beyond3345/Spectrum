@@ -200,7 +200,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | E31 | Overfull/underfull boxes not underlined unless the setting is on | fe/app/settings.ts (underlineBoxWarnings) | 5c | built (4b filters bad boxes by the setting; 5c keeps it in the merged marks) |
 | E32 | Right-click menu: Cut, Copy, Paste, Preview this figure, Add to-do here, Cite from Zotero…, Jyutping wraps, Format document, spelling fixes | fe/app/EditorPage.tsx | 4b (+ owners; was 2c) | partial (4b: Cut, Copy, Paste; the other items with their owners) |
 | E33 | Scope bars by nesting depth (3.0.0 plan addition) | plan | 2c | built (built in the view, click to jump; in the workspace since 4b) |
-| E34 | Paste or drop an image into the editor saves it to `figures/` and opens Insert figure | fe/app/EditorPage.tsx | 2f Insert & floats | not started |
+| E34 | Paste or drop an image into the editor saves it to `figures/` and opens Insert figure | fe/app/EditorPage.tsx | 2f Insert & floats | built (2f: image paste, copied image files and drops open Insert figure; the cursor goes where they land) |
 | E35 | Large files stay fast (20k lines) | fe/editor/typstChunks.ts | 2c | built (measured in the view: 14 ms open, 1.4 ms keystroke, 0.3 ms scroll; in the workspace since 4b) |
 
 ### Smart editing, completion & snippets
@@ -223,7 +223,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | C14 | Markdown/Typst citation completion `@key`, `[@key]`; Markdown `@` lists labels (`@fig:`) | fe/editor/latexEditor.ts | 2d | not started |
 | C15 | Citation with a page/pages/chapter/section locator, in LaTeX, Typst and Markdown | fe/editor/citationLocator.check.ts | 7b research & references UI | not started |
 | C16 | Built-in snippets for common environments | fe/editor/userSnippets.ts | 2d | built (2.8's five starters) |
-| C17 | User snippets: name, trigger, file kinds, text with `${1:x}`, `${0}`; trigger + Tab or from Insert (+); synced with settings | fe/app/SnippetsPane.tsx, fe/editor/userSnippets.ts | 2d | partial (trigger + Tab, tab stops, from settings; `insert_snippet` for Insert (+), 2f; Settings pane S-SN1 is 11a's) |
+| C17 | User snippets: name, trigger, file kinds, text with `${1:x}`, `${0}`; trigger + Tab or from Insert (+); synced with settings | fe/app/SnippetsPane.tsx, fe/editor/userSnippets.ts | 2d | partial (trigger + Tab, tab stops, from settings; Insert (+) lists them (2f); Settings pane S-SN1 is 11a's) |
 | C18 | Maths at the cursor drawn under it (LaTeX, Markdown) with the document's macros; note for unknown commands; Esc hides | fe/editor/mathPreview.ts, fe/editor/texMacros.ts | 2d → 3d (renderer) | partial (maths found, 250 ms rest, popover, note, Esc; the renderer and the document's macros are 3d's) |
 | C19 | Preview this figure (`⌥⌘P` / `⇧⌥P`): tikzpicture/table/figure/equation or selection compiled alone with the preamble, confined, in a panel under the editor, recompiling a second after changes | fe/editor/figurePreview.ts, be/services/figurePreview.js | 3d compile extras | built (3d) |
 | C20 | AI autocomplete `⌥/`, accept with Tab; abandons on typing/moving/Esc and re-asks on pause | fe/app/EditorPage.tsx (suggest) | 6b | built |
@@ -252,30 +252,30 @@ into the docked bottom-left panel the plan now draws (row L4).
 
 | # | Feature | 2.8.1 source | 3.0.0 session | Status |
 |---|---|---|---|---|
-| I1 | Insert (+) LaTeX: Section, Subsection, Subsubsection, Itemize, Enumerate, Equation, Algorithm, Code listing, Citation, Reference, Label, Footnote, Comment, Link | fe/app/EditorPage.tsx | 2f Insert & floats | not started |
-| I2 | Insert (+) Typst/Markdown: Heading, List, Block maths, Code block, Strong, Emphasis, Maths, Footnote, Comment, Reference | fe/app/EditorPage.tsx | 2f | not started |
-| I3 | Insert (+) also holds Figure…, Table…, Draw a diagram…, Jyutping…, user snippets | fe/app/EditorPage.tsx | 2f | not started |
-| I4 | Floats panel opens at the figure or table card | fe/editor/tools/FloatsTab.tsx | 2f | not started |
-| I5 | Insert figure: drop, paste or choose an image, saved in `figures/` without overwriting, caption, label, width | fe/editor/tools/FloatsTab.tsx | 2f | not started |
-| I6 | HEIC, WebP, SVG converted for pdfLaTeX | fe/editor/floats.ts | 2f | not started |
-| I7 | Project figures shown as tiles to pick | fe/editor/tools/FloatsTab.tsx | 2f | not started |
-| I8 | Several images: side by side or grid of 2–4 columns, sub-figures (a)(b), separate figures, one caption; line up along tops; reorder | fe/editor/tools/FloatsTab.tsx | 2f | not started |
-| I9 | Size by width/height/scale, fit in box, crop edges | fe/editor/tools/FloatsTab.tsx | 2f | not started |
-| I10 | Alt text field (needed for Typst PDF/UA-1) | fe/editor/tools/FloatsTab.tsx | 2f | not started |
-| I11 | Placement letters H h t b p ! (H default), Span both columns (`figure*`) | fe/editor/floats.ts | 2f | not started |
-| I12 | Typst placement (In the text, Top, Bottom, Top or bottom), `scope: "parent"` | fe/editor/floats.ts | 2f | not started |
-| I13 | Insert table grid with header row; paste cells from Numbers/Excel/CSV; Paste CSV | fe/editor/tools/FloatsTab.tsx, fe/editor/tableRows.ts | 2f | not started |
-| I14 | Table environments tabular, tabularx, xltabular (breaks across pages, repeats header) | fe/editor/floats.ts | 2f | not started |
-| I15 | Line presets Booktabs, Grid (double line under header), Minimal, None; click between rows/columns to toggle a line; "changed from preset" note | fe/editor/tools/FloatsTab.tsx | 2f | not started |
-| I16 | Lines at row/column buttons from the keyboard | fe/editor/tools/FloatsTab.tsx | 2f | not started |
-| I17 | Merge cells (`\multicolumn`, `\multirow`, Typst spans); short rule `\cmidrule`/`\cline` | fe/editor/floats.ts | 2f | not started |
-| I18 | Column alignment Left, Centre, Right, Fill (X); numbers lined up on the decimal point (siunitx S) | fe/editor/floats.ts | 2f | not started |
-| I19 | Line breaks in cells (makecell), notes under the table (threeparttable), escape special characters | fe/editor/floats.ts | 2f | not started |
-| I20 | Typst `#table` with `table.hline/vline`; Markdown pipe table (no merges) | fe/editor/floats.ts | 2f | not started |
-| I21 | Needed packages (graphicx, float, booktabs, tabularx, …) added before `\begin{document}` | fe/editor/preamble.ts | 2f | not started |
-| I22 | Source folded away and editable; Copy the source | fe/editor/tools/FloatsTab.tsx | 2f | not started |
-| I23 | "What these options mean" explanations | fe/editor/tools/FloatsTab.tsx | 2f | not started |
-| I24 | Insert a composer diagram as a figure (`\includestandalone`, Typst `#figure(include …)`, PDF/PNG for others) | fe/editor/tools/FloatsTab.tsx | 2f + 9b | not started |
+| I1 | Insert (+) LaTeX: Section, Subsection, Subsubsection, Itemize, Enumerate, Equation, Algorithm, Code listing, Citation, Reference, Label, Footnote, Comment, Link | fe/app/EditorPage.tsx | 2f Insert & floats | built (2f; also adds the packages Algorithm, Code listing and Link need) |
+| I2 | Insert (+) Typst/Markdown: Heading, List, Block maths, Code block, Strong, Emphasis, Maths, Footnote, Comment, Reference | fe/app/EditorPage.tsx | 2f | built (2f) |
+| I3 | Insert (+) also holds Figure…, Table…, Draw a diagram…, Jyutping…, user snippets | fe/app/EditorPage.tsx | 2f | partial (2f: Figure…, Table…, user snippets; Draw a diagram… waits for 9b, Jyutping… for its sheet) |
+| I4 | Floats panel opens at the figure or table card | fe/editor/tools/FloatsTab.tsx | 2f | built (2f: one panel over the workspace, at Figure or Table) |
+| I5 | Insert figure: drop, paste or choose an image, saved in `figures/` without overwriting, caption, label, width | fe/editor/tools/FloatsTab.tsx | 2f | built (2f) |
+| I6 | HEIC, WebP, SVG converted for pdfLaTeX | fe/editor/floats.ts | 2f | built (2f: HEIC through macOS sips; on Windows HEIC is refused with a message, as WebView2 could not read it either) |
+| I7 | Project figures shown as tiles to pick | fe/editor/tools/FloatsTab.tsx | 2f | built (2f: tiles with thumbnails, composer diagrams too) |
+| I8 | Several images: side by side or grid of 2–4 columns, sub-figures (a)(b), separate figures, one caption; line up along tops; reorder | fe/editor/tools/FloatsTab.tsx | 2f | built (2f: reorder = click out and back in) |
+| I9 | Size by width/height/scale, fit in box, crop edges | fe/editor/tools/FloatsTab.tsx | 2f | built (2f) |
+| I10 | Alt text field (needed for Typst PDF/UA-1) | fe/editor/tools/FloatsTab.tsx | 2f | built (2f) |
+| I11 | Placement letters H h t b p ! (H default), Span both columns (`figure*`) | fe/editor/floats.ts | 2f | built (2f) |
+| I12 | Typst placement (In the text, Top, Bottom, Top or bottom), `scope: "parent"` | fe/editor/floats.ts | 2f | built (2f) |
+| I13 | Insert table grid with header row; paste cells from Numbers/Excel/CSV; Paste CSV | fe/editor/tools/FloatsTab.tsx, fe/editor/tableRows.ts | 2f | built (2f: tab-separated rows pasted into a cell, Paste CSV / Excel) |
+| I14 | Table environments tabular, tabularx, xltabular (breaks across pages, repeats header) | fe/editor/floats.ts | 2f | built (2f) |
+| I15 | Line presets Booktabs, Grid (double line under header), Minimal, None; click between rows/columns to toggle a line; "changed from preset" note | fe/editor/tools/FloatsTab.tsx | 2f | built (2f; no "changed from preset" note) |
+| I16 | Lines at row/column buttons from the keyboard | fe/editor/tools/FloatsTab.tsx | 2f | partial (2f: rules by clicking between rows and columns; no keyboard buttons for them yet) |
+| I17 | Merge cells (`\multicolumn`, `\multirow`, Typst spans); short rule `\cmidrule`/`\cline` | fe/editor/floats.ts | 2f | built (2f) |
+| I18 | Column alignment Left, Centre, Right, Fill (X); numbers lined up on the decimal point (siunitx S) | fe/editor/floats.ts | 2f | built (2f) |
+| I19 | Line breaks in cells (makecell), notes under the table (threeparttable), escape special characters | fe/editor/floats.ts | 2f | built (2f) |
+| I20 | Typst `#table` with `table.hline/vline`; Markdown pipe table (no merges) | fe/editor/floats.ts | 2f | built (2f) |
+| I21 | Needed packages (graphicx, float, booktabs, tabularx, …) added before `\begin{document}` | fe/editor/preamble.ts | 2f | built (2f: the main file and what its preamble `\input`s are checked; one undo step) |
+| I22 | Source folded away and editable; Copy the source | fe/editor/tools/FloatsTab.tsx | 2f | built (2f) |
+| I23 | "What these options mean" explanations | fe/editor/tools/FloatsTab.tsx | 2f | built (2f) |
+| I24 | Insert a composer diagram as a figure (`\includestandalone`, Typst `#figure(include …)`, PDF/PNG for others) | fe/editor/tools/FloatsTab.tsx | 2f + 9b | partial (2f: diagrams/ .tex and .typ insert as \includestandalone / #figure(include …), their PDF/PNG in a set or Markdown; the composer hand-off is 9b) |
 | I25 | Jyutping sheet: Off / Apply when compiling / In the .tex file | fe/app/JyutpingSheet.tsx | 9a | partial (setting and checks in spectrum-convert `jyutping`; no sheet yet) |
 | I26 | Apply when compiling reads each paragraph whole (行 hong4 vs haang4); verbatim/code left alone | be/services/jyutpingService.js | 9a + 3d | partial (auto-mode copy `write_auto_copy`, paragraph scopes, verbatim left alone; compile wiring is 3d) |
 | I27 | In the .tex file: Add to preamble, wrap selection in `jyutpingscope` or `\xjyutping*{}`, insert scope at cursor | fe/app/JyutpingSheet.tsx | 9a | partial (`jyutping_preamble`, `jyutping_wrap`; no sheet yet) |
@@ -947,8 +947,8 @@ New 3.0.0 requirements beyond 2.8.1. Same rules: tick when built, never delete.
 | N20 | No version in title bars: Spectrum mark + "Spectrum" top-left; version in the Settings row of both sidebars | blueprint addendum | shell follow-up (next shell session) | built (4b: workspace; 1d: Home's title bar and Settings row) |
 | N21 | Composer two-way Code ↔ Canvas sync with verbatim passthrough of unknown lines (fixes 2.8.1's detach) | blueprint Phase 9 | 9b–9e | not started |
 | N22 | Circuits: per-component capability flags (polarity/invert/mirror) and IC package pin numbers | Blueprint 9A | 9c | not started |
-| N23 | Insert Figure tool: drop/paste/pick, tile picker, sub-figures, crop, alt text, auto packages | Blueprint 13A | 2f | not started |
-| N24 | Insert Table tool: editable grid, clickable rules, siunitx S columns, merges, CSV paste | Blueprint 13B | 2f | not started |
+| N23 | Insert Figure tool: drop/paste/pick, tile picker, sub-figures, crop, alt text, auto packages | Blueprint 13A | 2f | built (2f) |
+| N24 | Insert Table tool: editable grid, clickable rules, siunitx S columns, merges, CSV paste | Blueprint 13B | 2f | built (2f) |
 | N25 | Citation Standard switcher (APA 7 default; Harvard, IEEE, Chicago, MLA, Vancouver, Nature, ACS, Springer/LNCS) that rewrites the bibliography preamble or Typst `#bibliography` and removes stale code in one undoable edit | Blueprint 6B, Phase 7 | 7b | not started |
 | N26 | Every screen matches its blueprint mockup (structure, elements, colours, spacing, icons) or has a logged deviation; nothing clipped at narrowest widths | user, 29 Nov | every UI session; 11f for earlier screens | not started |
 | N19 | siunitx value fields by default in the Composer (accepts `\qty{}{}`, formats typed units; raw toggle) | blueprint addendum | 9c–9e | not started |
@@ -957,8 +957,8 @@ New 3.0.0 requirements beyond 2.8.1. Same rules: tick when built, never delete.
 
 | ID | Feature | Source | 3.0.0 session | Status |
 |---|---|---|---|---|
-| E2b-1 | Outline across `\input` / `#include` files | fe/editor outline | 2f | not started |
-| E2b-2 | Float and Typst figure numbering in the outline | fe/editor outline | 2f | not started |
-| E2b-3 | Highlighting inside Markdown code fences and Typst raw blocks | fe/editor | 2f | not started |
+| E2b-1 | Outline across `\input` / `#include` files | fe/editor outline | 2f | built (2f: spliced in where pulled in, read off the UI thread) |
+| E2b-2 | Float and Typst figure numbering in the outline | fe/editor outline | 2f | built (2f: by kind in reading order, chapter.n in LaTeX books and reports) |
+| E2b-3 | Highlighting inside Markdown code fences and Typst raw blocks | fe/editor | 2f | built (2f: latex, typst, markdown and bibtex fences and raw blocks) |
 | E2b-4 | Words marked as to-dos (`todoHighlights.ts`) | fe/editor/todoHighlights.ts | 2f / 11c | partial (2d: highlights in the editor follow edits as 2.8's; the To-dos store feeding them is 11c's) |
-| E2b-5 | Current environment name at the cursor | fe/editor | 2f | partial (2d: `environment_at_cursor`; showing it is the status line's) |
+| E2b-5 | Current environment name at the cursor | fe/editor | 2f | built (2f: 2.8 used it only for the AI suggestion prompt, which 6b passes) |

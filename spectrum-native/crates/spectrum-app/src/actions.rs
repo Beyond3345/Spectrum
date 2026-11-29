@@ -31,6 +31,8 @@ gpui_kit::actions!(
         ShowPdfOnly,
         ToggleTools,
         ToggleAssistant,
+        InsertFigure,
+        InsertTable,
         UseLightAppearance,
         UseDarkAppearance,
         UseSystemAppearance,

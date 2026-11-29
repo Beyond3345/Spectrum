@@ -1,3 +1,7 @@
+#![allow(
+    clippy::too_many_lines,
+    reason = "GPUI element trees read top to bottom"
+)]
 //! Insert figure (Blueprint 13A): the drop zone, the tile picker of project figures and diagrams,
 //! the multi-image layouts, caption, label, alt text, size and crop, and placement.
 
@@ -18,13 +22,15 @@ use spectrum_convert::floats::{
 };
 use spectrum_editor::Language;
 use spectrum_theme::{SpectrumTheme, ToolbarSlot, editor_font_family};
-use spectrum_ui::input::{Input, InputState};
+use spectrum_ui::input::{Input, InputState, Sizable as _};
 use spectrum_ui::{SpectrumIcon, icon};
 use std::collections::HashSet;
 use std::rc::Rc;
 
 /// Files the tile picker lists.
-const FIGURE_FILES: [&str; 9] = ["png", "jpg", "jpeg", "pdf", "svg", "eps", "gif", "webp", "heic"];
+const FIGURE_FILES: [&str; 9] = [
+    "png", "jpg", "jpeg", "pdf", "svg", "eps", "gif", "webp", "heic",
+];
 
 #[derive(Clone)]
 enum Source {
@@ -54,6 +60,7 @@ enum Sizing {
     Scale,
 }
 
+#[allow(clippy::struct_excessive_bools)]
 pub(super) struct FigureTool {
     tiles: Vec<String>,
     new: Vec<Rc<NewImage>>,
@@ -92,8 +99,10 @@ fn input(
             .default_value(value)
     });
     // every keystroke writes the source again
-    cx.subscribe(&state, |_, _, _: &spectrum_ui::input::InputEvent, cx| cx.notify())
-        .detach();
+    cx.subscribe(&state, |_, _, _: &spectrum_ui::input::InputEvent, cx| {
+        cx.notify();
+    })
+    .detach();
     state
 }
 
@@ -117,8 +126,11 @@ fn project_tiles(context: &FloatsContext) -> Vec<String> {
         .iter()
         .filter_map(|f| {
             let (stem, ext) = f.rsplit_once('.')?;
-            matches!(ext.to_ascii_lowercase().as_str(), "tex" | "typ" | "md" | "markdown")
-                .then(|| format!("{stem}.pdf"))
+            matches!(
+                ext.to_ascii_lowercase().as_str(),
+                "tex" | "typ" | "md" | "markdown"
+            )
+            .then(|| format!("{stem}.pdf"))
         })
         .collect();
     context
@@ -151,7 +163,11 @@ fn kind_label(path: &str) -> String {
 /// A composer diagram's image beside it: its PDF, else its PNG; Markdown the PNG first.
 fn image_of(path: &str, files: &[String], markdown: bool) -> Option<String> {
     let stem = path.rsplit_once('.').map_or(path, |(s, _)| s);
-    let order = if markdown { ["png", "pdf"] } else { ["pdf", "png"] };
+    let order = if markdown {
+        ["png", "pdf"]
+    } else {
+        ["pdf", "png"]
+    };
     order
         .iter()
         .map(|ext| format!("{stem}.{ext}"))
@@ -159,7 +175,11 @@ fn image_of(path: &str, files: &[String], markdown: bool) -> Option<String> {
 }
 
 impl FigureTool {
-    pub(super) fn new(context: &FloatsContext, window: &mut Window, cx: &mut Context<FloatsPanel>) -> Self {
+    pub(super) fn new(
+        context: &FloatsContext,
+        window: &mut Window,
+        cx: &mut Context<FloatsPanel>,
+    ) -> Self {
         Self {
             tiles: project_tiles(context),
             new: Vec::new(),
@@ -170,7 +190,12 @@ impl FigureTool {
             letters: true,
             caption: input(window, cx, "", "What the figure shows."),
             label: input(window, cx, "", "fig:name"),
-            alt: input(window, cx, "", "Describe the image for someone who can’t see it."),
+            alt: input(
+                window,
+                cx,
+                "",
+                "Describe the image for someone who can’t see it.",
+            ),
             sizing: Sizing::Share,
             amount: input(window, cx, "0.75", ""),
             fit_box: false,
@@ -193,7 +218,7 @@ impl FigureTool {
         self.layout != Layout::Single && context.language != Some(Language::Markdown)
     }
 
-    fn panel(&self, source: Source, window: &mut Window, cx: &mut Context<FloatsPanel>) -> Panel {
+    fn panel(source: Source, window: &mut Window, cx: &mut Context<FloatsPanel>) -> Panel {
         Panel {
             source,
             caption: input(window, cx, "", "Its own caption"),
@@ -201,8 +226,14 @@ impl FigureTool {
         }
     }
 
-    fn pick(&mut self, source: Source, several: bool, window: &mut Window, cx: &mut Context<FloatsPanel>) {
-        let panel = self.panel(source, window, cx);
+    fn pick(
+        &mut self,
+        source: Source,
+        several: bool,
+        window: &mut Window,
+        cx: &mut Context<FloatsPanel>,
+    ) {
+        let panel = Self::panel(source, window, cx);
         if several {
             self.picked.push(panel);
         } else {
@@ -210,8 +241,74 @@ impl FigureTool {
         }
     }
 
+    pub(super) fn pick_project(
+        &mut self,
+        rel: &str,
+        several: bool,
+        window: &mut Window,
+        cx: &mut Context<FloatsPanel>,
+    ) {
+        if several && self.layout == Layout::Single {
+            self.set_layout(Layout::Sub, window, cx);
+        }
+        let source = Source::Project(rel.to_owned());
+        if self.is_picked(&source).is_none() {
+            self.pick(source, several, window, cx);
+        }
+    }
+
+    /// A share of the line is ¾ for one image and the whole panel for each of several (2.8's
+    /// defaults), so a switch between them puts the other one in.
+    fn set_layout(&mut self, layout: Layout, window: &mut Window, cx: &mut Context<FloatsPanel>) {
+        let was_single = self.layout == Layout::Single;
+        self.layout = layout;
+        if layout == Layout::Single {
+            self.picked.truncate(1);
+        }
+        if self.sizing == Sizing::Share && was_single != (layout == Layout::Single) {
+            let share = if layout == Layout::Single {
+                "0.75"
+            } else {
+                "1"
+            };
+            self.amount
+                .update(cx, |s, cx| s.set_value(share, window, cx));
+        }
+    }
+
+    #[allow(clippy::too_many_arguments, reason = "every field the tool has")]
+    pub(super) fn set_text(
+        &mut self,
+        caption: &str,
+        label: &str,
+        alt: &str,
+        panels: &[&str],
+        window: &mut Window,
+        cx: &mut Context<FloatsPanel>,
+    ) {
+        let own = self
+            .picked
+            .iter()
+            .map(|p| &p.caption)
+            .zip(panels.iter().copied());
+        let fields = [
+            (&self.caption, caption),
+            (&self.label, label),
+            (&self.alt, alt),
+        ];
+        for (state, text) in fields.into_iter().chain(own) {
+            let text = text.to_owned();
+            state.update(cx, |s, cx| s.set_value(text, window, cx));
+        }
+    }
+
     /// An image read from a drop, a paste or the file chooser: listed first and picked.
-    pub(super) fn add_new(&mut self, image: NewImage, window: &mut Window, cx: &mut Context<FloatsPanel>) {
+    pub(super) fn add_new(
+        &mut self,
+        image: NewImage,
+        window: &mut Window,
+        cx: &mut Context<FloatsPanel>,
+    ) {
         let image = Rc::new(image);
         self.new.insert(0, image.clone());
         self.error = None;
@@ -269,7 +366,12 @@ impl FigureTool {
             size.height = number(&self.box_h, cx, 60.);
         }
         if self.crop {
-            let t = |i: usize| value(&self.trim[i], cx).parse::<f64>().unwrap_or(0.).max(0.);
+            let t = |i: usize| {
+                value(&self.trim[i], cx)
+                    .parse::<f64>()
+                    .unwrap_or(0.)
+                    .max(0.)
+            };
             size.trim = Some([t(0), t(1), t(2), t(3)]);
         }
         size
@@ -286,11 +388,17 @@ impl FigureTool {
             return problem("Open a document in the editor to insert into it.");
         }
         if self.picked.is_empty() {
-            return problem("Drop, paste or choose an image, or pick one of the project’s figures.");
+            return problem(
+                "Drop, paste or choose an image, or pick one of the project’s figures.",
+            );
         }
         let language = context.language;
         let several = self.several(context);
-        let used = if several { &self.picked[..] } else { &self.picked[..1] };
+        let used = if several {
+            &self.picked[..]
+        } else {
+            &self.picked[..1]
+        };
         // never over an existing file, and two new images can't share a name either
         let mut taken: HashSet<String> = context.files.iter().map(|f| f.to_lowercase()).collect();
         let mut paths = Vec::new();
@@ -322,7 +430,11 @@ impl FigureTool {
                 if is_diagram(path) {
                     match image_of(path, &context.files, false) {
                         Some(image) => images.push(image),
-                        None => return problem(&format!("{path} has no PDF or PNG beside it yet: compile the diagram first.")),
+                        None => {
+                            return problem(&format!(
+                                "{path} has no PDF or PNG beside it yet: compile the diagram first."
+                            ));
+                        }
                     }
                 } else {
                     images.push(path.clone());
@@ -342,14 +454,22 @@ impl FigureTool {
                         }
                     })
                     .collect(),
-                layout: if self.layout == Layout::Grid { FigureLayout::Grid } else { FigureLayout::Row },
+                layout: if self.layout == Layout::Grid {
+                    FigureLayout::Grid
+                } else {
+                    FigureLayout::Row
+                },
                 columns: self.columns,
                 labels: match (self.layout, self.letters) {
                     (Layout::Separate, _) => FigureLabels::Separate,
                     (_, true) => FigureLabels::Sub,
                     (_, false) => FigureLabels::None,
                 },
-                align: if self.tops { FigureAlign::Top } else { FigureAlign::Bottom },
+                align: if self.tops {
+                    FigureAlign::Top
+                } else {
+                    FigureAlign::Bottom
+                },
                 size: self.size(cx),
                 caption: caption.clone(),
                 label: if typed_label.is_empty() {
@@ -361,13 +481,21 @@ impl FigureTool {
                 span,
                 markup: false,
             };
-            text = if typst { figure_set_typst(&set) } else { figure_set_latex(&set) };
+            text = if typst {
+                figure_set_typst(&set)
+            } else {
+                figure_set_latex(&set)
+            };
             packages = figure_set_packages(&set);
             request.typst_subfigure = typst && set.labels == FigureLabels::Sub;
         } else {
             let path = paths[0].clone();
             let mut options = FigureOptions {
-                label: if typed_label.is_empty() { figure_label(&path) } else { typed_label },
+                label: if typed_label.is_empty() {
+                    figure_label(&path)
+                } else {
+                    typed_label
+                },
                 path: path.clone(),
                 width: Some(self.size(cx).fraction),
                 caption,
@@ -381,7 +509,8 @@ impl FigureTool {
             text = if is_diagram(&path) && ext == "tex" && latex {
                 request.first.push("standalone".into());
                 request.diagrams.push(path);
-                options.width = (self.sizing == Sizing::Share).then_some(options.size.as_ref().map_or(1., |s| s.fraction));
+                options.width = (self.sizing == Sizing::Share)
+                    .then_some(options.size.as_ref().map_or(1., |s| s.fraction));
                 diagram_latex(&options)
             } else if is_diagram(&path) && ext == "typ" && typst {
                 figure_typst_include(&options)
@@ -389,7 +518,11 @@ impl FigureTool {
                 if is_diagram(&path) {
                     match image_of(&path, &context.files, markdown) {
                         Some(image) => options.path = image,
-                        None => return problem(&format!("{path} has no PDF or PNG beside it yet: compile the diagram first.")),
+                        None => {
+                            return problem(&format!(
+                                "{path} has no PDF or PNG beside it yet: compile the diagram first."
+                            ));
+                        }
                     }
                 }
                 if typst {
@@ -436,8 +569,16 @@ impl FigureTool {
         .detach();
     }
 
-    fn drop_zone(&self, theme: &SpectrumTheme, cx: &mut Context<FloatsPanel>) -> impl IntoElement + use<> {
-        let paste = if cfg!(target_os = "macos") { "⌘V" } else { "Ctrl+V" };
+    fn drop_zone(
+        &self,
+        theme: &SpectrumTheme,
+        cx: &mut Context<FloatsPanel>,
+    ) -> impl IntoElement + use<> {
+        let paste = if cfg!(target_os = "macos") {
+            "⌘V"
+        } else {
+            "Ctrl+V"
+        };
         let hover = theme.bg_hover;
         div()
             .id("drop-zone")
@@ -495,7 +636,10 @@ impl FigureTool {
         let (name, kind, preview): (String, String, Option<gpui_kit::ImageSource>) = match &source {
             Source::Project(rel) => {
                 let ext = super::model::ext_of(rel);
-                let raster = matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "gif" | "webp" | "svg");
+                let raster = matches!(
+                    ext.as_str(),
+                    "png" | "jpg" | "jpeg" | "gif" | "webp" | "svg"
+                );
                 (
                     rel.rsplit('/').next().unwrap_or(rel).to_owned(),
                     kind_label(rel),
@@ -508,7 +652,10 @@ impl FigureTool {
                 image.preview.clone().map(Into::into),
             ),
         };
-        let stem = name.rsplit_once('.').map_or(name.as_str(), |(s, _)| s).to_owned();
+        let stem = name
+            .rsplit_once('.')
+            .map_or(name.as_str(), |(s, _)| s)
+            .to_owned();
         let badge = picked.filter(|_| several).map(|i| match self.layout {
             Layout::Separate => format!("{}", i + 1),
             _ => format!("({})", char::from(b'a' + u8::try_from(i % 26).unwrap_or(0))),
@@ -532,7 +679,9 @@ impl FigureTool {
                 Some(source) => img(source)
                     .size_full()
                     .object_fit(ObjectFit::Contain)
-                    .with_fallback(move || icon(glyph, 18., gpui_kit::hsla(0., 0., 0.5, 1.)).into_any_element())
+                    .with_fallback(move || {
+                        icon(glyph, 18., gpui_kit::hsla(0., 0., 0.5, 1.)).into_any_element()
+                    })
                     .into_any_element(),
                 None => icon(glyph, 18., theme.text_tertiary).into_any_element(),
             });
@@ -573,7 +722,12 @@ impl FigureTool {
                             .child(b)
                     }))
                     .child(div().flex_1())
-                    .child(div().text_size(px(9.)).text_color(theme.text_tertiary).child(kind)),
+                    .child(
+                        div()
+                            .text_size(px(9.))
+                            .text_color(theme.text_tertiary)
+                            .child(kind),
+                    ),
             )
             .child(preview_box)
             .child(
@@ -604,7 +758,12 @@ impl FigureTool {
             .into_any_element()
     }
 
-    pub(super) fn left(&self, context: &FloatsContext, theme: &SpectrumTheme, cx: &mut Context<FloatsPanel>) -> impl IntoElement + use<> {
+    pub(super) fn left(
+        &self,
+        context: &FloatsContext,
+        theme: &SpectrumTheme,
+        cx: &mut Context<FloatsPanel>,
+    ) -> impl IntoElement + use<> {
         let tint = theme.toolbar(ToolbarSlot::Figure).text;
         let several = self.several(context);
         let mut sources: Vec<Source> = self.new.iter().cloned().map(Source::New).collect();
@@ -642,7 +801,10 @@ impl FigureTool {
                             .flex_wrap()
                             .justify_between()
                             .gap(px(4.))
-                            .child(heading(theme, "PROJECT FIGURES & DIAGRAMS (CLICK TO PICK / REORDER)"))
+                            .child(heading(
+                                theme,
+                                "PROJECT FIGURES & DIAGRAMS (CLICK TO PICK / REORDER)",
+                            ))
                             .child(
                                 div()
                                     .text_size(px(10.))
@@ -651,8 +813,12 @@ impl FigureTool {
                                     .child(format!("{} selected", self.picked.len())),
                             ),
                     )
-                    .when(empty, |d| d.child(note(theme, "No figures in the project yet.", false)))
-                    .when(!empty, |d| d.child(div().grid().grid_cols(4).gap(px(6.)).children(tiles))),
+                    .when(empty, |d| {
+                        d.child(note(theme, "No figures in the project yet.", false))
+                    })
+                    .when(!empty, |d| {
+                        d.child(div().grid().grid_cols(4).gap(px(6.)).children(tiles))
+                    }),
             )
             .when(context.language != Some(Language::Markdown), |d| {
                 d.child(
@@ -672,34 +838,70 @@ impl FigureTool {
                                 .flex_wrap()
                                 .justify_between()
                                 .gap(px(4.))
-                                .child(div().text_size(px(10.5)).font_weight(FontWeight::BOLD).child("Multi-image layout"))
-                                .child(tick("tops", "Line up along tops", self.tops, theme, cx.listener(|this, _, _, cx| {
-                                    this.figure.tops = !this.figure.tops;
-                                    cx.notify();
-                                }))),
+                                .child(
+                                    div()
+                                        .text_size(px(10.5))
+                                        .font_weight(FontWeight::BOLD)
+                                        .child("Multi-image layout"),
+                                )
+                                .child(tick(
+                                    "tops",
+                                    "Line up along tops",
+                                    self.tops,
+                                    theme,
+                                    cx.listener(|this, _, _, cx| {
+                                        this.figure.tops = !this.figure.tops;
+                                        cx.notify();
+                                    }),
+                                )),
                         )
-                        .child(div().flex().flex_wrap().gap(px(4.)).children(layouts.into_iter().map(|(layout, label)| {
-                            chip(label, label, self.layout == layout, tint, theme).on_click(cx.listener(move |this, _, _, cx| {
-                                this.figure.layout = layout;
-                                if layout == Layout::Single {
-                                    this.figure.picked.truncate(1);
-                                }
-                                cx.notify();
-                            }))
-                        })))
+                        .child(div().flex().flex_wrap().gap(px(4.)).children(
+                            layouts.into_iter().map(|(layout, label)| {
+                                chip(label, label, self.layout == layout, tint, theme).on_click(
+                                    cx.listener(move |this, _, window, cx| {
+                                        this.figure.set_layout(layout, window, cx);
+                                        cx.notify();
+                                    }),
+                                )
+                            }),
+                        ))
                         .when(self.layout == Layout::Grid, |d| {
-                            d.child(div().flex().items_center().gap(px(4.)).text_size(px(10.5)).text_color(theme.text_secondary).child("Columns").children((2..=4).map(|n| {
-                                chip(("cols", n), n.to_string(), self.columns == n, tint, theme).on_click(cx.listener(move |this, _, _, cx| {
-                                    this.figure.columns = n;
-                                    cx.notify();
-                                }))
-                            })))
+                            d.child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(4.))
+                                    .text_size(px(10.5))
+                                    .text_color(theme.text_secondary)
+                                    .child("Columns")
+                                    .children((2..=4).map(|n| {
+                                        chip(
+                                            ("cols", n),
+                                            n.to_string(),
+                                            self.columns == n,
+                                            tint,
+                                            theme,
+                                        )
+                                        .on_click(
+                                            cx.listener(move |this, _, _, cx| {
+                                                this.figure.columns = n;
+                                                cx.notify();
+                                            }),
+                                        )
+                                    })),
+                            )
                         })
                         .when(matches!(self.layout, Layout::Sub | Layout::Grid), |d| {
-                            d.child(tick("letters", "Letter the images (a), (b) under one caption", self.letters, theme, cx.listener(|this, _, _, cx| {
-                                this.figure.letters = !this.figure.letters;
-                                cx.notify();
-                            })))
+                            d.child(tick(
+                                "letters",
+                                "Letter the images (a), (b) under one caption",
+                                self.letters,
+                                theme,
+                                cx.listener(|this, _, _, cx| {
+                                    this.figure.letters = !this.figure.letters;
+                                    cx.notify();
+                                }),
+                            ))
                         }),
                 )
             })
@@ -709,30 +911,50 @@ impl FigureTool {
     }
 
     /// Each picked image's own caption (and alt text in Typst), in order.
-    fn panel_rows(&self, context: &FloatsContext, theme: &SpectrumTheme) -> impl IntoElement + use<> {
+    fn panel_rows(
+        &self,
+        context: &FloatsContext,
+        theme: &SpectrumTheme,
+    ) -> impl IntoElement + use<> {
         let typst = context.language == Some(Language::Typst);
         let captioned = self.layout == Layout::Separate || self.letters;
-        div().flex().flex_col().gap(px(4.)).children(self.picked.iter().enumerate().map(|(i, p)| {
-            let name = match &p.source {
-                Source::Project(rel) => rel.rsplit('/').next().unwrap_or(rel).to_owned(),
-                Source::New(image) => image.name.clone(),
-            };
-            let mark = match self.layout {
-                Layout::Separate => format!("{}", i + 1),
-                _ => format!("({})", char::from(b'a' + u8::try_from(i % 26).unwrap_or(0))),
-            };
-            div()
-                .flex()
-                .items_center()
-                .gap(px(6.))
-                .text_size(px(11.))
-                .child(div().flex_none().w(px(84.)).truncate().text_color(theme.text_secondary).child(format!("{mark} {name}")))
-                .when(captioned, |d| d.child(boxed(theme, &p.caption)))
-                .when(typst, |d| d.child(boxed(theme, &p.alt)))
-        }))
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(4.))
+            .children(self.picked.iter().enumerate().map(|(i, p)| {
+                let name = match &p.source {
+                    Source::Project(rel) => rel.rsplit('/').next().unwrap_or(rel).to_owned(),
+                    Source::New(image) => image.name.clone(),
+                };
+                let mark = match self.layout {
+                    Layout::Separate => format!("{}", i + 1),
+                    _ => format!("({})", char::from(b'a' + u8::try_from(i % 26).unwrap_or(0))),
+                };
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .text_size(px(11.))
+                    .child(
+                        div()
+                            .flex_none()
+                            .w(px(84.))
+                            .truncate()
+                            .text_color(theme.text_secondary)
+                            .child(format!("{mark} {name}")),
+                    )
+                    .when(captioned, |d| d.child(boxed(theme, &p.caption)))
+                    .when(typst, |d| d.child(boxed(theme, &p.alt)))
+            }))
     }
 
-    pub(super) fn right(&self, context: &FloatsContext, theme: &SpectrumTheme, cx: &mut Context<FloatsPanel>) -> impl IntoElement + use<> {
+    pub(super) fn right(
+        &self,
+        context: &FloatsContext,
+        theme: &SpectrumTheme,
+        cx: &mut Context<FloatsPanel>,
+    ) -> impl IntoElement + use<> {
         let typst = context.language == Some(Language::Typst);
         let markdown = context.language == Some(Language::Markdown);
         let alt_ready = !value(&self.alt, cx).is_empty();
@@ -749,15 +971,25 @@ impl FigureTool {
                 div()
                     .flex()
                     .gap(px(6.))
-                    .child(field(theme, "Caption").flex_1().child(Input::new(&self.caption).appearance(false)))
+                    .child(
+                        field(theme, "Caption")
+                            .flex_1()
+                            .child(Input::new(&self.caption).appearance(false).xsmall()),
+                    )
                     .child(
                         field(theme, "Label")
                             .w(px(150.))
                             .flex_none()
                             .font_family(editor_font_family())
-                            .child(Input::new(&self.label).appearance(false))
+                            .child(Input::new(&self.label).appearance(false).xsmall())
                             .when(value(&self.label, cx).is_empty(), |d| {
-                                d.child(div().text_size(px(9.5)).text_color(theme.text_tertiary).truncate().child(format!("Automatic: {auto_label}")))
+                                d.child(
+                                    div()
+                                        .text_size(px(9.5))
+                                        .text_color(theme.text_tertiary)
+                                        .truncate()
+                                        .child(format!("Automatic: {auto_label}")),
+                                )
                             }),
                     ),
             )
@@ -770,14 +1002,20 @@ impl FigureTool {
                         .gap(px(6.))
                         .child("Alt text (accessibility • Typst PDF/UA-1)")
                         .child(if alt_ready {
-                            div().flex().gap(px(3.)).items_center().text_color(theme.green).child(icon(SpectrumIcon::Check, 10., theme.green)).child("Ready")
+                            div()
+                                .flex()
+                                .gap(px(3.))
+                                .items_center()
+                                .text_color(theme.green)
+                                .child(icon(SpectrumIcon::Check, 10., theme.green))
+                                .child("Ready")
                         } else if typst {
                             div().text_color(theme.amber).child("Needed for PDF/UA-1")
                         } else {
                             div().child("Used by Typst")
                         }),
                 )
-                .child(Input::new(&self.alt).appearance(false)),
+                .child(Input::new(&self.alt).appearance(false).xsmall()),
             )
             .child(
                 div()
@@ -785,11 +1023,17 @@ impl FigureTool {
                     .flex_wrap()
                     .gap(px(6.))
                     .child(self.size_box(theme, cx))
-                    .when(!markdown, |d| d.child(self.placement_box(typst, "figure*", theme, cx))),
+                    .when(!markdown, |d| {
+                        d.child(self.placement_box(typst, "figure*", theme, cx))
+                    }),
             )
     }
 
-    fn size_box(&self, theme: &SpectrumTheme, cx: &mut Context<FloatsPanel>) -> impl IntoElement + use<> {
+    fn size_box(
+        &self,
+        theme: &SpectrumTheme,
+        cx: &mut Context<FloatsPanel>,
+    ) -> impl IntoElement + use<> {
         let (mode, unit) = match self.sizing {
             Sizing::Share => ("Share", "\\linewidth"),
             Sizing::Width => ("Width", "mm"),
@@ -799,7 +1043,11 @@ impl FigureTool {
         let entity = cx.entity().downgrade();
         let menu = spectrum_ui::menu_button(
             "size-mode",
-            div().text_size(px(10.5)).font_family(editor_font_family()).text_color(theme.text).child(format!("{mode} ▾")),
+            div()
+                .text_size(px(10.5))
+                .font_family(editor_font_family())
+                .text_color(theme.text)
+                .child(format!("{mode} ▾")),
             move |mut menu, _, _| {
                 for (sizing, label) in [
                     (Sizing::Share, "Share of the line"),
@@ -808,19 +1056,23 @@ impl FigureTool {
                     (Sizing::Scale, "Scale"),
                 ] {
                     let entity = entity.clone();
-                    menu = menu.item(spectrum_ui::menu::PopupMenuItem::new(label).on_click(move |_, window, cx| {
-                        let _ = entity.update(cx, |this, cx| {
-                            this.figure.sizing = sizing;
-                            let amount = match sizing {
-                                Sizing::Share => "0.75",
-                                Sizing::Width => "80",
-                                Sizing::Height => "60",
-                                Sizing::Scale => "0.5",
-                            };
-                            this.figure.amount.update(cx, |s, cx| s.set_value(amount, window, cx));
-                            cx.notify();
-                        });
-                    }));
+                    menu = menu.item(spectrum_ui::menu::PopupMenuItem::new(label).on_click(
+                        move |_, window, cx| {
+                            let _ = entity.update(cx, |this, cx| {
+                                this.figure.sizing = sizing;
+                                let amount = match sizing {
+                                    Sizing::Share => "0.75",
+                                    Sizing::Width => "80",
+                                    Sizing::Height => "60",
+                                    Sizing::Scale => "0.5",
+                                };
+                                this.figure
+                                    .amount
+                                    .update(cx, |s, cx| s.set_value(amount, window, cx));
+                                cx.notify();
+                            });
+                        },
+                    ));
                 }
                 menu
             },
@@ -846,12 +1098,19 @@ impl FigureTool {
                     .items_center()
                     .gap(px(4.))
                     .when(!self.fit_box, |d| {
-                        d.child(menu).child(small(theme, &self.amount, 52.)).child(
-                            div().text_size(px(10.)).font_family(editor_font_family()).text_color(theme.text_secondary).child(unit),
+                        d.child(menu).child(small(theme, &self.amount, 64.)).child(
+                            div()
+                                .text_size(px(10.))
+                                .font_family(editor_font_family())
+                                .text_color(theme.text_secondary)
+                                .child(unit),
                         )
                     })
                     .when(self.fit_box, |d| {
-                        d.child(small(theme, &self.box_w, 40.)).child("×").child(small(theme, &self.box_h, 40.)).child(div().text_size(px(10.)).child("mm"))
+                        d.child(small(theme, &self.box_w, 40.))
+                            .child("×")
+                            .child(small(theme, &self.box_h, 40.))
+                            .child(div().text_size(px(10.)).child("mm"))
                     }),
             )
             .child(
@@ -859,19 +1118,40 @@ impl FigureTool {
                     .flex()
                     .flex_wrap()
                     .gap(px(8.))
-                    .child(tick("fit-box", "Fit in box", self.fit_box, theme, cx.listener(|this, _, _, cx| {
-                        this.figure.fit_box = !this.figure.fit_box;
-                        cx.notify();
-                    })))
-                    .child(tick("crop", "Crop edges", self.crop, theme, cx.listener(|this, _, _, cx| {
-                        this.figure.crop = !this.figure.crop;
-                        cx.notify();
-                    }))),
+                    .child(tick(
+                        "fit-box",
+                        "Fit in box",
+                        self.fit_box,
+                        theme,
+                        cx.listener(|this, _, _, cx| {
+                            this.figure.fit_box = !this.figure.fit_box;
+                            cx.notify();
+                        }),
+                    ))
+                    .child(tick(
+                        "crop",
+                        "Crop edges",
+                        self.crop,
+                        theme,
+                        cx.listener(|this, _, _, cx| {
+                            this.figure.crop = !this.figure.crop;
+                            cx.notify();
+                        }),
+                    )),
             )
             .when(self.crop, |d| {
-                d.child(div().flex().flex_wrap().gap(px(4.)).children(trims.iter().zip(&self.trim).map(|(name, state)| {
-                    div().flex().items_center().gap(px(2.)).text_size(px(10.)).text_color(theme.text_tertiary).child(*name).child(small(theme, state, 30.))
-                })))
+                d.child(div().flex().flex_wrap().gap(px(4.)).children(
+                    trims.iter().zip(&self.trim).map(|(name, state)| {
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(2.))
+                            .text_size(px(10.))
+                            .text_color(theme.text_tertiary)
+                            .child(*name)
+                            .child(small(theme, state, 30.))
+                    }),
+                ))
             })
     }
 
@@ -882,14 +1162,25 @@ impl FigureTool {
         theme: &SpectrumTheme,
         cx: &mut Context<FloatsPanel>,
     ) -> impl IntoElement + use<> {
-        placement_box(&self.placement, self.span, typst, starred, ToolbarSlot::Figure, theme, cx, |this| {
-            (&mut this.figure.placement, &mut this.figure.span)
-        })
+        placement_box(
+            &self.placement,
+            self.span,
+            typst,
+            starred,
+            ToolbarSlot::Figure,
+            theme,
+            cx,
+            |this| (&mut this.figure.placement, &mut this.figure.span),
+        )
     }
 }
 
 /// A field without the kit's frame, in a small bordered box.
-pub(super) fn small(theme: &SpectrumTheme, state: &Entity<InputState>, width: f32) -> impl IntoElement + use<> {
+pub(super) fn small(
+    theme: &SpectrumTheme,
+    state: &Entity<InputState>,
+    width: f32,
+) -> impl IntoElement + use<> {
     div()
         .w(px(width))
         .h(px(22.))
@@ -902,7 +1193,7 @@ pub(super) fn small(theme: &SpectrumTheme, state: &Entity<InputState>, width: f3
         .bg(theme.bg_panel)
         .text_size(px(10.5))
         .font_family(editor_font_family())
-        .child(Input::new(state).appearance(false))
+        .child(Input::new(state).appearance(false).xsmall())
 }
 
 fn boxed(theme: &SpectrumTheme, state: &Entity<InputState>) -> impl IntoElement + use<> {
@@ -917,7 +1208,7 @@ fn boxed(theme: &SpectrumTheme, state: &Entity<InputState>) -> impl IntoElement 
         .border_1()
         .border_color(theme.border)
         .bg(theme.bg_panel)
-        .child(Input::new(state).appearance(false))
+        .child(Input::new(state).appearance(false).xsmall())
 }
 
 /// PLACEMENT: LaTeX's letters, or Typst's places; Span both columns.
@@ -934,37 +1225,48 @@ pub(super) fn placement_box(
 ) -> impl IntoElement + use<> {
     let tint = theme.toolbar(slot).text;
     let chips: Vec<AnyElement> = if typst {
-        [("H", "In the text"), ("t", "Top"), ("b", "Bottom"), ("tb", "Top or bottom")]
-            .into_iter()
-            .map(|(value, label)| {
-                let (t, b) = (letters.contains('t'), letters.contains('b'));
-                let on = match value {
-                    "tb" => t && b,
-                    "t" => t && !b,
-                    "b" => b && !t,
-                    _ => !t && !b,
-                };
-                chip(label, label, on, tint, theme)
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        *field_of(this).0 = value.into();
-                        cx.notify();
-                    }))
-                    .into_any_element()
-            })
-            .collect()
+        [
+            ("H", "In the text"),
+            ("t", "Top"),
+            ("b", "Bottom"),
+            ("tb", "Top or bottom"),
+        ]
+        .into_iter()
+        .map(|(value, label)| {
+            let (t, b) = (letters.contains('t'), letters.contains('b'));
+            let on = match value {
+                "tb" => t && b,
+                "t" => t && !b,
+                "b" => b && !t,
+                _ => !t && !b,
+            };
+            chip(label, label, on, tint, theme)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    *field_of(this).0 = value.into();
+                    cx.notify();
+                }))
+                .into_any_element()
+        })
+        .collect()
     } else {
         "Hhtbp!"
             .chars()
             .map(|letter| {
                 let usable = !span || "!tp".contains(letter);
-                chip(("letter", letter as usize), letter.to_string(), letters.contains(letter), tint, theme)
-                    .when(!usable, |d| d.opacity(0.4))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        let place = field_of(this).0;
-                        *place = toggle_placement(place, letter);
-                        cx.notify();
-                    }))
-                    .into_any_element()
+                chip(
+                    ("letter", letter as usize),
+                    letter.to_string(),
+                    letters.contains(letter),
+                    tint,
+                    theme,
+                )
+                .when(!usable, |d| d.opacity(0.4))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    let place = field_of(this).0;
+                    *place = toggle_placement(place, letter);
+                    cx.notify();
+                }))
+                .into_any_element()
             })
             .collect()
     };
@@ -984,7 +1286,13 @@ pub(super) fn placement_box(
         .child(div().flex().flex_wrap().gap(px(3.)).children(chips))
         .child(tick(
             "span",
-            div().flex().items_center().gap(px(3.)).child("Span both columns").when(!typst, |d| d.child(super::widgets::code(theme, starred))),
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(3.))
+                .child("Span both columns")
+                .when(!typst, |d| d.child(super::widgets::code(theme, starred))),
             span,
             theme,
             cx.listener(move |this, _, _, cx| {

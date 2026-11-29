@@ -70,14 +70,25 @@ pub(crate) fn tick(
                 .size(px(12.))
                 .rounded(px(3.))
                 .border_1()
-                .border_color(if on { theme.accent_muted } else { theme.border_strong })
-                .bg(if on { theme.accent_muted } else { theme.bg_panel })
+                .border_color(if on {
+                    theme.accent_muted
+                } else {
+                    theme.border_strong
+                })
+                .bg(if on {
+                    theme.accent_muted
+                } else {
+                    theme.bg_panel
+                })
                 .flex()
                 .items_center()
                 .justify_center()
-                .when(on, |d| d.child(icon(SpectrumIcon::Check, 10., gpui_kit::white()))),
+                .when(on, |d| {
+                    d.child(icon(SpectrumIcon::Check, 10., gpui_kit::white()))
+                }),
         )
-        .child(label)
+        .min_w_0()
+        .child(div().min_w_0().flex_shrink(1.).child(label))
         .on_click(f)
 }
 
@@ -131,7 +142,11 @@ pub(crate) fn note(theme: &SpectrumTheme, text: &str, error: bool) -> Div {
         .gap(px(5.))
         .items_start()
         .text_size(px(11.))
-        .text_color(if error { theme.red } else { theme.text_tertiary })
+        .text_color(if error {
+            theme.red
+        } else {
+            theme.text_tertiary
+        })
         .when(error, |d| d.child(icon(SpectrumIcon::Logs, 12., theme.red)))
         .child(div().min_w_0().child(text.to_owned()))
 }

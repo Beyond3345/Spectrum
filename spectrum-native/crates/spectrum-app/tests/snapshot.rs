@@ -407,6 +407,13 @@ def f(x):
 
         let temp = tempfile::tempdir().unwrap();
         let paths = app_paths(temp.path());
+        // SPECTRUM_SNAPSHOT_ONLY=insert: just the Insert figure and table pictures
+        if std::env::var("SPECTRUM_SNAPSHOT_ONLY").as_deref() == Ok("insert") {
+            cx.update(spectrum_editor::init);
+            spectrum_app::runtime::init().unwrap();
+            insert_tools(&mut cx, &paths, temp.path());
+            return;
+        }
         for name in [
             "thesis-2026",
             "Algebra notes",
@@ -473,6 +480,117 @@ def f(x):
         writing_loop(&mut cx, &paths, temp.path());
         projects_home(&mut cx, temp.path());
         assistant(&mut cx, &paths, temp.path());
+        insert_tools(&mut cx, &paths, temp.path());
+    }
+
+    /// Blueprint 13A and 13B: Insert figure with two project figures as sub-figures, Insert table
+    /// with numbers in siunitx columns; at the default window and at its smallest (860 × 520).
+    fn insert_tools(cx: &mut VisualTestAppContext, paths: &AppPaths, dir: &Path) {
+        use spectrum_app::insert::FloatsTab;
+        let root = dir.join("insert").join("amplifier");
+        let png = |rgb: [u8; 3], w: u32, h: u32| {
+            let mut out = std::io::Cursor::new(Vec::new());
+            image::RgbImage::from_pixel(w, h, image::Rgb(rgb))
+                .write_to(&mut out, image::ImageFormat::Png)
+                .unwrap();
+            out.into_inner()
+        };
+        for (rel, bytes) in [
+            (
+                "main.tex",
+                b"\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\n\\section{Results}\n\n\\end{document}\n".to_vec(),
+            ),
+            ("diagrams/cmos-stage.tex", b"\\documentclass{standalone}\n\\usepackage{circuitikz}\n\\begin{document}\n\\begin{circuitikz}\\end{circuitikz}\n\\end{document}\n".to_vec()),
+            ("diagrams/cmos-stage.pdf", b"%PDF-1.4\n".to_vec()),
+            ("figures/bode-plot.pdf", b"%PDF-1.4\n".to_vec()),
+            ("figures/waveform.png", png([70, 130, 180], 160, 90)),
+            ("figures/die-shot.png", png([180, 120, 70], 120, 120)),
+        ] {
+            let file = root.join(rel);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, bytes).unwrap();
+        }
+        for (suffix, mode, width, height) in [
+            ("light", ThemeMode::Light, 1280., 800.),
+            ("dark", ThemeMode::Dark, 1280., 800.),
+            ("narrow-light", ThemeMode::Light, 860., 520.),
+        ] {
+            set_theme(cx, mode, ColourStyle::Spectrum);
+            let mut shell = None;
+            let paths = paths.clone();
+            let window = cx
+                .open_offscreen_window(size(px(width), px(height)), |window, cx| {
+                    let view = cx.new(|cx| ShellView::new(paths, window, cx));
+                    shell = Some(view.clone());
+                    cx.new(|cx| Root::new(view, window, cx))
+                })
+                .unwrap();
+            let shell = shell.unwrap();
+            cx.update_window(window.into(), |_, window, cx| {
+                shell.update(cx, |s, cx| s.open_project(root.clone(), window, cx));
+            })
+            .unwrap();
+            settle(cx);
+            let workspace = cx.read(|cx| shell.read(cx).workspace()).unwrap();
+            cx.update_window(window.into(), |_, window, cx| {
+                workspace.update(cx, |w, cx| {
+                    w.open(std::path::Path::new("main.tex"), window, cx);
+                });
+            })
+            .unwrap();
+            settle(cx);
+            cx.update_window(window.into(), |_, window, cx| {
+                workspace.update(cx, |w, cx| w.open_floats(FloatsTab::Figure, window, cx));
+                let panel = workspace.read(cx).floats().unwrap().clone();
+                panel.update(cx, |p, cx| {
+                    p.pick_project_file("diagrams/cmos-stage.tex", true, window, cx);
+                    p.pick_project_file("figures/bode-plot.pdf", true, window, cx);
+                    p.set_figure_text(
+                        "Common-source amplifier schematic and measured Bode response.",
+                        "fig:cmos-bode",
+                        "Two-panel figure: an NMOS common-source stage and its Bode plot.",
+                        &["Schematic", "Bode"],
+                        window,
+                        cx,
+                    );
+                });
+            })
+            .unwrap();
+            settle(cx);
+            let source = cx.read(|cx| {
+                let panel = workspace.read(cx).floats().unwrap().clone();
+                panel.read(cx).source(cx)
+            });
+            assert!(source.contains("\\begin{subfigure}[t]"), "{source}");
+            assert!(source.contains("{diagrams/cmos-stage.pdf}"), "{source}");
+            save(cx, window, &format!("insert-figure-{suffix}"));
+
+            cx.update_window(window.into(), |_, window, cx| {
+                workspace.update(cx, |w, cx| w.open_floats(FloatsTab::Table, window, cx));
+                let panel = workspace.read(cx).floats().unwrap().clone();
+                panel.update(cx, |p, cx| {
+                    p.set_table(
+                        "Stage\tGain (\\unit{\\decibel})\tPower (\\unit{\\milli\\watt})\tNotes\nCommon-Source\t24.6\t1.42\tHigh output swing\nCascode\t38.2\t1.85\tReduced Miller effect\nSource Follower\t-0.4\t0.90\tLow output impedance",
+                        &["l", "S", "S", "X"],
+                        "Measured performance across single-transistor amplifier topologies.",
+                        window,
+                        cx,
+                    );
+                });
+            })
+            .unwrap();
+            settle(cx);
+            let source = cx.read(|cx| {
+                let panel = workspace.read(cx).floats().unwrap().clone();
+                panel.read(cx).source(cx)
+            });
+            assert!(
+                source.contains("\\begin{tabularx}{\\linewidth}"),
+                "{source}"
+            );
+            assert!(source.contains("S[table-format=-2.1]"), "{source}");
+            save(cx, window, &format!("insert-table-{suffix}"));
+        }
     }
 
     /// An answer as it streams (Markdown, a formula drawn by Typst, a change on its way), then its

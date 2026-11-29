@@ -541,6 +541,7 @@ impl WorkspaceView {
     ) -> impl IntoElement + use<> {
         let tools_open = self.tools_open;
         let assistant_open = self.assistant_open();
+        let insert = self.insert_button(theme, cx);
         let button = |(slot, glyph, name, comes_with): (
             ToolbarSlot,
             SpectrumIcon,
@@ -556,6 +557,15 @@ impl WorkspaceView {
                 button.active(assistant_open).on_click(|_, window, cx| {
                     window.dispatch_action(Box::new(ToggleAssistant), cx);
                 })
+            } else if slot == ToolbarSlot::Figure || slot == ToolbarSlot::Table {
+                let tab = if slot == ToolbarSlot::Figure {
+                    crate::insert::FloatsTab::Figure
+                } else {
+                    crate::insert::FloatsTab::Table
+                };
+                button.on_click(
+                    cx.listener(move |this, _, window, cx| this.open_floats(tab, window, cx)),
+                )
             } else {
                 button.on_click(move |_, window, cx| not_built(window, cx, name, comes_with))
             }
@@ -613,7 +623,8 @@ impl WorkspaceView {
             .overflow_hidden()
             .child(
                 pane_bar(theme)
-                    .children(warm.iter().copied().map(button))
+                    .child(insert)
+                    .children(warm[1..].iter().copied().map(button))
                     .child(div().flex_1())
                     .children(cool.iter().copied().map(button)),
             )
@@ -800,6 +811,16 @@ impl Render for WorkspaceView {
             }))
             .on_action(cx.listener(Self::on_toggle_assistant))
             .on_action(cx.listener(Self::on_suggest))
+            .on_action(
+                cx.listener(|this, _: &crate::actions::InsertFigure, window, cx| {
+                    this.open_floats(crate::insert::FloatsTab::Figure, window, cx);
+                }),
+            )
+            .on_action(
+                cx.listener(|this, _: &crate::actions::InsertTable, window, cx| {
+                    this.open_floats(crate::insert::FloatsTab::Table, window, cx);
+                }),
+            )
             .on_action(cx.listener(|this, _: &ToggleTools, _, cx| {
                 this.set_tools_open(!this.tools_open, cx);
             }))
@@ -826,6 +847,7 @@ impl Render for WorkspaceView {
                 ),
             )
             .children(self.rename_sheet(&theme, cx))
+            .children(self.floats().cloned())
             .when(self.compile_menu, |d| {
                 // a click anywhere else (the chevron too) closes the menu
                 d.child(div().absolute().inset_0().occlude().on_mouse_down(

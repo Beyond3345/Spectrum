@@ -11,12 +11,14 @@ mod compile_menu;
 mod compile_settings;
 mod documents;
 mod files;
+mod inserting;
 mod jump;
 mod jyutping_compile;
 mod language;
 mod logs;
 mod lsp_items;
 mod marks;
+mod outline;
 mod preview;
 mod rename;
 mod sidebar;
@@ -135,6 +137,8 @@ pub struct WorkspaceView {
     /// The open file's headings, for the Outline.
     outline: Vec<OutlineItem>,
     outline_task: Task<()>,
+    /// The files the open file pulls in, read for the Outline.
+    outline_includes: Task<()>,
 
     view: ViewMode,
     tools_open: bool,
@@ -196,6 +200,10 @@ pub struct WorkspaceView {
     switcher: Option<std::rc::Rc<crate::switcher::SwitcherData>>,
     /// The project is a working copy of this template (Edit template in the gallery).
     template_draft: Option<String>,
+    /// Insert figure / Insert table, while open, and its subscription (session 2f).
+    floats: Option<(Entity<crate::insert::FloatsPanel>, Subscription)>,
+    /// Packages being added after an insert.
+    package_task: Task<()>,
     /// The Assistant panel and the edits it offers, made when first opened.
     assistant: Option<assistant::Assistant>,
     assistant_source: Option<crate::assistant::Source>,
@@ -321,6 +329,7 @@ impl WorkspaceView {
             jump_notice: None,
             outline: Vec::new(),
             outline_task: Task::ready(()),
+            outline_includes: Task::ready(()),
             view: ViewMode::default(),
             tools_open: false,
             compile_menu: false,
@@ -376,6 +385,8 @@ impl WorkspaceView {
             load_task: None,
             switcher: None,
             template_draft: None,
+            floats: None,
+            package_task: Task::ready(()),
             assistant: None,
             assistant_source: None,
         };
@@ -499,6 +510,7 @@ impl WorkspaceView {
                         state.syntax().map(|syntax| syntax.outline(state.buffer()))
                     })
                     .unwrap_or_default();
+                this.whole_outline(cx);
                 this.outline_from_server(cx);
                 cx.notify();
             });

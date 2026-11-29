@@ -1,9 +1,15 @@
+#![allow(
+    clippy::too_many_lines,
+    reason = "GPUI element trees read top to bottom"
+)]
 //! Insert table (Blueprint 13B): an editable grid with rules you click between rows and columns,
 //! each column's alignment (siunitx S for numbers), merges, short rules, line breaks in cells,
 //! notes, caption and label, and rows pasted from a spreadsheet or a CSV file.
 
 use super::figure::placement_box;
-use super::model::{default_align, parse_delimited, paste_cells, table_packages, table_title, with_merge};
+use super::model::{
+    default_align, parse_delimited, paste_cells, table_packages, table_title, with_merge,
+};
 use super::widgets::{chip, field, note, tick};
 use super::{FloatsContext, FloatsPanel, Generated, InsertRequest};
 use gpui_kit::{
@@ -16,8 +22,9 @@ use spectrum_convert::floats::{
 };
 use spectrum_editor::Language;
 use spectrum_theme::{SpectrumTheme, ToolbarSlot, editor_font_family};
-use spectrum_ui::input::{Input, InputEvent, InputState};
+use spectrum_ui::input::{Input, InputEvent, InputState, Sizable as _};
 
+#[allow(clippy::struct_excessive_bools)]
 pub(super) struct TableTool {
     cells: Vec<Vec<Entity<InputState>>>,
     env: TableEnv,
@@ -53,7 +60,8 @@ impl TableTool {
         let field = |window: &mut Window, cx: &mut Context<FloatsPanel>, placeholder: &str| {
             let placeholder = placeholder.to_owned();
             let state = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder));
-            cx.subscribe(&state, |_, _, _: &InputEvent, cx| cx.notify()).detach();
+            cx.subscribe(&state, |_, _, _: &InputEvent, cx| cx.notify())
+                .detach();
             state
         };
         let mut tool = Self {
@@ -68,7 +76,11 @@ impl TableTool {
             part_rules: Vec::new(),
             breaks: false,
             notes_on: false,
-            notes: field(window, cx, "a: A note under the table, matched by \\tnote{a}"),
+            notes: field(
+                window,
+                cx,
+                "a: A note under the table, matched by \\tnote{a}",
+            ),
             caption: field(window, cx, "What the table shows."),
             label: field(window, cx, "tab:name"),
             float: true,
@@ -85,41 +97,46 @@ impl TableTool {
 
     fn cell(window: &mut Window, cx: &mut Context<FloatsPanel>) -> Entity<InputState> {
         let state = cx.new(|cx| InputState::new(window, cx));
-        cx.subscribe_in(&state, window, |this: &mut FloatsPanel, state, event: &InputEvent, window, cx| {
-            let tool = &mut this.table;
-            let Some(at) = tool.position(state) else {
-                return;
-            };
-            match event {
-                InputEvent::Focus => tool.at = at,
-                // rows copied from Numbers or Excel come as tabs: they fill the grid from here
-                InputEvent::Change => {
-                    let typed = text(state, cx);
-                    if typed.contains('\t') {
-                        tool.at = at;
-                        state.update(cx, |s, cx| s.set_value("", window, cx));
-                        tool.paste_rows(&typed, window, cx);
+        cx.subscribe_in(
+            &state,
+            window,
+            |this: &mut FloatsPanel, state, event: &InputEvent, window, cx| {
+                let tool = &mut this.table;
+                let Some(at) = tool.position(state) else {
+                    return;
+                };
+                match event {
+                    InputEvent::Focus => tool.at = at,
+                    // rows copied from Numbers or Excel come as tabs: they fill the grid from here
+                    InputEvent::Change => {
+                        let typed = text(state, cx);
+                        if typed.contains('\t') {
+                            tool.at = at;
+                            state.update(cx, |s, cx| s.set_value("", window, cx));
+                            tool.paste_rows(&typed, window, cx);
+                        }
                     }
-                }
-                InputEvent::PressEnter { .. } => {
-                    if at.0 + 1 == tool.cells.len() {
-                        tool.add_row(window, cx);
+                    InputEvent::PressEnter { .. } => {
+                        if at.0 + 1 == tool.cells.len() {
+                            tool.add_row(window, cx);
+                        }
+                        let below = tool.cells[at.0 + 1][at.1].clone();
+                        below.update(cx, |s, cx| s.focus(window, cx));
                     }
-                    let below = tool.cells[at.0 + 1][at.1].clone();
-                    below.update(cx, |s, cx| s.focus(window, cx));
+                    InputEvent::Blur => {}
                 }
-                InputEvent::Blur => {}
-            }
-            cx.notify();
-        })
+                cx.notify();
+            },
+        )
         .detach();
         state
     }
 
     fn position(&self, state: &Entity<InputState>) -> Option<(usize, usize)> {
-        self.cells.iter().enumerate().find_map(|(r, row)| {
-            row.iter().position(|c| c == state).map(|c| (r, c))
-        })
+        self.cells
+            .iter()
+            .enumerate()
+            .find_map(|(r, row)| row.iter().position(|c| c == state).map(|c| (r, c)))
     }
 
     fn cols(&self) -> usize {
@@ -139,16 +156,28 @@ impl TableTool {
     }
 
     /// Rows from the clipboard into the grid from the cell last edited, growing it to fit.
-    pub(super) fn paste_rows(&mut self, typed: &str, window: &mut Window, cx: &mut Context<FloatsPanel>) {
+    pub(super) fn paste_rows(
+        &mut self,
+        typed: &str,
+        window: &mut Window,
+        cx: &mut Context<FloatsPanel>,
+    ) {
         if typed.trim().is_empty() {
             return;
         }
         // a cell is one line; a quoted line break becomes a space
         let block: Vec<Vec<String>> = parse_delimited(typed)
             .into_iter()
-            .map(|row| row.into_iter().map(|c| c.split_whitespace().collect::<Vec<_>>().join(" ")).collect())
+            .map(|row| {
+                row.into_iter()
+                    .map(|c| c.split_whitespace().collect::<Vec<_>>().join(" "))
+                    .collect()
+            })
             .collect();
-        let (r, c) = (self.at.0.min(self.cells.len() - 1), self.at.1.min(self.cols() - 1));
+        let (r, c) = (
+            self.at.0.min(self.cells.len() - 1),
+            self.at.1.min(self.cols() - 1),
+        );
         let values = paste_cells(&self.values(cx), r, c, &block);
         while self.cells.len() < values.len() {
             self.add_row(window, cx);
@@ -164,6 +193,25 @@ impl TableTool {
                 }
             }
         }
+    }
+
+    pub(super) fn fill(
+        &mut self,
+        rows: &str,
+        align: &[&str],
+        caption: &str,
+        window: &mut Window,
+        cx: &mut Context<FloatsPanel>,
+    ) {
+        self.at = (0, 0);
+        self.paste_rows(rows, window, cx);
+        self.chosen = align.iter().map(|a| Some((*a).to_owned())).collect();
+        if align.contains(&"X") {
+            self.env = TableEnv::Tabularx;
+        }
+        let caption = caption.to_owned();
+        self.caption
+            .update(cx, |s, cx| s.set_value(caption, window, cx));
     }
 
     fn values(&self, cx: &App) -> Vec<Vec<String>> {
@@ -186,7 +234,7 @@ impl TableTool {
                     .get(c)
                     .cloned()
                     .flatten()
-                    .filter(|a| !(a == "X" && env == TableEnv::Tabular) && !(a == "S" && !latex))
+                    .filter(|a| (a != "X" || env != TableEnv::Tabular) && (a != "S" || latex))
                     .unwrap_or_else(|| default_align(env, c).to_owned())
             })
             .collect();
@@ -205,10 +253,18 @@ impl TableTool {
             placement: self.placement.clone(),
             span: self.span && !long,
             caption,
-            label: if typed_label.is_empty() { auto_label } else { typed_label },
+            label: if typed_label.is_empty() {
+                auto_label
+            } else {
+                typed_label
+            },
             escape: self.escape,
             breaks: !markdown && self.breaks,
-            notes: if !markdown && self.notes_on && !long { text(&self.notes, cx) } else { String::new() },
+            notes: if !markdown && self.notes_on && !long {
+                text(&self.notes, cx)
+            } else {
+                String::new()
+            },
             markup: false,
         }
     }
@@ -225,20 +281,34 @@ impl TableTool {
             ..InsertRequest::default()
         };
         if context.latex() {
-            request.packages = table_packages(&model).iter().map(|p| (*p).to_owned()).collect();
-            if model.float && model.env != TableEnv::Xltabular && placement_of(&model.placement, model.span) == "H" {
+            request.packages = table_packages(&model)
+                .iter()
+                .map(|p| (*p).to_owned())
+                .collect();
+            if model.float
+                && model.env != TableEnv::Xltabular
+                && placement_of(&model.placement, model.span) == "H"
+            {
                 request.packages.push("float".into());
             }
         }
         Generated {
             text,
             request,
-            problem: context.language.is_none().then(|| "Open a document in the editor to insert into it.".to_owned()),
+            problem: context
+                .language
+                .is_none()
+                .then(|| "Open a document in the editor to insert into it.".to_owned()),
         }
     }
 
     /// The table's controls in the panel's top bar: Paste CSV, the environment and the line preset.
-    pub(super) fn top_controls(&self, context: &FloatsContext, theme: &SpectrumTheme, cx: &mut Context<FloatsPanel>) -> AnyElement {
+    pub(super) fn top_controls(
+        &self,
+        context: &FloatsContext,
+        theme: &SpectrumTheme,
+        cx: &mut Context<FloatsPanel>,
+    ) -> AnyElement {
         let tint = theme.toolbar(ToolbarSlot::Table).text;
         let env = |e: TableEnv| match e {
             TableEnv::Tabular => "tabular",
@@ -248,41 +318,61 @@ impl TableTool {
         let entity = cx.entity().downgrade();
         let env_menu = spectrum_ui::menu_button(
             "table-env",
-            div().text_size(px(10.5)).font_family(editor_font_family()).text_color(theme.text).child(format!("Env: {} ▾", env(self.env))),
+            div()
+                .text_size(px(10.5))
+                .font_family(editor_font_family())
+                .text_color(theme.text)
+                .child(format!("Env: {} ▾", env(self.env))),
             move |mut menu, _, _| {
                 for e in [TableEnv::Tabular, TableEnv::Tabularx, TableEnv::Xltabular] {
                     let entity = entity.clone();
-                    menu = menu.item(spectrum_ui::menu::PopupMenuItem::new(env(e)).on_click(move |_, _, cx| {
-                        let _ = entity.update(cx, |this, cx| {
-                            this.table.env = e;
-                            cx.notify();
-                        });
-                    }));
+                    menu = menu.item(spectrum_ui::menu::PopupMenuItem::new(env(e)).on_click(
+                        move |_, _, cx| {
+                            let _ = entity.update(cx, |this, cx| {
+                                this.table.env = e;
+                                cx.notify();
+                            });
+                        },
+                    ));
                 }
                 menu
             },
         );
         let preset = |lines: TableLines, label: &'static str| {
             let on = self.lines == lines;
-            chip(label, if on { format!("Preset: {label}") } else { label.to_owned() }, on, tint, theme)
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.table.lines = lines;
-                    this.table.toggled.clear();
-                    cx.notify();
-                }))
+            chip(
+                label,
+                if on {
+                    format!("Preset: {label}")
+                } else {
+                    label.to_owned()
+                },
+                on,
+                tint,
+                theme,
+            )
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.table.lines = lines;
+                this.table.toggled.clear();
+                cx.notify();
+            }))
         };
         div()
             .flex()
             .flex_wrap()
             .items_center()
             .gap(px(6.))
-            .child(chip("paste-csv", "Paste CSV / Excel", false, tint, theme).on_click(cx.listener(|this, _, window, cx| {
-                match cx.read_from_clipboard().and_then(|item| item.text()) {
-                    Some(typed) => this.table.paste_rows(&typed, window, cx),
-                    None => this.table.paste_hint = true,
-                }
-                cx.notify();
-            })))
+            .child(
+                chip("paste-csv", "Paste CSV / Excel", false, tint, theme).on_click(cx.listener(
+                    |this, _, window, cx| {
+                        match cx.read_from_clipboard().and_then(|item| item.text()) {
+                            Some(typed) => this.table.paste_rows(&typed, window, cx),
+                            None => this.table.paste_hint = true,
+                        }
+                        cx.notify();
+                    },
+                )),
+            )
             .when(context.latex(), |d| d.child(env_menu))
             .when(context.language != Some(Language::Markdown), |d| {
                 d.child(preset(TableLines::Booktabs, "Booktabs"))
@@ -294,24 +384,45 @@ impl TableTool {
     }
 
     fn block(&self) -> TableMerge {
-        let (r, c) = (self.at.0.min(self.cells.len() - 1), self.at.1.min(self.cols() - 1));
+        let (r, c) = (
+            self.at.0.min(self.cells.len() - 1),
+            self.at.1.min(self.cols() - 1),
+        );
         let merges = fit_merges(&self.merges, self.cells.len(), self.cols());
-        merge_at(&merges, r, c).unwrap_or(TableMerge { r, c, rows: 1, cols: 1 })
+        merge_at(&merges, r, c).unwrap_or(TableMerge {
+            r,
+            c,
+            rows: 1,
+            cols: 1,
+        })
     }
 
     fn merge_by(&mut self, rows: usize, cols: usize) {
         let block = self.block();
-        if block.r + block.rows + rows > self.cells.len() || block.c + block.cols + cols > self.cols() {
+        if block.r + block.rows + rows > self.cells.len()
+            || block.c + block.cols + cols > self.cols()
+        {
             return;
         }
         let fitted = fit_merges(&self.merges, self.cells.len(), self.cols());
-        self.merges = with_merge(&fitted, TableMerge { rows: block.rows + rows, cols: block.cols + cols, ..block });
+        self.merges = with_merge(
+            &fitted,
+            TableMerge {
+                rows: block.rows + rows,
+                cols: block.cols + cols,
+                ..block
+            },
+        );
         self.at = (block.r, block.c);
     }
 
     fn toggle_short_rule(&mut self) {
         let block = self.block();
-        let rule = TablePartRule { row: block.r + block.rows - 1, from: block.c, to: block.c + block.cols - 1 };
+        let rule = TablePartRule {
+            row: block.r + block.rows - 1,
+            from: block.c,
+            to: block.c + block.cols - 1,
+        };
         if let Some(i) = self.part_rules.iter().position(|p| *p == rule) {
             self.part_rules.remove(i);
         } else {
@@ -327,7 +438,12 @@ impl TableTool {
         }
     }
 
-    pub(super) fn left(&self, context: &FloatsContext, theme: &SpectrumTheme, cx: &mut Context<FloatsPanel>) -> impl IntoElement + use<> {
+    pub(super) fn left(
+        &self,
+        context: &FloatsContext,
+        theme: &SpectrumTheme,
+        cx: &mut Context<FloatsPanel>,
+    ) -> impl IntoElement + use<> {
         let tint = theme.toolbar(ToolbarSlot::Table).text;
         let markdown = context.language == Some(Language::Markdown);
         let latex = context.latex();
@@ -337,7 +453,11 @@ impl TableTool {
         let rules = table_rules(&model, Some(cols));
         let merges = model.merges.clone();
         let hover = tint.opacity(0.35);
-        let action = |id: &'static str, label: &'static str, on: bool, f: fn(&mut TableTool, &mut Window, &mut Context<FloatsPanel>), cx: &mut Context<FloatsPanel>| {
+        let action = |id: &'static str,
+                      label: &'static str,
+                      on: bool,
+                      f: fn(&mut TableTool, &mut Window, &mut Context<FloatsPanel>),
+                      cx: &mut Context<FloatsPanel>| {
             chip(id, label, on, tint, theme).on_click(cx.listener(move |this, _, window, cx| {
                 f(&mut this.table, window, cx);
                 cx.notify();
@@ -347,7 +467,13 @@ impl TableTool {
         let h_rule = |i: usize, cx: &mut Context<FloatsPanel>| {
             let line = rules.h.get(i).copied().unwrap_or(0);
             let edge = edges.h[i].clone();
-            let thick = if line == 0 { 0. } else if i == 0 || i == rows || line == 2 { 3. } else { 2. };
+            let thick = if line == 0 {
+                0.
+            } else if i == 0 || i == rows || line == 2 {
+                3.
+            } else {
+                2.
+            };
             div()
                 .id(("h-rule", i))
                 .h(px(7.))
@@ -407,7 +533,11 @@ impl TableTool {
                     .text_size(px(9.5))
                     .text_color(theme.text_secondary)
                     .when(c > 0, |d| d.border_l_1().border_color(theme.border))
-                    .child(div().font_weight(FontWeight::BOLD).child(format!("Col {}:", c + 1)))
+                    .child(
+                        div()
+                            .font_weight(FontWeight::BOLD)
+                            .child(format!("Col {}:", c + 1)),
+                    )
                     .children(choices.iter().map(|letter| {
                         let on = current == *letter;
                         let colour = if *letter == "S" { theme.green } else { tint };
@@ -422,7 +552,11 @@ impl TableTool {
                             .px(px(3.))
                             .rounded(px(4.))
                             .cursor_pointer()
-                            .when(on, |d| d.bg(colour.opacity(0.16)).text_color(colour).font_weight(FontWeight::BOLD))
+                            .when(on, |d| {
+                                d.bg(colour.opacity(0.16))
+                                    .text_color(colour)
+                                    .font_weight(FontWeight::BOLD)
+                            })
                             .child(shown)
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 let chosen = &mut this.table.chosen;
@@ -475,9 +609,22 @@ impl TableTool {
                         .text_size(px(11.))
                         .when(head, |d| d.font_weight(FontWeight::BOLD))
                         .when(numbers && !head, |d| d.font_family(editor_font_family()))
-                        .when(at, |d| d.border_1().border_color(tint).bg(tint.opacity(0.07)))
-                        .when(covered, |d| d.bg(theme.bg_subtle).text_color(theme.text_tertiary).child("merged"))
-                        .when(!covered, |d| d.child(Input::new(&self.cells[r][c]).appearance(false))),
+                        .when(at, |d| {
+                            d.border_1().border_color(tint).bg(tint.opacity(0.07))
+                        })
+                        .when(covered, |d| {
+                            d.bg(theme.bg_subtle)
+                                .text_color(theme.text_tertiary)
+                                .child("merged")
+                        })
+                        .when(!covered, |d| {
+                            let input = Input::new(&self.cells[r][c]).appearance(false).xsmall();
+                            d.child(if numbers && !head {
+                                input.text_right()
+                            } else {
+                                input
+                            })
+                        }),
                 );
             }
             if !markdown {
@@ -498,38 +645,89 @@ impl TableTool {
                     .flex_wrap()
                     .items_center()
                     .gap(px(4.))
-                    .child(action("add-row", "+ Row", false, |t, w, cx| t.add_row(w, cx), cx))
-                    .child(action("add-col", "+ Col", false, |t, w, cx| t.add_col(w, cx), cx))
-                    .child(action("remove-row", "− Row", false, |t, _, _| {
-                        if t.cells.len() > 1 {
-                            t.cells.pop();
-                        }
-                    }, cx))
-                    .child(action("remove-col", "− Col", false, |t, _, _| {
-                        if t.cols() > 1 {
-                            for row in &mut t.cells {
-                                row.pop();
+                    .child(action("add-row", "+ Row", false, TableTool::add_row, cx))
+                    .child(action("add-col", "+ Col", false, TableTool::add_col, cx))
+                    .child(action(
+                        "remove-row",
+                        "− Row",
+                        false,
+                        |t, _, _| {
+                            if t.cells.len() > 1 {
+                                t.cells.pop();
                             }
-                        }
-                    }, cx))
+                        },
+                        cx,
+                    ))
+                    .child(action(
+                        "remove-col",
+                        "− Col",
+                        false,
+                        |t, _, _| {
+                            if t.cols() > 1 {
+                                for row in &mut t.cells {
+                                    row.pop();
+                                }
+                            }
+                        },
+                        cx,
+                    ))
                     .when(!markdown, |d| {
-                        d.child(action("merge-right", "Merge (\\multicolumn)", false, |t, _, _| t.merge_by(0, 1), cx))
-                            .child(action("merge-down", "Merge down (\\multirow)", false, |t, _, _| t.merge_by(1, 0), cx))
-                            .child(action("unmerge", "Unmerge", false, |t, _, _| {
+                        d.child(action(
+                            "merge-right",
+                            "Merge (\\multicolumn)",
+                            false,
+                            |t, _, _| t.merge_by(0, 1),
+                            cx,
+                        ))
+                        .child(action(
+                            "merge-down",
+                            "Merge down (\\multirow)",
+                            false,
+                            |t, _, _| t.merge_by(1, 0),
+                            cx,
+                        ))
+                        .child(action(
+                            "unmerge",
+                            "Unmerge",
+                            false,
+                            |t, _, _| {
                                 let block = t.block();
                                 t.merges.retain(|g| !(g.r == block.r && g.c == block.c));
-                            }, cx))
-                            .child(action("short-rule", "Short rule (\\cmidrule)", false, |t, _, _| t.toggle_short_rule(), cx))
-                            .child(action("breaks", "Line break (makecell)", self.breaks, |t, _, _| t.breaks = !t.breaks, cx))
+                            },
+                            cx,
+                        ))
+                        .child(action(
+                            "short-rule",
+                            "Short rule (\\cmidrule)",
+                            false,
+                            |t, _, _| t.toggle_short_rule(),
+                            cx,
+                        ))
+                        .child(action(
+                            "breaks",
+                            "Line break (makecell)",
+                            self.breaks,
+                            |t, _, _| t.breaks = !t.breaks,
+                            cx,
+                        ))
                     })
                     .child(div().flex_1())
                     .when(!markdown, |d| {
-                        d.child(div().text_size(px(10.)).text_color(theme.text_tertiary).child("Click between rows/cols to toggle rules"))
+                        d.child(
+                            div()
+                                .text_size(px(10.))
+                                .text_color(theme.text_tertiary)
+                                .child("Click between rows/cols to toggle rules"),
+                        )
                     }),
             )
             .child(grid)
             .when(self.paste_hint, |d| {
-                d.child(note(theme, "Copy rows from Excel, Numbers or a CSV file, then paste them into a cell.", false))
+                d.child(note(
+                    theme,
+                    "Copy rows from Excel, Numbers or a CSV file, then paste them into a cell.",
+                    false,
+                ))
             })
             .child(
                 div()
@@ -542,14 +740,24 @@ impl TableTool {
                             .flex()
                             .flex_wrap()
                             .gap(px(8.))
-                            .child(tick("header-row", "Header row", self.header, theme, cx.listener(|this, _, _, cx| {
-                                this.table.header = !this.table.header;
-                                cx.notify();
-                            })))
+                            .child(tick(
+                                "header-row",
+                                "Header row",
+                                self.header,
+                                theme,
+                                cx.listener(|this, _, _, cx| {
+                                    this.table.header = !this.table.header;
+                                    cx.notify();
+                                }),
+                            ))
                             .when(!markdown, |d| {
                                 d.child(tick(
                                     "escape",
-                                    div().flex().gap(px(3.)).child("Escape special chars").child(super::widgets::code(theme, "% & _ #")),
+                                    div()
+                                        .flex()
+                                        .gap(px(3.))
+                                        .child("Escape special chars")
+                                        .child(super::widgets::code(theme, "% & _ #")),
                                     self.escape,
                                     theme,
                                     cx.listener(|this, _, _, cx| {
@@ -573,7 +781,12 @@ impl TableTool {
             )
     }
 
-    pub(super) fn right(&self, context: &FloatsContext, theme: &SpectrumTheme, cx: &mut Context<FloatsPanel>) -> impl IntoElement + use<> {
+    pub(super) fn right(
+        &self,
+        context: &FloatsContext,
+        theme: &SpectrumTheme,
+        cx: &mut Context<FloatsPanel>,
+    ) -> impl IntoElement + use<> {
         let latex = context.latex();
         let markdown = context.language == Some(Language::Markdown);
         let typst = context.language == Some(Language::Typst);
@@ -586,9 +799,16 @@ impl TableTool {
             .child(
                 field(
                     theme,
-                    div().flex().flex_wrap().gap(px(3.)).items_center().child("Caption (placed above table per").child(super::widgets::code(theme, "LATEX_STYLE.md")).child(")"),
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap(px(3.))
+                        .items_center()
+                        .child("Caption (placed above table per")
+                        .child(super::widgets::code(theme, "LATEX_STYLE.md"))
+                        .child(")"),
                 )
-                .child(Input::new(&self.caption).appearance(false)),
+                .child(Input::new(&self.caption).appearance(false).xsmall()),
             )
             .child(
                 div()
@@ -600,23 +820,44 @@ impl TableTool {
                             .flex_1()
                             .min_w(px(140.))
                             .font_family(editor_font_family())
-                            .child(Input::new(&self.label).appearance(false))
-                            .when(text(&self.label, cx).trim().is_empty() && !auto.is_empty(), |d| {
-                                d.child(div().text_size(px(9.5)).text_color(theme.text_tertiary).truncate().child(format!("Automatic: {auto}")))
-                            }),
+                            .child(Input::new(&self.label).appearance(false).xsmall())
+                            .when(
+                                text(&self.label, cx).trim().is_empty() && !auto.is_empty(),
+                                |d| {
+                                    d.child(
+                                        div()
+                                            .text_size(px(9.5))
+                                            .text_color(theme.text_tertiary)
+                                            .truncate()
+                                            .child(format!("Automatic: {auto}")),
+                                    )
+                                },
+                            ),
                     )
                     .when(latex, |d| {
                         d.child(
-                            field(theme, "Multi-page").flex_1().min_w(px(140.)).child(tick(
-                                "multi-page",
-                                div().flex().gap(px(3.)).child(super::widgets::code(theme, "xltabular")).child("repeats header"),
-                                long,
-                                theme,
-                                cx.listener(|this, _, _, cx| {
-                                    this.table.env = if this.table.env == TableEnv::Xltabular { TableEnv::Tabularx } else { TableEnv::Xltabular };
-                                    cx.notify();
-                                }),
-                            )),
+                            field(theme, "Multi-page")
+                                .flex_1()
+                                .min_w(px(140.))
+                                .child(tick(
+                                    "multi-page",
+                                    div()
+                                        .flex()
+                                        .flex_wrap()
+                                        .gap(px(3.))
+                                        .child(super::widgets::code(theme, "xltabular"))
+                                        .child("repeats header"),
+                                    long,
+                                    theme,
+                                    cx.listener(|this, _, _, cx| {
+                                        this.table.env = if this.table.env == TableEnv::Xltabular {
+                                            TableEnv::Tabularx
+                                        } else {
+                                            TableEnv::Xltabular
+                                        };
+                                        cx.notify();
+                                    }),
+                                )),
                         )
                     }),
             )
@@ -626,7 +867,13 @@ impl TableTool {
                         theme,
                         tick(
                             "notes",
-                            div().flex().gap(px(3.)).child("Table notes").when(latex, |d| d.child(super::widgets::code(theme, "threeparttable"))),
+                            div()
+                                .flex()
+                                .gap(px(3.))
+                                .child("Table notes")
+                                .when(latex, |d| {
+                                    d.child(super::widgets::code(theme, "threeparttable"))
+                                }),
                             self.notes_on,
                             theme,
                             cx.listener(|this, _, _, cx| {
@@ -635,7 +882,9 @@ impl TableTool {
                             }),
                         ),
                     )
-                    .when(self.notes_on, |d| d.child(Input::new(&self.notes).appearance(false))),
+                    .when(self.notes_on, |d| {
+                        d.child(Input::new(&self.notes).appearance(false).xsmall())
+                    }),
                 )
             })
             .when(!markdown && !long, |d| {
@@ -646,21 +895,37 @@ impl TableTool {
                         .gap(px(6.))
                         .items_start()
                         .child(
-                            div().flex_1().min_w(px(140.)).px(px(8.)).py(px(6.)).rounded(px(8.)).border_1().border_color(theme.border).bg(theme.bg_subtle).child(tick(
-                                "float",
-                                "In a float with its caption and label",
-                                self.float,
-                                theme,
-                                cx.listener(|this, _, _, cx| {
-                                    this.table.float = !this.table.float;
-                                    cx.notify();
-                                }),
-                            )),
+                            div()
+                                .flex_1()
+                                .min_w(px(140.))
+                                .px(px(8.))
+                                .py(px(6.))
+                                .rounded(px(8.))
+                                .border_1()
+                                .border_color(theme.border)
+                                .bg(theme.bg_subtle)
+                                .child(tick(
+                                    "float",
+                                    "In a float with its caption and label",
+                                    self.float,
+                                    theme,
+                                    cx.listener(|this, _, _, cx| {
+                                        this.table.float = !this.table.float;
+                                        cx.notify();
+                                    }),
+                                )),
                         )
                         .when(self.float, |d| {
-                            d.child(placement_box(&self.placement, self.span, typst, "table*", ToolbarSlot::Table, theme, cx, |this| {
-                                (&mut this.table.placement, &mut this.table.span)
-                            }))
+                            d.child(placement_box(
+                                &self.placement,
+                                self.span,
+                                typst,
+                                "table*",
+                                ToolbarSlot::Table,
+                                theme,
+                                cx,
+                                |this| (&mut this.table.placement, &mut this.table.span),
+                            ))
                         }),
                 )
             })

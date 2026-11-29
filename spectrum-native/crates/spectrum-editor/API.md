@@ -111,3 +111,19 @@ the crate; the ledger links here.
   `EditorView` emits `LanguageEvent::{Complete { offset, explicit }, Hover { offset } (after HOVER_DELAY), Definition
   (F12, ⌘/Ctrl-click), Rename (F2), Fixes (right-click on an underline, ⌘. / Ctrl+.), FixCommand(String), Format (⇧⌥F)}`.
   Actions: `ShowCompletions`, `GoToDefinition`, `RenameSymbol`, `ShowFixes`, `FormatDocument`.
+- Insert and the whole outline (2f). `insert::insert_entries(Option<Language>) -> Vec<InsertEntry::{Item(&InsertItem { label,
+  icon: IconName, text, select, block, packages }), Figure, Table, Diagram, Separator}>` (2.8's Insert (+) per language; LaTeX
+  adds Footnote, Comment, Link), `insert::layout_insert(doc, from, to, text, InsertLayout::{Inline, Block, Float})`,
+  `insert::block_at` (2.8's `blockAt`), `insert::is_figure_file`, `FIGURE_EXTENSIONS`. Preamble (2.8's `preamble.ts`, bytes):
+  `add_packages(src, &[..], first) -> PackageEdit { source, added, no_document }` (style-guide order, idempotent),
+  `add_libraries`, `loaded_packages`, `loaded_libraries`, `preamble_of`, `preamble_inputs(main, files, libraries, read)` (what the
+  main file and the files its preamble `\input`s load), `change_between(before, after) -> (Range, String)` (one undo step),
+  `add_typst_subfigure(src) -> Option<String>`, `TYPST_SUBFIGURE`, `PACKAGE_ORDER`.
+  `EditorView::insert_at_cursor(text, InsertLayout, select: Option<&str>, cx) -> Range` (one undo step). `ImageEvent::{Pasted(Image),
+  Files(Vec<PathBuf>)}`: Paste with an image and no text, a copied image file, or image files dropped (the cursor goes where
+  they land) go to the app instead of the text.
+- `includes(Language, text) -> Vec<Include { offset, name }>` (`\input`, `\include`, `\subfile`, `\import`; Typst `#include`),
+  `resolve_include(language, including, main, name, &files)`, `document_outline(root, own, includes, outline_of)` (spliced,
+  each file once; items from other files carry `OutlineItem::file`), `number_floats(&mut items, language)` ("Figure 2: …",
+  "3.1" per chapter in LaTeX). Sub-figure environments aren't outline items. `Syntax::highlight` highlights fenced Markdown
+  code and Typst raw blocks that name `latex`/`tex`, `typst`/`typ`, `markdown`/`md` or `bibtex`/`bib` in that language.
