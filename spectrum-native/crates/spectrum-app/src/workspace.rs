@@ -10,6 +10,7 @@ mod checks;
 mod compile;
 mod compile_menu;
 mod compile_settings;
+mod composer;
 mod documents;
 mod files;
 mod grammar;
@@ -220,6 +221,8 @@ pub struct WorkspaceView {
     template_draft: Option<String>,
     /// Insert figure / Insert table, while open, and its subscription (session 2f).
     floats: Option<(Entity<crate::insert::FloatsPanel>, Subscription)>,
+    /// The Diagram Composer's windows, and the files Edit diagram is offered for.
+    composers: composer::Composers,
     /// Packages being added after an insert.
     package_task: Task<()>,
     /// The Assistant panel and the edits it offers, made when first opened.
@@ -427,6 +430,7 @@ impl WorkspaceView {
             switcher: None,
             template_draft: None,
             floats: None,
+            composers: composer::Composers::default(),
             package_task: Task::ready(()),
             assistant: None,
             agent: None,
@@ -499,6 +503,7 @@ impl WorkspaceView {
         };
         let recheck = checks(&self.settings) != checks(&settings);
         self.settings = settings;
+        self.composers_use_settings(cx);
         self.todo_settings(cx);
         self.colour_pages(cx);
         if recheck {
@@ -728,6 +733,7 @@ impl WorkspaceView {
                 self.loaded = true;
                 self.scan_todos(cx);
                 self.read_documents(window, cx);
+                self.find_diagrams(cx);
                 let exists = |p: &Option<PathBuf>| {
                     p.as_ref()
                         .is_none_or(|p| self.items.iter().any(|i| &i.rel == p))

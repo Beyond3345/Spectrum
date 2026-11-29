@@ -147,7 +147,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | F7 | Drag files to move them between folders and reorder; order kept per folder | fe/editor/FileTree.tsx, be/routes/projects.js (file-order) | 1c follow-up | not started |
 | F8 | Drop files from Finder into the tree | fe/editor/FileTree.tsx | 1c follow-up | not started |
 | F9 | Set as main file (marked in the tree) | fe/editor/FileTree.tsx | 1c follow-up | not started |
-| F10 | Edit diagram on a file under `diagrams/` | fe/editor/FileTree.tsx | 9b | not started |
+| F10 | Edit diagram on a file under `diagrams/` | fe/editor/FileTree.tsx | 9b | built (9b: for files that end with a drawing and `.mmd`, found after each folder scan) |
 | F11 | Show in Finder / File Explorer for a file | fe/editor/FileTree.tsx | 1c follow-up | not started |
 | F12 | Refresh | fe/editor/FileTree.tsx | 1c | built |
 | F13 | Tree follows outside changes (watcher) | be/routes/projects.js (events) | 1a/1c | built |
@@ -254,7 +254,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 |---|---|---|---|---|
 | I1 | Insert (+) LaTeX: Section, Subsection, Subsubsection, Itemize, Enumerate, Equation, Algorithm, Code listing, Citation, Reference, Label, Footnote, Comment, Link | fe/app/EditorPage.tsx | 2f Insert & floats | built (2f; also adds the packages Algorithm, Code listing and Link need) |
 | I2 | Insert (+) Typst/Markdown: Heading, List, Block maths, Code block, Strong, Emphasis, Maths, Footnote, Comment, Reference | fe/app/EditorPage.tsx | 2f | built (2f) |
-| I3 | Insert (+) also holds Figure…, Table…, Draw a diagram…, Jyutping…, user snippets | fe/app/EditorPage.tsx | 2f | partial (2f: Figure…, Table…, user snippets; Draw a diagram… waits for 9b, Jyutping… for its sheet) |
+| I3 | Insert (+) also holds Figure…, Table…, Draw a diagram…, Jyutping…, user snippets | fe/app/EditorPage.tsx | 2f | partial (2f: Figure…, Table…, user snippets; 9b: Draw a diagram…; Jyutping… for its sheet) |
 | I4 | Floats panel opens at the figure or table card | fe/editor/tools/FloatsTab.tsx | 2f | built (2f: one panel over the workspace, at Figure or Table) |
 | I5 | Insert figure: drop, paste or choose an image, saved in `figures/` without overwriting, caption, label, width | fe/editor/tools/FloatsTab.tsx | 2f | built (2f) |
 | I6 | HEIC, WebP, SVG converted for pdfLaTeX | fe/editor/floats.ts | 2f | built (2f: HEIC through macOS sips; on Windows HEIC is refused with a message, as WebView2 could not read it either) |
@@ -533,20 +533,20 @@ into the docked bottom-left panel the plan now draws (row L4).
 
 | # | Feature | 2.8.1 source | 3.0.0 session | Status |
 |---|---|---|---|---|
-| DC1 | Separate composer window(s), opened from Draw a diagram / Insert (+) / Edit diagram | tauri/src/main.rs (open_diagram), fe/diagram/ComposerApp.tsx | 9b | not started |
-| DC2 | Gallery: Engineering, Physics, Mathematics, Computing, Others with groups; Recently used (8); Standard; All; search by name/group/package and circuit symbols | fe/diagram/starters.ts | 9b | not started |
-| DC3 | Starter cards show a small line drawing | fe/diagram/thumbs.tsx | 9b | not started |
-| DC4 | Saved in `diagrams/` as `.tex`/`.typ`/`.mmd` with the drawing trailer (2.8 format verbatim) | fe/diagram/fileFormat.ts | 9b | not started |
-| DC5 | Code tab for hand edits; "Edited by hand" note; Redraw from the canvas; files with no drawing open as code | fe/diagram/CodePane.tsx | 9b | not started |
-| DC6 | Preview compiles automatically (LaTeX or built-in Typst) with errors at their lines | fe/diagram/Preview.tsx, be/routes/diagram.js | 9b | not started |
-| DC7 | Export PDF / PNG image from the last good preview | fe/diagram/ComposerApp.tsx | 9b | not started |
-| DC8 | Insert as figure opens the editor's Floats panel | fe/diagram/ComposerApp.tsx | 9b + 2f | not started |
-| DC9 | Delete this diagram (file, PDF/PNG, empty folder; warns when still included) | fe/diagram/ComposerApp.tsx | 9b | not started |
-| DC10 | Rename, Duplicate, Copy/Paste, Undo/Redo | fe/diagram/ComposerApp.tsx | 9b | not started |
-| DC11 | Canvas: snapping, pan/zoom, minimap, dark canvas, grid styles (major dots, lines every N, grid, dots) | fe/diagram/CanvasGrid.tsx | 9b | not started |
-| DC12 | Tool keys over the drawing only (W, M, T, P, V), changeable | fe/diagram/toolKeys.ts | 9b | not started |
-| DC13 | Gear opens Settings › Diagram composer | fe/diagram/ComposerApp.tsx | 9b | not started |
-| DC14 | siunitx units in labels load siunitx in every figure (2.8.1 fix) | CHANGELOG 2.8.1 | 9b | not started |
+| DC1 | Separate composer window(s), opened from Draw a diagram / Insert (+) / Edit diagram | tauri/src/main.rs (open_diagram), fe/diagram/ComposerApp.tsx | 9b | built (9b: Insert menu, the toolbar’s Diagram, the palette, the file tree’s Edit diagram; one window a diagram) |
+| DC2 | Gallery: Engineering, Physics, Mathematics, Computing, Others with groups; Recently used (8); Standard; All; search by name/group/package and circuit symbols | fe/diagram/starters.ts | 9b | built |
+| DC3 | Starter cards show a small line drawing | fe/diagram/thumbs.tsx | 9b | built |
+| DC4 | Saved in `diagrams/` as `.tex`/`.typ`/`.mmd` with the drawing trailer (2.8 format verbatim) | fe/diagram/fileFormat.ts | 9b | built (9b: byte for byte when nothing changed) |
+| DC5 | Code tab for hand edits; "Edited by hand" note; Redraw from the canvas; files with no drawing open as code | fe/diagram/CodePane.tsx | 9b | built |
+| DC6 | Preview compiles automatically (LaTeX or built-in Typst) with errors at their lines | fe/diagram/Preview.tsx, be/routes/diagram.js | 9b | partial (9b: LaTeX and Typst, off the UI thread; a Mermaid preview needs 9e’s renderer) |
+| DC7 | Export PDF / PNG image from the last good preview | fe/diagram/ComposerApp.tsx | 9b | built (9b: TikZ and Typst; Mermaid with 9e) |
+| DC8 | Insert as figure opens the editor's Floats panel | fe/diagram/ComposerApp.tsx | 9b + 2f | partial (9b: TikZ and Typst; a Mermaid picture with 9e) |
+| DC9 | Delete this diagram (file, PDF/PNG, empty folder; warns when still included) | fe/diagram/ComposerApp.tsx | 9b | built (9b: to the Bin) |
+| DC10 | Rename, Duplicate, Copy/Paste, Undo/Redo | fe/diagram/ComposerApp.tsx | 9b | built (9b: Duplicate, Copy/Paste, Undo/Redo; 2.8’s composer had no rename of its own, the file tree renames the file) |
+| DC11 | Canvas: snapping, pan/zoom, minimap, dark canvas, grid styles (major dots, lines every N, grid, dots) | fe/diagram/CanvasGrid.tsx | 9b | built |
+| DC12 | Tool keys over the drawing only (W, M, T, P, V), changeable | fe/diagram/toolKeys.ts | 9b | built (9b: the frame; each studio names its tools’ keys) |
+| DC13 | Gear opens Settings › Diagram composer | fe/diagram/ComposerApp.tsx | 9b | built (9b: in the header’s More menu) |
+| DC14 | siunitx units in labels load siunitx in every figure (2.8.1 fix) | CHANGELOG 2.8.1 | 9b | built (9b: the frame adds siunitx wherever a label uses it) |
 | DC15 | Circuits: 120 circuitikz parts drawn by the installed circuitikz, every MOSFET style, 5 mechanical supports | fe/diagram/modes/circuitikz/symbols.ts, be/services/symbolService.js | 9c composer: circuits | not started |
 | DC16 | 20 circuit templates + logic schematic | fe/diagram/modes/circuitikz/templates.ts | 9c | not started |
 | DC17 | Place parts (Return/Space places at centre), wires follow parts, labels/values/arrows/styles | fe/diagram/modes/circuitikz/Canvas.tsx | 9c | not started |
@@ -582,7 +582,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | DC47 | State machines, decision flowchart, feedback loop, swimlane process, model architecture starters | fe/diagram/modes/tikz/examples.ts | 9e | not started |
 | DC48 | Mermaid: flowchart, sequence, Gantt, ER, pie, bar/line, mind map, timeline, Git graph; export PNG/PDF; insert as PDF or image | fe/diagram/modes/mermaid | 9e | not started |
 | DC49 | Maths in flowchart text with `$…$` in TikZ and Typst | fe/diagram/modes/tikz/code.ts | 9e | not started |
-| DC50 | Older Spectrum compatibility notes (drawings open as code in 2.3/2.4) | fe/diagram/compat.check.ts | 9b | not started |
+| DC50 | Older Spectrum compatibility notes (drawings open as code in 2.3/2.4) | fe/diagram/compat.check.ts | 9b | built (9b: the file version rules; 2.8’s compat fixtures round-trip) |
 
 ## Assistant
 
@@ -763,7 +763,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | **Snippets** | | | | |
 | S-SN1 | Create/Edit/Delete snippets, Works in, Reset to defaults | fe/app/SnippetsPane.tsx | 2d | built (11a: create, edit (name, trigger, works in, body), delete, reset to defaults) |
 | **Diagram composer** | | | | |
-| S-DC1 | Canvas background, grid every N, dark canvas, minimap, tool keys | fe/app/settings.ts | 9b | partial (11a: background, grid every, dark canvas, minimap, tool keys; read by the composer, 9b) |
+| S-DC1 | Canvas background, grid every N, dark canvas, minimap, tool keys | fe/app/settings.ts | 9b | built (11a: the settings; 9b: the composer reads them and its canvas controls write them) |
 | S-DC2 | New drawings: symbols from other packages, BMD side, Mohr shear axis, vector names, diagram fills/opacity, siunitx | fe/app/settings.ts | 9c/9d | partial (11a: every new-drawing row incl. structure diagrams' on/fill/opacity; read by 9c/9d) |
 | S-DC3 | University styles switches | fe/app/settings.ts | 9c | partial (11a: MU Style switch; read by 9c) |
 | **Projects** | | | | |
@@ -816,7 +816,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | OS4 | Claims default app for TeX/.bib on first macOS launch; per-kind switches; previous app restored when released | tauri/src/main.rs (claim_defaults) | 10a | not started |
 | OS5 | Opened files (Finder/Explorer, Open With) open in their project | tauri/src/main.rs (RunEvent::Opened) | 10a | not started |
 | OS6 | App menu with Quit flushing unsaved editors first | tauri/src/main.rs (quit, flush) | 10a | not started |
-| OS7 | Composer windows numbered (diagram, diagram-2…) | tauri/src/main.rs | 9b | not started |
+| OS7 | Composer windows numbered (diagram, diagram-2…) | tauri/src/main.rs | 9b | built (9b: a window per diagram, found by the file it shows; GPUI windows have no labels) |
 | OS8 | Full-screen tracking (layout adjusts) | tauri/src/main.rs | 10a | not started |
 | OS9 | Splash while starting | tauri/tauri.conf.json (splash) | 10a | not started |
 | OS10 | Native folder and file pickers | fe/app/desktop.ts | 1c | partial |
@@ -888,7 +888,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | DK8 | Checkpoint store compatible with 2.8 and 1.10.4 | be/services/versionService.js | 8 | not started |
 | DK9 | `github.json`, `zotero.json`, settings repo clone, `.git/info/exclude` | be/services/githubService.js | 8b / 7 | not started |
 | DK10 | Agent memory, sessions, transcripts, instruction approvals on this computer | be/services/agentMemory.js | 6c / 6g | partial (6c: a run's folders, journals and the MCP list; transcripts 6e, memory and approvals 6g) |
-| DK11 | Composer diagram files with trailer, composer settings blobs | fe/diagram/fileFormat.ts | 9b | not started |
+| DK11 | Composer diagram files with trailer, composer settings blobs | fe/diagram/fileFormat.ts | 9b | built |
 | DK12 | `models-dev.json` cache | be/services/modelsDev.js | 6a | built |
 | DK13 | Snippets, personas, project folders, tag colours parsed from settings (raw JSON until then) | fe/app/settings.ts | 2d / 6g / 1d | partial (decision 25; snippets parsed by spectrum-editor's `clean_snippets`, 2d; decision 25; 1d: project folders and tag colours typed; 6g: personas typed, `spectrum_ai::personas`) |
 | DK14 | Per-machine shared settings files and `.spectrum/open/<machine>.json` names | be/services/presenceService.js | 8b | not started |
@@ -950,9 +950,9 @@ New 3.0.0 requirements beyond 2.8.1. Same rules: tick when built, never delete.
 | N15 | Composer studio: Maths & Geometry (vectors, constructions, conics, matrix warp, Venn, commutative diagrams) | Blueprint 9C | 9d | not started |
 | N16 | Composer studio: Plots & Data (CSV preview, 9 series, Bode, groupplot, 3D, histograms, annotations) | Blueprint 9D | 9e | not started |
 | N17 | Composer studio: Graphs & Flow (flowcharts, state machines, block diagrams, swimlanes → TikZ/Fletcher/Mermaid) | Blueprint 9E | 9e | not started |
-| N18 | Every 2.8.1 `spectrum-diagram v1` file (including form, tikzcd, fletcher, Mermaid, plain TikZ modes) opens in its parent studio | blueprint Phase 9 | 9b–9e | not started |
+| N18 | Every 2.8.1 `spectrum-diagram v1` file (including form, tikzcd, fletcher, Mermaid, plain TikZ modes) opens in its parent studio | blueprint Phase 9 | 9b–9e | partial (9b: every file opens and is kept byte for byte; Graphs’ TikZ flowchart on the canvas, the rest as code until 9c–9e) |
 | N20 | No version in title bars: Spectrum mark + "Spectrum" top-left; version in the Settings row of both sidebars | blueprint addendum | shell follow-up (next shell session) | built (4b: workspace; 1d: Home's title bar and Settings row) |
-| N21 | Composer two-way Code ↔ Canvas sync with verbatim passthrough of unknown lines (fixes 2.8.1's detach) | blueprint Phase 9 | 9b–9e | not started |
+| N21 | Composer two-way Code ↔ Canvas sync with verbatim passthrough of unknown lines (fixes 2.8.1's detach) | blueprint Phase 9 | 9b–9e | partial (9b: the frame, proved on the TikZ flowchart; the other modes with 9c–9e) |
 | N22 | Circuits: per-component capability flags (polarity/invert/mirror) and IC package pin numbers | Blueprint 9A | 9c | not started |
 | N23 | Insert Figure tool: drop/paste/pick, tile picker, sub-figures, crop, alt text, auto packages | Blueprint 13A | 2f | built (2f) |
 | N24 | Insert Table tool: editable grid, clickable rules, siunitx S columns, merges, CSV paste | Blueprint 13B | 2f | built (2f) |
