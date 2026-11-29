@@ -737,3 +737,25 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
      shows `.spectrum/mermaid/<sha1>.png` when present, else its code, until the 9e renderer, and
      inline maths in the Markdown preview is styled text (PDF22). Live was checked against Tinymist
      0.15.10 by hand-run script, not an automated test.
+
+## Personas, skills and project memory (session 6g)
+
+259. **Personas, skills, memory and instruction-file approvals keep 2.8's files and folders**, so
+     upgraders keep theirs; approvals are keyed by the file's content, so an edit asks again (an edit
+     saved in Spectrum's own editor counts as approval). The 19 bundled skills are seeded with their
+     licences. (`spectrum-ai/src/{personas,skills,memory,instructions}.rs`)
+260. **Copying skills into an agent's private home runs in-process with link checks**; skill ids also
+     pass `sync_safe`, so a skill named `con` is refused. New skill stamps re-copy each skill once
+     after an upgrade. (`skills/share.rs`, `skills.rs`)
+261. **Sharing with other agents uses junctions (`mklink /J`) on Windows** and symlinks on macOS, only
+     into folders that already exist (`~/.agents/skills`, `~/.claude/skills`); turning it off removes
+     them. (`skills/share.rs`)
+262. **The Assistant gets `/` skills too** (2.8 had them in the agent only): every Assistant request
+     carries the chosen persona and the approved notes.
+263. **Plan deviations**: skill cards follow Blueprint 12's provider cards, with a switch in the status
+     chip's place; a chip row (persona, AGENTS.md, skill) sits above the message box, which
+     Blueprint 5 doesn't show; the `/` menu floats over the thread, four rows high, then scrolls;
+     Project instructions (memory, Allow / Leave out) is a new sheet in the plan's style.
+264. **Deferred**: the import-refine skill offer (IM11) and the Agent panel's own chips wait for 6e;
+     6e/6f still have to call `Instructions::withheld` and `sync_agent_skills`; sending the persona to
+     local agents (AG45) is 6f's; a persona per saved chat (A8) waits for saved chats (A7).

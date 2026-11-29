@@ -300,3 +300,10 @@ GitHub signed in), so the upgrade path is real. Tick each box; note anything odd
 - [ ] Typst Live works with the downloaded Tinymist.
 - [ ] Web links in the PDF open the browser.
 - [ ] Page Up/Down, Home, End and Ctrl+F work in the PDF.
+
+## Personas, skills and memory
+
+- [ ] Sharing creates junctions in `~/.agents/skills` only where `~/.agents` exists; turning it off removes them.
+- [ ] Add folder refuses a skill folder containing a junction.
+- [ ] 2.8's skills, memory and AGENTS.md approvals still show after upgrading.
+- [ ] A skill named `con` is refused.
