@@ -1,8 +1,9 @@
 //! PDFium viewer, tile cache, SyncTeX overlays and notes.
 //!
 //! Session 4a: the PDFium thread ([`PdfEngine`]), page colours ([`PageColour`]), the byte-bounded
-//! [`cache::TileCache`], the column [`layout`] and the [`PdfPanel`] view. Selection, links, search,
-//! the SyncTeX pulse and notes are session 4b's.
+//! [`cache::TileCache`], the column [`layout`] and the [`PdfPanel`] view. Session 4b: a page's
+//! text as lines ([`text`]), the double-click a SyncTeX jump starts from and the pulse that marks
+//! where a source line landed. Selection, links, search and notes are session 4c's.
 
 // pixel and point geometry: sizes are far inside f32's exact range and never negative
 #![allow(
@@ -15,6 +16,7 @@ pub mod cache;
 mod colour;
 mod engine;
 pub mod layout;
+pub mod text;
 mod view;
 
 pub use colour::PageColour;
@@ -23,4 +25,5 @@ pub use engine::{
     find_library, page_pixels,
 };
 pub use layout::Zoom;
+pub use text::{PageBox, TextLine};
 pub use view::{FitPage, FitWidth, PdfPanel, PdfPanelEvent, ZoomIn, ZoomOut, bind_keys};

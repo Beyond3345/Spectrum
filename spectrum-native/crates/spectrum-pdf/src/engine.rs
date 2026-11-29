@@ -9,6 +9,7 @@
 //! the new ones are ready, then closes the old one.
 
 use crate::colour::PageColour;
+use crate::text::{TextLine, join_lines};
 use crossbeam_channel::{Receiver, Sender, unbounded};
 use futures::channel::oneshot;
 use pdfium_render::prelude::{PdfBitmap, PdfBitmapFormat, PdfDocument, PdfRenderConfig, Pdfium};
@@ -27,6 +28,8 @@ pub enum PdfError {
     Open { path: PathBuf, detail: String },
     #[error("Couldn't draw page {page}: {detail}")]
     Render { page: u32, detail: String },
+    #[error("Couldn't read the text of page {page}: {detail}")]
+    Text { page: u32, detail: String },
     /// The document was closed, or the PDFium thread stopped.
     #[error("The PDF is no longer open")]
     Closed,
@@ -91,6 +94,7 @@ enum Job {
         RenderRequest,
         oneshot::Sender<Result<Vec<Bitmap>, PdfError>>,
     ),
+    Lines(DocId, u32, oneshot::Sender<Result<Vec<TextLine>, PdfError>>),
     Close(DocId),
 }
 
@@ -163,6 +167,17 @@ impl PdfEngine {
     ) -> impl Future<Output = Result<Vec<Bitmap>, PdfError>> + Send + 'static {
         let (reply, answer) = oneshot::channel();
         let _ = self.jobs.send(Job::Render(request, reply));
+        async move { answer.await.map_err(|_| PdfError::Closed)? }
+    }
+
+    /// A page's text as lines with their boxes (page 0-based), for jumps that match words.
+    pub fn lines(
+        &self,
+        doc: DocId,
+        page: u32,
+    ) -> impl Future<Output = Result<Vec<TextLine>, PdfError>> + Send + 'static {
+        let (reply, answer) = oneshot::channel();
+        let _ = self.jobs.send(Job::Lines(doc, page, reply));
         async move { answer.await.map_err(|_| PdfError::Closed)? }
     }
 
@@ -243,6 +258,16 @@ fn actor(library: &Path, queue: &Receiver<Job>, ready: oneshot::Sender<Result<()
                     .and_then(|doc| render(doc, &request));
                 let _ = reply.send(result);
             }
+            Job::Lines(id, page, reply) => {
+                if reply.is_canceled() {
+                    continue;
+                }
+                let result = docs
+                    .get(&id)
+                    .ok_or(PdfError::Closed)
+                    .and_then(|doc| lines(doc, page));
+                let _ = reply.send(result);
+            }
             Job::Close(id) => {
                 docs.remove(&id);
             }
@@ -273,6 +298,33 @@ fn open<'a>(pdfium: &'a Pdfium, path: &Path) -> Result<(PdfDocument<'a>, Vec<Pag
         return Err(fail("it has no pages".into()));
     }
     Ok((doc, pages))
+}
+
+fn lines(doc: &PdfDocument<'_>, page: u32) -> Result<Vec<TextLine>, PdfError> {
+    let fail = |detail: String| PdfError::Text {
+        page: page + 1,
+        detail,
+    };
+    let index = i32::try_from(page).map_err(|e| fail(e.to_string()))?;
+    let page = doc.pages().get(index).map_err(|e| fail(e.to_string()))?;
+    let height = page.height().value;
+    let text = page.text().map_err(|e| fail(e.to_string()))?;
+    let runs = text
+        .segments()
+        .iter()
+        .map(|segment| {
+            let bounds = segment.bounds();
+            TextLine {
+                text: segment.text(),
+                x: bounds.left().value,
+                // PDF's y runs up from the page's foot
+                y: height - bounds.top().value,
+                width: bounds.width().value,
+                height: bounds.height().value,
+            }
+        })
+        .collect();
+    Ok(join_lines(runs))
 }
 
 /// The page's size in pixels at `scale`, as [`RenderRequest`] rects count it.
