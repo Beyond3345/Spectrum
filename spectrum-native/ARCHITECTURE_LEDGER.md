@@ -49,7 +49,7 @@ Each crate's API is in `crates/<crate>/API.md`; read only the ones your session 
 - `spectrum-ui` — [API.md](crates/spectrum-ui/API.md) — the only crate besides theme that imports `gpui_kit::component`
 - `spectrum-app` — [API.md](crates/spectrum-app/API.md) — lib; the writing loop (open, save, compile, PDF, jumps, checks) is `workspace/`
 - `spectrum-core` — [API.md](crates/spectrum-core/API.md)
-- `spectrum-compile` — [API.md](crates/spectrum-compile/API.md) — depends on spectrum-core; tokio `process`
+- `spectrum-compile` — [API.md](crates/spectrum-compile/API.md) — depends on spectrum-core; tokio `process`; 3d: kept builds, links, recipes, formats, page colour, Typst watch and export, previews, status line, warm-up
 - `spectrum-checkers` — [API.md](crates/spectrum-checkers/API.md)
 - `spectrum-lsp` — [API.md](crates/spectrum-lsp/API.md) — needs a Tokio runtime; the caller finds the binaries
 - `spectrum-ai` — [API.md](crates/spectrum-ai/API.md) — session 6a: providers only
@@ -228,7 +228,7 @@ Each crate's API is in `crates/<crate>/API.md`; read only the ones your session 
 - `spectrum_app::actions` (namespace `spectrum`): ShowCommandPalette (Mod-Shift-P), QuickOpen (Mod-P), ShowProjects,
   ShowThemePreview, NewProject (Mod-N, Home), GoUpFolder (Mod-Up, Home), OpenProject, ToggleSidebar (Mod-\, also Home), NewFile (Mod-N), NewFolder
   (Mod-Shift-N), RenameFile (F2, FileTree), MoveFileToBin (Cmd-Backspace / Delete, FileTree), RefreshFiles,
-  CompileProject (Mod-Enter), StopCompile, SaveFile (Mod-S), CloseTab, ShowEditorOnly / ShowEditorAndPdf / ShowPdfOnly
+  CompileProject (Mod-Enter), CompileOpenDocument (Mod-Shift-Enter), RecompileFromScratch, RecompileAll, StopCompile, SaveFile (Mod-S), CloseTab, ShowEditorOnly / ShowEditorAndPdf / ShowPdfOnly
   (Mod-1/2/3), ToggleTools, UseLight/Dark/SystemAppearance, UseSpectrum/SimpleColours. Key contexts: `Spectrum` >
   `Home` | `Workspace` > `FileTree` | `Editor` | `PdfPanel`; `Palette`.
 - `HomeEvent::Open`, `WorkspaceEvent::{ShowProjects, Switch(SwitchTo)}`, `PaletteEvent::{Confirmed, Dismissed}`, `PdfPanelEvent::DoubleClicked`.
