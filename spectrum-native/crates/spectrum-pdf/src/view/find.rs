@@ -93,6 +93,9 @@ impl PdfPanel {
             cx.background_executor().timer(pause).await;
             let found = engine.search(id, query.clone()).await.unwrap_or_default();
             let _ = this.update(cx, |panel, cx| {
+                if panel.shown.as_ref().is_none_or(|d| d.id != id) {
+                    return;
+                }
                 if let Some(find) = &mut panel.find {
                     let same = find.query == query;
                     find.query = query;

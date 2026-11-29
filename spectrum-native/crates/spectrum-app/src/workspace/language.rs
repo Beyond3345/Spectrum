@@ -578,7 +578,11 @@ impl WorkspaceView {
             let word = buffer.slice(mark.squiggle.range.clone()).to_string();
             let range = mark.squiggle.range.clone();
             let dialect = super::checks::dialect(&self.settings);
-            let suggest = super::checks::suggestions(word.clone(), dialect, cx);
+            let lang = match &mark.note {
+                Note::Lint(lint) => lint.rule.strip_prefix("Spelling:").map(str::to_owned),
+                Note::Message(_) => None,
+            };
+            let suggest = super::checks::suggestions(word.clone(), dialect, lang, cx);
             self.lang.fixes = Some(cx.spawn(async move |_, cx| {
                 let suggestions = suggest.await;
                 let mut items: Vec<FixItem> = suggestions

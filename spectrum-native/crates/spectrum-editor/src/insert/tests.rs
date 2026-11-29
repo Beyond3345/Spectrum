@@ -392,7 +392,8 @@ fn packages_in_files_the_preamble_inputs() {
     .collect();
     let read = |p: &Path| {
         Some(
-            match p.to_str()? {
+            // the function joins with the platform's separator; compare as `/`
+            match p.to_str()?.replace('\\', "/").as_str() {
                 "paper/main.tex" => "\\input{preamble}\n\\include{chapters/one}\n% \\input{old}",
                 "paper/preamble.tex" => "\\usepackage{float}",
                 "chapters/one.tex" => "\\usepackage{booktabs}",

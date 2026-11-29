@@ -2,12 +2,12 @@
 //! and Quick Open over whichever is showing.
 
 use crate::actions::{
-    CloseTab, CompileOpenDocument, CompileProject, InsertFigure, InsertTable, MoveFileToBin,
-    NewFile, NewFolder, NewProject, QuickOpen, RecompileAll, RecompileFromScratch, RefreshFiles,
-    RenameFile, SaveFile, ShowCommandPalette, ShowEditorAndPdf, ShowEditorOnly, ShowPdfOnly,
-    ShowProjects, ShowSettings, ShowSetupPage, ShowThemePreview, StopCompile, ToggleInsights,
-    ToggleReferences, ToggleSidebar, ToggleTools, UseDarkAppearance, UseLightAppearance,
-    UseSimpleColours, UseSpectrumColours, UseSystemAppearance,
+    CheckGrammar, CloseTab, CompileOpenDocument, CompileProject, InsertFigure, InsertTable,
+    MoveFileToBin, NewFile, NewFolder, NewProject, QuickOpen, RecompileAll, RecompileFromScratch,
+    RefreshFiles, RenameFile, SaveFile, ShowCommandPalette, ShowEditorAndPdf, ShowEditorOnly,
+    ShowPdfOnly, ShowProjects, ShowSettings, ShowSetupPage, ShowThemePreview, StopCompile,
+    ToggleInsights, ToggleReferences, ToggleSidebar, ToggleTools, UseDarkAppearance,
+    UseLightAppearance, UseSimpleColours, UseSpectrumColours, UseSystemAppearance,
 };
 use crate::first_run::{FirstRunEvent, FirstRunView};
 use crate::home::{HomeEvent, HomeView};
@@ -271,6 +271,14 @@ pub fn commands() -> Vec<Command> {
             SpectrumIcon::Cite.into(),
             Tint::Plain,
             Box::new(ToggleReferences),
+            WORKSPACE,
+        ),
+        c(
+            "Check grammar",
+            "View",
+            SpectrumIcon::Grammar.into(),
+            Tint::Plain,
+            Box::new(CheckGrammar),
             WORKSPACE,
         ),
         c(

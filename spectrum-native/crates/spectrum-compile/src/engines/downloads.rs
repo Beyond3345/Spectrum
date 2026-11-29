@@ -320,14 +320,13 @@ impl Downloader {
             name,
             version: version.clone(),
         };
-        self.fetch(asset, &leftovers.part, events, cancel, failed)
-            .await?;
+        fetch_asset(asset, &leftovers.part, events, cancel, failed).await?;
         if cancel.is_cancelled() {
             return Err(DownloadError::Cancelled);
         }
         std::fs::create_dir_all(&leftovers.folder)
             .map_err(|e| DownloadError::io("couldn't create", &leftovers.folder, e))?;
-        extract(&leftovers.part, &leftovers.folder)
+        extract_archive(&leftovers.part, &leftovers.folder)
             .await
             .ok_or(DownloadError::Unreadable(name))?;
         let program = format!("{}{EXE}", engine.program());
@@ -347,71 +346,75 @@ impl Downloader {
         self.after_install(engine, &target).await;
         Ok(target)
     }
+}
 
-    async fn fetch(
-        &self,
-        asset: &Asset,
-        part: &Path,
-        events: Option<mpsc::UnboundedSender<DownloadEvent>>,
-        cancel: &CancelToken,
-        failed: impl Fn() -> DownloadError,
-    ) -> Result<(), DownloadError> {
-        let stopped = async {
-            cancel.cancelled().await;
-            Err(DownloadError::Cancelled)
-        };
-        let download = async {
-            // built per download, so it goes through the proxy in use now; redirects are followed (GitHub and
-            // `SourceForge` send them)
-            let client = spectrum_core::net::http_client()
-                .connect_timeout(IDLE)
-                .build()
-                .map_err(|_| failed())?;
-            let response = tokio::time::timeout(IDLE, client.get(&asset.url).send())
+/// Streams `asset` into `part`, hashing as it goes: stopped by `cancel` or 60 s without data, and an error unless
+/// the file matches the asset's SHA-256. `failed` gives the error for a download that didn't arrive. Every
+/// on-demand download goes through this (engines here, dictionaries and LanguageTool in spectrum-checkers).
+pub async fn fetch_asset(
+    asset: &Asset,
+    part: &Path,
+    events: Option<mpsc::UnboundedSender<DownloadEvent>>,
+    cancel: &CancelToken,
+    failed: impl Fn() -> DownloadError,
+) -> Result<(), DownloadError> {
+    let stopped = async {
+        cancel.cancelled().await;
+        Err(DownloadError::Cancelled)
+    };
+    let download = async {
+        // built per download, so it goes through the proxy in use now; redirects are followed (GitHub and
+        // `SourceForge` send them)
+        let client = spectrum_core::net::http_client()
+            .connect_timeout(IDLE)
+            .build()
+            .map_err(|_| failed())?;
+        let response = tokio::time::timeout(IDLE, client.get(&asset.url).send())
+            .await
+            .ok()
+            .and_then(Result::ok)
+            .filter(|r| r.status().is_success())
+            .ok_or_else(&failed)?;
+        let total = asset.size.or(response.content_length());
+        let mut response = response;
+        let mut file = tokio::fs::File::create(part)
+            .await
+            .map_err(|e| DownloadError::io("couldn't create", part, e))?;
+        let mut hash = Sha256::new();
+        let mut received = 0u64;
+        loop {
+            let chunk = tokio::time::timeout(IDLE, response.chunk())
                 .await
                 .ok()
                 .and_then(Result::ok)
-                .filter(|r| r.status().is_success())
                 .ok_or_else(&failed)?;
-            let total = asset.size.or(response.content_length());
-            let mut response = response;
-            let mut file = tokio::fs::File::create(part)
-                .await
-                .map_err(|e| DownloadError::io("couldn't create", part, e))?;
-            let mut hash = Sha256::new();
-            let mut received = 0u64;
-            loop {
-                let chunk = tokio::time::timeout(IDLE, response.chunk())
-                    .await
-                    .ok()
-                    .and_then(Result::ok)
-                    .ok_or_else(&failed)?;
-                let Some(bytes) = chunk else { break };
-                hash.update(&bytes);
-                file.write_all(&bytes)
-                    .await
-                    .map_err(|e| DownloadError::io("couldn't write", part, e))?;
-                received += bytes.len() as u64;
-                if let Some(events) = &events {
-                    let _ = events.send(DownloadEvent { received, total });
-                }
-            }
-            file.flush()
+            let Some(bytes) = chunk else { break };
+            hash.update(&bytes);
+            file.write_all(&bytes)
                 .await
                 .map_err(|e| DownloadError::io("couldn't write", part, e))?;
-            if hex(&hash.finalize()).eq_ignore_ascii_case(asset.sha256.trim()) {
-                Ok(())
-            } else {
-                Err(DownloadError::Checksum)
+            received += bytes.len() as u64;
+            if let Some(events) = &events {
+                let _ = events.send(DownloadEvent { received, total });
             }
-        };
-        tokio::select! {
-            biased;
-            result = stopped => result,
-            result = download => result,
         }
+        file.flush()
+            .await
+            .map_err(|e| DownloadError::io("couldn't write", part, e))?;
+        if hex(&hash.finalize()).eq_ignore_ascii_case(asset.sha256.trim()) {
+            Ok(())
+        } else {
+            Err(DownloadError::Checksum)
+        }
+    };
+    tokio::select! {
+        biased;
+        result = stopped => result,
+        result = download => result,
     }
+}
 
+impl Downloader {
     /// 2.8's extra steps: Tinymist drops older versions, Biber unpacks itself now rather than in the first compile,
     /// and on Windows each Typst gets the Visual C++ runtime Spectrum carries.
     async fn after_install(&self, engine: &EngineDownload, target: &Path) {
@@ -500,7 +503,7 @@ fn unique() -> u64 {
 
 /// The platform's tar, as 2.8: macOS's reads `.tar.xz`, Windows' own reads zips as well as tarballs. Both refuse
 /// `..` and absolute names unless told otherwise.
-async fn extract(archive: &Path, into: &Path) -> Option<()> {
+pub async fn extract_archive(archive: &Path, into: &Path) -> Option<()> {
     let tar = if cfg!(windows) {
         let root = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
         PathBuf::from(root).join("System32").join("tar.exe")
@@ -527,7 +530,7 @@ async fn extract(archive: &Path, into: &Path) -> Option<()> {
 
 /// The first regular file called `name` (any case) under `dir`. Links aren't followed: one could point anywhere
 /// on disk.
-fn find_file(dir: &Path, name: &str) -> Option<PathBuf> {
+pub fn find_file(dir: &Path, name: &str) -> Option<PathBuf> {
     let mut folders = vec![dir.to_path_buf()];
     while let Some(folder) = folders.pop() {
         for entry in std::fs::read_dir(&folder).ok()?.flatten() {
@@ -582,7 +585,7 @@ fn make_executable(_: &Path) -> Result<(), DownloadError> {
 
 /// Windows refuses for a moment a file an antivirus or a closing program still holds, so it tries again for about
 /// 3 s, as 2.8's `renameOver`; it won't rename over a read-only file either.
-async fn rename_over(from: &Path, to: &Path) -> Result<(), DownloadError> {
+pub async fn rename_over(from: &Path, to: &Path) -> Result<(), DownloadError> {
     if cfg!(windows)
         && let Ok(meta) = std::fs::metadata(to)
         && meta.permissions().readonly()
@@ -597,7 +600,7 @@ async fn rename_over(from: &Path, to: &Path) -> Result<(), DownloadError> {
         .map_err(|e| DownloadError::io("couldn't install", to, e))
 }
 
-async fn remove_all(dir: &Path) -> Result<(), DownloadError> {
+pub async fn remove_all(dir: &Path) -> Result<(), DownloadError> {
     retry(|| match std::fs::remove_dir_all(dir) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
         other => other,

@@ -18,12 +18,16 @@ serde_json.workspace = true
 reqwest = { workspace = true, features = ["form"] }
 parking_lot.workspace = true
 spectrum-core.workspace = true
+spectrum-compile.workspace = true
+futures.workspace = true
+sha2.workspace = true
+tokio = { workspace = true, features = ["process", "rt", "time", "sync", "io-util", "macros", "net"] }
 
 [build-dependencies]
 cc.workspace = true
 
 [dev-dependencies]
-tokio = { workspace = true, features = ["macros", "rt", "net", "io-util"] }
+tempfile.workspace = true
 
 [lints]
 workspace = true

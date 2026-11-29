@@ -12,6 +12,7 @@ mod compile_settings;
 mod composer;
 mod documents;
 mod files;
+mod grammar;
 mod inserting;
 mod insights;
 mod jump;
@@ -30,6 +31,7 @@ mod rename;
 mod review;
 mod sidebar;
 mod suggest;
+mod todos;
 mod told;
 mod tools;
 mod view;
@@ -65,6 +67,7 @@ pub(crate) use compile::{engines_dir, forget_toolchain, toolchain};
 pub use compile_settings::MenuInfo;
 pub use documents::Preview;
 pub use files::FileKind;
+pub(crate) use grammar::{project_languages, set_project_languages};
 pub use jump::Jump;
 pub use logs::LogFilter;
 pub(crate) use words::{add_word, read_words, remove_word, user_dictionary};
@@ -235,6 +238,11 @@ pub struct WorkspaceView {
     extras: pdf_extras::PdfExtras,
     /// Document insights in the PDF's place (session 11d).
     insights: Option<insights::Insights>,
+    /// Check grammar in the PDF's place, and the project's own language list (session 5d).
+    grammar: Option<grammar::Grammar>,
+    project_languages: Option<Vec<String>>,
+    /// The to-dos, their tab and the PDF's notes (session 11c).
+    todos: todos::Todos,
 }
 
 impl EventEmitter<WorkspaceEvent> for WorkspaceView {}
@@ -349,6 +357,7 @@ impl WorkspaceView {
         root.hash(&mut hasher);
         let project_id = format!("folder-{:016x}", hasher.finish());
         let cache_dir = Self::cache_dir(&root, &project_id, cx);
+        let todos = todos::Todos::new(&root, window, cx);
         let mut this = Self {
             real_root: None,
             docs: Vec::new(),
@@ -425,6 +434,9 @@ impl WorkspaceView {
             refs: references::Refs::default(),
             extras: pdf_extras::PdfExtras::default(),
             insights: None,
+            grammar: None,
+            project_languages: None,
+            todos,
         };
         this.load(window, cx);
         this.load_switcher(cx);
@@ -486,10 +498,13 @@ impl WorkspaceView {
         let recheck = checks(&self.settings) != checks(&settings);
         self.settings = settings;
         self.composers_use_settings(cx);
+        self.todo_settings(cx);
         self.colour_pages(cx);
         if recheck {
             self.recheck_with_new_words(window, cx);
         }
+        // Settings may have given the project its own language list (session 5d)
+        self.load_project_languages(window, cx);
         cx.notify();
     }
 
@@ -665,6 +680,7 @@ impl WorkspaceView {
         self.settings = opened.settings;
         self.colour_pages(cx);
         self.main_file = opened.main_file.map(PathBuf::from);
+        self.todo_settings(cx);
         self.read_view_memory(window, cx);
         self.set_tree(opened.tree, window, cx);
         if let Some(main) = self.main_file.clone() {
@@ -709,6 +725,7 @@ impl WorkspaceView {
             Ok(entries) => {
                 self.items = file_items(&entries);
                 self.loaded = true;
+                self.scan_todos(cx);
                 self.read_documents(window, cx);
                 self.find_diagrams(cx);
                 let exists = |p: &Option<PathBuf>| {
@@ -733,8 +750,9 @@ impl WorkspaceView {
         cx.notify();
     }
 
-    /// Rescans the folder off the UI thread.
+    /// Rescans the folder off the UI thread (and reads the to-dos again: a pull may have brought others).
     pub fn refresh(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.todos.store.update(cx, crate::todos::TodoStore::load);
         let root = self.root.clone();
         let task = cx.spawn_in(window, async move |this, cx| {
             let tree = cx
@@ -958,6 +976,7 @@ impl WorkspaceView {
                         NameFor::NewFile => this.show_file(&target, window, cx),
                         NameFor::Rename(from) => {
                             this.doc_renamed(&from, &target);
+                            this.todos_follow_rename(&from, &target, cx);
                             if let Some(rest) = this
                                 .open_file
                                 .as_ref()

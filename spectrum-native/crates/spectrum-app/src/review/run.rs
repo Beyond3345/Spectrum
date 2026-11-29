@@ -16,6 +16,7 @@ impl ReviewPanel {
     /// Verify citations, for the document Run reviews.
     pub(crate) fn start_verify(&mut self, cx: &mut Context<Self>) {
         let Some(doc) = self.doc.clone() else { return };
+        let expected_doc = doc.clone();
         let root = self.root.clone();
         let paths = cx.try_global::<crate::shell::Paths>().map(|p| p.0.clone());
         self.set_step(Check::Verify, "Looking up the references…", cx);
@@ -42,7 +43,11 @@ impl ReviewPanel {
                 Ok(Err(e)) => Err(format!("The references couldn’t be looked up: {e}")),
                 Err(e) => Err(format!("The references couldn’t be looked up: {e}")),
             };
-            let _ = this.update(cx, |this, cx| this.set_verified(verified, cx));
+            let _ = this.update(cx, |this, cx| {
+                if this.doc.as_deref() == Some(expected_doc.as_str()) {
+                    this.set_verified(verified, cx);
+                }
+            });
         }));
     }
 

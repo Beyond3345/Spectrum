@@ -1,0 +1,204 @@
+//! The checks in each listed language (session 5d): detection gives each paragraph its language, English
+//! paragraphs go to the English speller and Harper, a downloaded language's to its dictionary, Traditional
+//! Chinese gets its stray Simplified characters marked; paragraphs in no listed language are left alone.
+
+use super::Checkers;
+use spectrum_checkers::catalogue::{Catalogue, DictionaryState, dictionary_state, language_name};
+use spectrum_checkers::detect::{
+    LanguageRuns, VoteAnswer, script_of, stray_simplified, traditional_of,
+};
+use spectrum_checkers::{Dialect, DocKind, Fix, Lint, LintSource, SpellChecker, prose_words};
+use std::ops::Range;
+use std::sync::{Arc, Mutex, PoisonError};
+
+impl Checkers {
+    /// A downloaded language's dictionary, when it's on this computer.
+    pub(in crate::workspace) fn other(&self, tag: &str) -> Option<Arc<Mutex<SpellChecker>>> {
+        let data = self.data_dir.as_deref()?;
+        let mut others = self.others.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(found) = others.get(tag).cloned().flatten() {
+            return Some(found);
+        }
+        let entry = Catalogue::bundled().entry(tag)?;
+        if dictionary_state(data, entry) != DictionaryState::Downloaded {
+            // nothing kept: it may download later in this run
+            return None;
+        }
+        let opened = spectrum_checkers::install::open_dictionary(data, tag)
+            .map_err(|err| tracing::warn!(%err, tag, "a downloaded dictionary didn't open"))
+            .ok()
+            .map(|c| Arc::new(Mutex::new(c)));
+        others.insert(tag.to_owned(), opened.clone());
+        opened
+    }
+
+    /// Whether a word passes in `tag`; None when no dictionary of it is here.
+    fn accepts(&self, tag: &str, word: &str) -> Option<bool> {
+        if Dialect::from_tag(tag).is_some() {
+            let speller = self.speller.as_ref()?;
+            return Some(
+                speller
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .is_correct(word),
+            );
+        }
+        let checker = self.other(tag)?;
+        let checker = checker.lock().unwrap_or_else(PoisonError::into_inner);
+        Some(checker.check(word))
+    }
+
+    /// Detection's vote: how many of the words each candidate's dictionary accepts; a dictionary that can be
+    /// downloaded but isn't is missing.
+    fn vote(&self, words: &[String], candidates: &[String]) -> VoteAnswer {
+        let mut answer = VoteAnswer {
+            words: words.len(),
+            ..VoteAnswer::default()
+        };
+        for tag in candidates {
+            let state = self
+                .data_dir
+                .as_deref()
+                .zip(Catalogue::bundled().entry(tag))
+                .map(|(d, e)| dictionary_state(d, e));
+            if state == Some(DictionaryState::Available) {
+                answer.missing.push(tag.clone());
+                continue;
+            }
+            let answers: Vec<Option<bool>> = words.iter().map(|w| self.accepts(tag, w)).collect();
+            if answers.iter().any(Option::is_some) {
+                let n = answers.iter().filter(|a| **a == Some(true)).count();
+                answer.accepted.insert(tag.clone(), n);
+            }
+        }
+        answer
+    }
+}
+
+/// Which listed language each paragraph of `text` is in.
+pub(in crate::workspace) fn language_runs(
+    checkers: &Checkers,
+    text: &str,
+    kind: DocKind,
+    languages: &[String],
+) -> LanguageRuns {
+    checkers
+        .detector
+        .runs(text, kind, languages, &mut |w, c| Some(checkers.vote(w, c)))
+}
+
+/// Words the checks leave alone in any language: initials, acronyms, anything with a digit.
+fn skip_word(word: &str) -> bool {
+    word.chars().count() < 2
+        || word.chars().any(|c| c.is_ascii_digit())
+        || word.chars().all(|c| !c.is_lowercase())
+}
+
+fn spelling_lint(range: Range<usize>, message: String, tag: &str, suggestions: Vec<Fix>) -> Lint {
+    Lint {
+        range,
+        message,
+        suggestions,
+        fixable: true,
+        source: LintSource::Spelling,
+        // the fix menu asks this language's dictionary for suggestions
+        rule: format!("Spelling:{tag}"),
+        kind: "Spelling".to_owned(),
+    }
+}
+
+/// Spelling by paragraph, each in its language. A word in another script goes to the first listed
+/// language of its script, as 2.8.
+pub(super) fn spell_by_language(
+    checkers: &Checkers,
+    text: &str,
+    kind: DocKind,
+    runs: &LanguageRuns,
+    languages: &[String],
+) -> Vec<Lint> {
+    let english_at = |at: usize| {
+        runs.pieces
+            .iter()
+            .any(|(r, l)| r.contains(&at) && Dialect::from_tag(l).is_some())
+    };
+    let mut out: Vec<Lint> = match &checkers.speller {
+        Some(speller)
+            if runs
+                .pieces
+                .iter()
+                .any(|(_, l)| Dialect::from_tag(l).is_some()) =>
+        {
+            speller
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .check(text, kind)
+                .into_iter()
+                .filter(|l| english_at(l.range.start))
+                .collect()
+        }
+        _ => Vec::new(),
+    };
+    let catalogue = Catalogue::bundled();
+    let first_of_script = |script: Option<&str>| {
+        languages
+            .iter()
+            .find(|t| catalogue.entry(t).and_then(|e| e.script.as_deref()) == script)
+            .cloned()
+    };
+    for (range, lang) in &runs.pieces {
+        if lang.is_empty() || Dialect::from_tag(lang).is_some() {
+            continue;
+        }
+        let piece = &runs.prose[range.clone()];
+        if lang == "zh-TW" {
+            for r in stray_simplified(piece) {
+                let ch = &piece[r.clone()];
+                let forms = traditional_of(ch).into_iter().map(Fix::Replace).collect();
+                out.push(spelling_lint(
+                    range.start + r.start..range.start + r.end,
+                    format!("“{ch}” is a Simplified character in Traditional Chinese text."),
+                    lang,
+                    forms,
+                ));
+            }
+        }
+        let own_script = catalogue.entry(lang).and_then(|e| e.script.as_deref());
+        for word in prose_words(piece) {
+            let w = &piece[word.clone()];
+            if skip_word(w) {
+                continue;
+            }
+            let script = script_of(w);
+            let target = if script == own_script {
+                Some(lang.clone())
+            } else {
+                first_of_script(script)
+            };
+            // English words in another language's paragraph are left to the English speller's paragraphs
+            let Some(target) = target.filter(|t| Dialect::from_tag(t).is_none()) else {
+                continue;
+            };
+            // a word before a full stop may be an abbreviation the dictionary keeps with it (usw.)
+            let dotted = piece.as_bytes().get(word.end) == Some(&b'.')
+                && checkers.accepts(&target, &format!("{w}.")) == Some(true);
+            if checkers.accepts(&target, w) == Some(false) && !dotted {
+                out.push(spelling_lint(
+                    range.start + word.start..range.start + word.end,
+                    format!("“{w}” isn’t in the {} dictionary.", language_name(&target)),
+                    &target,
+                    Vec::new(),
+                ));
+            }
+        }
+    }
+    out.sort_by_key(|l| l.range.start);
+    out
+}
+
+/// The English dialects found, each with its paragraphs, for Harper.
+pub(super) fn english_runs(runs: &LanguageRuns) -> Vec<(Dialect, Vec<Range<usize>>)> {
+    runs.languages()
+        .into_iter()
+        .filter_map(|l| Dialect::from_tag(&l).map(|d| (d, runs.runs_of(&l))))
+        .collect()
+}
