@@ -10,17 +10,19 @@ use crate::actions::{
     ShowPdfOnly, StopCompile, ToggleSidebar, ToggleTools,
 };
 use gpui_kit::{
-    AnyElement, App, Context, FontWeight, IntoElement, MouseButton, MouseDownEvent, ObjectFit,
-    ParentElement, Render, Styled, StyledImage, Window, div, img, prelude::*, px,
+    AnyElement, App, Context, FontWeight, Image, ImageFormat, IntoElement, MouseButton,
+    MouseDownEvent, ObjectFit, ParentElement, Render, Styled, StyledImage, Window, div, img,
+    prelude::*, px,
 };
 use spectrum_core::UserNotice;
-use spectrum_theme::{SIDEBAR_WIDTH, SpectrumTheme, ToolbarSlot};
+use spectrum_theme::{ColourStyle, SIDEBAR_WIDTH, SpectrumTheme, ToolbarSlot};
 use spectrum_ui::menu::ContextMenuExt;
 use spectrum_ui::resizable::{h_resizable, resizable_panel};
 use spectrum_ui::{
     IconButton, PalettePill, Segmented, SpectrumIcon, SplitButton, TITLE_BAR_HEIGHT, TitleBar,
     Tone, card, icon, pane_bar, panel, shortcut_label, show_notice,
 };
+use std::sync::Arc;
 
 /// The editor toolbar, left to right along the calm pastel spectrum: warm authoring, then cool
 /// inspection and AI (plan Section 3).
@@ -126,7 +128,37 @@ fn slot(
         )
 }
 
+/// The Spectrum mark's SVG with its frame in `ink`, so its own pastel bars show on either theme
+/// (GPUI draws an icon in one colour, and an image's `currentColor` as black).
+fn mark_image(ink: gpui_kit::Hsla, cx: &App) -> Option<Arc<Image>> {
+    let svg = cx
+        .asset_source()
+        .load(&SpectrumIcon::SpectrumMark.path())
+        .ok()??;
+    let rgb = gpui_kit::Rgba::from(ink);
+    // channels are 0..=1
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let byte = |channel: f32| (channel * 255.).round() as u8;
+    let ink = format!("#{:02x}{:02x}{:02x}", byte(rgb.r), byte(rgb.g), byte(rgb.b));
+    let svg = String::from_utf8_lossy(&svg).replace("currentColor", &ink);
+    Some(Arc::new(Image::from_bytes(
+        ImageFormat::Svg,
+        svg.into_bytes(),
+    )))
+}
+
 impl WorkspaceView {
+    /// The mark beside "Spectrum": pastel bars in Spectrum style, one colour in Simple.
+    fn mark(&self, theme: &SpectrumTheme) -> AnyElement {
+        match &self.mark {
+            Some((_, image)) if theme.style == ColourStyle::Spectrum => img(image.clone())
+                .size(px(19.))
+                .flex_none()
+                .into_any_element(),
+            _ => icon(SpectrumIcon::SpectrumMark, 19., theme.text_secondary).into_any_element(),
+        }
+    }
+
     fn title_bar(
         &self,
         theme: &SpectrumTheme,
@@ -155,12 +187,13 @@ impl WorkspaceView {
                     .tooltip("Show or hide the sidebar")
                     .on_click(|_, window, cx| window.dispatch_action(Box::new(ToggleSidebar), cx)),
             )
+            // no version here: it is in the sidebar's Settings row
+            .child(div().ml(px(4.)).child(self.mark(theme)))
             .child(
                 div()
-                    .ml(px(4.))
                     .font_weight(FontWeight::BOLD)
                     .text_color(theme.text)
-                    .child(concat!("Spectrum ", env!("CARGO_PKG_VERSION"))),
+                    .child("Spectrum"),
             )
             .child(format!("— {}{file}", self.name));
         let pill = PalettePill::new("palette-pill", "Search commands & files…")
@@ -226,7 +259,7 @@ impl WorkspaceView {
         theme: &SpectrumTheme,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        let hover = theme.bg_hover;
+        let (hover, tick) = (theme.bg_hover, theme.text_secondary);
         let row = move |id: &'static str, label: &'static str, ticked: bool| {
             div()
                 .id(id)
@@ -239,7 +272,11 @@ impl WorkspaceView {
                 .text_size(px(13.))
                 .hover(move |s| s.bg(hover))
                 .cursor_pointer()
-                .child(div().w(px(14.)).when(ticked, |d| d.child("✓")))
+                .child(
+                    div()
+                        .w(px(14.))
+                        .when(ticked, |d| d.child(icon(SpectrumIcon::Check, 14., tick))),
+                )
                 .child(label)
         };
         let engines = ENGINES.iter().map(|&(engine, label)| {
@@ -515,6 +552,10 @@ fn gap(child: impl IntoElement) -> AnyElement {
 impl Render for WorkspaceView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<SpectrumTheme>().clone();
+        // drawn once a theme: the same image is the same texture every frame
+        if self.mark.as_ref().is_none_or(|(ink, _)| *ink != theme.text) {
+            self.mark = mark_image(theme.text, cx).map(|image| (theme.text, image));
+        }
         let sidebar = self.sidebar(&theme, cx);
         let panes = h_resizable("editor-pdf")
             .child(

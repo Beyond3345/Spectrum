@@ -345,7 +345,14 @@ impl WorkspaceView {
                     .hover(move |s| s.bg(hover))
                     .cursor_pointer()
                     .child(icon(SpectrumIcon::Settings, 14., theme.text_tertiary))
-                    .child("Settings")
+                    .child(div().flex_1().child("Settings"))
+                    // the app's version lives here, not in the title bar
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(theme.text_tertiary)
+                            .child(env!("CARGO_PKG_VERSION")),
+                    )
                     .on_click(|_, window, cx| {
                         not_built(window, cx, "Settings", "the settings window");
                     }),

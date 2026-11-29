@@ -152,6 +152,8 @@ pub struct WorkspaceView {
     log: String,
     servers: Vec<checks::Server>,
     servers_starting: bool,
+    /// The title bar's Spectrum mark, drawn for the text colour it was made with.
+    mark: Option<(gpui_kit::Hsla, Arc<gpui_kit::Image>)>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -295,6 +297,7 @@ impl WorkspaceView {
             log: String::new(),
             servers: Vec::new(),
             servers_starting: false,
+            mark: None,
             _subscriptions: subscriptions,
             focus_handle,
             tree_focus: cx.focus_handle(),
