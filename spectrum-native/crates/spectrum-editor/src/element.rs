@@ -3,6 +3,9 @@
 //! then the gutter and the scrollbar.
 
 mod gutter;
+mod hunks;
+
+pub(crate) use hunks::buttons as hunk_buttons;
 
 use std::ops::Range;
 use std::panic::Location;
@@ -159,12 +162,17 @@ impl Element for EditorElement {
             window.paint_quad(fill(bounds, frame.look.colours.background));
             let theme = cx.global::<SpectrumTheme>().clone();
             // everything under the text needs the view; the text itself needs `cx` back
-            let (carets, gutter, block) = {
+            let (carets, gutter, block, replaced) = {
                 let view = self.view.read(cx);
                 let document = view.document().read(cx);
                 let buffer = document.buffer();
                 paint_under_text(&frame, view, buffer, &theme, focused, window);
                 let block = view.block_cursor();
+                let replaced: Vec<usize> = view
+                    .hunk_blocks()
+                    .iter()
+                    .flat_map(|b| crate::view::replaced_lines(b, buffer))
+                    .collect();
                 let carets: Vec<Bounds<Pixels>> = if focused && view.cursor_visible() {
                     view.selections()
                         .iter()
@@ -194,7 +202,12 @@ impl Element for EditorElement {
                 } else {
                     Vec::new()
                 };
-                (carets, gutter::collect(&frame, view, document), block)
+                (
+                    carets,
+                    gutter::collect(&frame, view, document),
+                    block,
+                    replaced,
+                )
             };
 
             let origin = frame.text_origin();
@@ -210,6 +223,7 @@ impl Element for EditorElement {
                     }
                 }
             }
+            hunks::paint_blocks(&frame, &replaced, &theme, window, cx);
             // a block is see-through, so the character under it still reads
             let caret_colour = if block {
                 look.colours.cursor.opacity(0.4)
@@ -317,6 +331,7 @@ fn paint_under_text(
             window.paint_quad(fill(full_width(fl), colour));
         }
     }
+    hunks::paint_replaced(frame, view, buffer, theme, window);
     // to-dos: words marked as to-dos in their colour, and the TODO forms in the To-dos tab's
     let hues: Vec<AreaHue> = AreaHue::ALL
         .into_iter()

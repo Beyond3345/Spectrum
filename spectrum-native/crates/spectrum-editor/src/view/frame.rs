@@ -5,7 +5,7 @@ use std::rc::Rc;
 use gpui::{Bounds, Context, Pixels, Window, point, px, size};
 use spectrum_theme::SpectrumTheme;
 
-use super::{EditorView, ScrollAnchor};
+use super::{BlockLayout, EditorView, ScrollAnchor};
 use crate::MAX_SCOPE_DEPTH;
 use crate::layout::{LayoutKey, LineLayout, Look, content_key, shape_line};
 
@@ -84,6 +84,15 @@ pub(crate) struct FrameLine {
     /// Its top, from the top of the editor.
     pub y: Pixels,
     pub layout: Rc<LineLayout>,
+    /// Suggested edits drawn in rows of their own under the line's text.
+    pub blocks: Vec<Rc<BlockLayout>>,
+}
+
+impl FrameLine {
+    /// The line's rows with the block rows under it.
+    pub fn total_rows(&self) -> usize {
+        self.layout.rows.len() + self.blocks.iter().map(|b| b.rows()).sum::<usize>()
+    }
 }
 
 /// One laid-out frame: what the element paints and what the mouse is tested against.
@@ -244,8 +253,9 @@ impl EditorView {
             self.cache.insert(key, content, layout.clone());
             layout
         };
+        let rows = layout.rows.len() + self.block_rows(line, look, window, cx);
         #[allow(clippy::cast_possible_truncation)]
-        self.rows.set(line, layout.rows.len() as u32);
+        self.rows.set(line, rows as u32);
         layout
     }
 
@@ -256,8 +266,10 @@ impl EditorView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Pixels {
+        let rows = self.layout_line(line, look, window, cx).rows.len()
+            + self.block_rows(line, look, window, cx);
         #[allow(clippy::cast_precision_loss)]
-        let rows = self.layout_line(line, look, window, cx).rows.len() as f32;
+        let rows = rows as f32;
         look.line_height * rows
     }
 
@@ -362,15 +374,18 @@ impl EditorView {
         let mut y = -self.anchor.offset;
         loop {
             let layout = self.layout_line(line, look, window, cx);
-            #[allow(clippy::cast_precision_loss)]
-            let line_height = look.line_height * layout.rows.len() as f32;
+            let blocks = self.blocks_under(line, look, window, cx);
             let start = self.document.read(cx).buffer().line_range(line).start;
-            lines.push(FrameLine {
+            let fl = FrameLine {
                 line,
                 start,
                 y,
                 layout,
-            });
+                blocks,
+            };
+            #[allow(clippy::cast_precision_loss)]
+            let line_height = look.line_height * fl.total_rows() as f32;
+            lines.push(fl);
             y += line_height;
             match self.rows.next_visible(line) {
                 Some(next) if y < height => line = next,

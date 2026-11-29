@@ -11,6 +11,7 @@
 
 pub mod acp;
 pub mod agent;
+pub mod assistant;
 mod client;
 mod endpoint;
 mod error;

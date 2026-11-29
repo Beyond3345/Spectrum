@@ -66,6 +66,13 @@ impl EditorView {
             self.drag_thumb(event.position.y, grab, &frame, cx);
             return;
         }
+        if let Some((_, hunk)) = crate::element::hunk_buttons(&frame)
+            .into_iter()
+            .find(|(bounds, _)| bounds.contains(&event.position))
+        {
+            self.press_hunk(hunk, cx);
+            return;
+        }
         let x = event.position.x - frame.bounds.left();
         if x < frame.gutter.text_x - gpui::px(3.) {
             self.gutter_click(x, event.position.y, &frame, cx);

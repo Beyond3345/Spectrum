@@ -33,6 +33,8 @@ trash.workspace = true
 image.workspace = true
 # the maths and figure previews, drawn crisp as an SVG holding a 2× PNG
 base64.workspace = true
+# the Assistant's answers as GPUI blocks
+pulldown-cmark = { workspace = true, default-features = false }
 
 [dev-dependencies]
 tempfile.workspace = true

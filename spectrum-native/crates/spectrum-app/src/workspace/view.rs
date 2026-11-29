@@ -6,8 +6,8 @@ use super::tools::TOOLS_HEIGHT;
 use super::{ViewMode, WorkspaceEvent, WorkspaceView};
 use crate::actions::{
     CloseTab, CompileOpenDocument, CompileProject, RecompileAll, RecompileFromScratch, SaveFile,
-    ShowCommandPalette, ShowEditorAndPdf, ShowEditorOnly, ShowPdfOnly, StopCompile, ToggleSidebar,
-    ToggleTools,
+    ShowCommandPalette, ShowEditorAndPdf, ShowEditorOnly, ShowPdfOnly, StopCompile,
+    ToggleAssistant, ToggleSidebar, ToggleTools,
 };
 use gpui_kit::{
     AnyElement, App, Context, FontWeight, Image, ImageFormat, IntoElement, MouseButton,
@@ -534,12 +534,13 @@ impl WorkspaceView {
         }
     }
 
-    fn editor_pane(
+    pub(super) fn editor_pane(
         &self,
         theme: &SpectrumTheme,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let tools_open = self.tools_open;
+        let assistant_open = self.assistant_open();
         let button = |(slot, glyph, name, comes_with): (
             ToolbarSlot,
             SpectrumIcon,
@@ -551,6 +552,10 @@ impl WorkspaceView {
                 button
                     .active(tools_open)
                     .on_click(|_, window, cx| window.dispatch_action(Box::new(ToggleTools), cx))
+            } else if slot == ToolbarSlot::Assistant {
+                button.active(assistant_open).on_click(|_, window, cx| {
+                    window.dispatch_action(Box::new(ToggleAssistant), cx);
+                })
             } else {
                 button.on_click(move |_, window, cx| not_built(window, cx, name, comes_with))
             }
@@ -705,7 +710,7 @@ impl Render for WorkspaceView {
                     .size(px(560.))
                     .size_range(px(280.)..px(10_000.))
                     .visible(self.view != ViewMode::Pdf)
-                    .child(gap(self.editor_pane(&theme, cx))),
+                    .child(gap(self.editor_column(&theme, cx))),
             )
             .child(
                 resizable_panel()
@@ -793,6 +798,8 @@ impl Render for WorkspaceView {
             .on_action(cx.listener(|this, _: &ShowPdfOnly, window, cx| {
                 this.set_view_mode(ViewMode::Pdf, window, cx);
             }))
+            .on_action(cx.listener(Self::on_toggle_assistant))
+            .on_action(cx.listener(Self::on_suggest))
             .on_action(cx.listener(|this, _: &ToggleTools, _, cx| {
                 this.set_tools_open(!this.tools_open, cx);
             }))

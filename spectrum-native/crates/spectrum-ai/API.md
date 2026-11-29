@@ -72,3 +72,15 @@ the crate; the ledger links here.
   (`answer(request_id, json)`, `end_turn`), `fs/*` through isolation, `terminal/*` confined. `AcpError::SignIn` is -32000.
 - Tests: scripted `Model` (`agent/tests`), Seatbelt on this Mac (`tests/sandbox.rs`, `tests/mcp.rs`; print "skipped"
   inside another sandbox), gate and proxies on local sockets, a scripted ACP agent over a pipe. No network.
+
+## spectrum-ai assistant (session 6b; pure, no IO)
+
+- `assistant::request(&Ask, &Context, &[Said], Effort) -> Request`: `Ask::{Chat(text), Quick { action: QuickAction::{Polish,
+  Rewrite, Restructure, Translate(lang)}, note }, ExplainLog, FixLog}` (`.label(selection)` is the user's line, `.wants_edits()`);
+  `Context { path, main_file, text, selection: Option<Range>, compile_log, instructions }`; `Said { user, text }` (last 8 sent).
+  The file, selection and log go as `untrusted` material; `LANGUAGES` is Translate's list.
+- Edits are SEARCH/REPLACE blocks in the answer: `parse_answer(text) -> Answer { prose, blocks: Vec<SearchReplace>, open_block }`
+  (works on a half-streamed answer); `place(text, &blocks, within) -> Placed { edits: Vec<ProposedEdit { range, text }>, unplaced }`
+  (whole-line hunks, each block diffed by `spectrum_git::diff_text`; trailing spaces forgiven; the selection's copy first).
+- Autocomplete: `autocomplete_request(&Context, cursor, heading, environment)` (Fast effort, 4000/400 chars around the cursor),
+  `clean_completion(answer, before_cursor)`.

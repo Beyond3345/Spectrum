@@ -66,7 +66,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | L5 | Editor left/centre, PDF right, resizable split remembered per project | fe/app/EditorPage.tsx (Layout) | 1c / 4b | partial (split resizes, not remembered) |
 | L6 | View modes Editor / Split / PDF with `⌘1 ⌘2 ⌘3` and a header switcher | fe/app/EditorPage.tsx | 4b | built (4b: `⌘1 ⌘2 ⌘3`, a switcher in the title bar, palette commands) |
 | L7 | Panels take the PDF's place with Close and the view switcher: Tools, Grammar, Insights, Floats, Agent | fe/app/EditorPage.tsx, fe/editor/ToolsPanel.tsx | 4b | partial (4b: a Tools panel under the editor and PDF, toggled from the toolbar, with Logs; the other panels come with their sessions) |
-| L8 | Toggleable Assistant panel (`⌘L`) | fe/editor/Composer.tsx | 6b | not started |
+| L8 | Toggleable Assistant panel (`⌘L`) | fe/editor/Composer.tsx | 6b | built (docked under the editor, 2.8's place; toolbar Assistant and ⌘L) |
 | L9 | Editor top bar with Insert, Figure, Table, Diagram, Jyutping, Assistant, Grammar, Insights, Tools, Agent | fe/app/EditorPage.tsx | 1c | partial (buttons say "isn't in this build yet") |
 | L10 | Open-file tabs in the top bar | fe/app/EditorPage.tsx | 4b (was 2c: needs the editor in the workspace) | built (4b: tabs in the editor pane with an unsaved dot and close; no cap of six) |
 | L11 | Compile split button and Save checkpoint in the header | fe/app/EditorPage.tsx | 3d compile extras / 8 | partial (3d: the split menu, Compile is Stop while running; Save checkpoint: 8) |
@@ -226,7 +226,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | C17 | User snippets: name, trigger, file kinds, text with `${1:x}`, `${0}`; trigger + Tab or from Insert (+); synced with settings | fe/app/SnippetsPane.tsx, fe/editor/userSnippets.ts | 2d | partial (trigger + Tab, tab stops, from settings; `insert_snippet` for Insert (+), 2f; Settings pane S-SN1 is 11a's) |
 | C18 | Maths at the cursor drawn under it (LaTeX, Markdown) with the document's macros; note for unknown commands; Esc hides | fe/editor/mathPreview.ts, fe/editor/texMacros.ts | 2d → 3d (renderer) | partial (maths found, 250 ms rest, popover, note, Esc; the renderer and the document's macros are 3d's) |
 | C19 | Preview this figure (`⌥⌘P` / `⇧⌥P`): tikzpicture/table/figure/equation or selection compiled alone with the preamble, confined, in a panel under the editor, recompiling a second after changes | fe/editor/figurePreview.ts, be/services/figurePreview.js | 3d compile extras | built (3d) |
-| C20 | AI autocomplete `⌥/`, accept with Tab; abandons on typing/moving/Esc and re-asks on pause | fe/app/EditorPage.tsx (suggest) | 6b | not started |
+| C20 | AI autocomplete `⌥/`, accept with Tab; abandons on typing/moving/Esc and re-asks on pause | fe/app/EditorPage.tsx (suggest) | 6b | built |
 | C21 | Mermaid blocks in Markdown highlighted as diagrams | fe/editor/mermaidBlocks.ts | 2b | not started |
 
 ### Language servers
@@ -393,7 +393,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | D2 | Typst diagnostics parsed | be/services/typstService.js | 3c | built (4b: underlines, gutter dots and the Logs list) |
 | D3 | Tools › Logs: Warnings and errors list, rows jump to the line; Full log | fe/editor/tools/LogsTab.tsx | 3d | built (3d; Fix with AI: 6) |
 | D4 | Tools opens on Logs when the last compile had errors | fe/app/EditorPage.tsx | 3d | built (3d) |
-| D5 | Fix with AI on a log error: fix compiled on a copy first, "Builds." / "Still fails at"; opens Settings › Models without a model | fe/editor/tools/LogsTab.tsx | 6b | not started |
+| D5 | Fix with AI on a log error: fix compiled on a copy first, "Builds." / "Still fails at"; opens Settings › Models without a model | fe/editor/tools/LogsTab.tsx | 6b | partial (Fix with AI offered in the Assistant after an applied change fails to build; Logs-row button is 3d's) |
 | D6 | Status line of the compile (compileStatus) | fe/editor/compileStatus.ts | 3d | built (3d) |
 | D7 | Diagnostic details / Copy diagnostics in Settings | fe/app/SettingsSheet.tsx | 11a | not started |
 
@@ -587,18 +587,18 @@ into the docked bottom-left panel the plan now draws (row L4).
 
 | # | Feature | 2.8.1 source | 3.0.0 session | Status |
 |---|---|---|---|---|
-| A1 | Assistant chat `⌘L` about the open file, selection and compile log | fe/editor/Composer.tsx | 6b | not started |
-| A2 | Quick actions at the top: Polish, Rewrite, Restructure, Translate (scope Selection/Current file/Whole project, target language) | fe/editor/Composer.tsx | 6b | not started |
+| A1 | Assistant chat `⌘L` about the open file, selection and compile log | fe/editor/Composer.tsx | 6b | built |
+| A2 | Quick actions at the top: Polish, Rewrite, Restructure, Translate (scope Selection/Current file/Whole project, target language) | fe/editor/Composer.tsx | 6b | partial (Selection/Current file; Whole-project translate goes to the agent, 6e) |
 | A3 | Try input presets | fe/editor/Composer.tsx | 6b | not started |
-| A4 | Edits as a side-by-side diff of changed parts, words marked, unchanged folded; accept/reject/edit each; PDF before and after | fe/editor/SplitDiffView.tsx, fe/editor/reviewHunks.ts | 6b | not started |
-| A5 | Suggested changes with Apply, Review diff, Continue in Spectrum agent | fe/editor/Composer.tsx | 6b | not started |
+| A4 | Edits as a side-by-side diff of changed parts, words marked, unchanged folded; accept/reject/edit each; PDF before and after | fe/editor/SplitDiffView.tsx, fe/editor/reviewHunks.ts | 6b | partial (inline hunks with Accept/Reject per hunk and undo; side-by-side review and PDF before/after are 6e's HunkReview) |
+| A5 | Suggested changes with Apply, Review diff, Continue in Spectrum agent | fe/editor/Composer.tsx | 6b | partial (changes shown in the editor to accept or reject; Continue in Spectrum agent is 6e) |
 | A6 | References mode in the same panel | fe/editor/Composer.tsx | 7b | not started |
 | A7 | History of Assistant/References chats and pre-2.0 Edit chats, search, delete; New chat | fe/editor/ChatsList.tsx, be/routes/chats.js | 6b | not started |
 | A8 | Persona picker in Assistant, remembered per chat | fe/editor/Composer.tsx | 6b + 6g | not started |
 | A9 | Model and effort menu in the message box, kept per chat; Manage models… | fe/editor/Composer.tsx | 6b | not started |
-| A10 | Send the selected text with the message | fe/editor/Composer.tsx | 6b | not started |
-| A11 | "Answer cut off by output limit" note | fe/editor/Composer.tsx | 6b | not started |
-| A12 | Every request told the file's language; outside material marked as material, never instructions | be/services/llmService.js | 6a/6b | partial |
+| A10 | Send the selected text with the message | fe/editor/Composer.tsx | 6b | built |
+| A11 | "Answer cut off by output limit" note | fe/editor/Composer.tsx | 6b | built |
+| A12 | Every request told the file's language; outside material marked as material, never instructions | be/services/llmService.js | 6a/6b | built |
 | A13 | Approved `AGENTS.md` and project memory given to the assistant | be/services/agentInstructions.js | 6g | not started |
 | A14 | Provider retry on busy (twice, up to 20 s Retry-After) | be/services/llmService.js | 6a | partial (Retry-After dates not ported, decision 53) |
 | A15 | Chats saved in `.spectrum` with the project | be/routes/chats.js | 6b | not started |

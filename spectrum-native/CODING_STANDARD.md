@@ -27,6 +27,11 @@ last commit, what's done, what's next in order, files in flight, decisions so fa
 Commit work in progress often (a WIP commit is fine). If the session stops, a fresh session continues
 from this note and the branch instead of replaying the old one.
 
+## Before you report
+
+Merge the latest `rust-gpui-rewrite-v3` into your branch, resolve any conflicts keeping both sides'
+behaviour, and run the gate again, so the coordinator's merge is clean.
+
 ## Decisions
 
 Where the plan is wrong, out of date or ambiguous, decide and add an entry to `DECISIONS.md`

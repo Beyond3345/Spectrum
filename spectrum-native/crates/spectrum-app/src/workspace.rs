@@ -4,6 +4,7 @@
 //! (`documents`), Compile (`compile`), the jumps between source and PDF (`jump`) and the checks
 //! (`checks`). File IO runs on the background executor; the folder is watched for outside changes.
 
+mod assistant;
 mod checks;
 mod compile;
 mod compile_menu;
@@ -16,6 +17,7 @@ mod logs;
 mod marks;
 mod preview;
 mod sidebar;
+mod suggest;
 mod tools;
 mod view;
 
@@ -188,6 +190,9 @@ pub struct WorkspaceView {
     switcher: Option<std::rc::Rc<crate::switcher::SwitcherData>>,
     /// The project is a working copy of this template (Edit template in the gallery).
     template_draft: Option<String>,
+    /// The Assistant panel and the edits it offers, made when first opened.
+    assistant: Option<assistant::Assistant>,
+    assistant_source: Option<crate::assistant::Source>,
 }
 
 impl EventEmitter<WorkspaceEvent> for WorkspaceView {}
@@ -364,6 +369,8 @@ impl WorkspaceView {
             load_task: None,
             switcher: None,
             template_draft: None,
+            assistant: None,
+            assistant_source: None,
         };
         this.load(window, cx);
         this.load_switcher(cx);
