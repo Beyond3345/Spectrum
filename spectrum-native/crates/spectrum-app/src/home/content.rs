@@ -717,10 +717,8 @@ impl HomeView {
                     "Archive a project from its menu to keep it out of the way.",
                 ),
                 Place::Tag(_) => ("No project has this tag", "Tag projects from their menu."),
-                Place::GitHub => (
-                    "GitHub sync isn’t in this build yet",
-                    "Backing up and syncing projects with GitHub arrives with session 8b.",
-                ),
+                // the GitHub view draws its own notes (`github.rs`)
+                Place::GitHub => ("", ""),
                 Place::All => ("No projects yet", "+ New makes one."),
             }
         };
@@ -782,7 +780,15 @@ impl HomeView {
                 Item::Project(p) => self.project_tile(ix, p, theme, searching, cx),
             })
             .collect();
-        let body = if !self.loaded {
+        let github = self.place == Place::GitHub;
+        let count = if github {
+            self.github_count(cx)
+        } else {
+            items.len()
+        };
+        let body = if github {
+            self.github_body(theme, cx)
+        } else if !self.loaded {
             div().flex_1().into_any_element()
         } else if tiles.is_empty() {
             self.empty(theme, searching)
@@ -806,7 +812,7 @@ impl HomeView {
             .size_full()
             .flex()
             .flex_col()
-            .child(self.toolbar(theme, items.len(), cx))
+            .child(self.toolbar(theme, count, cx))
             // session 10a adds the update notice card here
             .child(body)
     }

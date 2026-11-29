@@ -115,6 +115,14 @@ impl WorkspaceView {
                 .when(self.main_file.as_ref() == Some(&item.rel), |r| {
                     r.badge("Main")
                 })
+                // a conflicted copy (a pull's or a sync app's), which the banner offers
+                .when(
+                    !is_dir
+                        && self
+                            .conflict_copies()
+                            .contains_key(&super::compile::slashed(&item.rel)),
+                    |r| r.badge("Copy"),
+                )
                 .active(self.open_file.as_ref() == Some(&item.rel))
                 .selected(self.selected.as_ref() == Some(&item.rel))
                 .on_click(cx.listener(move |this, _, window, cx| {

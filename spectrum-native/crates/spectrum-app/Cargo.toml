@@ -53,6 +53,8 @@ tempfile.workspace = true
 gpui-kit = { workspace = true, features = ["test-support"] }
 # the template tests (tests/templates.rs) read the manifest and the sources
 serde_json.workspace = true
+# the sync tests (tests/github.rs) stand a bare repository in for the remote
+git2.workspace = true
 
 # the Mac platform must start on the main thread, which libtest doesn't give tests
 [[test]]

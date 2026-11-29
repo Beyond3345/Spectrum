@@ -20,6 +20,15 @@ use std::fmt::Write as _;
 use std::path::PathBuf;
 use std::rc::Rc;
 
+/// Sync settings now: running, or what it last said.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) enum SettingsSync {
+    #[default]
+    Idle,
+    Running,
+    Said(String),
+}
+
 /// What the panes looked up or are in the middle of.
 #[derive(Default)]
 pub(crate) struct PaneState {
@@ -32,6 +41,9 @@ pub(crate) struct PaneState {
     pub downloading: Option<(String, u64, Option<u64>)>,
     pub dictionary: Option<Vec<String>>,
     pub github: Option<spectrum_git::github::AuthStatus>,
+    /// This computer's name (`computer.json`).
+    pub computer: Option<String>,
+    pub settings_sync: SettingsSync,
     /// A device sign-in's code and the page to enter it on.
     pub device: Option<(String, String)>,
     pub device_cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,

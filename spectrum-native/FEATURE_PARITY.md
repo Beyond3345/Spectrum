@@ -105,14 +105,14 @@ into the docked bottom-left panel the plan now draws (row L4).
 | P24 | Choose where to create the project (folder picker) | fe/app/ProjectPage.tsx | 1d | built |
 | P25 | Upload a .zip… (Overleaf export) as a new project; a Git repo inside is left out | be/routes/projects.js (import-zip) | 1a + 1d | built |
 | P26 | From arXiv…: an arXiv ID or URL becomes a project, with live progress | be/routes/arxiv.js, be/services/arxivService.js | 1a + 1d | built |
-| P27 | Sync with GitHub in a project's menu | fe/app/ProjectPage.tsx | 8b GitHub sync & settings repo | not started |
+| P27 | Sync with GitHub in a project's menu | fe/app/ProjectPage.tsx | 8b GitHub sync & settings repo | built (8b: Sync with GitHub in a project's ··· menu on Home, `github::flow::sync_from_menu`; asks before linking or many deletions) |
 | P28 | Change template… in a project's menu | fe/app/ProjectPage.tsx | 11b import, export & transfer | removed (user, 29 Nov) |
 | P29 | Convert to Typst project… / Convert to LaTeX project… in a project's menu | fe/app/ProjectPage.tsx | 9a | partial (`convert_project` in spectrum-convert; menu not wired) |
 | P30 | Save as template… from a project (Home and editor) | fe/app/ProjectPage.tsx | 1d | partial (Home's project menu; the editor's project menu not yet) |
 | P31 | Back to <folder> in the editor's project menu opens Home at the project's folder | fe/app/EditorPage.tsx | 1d | built (the switcher's Back to <folder>) |
 | P32 | Open Spectrum on Home or All projects (setting) | fe/app/settings.ts (openOn) | 1d | partial (read from the settings; the Settings control is 11a) |
 | P33 | Project switcher opens at Home or the project's folder (setting) | fe/app/settings.ts (switcherOpensAt) | 1d | partial (read from the settings; the Settings control is 11a) |
-| P34 | Projects in a sync app's folder warned about, with Move to this computer… (copies and checks every file) | be/routes/projects.js (move-here), be/services/syncService.js | 8b | partial (sync roots detected, decision 27) |
+| P34 | Projects in a sync app's folder warned about, with Move to this computer… (copies and checks every file) | be/routes/projects.js (move-here), be/services/syncService.js | 8b | built (8b: Tools › GitHub warns and offers Move to this computer…, `spectrum_git::move_here` copies into the projects folder and checks every file; the sync app's copy stays) |
 | P35 | 1.10 migration notice: mirrored projects named, files the cloud copy has listed, Show in Finder, Dismiss | be/services/mirrorService.js, be/routes/sync.js | 1d | removed (user, 29 Nov) |
 | P36 | Project list follows outside changes (folder moved, file added in Finder) | be/services/projectService.js | 1a | built |
 | P37 | "Spectrum needs to be opened again" guard for a stale window | tauri/src/main.rs | 10a | not started |
@@ -158,7 +158,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | F18 | Search options Aa (case), ab (whole words), .* (regex); click opens the line with the match selected | fe/editor/textMatches.ts | 1c follow-up | not started |
 | F19 | Quick Open `⌘P` to a file | fe/app/CommandPalette.tsx | 1c | built |
 | F20 | Quick Open to an Outline heading by name; `>` there switches to commands | fe/app/CommandPalette.tsx | 2b | not started |
-| F21 | Conflicted copies marked in the list with Compare, Use this copy, Delete copy | fe/editor/SyncBanners.tsx, be/routes/projects.js (conflict-copy) | 8b | partial (core conflict_copies) |
+| F21 | Conflicted copies marked in the list with Compare, Use this copy, Delete copy | fe/editor/SyncBanners.tsx, be/routes/projects.js (conflict-copy) | 8b | built (8b: Copy tag in Files, the banner over the workspace with Compare, Delete copy (to the Bin) and Use this copy (checkpoint first)) |
 | F22 | Hidden: `.spectrum`, `.git`, build files; non-UTF-8 names shown | be/services/projectService.js | 1a | built (also hides node_modules etc., decision 24) |
 | F23 | File dots by kind (3.0.0 addition, decision 69) | — | 1c | superseded by N1's file-type line icons (1f) |
 | F24 | Open a binary or image file shows a preview instead of text | fe/app/EditorPage.tsx | 4b (was 2c: needs the editor in the workspace) | built (4b: images are drawn, other non-text files get a card with their size, a `.pdf` opens in the PDF pane) |
@@ -699,22 +699,22 @@ into the docked bottom-left panel the plan now draws (row L4).
 |---|---|---|---|---|
 | G1 | Sign in with a personal access token; device-code sign-in in an OAuth build; token in `github.json`, never in the window | fe/app/GitHubSettings.tsx, be/services/githubService.js | 8 | not started |
 | G2 | Sign out | fe/app/GitHubSettings.tsx | 8 | not started |
-| G3 | No Git install needed; commits as the account's noreply address | be/services/gitService.js | 8b GitHub sync & settings repo | not started |
-| G4 | Back up: private repo named after the project, recorded with the project id; Initialise without GitHub | be/routes/github.js | 8b | not started |
-| G5 | Pull on open, back up a minute after typing stops and on leaving; quit commits, push next start | be/services/githubService.js | 8b | not started |
-| G6 | Tools › GitHub: Sync, Pull, Back up… with label, Open on GitHub, ahead/behind counts | fe/editor/tools/GitHubTab.tsx | 8b | not started |
-| G7 | What goes: sources, figures, .bib, project settings, chats, to-dos, notes, research; excluded: checkpoints, build files, compiled PDFs, key-like files, >100 MB; `.git/info/exclude`, `.gitignore` when none | be/services/mergeRules.js | 8b | not started |
-| G8 | Public or shared repos: chats/to-dos/notes/research held until Back them up / Leave them out | fe/editor/tools/GitHubTab.tsx | 8b | not started |
-| G9 | Pull merges text by lines, settings by key, chats by message, research by search, to-dos/notes by field, after a Before pull checkpoint | be/services/mergeRules.js | 8b | not started |
-| G10 | Unmergeable file gets "(GitHub's conflicted copy <date>)" beside it; deletions/renames rules; mass delete asks | be/services/githubService.js | 8b | not started |
-| G11 | Files written only if unchanged since commit; branch moves last | be/services/githubService.js | 8b | not started |
-| G12 | To-dos, notes and Research reload after a pull | fe/app/EditorPage.tsx | 8b | not started |
-| G13 | GitHub view on the projects page: Spectrum repos, Get from GitHub (clone with the project id), Link (with file/conflict counts), Open on GitHub, Public badge | fe/app/GitHubView.tsx | 8b | not started |
-| G14 | 1.10.4 mirror records used as the merge base | be/services/mirrorService.js | 8b | not started |
-| G15 | Refused: index.lock, LFS, submodules, mid-merge, detached; sync-app folders | be/routes/github.js (problems) | 8b | not started |
-| G16 | Offline retry every 2 minutes; Sign in again / No access / GitHub's message; Not backed up since | be/services/githubService.js | 8b | not started |
-| G17 | Settings repo `spectrum-settings`: appearance, editor, spelling, shortcuts, personas, skills, templates, project folders, tag colours; newer value per setting wins; keys and paths never sent | be/services/settingsRepoService.js | 8b | not started |
-| G18 | Use the same settings on each computer (per-machine settings files); This computer's name | be/services/presenceService.js | 8b | not started |
+| G3 | No Git install needed; commits as the account's noreply address | be/services/gitService.js | 8b GitHub sync & settings repo | built (8/8b: libgit2 with our reqwest transport; commits as the account's noreply address, named after this computer) |
+| G4 | Back up: private repo named after the project, recorded with the project id; Initialise without GitHub | be/routes/github.js | 8b | built (8b: Back up to GitHub makes the private repository and records the project id; Initialise only) |
+| G5 | Pull on open, back up a minute after typing stops and on leaving; quit commits, push next start | be/services/githubService.js | 8b | built (8b: `github::Hub`: pull on open, backup 60 s after the last save and on leaving, quit commits, the next start pushes) |
+| G6 | Tools › GitHub: Sync, Pull, Back up… with label, Open on GitHub, ahead/behind counts | fe/editor/tools/GitHubTab.tsx | 8b | built (8b: `GitHubPanel` in Blueprint 7's rows: Sync, Pull, Back up… with a label, Open on GitHub, commits to back up / to pull, Check again) |
+| G7 | What goes: sources, figures, .bib, project settings, chats, to-dos, notes, research; excluded: checkpoints, build files, compiled PDFs, key-like files, >100 MB; `.git/info/exclude`, `.gitignore` when none | be/services/mergeRules.js | 8b | built (8: `merge_rules`; 8b: left-out files named in the tab) |
+| G8 | Public or shared repos: chats/to-dos/notes/research held until Back them up / Leave them out | fe/editor/tools/GitHubTab.tsx | 8b | built (8b: the Shared repository row asks Back them up / Leave them out) |
+| G9 | Pull merges text by lines, settings by key, chats by message, research by search, to-dos/notes by field, after a Before pull checkpoint | be/services/mergeRules.js | 8b | built (8/8b: research sessions by search through `ResearchMerge` = spectrum-references' `merge_results`; Before pull from GitHub checkpoint) |
+| G10 | Unmergeable file gets "(GitHub's conflicted copy <date>)" beside it; deletions/renames rules; mass delete asks | be/services/githubService.js | 8b | built (8/8b: conflicted copies, not doubled after a cut-short pull; many deletions ask in a sheet) |
+| G11 | Files written only if unchanged since commit; branch moves last | be/services/githubService.js | 8b | built (8; 8b fixtures: a pull cut short before the branch moved) |
+| G12 | To-dos, notes and Research reload after a pull | fe/app/EditorPage.tsx | 8b | partial (8b: the file tree and Research reload after a pull; the To-dos tab and PDF notes reload when 11c's panels land, hook `project_data_changed`) |
+| G13 | GitHub view on the projects page: Spectrum repos, Get from GitHub (clone with the project id), Link (with file/conflict counts), Open on GitHub, Public badge | fe/app/GitHubView.tsx | 8b | built (8b: Home › GitHub Sync in Blueprint 4's list rows: Get from GitHub, Link… with the preview's counts, Open on GitHub, Public badge) |
+| G14 | 1.10.4 mirror records used as the merge base | be/services/mirrorService.js | 8b | built (8b: `mirror.rs`, Link's base; the record is put aside on Get from GitHub) |
+| G15 | Refused: index.lock, LFS, submodules, mid-merge, detached; sync-app folders | be/routes/github.js (problems) | 8b | built (8: `refusal`; 8b: the tab's row says why, sync-app folders offer the move) |
+| G16 | Offline retry every 2 minutes; Sign in again / No access / GitHub's message; Not backed up since | be/services/githubService.js | 8b | built (8b: what waited is retried every 2 min; the tab's Not backed up since row with GitHub's message and Settings › GitHub… for a sign-in) |
+| G17 | Settings repo `spectrum-settings`: appearance, editor, spelling, shortcuts, personas, skills, templates, project folders, tag colours; newer value per setting wins; keys and paths never sent | be/services/settingsRepoService.js | 8b | partial (8b: `github::follow` and `SettingsRepo`: settings per key with the newer value winning, personas, the user's own skills, folders and tag colours; never keys or paths; Sync settings now. The user's own templates don't follow yet, DECISIONS 178) |
+| G18 | Use the same settings on each computer (per-machine settings files); This computer's name | be/services/presenceService.js | 8b | built (8b: `settings/<machine id>.json` per computer; This computer's name in Settings › Projects, `computer.json`) |
 
 ## Settings (19 panes)
 
@@ -769,7 +769,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | **Projects** | | | | |
 | S-PR1 | Open Spectrum on; project switcher opens at; default folder (sync folders refused) | fe/app/SettingsSheet.tsx | 1d | built (11a: Open Spectrum on, switcher, default folder typed or chosen; a folder in a sync app is refused) |
 | S-PR2 | Opening files: default app per kind on macOS (LaTeX, .bib, other TeX, Typst, Markdown) | fe/app/SettingsSheet.tsx, tauri/src/main.rs | 10a | not started (10a; 11a's row says not in this build yet) |
-| S-PR3 | Your other computers: same settings on each, this computer's name | fe/app/SettingsSheet.tsx | 8b | partial (11a: Use the same settings on each computer; this computer's name is 8b's) |
+| S-PR3 | Your other computers: same settings on each, this computer's name | fe/app/SettingsSheet.tsx | 8b | built (11a: Use the same settings on each computer; 8b: This computer's name) |
 | **Checkpoints** | | | | |
 | S-CP1 | On compile, warn on failure, before every apply, clearing out | fe/app/settings.ts | 8 | built (11a: the three switches; Clearing out deletes automatic checkpoints older than a week/month/three months/a year in every project) |
 | **GitHub** | | | | |
@@ -886,12 +886,12 @@ into the docked bottom-left panel the plan now draws (row L4).
 | DK6 | SyncTeX cache location and code-page decoding | be/services/synctex.js | 3c | built (legacy 1.4/1.7 caches not read, decision 33) |
 | DK7 | `.spectrum/todos`, `.spectrum/notes`, `.spectrum/research`, chats, todo groups | be/routes/*.js | 11c / 7b / 6b | not started |
 | DK8 | Checkpoint store compatible with 2.8 and 1.10.4 | be/services/versionService.js | 8 | not started |
-| DK9 | `github.json`, `zotero.json`, settings repo clone, `.git/info/exclude` | be/services/githubService.js | 8b / 7 | not started |
+| DK9 | `github.json`, `zotero.json`, settings repo clone, `.git/info/exclude` | be/services/githubService.js | 8b / 7 | built (8/8b: `github.json`, the settings repository's clone in `DATA_DIR/settings-repo`, `.git/info/exclude`; `zotero.json` is session 7's) |
 | DK10 | Agent memory, sessions, transcripts, instruction approvals on this computer | be/services/agentMemory.js | 6c / 6g | partial (6c: a run's folders, journals and the MCP list; transcripts 6e, memory and approvals 6g) |
 | DK11 | Composer diagram files with trailer, composer settings blobs | fe/diagram/fileFormat.ts | 9b | not started |
 | DK12 | `models-dev.json` cache | be/services/modelsDev.js | 6a | built |
 | DK13 | Snippets, personas, project folders, tag colours parsed from settings (raw JSON until then) | fe/app/settings.ts | 2d / 6g / 1d | partial (decision 25; snippets parsed by spectrum-editor's `clean_snippets`, 2d; decision 25; 1d: project folders and tag colours typed; 6g: personas typed, `spectrum_ai::personas`) |
-| DK14 | Per-machine shared settings files and `.spectrum/open/<machine>.json` names | be/services/presenceService.js | 8b | not started |
+| DK14 | Per-machine shared settings files and `.spectrum/open/<machine>.json` names | be/services/presenceService.js | 8b | built (8b: `settings/<machine id>.json`, `.spectrum/open/<machine>.json` names read to tell conflicted copies) |
 | DK15 | Templates edited by the user and their own templates kept across updates | be/services/templateService.js | 1d | built |
 
 ## Removed in 2.8.x (not targets, kept for the record)

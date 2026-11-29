@@ -134,8 +134,8 @@ the crate; the ledger links here.
   the palette's appearance commands save them too.
 - Keys typed into Settings go to the keystore (`settings::rows::store_key`); settings keep `spectrum-key:` references.
   `WorkspaceView::use_settings(settings, window, cx)` applies a change to an open workspace (PDF paper, compile reads, checks re-run).
-- Hooks for other sessions: Agents' cards (6f), the LanguageTool download (5d), Opening files (10a) and This computer's name
-  (8b) are `Section::{LocalAgents, NotYet}` rows reading "Not in this build yet" (`SettingsView::section`).
+- Hooks for other sessions: Agents' cards (6f), the LanguageTool download (5d) and Opening files (10a)
+  are `Section::{LocalAgents, NotYet}` rows reading "Not in this build yet" (`SettingsView::section`).
 - Snapshots: `SPECTRUM_SNAPSHOT=settings cargo test -p spectrum-app --test snapshot` renders `settings-*` alone (also in the full run),
   including `settings-narrow-*` at the window's smallest size.
 
@@ -218,7 +218,7 @@ the crate; the ledger links here.
   `checks_for(doc)` (Typst and Markdown: no Accessibility or Submission). Results are kept per project root until Spectrum quits.
   Verify citations and the AI review run in the panel (`review/run.rs`: `verify_entries` + `check_references` on Tokio; the AI review
   through the Assistant's `Source` with `ModelRole::Main`, a part at a time, Stop keeps the parts done).
-- Workspace: `tools_tab()`, `set_tools_tab(ToolsTab, window, cx)` (Logs and Review; Versions and GitHub still say "not in this build"),
+- Workspace: `tools_tab()`, `set_tools_tab(ToolsTab, window, cx)` (Logs, Review and GitHub; Versions still says "not in this build"),
   `review_panel()`. A run saves, reads the source off the UI thread (TexLab's diagnostics for every file kept from `lsp_diagnostics`),
   shows the source half, then for the PDF groups compiles first unless the last compile is this document's and its PDF is newer than
   every file it reads and every `.bib` (polls the compile every 200 ms), and reads the PDF with `PdfEngine::facts`. No compile of this
@@ -248,3 +248,30 @@ the crate; the ledger links here.
   top-level block, display maths by the bundled Typst, pictures from the project, Mermaid from `.spectrum/mermaid/<sha1>.png`;
   follows the editor's top line (`EditorView::top_line`); a double click goes to the line.
 - Snapshots `pdf-extras-*` (`SPECTRUM_SNAPSHOT_ONLY=pdf` renders only these).
+
+## GitHub sync (session 8b; `github.rs`, `github/*.rs`, `workspace/github.rs`, `home/github.rs`)
+
+- `github::hub(cx) -> Entity<Hub>`: every project's GitHub task, one at a time per project, on Tokio. `run(root, Job, cx) ->
+  Task<Result<Done, GitError>>`; `Job::{BackUp { label, idle }, Pull, Sync, Link { target, preview, allow_deletions }, Initialise,
+  Personal(bool), Status}`; `Done::{BackedUp, Pulled, Status(Standing), Ok}`. `opened(root, workspace)` pulls then pushes,
+  `backup_soon(root)` backs up a minute after the last save (`set_idle_after`, `SPECTRUM_GITHUB_IDLE_MS`), `left(root)` backs up
+  at once, quitting commits (`commit_now`), `resume(registry)` pushes that at the next start, what waited is retried every 2 min.
+  `problem(root)`, `left_out(root)`, `running(root)`, `repos(registry)`, `get(owner, repo, parent, registry)`. Emits
+  `HubEvent::{Pulled { root, result }, Changed(root)}`. `set_engine(EngineFn, cx)` points it at a stand-in (tests);
+  `engine_for(&AppPaths) -> Engine { sync: ProjectSync, signed_in }` is the real one (token from the keystore, never logged).
+- `github::flow::{run(Project, Job, After, window, cx), move_here, sync_from_menu}`: a task with its questions (Link's preview,
+  many deletions at once, an existing backup, a sync app's folder), from the tab, Home's menu or Home's GitHub view.
+- `GitHubPanel` (Tools › GitHub): `standing()`, `set_standing`, `read`; emits `GitHubPanelEvent`. Workspace:
+  `github_panel()`, `sync_with_github`, `back_up_to_github`, `github_run(Job)`, `move_here`, `conflict_copies()`, `compare_copy`,
+  `ask_use_copy`, `use_copy`, `delete_copy` (Use this copy saves a checkpoint first; Delete copy goes to the Bin), the
+  sheets `github_sheet_open` / `confirm_github_sheet` / `close_github_sheet`. To-dos, notes and Research reload after a pull.
+- `github::{conflict_copies_in, CopyBanner, compare -> Vec<CompareLine>, use_copy, pull_summary}`.
+- Home: `Place::GitHub` lists `RepoRow { repo, local, linked, ahead, behind }` (`load_github`, `set_github_rows`,
+  `set_github_signed_out`); Get from GitHub, Link…, Open on GitHub, and Sync with GitHub in a project's ··· menu.
+- `github::follow` (settings that follow): `follow(paths, theirs_first) -> Followed { settings, note }` syncs the settings
+  repository, takes the newest `settings/<machine id>.json` in per setting (`follow_step`, `SHARED_KEYS`; never a key or path),
+  shares this computer's, joins personas. The shell runs it at start, when the window comes forward (at most every 30 s) and
+  2 s after a settings change (`ShellView::follow_settings`); `SettingsView::take_settings` shows what came in.
+  State in `DATA_DIR/settings-follow.json`. Settings rows: This computer's name (`Section::ComputerName`), Sync settings now.
+- Tests: `tests/github.rs` (a local repository stands in for GitHub); snapshots `github-{tab,compare}-*`, `home-github-*`
+  (`SPECTRUM_SNAPSHOT_ONLY=github`).

@@ -404,6 +404,7 @@ impl WorkspaceView {
         }
         // its labels, commands and keys, for the other files' completions
         self.reload_language_words(cx);
+        self.github_saved(cx);
     }
 
     pub(super) fn doc_closed(&mut self, ix: usize) {

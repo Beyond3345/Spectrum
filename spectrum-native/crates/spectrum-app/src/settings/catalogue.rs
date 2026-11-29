@@ -184,6 +184,8 @@ pub enum Section {
     Skills,
     PinnedSources,
     Zotero,
+    /// This computer's name, kept in `computer.json` (session 8b).
+    ComputerName,
     /// Something a later piece of 3.0 brings; the row says it isn't in this build yet.
     NotYet,
 }
@@ -1118,7 +1120,7 @@ pub fn fields(pane: Pane) -> Vec<Field> {
                 "This computer’s name",
                 "How your other computers name this one",
                 &[],
-                Section::NotYet,
+                Section::ComputerName,
             ),
         ],
         Pane::Checkpoints => vec![
@@ -1456,7 +1458,7 @@ pub fn section_labels(section: Section) -> Vec<String> {
             "Project collections",
             "Citing",
         ]),
-        Section::NotYet => Vec::new(),
+        Section::ComputerName | Section::NotYet => Vec::new(),
     }
 }
 

@@ -56,6 +56,7 @@ impl HomeView {
             p.clone(),
             p.clone(),
         );
+        let sync = p.clone();
         if p.missing {
             return menu
                 .item(item(entity, "Locate…", move |this, w, cx| {
@@ -88,6 +89,9 @@ impl HomeView {
         }))
         .item(item(entity, FILE_MANAGER, move |_, _, cx| {
             cx.reveal_path(&g.path);
+        }))
+        .item(item(entity, "Sync with GitHub", move |this, w, cx| {
+            this.sync_project(&sync, w, cx);
         }))
         .separator()
         .item(item(

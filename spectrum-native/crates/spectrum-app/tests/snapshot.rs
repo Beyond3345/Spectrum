@@ -26,6 +26,11 @@ mod mac {
         include!("snapshot/review.rs");
     }
 
+    /// Session 8b's GitHub screens.
+    mod github {
+        include!("snapshot/github.rs");
+    }
+
     use gpui_kit::{
         AppContext, Entity, Focusable, VisualTestAppContext, WindowHandle, base::Root, px, size,
     };
@@ -468,6 +473,12 @@ def f(x):
             review::screens(&mut cx, &paths, temp.path());
             return;
         }
+        // SPECTRUM_SNAPSHOT_ONLY=github: Tools › GitHub, the sync banner and Home's GitHub view (8b)
+        if std::env::var("SPECTRUM_SNAPSHOT_ONLY").as_deref() == Ok("github") {
+            cx.update(spectrum_editor::init);
+            github::screens(&mut cx, &paths, temp.path());
+            return;
+        }
         // SPECTRUM_SNAPSHOT_ONLY=insert: just the Insert figure and table pictures
         if std::env::var("SPECTRUM_SNAPSHOT_ONLY").as_deref() == Ok("insert") {
             cx.update(spectrum_editor::init);
@@ -564,6 +575,7 @@ def f(x):
         audit::narrow(&mut cx, &paths, temp.path());
         insights(&mut cx, &paths, temp.path());
         review::screens(&mut cx, &paths, temp.path());
+        github::screens(&mut cx, &paths, temp.path());
         pdf_extras(&mut cx, &paths, temp.path());
     }
 

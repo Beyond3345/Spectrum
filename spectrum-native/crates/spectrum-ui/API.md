@@ -15,7 +15,8 @@ the crate; the ledger links here.
 - `Segmented::new(id).item(label).icon_item(icon).selected(ix).on_select(|&ix, w, cx|)`; `sidebar_tabs(id, SidebarTab, theme)`.
 - `FileRow::new(id, name, glyph, tint).depth(n).folder(open).count(n).badge(label).active().selected().on_click()` (tree row with
   chevron; `badge`: a mono tag after the name, Blueprint 1's "Main"); `PalettePill::new(id, label).keys(Option<label>).on_click()` (header pill, 300 px giving way to 120); `key_tag(theme, keys)`; `panel(theme)` (16 px), `card(theme)` (12 px), `pane_bar(theme)`.
-- `show_notice(window, cx, &UserNotice, Tone)` toast; `confirm(window, cx, title, message, ok, on_ok)` (red OK).
+- `show_notice(window, cx, &UserNotice, Tone)` toast; `confirm(window, cx, title, message, ok, on_ok)` (red OK);
+  `ask(..)` the same with the plain primary OK, for what loses nothing.
 - `PaletteView::new(Vec<PaletteItem { label, detail, shortcut, icon: Option<(Icon, Hsla)> }>, PaletteText, window, cx)` → `PaletteEvent::{Confirmed(ix), Dismissed}`; `.listed()`.
   `fuzzy::rank(query, items, paths) -> Vec<FuzzyMatch { index, score, ranges }>` (nucleo, byte ranges).
 - `shortcut_label(action, contexts, window)`, `IconName` (Lucide),

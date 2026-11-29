@@ -9518,6 +9518,7 @@ dependencies = [
  "chrono",
  "directories",
  "futures",
+ "git2",
  "gpui-kit",
  "image",
  "pulldown-cmark",

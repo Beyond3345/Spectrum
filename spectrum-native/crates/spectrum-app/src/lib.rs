@@ -6,6 +6,7 @@ pub mod assistant;
 pub mod editor_settings;
 pub mod file_ops;
 pub mod first_run;
+pub mod github;
 pub mod home;
 pub mod insert;
 pub mod insights;
