@@ -274,7 +274,15 @@ impl AgentPanel {
             .child(told::chips(self, theme, cx))
             .child(context)
             .when(!self.pictures.is_empty(), |d| d.child(pictures))
-            .child(Textarea::new(&self.input))
+            // Send beside the box, as in Blueprint 5
+            .child(
+                div()
+                    .flex()
+                    .items_end()
+                    .gap(px(6.))
+                    .child(div().flex_1().min_w_0().child(Textarea::new(&self.input)))
+                    .child(send),
+            )
             .child(
                 div()
                     .flex()
@@ -310,9 +318,7 @@ impl AgentPanel {
                                 .detach();
                             })),
                     )
-                    .child(div().flex_none().child(effort))
-                    .child(div().flex_1())
-                    .child(send),
+                    .child(div().flex_none().child(effort)),
             )
     }
 

@@ -622,7 +622,12 @@ impl AgentPanel {
                         .text_size(px(11.))
                         .text_color(theme.text_secondary)
                         .child(spectrum_ui::icon(IconName::TriangleAlert, 11., theme.amber))
-                        .child("You changed these lines too since the agent read them."),
+                        .child(
+                            div()
+                                .min_w_0()
+                                .flex_1()
+                                .child("You changed these lines too since the agent read them."),
+                        ),
                 )
             })
             .child(body)

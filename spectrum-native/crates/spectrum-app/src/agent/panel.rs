@@ -231,7 +231,7 @@ impl AgentPanel {
             TextareaState::new(window, cx)
                 .auto_grow(1, 8)
                 .submit_on_enter(true)
-                .placeholder("Ask the agent, or type / for a skill")
+                .placeholder("Ask the agent, or type /")
         });
         let answer = cx.new(|cx| {
             TextareaState::new(window, cx)

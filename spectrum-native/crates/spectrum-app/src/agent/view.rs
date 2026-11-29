@@ -172,7 +172,8 @@ impl AgentPanel {
             .messages
             .iter()
             .filter_map(|m| m.meta.as_ref()?.usage?.cost)
-            .sum();
+            // from 0, not `sum`'s −0
+            .fold(0., |a, c| a + c);
         let status =
             div()
                 .min_w_0()
@@ -239,25 +240,35 @@ impl AgentPanel {
             .border_color(theme.border)
             .child(tab("agent-tab-spectrum", SpectrumIcon::AgentSpectrum, "Spectrum Agent", self.tab == Tab::Spectrum, Tab::Spectrum))
             .child(tab("agent-tab-local", SpectrumIcon::Agent, "Local Agents", self.tab == Tab::Local, Tab::Local))
-            .child(div().flex_1().min_w(px(4.)))
-            .child(status)
             .child(
+                // the status and the thread's controls go together, the status shortened first
                 div()
-                    .id("agent-isolated")
-                    .flex_none()
-                    .tooltip(tip("The Spectrum agent proposes changes: nothing is written until you apply it"))
-                    .child(icon(IconName::Lock, 12., theme.text_tertiary)),
-            )
-            .child(div().flex_none().child(history))
-            .child(
-                IconButton::plain("agent-new", IconName::SquarePen, theme)
-                    .tooltip("New thread")
-                    .on_click(cx.listener(|this, _, _, cx| this.new_thread(cx))),
-            )
-            .child(
-                IconButton::plain("agent-pdf", SpectrumIcon::LayoutPdf, theme)
-                    .tooltip("Back to the PDF")
-                    .on_click(cx.listener(|_, _, _, cx| cx.emit(AgentPanelEvent::ShowPdf))),
+                    .flex_1()
+                    .flex_basis(px(170.))
+                    .min_w(px(170.))
+                    .flex()
+                    .items_center()
+                    .justify_end()
+                    .gap(px(4.))
+                    .child(status)
+                    .child(
+                        div()
+                            .id("agent-isolated")
+                            .flex_none()
+                            .tooltip(tip("The Spectrum agent proposes changes: nothing is written until you apply it"))
+                            .child(icon(IconName::Lock, 12., theme.text_tertiary)),
+                    )
+                    .child(div().flex_none().child(history))
+                    .child(
+                        IconButton::plain("agent-new", IconName::SquarePen, theme)
+                            .tooltip("New thread")
+                            .on_click(cx.listener(|this, _, _, cx| this.new_thread(cx))),
+                    )
+                    .child(
+                        IconButton::plain("agent-pdf", SpectrumIcon::LayoutPdf, theme)
+                            .tooltip("Back to the PDF")
+                            .on_click(cx.listener(|_, _, _, cx| cx.emit(AgentPanelEvent::ShowPdf))),
+                    ),
             )
     }
 
@@ -324,7 +335,7 @@ impl AgentPanel {
         let name = self.context_now(cx).project_name;
         let calm = theme.toolbar(ToolbarSlot::Agent);
         div()
-            .pt(px(28.))
+            .pt(px(16.))
             .flex()
             .flex_col()
             .items_center()

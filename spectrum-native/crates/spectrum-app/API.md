@@ -290,3 +290,27 @@ the crate; the ledger links here.
   (`InsightsPanel::set_todos(TodoList { open, items: Vec<ListedTodo> })`, `InsightsEvent::OpenTodo(link)`).
 - Snapshots `todos-{,narrow-}{light,dark}` (`SPECTRUM_SNAPSHOT_ONLY=todos`); spectrum-pdf's `pdf-{selection-notes,notes-tab,
   message-narrow}-{light,dark}`.
+
+## Agent workspace (session 6e; `agent.rs`, `agent/*.rs`, `workspace/agent.rs`)
+
+- Pure: `agent::thread` (2.8's chats in `.spectrum/chats/<id>.json`, `agent: true`; `list`, `load`, `save` (merges a copy
+  saved elsewhere), `open_changes`, `close_changes`, `plan_of`, `waiting_ask`, `resume_note`, `history`), `agent::hunks`
+  (2.8's `reviewHunks`: `review(base, mine, theirs)`, `settle(&Review, &Choice)`, `both`, `edited_lines`, `sections`,
+  `Sitting`), `agent::transcript` (`thread_items`, `LiveRun::add(AgentEvent)`), `agent::tray` (`TrayChange`, `label`,
+  `ordered`, `renames`), `agent::usage::stats`, `agent::handoff` (`located_prompt`, `page_prompt`), `agent::host::AppHost`
+  (the `ToolHost`: skills, bibliography, web search, BibTeX, reference checks, PDF pages; `page_png`).
+- `agent::AgentPanel::new(root, AgentContextFn, window, cx)`: `set_project`, `set_model(Arc<dyn Model>)` (tests),
+  `set_toolchain`, `send_message(text)`, `set_message(text)` (Send to agent: the box filled, not sent), `attach(pictures)`,
+  `stop`, `open_thread(id)`, `new_thread`, `thread()`, `tray()`, `reviewing()`, `open_review`, `apply_hunk(file, hunk,
+  lines)`, `reject_hunk`, `settle_all(apply)`, `applied(result)` (the workspace's answer to `Apply`), `refresh_tray`
+  (deferred), `offer_fix`, `dot() -> Option<Dot::{Running, Waiting, Review}>`. Emits `AgentPanelEvent::{ShowPdf,
+  OpenFile, ShowInstructions, Apply(ApplyRequest { writes: Vec<(path, Option<text>)>, checkpoint }), Restore(id),
+  AddTodos(texts), Changed}`. Turns run on Tokio (`agent/run.rs`); the conversation is kept an hour for Continue.
+- Workspace: `agent()`, `agent_open()`, `set_agent_open`, `agent_dot`, `set_agent_model`, `send_to_agent(text, pictures)`;
+  action `spectrum::ToggleAgent` (the toolbar's Agent button, with its dot). The panel shows in the PDF's place. Apply:
+  save all → "Before AI changes" checkpoint (one per sitting, or each with `checkpointEveryApply`) → open files edited in
+  their editor (one undo step) and saved, others written atomically, deletions to the Bin → compile and Fix with AI per
+  `compileAfterApply` / `offerFixAfterApply`. Send to agent: Review rows, the PDF page menu, a to-do's ··· menu
+  (`TodosEvent::SendToAgent(id)`).
+- Tests: `agent/*/tests.rs`, `agent/run.rs`, `tests/agent.rs` (scripted model); snapshots `agent-{start,thread,review}-
+  {default,narrow}-{light,dark}` (`SPECTRUM_SNAPSHOT_ONLY=agent`).
