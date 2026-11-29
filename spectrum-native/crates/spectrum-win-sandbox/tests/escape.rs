@@ -166,6 +166,23 @@ fn the_program_runs_in_its_grants_and_they_are_gone_afterwards() {
     }
 }
 
+/// An agent's run and then a compile, or the other way round: what one tier's run leaves on a
+/// folder (its label above all) must not close it to the other.
+#[test]
+fn a_folder_serves_one_tier_after_the_other() {
+    for order in [TIERS, [TIERS[1], TIERS[0]]] {
+        let bed = Bed::new();
+        for (at, tier) in order.into_iter().enumerate() {
+            let made = bed.work.join(format!("made-{at}.txt"));
+            let output = bed.run(tier, &["write", text(&made)]);
+            assert_said(&output, tier, &format!("write {} ok", text(&made)));
+        }
+        let security = bed.work_security();
+        assert!(!names_a_run(&security), "{security}");
+        assert!(!security.contains("Low Mandatory"), "{security}");
+    }
+}
+
 #[test]
 fn nothing_outside_the_grants_is_read_or_written() {
     for tier in TIERS {

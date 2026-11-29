@@ -6,6 +6,9 @@
 //! session (named objects, the desktop), RESTRICTED (the user's registry) and this run's own
 //! two identifiers, so the user's own files, which name only the user, are closed until granted.
 //! The two are [`Sid::restricting`] ones: Windows refuses the list an `S-1-15-…` SID.
+//!
+//! What the program itself makes is checked the same way, by the token's default access list,
+//! which therefore names the user and this run's identifier ([`open_to_itself`]).
 
 use std::os::windows::io::{AsRawHandle, OwnedHandle};
 use std::ptr::{null, null_mut};
@@ -15,9 +18,9 @@ use windows_sys::Win32::Security::{
     CreateRestrictedToken, DISABLE_MAX_PRIVILEGE, GetLengthSid, GetTokenInformation,
     NO_INHERITANCE, SID_AND_ATTRIBUTES, SetTokenInformation, TOKEN_ADJUST_DEFAULT,
     TOKEN_ASSIGN_PRIMARY, TOKEN_DEFAULT_DACL, TOKEN_DUPLICATE, TOKEN_GROUPS,
-    TOKEN_INFORMATION_CLASS, TOKEN_MANDATORY_LABEL, TOKEN_QUERY, TokenDefaultDacl, TokenGroups,
-    TokenIntegrityLevel, WinBuiltinUsersSid, WinInteractiveSid, WinLowLabelSid,
-    WinRestrictedCodeSid, WinWorldSid,
+    TOKEN_INFORMATION_CLASS, TOKEN_MANDATORY_LABEL, TOKEN_QUERY, TOKEN_USER, TokenDefaultDacl,
+    TokenGroups, TokenIntegrityLevel, TokenUser, WinBuiltinUsersSid, WinInteractiveSid,
+    WinLowLabelSid, WinRestrictedCodeSid, WinWorldSid,
 };
 use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
@@ -153,19 +156,36 @@ pub(crate) fn restricted_low(unique: &Sid, runtime: &Sid) -> Result<OwnedHandle,
         return Err(last_error("Lower the token's integrity"));
     }
 
-    // what the program makes (pipes, processes, events) is open to itself: the default list
-    // names the user, which the restricting list does not, so this run's identifier is added
+    open_to_itself(&token, unique)?;
+    Ok(token)
+}
+
+/// Opens what the program makes (pipes, processes, events, its console's host) to the program:
+/// the default access list of its token gets the user and this run's identifier, as Chromium's
+/// sandbox gives its tokens. Windows checks the list twice, as it does everything for this
+/// token. As the user: an administrator's list names Administrators, which this token keeps
+/// only to deny by, and without the user no program starts (it exits with 0xC0000142). Against
+/// the restricting list: that holds `unique`, and not the user.
+///
+/// Neither entry opens anything of anyone else's: the list is only for what this program makes
+/// without naming who may use it, and another run holds neither this run's identifier nor, in
+/// its restricting list, the user.
+fn open_to_itself(token: &OwnedHandle, unique: &Sid) -> Result<(), Failure> {
+    let user = information(token.as_raw_handle(), TokenUser)?;
     let default_dacl = information(token.as_raw_handle(), TokenDefaultDacl)?;
-    // SAFETY: Windows wrote a TOKEN_DEFAULT_DACL into `default_dacl`; its ACL (or null) lies
-    // in the same buffer, which outlives the calls
+    // SAFETY: Windows wrote a TOKEN_USER and a TOKEN_DEFAULT_DACL into the two buffers; the SID
+    // and the ACL (or null) they point to lie in the same buffers, which outlive the calls
     unsafe {
         let current = (*default_dacl.as_ptr().cast::<TOKEN_DEFAULT_DACL>()).DefaultDacl;
         if current.is_null() {
-            // no default list: what it makes is open already, and a list of one would close it
-            return Ok(token);
+            // no default list: what it makes is open already, and a list would close it
+            return Ok(());
         }
+        let user = Sid::copy((*user.as_ptr().cast::<TOKEN_USER>()).User.Sid);
         let widened =
             with_entry(current, unique, GENERIC_ALL, NO_INHERITANCE).map_err(Failure::os)?;
+        let widened = with_entry(widened.as_ptr(), &user, GENERIC_ALL, NO_INHERITANCE)
+            .map_err(Failure::os)?;
         let update = TOKEN_DEFAULT_DACL {
             DefaultDacl: widened.as_ptr(),
         };
@@ -179,5 +199,5 @@ pub(crate) fn restricted_low(unique: &Sid, runtime: &Sid) -> Result<OwnedHandle,
             return Err(last_error("Set the token's default access list"));
         }
     }
-    Ok(token)
+    Ok(())
 }
