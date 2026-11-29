@@ -586,6 +586,10 @@ impl WorkspaceView {
                 button.on_click(
                     cx.listener(move |this, _, window, cx| this.open_floats(tab, window, cx)),
                 )
+            } else if slot == ToolbarSlot::Diagram {
+                button.on_click(|_, window, cx| {
+                    window.dispatch_action(Box::new(crate::actions::DrawDiagram), cx);
+                })
             } else {
                 button.on_click(move |_, window, cx| not_built(window, cx, name, comes_with))
             }
@@ -793,6 +797,16 @@ impl Render for WorkspaceView {
             .on_action(cx.listener(Self::on_new_file))
             .on_action(cx.listener(Self::on_new_folder))
             .on_action(cx.listener(Self::on_rename))
+            .on_action(
+                cx.listener(|this, _: &crate::actions::EditDiagram, window, cx| {
+                    this.edit_selected_diagram(window, cx);
+                }),
+            )
+            .on_action(
+                cx.listener(|this, _: &crate::actions::DrawDiagram, window, cx| {
+                    this.open_composer(None, window, cx);
+                }),
+            )
             .on_action(cx.listener(Self::on_bin))
             .on_action(cx.listener(Self::on_refresh))
             .on_action(cx.listener(|this, _: &CompileProject, window, cx| {

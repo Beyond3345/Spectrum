@@ -18,6 +18,8 @@ gpui_kit::actions!(
         NewFile,
         NewFolder,
         RenameFile,
+        EditDiagram,
+        DrawDiagram,
         MoveFileToBin,
         RefreshFiles,
         CompileProject,

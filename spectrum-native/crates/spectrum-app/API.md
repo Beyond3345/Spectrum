@@ -270,6 +270,19 @@ the crate; the ledger links here.
   follows the editor's top line (`EditorView::top_line`); a double click goes to the line.
 - Snapshots `pdf-extras-*` (`SPECTRUM_SNAPSHOT_ONLY=pdf` renders only these).
 
+## Diagram Composer windows (session 9b; `workspace/composer.rs`)
+- `WorkspaceView::open_composer(file: Option<String>, window, cx)`: a composer window of its own (`spectrum_diagram::
+  ComposerView` under `gpui_kit::open_window`), or the window that already shows that diagram brought forward; `None` is
+  the gallery. Opened by the Insert menu's "Draw a diagram…", the toolbar's Diagram and the palette (action `DrawDiagram`),
+  and the file tree's "Edit diagram" (action `EditDiagram`, offered for files that end with a drawing and `.mmd`: found off
+  the UI thread after each folder scan).
+- The preview's compiler (`PreviewCompiler`): the diagram file as the document, through a `Runner` of the window's own on
+  Tokio, in the project's cache (its PDF lands beside it), with the project's engine (latexmk → auto), trust and Typst
+  version and Settings' TeX folder as they were when the window opened; Typst gets the input `spectrum-diagram=standalone`.
+- A composer's events happen in the workspace: `Saved` rescans the folder, `Insert` opens Insert figure with the diagram
+  picked (`pick_project_file`), `OpenSettings` opens Settings › Diagram composer, `Showing` sets the window's title.
+  `use_settings` reaches the open composers. A composer writes what isn't saved when its window closes or the app quits.
+
 ## To-dos and PDF notes (session 11c; `todos.rs`, `todos/{store,view,row}.rs`, `workspace/todos.rs`)
 
 - `todos::TodoStore::new(root, cx)`: the project's to-dos, groups, PDF notes and the marks in its source (`load`, `scan(files)`,
