@@ -9453,6 +9453,7 @@ dependencies = [
 name = "spectrum-app"
 version = "3.0.0"
 dependencies = [
+ "base64 0.22.1",
  "futures",
  "gpui-kit",
  "image",

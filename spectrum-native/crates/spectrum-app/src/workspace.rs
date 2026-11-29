@@ -6,10 +6,15 @@
 
 mod checks;
 mod compile;
+mod compile_menu;
+mod compile_settings;
 mod documents;
 mod files;
 mod jump;
+mod jyutping_compile;
+mod logs;
 mod marks;
+mod preview;
 mod sidebar;
 mod tools;
 mod view;
@@ -38,10 +43,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-pub use compile::{LastCompile, set_toolchain};
+pub use compile::{CompileAsk, LastCompile, set_toolchain};
+pub use compile_settings::MenuInfo;
 pub use documents::Preview;
 pub use files::FileKind;
 pub use jump::Jump;
+pub use logs::LogFilter;
 
 /// What the workspace shows beside the sidebar (2.8's Editor / Split / PDF, Cmd/Ctrl+1 2 3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -123,8 +130,24 @@ pub struct WorkspaceView {
 
     view: ViewMode,
     tools_open: bool,
-    /// Compile's engine menu is showing.
-    engine_menu: bool,
+    /// Compile's menu is showing.
+    compile_menu: bool,
+    /// What the compile menu read from disk when it opened.
+    menu_info: compile_settings::MenuInfo,
+    menu_task: Task<()>,
+    /// The project's own compile choices, as kept in its settings file.
+    project_compile: serde_json::Map<String, serde_json::Value>,
+    /// Only the open chapter (until the project closes).
+    chapter_only: bool,
+    /// Recompile all: the documents still to compile, last first.
+    recompile_queue: Vec<PathBuf>,
+    /// Logs' Download Biber, while it runs.
+    biber_download: Option<Task<()>>,
+    /// The Logs tab's filter and its open sections.
+    log_filter: logs::LogFilter,
+    raw_log: bool,
+    /// The maths and figure previews.
+    previews: preview::Previews,
     pdf: Entity<PdfPanel>,
     /// The document whose PDF shows, which SyncTeX's files are kept by.
     pdf_doc: Option<PathBuf>,
@@ -287,7 +310,16 @@ impl WorkspaceView {
             outline_task: Task::ready(()),
             view: ViewMode::default(),
             tools_open: false,
-            engine_menu: false,
+            compile_menu: false,
+            menu_info: compile_settings::MenuInfo::default(),
+            menu_task: Task::ready(()),
+            project_compile: serde_json::Map::new(),
+            chapter_only: false,
+            recompile_queue: Vec::new(),
+            biber_download: None,
+            log_filter: logs::LogFilter::All,
+            raw_log: false,
+            previews: preview::Previews::default(),
             pdf,
             pdf_doc: None,
             main_file: None,
@@ -372,9 +404,12 @@ impl WorkspaceView {
     }
 
     /// The PDF's pages in Settings' colour for the theme showing (light or dark).
-    fn colour_pages(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn colour_pages(&mut self, cx: &mut Context<Self>) {
         let colour = if cx.global::<SpectrumTheme>().is_dark() {
             PageColour::from(self.settings.pdf_page_dark)
+        } else if self.compiles_with_page_colour() {
+            // the colour is in the PDF itself: tinting it again would double it
+            PageColour::White
         } else {
             PageColour::from(self.settings.pdf_page_light)
         };
@@ -516,6 +551,12 @@ impl WorkspaceView {
         self.real_root = opened.real_root;
         self.options =
             compile::compile_options(&opened.settings.compile_defaults, opened.compile.as_ref());
+        self.project_compile = opened
+            .compile
+            .as_ref()
+            .and_then(serde_json::Value::as_object)
+            .cloned()
+            .unwrap_or_default();
         // ponytail: Windows' ANSI code page isn't read yet, so a SyncTeX file naming a path in
         // it (non-UTF-8 TeX on a non-ASCII path) gives no jump; pass GetACP() when core has it
         self.synctex = Some(Arc::new(SynctexStore::new(

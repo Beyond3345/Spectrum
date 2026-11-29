@@ -20,6 +20,9 @@ gpui_kit::actions!(
         MoveFileToBin,
         RefreshFiles,
         CompileProject,
+        CompileOpenDocument,
+        RecompileFromScratch,
+        RecompileAll,
         StopCompile,
         SaveFile,
         CloseTab,
@@ -58,6 +61,7 @@ pub fn bind_keys(cx: &mut App) {
         // 2.8's sidebar shortcut
         KeyBinding::new(keys!("\\"), ToggleSidebar, Some("Workspace")),
         KeyBinding::new(keys!("enter"), CompileProject, Some("Workspace")),
+        KeyBinding::new(keys!("shift-enter"), CompileOpenDocument, Some("Workspace")),
         // 2.8's Save and view keys
         KeyBinding::new(keys!("s"), SaveFile, Some("Workspace")),
         KeyBinding::new(keys!("1"), ShowEditorOnly, Some("Workspace")),

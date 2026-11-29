@@ -540,6 +540,38 @@ The measurements agree with the model to within two per cent.
             compiled(cx, &workspace);
             assert_ne!(cx.read(|cx| workspace.read(cx).diagnostics().len()), 0);
             save(cx, window, &format!("loop-error-{suffix}"));
+
+            // session 3d: the compile menu, the Logs tab's full log, the maths preview and a figure
+            update(cx, &|w, _, cx| w.toggle_compile_menu(cx));
+            for _ in 0..100 {
+                settle(cx);
+                if cx.read(|cx| workspace.read(cx).menu_info().trusted.is_some()) {
+                    break;
+                }
+            }
+            save(cx, window, &format!("compile-menu-{suffix}"));
+            update(cx, &|w, _, cx| w.toggle_compile_menu(cx));
+            update(cx, &|w, _, cx| w.set_raw_log(true, cx));
+            save(cx, window, &format!("logs-raw-{suffix}"));
+            update(cx, &|w, _, cx| w.set_raw_log(false, cx));
+            cursor_at(cx, "\\text{Domain}");
+            update(cx, &|w, _, cx| {
+                w.editor()
+                    .unwrap()
+                    .update(cx, spectrum_editor::EditorView::preview_figure);
+            });
+            for _ in 0..400 {
+                settle(cx);
+                let done = cx.read(|cx| {
+                    let w = workspace.read(cx);
+                    w.figure_drawn() && w.maths_pictures() > 0
+                });
+                if done {
+                    break;
+                }
+            }
+            save(cx, window, &format!("preview-figure-{suffix}"));
+            update(cx, &|w, _, cx| w.close_figure_preview(cx));
         }
     }
 

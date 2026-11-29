@@ -1,13 +1,13 @@
 //! Drawing the workspace: title bar (view switcher, Compile and its engine menu), the sidebar,
 //! the editor pane with its toolbar and tabs, the PDF pane and the Tools panel (Snippet B).
 
-use super::compile::ENGINES;
 use super::documents::Preview;
 use super::tools::TOOLS_HEIGHT;
 use super::{ViewMode, WorkspaceEvent, WorkspaceView};
 use crate::actions::{
-    CloseTab, CompileProject, SaveFile, ShowCommandPalette, ShowEditorAndPdf, ShowEditorOnly,
-    ShowPdfOnly, StopCompile, ToggleSidebar, ToggleTools,
+    CloseTab, CompileOpenDocument, CompileProject, RecompileAll, RecompileFromScratch, SaveFile,
+    ShowCommandPalette, ShowEditorAndPdf, ShowEditorOnly, ShowPdfOnly, StopCompile, ToggleSidebar,
+    ToggleTools,
 };
 use gpui_kit::{
     AnyElement, App, Context, FontWeight, Image, ImageFormat, IntoElement, MouseButton,
@@ -20,7 +20,7 @@ use spectrum_ui::menu::ContextMenuExt;
 use spectrum_ui::resizable::{h_resizable, resizable_panel};
 use spectrum_ui::{
     IconButton, PalettePill, Segmented, SpectrumIcon, SplitButton, TITLE_BAR_HEIGHT, TitleBar,
-    Tone, card, icon, pane_bar, panel, shortcut_label, show_notice,
+    Tone, icon, pane_bar, panel, shortcut_label, show_notice,
 };
 use std::sync::Arc;
 
@@ -230,21 +230,24 @@ impl WorkspaceView {
             .pr(px(10.))
             .child(views)
             .child(
+                // while it runs, Compile is Stop
                 SplitButton::primary(
                     "compile",
-                    if self.compiling {
-                        "Compiling"
-                    } else {
-                        "Compile"
-                    },
+                    if self.compiling { "Stop" } else { "Compile" },
                     theme,
                 )
                 .compiling(self.compiling)
-                .on_click(|_, window, cx| window.dispatch_action(Box::new(CompileProject), cx))
-                .on_menu(cx.listener(|this, _, _, cx| {
-                    this.engine_menu = !this.engine_menu;
-                    cx.notify();
-                })),
+                .on_click({
+                    let compiling = self.compiling;
+                    move |_, window, cx| {
+                        if compiling {
+                            window.dispatch_action(Box::new(StopCompile), cx);
+                        } else {
+                            window.dispatch_action(Box::new(CompileProject), cx);
+                        }
+                    }
+                })
+                .on_menu(cx.listener(|this, _, _, cx| this.toggle_compile_menu(cx))),
             );
         TitleBar::new()
             .h(px(TITLE_BAR_HEIGHT))
@@ -398,68 +401,6 @@ impl WorkspaceView {
                 ),
             },
         )
-    }
-
-    /// Compile's menu: the LaTeX engine this project compiles with, and Stop while one runs.
-    fn engine_menu(
-        &self,
-        theme: &SpectrumTheme,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
-        let (hover, tick) = (theme.bg_hover, theme.text_secondary);
-        let row = move |id: &'static str, label: &'static str, ticked: bool| {
-            div()
-                .id(id)
-                .h(px(28.))
-                .px(px(8.))
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .rounded(px(8.))
-                .text_size(px(13.))
-                .hover(move |s| s.bg(hover))
-                .cursor_pointer()
-                .child(
-                    div()
-                        .w(px(14.))
-                        .when(ticked, |d| d.child(icon(SpectrumIcon::Check, 14., tick))),
-                )
-                .child(label)
-        };
-        let engines = ENGINES.iter().map(|&(engine, label)| {
-            row(label, label, self.options.engine == engine)
-                .on_click(cx.listener(move |this, _, _, cx| this.set_engine(engine, cx)))
-        });
-        card(theme)
-            .absolute()
-            .top(px(TITLE_BAR_HEIGHT + 2.))
-            .right(px(10.))
-            .w(px(190.))
-            .p(px(4.))
-            .occlude()
-            .shadow_md()
-            .text_color(theme.text)
-            .child(
-                div()
-                    .px(px(8.))
-                    .py(px(4.))
-                    .text_size(px(11.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(theme.text_tertiary)
-                    .child("LaTeX engine"),
-            )
-            .children(engines)
-            .when(self.compiling, |menu| {
-                menu.child(div().my(px(4.)).h(px(1.)).bg(theme.border))
-                    .child(
-                        row("stop-compile", "Stop compiling", false).on_click(cx.listener(
-                            |this, _, _, cx| {
-                                this.engine_menu = false;
-                                this.stop_compile(cx);
-                            },
-                        )),
-                    )
-            })
     }
 
     /// The open files as tabs: a dot for unsaved changes, "deleted" for a file that went.
@@ -675,14 +616,68 @@ impl WorkspaceView {
                 d.child(self.tab_strip(theme, cx))
             })
             .child(div().flex_1().min_h_0().bg(theme.bg_code).child(body))
+            .children(self.figure_panel(theme, cx))
     }
 
-    fn pdf_pane(&self, theme: &SpectrumTheme) -> impl IntoElement + use<> {
+    fn pdf_pane(&self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let body = match self.live_output() {
-            Some(lines) => Self::live_pane(lines, theme).into_any_element(),
+            Some(lines) => {
+                Self::live_pane(lines, self.compile_status_line(), theme).into_any_element()
+            }
             None => self.pdf.clone().into_any_element(),
         };
-        panel(theme).size_full().overflow_hidden().child(body)
+        // a chapter typeset alone is named, with the way back to the whole document (PDF23)
+        let only = self
+            .last_compile
+            .as_ref()
+            .and_then(|l| l.only.clone())
+            .filter(|_| self.live_output().is_none());
+        let hover = theme.bg_hover;
+        let bar = only.map(|chapter| {
+            pane_bar(theme)
+                .gap(px(8.))
+                .text_size(px(12.))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_color(theme.text_secondary)
+                        .child(format!("Only {chapter}")),
+                )
+                .child(
+                    div()
+                        .id("whole-document")
+                        .h(px(22.))
+                        .px(px(9.))
+                        .flex()
+                        .items_center()
+                        .rounded_full()
+                        .border_1()
+                        .border_color(theme.border)
+                        .text_color(theme.text)
+                        .hover(move |s| s.bg(hover))
+                        .cursor_pointer()
+                        .child("Whole document")
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.compile_with(
+                                super::CompileAsk {
+                                    whole: true,
+                                    ..Default::default()
+                                },
+                                window,
+                                cx,
+                            );
+                        })),
+                )
+        });
+        panel(theme)
+            .size_full()
+            .overflow_hidden()
+            .flex()
+            .flex_col()
+            .children(bar)
+            .child(div().flex_1().min_h_0().child(body))
     }
 }
 
@@ -693,6 +688,10 @@ fn gap(child: impl IntoElement) -> AnyElement {
 }
 
 impl Render for WorkspaceView {
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the window's actions and layout in one place"
+    )]
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<SpectrumTheme>().clone();
         // drawn once a theme: the same image is the same texture every frame
@@ -713,7 +712,7 @@ impl Render for WorkspaceView {
                     .size(px(430.))
                     .size_range(px(240.)..px(10_000.))
                     .visible(self.view != ViewMode::Editor)
-                    .child(gap(self.pdf_pane(&theme))),
+                    .child(gap(self.pdf_pane(&theme, cx))),
             );
         let main = div()
             .size_full()
@@ -744,6 +743,41 @@ impl Render for WorkspaceView {
                 this.compile(false, window, cx);
             }))
             .on_action(cx.listener(|this, _: &StopCompile, _, cx| this.stop_compile(cx)))
+            .on_action(cx.listener(|this, _: &CompileOpenDocument, window, cx| {
+                this.show_pdf_pane(cx);
+                let doc = this
+                    .open_file
+                    .clone()
+                    .filter(|f| super::compile::is_document(f));
+                this.compile_with(
+                    super::CompileAsk {
+                        doc,
+                        ..Default::default()
+                    },
+                    window,
+                    cx,
+                );
+            }))
+            .on_action(cx.listener(|this, _: &RecompileFromScratch, window, cx| {
+                this.show_pdf_pane(cx);
+                this.compile_with(
+                    super::CompileAsk {
+                        fresh: true,
+                        ..Default::default()
+                    },
+                    window,
+                    cx,
+                );
+            }))
+            .on_action(cx.listener(|this, _: &RecompileAll, window, cx| {
+                this.show_pdf_pane(cx);
+                // the documents are read when the menu opens; without them, the compile target alone
+                if this.menu_info.docs.is_empty() {
+                    this.compile(false, window, cx);
+                } else {
+                    this.recompile_all(window, cx);
+                }
+            }))
             .on_action(cx.listener(|this, _: &SaveFile, window, cx| this.save_active(window, cx)))
             .on_action(cx.listener(|this, _: &CloseTab, window, cx| {
                 if let Some(rel) = this.open_file.clone() {
@@ -784,16 +818,16 @@ impl Render for WorkspaceView {
                         .child(resizable_panel().child(main)),
                 ),
             )
-            .when(self.engine_menu, |d| {
+            .when(self.compile_menu, |d| {
                 // a click anywhere else (the chevron too) closes the menu
                 d.child(div().absolute().inset_0().occlude().on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, _, _, cx| {
-                        this.engine_menu = false;
+                        this.compile_menu = false;
                         cx.notify();
                     }),
                 ))
-                .child(self.engine_menu(&theme, cx))
+                .child(self.compile_menu_card(&theme, window, cx))
             })
     }
 }
