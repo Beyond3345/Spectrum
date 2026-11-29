@@ -292,3 +292,11 @@ GitHub signed in), so the upgrade path is real. Tick each box; note anything odd
 - [ ] Workspace and Home title bars at the smallest window: nothing clipped, window buttons clear.
 - [ ] Research's "Pin in Settings" opens Settings › Search & Web.
 - [ ] The find bar wraps in a narrow editor.
+
+## PDF extras
+
+- [ ] Presentation goes full screen; Escape returns to the page reached.
+- [ ] Download lands in Downloads and Explorer shows it.
+- [ ] Typst Live works with the downloaded Tinymist.
+- [ ] Web links in the PDF open the browser.
+- [ ] Page Up/Down, Home, End and Ctrl+F work in the PDF.
