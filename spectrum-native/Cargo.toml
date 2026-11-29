@@ -96,6 +96,8 @@ fancy-regex = "0.20.2"
 uuid = { version = "1.29.3", features = ["v4"] }
 rusqlite = { version = "0.43.0", features = ["bundled"] }  # 2.8's WebKit localStorage (macOS), read once
 rusty-leveldb = { version = "4.0.2", default-features = false }  # 2.8's WebView2 localStorage, read in memory
+unicode-segmentation = "1.13.3"  # the version GPUI already builds; the editor steps cursors by grapheme
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.14" }  # the platform gpui-kit opens; spectrum-editor's frame timings start it without the kit
 
 [workspace.lints.rust]
 # allowed per module only for FFI (Hunspell, PDFium, macOS, Win32)

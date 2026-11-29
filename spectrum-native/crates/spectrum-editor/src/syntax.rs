@@ -4,15 +4,20 @@
 //! the view hands [`ParsedTree::parse`] a rope snapshot (`buffer.rope().clone()` is O(1)) on a
 //! background task and gives the result to [`Syntax::accept`]. Edits made meanwhile are kept and
 //! replayed onto the new tree, so typing during the parse loses nothing. After that every change
-//! reparses incrementally on the UI thread ([`Syntax::edit`]).
+//! reparses incrementally on the UI thread ([`Syntax::edit`]), for at most [`FOREGROUND_BUDGET`]:
+//! a keystroke that changes what the rest of a big file means (an unclosed `$` above 10,000
+//! lines takes 50 ms to reparse) gives the tree up, and the owner parses in the background again.
 
 mod folds;
 mod highlight;
 mod language;
 mod outline;
 
+use std::ops::ControlFlow;
+use std::time::{Duration, Instant};
+
 use ropey::Rope;
-use tree_sitter::{InputEdit, Node, Parser, Tree};
+use tree_sitter::{InputEdit, Node, ParseOptions, Parser, Tree};
 
 use crate::buffer::{Buffer, Change, Point};
 
@@ -24,6 +29,24 @@ pub use outline::{OutlineItem, OutlineKind};
 /// Files at least this big should get their first parse on a background task (about 10 ms of
 /// parsing on an M-series Mac); smaller ones can call [`Syntax::parse`] directly.
 pub const BACKGROUND_PARSE_BYTES: usize = 100_000;
+
+/// The longest an incremental reparse may hold the UI thread. An ordinary keystroke in a
+/// 20,000-line file reparses in about 1 ms; with the frame after it, a keystroke that runs out
+/// of budget still lands near the plan's 4 ms.
+pub const FOREGROUND_BUDGET: Duration = Duration::from_millis(3);
+
+/// Compiles every language's highlight query (about 30 ms each, once per run). Call from a
+/// background thread at startup, so the first file of a language does not pay it on the UI thread.
+pub fn warm_up() {
+    for language in [
+        Language::Latex,
+        Language::Typst,
+        Language::Markdown,
+        Language::Bibtex,
+    ] {
+        highlight::warm(language);
+    }
+}
 
 /// A tree parsed from a snapshot, on any thread, waiting for [`Syntax::accept`].
 #[derive(Debug)]
@@ -57,6 +80,9 @@ pub struct Syntax {
     language: Language,
     parser: Option<Parser>,
     tree: Option<Tree>,
+    /// The tree a reparse ran out of time on: edited to fit the text, not reparsed. It colours
+    /// the text (a little out of date) until the background parse lands.
+    stale: Option<Tree>,
     /// The buffer version `tree` describes, or that `pending` has reached while there is none.
     version: u64,
     /// Edits made while waiting for a background parse, each with the version it produced.
@@ -82,6 +108,7 @@ impl Syntax {
             language,
             parser: new_parser(language),
             tree: None,
+            stale: None,
             version: buffer.version(),
             pending: Vec::new(),
         }
@@ -91,7 +118,9 @@ impl Syntax {
         self.language
     }
 
-    /// The tree, once there is one. It describes the buffer at [`Syntax::version`].
+    /// The tree, once there is one. It describes the buffer at [`Syntax::version`]. `None`
+    /// before the first parse and after a reparse ran over [`FOREGROUND_BUDGET`]: the owner then
+    /// runs [`ParsedTree::parse`] in the background and [`Syntax::accept`]s it.
     pub fn tree(&self) -> Option<&Tree> {
         self.tree.as_ref()
     }
@@ -108,6 +137,7 @@ impl Syntax {
             .and_then(|parser| parse_rope(parser, buffer.rope(), None));
         self.version = buffer.version();
         self.pending.clear();
+        self.stale = None;
     }
 
     /// Takes a background parse. Edits made since its snapshot are replayed onto it and
@@ -147,6 +177,7 @@ impl Syntax {
         }
         self.tree = Some(tree);
         self.pending.clear();
+        self.stale = None;
         true
     }
 
@@ -154,6 +185,10 @@ impl Syntax {
     /// `buffer` is the buffer after them. With a tree this reparses incrementally (well under a
     /// millisecond for a keystroke); without one the edits wait for [`Syntax::accept`].
     pub fn edit(&mut self, buffer: &Buffer, changes: &[Change]) {
+        self.edit_within(buffer, changes, FOREGROUND_BUDGET);
+    }
+
+    fn edit_within(&mut self, buffer: &Buffer, changes: &[Change], budget: Duration) {
         if self.version + changes.len() as u64 != buffer.version() {
             tracing::warn!(
                 had = self.version,
@@ -172,21 +207,45 @@ impl Syntax {
         }
         for (i, change) in changes.iter().enumerate() {
             let edit = input_edit(change);
-            match self.tree.as_mut() {
-                Some(tree) => tree.edit(&edit),
-                None => self.pending.push((self.version + i as u64 + 1, edit)),
+            if let Some(tree) = self.tree.as_mut() {
+                tree.edit(&edit);
+            } else {
+                if let Some(stale) = self.stale.as_mut() {
+                    stale.edit(&edit);
+                }
+                self.pending.push((self.version + i as u64 + 1, edit));
             }
         }
         self.version = buffer.version();
-        if let (Some(tree), Some(parser)) = (self.tree.as_ref(), self.parser.as_mut()) {
-            self.tree = parse_rope(parser, buffer.rope(), Some(tree));
+        if let (Some(tree), Some(parser)) = (self.tree.take(), self.parser.as_mut()) {
+            let deadline = Instant::now() + budget;
+            let mut in_time = |_: &tree_sitter::ParseState| {
+                if Instant::now() < deadline {
+                    ControlFlow::Continue(())
+                } else {
+                    ControlFlow::Break(())
+                }
+            };
+            let options = ParseOptions::new().progress_callback(&mut in_time);
+            self.tree = parser.parse_with_options(
+                &mut |byte, _| rope_bytes(buffer.rope(), byte),
+                Some(&tree),
+                Some(options),
+            );
+            if self.tree.is_none() {
+                // out of time: forget the half-done parse and keep the old tree for colours
+                parser.reset();
+                self.stale = Some(tree);
+            }
         }
     }
 
-    /// The tree if it describes `buffer` as it is now.
+    /// The tree if it describes `buffer` as it is now; while a background parse is awaited,
+    /// the tree from before it, moved along with the edits.
     fn current_tree(&self, buffer: &Buffer) -> Option<&Tree> {
         self.tree
             .as_ref()
+            .or(self.stale.as_ref())
             .filter(|_| self.version == buffer.version())
     }
 }

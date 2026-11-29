@@ -104,6 +104,30 @@ impl ScopeMap {
         })
     }
 
+    /// The deepest any line goes, at most [`MAX_SCOPE_DEPTH`]: how many bars the gutter needs.
+    pub fn max_depth(&self) -> u8 {
+        (0..self.lines.len())
+            .map(|l| self.depth(l))
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// Whether bar `level` starts on `line` (its top end is drawn there).
+    pub fn opens(&self, line: usize, level: u8) -> bool {
+        let lv = u16::from(level);
+        self.lines
+            .get(line)
+            .is_some_and(|l| l.low < lv && lv <= l.end.depth)
+    }
+
+    /// Whether bar `level` ends on `line`.
+    pub fn closes(&self, line: usize, level: u8) -> bool {
+        let lv = u16::from(level);
+        self.lines
+            .get(line)
+            .is_some_and(|l| l.start.depth >= lv && lv > l.low)
+    }
+
     /// The innermost scope drawn on a line (for the brighter active bar), if any.
     pub fn innermost(&self, line: usize) -> Option<Scope> {
         let depth = self.depth(line);

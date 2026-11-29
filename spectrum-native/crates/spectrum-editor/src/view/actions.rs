@@ -1,0 +1,195 @@
+//! The editor's actions and their default keys. Session 2e makes the keys customisable and adds
+//! Vim and Emacs; they bind in the same [`KEY_CONTEXT`](super::KEY_CONTEXT).
+
+use gpui::{App, AppContext as _, Context, Div, KeyBinding, actions, prelude::*};
+
+use super::{EditorView, KEY_CONTEXT, Motion};
+
+actions!(
+    editor,
+    [
+        MoveLeft,
+        MoveRight,
+        MoveUp,
+        MoveDown,
+        MoveWordLeft,
+        MoveWordRight,
+        MoveToLineStart,
+        MoveToLineEnd,
+        MovePageUp,
+        MovePageDown,
+        MoveToStart,
+        MoveToEnd,
+        SelectLeft,
+        SelectRight,
+        SelectUp,
+        SelectDown,
+        SelectWordLeft,
+        SelectWordRight,
+        SelectToLineStart,
+        SelectToLineEnd,
+        SelectPageUp,
+        SelectPageDown,
+        SelectToStart,
+        SelectToEnd,
+        SelectAll,
+        Backspace,
+        Delete,
+        DeleteWordLeft,
+        DeleteWordRight,
+        Newline,
+        Tab,
+        Outdent,
+        Undo,
+        Redo,
+        Copy,
+        Cut,
+        Paste,
+        Fold,
+        Unfold,
+        FoldAll,
+        UnfoldAll,
+        /// Back to one cursor.
+        Cancel,
+    ]
+);
+
+/// Binds the editor's default keys and compiles the highlight queries in the background.
+/// Call once at startup, after the theme.
+pub fn init(cx: &mut App) {
+    cx.background_spawn(async { crate::syntax::warm_up() })
+        .detach();
+    let mut bindings = Vec::new();
+    macro_rules! bind {
+        ($($keys:literal => $action:ident,)*) => {
+            $(bindings.push(KeyBinding::new($keys, $action, Some(KEY_CONTEXT)));)*
+        };
+    }
+    bind! {
+        "left" => MoveLeft, "right" => MoveRight, "up" => MoveUp, "down" => MoveDown,
+        "shift-left" => SelectLeft, "shift-right" => SelectRight,
+        "shift-up" => SelectUp, "shift-down" => SelectDown,
+        "home" => MoveToLineStart, "end" => MoveToLineEnd,
+        "shift-home" => SelectToLineStart, "shift-end" => SelectToLineEnd,
+        "pageup" => MovePageUp, "pagedown" => MovePageDown,
+        "shift-pageup" => SelectPageUp, "shift-pagedown" => SelectPageDown,
+        "backspace" => Backspace, "shift-backspace" => Backspace, "delete" => Delete,
+        "enter" => Newline, "tab" => Tab, "shift-tab" => Outdent, "escape" => Cancel,
+    }
+    #[cfg(target_os = "macos")]
+    bind! {
+        "alt-left" => MoveWordLeft, "alt-right" => MoveWordRight,
+        "alt-shift-left" => SelectWordLeft, "alt-shift-right" => SelectWordRight,
+        "cmd-left" => MoveToLineStart, "cmd-right" => MoveToLineEnd,
+        "cmd-shift-left" => SelectToLineStart, "cmd-shift-right" => SelectToLineEnd,
+        "ctrl-a" => MoveToLineStart, "ctrl-e" => MoveToLineEnd,
+        "cmd-up" => MoveToStart, "cmd-down" => MoveToEnd,
+        "cmd-shift-up" => SelectToStart, "cmd-shift-down" => SelectToEnd,
+        "alt-backspace" => DeleteWordLeft, "alt-delete" => DeleteWordRight,
+        "cmd-a" => SelectAll, "cmd-z" => Undo, "cmd-shift-z" => Redo,
+        "cmd-c" => Copy, "cmd-x" => Cut, "cmd-v" => Paste,
+        "alt-cmd-[" => Fold, "alt-cmd-]" => Unfold,
+        "ctrl-alt-[" => FoldAll, "ctrl-alt-]" => UnfoldAll,
+    }
+    #[cfg(not(target_os = "macos"))]
+    bind! {
+        "ctrl-left" => MoveWordLeft, "ctrl-right" => MoveWordRight,
+        "ctrl-shift-left" => SelectWordLeft, "ctrl-shift-right" => SelectWordRight,
+        "ctrl-home" => MoveToStart, "ctrl-end" => MoveToEnd,
+        "ctrl-shift-home" => SelectToStart, "ctrl-shift-end" => SelectToEnd,
+        "ctrl-backspace" => DeleteWordLeft, "ctrl-delete" => DeleteWordRight,
+        "ctrl-a" => SelectAll, "ctrl-z" => Undo, "ctrl-y" => Redo, "ctrl-shift-z" => Redo,
+        "ctrl-c" => Copy, "ctrl-x" => Cut, "ctrl-v" => Paste,
+        "ctrl-insert" => Copy, "shift-delete" => Cut, "shift-insert" => Paste,
+        "ctrl-shift-[" => Fold, "ctrl-shift-]" => Unfold,
+        "ctrl-alt-[" => FoldAll, "ctrl-alt-]" => UnfoldAll,
+    }
+    cx.bind_keys(bindings);
+}
+
+/// Puts the editor's action handlers on its root element.
+pub(super) fn bind(mut root: Div, cx: &mut Context<EditorView>) -> Div {
+    macro_rules! moves {
+        ($($move:ident $select:ident => $motion:ident,)*) => {
+            $(
+                root = root
+                    .on_action(cx.listener(|this, _: &$move, window, cx| {
+                        this.move_cursors(Motion::$motion, false, window, cx);
+                    }))
+                    .on_action(cx.listener(|this, _: &$select, window, cx| {
+                        this.move_cursors(Motion::$motion, true, window, cx);
+                    }));
+            )*
+        };
+    }
+    moves! {
+        MoveLeft SelectLeft => Left,
+        MoveRight SelectRight => Right,
+        MoveUp SelectUp => Up,
+        MoveDown SelectDown => Down,
+        MoveWordLeft SelectWordLeft => WordLeft,
+        MoveWordRight SelectWordRight => WordRight,
+        MoveToLineStart SelectToLineStart => LineStart,
+        MoveToLineEnd SelectToLineEnd => LineEnd,
+        MovePageUp SelectPageUp => PageUp,
+        MovePageDown SelectPageDown => PageDown,
+        MoveToStart SelectToStart => DocumentStart,
+        MoveToEnd SelectToEnd => DocumentEnd,
+    }
+    macro_rules! edits {
+        ($($action:ident => |$this:ident, $cx:ident| $body:expr,)*) => {
+            $(
+                root = root.on_action(cx.listener(|$this, _: &$action, _, $cx| $body));
+            )*
+        };
+    }
+    edits! {
+        SelectAll => |this, cx| this.select_all(cx),
+        Backspace => |this, cx| this.delete(false, false, cx),
+        Delete => |this, cx| this.delete(true, false, cx),
+        DeleteWordLeft => |this, cx| this.delete(false, true, cx),
+        DeleteWordRight => |this, cx| this.delete(true, true, cx),
+        Newline => |this, cx| this.newline(cx),
+        Tab => |this, cx| this.tab(cx),
+        Outdent => |this, cx| this.indent_lines(false, cx),
+        Undo => |this, cx| this.undo(cx),
+        Redo => |this, cx| this.redo(cx),
+        Copy => |this, cx| this.copy(false, cx),
+        Cut => |this, cx| this.copy(true, cx),
+        Paste => |this, cx| this.paste(cx),
+        FoldAll => |this, cx| this.fold_all(cx),
+        UnfoldAll => |this, cx| this.unfold_all(cx),
+        Fold => |this, cx| this.fold_at_cursor(true, cx),
+        Unfold => |this, cx| this.fold_at_cursor(false, cx),
+        Cancel => |this, cx| this.collapse_selections(cx),
+    }
+    root
+}
+
+impl EditorView {
+    /// Closes the innermost open fold around the primary cursor, or opens the closed one there.
+    fn fold_at_cursor(&mut self, close: bool, cx: &mut Context<Self>) {
+        let document = self.document.read(cx);
+        let line = document
+            .buffer()
+            .offset_to_point(self.selections.primary().head)
+            .line;
+        let start = document
+            .folds()
+            .iter()
+            .filter(|f| f.start_line <= line && line <= f.end_line)
+            .filter(|f| self.is_folded(f.start_line) != close)
+            .map(|f| f.start_line)
+            .max();
+        if let Some(start) = start {
+            self.toggle_fold(start, cx);
+            self.autoscroll = true;
+        }
+    }
+
+    fn collapse_selections(&mut self, cx: &mut Context<Self>) {
+        let mut selections = self.selections.clone();
+        selections.collapse_to_primary();
+        self.set_selections(selections, cx);
+    }
+}

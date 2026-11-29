@@ -389,3 +389,21 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
      Tectonic). (`system_check.rs`)
 139. **Deferred**: downloading Biber when a compile needs it (and its PDF notice), the Settings UI (11a),
      and following another caller's download progress.
+
+## Editor element (session 2c)
+
+140. **Spectrum Light's syntax hues are deepened to reach 4.5:1** on the code background; the plan's
+     green measured 3.2:1. Dark keeps the plan's values. (`spectrum-theme/src/editor.rs`)
+141. **2b's 28 highlight roles fold onto 2.8's six syntax colours** (command, bracket, comment, maths,
+     environment, string) plus text, so themes stay calm and 2.8's themes port directly. (`style.rs`)
+142. **The shaped-line cache is also keyed by line content**: keyed only by (line, version) as the plan
+     says, every keystroke re-shaped the whole screen. Capped at 2,000 entries. (`layout.rs`)
+143. **Reparsing is capped at 3 ms on the UI thread and finished in the background**; an unclosed `$`
+     or `{` (which re-parses the rest of the file) costs 4.2 ms instead of 52 ms, just over the 4 ms
+     target. (`syntax.rs`, `model.rs`)
+144. **Folding hides whole lines; fold chevrons appear on hover**; ghost text is laid out inside the
+     shaped line; scope bars snap to device pixels so they stay crisp. (`view.rs`, `display.rs`)
+145. **Measured (20k lines, release)**: open 14 ms, keystroke 1.4 ms, scroll 0.26 ms (medians).
+146. **Moved to 4b**: open an image/binary as a preview, and the other rows that need the editor inside
+     the workspace (L10, F24, E20, E22, E23, E32). Deferred: inline diff-hunk rows (6b), drag-scroll
+     timer (2d), computing folds off the UI thread.

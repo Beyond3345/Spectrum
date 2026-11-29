@@ -114,6 +114,12 @@ GitHub signed in), so the upgrade path is real. Tick each box; note anything odd
 
 ## Editor (spectrum-editor)
 
+- [ ] Scope bars are crisp at 100%, 125% and 150% scaling.
+- [ ] Code text is Consolas, Chinese falls back to a CJK font, and long lines wrap cleanly.
+- [ ] Mouse wheel, touchpad and dragging the scrollbar all scroll smoothly.
+- [ ] Ctrl+Left/Right word moves, Ctrl+Y redo, Shift+Insert paste; Alt-click adds a cursor but AltGr
+      typing (e.g. on a German keyboard) still types characters.
+
 - [ ] Open a CRLF .tex, edit and save: it stays CRLF throughout, and git shows only the edited lines.
 - [ ] Paste CRLF text from Notepad into an LF file: the saved file stays LF.
 - [ ] Microsoft Pinyin and Cantonese input: the candidate window sits at the cursor, and one

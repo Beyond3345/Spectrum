@@ -149,6 +149,34 @@ fn a_background_parse_catches_up_with_typing() {
 }
 
 #[test]
+fn a_reparse_that_runs_out_of_time_keeps_colours_and_hands_over_to_the_background() {
+    let mut doc = Document::from_text(&LATEX.repeat(100));
+    let mut syntax = Syntax::new(Language::Latex, doc.buffer());
+    syntax.parse(doc.buffer());
+    let before = syntax.highlight(doc.buffer(), 0..30).len();
+    assert!(before > 20);
+
+    // an unclosed `$` on the first line; no time at all to reparse
+    let mut sel = SelectionSet::cursor(0);
+    let applied = doc.apply(Transaction::insert(&sel, "$"), &sel, Instant::now());
+    sel = applied.selections.clone();
+    syntax.edit_within(doc.buffer(), &applied.changes, std::time::Duration::ZERO);
+    assert!(syntax.tree().is_none(), "the tree was given up");
+    // the old tree, moved along with the edit, still colours the text
+    assert_eq!(syntax.highlight(doc.buffer(), 0..30).len(), before);
+
+    // typing goes on while the background parses; the result catches up
+    let snapshot = doc.buffer().rope().clone();
+    let parsed_tree = ParsedTree::parse(Language::Latex, &snapshot, doc.version());
+    let applied = doc.apply(Transaction::insert(&sel, "x$"), &sel, Instant::now());
+    syntax.edit(doc.buffer(), &applied.changes);
+    assert_eq!(syntax.highlight(doc.buffer(), 0..30).len(), before);
+    assert!(syntax.accept(parsed_tree, doc.buffer()));
+    let (fresh, _) = parsed(Language::Latex, &doc.buffer().text());
+    assert_eq!(sexp(&syntax), sexp(&fresh));
+}
+
+#[test]
 fn a_result_with_a_gap_in_the_edits_is_refused() {
     let mut doc = Document::from_text("a");
     let snapshot = ParsedTree::parse(Language::Latex, doc.buffer().rope(), doc.version());
