@@ -2,15 +2,14 @@
 
 use std::rc::Rc;
 
-use gpui::{Bounds, Context, Pixels, Window, font, point, px, size};
-use spectrum_theme::{SpectrumTheme, editor_font_family};
+use gpui::{Bounds, Context, Pixels, Window, point, px, size};
+use spectrum_theme::SpectrumTheme;
 
 use super::{EditorView, ScrollAnchor};
 use crate::MAX_SCOPE_DEPTH;
 use crate::layout::{LayoutKey, LineLayout, Look, content_key, shape_line};
 
-/// 2.8's editor text size and a line height between 2.8's 1.5 and the mockup's 1.65.
-const FONT_SIZE: Pixels = px(13.);
+/// A line height between 2.8's 1.5 and the mockup's 1.65 (the size is Settings', 13 px by default).
 const LINE_HEIGHT: f32 = 1.6;
 /// Space above the first line and to the right of the text (2.8's `.cm-content` padding).
 pub(crate) const TOP_PAD: Pixels = px(8.);
@@ -145,14 +144,16 @@ impl EditorView {
     /// The font, sizes and colours for this frame. A change of wrap width guesses every line's
     /// rows again; any change empties the shaped-line cache.
     fn prepare(&mut self, width: Pixels, window: &mut Window, cx: &mut Context<Self>) -> Look {
-        let colours = cx.global::<SpectrumTheme>().editor().colours();
-        let font = font(editor_font_family());
+        let theme = cx.global::<SpectrumTheme>();
+        let colours = theme.editor();
+        let font = theme.editor_prefs().font.font();
+        let font_size = px(theme.editor_prefs().font.size());
         let text_system = window.text_system();
         let font_id = text_system.resolve_font(&font);
         let advance = |ch| {
             text_system
-                .advance(font_id, FONT_SIZE, ch)
-                .map_or(FONT_SIZE * 0.6, |a| a.width)
+                .advance(font_id, font_size, ch)
+                .map_or(font_size * 0.6, |a| a.width)
         };
         let cell = advance(' ');
         let document = self.document.read(cx);
@@ -170,8 +171,8 @@ impl EditorView {
         );
         let look = Look {
             font,
-            font_size: FONT_SIZE,
-            line_height: (FONT_SIZE * LINE_HEIGHT).round(),
+            font_size,
+            line_height: (font_size * LINE_HEIGHT).round(),
             cell,
             mono: advance('i') == advance('m'),
             wrap_width: (width - gutter.text_x - RIGHT_PAD - THUMB_WIDTH).max(cell * 20.),

@@ -9,7 +9,8 @@ mod palette;
 mod tokens;
 
 pub use editor::{
-    EDITOR_THEMES, EditorColours, EditorTheme, cursor_blink_interval, editor_font_family,
+    DEFAULT_FONT_SIZE, EDITOR_FONTS, EDITOR_THEMES, EditorColours, EditorFont, EditorPrefs,
+    EditorTheme, cursor_blink_interval, editor_font_family, parse_hex,
 };
 pub use kit::init;
 
@@ -79,6 +80,7 @@ pub struct SpectrumTheme {
     pub accent_muted_label: Hsla,
     dark: bool,
     colours: Colours,
+    editor_prefs: EditorPrefs,
 }
 
 impl Global for SpectrumTheme {}
@@ -127,13 +129,18 @@ impl SpectrumTheme {
             }),
             dark,
             colours: tokens.into(),
+            editor_prefs: EditorPrefs::default(),
         }
     }
 
     /// Installs (or replaces) the global theme and pushes it into the component kit.
     /// Call again when the user changes appearance or the system appearance changes.
+    /// The editor's choices ([`EditorPrefs`]) carry over.
     pub fn apply(mode: ThemeMode, style: ColourStyle, cx: &mut App) {
-        let theme = Self::new(mode, style, cx.window_appearance());
+        let mut theme = Self::new(mode, style, cx.window_appearance());
+        if let Some(old) = cx.try_global::<Self>() {
+            theme.editor_prefs = old.editor_prefs.clone();
+        }
         kit::sync(&theme, cx);
         cx.set_global(theme);
     }
@@ -203,7 +210,7 @@ impl SpectrumTheme {
     /// The scope gutter bar for nesting `level`, from the active editor theme's own syntax colours
     /// (see [`EditorColours::scope_bar`]); bars keep their hue in Simple style too.
     pub fn scope_bar_color(&self, level: usize) -> Hsla {
-        self.editor().colours().scope_bar(level)
+        self.editor().scope_bar(level)
     }
 
     /// The six prism stops, left to right. Brand moments only.

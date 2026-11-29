@@ -1,0 +1,396 @@
+//! Vim command sequences on a document: a stand-in editor that carries out the [`Op`]s as the
+//! view does (typing in Insert mode is the editor's, so the stand-in types it).
+
+use super::*;
+
+struct Doc {
+    text: String,
+    cursor: usize,
+    anchor: usize,
+    vim: Vim,
+    clipboard: Option<String>,
+    history: Vec<(String, usize)>,
+    grouped: bool,
+    dispatched: Vec<&'static str>,
+}
+
+impl Doc {
+    fn new(text: &str) -> Self {
+        Self {
+            text: text.to_owned(),
+            cursor: 0,
+            anchor: 0,
+            vim: Vim::default(),
+            clipboard: None,
+            history: Vec::new(),
+            grouped: false,
+            dispatched: Vec::new(),
+        }
+    }
+
+    /// Keys as Vim writes them: each character is a key; `<esc>`, `<cr>`, `<bs>`, `<c-r>` and
+    /// the like are named keys.
+    fn keys(&mut self, keys: &str) -> &mut Self {
+        let mut rest = keys;
+        while let Some(c) = rest.chars().next() {
+            let key = if c == '<'
+                && rest.contains('>')
+                && rest.len() > 2
+                && rest[1..].starts_with(|c: char| c.is_ascii_alphabetic())
+            {
+                let end = rest.find('>').unwrap();
+                let name = &rest[1..end];
+                rest = &rest[end + 1..];
+                match name {
+                    "esc" => "escape".to_owned(),
+                    "cr" => "enter".to_owned(),
+                    "bs" => "backspace".to_owned(),
+                    n if n.starts_with("c-") => format!("ctrl-{}", &n[2..]),
+                    n => n.to_owned(),
+                }
+            } else {
+                rest = &rest[c.len_utf8()..];
+                c.to_string()
+            };
+            self.key(&key);
+        }
+        self
+    }
+
+    fn key(&mut self, key: &str) {
+        let ctx = Ctx {
+            text: &self.text.clone(),
+            cursor: self.cursor,
+            clipboard: self.clipboard.clone(),
+            page: 20,
+        };
+        let outcome = self.vim.key(key, &ctx);
+        if !outcome.consumed {
+            // the editor's own keys: typing in Insert mode
+            if self.vim.mode() == VimMode::Insert {
+                match key {
+                    "backspace" => self.apply(&Op::Backspace),
+                    "enter" => self.apply(&Op::Newline),
+                    k if k.chars().count() == 1 => self.apply(&Op::Type(k.to_owned())),
+                    _ => {}
+                }
+            }
+            return;
+        }
+        for op in &outcome.ops {
+            self.apply(op);
+        }
+        if !outcome.replay.is_empty() {
+            self.vim.set_replaying(true);
+            for key in &outcome.replay {
+                self.key(key);
+            }
+            self.vim.set_replaying(false);
+        }
+    }
+
+    fn snapshot(&mut self) {
+        if !self.grouped {
+            self.history.push((self.text.clone(), self.cursor));
+        }
+    }
+
+    fn apply(&mut self, op: &Op) {
+        match op {
+            Op::Select { anchor, head } => {
+                self.anchor = *anchor;
+                self.cursor = *head;
+            }
+            Op::Edit { edits, cursor } => {
+                self.snapshot();
+                let mut edits = edits.clone();
+                edits.sort_by_key(|(r, _)| std::cmp::Reverse(r.start));
+                for (range, with) in edits {
+                    self.text.replace_range(range, &with);
+                }
+                self.cursor = *cursor;
+                self.anchor = *cursor;
+            }
+            Op::Undo => {
+                if let Some((text, cursor)) = self.history.pop() {
+                    self.text = text;
+                    self.cursor = cursor;
+                }
+            }
+            Op::Redo => {}
+            Op::BeginGroup => {
+                self.snapshot();
+                self.grouped = true;
+            }
+            Op::EndGroup => self.grouped = false,
+            Op::Type(t) => {
+                self.snapshot();
+                self.text.insert_str(self.cursor, t);
+                self.cursor += t.len();
+            }
+            Op::Backspace => {
+                self.snapshot();
+                if self.cursor > 0 {
+                    let p = m::prev(&self.text, self.cursor);
+                    self.text.replace_range(p..self.cursor, "");
+                    self.cursor = p;
+                }
+            }
+            Op::Newline => {
+                self.snapshot();
+                self.text.insert(self.cursor, '\n');
+                self.cursor += 1;
+            }
+            Op::Clipboard(t) => self.clipboard = Some(t.clone()),
+            Op::Dispatch(name) => self.dispatched.push(name),
+        }
+    }
+
+    fn selected(&self) -> &str {
+        &self.text[self.anchor.min(self.cursor)..self.anchor.max(self.cursor)]
+    }
+}
+
+fn at(doc: &Doc) -> (usize, &str) {
+    (doc.cursor, &doc.text)
+}
+
+#[test]
+fn motions_land_where_vim_puts_them() {
+    let mut d = Doc::new("hello world, foo\n  bar baz\n\nend");
+    assert_eq!(d.keys("w").cursor, 6);
+    assert_eq!(d.keys("w").cursor, 11, "punctuation is a word");
+    assert_eq!(d.keys("W").cursor, 13);
+    assert_eq!(d.keys("b").cursor, 11);
+    assert_eq!(d.keys("e").cursor, 15);
+    assert_eq!(d.keys("0").cursor, 0);
+    assert_eq!(d.keys("$").cursor, 15, "on the last character");
+    assert_eq!(d.keys("j").cursor, 25, "j keeps the column, clamped");
+    assert_eq!(d.keys("^").cursor, 19);
+    assert_eq!(d.keys("}").cursor, 27, "the empty line");
+    assert_eq!(d.keys("G").cursor, 28);
+    assert_eq!(d.keys("gg").cursor, 0);
+    assert_eq!(d.keys("2G").cursor, 19);
+    assert_eq!(d.keys("fz").cursor, 25);
+    assert_eq!(d.keys("Fa").cursor, 24);
+    assert_eq!(d.keys("0tb").cursor, 18);
+    assert_eq!(d.keys(";").cursor, 22, "t stays before the same match");
+    assert_eq!(d.keys("3l").cursor, 25);
+    assert_eq!(d.keys("10h").cursor, 17, "h stops at the line's start");
+}
+
+#[test]
+fn operators_take_motions_doubles_and_counts() {
+    let mut d = Doc::new("one two three four\nline two\nline three");
+    d.keys("dw");
+    assert_eq!(at(&d), (0, "two three four\nline two\nline three"));
+    d.keys("d2w");
+    assert_eq!(d.text, "four\nline two\nline three");
+    d.keys("dd");
+    assert_eq!(at(&d), (0, "line two\nline three"));
+    d.keys("wD");
+    assert_eq!(at(&d), (4, "line \nline three"));
+    d.keys("ggdj");
+    assert_eq!(d.text, "", "dj takes both lines");
+    d.keys("u");
+    assert_eq!(d.text, "line \nline three");
+
+    let mut d = Doc::new("a b c d e");
+    d.keys("3x");
+    assert_eq!(d.text, " c d e");
+    d.keys("$X");
+    assert_eq!(d.text, " c de");
+    d.keys("0dfc");
+    assert_eq!(d.text, " de");
+    d.keys("de");
+    assert_eq!(d.text, "", "de from a space takes the next word");
+}
+
+#[test]
+fn change_types_and_dot_repeats() {
+    let mut d = Doc::new("alpha beta gamma");
+    d.keys("cwnew<esc>");
+    assert_eq!(at(&d), (2, "new beta gamma"), "Escape steps back one");
+    d.keys("w.");
+    assert_eq!(d.text, "new new gamma");
+    d.keys("w.");
+    assert_eq!(d.text, "new new new");
+    d.keys("u");
+    assert_eq!(d.text, "new new gamma", "an insert is one undo step");
+
+    let mut d = Doc::new("x one\nx two\nx three");
+    d.keys("dw");
+    d.keys("j0.");
+    assert_eq!(d.text, "one\ntwo\nx three");
+    d.keys("A!<esc>j.");
+    assert_eq!(d.text, "one\ntwo!\nx three!");
+    d.keys("ggoadded<esc>");
+    assert_eq!(d.text, "one\nadded\ntwo!\nx three!");
+    d.keys("Otop<esc>");
+    assert_eq!(d.text, "one\ntop\nadded\ntwo!\nx three!");
+    d.keys("ccswap<esc>");
+    assert_eq!(d.text, "one\nswap\nadded\ntwo!\nx three!");
+}
+
+#[test]
+fn yank_put_and_registers() {
+    let mut d = Doc::new("first\nsecond");
+    d.keys("yyp");
+    assert_eq!(at(&d), (6, "first\nfirst\nsecond"));
+    d.keys("ggyiwjP");
+    assert_eq!(d.text, "first\nfirstfirst\nsecond");
+    d.keys("G\"ayy\"_ddgg\"ap");
+    assert_eq!(d.text, "first\nsecond\nfirstfirst");
+    d.keys("\"+yy");
+    assert_eq!(d.clipboard.as_deref(), Some("second\n"));
+    d.clipboard = Some("clip".into());
+    d.keys("$\"+p");
+    assert_eq!(d.text, "first\nsecondclip\nfirstfirst");
+    // a deleted line goes to "1, the one before to "2
+    d.keys("ggddjdd\"2p");
+    assert_eq!(d.text, "secondclip\nfirst");
+}
+
+#[test]
+fn small_commands() {
+    let mut d = Doc::new("hello World\n    next\nlast");
+    d.keys("~~");
+    assert_eq!(at(&d), (2, "HEllo World\n    next\nlast"));
+    d.keys("rX");
+    assert_eq!(d.text, "HEXlo World\n    next\nlast");
+    d.keys("J");
+    assert_eq!(d.text, "HEXlo World next\nlast", "J takes the indent");
+    d.keys(">>");
+    assert_eq!(d.text, "    HEXlo World next\nlast");
+    d.keys("<<");
+    assert_eq!(d.text, "HEXlo World next\nlast");
+    d.keys("2>>");
+    assert_eq!(d.text, "    HEXlo World next\n    last");
+    d.keys("Ystart<esc>");
+    assert_eq!(d.vim.registers[&'0'].text, "    HEXlo World next");
+}
+
+#[test]
+fn text_objects() {
+    let mut d = Doc::new("f(a, (b)) and \"quoted text\" here");
+    d.keys("faci(x<esc>");
+    assert_eq!(
+        d.text, "f(x) and \"quoted text\" here",
+        "i( around the cursor's a"
+    );
+    d.keys("ftdi\"");
+    assert_eq!(d.text, "f(x) and \"\" here");
+    d.keys("u0fqda\"");
+    assert_eq!(d.text, "f(x) and  here");
+    d.keys("0fadaw");
+    assert_eq!(d.text, "f(x) here", "aw takes the spaces after");
+    let mut d = Doc::new("\\textbf{bold words}");
+    d.keys("foci{x<esc>");
+    assert_eq!(d.text, "\\textbf{x}");
+}
+
+#[test]
+fn visual_modes() {
+    let mut d = Doc::new("one two three\nfour five\nsix");
+    d.keys("vee");
+    assert_eq!(d.vim.mode(), VimMode::Visual);
+    assert_eq!(d.selected(), "one two");
+    d.keys("d");
+    assert_eq!(d.text, " three\nfour five\nsix");
+    assert_eq!(d.vim.mode(), VimMode::Normal);
+    d.keys("jVjy");
+    assert_eq!(
+        d.vim.registers[&'"'],
+        Register {
+            text: "four five\nsix".into(),
+            linewise: true
+        }
+    );
+    d.keys("ggVd");
+    assert_eq!(d.text, "four five\nsix");
+    d.keys("viwU");
+    assert_eq!(d.text, "FOUR five\nsix");
+    d.keys("wviwc5<esc>");
+    assert_eq!(d.text, "FOUR 5\nsix");
+    d.keys("v<esc>");
+    assert_eq!(d.vim.mode(), VimMode::Normal);
+}
+
+#[test]
+fn search_and_star() {
+    let mut d = Doc::new("cat dog\ncat bird\ndog");
+    d.keys("/dog<cr>");
+    assert_eq!(d.cursor, 4);
+    d.keys("n");
+    assert_eq!(d.cursor, 17);
+    d.keys("n");
+    assert_eq!(d.cursor, 4, "wraps round");
+    d.keys("N");
+    assert_eq!(d.cursor, 17);
+    d.keys("gg*");
+    assert_eq!(d.cursor, 8);
+    d.keys("?bird<cr>");
+    assert_eq!(d.cursor, 12);
+    d.keys("/zebra<cr>");
+    assert_eq!(d.vim.message.as_deref(), Some("Pattern not found: zebra"));
+    assert_eq!(d.cursor, 12);
+}
+
+#[test]
+fn ex_commands() {
+    let mut d = Doc::new("a b a\nb a b\nlast");
+    d.keys(":w<cr>");
+    assert_eq!(d.dispatched, ["spectrum::SaveFile"], "2.8's :w saves");
+    d.keys(":2<cr>");
+    assert_eq!(d.cursor, 6);
+    d.keys(":s/a/X/<cr>");
+    assert_eq!(d.text, "a b a\nb X b\nlast");
+    d.keys(":%s/a/Y/g<cr>");
+    assert_eq!(d.text, "Y b Y\nb X b\nlYst");
+    d.keys(":1,2s/b/(&)/g<cr>");
+    assert_eq!(d.text, "Y (b) Y\n(b) X (b)\nlYst");
+    // patterns are the regex crate's, much as 2.8's were JavaScript's
+    d.keys(":%s/(\\w)/<\\1>/<cr>");
+    assert_eq!(d.text, "<Y> (b) Y\n(<b>) X (b)\n<l>Yst");
+    d.keys(":3d<cr>");
+    assert_eq!(at(&d), (10, "<Y> (b) Y\n(<b>) X (b)"));
+    d.keys(":nonsense<cr>");
+    assert_eq!(
+        d.vim.message.as_deref(),
+        Some("Not an editor command: nonsense")
+    );
+    d.keys(":wq<cr>");
+    assert_eq!(
+        d.dispatched,
+        [
+            "spectrum::SaveFile",
+            "spectrum::SaveFile",
+            "spectrum::CloseTab"
+        ]
+    );
+    d.keys(":q<bs><bs>x");
+    assert_eq!(
+        d.vim.mode(),
+        VimMode::Normal,
+        "backspacing past : leaves the command line"
+    );
+    assert_eq!(d.text, "<Y> (b) Y\n<b>) X (b)");
+}
+
+#[test]
+fn escape_with_nothing_pending_goes_to_the_editor() {
+    let mut vim = Vim::default();
+    let ctx = Ctx {
+        text: "abc",
+        cursor: 0,
+        clipboard: None,
+        page: 20,
+    };
+    assert!(!vim.key("escape", &ctx).consumed);
+    assert!(vim.key("d", &ctx).consumed);
+    assert!(vim.key("escape", &ctx).consumed, "Escape cancels the d");
+    assert_eq!(vim.pending(), "");
+    vim.key("2", &ctx);
+    vim.key("d", &ctx);
+    assert_eq!(vim.pending(), "2d");
+}

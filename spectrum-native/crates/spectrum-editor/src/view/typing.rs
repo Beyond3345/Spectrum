@@ -75,7 +75,7 @@ impl SnippetSession {
 }
 
 impl EditorView {
-    fn language(&self, cx: &App) -> Option<Language> {
+    pub(super) fn language(&self, cx: &App) -> Option<Language> {
         self.document.read(cx).language()
     }
 

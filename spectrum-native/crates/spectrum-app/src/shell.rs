@@ -305,6 +305,9 @@ impl ShellView {
             }
         });
         cx.set_global(Paths(paths.clone()));
+        let settings =
+            spectrum_core::settings::load_app_settings(&paths.settings_file()).unwrap_or_default();
+        crate::editor_settings::apply(&settings, cx);
         let home = cx.new(|cx| HomeView::new(paths.clone(), window, cx));
         let mut this = Self {
             paths,
