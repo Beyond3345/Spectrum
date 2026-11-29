@@ -159,7 +159,7 @@ pub fn initialise(
         }
     }
     Ok(Initialised {
-        workspace: std::fs::canonicalize(&workspace)?,
+        workspace: spectrum_core::paths::real_path(&workspace)?,
         withheld,
     })
 }
