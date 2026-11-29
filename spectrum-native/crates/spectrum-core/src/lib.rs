@@ -12,6 +12,7 @@ mod random;
 pub mod settings;
 pub mod setup;
 pub mod template;
+pub mod universe;
 pub mod watcher;
 #[cfg(windows)]
 mod win32;

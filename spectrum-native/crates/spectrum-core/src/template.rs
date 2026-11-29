@@ -5,7 +5,7 @@
 //!
 //! Every function blocks on file IO: call them off the UI thread.
 
-mod files;
+pub(crate) mod files;
 mod manifest;
 
 use std::collections::BTreeSet;
@@ -181,34 +181,17 @@ impl Templates {
         self.finish(root, meta, |m| m.main_file = Some(main))
     }
 
-    /// Writes a project's metadata just made by `create_project`; on failure the project goes.
     fn finish(
         &self,
         root: PathBuf,
-        mut meta: ProjectMeta,
+        meta: ProjectMeta,
         change: impl FnOnce(&mut ProjectMeta),
     ) -> Result<(PathBuf, ProjectMeta), CoreError> {
-        change(&mut meta);
-        match write_meta(&root, &meta) {
-            Ok(()) => Ok((root, meta)),
-            Err(err) => {
-                self.forget(&root, &meta.id);
-                Err(err)
-            }
-        }
+        finish_project(&self.registry, root, meta, change)
     }
 
-    /// Takes a project off the list and deletes its folder (a working copy's).
     fn forget(&self, root: &Path, id: &str) {
-        if let Err(err) = update_registry(&self.registry, |r| r.projects.retain(|p| p.id != id)) {
-            tracing::warn!(%err, "couldn't take a template's working copy off the list");
-        }
-        // a folder Windows still holds open is only clutter in the app's data folder
-        if let Err(err) = fs::remove_dir_all(root)
-            && err.kind() != io::ErrorKind::NotFound
-        {
-            tracing::warn!(%err, path = %root.display(), "couldn't delete a template's working copy");
-        }
+        forget_project(&self.registry, root, id);
     }
 
     fn drafts_dir(&self) -> PathBuf {
@@ -587,6 +570,36 @@ impl Templates {
             }
         };
         self.put_entry(users_entry(&id, label, &main, "academic", label))
+    }
+}
+
+/// Writes the metadata of a project `create_project` just made; on failure the project goes.
+pub(crate) fn finish_project(
+    registry: &Path,
+    root: PathBuf,
+    mut meta: ProjectMeta,
+    change: impl FnOnce(&mut ProjectMeta),
+) -> Result<(PathBuf, ProjectMeta), CoreError> {
+    change(&mut meta);
+    match write_meta(&root, &meta) {
+        Ok(()) => Ok((root, meta)),
+        Err(err) => {
+            forget_project(registry, &root, &meta.id);
+            Err(err)
+        }
+    }
+}
+
+/// Takes a project off the list and deletes its folder (a working copy's, or one half made).
+fn forget_project(registry: &Path, root: &Path, id: &str) {
+    if let Err(err) = update_registry(registry, |r| r.projects.retain(|p| p.id != id)) {
+        tracing::warn!(%err, "couldn't take a project off the list");
+    }
+    // a folder Windows still holds open is only clutter
+    if let Err(err) = fs::remove_dir_all(root)
+        && err.kind() != io::ErrorKind::NotFound
+    {
+        tracing::warn!(%err, path = %root.display(), "couldn't delete a project's folder");
     }
 }
 
