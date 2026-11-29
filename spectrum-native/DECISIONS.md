@@ -372,3 +372,20 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
 132. **API keys 2.8 kept outside the keychain are migrated as they are.** (`setup.rs`)
 133. **The setup page's Settings buttons show "not in this build yet" until 11a**; Templates… opens
      Home's New project. (`first_run.rs`)
+
+## Engine downloads and system check (session 3e)
+
+134. **Downloaded engines use 2.8's folder layout** (`typst/<version>`, `pandoc/`, `biber/`,
+     `tinymist/<version>`), so 2.8's existing downloads are found and reused. Pandoc is always
+     fetched again so 3.0.0 moves to 3.14 from 2.8's 3.12.1. (`engines/downloads.rs`)
+135. **Archives are unpacked with the system `tar`**, as 2.8 did (it's the one tool here that reads
+     Typst's `.tar.xz`); symlinks inside an archive are never followed; files are checked against
+     SHA-256 before they're moved into place.
+136. **No quarantine handling, as in 2.8** (direct downloads aren't quarantined); universal Mac builds
+     are cut down to the arm64 slice.
+137. **Each download builds a fresh client from `spectrum_core::net::http_client()`**, so a proxy change
+     applies at once.
+138. **Any tool whose `--version` fails is reported Broken** (2.8 did this only for Biber and
+     Tectonic). (`system_check.rs`)
+139. **Deferred**: downloading Biber when a compile needs it (and its PDF notice), the Settings UI (11a),
+     and following another caller's download progress.

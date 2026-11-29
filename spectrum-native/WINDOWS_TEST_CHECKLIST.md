@@ -72,6 +72,15 @@ GitHub signed in), so the upgrade path is real. Tick each box; note anything odd
 - [ ] MiKTeX installs a missing package without a prompt.
 - [ ] Tectonic finds Windows fonts (e.g. a document using `\setmainfont{Segoe UI}`).
 
+## Engine downloads and system check
+
+- [ ] Windows' own `tar.exe` (System32) unpacks the Typst, pandoc, Biber and Tinymist downloads.
+- [ ] No console window flashes during an install or the system check.
+- [ ] `vcruntime140.dll` sits beside a downloaded `typst.exe`.
+- [ ] Removing Typst or Tinymist while it's running retries, then fails cleanly with a message.
+- [ ] A 2.8 `engines` folder in `%APPDATA%\com.beyond3345.spectrum` is reused.
+- [ ] The system check finds MiKTeX and TeX Live, and its hint for Python without ddgs is right.
+
 ## Update notice (also check on the Mac)
 
 - [ ] With an older 3.0.0 build installed, the update pill and Home card appear within a minute of
