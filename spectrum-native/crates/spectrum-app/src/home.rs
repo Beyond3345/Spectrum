@@ -32,7 +32,7 @@ pub use projects::{
     Item, Kind, ProjectCard, home_order, load_projects, new_project, new_project_in, newest_in,
     time_ago,
 };
-pub(crate) use sheets::templates;
+pub(crate) use sheets::{templates, templates_dir};
 use spectrum_core::folders::{self, HomePrefs, Layout, ProjectFolders};
 use spectrum_core::settings::{load_app_settings, update_app_settings};
 use spectrum_core::{AppPaths, CoreError, UserNotice};

@@ -489,7 +489,7 @@ impl Render for FirstRunView {
                 div()
                     .text_size(px(12.))
                     .font_weight(FontWeight::BOLD)
-                    .child(concat!("Spectrum ", env!("CARGO_PKG_VERSION"))),
+                    .child(format!("Spectrum {}", crate::VERSION)),
             )
             .child(
                 div()

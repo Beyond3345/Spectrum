@@ -54,11 +54,15 @@ fn find_toolchain(paths: Option<AppPaths>) -> Option<Arc<Toolchain>> {
             return None;
         }
     };
-    let bundled = std::env::var_os("SPECTRUM_ENGINES")
-        .map(PathBuf::from)
-        .or_else(bundled_dir);
-    let engines = Engines::new(&paths, bundled, system_search_path(), &manifest);
+    let engines = Engines::new(&paths, engines_dir(), system_search_path(), &manifest);
     Some(Arc::new(Toolchain::new(engines, &paths.data_dir)))
+}
+
+/// The folder of the engines Spectrum carries: `$SPECTRUM_ENGINES` when developing, else beside the executable.
+pub(crate) fn engines_dir() -> Option<PathBuf> {
+    std::env::var_os("SPECTRUM_ENGINES")
+        .map(PathBuf::from)
+        .or_else(bundled_dir)
 }
 
 pub(super) fn toolchain(cx: &mut App) -> SharedToolchain {
