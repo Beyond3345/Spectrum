@@ -254,7 +254,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 |---|---|---|---|---|
 | I1 | Insert (+) LaTeX: Section, Subsection, Subsubsection, Itemize, Enumerate, Equation, Algorithm, Code listing, Citation, Reference, Label, Footnote, Comment, Link | fe/app/EditorPage.tsx | 2f Insert & floats | built (2f; also adds the packages Algorithm, Code listing and Link need) |
 | I2 | Insert (+) Typst/Markdown: Heading, List, Block maths, Code block, Strong, Emphasis, Maths, Footnote, Comment, Reference | fe/app/EditorPage.tsx | 2f | built (2f) |
-| I3 | Insert (+) also holds Figure…, Table…, Draw a diagram…, Jyutping…, user snippets | fe/app/EditorPage.tsx | 2f | partial (2f: Figure…, Table…, user snippets; 9b: Draw a diagram…; Jyutping… opens the Jyutping sheet, row I25 (9a), not built yet (another sweep)) |
+| I3 | Insert (+) also holds Figure…, Table…, Draw a diagram…, Jyutping…, user snippets | fe/app/EditorPage.tsx | 2f | built (2f: Figure…, Table…, user snippets; 9b: Draw a diagram…; 11g-3: Jyutping… opens the Jyutping sheet, `workspace/inserting.rs`) |
 | I4 | Floats panel opens at the figure or table card | fe/editor/tools/FloatsTab.tsx | 2f | built (2f: one panel over the workspace, at Figure or Table) |
 | I5 | Insert figure: drop, paste or choose an image, saved in `figures/` without overwriting, caption, label, width | fe/editor/tools/FloatsTab.tsx | 2f | built (2f) |
 | I6 | HEIC, WebP, SVG converted for pdfLaTeX | fe/editor/floats.ts | 2f | built (2f: HEIC through macOS sips; on Windows HEIC is refused with a message, as WebView2 could not read it either) |
@@ -283,7 +283,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | I29 | Chinese support added (xeCJK or luatexja-fontspec) with the chosen font; changing font/engine edits existing lines | be/services/jyutpingService.js | 9a | built (9a: spectrum-convert jyutping/preamble.rs; the sheet that drives it is I25) |
 | I30 | Six bundled Chinese fonts (Noto Serif/Sans TC/SC, LXGW WenKai TC/SC) or any installed font | be/data/fonts.json | 9a + 3d | built (11g-3: the sheet's Chinese font menu lists the bundled fonts found in the app's `fonts/cjk` (`bundled_fonts`) and Other font installed on this computer…; snapshot `jyutping-*`) |
 | I31 | Auto/pdfLaTeX switches to XeLaTeX while Jyutping is on, logged | be/services/compileService.js | 3d | built (3d) |
-| I32 | Completion lists xjyutping commands; right-click wraps | fe/app/EditorPage.tsx | 9a | partial (`XJYUTPING_COMMANDS`, `jyutping_wrap`; editor wiring not done) |
+| I32 | Completion lists xjyutping commands; right-click wraps | fe/app/EditorPage.tsx | 9a | partial (right-click wrap built: `jyutping_wrap_selection`, 11g-1; completion of xjyutping commands not wired into the editor yet) |
 
 ## Compile & engines
 

@@ -982,3 +982,40 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
 324. **Uninstall removes Spectrum's shortcuts before its files**: telling Spectrum's shortcut from
      another app's compares resolved paths, and a deleted target can't be resolved, so the Start Menu
      and desktop shortcuts were left behind. (`spectrum-win-setup/src/win_os.rs`)
+
+## Parity sweep 11g-3: shell, Home, core, git, convert
+
+325. **Built in the sweep**: the Checkpoints panel and compare sheet (V2, V3, V7, V8), compile
+     checkpoints and the pre-2.1 compile migration (V5, V6, CE36, CE52), CP3, sidebar text search on
+     `project::search` (F17, F18), the Convert sheet (P29, LT1, LT4), the Jyutping sheet (I25, I27,
+     I28, I30, L9) and Home multi-select (P11). The toolbar's last "isn't in this build yet" path is
+     gone. 28 rows were already built and marked from evidence.
+326. **Home multi-select is 2.8's own set** (⌘/Ctrl-click toggles, ⇧-click selects a run, Escape
+     clears, ⌘A selects all; Move to folder… and dragging carry the selection), not a bulk
+     archive/delete 2.8 never had. No Space or arrow-key selection: Home's tiles can't take keyboard
+     focus in 3.0. (`home/select.rs`)
+327. **Sheets are limited by the window's height as well as 640 px**, so at 860 × 520 a tall sheet
+     (Jyutping) scrolls its body instead of pushing Done off the window. (`spectrum-ui/src/sheet.rs`)
+328. **Search results show each match as one highlighted line**; the compare sheet uses unified rows.
+     V4's "before changing template" checkpoint isn't built, because Change template was removed
+     from 3.0.0 by the user.
+329. **Left partial** (none was in this round's list): the split width per project (L5), Save as
+     template… in the editor's project menu (P30), drag-reorder in the file tree (F7), dropping
+     files from Finder/Explorer onto the tree (F8), Jyutping completion and right-click wrap in the
+     editor (I32), and the proxy in ai/references/convert plus PAC files (FR3).
+
+## Parity sweep 11g-1: editor and compile
+
+330. **Built in the sweep: 37 rows** (78 more verified already built), finishing with the Markdown
+     preview's inline maths and Mermaid (PDF22), C21 and CE46; DC8 and CE50 verified.
+331. **Mermaid in Markdown uses 9e's Mermaid CLI renderer** (`spectrum_diagram::studios::graphs::mermaid::draw_png`):
+     before a Markdown compile, blocks with no saved picture are drawn into
+     `.spectrum/mermaid/<sha1>.png`; a block that can't be drawn gets a warning at its line. The live
+     preview draws the same pictures or says why it can't. In dark mode the preview shows the saved
+     light picture (2.8 drew a dark one). (`workspace/compile.rs`, `md_preview.rs`)
+332. **The editor's right-click Jyutping wrap is `jyutping_wrap_selection`** (one undo step, 2.8's
+     cursor), beside the Jyutping sheet's wrap from 11g-3.
+333. **Left partial**: PDF7, Tinymist's exact jumps, needs a WebSocket client crate (not in
+     Cargo.lock; the user's call) and `window/showDocument` in spectrum-lsp; PDF6 waits on
+     pdfium-render naming a link's target file. CE46's Word half went with Export to Word (removed by
+     the user, 29 Nov).

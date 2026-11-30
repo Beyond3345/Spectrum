@@ -402,3 +402,17 @@ GitHub signed in), so the upgrade path is real. Tick each box; note anything odd
 
 - [ ] Trust a project, delete its folder and put a different folder with the same name in its place within a few seconds: Spectrum asks for trust again.
 - [ ] Uninstall removes the Start Menu and desktop shortcuts.
+
+## Parity sweep 11g-3
+
+- [ ] Ctrl-click toggles a Home tile; Shift-click selects a run; Move to folder… moves them all.
+- [ ] Ctrl+A selects all on Home; Escape clears.
+- [ ] The Files box lists "In text" matches, and clicking one selects the match in the editor.
+- [ ] Convert sheet: "Download pandoc in Settings…" opens Settings › Engines.
+- [ ] Jyutping: Add to preamble, then Wrap selection in \xjyutping*.
+
+## Parity sweep 11g-1
+
+- [ ] With `mmdc.cmd` on PATH, compiling a .md with a mermaid block puts the picture and its numbered caption in the PDF.
+- [ ] Without mmdc, the preview and Logs both show the "Install Mermaid CLI" warning at the block.
+- [ ] Inline `$x^2$` in the Markdown preview shows as a picture in the sentence, light and dark.
