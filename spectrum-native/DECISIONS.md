@@ -970,3 +970,15 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
      Visual C++ runtime (set `SPECTRUM_VCRUNTIME140` on macOS). (`ui.rs`, `build.rs`, `package_win.rs`)
 322. **The installer UI was previewed and approved by the user.** Native Windows runs (lifecycle and
      rollback, DPI, Explorer/Registry, 2.8 migration, locked-process timeout, update) are hand tests.
+
+## Windows CI fixes (30 Nov evening)
+
+323. **"Trust this project" knows a folder by its identity on the disk on Windows too**: volume serial
+     and file index (`spectrum_core::paths::disk_identity`, via `GetFileInformationByHandle`), as
+     Node's `fs.stat` gave 2.8, with the creation time. Before, Windows used the creation time alone,
+     and NTFS "tunnelling" gives a same-named folder made within 15 seconds the old one's creation
+     time, so a folder swapped into a trusted project's place could inherit its trust. The macOS
+     format (`dev:ino:birthtimeNs`) is unchanged. (`spectrum-compile/src/trust.rs`)
+324. **Uninstall removes Spectrum's shortcuts before its files**: telling Spectrum's shortcut from
+     another app's compares resolved paths, and a deleted target can't be resolved, so the Start Menu
+     and desktop shortcuts were left behind. (`spectrum-win-setup/src/win_os.rs`)

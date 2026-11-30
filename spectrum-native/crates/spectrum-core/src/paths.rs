@@ -148,6 +148,46 @@ pub fn real_path(path: &Path) -> std::io::Result<PathBuf> {
     })
 }
 
+/// A file or folder's identity on the disk: (device, inode) on macOS, (volume serial, file index) on Windows,
+/// the numbers Node's `fs.stat` gives as `dev` and `ino` on each. It survives a rename and differs for a
+/// different folder put in the same place, which a creation time doesn't (NTFS "tunnels" it to a
+/// same-named replacement made within 15 seconds). `None` when the path can't be read.
+#[cfg(unix)]
+pub fn disk_identity(path: &Path) -> Option<(u64, u64)> {
+    use std::os::unix::fs::MetadataExt;
+    let meta = std::fs::metadata(path).ok()?;
+    Some((meta.dev(), meta.ino()))
+}
+
+/// A file or folder's identity on the disk: (device, inode) on macOS, (volume serial, file index) on Windows,
+/// the numbers Node's `fs.stat` gives as `dev` and `ino` on each. It survives a rename and differs for a
+/// different folder put in the same place, which a creation time doesn't (NTFS "tunnels" it to a
+/// same-named replacement made within 15 seconds). `None` when the path can't be read.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+pub fn disk_identity(path: &Path) -> Option<(u64, u64)> {
+    use std::os::windows::fs::OpenOptionsExt;
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Storage::FileSystem::{
+        BY_HANDLE_FILE_INFORMATION, FILE_FLAG_BACKUP_SEMANTICS, GetFileInformationByHandle,
+    };
+    // no access rights needed to read the identity; backup semantics lets a folder be opened
+    let handle = std::fs::OpenOptions::new()
+        .access_mode(0)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+        .open(path)
+        .ok()?;
+    // SAFETY: an all-zero BY_HANDLE_FILE_INFORMATION is valid; the handle is open for the call.
+    let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
+    let ok = unsafe { GetFileInformationByHandle(handle.as_raw_handle().cast(), &raw mut info) };
+    (ok != 0).then(|| {
+        (
+            u64::from(info.dwVolumeSerialNumber),
+            (u64::from(info.nFileIndexHigh) << 32) | u64::from(info.nFileIndexLow),
+        )
+    })
+}
+
 #[cfg(test)]
 mod real_path_tests {
     #[test]
@@ -157,5 +197,19 @@ mod real_path_tests {
         assert!(real.is_absolute());
         assert!(!real.to_string_lossy().starts_with(r"\\?\"));
         assert!(real.join("a/b.tex").starts_with(&real));
+    }
+
+    /// A rename keeps the identity; a different folder put in the same place, at once, has another.
+    #[test]
+    fn disk_identity_follows_the_folder_not_its_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let (a, b) = (dir.path().join("a"), dir.path().join("b"));
+        std::fs::create_dir(&a).unwrap();
+        let first = super::disk_identity(&a).unwrap();
+        std::fs::rename(&a, &b).unwrap();
+        assert_eq!(super::disk_identity(&b), Some(first));
+        std::fs::create_dir(&a).unwrap();
+        assert_ne!(super::disk_identity(&a), Some(first));
+        assert_eq!(super::disk_identity(&dir.path().join("missing")), None);
     }
 }
