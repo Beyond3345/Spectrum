@@ -11,6 +11,7 @@ mod panels;
 mod pointer;
 mod preview_pane;
 mod saving;
+mod sheets;
 #[cfg(test)]
 mod tests;
 mod widgets;
