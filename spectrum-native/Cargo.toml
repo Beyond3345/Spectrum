@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*"]
+members = ["crates/*", "crates/spectrum-win-setup"]
 default-members = ["crates/spectrum-app"]
 
 [workspace.package]
@@ -53,6 +53,9 @@ notify = "8.2.2"
 notify-debouncer-mini = "0.7.0"
 security-framework = "3.7.0"
 windows-sys = "0.61.2"
+windows = "0.62.2"
+winreg = "0.56.0"
+embed-resource = "3.0.12"
 # macOS calls (LaunchServices for Opening files); the versions GPUI already builds
 objc2 = "0.6.5"
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSString"] }
