@@ -18,6 +18,13 @@ the crate; the ledger links here.
   (`load_registry`, `update_registry`, `register`), `create_project`, `sanitise_folder_name`,
   `make_unique_folder`, `scan_tree` → `TreeEntry { rel, kind: EntryKind }`, `is_hidden_path`,
   `detect_main_file`, `conflict_copies`, `extract_zip`, `extract_arxiv`.
+- `project::refs`: `plan_rewrite(root, old_rel, new_rel)` reads the pre-move tree and returns document edits
+  addressed by their post-move paths. `apply_rewrite` checks the original text, then replaces each document atomically.
+  LaTeX paths resolve from the project root. Typst and Markdown resolve from the containing document.
+- `project::check_open_folder`: validate a Home picker selection against refused folders, registered projects,
+  and legacy cloud-mirror records before adopting it in place.
+- `project::migrate_21::migrate`: migrate a legacy project's composer drawings, previews and images once,
+  invoking the supplied checkpoint callback before moving files or rewriting references.
 - `watcher`: `ProjectWatcher::new(root, debounce)` → `Receiver<FsEvent>` (`Changed`, `Removed`, `Error`).
 - `legacy`: 2.8's localStorage, read-only from copies: `system_locations()`, `storage_locations(home, local)`,
   `find_storage`, `read_storage` → `StorageItems` (WebKit SQLite on macOS, WebView2 LevelDB in memory), `SETTINGS_KEY`.

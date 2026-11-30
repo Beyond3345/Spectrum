@@ -522,27 +522,20 @@ impl HomeView {
 
     /// Open existing folder…: the folder becomes a project in place, in the open Home folder.
     pub(super) fn open_existing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let file = self.paths.registry_file();
-        let refused = self.refused_folders();
+        let paths = self.paths.clone();
         self.pick_folder(window, cx, move |this, folder, window, cx| {
-            let real = std::fs::canonicalize(&folder).unwrap_or_else(|_| folder.clone());
-            if refused
-                .iter()
-                .any(|r| std::fs::canonicalize(r).unwrap_or_else(|_| r.clone()) == real)
-                || real.parent().is_none()
-            {
-                let notice = UserNotice::new(
-                    "Couldn’t use that folder",
-                    "That folder can’t be used as a project. Choose a folder inside it.",
-                );
-                show_notice(window, cx, &notice, Tone::Error);
-                return;
-            }
-            let file = file.clone();
             this.background(
                 window,
                 cx,
-                move || project::open_folder(&file, &folder),
+                move || {
+                    let refused = super::refused_folders(&paths);
+                    let home = std::env::home_dir().unwrap_or_default();
+                    let roots = spectrum_core::paths::detect_sync_roots(&home);
+                    let root =
+                        project::check_open_folder(&paths, &folder, &refused, &home, &roots)?;
+                    crate::file_ops::migrate_project_layout(&root)?;
+                    project::open_folder(&paths.registry_file(), &root)
+                },
                 |this, (root, meta), window, cx| this.made(root, &meta.id, window, cx),
             );
         });
