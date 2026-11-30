@@ -133,6 +133,14 @@ pub fn commands() -> Vec<Command> {
             WORKSPACE,
         ),
         c(
+            "Draw a diagram…",
+            "Insert",
+            SpectrumIcon::Diagram.into(),
+            Tint::Plain,
+            Box::new(crate::actions::DrawDiagram),
+            WORKSPACE,
+        ),
+        c(
             "Rename file…",
             "Files",
             SpectrumIcon::Editor.into(),

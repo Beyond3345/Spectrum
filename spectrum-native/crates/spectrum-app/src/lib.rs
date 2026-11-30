@@ -75,5 +75,6 @@ pub fn init(
     insert::bind_keys(cx);
     spectrum_editor::init(cx);
     spectrum_pdf::bind_keys(cx);
+    spectrum_diagram::bind_keys(cx);
     menus::init(cx);
 }

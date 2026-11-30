@@ -212,7 +212,7 @@ mod imp {
         Some(format!("\"{}\" \"%1\"", exe.display()))
     }
 
-    /// Spectrum under "Open with" for every kind (a ProgID and each extension's `OpenWithProgids`),
+    /// Spectrum under "Open with" for every kind (a `ProgID` and each extension's `OpenWithProgids`),
     /// never taking a default: Windows keeps that choice with the user. Written again only when this
     /// copy's path changed.
     pub fn on_start(_data_dir: &Path) {
@@ -253,6 +253,7 @@ mod imp {
         associations_changed();
     }
 
+    #[allow(clippy::unnecessary_wraps)] // one signature with the macOS side, which can fail
     pub fn opens(exts: &[&str]) -> Option<bool> {
         Some(exts.iter().all(|ext| {
             let choice = format!(

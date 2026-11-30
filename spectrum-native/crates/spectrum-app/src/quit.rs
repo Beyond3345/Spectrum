@@ -5,21 +5,32 @@
 
 use std::path::PathBuf;
 
+use gpui_kit::base::Root;
 use gpui_kit::{App, PromptLevel};
 
 use crate::shell::ShellView;
 
-/// Writes every changed editor in every Spectrum window now and keeps each window's place; returns
+/// Writes every changed editor in every Spectrum window now (the main window's and the Diagram
+/// Composer's, which keeps a refused save beside the file) and keeps the main window's place; returns
 /// the files that couldn't be written, with why.
 pub fn flush_all(cx: &mut App) -> Vec<(PathBuf, String)> {
     let mut failed = Vec::new();
     for handle in cx.windows() {
-        if let Some(shell) = handle.downcast::<ShellView>() {
-            let _ = shell.update(cx, |shell, window, cx| {
-                shell.keep_window_state(window, cx);
-                failed.extend(shell.flush(cx));
-            });
-        }
+        // every window's root is the kit's Root around the view (`gpui_kit::open_window`)
+        let _ = handle.update(cx, |root, window, cx| {
+            let Ok(root) = root.downcast::<Root>() else {
+                return;
+            };
+            let view = root.read(cx).view().clone();
+            if let Ok(shell) = view.clone().downcast::<ShellView>() {
+                shell.update(cx, |shell, cx| {
+                    shell.keep_window_state(window, cx);
+                    failed.extend(shell.flush(cx));
+                });
+            } else if let Ok(composer) = view.downcast::<spectrum_diagram::ComposerView>() {
+                composer.update(cx, |composer, _| composer.flush());
+            }
+        });
     }
     failed
 }

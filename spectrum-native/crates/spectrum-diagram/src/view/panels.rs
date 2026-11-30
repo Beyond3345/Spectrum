@@ -1,0 +1,485 @@
+//! The two panels beside the canvas (Blueprint 9): the studio's palette on the left (the tool
+//! switch, Find a part…, the parts by group) and the inspector on the right (`SELECTED: …` and its
+//! rows, or the drawing's own style when nothing is selected).
+
+use super::canvas::{CanvasColours, paint_glyph};
+use super::widgets::{alpha, heading, tag};
+use super::{ComposerView, Editor, FieldInput};
+use crate::studio::{Field, FieldKind, FieldValue, Inspector, Part, StudioId};
+use gpui_kit::{
+    AnyElement, Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, Window,
+    canvas, div, prelude::*, px,
+};
+use spectrum_editor::keymap;
+use spectrum_theme::{SpectrumTheme, editor_font_family};
+use spectrum_ui::input::{Input, InputEvent, InputState};
+use spectrum_ui::{choice_menu, toggle};
+
+const PALETTE_WIDTH: f32 = 208.;
+const INSPECTOR_WIDTH: f32 = 196.;
+const MAC: bool = cfg!(target_os = "macos");
+
+impl Editor {
+    /// What the inspector shows: the selection's fields, or with nothing selected the drawing's
+    /// own style.
+    fn inspected(&self) -> Option<Inspector> {
+        let (studio, drawing) = (self.session.studio()?, self.session.drawing()?);
+        if self.selection.is_empty() {
+            let fields = studio.style_fields(drawing);
+            return (!fields.is_empty()).then(|| Inspector {
+                title: String::new(),
+                fields,
+            });
+        }
+        studio.inspector(drawing, &self.selection)
+    }
+}
+
+fn typed(kind: &FieldKind) -> bool {
+    matches!(kind, FieldKind::Text | FieldKind::Value | FieldKind::Number)
+}
+
+impl ComposerView {
+    /// Makes the inspector's text boxes for what is selected now. They are made again only when
+    /// the selection or its fields change, so typing is never interrupted by its own effect.
+    pub(super) fn sync_fields(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(editor) = self.editor() else {
+            return;
+        };
+        let inspected = editor.inspected();
+        let fields: Vec<&Field> = inspected
+            .iter()
+            .flat_map(|i| &i.fields)
+            .filter(|f| typed(&f.kind))
+            .collect();
+        let key = format!(
+            "{}\n{}",
+            editor.selection.join(","),
+            fields
+                .iter()
+                .map(|f| f.id.as_str())
+                .collect::<Vec<_>>()
+                .join(",")
+        );
+        if key == editor.fields_for {
+            return;
+        }
+        let mut inputs = Vec::new();
+        let mut subscriptions = Vec::new();
+        for field in fields {
+            let value = field.value.text();
+            let input = cx.new(|cx| InputState::new(window, cx).default_value(value));
+            let (id, kind) = (field.id.clone(), field.kind.clone());
+            subscriptions.push(cx.subscribe_in(
+                &input,
+                window,
+                move |this, input, event: &InputEvent, window, cx| {
+                    let text = input.read(cx).value().to_string();
+                    let value = match (&kind, event) {
+                        // a name follows every keystroke
+                        (FieldKind::Text, InputEvent::Change) => FieldValue::Text(text),
+                        (FieldKind::Number, InputEvent::Change) => match text.trim().parse::<f64>()
+                        {
+                            Ok(number) => FieldValue::Number(number),
+                            Err(_) => return,
+                        },
+                        // a value is taken when it is finished, so "10 k" isn't read half typed
+                        (FieldKind::Value, InputEvent::PressEnter { .. } | InputEvent::Blur) => {
+                            FieldValue::Text(text)
+                        }
+                        _ => return,
+                    };
+                    this.field_typed(&id, &value, window, cx);
+                },
+            ));
+            inputs.push(FieldInput {
+                id: field.id.clone(),
+                input,
+            });
+        }
+        if let Some(editor) = self.editor_mut() {
+            editor.fields = inputs;
+            editor.fields_for = key;
+            editor.field_subscriptions = subscriptions;
+        }
+    }
+
+    fn field_typed(
+        &mut self,
+        field: &str,
+        value: &FieldValue,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(editor) = self.editor() else {
+            return;
+        };
+        if editor.selection.is_empty() {
+            self.set_style(field, value, window, cx);
+        } else {
+            self.set_field(field, value, window, cx);
+        }
+        // a value shows as it was written: 10 kΩ becomes \qty{10}{\kilo\ohm}
+        let Some(editor) = self.editor() else {
+            return;
+        };
+        let written = editor
+            .inspected()
+            .and_then(|i| i.fields.into_iter().find(|f| f.id == field))
+            .filter(|f| f.kind == FieldKind::Value)
+            .map(|f| f.value.text());
+        let input = editor
+            .fields
+            .iter()
+            .find(|f| f.id == field)
+            .map(|f| f.input.clone());
+        if let (Some(written), Some(input)) = (written, input)
+            && input.read(cx).value().as_ref() != written
+        {
+            input.update(cx, |state, cx| state.set_value(written, window, cx));
+        }
+    }
+
+    /// A tile of the palette: the part's small drawing over its name.
+    fn part_tile(
+        part: &Part,
+        chosen: bool,
+        colours: CanvasColours,
+        theme: &SpectrumTheme,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let glyph = part.glyph.clone();
+        let tool = part.tool.clone();
+        let hue = colours.hue;
+        let drawing = (!glyph.is_empty()).then(|| {
+            canvas(
+                |_, _, _| {},
+                move |bounds, (), window, cx| paint_glyph(bounds, &glyph, colours, window, cx),
+            )
+            .w(px(40.))
+            .h(px(16.))
+        });
+        div()
+            .id(SharedString::from(format!("part-{}", part.tool)))
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(px(3.))
+            .px(px(4.))
+            .py(px(6.))
+            .rounded(px(7.))
+            .border_1()
+            .border_color(if chosen { hue } else { theme.border })
+            .bg(if chosen {
+                alpha(hue, 0.1)
+            } else {
+                theme.bg_panel
+            })
+            .cursor_pointer()
+            .hover(|s| s.border_color(hue))
+            .text_size(px(10.5))
+            .text_color(theme.text_secondary)
+            .children(drawing)
+            .child(
+                div()
+                    .w_full()
+                    .text_center()
+                    .truncate()
+                    .child(part.label.clone()),
+            )
+            .on_click(cx.listener(move |this, _, _, cx| this.pick_tool(&tool, cx)))
+            .into_any_element()
+    }
+
+    pub(super) fn palette(
+        &self,
+        editor: &Editor,
+        theme: &SpectrumTheme,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let panel = div()
+            .id("composer-palette")
+            .w(px(PALETTE_WIDTH))
+            .flex_none()
+            .h_full()
+            .overflow_y_scroll()
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .p(px(9.))
+            .border_r_1()
+            .border_color(theme.border)
+            .bg(theme.bg_app);
+        let (Some(studio), Some(drawing)) = (editor.session.studio(), editor.session.drawing())
+        else {
+            return panel;
+        };
+        let slot = studio.id().slot();
+        let hue = theme.toolbar(slot).text;
+        // glyphs are drawn in the panel's own colours, whatever the canvas's
+        let colours = CanvasColours::new(theme, theme.is_dark(), slot, cx);
+        let editable = editor.session.can_draw();
+
+        // the tool switch: Select | Connect (W)
+        let tools = studio.tools(editor.studio_tab);
+        let switch = div()
+            .flex()
+            .gap(px(3.))
+            .p(px(2.))
+            .rounded(px(7.))
+            .bg(theme.bg_subtle)
+            .children(tools.into_iter().map(|tool| {
+                let on = tool.id == editor.tool;
+                let key = tool.key.map(|id| {
+                    keymap::format_shortcut(
+                        &keymap::shortcut_key(&self.prefs.shortcuts, id, MAC),
+                        MAC,
+                    )
+                });
+                let label = match key.filter(|k| !k.is_empty()) {
+                    Some(key) => format!("{} ({key})", tool.label),
+                    None => tool.label.clone(),
+                };
+                let id = tool.id.clone();
+                div()
+                    .id(SharedString::from(format!("tool-{}", tool.id)))
+                    .flex_1()
+                    .min_w_0()
+                    .py(px(3.))
+                    .rounded(px(5.))
+                    .text_center()
+                    .text_size(px(11.))
+                    .font_weight(FontWeight::BOLD)
+                    .truncate()
+                    .cursor_pointer()
+                    .when(on, |d| d.bg(theme.bg_panel))
+                    .text_color(if on { theme.text } else { theme.text_secondary })
+                    .child(label)
+                    .on_click(cx.listener(move |this, _, _, cx| this.pick_tool(&id, cx)))
+            }));
+
+        let groups = studio.palette(drawing, editor.studio_tab);
+        let query = editor.find.read(cx).value().trim().to_lowercase();
+        let mut panel = panel.child(switch).child(
+            div()
+                .rounded(px(6.))
+                .border_1()
+                .border_color(theme.border)
+                .bg(theme.bg_panel)
+                .text_size(px(11.5))
+                .child(Input::new(&editor.find).appearance(false)),
+        );
+        for group in groups {
+            let shown: Vec<&Part> = group
+                .parts
+                .iter()
+                .filter(|p| {
+                    query.is_empty()
+                        || p.label.to_lowercase().contains(&query)
+                        || p.aliases.iter().any(|a| a.to_lowercase().contains(&query))
+                })
+                .collect();
+            if shown.is_empty() {
+                continue;
+            }
+            let tiles: Vec<AnyElement> = shown
+                .into_iter()
+                .map(|part| {
+                    Self::part_tile(
+                        part,
+                        editable && part.tool == editor.tool,
+                        colours,
+                        theme,
+                        cx,
+                    )
+                })
+                .collect();
+            panel = panel.child(heading(hue, group.label.clone())).child(
+                div()
+                    .grid()
+                    .grid_cols(2)
+                    .gap(px(5.))
+                    .when(!editable, |d| d.opacity(0.45))
+                    .children(tiles),
+            );
+        }
+        if !editable {
+            panel = panel.child(
+                div()
+                    .text_size(px(10.5))
+                    .text_color(theme.text_tertiary)
+                    .child("The canvas takes changes again once the code reads back."),
+            );
+        }
+        panel
+    }
+
+    fn field_row(
+        editor: &Editor,
+        field: &Field,
+        theme: &SpectrumTheme,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let label = div()
+            .flex()
+            .items_center()
+            .gap(px(4.))
+            .text_color(theme.text_tertiary)
+            .child(format!("{}:", field.label))
+            // the plan's "Value (siunitx)": what's typed goes in as \qty
+            .when(field.kind == FieldKind::Value, |d| {
+                d.child(tag(theme, "siunitx", false))
+            });
+        let id = field.id.clone();
+        let control: AnyElement = match &field.kind {
+            FieldKind::Text | FieldKind::Value | FieldKind::Number => {
+                let Some(input) = editor.fields.iter().find(|f| f.id == field.id) else {
+                    return div().into_any_element();
+                };
+                div()
+                    .w_full()
+                    .rounded(px(6.))
+                    .border_1()
+                    .border_color(theme.bg_code_border)
+                    .bg(theme.bg_code)
+                    .font_family(editor_font_family())
+                    .text_size(px(11.5))
+                    .child(Input::new(&input.input).appearance(false))
+                    .into_any_element()
+            }
+            FieldKind::Choice(options) => {
+                let labels: Vec<SharedString> =
+                    options.iter().map(|(_, l)| l.clone().into()).collect();
+                let values: Vec<String> = options.iter().map(|(v, _)| v.clone()).collect();
+                let chosen = values.iter().position(|v| *v == field.value.text());
+                let view = cx.entity().downgrade();
+                div()
+                    .rounded(px(6.))
+                    .border_1()
+                    .border_color(theme.border)
+                    .bg(theme.bg_panel)
+                    .child(choice_menu(
+                        SharedString::from(format!("field-{id}")),
+                        theme,
+                        labels,
+                        chosen,
+                        move |ix, window, cx| {
+                            let Some(value) = values.get(ix).cloned() else {
+                                return;
+                            };
+                            let id = id.clone();
+                            let _ = view.update(cx, |this, cx| {
+                                this.field_typed(&id, &FieldValue::Text(value), window, cx);
+                            });
+                        },
+                    ))
+                    .into_any_element()
+            }
+            FieldKind::Toggle => {
+                let on = field.value == FieldValue::On(true);
+                let view = cx.entity().downgrade();
+                toggle(
+                    SharedString::from(format!("field-{id}")),
+                    on,
+                    field.label.clone(),
+                    move |on, window, cx| {
+                        let id = id.clone();
+                        let on = *on;
+                        let _ = view.update(cx, |this, cx| {
+                            this.field_typed(&id, &FieldValue::On(on), window, cx);
+                        });
+                    },
+                )
+                .into_any_element()
+            }
+        };
+        let row = div().flex().gap(px(6.)).text_size(px(11.5));
+        if matches!(field.kind, FieldKind::Toggle | FieldKind::Choice(_)) {
+            row.items_center()
+                .justify_between()
+                .child(label)
+                .child(control)
+                .into_any_element()
+        } else {
+            row.flex_col()
+                .gap(px(3.))
+                .child(label)
+                .child(control)
+                .into_any_element()
+        }
+    }
+
+    pub(super) fn inspector(
+        editor: &Editor,
+        theme: &SpectrumTheme,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let studio = editor.session.studio().map(|s| s.id());
+        let hue = theme
+            .toolbar(studio.unwrap_or(StudioId::Graphs).slot())
+            .text;
+        let mut panel = div()
+            .id("composer-inspector")
+            .w(px(INSPECTOR_WIDTH))
+            .flex_none()
+            .h_full()
+            .overflow_y_scroll()
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .p(px(10.))
+            .border_l_1()
+            .border_color(theme.border)
+            .bg(theme.bg_app);
+        match editor.inspected() {
+            Some(inspector) => {
+                let title = if editor.selection.is_empty() {
+                    "DRAWING STYLE".to_owned()
+                } else {
+                    format!("SELECTED: {}", inspector.title.to_uppercase())
+                };
+                panel = panel.child(heading(hue, title));
+                if editor.session.can_draw() {
+                    for field in &inspector.fields {
+                        panel = panel.child(Self::field_row(editor, field, theme, cx));
+                    }
+                }
+            }
+            None => {
+                panel = panel.child(heading(hue, "NOTHING SELECTED")).child(
+                    div()
+                        .text_size(px(11.5))
+                        .text_color(theme.text_tertiary)
+                        .child("Click a part to change it, or pick one on the left and click the canvas to place it."),
+                );
+            }
+        }
+        // what the code has that the canvas doesn't draw, kept verbatim
+        let raw = editor.session.raw_lines();
+        if raw > 0 {
+            panel = panel.child(div().flex().child(tag(
+                theme,
+                format!(
+                    "+ {raw} raw line{} preserved",
+                    if raw == 1 { "" } else { "s" }
+                ),
+                false,
+            )));
+        }
+        let output = editor
+            .session
+            .studio()
+            .zip(editor.session.drawing())
+            .map_or("", |(s, d)| s.output(d));
+        panel.child(
+            div()
+                .mt_auto()
+                .pt(px(6.))
+                .border_t_1()
+                .border_color(theme.border)
+                .text_size(px(10.5))
+                .text_color(theme.text_tertiary)
+                .child(format!("Output: {output}")),
+        )
+    }
+}

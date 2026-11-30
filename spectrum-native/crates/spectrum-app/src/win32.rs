@@ -83,7 +83,7 @@ pub fn allow_foreground() {
 pub fn reg_get(key: &str, value: Option<&str>) -> Option<String> {
     let key = wide(key);
     let value = value.map(wide);
-    let value_ptr = value.as_ref().map_or(ptr::null(), |v| v.as_ptr());
+    let value_ptr = value.as_ref().map_or(ptr::null(), Vec::as_ptr);
     let mut buffer = vec![0u16; 1024];
     let mut size = u32::try_from(buffer.len() * 2).unwrap_or(u32::MAX);
     // SAFETY: NUL-terminated names, a buffer of `size` bytes
@@ -107,11 +107,11 @@ pub fn reg_get(key: &str, value: Option<&str>) -> Option<String> {
 }
 
 /// Sets `HKEY_CURRENT_USER\<key>`'s `value` (`None`: the default) to `data`, a string, or an empty
-/// `REG_NONE` value with `data: None` (as `OpenWithProgids` lists ProgIDs). Creates the key.
+/// `REG_NONE` value with `data: None` (as `OpenWithProgids` lists `ProgID`s). Creates the key.
 pub fn reg_set(key: &str, value: Option<&str>, data: Option<&str>) -> io::Result<()> {
     let key = wide(key);
     let value = value.map(wide);
-    let value_ptr = value.as_ref().map_or(ptr::null(), |v| v.as_ptr());
+    let value_ptr = value.as_ref().map_or(ptr::null(), Vec::as_ptr);
     let data = data.map(wide);
     let (kind, bytes, len) = match &data {
         Some(d) => (REG_SZ, d.as_ptr().cast::<c_void>(), d.len() * 2),
