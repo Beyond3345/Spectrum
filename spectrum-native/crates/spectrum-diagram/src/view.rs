@@ -7,6 +7,7 @@ mod actions;
 mod canvas;
 mod gallery;
 mod header;
+mod import_table;
 mod panels;
 mod pointer;
 mod preview_pane;
@@ -277,6 +278,13 @@ pub struct ComposerView {
     /// The tool a new drawing opens with, when the gallery found it through one of its symbols.
     pub(crate) first_tool: Option<String>,
     pub(crate) thumbs: widgets::Thumbs,
+    /// The editor's document as it is there, unsaved changes and all: Import table… lists its
+    /// tables first. Set by the app through `ComposerView::set_open_document`.
+    pub(crate) open_document: Option<(String, String)>,
+    /// The Import table… sheet, while it is open.
+    import: Option<import_table::ImportSheet>,
+    /// Bumped whenever the sheet opens or closes, so an older scan never lands in a newer sheet.
+    import_scan: u64,
     load: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
@@ -310,6 +318,9 @@ impl ComposerView {
             options,
             first_tool: None,
             thumbs: widgets::Thumbs::default(),
+            open_document: None,
+            import: None,
+            import_scan: 0,
             load: None,
             // a window closed, a project left or the app quitting: what isn't saved is written
             _subscriptions: vec![
@@ -342,6 +353,12 @@ impl ComposerView {
             || "Draw a diagram".to_owned(),
             |rel| crate::files::name_of(rel).to_owned(),
         )
+    }
+
+    /// The project document open in the editor, as it is there (unsaved changes and all), so
+    /// Import table… lists its tables first. None when no document is open.
+    pub fn set_open_document(&mut self, document: Option<(String, String)>) {
+        self.open_document = document;
     }
 
     /// Settings changed in the app: the canvas, tool keys and defaults follow.
@@ -416,6 +433,7 @@ impl Render for ComposerView {
         } else {
             div().flex_1().into_any_element()
         };
+        let overlay = self.import_sheet(&theme, cx);
         div()
             .id("composer")
             .key_context(KEY_CONTEXT)
@@ -425,10 +443,12 @@ impl Render for ComposerView {
             .size_full()
             .flex()
             .flex_col()
+            .relative()
             .bg(theme.bg_app)
             .text_color(theme.text)
             .text_size(px(12.))
             .child(self.header(&theme, window, cx))
             .child(body)
+            .children(overlay)
     }
 }
