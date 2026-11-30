@@ -35,15 +35,8 @@ pub mod input {
     pub use gpui_kit::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
 }
 
-/// Right-click menus.
-pub mod menu {
-    pub use gpui_kit::component::menu::{ContextMenuExt, DropdownMenu, PopupMenu, PopupMenuItem};
-
-    /// A line icon (or a Lucide one) for a menu row (`PopupMenuItem::icon`, `submenu_with_icon`).
-    pub fn menu_icon(icon: impl Into<crate::Icon>) -> gpui_kit::component::Icon {
-        gpui_kit::component::Icon::empty().path(icon.into().path())
-    }
-}
+/// Popup menus: the kit's menu types and triggers, and Spectrum's keyboard-operated `MenuButton`.
+pub mod menu;
 
 /// The icon-size slider.
 pub mod slider {

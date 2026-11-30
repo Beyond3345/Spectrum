@@ -4,14 +4,18 @@
 //! under its folding title with its own menu; starter groups and New group; then the marks found in the files.
 //! The model is [`TodoStore`]; the workspace opens links and keeps the editor's highlights.
 
+mod nav;
 mod row;
 mod store;
+#[cfg(test)]
+mod tests;
 mod view;
 
 pub use store::{ScanFiles, SourceTodo, StoreEvent, TodoStore};
 
 use gpui_kit::{
-    AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, Subscription, Window,
+    AppContext, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, Pixels,
+    ScrollHandle, Subscription, Window,
 };
 use spectrum_core::todos::{
     self as core, Placement, Show, Todo, TodoGroup, TodoLink, group_of, move_group, new_group,
@@ -19,7 +23,9 @@ use spectrum_core::todos::{
 };
 use spectrum_ui::input::{InputEvent, InputState, TextareaState};
 use spectrum_ui::show_undo;
-use std::collections::{BTreeMap, HashSet};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::rc::Rc;
 
 pub enum TodosEvent {
     /// Open what a to-do links to (`id`: the to-do, for its live highlight; none for a source mark).
@@ -65,6 +71,12 @@ pub struct TodosPanel {
     naming: Option<Naming>,
     /// While dragging: the row under the pointer and whether the to-do lands after it.
     drop_hint: Option<(String, bool)>,
+    /// The row the keyboard's cursor is on; the list's focus ring follows it.
+    selection: Option<String>,
+    /// The list's scroll, to bring the cursor's row into view.
+    list_scroll: ScrollHandle,
+    /// Each row's bounds from its last paint, by to-do id.
+    row_bounds: Rc<RefCell<HashMap<String, Bounds<Pixels>>>>,
     placement: Placement,
     /// The add field's placeholder as last set (it names the group chosen).
     add_placeholder: String,
@@ -110,6 +122,9 @@ impl TodosPanel {
             opened: HashSet::new(),
             naming: None,
             drop_hint: None,
+            selection: None,
+            list_scroll: ScrollHandle::new(),
+            row_bounds: Rc::default(),
             placement: Placement::Added,
             add_placeholder: "Add a to-do…".into(),
             main_file: None,
@@ -572,6 +587,11 @@ impl TodosPanel {
         }
         if self.naming.is_some() {
             self.finish_naming(false, window, cx);
+            return true;
+        }
+        if self.selection.is_some() {
+            self.selection = None;
+            cx.notify();
             return true;
         }
         false
