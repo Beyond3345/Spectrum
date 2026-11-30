@@ -15,6 +15,7 @@
 
 mod code;
 mod draw;
+mod edit;
 mod looks;
 mod model;
 mod solve;

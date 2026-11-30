@@ -2,6 +2,8 @@
 //! through `tests/fixtures/dump/structures.ts`), solved and written again: the TikZ byte for
 //! byte, the status word for word, the reactions and member forces to the solver's own precision.
 
+mod edits;
+
 use super::code::structure_code;
 use super::draw::{build_scene, read_style};
 use super::model::Model;
