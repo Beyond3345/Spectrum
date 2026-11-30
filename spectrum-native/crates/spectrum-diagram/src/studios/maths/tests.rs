@@ -2,6 +2,9 @@
 //! compatibility fixture, and the cases `tests/fixtures/dump/vectors.ts` runs through 2.8's own
 //! code (every item kind and option, each notation, panels, label placements).
 
+mod check;
+mod edits;
+
 use super::Maths;
 use super::code::{read_style, vector_code};
 use super::model::VectorModel;
@@ -119,4 +122,23 @@ fn every_case_2_8_wrote_is_written_the_same() {
         cases.len(),
         wrong.join("\n")
     );
+}
+
+fn model_of(model: &Value) -> VectorModel {
+    VectorModel::read(model).unwrap()
+}
+
+/// A starter's drawing, as 2.8 keeps it.
+fn starter(id: &str) -> Value {
+    let drawing = catalogue::starter(id).unwrap().drawing().unwrap();
+    drawing.model().clone()
+}
+
+/// The lines 2.8's code writes for a drawing in a style, without their indentation.
+fn body(model: &Value, style: &Value) -> Vec<String> {
+    vector_code(&model_of(model), &read_style(style.as_object().unwrap()))
+        .body
+        .lines()
+        .map(|line| line.trim_start().to_owned())
+        .collect()
 }

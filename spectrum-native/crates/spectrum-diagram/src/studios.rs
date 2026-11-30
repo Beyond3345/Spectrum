@@ -12,5 +12,9 @@ use std::sync::Arc;
 
 /// Every studio built so far. A drawing whose studio isn't here opens as code, its last line kept.
 pub fn built_in() -> Studios {
-    Studios::new(vec![Arc::new(graphs::Graphs)])
+    Studios::new(vec![
+        Arc::new(graphs::Graphs),
+        // Arc::new(structures::Structures),
+        Arc::new(maths::Maths),
+    ])
 }

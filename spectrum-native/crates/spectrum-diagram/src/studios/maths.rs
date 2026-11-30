@@ -4,7 +4,7 @@
 //! A vector drawing is 2.8's `vectors` mode: its model, its TikZ and its label spacing ported
 //! verbatim (`model`, `edit`, `group`, `code`, `labels`), with the canvas, tools, inspector and
 //! Style on the frame's `Studio`. Each method here hands a `vectors` drawing to `vectors` and its
-//! neighbours; the Form presets (conic, transformation) get their arm at integration.
+//! neighbours, and a `form` drawing (the conic, the linear transformation) to [`form`].
 
 #![allow(
     clippy::many_single_char_names,
@@ -27,6 +27,7 @@ mod style;
 mod tools;
 mod vectors;
 
+use super::form;
 use crate::format::{DiagramCode, DiagramLanguage, Drawing};
 use crate::scene::{Gesture, GridSpec, Scene};
 use crate::studio::{
@@ -36,6 +37,11 @@ use crate::studio::{
 use serde_json::{Map, Value};
 
 pub struct Maths;
+
+/// A conic or a linear transformation: one of this studio's forms.
+fn is_form(drawing: &Drawing) -> bool {
+    form::preset_id(drawing).is_some_and(|id| form::MATHS.contains(&id))
+}
 
 impl Studio for Maths {
     fn id(&self) -> StudioId {
@@ -55,23 +61,32 @@ impl Studio for Maths {
     }
 
     fn draws(&self, drawing: &Drawing) -> bool {
-        vectors::draws(drawing)
+        vectors::draws(drawing) || (is_form(drawing) && form::draws(drawing))
     }
 
     fn empty_model(&self, mode: &str) -> Option<Value> {
         (mode == "vectors").then(model::empty)
     }
 
-    fn new_style(&self, defaults: &ComposerDefaults, mode: &str, _: &Value) -> Map<String, Value> {
-        if mode == "vectors" {
-            vectors::new_style(defaults)
-        } else {
-            Map::new()
+    fn new_style(
+        &self,
+        defaults: &ComposerDefaults,
+        mode: &str,
+        model: &Value,
+    ) -> Map<String, Value> {
+        match mode {
+            "vectors" => vectors::new_style(defaults),
+            "form" => form::new_style(defaults, model),
+            _ => Map::new(),
         }
     }
 
     fn version(&self, drawing: &Drawing) -> u8 {
-        vectors::version(drawing)
+        if is_form(drawing) {
+            form::version(drawing)
+        } else {
+            vectors::version(drawing)
+        }
     }
 
     fn to_code(
@@ -80,6 +95,9 @@ impl Studio for Maths {
         raw: &[RawBlock],
         _: &CodeContext,
     ) -> Result<DiagramCode, StudioError> {
+        if is_form(drawing) {
+            return form::to_code(drawing, raw);
+        }
         if !vectors::is_vectors(drawing) {
             return Err(StudioError::Unsupported(
                 "This build doesn’t draw this figure yet.".into(),
@@ -97,6 +115,9 @@ impl Studio for Maths {
         if language != DiagramLanguage::Tikz {
             return Err(ParseError::new("Vector diagrams are written as TikZ."));
         }
+        if current.is_some_and(is_form) {
+            return form::parse(picture, current);
+        }
         vectors::parse(picture, current)
     }
 
@@ -104,11 +125,14 @@ impl Studio for Maths {
         if vectors::is_vectors(drawing) {
             canvas::grid(drawing)
         } else {
-            GridSpec::default()
+            form::grid(drawing)
         }
     }
 
     fn scene(&self, drawing: &Drawing) -> Scene {
+        if is_form(drawing) {
+            return form::scene(drawing);
+        }
         vectors::read(drawing)
             .map(|model| canvas::scene(&model, drawing))
             .unwrap_or_default()
@@ -174,12 +198,17 @@ impl Studio for Maths {
     fn style_fields(&self, drawing: &Drawing) -> Vec<Field> {
         if vectors::is_vectors(drawing) {
             style::style_fields(drawing)
+        } else if is_form(drawing) {
+            form::fields(drawing)
         } else {
             Vec::new()
         }
     }
 
     fn set_style(&self, drawing: &mut Drawing, field: &str, value: &FieldValue) -> bool {
+        if is_form(drawing) {
+            return form::set_field(drawing, field, value);
+        }
         vectors::is_vectors(drawing) && style::set_style(drawing, field, value)
     }
 

@@ -15,9 +15,10 @@ fn ids(value: &Value) -> Vec<String> {
 
 #[test]
 fn every_edit_2_8_made_leaves_the_same_model() {
-    let cases: Vec<Value> =
-        serde_json::from_str(include_str!("../../../../tests/fixtures/vectors-edits.json"))
-            .unwrap();
+    let cases: Vec<Value> = serde_json::from_str(include_str!(
+        "../../../../tests/fixtures/vectors-edits.json"
+    ))
+    .unwrap();
     assert!(cases.len() > 100, "{} edits", cases.len());
     for case in &cases {
         let (name, args) = (case["name"].as_str().unwrap(), &case["args"]);
@@ -50,7 +51,10 @@ fn every_edit_2_8_made_leaves_the_same_model() {
             "copy" => copy_ids(&model, &ids(&args[0])).unwrap(),
             "equation" => {
                 let (id, key) = (args[0].as_str().unwrap(), args[1].as_str().unwrap());
-                assert!(set_equation(&mut model, id, key, number(&args[2])), "{name}");
+                assert!(
+                    set_equation(&mut model, id, key, number(&args[2])),
+                    "{name}"
+                );
                 model
             }
             "inside" => {

@@ -83,7 +83,13 @@ fn four() -> Value {
 fn constructions_are_exact_and_live() {
     let m = starter("vector-ratio");
     close_pt(&m, "M", 4., 4. / 3., "M divides AB 1:2");
-    close_pt(&moved(&moved(&m, "A", 6., 3.), "B", 0., 0.), "M", 4., 2., "M follows A and B");
+    close_pt(
+        &moved(&moved(&m, "A", 6., 3.), "B", 0., 0.),
+        "M",
+        4.,
+        2.,
+        "M follows A and B",
+    );
     let mut two = m.clone();
     find_mut(&mut two, "points", "M").unwrap()["of"] =
         json!({ "kind": "ratio", "a": "A", "b": "B", "m": 3, "n": 1 });
@@ -94,8 +100,16 @@ fn constructions_are_exact_and_live() {
     close_pt(&m, "Q", 1., 2., "Q is the midpoint of OB");
     // PQ is half AB and parallel to it, wherever the corners go
     let at = places(&moved(&moved(&m, "A", 7.3, -1.1), "B", -2.2, 5.9));
-    close(2. * (at["Q"].x - at["P"].x), at["B"].x - at["A"].x, "PQ is half AB in x");
-    close(2. * (at["Q"].y - at["P"].y), at["B"].y - at["A"].y, "and in y");
+    close(
+        2. * (at["Q"].x - at["P"].x),
+        at["B"].x - at["A"].x,
+        "PQ is half AB in x",
+    );
+    close(
+        2. * (at["Q"].y - at["P"].y),
+        at["B"].y - at["A"].y,
+        "and in y",
+    );
 
     let m = starter("vector-projections");
     close_pt(&m, "aF", 2.5, 0., "(a) the foot is under B");
@@ -163,10 +177,17 @@ fn geometry() {
     );
     // a length or coordinate typed in stays where TeX can draw it
     assert_eq!(
-        (in_reach(1.5e10, false), in_reach(-1e12, false), in_reach(2.5, false)),
+        (
+            in_reach(1.5e10, false),
+            in_reach(-1e12, false),
+            in_reach(2.5, false)
+        ),
         (100., -100., 2.5)
     );
-    assert!((in_reach(1e9, true) - 2845.).abs() < 0.5, "within a metre, 2845 pt");
+    assert!(
+        (in_reach(1e9, true) - 2845.).abs() < 0.5,
+        "within a metre, 2845 pt"
+    );
     assert_eq!(
         [
             beside_side(P::new(0., 1.), false),
@@ -185,7 +206,11 @@ fn edits() {
     // removing A takes M (built on it), the vector to A, the segment AB and the vector to M
     let mut gone = m.clone();
     assert!(remove_ids(&mut gone, &["A".into()]));
-    assert_eq!(ids(&gone, "points"), ["O", "B"], "points built on A go with it");
+    assert_eq!(
+        ids(&gone, "points"),
+        ["O", "B"],
+        "points built on A go with it"
+    );
     assert_eq!(ids(&gone, "items"), ["b"], "and what’s drawn on them");
     // copying M brings A and B; pasted, the copy is built on the copies
     let clip = copy_ids(&m, &["m".into()]).unwrap();
@@ -199,9 +224,14 @@ fn edits() {
         .unwrap()
         .clone();
     assert_eq!(text(&copy["of"], "kind"), "ratio");
-    assert!(new.iter().any(|id| id == text(&copy["of"], "a")), "the copy divides the copied segment");
-    let names: std::collections::HashSet<&str> =
-        list(&pasted, "points").iter().map(|p| text(p, "name")).collect();
+    assert!(
+        new.iter().any(|id| id == text(&copy["of"], "a")),
+        "the copy divides the copied segment"
+    );
+    let names: std::collections::HashSet<&str> = list(&pasted, "points")
+        .iter()
+        .map(|p| text(p, "name"))
+        .collect();
     assert_eq!(names.len(), 8, "with names of their own");
     close_pt(&pasted, &new[3], 5., 1. / 3., "and sits a step away");
     // tools
@@ -219,8 +249,16 @@ fn edits() {
         "very thick where the Style has no vector thickness",
     );
     let picks = |ids: &[&str]| ids.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
-    assert_eq!(apply_tool(&mut old, "vector", &picks(&["O", "O"]), true), None, "not to itself");
-    assert_eq!(apply_tool(&mut old, "polygon", &picks(&["O", "A"]), true), None, "a polygon needs three");
+    assert_eq!(
+        apply_tool(&mut old, "vector", &picks(&["O", "O"]), true),
+        None,
+        "not to itself"
+    );
+    assert_eq!(
+        apply_tool(&mut old, "polygon", &picks(&["O", "A"]), true),
+        None,
+        "a polygon needs three"
+    );
     let mut axes = pasted.clone();
     let id = new_axes(&mut axes, "g1").unwrap();
     same(
@@ -234,7 +272,11 @@ fn edits() {
         .iter()
         .map(|p| json!([p["shift"], p["caption"]]))
         .collect();
-    same(&json!(panels), &json!([[0, "(a)"], [8.5, "(b)"]]), "a second panel to the right");
+    same(
+        &json!(panels),
+        &json!([[0, "(a)"], [8.5, "(b)"]]),
+        "a second panel to the right",
+    );
 }
 
 #[test]
@@ -242,7 +284,13 @@ fn the_style_read_back() {
     let style = |raw: Value| read_style(raw.as_object().unwrap());
     let plain = style(json!({}));
     assert_eq!(
-        (plain.scale, plain.grid, plain.tips.as_str(), plain.tip_size, plain.point_size),
+        (
+            plain.scale,
+            plain.grid,
+            plain.tips.as_str(),
+            plain.tip_size,
+            plain.point_size
+        ),
         (1., 0.5, "stealth", 1., 2.)
     );
     assert!(plain.width.is_none() && plain.vector_width.is_none() && plain.colour.is_none());
@@ -281,7 +329,12 @@ fn the_style_read_back() {
             notate("$\\mathbf{a}$", Some("vv")),
             notate("$\\mathbf{a}$", None)
         ],
-        ["$\\vec{a}+\\vec {b}$", "$\\overrightarrow{OA}$", "$\\vv{a}$", "$\\mathbf{a}$"],
+        [
+            "$\\vec{a}+\\vec {b}$",
+            "$\\overrightarrow{OA}$",
+            "$\\vv{a}$",
+            "$\\mathbf{a}$"
+        ],
         "notations"
     );
 }
@@ -303,20 +356,30 @@ fn fixes_of_2_5() {
         &json!({ "text": "", "pos": 0.3 }),
         "and its place along the line",
     );
-    assert_eq!(with_text(Some(&json!({ "text": "$A$" })), ""), None, "a label with nothing but text goes");
+    assert_eq!(
+        with_text(Some(&json!({ "text": "$A$" })), ""),
+        None,
+        "a label with nothing but text goes"
+    );
     same(
         &with_text(Some(&json!({ "text": "", "colour": "red" })), "x").unwrap(),
         &json!({ "text": "x", "colour": "red" }),
         "new text takes the kept look",
     );
     // the swatches are colours the shared field takes
-    for colour in ["black", "blue", "red", "teal", "orange", "violet", "gray", "blue!50", "red!50"] {
+    for colour in [
+        "black", "blue", "red", "teal", "orange", "violet", "gray", "blue!50", "red!50",
+    ] {
         assert!(is_colour(colour), "{colour}");
     }
     // a point's name is its own in its panel
     let m = starter("vector-ratio");
     assert_eq!(
-        [name_free(&m, "A", "B"), name_free(&m, "A", "A"), name_free(&m, "A", "Z")],
+        [
+            name_free(&m, "A", "B"),
+            name_free(&m, "A", "A"),
+            name_free(&m, "A", "Z")
+        ],
         [false, true, true],
         "no second B in a panel"
     );
@@ -326,7 +389,10 @@ fn fixes_of_2_5() {
     a9["id"] = json!("A9");
     a9["panel"] = json!(second);
     two["points"].as_array_mut().unwrap().push(a9);
-    assert!(name_free(&two, "A9", "A"), "another panel may have its own A");
+    assert!(
+        name_free(&two, "A9", "A"),
+        "another panel may have its own A"
+    );
     // a pick given up takes away the points it made that nothing uses
     let mut picked = m.clone();
     picked["points"]
@@ -334,49 +400,87 @@ fn fixes_of_2_5() {
         .unwrap()
         .push(json!({ "id": "v9", "name": "Z", "x": 9, "y": 9, "panel": "g1" }));
     drop_unused(&mut picked, &["v9".into()]);
-    assert_eq!(list(&picked, "points").len(), list(&m, "points").len(), "a stray point goes");
+    assert_eq!(
+        list(&picked, "points").len(),
+        list(&m, "points").len(),
+        "a stray point goes"
+    );
     let mut kept = m.clone();
     drop_unused(&mut kept, &["A".into(), "B".into()]);
     same(&kept, &m, "a point a vector or construction uses stays");
 }
 
 #[test]
-#[allow(clippy::too_many_lines, reason = "2.8's check of its 2.5 items, in its order")]
+#[allow(
+    clippy::too_many_lines,
+    reason = "2.8's check of its 2.5 items, in its order"
+)]
 fn the_items_of_2_5() {
     let has = |model: &Value, line: &str| body(model, &json!({})).iter().any(|l| l == line);
     // a point made by a drawing tool has no dot or letter; the Point tool's has both
     let mut bare = four();
     let id = add_point(&mut bare, "g1", P::new(1., 1.), true);
     let p = find_mut(&mut bare, "points", &id).unwrap().clone();
-    assert!(p.get("dot").is_none() && p.get("label").is_none(), "a tool’s point is bare");
+    assert!(
+        p.get("dot").is_none() && p.get("label").is_none(),
+        "a tool’s point is bare"
+    );
     let mut named = four();
     let id = add_point(&mut named, "g1", P::new(1., 1.), false);
     let p = find_mut(&mut named, "points", &id).unwrap().clone();
-    assert_eq!((p["dot"].as_bool(), text(&p["label"], "text")), (Some(true), "$D$"));
+    assert_eq!(
+        (p["dot"].as_bool(), text(&p["label"], "text")),
+        (Some(true), "$D$")
+    );
 
     // where two lines cross, following their points; nowhere while parallel, and left out
     let (m, meet) = made(&four(), "meet", &["O", "A", "B", "C"]);
     let x = places(&m)[&meet];
     close(x.y / x.x - 2.9 / 3.8, 0., "on OA");
     close((x.y - 0.) * (1. - 5.3) - (x.x - 5.3) * 3., 0., "and on BC");
-    assert!(has(&m, "\\coordinate (D) at (intersection of O--A and B--C);"));
+    assert!(has(
+        &m,
+        "\\coordinate (D) at (intersection of O--A and B--C);"
+    ));
     let mut parallel = moved(&m, "C", 5.3 + 3.8, 2.9);
-    assert!(places(&parallel)[&meet].x.is_nan(), "parallel lines meet nowhere");
+    assert!(
+        places(&parallel)[&meet].x.is_nan(),
+        "parallel lines meet nowhere"
+    );
     parallel["items"] = json!([{ "id": "v", "kind": "vector", "a": "O", "b": meet }]);
-    assert!(!body(&parallel, &json!({})).iter().any(|l| l.contains("(D)")), "so it is left out");
-    close_pt(&moved(&m, "A", 1., 1.), &meet, 15.9 / 7.3, 15.9 / 7.3, "and it follows A");
+    assert!(
+        !body(&parallel, &json!({}))
+            .iter()
+            .any(|l| l.contains("(D)")),
+        "so it is left out"
+    );
+    close_pt(
+        &moved(&m, "A", 1., 1.),
+        &meet,
+        15.9 / 7.3,
+        15.9 / 7.3,
+        "and it follows A",
+    );
 
     // a signed scalar multiple, drawn from the tail with its label
     let v = drawing(
         vec![point("O", 0., 0.), point("V", 1., 2.)],
-        vec![json!({ "id": "v", "kind": "vector", "a": "O", "b": "V", "label": { "text": "$\\mathbf{v}$" } })],
+        vec![
+            json!({ "id": "v", "kind": "vector", "a": "O", "b": "V", "label": { "text": "$\\mathbf{v}$" } }),
+        ],
     );
     let (twice, tip) = made(&v, "scale", &["O", "V"]);
     close_pt(&twice, &tip, 2., 4., "2v");
     let mut negative = twice.clone();
     find_mut(&mut negative, "points", &tip).unwrap()["of"]["k"] = json!(-2);
     close_pt(&negative, &tip, -2., -4., "−2v");
-    close_pt(&moved(&negative, "V", 1., -1.), &tip, -2., 2., "following v");
+    close_pt(
+        &moved(&negative, "V", 1., -1.),
+        &tip,
+        -2.,
+        2.,
+        "following v",
+    );
     let lines: Vec<String> = body(&negative, &json!({}))
         .into_iter()
         .filter(|l| l.contains("(A)"))
@@ -390,7 +494,10 @@ fn the_items_of_2_5() {
         "written with calc, labelled from v’s own label, placed clear of the arrows"
     );
     let p = find_mut(&mut negative, "points", &tip).unwrap().clone();
-    assert!(p.get("dot").is_none() && p.get("label").is_none(), "its tip bare");
+    assert!(
+        p.get("dot").is_none() && p.get("label").is_none(),
+        "its tip bare"
+    );
 
     // AB placed at P: v − u from P
     let (placed, tip) = made(&four(), "place", &["O", "A", "C"]);
@@ -403,11 +510,23 @@ fn the_items_of_2_5() {
     );
 
     // the reflection of P(1,1) in x + y = 5 is (4,4), and follows
-    let m = drawing(vec![point("P", 1., 1.), point("M", 0., 5.), point("N", 5., 0.)], vec![]);
+    let m = drawing(
+        vec![point("P", 1., 1.), point("M", 0., 5.), point("N", 5., 0.)],
+        vec![],
+    );
     let (mirror, image) = made(&m, "reflect", &["P", "M", "N"]);
     close_pt(&mirror, &image, 4., 4., "P′");
-    close_pt(&moved(&mirror, "P", 0., 0.), &image, 5., 5., "F(0,0) = (5,5)");
-    assert!(has(&mirror, "\\coordinate (A) at ($(P)!2!($(M)!(P)!(N)$)$);"), "twice the way to the foot");
+    close_pt(
+        &moved(&mirror, "P", 0., 0.),
+        &image,
+        5.,
+        5.,
+        "F(0,0) = (5,5)",
+    );
+    assert!(
+        has(&mirror, "\\coordinate (A) at ($(P)!2!($(M)!(P)!(N)$)$);"),
+        "twice the way to the foot"
+    );
 
     // a parallel and a perpendicular through a point: a line through it and a bare point
     let (par, line) = made(&four(), "parallel", &["O", "B", "C"]);
@@ -421,13 +540,24 @@ fn the_items_of_2_5() {
     let (perp, _) = made(&four(), "perp", &["O", "B", "C"]);
     let aim = text(list(&perp, "points").last().unwrap(), "id").to_owned();
     close_pt(&perp, &aim, 1., 8.3, "square to OB through C");
-    assert!(has(&perp, "\\coordinate (D) at ($(C)!1!90:($(C)+(B)-(O)$)$);"), "OB turned a quarter about C");
+    assert!(
+        has(&perp, "\\coordinate (D) at ($(C)!1!90:($(C)+(B)-(O)$)$);"),
+        "OB turned a quarter about C"
+    );
     let frame = |model: &Value| model_of(model).frame_of("g1", &places(model));
-    assert_eq!(frame(&perp), frame(&four()), "the aiming point doesn’t stretch the frame");
+    assert_eq!(
+        frame(&perp),
+        frame(&four()),
+        "the aiming point doesn’t stretch the frame"
+    );
 
     // a line from its equation with its intercepts, which follow it
     assert_eq!(
-        [equation_text(4., 1., -9.), equation_text(-1., 0., 2.5), equation_text(0., 0., 0.)],
+        [
+            equation_text(4., 1., -9.),
+            equation_text(-1., 0., 2.5),
+            equation_text(0., 0., 0.)
+        ],
         ["$4x+y-9=0$", "$-x+2.5=0$", "$0=0$"],
         "equations as TeX"
     );
@@ -452,17 +582,30 @@ fn the_items_of_2_5() {
     let mut own = m.clone();
     find_mut(&mut own, "points", text(&xi, "id")).unwrap()["label"] = json!({ "text": "$X$" });
     set_equation(&mut own, &e, "c", -8.);
-    assert_eq!(text(&list(&own, "points")[0]["label"], "text"), "$X$", "a label of its own stays");
+    assert_eq!(
+        text(&list(&own, "points")[0]["label"], "text"),
+        "$X$",
+        "a label of its own stays"
+    );
     let mut flat = m.clone();
     set_equation(&mut flat, &e, "a", 0.);
-    assert!(places(&flat)[text(&xi, "id")].x.is_nan(), "a flat line has no x-intercept");
+    assert!(
+        places(&flat)[text(&xi, "id")].x.is_nan(),
+        "a flat line has no x-intercept"
+    );
     let coordinates = |model: &Value| {
         body(model, &json!({}))
             .into_iter()
             .filter(|l| l.starts_with("\\coordinate") || l.contains("=0$"))
             .collect::<Vec<_>>()
     };
-    assert_eq!(coordinates(&flat).iter().filter(|l| l.starts_with("\\coordinate")).count(), 1);
+    assert_eq!(
+        coordinates(&flat)
+            .iter()
+            .filter(|l| l.starts_with("\\coordinate"))
+            .count(),
+        1
+    );
     assert_eq!(
         coordinates(&m),
         [
@@ -474,7 +617,10 @@ fn the_items_of_2_5() {
     );
     let mut none = m.clone();
     remove_ids(&mut none, std::slice::from_ref(&e));
-    assert!(list(&none, "points").is_empty(), "its intercepts go with it");
+    assert!(
+        list(&none, "points").is_empty(),
+        "its intercepts go with it"
+    );
 
     // an angle: the one less than a half turn, written as the angle pic, live on its points
     let (angle, id) = made(&four(), "angle", &["O", "B", "A"]);
@@ -484,22 +630,45 @@ fn the_items_of_2_5() {
         "from OB anticlockwise to OA",
     );
     let (other, _) = made(&four(), "angle", &["O", "A", "B"]);
-    assert_eq!(text(&list(&other, "items")[0], "from"), "B", "whichever side is clicked first");
+    assert_eq!(
+        text(&list(&other, "items")[0], "from"),
+        "B",
+        "whichever side is clicked first"
+    );
 
     // a circle and an arc, with the numbers they have now
-    let m = drawing(vec![point("O", 0., 0.), point("Q", 1.2, 1.6), point("S", -1.5, 0.)], vec![]);
+    let m = drawing(
+        vec![
+            point("O", 0., 0.),
+            point("Q", 1.2, 1.6),
+            point("S", -1.5, 0.),
+        ],
+        vec![],
+    );
     let (circle, _) = made(&m, "circle", &["O", "Q"]);
-    assert!(has(&circle, "\\draw (O) circle[radius=2];"), "a circle through Q");
-    assert!(has(&moved(&circle, "Q", 0., 3.), "\\draw (O) circle[radius=3];"), "following Q");
+    assert!(
+        has(&circle, "\\draw (O) circle[radius=2];"),
+        "a circle through Q"
+    );
+    assert!(
+        has(&moved(&circle, "Q", 0., 3.), "\\draw (O) circle[radius=3];"),
+        "following Q"
+    );
     let (arc, _) = made(&m, "arc", &["O", "S", "Q"]);
-    assert!(has(&arc, "\\draw (S) arc[start angle=180, end angle=413.13, radius=1.5];"));
+    assert!(has(
+        &arc,
+        "\\draw (S) arc[start angle=180, end angle=413.13, radius=1.5];"
+    ));
 
     // drop to both axes, dotted in the point's colour; equal-length ticks, one more each time
     let mut a = point("A", 2., 3.);
     a["colour"] = json!("red");
     let m = drawing(vec![point("O", 0., 0.), a], vec![]);
     let (both, _) = made(&m, "dropBoth", &["A"]);
-    assert!(has(&both, "\\draw[dotted, red] (A -| 0,0) -- (A) -- (A |- 0,0);"));
+    assert!(has(
+        &both,
+        "\\draw[dotted, red] (A -| 0,0) -- (A) -- (A |- 0,0);"
+    ));
     let (mut ticked, id) = made(&m, "ticks", &["O", "A"]);
     same(
         &list(&ticked, "items")[0],
@@ -508,14 +677,26 @@ fn the_items_of_2_5() {
     );
     for n in [2, 3, 1] {
         ticked = made(&ticked, "ticks", &["A", "O"]).0;
-        assert_eq!(list(&ticked, "items")[0]["ticks"].as_f64(), Some(f64::from(n)), "then {n}");
+        assert_eq!(
+            list(&ticked, "items")[0]["ticks"].as_f64(),
+            Some(f64::from(n)),
+            "then {n}"
+        );
     }
 
     // esvect only when \vv is written; bold writes what it did
     let named = model_of(&starter("vector-ratio"));
     let code = |style: Value| vector_code(&named, &read_style(style.as_object().unwrap()));
-    assert_eq!(code(json!({ "notation": "vv" })).packages, ["tikz", "esvect"], "esvect for \\vv");
-    assert_eq!(code(json!({ "notation": "bold" })), code(json!({})), "bold writes what it did");
+    assert_eq!(
+        code(json!({ "notation": "vv" })).packages,
+        ["tikz", "esvect"],
+        "esvect for \\vv"
+    );
+    assert_eq!(
+        code(json!({ "notation": "bold" })),
+        code(json!({})),
+        "bold writes what it did"
+    );
 
     // copied and pasted, a construction is built on the copies
     let (m, meet) = made(&four(), "meet", &["O", "A", "B", "C"]);
@@ -525,16 +706,23 @@ fn the_items_of_2_5() {
     let copy = list(&pasted, "points").last().unwrap();
     assert_eq!(text(&copy["of"], "kind"), "meet");
     for key in ["a", "b", "c", "d"] {
-        assert!(new.iter().any(|id| id == text(&copy["of"], key)), "built on the copied points");
+        assert!(
+            new.iter().any(|id| id == text(&copy["of"], key)),
+            "built on the copied points"
+        );
     }
 }
 
 #[test]
 fn version_5_only_with_what_is_new() {
-    let needs = |model: &Value, style: Value| {
-        model_of(model).needs_version_5(style.as_object().unwrap())
-    };
-    let old = ["vector-line", "vector-ratio", "vector-midpoints", "vector-projections"];
+    let needs =
+        |model: &Value, style: Value| model_of(model).needs_version_5(style.as_object().unwrap());
+    let old = [
+        "vector-line",
+        "vector-ratio",
+        "vector-midpoints",
+        "vector-projections",
+    ];
     for id in old {
         assert!(!needs(&starter(id), json!({})), "{id} stays as it was");
     }
@@ -552,19 +740,34 @@ fn version_5_only_with_what_is_new() {
     for (id, newer) in added {
         assert_eq!(needs(&starter(id), json!({})), newer, "{id}");
     }
-    assert!(needs(&made(&four(), "meet", &["O", "A", "B", "C"]).0, json!({})));
-    assert!(needs(&starter("vector-ratio"), json!({ "notation": "vec" })));
-    assert!(!needs(&made(&four(), "place", &["O", "A", "C"]).0, json!({})), "2.4’s v − u");
+    assert!(needs(
+        &made(&four(), "meet", &["O", "A", "B", "C"]).0,
+        json!({})
+    ));
+    assert!(needs(
+        &starter("vector-ratio"),
+        json!({ "notation": "vec" })
+    ));
+    assert!(
+        !needs(&made(&four(), "place", &["O", "A", "C"]).0, json!({})),
+        "2.4’s v − u"
+    );
     let beside = drawing(
         vec![point("A", 0., 0.), point("B", 0., 3.)],
-        vec![json!({ "id": "v", "kind": "vector", "a": "A", "b": "B", "label": { "text": "$a$", "side": "beside" } })],
+        vec![
+            json!({ "id": "v", "kind": "vector", "a": "A", "b": "B", "label": { "text": "$a$", "side": "beside" } }),
+        ],
     );
     assert!(needs(&beside, json!({})), "beside the arrow is version 5");
 
     // a point the tools make has its letter where it's clear (O below left)
     let mut m = empty();
     add_point(&mut m, "g1", P::new(1., 1.), false);
-    same(&list(&m, "points")[0]["label"], &json!({ "text": "$A$" }), "a new point’s letter");
+    same(
+        &list(&m, "points")[0]["label"],
+        &json!({ "text": "$A$" }),
+        "a new point’s letter",
+    );
     let mut m = empty();
     add_point(&mut m, "g1", P::new(0., 0.), false);
     same(
@@ -574,9 +777,32 @@ fn version_5_only_with_what_is_new() {
     );
 
     // the starters: where their constructions put things
-    close_pt(&starter("vector-parallelogram-law"), "C", 5.5, 3.5, "the parallelogram’s fourth corner");
-    close_pt(&starter("vector-cevians"), "G", 8. / 3., 4. / 3., "the medians meet at the centroid");
-    close_pt(&moved(&starter("vector-scalar-multiples"), "V", 1., 2.), "Km", 9., -2., "−v follows v");
+    close_pt(
+        &starter("vector-parallelogram-law"),
+        "C",
+        5.5,
+        3.5,
+        "the parallelogram’s fourth corner",
+    );
+    close_pt(
+        &starter("vector-cevians"),
+        "G",
+        8. / 3.,
+        4. / 3.,
+        "the medians meet at the centroid",
+    );
+    close_pt(
+        &moved(&starter("vector-scalar-multiples"), "V", 1., 2.),
+        "Km",
+        9.,
+        -2.,
+        "−v follows v",
+    );
     close_pt(&starter("vector-eqline"), "X", 3., 0., "the x intercept");
-    assert!(VectorModel::read(&json!({ "nothing": true })).unwrap().points.is_empty());
+    assert!(
+        VectorModel::read(&json!({ "nothing": true }))
+            .unwrap()
+            .points
+            .is_empty()
+    );
 }

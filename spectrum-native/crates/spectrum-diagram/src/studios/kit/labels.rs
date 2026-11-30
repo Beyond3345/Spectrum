@@ -4,7 +4,7 @@
 //! the labels placed before it. A label that touches one moves to the nearest place around the
 //! point it labels that touches none; a label already clear stays where it was.
 
-use super::{P, cubic_points, js_space};
+use super::{P, cubic_points, js_atan2, js_hypot, js_space};
 use crate::format::js_round;
 use crate::studios::structures::symbols;
 use crate::units::units_as_text;
@@ -101,7 +101,7 @@ pub(crate) fn anchor_for(d: P) -> Anchor {
     if d.x == 0. && d.y == 0. {
         return Anchor::Center;
     }
-    let sector = js_round(d.y.atan2(d.x) / (PI / 4.));
+    let sector = js_round(js_atan2(d.y, d.x) / (PI / 4.));
     #[allow(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
@@ -457,8 +457,8 @@ fn candidates(label: &Label) -> Vec<Label> {
         return vec![label.clone()];
     };
     let d0 = label.at.minus(around);
-    let gap = d0.x.hypot(d0.y);
-    let a0 = d0.y.atan2(d0.x);
+    let gap = js_hypot(d0.x, d0.y);
+    let a0 = js_atan2(d0.y, d0.x);
     let mut out: Vec<(Label, f64)> = vec![(label.clone(), 0.)];
     for step in 0..=8u8 {
         for turn in [0i8, 1, -1, 2, -2, 3, -3, 4] {

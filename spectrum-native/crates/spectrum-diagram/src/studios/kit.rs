@@ -11,7 +11,10 @@
 )]
 
 pub(crate) mod handwork;
+mod jsmath;
 pub(crate) mod labels;
+
+pub(crate) use jsmath::{js_atan2, js_hypot};
 
 use crate::format::{js_number, js_round};
 use crate::scene::Paint;
@@ -32,7 +35,7 @@ impl P {
     }
 
     pub fn dist(self, other: Self) -> f64 {
-        (self.x - other.x).hypot(self.y - other.y)
+        js_hypot(self.x - other.x, self.y - other.y)
     }
 
     #[must_use]
