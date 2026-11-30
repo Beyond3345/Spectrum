@@ -17,8 +17,9 @@ gpui-kit.workspace = true
 image.workspace = true
 regex.workspace = true
 serde = { workspace = true, features = ["derive"] }
-# a drawing's JSON keeps its keys in the order 2.8 wrote them
-serde_json = { workspace = true, features = ["preserve_order"] }
+# a drawing's JSON keeps its keys in the order 2.8 wrote them, and its numbers to the last bit
+# (without float_roundtrip serde_json reads 1.9333333333333331 as the double next to it)
+serde_json = { workspace = true, features = ["preserve_order", "float_roundtrip"] }
 sha2.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
