@@ -17,6 +17,10 @@ the crate; the ledger links here.
   `Resolver { http, search }`: `record_from_doi/arxiv/url/isbn`, `find(&Lookup)`, `book_editions`. Adds (blocking IO inside, one
   lock): `resolve_references(.., model, preview)`, `resolve_items(.., style)`, `add_reference`, `new_entry`, `commit_reference(.., style)`,
   `append_entries`, `bib_context` → `Resolved { results: Vec<ItemResult>, bib_file, bib_included, style, keys }` (`added()` keys for Zotero).
+- Agent tools (2.8's `researchTools.js`, the tools server's and later the in-app agent's): `bib_entries(root, file, main) ->
+  Vec<BibBrief>` (blocking), `search_bib(entries, query)`, `literature_search(&Resolver, query, limit) -> Vec<LiteraturePaper>`
+  (OpenAlex, then Semantic Scholar, then arXiv), `fetch_bibtex(&Resolver, id, author, year) -> FetchedBibtex { bibtex, level:
+  MatchLevel, found, note }` (a weak title match is `RefError::NotFound` listing the nearest five).
 - `SearchConfig::from_settings(&AppSettings, &KeyStore)`, `reference_records`, `web_search`. `Model { client, config }` for the
   model calls (split, triage).
 - `research`: `sources::{Source (.needs_key), all_sources, source, available(source, &keys), Preset, pinned_sources, DEFAULT_PINNED}`

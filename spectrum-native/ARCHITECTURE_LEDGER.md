@@ -12,8 +12,9 @@ What exists, so no session duplicates it. Update at the end of every session. Ke
 | spectrum-git | pure lib | core (git2 without https or ssh, similar, reqwest) |
 
 | spectrum-compile, -git, -convert | pure lib | core |
-| spectrum-ai (lib + bin `spectrum-tools`) | pure lib | core, compile, git, win-sandbox (rmcp, regex, sha2); never references, which depends on it |
+| spectrum-ai | pure lib | core, compile, git, win-sandbox (rmcp, regex, sha2); never references, which depends on it |
 | spectrum-references | pure lib | core, ai, compile (fancy-regex, quick-xml, reqwest, sha1, uuid) |
+| spectrum-tools (bin `spectrum-tools`) | pure bin | ai, references: the agent's tools server, its own crate as it links both |
 
 | spectrum-core | pure lib | — |
 | spectrum-compile, -ai, -references, -git | pure lib | core |
@@ -58,6 +59,7 @@ Each crate's API is in `crates/<crate>/API.md`; read only the ones your session 
 - `spectrum-diagram` — [API.md](crates/spectrum-diagram/API.md) — 9b: the composer's frame (2.8's file format, `Studio` trait, code ↔ canvas `Session`, canvas, gallery, preview, `ComposerView`); 9c: shared drawing (`draw`: grid points, Annotate, TeX-drawn symbols, label text) and the Circuits studio; 9d–9e implement `Studio` per studio and register it in `studios::built_in()`
 - `spectrum-win-sandbox` — [API.md](crates/spectrum-win-sandbox/API.md) — lib: Spectrum's side, every platform; bin `spectrum-win-sandbox.exe`: the worker
 - `spectrum-git` — [API.md](crates/spectrum-git/API.md) — session 8; blocking calls go off the UI thread, async ones on the Tokio runtime
+- `spectrum-tools` — bin only: `spectrum_ai::tools_main` with a `ToolHost` for spectrum-references' four agent tools (AG38)
 - `spectrum-references` — [API.md](crates/spectrum-references/API.md) — session 7 logic, 7b key sources, citation standards, claims; UI in spectrum-app (`research`, `references`). Async network on Tokio; file IO blocking
 
 ### spectrum-ui (the only crate besides theme that imports `gpui_kit::component`)

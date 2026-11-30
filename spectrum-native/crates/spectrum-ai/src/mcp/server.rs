@@ -300,10 +300,19 @@ fn toolchain() -> Option<SharedToolchain> {
 /// `spectrum-tools --root <copy> --state <folder> [--compile --main <file> --engine <engine>]`: the server over
 /// stdio until the agent closes it, or one compile of the copy with its answer on stdout (for Spectrum's preview
 /// of an agent's draft). The result is the process's exit code.
-pub fn serve_main(args: &[String]) -> u8 {
+pub fn serve_main(args: &[String], host: impl FnOnce(&ToolsServer) -> Arc<dyn ToolHost>) -> u8 {
     let (Some(root), Some(state)) = (argument(args, "--root"), argument(args, "--state")) else {
         return 2;
     };
+    // the session gives this process its gate through the proxy variables: every connection goes there
+    let vars: std::collections::BTreeMap<String, String> = std::env::vars().collect();
+    spectrum_core::net::use_proxy(spectrum_core::net::shell_proxy(&vars).map(
+        |(server, no_proxy)| spectrum_core::net::Proxy {
+            server,
+            no_proxy,
+            source: spectrum_core::net::ProxySource::Shell,
+        },
+    ));
     let Ok(runtime) = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
@@ -312,6 +321,7 @@ pub fn serve_main(args: &[String]) -> u8 {
     };
     let mut server = ToolsServer::new(PathBuf::from(root), PathBuf::from(state));
     server.toolchain = toolchain();
+    server.host = host(&server);
     runtime.block_on(async move {
         if args.iter().any(|a| a == "--compile") {
             let mut input = Map::new();
