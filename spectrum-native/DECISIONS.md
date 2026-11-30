@@ -1132,3 +1132,27 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
      over the tiles, the cursor shown as the accent border. (`assistant/review.rs`, `home/keys.rs`)
 355. **Plan deviation**: the review bar is an addition in the calm style (subtle fill, accent ring when
      focused, key tags).
+
+## Remaining parity rows and stale ticks (fin-f)
+
+356. **Verified already built and ticked**: DC6, DC28, N19, N21, S-DC2, DK7, S-GH1; N18 is now asserted
+     for every 2.8 file and starter.
+357. **DC24: each Symbol sets row says what the set adds and its state**: In use, Checking your
+     preamble…, Clashes with … (2.8's reason) or Ready, from the preamble's packages and libraries.
+358. **AG5: costs come from the provider, else the user's own price in its currency, else models.dev
+     in US dollars, summed separately per currency and never added across.** WS2: a switch per search
+     connection, and the default is always tried first, even when it isn't in the list. A8: the
+     Assistant keeps each chat's persona and restores it when the chat reopens.
+359. **AG11/RS10: the in-app agent gets `literature_search`, `read_source` (the open copy or abstract,
+     read with PDFium) and `record_claim`** (the claim's line, keys and quote are checked word for word).
+     (`spectrum-references/src/source.rs`)
+360. **G17: templates follow the user through `spectrum-settings`** (`Templates::sync_shared`),
+     replacing entry 178's "templates aren't shared".
+361. **AG38: `spectrum-tools` is its own crate** (spectrum-references depends on spectrum-ai, so the
+     tools host can't live in either) and adds the four bibliography tools; it ships in the Mac package.
+362. **A4: Review side by side sends an answer's edits into the agent's review, with the PDF before and
+     after. AG32: binary files are applied or rejected whole, and unfinished applies get a recovery row**
+     (shown even when no agent is set up). The Assistant review header's label now wraps.
+363. **Left partial**: N13's reusable sub-circuits and Typst CeTZ/Zap output are plan additions beyond
+     2.8.1, and Zap isn't in the offline Typst cache to preview or test; WS1's model-own web search is
+     WS3's feature (kept out by the user).
