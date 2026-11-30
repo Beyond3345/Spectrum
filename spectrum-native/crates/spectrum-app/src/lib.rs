@@ -17,6 +17,7 @@ pub mod insert;
 pub mod insights;
 pub mod instance;
 pub mod instructions;
+pub mod jyutping_sheet;
 pub mod languages;
 #[cfg(target_os = "macos")]
 mod launch_services;

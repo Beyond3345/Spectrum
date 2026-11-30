@@ -27,77 +27,18 @@ use std::sync::Arc;
 
 /// The editor toolbar, left to right along the calm pastel spectrum: warm authoring, then cool
 /// inspection and AI (plan Section 3).
-const TOOLBAR: [(ToolbarSlot, SpectrumIcon, &str, &str); 10] = [
-    (
-        ToolbarSlot::Insert,
-        SpectrumIcon::Insert,
-        "Insert",
-        "the editor",
-    ),
-    (
-        ToolbarSlot::Figure,
-        SpectrumIcon::Figure,
-        "Figure",
-        "the editor",
-    ),
-    (
-        ToolbarSlot::Table,
-        SpectrumIcon::Table,
-        "Table",
-        "the editor",
-    ),
-    (
-        ToolbarSlot::Diagram,
-        SpectrumIcon::Diagram,
-        "Diagram",
-        "the diagram composer",
-    ),
-    (
-        ToolbarSlot::Jyutping,
-        SpectrumIcon::Jyutping,
-        "Jyutping",
-        "the converters",
-    ),
-    (
-        ToolbarSlot::Insights,
-        SpectrumIcon::Insights,
-        "Insights",
-        "the editor",
-    ),
-    (
-        ToolbarSlot::Grammar,
-        SpectrumIcon::Grammar,
-        "Grammar",
-        "the checkers' editor wiring",
-    ),
-    (
-        ToolbarSlot::Tools,
-        SpectrumIcon::Tools,
-        "Tools",
-        "the compile and version panels",
-    ),
-    (
-        ToolbarSlot::Assistant,
-        SpectrumIcon::Assistant,
-        "Assistant",
-        "the assistant",
-    ),
-    (
-        ToolbarSlot::Agent,
-        SpectrumIcon::Agent,
-        "Agent",
-        "the agent",
-    ),
+const TOOLBAR: [(ToolbarSlot, SpectrumIcon, &str); 10] = [
+    (ToolbarSlot::Insert, SpectrumIcon::Insert, "Insert"),
+    (ToolbarSlot::Figure, SpectrumIcon::Figure, "Figure"),
+    (ToolbarSlot::Table, SpectrumIcon::Table, "Table"),
+    (ToolbarSlot::Diagram, SpectrumIcon::Diagram, "Diagram"),
+    (ToolbarSlot::Jyutping, SpectrumIcon::Jyutping, "Jyutping"),
+    (ToolbarSlot::Insights, SpectrumIcon::Insights, "Insights"),
+    (ToolbarSlot::Grammar, SpectrumIcon::Grammar, "Grammar"),
+    (ToolbarSlot::Tools, SpectrumIcon::Tools, "Tools"),
+    (ToolbarSlot::Assistant, SpectrumIcon::Assistant, "Assistant"),
+    (ToolbarSlot::Agent, SpectrumIcon::Agent, "Agent"),
 ];
-
-/// Says plainly that a control's feature isn't in this build yet.
-pub(super) fn not_built(window: &mut Window, cx: &mut App, name: &str, comes_with: &str) {
-    let notice = UserNotice::new(
-        format!("{name} isn't in this build yet"),
-        format!("It arrives with {comes_with}."),
-    );
-    show_notice(window, cx, &notice, Tone::Info);
-}
 
 /// A clearly labelled empty slot that another part of the rewrite fills.
 fn slot(
@@ -638,12 +579,7 @@ impl WorkspaceView {
         let agent_open = self.agent_open();
         let agent_dot = self.agent_dot_colour(theme, cx);
         let insert = self.insert_button(theme, cx);
-        let button = |(slot, glyph, name, comes_with): (
-            ToolbarSlot,
-            SpectrumIcon,
-            &'static str,
-            &'static str,
-        )| {
+        let button = |(slot, glyph, name): (ToolbarSlot, SpectrumIcon, &'static str)| {
             let button = IconButton::pastel(name, glyph, slot, theme).tooltip(name);
             let button = if slot == ToolbarSlot::Agent {
                 button.active(agent_open).on_click(|_, window, cx| {
@@ -674,12 +610,13 @@ impl WorkspaceView {
                 button.on_click(
                     cx.listener(move |this, _, window, cx| this.open_floats(tab, window, cx)),
                 )
-            } else if slot == ToolbarSlot::Diagram {
+            } else if slot == ToolbarSlot::Jyutping {
+                button.on_click(cx.listener(|this, _, window, cx| this.open_jyutping(window, cx)))
+            } else {
+                // Diagram (Insert has its own menu button)
                 button.on_click(|_, window, cx| {
                     window.dispatch_action(Box::new(crate::actions::DrawDiagram), cx);
                 })
-            } else {
-                button.on_click(move |_, window, cx| not_built(window, cx, name, comes_with))
             };
             super::agent::with_dot(
                 button,
@@ -1022,6 +959,7 @@ impl Render for WorkspaceView {
             .children(self.review_reader(cx))
             .children(self.checkpoint_sheet(window, cx))
             .children(self.convert_sheet())
+            .children(self.jyutping_sheet_view())
             .children(self.instructions_sheet.as_ref().map(|(s, _)| s.clone()))
             .when(self.compile_menu, |d| {
                 // a click anywhere else (the chevron too) closes the menu

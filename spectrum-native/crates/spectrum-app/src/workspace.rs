@@ -20,6 +20,7 @@ mod grammar;
 mod inserting;
 mod insights;
 mod jump;
+mod jyutping;
 mod jyutping_compile;
 mod language;
 mod logs;
@@ -76,6 +77,7 @@ pub use files::FileKind;
 pub(crate) use grammar::{project_languages, set_project_languages};
 pub use jump::Jump;
 pub use logs::LogFilter;
+pub(crate) use preview::draw_pdf_page;
 pub use text_search::SearchSwitch;
 pub(crate) use words::{add_word, read_words, remove_word, user_dictionary};
 
@@ -266,6 +268,7 @@ pub struct WorkspaceView {
     text_search: text_search::TextSearch,
     /// Convert to Typst / LaTeX project…'s sheet (P29).
     convert: Option<(Entity<crate::convert::ConvertView>, Subscription)>,
+    jyutping: jyutping::Open,
     /// Check grammar in the PDF's place, and the project's own language list (session 5d).
     grammar: Option<grammar::Grammar>,
     project_languages: Option<Vec<String>>,
@@ -501,6 +504,7 @@ impl WorkspaceView {
             checkpoints: checkpoints::CheckpointsGlue::default(),
             text_search: text_search::TextSearch::default(),
             convert: None,
+            jyutping: None,
             grammar: None,
             project_languages: None,
             todos,

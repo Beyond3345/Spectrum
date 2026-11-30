@@ -491,3 +491,49 @@ fn compile_extras_chapters_scratch_and_previews(cx: &mut TestAppContext) {
     t.wait("the figure preview", |w, _| w.figure_drawn());
     t.cx.read(|cx| assert_eq!(t.workspace.read(cx).figure_preview(), Some("equation")));
 }
+
+/// The Jyutping sheet's In the .tex file (I27): Add to preamble writes the package into the open main file
+/// editor, and Wrap selection in \xjyutping* wraps the editor's selection.
+#[gpui_kit::test]
+fn jyutping_sheet_adds_the_package_and_wraps_the_selection(cx: &mut TestAppContext) {
+    use spectrum_app::jyutping_sheet::WrapAsk;
+    use spectrum_convert::jyutping::JyutpingMode;
+    let mut t = open(&[("main.tex", MAIN_TEX)], cx);
+    t.update(WorkspaceView::open_jyutping);
+    t.wait("the sheet", |w, _| w.jyutping_sheet().is_some());
+    let sheet =
+        t.cx.read(|cx| t.workspace.read(cx).jyutping_sheet().cloned())
+            .unwrap();
+    t.cx.update(|_, cx| {
+        sheet.update(cx, |s, cx| {
+            s.set_mode(JyutpingMode::Manual, cx);
+            s.preamble(false, cx);
+        });
+    });
+    t.cx.run_until_parked();
+    let (text, _) = t.editor();
+    let package = text
+        .find("\\usepackage")
+        .expect("the package is in the preamble");
+    assert!(text[package..].contains("xjyutping"), "{text}");
+    assert!(package < text.find("\\begin{document}").unwrap());
+
+    let at = text.find("every element").unwrap();
+    t.update(|w, _, cx| {
+        w.editor().unwrap().update(cx, |e, cx| {
+            e.set_selections(
+                SelectionSet::new(vec![spectrum_editor::Selection::new(at, at + 5)], 0),
+                cx,
+            );
+        });
+    });
+    t.cx.update(|_, cx| sheet.update(cx, |s, cx| s.wrap(WrapAsk::Star, cx)));
+    t.cx.run_until_parked();
+    assert!(t.editor().0.contains("\\xjyutping*{every} element"));
+    t.cx.read(|cx| {
+        assert!(
+            t.workspace.read(cx).jyutping_sheet().is_none(),
+            "a wrap closes the sheet"
+        );
+    });
+}

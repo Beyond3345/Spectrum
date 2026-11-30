@@ -1,5 +1,5 @@
 // Session 11g-3's other screens: the Files box searching the project's text (F17/F18) and the Convert sheet
-// (P29/LT1/LT4) before, done and without pandoc, at the default window and at its narrowest (860 × 520,
+// (P29/LT1/LT4) before, done and without pandoc, and the Jyutping sheet (I25–I30), at the default window and at its narrowest (860 × 520,
 // sidebar 200 px), light and dark.
 
 use super::{
@@ -106,6 +106,30 @@ pub(super) fn screens(cx: &mut VisualTestAppContext, paths: &AppPaths, dir: &Pat
                 });
             });
             save(cx, window, &format!("convert-pandoc-{size}{suffix}"));
+
+            // the Jyutping sheet (I25/I27/I28/I30): Off, then In the .tex file with its options
+            cx.update(|cx| view.update(cx, spectrum_app::convert::ConvertView::close));
+            cx.update_window(window.into(), |_, window, cx| {
+                workspace.update(cx, |w, cx| w.open_jyutping(window, cx));
+            })
+            .unwrap();
+            for _ in 0..4 {
+                settle(cx);
+            }
+            save(cx, window, &format!("jyutping-off-{size}{suffix}"));
+            let sheet = cx
+                .read(|cx| workspace.read(cx).jyutping_sheet().cloned())
+                .unwrap();
+            cx.update(|cx| {
+                sheet.update(cx, |s, cx| {
+                    s.set_mode(spectrum_convert::jyutping::JyutpingMode::Manual, cx);
+                });
+            });
+            for _ in 0..4 {
+                settle(cx);
+            }
+            save(cx, window, &format!("jyutping-manual-{size}{suffix}"));
+            cx.update(|cx| sheet.update(cx, spectrum_app::jyutping_sheet::JyutpingSheet::close));
         }
     }
 }

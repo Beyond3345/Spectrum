@@ -424,3 +424,12 @@ the crate; the ledger links here.
   `error`, `made`, `show_result(steps, result)` (snapshots); emits `ConvertEvent::{Close, Open(root)}`. `target_for(main_file)` gives
   the menu label. Home: a project's menu → `Sheet::Convert`; workspace: switcher menu → `begin_convert`, `convert_view()`.
   Snapshots `files-search-*`, `convert-*` (`SPECTRUM_SNAPSHOT_ONLY=parity3`).
+
+## Jyutping sheet (11g-3; `jyutping_sheet.rs`, `jyutping_sheet/view.rs`, `workspace/jyutping.rs`)
+
+- `JyutpingSheet::new(JyutpingContext, window, cx)`: `mode`/`set_mode`, `options`/`set_choice`/`set_lazy`, `pick_font(Option<id>)`,
+  `reset`, `preview_state`, `current`/`stored`, `preamble(remove)` → `preamble_done(loaded)`, `wrap(WrapAsk::{Scope, Star, Insert})`,
+  `close`. Emits `JyutpingEvent::{Preamble { setting, remove }, Wrap(ask), Close}`.
+- Workspace: `open_jyutping` (toolbar 粵, Insert › Jyutping…), `jyutping_sheet()`. `crate::workspace::draw_pdf_page(pdf, scale)` draws
+  a PDF's first page on white. Snapshots `jyutping-*` (`SPECTRUM_SNAPSHOT_ONLY=parity3`).
+- spectrum-ui `sheet`: the panel is now bounded by the window as well as 640 px; a body that should scroll is `flex_1().min_h_0()`.
