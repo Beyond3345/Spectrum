@@ -4,6 +4,8 @@
 //! happens in the workspace. The preview compiles the saved diagram through the project's own
 //! engine on the Tokio runtime.
 
+mod sheets;
+
 use super::WorkspaceView;
 use super::compile::{latex_engine, toolchain};
 use crate::insert::FloatsTab;
@@ -14,11 +16,13 @@ use gpui_kit::{
     AnyWindowHandle, AppContext as _, Bounds, Context, Entity, Subscription, Task, WeakEntity,
     Window, WindowBackgroundAppearance, WindowBounds, WindowOptions, px, size,
 };
+use sheets::with_folder;
 use spectrum_compile::{
-    CompileOutcome, CompileRequest, CompileStatus, LatexEngine, Runner, Severity, Toolchain, Trust,
-    with_tex_folder,
+    CompileOutcome, CompileRequest, CompileStatus, LatexEngine, Runner, Severity, Trust,
 };
 use spectrum_core::UserNotice;
+use spectrum_diagram::preview::SheetOutcome;
+use spectrum_diagram::studio::Sheet;
 use spectrum_diagram::{
     ComposerEvent, ComposerOptions, ComposerView, DiagramLanguage, PreviewCompiler, PreviewError,
     PreviewJob, PreviewOutcome, has_drawing,
@@ -168,14 +172,9 @@ impl PreviewCompiler for Compiler {
                 return failed("Spectrum couldn’t find its engines.");
             };
             let compiled = spawn_tokio(async move {
-                let mut tools: Toolchain = (*tools).clone();
-                if !tex_folder.is_empty()
-                    && let Some(path) =
-                        with_tex_folder(Path::new(&tex_folder), tools.engines.search_path())
-                {
-                    tools.engines = tools.engines.with_search_path(path);
-                }
-                runner.compile(&tools, &request, None).await
+                runner
+                    .compile(&with_folder(&tools, &tex_folder), &request, None)
+                    .await
             })
             .await;
             match compiled {
@@ -187,6 +186,10 @@ impl PreviewCompiler for Compiler {
 
     fn stop(&self) {
         self.runner.cancel();
+    }
+
+    fn draw_sheet(&self, sheet: Sheet) -> BoxFuture<'static, SheetOutcome> {
+        sheets::draw(self, sheet)
     }
 }
 

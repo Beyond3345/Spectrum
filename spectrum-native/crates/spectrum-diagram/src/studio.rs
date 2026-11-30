@@ -319,6 +319,10 @@ impl FieldValue {
     }
 }
 
+/// The fold of the Style a studio lists a drawing's symbol sets under (a toggle each): the
+/// palette then ends with "Symbol sets…", which opens it.
+pub const SETS_FOLD: &str = "Symbol sets";
+
 /// What's selected, for the inspector panel: Blueprint 9's `SELECTED: RESISTOR` and its rows.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Inspector {
@@ -468,6 +472,10 @@ pub trait Studio: Send + Sync {
         false
     }
 
+    /// Settings changed (and once when the composer opens): a studio that follows any of them
+    /// (the university styles switched off, symbols from other packages) keeps what it needs.
+    fn use_settings(&self, _settings: &AppSettings) {}
+
     /// What Copy keeps of these items.
     fn copy(&self, _drawing: &Drawing, _ids: &[String]) -> Option<Value> {
         None
@@ -495,6 +503,13 @@ impl Studios {
 
     pub fn get(&self, id: StudioId) -> Option<Arc<dyn Studio>> {
         self.0.iter().find(|s| s.id() == id).cloned()
+    }
+
+    /// Settings for every studio that follows them.
+    pub fn use_settings(&self, settings: &AppSettings) {
+        for studio in &self.0 {
+            studio.use_settings(settings);
+        }
     }
 
     /// The studio that draws this drawing: its mode's parent studio (N18), when it is built and

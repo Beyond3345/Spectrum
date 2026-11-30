@@ -32,3 +32,6 @@ write("assets/diagram/catalogue.json", catalogue)
 write("assets/diagram/thumbs.json", thumbs, 0)
 write("assets/diagram/starters.json", starters, 0)
 write("crates/spectrum-diagram/tests/fixtures/compat.json", compat, 0)
+# session 9c: the circuit catalogue, the symbol sets' TeX and 2.8's code for the Circuits studio's tests
+write("assets/diagram/circuit.json", json.load(open(f"{src}/circuit.json")))
+write("crates/spectrum-diagram/tests/fixtures/circuits.json", json.load(open(f"{src}/circuits-fixture.json")))

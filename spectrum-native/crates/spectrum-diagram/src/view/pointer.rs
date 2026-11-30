@@ -329,6 +329,11 @@ impl ComposerView {
                 self.changed(window, cx);
             }
         }
+        // a drag of the selection or of a handle has ended: a studio whose items take hold of what
+        // they are dropped on (a circuit's wires on pins) settles them
+        if matches!(drag, Drag::Move { .. } | Drag::Handle { .. }) {
+            self.run_command("settle", window, cx);
+        }
         if let Some(editor) = self.editor_mut() {
             editor.fields_for.clear();
         }
@@ -350,7 +355,15 @@ impl ComposerView {
         };
         if let Some(made) = editor.session.gesture(&gesture) {
             editor.selection = made;
-            editor.tool = "select".into();
+            // the switch's own tools stay (wire after wire); a palette part goes back to Select
+            let stays = editor.session.studio().is_some_and(|s| {
+                s.tools(editor.studio_tab)
+                    .iter()
+                    .any(|t| t.id == editor.tool)
+            });
+            if !stays {
+                editor.tool = "select".into();
+            }
             self.changed(window, cx);
         }
         cx.notify();

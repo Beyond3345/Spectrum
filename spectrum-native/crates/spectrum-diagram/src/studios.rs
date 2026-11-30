@@ -1,6 +1,7 @@
 //! The studios this build has. Sessions 9c–9e add theirs here: Circuits, Structures & Mechanics,
 //! Maths & Geometry, Plots & Data, and the rest of Graphs & Flow.
 
+pub mod circuits;
 pub(crate) mod form;
 pub mod graphs;
 pub(crate) mod kit;
@@ -14,6 +15,7 @@ use std::sync::Arc;
 pub fn built_in() -> Studios {
     Studios::new(vec![
         Arc::new(graphs::Graphs),
+        Arc::new(circuits::Circuits::new()),
         Arc::new(structures::Structures),
         Arc::new(maths::Maths),
     ])

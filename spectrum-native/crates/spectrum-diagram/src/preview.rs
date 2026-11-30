@@ -5,6 +5,7 @@
 //! the saved diagram file through spectrum-compile on the Tokio runtime; tests give it a stub.
 
 use crate::format::DiagramLanguage;
+use crate::studio::Sheet;
 use futures::future::BoxFuture;
 use gpui_kit::RenderImage;
 use spectrum_pdf::{PageColour, PdfEngine, PixelRect, RenderRequest, page_pixels};
@@ -43,12 +44,34 @@ pub struct PreviewOutcome {
     pub stopped: bool,
 }
 
+/// What a [`Sheet`]'s compile came to. TeX carries on past a part's error, so a PDF with errors
+/// is still an answer.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SheetOutcome {
+    pub pdf: Option<PathBuf>,
+    /// TeX's log, with the lines the sheet's `\typeout`s wrote.
+    pub log: String,
+    /// Why there is no PDF (user copy).
+    pub failure: Option<String>,
+}
+
 /// Compiles a diagram file off the UI thread. A new job stops the one before it.
 pub trait PreviewCompiler: Send + Sync {
     fn compile(&self, job: PreviewJob) -> BoxFuture<'static, PreviewOutcome>;
 
     /// Stops the compile running, if any (the diagram was deleted, the window closed).
     fn stop(&self) {}
+
+    /// Compiles a studio's sheet. It neither stops nor is stopped by [`Self::compile`], and
+    /// several may run at once.
+    fn draw_sheet(&self, _sheet: Sheet) -> BoxFuture<'static, SheetOutcome> {
+        Box::pin(async {
+            SheetOutcome {
+                failure: Some("The symbols need TeX, which isn’t available here.".into()),
+                ..SheetOutcome::default()
+            }
+        })
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

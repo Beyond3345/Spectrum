@@ -153,6 +153,7 @@ impl ComposerView {
             fields: Vec::new(),
             fields_for: String::new(),
             field_subscriptions: Vec::new(),
+            folds: std::collections::BTreeMap::new(),
             clipboard: None,
             preview: Preview::default(),
             preview_open: true,
@@ -172,6 +173,7 @@ impl ComposerView {
             rel,
         };
         self.screen = Screen::Editor(Box::new(editor));
+        self.ask_sheets(cx);
         // the first picture, of the file as it is
         self.compile(window, cx);
     }
@@ -201,6 +203,7 @@ impl ComposerView {
         }));
         set_text(&document, &code, cx);
         self.schedule_refresh(window, cx);
+        self.ask_sheets(cx);
         cx.notify();
     }
 
@@ -246,6 +249,7 @@ impl ComposerView {
                 {
                     editor.scene = editor.session.scene();
                     editor.fields_for.clear();
+                    this.ask_sheets(cx);
                 }
                 cx.notify();
             });

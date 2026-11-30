@@ -129,6 +129,7 @@ impl Session {
         };
         let mark = read.mark.map(|m| format!("{m}\n")).unwrap_or_default();
         let studio = read.drawing.as_ref().and_then(|d| studios.for_drawing(d));
+        let mut rewritten = false;
         if let (Some(drawing), Some(studio)) = (&read.drawing, studio) {
             session.studio = Some(studio);
             session.drawing = Some(drawing.clone());
@@ -137,6 +138,15 @@ impl Session {
                 session.reparse();
                 Opened::Edited
             } else {
+                // drawn by an older build whose writing has changed since (a circuit from before
+                // every style key was written): the code is written again as this build draws it
+                // and the file saved once more, as 2.8 did on opening (its needsSave)
+                if let Some(drawn) = session.drawn(&[])
+                    && drawn != session.code
+                {
+                    session.code = drawn;
+                    rewritten = true;
+                }
                 Opened::Drawn
             };
         } else {
@@ -148,7 +158,7 @@ impl Session {
                 session.adopt();
             }
         }
-        session.changed = false;
+        session.changed = rewritten;
         session.history.now = session.drawing.as_ref().map(snapshot).unwrap_or_default();
         session
     }
