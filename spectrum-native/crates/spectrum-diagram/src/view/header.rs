@@ -164,7 +164,8 @@ impl ComposerView {
                     ),
                 );
         }
-        let compiles = editor.session.language() != DiagramLanguage::Mermaid;
+        // Every diagram language (TikZ, Typst, Mermaid) compiles a preview now (9e DC48).
+        let compiles = true;
         // the drawing's own conventions: the inspector shows them when nothing is selected
         let styled = editor
             .session
@@ -394,8 +395,7 @@ impl ComposerView {
         if !session.drawable() {
             let why = match (session.opened(), editor.parent_studio(), session.language()) {
                 (_, _, DiagramLanguage::Mermaid) => {
-                    "Mermaid diagrams are written as text. Drawing them arrives with Graphs & Flow."
-                        .to_owned()
+                    "Mermaid diagrams are written as text and rendered to the preview.".to_owned()
                 }
                 (Opened::NoStudio, Some(studio), _)
                     if self.options.studios.get(studio).is_some() =>
