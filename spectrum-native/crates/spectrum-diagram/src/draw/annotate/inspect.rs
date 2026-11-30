@@ -34,7 +34,7 @@ const WIDTHS: Options = &[
 ];
 const LOOPS: Options = &[("", "None"), ("cw", "Clockwise"), ("ccw", "Anticlockwise")];
 const MEASURES: Options = &[
-    ("", "Along the line between its ends"),
+    ("", "Between its ends"),
     ("x", "Across"),
     ("y", "Up and down"),
 ];

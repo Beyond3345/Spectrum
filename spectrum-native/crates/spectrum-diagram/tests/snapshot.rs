@@ -231,7 +231,7 @@ mod mac {
             std::fs::write(root.join("diagrams").join(name), fixture(from)).unwrap();
         }
         let amplifier = spectrum_diagram::catalogue::starter("common-emitter")
-            .and_then(|s| s.file_text())
+            .and_then(spectrum_diagram::catalogue::Starter::file_text)
             .unwrap();
         std::fs::write(root.join("diagrams/amplifier.tex"), amplifier).unwrap();
         // a picture for the preview, when PDFium is here to draw it

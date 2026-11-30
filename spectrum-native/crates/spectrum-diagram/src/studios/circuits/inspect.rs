@@ -78,8 +78,8 @@ const DIRS: [(&str, &str); 3] = [
 const POLES: [(&str, &str); 3] = [("", "None"), ("*", "Filled dot"), ("o", "Open dot")];
 const ROUTES: [(&str, &str); 3] = [
     ("--", "Straight"),
-    ("-|", "Across, then up or down"),
-    ("|-", "Up or down, then across"),
+    ("-|", "Across, then up/down"),
+    ("|-", "Up/down, then across"),
 ];
 const ARROWS: [(&str, &str); 4] = [
     ("", "None"),

@@ -357,7 +357,7 @@ fn a_circuit_opens_on_the_canvas_with_its_folds_commands_and_symbol_sets(cx: &mu
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(dir.path().join("diagrams")).unwrap();
     let text = crate::catalogue::starter("common-emitter")
-        .and_then(|s| s.file_text())
+        .and_then(crate::catalogue::Starter::file_text)
         .unwrap();
     let file = dir.path().join("diagrams/amplifier.tex");
     std::fs::write(&file, text).unwrap();

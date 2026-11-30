@@ -202,7 +202,7 @@ const RESISTORS: [(&str, &str); 3] = [
 const VOLTAGES: [(&str, &str); 5] = [
     ("", "As the symbols"),
     ("american", "+ and − (American)"),
-    ("european", "Curved arrow (European)"),
+    ("european", "Curved arrow (Eur.)"),
     ("straight", "Straight arrow"),
     ("raised", "+ and −, raised"),
 ];
@@ -217,7 +217,7 @@ const DIODES: [(&str, &str); 3] = [
     ("stroke", "Outlined with a bar"),
 ];
 const LABELS: [(&str, &str); 3] = [
-    ("smart", "Upright unless nearly along the part"),
+    ("smart", "Upright unless along"),
     ("straight", "Always upright"),
     ("rotate", "Along the part"),
 ];

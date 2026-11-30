@@ -521,7 +521,20 @@ impl ComposerView {
             }
         };
         let row = div().flex().gap(px(6.)).text_size(px(11.5));
-        if matches!(field.kind, FieldKind::Toggle | FieldKind::Choice(_)) {
+        // a choice too long to sit beside its label goes under it, so nothing leaves the panel
+        let chosen = match &field.kind {
+            FieldKind::Choice(options) => options
+                .iter()
+                .find(|(value, _)| *value == field.value.text())
+                .map_or(0, |(_, label)| label.chars().count()),
+            _ => 0,
+        };
+        let beside = match field.kind {
+            FieldKind::Toggle => true,
+            FieldKind::Choice(_) => field.label.chars().count() + chosen <= 22,
+            _ => false,
+        };
+        if beside {
             row.items_center()
                 .justify_between()
                 .child(label)
@@ -531,7 +544,7 @@ impl ComposerView {
             row.flex_col()
                 .gap(px(3.))
                 .child(label)
-                .child(control)
+                .child(div().flex().max_w_full().overflow_hidden().child(control))
                 .into_any_element()
         }
     }
