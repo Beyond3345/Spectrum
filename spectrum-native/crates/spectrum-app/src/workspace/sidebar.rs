@@ -1,7 +1,7 @@
 //! The left sidebar: the Files / Research / To-dos strip, the Files tree with its name field and
 //! right-click menu, and the Outline and Settings docked at its foot.
 
-use super::files::{self, FileItem, visible};
+use super::files::{self, FileItem};
 use super::{FileKind, NameFor, WorkspaceView};
 use crate::actions::{EditDiagram, MoveFileToBin, NewFile, NewFolder, RefreshFiles, RenameFile};
 use crate::file_ops::{self, BIN};
@@ -65,7 +65,8 @@ pub(super) fn glyph(theme: &SpectrumTheme, item: &FileItem, open: bool) -> (Icon
 }
 
 /// The tree's right-click menu. `folder` is where a new bibliography goes (the row's own folder,
-/// or the project's top); `reveal` is the absolute path Show in Finder opens, for a row.
+/// or the project's top); `reveal` is the absolute path Show in Finder opens, for a row; `set_main`
+/// is the document the row can make the project's main file.
 fn menu(
     menu: PopupMenu,
     on_file: bool,
@@ -73,6 +74,7 @@ fn menu(
     entity: &WeakEntity<WorkspaceView>,
     folder: PathBuf,
     reveal: Option<PathBuf>,
+    set_main: Option<PathBuf>,
 ) -> PopupMenu {
     let menu = if diagram {
         menu.menu("Edit diagram", Box::new(EditDiagram)).separator()
@@ -89,9 +91,20 @@ fn menu(
         .menu("New file…", Box::new(NewFile))
         .menu("New folder…", Box::new(NewFolder))
         .item(new_bib);
+    let set_main = set_main.map(|rel| {
+        let entity = entity.clone();
+        PopupMenuItem::new("Set as main file").on_click(move |_, window, cx| {
+            let _ = entity.update(cx, |this, cx| this.set_main_file(&rel, window, cx));
+        })
+    });
     let menu = if on_file {
-        menu.separator()
-            .menu("Rename…", Box::new(RenameFile))
+        let menu = menu.separator();
+        let menu = if let Some(item) = set_main {
+            menu.item(item)
+        } else {
+            menu
+        };
+        menu.menu("Rename…", Box::new(RenameFile))
             .menu(format!("Move to {BIN}…"), Box::new(MoveFileToBin))
     } else {
         menu
@@ -171,18 +184,25 @@ impl WorkspaceView {
         )
     }
 
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the tree's rows, their badges and their menus, in one place"
+    )]
     fn files(&self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let renaming = self.naming.as_ref().and_then(|n| match &n.what {
             NameFor::Rename(rel) => Some(rel.clone()),
             _ => None,
         });
         let creating = self.naming.is_some() && renaming.is_none();
+        let query = self.filter.read(cx).value().trim().to_owned();
+        let filtering = !query.is_empty();
+        let shown = files::filter_visible(&self.items, &self.expanded, &query);
         let entity = cx.entity().downgrade();
         let mut rows: Vec<AnyElement> = Vec::new();
         if creating && let Some(field) = self.name_field(theme) {
             rows.push(field);
         }
-        for ix in visible(&self.items, &self.expanded) {
+        for &ix in &shown {
             let item = &self.items[ix];
             if renaming.as_ref() == Some(&item.rel) {
                 if let Some(field) = self.name_field(theme) {
@@ -192,7 +212,8 @@ impl WorkspaceView {
             }
             let rel = item.rel.clone();
             let pick = rel.clone();
-            let open = item.is_dir() && self.expanded.contains(&item.rel);
+            // while filtering the matches are shown under their folders whatever the tree's state
+            let open = item.is_dir() && (filtering || self.expanded.contains(&item.rel));
             let (glyph, tint) = glyph(theme, item, open);
             let is_dir = item.is_dir();
             let diagram = self.is_diagram(&item.rel);
@@ -202,6 +223,10 @@ impl WorkspaceView {
                 item.rel.parent().map(Path::to_path_buf).unwrap_or_default()
             };
             let reveal = self.root.join(&item.rel);
+            let set_main = (!is_dir
+                && self.main_file.as_ref() != Some(&item.rel)
+                && files::is_main_document(&item.rel))
+            .then(|| item.rel.clone());
             let menu_entity = entity.clone();
             let row = FileRow::new(("file", ix), item.label.clone(), glyph, tint)
                 .depth(item.depth)
@@ -252,12 +277,22 @@ impl WorkspaceView {
                             &menu_entity,
                             folder.clone(),
                             Some(reveal.clone()),
+                            set_main.clone(),
                         )
                     })
                     .into_any_element(),
             );
         }
-        let empty = if self.loaded && self.items.is_empty() && !creating {
+        let empty = if filtering && shown.is_empty() && !creating {
+            Some(
+                div()
+                    .px(px(9.))
+                    .py(px(6.))
+                    .text_size(px(12.))
+                    .text_color(theme.text_tertiary)
+                    .child(format!("No file matches “{query}”.")),
+            )
+        } else if self.loaded && self.items.is_empty() && !creating {
             Some(
                 div()
                     .px(px(9.))
@@ -283,7 +318,7 @@ impl WorkspaceView {
             .gap(px(2.))
             .children(rows)
             .children(empty)
-            .context_menu(move |m, _, _| menu(m, false, false, &entity, PathBuf::new(), None))
+            .context_menu(move |m, _, _| menu(m, false, false, &entity, PathBuf::new(), None, None))
     }
 
     fn header(&self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -343,6 +378,30 @@ impl WorkspaceView {
                     },
                 )
             })
+    }
+
+    /// The Files pane's filter box: a name filter over the tree (F16). The query lives in the input
+    /// state, which `files` reads each frame; a change re-renders the pane through its subscription.
+    fn filter_field(&self, theme: &SpectrumTheme) -> impl IntoElement + use<> {
+        div()
+            .mx(px(9.))
+            .h(px(26.))
+            .px(px(8.))
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .rounded(px(8.))
+            .bg(theme.bg_subtle)
+            .border_1()
+            .border_color(theme.border)
+            .text_size(px(12.))
+            .child(icon(SpectrumIcon::Search, 12., theme.text_tertiary))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .child(Input::new(&self.filter).appearance(false)),
+            )
     }
 
     /// The Outline docked at the sidebar's foot (2.8.1's place for it): the open file's headings,
@@ -520,6 +579,7 @@ impl WorkspaceView {
                 .flex_col()
                 .gap(px(4.))
                 .child(self.header(theme, cx))
+                .child(self.filter_field(theme))
                 .child(self.files(theme, cx))
                 .into_any_element(),
             SidebarTab::Research if self.refs.research.is_some() => div()

@@ -126,6 +126,8 @@ pub struct WorkspaceView {
     selected: Option<PathBuf>,
     /// Open folders in the Files tree (all start closed).
     expanded: HashSet<PathBuf>,
+    /// The Files pane's name filter (F16).
+    filter: Entity<InputState>,
     tree_scroll: ScrollHandle,
     tab: SidebarTab,
     sidebar_open: bool,
@@ -332,6 +334,29 @@ fn open_project(root: &Path, settings_file: Option<&Path>) -> Opened {
 }
 
 impl WorkspaceView {
+    /// The Files pane's filter input (F16) and the re-render each change of its text asks for.
+    fn filter_input(
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> (Entity<InputState>, Subscription) {
+        let filter = cx.new(|cx| InputState::new(window, cx).placeholder("Filter files…"));
+        let sub = cx.subscribe_in(&filter, window, Self::filter_changed);
+        (filter, sub)
+    }
+
+    /// A change of the Files pane's filter text: the rows are filtered as it is typed.
+    fn filter_changed(
+        _: &mut Self,
+        _: &Entity<InputState>,
+        event: &InputEvent,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let InputEvent::Change = event {
+            cx.notify();
+        }
+    }
+
     pub fn new(root: PathBuf, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus_handle = cx.focus_handle();
         focus_handle.focus(window, cx);
@@ -344,7 +369,9 @@ impl WorkspaceView {
             .and_then(|m| m.0.get(&root).cloned())
             .unwrap_or_default();
         let pdf = cx.new(|cx| PdfPanel::new(window, cx));
+        let (filter, filter_sub) = Self::filter_input(window, cx);
         let subscriptions = vec![
+            filter_sub,
             cx.subscribe_in(
                 &pdf,
                 window,
@@ -421,6 +448,7 @@ impl WorkspaceView {
             open_file: None,
             selected: None,
             expanded,
+            filter,
             tree_scroll: ScrollHandle::new(),
             tab: SidebarTab::Files,
             sidebar_open: true,
@@ -800,6 +828,41 @@ impl WorkspaceView {
             self.remember_expanded(cx);
             cx.notify();
         }
+    }
+
+    /// Set as main file: Compile builds this document from now on, and the project's `project.json`
+    /// remembers the choice (`mainFile`), as 2.8's project page does.
+    pub fn set_main_file(&mut self, rel: &Path, window: &mut Window, cx: &mut Context<Self>) {
+        if !files::is_main_document(rel) {
+            return;
+        }
+        self.main_file = Some(rel.to_path_buf());
+        cx.notify();
+        let root = self.root.clone();
+        let stored = compile::slashed(rel);
+        let paths = cx.try_global::<crate::shell::Paths>().map(|p| p.0.clone());
+        let task = cx.spawn_in(window, async move |this, cx| {
+            let saved = cx
+                .background_executor()
+                .spawn(async move {
+                    let Some(paths) = paths else {
+                        return Ok(());
+                    };
+                    spectrum_core::project::update_meta(&paths.registry_file(), &root, |m| {
+                        m.main_file = Some(stored);
+                    })
+                    .map(|_| ())
+                    .map_err(|e| e.notice())
+                })
+                .await;
+            let _ = this.update_in(cx, |_, window, cx| {
+                if let Err(notice) = saved {
+                    show_notice(window, cx, &notice, Tone::Error);
+                }
+                cx.notify();
+            });
+        });
+        task.detach();
     }
 
     /// Opens the folders holding `rel`.
