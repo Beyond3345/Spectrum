@@ -70,6 +70,8 @@ pub(super) struct LocalState {
     pub(super) sessions: Vec<super::local_history::History>,
     pub(super) created_at: Option<String>,
     pub(super) earlier: Vec<super::local_history::Said>,
+    /// Direct (AG33): the agent edits the project itself, a checkpoint saved before each task; else Isolated.
+    pub(super) direct: bool,
     /// Where to look instead of this computer (snapshots).
     places: Option<Places>,
     load: Option<Task<()>>,
@@ -274,6 +276,7 @@ struct StartWith {
     paths: Option<spectrum_core::AppPaths>,
     persona: Option<Persona>,
     preset: BTreeMap<String, String>,
+    direct: bool,
 }
 
 /// Starts a session on Tokio: the project's active skills, its instruction files the user hasn't allowed
@@ -302,7 +305,11 @@ async fn start_session(w: StartWith) -> Result<LocalSession, String> {
                 agent_id: w.id.to_owned(),
                 root: w.root,
                 run_dir,
-                mode: Mode::Isolated,
+                mode: if w.direct {
+                    Mode::Direct
+                } else {
+                    Mode::Isolated
+                },
                 persona: w.persona,
                 preset: w.preset,
                 skills,
@@ -439,6 +446,7 @@ impl AgentPanel {
             self.local.picked,
             self.local.places.take(),
             std::mem::take(&mut self.local.sessions),
+            self.local.direct,
         );
         self.local = LocalState::default();
         (
@@ -446,6 +454,7 @@ impl AgentPanel {
             self.local.picked,
             self.local.places,
             self.local.sessions,
+            self.local.direct,
         ) = keep;
         self.local_menus_from_saved();
         cx.notify();
@@ -483,6 +492,7 @@ impl AgentPanel {
     }
 
     /// Sends the message box's text to the picked agent, starting a session first when there is none.
+    #[allow(clippy::too_many_lines)]
     pub(super) fn local_send(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let task = self.input.read(cx).value().trim().to_owned();
         if task.is_empty() || self.local.busy.is_some() {
@@ -521,6 +531,7 @@ impl AgentPanel {
             (link, root, paths)
         });
         let preset = std::mem::take(&mut self.local.preset);
+        let direct = self.local.direct;
         self.local.busy = Some(if existing.is_some() {
             "Working…"
         } else {
@@ -539,6 +550,7 @@ impl AgentPanel {
                         paths,
                         persona,
                         preset,
+                        direct,
                     })
                     .await;
                     match started {
@@ -991,6 +1003,7 @@ impl AgentPanel {
 
     fn local_changes(&self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> AnyElement {
         let n = self.local.changes.len();
+        let direct = self.local.direct && self.local.session.is_some();
         let names: Vec<&str> = self
             .local
             .changes
@@ -1011,26 +1024,34 @@ impl AgentPanel {
             .text_size(px(12.))
             .child(icon(SpectrumIcon::FileText, 14., theme.text_secondary))
             .child(div().flex_1().min_w(px(140.)).child(format!(
-                "{n} file{} changed: {}{}",
+                "{n} file{} changed{}: {}{}",
                 if n == 1 { "" } else { "s" },
+                // Direct: already in the project, the checkpoint before the task holds what was there
+                if direct { " in your project" } else { "" },
                 names.join(", "),
                 if n > 4 { ", …" } else { "" }
             )))
+            .when(!direct, |d| {
+                d.child(
+                    button("agent-local-review", "Review", Tone::Plain, theme)
+                        .on_click(cx.listener(|this, _, _, cx| this.local_review_open(cx))),
+                )
+                .child(
+                    button("agent-local-apply", "Apply all", Tone::Apply, theme)
+                        .on_click(cx.listener(|this, _, _, cx| this.local_apply(cx))),
+                )
+            })
             .child(
-                button("agent-local-review", "Review", Tone::Plain, theme)
-                    .on_click(cx.listener(|this, _, _, cx| this.local_review_open(cx))),
-            )
-            .child(
-                button("agent-local-apply", "Apply all", Tone::Apply, theme)
-                    .on_click(cx.listener(|this, _, _, cx| this.local_apply(cx))),
-            )
-            .child(
-                button("agent-local-discard", "Not now", Tone::Plain, theme).on_click(cx.listener(
-                    |this, _, _, cx| {
-                        this.local.changes.clear();
-                        cx.notify();
-                    },
-                )),
+                button(
+                    "agent-local-discard",
+                    if direct { "Done" } else { "Not now" },
+                    Tone::Plain,
+                    theme,
+                )
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.local.changes.clear();
+                    cx.notify();
+                })),
             )
             .into_any_element()
     }
@@ -1057,6 +1078,32 @@ impl AgentPanel {
             self.local.shown_menus()
         };
         let mut tuning = div().flex().flex_wrap().items_center().gap(px(8.));
+        // Isolated or Direct: chosen before a session, then said (Direct isn't offered on Windows yet)
+        let direct = self.local.direct;
+        if self.local.session.is_some() {
+            tuning = tuning.child(
+                div()
+                    .text_size(px(11.))
+                    .text_color(theme.text_tertiary)
+                    .child(if direct { "Direct" } else { "Isolated" }),
+            );
+        } else if !cfg!(windows) {
+            let tip_text = "Isolated: the agent works on a copy and you review its changes; instruction files you haven’t allowed (AGENTS.md, CLAUDE.md and the like) are left out of it. Direct: it edits your project, with a checkpoint saved before each task, and reads them there.";
+            for (id, label, on) in [
+                ("agent-local-isolated", "Isolated", false),
+                ("agent-local-direct", "Direct", true),
+            ] {
+                tuning = tuning.child(
+                    super::composer::chip(id, direct == on, theme)
+                        .tooltip(tip(tip_text))
+                        .child(label)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.local.direct = on;
+                            cx.notify();
+                        })),
+                );
+            }
+        }
         for (n, option) in menus["configOptions"]
             .as_array()
             .into_iter()
@@ -1125,6 +1172,14 @@ impl AgentPanel {
                     .child(send),
             )
             .child(tuning)
+            .when(direct && self.local.session.is_none(), |d| {
+                d.child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(theme.text_tertiary)
+                        .child("The agent can change your project straight away. A checkpoint is saved before each task. It reads AGENTS.md and the other instruction files there, which Isolated leaves out."),
+                )
+            })
             .into_any_element()
     }
 
