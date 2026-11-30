@@ -7,6 +7,7 @@ pub mod graphs;
 pub(crate) mod kit;
 pub mod maths;
 pub mod structures;
+pub mod venn;
 
 use crate::studio::Studios;
 use std::sync::Arc;
