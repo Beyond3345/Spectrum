@@ -23,6 +23,11 @@ the crate; the ledger links here.
   LaTeX paths resolve from the project root. Typst and Markdown resolve from the containing document.
 - `project::check_open_folder`: validate a Home picker selection against refused folders, registered projects,
   and legacy cloud-mirror records before adopting it in place.
+- `project::mirror::{cloud_folder, check_cloud_copy}`: read 1.10's mirror records and refuse Home adoption of
+  a cloud copy whose original is still listed and present. The record, cloud copy and merge base stay in place.
+- `project::search::search(root, query, SearchOptions)`: blocking on-disk search with case, whole-word and regex
+  options. Files are ordered by relative path and results hold the first UTF-8 byte range per matching line.
+  The default cap is 100 matching lines. Previews are trimmed and limited to 300 UTF-16 units.
 - `project::migrate_21::migrate`: migrate a legacy project's composer drawings, previews and images once,
   invoking the supplied checkpoint callback before moving files or rewriting references.
 - `watcher`: `ProjectWatcher::new(root, debounce)` → `Receiver<FsEvent>` (`Changed`, `Removed`, `Error`).

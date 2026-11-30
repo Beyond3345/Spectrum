@@ -6,8 +6,10 @@ mod import;
 mod main_file;
 mod manage;
 pub mod migrate_21;
+pub mod mirror;
 mod open_file;
 pub mod refs;
+pub mod search;
 mod tree;
 
 use std::collections::BTreeMap;
