@@ -33,14 +33,13 @@ impl Editor {
                     .into_iter()
                     .find(|t| t.id == self.tool)
             })
-            .map_or(
-                if self.tool == "select" {
-                    ToolKind::Select
-                } else {
-                    ToolKind::Place
-                },
-                |t| t.kind,
-            )
+            .map(|t| t.kind)
+            .or_else(|| self.session.studio()?.tool_kind(&self.tool))
+            .unwrap_or(if self.tool == "select" {
+                ToolKind::Select
+            } else {
+                ToolKind::Place
+            })
     }
 }
 
@@ -81,6 +80,20 @@ impl ComposerView {
                 editor.tool = "select".into();
                 self.changed(window, cx);
             }
+            ToolKind::Draw => {
+                let from = grid.snapped(at);
+                editor.drag = Some(Drag::Draw { from, to: from });
+            }
+            ToolKind::Trace => {
+                let at = grid.snapped(at);
+                // a double-click (or a click on the last point) finishes it
+                if event.click_count > 1 || editor.trace.last() == Some(&at) {
+                    self.finish_trace(window, cx);
+                } else {
+                    editor.trace.push(at);
+                    editor.trace_to = at;
+                }
+            }
             ToolKind::Connect => {
                 if let Some((id, false)) = hit {
                     let port = editor.scene.item(&id).and_then(|item| {
@@ -98,7 +111,19 @@ impl ComposerView {
                 }
             }
             ToolKind::Select => {
-                if let Some((id, line)) = hit {
+                // a handle of the one selected item, before anything under it
+                let handle = match &editor.selection[..] {
+                    [id] => editor.scene.item(id).and_then(|item| {
+                        item.handles
+                            .iter()
+                            .find(|h| h.at.distance(at) <= reach * 1.6)
+                            .map(|h| (id.clone(), h.id.clone(), h.at))
+                    }),
+                    _ => None,
+                };
+                if let Some((id, handle, at)) = handle {
+                    editor.drag = Some(Drag::Handle { id, handle, at });
+                } else if let Some((id, line)) = hit {
                     if event.modifiers.shift {
                         match editor.selection.iter().position(|s| *s == id) {
                             Some(ix) => {
@@ -144,6 +169,10 @@ impl ComposerView {
             return;
         };
         editor.hover = true;
+        if !editor.trace.is_empty() {
+            editor.trace_to = editor.grid().snapped(editor.grid_at(event.position));
+            cx.notify();
+        }
         let Some(drag) = editor.drag.clone() else {
             return;
         };
@@ -205,6 +234,32 @@ impl ComposerView {
                     to: at,
                 });
             }
+            Drag::Draw { from, .. } => {
+                editor.drag = Some(Drag::Draw {
+                    from,
+                    to: grid.snapped(at),
+                });
+            }
+            Drag::Handle {
+                id,
+                handle,
+                at: was,
+            } => {
+                let to = grid.snapped(at);
+                if to == was {
+                    return;
+                }
+                let gesture = Gesture::Reshape {
+                    id: id.clone(),
+                    handle: handle.clone(),
+                    to,
+                };
+                if editor.session.gesture(&gesture).is_some() {
+                    editor.drag = Some(Drag::Handle { id, handle, at: to });
+                    self.changed(window, cx);
+                }
+                return;
+            }
         }
         cx.notify();
     }
@@ -221,7 +276,7 @@ impl ComposerView {
         let Some(drag) = editor.drag.take() else {
             return;
         };
-        if let Drag::Connect { from, port, .. } = drag {
+        if let Drag::Connect { from, port, .. } = drag.clone() {
             let at = editor.grid_at(event.position);
             let grid = editor.grid();
             let reach = REACH / editor.view.scale(&grid);
@@ -247,10 +302,170 @@ impl ComposerView {
                 }
             }
         }
+        if let Drag::Draw { from, to } = drag
+            && let Some(editor) = self.editor_mut()
+        {
+            let tool = editor.tool.clone();
+            // a click without a drag places the tool's thing where it was clicked
+            let gesture = if from == to {
+                Gesture::Place { tool, at: from }
+            } else {
+                Gesture::Draw {
+                    tool,
+                    points: vec![from, to],
+                }
+            };
+            if let Some(made) = editor.session.gesture(&gesture) {
+                editor.selection = made;
+                // the switch's own tools stay (wire after wire); a palette part goes back to Select
+                let stays = editor.session.studio().is_some_and(|s| {
+                    s.tools(editor.studio_tab)
+                        .iter()
+                        .any(|t| t.id == editor.tool)
+                });
+                if !stays {
+                    editor.tool = "select".into();
+                }
+                self.changed(window, cx);
+            }
+        }
+        // a drag of the selection or of a handle has ended: a studio whose items take hold of what
+        // they are dropped on (a circuit's wires on pins) settles them
+        if matches!(drag, Drag::Move { .. } | Drag::Handle { .. }) {
+            self.run_command("settle", window, cx);
+        }
         if let Some(editor) = self.editor_mut() {
             editor.fields_for.clear();
         }
         cx.notify();
+    }
+
+    /// The points clicked with a point-by-point tool become its shape.
+    pub(crate) fn finish_trace(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(editor) = self.editor_mut() else {
+            return;
+        };
+        let points = std::mem::take(&mut editor.trace);
+        if points.len() < 2 {
+            return;
+        }
+        let gesture = Gesture::Draw {
+            tool: editor.tool.clone(),
+            points,
+        };
+        if let Some(made) = editor.session.gesture(&gesture) {
+            editor.selection = made;
+            // the switch's own tools stay (wire after wire); a palette part goes back to Select
+            let stays = editor.session.studio().is_some_and(|s| {
+                s.tools(editor.studio_tab)
+                    .iter()
+                    .any(|t| t.id == editor.tool)
+            });
+            if !stays {
+                editor.tool = "select".into();
+            }
+            self.changed(window, cx);
+        }
+        cx.notify();
+    }
+
+    /// A key over the drawing that isn't a tool's: Return or Space places the chosen part at the
+    /// middle of the view, an arrow nudges the selection a step, a command's key runs it.
+    fn canvas_plain_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(editor) = self.editor_mut() else {
+            return false;
+        };
+        let keys = &event.keystroke;
+        if keys.modifiers.control || keys.modifiers.platform || keys.modifiers.alt {
+            return false;
+        }
+        if !editor.trace.is_empty() && keys.key == "enter" {
+            self.finish_trace(window, cx);
+            return true;
+        }
+        let grid = editor.grid();
+        let gesture = match keys.key.as_str() {
+            "enter" | "space" if editor.tool != "select" => {
+                let centre = (
+                    f32::from(editor.pane.size.width) / 2.,
+                    f32::from(editor.pane.size.height) / 2.,
+                );
+                Some(Gesture::Place {
+                    tool: editor.tool.clone(),
+                    at: grid.snapped(editor.view.to_grid(&grid, centre)),
+                })
+            }
+            "left" | "right" | "up" | "down" if !editor.selection.is_empty() => {
+                let (dx, dy) = match keys.key.as_str() {
+                    "left" => (-grid.snap, 0.),
+                    "right" => (grid.snap, 0.),
+                    "up" => (0., -grid.snap),
+                    _ => (0., grid.snap),
+                };
+                Some(Gesture::Move {
+                    ids: editor.selection.clone(),
+                    dx,
+                    dy,
+                })
+            }
+            _ => None,
+        };
+        if let Some(gesture) = gesture {
+            let placing = matches!(gesture, Gesture::Place { .. });
+            if let Some(ids) = editor.session.gesture(&gesture) {
+                editor.selection = ids;
+                if placing {
+                    editor.tool = "select".into();
+                }
+                self.changed(window, cx);
+            }
+            return true;
+        }
+        if editor.selection.is_empty() {
+            return false;
+        }
+        let pressed = if keys.modifiers.shift {
+            keys.key.to_uppercase()
+        } else {
+            keys.key.clone()
+        };
+        let Some(studio) = editor.session.studio() else {
+            return false;
+        };
+        let command = editor.session.drawing().and_then(|drawing| {
+            studio
+                .commands(drawing, &editor.selection)
+                .into_iter()
+                .find(|c| c.key == Some(pressed.as_str()))
+        });
+        let Some(command) = command else {
+            return false;
+        };
+        self.run_command(&command.id, window, cx);
+        true
+    }
+
+    /// Runs one of the studio's commands on the selection (the inspector's buttons, and their keys).
+    pub(crate) fn run_command(
+        &mut self,
+        command: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(editor) = self.editor_mut() else {
+            return;
+        };
+        let selection = editor.selection.clone();
+        if let Some(ids) = editor.session.run(&selection, command) {
+            editor.selection = ids;
+            editor.fields_for.clear();
+            self.changed(window, cx);
+        }
     }
 
     /// The wheel pans; with Cmd or Ctrl held (and a pinch) it zooms about the pointer.
@@ -274,12 +489,28 @@ impl ComposerView {
     }
 
     /// A tool's key (W for a wire), answered only while the pointer is over the drawing.
-    pub(crate) fn canvas_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
+    pub(crate) fn canvas_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let overrides = self.prefs.shortcuts.clone();
         let Some(editor) = self.editor_mut() else {
             return;
         };
-        if event.is_held || !editor.hover || !editor.session.can_draw() {
+        if !editor.hover || !editor.session.can_draw() {
+            return;
+        }
+        if self.canvas_plain_key(event, window, cx) {
+            cx.stop_propagation();
+            cx.notify();
+            return;
+        }
+        let Some(editor) = self.editor_mut() else {
+            return;
+        };
+        if event.is_held {
             return;
         }
         let Some(pressed) = keymap::from_keystroke(&event.keystroke, MAC) else {

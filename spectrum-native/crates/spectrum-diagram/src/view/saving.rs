@@ -4,10 +4,13 @@
 use super::{CompileDiagram, ComposerEvent, ComposerView, Disk, Editor, SaveDiagram};
 use crate::files::{self, Saved};
 use crate::format::DiagramLanguage;
-use crate::preview::{PreviewJob, PreviewStatus, draw_page, page_png};
+use crate::preview::{PreviewJob, PreviewStatus, draw_mermaid, draw_page, page_png};
+use crate::studios::graphs::mermaid::Picture;
 use gpui_kit::{AppContext as _, Context, Task, Window};
-use spectrum_core::UserNotice;
+use spectrum_core::{UserNotice, write_atomic};
 use spectrum_ui::{Tone, show_notice};
+use std::path::Path;
+use std::sync::Arc;
 
 /// The preview's picture, in pixels per point: sharp on a 2× screen at the pane's size.
 const PREVIEW_SCALE: f32 = 3.;
@@ -99,31 +102,28 @@ impl ComposerView {
         })
     }
 
-    /// Save, and for TikZ and Typst compile the preview too.
+    /// Save and compile the preview.
     pub(crate) fn refresh(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let mermaid = self
-            .editor()
-            .is_some_and(|e| e.session.language() == DiagramLanguage::Mermaid);
-        if mermaid {
-            self.save(false, window, cx).detach();
-        } else {
-            self.compile(window, cx);
-        }
+        self.compile(window, cx);
     }
 
-    /// Saves, then compiles the saved file; a newer compile stops the one before.
+    /// Saves, then compiles the saved file. A newer request replaces the previous preview task.
     pub(crate) fn compile(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let compiler = self.options.compiler.clone();
         let typst_version = self.options.typst_version.clone();
         let root = self.options.root.clone();
+        let dark = self.prefs.dark;
         let Some(editor) = self.editor_mut() else {
             return;
         };
-        if editor.gone || editor.session.language() == DiagramLanguage::Mermaid {
+        let mermaid = editor.session.language() == DiagramLanguage::Mermaid;
+        // The in-flight Mermaid save renders when it finishes and picks up edits made meanwhile.
+        if editor.gone || (mermaid && editor.saving) {
             return;
         }
         editor.compile_run += 1;
         let mine = editor.compile_run;
+        let document = editor.code.downgrade();
         editor.preview.status = PreviewStatus::Compiling;
         let job = PreviewJob {
             root,
@@ -134,26 +134,50 @@ impl ComposerView {
         let saving = self.save(false, window, cx);
         let task = cx.spawn_in(window, async move |this, cx| {
             let saved = saving.await;
+            let same_run =
+                |editor: &&mut Editor| editor.compile_run == mine && editor.code == document;
             let ready = this
-                .update(cx, |this, cx| {
-                    let editor = this.editor_mut().filter(|e| e.compile_run == mine)?;
+                .update_in(cx, |this, window, cx| {
+                    let editor = this.editor_mut().filter(same_run)?;
                     if !saved {
-                        // nothing new to compile: the last picture stands
-                        editor.preview.status = if editor.preview.pdf.is_some() {
-                            PreviewStatus::Ok
+                        if mermaid {
+                            editor.preview.status = PreviewStatus::Failed;
+                            editor.preview.failure =
+                                Some("Save the current Mermaid source before rendering.".into());
                         } else {
-                            PreviewStatus::Idle
-                        };
+                            // nothing new to compile: the last picture stands
+                            editor.preview.status = if editor.preview.pdf.is_some() {
+                                PreviewStatus::Ok
+                            } else {
+                                PreviewStatus::Idle
+                            };
+                        }
                         cx.notify();
                         return None;
                     }
-                    Some(editor.on_disk.clone())
+                    if mermaid && editor.session.is_changed() {
+                        this.refresh(window, cx);
+                        return None;
+                    }
+                    let code = mermaid.then(|| editor.session.code().to_owned());
+                    Some((editor.on_disk.clone(), code))
                 })
                 .ok()
                 .flatten();
-            let Some(source) = ready else {
+            let Some((source, code)) = ready else {
                 return;
             };
+            if let Some(code) = code {
+                let result =
+                    draw_mermaid(compiler.as_ref(), code, dark, cx.background_executor()).await;
+                let _ = this.update(cx, |this, cx| {
+                    if let Some(editor) = this.editor_mut().filter(same_run) {
+                        editor.preview.take_mermaid(result, source);
+                        cx.notify();
+                    }
+                });
+                return;
+            }
             let outcome = compiler.compile(job).await;
             if outcome.stopped {
                 return;
@@ -163,7 +187,7 @@ impl ComposerView {
                 None => None,
             };
             let _ = this.update(cx, |this, cx| {
-                let Some(editor) = this.editor_mut().filter(|e| e.compile_run == mine) else {
+                let Some(editor) = this.editor_mut().filter(same_run) else {
                     return;
                 };
                 let drawn = outcome.pdf.is_some();
@@ -229,11 +253,7 @@ impl ComposerView {
         };
         let (rel, language) = (editor.rel.clone(), editor.session.language());
         if language == DiagramLanguage::Mermaid {
-            let notice = UserNotice::new(
-                "Mermaid diagrams can’t be inserted in this build yet",
-                "They go in as a picture, which Graphs & Flow draws.",
-            );
-            show_notice(window, cx, &notice, Tone::Info);
+            self.insert_mermaid(window, cx);
             return;
         }
         let saving = self.save(false, window, cx);
@@ -241,10 +261,58 @@ impl ComposerView {
             if !saving.await {
                 return;
             }
-            let _ = this.update_in(cx, |_, window, cx| {
-                cx.emit(ComposerEvent::Insert { rel, language });
-                let notice = UserNotice::new("The figure is ready in Insert figure.", "");
-                show_notice(window, cx, &notice, Tone::Success);
+            let _ = this.update_in(cx, |_, window, cx| emit_insert(rel, language, window, cx));
+        })
+        .detach();
+    }
+
+    fn insert_mermaid(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(editor) = self.editor() else {
+            return;
+        };
+        let Some(picture) = current_mermaid(editor) else {
+            show_notice(window, cx, &render_notice(editor, "inserting"), Tone::Info);
+            return;
+        };
+        let root = self.options.root.clone();
+        let rel = editor.rel.clone();
+        let source = editor.on_disk.clone();
+        let (extension, _) = figure_bytes(&picture);
+        let figure = Path::new(&rel)
+            .with_extension(extension)
+            .to_string_lossy()
+            .replace('\\', "/");
+        let writing = {
+            let (figure, rel, source) = (figure.clone(), rel.clone(), source.clone());
+            cx.background_spawn(async move {
+                if files::read(&root, &rel)? != source {
+                    return Err(
+                        "The Mermaid source changed on disk. Reload it and render again.".into(),
+                    );
+                }
+                write_atomic(&root.join(&figure), figure_bytes(&picture).1)
+                    .map_err(|e| e.to_string())
+            })
+        };
+        cx.spawn_in(window, async move |this, cx| {
+            let written = writing.await;
+            let _ = this.update_in(cx, |this, window, cx| match written {
+                Ok(()) => {
+                    cx.emit(ComposerEvent::Saved(figure.clone()));
+                    if this.editor().is_some_and(|editor| {
+                        editor.rel == rel
+                            && editor.on_disk == source
+                            && !editor.session.is_changed()
+                    }) {
+                        emit_insert(figure, DiagramLanguage::Mermaid, window, cx);
+                    }
+                }
+                Err(why) => show_notice(
+                    window,
+                    cx,
+                    &UserNotice::new("Couldn’t write the Mermaid figure", why),
+                    Tone::Error,
+                ),
             });
         })
         .detach();
@@ -255,18 +323,24 @@ impl ComposerView {
         let Some(editor) = self.editor() else {
             return;
         };
-        let Some(pdf) =
+        let mermaid = editor.session.language() == DiagramLanguage::Mermaid;
+        let picture = current_mermaid(editor);
+        let pdf =
             editor.preview.pdf.clone().filter(|_| {
                 editor.preview.exportable(&editor.on_disk) && !editor.session.is_changed()
-            })
-        else {
-            let notice = UserNotice::new(
-                "Compile the current diagram successfully before exporting.",
-                "",
-            );
+            });
+        if picture.is_none() && pdf.is_none() {
+            let notice = if mermaid {
+                render_notice(editor, "exporting")
+            } else {
+                UserNotice::new(
+                    "Compile the current diagram successfully before exporting.",
+                    "",
+                )
+            };
             show_notice(window, cx, &notice, Tone::Info);
             return;
-        };
+        }
         let name = format!(
             "{}.{}",
             files::stem_of(&editor.rel),
@@ -277,15 +351,35 @@ impl ComposerView {
             let Ok(Ok(Some(to))) = asked.await else {
                 return;
             };
-            let written = if png {
-                match page_png(&pdf).await {
-                    Ok(bytes) => std::fs::write(&to, bytes).map_err(|e| e.to_string()),
-                    Err(why) => Err(why),
-                }
+            let written = if let Some(picture) = picture {
+                cx.background_executor()
+                    .spawn(async move {
+                        let bytes = if png {
+                            &picture.png
+                        } else {
+                            picture.pdf.as_ref().map_err(ToString::to_string)?
+                        };
+                        write_atomic(&to, bytes).map_err(|e| e.to_string())
+                    })
+                    .await
+            } else if let Some(pdf) = pdf {
+                let bytes = if png {
+                    Some(page_png(&pdf).await)
+                } else {
+                    None
+                };
+                cx.background_executor()
+                    .spawn(async move {
+                        match bytes {
+                            Some(bytes) => std::fs::write(&to, bytes?).map_err(|e| e.to_string()),
+                            None => std::fs::copy(&pdf, &to)
+                                .map(|_| ())
+                                .map_err(|e| e.to_string()),
+                        }
+                    })
+                    .await
             } else {
-                std::fs::copy(&pdf, &to)
-                    .map(|_| ())
-                    .map_err(|e| e.to_string())
+                return;
             };
             let _ = this.update_in(cx, |_, window, cx| {
                 let (notice, tone) = match written {
@@ -372,6 +466,51 @@ impl ComposerView {
         })
         .detach();
     }
+}
+
+fn current_mermaid(editor: &Editor) -> Option<Arc<Picture>> {
+    if editor.gone
+        || editor.disk != Disk::InStep
+        || editor.session.is_changed()
+        || !editor.preview.exportable(&editor.on_disk)
+    {
+        return None;
+    }
+    editor.preview.mermaid.clone()
+}
+
+fn figure_bytes(picture: &Picture) -> (&'static str, &[u8]) {
+    match &picture.pdf {
+        Ok(bytes) => ("pdf", bytes),
+        Err(_) => ("png", &picture.png),
+    }
+}
+
+pub(super) fn render_notice(editor: &Editor, action: &str) -> UserNotice {
+    let detail = match editor.preview.status {
+        PreviewStatus::Compiling => "Wait for the Mermaid preview to finish.",
+        PreviewStatus::Failed => editor
+            .preview
+            .failure
+            .as_deref()
+            .unwrap_or("Mermaid couldn’t render this diagram."),
+        _ => "Save the current Mermaid source and wait for its preview.",
+    };
+    UserNotice::new(
+        format!("Render the current Mermaid diagram before {action}."),
+        detail,
+    )
+}
+
+fn emit_insert(
+    rel: String,
+    language: DiagramLanguage,
+    window: &mut Window,
+    cx: &mut Context<ComposerView>,
+) {
+    cx.emit(ComposerEvent::Insert { rel, language });
+    let notice = UserNotice::new("The figure is ready in Insert figure.", "");
+    show_notice(window, cx, &notice, Tone::Success);
 }
 
 /// Drops the timers and the compile of a diagram that is closing or gone.

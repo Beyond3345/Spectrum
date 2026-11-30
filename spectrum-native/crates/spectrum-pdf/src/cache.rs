@@ -94,40 +94,43 @@ impl<T> TileCache<T> {
             .map(|(k, e)| (k, &e.value))
     }
 
-    /// Adds a tile, then evicts until the cache is within budget (never the tile just added).
-    /// Returns what was evicted, replaced value included.
+    /// Adds a tile after making room, returning evicted or replaced values for texture cleanup.
+    /// A zero-byte or oversized tile is returned immediately, leaving the cache as it was.
     pub fn insert(&mut self, key: TileKey, value: T, bytes: usize, focus: Focus) -> Vec<T> {
+        if bytes == 0 || bytes > self.budget {
+            return vec![value];
+        }
         self.clock += 1;
         let mut evicted = Vec::new();
-        if let Some(old) = self.entries.insert(
-            key,
-            Entry {
-                value,
-                bytes,
-                used: self.clock,
-            },
-        ) {
+        if let Some(old) = self.entries.remove(&key) {
             self.bytes -= old.bytes;
             evicted.push(old.value);
         }
-        self.bytes += bytes;
-        while self.bytes > self.budget {
+        while self.bytes > self.budget - bytes {
             let victim = self
                 .entries
                 .iter()
-                .filter(|(k, _)| **k != key)
                 .max_by_key(|(k, e)| {
                     let other =
                         k.doc != focus.doc || k.scale != focus.scale || k.colour != focus.colour;
                     (other, k.page.abs_diff(focus.page), u64::MAX - e.used)
                 })
                 .map(|(k, _)| *k);
-            let Some(victim) = victim else { break };
-            if let Some(entry) = self.entries.remove(&victim) {
-                self.bytes -= entry.bytes;
-                evicted.push(entry.value);
-            }
+            let Some(entry) = victim.and_then(|key| self.entries.remove(&key)) else {
+                break;
+            };
+            self.bytes -= entry.bytes;
+            evicted.push(entry.value);
         }
+        self.entries.insert(
+            key,
+            Entry {
+                value,
+                bytes,
+                used: self.clock,
+            },
+        );
+        self.bytes += bytes;
         self.peak = self.peak.max(self.bytes);
         evicted
     }
@@ -213,6 +216,29 @@ mod tests {
         cache.insert(key(1, 4, 2000), 4, 10 * MB, focus(3));
         cache.get(&key(1, 2, 2000));
         assert_eq!(cache.insert(key(1, 3, 2000), 3, 10 * MB, focus(3)), vec![4]);
+    }
+
+    #[test]
+    fn rejects_tiles_larger_than_the_budget_without_evicting_usable_tiles() {
+        let mut cache = TileCache::new(MB);
+        let usable = key(1, 0, 2000);
+        cache.insert(usable, 1, MB, focus(0));
+
+        let oversized = key(1, 1, 2000);
+        assert_eq!(cache.insert(oversized, 2, MB + 1, focus(0)), vec![2]);
+        assert!(!cache.contains(&oversized));
+        assert_eq!(cache.insert(usable, 3, usize::MAX, focus(0)), vec![3]);
+        assert_eq!(cache.get(&usable), Some(&1));
+        assert_eq!(cache.bytes(), MB);
+        assert_eq!(cache.peak(), MB);
+    }
+
+    #[test]
+    fn zero_budget_stores_no_tiles() {
+        let mut cache = TileCache::new(0);
+        assert_eq!(cache.insert(key(1, 0, 2000), 1, 1, focus(0)), vec![1]);
+        assert_eq!(cache.insert(key(1, 1, 2000), 2, 0, focus(0)), vec![2]);
+        assert!(cache.is_empty());
     }
 
     #[test]

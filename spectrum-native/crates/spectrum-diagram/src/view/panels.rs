@@ -3,9 +3,9 @@
 //! rows, or the drawing's own style when nothing is selected).
 
 use super::canvas::{CanvasColours, paint_glyph};
-use super::widgets::{alpha, heading, tag};
+use super::widgets::{alpha, heading, tag, tag_button};
 use super::{ComposerView, Editor, FieldInput};
-use crate::studio::{Field, FieldKind, FieldValue, Inspector, Part, StudioId};
+use crate::studio::{Field, FieldKind, FieldValue, Inspector, Part, SETS_FOLD, StudioId};
 use gpui_kit::{
     AnyElement, Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, Window,
     canvas, div, prelude::*, px,
@@ -13,7 +13,7 @@ use gpui_kit::{
 use spectrum_editor::keymap;
 use spectrum_theme::{SpectrumTheme, editor_font_family};
 use spectrum_ui::input::{Input, InputEvent, InputState};
-use spectrum_ui::{choice_menu, toggle};
+use spectrum_ui::{PillButton, SpectrumIcon, choice_menu, toggle};
 
 const PALETTE_WIDTH: f32 = 208.;
 const INSPECTOR_WIDTH: f32 = 196.;
@@ -22,7 +22,7 @@ const MAC: bool = cfg!(target_os = "macos");
 impl Editor {
     /// What the inspector shows: the selection's fields, or with nothing selected the drawing's
     /// own style.
-    fn inspected(&self) -> Option<Inspector> {
+    pub(super) fn inspected(&self) -> Option<Inspector> {
         let (studio, drawing) = (self.session.studio()?, self.session.drawing()?);
         if self.selection.is_empty() {
             let fields = studio.style_fields(drawing);
@@ -33,6 +33,15 @@ impl Editor {
         }
         studio.inspector(drawing, &self.selection)
     }
+}
+
+/// A fold is as the user left it, else open when something in it is set.
+pub(super) fn fold_open(editor: &Editor, fold: &str, fields: &[Field]) -> bool {
+    editor.folds.get(fold).copied().unwrap_or_else(|| {
+        fields.iter().filter(|f| f.fold == Some(fold)).any(|f| {
+            matches!((&f.kind, &f.value), (FieldKind::Text | FieldKind::Value | FieldKind::Choice(_), FieldValue::Text(t)) if !t.is_empty())
+        })
+    })
 }
 
 fn typed(kind: &FieldKind) -> bool {
@@ -191,38 +200,15 @@ impl ComposerView {
             .into_any_element()
     }
 
-    pub(super) fn palette(
+    /// The tool switch: Select | Connect (W).
+    fn tool_switch(
         &self,
         editor: &Editor,
+        tools: Vec<crate::studio::Tool>,
         theme: &SpectrumTheme,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        let panel = div()
-            .id("composer-palette")
-            .w(px(PALETTE_WIDTH))
-            .flex_none()
-            .h_full()
-            .overflow_y_scroll()
-            .flex()
-            .flex_col()
-            .gap(px(8.))
-            .p(px(9.))
-            .border_r_1()
-            .border_color(theme.border)
-            .bg(theme.bg_app);
-        let (Some(studio), Some(drawing)) = (editor.session.studio(), editor.session.drawing())
-        else {
-            return panel;
-        };
-        let slot = studio.id().slot();
-        let hue = theme.toolbar(slot).text;
-        // glyphs are drawn in the panel's own colours, whatever the canvas's
-        let colours = CanvasColours::new(theme, theme.is_dark(), slot, cx);
-        let editable = editor.session.can_draw();
-
-        // the tool switch: Select | Connect (W)
-        let tools = studio.tools(editor.studio_tab);
-        let switch = div()
+        div()
             .flex()
             .gap(px(3.))
             .p(px(2.))
@@ -256,11 +242,43 @@ impl ComposerView {
                     .text_color(if on { theme.text } else { theme.text_secondary })
                     .child(label)
                     .on_click(cx.listener(move |this, _, _, cx| this.pick_tool(&id, cx)))
-            }));
+            }))
+    }
+
+    pub(super) fn palette(
+        &self,
+        editor: &Editor,
+        theme: &SpectrumTheme,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let panel = div()
+            .id("composer-palette")
+            .w(px(PALETTE_WIDTH))
+            .flex_none()
+            .h_full()
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .p(px(9.))
+            .border_r_1()
+            .border_color(theme.border)
+            .bg(theme.bg_app);
+        let (Some(studio), Some(drawing)) = (editor.session.studio(), editor.session.drawing())
+        else {
+            return panel;
+        };
+        let slot = studio.id().slot();
+        let hue = theme.toolbar(slot).text;
+        // glyphs are drawn in the panel's own colours, whatever the canvas's
+        let colours = CanvasColours::new(theme, theme.is_dark(), slot, cx);
+        let editable = editor.session.can_draw();
+
+        let switch = self.tool_switch(editor, studio.tools(editor.studio_tab), theme, cx);
 
         let groups = studio.palette(drawing, editor.studio_tab);
         let query = editor.find.read(cx).value().trim().to_lowercase();
-        let mut panel = panel.child(switch).child(
+        // the switch and the search stay put; the parts scroll between them and Symbol sets…
+        let panel = panel.child(switch).child(
             div()
                 .rounded(px(6.))
                 .border_1()
@@ -269,6 +287,14 @@ impl ComposerView {
                 .text_size(px(11.5))
                 .child(Input::new(&editor.find).appearance(false)),
         );
+        let mut parts = div()
+            .id("composer-palette-parts")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .flex()
+            .flex_col()
+            .gap(px(8.));
         for group in groups {
             let shown: Vec<&Part> = group
                 .parts
@@ -294,7 +320,7 @@ impl ComposerView {
                     )
                 })
                 .collect();
-            panel = panel.child(heading(hue, group.label.clone())).child(
+            parts = parts.child(heading(hue, group.label.clone())).child(
                 div()
                     .grid()
                     .grid_cols(2)
@@ -304,14 +330,115 @@ impl ComposerView {
             );
         }
         if !editable {
-            panel = panel.child(
+            parts = parts.child(
                 div()
                     .text_size(px(10.5))
                     .text_color(theme.text_tertiary)
                     .child("The canvas takes changes again once the code reads back."),
             );
         }
+        // the drawing's symbol sets are in its Style: the plan's "Symbol sets…" opens them
+        let has_sets = studio
+            .style_fields(drawing)
+            .iter()
+            .any(|f| f.fold == Some(SETS_FOLD));
+        let panel = panel.child(parts);
+        if editable && has_sets {
+            return panel.child(
+                tag_button(
+                    theme,
+                    "symbol-sets",
+                    "Symbol sets…",
+                    false,
+                    cx.listener(|this, _, _, cx| this.show_fold(SETS_FOLD, cx)),
+                )
+                .w_full()
+                .text_center(),
+            );
+        }
         panel
+    }
+
+    /// Shows the drawing's Style with one of its folds open.
+    pub(super) fn show_fold(&mut self, fold: &str, cx: &mut Context<Self>) {
+        if let Some(editor) = self.editor_mut() {
+            editor.selection.clear();
+            editor.folds.insert(fold.to_owned(), true);
+            editor.fields_for.clear();
+        }
+        cx.notify();
+    }
+
+    /// A fold's heading: a click opens or closes it.
+    fn fold_row(
+        fold: &'static str,
+        open: bool,
+        theme: &SpectrumTheme,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        div()
+            .id(SharedString::from(format!("fold-{fold}")))
+            .flex()
+            .items_center()
+            .gap(px(5.))
+            .pt(px(4.))
+            .border_t_1()
+            .border_color(theme.border)
+            .text_size(px(11.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(theme.text_secondary)
+            .cursor_pointer()
+            .child(if open { "▾" } else { "▸" })
+            .child(div().flex_1().min_w_0().child(fold))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                if let Some(editor) = this.editor_mut() {
+                    editor.folds.insert(fold.to_owned(), !open);
+                }
+                cx.notify();
+            }))
+            .into_any_element()
+    }
+
+    /// What can be done to the selection, as buttons: the studio's commands (each with its key),
+    /// then Delete.
+    fn command_row(editor: &Editor, theme: &SpectrumTheme, cx: &mut Context<Self>) -> AnyElement {
+        let commands = editor
+            .session
+            .studio()
+            .zip(editor.session.drawing())
+            .map(|(studio, drawing)| studio.commands(drawing, &editor.selection))
+            .unwrap_or_default();
+        let buttons = commands.into_iter().map(|command| {
+            // an upper-case key is with Shift
+            let label = match command.key {
+                Some(key) if key.chars().any(char::is_uppercase) => {
+                    format!("{} (⇧{key})", command.label)
+                }
+                Some(key) => format!("{} ({})", command.label, key.to_uppercase()),
+                None => command.label.clone(),
+            };
+            let id = command.id.clone();
+            tag_button(
+                theme,
+                SharedString::from(format!("command-{}", command.id)),
+                label,
+                false,
+                cx.listener(move |this, _, window, cx| this.run_command(&id, window, cx)),
+            )
+        });
+        div()
+            .flex()
+            .flex_wrap()
+            .gap(px(5.))
+            .children(buttons)
+            .child(tag_button(
+                theme,
+                "command-delete",
+                "Delete",
+                false,
+                cx.listener(|this, _, window, cx| this.remove(window, cx)),
+            ))
+            .into_any_element()
     }
 
     fn field_row(
@@ -321,6 +448,7 @@ impl ComposerView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let label = div()
+            .max_w_full()
             .flex()
             .items_center()
             .gap(px(4.))
@@ -394,8 +522,22 @@ impl ComposerView {
             }
         };
         let row = div().flex().gap(px(6.)).text_size(px(11.5));
-        if matches!(field.kind, FieldKind::Toggle | FieldKind::Choice(_)) {
-            row.items_center()
+        // a choice too long to sit beside its label goes under it, so nothing leaves the panel
+        let chosen = match &field.kind {
+            FieldKind::Choice(options) => options
+                .iter()
+                .find(|(value, _)| *value == field.value.text())
+                .map_or(0, |(_, label)| label.chars().count()),
+            _ => 0,
+        };
+        let beside = match field.kind {
+            FieldKind::Toggle => true,
+            FieldKind::Choice(_) => field.label.chars().count() + chosen <= 22,
+            _ => false,
+        };
+        if beside {
+            row.flex_wrap()
+                .items_center()
                 .justify_between()
                 .child(label)
                 .child(control)
@@ -404,7 +546,7 @@ impl ComposerView {
             row.flex_col()
                 .gap(px(3.))
                 .child(label)
-                .child(control)
+                .child(div().flex().max_w_full().overflow_hidden().child(control))
                 .into_any_element()
         }
     }
@@ -431,6 +573,19 @@ impl ComposerView {
             .border_l_1()
             .border_color(theme.border)
             .bg(theme.bg_app);
+        // a plot's data can come from a table in the project's documents (DC43)
+        if editor
+            .session
+            .studio()
+            .is_some_and(|s| s.id() == StudioId::Plots)
+        {
+            panel = panel.child(
+                PillButton::secondary("import-table", "Import table…")
+                    .icon(SpectrumIcon::Table)
+                    .disabled(!editor.session.can_draw())
+                    .on_click(cx.listener(|this, _, _, cx| this.open_import_table(cx))),
+            );
+        }
         match editor.inspected() {
             Some(inspector) => {
                 let title = if editor.selection.is_empty() {
@@ -440,8 +595,21 @@ impl ComposerView {
                 };
                 panel = panel.child(heading(hue, title));
                 if editor.session.can_draw() {
+                    let mut last_fold = None;
                     for field in &inspector.fields {
-                        panel = panel.child(Self::field_row(editor, field, theme, cx));
+                        let open = field
+                            .fold
+                            .is_none_or(|fold| fold_open(editor, fold, &inspector.fields));
+                        if let Some(fold) = field.fold.filter(|_| field.fold != last_fold) {
+                            panel = panel.child(Self::fold_row(fold, open, theme, cx));
+                        }
+                        last_fold = field.fold;
+                        if open {
+                            panel = panel.child(Self::field_row(editor, field, theme, cx));
+                        }
+                    }
+                    if !editor.selection.is_empty() {
+                        panel = panel.child(Self::command_row(editor, theme, cx));
                     }
                 }
             }
@@ -466,11 +634,16 @@ impl ComposerView {
                 false,
             )));
         }
-        let output = editor
-            .session
-            .studio()
-            .zip(editor.session.drawing())
-            .map_or("", |(s, d)| s.output(d));
+        let shown = editor.session.studio().zip(editor.session.drawing());
+        if let Some(status) = shown.as_ref().and_then(|(s, d)| s.status(d)) {
+            panel = panel.child(
+                div()
+                    .text_size(px(10.5))
+                    .text_color(theme.text_secondary)
+                    .child(status),
+            );
+        }
+        let output = shown.map_or("", |(s, d)| s.output(d));
         panel.child(
             div()
                 .mt_auto()

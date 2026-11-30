@@ -5,6 +5,7 @@
 //! verbatim ([`format`]); sessions 9c–9e build the five studios in [`studios`]. See `API.md`.
 
 pub mod catalogue;
+pub mod draw;
 mod files;
 pub mod format;
 pub mod preview;
@@ -18,7 +19,7 @@ mod view;
 pub use format::{
     DIAGRAM_FOLDER, DiagramCode, DiagramLanguage, Drawing, has_drawing, read_diagram_file,
 };
-pub use preview::{PreviewCompiler, PreviewError, PreviewJob, PreviewOutcome};
+pub use preview::{PreviewCompiler, PreviewError, PreviewJob, PreviewOutcome, SheetOutcome};
 pub use session::{Opened, Session, Tab};
 pub use studio::{ComposerDefaults, Studio, StudioId, Studios};
 pub use view::{ComposerEvent, ComposerOptions, ComposerView, KEY_CONTEXT, bind_keys};

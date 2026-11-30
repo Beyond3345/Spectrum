@@ -547,32 +547,32 @@ into the docked bottom-left panel the plan now draws (row L4).
 | DC12 | Tool keys over the drawing only (W, M, T, P, V), changeable | fe/diagram/toolKeys.ts | 9b | built (9b: the frame; each studio names its tools’ keys) |
 | DC13 | Gear opens Settings › Diagram composer | fe/diagram/ComposerApp.tsx | 9b | built (9b: in the header’s More menu) |
 | DC14 | siunitx units in labels load siunitx in every figure (2.8.1 fix) | CHANGELOG 2.8.1 | 9b | built (9b: the frame adds siunitx wherever a label uses it) |
-| DC15 | Circuits: 120 circuitikz parts drawn by the installed circuitikz, every MOSFET style, 5 mechanical supports | fe/diagram/modes/circuitikz/symbols.ts, be/services/symbolService.js | 9c composer: circuits | not started |
-| DC16 | 20 circuit templates + logic schematic | fe/diagram/modes/circuitikz/templates.ts | 9c | not started |
-| DC17 | Place parts (Return/Space places at centre), wires follow parts, labels/values/arrows/styles | fe/diagram/modes/circuitikz/Canvas.tsx | 9c | not started |
-| DC18 | Label pins (G/D/S, B/C/E, C/G/E), Voltage +/− with Flip polarity, Voltage between two points | fe/diagram/modes/circuitikz/labels.ts | 9c | not started |
-| DC19 | Labels placed clear of symbols, `_`/`^` drawn as sub/superscripts; texts never overlap | fe/diagram/modes/circuitikz/labels.ts | 9c | not started |
-| DC20 | Inspector folds Voltage, current and more | fe/diagram/modes/circuitikz/panels.tsx | 9c | not started |
-| DC21 | Wire segments take current/flow arrows | fe/diagram/modes/circuitikz/edit.ts | 9c | not started |
-| DC22 | Logic gates American/IEC/IEEE, IEC inverted output triangle or circle | fe/diagram/modes/circuitikz/symbols.ts | 9c | not started |
-| DC23 | MU Style parts (HKMU slides) and their variants; University styles switches | fe/diagram/universityStyles.ts | 9c | not started |
-| DC24 | Symbol kinds per drawing; Symbols from other packages + Symbol sets… | fe/diagram/sets.ts | 9c | not started |
-| DC25 | General drawing: every set incl. flowchart shapes; Fluid mechanics and Construction materials sets; synonyms in Find a part | be/data/symbolSets.js | 9c | not started |
-| DC26 | Annotate: lines/arrows with heads, rectangles, ellipses, crosses, colour/dash/width, text styling, presets (Resistance looking in, Current arrow, Loop/Mesh current, Frame, Highlight) | fe/diagram/modes/circuitikz/annotate.ts | 9c | not started |
-| DC27 | Annotate: Liquid or solid fills (water, seawater, oil, mercury, air, concrete; tint or pattern), hatched boundary, dimension, free surface, points (C, CP, G, B, M), leader | fe/diagram/modes/circuitikz/annotate.ts | 9c | not started |
+| DC15 | Circuits: 120 circuitikz parts drawn by the installed circuitikz, every MOSFET style, 5 mechanical supports | fe/diagram/modes/circuitikz/symbols.ts, be/services/symbolService.js | 9c composer: circuits | built (9c: 2.8’s 203-part catalogue; symbols drawn a sheet at a time by the preview’s TeX in the drawing’s style and shown as vectors, an outline box of 2.8’s measured size until they are) |
+| DC16 | 20 circuit templates + logic schematic | fe/diagram/modes/circuitikz/templates.ts | 9c | built (9c: the 23 circuit starters open on the canvas and are written byte for byte) |
+| DC17 | Place parts (Return/Space places at centre), wires follow parts, labels/values/arrows/styles | fe/diagram/modes/circuitikz/Canvas.tsx | 9c | built (9c: a wire moves by its handles, the arrow keys or with the parts it joins, not dragged by itself; a moved part keeps to the grid) |
+| DC18 | Label pins (G/D/S, B/C/E, C/G/E), Voltage +/− with Flip polarity, Voltage between two points | fe/diagram/modes/circuitikz/labels.ts | 9c | built |
+| DC19 | Labels placed clear of symbols, `_`/`^` drawn as sub/superscripts; texts never overlap | fe/diagram/modes/circuitikz/labels.ts | 9c | built (9c: a label that would cover a symbol or another label moves out along its side) |
+| DC20 | Inspector folds Voltage, current and more | fe/diagram/modes/circuitikz/panels.tsx | 9c | built (9c: folds in the frame’s inspector, open when something in them is set) |
+| DC21 | Wire segments take current/flow arrows | fe/diagram/modes/circuitikz/edit.ts | 9c | built |
+| DC22 | Logic gates American/IEC/IEEE, IEC inverted output triangle or circle | fe/diagram/modes/circuitikz/symbols.ts | 9c | built (9c: in the drawing’s Style) |
+| DC23 | MU Style parts (HKMU slides) and their variants; University styles switches | fe/diagram/universityStyles.ts | 9c | built (9c: listed unless Settings switches the style off) |
+| DC24 | Symbol kinds per drawing; Symbols from other packages + Symbol sets… | fe/diagram/sets.ts | 9c | partial (9c: the sets are rows of the drawing’s Style under Symbol sets, opened by the palette’s Symbol sets…; not the dialog’s note of a set’s packages clashing with the project’s preamble) |
+| DC25 | General drawing: every set incl. flowchart shapes; Fluid mechanics and Construction materials sets; synonyms in Find a part | be/data/symbolSets.js | 9c | built |
+| DC26 | Annotate: lines/arrows with heads, rectangles, ellipses, crosses, colour/dash/width, text styling, presets (Resistance looking in, Current arrow, Loop/Mesh current, Frame, Highlight) | fe/diagram/modes/circuitikz/annotate.ts | 9c | built (9c: shared by every TikZ studio as `draw::annotate`) |
+| DC27 | Annotate: Liquid or solid fills (water, seawater, oil, mercury, air, concrete; tint or pattern), hatched boundary, dimension, free surface, points (C, CP, G, B, M), leader | fe/diagram/modes/circuitikz/annotate.ts | 9c | built (9c: on the canvas a pattern shows as a tint and dash-dot as dashed; the preview has them exactly) |
 | DC28 | Structures: members, truss bars, joints, hinges, releases, shear release, 6 supports, point/moment/UDL/linearly varying loads at any angle, annotations | fe/diagram/modes/structures/model.ts | 9d composer: structures, vectors & forms | not started |
-| DC29 | Structures solved live: reactions, SFD, BMD, AFD, truss member forces (T/C, zero-force dashed), joint and section FBDs; unstable joint named | fe/diagram/modes/structures/solve.ts | 9d | not started |
-| DC30 | EI/EA, springs, settlements, per-horizontal loads, deflected shape (fitted or true ×factor), zero-shear x | fe/diagram/modes/structures/solve.ts | 9d | not started |
-| DC31 | Units kN·m / N·mm / kip·ft / lb·in with convert-or-keep; significant figures; BMD tension side or positive up | fe/diagram/modes/structures/panels.tsx | 9d | not started |
-| DC32 | Bent beam tool (parabola or S-bend) with sag handle, dashed axis | fe/diagram/modes/structures/bend.check.ts | 9d | not started |
-| DC33 | Twelve ready structures, each opens solved | fe/diagram/modes/structures/templates.ts | 9d | not started |
-| DC34 | Marquee select, drag, nudge, mirror X/Y, rotate by angle; Space-drag pans; colour and thickness for selection | fe/diagram/modes/structures/Canvas.tsx | 9d | not started |
-| DC35 | Vector diagrams: free and constructed points (midpoint, ratio, projection foot, u+v, v−u, intersection, scalar multiple, translate, reflection, parallel, perpendicular) following parents | fe/diagram/modes/vectors/model.ts | 9d | not started |
-| DC36 | Vectors: segments, lines, highlighted segments, polygons, text, axes, grid, right-angle marks, drops, line from equation, circle, arc, angle, equal ticks | fe/diagram/modes/vectors/model.ts | 9d | not started |
-| DC37 | Vectors: coordinate table, panels side by side with captions, label placement "Where it's clear", vector names notation (`\vv`, `\overrightarrow`) | fe/diagram/modes/vectors/panels.tsx | 9d | not started |
-| DC38 | Form presets: Mohr's circle, hydrostatic gate, manometer walk, accelerating tank, floating body; Lecture/Exam look; Names fold | fe/diagram/modes/form/*.ts | 9d | not started |
-| DC39 | Form presets: conic section (classification, working, rotated axes) and linear transformation (eigenvectors, determinant) | fe/diagram/modes/form/conics.ts, transformation.ts | 9d | not started |
-| DC40 | Liquids and levels in manometers, piezometer, barometer, columns | fe/diagram/modes/form/manometer.ts | 9d | not started |
+| DC29 | Structures solved live: reactions, SFD, BMD, AFD, truss member forces (T/C, zero-force dashed), joint and section FBDs; unstable joint named | fe/diagram/modes/structures/solve.ts | 9d | built (9d: 2.8's solver ported, 619 drawings from 2.8's own code written byte for byte; the status and reactions at the inspector's foot; joint and section views in the code and preview, the canvas showing the whole structure as 2.8's did) |
+| DC30 | EI/EA, springs, settlements, per-horizontal loads, deflected shape (fitted or true ×factor), zero-shear x | fe/diagram/modes/structures/solve.ts | 9d | built (9d: inspector rows for EI, EA, k and settlement; Style › Auto-solved diagrams for the deflected shape and x marks) |
+| DC31 | Units kN·m / N·mm / kip·ft / lb·in with convert-or-keep; significant figures; BMD tension side or positive up | fe/diagram/modes/structures/panels.tsx | 9d | built (9d: Style › Units and numbers: "Convert to" and "Relabel as" rows, figures, siunitx; bending moments tension side or positive up) |
+| DC32 | Bent beam tool (parabola or S-bend) with sag handle, dashed axis | fe/diagram/modes/structures/bend.check.ts | 9d | built (9d: Bent beam part, Drawn: Straight / Parabola / S-bend, a sag handle on the canvas, Show the straight axis) |
+| DC33 | Twelve ready structures, each opens solved | fe/diagram/modes/structures/templates.ts | 9d | built (9d: the gallery's twelve starters open solved; also palette parts under Templates, pasted where clicked) |
+| DC34 | Marquee select, drag, nudge, mirror X/Y, rotate by angle; Space-drag pans; colour and thickness for selection | fe/diagram/modes/structures/Canvas.tsx | 9d | built (9d: the frame's marquee, drag, nudge and pan; Turn 90° (R), Mirror (X, Y), Turn by any angle, Colour and Thickness for the selection in the inspector) |
+| DC35 | Vector diagrams: free and constructed points (midpoint, ratio, projection foot, u+v, v−u, intersection, scalar multiple, translate, reflection, parallel, perpendicular) following parents | fe/diagram/modes/vectors/model.ts | 9d | built (9d: 2.8's vectors ported, 508 drawings byte for byte; all eleven constructions follow their parents) |
+| DC36 | Vectors: segments, lines, highlighted segments, polygons, text, axes, grid, right-angle marks, drops, line from equation, circle, arc, angle, equal ticks | fe/diagram/modes/vectors/model.ts | 9d | built (9d) |
+| DC37 | Vectors: coordinate table, panels side by side with captions, label placement "Where it's clear", vector names notation (`\vv`, `\overrightarrow`) | fe/diagram/modes/vectors/panels.tsx | 9d | built (9d: free points' coordinates and the panels in the Style with nothing selected) |
+| DC38 | Form presets: Mohr's circle, hydrostatic gate, manometer walk, accelerating tank, floating body; Lecture/Exam look; Names fold | fe/diagram/modes/form/*.ts | 9d | built (9d: fields in the inspector on the Mohr's Circle and Fluid Statics sub-tabs, 526 cases byte for byte; an exam paper's dashed water shows in the preview, not on the canvas) |
+| DC39 | Form presets: conic section (classification, working, rotated axes) and linear transformation (eigenvectors, determinant) | fe/diagram/modes/form/conics.ts, transformation.ts | 9d | built (9d: Maths & Geometry › Conics & Warp) |
+| DC40 | Liquids and levels in manometers, piezometer, barometer, columns | fe/diagram/modes/form/manometer.ts | 9d | built (9d) |
 | DC41 | Plots (pgfplots): functions, parametric, polar, data files, fields, points typed in with error bars and labels, least-squares line, shaded area between series, equal axes, tick format | fe/diagram/modes/pgfplots/code.ts | 9e composer: plots, flow, tikz-cd, Mermaid | not started |
 | DC42 | Plot starters (normal curve, Bode, damped oscillation, polar rose, Lissajous, conics, phase portrait, stress–strain, grading curve) | fe/diagram/modes/pgfplots/index.tsx | 9e | not started |
 | DC43 | Plot › Import table…: tables from the project's documents (open one first, unsaved) or a CSV; x column, series; word column as tick labels/bars | fe/diagram/modes/pgfplots/index.tsx | 9e | not started |
@@ -764,8 +764,8 @@ into the docked bottom-left panel the plan now draws (row L4).
 | S-SN1 | Create/Edit/Delete snippets, Works in, Reset to defaults | fe/app/SnippetsPane.tsx | 2d | built (11a: create, edit (name, trigger, works in, body), delete, reset to defaults) |
 | **Diagram composer** | | | | |
 | S-DC1 | Canvas background, grid every N, dark canvas, minimap, tool keys | fe/app/settings.ts | 9b | built (11a: the settings; 9b: the composer reads them and its canvas controls write them) |
-| S-DC2 | New drawings: symbols from other packages, BMD side, Mohr shear axis, vector names, diagram fills/opacity, siunitx | fe/app/settings.ts | 9c/9d | partial (11a: every new-drawing row incl. structure diagrams' on/fill/opacity; read by 9c/9d) |
-| S-DC3 | University styles switches | fe/app/settings.ts | 9c | partial (11a: MU Style switch; read by 9c) |
+| S-DC2 | New drawings: symbols from other packages, BMD side, Mohr shear axis, vector names, diagram fills/opacity, siunitx | fe/app/settings.ts | 9c/9d | partial (11a: every new-drawing row incl. structure diagrams' on/fill/opacity; read by 9c/9d; 9c: symbols from other packages and siunitx read by the Circuits studio) |
+| S-DC3 | University styles switches | fe/app/settings.ts | 9c | built (11a: MU Style switch; 9c: its parts leave the parts list) |
 | **Projects** | | | | |
 | S-PR1 | Open Spectrum on; project switcher opens at; default folder (sync folders refused) | fe/app/SettingsSheet.tsx | 1d | built (11a: Open Spectrum on, switcher, default folder typed or chosen; a folder in a sync app is refused) |
 | S-PR2 | Opening files: default app per kind on macOS (LaTeX, .bib, other TeX, Typst, Markdown) | fe/app/SettingsSheet.tsx, tauri/src/main.rs | 10a | built (macOS switches; Windows shows each kind's state and how to choose Spectrum) |
@@ -945,20 +945,20 @@ New 3.0.0 requirements beyond 2.8.1. Same rules: tick when built, never delete.
 | N10 | Pinned source pills (`researchPinnedSources`) in Settings › Search & Web, + Sources popover, discipline presets | blueprint Phase 7 | 7b, 11a, 11f | built (pills, popover, presets, pin in Research; Settings › Search & Web (11a); Research's Pin in Settings opens it (11f)) |
 | N11 | Reference Helper: entry-type picker and BibLaTeX (default) / BibTeX toggle on the draft card | Blueprint 6B | 7, 7b | built |
 | N12 | Settings › Appearance: Accent colour (Calm Slate default), Provider & agent marks (Line / Full) | Blueprint 3 | 11a | built (11a) |
-| N13 | Composer studio: Circuits (snap grid, wire routing, sub-circuits, siunitx default, CircuiTikZ + CeTZ/Zap) | Blueprint 9A | 9c | not started |
-| N14 | Composer studio: Structures & Mechanics (beams, trusses, reactions, AFD/SFD/BMD, Mohr, fluid statics) | Blueprint 9B | 9d | not started |
-| N15 | Composer studio: Maths & Geometry (vectors, constructions, conics, matrix warp, Venn, commutative diagrams) | Blueprint 9C | 9d | not started |
+| N13 | Composer studio: Circuits (snap grid, wire routing, sub-circuits, siunitx default, CircuiTikZ + CeTZ/Zap) | Blueprint 9A | 9c | partial (9c: the grid, pins that pull, wire routes, siunitx by default, CircuiTikZ; not sub-circuits or a Typst CeTZ/Zap output) |
+| N14 | Composer studio: Structures & Mechanics (beams, trusses, reactions, AFD/SFD/BMD, Mohr, fluid statics) | Blueprint 9B | 9d | built (9d) |
+| N15 | Composer studio: Maths & Geometry (vectors, constructions, conics, matrix warp, Venn, commutative diagrams) | Blueprint 9C | 9d | partial (9d: vectors, constructions, conics and the matrix warp; Venn and commutative diagrams are 9e's) |
 | N16 | Composer studio: Plots & Data (CSV preview, 9 series, Bode, groupplot, 3D, histograms, annotations) | Blueprint 9D | 9e | not started |
 | N17 | Composer studio: Graphs & Flow (flowcharts, state machines, block diagrams, swimlanes → TikZ/Fletcher/Mermaid) | Blueprint 9E | 9e | not started |
-| N18 | Every 2.8.1 `spectrum-diagram v1` file (including form, tikzcd, fletcher, Mermaid, plain TikZ modes) opens in its parent studio | blueprint Phase 9 | 9b–9e | partial (9b: every file opens and is kept byte for byte; Graphs’ TikZ flowchart on the canvas, the rest as code until 9c–9e) |
+| N18 | Every 2.8.1 `spectrum-diagram v1` file (including form, tikzcd, fletcher, Mermaid, plain TikZ modes) opens in its parent studio | blueprint Phase 9 | 9b–9e | partial (9b: every file opens and is kept byte for byte; Graphs’ TikZ flowchart on the canvas, the rest as code until 9c–9e; 9c: circuits and general drawings on the canvas) |
 | N20 | No version in title bars: Spectrum mark + "Spectrum" top-left; version in the Settings row of both sidebars | blueprint addendum | shell follow-up (next shell session) | built (4b: workspace; 1d: Home's title bar and Settings row) |
-| N21 | Composer two-way Code ↔ Canvas sync with verbatim passthrough of unknown lines (fixes 2.8.1's detach) | blueprint Phase 9 | 9b–9e | partial (9b: the frame, proved on the TikZ flowchart; the other modes with 9c–9e) |
-| N22 | Circuits: per-component capability flags (polarity/invert/mirror) and IC package pin numbers | Blueprint 9A | 9c | not started |
+| N21 | Composer two-way Code ↔ Canvas sync with verbatim passthrough of unknown lines (fixes 2.8.1's detach) | blueprint Phase 9 | 9b–9e | partial (9b: the frame, proved on the TikZ flowchart; the other modes with 9c–9e; 9c: circuits, each line kept unless writing it again gives the same line) |
+| N22 | Circuits: per-component capability flags (polarity/invert/mirror) and IC package pin numbers | Blueprint 9A | 9c | built (9c: Mirror and Invert only where they change the part; pin numbers in place of the letters or beside them) |
 | N23 | Insert Figure tool: drop/paste/pick, tile picker, sub-figures, crop, alt text, auto packages | Blueprint 13A | 2f | built (2f) |
 | N24 | Insert Table tool: editable grid, clickable rules, siunitx S columns, merges, CSV paste | Blueprint 13B | 2f | built (2f) |
 | N25 | Citation Standard switcher (APA 7 default; Harvard, IEEE, Chicago, MLA, Vancouver, Nature, ACS, Springer/LNCS) that rewrites the bibliography preamble or Typst `#bibliography` and removes stale code in one undoable edit | Blueprint 6B, Phase 7 | 7b | built |
 | N26 | Every screen matches its blueprint mockup (structure, elements, colours, spacing, icons) or has a logged deviation; nothing clipped at narrowest widths | user, 29 Nov | every UI session; 11f for earlier screens | built for the screens before the rule (11f: workspace, Home, Assistant, Tools/Logs, palette, first run, editor popovers; deviations logged; `*-narrow-*` snapshots); later sessions keep it |
-| N19 | siunitx value fields by default in the Composer (accepts `\qty{}{}`, formats typed units; raw toggle) | blueprint addendum | 9c–9e | not started |
+| N19 | siunitx value fields by default in the Composer (accepts `\qty{}{}`, formats typed units; raw toggle) | blueprint addendum | 9c–9e | partial (9c: a circuit’s values; the Style’s Write units with siunitx is the raw switch) |
 
 ## Deferred by session 2b (now owned by 2f)
 
