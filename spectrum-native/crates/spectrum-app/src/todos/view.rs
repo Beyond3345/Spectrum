@@ -9,14 +9,12 @@ use gpui_kit::{
 };
 use spectrum_core::todos::{
     self as core, HUE_NAMES, PICKER_HUES, STARTER_GROUPS, Show, Todo, TodoLink, group_of,
-    ordered_groups, sort_todos,
+    ordered_groups,
 };
 use spectrum_theme::{SidebarTab, SpectrumTheme, editor_font_family};
 use spectrum_ui::input::{Input, InputState};
-use spectrum_ui::menu::{PopupMenu, PopupMenuItem};
-use spectrum_ui::{
-    Icon, IconButton, Segmented, SpectrumIcon, dot, icon, icon_menu_button, more_dots,
-};
+use spectrum_ui::menu::{MenuButton, MenuEntry, MenuItem};
+use spectrum_ui::{Icon, IconButton, Segmented, SpectrumIcon, dot, icon, more_dots};
 
 /// A quiet rounded field holding an input (the plan's control: 10 px radius, hairline).
 pub(super) fn field(theme: &SpectrumTheme, input: &gpui_kit::Entity<InputState>) -> gpui_kit::Div {
@@ -87,9 +85,22 @@ impl TodosPanel {
                 .into_iter()
                 .map(|(id, g)| (id.clone(), g.name.clone()))
                 .collect();
-            icon_menu_button(
+            let entries: Vec<MenuEntry> = std::iter::once((String::new(), "No group".to_owned()))
+                .chain(list)
+                .map(|(id, name)| {
+                    let me = me.clone();
+                    let on = chosen.as_deref().unwrap_or("") == id;
+                    MenuEntry::Item(MenuItem::new(name).checked(on).on_click(move |_, cx| {
+                        let id = id.clone();
+                        let _ = me.update(cx, |this, cx| {
+                            this.add_to = id;
+                            cx.notify();
+                        });
+                    }))
+                })
+                .collect();
+            MenuButton::new(
                 "todo-add-to",
-                "Choose a group to add to",
                 icon(
                     SpectrumIcon::Folder,
                     14.,
@@ -99,26 +110,10 @@ impl TodosPanel {
                         theme.text_tertiary
                     },
                 ),
-                move |menu: PopupMenu, _, _| {
-                    let mut menu = menu.label("Add to");
-                    for (id, name) in
-                        std::iter::once((String::new(), "No group".to_owned())).chain(list.clone())
-                    {
-                        let me = me.clone();
-                        let on = chosen.as_deref().unwrap_or("") == id;
-                        menu = menu.item(PopupMenuItem::new(name).checked(on).on_click(
-                            move |_, _, cx| {
-                                let id = id.clone();
-                                let _ = me.update(cx, |this, cx| {
-                                    this.add_to = id;
-                                    cx.notify();
-                                });
-                            },
-                        ));
-                    }
-                    menu
-                },
             )
+            .label("Choose a group to add to")
+            .heading("Add to")
+            .items(entries)
         });
         let placeholder = target.as_ref().map_or_else(
             || "Add a to-do…".to_owned(),
@@ -270,54 +265,47 @@ impl TodosPanel {
         let me = cx.entity().downgrade();
         let id = id.to_owned();
         let name = groups.get(&id).map(|g| g.name.clone()).unwrap_or_default();
-        let text = theme.text;
-        icon_menu_button(
+        let act = |f: fn(&mut TodosPanel, &str, &mut Window, &mut Context<TodosPanel>)| {
+            let (me, id) = (me.clone(), id.clone());
+            move |window: &mut Window, cx: &mut gpui_kit::App| {
+                let _ = me.update(cx, |this, cx| f(this, &id, window, cx));
+            }
+        };
+        let mut menu = MenuButton::new(
             SharedString::from(format!("todo-group-menu-{id}")),
-            "Group actions",
             more_dots(theme.text_tertiary),
-            move |menu: PopupMenu, _, _| {
-                let act = |f: fn(&mut TodosPanel, &str, &mut Window, &mut Context<TodosPanel>)| {
-                    let (me, id) = (me.clone(), id.clone());
-                    move |_: &gpui_kit::ClickEvent, window: &mut Window, cx: &mut gpui_kit::App| {
-                        let _ = me.update(cx, |this, cx| f(this, &id, window, cx));
-                    }
-                };
-                let mut menu = menu
-                    .label(name.clone())
-                    .item(PopupMenuItem::new("Rename…").on_click(act(TodosPanel::begin_naming)))
-                    .item(
-                        PopupMenuItem::new("Move up")
-                            .disabled(first)
-                            .on_click(act(|t, id, _, cx| t.move_group(id, -1, cx))),
-                    )
-                    .item(
-                        PopupMenuItem::new("Move down")
-                            .disabled(last)
-                            .on_click(act(|t, id, _, cx| t.move_group(id, 1, cx))),
-                    )
-                    .separator()
-                    .label("Colour");
-                for &(h, colour) in &colours {
-                    let (me, id) = (me.clone(), id.clone());
-                    menu = menu.item(
-                        PopupMenuItem::element(move |_, _| {
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(px(8.))
-                                .child(dot(colour, 9.))
-                                .child(div().text_color(text).child(HUE_NAMES[h]))
-                        })
-                        .checked(hue == Some(h))
-                        .on_click(move |_, _, cx| {
-                            let _ = me.update(cx, |this, cx| this.colour_group(&id, h, cx));
-                        }),
-                    );
-                }
-                menu.separator().item(
-                    PopupMenuItem::new("Delete group").on_click(act(TodosPanel::delete_group)),
-                )
-            },
+        )
+        .label("Group actions")
+        .heading(name)
+        .item(MenuItem::new("Rename…").on_click(act(TodosPanel::begin_naming)))
+        .item(
+            MenuItem::new("Move up")
+                .disabled(first)
+                .on_click(act(|t, id, _, cx| t.move_group(id, -1, cx))),
+        )
+        .item(
+            MenuItem::new("Move down")
+                .disabled(last)
+                .on_click(act(|t, id, _, cx| t.move_group(id, 1, cx))),
+        )
+        .separator()
+        .heading("Colour");
+        for &(h, colour) in &colours {
+            let me = me.clone();
+            let id = id.clone();
+            menu = menu.item(
+                MenuItem::new(HUE_NAMES[h])
+                    .swatch(colour)
+                    .checked(hue == Some(h))
+                    .on_click(move |_, cx| {
+                        let _ = me.update(cx, |this, cx| this.colour_group(&id, h, cx));
+                    }),
+            );
+        }
+        menu.separator().item(
+            MenuItem::new("Delete group")
+                .destructive()
+                .on_click(act(TodosPanel::delete_group)),
         )
     }
 
@@ -354,6 +342,8 @@ impl TodosPanel {
     #[allow(clippy::too_many_lines, reason = "the tab's sections in order")]
     fn items(&self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let needle = self.needle(cx);
+        self.row_bounds.borrow_mut().clear();
+        let shown = self.shown(cx);
         let (mine, groups, source, loaded) = {
             let s = self.store.read(cx);
             (
@@ -366,19 +356,6 @@ impl TodosPanel {
         let counts = core::counts(&mine, source.len());
         let hues = core::todo_hues(&mine, &groups);
         let by_group = core::group_hues(&groups);
-        let mut shown: Vec<Todo> = mine
-            .iter()
-            .filter(|t| self.show == Show::All || t.done == (self.show == Show::Done))
-            .filter(|t| {
-                let link = self.link_label(t, cx).unwrap_or_default();
-                let group = groups
-                    .get(group_of(t, &groups))
-                    .map_or("", |g| g.name.as_str());
-                core::matches(&needle, t, &[&link, group])
-            })
-            .cloned()
-            .collect();
-        sort_todos(&mut shown);
         let shown_source: Vec<_> = if self.show == Show::Done {
             Vec::new()
         } else {
@@ -592,6 +569,7 @@ impl TodosPanel {
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
+            .track_scroll(&self.list_scroll)
             .flex()
             .flex_col()
             .gap(px(4.))
@@ -634,11 +612,14 @@ impl Render for TodosPanel {
         div()
             .id("todos")
             .track_focus(&self.focus_handle)
+            .tab_index(0)
             .key_context("Todos")
             .on_key_down(cx.listener(|this, e: &KeyDownEvent, window, cx| {
                 if e.keystroke.key == "escape" && this.escape(window, cx) {
                     cx.stop_propagation();
+                    return;
                 }
+                this.on_key(e, window, cx);
             }))
             .size_full()
             .min_h_0()
