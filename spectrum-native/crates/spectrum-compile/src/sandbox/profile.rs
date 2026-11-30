@@ -76,6 +76,8 @@ pub(super) struct ProfileParts<'a> {
     pub(super) made: &'a [String],
     pub(super) may: &'a [String],
     pub(super) tectonic: bool,
+    /// Behind the user's proxy: the port of Spectrum's gate, Tectonic's only way out.
+    pub(super) gate_port: Option<u16>,
 }
 
 fn subpaths(list: &[PathBuf]) -> String {
@@ -86,8 +88,8 @@ fn subpaths(list: &[PathBuf]) -> String {
 }
 
 /// The profile: everything is read but the data folder (save `readable`) and the key stores; `writable` and
-/// `made` are written; TeX's programs and `may` run; Tectonic alone reaches HTTPS and DNS.
-/// ponytail: behind the user's proxy a confined Tectonic can't download (2.8's gate through it isn't ported)
+/// `made` are written; TeX's programs and `may` run; Tectonic alone reaches HTTPS and DNS, or, behind the user's
+/// proxy, only Spectrum's gate on this computer, which goes on through the proxy to Tectonic's hosts.
 pub(super) fn profile_of(parts: &ProfileParts<'_>) -> String {
     let stores: Vec<PathBuf> = HOME_STORES.iter().map(|s| parts.home.join(s)).collect();
     let home_keys = format!(
@@ -108,11 +110,19 @@ pub(super) fn profile_of(parts: &ProfileParts<'_>) -> String {
   (global-name "com.apple.TrustEvaluationAgent")
   (global-name "com.apple.SystemConfiguration.DNSConfiguration")
   (global-name "com.apple.SystemConfiguration.configd"))
-(allow system-socket (require-all (socket-domain AF_SYSTEM) (socket-protocol 2)))
-(allow network-outbound (require-all (remote tcp "*:443") (require-not (remote ip "localhost:*"))))
-(allow network-outbound (remote udp "*:53") (literal "/private/var/run/mDNSResponder"))"#
+(allow system-socket (require-all (socket-domain AF_SYSTEM) (socket-protocol 2)))"#
     } else {
         ""
+    };
+    let network = match (parts.tectonic, parts.gate_port) {
+        (false, _) => String::new(),
+        (true, Some(port)) => format!(
+            "\n; behind the user's proxy, Spectrum's gate is the only way out, to Tectonic's hosts\n(allow network-outbound (remote tcp \"localhost:{port}\"))"
+        ),
+        (true, None) => r#"
+(allow network-outbound (require-all (remote tcp "*:443") (require-not (remote ip "localhost:*"))))
+(allow network-outbound (remote udp "*:53") (literal "/private/var/run/mDNSResponder"))"#
+            .to_owned(),
     };
     format!(
         r#"(version 1)
@@ -136,7 +146,7 @@ pub(super) fn profile_of(parts: &ProfileParts<'_>) -> String {
   (global-name "com.apple.system.notification_center")
   (global-name "com.apple.logd"))
 (allow ipc-posix-shm-read-data (ipc-posix-name "apple.shm.notification_center"))
-{tectonic}
+{tectonic}{network}
 "#,
         tools = q(&SYSTEM_TOOLS),
         may = parts.may.join(" "),
@@ -298,6 +308,7 @@ mod tests {
             made: &[],
             may: &["(literal \"/x/tectonic\")".to_owned()],
             tectonic: false,
+            gate_port: None,
         });
         assert!(text.starts_with("(version 1)\n(deny default)\n"));
         assert!(text.contains(r#"(deny file-read* (subpath "/Users/a/Library/Application Support/com.beyond3345.spectrum"))"#));
@@ -306,6 +317,29 @@ mod tests {
         assert!(text.contains(r#") (literal "/x/tectonic"))"#));
         assert!(!text.contains("network-outbound"));
         assert!(key_files().contains("[kK][eE][yY]"));
+    }
+
+    #[test]
+    fn behind_a_proxy_tectonic_reaches_only_the_gate() {
+        let parts = |gate_port| ProfileParts {
+            home: Path::new("/Users/a"),
+            data: Path::new("/d"),
+            readable: &[],
+            writable: &[],
+            made: &[],
+            may: &[],
+            tectonic: true,
+            gate_port,
+        };
+        let direct = profile_of(&parts(None));
+        assert!(direct.contains(r#"(remote tcp "*:443")"#));
+        let gated = profile_of(&parts(Some(4321)));
+        assert!(gated.contains(r#"(allow network-outbound (remote tcp "localhost:4321"))"#));
+        assert!(
+            !gated.contains("*:443") && !gated.contains("*:53"),
+            "{gated}"
+        );
+        assert!(gated.contains("com.apple.trustd.agent"));
     }
 
     #[test]

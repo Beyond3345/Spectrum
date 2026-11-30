@@ -10,7 +10,8 @@ use spectrum_core::AppSettings;
 use super::EditorView;
 use crate::snippets::{UserSnippet, clean_snippets, default_snippets, expand, trigger_before};
 use crate::typing::{
-    Typed, bracket_backspace, bracket_input, continue_list, delete_pair, paired_input, wrapping,
+    Typed, bracket_backspace, bracket_input, close_environment, continue_list, delete_pair,
+    paired_input, wrapping,
 };
 use crate::{Bias, Change, Edit, EditKind, Language, Selection, SelectionSet, Transaction};
 
@@ -184,6 +185,13 @@ impl EditorView {
         let Some(language) = self.language(cx) else {
             return false;
         };
+        // after \begin{…} the matching \end{…}, whatever the setting, as 2.8
+        if language == Language::Latex
+            && let Some(typed) = close_environment(self.document.read(cx).buffer(), pos)
+        {
+            self.apply_typed(vec![typed], EditKind::Other, cx);
+            return true;
+        }
         // Markdown's lists carried on whatever the setting, as `CodeMirror`'s Markdown mode did
         if !settings.continue_lists && language != Language::Markdown {
             return false;

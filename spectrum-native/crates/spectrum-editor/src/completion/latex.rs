@@ -125,10 +125,73 @@ pub struct TexScan {
     pub labels: Vec<String>,
     /// Its own commands: name, mandatory arguments, only in maths.
     pub commands: Vec<(String, usize, bool)>,
+    /// xr's `\externaldocument[prefix]{name}`: (prefix, name).
+    pub externals: Vec<(String, String)>,
+    /// The names it `\input`s, `\include`s or `\subfile`s, as written.
+    pub inputs: Vec<String>,
+}
+
+/// The labels of the documents a scan `\externaldocument`s (and of the files those pull in),
+/// with the link's prefix, as scans of their own: 2.8's `scanProject` with `follow`. A link
+/// without a prefix adds nothing (its labels are in the list already); links aren't followed
+/// further, so two documents that link each other can't loop.
+pub fn link_external_labels(scans: &mut Vec<TexScan>) {
+    let files: HashSet<std::path::PathBuf> = scans.iter().map(|s| s.file.clone().into()).collect();
+    let by_file: HashMap<&str, &TexScan> = scans.iter().map(|s| (s.file.as_str(), s)).collect();
+    let mut linked = Vec::new();
+    for scan in scans.iter() {
+        let dir = std::path::Path::new(&scan.file)
+            .parent()
+            .unwrap_or(std::path::Path::new(""));
+        for (prefix, name) in scan.externals.iter().filter(|(p, _)| !p.is_empty()) {
+            let file = if name.to_ascii_lowercase().ends_with(".tex") {
+                name.clone()
+            } else {
+                format!("{name}.tex")
+            };
+            let target = crate::includes::normalise(&dir.join(file))
+                .to_string_lossy()
+                .replace('\\', "/");
+            if target == scan.file || !by_file.contains_key(target.as_str()) {
+                continue;
+            }
+            // the target and what it pulls in, each once
+            let mut queue = vec![target.clone()];
+            let mut labels = Vec::new();
+            let mut ix = 0;
+            while let Some(path) = queue.get(ix).cloned() {
+                ix += 1;
+                let Some(other) = by_file.get(path.as_str()) else {
+                    continue;
+                };
+                labels.extend(other.labels.iter().map(|l| format!("{prefix}{l}")));
+                for input in &other.inputs {
+                    if let Some(p) = crate::resolve_include(
+                        crate::Language::Latex,
+                        path.as_ref(),
+                        target.as_ref(),
+                        input,
+                        &files,
+                    ) {
+                        let p = p.to_string_lossy().replace('\\', "/");
+                        if !queue.contains(&p) {
+                            queue.push(p);
+                        }
+                    }
+                }
+            }
+            linked.push(TexScan {
+                file: target,
+                labels,
+                ..TexScan::default()
+            });
+        }
+    }
+    scans.extend(linked);
 }
 
 /// TeX without its comments (an escaped `\%` stays).
-fn without_comments(text: &str) -> String {
+pub(crate) fn without_comments(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars();
     while let Some(c) = chars.next() {
@@ -325,6 +388,20 @@ pub fn scan_tex(file: &str, src: &str) -> TexScan {
         add(format!("{name}*"));
         add(name);
     }
+    static EXTERNAL: LazyLock<Regex> = LazyLock::new(|| {
+        re(r"\\z?externaldocument\*?\s*(?:\[([^\]]*)\]\s*)?(?:\[[^\]]*\]\s*)*\{([^}]+)\}")
+    });
+    scan.externals = EXTERNAL
+        .captures_iter(&src)
+        .map(|c| {
+            let prefix = c.get(1).map_or("", |m| m.as_str()).trim().to_owned();
+            (prefix, c[2].trim().to_owned())
+        })
+        .collect();
+    scan.inputs = crate::includes(crate::Language::Latex, &src)
+        .into_iter()
+        .map(|i| i.name)
+        .collect();
     scan
 }
 

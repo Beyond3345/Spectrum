@@ -537,3 +537,70 @@ fn jyutping_sheet_adds_the_package_and_wraps_the_selection(cx: &mut TestAppConte
         );
     });
 }
+#[gpui_kit::test]
+fn a_typst_chapters_outline_is_its_whole_documents(cx: &mut TestAppContext) {
+    let main = "= Introduction\n#include \"chapters/one.typ\"\n= Conclusion\n";
+    let one = "= A worked example\n#figure(image(\"a.png\"), caption: [x])\n";
+    let mut t = open(&[("main.typ", main), ("chapters/one.typ", one)], cx);
+    t.open_file("chapters/one.typ");
+    t.wait("the whole document's outline", |w, _| {
+        w.outline().len() == 4
+    });
+    t.cx.read(|cx| {
+        let outline = t.workspace.read(cx).outline();
+        let titles: Vec<_> = outline.iter().map(|i| i.title.as_str()).collect();
+        assert_eq!(
+            titles,
+            [
+                "Introduction",
+                "A worked example",
+                "Figure 1: x",
+                "Conclusion"
+            ]
+        );
+        // the main file's headings open it; the open chapter's are in the editor showing it
+        assert_eq!(outline[0].file.as_deref(), Some(Path::new("main.typ")));
+        assert_eq!(outline[1].file, None);
+    });
+}
+
+#[gpui_kit::test]
+fn a_found_reference_opens_its_file_at_its_line(cx: &mut TestAppContext) {
+    use spectrum_app::workspace::Usage;
+    let mut t = open(&[("main.tex", MAIN_TEX), ("chapters/one.tex", ONE_TEX)], cx);
+    t.open_file("main.tex");
+    let found = vec![
+        Usage {
+            rel: "main.tex".into(),
+            line: 2,
+            column: 0,
+            text: "\\section{Functions}".into(),
+        },
+        Usage {
+            rel: "chapters/one.tex".into(),
+            line: 3,
+            column: 6,
+            text: "Sketch the graph on the interval from zero to four.".into(),
+        },
+    ];
+    t.update(|w, _, cx| w.show_usages(found.clone(), cx));
+    t.cx.read(|cx| assert_eq!(t.workspace.read(cx).usages().map(<[_]>::len), Some(2)));
+    t.update(|w, window, cx| w.go_to_usage(1, window, cx));
+    t.wait("the chapter at the reference's line", |w, _| {
+        w.open_file() == Some(Path::new("chapters/one.tex"))
+    });
+    t.wait("the cursor on line 4", |w, cx| {
+        let editor = w.editor().unwrap().read(cx);
+        let head = editor.selections().primary().head;
+        editor
+            .document()
+            .read(cx)
+            .buffer()
+            .offset_to_point(head)
+            .line
+            == 3
+    });
+    // the list stays for the next place, until Done
+    t.update(|w, _, cx| w.close_usages(cx));
+    t.cx.read(|cx| assert!(t.workspace.read(cx).usages().is_none()));
+}

@@ -44,7 +44,7 @@ fn front_matter(text: &str) -> Option<&str> {
 
 /// The files the front matter's `include:` joins to the document, from its folder; one that leaves
 /// the project is left out (2.8's `markdownIncludes`).
-pub(super) fn includes(text: &str, doc: &Path) -> Vec<PathBuf> {
+pub(crate) fn includes(text: &str, doc: &Path) -> Vec<PathBuf> {
     let Some(front) = front_matter(text) else {
         return Vec::new();
     };

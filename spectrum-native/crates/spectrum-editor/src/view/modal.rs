@@ -105,6 +105,35 @@ impl EditorView {
         )
     }
 
+    /// Escape then Tab (or Shift-Tab) moves the focus out of the editor instead of indenting,
+    /// as `CodeMirror`'s tab-focus mode for one key: 2.8's way out for keyboard users.
+    fn escape_then_tab(
+        &mut self,
+        keystroke: &Keystroke,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if !self.focus_handle.is_focused(window) {
+            return false;
+        }
+        let m = keystroke.modifiers;
+        let plain = !(m.control || m.alt || m.platform || m.function);
+        let escaped = std::mem::take(&mut self.escaped);
+        if keystroke.key == "escape" && plain && !m.shift {
+            self.escaped = true;
+            return false;
+        }
+        if escaped && keystroke.key == "tab" && plain {
+            if m.shift {
+                window.focus_prev(cx);
+            } else {
+                window.focus_next(cx);
+            }
+            return true;
+        }
+        false
+    }
+
     /// Every keystroke in the window comes here first; the focused editor in Vim or Emacs mode
     /// keeps the ones it uses from the key bindings and the input handler.
     pub(crate) fn intercept(
@@ -113,6 +142,10 @@ impl EditorView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.escape_then_tab(keystroke, window, cx) {
+            cx.stop_propagation();
+            return;
+        }
         if self.popover_key(keystroke, window, cx) {
             cx.stop_propagation();
             return;

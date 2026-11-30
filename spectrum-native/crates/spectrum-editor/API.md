@@ -42,7 +42,7 @@ the crate; the ledger links here.
 - `EditorView::new(Entity<SharedDocument>, window, cx)` (Focusable; emits `EditorEvent::{Edited, SelectionsChanged}`):
   `document()`, `selections()`, `set_selections`, `go_to_line(line)`, `caret_bounds(offset)` (window rectangle, for
   popovers), `edit(Transaction)`, `type_text`, `move_cursors(Motion, extend, window, cx)`, `scroll_by(px)`,
-  `top_line()` (4c), `toggle_fold(line)`, `fold_all`, `unfold_all`, `is_folded`. Layers set from outside, following edits until set again:
+  `top_line()` (4c), `toggle_fold(line)`, `fold_all`, `unfold_all`, `is_folded`, `flash_line(line, colour, hold)` (held, then a 600 ms fade). Layers set from outside, following edits until set again:
   `set_diff_hunks(Vec<DiffHunk { lines, kind: HunkKind }>)`, `set_search_matches(ranges, active)`,
   `set_squiggles(Vec<Squiggle { range, kind: SquiggleKind }>)`, `set_line_markers(Vec<LineMarker { line, kind: MarkerKind }>)`,
   `set_ghost_text(Option<GhostText { offset, text }>)` (may hold several lines).
@@ -78,7 +78,7 @@ the crate; the ledger links here.
   contexts }]` is 2.8's table (ids, labels, groups, per-platform defaults in 2.8's notation); each row names its GPUI action
   and key contexts, so `bind_shortcuts(&settings.shortcuts, cx)` binds editor, PDF and app keys alike, replacing whatever was
   bound to those actions (call after the other bindings; `init` binds the defaults). Rows whose action isn't registered yet
-  wait for it: `editor::GoToLine`, `editor::SuggestCompletion`, `spectrum::SaveCheckpoint`, `spectrum::CompileOpenDocument`,
+  wait for it: `editor::SuggestCompletion`, `spectrum::SaveCheckpoint`, `spectrum::CompileOpenDocument`,
   `spectrum::ToggleAssistant`, `spectrum::CheckGrammar` (name a new action so and its key binds). Settings helpers (11a):
   `shortcut(id)`, `shortcut_key(overrides, id, mac)`, `canonical`, `format_shortcut` (⇧⌘K / Ctrl+Shift+K), `to_keystrokes`
   (GPUI), `from_keystroke` (recording), `shortcut_problem(binding, id, overrides, mac)` (2.8's messages), `fixed_shortcuts(mac)`.
@@ -109,8 +109,8 @@ the crate; the ledger links here.
   (accepted only while the pointer rests in `range`), `hover()`; `show_fixes(FixMenu { range, title, items: Vec<FixItem {
   label, kind: FixKind, action: FixAction::{Replace, Edit, Command} }> })`, `fixes()`, `choose_fix(ix)`.
   `EditorView` emits `LanguageEvent::{Complete { offset, explicit }, Hover { offset } (after HOVER_DELAY), Definition
-  (F12, ⌘/Ctrl-click), Rename (F2), Fixes (right-click on an underline, ⌘. / Ctrl+.), FixCommand(String), Format (⇧⌥F)}`.
-  Actions: `ShowCompletions`, `GoToDefinition`, `RenameSymbol`, `ShowFixes`, `FormatDocument`.
+  (F12, ⌘/Ctrl-click), References (⇧F12), Rename (F2), Fixes (right-click on an underline, ⌘. / Ctrl+.), FixCommand(String), Format (⇧⌥F)}`.
+  Actions: `ShowCompletions`, `GoToDefinition`, `FindReferences`, `RenameSymbol`, `ShowFixes`, `FormatDocument`.
 - Insert and the whole outline (2f). `insert::insert_entries(Option<Language>) -> Vec<InsertEntry::{Item(&InsertItem { label,
   icon: IconName, text, select, block, packages }), Figure, Table, Diagram, Separator}>` (2.8's Insert (+) per language; LaTeX
   adds Footnote, Comment, Link), `insert::layout_insert(doc, from, to, text, InsertLayout::{Inline, Block, Float})`,
@@ -125,5 +125,10 @@ the crate; the ledger links here.
 - `includes(Language, text) -> Vec<Include { offset, name }>` (`\input`, `\include`, `\subfile`, `\import`; Typst `#include`),
   `resolve_include(language, including, main, name, &files)`, `document_outline(root, own, includes, outline_of)` (spliced,
   each file once; items from other files carry `OutlineItem::file`), `number_floats(&mut items, language)` ("Figure 2: …",
-  "3.1" per chapter in LaTeX). Sub-figure environments aren't outline items. `Syntax::highlight` highlights fenced Markdown
+  "3.1" per chapter in LaTeX; titles numbered already, as TexLab's, are kept and counted). Sub-figure environments aren't outline items. `Syntax::highlight` highlights fenced Markdown
   code and Typst raw blocks that name `latex`/`tex`, `typst`/`typ`, `markdown`/`md` or `bibtex`/`bib` in that language.
+- 11g-1: `GoToLine` (⌃G) opens a go-to-line bar where the find bar sits (`EditorView::ask_for_line`; `42`, `42:7`, `+5`,
+  `-5`, `50%` as `CodeMirror`'s). Escape then Tab / Shift-Tab moves the focus out of the editor (2.8's way out). Return at the
+  end of `\begin{name}` adds the matching `\end` at the same indent unless the document already closes it.
+  `typst_string_at(text, offset) -> Option<&str>` (the quoted path under a click, for `resolve_include`);
+  `link_external_labels(&mut scans)` (a linked `\externaldocument[prefix]`'s labels under its prefix).

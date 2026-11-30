@@ -40,7 +40,7 @@ pub(super) struct LanguageGlue {
     hover: Option<Task<()>>,
     fixes: Option<Task<()>>,
     symbols: Option<Task<()>>,
-    other: Option<Task<()>>,
+    pub(super) other: Option<Task<()>>,
     pub rename: Option<super::rename::RenameSheet>,
 }
 
@@ -140,6 +140,8 @@ pub(super) fn scan_project(root: &Path, files: &[PathBuf], main: Option<&Path>) 
             _ => words.scans.push(scan_tex(&name, &text)),
         }
     }
+    // `\ref{notes:` lists a linked `\externaldocument`'s labels
+    spectrum_editor::link_external_labels(&mut words.scans);
     words
 }
 
@@ -164,6 +166,33 @@ fn word_range(buffer: &Buffer, offset: usize) -> Range<usize> {
 /// The text of `word_range`.
 pub(super) fn word_at(buffer: &Buffer, offset: usize) -> String {
     buffer.slice(word_range(buffer, offset)).to_string()
+}
+
+/// The last compile's messages for the place under the pointer in `rel`, with what each underlines.
+fn compile_sections(
+    buffer: &Buffer,
+    diagnostics: &[spectrum_compile::Diagnostic],
+    rel: &Path,
+    offset: usize,
+) -> Vec<(Range<usize>, HoverSection)> {
+    diagnostics
+        .iter()
+        .filter(|d| d.path.as_deref() == Some(rel))
+        .filter_map(|d| {
+            let r = diagnostic_range(buffer, d).filter(|r| r.start <= offset && offset <= r.end)?;
+            let kind = match d.severity {
+                spectrum_compile::Severity::Error => HoverKind::Error,
+                spectrum_compile::Severity::Warning => HoverKind::Warning,
+            };
+            Some((
+                r,
+                HoverSection {
+                    kind,
+                    text: d.message.clone(),
+                },
+            ))
+        })
+        .collect()
 }
 
 fn hover_kind(kind: SquiggleKind) -> HoverKind {
@@ -289,6 +318,9 @@ impl WorkspaceView {
             LanguageEvent::Complete { offset, .. } => self.server_completions(ix, *offset, cx),
             LanguageEvent::Hover { offset } => self.hover(ix, *offset, cx),
             LanguageEvent::Definition { offset } => self.go_to_definition(ix, *offset, window, cx),
+            LanguageEvent::References { offset } => {
+                self.find_references(ix, *offset, window, cx);
+            }
             LanguageEvent::Rename { offset } => self.start_rename(ix, *offset, window, cx),
             LanguageEvent::Fixes { offset } => self.fixes(ix, *offset, cx),
             LanguageEvent::FixCommand(command) => self.fix_command(command, window, cx),
@@ -332,29 +364,16 @@ impl WorkspaceView {
             widen(&mark.squiggle.range, &mut range);
         }
         // the last compile's message, unless the server said it already
-        if !doc
-            .marks
-            .lsp
-            .iter()
-            .any(|m| m.squiggle.range.contains(&offset))
-        {
-            for d in self
-                .diagnostics
+        if doc.marks.owner != super::marks::Owner::Server
+            && !doc
+                .marks
+                .lsp
                 .iter()
-                .filter(|d| d.path.as_deref() == Some(doc.rel.as_path()))
-            {
-                if let Some(r) =
-                    diagnostic_range(buffer, d).filter(|r| r.start <= offset && offset <= r.end)
-                {
-                    sections.push(HoverSection {
-                        kind: match d.severity {
-                            spectrum_compile::Severity::Error => HoverKind::Error,
-                            spectrum_compile::Severity::Warning => HoverKind::Warning,
-                        },
-                        text: d.message.clone(),
-                    });
-                    widen(&r, &mut range);
-                }
+                .any(|m| m.squiggle.range.contains(&offset))
+        {
+            for (r, section) in compile_sections(buffer, &self.diagnostics, &doc.rel, offset) {
+                sections.push(section);
+                widen(&r, &mut range);
             }
         }
         let word = word_range(buffer, offset);
@@ -434,6 +453,26 @@ impl WorkspaceView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // a project file's quoted path in Typst opens it, with or without Tinymist (2.8)
+        let rel = self.docs[ix].rel.clone();
+        if Language::from_path(&rel) == Some(Language::Typst) {
+            let text = self.docs[ix].document.read(cx).buffer().text();
+            if let Some(name) = spectrum_editor::typst_string_at(&text, offset) {
+                let files: HashSet<PathBuf> = self
+                    .items
+                    .iter()
+                    .filter(|i| !i.is_dir())
+                    .map(|i| i.rel.clone())
+                    .collect();
+                let main = self.main_file.clone().unwrap_or_else(|| rel.clone());
+                if let Some(path) =
+                    spectrum_editor::resolve_include(Language::Typst, &rel, &main, name, &files)
+                {
+                    self.open(&path, window, cx);
+                    return;
+                }
+            }
+        }
         let Some((server, uri, _)) = self.doc_server(ix) else {
             self.missing_server_notice(ix, "Go to definition", window, cx);
             return;
@@ -558,8 +597,16 @@ impl WorkspaceView {
                         .filter(|i| i.kind == OutlineKind::Heading)
                         .count()
                 };
-                if !outline.is_empty() && headings(&outline) >= headings(&this.outline) {
+                // the open file's own items: the included files' are spliced in again below
+                let own: Vec<_> = this
+                    .outline
+                    .iter()
+                    .filter(|i| i.file.is_none())
+                    .cloned()
+                    .collect();
+                if !outline.is_empty() && headings(&outline) >= headings(&own) {
                     this.outline = outline;
+                    this.whole_outline(cx);
                     cx.notify();
                 }
             });
@@ -726,6 +773,34 @@ mod tests {
         );
         assert_eq!(words.typst_labels, [("notes.typ".into(), "intro".into())]);
         assert_eq!(words.typst_defs, [("notes.typ".into(), "f".into(), true)]);
+    }
+
+    #[test]
+    fn hovering_a_compile_underline_shows_its_message() {
+        let buffer = Buffer::from_text("one\n  Some \\badcommand here\n");
+        let diagnostic = spectrum_compile::Diagnostic {
+            path: Some(PathBuf::from("main.tex")),
+            line: Some(2),
+            column: None,
+            severity: spectrum_compile::Severity::Error,
+            message: "Undefined control sequence".into(),
+            kind: spectrum_compile::DiagnosticKind::General,
+            context: Some("l.2   Some \\badcommand".into()),
+        };
+        let at = buffer.text().find("bad").unwrap();
+        let one = std::slice::from_ref(&diagnostic);
+        let found = compile_sections(&buffer, one, Path::new("main.tex"), at);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].1.text, "Undefined control sequence");
+        assert_eq!(found[0].1.kind, HoverKind::Error);
+        assert_eq!(
+            compile_sections(&buffer, one, Path::new("main.tex"), 1).len(),
+            0
+        );
+        assert_eq!(
+            compile_sections(&buffer, one, Path::new("b.tex"), at).len(),
+            0
+        );
     }
 
     #[test]

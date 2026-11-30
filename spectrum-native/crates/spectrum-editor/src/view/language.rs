@@ -30,6 +30,8 @@ pub enum LanguageEvent {
     Hover { offset: usize },
     /// Go to definition (F12, or ⌘/Ctrl-click) of what is at `offset`.
     Definition { offset: usize },
+    /// Find references (⇧F12) of what is at `offset`.
+    References { offset: usize },
     /// Rename (F2) what is at `offset`.
     Rename { offset: usize },
     /// The quick fixes for what is underlined at `offset` (right-click, ⌘. / Ctrl+.).

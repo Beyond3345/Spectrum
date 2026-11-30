@@ -157,16 +157,17 @@ fn a_fix_replaces_the_word_or_sends_its_command(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn keys_ask_for_definition_rename_and_fixes(cx: &mut TestAppContext) {
+fn keys_ask_for_definition_references_rename_and_fixes(cx: &mut TestAppContext) {
     let (view, cx) = editor("\\ref{a}", cx);
     let seen = events(&view, cx);
     set_cursor(&view, cx, 5);
-    cx.simulate_keystrokes("f12 f2");
+    cx.simulate_keystrokes("f12 shift-f12 f2");
     cx.dispatch_action(super::super::actions::ShowFixes);
     assert_eq!(
         *seen.borrow(),
         [
             LanguageEvent::Definition { offset: 5 },
+            LanguageEvent::References { offset: 5 },
             LanguageEvent::Rename { offset: 5 },
             LanguageEvent::Fixes { offset: 5 },
         ]

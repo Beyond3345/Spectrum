@@ -39,6 +39,12 @@ gpui_kit::actions!(
         ToggleAgent,
         InsertFigure,
         AddTodoHere,
+        /// The editor's right-click menu (2.8): the selection in a `jyutpingscope`.
+        WrapInJyutpingScope,
+        /// The editor's right-click menu (2.8): the selection in `\xjyutping*{…}`.
+        AddJyutpingToSelection,
+        /// Better BibTeX's picker, its choices cited at the cursor.
+        CiteFromZotero,
         InsertTable,
         ToggleReferences,
         ToggleInsights,

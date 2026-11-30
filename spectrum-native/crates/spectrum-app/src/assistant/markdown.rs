@@ -371,6 +371,107 @@ fn inline_element(id: SharedString, inline: &Inline, theme: &SpectrumTheme) -> A
         .into_any_element()
 }
 
+/// What `maths` is asked for to show an inline formula `tex` as a picture (a key no display formula has).
+pub(crate) fn inline_key(tex: &str) -> String {
+    format!("\0{tex}")
+}
+
+/// A paragraph whose inline formulas have pictures (the Markdown preview's): its words and pictures
+/// flow as a line would. `None` when none has one, and the paragraph is text.
+/// ponytail: a link in such a paragraph keeps its colour but isn't clicked; `InteractiveText` a word if missed
+fn with_maths(
+    id: &str,
+    inline: &Inline,
+    theme: &SpectrumTheme,
+    maths: &dyn Fn(&str) -> MathsView,
+) -> Option<AnyElement> {
+    type Picture = (Range<usize>, std::sync::Arc<gpui_kit::Image>, (f32, f32));
+    let pictures: Vec<Picture> = inline
+        .looks
+        .iter()
+        .filter(|(_, look)| *look == Look::Maths)
+        .filter_map(
+            |(range, _)| match maths(&inline_key(&inline.text[range.clone()])) {
+                MathsView::Image(image, size) => Some((range.clone(), image, size)),
+                MathsView::Source => None,
+            },
+        )
+        .collect();
+    if pictures.is_empty() {
+        return None;
+    }
+    let highlights = highlights(inline, theme);
+    // a stretch of the text as its own words, each keeping its looks
+    let words = |from: usize, to: usize, out: &mut Vec<AnyElement>| {
+        let mut at = from;
+        for word in inline.text[from..to].split_inclusive(' ') {
+            let range = at..at + word.len();
+            at = range.end;
+            let looks: Vec<(Range<usize>, HighlightStyle)> = highlights
+                .iter()
+                .filter(|(r, _)| r.start < range.end && r.end > range.start)
+                .map(|(r, style)| {
+                    (
+                        r.start.max(range.start) - range.start..r.end.min(range.end) - range.start,
+                        *style,
+                    )
+                })
+                .collect();
+            out.push(
+                StyledText::new(word.replace(' ', "\u{a0}"))
+                    .with_highlights(looks)
+                    .into_any_element(),
+            );
+        }
+    };
+    let mut pieces = Vec::new();
+    let mut at = 0;
+    for (range, image, (width, height)) in pictures {
+        words(at, range.start, &mut pieces);
+        pieces.push(
+            gpui_kit::img(image)
+                .w(px(width))
+                .h(px(height))
+                .into_any_element(),
+        );
+        at = range.end;
+    }
+    words(at, inline.text.len(), &mut pieces);
+    Some(
+        div()
+            .id(SharedString::from(id.to_owned()))
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .children(pieces)
+            .into_any_element(),
+    )
+}
+
+/// Every inline formula of `blocks`, as written.
+pub(crate) fn inline_maths(blocks: &[Block]) -> Vec<String> {
+    let mut out = Vec::new();
+    for block in blocks {
+        match block {
+            Block::Paragraph(inline) => out.extend(
+                inline
+                    .looks
+                    .iter()
+                    .filter(|(_, look)| *look == Look::Maths)
+                    .map(|(range, _)| inline.text[range.clone()].to_owned()),
+            ),
+            Block::List { items, .. } => {
+                for item in items {
+                    out.extend(inline_maths(item));
+                }
+            }
+            Block::Quote(inner) => out.extend(inline_maths(inner)),
+            _ => {}
+        }
+    }
+    out
+}
+
 /// The editor's grammar for a fence's language, if it has one.
 fn fence_language(lang: &str) -> Option<Language> {
     match lang.trim().to_ascii_lowercase().as_str() {
@@ -439,9 +540,12 @@ fn render_block(
     maths: &dyn Fn(&str) -> MathsView,
 ) -> AnyElement {
     match block {
-        Block::Paragraph(inline) => div()
-            .child(inline_element(id.to_owned().into(), inline, theme))
-            .into_any_element(),
+        Block::Paragraph(inline) => match with_maths(id, inline, theme, maths) {
+            Some(flow) => flow,
+            None => div()
+                .child(inline_element(id.to_owned().into(), inline, theme))
+                .into_any_element(),
+        },
         Block::Heading(level, inline) => div()
             .pt(px(4.))
             .font_weight(FontWeight::SEMIBOLD)
@@ -571,6 +675,23 @@ pub(crate) fn display_maths(blocks: &[Block]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn inline_formulas_are_found_in_paragraphs_lists_and_quotes() {
+        let blocks = parse("Energy $E = mc^2$ and $x$.\n\n- a $y$\n\n> $z$\n\n$$ w $$\n");
+        assert_eq!(inline_maths(&blocks), ["E = mc^2", "x", "y", "z"]);
+        assert_ne!(inline_key("x"), "x");
+        // no pictures yet: the paragraph stays plain text
+        let theme = SpectrumTheme::new(
+            spectrum_theme::ThemeMode::Light,
+            spectrum_theme::ColourStyle::Spectrum,
+            gpui_kit::WindowAppearance::Light,
+        );
+        let Block::Paragraph(inline) = &blocks[0] else {
+            panic!("a paragraph")
+        };
+        assert!(with_maths("p", inline, &theme, &|_| MathsView::Source).is_none());
+    }
 
     #[test]
     fn an_answer_becomes_blocks() {

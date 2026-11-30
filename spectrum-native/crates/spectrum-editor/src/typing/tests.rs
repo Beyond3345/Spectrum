@@ -188,3 +188,25 @@ fn brackets_close_themselves() {
     assert_eq!(wrapping(Some(Language::Markdown), "$"), None);
     assert_eq!(wrapping(latex, "("), Some(('(', ')')));
 }
+
+/// 2.8's `indent.check.ts` cases for `closeEnvironment`.
+#[test]
+fn return_after_begin_closes_the_environment() {
+    let close = |t: &str| apply(t, close_environment);
+    assert_eq!(
+        close("    \\begin{align*}|"),
+        s("    \\begin{align*}\n        |\n    \\end{align*}")
+    );
+    assert_eq!(
+        close("\\begin{enumerate}[label=\\roman*.]|"),
+        s("\\begin{enumerate}[label=\\roman*.]\n    |\n\\end{enumerate}")
+    );
+    assert_eq!(close("\\begin{itemize}|\n\\end{itemize}"), None);
+    assert_eq!(close("\\begin{itemize} text|"), None);
+    assert_eq!(close("\\begin{it|emize}"), None);
+    assert_eq!(close("% \\begin{itemize}|"), None);
+    assert_eq!(
+        close("\\begin{tabular}{ll} % cols|"),
+        s("\\begin{tabular}{ll} % cols\n    |\n\\end{tabular}")
+    );
+}

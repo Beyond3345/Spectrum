@@ -8,7 +8,8 @@ mod typst;
 
 use std::ops::Range;
 
-pub use latex::{TexScan, scan_tex};
+pub(crate) use latex::without_comments;
+pub use latex::{TexScan, link_external_labels, scan_tex};
 pub use typst::{definitions_in as typst_definitions, own_labels as typst_labels};
 
 use crate::{Language, UserSnippet};

@@ -519,6 +519,13 @@ def f(x):
             github::screens(&mut cx, &paths, temp.path());
             return;
         }
+        // SPECTRUM_SNAPSHOT_ONLY=pdf-extras: just the Markdown preview and Typst Live pictures
+        if std::env::var("SPECTRUM_SNAPSHOT_ONLY").as_deref() == Ok("pdf-extras") {
+            cx.update(spectrum_editor::init);
+            spectrum_app::runtime::init().unwrap();
+            pdf_extras(&mut cx, &paths, temp.path());
+            return;
+        }
         // SPECTRUM_SNAPSHOT_ONLY=insert: just the Insert figure and table pictures
         if std::env::var("SPECTRUM_SNAPSHOT_ONLY").as_deref() == Ok("insert") {
             cx.update(spectrum_editor::init);
@@ -639,6 +646,10 @@ def f(x):
     /// Session 4c: the Markdown preview in the PDF's place, Typst Live saying why it can't show,
     /// at the default window and at its smallest (860 px), light and dark.
     fn pdf_extras(cx: &mut VisualTestAppContext, paths: &AppPaths, dir: &Path) {
+        let typst = spectrum_compile::find_executable(
+            "typst",
+            &std::ffi::OsString::from(std::env::var("PATH").unwrap_or_default()),
+        );
         for (suffix, mode) in [("light", ThemeMode::Light), ("dark", ThemeMode::Dark)] {
             set_theme(cx, mode, ColourStyle::Spectrum);
             let notes = dir.join(format!("md-{suffix}")).join("notes");
@@ -657,8 +668,16 @@ def f(x):
             let slides = dir.join(format!("typ-{suffix}")).join("slides");
             std::fs::create_dir_all(&slides).unwrap();
             std::fs::write(slides.join("main.typ"), "= Slides\nHello.\n").unwrap();
+            // a Mermaid block at the top: drawn by the Mermaid CLI, or why it can't be
+            let flow = dir.join(format!("flow-{suffix}")).join("flow");
+            std::fs::create_dir_all(&flow).unwrap();
+            std::fs::write(
+                flow.join("main.md"),
+                "# Flow\n\n```mermaid\ngraph TD; A-->B\n```\n",
+            )
+            .unwrap();
             for (width, name) in [(1280., "default"), (860., "narrow")] {
-                for (root, kind) in [(&notes, "md"), (&slides, "live")] {
+                for (root, kind) in [(&notes, "md"), (&slides, "live"), (&flow, "mermaid")] {
                     let mut shell = None;
                     let window = cx
                         .open_offscreen_window(size(px(width), px(760.)), |window, cx| {
@@ -676,21 +695,28 @@ def f(x):
                     let workspace = cx.read(|cx| shell.read(cx).workspace()).unwrap();
                     cx.update_window(window.into(), |_, window, cx| {
                         workspace.update(cx, |w, cx| {
-                            if kind == "md" {
-                                w.toggle_preview(window, cx);
-                            } else {
+                            if kind == "live" {
                                 w.toggle_live(window, cx);
+                            } else {
+                                w.toggle_preview(window, cx);
                             }
                         });
                     })
                     .unwrap();
+                    if kind == "md"
+                        && let Some(typst) = typst.clone()
+                    {
+                        cx.update(|cx| {
+                            workspace.update(cx, |w, cx| w.set_preview_typst(typst, cx));
+                        });
+                    }
                     for _ in 0..20 {
                         settle(cx);
                     }
-                    if kind == "md" {
-                        assert!(cx.read(|cx| workspace.read(cx).preview_shown()));
-                    } else {
+                    if kind == "live" {
                         assert!(cx.read(|cx| workspace.read(cx).live_shown().is_some()));
+                    } else {
+                        assert!(cx.read(|cx| workspace.read(cx).preview_shown()));
                     }
                     save(cx, window, &format!("pdf-extras-{kind}-{name}-{suffix}"));
                 }
@@ -890,6 +916,7 @@ Below threshold the drain current depends exponentially on the gate voltage \cit
             })
             .unwrap();
             settle(cx);
+            find_references(cx, window, &workspace, suffix);
             cx.update_window(window.into(), |_, window, cx| {
                 workspace.update(cx, |w, cx| w.open_floats(FloatsTab::Figure, window, cx));
                 let panel = workspace.read(cx).floats().unwrap().clone();
@@ -942,6 +969,36 @@ Below threshold the drain current depends exponentially on the gate voltage \cit
             assert!(source.contains("S[table-format=-2.1]"), "{source}");
             save(cx, window, &format!("insert-table-{suffix}"));
         }
+    }
+
+    /// ⇧F12's list under the editor (session 5c, LS5), with a line too long for it.
+    fn find_references(
+        cx: &mut VisualTestAppContext,
+        window: WindowHandle<Root>,
+        workspace: &Entity<Workspace>,
+        suffix: &str,
+    ) {
+        cx.update(|cx| {
+            workspace.update(cx, |w, cx| {
+                let usage = |rel: &str, line, text: &str| spectrum_app::workspace::Usage {
+                    rel: rel.into(),
+                    line,
+                    column: 0,
+                    text: text.into(),
+                };
+                w.show_usages(
+                    vec![
+                        usage("main.tex", 3, "\\section{Results}\\label{sec:results}"),
+                        usage("chapters/discussion-of-the-measured-results.tex", 41, "As \\ref{sec:results} shows, the cascode stage keeps its gain across the whole band while the common-source stage loses a third of it."),
+                        usage("appendix.tex", 7, "See \\ref{sec:results}."),
+                    ],
+                    cx,
+                );
+            });
+        });
+        settle(cx);
+        save(cx, window, &format!("find-references-{suffix}"));
+        cx.update(|cx| workspace.update(cx, Workspace::close_usages));
     }
 
     /// Settings (Blueprints 3 and 12): Appearance, Providers, Shortcuts, Engines, a search, and the

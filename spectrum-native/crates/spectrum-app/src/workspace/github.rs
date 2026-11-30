@@ -597,7 +597,7 @@ impl WorkspaceView {
         cx.notify();
     }
 
-    fn compare_body(lines: &[CompareLine], theme: &SpectrumTheme) -> AnyElement {
+    pub(super) fn compare_body(lines: &[CompareLine], theme: &SpectrumTheme) -> AnyElement {
         let row = |mark: &'static str, text: String, bg: Option<gpui_kit::Hsla>, colour| {
             div()
                 .flex()

@@ -3,7 +3,7 @@
 //! running; its output streams into the PDF's place when Settings ask for it; the PDF reloads
 //! in the pane and the log's diagnostics go to the editors and the Logs list.
 
-use super::marks::compile_squiggles;
+use super::marks::{Owner, compile_squiggles};
 use super::{ViewMode, WorkspaceView};
 use crate::runtime::spawn_tokio;
 use crate::shell::Paths;
@@ -55,13 +55,43 @@ fn find_toolchain(paths: Option<AppPaths>) -> Option<Arc<Toolchain>> {
         }
     };
     let engines = Engines::new(&paths, engines_dir(), system_search_path(), &manifest);
-    let mut tools = Toolchain::new(engines, &paths.data_dir);
+    let mut tools =
+        Toolchain::new(engines, &paths.data_dir).with_pandoc_data(&paths.data_dir.join("pandoc"));
     // Biber is downloaded when a Tectonic compile needs it; Typst finds the bundled CJK fonts
     tools.manifest = Some(Arc::new(manifest));
     tools
         .typst_fonts
         .extend(super::jyutping_compile::bundled_cjk_fonts());
+    #[cfg(target_os = "macos")]
+    if let Some(sandbox) = &tools.sandbox {
+        sandbox.set_tectonic_gate(spectrum_compile::TectonicGate(Box::new(|| {
+            Box::pin(tectonic_gate())
+        })));
+    }
     Some(Arc::new(tools))
+}
+
+/// Behind the user's proxy: the port of the one gate every confined Tectonic downloads through, to its hosts
+/// and on through the proxy, opened the first time one needs it (2.8's `tectonicGate`); `None` without a proxy.
+#[cfg(target_os = "macos")]
+async fn tectonic_gate() -> Option<u16> {
+    use spectrum_ai::network::{Gate, GateOptions, open_gate};
+    static GATE: tokio::sync::OnceCell<Gate> = tokio::sync::OnceCell::const_new();
+    spectrum_core::net::current_proxy()?;
+    let gate = GATE
+        .get_or_try_init(|| {
+            open_gate(GateOptions {
+                hosts: Some(Arc::new(|| {
+                    spectrum_compile::TECTONIC_HOSTS.map(str::to_owned).to_vec()
+                })),
+                proxy: Some(Arc::new(spectrum_core::net::current_proxy)),
+                ..GateOptions::default()
+            })
+        })
+        .await
+        .inspect_err(|err| tracing::warn!(%err, "couldn't open Tectonic's gate"))
+        .ok()?;
+    Some(gate.port())
 }
 
 /// Finds the engines again at the next compile (after a download).
@@ -245,6 +275,24 @@ pub(super) fn is_document(rel: &Path) -> bool {
             .as_deref(),
         Some("tex" | "ltx" | "typ" | "md" | "markdown")
     )
+}
+
+/// A Markdown document's Mermaid blocks are drawn before its compile, so pandoc puts in their
+/// pictures; a warning for each Mermaid couldn't draw.
+async fn draw_markdown_mermaid(request: &CompileRequest) -> Vec<Diagnostic> {
+    if !is_markdown(&request.main_file) {
+        return Vec::new();
+    }
+    let (root, main) = (request.project_root.clone(), request.main_file.clone());
+    tokio::task::spawn_blocking(move || {
+        super::md_preview::draw_mermaid(
+            &root,
+            &main,
+            &spectrum_diagram::studios::graphs::mermaid::draw_png,
+        )
+    })
+    .await
+    .unwrap_or_default()
 }
 
 fn is_markdown(rel: &Path) -> bool {
@@ -454,7 +502,9 @@ impl WorkspaceView {
                         return CompileOutcome::refused(request.engine.name(), error);
                     }
                 };
+                let mermaid = draw_markdown_mermaid(&request).await;
                 let mut outcome = runner.compile(&tools, &request, Some(tx)).await;
+                outcome.diagnostics.extend(mermaid);
                 // SyncTeX's file is kept before any jump can ask for it
                 if let (Some(store), Some(built)) = (&store, &outcome.synctex) {
                     let main = request.project_root.join(&request.main_file);
@@ -546,6 +596,7 @@ impl WorkspaceView {
         if let Some(pdf) = &outcome.pdf {
             self.pdf_doc = Some(main.to_path_buf());
             self.pdf.update(cx, |panel, cx| panel.open(pdf.clone(), cx));
+            self.read_typst_numbers(main.to_path_buf(), cx);
         }
         // a failed compile with errors opens Logs (D4), as does one Settings ask to open it for
         let has_errors = errors > 0 || outcome.biber_missing;
@@ -623,8 +674,33 @@ impl WorkspaceView {
             .unwrap_or_default()
     }
 
+    /// Whose diagnostics a Typst file shows: Tinymist's when the project is on the Typst inside
+    /// it, else the compile's; both elsewhere.
+    pub(super) fn marks_owner(&self, ix: usize) -> Owner {
+        static TYPST: std::sync::LazyLock<(String, String)> = std::sync::LazyLock::new(|| {
+            spectrum_compile::EngineManifest::bundled()
+                .map(|m| (m.typst.built_in, m.tinymist.typst))
+                .unwrap_or_default()
+        });
+        let typst = spectrum_editor::Language::from_path(&self.docs[ix].rel)
+            == Some(spectrum_editor::Language::Typst);
+        if !typst || self.server(spectrum_lsp::ServerKind::Tinymist).is_none() {
+            return Owner::Both;
+        }
+        let (built_in, inside) = &*TYPST;
+        let project = Some(self.options.typst_version.as_str())
+            .filter(|v| !v.is_empty())
+            .unwrap_or(built_in);
+        if project == inside {
+            Owner::Server
+        } else {
+            Owner::Compile
+        }
+    }
+
     /// Hands a file's merged underlines and gutter dots to its editor.
     pub(super) fn show_marks(&mut self, ix: usize, cx: &mut Context<Self>) {
+        self.docs[ix].marks.owner = self.marks_owner(ix);
         let doc = &self.docs[ix];
         let (squiggles, markers) = (
             doc.marks.merged(),

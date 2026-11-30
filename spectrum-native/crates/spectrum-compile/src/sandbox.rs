@@ -49,12 +49,30 @@ pub(crate) struct ConfineRequest<'a> {
     pub(crate) runs: Vec<PathBuf>,
 }
 
+/// The hosts Tectonic downloads its bundle from (the relay hands on to the data host).
+pub const TECTONIC_HOSTS: [&str; 2] = ["relay.fullyjustified.net", "data1.fullyjustified.net"];
+
+/// What opens the gate a confined Tectonic downloads through behind the user's proxy, which it can't reach
+/// itself (2.8's `tectonicGate`): the gate's port, the same gate each time, or `None` with no proxy. The app
+/// gives it, as the gate is `spectrum_ai`'s.
+pub struct TectonicGate(pub Box<dyn Fn() -> GatePort + Send + Sync>);
+
+/// The port a [`TectonicGate`] answers with.
+pub type GatePort = std::pin::Pin<Box<dyn Future<Output = Option<u16>> + Send>>;
+
+impl std::fmt::Debug for TectonicGate {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("TectonicGate")
+    }
+}
+
 /// The compile sandbox for this Mac: shared by every compile, it keeps what it worked out about the TeX
 /// installation and the Biber it thinned.
 #[derive(Debug)]
 pub struct CompileSandbox {
     data_dir: PathBuf,
     home: PathBuf,
+    gate: std::sync::OnceLock<TectonicGate>,
     able: tokio::sync::OnceCell<Confinement>,
     installations: Mutex<HashMap<String, profile::Installation>>,
     thinning: Mutex<()>,
@@ -66,10 +84,16 @@ impl CompileSandbox {
         Self {
             data_dir,
             home,
+            gate: std::sync::OnceLock::new(),
             able: tokio::sync::OnceCell::new(),
             installations: Mutex::new(HashMap::new()),
             thinning: Mutex::new(()),
         }
+    }
+
+    /// Gives what opens Tectonic's gate behind a proxy; the first one given stays.
+    pub fn set_tectonic_gate(&self, gate: TectonicGate) {
+        let _ = self.gate.set(gate);
     }
 
     /// `DATA_DIR/compile-cache`: what a confined compile may write besides its build folder, kept apart from what
@@ -92,6 +116,7 @@ impl CompileSandbox {
                     made: &["^/nowhere$".to_owned()],
                     may: &[],
                     tectonic: true,
+                    gate_port: None,
                 });
                 match output(Path::new(SANDBOX_EXEC), &["-p", &text, "/usr/bin/true"]).await {
                     Some((true, _, _)) => Confinement::Yes,
@@ -185,6 +210,12 @@ impl CompileSandbox {
             real(&cache),
             real(request.root),
         ];
+        // behind the user's proxy, which a confined compile can't reach, Tectonic's downloads go through a gate
+        // that goes on there
+        let gate_port = match self.gate.get().filter(|_| request.tectonic) {
+            Some(open) => (open.0)().await,
+            None => None,
+        };
         let text = profile::profile_of(&profile::ProfileParts {
             home: &home,
             data: &data,
@@ -193,6 +224,7 @@ impl CompileSandbox {
             made: &made,
             may: &may,
             tectonic: request.tectonic,
+            gate_port,
         });
         let mut env: Vec<(&'static str, std::ffi::OsString)> =
             vec![("TMPDIR", real(request.tmp).into_os_string())];
@@ -209,6 +241,13 @@ impl CompileSandbox {
             env.push(("VARTEXFONTS", fonts.clone().into_os_string()));
         }
         env.push(("PAR_GLOBAL_TMPDIR", caches[0].clone().into_os_string()));
+        if let Some(port) = gate_port {
+            env.extend(
+                spectrum_core::net::gate::gate_env(port)
+                    .into_iter()
+                    .map(|(name, value)| (name, value.into())),
+            );
+        }
         if biber.is_some() || python.is_some() {
             let dirs = biber
                 .into_iter()
@@ -504,6 +543,58 @@ mod tests {
             return;
         }
         assert_eq!(able, Confinement::Yes);
+    }
+
+    /// Behind a proxy a confined Tectonic is pointed at the gate and reaches only it; nothing else asks for it.
+    #[tokio::test]
+    async fn a_confined_tectonic_goes_through_the_gate() {
+        async fn confine(
+            sandbox: &CompileSandbox,
+            base: &Path,
+            env: &mut Env,
+            tectonic: bool,
+        ) -> String {
+            let search = env.path();
+            let request = ConfineRequest {
+                build: &base.join("build"),
+                tmp: &base.join("tmp"),
+                search_path: &search,
+                tectonic,
+                root: base,
+                runs: vec![],
+            };
+            sandbox.apply(env, request).await.unwrap().unwrap()
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let base = real(dir.path());
+        let sandbox = CompileSandbox::new(base.join("data"), base.clone());
+        if sandbox.confinement().await != Confinement::Yes {
+            eprintln!("skipped: sandbox-exec can't confine here");
+            return;
+        }
+        let asked = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counter = asked.clone();
+        sandbox.set_tectonic_gate(TectonicGate(Box::new(move || {
+            counter.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            Box::pin(async { Some(4321) })
+        })));
+        let mut env = Env::default();
+        env.set("PATH", "/bin:/usr/bin");
+        let profile = confine(&sandbox, &base, &mut env, true).await;
+        assert!(
+            profile.contains(r#"(remote tcp "localhost:4321")"#),
+            "{profile}"
+        );
+        assert_eq!(
+            env.get("HTTPS_PROXY"),
+            Some(std::ffi::OsStr::new("http://127.0.0.1:4321"))
+        );
+        let mut env = Env::default();
+        env.set("PATH", "/bin:/usr/bin");
+        let profile = confine(&sandbox, &base, &mut env, false).await;
+        assert!(!profile.contains("network-outbound"));
+        assert_eq!(env.get("HTTPS_PROXY"), None);
+        assert_eq!(asked.load(std::sync::atomic::Ordering::Relaxed), 1);
     }
 
     /// The profile itself: a confined program writes its build folder and an .eps's PDF in the project, and

@@ -17,7 +17,8 @@ the crate; the ledger links here.
   chevron; `badge`: a mono tag after the name, Blueprint 1's "Main"); `PalettePill::new(id, label).keys(Option<label>).on_click()` (header pill, 300 px giving way to 120); `key_tag(theme, keys)`; `panel(theme)` (16 px), `card(theme)` (12 px), `pane_bar(theme)`.
 - `show_notice(window, cx, &UserNotice, Tone)` toast; `confirm(window, cx, title, message, ok, on_ok)` (red OK);
   `ask(..)` the same with the plain primary OK, for what loses nothing.
-- `PaletteView::new(Vec<PaletteItem { label, detail, shortcut, icon: Option<(Icon, Hsla)> }>, PaletteText, window, cx)` → `PaletteEvent::{Confirmed(ix), Dismissed}`; `.listed()`.
+- `PaletteView::new(Vec<PaletteItem { label, detail, shortcut, icon: Option<(Icon, Hsla)> }>, PaletteText, window, cx)` → `PaletteEvent::{Confirmed(ix), Command(ix), Dismissed}`; `.listed()`; `.with_commands(items, text)` lets text starting
+  with `>` find one of those instead (`Command(ix)`), as Quick Open does. `resizable::ResizablePanelEvent` (a split dragged).
   `fuzzy::rank(query, items, paths) -> Vec<FuzzyMatch { index, score, ranges }>` (nucleo, byte ranges).
 - `shortcut_label(action, contexts, window)`, `IconName` (Lucide),
   `TitleBar`, `titlebar_options(title)`, `TITLE_BAR_HEIGHT`, `title_bar_row()` (a TitleBar's one child: its parts give way in a
