@@ -251,6 +251,22 @@ pub fn tip(
     move |window, cx| gpui_kit::component::tooltip::Tooltip::new(text.clone()).build(window, cx)
 }
 
+/// Names an icon-only control (AX2): a button for screen readers, called `label`.
+/// `icon_label` also shows `label` as the hover tooltip; `aria_button` is for one that already has a
+/// tooltip of its own (GPUI takes one tooltip per element).
+pub trait IconLabel: StatefulInteractiveElement + Sized {
+    fn icon_label(self, label: impl Into<SharedString>) -> Self {
+        let label = label.into();
+        self.aria_button(label.clone()).tooltip(tip(label))
+    }
+
+    fn aria_button(self, label: impl Into<SharedString>) -> Self {
+        self.role(gpui_kit::Role::Button).aria_label(label)
+    }
+}
+
+impl<E: StatefulInteractiveElement> IconLabel for E {}
+
 /// A tag's or status's dot: the one place dots belong.
 pub fn dot(colour: Hsla, size: f32) -> Div {
     div().flex_none().size(px(size)).rounded_full().bg(colour)

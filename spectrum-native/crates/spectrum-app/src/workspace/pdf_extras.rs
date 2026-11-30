@@ -18,6 +18,7 @@ use spectrum_lsp::ServerKind;
 use spectrum_lsp::lsp_types::{ExecuteCommandParams, request::ExecuteCommand};
 use spectrum_pdf::{PdfPanelEvent, SidebarTab, Zoom};
 use spectrum_theme::SpectrumTheme;
+use spectrum_ui::IconLabel as _;
 use spectrum_ui::menu::PopupMenuItem;
 use spectrum_ui::{Tone, menu_button, show_notice};
 use std::collections::BTreeMap;
@@ -885,6 +886,7 @@ impl WorkspaceView {
 fn icon_button(
     id: &'static str,
     path: &'static str,
+    label: &'static str,
     active: bool,
     theme: &SpectrumTheme,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
@@ -900,6 +902,7 @@ fn icon_button(
         .when(active, |d| d.bg(theme.bg_selected))
         .hover(|s| s.bg(theme.bg_hover))
         .cursor_pointer()
+        .icon_label(label)
         .child(
             svg()
                 .path(path)
@@ -1001,6 +1004,11 @@ fn accessory(weak: &WeakEntity<WorkspaceView>, has_pdf: bool, cx: &mut App) -> A
             } else {
                 "icons/eye.svg"
             },
+            if preview {
+                "Hide the preview"
+            } else {
+                "Show the preview"
+            },
             preview,
             &theme,
             on(WorkspaceView::toggle_preview),
@@ -1010,6 +1018,7 @@ fn accessory(weak: &WeakEntity<WorkspaceView>, has_pdf: bool, cx: &mut App) -> A
         row = row.child(icon_button(
             "pdf-download",
             "icons/ui/download.svg",
+            "Download PDF",
             false,
             &theme,
             on(WorkspaceView::download_pdf),

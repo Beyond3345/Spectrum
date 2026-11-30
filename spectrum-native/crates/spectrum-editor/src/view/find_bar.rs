@@ -9,8 +9,8 @@ use gpui::{
     percentage, prelude::*, px, svg,
 };
 use spectrum_theme::{RADIUS_CARD, RADIUS_CONTROL, SpectrumTheme};
-use spectrum_ui::SpectrumIcon;
 use spectrum_ui::input::{Input, InputEvent, InputState};
+use spectrum_ui::{IconLabel as _, SpectrumIcon};
 
 use crate::SearchQuery;
 
@@ -168,10 +168,11 @@ impl FindBar {
     }
 }
 
-/// A small text pill that is on or off: Aa, whole word, .*
+/// A small text pill that is on or off: Aa, whole word, .*; `name` says what it is to a screen
+/// reader and on hover.
 fn toggle(
     id: &'static str,
-    label: &'static str,
+    (label, name): (&'static str, &'static str),
     on: bool,
     theme: &SpectrumTheme,
     cx: &mut Context<FindBar>,
@@ -197,6 +198,10 @@ fn toggle(
         .when(on, |d| d.bg(theme.accent_soft))
         .when(!on, |d| d.hover(|d| d.bg(theme.bg_hover)))
         .cursor_pointer()
+        .role(gpui::Role::Button)
+        .aria_toggled(on.into())
+        .aria_label(name)
+        .tooltip(spectrum_ui::tip(name))
         // whole word: ab underlined, as editors draw it
         .when(label == "ab", Styled::underline)
         .child(label)
@@ -206,10 +211,11 @@ fn toggle(
         }))
 }
 
-/// A square icon button with a line icon; `turned` points it the other way.
+/// A square icon button with a line icon, named `label`; `turned` points it the other way.
 fn icon_button(
     id: impl Into<ElementId>,
     icon: SpectrumIcon,
+    label: &'static str,
     turned: bool,
     theme: &SpectrumTheme,
 ) -> gpui::Stateful<gpui::Div> {
@@ -230,6 +236,7 @@ fn icon_button(
         .rounded(px(6.))
         .hover(|d| d.bg(theme.bg_hover))
         .cursor_pointer()
+        .icon_label(label)
         .child(glyph)
 }
 
@@ -294,7 +301,7 @@ impl Render for FindBar {
             .child(field(&self.find, &theme))
             .child(toggle(
                 "find-case",
-                "Aa",
+                ("Aa", "Match case"),
                 self.case_sensitive,
                 &theme,
                 cx,
@@ -302,15 +309,20 @@ impl Render for FindBar {
             ))
             .child(toggle(
                 "find-word",
-                "ab",
+                ("ab", "Whole word"),
                 self.whole_word,
                 &theme,
                 cx,
                 |b| b.whole_word = !b.whole_word,
             ))
-            .child(toggle("find-regex", ".*", self.regex, &theme, cx, |b| {
-                b.regex = !b.regex;
-            }))
+            .child(toggle(
+                "find-regex",
+                (".*", "Regular expression"),
+                self.regex,
+                &theme,
+                cx,
+                |b| b.regex = !b.regex,
+            ))
             .child(
                 div()
                     .flex_none()
@@ -325,12 +337,24 @@ impl Render for FindBar {
                     .child(count),
             )
             .child(
-                icon_button("find-previous", SpectrumIcon::ChevronDown, true, &theme)
-                    .on_click(cx.listener(|_, _, _, cx| cx.emit(FindEvent::Previous))),
+                icon_button(
+                    "find-previous",
+                    SpectrumIcon::ChevronDown,
+                    "Previous match",
+                    true,
+                    &theme,
+                )
+                .on_click(cx.listener(|_, _, _, cx| cx.emit(FindEvent::Previous))),
             )
             .child(
-                icon_button("find-next", SpectrumIcon::ChevronDown, false, &theme)
-                    .on_click(cx.listener(|_, _, _, cx| cx.emit(FindEvent::Next))),
+                icon_button(
+                    "find-next",
+                    SpectrumIcon::ChevronDown,
+                    "Next match",
+                    false,
+                    &theme,
+                )
+                .on_click(cx.listener(|_, _, _, cx| cx.emit(FindEvent::Next))),
             );
         let replace_text = |this: &FindBar, cx: &App| this.replace.read(cx).value().to_string();
         let replace_row = div()

@@ -2,7 +2,7 @@
 //! Blueprint 1 mockup (scaled from its 185 px sidebar to the real 268 px).
 
 use crate::buttons::ClickHandler;
-use crate::{Icon, SpectrumIcon, icon};
+use crate::{Icon, IconLabel as _, SpectrumIcon, icon};
 use gpui_kit::{
     App, ClickEvent, Div, ElementId, FontWeight, Hsla, IntoElement, ParentElement, RenderOnce,
     SharedString, Styled, Window, div, prelude::*, px,
@@ -48,6 +48,8 @@ type SelectHandler = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 struct Segment {
     label: Option<SharedString>,
     icon: Option<Icon>,
+    /// An icon-only choice's name for screen readers and its hover tooltip.
+    name: Option<SharedString>,
     colour: Option<Hsla>,
     /// A count after the label (the To-dos tab's open to-dos, a filter's matches).
     count: Option<usize>,
@@ -79,6 +81,7 @@ impl Segmented {
         self.segments.push(Segment {
             label: Some(label.into()),
             icon: None,
+            name: None,
             colour: None,
             count: None,
         });
@@ -99,10 +102,12 @@ impl Segmented {
         self
     }
 
-    pub fn icon_item(mut self, icon: impl Into<Icon>) -> Self {
+    /// A choice drawn as `icon` alone, called `name` (AX2).
+    pub fn icon_item(mut self, icon: impl Into<Icon>, name: impl Into<SharedString>) -> Self {
         self.segments.push(Segment {
             label: None,
             icon: Some(icon.into()),
+            name: Some(name.into()),
             colour: None,
             count: None,
         });
@@ -137,6 +142,7 @@ pub fn sidebar_tabs(
         strip.segments.push(Segment {
             label: Some(tab.name().into()),
             icon: None,
+            name: None,
             colour: Some(theme.sidebar_tab(tab).text),
             count: None,
         });
@@ -190,6 +196,7 @@ impl RenderOnce for Segmented {
                     .when(on, |d| d.bg(panel).shadow_sm())
                     .cursor_pointer()
                     .when_some(seg.icon, |d, i| d.child(icon(i, 14., colour)))
+                    .when_some(seg.name, |d, name| d.icon_label(name).aria_selected(on))
                     .when_some(seg.label, ParentElement::child)
                     .when_some(seg.count, |d, n| {
                         d.gap(px(4.)).child(

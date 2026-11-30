@@ -305,8 +305,8 @@ impl HomeView {
             },
         );
         let layout = Segmented::new("home-layout")
-            .icon_item(SpectrumIcon::ViewGrid)
-            .icon_item(SpectrumIcon::ViewList)
+            .icon_item(SpectrumIcon::ViewGrid, "Grid")
+            .icon_item(SpectrumIcon::ViewList, "List")
             .selected(usize::from(!grid))
             .on_select(cx.listener(|this, ix: &usize, _, cx| {
                 this.set_layout(if *ix == 0 { Layout::Grid } else { Layout::List }, cx);

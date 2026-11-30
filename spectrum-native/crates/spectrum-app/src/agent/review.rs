@@ -339,10 +339,18 @@ impl AgentPanel {
                                 .flex_1()
                                 .min_w(px(140.))
                                 .text_color(theme.text_secondary)
-                                .child("The agent would delete this file. It goes to the Bin, so you can get it back."),
+                                .child(format!(
+                                    "The agent would delete this file. It goes to the {}, so you can get it back.",
+                                    crate::file_ops::BIN
+                                )),
                         )
                         .child(
-                            button(format!("agent-bin-{fi}"), "Move to the Bin", Tone::Apply, theme)
+                            button(
+                                format!("agent-bin-{fi}"),
+                                format!("Move to the {}", crate::file_ops::BIN),
+                                Tone::Apply,
+                                theme,
+                            )
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.settle_deletion(fi, true, cx);
                                 })),

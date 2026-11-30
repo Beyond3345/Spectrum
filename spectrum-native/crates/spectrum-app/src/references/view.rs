@@ -14,6 +14,7 @@ use spectrum_references::{
     format_citation, format_entry,
 };
 use spectrum_theme::{SpectrumTheme, ToolbarSlot, editor_font_family};
+use spectrum_ui::IconLabel as _;
 use spectrum_ui::input::{Input, Textarea};
 use spectrum_ui::menu::PopupMenuItem;
 use spectrum_ui::{PillButton, SpectrumIcon, card, icon, menu_button};
@@ -180,6 +181,7 @@ impl ReferenceHelper {
                             .hover(|s| s.bg(theme.bg_hover))
                             .cursor_pointer()
                             .child("×")
+                            .icon_label("Close")
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(ReferencesEvent::Close))),
                     ),
             )

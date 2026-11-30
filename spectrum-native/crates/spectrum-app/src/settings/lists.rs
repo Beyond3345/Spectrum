@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use spectrum_core::UserNotice;
 use spectrum_editor::{Language, clean_snippets, default_snippets};
 use spectrum_theme::{EditorTheme, SpectrumTheme};
+use spectrum_ui::IconLabel as _;
 use spectrum_ui::input::Input;
 use spectrum_ui::{PillButton, Segmented, Tone, choice_menu, field_box, setting_row, toggle};
 use std::rc::Rc;
@@ -290,6 +291,7 @@ impl SettingsView {
                     .text_size(px(12.))
                     .child(word.clone())
                     .child(div().text_color(theme.text_tertiary).child("×"))
+                    .aria_button(format!("Remove {word}"))
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.edit_dictionary(w.clone(), false, window, cx);
