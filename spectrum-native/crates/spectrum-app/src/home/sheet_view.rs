@@ -3,8 +3,7 @@
 use super::sheets::{PromptFor, Sheet, caption, field};
 use super::{HomeView, Kind, tilde};
 use gpui_kit::{
-    AnyElement, Context, FontWeight, IntoElement, ParentElement, Styled, Window, div, prelude::*,
-    px,
+    AnyElement, Context, IntoElement, ParentElement, Styled, Window, div, prelude::*, px,
 };
 use spectrum_core::folders::Item;
 use spectrum_theme::SpectrumTheme;
@@ -347,47 +346,7 @@ impl HomeView {
                     ])),
             )
             .into_any_element(),
-            Sheet::Save(s) => {
-                let mut sections = Segmented::new("save-section")
-                    .selected(s.category)
-                    .on_select(cx.listener(|this, ix: &usize, _, cx| {
-                        if let Some(Sheet::Save(s)) = &mut this.sheet {
-                            s.category = *ix;
-                            cx.notify();
-                        }
-                    }));
-                for c in &s.categories {
-                    sections = sections.item(c.label.clone());
-                }
-                sheet(
-                    "save-sheet",
-                    theme,
-                    520.,
-                    "Save as template",
-                    dismiss,
-                    div()
-                        .child(body(vec![
-                            field(theme, &s.name).into_any_element(),
-                            div()
-                                .text_size(px(12.))
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(theme.text_secondary)
-                                .child("Section")
-                                .into_any_element(),
-                            sections.into_any_element(),
-                            field(theme, &s.description).into_any_element(),
-                        ]))
-                        .child(sheet_actions([
-                            PillButton::secondary("save-cancel", "Cancel")
-                                .on_click(cancel)
-                                .into_any_element(),
-                            PillButton::primary("save-ok", "Save template")
-                                .on_click(cx.listener(|this, _, w, cx| this.finish_save(w, cx)))
-                                .into_any_element(),
-                        ])),
-                )
-                .into_any_element()
-            }
+            Sheet::Save { view, .. } => view.clone().into_any_element(),
         })
     }
 }
