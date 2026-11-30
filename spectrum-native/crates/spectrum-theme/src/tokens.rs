@@ -71,6 +71,23 @@ tokens! {
     eff_max "eff-max" 0xb260ebff 0xb260ebff;
 }
 
+impl Colours {
+    pub(super) fn make_opaque(&mut self) {
+        self.bg_hover = self.bg_panel.blend(self.bg_hover);
+        self.bg_selected = self.bg_panel.blend(self.bg_selected);
+        self.bg_code_border = self.bg_panel.blend(self.bg_code_border);
+        self.border = self.bg_app.blend(self.border);
+        self.border_strong = self.bg_app.blend(self.border_strong);
+        self.red_soft = self.bg_panel.blend(self.red_soft);
+        self.orange_soft = self.bg_panel.blend(self.orange_soft);
+        self.amber_soft = self.bg_panel.blend(self.amber_soft);
+        self.green_soft = self.bg_panel.blend(self.green_soft);
+        self.teal_soft = self.bg_panel.blend(self.teal_soft);
+        self.purple_soft = self.bg_panel.blend(self.purple_soft);
+        self.magenta_soft = self.bg_panel.blend(self.magenta_soft);
+    }
+}
+
 /// Comment colour: the plan doesn't give one, so 2.8's `--syntax-comment` stands.
 pub const SYNTAX_COMMENT: (u32, u32) = (0x8c959fff, 0x8b949eff);
 

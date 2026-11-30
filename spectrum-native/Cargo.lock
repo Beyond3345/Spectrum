@@ -9488,6 +9488,7 @@ name = "spectrum-ai"
 version = "3.0.0"
 dependencies = [
  "base64 0.22.1",
+ "chrono",
  "eventsource-stream",
  "futures",
  "libc",
@@ -9623,6 +9624,7 @@ dependencies = [
  "base64 0.22.1",
  "directories",
  "ed25519-dalek",
+ "fancy-regex",
  "flate2",
  "hmac 0.13.0",
  "libc",

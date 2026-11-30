@@ -3,12 +3,12 @@
 
 use crate::actions::{
     CheckForUpdates, CheckGrammar, CloseTab, CompileOpenDocument, CompileProject, InsertFigure,
-    InsertTable, MoveFileToBin, NewFile, NewFolder, NewProject, QuickOpen, RecompileAll,
-    RecompileFromScratch, RefreshFiles, RenameFile, SaveFile, ShowCommandPalette, ShowEditorAndPdf,
-    ShowEditorOnly, ShowPdfOnly, ShowProjects, ShowSettings, ShowSetupPage, ShowThemePreview,
-    StopCompile, SyncWithGitHub, ToggleInsights, ToggleReferences, ToggleSidebar, ToggleTools,
-    UseDarkAppearance, UseLightAppearance, UseSimpleColours, UseSpectrumColours,
-    UseSystemAppearance,
+    InsertTable, MoveFileToBin, NewFile, NewFolder, NewProject, OpenSettingsPane, OpenToolsTab,
+    QuickOpen, RecompileAll, RecompileFromScratch, RefreshFiles, RenameFile, SaveCheckpoint,
+    SaveFile, ShowCommandPalette, ShowEditorAndPdf, ShowEditorOnly, ShowPdfOnly, ShowProjects,
+    ShowSettings, ShowSetupPage, ShowThemePreview, StopCompile, SyncWithGitHub, ToggleInsights,
+    ToggleReferences, ToggleSidebar, ToggleTools, UseDarkAppearance, UseLightAppearance,
+    UseSimpleColours, UseSpectrumColours, UseSystemAppearance,
 };
 use crate::first_run::{FirstRunEvent, FirstRunView};
 use crate::home::{HomeEvent, HomeView};
@@ -22,10 +22,11 @@ use gpui_kit::{
     ParentElement, Render, Styled, Subscription, Task, Window, div, prelude::*,
 };
 use spectrum_core::AppPaths;
-use spectrum_theme::{ColourStyle, SidebarTab, SpectrumTheme, ThemeMode, ToolbarSlot};
+use spectrum_theme::{ColourStyle, SidebarTab, SpectrumTheme, ThemeMode, ToolbarSlot, ToolsTab};
 use spectrum_ui::{
     Icon, PaletteEvent, PaletteItem, PaletteText, PaletteView, SpectrumIcon, shortcut_label,
 };
+use std::borrow::Cow;
 use std::path::PathBuf;
 
 mod appearance;
@@ -63,7 +64,7 @@ impl Tint {
 
 /// A command the palette lists: its name, group, icon, action and where it applies.
 pub struct Command {
-    pub label: &'static str,
+    pub label: Cow<'static, str>,
     pub section: &'static str,
     pub icon: Icon,
     pub tint: Tint,
@@ -89,8 +90,13 @@ const BIN_LABEL: &str = if cfg!(windows) {
 // one flat list, a row a command
 #[allow(clippy::too_many_lines)]
 pub fn commands() -> Vec<Command> {
-    let c = |label, section, icon: Icon, tint, action: Box<dyn Action>, on| Command {
-        label,
+    let c = |label: &'static str,
+             section: &'static str,
+             icon: Icon,
+             tint: Tint,
+             action: Box<dyn Action>,
+             on: &'static [ScreenKind]| Command {
+        label: label.into(),
         section,
         icon,
         tint,
@@ -108,7 +114,7 @@ pub fn commands() -> Vec<Command> {
         )
     };
     let files = Tint::Tab(SidebarTab::Files);
-    vec![
+    let mut all = vec![
         c(
             "Go to a file",
             "Files",
@@ -211,6 +217,14 @@ pub fn commands() -> Vec<Command> {
             SpectrumIcon::FileText.into(),
             files,
             Box::new(SaveFile),
+            WORKSPACE,
+        ),
+        c(
+            "Save checkpoint",
+            "Project",
+            SpectrumIcon::Checkpoint.into(),
+            Tint::Plain,
+            Box::new(SaveCheckpoint),
             WORKSPACE,
         ),
         c(
@@ -363,7 +377,49 @@ pub fn commands() -> Vec<Command> {
         appearance("Use Spectrum colours", Box::new(UseSpectrumColours)),
         appearance("Use Simple colours", Box::new(UseSimpleColours)),
         appearance("Show theme preview", Box::new(ShowThemePreview)),
-    ]
+    ];
+    // CP1: one row per Settings pane and one per Tools tab, after the shell's own commands.
+    all.extend(settings_panes());
+    all.extend(tools_tabs());
+    all
+}
+
+/// Every Settings pane as a palette row: "Settings: Appearance" and so on, each opening Settings on
+/// that pane. Available wherever Settings can open.
+fn settings_panes() -> impl Iterator<Item = Command> {
+    crate::settings::catalogue::Pane::ALL
+        .into_iter()
+        .map(|pane| Command {
+            label: Cow::Owned(format!("Settings: {}", pane.name())),
+            section: "Settings",
+            icon: SpectrumIcon::Settings.into(),
+            tint: Tint::Plain,
+            action: Box::new(OpenSettingsPane { pane }),
+            on: &[
+                ScreenKind::Home,
+                ScreenKind::Workspace,
+                ScreenKind::ThemePreview,
+            ],
+        })
+}
+
+/// Every Tools panel tab as a palette row: "Tools: Logs" and so on, each opening the panel on that
+/// tab. Only in a project, where the panel exists.
+fn tools_tabs() -> impl Iterator<Item = Command> {
+    ToolsTab::ALL.into_iter().map(|tab| Command {
+        label: Cow::Owned(format!("Tools: {}", tab.name())),
+        section: "Tools",
+        icon: match tab {
+            ToolsTab::Logs => SpectrumIcon::Logs,
+            ToolsTab::Review => SpectrumIcon::Review,
+            ToolsTab::Versions => SpectrumIcon::Checkpoint,
+            ToolsTab::Github => SpectrumIcon::Github,
+        }
+        .into(),
+        tint: Tint::Toolbar(ToolbarSlot::Tools),
+        action: Box::new(OpenToolsTab { tab }),
+        on: WORKSPACE,
+    })
 }
 
 /// The commands that make sense on `screen`.
@@ -429,8 +485,11 @@ impl ShellView {
             let recent = this
                 .followed_at
                 .is_some_and(|at| at.elapsed() < std::time::Duration::from_secs(30));
-            if window.is_window_active() && !recent {
-                this.follow_settings(false, std::time::Duration::ZERO, window, cx);
+            if window.is_window_active() {
+                crate::settings::apply::refresh_transparency(cx);
+                if !recent {
+                    this.follow_settings(false, std::time::Duration::ZERO, window, cx);
+                }
             }
         });
         let bounds = cx.observe_window_bounds(window, Self::bounds_changed);
@@ -647,7 +706,7 @@ impl ShellView {
         let items = commands
             .iter()
             .map(|c| PaletteItem {
-                label: c.label.into(),
+                label: c.label.as_ref().into(),
                 detail: c.section.into(),
                 shortcut: shortcut_label(c.action.as_ref(), contexts, window).map(Into::into),
                 icon: Some((c.icon, c.tint.colour(theme))),
@@ -845,6 +904,14 @@ impl Render for ShellView {
                     cx.remove_global::<crate::settings::OpenAt>();
                 }
                 this.show_settings(pane, window, cx);
+            }))
+            .on_action(cx.listener(|this, e: &OpenSettingsPane, window, cx| {
+                this.show_settings(Some(e.pane), window, cx);
+            }))
+            .on_action(cx.listener(|this, e: &OpenToolsTab, window, cx| {
+                if let Screen::Workspace(workspace) = &this.screen {
+                    workspace.update(cx, |w, cx| w.open_tools_tab(e.tab, window, cx));
+                }
             }))
             .on_action(cx.listener(|this, _: &ShowSetupPage, window, cx| {
                 this.show_first_run(window, cx);

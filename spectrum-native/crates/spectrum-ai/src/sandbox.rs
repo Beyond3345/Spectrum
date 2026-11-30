@@ -49,8 +49,13 @@ pub enum WindowsTier {
     /// Native programs: reads and writes only its grants.
     #[default]
     AppContainer,
-    /// Node agents and npm shims, and every program held to a list of hosts.
+    /// Every program held to a list of hosts.
     Restricted,
+    /// Node-based local agents (npm shims, Spectrum's adapters) only: started with the user's normal
+    /// access, outside the worker, because Node's child-process pipes can't be made inside the restricted
+    /// tier without opening the user's files (DECISIONS 300, 306). Never Spectrum's own agent, its tools,
+    /// MCP servers or the compilers; the sandbox token itself is never weakened for this.
+    Unconfined,
 }
 
 /// What to start, and what it may reach.
@@ -144,8 +149,8 @@ pub fn resolve_executable(
     Err(SandboxError::NotFound(command.to_owned()))
 }
 
-type Reader = Box<dyn AsyncRead + Send + Unpin>;
-type Writer = Box<dyn AsyncWrite + Send + Unpin>;
+type Reader = Box<dyn AsyncRead + Send + Sync + Unpin>;
+type Writer = Box<dyn AsyncWrite + Send + Sync + Unpin>;
 
 /// An isolated program. Dropping it ends the program and everything it started.
 pub struct AgentChild {

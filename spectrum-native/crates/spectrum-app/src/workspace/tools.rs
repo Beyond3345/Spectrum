@@ -4,7 +4,7 @@
 
 use super::WorkspaceView;
 use super::view::not_built;
-use gpui_kit::{Context, IntoElement, ParentElement, Styled, div, prelude::*, px};
+use gpui_kit::{Context, IntoElement, ParentElement, Styled, Window, div, prelude::*, px};
 use spectrum_compile::{CompileStatus, Severity};
 use spectrum_theme::{SpectrumTheme, ToolsTab};
 use spectrum_ui::{IconName, SpectrumIcon, icon, panel};
@@ -153,6 +153,15 @@ impl WorkspaceView {
                     ),
             )
             .child(body)
+    }
+
+    /// Opens the Tools panel on `tab`, as a click on its tab does; Versions still says it isn't in
+    /// this build, which the palette's "Tools: Versions" row repeats rather than pretending.
+    pub fn open_tools_tab(&mut self, tab: ToolsTab, window: &mut Window, cx: &mut Context<Self>) {
+        match tab {
+            ToolsTab::Versions => not_built(window, cx, tab.name(), "its own panel"),
+            _ => self.set_tools_tab(tab, window, cx),
+        }
     }
 
     /// The running compile's output, where the PDF is (Settings' `liveOutput`): the last lines,

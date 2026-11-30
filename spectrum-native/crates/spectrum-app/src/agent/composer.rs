@@ -2,9 +2,7 @@
 //! context chips, pictures, Plan, the effort menu and Send or Stop; the changes tray over it; the Local
 //! agents tab's frame.
 
-use gpui_kit::{
-    Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, prelude::*, px,
-};
+use gpui_kit::{Context, IntoElement, ParentElement, SharedString, Styled, div, prelude::*, px};
 use spectrum_ai::{Effort, EffortLevel};
 use spectrum_theme::{RADIUS_CONTROL, SpectrumTheme, ToolbarSlot};
 use spectrum_ui::input::Textarea;
@@ -16,7 +14,7 @@ use super::view::{Tone, button};
 use crate::assistant::told;
 
 /// A quiet chip: on (tinted) or off (hairline).
-fn chip(
+pub(super) fn chip(
     id: impl Into<SharedString>,
     on: bool,
     theme: &SpectrumTheme,
@@ -319,34 +317,6 @@ impl AgentPanel {
                             })),
                     )
                     .child(div().flex_none().child(effort)),
-            )
-    }
-
-    pub(super) fn local_frame(theme: &SpectrumTheme) -> impl IntoElement {
-        div()
-            .flex_1()
-            .min_h_0()
-            .p(px(20.))
-            .flex()
-            .flex_col()
-            .items_center()
-            .justify_center()
-            .gap(px(8.))
-            .child(icon(SpectrumIcon::Agent, 28., theme.text_tertiary))
-            .child(
-                div()
-                    .text_size(px(14.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(theme.text_secondary)
-                    .child("Local agents aren’t in this build yet"),
-            )
-            .child(
-                div()
-                    .max_w(px(320.))
-                    .text_size(px(12.))
-                    .text_color(theme.text_tertiary)
-                    .text_center()
-                    .child("Claude Code, Codex, Gemini CLI and the other agents on this computer will work here, in an isolated copy of the project."),
             )
     }
 }
