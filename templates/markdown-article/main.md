@@ -1,7 +1,11 @@
 ---
 title: A Markdown article
 author: Your Name
-date: 2026-10-25
+date: 25 October 2026
+lang: en-AU
+papersize: a4
+fontsize: 11pt
+geometry: margin=25mm
 bibliography: refs.bib
 ---
 

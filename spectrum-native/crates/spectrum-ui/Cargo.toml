@@ -1,0 +1,21 @@
+[package]
+name = "spectrum-ui"
+description = "Spectrum-themed facade over the GPUI component kit."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+gpui-kit.workspace = true
+nucleo-matcher.workspace = true
+rust-embed = { workspace = true, features = ["include-exclude"] }
+spectrum-core.workspace = true
+spectrum-theme.workspace = true
+
+[lints]
+workspace = true
+[dev-dependencies]
+# the keyboard tests drive a real window
+gpui-kit = { workspace = true, features = ["test-support"] }

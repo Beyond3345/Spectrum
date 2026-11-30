@@ -1,0 +1,55 @@
+[package]
+name = "spectrum-core"
+description = "Paths, project model, settings, keystore, file watcher, events and errors."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+base64.workspace = true
+directories.workspace = true
+# the self-updater's manifest signature (Blueprint 14)
+ed25519-dalek.workspace = true
+fancy-regex.workspace = true
+flate2.workspace = true
+hmac.workspace = true
+notify.workspace = true
+notify-debouncer-mini.workspace = true
+parking_lot.workspace = true
+regex.workspace = true
+# every crate's client starts from net::http_client; socks for SOCKS5 proxies, system-proxy for Windows'
+reqwest = { workspace = true, features = ["socks", "system-proxy"] }
+rusty-leveldb.workspace = true
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+# 2.8's template hashes (shippedHash, templateHash, files)
+sha1.workspace = true
+sha2.workspace = true
+tar.workspace = true
+thiserror.workspace = true
+# spawn_blocking: the file work after a Universe or arXiv download
+tokio = { workspace = true, features = ["rt"] }
+# the update download's cancel
+tokio-util.workspace = true
+tracing.workspace = true
+unicode-normalization.workspace = true
+url.workspace = true
+zip.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# the update helper asks whether the old app has quit (kill 0)
+libc.workspace = true
+rusqlite.workspace = true
+security-framework.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_Storage_FileSystem"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio = { workspace = true, features = ["rt"] }
+
+[lints]
+workspace = true

@@ -1,0 +1,130 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "crates/spectrum-win-setup"]
+default-members = ["crates/spectrum-app"]
+
+[workspace.package]
+version = "3.0.0"
+edition = "2024"
+rust-version = "1.99"
+license = "MIT"
+
+[workspace.dependencies]
+spectrum-ai = { path = "crates/spectrum-ai" }
+spectrum-app = { path = "crates/spectrum-app" }
+spectrum-checkers = { path = "crates/spectrum-checkers" }
+spectrum-compile = { path = "crates/spectrum-compile" }
+spectrum-convert = { path = "crates/spectrum-convert" }
+spectrum-core = { path = "crates/spectrum-core" }
+spectrum-diagram = { path = "crates/spectrum-diagram" }
+spectrum-editor = { path = "crates/spectrum-editor" }
+spectrum-git = { path = "crates/spectrum-git" }
+spectrum-lsp = { path = "crates/spectrum-lsp" }
+spectrum-pdf = { path = "crates/spectrum-pdf" }
+spectrum-references = { path = "crates/spectrum-references" }
+spectrum-theme = { path = "crates/spectrum-theme" }
+spectrum-ui = { path = "crates/spectrum-ui" }
+spectrum-win-sandbox = { path = "crates/spectrum-win-sandbox" }
+spectrum-win-setup = { path = "crates/spectrum-win-setup" }
+spectrum-xtask = { path = "crates/spectrum-xtask" }
+
+# GPUI: gpui-kit pins gpui-pre and re-exports it; only spectrum-ui and spectrum-theme use gpui-kit,
+# the other GPUI crates use gpui-pre under the name gpui. Never add a second GPUI package.
+gpui-kit = "=0.11.0"
+# third-party pins: DEPENDENCY_AUDIT.md. notify, notify-debouncer-mini, similar, base64 and zstd
+# follow the versions gpui-kit, resvg and zip already use, so none is built twice.
+# tree-sitter-bibtex is vendored when spectrum-editor needs it (the crates.io one wants tree-sitter 0.22).
+gpui = { package = "gpui-pre", version = "=0.3.14" }
+ropey = "=2.0.0-beta.1"
+lsp-types = "0.97.0"
+tree-sitter = "=0.26.13"
+tree-sitter-language = "0.1.9"
+codebook-tree-sitter-latex = "0.6.1"
+codebook-tree-sitter-typst = "0.12.2"
+tree-sitter-md = { version = "0.5.4", default-features = false }
+pdfium-render = "0.9.6"
+harper-core = "3.2.0"
+typst-syntax = "0.15.1"
+tokio = "1.54.1"
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "http2", "json", "stream"] }
+eventsource-stream = "0.2.3"
+rmcp = "3.12.0"
+notify = "8.2.2"
+notify-debouncer-mini = "0.7.0"
+security-framework = "3.7.0"
+windows-sys = "0.61.2"
+windows = "0.62.2"
+winreg = "0.56.0"
+embed-resource = "3.0.12"
+# macOS calls (LaunchServices for Opening files); the versions GPUI already builds
+objc2 = "0.6.5"
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSString"] }
+block2 = "0.6.2"
+directories = "6.0.0"
+git2 = { version = "0.21.0", features = ["vendored-libgit2"] }
+similar = "2.7.0"
+pulldown-cmark = "0.13.6"
+resvg = "0.46.0"
+nucleo-matcher = "0.3.1"
+rust-embed = "8.14.0"
+serde = "1.0.229"
+serde_json = "1.0.154"
+thiserror = "2.0.21"
+anyhow = "1.0.105"
+tracing = "0.1.44"
+tracing-subscriber = "0.3.23"
+tracing-appender = "0.2.5"
+flate2 = "1.1.11"
+zip = { version = "8.6.0", default-features = false, features = ["deflate"] }  # no zstd-sys: a C build that needs the Windows SDK
+tar = "0.4.46"
+quick-xml = "0.42.0"
+regex = "1.13.2"
+trash = "5.4.0"
+futures = "0.3.34"
+crossbeam-channel = "0.5.17"
+sha2 = "0.11.2"
+hmac = "0.13.0"
+base64 = "0.22.1"
+ed25519-dalek = "3.0.0"  # the self-updater's manifest signature (Blueprint 14)
+cc = "1.12.0"
+zstd = "0.13.6"
+smallvec = "1.16.6"
+parking_lot = "0.12.5"
+# the version GPUI renders into; only spectrum-app's snapshot tests use it directly
+image = { version = "0.25.10", default-features = false, features = ["png"] }
+encoding_rs = "0.8.44"
+tempfile = "3.27.0"
+url = "2.5.9"
+tokio-util = "0.7.20"
+libc = "0.2.191"
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
+unicode-normalization = "0.1.26"
+sha1 = "0.11.0"  # 2.8's settings repository names a skill's files by their SHA-1
+fancy-regex = "0.20.2"
+uuid = { version = "1.29.3", features = ["v4"] }
+rusqlite = { version = "0.43.0", features = ["bundled"] }  # 2.8's WebKit localStorage (macOS), read once
+rusty-leveldb = { version = "4.0.2", default-features = false }  # 2.8's WebView2 localStorage, read in memory
+unicode-segmentation = "1.13.3"  # the version GPUI already builds; the editor steps cursors by grapheme
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.14" }  # the platform gpui-kit opens; spectrum-editor's frame timings start it without the kit
+
+[workspace.lints.rust]
+# allowed per module only for FFI (Hunspell, PDFium, macOS, Win32)
+unsafe_code = "deny"
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+dbg_macro = "deny"
+todo = "warn"
+print_stdout = "deny"
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+missing_errors_doc = "allow"
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+strip = true

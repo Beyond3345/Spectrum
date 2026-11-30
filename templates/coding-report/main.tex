@@ -4,7 +4,7 @@
 \usepackage{csquotes}                   % quotation marks that follow the document's language
 \usepackage[backend=biber,style=apa,natbib=true]{biblatex} % APA 7; compile with Biber
 \DeclareLanguageMapping{australian}{british-apa}
-\usepackage{xurl} % allow long bibliography URLs to wrap within the page
+\usepackage{xurl}                       % allow long bibliography URLs to wrap within the page
 \addbibresource{references.bib}
 
 % Page
@@ -86,7 +86,7 @@ lowering a key already in the queue, it pushes a new entry and skips stale ones 
 which suits a plain binary heap.
 
 \begin{algorithm}[ht]
-  \caption{Dijkstra's algorithm with a binary heap}
+  \caption{Dijkstra's algorithm with a binary heap.}
   \label{alg:dijkstra}
   \begin{algorithmic}[1]
     \Require a graph $G = (V, E)$ with weights $w(u, v) \ge 0$, and a source $s \in V$

@@ -1,0 +1,27 @@
+//! Paths, project model, settings, keystore, file watcher, events and errors.
+
+mod error;
+pub mod folders;
+pub mod import;
+mod json;
+pub mod keystore;
+pub mod legacy;
+pub mod names;
+pub mod net;
+pub mod paths;
+pub mod project;
+mod random;
+pub mod settings;
+pub mod setup;
+pub mod template;
+pub mod todos;
+pub mod universe;
+pub mod update;
+pub mod watcher;
+#[cfg(windows)]
+mod win32;
+
+pub use error::{CoreError, UserNotice};
+pub use json::write_atomic;
+pub use paths::AppPaths;
+pub use settings::{AppSettings, ProjectSettings};

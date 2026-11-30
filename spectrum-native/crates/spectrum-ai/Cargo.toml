@@ -1,0 +1,48 @@
+[package]
+name = "spectrum-ai"
+description = "LLM providers, assistant edits, agent loop, MCP and ACP."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+spectrum-core.workspace = true
+spectrum-compile.workspace = true
+spectrum-git.workspace = true
+spectrum-win-sandbox.workspace = true
+base64.workspace = true
+chrono.workspace = true
+eventsource-stream.workspace = true
+futures.workspace = true
+parking_lot.workspace = true
+regex.workspace = true
+reqwest.workspace = true
+rmcp = { workspace = true, features = ["client", "transport-io", "transport-streamable-http-client-reqwest", "reqwest"] }
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["time", "sync", "macros", "rt", "rt-multi-thread", "fs", "net", "io-util", "io-std", "process"] }
+tokio-util = { workspace = true, features = ["rt"] }
+tracing.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio = { workspace = true, features = ["time", "sync", "macros", "rt", "fs", "net", "io-util", "rt-multi-thread"] }
+
+# Spectrum's tools for a local agent (an MCP server over stdio), and the file helper that runs inside an
+# agent's isolation; shipped beside the app
+[[bin]]
+name = "spectrum-tools"
+path = "src/bin/spectrum_tools.rs"
+
+[lints]
+workspace = true

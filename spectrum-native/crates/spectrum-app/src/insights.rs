@@ -1,0 +1,385 @@
+//! Document insights (plan Blueprint 8, 2.8.1's `InsightsPanel.tsx`), in the PDF's place: what the
+//! document and the files it pulls in hold, with the numbers and pages its last compile gave each
+//! label, word counts (texcount, Tinymist, or the source), the submission details and the to-dos.
+//! The scan and the counts run on the background executor; a click on a row jumps to its line.
+
+mod counts;
+mod latex;
+mod markdown;
+mod scan;
+mod typst;
+mod view;
+
+#[cfg(test)]
+mod tests;
+
+pub(crate) use counts::typst_compiled;
+pub use counts::{Compiled, Texcount, parse_headings, parse_labels, parse_texcount};
+pub(crate) use markdown::includes as markdown_includes;
+pub use scan::{
+    Citation, Flag, Insights, Metadata, Place, Problems, Row, Section, Words, heading_numbers,
+    metadata_text, read_minutes, scan, with_numbers,
+};
+
+use gpui_kit::{
+    App, AppContext, Context, EventEmitter, FocusHandle, Focusable, ScrollHandle, Task,
+};
+use spectrum_compile::Toolchain;
+use spectrum_editor::Language;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+/// The panel's tabs, Overview first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Tab {
+    #[default]
+    Overview,
+    Headings,
+    Figures,
+    Tables,
+    Equations,
+    Labels,
+    Citations,
+    Todos,
+}
+
+impl Tab {
+    pub const ALL: [Tab; 8] = [
+        Tab::Overview,
+        Tab::Headings,
+        Tab::Figures,
+        Tab::Tables,
+        Tab::Equations,
+        Tab::Labels,
+        Tab::Citations,
+        Tab::Todos,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Tab::Overview => "Overview",
+            Tab::Headings => "Headings",
+            Tab::Figures => "Figures",
+            Tab::Tables => "Tables",
+            Tab::Equations => "Equations",
+            Tab::Labels => "Labels",
+            Tab::Citations => "Citations",
+            Tab::Todos => "To-dos",
+        }
+    }
+
+    fn empty(self) -> &'static str {
+        match self {
+            Tab::Overview => "",
+            Tab::Headings => "No headings yet",
+            Tab::Figures => "No captioned figures yet",
+            Tab::Tables => "No captioned tables yet",
+            Tab::Equations => "No numbered equations yet",
+            Tab::Labels => "No labels yet",
+            Tab::Citations => "Nothing cited yet",
+            Tab::Todos => "No to-dos in the source",
+        }
+    }
+}
+
+/// Tinymist's count of the words in the PDF of the document it compiled last.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TypstWords {
+    /// The document, from the project's folder.
+    pub doc: PathBuf,
+    pub words: usize,
+    pub chars: usize,
+    pub cjk_chars: usize,
+}
+
+/// What a refresh reads.
+pub struct Request {
+    /// The document: the main file, else the open document.
+    pub doc: PathBuf,
+    /// The project's files.
+    pub files: HashSet<PathBuf>,
+    /// The open files' text, newer than what's on disk.
+    pub open: HashMap<PathBuf, String>,
+    /// An open file has unsaved edits (the numbers are then out of date).
+    pub dirty: bool,
+    /// The engines, for texcount and Typst; `None` counts in the source alone.
+    pub tools: Option<Arc<Toolchain>>,
+    /// The project's Typst version, if it pins one.
+    pub typst_version: Option<String>,
+}
+
+/// One refresh's findings.
+#[derive(Debug, Clone, Default)]
+pub struct Report {
+    pub doc: PathBuf,
+    pub insights: Insights,
+    /// LaTeX only.
+    pub texcount: Option<Texcount>,
+    pub compiled: Compiled,
+    /// The source changed since the compile that numbered it, or it has never compiled.
+    pub stale: bool,
+}
+
+/// A to-do as Insights lists it, from the project's to-dos (the To-dos tab's store): yours first, then the marks in
+/// the source.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ListedTodo {
+    pub text: String,
+    /// Where it points (`main.tex:92`, `Page 3`), as its tag shows.
+    pub tag: Option<String>,
+    /// Its colour on the to-do wheel; `None` for a mark in the source.
+    pub hue: Option<usize>,
+    pub link: Option<spectrum_core::todos::TodoLink>,
+}
+
+/// The project's open to-dos: how many, and each.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct TodoList {
+    pub open: usize,
+    pub items: Vec<ListedTodo>,
+}
+
+pub enum InsightsEvent {
+    /// A row was clicked: its file and line (from 0).
+    Jump { file: PathBuf, line: usize },
+    /// A to-do from the list was clicked: open what it links to.
+    OpenTodo(spectrum_core::todos::TodoLink),
+    /// Refresh was pressed: the owner sends a new [`Request`].
+    Refresh,
+}
+
+pub struct InsightsPanel {
+    focus_handle: FocusHandle,
+    root: PathBuf,
+    cache_dir: PathBuf,
+    tab: Tab,
+    report: Option<Arc<Report>>,
+    /// No document to look at.
+    no_document: bool,
+    busy: bool,
+    typst_words: Option<TypstWords>,
+    /// The project's to-dos; the scan's own source marks until given.
+    todos: Option<TodoList>,
+    tabs_scroll: ScrollHandle,
+    task: Task<()>,
+}
+
+impl EventEmitter<InsightsEvent> for InsightsPanel {}
+
+impl Focusable for InsightsPanel {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus_handle.clone()
+    }
+}
+
+impl InsightsPanel {
+    /// `cache_dir`: the project's own folder of the app cache, where the compile keeps each
+    /// document's last good `.aux`.
+    pub fn new(root: PathBuf, cache_dir: PathBuf, cx: &mut Context<Self>) -> Self {
+        Self {
+            focus_handle: cx.focus_handle(),
+            root,
+            cache_dir,
+            tab: Tab::Overview,
+            report: None,
+            no_document: false,
+            busy: false,
+            typst_words: None,
+            todos: None,
+            tabs_scroll: ScrollHandle::new(),
+            task: Task::ready(()),
+        }
+    }
+
+    pub fn tab(&self) -> Tab {
+        self.tab
+    }
+
+    pub fn set_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
+        self.tab = tab;
+        if let Some(ix) = Tab::ALL.iter().position(|&t| t == tab) {
+            self.tabs_scroll.scroll_to_item(ix);
+        }
+        cx.notify();
+    }
+
+    pub fn report(&self) -> Option<&Report> {
+        self.report.as_deref()
+    }
+
+    pub fn is_busy(&self) -> bool {
+        self.busy
+    }
+
+    /// Tinymist's latest word count (it counts the PDF of the document it compiles).
+    pub fn set_typst_words(&mut self, words: Option<TypstWords>, cx: &mut Context<Self>) {
+        self.typst_words = words;
+        cx.notify();
+    }
+
+    /// The project's open to-dos (yours and the marks in its files), which the header, the Overview's foot and the
+    /// To-dos tab list.
+    pub fn set_todos(&mut self, todos: TodoList, cx: &mut Context<Self>) {
+        if self.todos.as_ref() != Some(&todos) {
+            self.todos = Some(todos);
+            cx.notify();
+        }
+    }
+
+    pub fn todos(&self) -> Option<&TodoList> {
+        self.todos.as_ref()
+    }
+
+    /// There is no document to look at (no main file and no document open).
+    pub fn clear(&mut self, cx: &mut Context<Self>) {
+        self.task = Task::ready(());
+        self.report = None;
+        self.no_document = true;
+        self.busy = false;
+        cx.notify();
+    }
+
+    /// Reads the document again: the scan, then texcount or Typst's numbers, off the UI thread.
+    pub fn refresh(&mut self, request: Request, cx: &mut Context<Self>) {
+        self.busy = true;
+        self.no_document = false;
+        cx.notify();
+        let (root, cache) = (self.root.clone(), self.cache_dir.clone());
+        let work = cx.background_spawn(async move { gather(&root, &cache, request) });
+        self.task = cx.spawn(async move |this, cx| {
+            let report = work.await;
+            let _ = this.update(cx, |this, cx| {
+                this.report = Some(Arc::new(report));
+                this.busy = false;
+                cx.notify();
+            });
+        });
+    }
+
+    fn jump(file: &Path, line: usize, cx: &mut Context<Self>) {
+        cx.emit(InsightsEvent::Jump {
+            file: file.to_path_buf(),
+            line,
+        });
+    }
+}
+
+/// The scan and the counts, blocking.
+fn gather(root: &Path, cache: &Path, request: Request) -> Report {
+    let Request {
+        doc,
+        files,
+        open,
+        dirty,
+        tools,
+        typst_version,
+    } = request;
+    let mut read = |rel: &Path| {
+        open.get(rel)
+            .cloned()
+            .or_else(|| std::fs::read_to_string(root.join(rel)).ok())
+    };
+    let insights = scan(&doc, &files, &mut read);
+    let mut report = Report {
+        doc: doc.clone(),
+        ..Report::default()
+    };
+    match insights.language {
+        Some(Language::Latex) => {
+            let texcount = tools.as_ref().and_then(|t| t.engines.find("texcount"));
+            let inlined: String = insights
+                .files
+                .iter()
+                .filter_map(|f| read(f))
+                .collect::<Vec<_>>()
+                .join("\n");
+            report.texcount = Some(counts::texcount(texcount.as_deref(), root, &doc, &inlined));
+            report.compiled = counts::latex_compiled(cache, &doc);
+        }
+        Some(Language::Typst) => {
+            let labels: Vec<String> = insights.labels.iter().map(|r| r.text.clone()).collect();
+            let typst = tools.as_ref().and_then(|t| {
+                t.engines
+                    .typst(typst_version.as_deref())
+                    .or_else(|| t.engines.typst(None))
+            });
+            let (fonts, packages) = tools
+                .as_ref()
+                .map(|t| (t.typst_fonts.clone(), t.typst_packages.clone()))
+                .unwrap_or_default();
+            report.compiled =
+                counts::typst_compiled(typst.as_deref(), root, &doc, &labels, &fonts, &packages);
+        }
+        _ => {}
+    }
+    // what the compile read: the document's files and the project's .bib files
+    let mut read_by_compile = insights.files.clone();
+    read_by_compile.extend(
+        files
+            .iter()
+            .filter(|f| f.extension().is_some_and(|e| e.eq_ignore_ascii_case("bib")))
+            .cloned(),
+    );
+    report.stale = dirty || counts::stale(report.compiled.at, root, &read_by_compile);
+    report.insights = insights;
+    report
+}
+
+/// "1 reference to no label, 2 citations not in the .bib and 3 labels never referred to".
+pub fn problems_sentence(problems: Problems) -> Option<String> {
+    let plural = |n: usize, word: &str| {
+        if n == 1 {
+            format!("1 {word}")
+        } else {
+            format!("{n} {word}s")
+        }
+    };
+    let parts: Vec<String> = [
+        (problems.unresolved, "reference", "to no label"),
+        (problems.missing, "citation", "not in the .bib"),
+        (problems.twice, "label", "defined more than once"),
+        (problems.unused, "label", "never referred to"),
+    ]
+    .into_iter()
+    .filter(|(n, ..)| *n > 0)
+    .map(|(n, word, what)| format!("{} {what}", plural(n, word)))
+    .collect();
+    match parts.as_slice() {
+        [] => None,
+        [one] => Some(one.clone()),
+        [rest @ .., last] => Some(format!("{} and {last}", rest.join(", "))),
+    }
+}
+
+/// Why a LaTeX count is an estimate: texcount is missing, or what it said when it failed.
+pub fn estimate_note(texcount: &Texcount) -> String {
+    match texcount {
+        Texcount::Counted(_) => String::new(),
+        Texcount::Missing if cfg!(windows) => {
+            "Estimated: install TeX Live or MiKTeX for exact counts with texcount.".to_owned()
+        }
+        Texcount::Missing => "Estimated: install MacTeX for exact counts with texcount.".to_owned(),
+        Texcount::Failed(why) => {
+            let perl = if cfg!(windows) {
+                " texcount needs Perl: TeX Live brings its own, and MiKTeX needs Strawberry Perl and the texcount package."
+            } else {
+                ""
+            };
+            format!("Estimated: texcount failed ({why}).{perl}")
+        }
+    }
+}
+
+/// A count as the panel shows it: `4,280`.
+pub fn grouped(n: usize) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}

@@ -1,0 +1,997 @@
+//! The window's root: Home, a project's workspace or the theme preview, with the Command Palette
+//! and Quick Open over whichever is showing.
+
+use crate::actions::{
+    CheckForUpdates, CheckGrammar, CloseTab, CompileOpenDocument, CompileProject, InsertFigure,
+    InsertTable, MoveFileToBin, NewFile, NewFolder, NewProject, OpenSettingsPane, OpenToolsTab,
+    QuickOpen, RecompileAll, RecompileFromScratch, RefreshFiles, RenameFile, SaveCheckpoint,
+    SaveFile, ShowCommandPalette, ShowEditorAndPdf, ShowEditorOnly, ShowPdfOnly, ShowProjects,
+    ShowSettings, ShowSetupPage, ShowThemePreview, StopCompile, SyncWithGitHub, ToggleInsights,
+    ToggleReferences, ToggleSidebar, ToggleTools, UseDarkAppearance, UseLightAppearance,
+    UseSimpleColours, UseSpectrumColours, UseSystemAppearance,
+};
+use crate::first_run::{FirstRunEvent, FirstRunView};
+use crate::home::{HomeEvent, HomeView};
+use crate::settings::{SettingsEvent, SettingsView};
+use crate::switcher::SwitchTo;
+use crate::theme_preview::ThemePreviewView;
+use crate::workspace::{WorkspaceEvent, WorkspaceView};
+use gpui_kit::Hsla;
+use gpui_kit::{
+    Action, AnyView, App, AppContext, Context, Entity, FocusHandle, Focusable, Global, IntoElement,
+    ParentElement, Render, Styled, Subscription, Task, Window, div, prelude::*,
+};
+use spectrum_core::{AppPaths, AppSettings};
+use spectrum_theme::{ColourStyle, SidebarTab, SpectrumTheme, ThemeMode, ToolbarSlot, ToolsTab};
+use spectrum_ui::{
+    Icon, PaletteEvent, PaletteItem, PaletteText, PaletteView, SpectrumIcon, shortcut_label,
+};
+use std::borrow::Cow;
+use std::path::PathBuf;
+
+mod appearance;
+mod os;
+
+/// Which screen a command makes sense on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScreenKind {
+    Home,
+    Workspace,
+    ThemePreview,
+    FirstRun,
+}
+
+/// A palette row's icon colour: one of the workspace's calm pastels, or plain grey.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tint {
+    Toolbar(ToolbarSlot),
+    Tab(SidebarTab),
+    /// Compile's Calm Slate.
+    Compile,
+    Plain,
+}
+
+impl Tint {
+    pub fn colour(self, theme: &SpectrumTheme) -> Hsla {
+        match self {
+            Self::Toolbar(slot) => theme.toolbar(slot).fg,
+            Self::Tab(tab) => theme.sidebar_tab(tab).fg,
+            Self::Compile => theme.accent_muted,
+            Self::Plain => theme.text_tertiary,
+        }
+    }
+}
+
+/// A command the palette lists: its name, group, icon, action and where it applies.
+pub struct Command {
+    pub label: Cow<'static, str>,
+    pub section: &'static str,
+    pub icon: Icon,
+    pub tint: Tint,
+    pub action: Box<dyn Action>,
+    pub on: &'static [ScreenKind],
+}
+
+const ALL: &[ScreenKind] = &[
+    ScreenKind::Home,
+    ScreenKind::Workspace,
+    ScreenKind::ThemePreview,
+    ScreenKind::FirstRun,
+];
+const WORKSPACE: &[ScreenKind] = &[ScreenKind::Workspace];
+const BIN_LABEL: &str = if cfg!(windows) {
+    "Move file to Recycle Bin…"
+} else {
+    "Move file to Bin…"
+};
+
+/// Every command, in the palette's order before anything is typed. Icons are the line set's
+/// (Blueprint 10); Bin and Refresh use the kit's Lucide, which the 92 don't cover.
+// one flat list, a row a command
+#[allow(clippy::too_many_lines)]
+pub fn commands() -> Vec<Command> {
+    let c = |label: &'static str,
+             section: &'static str,
+             icon: Icon,
+             tint: Tint,
+             action: Box<dyn Action>,
+             on: &'static [ScreenKind]| Command {
+        label: label.into(),
+        section,
+        icon,
+        tint,
+        action,
+        on,
+    };
+    let appearance = |label, action: Box<dyn Action>| {
+        c(
+            label,
+            "Appearance",
+            SpectrumIcon::Appearance.into(),
+            Tint::Plain,
+            action,
+            ALL,
+        )
+    };
+    let files = Tint::Tab(SidebarTab::Files);
+    let mut all = vec![
+        c(
+            "Go to a file",
+            "Files",
+            SpectrumIcon::Search.into(),
+            files,
+            Box::new(QuickOpen),
+            WORKSPACE,
+        ),
+        c(
+            "New file…",
+            "Files",
+            SpectrumIcon::FileText.into(),
+            files,
+            Box::new(NewFile),
+            WORKSPACE,
+        ),
+        c(
+            "New folder…",
+            "Files",
+            SpectrumIcon::Folder.into(),
+            Tint::Plain,
+            Box::new(NewFolder),
+            WORKSPACE,
+        ),
+        c(
+            "Draw a diagram…",
+            "Insert",
+            SpectrumIcon::Diagram.into(),
+            Tint::Plain,
+            Box::new(crate::actions::DrawDiagram),
+            WORKSPACE,
+        ),
+        c(
+            "Rename file…",
+            "Files",
+            SpectrumIcon::Editor.into(),
+            Tint::Plain,
+            Box::new(RenameFile),
+            WORKSPACE,
+        ),
+        c(
+            BIN_LABEL,
+            "Files",
+            SpectrumIcon::Trash.into(),
+            Tint::Plain,
+            Box::new(MoveFileToBin),
+            WORKSPACE,
+        ),
+        c(
+            "Refresh files",
+            "Files",
+            SpectrumIcon::Refresh.into(),
+            Tint::Plain,
+            Box::new(RefreshFiles),
+            WORKSPACE,
+        ),
+        c(
+            "Compile",
+            "Project",
+            SpectrumIcon::Compile.into(),
+            Tint::Compile,
+            Box::new(CompileProject),
+            WORKSPACE,
+        ),
+        c(
+            "Compile the open document",
+            "Project",
+            SpectrumIcon::Compile.into(),
+            Tint::Compile,
+            Box::new(CompileOpenDocument),
+            WORKSPACE,
+        ),
+        c(
+            "Stop compiling",
+            "Project",
+            SpectrumIcon::Compile.into(),
+            Tint::Compile,
+            Box::new(StopCompile),
+            WORKSPACE,
+        ),
+        c(
+            "Recompile from scratch",
+            "Project",
+            SpectrumIcon::Refresh.into(),
+            Tint::Compile,
+            Box::new(RecompileFromScratch),
+            WORKSPACE,
+        ),
+        c(
+            "Recompile all",
+            "Project",
+            SpectrumIcon::Refresh.into(),
+            Tint::Compile,
+            Box::new(RecompileAll),
+            WORKSPACE,
+        ),
+        c(
+            "Save",
+            "Files",
+            SpectrumIcon::FileText.into(),
+            files,
+            Box::new(SaveFile),
+            WORKSPACE,
+        ),
+        c(
+            "Save checkpoint",
+            "Project",
+            SpectrumIcon::Checkpoint.into(),
+            Tint::Plain,
+            Box::new(SaveCheckpoint),
+            WORKSPACE,
+        ),
+        c(
+            "Close tab",
+            "Files",
+            SpectrumIcon::FileText.into(),
+            Tint::Plain,
+            Box::new(CloseTab),
+            WORKSPACE,
+        ),
+        c(
+            "Show the editor only",
+            "View",
+            SpectrumIcon::LayoutEditor.into(),
+            Tint::Plain,
+            Box::new(ShowEditorOnly),
+            WORKSPACE,
+        ),
+        c(
+            "Show the editor and PDF",
+            "View",
+            SpectrumIcon::LayoutSplit.into(),
+            Tint::Plain,
+            Box::new(ShowEditorAndPdf),
+            WORKSPACE,
+        ),
+        c(
+            "Show the PDF only",
+            "View",
+            SpectrumIcon::LayoutPdf.into(),
+            Tint::Plain,
+            Box::new(ShowPdfOnly),
+            WORKSPACE,
+        ),
+        c(
+            "Insert figure…",
+            "Insert",
+            SpectrumIcon::Figure.into(),
+            Tint::Toolbar(ToolbarSlot::Figure),
+            Box::new(InsertFigure),
+            WORKSPACE,
+        ),
+        c(
+            "Insert table…",
+            "Insert",
+            SpectrumIcon::Table.into(),
+            Tint::Toolbar(ToolbarSlot::Table),
+            Box::new(InsertTable),
+            WORKSPACE,
+        ),
+        c(
+            "Show or hide the Tools panel",
+            "View",
+            SpectrumIcon::Tools.into(),
+            Tint::Toolbar(ToolbarSlot::Tools),
+            Box::new(ToggleTools),
+            WORKSPACE,
+        ),
+        c(
+            "Show or hide the Reference Helper",
+            "View",
+            SpectrumIcon::Cite.into(),
+            Tint::Plain,
+            Box::new(ToggleReferences),
+            WORKSPACE,
+        ),
+        c(
+            "Check grammar",
+            "View",
+            SpectrumIcon::Grammar.into(),
+            Tint::Plain,
+            Box::new(CheckGrammar),
+            WORKSPACE,
+        ),
+        c(
+            "Show or hide Document Insights",
+            "View",
+            SpectrumIcon::Insights.into(),
+            Tint::Plain,
+            Box::new(ToggleInsights),
+            WORKSPACE,
+        ),
+        c(
+            "Sync with GitHub",
+            "Project",
+            SpectrumIcon::Github.into(),
+            Tint::Plain,
+            Box::new(SyncWithGitHub),
+            WORKSPACE,
+        ),
+        c(
+            "Show or hide the sidebar",
+            "View",
+            SpectrumIcon::Sidebar.into(),
+            Tint::Plain,
+            Box::new(ToggleSidebar),
+            WORKSPACE,
+        ),
+        c(
+            "Show projects",
+            "App",
+            SpectrumIcon::Home.into(),
+            Tint::Plain,
+            Box::new(ShowProjects),
+            &[
+                ScreenKind::Workspace,
+                ScreenKind::ThemePreview,
+                ScreenKind::FirstRun,
+            ],
+        ),
+        c(
+            "Settings…",
+            "App",
+            SpectrumIcon::Settings.into(),
+            Tint::Plain,
+            Box::new(ShowSettings),
+            &[
+                ScreenKind::Home,
+                ScreenKind::Workspace,
+                ScreenKind::ThemePreview,
+            ],
+        ),
+        c(
+            "Check for updates",
+            "App",
+            SpectrumIcon::Download.into(),
+            Tint::Plain,
+            Box::new(CheckForUpdates),
+            ALL,
+        ),
+        c(
+            "Show the setup page",
+            "App",
+            SpectrumIcon::Settings.into(),
+            Tint::Plain,
+            Box::new(ShowSetupPage),
+            &[ScreenKind::Home, ScreenKind::Workspace],
+        ),
+        c(
+            "New project…",
+            "Projects",
+            SpectrumIcon::AllProjects.into(),
+            Tint::Plain,
+            Box::new(NewProject),
+            &[ScreenKind::Home],
+        ),
+        appearance("Use light appearance", Box::new(UseLightAppearance)),
+        appearance("Use dark appearance", Box::new(UseDarkAppearance)),
+        appearance("Use system appearance", Box::new(UseSystemAppearance)),
+        appearance("Use Spectrum colours", Box::new(UseSpectrumColours)),
+        appearance("Use Simple colours", Box::new(UseSimpleColours)),
+        appearance("Show theme preview", Box::new(ShowThemePreview)),
+    ];
+    // CP1: one row per Settings pane and one per Tools tab, after the shell's own commands.
+    all.extend(settings_panes());
+    all.extend(tools_tabs());
+    all
+}
+
+/// Every Settings pane as a palette row: "Settings: Appearance" and so on, each opening Settings on
+/// that pane. Available wherever Settings can open.
+fn settings_panes() -> impl Iterator<Item = Command> {
+    crate::settings::catalogue::Pane::ALL
+        .into_iter()
+        .map(|pane| Command {
+            label: Cow::Owned(format!("Settings: {}", pane.name())),
+            section: "Settings",
+            icon: SpectrumIcon::Settings.into(),
+            tint: Tint::Plain,
+            action: Box::new(OpenSettingsPane { pane }),
+            on: &[
+                ScreenKind::Home,
+                ScreenKind::Workspace,
+                ScreenKind::ThemePreview,
+            ],
+        })
+}
+
+/// Every Tools panel tab as a palette row: "Tools: Logs" and so on, each opening the panel on that
+/// tab. Only in a project, where the panel exists.
+fn tools_tabs() -> impl Iterator<Item = Command> {
+    ToolsTab::ALL.into_iter().map(|tab| Command {
+        label: Cow::Owned(format!("Tools: {}", tab.name())),
+        section: "Tools",
+        icon: match tab {
+            ToolsTab::Logs => SpectrumIcon::Logs,
+            ToolsTab::Review => SpectrumIcon::Review,
+            ToolsTab::Versions => SpectrumIcon::Checkpoint,
+            ToolsTab::Github => SpectrumIcon::Github,
+        }
+        .into(),
+        tint: Tint::Toolbar(ToolbarSlot::Tools),
+        action: Box::new(OpenToolsTab { tab }),
+        on: WORKSPACE,
+    })
+}
+
+/// The commands that make sense on `screen`.
+pub fn commands_for(screen: ScreenKind) -> Vec<Command> {
+    commands()
+        .into_iter()
+        .filter(|c| c.on.contains(&screen))
+        .collect()
+}
+
+enum Screen {
+    Home(Entity<HomeView>),
+    Workspace(Entity<WorkspaceView>),
+    ThemePreview(Entity<ThemePreviewView>),
+    FirstRun(Entity<FirstRunView>),
+}
+
+/// The app's folders, for views that read settings (the workspace's aux sweep).
+pub struct Paths(pub AppPaths);
+
+impl Global for Paths {}
+
+enum Picked {
+    Command(Vec<Box<dyn Action>>),
+    /// Quick Open's files and headings, and after `>` the commands.
+    Place(Vec<(PathBuf, Option<usize>)>, Vec<Box<dyn Action>>),
+}
+
+pub struct ShellView {
+    paths: AppPaths,
+    /// The settings follow under way or waiting (session 8b), and when the last one ran.
+    following: Option<gpui_kit::Task<()>>,
+    followed_at: Option<std::time::Instant>,
+    /// "Use the same settings on each computer", to tell when it is turned on.
+    sync_settings: bool,
+    _follow: Vec<Subscription>,
+    screen: Screen,
+    palette: Option<(Entity<PaletteView>, Picked)>,
+    screen_sub: Option<Subscription>,
+    palette_sub: Option<Subscription>,
+    settings: Option<(Entity<SettingsView>, Subscription)>,
+    /// Keeps the window's size and place once it rests (session 10a).
+    keep_bounds: Task<()>,
+    _appearance: Subscription,
+    _bounds: Subscription,
+}
+
+impl ShellView {
+    pub fn new(paths: AppPaths, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let settings =
+            spectrum_core::settings::load_app_settings(&paths.settings_file()).unwrap_or_default();
+        Self::with_settings(paths, &settings, window, cx)
+    }
+
+    /// Construct the shell with the same settings snapshot used for the initial theme.
+    pub fn with_settings(
+        paths: AppPaths,
+        settings: &AppSettings,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        // System appearance follows the OS live
+        let appearance = cx.observe_window_appearance(window, |_, _, cx| {
+            let theme = cx.global::<SpectrumTheme>();
+            if theme.mode == ThemeMode::System {
+                SpectrumTheme::apply(theme.mode, theme.style, cx);
+            }
+        });
+        cx.set_global(Paths(paths.clone()));
+        crate::settings::apply::apply_rest(settings, cx);
+        let home = cx.new(|cx| HomeView::new(paths.clone(), window, cx));
+        let activation = cx.observe_window_activation(window, |this, window, cx| {
+            // the window came forward: the other computers' settings, at most every 30 s
+            let recent = this
+                .followed_at
+                .is_some_and(|at| at.elapsed() < std::time::Duration::from_secs(30));
+            if window.is_window_active() {
+                crate::settings::apply::refresh_transparency(cx);
+                if !recent {
+                    this.follow_settings(false, std::time::Duration::ZERO, window, cx);
+                    if let Screen::Workspace(w) = &this.screen {
+                        w.update(cx, WorkspaceView::zotero_follow);
+                    }
+                }
+            }
+        });
+        let bounds = cx.observe_window_bounds(window, Self::bounds_changed);
+        let mut this = Self {
+            paths,
+            following: None,
+            followed_at: None,
+            sync_settings: settings.sync_settings,
+            _follow: vec![activation],
+            screen: Screen::Home(home.clone()),
+            palette: None,
+            screen_sub: None,
+            palette_sub: None,
+            settings: None,
+            keep_bounds: os::idle(),
+            _appearance: appearance,
+            _bounds: bounds,
+        };
+        this.watch_home(&home, window, cx);
+        if this.signed_in_once() {
+            // what an earlier quit only committed goes to GitHub now (G5)
+            let registry = this.paths.registry_file();
+            crate::github::hub(cx).update(cx, |hub, cx| hub.resume(registry, cx));
+            this.follow_settings(false, std::time::Duration::ZERO, window, cx);
+        }
+        this
+    }
+
+    /// GitHub was signed in to on this computer at some time (github.json names the account), so there is
+    /// something to resume or follow. A plain look at the folder: nothing asks the keystore.
+    fn signed_in_once(&self) -> bool {
+        self.paths.data_dir.join("github.json").exists()
+    }
+
+    /// Settings that follow the user (G17): after `pause`, the settings repository is brought up to date
+    /// and the newest settings another computer shared are taken in and applied. `theirs_first`: the
+    /// switch was just turned on, so the other computers' settings win.
+    pub fn follow_settings(
+        &mut self,
+        theirs_first: bool,
+        pause: std::time::Duration,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.signed_in_once() {
+            return;
+        }
+        self.followed_at = Some(std::time::Instant::now());
+        let paths = self.paths.clone();
+        self.following = Some(cx.spawn_in(window, async move |this, cx| {
+            if !pause.is_zero() {
+                cx.background_executor().timer(pause).await;
+            }
+            let done =
+                crate::runtime::spawn_tokio(crate::github::follow::follow(paths, theirs_first))
+                    .await;
+            match done {
+                Ok(Ok(followed)) => {
+                    if let Some(settings) = followed.settings {
+                        let _ = this.update_in(cx, |this, window, cx| {
+                            this.use_followed(settings, window, cx);
+                        });
+                    }
+                }
+                Ok(Err(err)) => tracing::warn!(%err, "the settings didn't follow"),
+                Err(err) => tracing::warn!(%err, "the settings didn't follow"),
+            }
+        }));
+    }
+
+    /// Another computer's settings, taken in: applied as a change made in Settings is.
+    fn use_followed(
+        &mut self,
+        settings: spectrum_core::AppSettings,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.sync_settings = settings.sync_settings;
+        crate::settings::apply::apply(&settings, cx);
+        if let Some((view, _)) = &self.settings {
+            let shown = settings.clone();
+            view.update(cx, |v, cx| v.take_settings(shown, cx));
+        }
+        if let Screen::Workspace(w) = &self.screen {
+            w.update(cx, |w, cx| w.use_settings(settings, window, cx));
+        }
+        if let Screen::Home(home) = &self.screen {
+            home.update(cx, |h, cx| h.reload(window, cx));
+        }
+    }
+
+    fn watch_home(&mut self, home: &Entity<HomeView>, window: &mut Window, cx: &mut Context<Self>) {
+        self.screen_sub = Some(cx.subscribe_in(home, window, |this, _, event, window, cx| {
+            let HomeEvent::Open(root) = event;
+            this.open_project(root.clone(), window, cx);
+        }));
+    }
+
+    /// Shows Home, reading the project list afresh.
+    pub fn show_home(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.leave_project(window, cx) {
+            return;
+        }
+        let home = cx.new(|cx| HomeView::new(self.paths.clone(), window, cx));
+        self.watch_home(&home, window, cx);
+        self.screen = Screen::Home(home);
+        cx.notify();
+    }
+
+    /// Shows the setup page (on a fresh computer's first start, or asked for again).
+    pub fn show_first_run(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.leave_project(window, cx) {
+            return;
+        }
+        let page = cx.new(|cx| FirstRunView::new(self.paths.clone(), window, cx));
+        self.screen_sub = Some(
+            cx.subscribe_in(&page, window, |this, _, event, window, cx| {
+                this.finish_first_run(cx);
+                match event {
+                    FirstRunEvent::Leave => this.show_home(window, cx),
+                    FirstRunEvent::Templates => {
+                        this.show_home(window, cx);
+                        if let Screen::Home(home) = &this.screen {
+                            let focus = home.focus_handle(cx);
+                            // after Home's first frame, so its New project field takes the focus
+                            cx.defer_in(window, move |_, window, cx| {
+                                focus.dispatch_action(&NewProject, window, cx);
+                            });
+                        }
+                    }
+                    FirstRunEvent::Opened(root) => this.open_project(root.clone(), window, cx),
+                }
+            }),
+        );
+        self.screen = Screen::FirstRun(page);
+        cx.notify();
+    }
+
+    /// The setup page was left: it doesn't open by itself again.
+    fn finish_first_run(&self, cx: &mut Context<Self>) {
+        let paths = self.paths.clone();
+        cx.background_executor()
+            .spawn(async move {
+                if let Err(err) = spectrum_core::setup::finish_first_run(&paths) {
+                    tracing::warn!(%err, "can't record that the setup page was left");
+                }
+            })
+            .detach();
+    }
+
+    /// The setup page, if it is showing.
+    pub fn first_run(&self) -> Option<Entity<FirstRunView>> {
+        match &self.screen {
+            Screen::FirstRun(v) => Some(v.clone()),
+            _ => None,
+        }
+    }
+
+    /// Opens the project in `root` in the workspace.
+    pub fn open_project(&mut self, root: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.leave_project(window, cx) {
+            return;
+        }
+        let workspace = cx.new(|cx| WorkspaceView::new(root, window, cx));
+        workspace.update(cx, WorkspaceView::zotero_follow);
+        self.screen_sub = Some(cx.subscribe_in(
+            &workspace,
+            window,
+            |this, _, event, window, cx| match event {
+                WorkspaceEvent::ShowProjects => this.show_home(window, cx),
+                WorkspaceEvent::Switch(SwitchTo::Project(root)) => {
+                    this.open_project(root.clone(), window, cx);
+                }
+                WorkspaceEvent::Switch(SwitchTo::Folder(folder)) => {
+                    this.show_home(window, cx);
+                    if let Screen::Home(home) = &this.screen {
+                        let folder = folder.clone();
+                        home.update(cx, |h, cx| h.open_folder(folder, cx));
+                    }
+                }
+            },
+        ));
+        self.screen = Screen::Workspace(workspace);
+        cx.notify();
+    }
+
+    fn kind(&self) -> ScreenKind {
+        match self.screen {
+            Screen::Home(_) => ScreenKind::Home,
+            Screen::Workspace(_) => ScreenKind::Workspace,
+            Screen::ThemePreview(_) => ScreenKind::ThemePreview,
+            Screen::FirstRun(_) => ScreenKind::FirstRun,
+        }
+    }
+
+    fn screen_focus(&self, cx: &App) -> Option<FocusHandle> {
+        match &self.screen {
+            Screen::Home(v) => Some(v.focus_handle(cx)),
+            Screen::Workspace(v) => Some(v.focus_handle(cx)),
+            Screen::FirstRun(v) => Some(v.focus_handle(cx)),
+            Screen::ThemePreview(_) => None,
+        }
+    }
+
+    /// Opens the Command Palette (also Cmd+Shift+P).
+    pub fn show_command_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (items, actions, text) = self.commands(window, cx);
+        self.open_palette(items, Picked::Command(actions), text, None, window, cx);
+    }
+
+    /// The palette's commands for the screen showing, their actions and its words.
+    fn commands(
+        &self,
+        window: &Window,
+        cx: &App,
+    ) -> (Vec<PaletteItem>, Vec<Box<dyn Action>>, PaletteText) {
+        let kind = self.kind();
+        let contexts: &[&str] = match kind {
+            ScreenKind::Home => &["Spectrum Home"],
+            ScreenKind::Workspace => &["Spectrum Workspace FileTree"],
+            ScreenKind::ThemePreview | ScreenKind::FirstRun => &["Spectrum"],
+        };
+        let commands = commands_for(kind);
+        let theme = cx.global::<SpectrumTheme>();
+        let items = commands
+            .iter()
+            .map(|c| PaletteItem {
+                label: c.label.as_ref().into(),
+                detail: c.section.into(),
+                shortcut: shortcut_label(c.action.as_ref(), contexts, window).map(Into::into),
+                icon: Some((c.icon, c.tint.colour(theme))),
+            })
+            .collect();
+        let actions = commands.into_iter().map(|c| c.action).collect();
+        let text = PaletteText {
+            placeholder: "Type a command",
+            empty: "No command has that name",
+            icon: SpectrumIcon::ChevronRight.into(),
+            paths: false,
+        };
+        (items, actions, text)
+    }
+
+    /// Opens Quick Open over the project's files (also Cmd+P).
+    pub fn quick_open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Screen::Workspace(workspace) = &self.screen else {
+            return;
+        };
+        let (paths, items) = workspace
+            .read(cx)
+            .quick_open_items(cx.global::<SpectrumTheme>());
+        let text = PaletteText {
+            placeholder: "Type a file or heading, or > for a command",
+            empty: "No file or heading has that name",
+            icon: SpectrumIcon::Search.into(),
+            paths: true,
+        };
+        let (commands, actions, command_text) = self.commands(window, cx);
+        self.open_palette(
+            items,
+            Picked::Place(paths, actions),
+            text,
+            Some((commands, command_text)),
+            window,
+            cx,
+        );
+    }
+
+    fn open_palette(
+        &mut self,
+        items: Vec<PaletteItem>,
+        picked: Picked,
+        text: PaletteText,
+        commands: Option<(Vec<PaletteItem>, PaletteText)>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let palette = cx.new(|cx| {
+            let palette = PaletteView::new(items, text, window, cx);
+            match commands {
+                Some((items, text)) => palette.with_commands(items, text),
+                None => palette,
+            }
+        });
+        self.palette_sub = Some(cx.subscribe_in(&palette, window, Self::on_palette));
+        self.palette = Some((palette, picked));
+        cx.notify();
+    }
+
+    /// Home, if it is showing.
+    pub fn home(&self) -> Option<Entity<HomeView>> {
+        match &self.screen {
+            Screen::Home(h) => Some(h.clone()),
+            _ => None,
+        }
+    }
+
+    /// The open project's workspace, if one is showing.
+    pub fn workspace(&self) -> Option<Entity<WorkspaceView>> {
+        match &self.screen {
+            Screen::Workspace(w) => Some(w.clone()),
+            _ => None,
+        }
+    }
+
+    /// Opens Settings over the screen (also Cmd/Ctrl+, , the palette and the sidebars' Settings row),
+    /// on `pane` when given.
+    pub fn show_settings(
+        &mut self,
+        pane: Option<crate::settings::catalogue::Pane>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let view = if let Some((view, _)) = &self.settings {
+            view.clone()
+        } else {
+            let view = cx.new(|cx| SettingsView::new(self.paths.clone(), window, cx));
+            let sub = cx.subscribe_in(&view, window, Self::on_settings);
+            self.settings = Some((view.clone(), sub));
+            view
+        };
+        let project = match &self.screen {
+            Screen::Workspace(w) => Some(w.read(cx).root().to_path_buf()),
+            _ => None,
+        };
+        view.update(cx, |v, cx| v.set_project(project, cx));
+        if let Some(pane) = pane {
+            view.update(cx, |v, cx| v.show(pane, window, cx));
+        }
+        view.focus_handle(cx).focus(window, cx);
+        cx.notify();
+    }
+
+    /// Settings, while open.
+    pub fn settings(&self) -> Option<Entity<SettingsView>> {
+        self.settings.as_ref().map(|(v, _)| v.clone())
+    }
+
+    fn on_settings(
+        &mut self,
+        _: &Entity<SettingsView>,
+        event: &SettingsEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            SettingsEvent::Changed(settings) => {
+                let settings = (**settings).clone();
+                // 2 s after the last change, this computer's settings go to the others; turned on just
+                // now, theirs come first
+                let turned_on = settings.sync_settings && !self.sync_settings;
+                self.sync_settings = settings.sync_settings;
+                self.follow_settings(turned_on, std::time::Duration::from_secs(2), window, cx);
+                crate::settings::apply::apply(&settings, cx);
+                if let Screen::Workspace(w) = &self.screen {
+                    w.update(cx, |w, cx| w.use_settings(settings, window, cx));
+                }
+            }
+            SettingsEvent::Close => self.close_settings(window, cx),
+            SettingsEvent::ShowSetupPage => {
+                self.close_settings(window, cx);
+                self.show_first_run(window, cx);
+            }
+        }
+    }
+
+    fn close_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.settings = None;
+        if let Some(focus) = self.screen_focus(cx) {
+            focus.focus(window, cx);
+        }
+        cx.notify();
+    }
+
+    /// The palette open now, for tests.
+    pub fn palette(&self) -> Option<Entity<PaletteView>> {
+        self.palette.as_ref().map(|(p, _)| p.clone())
+    }
+
+    fn on_palette(
+        &mut self,
+        _: &Entity<PaletteView>,
+        event: &PaletteEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((_, picked)) = self.palette.take() else {
+            return;
+        };
+        self.palette_sub = None;
+        cx.notify();
+        let focus = self.screen_focus(cx);
+        if let Some(focus) = &focus {
+            focus.focus(window, cx);
+        }
+        let (ix, actions) = match (event, picked) {
+            (PaletteEvent::Confirmed(ix), Picked::Place(places, _)) => {
+                if let (Some(place), Screen::Workspace(w)) = (places.get(*ix), &self.screen) {
+                    w.update(cx, |w, cx| w.go_to_place(place, window, cx));
+                }
+                return;
+            }
+            (PaletteEvent::Confirmed(ix), Picked::Command(actions))
+            | (PaletteEvent::Command(ix), Picked::Place(_, actions)) => (ix, actions),
+            _ => return,
+        };
+        if let Some(action) = actions.get(*ix) {
+            let action = action.boxed_clone();
+            // after the frame without the palette, so the action starts from the screen
+            cx.defer_in(window, move |_, window, cx| match focus {
+                Some(focus) => focus.dispatch_action(action.as_ref(), window, cx),
+                None => window.dispatch_action(action, cx),
+            });
+        }
+    }
+}
+
+impl Render for ShellView {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let screen: AnyView = match &self.screen {
+            Screen::Home(v) => v.clone().into(),
+            Screen::Workspace(v) => v.clone().into(),
+            Screen::ThemePreview(v) => v.clone().into(),
+            Screen::FirstRun(v) => v.clone().into(),
+        };
+        let theme = cx.global::<SpectrumTheme>();
+        div()
+            .key_context("Spectrum")
+            .on_action(cx.listener(|this, _: &ShowCommandPalette, window, cx| {
+                this.show_command_palette(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &QuickOpen, window, cx| this.quick_open(window, cx)))
+            .on_action(cx.listener(|this, _: &ShowProjects, window, cx| this.show_home(window, cx)))
+            .on_action(cx.listener(|this, _: &ShowSettings, window, cx| {
+                let pane = cx.try_global::<crate::settings::OpenAt>().map(|o| o.0);
+                if pane.is_some() {
+                    cx.remove_global::<crate::settings::OpenAt>();
+                }
+                this.show_settings(pane, window, cx);
+            }))
+            .on_action(cx.listener(|this, e: &OpenSettingsPane, window, cx| {
+                this.show_settings(Some(e.pane), window, cx);
+            }))
+            .on_action(cx.listener(|this, e: &OpenToolsTab, window, cx| {
+                if let Screen::Workspace(workspace) = &this.screen {
+                    workspace.update(cx, |w, cx| w.open_tools_tab(e.tab, window, cx));
+                }
+            }))
+            .on_action(cx.listener(|this, _: &ShowSetupPage, window, cx| {
+                this.show_first_run(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ShowThemePreview, window, cx| {
+                if !this.leave_project(window, cx) {
+                    return;
+                }
+                this.screen = Screen::ThemePreview(cx.new(|cx| ThemePreviewView::new(window, cx)));
+                this.screen_sub = None;
+                cx.notify();
+            }))
+            .on_action(|_: &UseLightAppearance, _, cx| {
+                Self::set_theme(Some(ThemeMode::Light), None, cx);
+            })
+            .on_action(|_: &UseDarkAppearance, _, cx| {
+                Self::set_theme(Some(ThemeMode::Dark), None, cx);
+            })
+            .on_action(|_: &UseSystemAppearance, _, cx| {
+                Self::set_theme(Some(ThemeMode::System), None, cx);
+            })
+            .on_action(|_: &UseSpectrumColours, _, cx| {
+                Self::set_theme(None, Some(ColourStyle::Spectrum), cx);
+            })
+            .on_action(|_: &UseSimpleColours, _, cx| {
+                Self::set_theme(None, Some(ColourStyle::Simple), cx);
+            })
+            .relative()
+            .size_full()
+            // the see-through window: the canvas lets the desktop show through its edges
+            .bg(theme.bg_app.opacity(
+                cx.try_global::<crate::settings::apply::LookPrefs>()
+                    .map_or(1.0, |l| l.canvas_alpha()),
+            ))
+            .child(screen)
+            .children(self.settings.as_ref().map(|(s, _)| s.clone()))
+            // the Update sheet (session 10e), over any screen
+            .children(crate::update::sheet(theme, cx))
+            .children(self.palette.as_ref().map(|(p, _)| p.clone()))
+    }
+}
+
+#[cfg(test)]
+mod tests;

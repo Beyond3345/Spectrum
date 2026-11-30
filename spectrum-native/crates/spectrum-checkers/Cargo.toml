@@ -1,0 +1,33 @@
+[package]
+name = "spectrum-checkers"
+description = "Harper grammar, Hunspell spelling and LanguageTool."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+links = "hunspell"
+
+[dependencies]
+harper-core.workspace = true
+regex.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+reqwest = { workspace = true, features = ["form"] }
+parking_lot.workspace = true
+spectrum-core.workspace = true
+spectrum-compile.workspace = true
+futures.workspace = true
+sha2.workspace = true
+tokio = { workspace = true, features = ["process", "rt", "time", "sync", "io-util", "macros", "net"] }
+
+[build-dependencies]
+cc.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

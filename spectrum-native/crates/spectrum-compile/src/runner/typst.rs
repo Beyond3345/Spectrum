@@ -1,0 +1,331 @@
+//! A Typst document, as 2.8's `compileTypst`: a project's compile goes through a `typst watch` kept between
+//! compiles ([`watch`]), a scratch build (and whatever the watcher can't vouch for) through one `typst compile`.
+//! [`export`] writes the other formats.
+
+mod export;
+mod watch;
+
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+
+pub use export::{ExportOutcome, TypstExport, export_typst};
+pub use watch::stop_typst_watch;
+
+use super::command::DEFAULT_LIMIT;
+use super::files::{self, MainFile};
+use super::{CompileEvent, CompileOutcome, CompileRequest, CompileStatus, Job, Toolchain};
+use crate::parse_typst_diagnostics;
+use crate::process::{self, Env, Spawn};
+
+const PACKAGE_NOTE: &str = "\n[spectrum] Typst downloads a package the first time a document imports it. Connect to the internet and compile again; after that it works offline.";
+
+/// `--font-path` for the project's `fonts/` folder, then Spectrum's fonts, each only when it is there.
+fn font_args(root: &Path, more: &[PathBuf]) -> Vec<OsString> {
+    std::iter::once(root.join("fonts"))
+        .chain(more.iter().cloned())
+        .filter(|dir| dir.is_dir())
+        .flat_map(|dir| [OsString::from("--font-path"), dir.into_os_string()])
+        .collect()
+}
+
+/// What every Typst run of a document shares: the project as `--root` (Typst reads nothing outside it), short
+/// diagnostics, the fonts and the inputs.
+fn common_args(root: &Path, fonts: Vec<OsString>, inputs: &[(String, String)]) -> Vec<OsString> {
+    let mut args: Vec<OsString> = vec![
+        "--root".into(),
+        root.into(),
+        "--diagnostic-format".into(),
+        "short".into(),
+    ];
+    args.extend(fonts);
+    for (key, value) in inputs {
+        args.push("--input".into());
+        args.push(format!("{key}={value}").into());
+    }
+    args
+}
+
+/// Typst's arguments for one compile: [`common_args`], then the input (`-`: standard input) and the PDF.
+fn compile_args(common: Vec<OsString>, input: &Path, pdf: &Path) -> Vec<OsString> {
+    let mut args: Vec<OsString> = vec!["compile".into()];
+    args.extend(common);
+    args.push(input.into());
+    args.push(pdf.into());
+    args
+}
+
+/// The line that gives the pages Compile with page colour's `#rrggbb` (anything else gives none).
+pub(super) fn page_fill(colour: &str) -> Option<String> {
+    crate::regex(r"^#[0-9a-fA-F]{6}$")
+        .is_match(colour)
+        .then(|| format!("#set page(fill: rgb(\"{colour}\"))\n"))
+}
+
+/// 2.8's `typstInput`: with a page colour, a document that sets the pages' fill and includes the main file, so
+/// the document's own `set page()` keeps the colour unless it gives a fill of its own; errors still name the
+/// document's files and lines.
+fn coloured_source(main: &MainFile, colour: Option<&str>) -> Option<String> {
+    let fill = page_fill(colour?)?;
+    let include = serde_json::to_string(&format!("/{}", main.rel)).ok()?;
+    Some(format!("{fill}#include {include}\n"))
+}
+
+/// The Typst a request runs (its pin, else the built-in one) and its environment, or what to tell the user.
+fn setup(tools: &Toolchain, request: &CompileRequest) -> Result<(PathBuf, Env), String> {
+    let pinned = request.typst_version.as_deref().filter(|v| !v.is_empty());
+    let Some(executable) = tools.engines.typst(pinned) else {
+        return Err(match pinned {
+            Some(v) => format!(
+                "Typst {v} isn’t installed on this computer. Download it, or use the default version."
+            ),
+            None => "Typst isn’t available in this copy of Spectrum.".to_owned(),
+        });
+    };
+    let mut env = Env::safe_system();
+    env.set("PATH", tools.engines.search_path());
+    env.set("TYPST_PACKAGE_CACHE_PATH", &tools.typst_packages);
+    Ok((executable, env))
+}
+
+/// Text compiled in the document's place, as a file the kept Typst can watch: `.spectrum/compile/<document>.typ`,
+/// inside the project because Typst reads nothing outside `--root`. Written only when it changed, so an unchanged
+/// document isn't compiled again.
+fn kept_source(root: &Path, main_rel: &str, text: &str) -> std::io::Result<PathBuf> {
+    let name = if main_rel.to_lowercase().ends_with(".typ") {
+        main_rel.to_owned()
+    } else {
+        format!("{main_rel}.typ")
+    };
+    let file = root
+        .join(spectrum_core::project::APP_DIR)
+        .join("compile")
+        .join(name);
+    if std::fs::read_to_string(&file).ok().as_deref() != Some(text) {
+        if let Some(dir) = file.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        std::fs::write(&file, text)?;
+    }
+    Ok(file)
+}
+
+/// The kept watcher's answer for a project's compile, or `None` to compile once in a fresh Typst.
+async fn watched(
+    job: &Job<'_>,
+    main: &MainFile,
+    source: Option<&str>,
+    executable: &Path,
+    env: &Env,
+    common: &[OsString],
+) -> Option<watch::Watched> {
+    let cache = job.request.cache_dir.as_ref()?;
+    let root = job.root();
+    let input = match source {
+        None => main.abs.clone(),
+        Some(text) => kept_source(root, &main.rel, text).ok()?,
+    };
+    let mut args = common.to_vec();
+    args.push(input.into());
+    watch::compile(
+        watch::Spec {
+            root,
+            executable,
+            args,
+            cwd: main.dir(),
+            env,
+            dir: &cache.join("typst-watch"),
+        },
+        job.cancel,
+    )
+    .await
+}
+
+/// Compiles `main` (or `source`, a Markdown document's Typst, in its place) and copies the PDF beside the main
+/// file. A request with a `cache_dir` goes through the project's kept `typst watch`.
+pub(super) async fn compile(
+    job: &mut Job<'_>,
+    main: &MainFile,
+    source: Option<String>,
+) -> CompileOutcome {
+    let request = job.request;
+    let (executable, env) = match setup(job.tools, request) {
+        Ok(found) => found,
+        Err(error) => return CompileOutcome::failed("typst", error, String::new()),
+    };
+    let root = request.project_root.as_path();
+    let out_dir = request.out_dir.as_path();
+    if let Err(error) = files::fresh_dir(out_dir) {
+        return CompileOutcome::failed("typst", error, String::new());
+    }
+    let base = main.base();
+    let built = out_dir.join(format!("{base}.pdf"));
+    // Markdown's Typst comes with its page colour already
+    let source = source.or_else(|| coloured_source(main, request.page_colour.as_deref()));
+    let common = common_args(
+        root,
+        font_args(root, &job.tools.typst_fonts),
+        &request.typst_inputs,
+    );
+    job.sink.event(CompileEvent::Engine("typst".to_owned()));
+    let code = match watched(job, main, source.as_deref(), &executable, &env, &common).await {
+        Some(watch::Watched::Stopped) => return CompileOutcome::stopped("typst", job.take_log()),
+        Some(watch::Watched::TimedOut) => {
+            job.note(&format!(
+                "\n[spectrum] typst was stopped after {}s.",
+                DEFAULT_LIMIT.as_secs()
+            ));
+            return CompileOutcome::timed_out("typst", job.take_log());
+        }
+        Some(watch::Watched::Done { code, log, pdf }) => {
+            for line in log.lines() {
+                job.sink.line(line);
+            }
+            if let Some(pdf) = pdf
+                && let Err(e) = std::fs::write(&built, pdf)
+            {
+                job.note(&format!(
+                    "[spectrum warning] The PDF couldn’t be written: {e}"
+                ));
+            }
+            Some(code)
+        }
+        None => {
+            let input = if source.is_some() {
+                PathBuf::from("-")
+            } else {
+                main.abs.clone()
+            };
+            let exit = process::run(
+                Spawn {
+                    program: &executable,
+                    args: compile_args(common, &input, &built),
+                    cwd: main.dir(),
+                    env: &env,
+                    limit: DEFAULT_LIMIT,
+                    stdin: source.map(String::into_bytes),
+                    profile: None,
+                },
+                &mut job.sink,
+                job.cancel,
+            )
+            .await;
+            let exit = match exit {
+                Ok(exit) => exit,
+                Err(err) => {
+                    return CompileOutcome::failed(
+                        "typst",
+                        format!("Typst isn’t available: {err}"),
+                        job.take_log(),
+                    );
+                }
+            };
+            if exit.stopped {
+                return CompileOutcome::stopped("typst", job.take_log());
+            }
+            if exit.timed_out {
+                return CompileOutcome::timed_out("typst", job.take_log());
+            }
+            exit.code
+        }
+    };
+    if crate::regex(r"(?i)failed to (?:download|load) package").is_match(&job.sink.log) {
+        job.note(PACKAGE_NOTE);
+    }
+    let diagnostics = parse_typst_diagnostics(&job.sink.log, root, main.dir());
+    if !built.is_file() {
+        let mut outcome = CompileOutcome::failed("typst", "No PDF was produced.", job.take_log());
+        outcome.diagnostics = diagnostics;
+        outcome.exit_code = code;
+        return outcome;
+    }
+    let pdf_copy = match files::copy_pdf(root, &built, &main.dir().join(format!("{base}.pdf"))) {
+        Ok(copy) => Some(copy),
+        Err(warning) => {
+            job.note(&warning);
+            None
+        }
+    };
+    CompileOutcome {
+        status: if code == Some(0) {
+            CompileStatus::Succeeded
+        } else {
+            CompileStatus::Failed
+        },
+        engine: "typst".to_owned(),
+        exit_code: code,
+        diagnostics,
+        pdf: Some(built),
+        pdf_copy,
+        synctex: None,
+        log: job.take_log(),
+        error: None,
+        biber_missing: false,
+        linked: Vec::new(),
+        only: None,
+        synctex_copy: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn typst_flags_match_2_8() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("fonts")).unwrap();
+        let fonts = font_args(dir.path(), &[dir.path().join("missing")]);
+        let args = compile_args(
+            common_args(Path::new("/p"), fonts, &[("draft".into(), "true".into())]),
+            Path::new("/p/main.typ"),
+            Path::new("/b/main.pdf"),
+        );
+        let fonts_dir = dir.path().join("fonts").into_os_string();
+        let expected: Vec<OsString> = vec![
+            "compile".into(),
+            "--root".into(),
+            "/p".into(),
+            "--diagnostic-format".into(),
+            "short".into(),
+            "--font-path".into(),
+            fonts_dir,
+            "--input".into(),
+            "draft=true".into(),
+            "/p/main.typ".into(),
+            "/b/main.pdf".into(),
+        ];
+        assert_eq!(args, expected);
+    }
+
+    #[test]
+    fn page_colour_wraps_the_document() {
+        let main = MainFile {
+            abs: PathBuf::from("/p/ch/a.typ"),
+            rel: "ch/a.typ".into(),
+        };
+        assert_eq!(
+            coloured_source(&main, Some("#fdf6e3")).as_deref(),
+            Some("#set page(fill: rgb(\"#fdf6e3\"))\n#include \"/ch/a.typ\"\n")
+        );
+        assert_eq!(coloured_source(&main, Some("red\")) #x")), None);
+        assert_eq!(coloured_source(&main, None), None);
+    }
+
+    #[test]
+    fn kept_source_is_written_only_when_it_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = kept_source(dir.path(), "notes.md", "a").unwrap();
+        assert_eq!(file, dir.path().join(".spectrum/compile/notes.md.typ"));
+        let before = std::fs::metadata(&file).unwrap().modified().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        kept_source(dir.path(), "notes.md", "a").unwrap();
+        assert_eq!(
+            std::fs::metadata(&file).unwrap().modified().unwrap(),
+            before
+        );
+        assert_eq!(
+            kept_source(dir.path(), "main.typ", "b").unwrap(),
+            dir.path().join(".spectrum/compile/main.typ")
+        );
+    }
+}

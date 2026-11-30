@@ -1,0 +1,43 @@
+# spectrum-ui API
+
+The public API other crates and sessions use. Keep it current when you change
+the crate; the ledger links here.
+
+## spectrum-ui (the only crate besides theme that imports `gpui_kit::component`)
+
+- Icons: `SpectrumIcon` (one variant per file of the 92 in `assets/icons/{ui,brands}`, `ALL`, `file()`, `path()`;
+  a test checks it against the folder), `Icon::{Line, Lucide}` (`From` both; Lucide only where none of the 92 fits),
+  `icon(impl Into<Icon>, size, colour)`. `Assets` serves the line icons at `icons/ui/<name>.svg` and
+  `icons/brands/<name>.svg` (rust-embed; read from disk in debug) and every Lucide icon at `icons/<name>.svg`.
+- `IconButton::pastel(id, impl Into<Icon>, ToolbarSlot, theme)` / `::plain(id, icon, theme)`; `.active .size .tooltip .on_click`.
+- `SplitButton::primary(id, label, theme)` (solid Calm Slate pill, white semibold label; `.compiling(bool)`
+  turns a ring in place of play, `.on_click`, `.on_menu`); `prism_bar(theme)` for brand moments.
+- `Segmented::new(id).item(label).icon_item(icon).selected(ix).on_select(|&ix, w, cx|)`; `sidebar_tabs(id, SidebarTab, theme)`.
+- `FileRow::new(id, name, glyph, tint).depth(n).folder(open).count(n).badge(label).active().selected().on_click()` (tree row with
+  chevron; `badge`: a mono tag after the name, Blueprint 1's "Main"); `PalettePill::new(id, label).keys(Option<label>).on_click()` (header pill, 300 px giving way to 120); `key_tag(theme, keys)`; `panel(theme)` (16 px), `card(theme)` (12 px), `pane_bar(theme)`.
+- `show_notice(window, cx, &UserNotice, Tone)` toast; `confirm(window, cx, title, message, ok, on_ok)` (red OK);
+  `ask(..)` the same with the plain primary OK, for what loses nothing.
+- `PaletteView::new(Vec<PaletteItem { label, detail, shortcut, icon: Option<(Icon, Hsla)> }>, PaletteText, window, cx)` → `PaletteEvent::{Confirmed(ix), Command(ix), Dismissed}`; `.listed()`; `.with_commands(items, text)` lets text starting
+  with `>` find one of those instead (`Command(ix)`), as Quick Open does. `resizable::ResizablePanelEvent` (a split dragged).
+  `fuzzy::rank(query, items, paths) -> Vec<FuzzyMatch { index, score, ranges }>` (nucleo, byte ranges).
+- `shortcut_label(action, contexts, window)`, `IconName` (Lucide),
+  `TitleBar`, `titlebar_options(title)`, `TITLE_BAR_HEIGHT`, `title_bar_row()` (a TitleBar's one child: its parts give way in a
+  narrow window instead of clipping; the kit's bar never shrinks); re-exports `input::{Input, InputState, InputEvent}`,
+  `menu::{ContextMenuExt, DropdownMenu, PopupMenu, PopupMenuItem, menu_icon(SpectrumIcon)}`, `slider::{Slider, SliderState,
+  SliderEvent, SliderValue}`, `resizable::{h_resizable (no resting hairline), resizable_panel, ResizableState}`.
+- Session 11e, menus without a mouse: `menu::MenuButton::new(id, trigger).label(name).anchor(Anchor).max_height(h)` with
+  `.item(MenuItem::new(label).checked(on).disabled(bool).icon(Icon).swatch(Hsla).destructive().key(char).on_click(|window, cx|))` (`key`: typed while open, chooses it; shown at the right),
+  `.items(…).separator().heading(text)` (`MenuEntry`). Up/Down move the highlight over the selectable rows (wrapping,
+  separators, headings and disabled items skipped), Home/End jump to the ends, Enter/Space chooses, Escape closes and
+  restores focus. `MenuNav`/`MenuKey`/`MenuRow`/`MenuStep` are the tested keyboard model behind it. `pick_menu` and
+  `choice_menu` use it; `menu_button`/`icon_menu_button` keep the kit's `PopupMenu` for submenus and element items.
+- Session 1d: `sheet(id, theme, width, title, on_dismiss, body)` (dimmed backdrop + 16 px panel) with `sheet_actions(buttons)`;
+  `PillButton::{primary (Calm Slate), secondary, danger}(id, label).icon().disabled().on_click()`; `menu_button(id, trigger,
+  |menu, window, cx| menu)` (a quiet button opening a menu); `spectrum_mark(theme, size)` (the header mark: the user's
+  squircle and page, pastel bars; mono in Simple); `pastel(theme, ToolbarSlot)` (full hue in both styles, for what the user
+  picked); `folder_symbol(name, size, colour)` (`icons/symbols/<name>.svg`, Fluent UI, MIT); `dot`, `more_dots`, `tip(text)`.
+- Session 11a, Settings' rows: `setting_row(theme, label, help, found, control)` (label over help, control right, hairline; `found`
+  tints it for a search), `setting_heading`, `toggle(id, on, label, f)` (the kit's switch), `choice_menu(id, theme, options, selected, f)`,
+  `pick_menu(id, theme, label, options, selected, f)`, `field_box(theme, width)`, `status_chip(theme, ok, text)`.
+- Session 11c: `show_undo(window, cx, message, on_undo)` (a toast with Undo; hides itself), 11g-3 `show_action(window, cx, message, label, f)` (any one action, e.g. Name it); `Segmented::fill()`, `.count(ix, n)`
+  (a number after a choice's label: the To-dos tab's badge, Open/Done/All, the PDF's Notes).

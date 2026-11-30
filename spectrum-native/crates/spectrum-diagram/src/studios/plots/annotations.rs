@@ -1,0 +1,225 @@
+use std::collections::HashMap;
+
+use crate::studios::kit::{escape_tex, num, tikz_colour};
+
+use super::code::{fallback, or};
+use super::eval::Expression;
+use super::model::{Annotation, AnnotationKind, PlotModel, Source};
+use super::series::exact;
+
+#[allow(
+    clippy::too_many_lines,
+    reason = "the annotation forms share the same coordinates and options"
+)]
+pub(crate) fn annotation_lines(
+    a: &Annotation,
+    model: &PlotModel,
+    functions: &HashMap<&str, String>,
+) -> Vec<String> {
+    let name = format!("spx-{}", a.id);
+    let f = functions.get(a.series.as_str());
+    let text = escape_tex(a.text.trim(), "%");
+    let colour = if a.colour.is_empty() {
+        String::new()
+    } else {
+        format!("color={}", tikz_colour(&a.colour))
+    };
+    let opts = |more: &[&str]| {
+        more.iter()
+            .copied()
+            .chain([colour.as_str()])
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let start = Expression::constant(&a.at);
+    let end = Expression::constant(&a.to);
+    let on_path = |id: &str| {
+        !id.is_empty()
+            && model
+                .series
+                .iter()
+                .any(|s| s.id == id && s.source != Source::Function)
+    };
+    if a.kind == AnnotationKind::Area && (on_path(&a.series) || on_path(&a.series2)) {
+        return area_between_paths(
+            a,
+            functions,
+            &name,
+            start.zip(end).filter(|(lo, hi)| hi - lo != 0.),
+            on_path,
+        );
+    }
+    let Some(x0) = start else {
+        return Vec::new();
+    };
+    let x = num(x0);
+    if a.kind == AnnotationKind::Line {
+        let (at, projection, place) = if a.axis == "y" {
+            (format!("1,{x}"), "-|", "above left")
+        } else {
+            (format!("{x},1"), "|-", "below right")
+        };
+        let note = if text.is_empty() {
+            String::new()
+        } else {
+            format!(" node[pos=1, {place}] {{{text}}}")
+        };
+        return vec![
+            format!(r"\coordinate ({name}) at (axis cs:{at});"),
+            format!(r"\coordinate ({name}-a) at (rel axis cs:0,0);"),
+            format!(r"\coordinate ({name}-b) at (rel axis cs:1,1);"),
+            format!(
+                r"\draw[{}] ({name} {projection} {name}-a) -- ({name} {projection} {name}-b){note};",
+                opts(&["dashed"])
+            ),
+        ];
+    }
+    let Some(f) = f else {
+        return Vec::new();
+    };
+    let mark = |points: &[f64]| {
+        let locations = points.iter().map(|&v| num(v)).collect::<Vec<_>>().join(",");
+        format!(
+            r"\addplot[{}, samples at={{{locations}}}] {{{f}(x)}};",
+            opts(&["only marks", "mark=*", "forget plot"])
+        )
+    };
+    let point = || {
+        format!(
+            r"\addplot[draw=none, forget plot, samples at={{{x}}}] {{{f}(x)}} coordinate[pos=0] ({name});"
+        )
+    };
+    let node = |place| {
+        format!(
+            r"\node[{}] at ({name}) {{{text}}};",
+            opts(&[or(&a.place, place)])
+        )
+    };
+    let line = |lo, hi, slope: &str| {
+        let domain = format!("domain={}:{}", num(lo), num(hi));
+        format!(
+            r"\addplot[{}] {{{f}({x})+{slope}*(x-({x}))}};",
+            opts(&["forget plot", &domain, "samples=2"])
+        )
+    };
+    match a.kind {
+        AnnotationKind::Point => {
+            let base = if !matches!(model.axes.as_str(), "" | "box")
+                && model.xmode != "log"
+                && model.ymode != "log"
+            {
+                "axis cs:0,0"
+            } else {
+                "rel axis cs:0,0"
+            };
+            let mut lines = vec![
+                point(),
+                format!(r"\coordinate ({name}-o) at ({base});"),
+                format!(
+                    r"\draw[{}] ({name} -| {name}-o) -- ({name}) -- ({name} |- {name}-o);",
+                    opts(&["dashed"])
+                ),
+                mark(&[x0]),
+            ];
+            if !text.is_empty() {
+                lines.push(node("above right"));
+            }
+            lines
+        }
+        AnnotationKind::Tangent => {
+            let half = model
+                .series
+                .iter()
+                .find(|s| s.id == a.series)
+                .map_or(1., |s| {
+                    (fallback(&s.to, 2.) - fallback(&s.from, -2.)).abs() / 4.
+                });
+            let half = if half == 0. { 1. } else { half };
+            let h = num(1e-3 * x0.abs().max(1.));
+            let slope = format!("({f}({x}+{h})-{f}({x}-{h}))/(2*{h})");
+            vec![line(x0 - half, x0 + half, &slope), mark(&[x0])]
+        }
+        AnnotationKind::Secant => {
+            let Some(x1) = end.filter(|&v| v - x0 != 0.) else {
+                return Vec::new();
+            };
+            let over = (x1 - x0).abs() / 4.;
+            let slope = format!("({f}({})-{f}({x}))/({})", num(x1), num(x1 - x0));
+            vec![
+                line(x0.min(x1) - over, x0.max(x1) + over, &slope),
+                mark(&[x0, x1]),
+            ]
+        }
+        AnnotationKind::Area => {
+            let Some(x1) = end else {
+                return Vec::new();
+            };
+            let range = format!("{}:{}", num(x0.min(x1)), num(x0.max(x1)));
+            let fill = fill(a);
+            if let Some(g) = functions.get(a.series2.as_str()) {
+                vec![
+                    function_path(&format!("{name}-a"), &range, f),
+                    function_path(&format!("{name}-b"), &range, g),
+                    format!(
+                        r"\addplot[{fill}, fill opacity=0.3, forget plot] fill between[of={name}-a and {name}-b];"
+                    ),
+                ]
+            } else {
+                vec![format!(
+                    r"\addplot[{fill}, fill opacity=0.3, draw=none, forget plot, domain={range}, samples=50] {{{f}(x)}} \closedcycle;"
+                )]
+            }
+        }
+        AnnotationKind::Label => vec![point(), node("above")],
+        AnnotationKind::Line => Vec::new(),
+    }
+}
+
+fn fill(a: &Annotation) -> String {
+    format!("fill={}", tikz_colour(or(&a.colour, "gray")))
+}
+
+fn function_path(name: &str, range: &str, f: &str) -> String {
+    format!(
+        r"\addplot[draw=none, forget plot, name path={name}, domain={range}, samples=50] {{{f}(x)}};"
+    )
+}
+
+fn area_between_paths(
+    a: &Annotation,
+    functions: &HashMap<&str, String>,
+    name: &str,
+    range: Option<(f64, f64)>,
+    on_path: impl Fn(&str) -> bool,
+) -> Vec<String> {
+    if !on_path(&a.series) && !functions.contains_key(a.series.as_str()) {
+        return Vec::new();
+    }
+    let range = range.map(|(lo, hi)| (exact(lo.min(hi)), exact(lo.max(hi))));
+    let mut lines = Vec::new();
+    let mut path = |id: &str, suffix| {
+        if on_path(id) {
+            return Some(format!("spx-{id}"));
+        }
+        let (lo, hi) = range.as_ref()?;
+        let name = format!("{name}-{suffix}");
+        lines.push(if let Some(f) = functions.get(id) {
+            function_path(&name, &format!("{lo}:{hi}"), f)
+        } else {
+            format!(r"\path[name path={name}] (axis cs:{lo},0) -- (axis cs:{hi},0);")
+        });
+        Some(name)
+    };
+    let (Some(first), Some(second)) = (path(&a.series, 'a'), path(&a.series2, 'b')) else {
+        return Vec::new();
+    };
+    let clip = range.map_or_else(String::new, |(lo, hi)| {
+        format!(", soft clip={{domain={lo}:{hi}}}")
+    });
+    lines.push(format!(
+        r"\addplot[{}, fill opacity=0.3, forget plot] fill between[of={first} and {second}{clip}];",
+        fill(a)
+    ));
+    lines
+}

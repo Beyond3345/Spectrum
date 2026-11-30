@@ -4,7 +4,7 @@
 \usepackage{csquotes}                   % quotation marks that follow the document's language
 \usepackage[backend=biber,style=apa,natbib=true]{biblatex} % APA 7; compile with Biber
 \DeclareLanguageMapping{australian}{british-apa}
-\usepackage{xurl} % allow long bibliography URLs to wrap within the page
+\usepackage{xurl}                       % allow long bibliography URLs to wrap within the page
 \addbibresource{references.bib}
 
 % Page
@@ -137,11 +137,11 @@ January and bottoms out in June, when the sun is low and days are short.
 
 \begin{figure}[ht]
   \centering
-  % a saved image works too: \includegraphics[width=0.8\textwidth]{monthly.png}
+  % a saved image works too: \includegraphics[width=0.8\linewidth]{figures/monthly.png}
   \begin{tikzpicture}
     \begin{axis}[
         ybar, bar width=9pt, width=0.9\textwidth, height=60mm,
-        ymin=0, ylabel={Energy (kWh)},
+        ymin=0, ylabel={Energy (\unit{\kilo\watt\hour})},
         symbolic x coords={Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec},
         xtick=data, enlarge x limits=0.05,
       ]

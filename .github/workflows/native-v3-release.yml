@@ -1,0 +1,114 @@
+name: Native 3.0.0 release
+
+on:
+  push:
+    tags: ['v3.*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-v3-release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_INCREMENTAL: '0'
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            platform: mac
+          - runner: windows-2025
+            platform: windows
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+        working-directory: spectrum-native
+    steps:
+      - run: git config --global core.autocrlf false
+        working-directory: .
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: spectrum-native
+      - name: Package native release
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          cargo xtask "package-$PLATFORM" --version "${GITHUB_REF_NAME#v}" --out dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: spectrum-${{ matrix.platform }}
+          path: spectrum-native/dist/Spectrum_*
+          if-no-files-found: error
+
+  prepare-release:
+    needs: package
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: spectrum-*
+          path: spectrum-native/dist
+          merge-multiple: true
+      - name: Generate update manifest
+        working-directory: spectrum-native
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          cargo xtask make-manifest --version "$version" --repo "$GITHUB_REPOSITORY" \
+            --mac "dist/Spectrum_${version}_aarch64.app.tar.gz" \
+            --win "dist/Spectrum_${version}_x64-setup.exe" --out dist/latest.json
+      - name: Sign update manifest
+        working-directory: spectrum-native
+        env:
+          SPECTRUM_UPDATE_KEY: ${{ secrets.SPECTRUM_UPDATE_KEY }}
+        run: cargo xtask sign-manifest dist/latest.json
+      - name: Include TexLab source and generate checksums
+        working-directory: spectrum-native/dist
+        run: |
+          texlab_version="$(jq -er '.texlab.version' ../assets/engines.json)"
+          source="texlab-${texlab_version}-source.tar.gz"
+          curl -fsSL --retry 3 -o "$source" \
+            "https://github.com/latex-lsp/texlab/archive/refs/tags/v${texlab_version}.tar.gz"
+          # From THIRD_PARTY_NOTICES.md. Update this pin when updating bundled TexLab.
+          echo "47af7e71247fe186ddbaa62373ce5fbebc802ab8df9924958ac62788a644f84e  $source" | sha256sum -c
+          sha256sum Spectrum_* latest.json latest.json.sig "$source" > SHA256SUMS.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-assets
+          path: spectrum-native/dist/*
+          if-no-files-found: error
+
+  publish:
+    needs: prepare-release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-assets
+          path: dist
+      - name: Publish tagged release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          options=(--verify-tag --generate-notes --title "Spectrum ${GITHUB_REF_NAME#v}")
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+            options+=(--prerelease --latest=false)
+          fi
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" "${options[@]}"
