@@ -573,15 +573,15 @@ into the docked bottom-left panel the plan now draws (row L4).
 | DC38 | Form presets: Mohr's circle, hydrostatic gate, manometer walk, accelerating tank, floating body; Lecture/Exam look; Names fold | fe/diagram/modes/form/*.ts | 9d | built (9d: fields in the inspector on the Mohr's Circle and Fluid Statics sub-tabs, 526 cases byte for byte; an exam paper's dashed water shows in the preview, not on the canvas) |
 | DC39 | Form presets: conic section (classification, working, rotated axes) and linear transformation (eigenvectors, determinant) | fe/diagram/modes/form/conics.ts, transformation.ts | 9d | built (9d: Maths & Geometry › Conics & Warp) |
 | DC40 | Liquids and levels in manometers, piezometer, barometer, columns | fe/diagram/modes/form/manometer.ts | 9d | built (9d) |
-| DC41 | Plots (pgfplots): functions, parametric, polar, data files, fields, points typed in with error bars and labels, least-squares line, shaded area between series, equal axes, tick format | fe/diagram/modes/pgfplots/code.ts | 9e composer: plots, flow, tikz-cd, Mermaid | not started |
-| DC42 | Plot starters (normal curve, Bode, damped oscillation, polar rose, Lissajous, conics, phase portrait, stress–strain, grading curve) | fe/diagram/modes/pgfplots/index.tsx | 9e | not started |
-| DC43 | Plot › Import table…: tables from the project's documents (open one first, unsaved) or a CSV; x column, series; word column as tick labels/bars | fe/diagram/modes/pgfplots/index.tsx | 9e | not started |
-| DC44 | Venn diagrams of 2–3 sets, regions shaded and counted | fe/diagram/modes/form/venn.ts | 9e | not started |
-| DC45 | Flowcharts in TikZ and Typst (fletcher): boxes, arrows with label side/position, Gain, Takeoff, Operator circle with signs, swimlanes carrying boxes, Turn or mirror, Connect (W) | fe/diagram/FlowCanvas.tsx, fe/diagram/modes/tikz | 9e | not started |
-| DC46 | Commutative diagrams (tikz-cd): grid objects, loops, shifted parallel arrows, multi-arrow edits; square, pullback, SES starters | fe/diagram/modes/tikzcd | 9e | not started |
-| DC47 | State machines, decision flowchart, feedback loop, swimlane process, model architecture starters | fe/diagram/modes/tikz/examples.ts | 9e | not started |
-| DC48 | Mermaid: flowchart, sequence, Gantt, ER, pie, bar/line, mind map, timeline, Git graph; export PNG/PDF; insert as PDF or image | fe/diagram/modes/mermaid | 9e | not started |
-| DC49 | Maths in flowchart text with `$…$` in TikZ and Typst | fe/diagram/modes/tikz/code.ts | 9e | not started |
+| DC41 | Plots (pgfplots): functions, parametric, polar, data files, fields, points typed in with error bars and labels, least-squares line, shaded area between series, equal axes, tick format | fe/diagram/modes/pgfplots/code.ts | 9e composer: plots, flow, tikz-cd, Mermaid | built (9e: `studios/plots` model, evaluator, pgfplots/Typst codegen and parsers; tests) |
+| DC42 | Plot starters (normal curve, Bode, damped oscillation, polar rose, Lissajous, conics, phase portrait, stress–strain, grading curve) | fe/diagram/modes/pgfplots/index.tsx | 9e | built (9e: `studios/plots/starters.rs`) |
+| DC43 | Plot › Import table…: tables from the project's documents (open one first, unsaved) or a CSV; x column, series; word column as tick labels/bars | fe/diagram/modes/pgfplots/index.tsx | 9e | built (9e: `studios/plots/table_import.rs`; the open document, unsaved text first, via `set_open_document` in `workspace/composer.rs`) |
+| DC44 | Venn diagrams of 2–3 sets, regions shaded and counted | fe/diagram/modes/form/venn.ts | 9e | built (9e: `studios/venn`; tests) |
+| DC45 | Flowcharts in TikZ and Typst (fletcher): boxes, arrows with label side/position, Gain, Takeoff, Operator circle with signs, swimlanes carrying boxes, Turn or mirror, Connect (W) | fe/diagram/FlowCanvas.tsx, fe/diagram/modes/tikz | 9e | built (9e: `studios/graphs` TikZ and Fletcher codegen and parsers; tests) |
+| DC46 | Commutative diagrams (tikz-cd): grid objects, loops, shifted parallel arrows, multi-arrow edits; square, pullback, SES starters | fe/diagram/modes/tikzcd | 9e | built (9e: `studios/tikzcd`; tests) |
+| DC47 | State machines, decision flowchart, feedback loop, swimlane process, model architecture starters | fe/diagram/modes/tikz/examples.ts | 9e | built (9e: Graphs & Flow starters in `studios/graphs`) |
+| DC48 | Mermaid: flowchart, sequence, Gantt, ER, pie, bar/line, mind map, timeline, Git graph; export PNG/PDF; insert as PDF or image | fe/diagram/modes/mermaid | 9e | built (9e: `studios/graphs/mermaid` render, PNG/PDF export, insert as figure; Compile enabled in the header) |
+| DC49 | Maths in flowchart text with `$…$` in TikZ and Typst | fe/diagram/modes/tikz/code.ts | 9e | built (9e: `$…$` maths in flowchart text, TikZ and Typst) |
 | DC50 | Older Spectrum compatibility notes (drawings open as code in 2.3/2.4) | fe/diagram/compat.check.ts | 9b | built (9b: the file version rules; 2.8’s compat fixtures round-trip) |
 
 ## Assistant
@@ -783,8 +783,8 @@ into the docked bottom-left panel the plan now draws (row L4).
 | **Models** | | | | |
 | S-MO1 | Default roles: main, quick, vision; each may use another provider | fe/app/ModelsPane.tsx | 6a + 11a | built (11a: main, quick, vision, each from any connection) |
 | S-MO2 | Reasoning effort Off–Max, only the model's levels; Recommended | fe/app/ModelsPane.tsx | 6a | built (11a: the main model's own levels, Recommended) |
-| S-MO3 | Models in the menus switch (model in use can't be switched off); search across providers | fe/app/ModelsPane.tsx | 11a | partial (11a: switches per model, in-use ones locked; search across providers not yet) |
-| S-MO4 | Prices per model in 14 currencies; models.dev auto prices every 6 h, Update now, off switch; local models never priced | fe/app/ModelsPane.tsx, be/services/modelsDev.js | 6a + 11a | partial (11a: auto prices switch, Update now, US dollar prices for the models in use; 11g-2: with auto prices off only the prices Update now fetched are used; other currencies and the user's own prices in costs not yet; 11a: auto prices switch, Update now, US dollar prices for the models in use; other models and currencies not yet) |
+| S-MO3 | Models in the menus switch (model in use can't be switched off); search across providers | fe/app/ModelsPane.tsx | 11a | built (11a + DeepSeek 9e18c362: filter across providers, `matches_model_filter` in `settings/providers_view.rs`) |
+| S-MO4 | Prices per model in 14 currencies; models.dev auto prices every 6 h, Update now, off switch; local models never priced | fe/app/ModelsPane.tsx, be/services/modelsDev.js | 6a + 11a | built (11a + DeepSeek 9e18c362: prices in 14 currencies, `spectrum-core/src/settings/currency.rs`; tests) |
 | S-MO5 | Context length shown | fe/app/ModelsPane.tsx | 11a | built (deepseek t4-smo5: models.dev `limit.context` on each model row, `providers_view.rs`) |
 | **Agents** | | | | |
 | S-AG1 | Agent cards: logo, status chip (Supported/In progress/Untested), program found, Test, sign-in command, key, adapter, next step | fe/app/AgentSettings.tsx | 6f | built (6f: `settings/agents.rs`) |
@@ -800,7 +800,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | S-SK4 | Share skills with other agents (`~/.agents/skills`, `~/.claude/skills`, only where present) | be/routes/skills.js (share) | 6g | built (6g) |
 | S-SK5 | 19 bundled skills (12 K-Dense, 7 Spectrum) with licences | skills/manifest.json | 6g | built (6g: seeded with manifest and licence files; packaged by package-mac) |
 | **Search & Web** | | | | |
-| S-SW1 | Default search, connections with keys, SerpApi engine, research keys and emails (OpenAlex, NCBI, Unpaywall), search model | fe/app/SettingsSheet.tsx | 7b + 11a | partial (11a: default search, its key, SerpApi engine, pinned research sources, OpenAlex/Unpaywall emails, NCBI key, search model; per-connection key list not shown) |
+| S-SW1 | Default search, connections with keys, SerpApi engine, research keys and emails (OpenAlex, NCBI, Unpaywall), search model | fe/app/SettingsSheet.tsx | 7b + 11a | built (11a + DeepSeek decea1d9: a key row per search provider in `searchProviderKeys`; `settings/tests.rs`) |
 | **Zotero** | | | | |
 | S-ZO1 | Status, Allow in Zotero…, collections, citing, completion switch | fe/editor/ZoteroCite.tsx | 7b | partial (status, Allow, citing in Research › Zotero; the completion switch's pane is 11a; 11a: status, Allow in Zotero…, forget, Check again, completion switch; collections and citing are 7b's) |
 | **Document parsers** | | | | |
@@ -947,9 +947,9 @@ New 3.0.0 requirements beyond 2.8.1. Same rules: tick when built, never delete.
 | N12 | Settings › Appearance: Accent colour (Calm Slate default), Provider & agent marks (Line / Full) | Blueprint 3 | 11a | built (11a) |
 | N13 | Composer studio: Circuits (snap grid, wire routing, sub-circuits, siunitx default, CircuiTikZ + CeTZ/Zap) | Blueprint 9A | 9c | partial (9c: the grid, pins that pull, wire routes, siunitx by default, CircuiTikZ; not sub-circuits or a Typst CeTZ/Zap output) |
 | N14 | Composer studio: Structures & Mechanics (beams, trusses, reactions, AFD/SFD/BMD, Mohr, fluid statics) | Blueprint 9B | 9d | built (9d) |
-| N15 | Composer studio: Maths & Geometry (vectors, constructions, conics, matrix warp, Venn, commutative diagrams) | Blueprint 9C | 9d | partial (9d: vectors, constructions, conics and the matrix warp; Venn and commutative diagrams are 9e's) |
-| N16 | Composer studio: Plots & Data (CSV preview, 9 series, Bode, groupplot, 3D, histograms, annotations) | Blueprint 9D | 9e | not started |
-| N17 | Composer studio: Graphs & Flow (flowcharts, state machines, block diagrams, swimlanes → TikZ/Fletcher/Mermaid) | Blueprint 9E | 9e | not started |
+| N15 | Composer studio: Maths & Geometry (vectors, constructions, conics, matrix warp, Venn, commutative diagrams) | Blueprint 9C | 9d | built (9d: vectors, constructions, conics, matrix warp; 9e: Venn and commutative diagrams) |
+| N16 | Composer studio: Plots & Data (CSV preview, 9 series, Bode, groupplot, 3D, histograms, annotations) | Blueprint 9D | 9e | built (9e: Plots & Data studio, `studios/plots`, incl. table import and curve annotations) |
+| N17 | Composer studio: Graphs & Flow (flowcharts, state machines, block diagrams, swimlanes → TikZ/Fletcher/Mermaid) | Blueprint 9E | 9e | built (9e: Graphs & Flow studio, `studios/graphs`: TikZ, Fletcher, Mermaid) |
 | N18 | Every 2.8.1 `spectrum-diagram v1` file (including form, tikzcd, fletcher, Mermaid, plain TikZ modes) opens in its parent studio | blueprint Phase 9 | 9b–9e | partial (9b: every file opens and is kept byte for byte; Graphs’ TikZ flowchart on the canvas, the rest as code until 9c–9e; 9c: circuits and general drawings on the canvas) |
 | N20 | No version in title bars: Spectrum mark + "Spectrum" top-left; version in the Settings row of both sidebars | blueprint addendum | shell follow-up (next shell session) | built (4b: workspace; 1d: Home's title bar and Settings row) |
 | N21 | Composer two-way Code ↔ Canvas sync with verbatim passthrough of unknown lines (fixes 2.8.1's detach) | blueprint Phase 9 | 9b–9e | partial (9b: the frame, proved on the TikZ flowchart; the other modes with 9c–9e; 9c: circuits, each line kept unless writing it again gives the same line) |

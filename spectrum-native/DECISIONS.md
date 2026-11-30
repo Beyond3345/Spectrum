@@ -1019,3 +1019,25 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
      Cargo.lock; the user's call) and `window/showDocument` in spectrum-lsp; PDF6 waits on
      pdfium-render naming a link's target file. CE46's Word half went with Export to Word (removed by
      the user, 29 Nov).
+
+## Parity sweep 11g-2: AI and research
+
+334. **Built in the sweep: 22 rows** (8 more verified already built): pasting pictures into the agent
+     (AG10), the model list with keys 1–9 (AG3), S0d, Send to agent from PDF notes (AG29), MCP Check
+     (AG47), the steer queue surviving a reload (AG15), research tasks handed to the agent (RS9), PDF
+     before/after on copies (AG24), A3, the keep-alive between turns (AG34), local sessions history
+     (AG31), R8, RS7, Z5, provider Test connection (S-PV2, S-PV3), A9, A15, A2, A5, D5, AG33. The
+     research panel's old "agent isn't in this build" notice is gone.
+335. **One MCP Check**: main's `settings/mcp_check.rs` now calls `McpServers::check` (another tool had
+     built a second probe). `Request.model` lets each chat keep its own model;
+     `spectrum_compile::python_program` is public so DDGS web search can find Python; Zotero sync
+     returns early without `zotero.json`, so window focus never reads the keystore.
+336. **Plan deviations**: Translate › Whole project, Logs › Fix with AI and Continue in agent hand the
+     work to the Spectrum agent (2.8 ran them in the Assistant).
+337. **Left partial, with reasons**: chat search in History (A7: the kit's menu has no search box);
+     the bibliography and literature tools for local agents (AG38: needs a tools host linking
+     spectrum-references, a crate-graph change); the model's own web search (WS1, per entry 53; DDGS
+     is built); `record_claim` (RS10: needs a Rust claims writer); 3-way merge on apply and the
+     recovery-journal UI (AG32); settings pieces S-AG4 and AG48–50; IM11 (no import feature in
+     3.0.0); RV6 (pdfium has no structure tree); AG53 (by decision 306). Not reached: WS2, WS3, Z4,
+     Z7, A4, A8, AG5, AG11, AG39.

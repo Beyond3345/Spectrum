@@ -416,3 +416,12 @@ GitHub signed in), so the upgrade path is real. Tick each box; note anything odd
 - [ ] With `mmdc.cmd` on PATH, compiling a .md with a mermaid block puts the picture and its numbered caption in the PDF.
 - [ ] Without mmdc, the preview and Logs both show the "Install Mermaid CLI" warning at the block.
 - [ ] Inline `$x^2$` in the Markdown preview shows as a picture in the sentence, light and dark.
+
+## Parity sweep 11g-2
+
+- [ ] Local agents: the Isolated/Direct chips are hidden, and Isolated sessions run.
+- [ ] Settings › Providers › Edit › Test connection gives a plain answer.
+- [ ] Assistant chats are saved, reopen from History, and the model menu works.
+- [ ] Research › Get PDF and Open note work.
+- [ ] DDGS web search works with Python and `ddgs` installed.
+- [ ] Logs › Fix with AI opens the agent.
