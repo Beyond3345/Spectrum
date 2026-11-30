@@ -13,7 +13,7 @@ use gpui_kit::{
 use spectrum_editor::keymap;
 use spectrum_theme::{SpectrumTheme, editor_font_family};
 use spectrum_ui::input::{Input, InputEvent, InputState};
-use spectrum_ui::{choice_menu, toggle};
+use spectrum_ui::{PillButton, SpectrumIcon, choice_menu, toggle};
 
 const PALETTE_WIDTH: f32 = 208.;
 const INSPECTOR_WIDTH: f32 = 196.;
@@ -573,6 +573,19 @@ impl ComposerView {
             .border_l_1()
             .border_color(theme.border)
             .bg(theme.bg_app);
+        // a plot's data can come from a table in the project's documents (DC43)
+        if editor
+            .session
+            .studio()
+            .is_some_and(|s| s.id() == StudioId::Plots)
+        {
+            panel = panel.child(
+                PillButton::secondary("import-table", "Import table…")
+                    .icon(SpectrumIcon::Table)
+                    .disabled(!editor.session.can_draw())
+                    .on_click(cx.listener(|this, _, _, cx| this.open_import_table(cx))),
+            );
+        }
         match editor.inspected() {
             Some(inspector) => {
                 let title = if editor.selection.is_empty() {

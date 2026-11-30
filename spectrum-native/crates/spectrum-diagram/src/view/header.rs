@@ -230,6 +230,12 @@ impl ComposerView {
         let can_paste =
             editor.clipboard.is_some() && editor.session.can_draw() && editor.tab == Tab::Draw;
         let exportable = editor.preview.exportable(&editor.on_disk) && !editor.session.is_changed();
+        // a plot's data can come from a table in the project's documents (DC43)
+        let plots = editor
+            .session
+            .studio()
+            .is_some_and(|s| s.id() == StudioId::Plots);
+        let importable = plots && editor.session.can_draw();
         spectrum_ui::menu_button(
             "composer-more",
             icon(IconName::Ellipsis, 15., theme.text_secondary),
@@ -251,6 +257,13 @@ impl ComposerView {
                     }
                     menu = menu
                         .item(item("Save", true, super::ComposerView::refresh))
+                        .separator();
+                }
+                if plots {
+                    menu = menu
+                        .item(item("Import table…", importable, |t, _, cx| {
+                            t.open_import_table(cx);
+                        }))
                         .separator();
                 }
                 menu.item(item("Copy", selected, |t, _, cx| {
