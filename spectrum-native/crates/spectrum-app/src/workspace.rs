@@ -15,6 +15,7 @@ mod composer;
 mod convert;
 mod disk_change;
 mod documents;
+mod file_order;
 mod files;
 mod github;
 mod grammar;
@@ -41,6 +42,7 @@ mod text_search;
 mod todos;
 mod told;
 mod tools;
+mod tree_drag;
 mod usages;
 mod view;
 mod words;
@@ -122,12 +124,6 @@ struct Naming {
     _subscription: Subscription,
 }
 
-/// The "Save as new template" name prompt: its field and the subscription that saves on Return.
-struct TemplatePrompt {
-    input: Entity<InputState>,
-    _subscription: Subscription,
-}
-
 // independent view flags (loaded, sidebar, outline, compiling), not a state machine
 #[allow(clippy::struct_excessive_bools)]
 pub struct WorkspaceView {
@@ -136,6 +132,10 @@ pub struct WorkspaceView {
     root: PathBuf,
     name: String,
     items: Vec<FileItem>,
+    /// Each folder's dragged order (`project.json`'s `fileOrder`, F7).
+    file_order: file_order::FileOrder,
+    /// The row a drag over the tree is on, and what a drop there would do.
+    tree_drop: Option<(PathBuf, tree_drag::DropHint)>,
     loaded: bool,
     open_file: Option<PathBuf>,
     /// The tree's cursor: the row picked by a click or the arrow keys.
@@ -247,8 +247,8 @@ pub struct WorkspaceView {
     switcher: Option<std::rc::Rc<crate::switcher::SwitcherData>>,
     /// The project is a working copy of this template (Edit template in the gallery).
     template_draft: Option<String>,
-    /// The "Save as new template" prompt's name field, while it is open.
-    template_prompt: Option<TemplatePrompt>,
+    /// Save as template… / Save as new template…, while open.
+    save_template: Option<(Entity<crate::save_template::SaveTemplateView>, Subscription)>,
     /// Insert figure / Insert table, while open, and its subscription (session 2f).
     floats: Option<(Entity<crate::insert::FloatsPanel>, Subscription)>,
     /// The Diagram Composer's windows, and the files Edit diagram is offered for.
@@ -310,6 +310,7 @@ struct Opened {
     compile: Option<serde_json::Value>,
     real_root: Option<PathBuf>,
     tree: Result<Vec<TreeEntry>, UserNotice>,
+    order: file_order::FileOrder,
     watcher: Option<(
         ProjectWatcher,
         std::sync::mpsc::Receiver<spectrum_core::watcher::FsEvent>,
@@ -358,6 +359,10 @@ fn open_project(root: &Path, settings_file: Option<&Path>) -> Opened {
             .as_ref()
             .map(|m| m.id.clone())
             .filter(|id| !id.is_empty()),
+        order: meta
+            .as_ref()
+            .map(|m| file_order::from_meta(&m.file_order))
+            .unwrap_or_default(),
         name: meta.map(|m| m.name),
         pdf,
         settings,
@@ -512,6 +517,8 @@ impl WorkspaceView {
             root,
             name,
             items: Vec::new(),
+            file_order: file_order::FileOrder::new(),
+            tree_drop: None,
             loaded: false,
             open_file: None,
             selected: None,
@@ -529,7 +536,7 @@ impl WorkspaceView {
             load_task: None,
             switcher: None,
             template_draft: None,
-            template_prompt: None,
+            save_template: None,
             floats: None,
             composers: composer::Composers::default(),
             package_task: Task::ready(()),
@@ -795,7 +802,7 @@ impl WorkspaceView {
         self.main_file = opened.main_file.map(PathBuf::from);
         self.todo_settings(cx);
         self.read_view_memory(window, cx);
-        self.set_tree(opened.tree, window, cx);
+        self.set_tree(opened.tree.map(|t| (t, opened.order)), window, cx);
         if let Some(main) = self.main_file.clone() {
             self.open(&main, window, cx);
             // the PDF of an earlier compile shows until the next one
@@ -831,13 +838,14 @@ impl WorkspaceView {
 
     fn set_tree(
         &mut self,
-        tree: Result<Vec<TreeEntry>, UserNotice>,
+        tree: Result<(Vec<TreeEntry>, file_order::FileOrder), UserNotice>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         match tree {
-            Ok(entries) => {
-                self.items = file_items(&entries);
+            Ok((entries, order)) => {
+                self.items = file_items(&entries, &order);
+                self.file_order = order;
                 self.loaded = true;
                 self.note_conflicts();
                 self.scan_todos(cx);
@@ -872,7 +880,10 @@ impl WorkspaceView {
         let task = cx.spawn_in(window, async move |this, cx| {
             let tree = cx
                 .background_executor()
-                .spawn(async move { project::scan_tree(&root).map_err(|e| e.notice()) })
+                .spawn(async move {
+                    let tree = project::scan_tree(&root).map_err(|e| e.notice())?;
+                    Ok((tree, file_order::read(&root)))
+                })
                 .await;
             let _ = this.update_in(cx, |this, window, cx| this.set_tree(tree, window, cx));
         });
@@ -946,94 +957,51 @@ impl WorkspaceView {
         self.save_checkpoint_as(String::new(), window, cx);
     }
 
-    /// Save as new template…: saves the open files, then asks for the new template's name, prefilled
-    /// with "‹this copy's name› copy" (2.8's Save as new template from the editing bar).
-    pub(super) fn begin_save_as_template(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Save as template… (the project menu, P30) and a working copy's Save as new template… (T4):
+    /// saves the open files, then the sheet Home uses. A working copy's starts as "‹its name› copy"
+    /// in its template's section, and carries on as the new template's working copy.
+    pub fn begin_save_as_template(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        use crate::save_template::{SaveTemplateEvent, SaveTemplateView};
+        let Some(paths) = cx.try_global::<crate::shell::Paths>().map(|p| p.0.clone()) else {
+            return;
+        };
         let saved = self.save_all(window, cx);
-        let suggestion = format!("{} copy", self.name);
+        let draft = self.template_draft.clone();
+        let name = match draft {
+            Some(_) => format!("{} copy", self.name),
+            None => self.name.clone(),
+        };
+        let root = self.root.clone();
         cx.spawn_in(window, async move |this, cx| {
             saved.await;
             let _ = this.update_in(cx, |this, window, cx| {
-                let input = cx.new(|cx| {
-                    InputState::new(window, cx)
-                        .placeholder("Template name")
-                        .default_value(suggestion.clone())
+                let view = cx.new(|cx| {
+                    SaveTemplateView::new(paths, root, &name, draft.as_deref(), window, cx)
                 });
-                input.update(cx, |i, cx| i.focus(window, cx));
-                let subscription =
-                    cx.subscribe_in(&input, window, |this, _, event: &InputEvent, window, cx| {
-                        if matches!(event, InputEvent::PressEnter { .. }) {
-                            this.finish_save_as_template(window, cx);
+                let sub = cx.subscribe_in(
+                    &view,
+                    window,
+                    |this, _, event: &SaveTemplateEvent, _, cx| {
+                        // a working copy is now the new template's
+                        if let SaveTemplateEvent::Saved(t) = event
+                            && this.template_draft.is_some()
+                        {
+                            this.name.clone_from(&t.label);
+                            this.template_draft = Some(t.id.clone());
                         }
-                    });
-                this.template_prompt = Some(TemplatePrompt {
-                    input,
-                    _subscription: subscription,
-                });
+                        this.save_template = None;
+                        cx.notify();
+                    },
+                );
+                this.save_template = Some((view, sub));
                 cx.notify();
             });
         })
         .detach();
     }
 
-    /// Closes the "Save as new template" prompt without saving.
-    pub(super) fn cancel_save_as_template(&mut self, cx: &mut Context<Self>) {
-        if self.template_prompt.take().is_some() {
-            cx.notify();
-        }
-    }
-
-    /// Saves the working copy as a new template of the same section; the working copy carries on as
-    /// the new template's, as `TemplateStore::save_as` does for a draft.
-    pub(super) fn finish_save_as_template(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(prompt) = self.template_prompt.take() else {
-            return;
-        };
-        let label = prompt.input.read(cx).value().trim().to_owned();
-        if label.is_empty() {
-            // an empty name is refused by the store; leave the field open to type one
-            self.template_prompt = Some(prompt);
-            return;
-        }
-        cx.notify();
-        let root = self.root.clone();
-        let template_id = self.template_draft.clone().unwrap_or_default();
-        let Some(paths) = cx.try_global::<crate::shell::Paths>().map(|p| p.0.clone()) else {
-            return;
-        };
-        cx.spawn_in(window, async move |this, cx| {
-            let made = cx
-                .background_executor()
-                .spawn(async move {
-                    let store = crate::home::templates(&paths);
-                    let list = store.list();
-                    let category = list
-                        .templates
-                        .iter()
-                        .find(|t| t.id == template_id)
-                        .map(|t| t.category.clone())
-                        .or_else(|| {
-                            list.categories
-                                .iter()
-                                .find(|c| c.id != "all")
-                                .map(|c| c.id.clone())
-                        })
-                        .ok_or(spectrum_core::CoreError::TemplateNeedsSection)?;
-                    store.save_as(&root, &label, &category, "")
-                })
-                .await;
-            let _ = this.update_in(cx, |this, window, cx| match made {
-                Ok(t) => {
-                    this.name.clone_from(&t.label);
-                    this.template_draft = Some(t.id.clone());
-                    let notice = UserNotice::new(format!("Saved template “{}”", t.label), "");
-                    show_notice(window, cx, &notice, Tone::Success);
-                    cx.notify();
-                }
-                Err(err) => show_notice(window, cx, &err.notice(), Tone::Error),
-            });
-        })
-        .detach();
+    pub fn save_template_view(&self) -> Option<&Entity<crate::save_template::SaveTemplateView>> {
+        self.save_template.as_ref().map(|(v, _)| v)
     }
 
     /// Opens the folders holding `rel`.
@@ -1226,52 +1194,37 @@ impl WorkspaceView {
         if name.is_empty() {
             return;
         }
+        let new_file = match naming.what {
+            NameFor::NewFile => true,
+            NameFor::NewFolder => false,
+            NameFor::Rename(from) => {
+                let to = from.with_file_name(&name);
+                if from != to {
+                    self.move_path(from, to, None, window, cx);
+                }
+                return;
+            }
+        };
         let near = self.selected_item().map(|i| (i.rel.clone(), i.is_dir()));
         let root = self.root.clone();
-        let what = naming.what;
-        let target = match &what {
-            NameFor::Rename(from) => from.with_file_name(&name),
-            _ => file_ops::sibling_path(near.as_ref().map(|(p, d)| (p.as_path(), *d)), &name),
-        };
-        if let NameFor::Rename(from) = &what
-            && *from == target
-        {
-            return;
-        }
+        let target = file_ops::sibling_path(near.as_ref().map(|(p, d)| (p.as_path(), *d)), &name);
         let task = cx.spawn_in(window, async move |this, cx| {
             let job_target = target.clone();
-            let job_what = what.clone();
             let done = cx
                 .background_executor()
                 .spawn(async move {
-                    match &job_what {
-                        NameFor::NewFile => file_ops::create_file(&root, &job_target),
-                        NameFor::NewFolder => file_ops::create_folder(&root, &job_target),
-                        NameFor::Rename(from) => file_ops::rename(&root, from, &job_target),
+                    if new_file {
+                        file_ops::create_file(&root, &job_target)
+                    } else {
+                        file_ops::create_folder(&root, &job_target)
                     }
                     .map(|_| ())
                 })
                 .await;
             let _ = this.update_in(cx, |this, window, cx| match done {
                 Ok(()) => {
-                    match what {
-                        NameFor::NewFile => this.show_file(&target, window, cx),
-                        NameFor::Rename(from) => {
-                            this.doc_renamed(&from, &target);
-                            this.todos_follow_rename(&from, &target, cx);
-                            if let Some(rest) = this
-                                .open_file
-                                .as_ref()
-                                .and_then(|f| f.strip_prefix(&from).ok())
-                            {
-                                this.open_file = Some(if rest.as_os_str().is_empty() {
-                                    target.clone()
-                                } else {
-                                    target.join(rest)
-                                });
-                            }
-                        }
-                        NameFor::NewFolder => {}
+                    if new_file {
+                        this.show_file(&target, window, cx);
                     }
                     this.reveal(&target, cx);
                     this.selected = Some(target);

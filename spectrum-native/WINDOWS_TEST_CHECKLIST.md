@@ -425,3 +425,9 @@ GitHub signed in), so the upgrade path is real. Tick each box; note anything odd
 - [ ] Research › Get PDF and Open note work.
 - [ ] DDGS web search works with Python and `ddgs` installed.
 - [ ] Logs › Fix with AI opens the agent.
+
+## Files tree drag and drop, templates
+
+- [ ] Dragging Explorer files and folders onto a Files folder row copies them in; existing names are kept.
+- [ ] Dragging a row onto a folder moves it, onto a file reorders it, and references update.
+- [ ] Project menu › Save as template… saves a template.

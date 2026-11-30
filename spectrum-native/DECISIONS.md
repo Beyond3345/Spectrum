@@ -1041,3 +1041,19 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
      recovery-journal UI (AG32); settings pieces S-AG4 and AG48–50; IM11 (no import feature in
      3.0.0); RV6 (pdfium has no structure tree); AG53 (by decision 306). Not reached: WS2, WS3, Z4,
      Z7, A4, A8, AG5, AG11, AG39.
+
+## Final parity: Files tree and templates (fin-a)
+
+338. **F7: drag a Files row onto a folder to move it in, or onto a file to place it before that
+     file**; the order is saved in `project.json`'s `fileOrder` in 2.8's format, and renames keep a
+     file's place. Every move saves open files, then goes through `file_ops::rename`, so references
+     are rewritten after the checkpoint (F15). Ordered names come first, then 3.0's files-first
+     default. Drop hints: an accent ring round a folder, a 2 px accent line above a file, as in the
+     To-dos tab. (`workspace/tree_drag.rs`, `workspace/files.rs`)
+339. **F8: files dropped from Finder/Explorer are copied in and never overwrite**: a clash becomes
+     `name-2` (2.8 asked whether to replace). Nested names that Windows or sync apps can't hold are
+     refused. (`file_ops.rs`)
+340. **P30: one Save as template sheet (name, section, description) for Home, the editor's project
+     menu and T4**, replacing T4's name-only prompt as in 2.8; it refreshes the template store before
+     listing sections. (`save_template.rs`)
+341. **Known, as in 2.8**: moving the main file doesn't update `mainFile`.

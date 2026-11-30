@@ -516,6 +516,7 @@ fn copy_file_new(from: &Path, to: &Path) -> io::Result<()> {
 }
 
 /// Copies a folder recursively, leaving out `.git`, `.spectrum`, `.DS_Store` and links. Blocking.
+// stops at a name Windows or a sync app can't hold
 fn copy_dir_filtered(from: &Path, to: &Path) -> io::Result<()> {
     fs::create_dir_all(to)?;
     for entry in fs::read_dir(from)? {
@@ -523,6 +524,12 @@ fn copy_dir_filtered(from: &Path, to: &Path) -> io::Result<()> {
         let name = entry.file_name();
         if private_name(&name) {
             continue;
+        }
+        if unfit_name(&name.to_string_lossy()) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("“{}” inside it: {UNFIT}", name.to_string_lossy()),
+            ));
         }
         let file_type = entry.file_type()?;
         if file_type.is_symlink() {
@@ -969,6 +976,20 @@ mod tests {
             fs::read_to_string(root.join("figures/keep.txt")).unwrap(),
             "keep"
         );
+    }
+
+    #[test]
+    fn a_folder_holding_a_name_windows_cant_hold_is_not_uploaded() {
+        let dir = project();
+        let root = dir.path();
+        let from = tempfile::tempdir().unwrap();
+        let source = from.path().join("figures");
+        fs::create_dir_all(source.join("sub")).unwrap();
+        fs::write(source.join("plot.png"), "png").unwrap();
+        fs::write(source.join("sub/aux."), "x").unwrap();
+        let err = copy_into(root, Path::new(""), &[source]).unwrap_err();
+        assert!(err.detail.contains("“aux.” inside it"), "{}", err.detail);
+        assert!(!root.join("figures").exists());
     }
 
     #[test]
