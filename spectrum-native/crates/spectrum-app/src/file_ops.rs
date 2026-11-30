@@ -986,9 +986,16 @@ mod tests {
         let source = from.path().join("figures");
         fs::create_dir_all(source.join("sub")).unwrap();
         fs::write(source.join("plot.png"), "png").unwrap();
-        fs::write(source.join("sub/aux."), "x").unwrap();
+        // Windows can't create `aux.` itself (it trims the dot and `aux` is a device), so there the
+        // folder holds a name only sync apps refuse
+        let bad = if cfg!(windows) { "desktop.ini" } else { "aux." };
+        fs::write(source.join("sub").join(bad), "x").unwrap();
         let err = copy_into(root, Path::new(""), &[source]).unwrap_err();
-        assert!(err.detail.contains("“aux.” inside it"), "{}", err.detail);
+        assert!(
+            err.detail.contains(&format!("“{bad}” inside it")),
+            "{}",
+            err.detail
+        );
         assert!(!root.join("figures").exists());
     }
 
