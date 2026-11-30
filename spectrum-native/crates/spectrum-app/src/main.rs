@@ -28,6 +28,18 @@ fn main() -> ExitCode {
         let _ = writeln!(std::io::stdout(), "Spectrum {}", spectrum_app::VERSION);
         return ExitCode::SUCCESS;
     }
+    // the update helper (macOS): swaps the bundle once the app that started it has quit
+    #[cfg(target_os = "macos")]
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|a| a == spectrum_core::update::macos::HELPER_FLAG)
+    {
+        let args: Vec<_> = std::env::args_os().skip(2).collect();
+        return match spectrum_core::update::macos::run_helper(&args) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(_) => ExitCode::FAILURE,
+        };
+    }
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()

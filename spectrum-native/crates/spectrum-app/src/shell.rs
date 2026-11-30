@@ -948,6 +948,8 @@ impl Render for ShellView {
             ))
             .child(screen)
             .children(self.settings.as_ref().map(|(s, _)| s.clone()))
+            // the Update sheet (session 10e), over any screen
+            .children(crate::update::sheet(theme, cx))
             .children(self.palette.as_ref().map(|(p, _)| p.clone()))
     }
 }

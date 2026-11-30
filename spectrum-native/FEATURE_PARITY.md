@@ -838,12 +838,12 @@ into the docked bottom-left panel the plan now draws (row L4).
 | U5 | Check for updates in the palette and About | REWRITE_V3_PLAN | 10a | built |
 | U6 | Open the release page in the default browser (2.8.1's link didn't open; fix) | fe/app/UpdateNotice.tsx | 10a | built |
 | U7 | Not now hides that version | REWRITE_V3_PLAN | 10a | built (the pill's Not now; Home's Later hides the banner for a day) |
-| U8 | Signed `latest.json` (Ed25519 + SHA-256); a bad or missing signature falls back to the release page | Blueprint 14 | 10e (+10b/10c release side) | not started |
-| U9 | Update sheet: versions, verified mark, What's new, progress, Skip this version, Release page, Restart to Update | Blueprint 14 | 10e | not started |
-| U10 | Sage pill before Compile and Home banner (Later = 24 h) lead to the sheet | Blueprint 14 | 10e | not started |
-| U11 | macOS self-update: staged `.app.tar.gz`, flush, helper swaps the bundle atomically with rollback, relaunch; DMG/translocated/read-only → open the DMG | Blueprint 14 | 10e | not started |
-| U12 | Windows self-update: setup `--update --pid --silent`, per-user, no UAC, relaunch | Blueprint 14 | 10e + 10c | not started |
-| U13 | Downloads made in-app (no quarantine / Mark of the Web), resumable, verified before running | Blueprint 14 | 10e | not started |
+| U8 | Signed `latest.json` (Ed25519 + SHA-256); a bad or missing signature falls back to the release page | Blueprint 14 | 10e (+10b/10c release side) | built (signed manifest verified before parsing; missing or bad → release page) |
+| U9 | Update sheet: versions, verified mark, What's new, progress, Skip this version, Release page, Restart to Update | Blueprint 14 | 10e | built |
+| U10 | Sage pill before Compile and Home banner (Later = 24 h) lead to the sheet | Blueprint 14 | 10e | built |
+| U11 | macOS self-update: staged `.app.tar.gz`, flush, helper swaps the bundle atomically with rollback, relaunch; DMG/translocated/read-only → open the DMG | Blueprint 14 | 10e | built (DMG/translocated/read-only → Release page with "Move Spectrum to Applications"; not hand-tested on a real install) |
+| U12 | Windows self-update: setup `--update --pid --silent`, per-user, no UAC, relaunch | Blueprint 14 | 10e + 10c | partial (app side built; the setup's `--update` is 10c's) |
+| U13 | Downloads made in-app (no quarantine / Mark of the Web), resumable, verified before running | Blueprint 14 | 10e | built |
 
 ## Command palette & toasts
 
