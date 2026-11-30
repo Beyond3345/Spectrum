@@ -9488,6 +9488,7 @@ name = "spectrum-ai"
 version = "3.0.0"
 dependencies = [
  "base64 0.22.1",
+ "chrono",
  "eventsource-stream",
  "futures",
  "libc",

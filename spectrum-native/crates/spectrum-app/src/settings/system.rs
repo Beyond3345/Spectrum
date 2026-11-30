@@ -69,6 +69,8 @@ pub(crate) struct PaneState {
     pub skills: super::skills::SkillsState,
     /// Opening files: which app opens each kind, as the system said (session 10a).
     pub opening: super::opening::OpeningState,
+    /// Settings › Agents' cards (session 6f).
+    pub agents: super::agents::AgentsState,
 }
 
 const NOTICES: &str = include_str!("../../../../../THIRD_PARTY_NOTICES.md");

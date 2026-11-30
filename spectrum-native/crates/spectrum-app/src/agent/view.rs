@@ -384,7 +384,7 @@ impl AgentPanel {
     }
 
     #[allow(clippy::too_many_lines, reason = "every kind of item")]
-    fn item(
+    pub(super) fn item(
         &self,
         ix: usize,
         item: &Item,
@@ -684,7 +684,7 @@ impl Render for AgentPanel {
         let theme = cx.global::<SpectrumTheme>().clone();
         let local = self.tab == Tab::Local;
         let body: AnyElement = if local {
-            Self::local_frame(&theme).into_any_element()
+            self.local_body(&theme, cx)
         } else if let Some(review) = self.review_view(&theme, cx) {
             div().flex_1().min_h_0().child(review).into_any_element()
         } else {
@@ -710,7 +710,11 @@ impl Render for AgentPanel {
         let tray = (!local && self.review.is_none())
             .then(|| self.tray_bar(&theme, cx))
             .flatten();
-        let composer = (!local && self.review.is_none()).then(|| self.composer(&theme, cx));
+        let composer = if local {
+            Some(self.local_composer(&theme, cx))
+        } else {
+            (self.review.is_none()).then(|| self.composer(&theme, cx).into_any_element())
+        };
         panel(&theme)
             .id("agent")
             .track_focus(&gpui_kit::Focusable::focus_handle(self, cx))

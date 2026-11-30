@@ -38,6 +38,11 @@ mod mac {
         include!("snapshot/review.rs");
     }
 
+    /// Session 6f's Settings › Agents and Local agents tab.
+    mod local_agents {
+        include!("snapshot/local_agents.rs");
+    }
+
     /// Session 8b's GitHub screens.
     mod github {
         include!("snapshot/github.rs");
@@ -473,7 +478,7 @@ def f(x):
         let temp = tempfile::tempdir().unwrap();
         let paths = app_paths(temp.path());
         // SPECTRUM_SNAPSHOT_ONLY=pdf: the PDF pane's extras (4c); =insights: Document insights (11d); =todos (11c);
-        // =agent: the agent workspace (6e)
+        // =agent: the agent workspace (6e); =agents: Settings › Agents (6f)
         let only: Option<fn(&mut VisualTestAppContext, &AppPaths, &Path)> =
             match std::env::var("SPECTRUM_SNAPSHOT_ONLY").as_deref() {
                 Ok("pdf") => Some(pdf_extras),
@@ -481,6 +486,7 @@ def f(x):
                 Ok("todos") => Some(todos::screens),
                 Ok("update") => Some(update::screens),
                 Ok("agent") => Some(agent::screens),
+                Ok("agents") => Some(local_agents::screens),
                 _ => None,
             };
         if let Some(only) = only {
@@ -600,6 +606,7 @@ def f(x):
         insights(&mut cx, &paths, temp.path());
         todos::screens(&mut cx, &paths, temp.path());
         agent::screens(&mut cx, &paths, temp.path());
+        local_agents::screens(&mut cx, &paths, temp.path());
         review::screens(&mut cx, &paths, temp.path());
         github::screens(&mut cx, &paths, temp.path());
         update::screens(&mut cx, &paths, temp.path());
