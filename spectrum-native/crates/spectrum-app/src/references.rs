@@ -406,11 +406,30 @@ impl ReferenceHelper {
 
     /// A blank card for an entry typed by hand.
     fn new_by_hand(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.new_of_kind("article", window, cx);
+    }
+
+    /// A blank card of an entry type (Try input's `@manual`).
+    pub(crate) fn new_of_kind(
+        &mut self,
+        kind: &'static str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let root = self.root.clone();
         cx.spawn_in(window, async move |this, cx| {
             let made = cx
                 .background_executor()
-                .spawn(async move { new_entry(&root, "") })
+                .spawn(async move {
+                    new_entry(&root, "").map(|mut r| {
+                        for item in &mut r.results {
+                            if let Some(draft) = &mut item.draft {
+                                draft.kind = kind.into();
+                            }
+                        }
+                        r
+                    })
+                })
                 .await;
             let _ = this.update_in(cx, |this, window, cx| match made {
                 Ok(resolved) => this.take(resolved, window, cx),

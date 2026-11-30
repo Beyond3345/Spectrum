@@ -774,6 +774,7 @@ impl ResearchPanel {
             .enumerate()
             .map(|(ix, c)| {
                 let (file, line, id) = (c.file.clone(), c.line, c.id.clone());
+                let (todo, todo_file) = (spectrum_references::claim_todo(&c), c.file.clone());
                 let read = c.read.clone();
                 card(theme)
                     .p(px(9.))
@@ -852,6 +853,18 @@ impl ResearchPanel {
                                 )
                             })
                             .child(div().flex_1())
+                            .child(
+                                IconButton::plain(("claim-todo", ix), SpectrumIcon::Todo, theme)
+                                    .size(18.)
+                                    .tooltip("Add to-do")
+                                    .on_click(cx.listener(move |_, _, _, cx| {
+                                        cx.emit(ResearchEvent::AddTodo {
+                                            text: todo.clone(),
+                                            file: todo_file.clone(),
+                                            line,
+                                        });
+                                    })),
+                            )
                             .child(
                                 IconButton::plain(("claim-delete", ix), SpectrumIcon::Trash, theme)
                                     .size(18.)

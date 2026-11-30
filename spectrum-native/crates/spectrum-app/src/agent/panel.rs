@@ -147,12 +147,18 @@ pub struct AgentPanel {
     pub(super) effort: Effort,
     pub(super) chips: Chips,
     pub(super) pictures: Vec<Picture>,
+    /// A research session sent with the next message (Research's tasks, RS9), as the agent reads it.
+    pub(super) research: Option<String>,
+    /// Messages sent while it works (AG15), kept in the thread's file.
+    pub(super) queue: Vec<super::queue::Queued>,
     pub(super) plan: PlanDraft,
     /// The open changes, each against the file as it is now.
     pub(super) tray: Vec<TrayChange>,
     pub(super) tray_task: Task<()>,
     pub(super) open_task: Task<()>,
     pub(super) review: Option<super::review::ReviewState>,
+    /// The review's PDF before and after (AG24).
+    pub(super) compare: Option<super::compare::Compare>,
     pub(super) sitting: Sitting,
     /// An apply the workspace is making: (paths, what is left of a single file's change once written).
     pub(super) applying: Option<(Vec<String>, Left)>,
@@ -285,11 +291,14 @@ impl AgentPanel {
             effort: Effort::Default,
             chips: Chips::default(),
             pictures: Vec::new(),
+            research: None,
+            queue: Vec::new(),
             plan: PlanDraft::default(),
             tray: Vec::new(),
             tray_task: Task::ready(()),
             open_task: Task::ready(()),
             review: None,
+            compare: None,
             sitting: Sitting::default(),
             applying: None,
             fix_offer: false,
@@ -373,6 +382,38 @@ impl AgentPanel {
         cx.notify();
     }
 
+    /// A task from elsewhere (Research's Deep research, Draft related work, Verify claims; RS9): a new thread
+    /// unless one is running, its persona and skill picked, Plan on when it plans first, the research session
+    /// to go with it; the words wait in the box for the user to read and send.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "a task's parts, as Research gives them"
+    )]
+    pub fn take_task(
+        &mut self,
+        prompt: &str,
+        skill: &str,
+        persona: Option<&str>,
+        plan: bool,
+        research: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.running.is_none() {
+            self.new_thread(cx);
+            if let Some(id) = persona {
+                self.told.persona = told::saved_personas(cx).0.into_iter().find(|p| p.id == id);
+                self.thread.persona = self.told.persona.as_ref().map(|p| p.id.clone());
+            }
+        }
+        if self.told.skills.iter().any(|s| s.id == skill) {
+            told::pick_skill(self, skill.to_owned(), window, cx);
+        }
+        self.plan_first = plan;
+        self.research = research;
+        self.set_message(prompt, window, cx);
+    }
+
     /// Sends `text` to the thread as the user's message (tests, a task from elsewhere).
     pub fn send_message(&mut self, text: &str, cx: &mut Context<Self>) {
         self.send(text.to_owned(), &Next::default(), cx);
@@ -405,14 +446,20 @@ impl AgentPanel {
     }
 
     fn load_prices(cx: &mut Context<Self>) {
-        let Some(data) = cx
-            .try_global::<crate::shell::Paths>()
-            .map(|p| p.0.data_dir.clone())
-        else {
+        let Some(paths) = cx.try_global::<crate::shell::Paths>().map(|p| p.0.clone()) else {
             return;
         };
+        // with auto prices off, only what Update now fetched (S-MO4)
+        let auto = spectrum_core::settings::load_app_settings(&paths.settings_file())
+            .map_or(true, |s| s.auto_prices);
+        let data = paths.data_dir;
         let prices = crate::runtime::spawn_tokio(async move {
-            spectrum_ai::PriceCache::new(&data).prices(false).await
+            let cache = spectrum_ai::PriceCache::new(&data);
+            if auto {
+                cache.prices(false).await
+            } else {
+                cache.cached().await
+            }
         });
         cx.spawn(async move |this, cx| {
             if let Ok(prices) = prices.await {
@@ -493,8 +540,10 @@ impl AgentPanel {
         if let Some(effort) = self.thread.effort.as_deref().and_then(effort_of) {
             self.effort = effort;
         }
+        self.queue = super::queue::read(&self.thread, self.running.is_some());
         self.kept = Kept::default();
         self.review = None;
+        self.compare = None;
         self.sitting = Sitting::default();
         self.plan = PlanDraft::default();
         self.open_thoughts.clear();

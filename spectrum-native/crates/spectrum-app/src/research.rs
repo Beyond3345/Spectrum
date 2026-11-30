@@ -53,6 +53,12 @@ pub enum ResearchEvent {
     Open(PathBuf),
     /// Run an agent task with the open session.
     Task(ResearchTask),
+    /// A claim to revisit, as a to-do linked to its line (RS10).
+    AddTodo {
+        text: String,
+        file: String,
+        line: u32,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

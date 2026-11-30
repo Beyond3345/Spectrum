@@ -222,6 +222,11 @@ impl PriceCache {
         }
     }
 
+    /// The prices kept on disk, never fetched (the auto prices switch off).
+    pub async fn cached(&self) -> PriceList {
+        self.kept().await
+    }
+
     async fn kept(&self) -> PriceList {
         let bytes = tokio::fs::read(&self.file).await.unwrap_or_default();
         serde_json::from_slice(&bytes).unwrap_or_default()

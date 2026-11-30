@@ -512,9 +512,40 @@ impl LocalSession {
         }
     }
 
-    /// Ends the session's agent.
+    /// Ends the session's agent; the session stays, and its next turn starts the agent again and goes on
+    /// with the same session where the agent can (the keep-alive's end, AG34).
     pub fn stop(&mut self) {
         self.disconnect();
+    }
+
+    /// Whether the agent is connected now.
+    pub fn is_connected(&self) -> bool {
+        self.live
+            .as_ref()
+            .is_some_and(|l| !l.connection.is_closed())
+    }
+
+    /// A change the user applied (`bytes`: the file as written) or rejected (`bytes`: the project's file as it
+    /// is; `None`: no file) becomes the copy's base, so the agent goes on from there and the change shows no more
+    /// (AG34).
+    pub async fn settle(&self, rel: &str, bytes: Option<Vec<u8>>) -> Result<(), String> {
+        if self.run.mode != Mode::Isolated {
+            return Ok(());
+        }
+        let (run, rel) = (self.run.clone(), rel.to_owned());
+        tokio::task::spawn_blocking(move || {
+            let ws = run.workspace.clone();
+            workspace::rebase_change(
+                &run,
+                &rel,
+                bytes.as_deref(),
+                &mut |r, b| write_draft(&ws, r, b),
+                None,
+            )
+        })
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
     }
 
     fn sign_in(&self, refused: Option<SignIn>, program: &str) -> String {

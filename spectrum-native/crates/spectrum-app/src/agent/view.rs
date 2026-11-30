@@ -69,7 +69,7 @@ pub(super) enum Tone {
 /// Blueprint 5's small Accept / Reject: a tinted pill in the mono face; Plain is a hairline pill.
 pub(super) fn button(
     id: impl Into<SharedString>,
-    label: &'static str,
+    label: impl Into<SharedString>,
     tone: Tone,
     theme: &SpectrumTheme,
 ) -> gpui_kit::Stateful<gpui_kit::Div> {
@@ -84,7 +84,7 @@ pub(super) fn button(
         .rounded(px(6.))
         .text_size(px(11.))
         .cursor_pointer()
-        .child(label);
+        .child(label.into());
     match tone {
         Tone::Apply => base
             .bg(theme.green_soft)
@@ -680,11 +680,11 @@ impl AgentPanel {
 }
 
 impl Render for AgentPanel {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<SpectrumTheme>().clone();
         let local = self.tab == Tab::Local;
         let body: AnyElement = if local {
-            self.local_body(&theme, cx)
+            self.local_body(&theme, window, cx)
         } else if let Some(review) = self.review_view(&theme, cx) {
             div().flex_1().min_h_0().child(review).into_any_element()
         } else {

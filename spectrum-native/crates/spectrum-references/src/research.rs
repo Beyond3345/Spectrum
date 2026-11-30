@@ -19,7 +19,7 @@ pub use session::{
     AddedResult, ResearchQuery, Services, SessionChange, SessionSummary, add_results,
     delete_session, get_session, list_sessions, search_research, update_session,
 };
-pub use tasks::{ResearchTask, deep_research, related_work, verify_claims};
+pub use tasks::{ResearchTask, deep_research, related_work, session_context, verify_claims};
 
 fn lenient_string<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
     Ok(match Value::deserialize(d)? {

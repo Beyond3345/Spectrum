@@ -3,7 +3,7 @@
 
 use super::SettingsView;
 use super::catalogue::Field;
-use super::mcp_check::{self, CheckState, Probe};
+use super::mcp_check::{self, CheckState};
 use super::system::SettingsSync;
 use crate::runtime::spawn_tokio;
 use gpui_kit::{
@@ -20,7 +20,6 @@ use spectrum_references::{Endpoints, Http, Zotero};
 use spectrum_theme::SpectrumTheme;
 use spectrum_ui::input::Input;
 use spectrum_ui::{PillButton, Tone, field_box, setting_row, status_chip, toggle};
-use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -32,35 +31,6 @@ fn keys(paths: &AppPaths) -> KeyStore<SystemSecretStore> {
 fn mcp(paths: &AppPaths) -> Arc<McpServers> {
     let store: Arc<dyn VariableStore> = Arc::new(keys(paths));
     McpServers::new(paths.data_dir.clone(), store)
-}
-
-/// A server as Check starts it: its program and arguments, and the values of the variables it needs.
-fn probe_for(paths: &AppPaths, server: &McpServer) -> Probe {
-    let values: BTreeMap<String, String> = if server.env.is_empty() {
-        BTreeMap::new()
-    } else if server.env_why.is_some() {
-        // the key store would not hold them: they are in the file only this account reads
-        std::fs::read(paths.data_dir.join("mcp-variables.json"))
-            .ok()
-            .and_then(|bytes| {
-                serde_json::from_slice::<BTreeMap<String, BTreeMap<String, String>>>(&bytes).ok()
-            })
-            .and_then(|mut all| all.remove(&server.name))
-            .unwrap_or_default()
-    } else {
-        keys(paths)
-            .held_values(&format!("mcp:{}", server.name))
-            .unwrap_or_default()
-    };
-    Probe {
-        command: server.command.clone(),
-        args: server.args.clone(),
-        env: server
-            .env
-            .iter()
-            .filter_map(|name| values.get(name).map(|value| (name.clone(), value.clone())))
-            .collect(),
-    }
 }
 
 fn zotero(paths: &AppPaths) -> Zotero {
@@ -531,7 +501,8 @@ impl SettingsView {
         .detach();
     }
 
-    /// Starts a stdio server off the UI thread and shows what it lists, or why it gave nothing.
+    /// Starts the server isolated, off the UI thread, and shows what it lists, or why it gave nothing; the
+    /// tools it lists are pinned, so it can be switched on.
     fn check_mcp(&mut self, server: McpServer, cx: &mut Context<Self>) {
         let name = server.name.clone();
         self.state
@@ -539,12 +510,15 @@ impl SettingsView {
             .insert(name.clone(), CheckState::Checking);
         let paths = self.paths.clone();
         cx.spawn(async move |this, cx| {
-            let probe = cx
-                .background_spawn(async move { probe_for(&paths, &server) })
-                .await;
-            let found = spawn_tokio(async move { mcp_check::check(&probe).await }).await;
+            let found = spawn_tokio(async move {
+                let servers = mcp(&paths);
+                let found = servers.check(&server.name).await;
+                servers.stop(&server.name).await;
+                found
+            })
+            .await;
             let state = match found {
-                Ok(Ok(tools)) => CheckState::Found(tools),
+                Ok(Ok(tools)) => CheckState::Found(tools.into_iter().map(Into::into).collect()),
                 Ok(Err(why)) => CheckState::Failed(why.to_string()),
                 Err(err) => CheckState::Failed(format!("The check couldn’t run: {err}")),
             };
@@ -658,8 +632,7 @@ impl SettingsView {
                     .flex()
                     .items_center()
                     .gap(px(6.))
-                    // a Streamable HTTP address has no program to start
-                    .when(server.url.is_none(), |d| d.child(button))
+                    .child(button)
                     .child(toggle(
                         SharedString::from(format!("mcp-on-{ix}")),
                         server.on,

@@ -27,7 +27,11 @@ use crate::settings::agents::{agent_mark, agent_slot, local_agents, unconfined_n
 /// Local items' indices start here, so a thought opened in one tab isn't opened in the other.
 pub(super) const OFFSET: usize = 100_000;
 
-type Shared = Arc<tokio::sync::Mutex<LocalSession>>;
+pub(super) type Shared = Arc<tokio::sync::Mutex<LocalSession>>;
+
+/// How long an agent waits connected between turns before it is stopped (2.8's `IDLE`); its next turn starts
+/// it again, going on with the same session where it can (AG34).
+const IDLE: std::time::Duration = std::time::Duration::from_mins(5);
 
 /// Something the agent waits on: a permission, a plan, a form, or a host it was refused.
 #[derive(Debug, Clone)]
@@ -42,7 +46,7 @@ pub(super) struct LocalState {
     pub agents: Option<Vec<AgentEntry>>,
     pub picked: Option<&'static str>,
     session: Option<Shared>,
-    session_agent: Option<&'static str>,
+    pub(super) session_agent: Option<&'static str>,
     control: Option<Control>,
     pub items: Vec<Item>,
     tools: HashMap<String, usize>,
@@ -55,6 +59,17 @@ pub(super) struct LocalState {
     /// "Starting…", "Working…".
     pub busy: Option<&'static str>,
     pub changes: Vec<Change>,
+    /// The inputs of the forms that wait.
+    pub(super) forms: super::local_form::Forms,
+    /// The changes under review, hunk by hunk, and whether this review wrote anything yet.
+    pub(super) review: Option<Vec<super::local_review::LocalFile>>,
+    pub(super) review_written: bool,
+    /// The keep-alive: stops the agent after [`IDLE`] without a turn.
+    idle: Option<Task<()>>,
+    /// This project's past sessions (AG31), this one's start, and a reopened session's transcript.
+    pub(super) sessions: Vec<super::local_history::History>,
+    pub(super) created_at: Option<String>,
+    pub(super) earlier: Vec<super::local_history::Said>,
     /// Where to look instead of this computer (snapshots).
     places: Option<Places>,
     load: Option<Task<()>>,
@@ -301,7 +316,7 @@ async fn start_session(w: StartWith) -> Result<LocalSession, String> {
 }
 
 impl AgentPanel {
-    fn agents_here(&self, cx: &App) -> Option<spectrum_ai::agents::LocalAgents> {
+    pub(super) fn agents_here(&self, cx: &App) -> Option<spectrum_ai::agents::LocalAgents> {
         let paths = cx.try_global::<crate::shell::Paths>()?;
         let agents = local_agents(&paths.0);
         Some(match &self.local.places {
@@ -332,6 +347,9 @@ impl AgentPanel {
                 }
                 local.agents = Some(list);
                 this.local_menus_from_saved();
+                if this.local.sessions.is_empty() {
+                    this.local_list_sessions(cx);
+                }
                 cx.notify();
             });
         }));
@@ -354,6 +372,32 @@ impl AgentPanel {
             self.local.fold(e);
         }
         cx.notify();
+    }
+
+    pub(super) fn local_session(&self) -> Option<Shared> {
+        self.local.session.clone()
+    }
+
+    /// Between turns: the agent stays connected for [`IDLE`], then is stopped; the session stays.
+    fn local_keep_alive(&mut self, cx: &mut Context<Self>) {
+        let Some(session) = self.local.session.clone() else {
+            return;
+        };
+        self.local.idle = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(IDLE).await;
+            let rest = this
+                .update(cx, |this, _| this.local.busy.is_none())
+                .unwrap_or(false);
+            if rest {
+                let _ = crate::runtime::spawn_tokio(async move {
+                    let mut s = session.lock().await;
+                    if s.is_connected() {
+                        s.stop();
+                    }
+                })
+                .await;
+            }
+        }));
     }
 
     fn picked_entry(&self) -> Option<&AgentEntry> {
@@ -394,9 +438,15 @@ impl AgentPanel {
             self.local.agents.take(),
             self.local.picked,
             self.local.places.take(),
+            std::mem::take(&mut self.local.sessions),
         );
         self.local = LocalState::default();
-        (self.local.agents, self.local.picked, self.local.places) = keep;
+        (
+            self.local.agents,
+            self.local.picked,
+            self.local.places,
+            self.local.sessions,
+        ) = keep;
         self.local_menus_from_saved();
         cx.notify();
     }
@@ -446,14 +496,24 @@ impl AgentPanel {
         };
         self.input
             .update(cx, |i, cx| i.set_value(String::new(), window, cx));
+        self.local.idle = None;
         self.local.items.push(Item::User {
             text: task.clone(),
             pictures: Vec::new(),
         });
         self.local.changes.clear();
-        let prompt = self.local_prompt(task, cx);
+        self.local.review = None;
+        let mut prompt = self.local_prompt(task, cx);
         let persona = prompt.persona.clone();
         let existing = self.local.session.clone();
+        // a reopened session: the agent starts again, told what was said
+        if existing.is_none() && !self.local.earlier.is_empty() {
+            prompt.task = format!(
+                "Earlier in this session:\n\n{}\n\nNow: {}",
+                super::local_history::earlier(&self.local.earlier),
+                prompt.task
+            );
+        }
         let start = existing.is_none().then(|| {
             let link = self.told.project.as_ref().and_then(|f| f(cx));
             let root = self.root.clone();
@@ -538,6 +598,8 @@ impl AgentPanel {
                 }
                 // a sign-in or a Test result changes the agent's card
                 this.local_load(cx);
+                this.local_keep_alive(cx);
+                this.local_save_history(cx);
                 cx.emit(AgentPanelEvent::Changed);
                 cx.notify();
             });
@@ -569,7 +631,12 @@ impl AgentPanel {
     }
 
     /// Answers what the agent waits on.
-    fn local_answer(&mut self, waiting: &Waiting, answer: &Value, cx: &mut Context<Self>) {
+    pub(super) fn local_answer(
+        &mut self,
+        waiting: &Waiting,
+        answer: &Value,
+        cx: &mut Context<Self>,
+    ) {
         let id = waiting.id.clone();
         self.local.waiting.retain(|w| w.id != id);
         if waiting.kind == "host" {
@@ -653,11 +720,23 @@ impl AgentPanel {
             });
         }
         if !writes.is_empty() {
+            // what was applied becomes the base of the agent's copy (AG34)
+            if let Some(session) = self.local_session() {
+                let settled = writes.clone();
+                cx.background_spawn(crate::runtime::spawn_tokio(async move {
+                    let s = session.lock().await;
+                    for (path, text) in settled {
+                        let _ = s.settle(&path, text.map(String::into_bytes)).await;
+                    }
+                }))
+                .detach();
+            }
             cx.emit(AgentPanelEvent::Apply(ApplyRequest {
                 writes,
                 checkpoint: true,
             }));
         }
+        self.local.review = None;
         cx.notify();
     }
 
@@ -667,8 +746,10 @@ impl AgentPanel {
     pub(super) fn local_body(
         &mut self,
         theme: &SpectrumTheme,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        self.local_form_inputs(window, cx);
         let mut items: Vec<AnyElement> = Vec::new();
         let list = self.local.agents.clone().unwrap_or_default();
         let shown = shown_agents(&list, self.local.session_agent);
@@ -701,12 +782,36 @@ impl AgentPanel {
             }
         }
         for w in self.local.waiting.clone() {
-            items.push(Self::local_waiting(&w, theme, cx));
+            items.push(if w.kind == "question" {
+                card_box(theme)
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .text_size(px(12.))
+                            .child(icon(IconName::CircleAlert, 13., theme.amber))
+                            .child(
+                                div().flex_1().min_w_0().child(
+                                    w.params["message"]
+                                        .as_str()
+                                        .unwrap_or("The agent needs your input.")
+                                        .to_owned(),
+                                ),
+                            ),
+                    )
+                    .child(self.local_form(&w, theme, cx))
+                    .into_any_element()
+            } else {
+                Self::local_waiting(&w, theme, cx)
+            });
         }
         if let Some(busy) = self.local.busy {
             items.push(
                 muted(SpectrumIcon::Spinner, theme.text_tertiary, busy, theme).into_any_element(),
             );
+        } else if let Some(review) = self.local_review_view(theme, cx) {
+            items.push(review);
         } else if !self.local.changes.is_empty() {
             items.push(self.local_changes(theme, cx));
         }
@@ -778,11 +883,14 @@ impl AgentPanel {
                     .on_click(cx.listener(move |this, _, _, cx| this.local_pick(id, cx))),
             );
         }
-        if self.local.session.is_some() {
+        if self.local.session.is_some() || !self.local.earlier.is_empty() {
             row = row.child(
                 button("agent-local-new", "New session", Tone::Plain, theme)
                     .on_click(cx.listener(|this, _, _, cx| this.local_new_session(cx))),
             );
+        }
+        if let Some(menu) = self.local_sessions_menu(theme, cx) {
+            row = row.child(menu);
         }
         row.child(
             div()
@@ -860,7 +968,7 @@ impl AgentPanel {
             buttons = buttons.child(
                 button(
                     SharedString::from(format!("agent-local-answer-{}-{ix}", w.id)),
-                    Box::leak(label.into_boxed_str()),
+                    label,
                     if ix == 0 { Tone::Apply } else { Tone::Plain },
                     theme,
                 )
@@ -908,6 +1016,10 @@ impl AgentPanel {
                 names.join(", "),
                 if n > 4 { ", …" } else { "" }
             )))
+            .child(
+                button("agent-local-review", "Review", Tone::Plain, theme)
+                    .on_click(cx.listener(|this, _, _, cx| this.local_review_open(cx))),
+            )
             .child(
                 button("agent-local-apply", "Apply all", Tone::Apply, theme)
                     .on_click(cx.listener(|this, _, _, cx| this.local_apply(cx))),

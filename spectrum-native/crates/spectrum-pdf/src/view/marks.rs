@@ -14,7 +14,7 @@ use gpui_kit::{
 };
 use spectrum_theme::{SpectrumTheme, ToolbarSlot};
 use spectrum_ui::menu::{PopupMenu, PopupMenuItem};
-use spectrum_ui::tip;
+use spectrum_ui::{SpectrumIcon, icon, tip};
 use std::collections::HashMap;
 
 /// A sticky note on the shown PDF: page 0-based, its point in PDF points from the page's top left.
@@ -333,11 +333,16 @@ pub(super) fn page_menu(
 
 impl PdfPanel {
     /// The sidebar's Notes tab: each note with its page, a click goes there; × removes it, Clear all every one.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the list, its rows and its two buttons"
+    )]
     pub(super) fn notes_list(&self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> AnyElement {
         let hover = theme.bg_hover;
         let mut notes = self.marks.notes.clone();
         notes.sort_by_key(|n| (n.page, n.y as i32));
         let rows = notes.iter().map(|n| {
+            let one = n.clone();
             let (id, target) = (
                 n.id.clone(),
                 PdfTarget {
@@ -373,6 +378,18 @@ impl PdfPanel {
                 )
                 .child(
                     div()
+                        .id(SharedString::from(format!("pdf-note-agent-{}", n.id)))
+                        .flex_none()
+                        .px(px(2.))
+                        .tooltip(tip("Send the note to the agent"))
+                        .child(icon(SpectrumIcon::Agent, 11., theme.text_tertiary))
+                        .on_click(cx.listener(move |_, _, _, cx| {
+                            cx.stop_propagation();
+                            cx.emit(PdfPanelEvent::SendNotesToAgent(vec![one.clone()]));
+                        })),
+                )
+                .child(
+                    div()
                         .id(SharedString::from(format!("pdf-note-x-{}", n.id)))
                         .flex_none()
                         .px(px(3.))
@@ -388,6 +405,24 @@ impl PdfPanel {
                 .on_click(cx.listener(move |p, _, _, cx| p.go_to(target, cx)))
         });
         let all: Vec<String> = notes.iter().map(|n| n.id.clone()).collect();
+        let pill = |id: &'static str, label: &'static str| {
+            div()
+                .id(id)
+                .px(px(9.))
+                .h(px(22.))
+                .flex()
+                .items_center()
+                .gap(px(4.))
+                .rounded_full()
+                .border_1()
+                .border_color(theme.border)
+                .text_size(px(11.))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(theme.text_secondary)
+                .hover(move |s| s.bg(hover))
+                .cursor_pointer()
+                .child(label)
+        };
         div()
             .id("pdf-notes")
             .flex_1()
@@ -410,25 +445,24 @@ impl PdfPanel {
             .when(!notes.is_empty(), |d| {
                 d.child(
                     div()
-                        .id("pdf-notes-clear")
                         .mt(px(4.))
-                        .self_start()
-                        .px(px(9.))
-                        .h(px(22.))
                         .flex()
-                        .items_center()
-                        .rounded_full()
-                        .border_1()
-                        .border_color(theme.border)
-                        .text_size(px(11.))
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(theme.text_secondary)
-                        .hover(move |s| s.bg(hover))
-                        .cursor_pointer()
-                        .child("Clear all")
-                        .on_click(cx.listener(move |_, _, _, cx| {
-                            cx.emit(PdfPanelEvent::ClearNotes(all.clone()));
-                        })),
+                        .flex_wrap()
+                        .gap(px(6.))
+                        .child(
+                            pill("pdf-notes-agent", "Send to agent")
+                                .tooltip(tip(
+                                    "Send the notes to the agent, each with where it points in the source",
+                                ))
+                                .on_click(cx.listener(move |_, _, _, cx| {
+                                    cx.emit(PdfPanelEvent::SendNotesToAgent(notes.clone()));
+                                })),
+                        )
+                        .child(pill("pdf-notes-clear", "Clear all").on_click(cx.listener(
+                            move |_, _, _, cx| {
+                                cx.emit(PdfPanelEvent::ClearNotes(all.clone()));
+                            },
+                        ))),
                 )
             })
             .into_any_element()

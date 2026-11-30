@@ -4,12 +4,17 @@
 
 mod cards;
 mod changes;
+mod compare;
 mod composer;
 pub mod handoff;
 pub mod host;
 pub mod hunks;
 mod local;
+mod local_form;
+mod local_history;
+mod local_review;
 mod panel;
+mod queue;
 mod review;
 mod run;
 pub mod thread;

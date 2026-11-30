@@ -104,9 +104,11 @@ pub fn start(
         cancel,
         steer,
     } = start;
+    let mut turn = turn;
     let ended = crate::runtime::spawn_tokio(async move {
         let root: PathBuf = turn.project_root.clone().unwrap_or_default();
         let doc = turn.context.main_file.clone();
+        let mcp_paths = paths.clone();
         let gathered = tokio::task::spawn_blocking(move || {
             let model = match model {
                 Some(model) => Ok(model),
@@ -121,6 +123,22 @@ pub fn start(
         .map_err(|e| e.to_string())?;
         let (model, host) = gathered;
         let model = model?;
+        // the tools of the user's MCP servers that are on (AG47), each started isolated as it is needed
+        if !turn.read_only
+            && turn.extra_tools.is_empty()
+            && let Some(paths) = &mcp_paths
+        {
+            let store: Arc<dyn spectrum_ai::mcp::VariableStore> =
+                Arc::new(spectrum_core::keystore::KeyStore::new(
+                    spectrum_core::keystore::SystemSecretStore::new(paths),
+                ));
+            let servers = spectrum_ai::mcp::McpServers::new(paths.data_dir.clone(), store);
+            let (tools, notes) = servers.server_tools().await;
+            turn.extra_tools = tools;
+            for message in notes {
+                let _ = tx.send(AgentEvent::Notice { message });
+            }
+        }
         let take = move || {
             std::mem::take(
                 &mut *steer

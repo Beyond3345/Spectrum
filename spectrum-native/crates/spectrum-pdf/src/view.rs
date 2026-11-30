@@ -117,6 +117,8 @@ pub enum PdfPanelEvent {
     AddTodo { page: usize },
     /// The menu's Send page to agent: page 0-based, the spot in PDF points from its top left.
     SendToAgent { page: usize, x: f32, y: f32 },
+    /// The Notes list's Send to agent (every note) or a note's own: the notes, in page order.
+    SendNotesToAgent(Vec<NoteMark>),
     /// A note's × in the Notes list.
     RemoveNotes(Vec<String>),
     /// Notes' Clear all (the app asks first).

@@ -390,6 +390,9 @@ impl WorkspaceView {
             PdfPanelEvent::SendToAgent { page, x, y } => {
                 self.page_to_agent(*page, *x, *y, window, cx);
             }
+            PdfPanelEvent::SendNotesToAgent(notes) => {
+                self.notes_to_agent(notes.clone(), window, cx);
+            }
             other => self.on_pdf_todo_event(other, window, cx),
         }
     }

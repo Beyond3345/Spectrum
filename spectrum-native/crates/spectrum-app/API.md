@@ -138,9 +138,10 @@ the crate; the ledger links here.
 - Settings › Agents' cards (6f, `settings/agents.rs`): `Section::LocalAgents`, grouped by `Group`, each opening to its next
   step, program, adapter, login, key, network and Advanced; `SettingsView::set_agent_places(Places, open, cx)` for snapshots.
   `Section::NotYet` rows still read "Not in this build yet".
-- MCP servers' Check (AG47, `settings/people.rs`, `settings/mcp_check.rs`): a stdio row's Check starts its program off the
-  UI thread (`mcp_check::check`, 10 s at most: `initialize`, `notifications/initialized`, `tools/list`, then stopped) and
-  the row shows the tools' names or why it gave none. Streamable HTTP rows have no Check yet.
+- MCP servers' Check (AG47, `settings/people.rs`, `settings/mcp_check.rs`): a row's Check (stdio or Streamable HTTP) runs
+  spectrum-ai's `McpServers::check` off the UI thread (isolated, behind the gate; the tools are pinned, which On needs)
+  and the row shows the tools' names or why it gave none. Turns of the Spectrum agent get the tools of the servers that
+  are on (`agent/run.rs`, `McpServers::server_tools`); a server that fails or changed its tools is a notice.
 - The Local agents tab (6f, `agent/local.rs`): `AgentPanel::set_local_places(Places, cx)` (shows the tab over fake install
   trees) and `show_local_events(task, Vec<AcpEvent>, cx)` (snapshots); Apply all goes out as `AgentPanelEvent::Apply`.
 - Snapshots: `SPECTRUM_SNAPSHOT=settings cargo test -p spectrum-app --test snapshot` renders `settings-*` alone (also in the full run),
@@ -395,3 +396,7 @@ the crate; the ledger links here.
 - Tests: `tests/github.rs` (a local repository stands in for GitHub); snapshots `github-{tab,compare}-*`, `home-github-*`,
   `settings-{projects,github}-8b-*` (`SPECTRUM_SNAPSHOT_ONLY=github`; `SettingsView::set_github_status` shows an account
   without the keystore: a snapshot must never open Settings › GitHub for a data folder that has a github.json).
+- 11g-2 agent additions: `AgentPanel::take_task(prompt, skill, persona, plan, research, window, cx)` (Research's tasks);
+  the queue (`agent/queue.rs`, thread extra `spectrumQueue`); review PDF before/after (`agent/compare.rs`); local
+  agents' forms (`local_form.rs`), hunk review (`local_review.rs`), sessions history (`local_history.rs`) and 5-minute
+  keep-alive (`local.rs`). `ResearchEvent::AddTodo { text, file, line }`.

@@ -67,9 +67,50 @@ pub fn verify_claims(session: Option<&ResearchSession>) -> ResearchTask {
     }
 }
 
+/// A research session as the agent reads it (2.8's `sessionContext`): its question, runs and results, the first
+/// 100 results with abstracts cut to 400 characters.
+pub fn session_context(session: &ResearchSession) -> String {
+    let runs: Vec<serde_json::Value> = session
+        .runs
+        .iter()
+        .map(|r| serde_json::json!({ "at": r.at, "queries": r.queries, "perSource": r.per_source }))
+        .collect();
+    let results: Vec<serde_json::Value> = session
+        .results
+        .iter()
+        .take(100)
+        .filter_map(|r| {
+            let mut r = r.clone();
+            r.abstract_text = r.abstract_text.chars().take(400).collect();
+            serde_json::to_value(r).ok()
+        })
+        .collect();
+    serde_json::json!({ "question": session.question, "runs": runs, "results": results })
+        .to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_agent_reads_a_session_with_abstracts_cut_short() {
+        let s = ResearchSession {
+            question: "attention".into(),
+            results: (0..120)
+                .map(|i| crate::research::ResearchResult {
+                    title: format!("Paper {i}"),
+                    abstract_text: "a".repeat(1000),
+                    ..crate::research::ResearchResult::default()
+                })
+                .collect(),
+            ..ResearchSession::default()
+        };
+        let v: serde_json::Value = serde_json::from_str(&session_context(&s)).unwrap_or_default();
+        assert_eq!(v["question"], "attention");
+        assert_eq!(v["results"].as_array().map(Vec::len), Some(100));
+        assert!(v.to_string().len() < 100 * 600);
+    }
 
     #[test]
     fn tasks_carry_their_skill_and_session() {

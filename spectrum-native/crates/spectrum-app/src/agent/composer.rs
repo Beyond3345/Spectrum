@@ -287,6 +287,7 @@ impl AgentPanel {
             .flex()
             .flex_col()
             .gap(px(6.))
+            .children(self.queue_rows(theme, cx))
             .children(told::slash_menu(self, theme, cx))
             .child(told::chips(self, theme, cx))
             .child(context)

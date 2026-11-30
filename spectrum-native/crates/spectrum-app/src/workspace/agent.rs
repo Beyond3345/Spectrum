@@ -549,6 +549,96 @@ impl WorkspaceView {
     }
 }
 
+impl WorkspaceView {
+    /// The PDF Notes list's Send to agent (AG29): each note at the source line its spot comes from
+    /// (LaTeX, by SyncTeX) or its page, with the pages as pictures (four at most).
+    pub(super) fn notes_to_agent(
+        &mut self,
+        notes: Vec<spectrum_pdf::NoteMark>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (Some(doc), Some(pdf)) = (
+            self.pdf_doc.clone(),
+            self.pdf.read(cx).path().map(Path::to_path_buf),
+        ) else {
+            return;
+        };
+        let name = slashed(&doc);
+        let store = self
+            .synctex
+            .clone()
+            .filter(|_| super::jump::markup(&doc) == "latex");
+        let root = self.root.clone();
+        let open: HashMap<String, String> = self
+            .docs
+            .iter()
+            .map(|d| (slashed(&d.rel), d.document.read(cx).buffer().text()))
+            .collect();
+        cx.spawn_in(window, async move |this, cx| {
+            let (prompt, pictures) = cx
+                .background_executor()
+                .spawn(async move {
+                    let mut sources = HashMap::new();
+                    let items: Vec<Located> = notes
+                        .iter()
+                        .map(|n| {
+                            let spot = store.as_ref().and_then(|s| {
+                                let hit = s
+                                    .edit(
+                                        &name,
+                                        i64::try_from(n.page).unwrap_or(0) + 1,
+                                        f64::from(n.x),
+                                        f64::from(n.y),
+                                    )
+                                    .ok()?;
+                                Some((hit.file, usize::try_from(hit.line).ok()?))
+                            });
+                            if let Some((file, _)) = &spot
+                                && !sources.contains_key(file)
+                                && let Some(text) = open
+                                    .get(file)
+                                    .cloned()
+                                    .or_else(|| std::fs::read_to_string(root.join(file)).ok())
+                            {
+                                sources.insert(file.clone(), text);
+                            }
+                            Located {
+                                kind: "Note".into(),
+                                text: n.text.clone(),
+                                doc: Some(name.clone()),
+                                page: Some(n.page + 1),
+                                file: spot.as_ref().map(|(f, _)| f.clone()),
+                                line: spot.map(|(_, l)| l),
+                            }
+                        })
+                        .collect();
+                    let mut pages: Vec<usize> = notes.iter().map(|n| n.page).collect();
+                    pages.dedup();
+                    let pictures: Vec<Picture> = pages
+                        .into_iter()
+                        .take(4)
+                        .filter_map(|page| {
+                            use base64::Engine as _;
+                            let bytes = page_png_blocking(&pdf, page)?;
+                            Some(Picture {
+                                media_type: "image/png".into(),
+                                data: base64::engine::general_purpose::STANDARD.encode(bytes),
+                                name: Some(format!("Page {}", page + 1)),
+                            })
+                        })
+                        .collect();
+                    (located_prompt(&items, &sources), pictures)
+                })
+                .await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.send_to_agent(&prompt, pictures, window, cx);
+            });
+        })
+        .detach();
+    }
+}
+
 /// A toolbar button with the Agent button's dot at its corner (AG27).
 pub(super) fn with_dot(
     button: impl IntoElement,
