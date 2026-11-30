@@ -437,3 +437,11 @@ GitHub signed in), so the upgrade path is real. Tick each box; note anything odd
 - [ ] With Zotero running, `\cite{vas` lists Zotero items; picking one adds its .bib entry.
 - [ ] A pull under way on the second computer shows "Waiting for Zotero to sync".
 - [ ] The syntax check sheet: clicking a row, Cancel and Compile anyway.
+
+## Proxy, AI tidying, History, MCP and other agents
+
+- [ ] With a proxy typed in Settings, a model call, an MCP server by URL and a DOI lookup all go through it.
+- [ ] Convert with AI tidying on: Review shows the edits; Accept writes the file and saves a "Before AI tidying" checkpoint.
+- [ ] MCP variables are kept with DPAPI, and the Set up help says "encrypted for your Windows account".
+- [ ] The MCP Hosts, Ports and download offer are hidden on Windows, and the Windows footer text shows.
+- [ ] "Use from another agent": Claude Code on Windows connects with the copied command and can compile the project.
