@@ -65,6 +65,10 @@ pub(crate) struct PaneState {
     pub draft_colour: String,
     /// The provider being connected (a preset id or `custom`).
     pub connecting: Option<String>,
+    /// Test connection's answer by connection (`None` while it runs), for this launch only (S-PV2).
+    pub tests: std::collections::HashMap<String, Option<spectrum_ai::ConnectionTest>>,
+    /// A live provider's (Ollama's) models as its server listed them, or why it couldn't (S-PV3).
+    pub live: std::collections::HashMap<String, Result<Vec<spectrum_ai::Model>, String>>,
     /// The Models pane's filter over the menus' models (session 11g-3).
     pub models_filter: Option<Entity<InputState>>,
     /// Editor colours: the dark theme's, else the light one's.

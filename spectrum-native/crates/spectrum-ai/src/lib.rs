@@ -17,6 +17,7 @@ pub mod agent;
 pub mod agents;
 pub mod assistant;
 mod client;
+mod connection_test;
 mod endpoint;
 mod error;
 pub mod instructions;
@@ -37,6 +38,7 @@ mod types;
 pub mod workspace;
 
 pub use client::{EventStream, LlmClient, LlmConfig};
+pub use connection_test::{ConnectionTest, test_connection};
 pub use endpoint::normalize_chat_endpoint;
 pub use error::LlmError;
 pub use ollama::LiveModels;

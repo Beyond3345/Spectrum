@@ -960,6 +960,23 @@ Below threshold the drain current depends exponentially on the gate voltage \cit
                 .unwrap();
                 save(cx, window, &format!("settings-{name}-{suffix}"));
             }
+            // Test connection's answer under an open connection (S-PV2)
+            cx.update_window(window.into(), |_, window, cx| {
+                view.update(cx, |v, cx| {
+                    v.show(Pane::Providers, window, cx);
+                    v.show_connection_test(
+                        "main",
+                        spectrum_ai::ConnectionTest {
+                            ok: true,
+                            message: "Connected to api.openai.com. It accepted the key, and OpenAI offers 87 models.".into(),
+                            models: Vec::new(),
+                        },
+                        cx,
+                    );
+                });
+            })
+            .unwrap();
+            save(cx, window, &format!("settings-providers-test-{suffix}"));
             cx.update_window(window.into(), |_, window, cx| {
                 view.update(cx, |v, cx| v.search_for("spell", window, cx));
             })
