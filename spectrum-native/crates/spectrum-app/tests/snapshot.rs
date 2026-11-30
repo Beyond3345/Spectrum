@@ -48,6 +48,16 @@ mod mac {
         include!("snapshot/github.rs");
     }
 
+    /// Session 11g-3's Tools › Versions.
+    mod checkpoints {
+        include!("snapshot/checkpoints.rs");
+    }
+
+    /// Session 11g-3's Files text search and Convert sheet.
+    mod parity3 {
+        include!("snapshot/parity3.rs");
+    }
+
     /// Session 10a's update pill and Home banner.
     mod update {
         include!("snapshot/update.rs");
@@ -487,6 +497,8 @@ def f(x):
                 Ok("update") => Some(update::screens),
                 Ok("agent") => Some(agent::screens),
                 Ok("agents") => Some(local_agents::screens),
+                Ok("checkpoints") => Some(checkpoints::screens),
+                Ok("parity3") => Some(parity3::screens),
                 _ => None,
             };
         if let Some(only) = only {
@@ -529,6 +541,12 @@ def f(x):
         // SPECTRUM_SNAPSHOT_ONLY=narrow: the narrow sweep alone
         if std::env::var("SPECTRUM_SNAPSHOT_ONLY").as_deref() == Ok("narrow") {
             audit::narrow(&mut cx, &paths, temp.path());
+            return;
+        }
+        // SPECTRUM_SNAPSHOT_ONLY=home: Projects Home, its sheets and its multi-select (P11)
+        if std::env::var("SPECTRUM_SNAPSHOT_ONLY").as_deref() == Ok("home") {
+            spectrum_app::runtime::init().unwrap();
+            projects_home(&mut cx, temp.path());
             return;
         }
         if std::env::var("SPECTRUM_SNAPSHOT_ONLY").as_deref() == Ok("audit") {
@@ -609,6 +627,8 @@ def f(x):
         local_agents::screens(&mut cx, &paths, temp.path());
         review::screens(&mut cx, &paths, temp.path());
         github::screens(&mut cx, &paths, temp.path());
+        checkpoints::screens(&mut cx, &paths, temp.path());
+        parity3::screens(&mut cx, &paths, temp.path());
         update::screens(&mut cx, &paths, temp.path());
         pdf_extras(&mut cx, &paths, temp.path());
         grammar::grammar(&mut cx, temp.path());
@@ -1568,6 +1588,16 @@ The measurements agree with the model to within two per cent.
             save(cx, window, &format!("projects-home-{suffix}"));
 
             let home = cx.read(|cx| shell.read(cx).home()).unwrap();
+            // P11: three chosen with ⌘-click
+            let select = |cx: &mut VisualTestAppContext| {
+                let cmd = gpui_kit::Modifiers::command();
+                for id in [&dsp, &thesis, &ieee] {
+                    let key = spectrum_core::folders::Item::Project(id.clone());
+                    cx.update(|cx| home.update(cx, |h, cx| h.select_click(&key, cmd, cx)));
+                }
+            };
+            select(cx);
+            save(cx, window, &format!("home-selected-{suffix}"));
             cx.update_window(window.into(), |_, window, cx| {
                 home.update(cx, |h, cx| h.show_customise(&ankie, window, cx));
             })
@@ -1580,8 +1610,15 @@ The measurements agree with the model to within two per cent.
             .unwrap();
             settle(cx);
             save(cx, window, &format!("template-gallery-{suffix}"));
-            let (small, _) = open_shell_sized(cx, paths.clone(), 860., 520.);
+            let (small, small_shell) = open_shell_sized(cx, paths.clone(), 860., 520.);
             save(cx, small, &format!("projects-home-narrow-{suffix}"));
+            let home = cx.read(|cx| small_shell.read(cx).home()).unwrap();
+            for id in [&dsp, &thesis, &ieee] {
+                let key = spectrum_core::folders::Item::Project(id.clone());
+                let cmd = gpui_kit::Modifiers::command();
+                cx.update(|cx| home.update(cx, |h, cx| h.select_click(&key, cmd, cx)));
+            }
+            save(cx, small, &format!("home-selected-narrow-{suffix}"));
         }
     }
     /// Research with a saved session (no network: the session is on disk), its Claims Ledger, the Reference

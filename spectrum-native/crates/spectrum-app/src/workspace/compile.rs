@@ -211,7 +211,7 @@ pub(super) const ENGINES: [(CompileEngine, &str); 6] = [
     (CompileEngine::Tectonic, "Tectonic"),
 ];
 
-pub(super) fn latex_engine(engine: CompileEngine) -> LatexEngine {
+pub(crate) fn latex_engine(engine: CompileEngine) -> LatexEngine {
     match engine {
         CompileEngine::Auto => LatexEngine::Auto,
         CompileEngine::PdfLatex => LatexEngine::PdfLatex,
@@ -397,8 +397,12 @@ impl WorkspaceView {
         let plain = self.request(&main, &ask);
         let jyutping = super::jyutping_compile::JyutpingAsk::new(self, cx);
         let job_main = main.clone();
+        let layout = self.old_layout_move(&main);
         self.compile_task = Some(cx.spawn_in(window, async move |this, cx| {
             saved.await;
+            // a project from before 2.1: its diagrams and images go to the new folders first (CE52)
+            let moved = cx.background_executor().spawn(layout).await;
+            let _ = this.update_in(cx, |this, window, cx| this.layout_moved(moved, window, cx));
             let Some(toolchain) = toolchain.await else {
                 let _ = this.update_in(cx, |this, window, cx| {
                     this.compiling = false;
@@ -574,6 +578,10 @@ impl WorkspaceView {
         });
         self.log = outcome.log;
         self.refresh_insights(cx);
+        if outcome.status == CompileStatus::Succeeded {
+            let as_you_type = (self.options.auto_compile - 0.3).abs() < f64::EPSILON;
+            self.checkpoint_after_compile(auto, as_you_type, window, cx);
+        }
         // Recompile all: the next document in line
         if let Some(next) = self.recompile_queue.pop() {
             self.compile_with(

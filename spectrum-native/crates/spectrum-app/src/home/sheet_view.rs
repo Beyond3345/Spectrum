@@ -103,6 +103,7 @@ impl HomeView {
             Sheet::Customise(v) => v.clone().into_any_element(),
             Sheet::Gallery(v) => v.clone().into_any_element(),
             Sheet::Universe(v) => v.clone().into_any_element(),
+            Sheet::Convert { view, .. } => view.clone().into_any_element(),
             Sheet::Prompt(what, input) => {
                 let (title, ok) = match what {
                     PromptFor::NewFolder(_) => ("New folder", "Create"),

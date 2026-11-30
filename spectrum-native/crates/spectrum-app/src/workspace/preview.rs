@@ -77,6 +77,11 @@ fn crisp(width: u32, height: u32, rgba: Vec<u8>) -> Option<Arc<Image>> {
     )))
 }
 
+/// The first page of `pdf` on white paper, drawn at `scale` logical pixels per point (the Jyutping sample).
+pub(crate) async fn draw_pdf_page(pdf: &Path, scale: f32) -> Result<Arc<Image>, String> {
+    draw(pdf, scale, PageColour::White).await
+}
+
 /// The first page of `pdf`, drawn at `scale` logical pixels per point (twice that in pixels).
 async fn draw(pdf: &Path, scale: f32, colour: PageColour) -> Result<Arc<Image>, String> {
     let engine = PdfEngine::shared().map_err(|e| e.to_string())?;

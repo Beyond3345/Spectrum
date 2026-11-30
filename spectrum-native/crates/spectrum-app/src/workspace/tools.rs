@@ -1,9 +1,8 @@
 //! The Tools panel under the editor and the PDF: its tabs and the compile's summary; the Logs
 //! tab's body is `logs.rs`, Review's is `crate::review` (session 7c), GitHub's is `crate::github` (8b).
-//! Versions still says it isn't in this build.
+//! Versions' is `crate::checkpoints` (11g-3).
 
 use super::WorkspaceView;
-use super::view::not_built;
 use gpui_kit::{Context, IntoElement, ParentElement, Styled, Window, div, prelude::*, px};
 use spectrum_compile::{CompileStatus, Severity};
 use spectrum_theme::{SpectrumTheme, ToolsTab};
@@ -63,7 +62,10 @@ impl WorkspaceView {
         let own = match self.tools_tab {
             ToolsTab::Review => self.review_panel().map(|p| p.clone().into_any_element()),
             ToolsTab::Github => self.github_panel().map(|p| p.clone().into_any_element()),
-            _ => None,
+            ToolsTab::Versions => self
+                .checkpoints_panel()
+                .map(|p| p.clone().into_any_element()),
+            ToolsTab::Logs => None,
         };
         let body = match own {
             Some(panel) => gpui_kit::div()
@@ -91,11 +93,8 @@ impl WorkspaceView {
             tag(("tools-tab", ix), "", look, theme)
                 .child(icon(glyph, 11., calm.fg))
                 .child(tab.name())
-                .on_click(cx.listener(move |this, _, window, cx| match tab {
-                    ToolsTab::Logs | ToolsTab::Review | ToolsTab::Github => {
-                        this.set_tools_tab(tab, window, cx);
-                    }
-                    ToolsTab::Versions => not_built(window, cx, tab.name(), "its own panel"),
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.set_tools_tab(tab, window, cx);
                 }))
         });
         let hover = theme.bg_hover;
@@ -155,13 +154,9 @@ impl WorkspaceView {
             .child(body)
     }
 
-    /// Opens the Tools panel on `tab`, as a click on its tab does; Versions still says it isn't in
-    /// this build, which the palette's "Tools: Versions" row repeats rather than pretending.
+    /// Opens the Tools panel on `tab`, as a click on its tab does (the palette's "Tools: …" rows).
     pub fn open_tools_tab(&mut self, tab: ToolsTab, window: &mut Window, cx: &mut Context<Self>) {
-        match tab {
-            ToolsTab::Versions => not_built(window, cx, tab.name(), "its own panel"),
-            _ => self.set_tools_tab(tab, window, cx),
-        }
+        self.set_tools_tab(tab, window, cx);
     }
 
     /// The running compile's output, where the PDF is (Settings' `liveOutput`): the last lines,

@@ -430,13 +430,10 @@ impl WorkspaceView {
                                 menu.item(
                                     PopupMenuItem::new("Jyutping…")
                                         .icon(menu_icon(SpectrumIcon::Jyutping))
-                                        .on_click(|_, window, cx| {
-                                            super::view::not_built(
-                                                window,
-                                                cx,
-                                                "The Jyutping sheet",
-                                                "the converters",
-                                            );
+                                        .on_click(move |_, window, cx| {
+                                            let _ = entity.update(cx, |this, cx| {
+                                                this.open_jyutping(window, cx);
+                                            });
                                         }),
                                 )
                             } else {

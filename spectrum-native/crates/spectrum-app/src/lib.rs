@@ -4,6 +4,8 @@
 pub mod actions;
 pub mod agent;
 pub mod assistant;
+pub mod checkpoints;
+pub mod convert;
 pub mod default_apps;
 pub mod editor_settings;
 pub mod file_ops;
@@ -15,6 +17,7 @@ pub mod insert;
 pub mod insights;
 pub mod instance;
 pub mod instructions;
+pub mod jyutping_sheet;
 pub mod languages;
 #[cfg(target_os = "macos")]
 mod launch_services;

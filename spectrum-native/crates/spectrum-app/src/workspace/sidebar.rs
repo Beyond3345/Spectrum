@@ -397,6 +397,7 @@ impl WorkspaceView {
             .gap(px(2.))
             .children(rows)
             .children(empty)
+            .children(self.text_search_section(theme, cx))
             .context_menu(move |m, _, _| menu(m, false, false, &entity, PathBuf::new(), None, None))
     }
 

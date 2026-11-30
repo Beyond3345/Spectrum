@@ -127,6 +127,16 @@ pub enum Item {
     Project(ProjectCard),
 }
 
+impl Item {
+    /// The key a move or a selection names it by.
+    pub fn key(&self) -> spectrum_core::folders::Item {
+        match self {
+            Self::Folder(f) => spectrum_core::folders::Item::Folder(f.id.clone()),
+            Self::Project(p) => spectrum_core::folders::Item::Project(p.id.clone()),
+        }
+    }
+}
+
 /// Each folder's newest project date (with the folders inside it), for sorting folders by date.
 pub fn newest_in(
     tree: &ProjectFolders,
