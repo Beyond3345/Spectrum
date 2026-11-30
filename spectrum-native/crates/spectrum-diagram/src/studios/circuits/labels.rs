@@ -2,7 +2,7 @@
 //! and flow as circuitikz puts them, so none overlaps another; labels beside a part clear of its
 //! symbol's drawn outline; and the letters Label pins writes beside a transistor's pins.
 
-use super::geometry::{PathFrame, Turn, measured, place_node_offset};
+use super::geometry::{PathFrame, Turn, place_node_offset};
 use super::model::{Mark, NodePart, PathPart, PinSide, part};
 use super::style::CircuitStyle;
 use crate::draw::{Outline, P};
@@ -25,7 +25,7 @@ pub fn path_label_at(
     frame: &PathFrame,
     outline: &Outline,
     side: i8,
-    size: TextSize,
+    text: TextSize,
 ) -> P {
     let s = part.size.filter(|s| *s != 0.).unwrap_or(1.);
     let (low, high) = if part.mirror {
@@ -37,7 +37,7 @@ pub fn path_label_at(
     // how far the outline reaches that way, then half the label's extent that way
     let reach = if side > 0. { high } else { -low }.max(0.);
     let d = P::new(-frame.u.y * side, frame.u.x * side);
-    let t = reach + d.x.abs() * size.w / 2. + d.y.abs() * size.h / 2. + GAP;
+    let t = reach + d.x.abs() * text.w / 2. + d.y.abs() * text.h / 2. + GAP;
     P::new(frame.mid.x + d.x * t, frame.mid.y + d.y * t)
 }
 
@@ -108,25 +108,10 @@ pub fn pin_label_spots(kind: &str, turn: Turn) -> Vec<PinSpot> {
         return Vec::new();
     };
     part.pin_labels()
-        .map(|(pin, side)| {
-            let out = match side {
-                PinSide::Left => P::new(-1., 0.),
-                PinSide::Right => P::new(1., 0.),
-                PinSide::Up => P::new(0., 1.),
-                PinSide::Down => P::new(0., -1.),
-            };
-            let d = place_node_offset(
-                turn,
-                P::new(
-                    if out.x == 0. { -1. } else { out.x },
-                    if out.y == 0. { 1. } else { out.y },
-                ),
-            );
-            PinSpot {
-                pin: pin.to_owned(),
-                letter: if pin == "bulk" { "B" } else { pin }.to_owned(),
-                dir: compass(d),
-            }
+        .map(|(pin, side)| PinSpot {
+            pin: pin.to_owned(),
+            letter: if pin == "bulk" { "B" } else { pin }.to_owned(),
+            dir: spot_dir(side, turn),
         })
         .collect()
 }
@@ -151,7 +136,6 @@ pub fn pin_texts(el: &NodePart) -> Vec<PinSpot> {
             .map(str::trim)
             .filter(|n| !n.is_empty())
     };
-    let measured = measured("american", &el.kind);
     part.pins
         .iter()
         .filter_map(|pin| {
@@ -163,26 +147,50 @@ pub fn pin_texts(el: &NodePart) -> Vec<PinSpot> {
                 (None, Some(number)) => number.to_owned(),
                 (None, None) => return None,
             };
-            let dir = match spot {
-                Some(spot) => spot.dir,
-                None => {
-                    // beyond the pin and above its lead, as a gate's letter sits
-                    let at = measured.as_ref().and_then(|m| m.shape.pin(pin))?;
-                    let out = if at.x.abs() >= at.y.abs() {
-                        P::new(if at.x < 0. { -1. } else { 1. }, 1.)
-                    } else {
-                        P::new(-1., if at.y < 0. { -1. } else { 1. })
-                    };
-                    compass(place_node_offset(el.into(), out))
-                }
-            };
             Some(PinSpot {
                 pin: pin.clone(),
                 letter: text,
-                dir,
+                dir: spot.map_or_else(
+                    || spot_dir(lead_side(&part.pins, pin), el.into()),
+                    |spot| spot.dir,
+                ),
             })
         })
         .collect()
+}
+
+/// The way a pin with no side in the catalogue leaves its symbol, by its name: an op amp's `out`
+/// to the right, a chip's second half of pins up its right side, the rest to the left.
+fn lead_side(pins: &[String], pin: &str) -> PinSide {
+    let numbered = pin
+        .strip_prefix("pin ")
+        .and_then(|n| n.parse::<usize>().ok());
+    match pin {
+        "up" | "top" | "north" => PinSide::Up,
+        "down" | "bottom" | "south" => PinSide::Down,
+        "east" | "right" | "B1" | "B2" => PinSide::Right,
+        _ if pin.starts_with("out") => PinSide::Right,
+        _ if numbered.is_some_and(|n| n > pins.len() / 2) => PinSide::Right,
+        _ => PinSide::Left,
+    }
+}
+
+/// Which way a pin's text sits from the pin: beyond its end, along its lead, and to the gate's
+/// side of a lead that runs up or down (above one that runs across); turned with the part.
+fn spot_dir(side: PinSide, turn: Turn) -> P {
+    let out = match side {
+        PinSide::Left => P::new(-1., 0.),
+        PinSide::Right => P::new(1., 0.),
+        PinSide::Up => P::new(0., 1.),
+        PinSide::Down => P::new(0., -1.),
+    };
+    compass(place_node_offset(
+        turn,
+        P::new(
+            if out.x == 0. { -1. } else { out.x },
+            if out.y == 0. { 1. } else { out.y },
+        ),
+    ))
 }
 
 /// Within 22.5° of an axis is along it, as a 45° turn gives: x and y each -1, 0 or 1.

@@ -41,7 +41,11 @@ fn every_case_2_8_wrote_reads_back_and_is_written_the_same() {
         } else {
             // the voltage on a part 2.8 didn't know is in a kept line, where the picture's
             // voltage shift doesn't see it
-            assert_eq!(written.body, body.replace(", voltage shift=1", ""), "{name}");
+            assert_eq!(
+                written.body,
+                body.replace(", voltage shift=1", ""),
+                "{name}"
+            );
             kept.push(name.to_owned());
         }
         assert!(parsed.style.is_none(), "{name}: the style is the drawing's");
@@ -115,7 +119,13 @@ fn a_new_picture_reads_its_style_and_what_was_typed() {
 #[test]
 fn code_the_canvas_cannot_take_says_why() {
     assert!(parse("\\begin{tikzpicture}\n\\end{tikzpicture}", None).is_err());
-    assert!(parse("\\begin{circuitikz}[american]\n\\draw (0,0) -- (1,0);", None).is_err());
+    assert!(
+        parse(
+            "\\begin{circuitikz}[american]\n\\draw (0,0) -- (1,0);",
+            None
+        )
+        .is_err()
+    );
     let scaled = "\\begin{circuitikz}[american, american inductors, american resistors, american voltages, voltage dir=noold, scale=2]
 \\ctikzset{label/align=smart, diode=empty, bipoles/length=1.4cm}
 \\end{circuitikz}";
@@ -128,7 +138,7 @@ fn code_the_canvas_cannot_take_says_why() {
 fn a_line_whose_part_has_gone_is_kept_with_what_held_it() {
     let picture = "\\begin{circuitikz}[american, american inductors, american resistors, american voltages, voltage dir=noold]
 \\ctikzset{label/align=smart, diode=empty, bipoles/length=1.4cm}
-\\node[nmos, very odd] (M1) at (1,1) {text};
+\\node[nmos] (M1) at (1,1) {text};
 \\draw (0,1) -- (M1.G);
 \\draw (0,0) -- (2,0);
 \\end{circuitikz}";
@@ -136,5 +146,11 @@ fn a_line_whose_part_has_gone_is_kept_with_what_held_it() {
     let (model, style) = read(&parsed);
     assert_eq!(model.elements.len(), 1, "{model:?}");
     assert_eq!(crate::studio::raw_lines(&parsed.raw), 2);
-    assert_eq!(circuit_code(&model, style, &parsed.raw).body.lines().count(), 6);
+    assert_eq!(
+        circuit_code(&model, style, &parsed.raw)
+            .body
+            .lines()
+            .count(),
+        6
+    );
 }

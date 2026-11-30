@@ -329,6 +329,11 @@ impl ComposerView {
                 self.changed(window, cx);
             }
         }
+        // a drag of the selection or of a handle has ended: a studio whose items take hold of what
+        // they are dropped on (a circuit's wires on pins) settles them
+        if matches!(drag, Drag::Move { .. } | Drag::Handle { .. }) {
+            self.run_command("settle", window, cx);
+        }
         if let Some(editor) = self.editor_mut() {
             editor.fields_for.clear();
         }

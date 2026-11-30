@@ -6,9 +6,7 @@
 
 use super::geometry::{Locator, placeholder_shape};
 use super::labels::{MarkAt, Marks, mark_layout, pin_texts};
-use super::model::{
-    CircuitModel, Element, End, Mark, NodePart, PathPart, Wire, catalogue, part,
-};
+use super::model::{CircuitModel, Element, End, Mark, NodePart, PathPart, Wire, catalogue, part};
 use super::style::{CircuitStyle, DEFAULT_LENGTH, VOLTAGE_SHIFT};
 use crate::draw::annotate::{self, Annotation, anchor_for};
 use crate::draw::{coordinate, num, sets};
@@ -16,6 +14,7 @@ use crate::format::{DiagramCode, js_number};
 use crate::studio::{Anchor, RawBlock};
 use crate::units::{UnitWriter, maths_packages};
 use std::collections::{HashMap, HashSet};
+use std::fmt::Write as _;
 
 /// TikZ-level keys go on the picture; circuitikz's own go in `\ctikzset` at its start. Every key
 /// is written, defaults too, so a document's own circuitikz options or `\ctikzset` can't make the
@@ -149,7 +148,7 @@ impl<'a> Writer<'a> {
             }
         }
         // wires bind by element id; repeated or sanitised names must not send them to another part
-        let mut names: HashMap<&str, String> = HashMap::new();
+        let mut in_code: HashMap<&str, String> = HashMap::new();
         let mut taken: HashSet<String> = HashSet::new();
         for el in model.elements.iter().filter(|el| el.is_part()) {
             let base = safe_name(el.name().filter(|n| !n.is_empty()).unwrap_or(el.id()));
@@ -160,7 +159,7 @@ impl<'a> Writer<'a> {
                 n += 1;
             }
             taken.insert(name.clone());
-            names.insert(el.id(), name);
+            in_code.insert(el.id(), name);
         }
         let units = UnitWriter::new(style.si_units, style.physics);
         Self {
@@ -168,7 +167,7 @@ impl<'a> Writer<'a> {
             style,
             by_id,
             named,
-            names,
+            names: in_code,
             units,
             siunitx_used: false,
         }
@@ -176,10 +175,7 @@ impl<'a> Writer<'a> {
 
     /// The name a part has in the code.
     pub fn name_of(&self, id: &str) -> String {
-        self.names
-            .get(id)
-            .cloned()
-            .unwrap_or_else(|| safe_name(id))
+        self.names.get(id).cloned().unwrap_or_else(|| safe_name(id))
     }
 
     fn at(&self, end: &End) -> String {
@@ -415,13 +411,14 @@ impl<'a> Writer<'a> {
         );
         // Label pins: a small letter beside each pin, a line each after the part
         for spot in pin_texts(el) {
-            line.push_str(&format!(
+            let _ = write!(
+                line,
                 "\n\\node[font=\\scriptsize, anchor={}] at ({}.{}) {{{}}};",
                 anchor_for(spot.dir),
                 self.name_of(&el.id),
                 spot.pin,
                 spot.letter
-            ));
+            );
         }
         line
     }
@@ -704,10 +701,15 @@ mod tests {
         assert_eq!(cases.len(), 1188);
         for case in &cases {
             let name = case["name"].as_str().unwrap_or_default();
-            let model = CircuitModel::read(&case["model"]).unwrap_or_else(|e| panic!("{name}: {e}"));
+            let model =
+                CircuitModel::read(&case["model"]).unwrap_or_else(|e| panic!("{name}: {e}"));
             let style = CircuitStyle::read(case["style"].as_object().unwrap_or(&Map::new()));
             let code = circuit_code(&model, style, &[]);
-            assert_eq!(code.body, case["code"]["body"].as_str().unwrap_or_default(), "{name}");
+            assert_eq!(
+                code.body,
+                case["code"]["body"].as_str().unwrap_or_default(),
+                "{name}"
+            );
             let list = |key: &str| -> Vec<String> {
                 case["code"][key]
                     .as_array()

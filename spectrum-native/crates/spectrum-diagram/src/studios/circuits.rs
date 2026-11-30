@@ -2,10 +2,509 @@
 //! grid, wires that hold on to pins, junction dots, labels, values, voltages and currents, logic
 //! gates, MU Style, and the other symbol sets (general drawing) with Annotate over them.
 
+mod canvas;
 mod code;
 mod edit;
 mod geometry;
+mod gestures;
+mod inspect;
 mod labels;
 mod model;
 mod parse;
 mod style;
+
+use crate::draw::annotate;
+use crate::draw::symbols::{SymbolKind, SymbolRequest, SymbolStore};
+use crate::format::{DiagramCode, DiagramLanguage, Drawing};
+use crate::scene::{Gesture, Scene};
+use crate::studio::{
+    CodeContext, Command, ComposerDefaults, DrawnSheet, Field, FieldKind, FieldValue, Inspector,
+    PaletteGroup, ParseError, Parsed, Part, RawBlock, SETS_FOLD, Sheet, Studio, StudioError,
+    StudioId, Tool, ToolKind,
+};
+use canvas::Shapes;
+use geometry::PartShape;
+use model::{CataloguePart, CircuitModel, Element, PartKind, catalogue, part, variant_key};
+use serde_json::{Map, Value, json};
+use spectrum_core::settings::AppSettings;
+use std::collections::HashSet;
+use std::sync::RwLock;
+use style::CircuitStyle;
+
+/// What Settings › Diagram composer says of the parts list.
+#[derive(Default)]
+struct Prefs {
+    /// University styles switched off: their parts aren't listed.
+    styles_off: Vec<String>,
+    /// Symbols from other packages: a drawing may add other sets to its own.
+    mix_sets: bool,
+}
+
+/// The Circuits studio: one for the app, its drawn symbols shared by every circuit open.
+#[derive(Default)]
+pub struct Circuits {
+    symbols: SymbolStore,
+    prefs: RwLock<Prefs>,
+}
+
+/// The sets circuitikz's catalogue is split into, with what the Symbol sets rows call each.
+const SET_LABELS: [(&str, &str); 8] = [
+    ("circuitikz", "Circuit symbols"),
+    ("circuitikz-logic", "Logic gates"),
+    ("circuitikz-mech", "Springs, dampers and masses"),
+    ("spx-mech", "Mechanical supports"),
+    ("spx-flow", "Flowchart shapes"),
+    ("spx-geom", "Points and marks"),
+    ("spx-fluid", "Fluid mechanics"),
+    ("spx-mat", "Construction materials"),
+];
+
+fn read(drawing: &Drawing) -> Result<CircuitModel, StudioError> {
+    CircuitModel::read(drawing.model()).map_err(StudioError::Model)
+}
+
+fn style_of(drawing: &Drawing) -> CircuitStyle {
+    CircuitStyle::read(drawing.style())
+}
+
+/// The sets whose parts a drawing lists: the ones it records, the ones it has parts from, and for
+/// a General drawing from before 2.5 the sets added since.
+fn listed_sets(drawing: &Drawing, model: &CircuitModel) -> Vec<String> {
+    let mut sets = drawing.sets();
+    for set in model.sets_in_use(&sets) {
+        if !sets.contains(&set) {
+            sets.push(set);
+        }
+    }
+    model::with_later_sets(&sets)
+}
+
+fn request(part: &CataloguePart, options: &[String]) -> SymbolRequest {
+    let mut sorted = options.to_vec();
+    sorted.sort_unstable();
+    SymbolRequest {
+        id: variant_key(&part.id, options),
+        tikz: part.tikz.clone(),
+        kind: match (part.set.is_some(), part.kind) {
+            (true, _) => SymbolKind::Pic,
+            (false, PartKind::Path) => SymbolKind::Path,
+            (false, PartKind::Node) => SymbolKind::Node,
+        },
+        options: sorted,
+        pins: part.pins.clone(),
+    }
+}
+
+impl Circuits {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    fn shapes<'a>(&'a self, style: &CircuitStyle) -> Shapes<'a> {
+        Shapes::new(style, &self.symbols)
+    }
+
+    /// Changes the model and tidies it: ends that landed on a pin take hold, the dots are worked
+    /// out again. `None` when `change` changes nothing.
+    fn edit<R>(
+        &self,
+        drawing: &mut Drawing,
+        change: impl FnOnce(&mut CircuitModel, &dyn Fn(&str, &[String]) -> PartShape) -> Option<R>,
+    ) -> Option<R> {
+        let mut model = read(drawing).ok()?;
+        let style = style_of(drawing);
+        let shapes = self.shapes(&style);
+        let shape_of = |kind: &str, options: &[String]| shapes.shape(kind, options);
+        let before = model.clone();
+        let done = change(&mut model, &shape_of)?;
+        if model == before {
+            return None;
+        }
+        drawing.set_model(model.to_value());
+        Some(done)
+    }
+}
+
+impl Studio for Circuits {
+    fn id(&self) -> StudioId {
+        StudioId::Circuits
+    }
+
+    fn output(&self, _: &Drawing) -> &'static str {
+        "CircuiTikZ"
+    }
+
+    fn draws(&self, drawing: &Drawing) -> bool {
+        drawing.language() == DiagramLanguage::Tikz
+            && drawing.pkg() == Some("circuitikz")
+            && read(drawing).is_ok()
+    }
+
+    fn empty_model(&self, mode: &str) -> Option<Value> {
+        (mode == "circuitikz").then(|| json!({ "elements": [], "junctions": [] }))
+    }
+
+    fn new_style(&self, defaults: &ComposerDefaults, _: &str, _: &Value) -> Map<String, Value> {
+        let mut style = Map::new();
+        style.insert("siUnits".into(), defaults.si_units.into());
+        style
+    }
+
+    /// 2.8's rules for a circuit (`fileFormat.ts`).
+    fn version(&self, drawing: &Drawing) -> u8 {
+        let Ok(model) = read(drawing) else { return 1 };
+        let set = |key: &str| {
+            drawing
+                .style()
+                .get(key)
+                .and_then(Value::as_str)
+                .is_some_and(|v| !v.is_empty())
+        };
+        let from = |sets: &[&str]| {
+            model.elements.iter().any(|el| {
+                el.catalogue()
+                    .and_then(|p| p.set.as_deref())
+                    .is_some_and(|set| sets.contains(&set))
+            })
+        };
+        let annotated = model.elements.iter().any(|el| match el {
+            Element::Annotation(_) => true,
+            Element::Wire(wire) => wire.currents.is_some() || wire.flows.is_some(),
+            Element::Node(node) => {
+                node.bold || node.italic || node.colour.is_some() || node.font.is_some()
+            }
+            Element::Path(_) => false,
+        });
+        if model.uses_sets_of_2_5() || model.annotations().any(annotate::uses_2_5) {
+            5
+        } else if annotated {
+            4
+        } else if set("logic") || set("notSymbol") || from(&["spx-flow", "spx-geom"]) {
+            3
+        } else if model.uses_newer_parts() {
+            2
+        } else {
+            1
+        }
+    }
+
+    fn to_code(
+        &self,
+        drawing: &Drawing,
+        raw: &[RawBlock],
+        _: &CodeContext,
+    ) -> Result<DiagramCode, StudioError> {
+        Ok(code::circuit_code(&read(drawing)?, style_of(drawing), raw))
+    }
+
+    fn parse(
+        &self,
+        picture: &str,
+        language: DiagramLanguage,
+        current: Option<&Drawing>,
+    ) -> Result<Parsed, ParseError> {
+        if language != DiagramLanguage::Tikz {
+            return Err(ParseError::new("A circuit is drawn with circuitikz."));
+        }
+        let current = current.and_then(|d| Some((read(d).ok()?, style_of(d))));
+        parse::parse(
+            picture,
+            current.as_ref().map(|(model, style)| (model, style)),
+        )
+    }
+
+    fn recognises(&self, picture: &str, language: DiagramLanguage) -> Option<&'static str> {
+        (language == DiagramLanguage::Tikz && parse::looks_like_a_circuit(picture))
+            .then_some("circuitikz")
+    }
+
+    /// The symbols for the drawing's style: each of its sets' whole catalogue first (the parts
+    /// list shows them), then any option variants the drawing uses.
+    fn sheets(&self, drawing: &Drawing) -> Vec<Sheet> {
+        let Ok(model) = read(drawing) else {
+            return Vec::new();
+        };
+        let options = style_of(drawing).symbol_options();
+        let sets = listed_sets(drawing, &model);
+        let listed = |p: &CataloguePart| match p.set.as_deref() {
+            Some(set) => sets.iter().any(|s| s == set),
+            None => true,
+        };
+        let mut sheets = Vec::new();
+        // a set at a time, so one that TeX can't draw leaves the others drawn
+        let mut by_set: Vec<(&str, Vec<SymbolRequest>)> = Vec::new();
+        for part in catalogue().iter().filter(|p| p.draws_symbol() && listed(p)) {
+            let set = part.set.as_deref().unwrap_or("circuitikz");
+            match by_set.iter_mut().find(|(s, _)| *s == set) {
+                Some((_, parts)) => parts.push(request(part, &[])),
+                None => by_set.push((set, vec![request(part, &[])])),
+            }
+        }
+        for (_, parts) in &by_set {
+            sheets.extend(self.symbols.sheets(&options, parts));
+        }
+        let mut variants: Vec<SymbolRequest> = model
+            .elements
+            .iter()
+            .filter(|el| !el.options().is_empty())
+            .filter_map(|el| {
+                Some(request(
+                    el.catalogue().filter(|p| p.draws_symbol())?,
+                    el.options(),
+                ))
+            })
+            .collect();
+        variants.sort_by(|a, b| a.id.cmp(&b.id));
+        variants.dedup_by(|a, b| a.id == b.id);
+        sheets.extend(self.symbols.sheets(&options, &variants));
+        sheets
+    }
+
+    fn sheet_drawn(&self, key: &str, sheet: Result<&DrawnSheet, &str>) {
+        self.symbols.drawn(key, sheet);
+    }
+
+    fn scene(&self, drawing: &Drawing) -> Scene {
+        let Ok(model) = read(drawing) else {
+            return Scene::default();
+        };
+        let style = style_of(drawing);
+        canvas::scene(&model, &style, &self.shapes(&style))
+    }
+
+    fn tools(&self, _: usize) -> Vec<Tool> {
+        vec![
+            Tool {
+                id: "select".into(),
+                label: "Select".into(),
+                key: None,
+                kind: ToolKind::Select,
+            },
+            Tool {
+                id: "wire".into(),
+                label: "Wire".into(),
+                key: Some("diagramWire"),
+                kind: ToolKind::Trace,
+            },
+        ]
+    }
+
+    fn palette(&self, drawing: &Drawing, _: usize) -> Vec<PaletteGroup> {
+        let Ok(model) = read(drawing) else {
+            return Vec::new();
+        };
+        let style = style_of(drawing);
+        let shapes = self.shapes(&style);
+        let sets = listed_sets(drawing, &model);
+        let styles_off = self
+            .prefs
+            .read()
+            .map(|p| p.styles_off.clone())
+            .unwrap_or_default();
+        let mut groups: Vec<PaletteGroup> = Vec::new();
+        for part in model::rail_parts("", &sets, &styles_off) {
+            let tile = Part {
+                tool: format!("part:{}", part.id),
+                label: part.label.clone(),
+                glyph: canvas::glyph(&shapes, part),
+                aliases: std::iter::once(part.tikz.clone())
+                    .chain(part.aliases.iter().cloned())
+                    .collect(),
+            };
+            match groups.iter_mut().find(|g| g.label == part.group) {
+                Some(group) => group.parts.push(tile),
+                None => groups.push(PaletteGroup {
+                    label: part.group.clone(),
+                    parts: vec![tile],
+                }),
+            }
+        }
+        groups.extend(annotate::palette(&sets));
+        groups
+    }
+
+    fn tool_kind(&self, tool: &str) -> Option<ToolKind> {
+        match part(tool.strip_prefix("part:").unwrap_or_default()) {
+            // dragged to set its length; a click puts one 2 cm long down
+            Some(part) if part.kind == PartKind::Path => Some(ToolKind::Draw),
+            Some(_) => Some(ToolKind::Place),
+            None => annotate::tool_kind(tool),
+        }
+    }
+
+    fn commands(&self, drawing: &Drawing, selection: &[String]) -> Vec<Command> {
+        let Ok(model) = read(drawing) else {
+            return Vec::new();
+        };
+        let turns = selection
+            .iter()
+            .filter_map(|id| model.find(id))
+            .any(|el| !matches!(el, Element::Wire(_)));
+        if !turns {
+            return Vec::new();
+        }
+        [
+            ("turn", "Turn", "r"),
+            ("turn45", "Turn 45°", "R"),
+            ("flipx", "Flip", "x"),
+            ("flipy", "Flip up-down", "y"),
+        ]
+        .into_iter()
+        .map(|(id, label, key)| Command {
+            id: id.into(),
+            label: label.into(),
+            key: Some(key),
+        })
+        .collect()
+    }
+
+    fn run(
+        &self,
+        drawing: &mut Drawing,
+        selection: &[String],
+        command: &str,
+    ) -> Option<Vec<String>> {
+        let ids: HashSet<&str> = selection.iter().map(String::as_str).collect();
+        self.edit(drawing, |model, shape_of| {
+            match command {
+                "turn" => edit::rotate(model, &ids, 90., shape_of),
+                "turn45" => edit::rotate(model, &ids, 45., shape_of),
+                "flipx" => edit::flip(model, &ids, true),
+                "flipy" => edit::flip(model, &ids, false),
+                // a drag has ended: what it dropped on a pin takes hold of it
+                "settle" => {}
+                _ => return None,
+            }
+            edit::tidy(model, shape_of);
+            Some(selection.to_vec())
+        })
+    }
+
+    fn gesture(&self, drawing: &mut Drawing, gesture: &Gesture) -> Option<Vec<String>> {
+        self.edit(drawing, |model, shape_of| {
+            gestures::apply(model, shape_of, gesture)
+        })
+    }
+
+    fn inspector(&self, drawing: &Drawing, selection: &[String]) -> Option<Inspector> {
+        let model = read(drawing).ok()?;
+        let style = style_of(drawing);
+        let shapes = self.shapes(&style);
+        let shape_of = |kind: &str, options: &[String]| shapes.shape(kind, options);
+        inspect::inspector(&model, &style, &shape_of, selection)
+    }
+
+    fn set_field(
+        &self,
+        drawing: &mut Drawing,
+        selection: &[String],
+        field: &str,
+        value: &FieldValue,
+    ) -> bool {
+        let style = style_of(drawing);
+        self.edit(drawing, |model, shape_of| {
+            let set = inspect::set_field(model, &style, selection, field, value);
+            edit::tidy(model, shape_of);
+            set.then_some(())
+        })
+        .is_some()
+    }
+
+    fn style_fields(&self, drawing: &Drawing) -> Vec<Field> {
+        let mut rows = style::style_fields(&style_of(drawing));
+        let Ok(model) = read(drawing) else {
+            return rows;
+        };
+        // the drawing's symbol sets: the ones it has parts from stay on
+        let chosen = drawing.sets();
+        let mixing = self.prefs.read().is_ok_and(|p| p.mix_sets);
+        if mixing || chosen.len() > 1 {
+            let listed = listed_sets(drawing, &model);
+            rows.extend(SET_LABELS.iter().map(|(id, label)| Field {
+                id: format!("set:{id}"),
+                label: (*label).to_owned(),
+                kind: FieldKind::Toggle,
+                value: FieldValue::On(listed.iter().any(|s| s == id)),
+                fold: Some(SETS_FOLD),
+            }));
+        }
+        rows
+    }
+
+    fn set_style(&self, drawing: &mut Drawing, field: &str, value: &FieldValue) -> bool {
+        if let (Some(set), FieldValue::On(on)) = (field.strip_prefix("set:"), value) {
+            let Ok(model) = read(drawing) else {
+                return false;
+            };
+            let mut sets = drawing.sets();
+            let known = SET_LABELS.iter().any(|(id, _)| *id == set);
+            // a set the drawing has parts from can't be taken away
+            let in_use = model.sets_in_use(&sets).iter().any(|s| s == set);
+            if !known || (!on && in_use) || sets.iter().any(|s| s == set) == *on {
+                return false;
+            }
+            if *on {
+                // the drawing's own kind is recorded with the first set added to it
+                for own in model.sets_in_use(&sets) {
+                    if !sets.contains(&own) {
+                        sets.push(own);
+                    }
+                }
+                sets.push(set.to_owned());
+            } else {
+                sets.retain(|s| s != set);
+            }
+            drawing.set_sets(&sets);
+            return true;
+        }
+        match style::with_field(&style_of(drawing), field, value) {
+            Some(style) if &style != drawing.style() => {
+                drawing.set_style(style);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn copy(&self, drawing: &Drawing, ids: &[String]) -> Option<Value> {
+        let model = read(drawing).ok()?;
+        let style = style_of(drawing);
+        let shapes = self.shapes(&style);
+        let shape_of = |kind: &str, options: &[String]| shapes.shape(kind, options);
+        let picked: HashSet<&str> = ids.iter().map(String::as_str).collect();
+        let items = edit::copy(&model, &picked, &shape_of);
+        (!items.is_empty()).then(|| serde_json::to_value(items).unwrap_or(Value::Null))
+    }
+
+    fn paste(&self, drawing: &mut Drawing, clip: &Value) -> Vec<String> {
+        let Ok(items) = serde_json::from_value::<Vec<Element>>(clip.clone()) else {
+            return Vec::new();
+        };
+        self.edit(drawing, |model, shape_of| {
+            let ids = edit::paste(model, &items, crate::draw::P::new(2., -2.));
+            edit::tidy(model, shape_of);
+            Some(ids)
+        })
+        .unwrap_or_default()
+    }
+
+    fn remove(&self, drawing: &mut Drawing, ids: &[String]) -> bool {
+        let picked: HashSet<&str> = ids.iter().map(String::as_str).collect();
+        self.edit(drawing, |model, shape_of| {
+            edit::remove(model, &picked, shape_of);
+            edit::tidy(model, shape_of);
+            Some(())
+        })
+        .is_some()
+    }
+
+    fn use_settings(&self, settings: &AppSettings) {
+        if let Ok(mut prefs) = self.prefs.write() {
+            prefs.styles_off.clone_from(&settings.composer_styles_off);
+            prefs.mix_sets = settings.composer_mix_sets;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

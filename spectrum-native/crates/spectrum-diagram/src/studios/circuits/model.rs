@@ -109,8 +109,19 @@ impl CataloguePart {
         self.pin_labels().find(|(p, _)| *p == pin).map(|(_, s)| s)
     }
 
-    pub fn has_pin_labels(&self) -> bool {
-        !self.pin_labels.is_empty()
+    /// Turning it end for end changes how it looks (N22): not a resistor, a capacitor or anything
+    /// else drawn the same from either end.
+    pub fn inverts(&self) -> bool {
+        const SAME_EITHER_WAY: [&str; 9] = [
+            "R", "C", "L", "generic", "fuse", "lamp", "open", "sV", "twoport",
+        ];
+        self.kind == PartKind::Path && !SAME_EITHER_WAY.contains(&self.tikz.as_str())
+    }
+
+    /// Flipping it across the wire changes how it looks (N22): an inductor's bumps change side, a
+    /// resistor's box doesn't.
+    pub fn mirrors(&self) -> bool {
+        self.kind == PartKind::Path && (self.inverts() || self.tikz == "L")
     }
 
     /// TeX draws a symbol for it: all but Text, which the canvas writes itself.
@@ -321,6 +332,8 @@ pub struct PathPart {
 }
 
 /// A placed part.
+// each is a key of 2.8's model
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NodePart {
@@ -578,7 +591,7 @@ impl CircuitModel {
 
     /// The next free name with this prefix: U1, U2…
     pub fn next_name(&self, prefix: &str) -> String {
-        (1u32..)
+        (1..=u32::MAX)
             .map(|n| format!("{prefix}{n}"))
             .find(|name| self.elements.iter().all(|el| el.name() != Some(name)))
             .unwrap_or_default()
@@ -665,7 +678,7 @@ impl CircuitModel {
             .filter_map(Element::catalogue)
             .collect();
         let mut used: Vec<String> = Vec::new();
-        let mut add = |used: &mut Vec<String>, set: &str| {
+        let add = |used: &mut Vec<String>, set: &str| {
             if !used.iter().any(|u| u == set) {
                 used.push(set.to_owned());
             }
@@ -684,7 +697,7 @@ impl CircuitModel {
         for part in &parts {
             let listed_in = part.listed_in();
             let has = |set: &&str| used.iter().chain(sets).any(|s| s == set);
-            if listed_in.len() > 1 && !listed_in.iter().any(|set| has(set)) {
+            if listed_in.len() > 1 && !listed_in.iter().any(has) {
                 add(&mut used, listed_in[0]);
             }
         }
@@ -731,7 +744,7 @@ mod tests {
             part("and").map(CataloguePart::set_id),
             Some("circuitikz-logic")
         );
-        assert_eq!(part("text").map(|p| p.draws_symbol()), Some(false));
+        assert_eq!(part("text").map(CataloguePart::draws_symbol), Some(false));
         // nmos finds the depletion and bulk ones too, and MU Style's until it is switched off
         let sets = vec!["circuitikz".to_owned()];
         let found = rail_parts("nmos", &sets, &[]).len();
@@ -771,7 +784,7 @@ mod tests {
         {
             for (key, value) in was.as_object().into_iter().flatten() {
                 assert_eq!(
-                    now.get(key).map(|v| crate::format::js_json(v)),
+                    now.get(key).map(crate::format::js_json),
                     Some(crate::format::js_json(value)),
                     "{key}"
                 );

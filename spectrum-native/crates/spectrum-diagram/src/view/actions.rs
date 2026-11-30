@@ -153,6 +153,7 @@ impl ComposerView {
             fields: Vec::new(),
             fields_for: String::new(),
             field_subscriptions: Vec::new(),
+            folds: std::collections::BTreeMap::new(),
             clipboard: None,
             preview: Preview::default(),
             preview_open: true,

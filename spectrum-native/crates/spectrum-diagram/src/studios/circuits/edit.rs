@@ -18,7 +18,11 @@ fn same(p: P, q: P) -> bool {
 
 /// The next free label of a letter among the path parts' labels or voltages: `R_1`, `R_2`, …
 /// `R_{10}`.
-fn next_mark(model: &CircuitModel, letter: &str, taken: impl Fn(&PathPart) -> Option<&Mark>) -> Mark {
+fn next_mark(
+    model: &CircuitModel,
+    letter: &str,
+    taken: impl Fn(&PathPart) -> Option<&Mark>,
+) -> Mark {
     let used: HashSet<String> = model
         .elements
         .iter()
@@ -29,7 +33,7 @@ fn next_mark(model: &CircuitModel, letter: &str, taken: impl Fn(&PathPart) -> Op
         .filter(|mark| !mark.text.is_empty())
         .map(|mark| mark.text.replace(['{', '}', '$'], ""))
         .collect();
-    let n = (1u32..)
+    let n = (1..=u32::MAX)
         .find(|n| !used.contains(&format!("{letter}_{n}")))
         .unwrap_or(1);
     Mark::new(if n < 10 {
@@ -39,8 +43,8 @@ fn next_mark(model: &CircuitModel, letter: &str, taken: impl Fn(&PathPart) -> Op
     })
 }
 
-/// A new path part between two ends, labelled with the next number of its letter (R_1, R_2…), or
-/// for a part that marks a voltage, with the next voltage (v_1, v_2…).
+/// A new path part between two ends, labelled with the next number of its letter (`R_1`, `R_2`…), or
+/// for a part that marks a voltage, with the next voltage (`v_1`, `v_2`…).
 pub fn new_path_part(model: &CircuitModel, kind: &str, a: End, b: End) -> PathPart {
     let mut new = PathPart::new(model.new_id(), kind, a, b);
     if let Some(part) = part(kind) {
@@ -147,7 +151,11 @@ pub fn detach(model: &mut CircuitModel, ids: &Ids, shape_of: ShapeOf) {
             if let End::Pin { part, pin } = end
                 && !ids.contains(part.as_str())
             {
-                *end = End::Point(at.get(&(part.clone(), pin.clone())).copied().unwrap_or_default());
+                *end = End::Point(
+                    at.get(&(part.clone(), pin.clone()))
+                        .copied()
+                        .unwrap_or_default(),
+                );
             }
         }
     }
@@ -250,7 +258,11 @@ pub fn remove(model: &mut CircuitModel, ids: &Ids, shape_of: ShapeOf) {
             if let End::Pin { part, pin } = end
                 && ids.contains(part.as_str())
             {
-                *end = End::Point(at.get(&(part.clone(), pin.clone())).copied().unwrap_or_default());
+                *end = End::Point(
+                    at.get(&(part.clone(), pin.clone()))
+                        .copied()
+                        .unwrap_or_default(),
+                );
             }
         }
     }
@@ -304,7 +316,10 @@ pub fn rotate(model: &mut CircuitModel, ids: &Ids, step: f64, shape_of: ShapeOf)
         .filter(|el| ids.contains(el.id()))
         .flat_map(|el| match el {
             Element::Node(node) => vec![node.at],
-            Element::Path(path) => [&path.a, &path.b].iter().filter_map(|e| e.point()).collect(),
+            Element::Path(path) => [&path.a, &path.b]
+                .iter()
+                .filter_map(|e| e.point())
+                .collect(),
             Element::Wire(wire) => wire.points.iter().filter_map(End::point).collect(),
             Element::Annotation(a) => a.points.clone(),
         })
@@ -482,7 +497,12 @@ mod tests {
         let nmos = new_node_part(&model, "nmos", P::new(10., 10.));
         model.elements.push(Element::Node(nmos));
         // its drain, by the stand-in pins: (-3, -1) from the part
-        let r = new_path_part(&model, "resistor", P::new(7., 9.).into(), P::new(7., 17.).into());
+        let r = new_path_part(
+            &model,
+            "resistor",
+            P::new(7., 9.).into(),
+            P::new(7., 17.).into(),
+        );
         model.elements.push(Element::Path(r));
         model.elements.push(Element::Wire(Wire {
             id: model.new_id(),
@@ -515,7 +535,12 @@ mod tests {
         assert_eq!(wire.points[1], End::pin("e1", "G"));
         let next = new_path_part(&model, "resistor", P::default().into(), P::default().into());
         assert_eq!(next.label.map(|l| l.text), Some("R_2".to_owned()));
-        let between = new_path_part(&model, "voltage-between", P::default().into(), P::default().into());
+        let between = new_path_part(
+            &model,
+            "voltage-between",
+            P::default().into(),
+            P::default().into(),
+        );
         assert_eq!(between.voltage.map(|v| v.text), Some("v_1".to_owned()));
     }
 
@@ -561,7 +586,10 @@ mod tests {
             panic!("no resistor")
         };
         // about its middle (7, 13), let go of the drain
-        assert_eq!((r.a.point(), r.b.point()), (Some(P::new(11., 13.)), Some(P::new(3., 13.))));
+        assert_eq!(
+            (r.a.point(), r.b.point()),
+            (Some(P::new(11., 13.)), Some(P::new(3., 13.)))
+        );
         rotate(&mut model, &ids(&["e1"]), 45., &placeholder_shape);
         flip(&mut model, &ids(&["e1", "e2"]), true);
         let Some(Element::Node(nmos)) = model.find("e1") else {
@@ -583,7 +611,10 @@ mod tests {
         let Some(Element::Node(nmos)) = model.find("e4") else {
             panic!("no transistor")
         };
-        assert_eq!((nmos.name.as_deref(), nmos.at), (Some("M2"), P::new(12., 8.)));
+        assert_eq!(
+            (nmos.name.as_deref(), nmos.at),
+            (Some("M2"), P::new(12., 8.))
+        );
         let Some(Element::Path(r)) = model.find("e5") else {
             panic!("no resistor")
         };
@@ -594,9 +625,16 @@ mod tests {
     #[test]
     fn a_part_from_the_keyboard_lands_clear_of_what_is_there() {
         let taken = [P::new(0., 0.), P::new(8., 0.)];
-        let at = free_spot(P::new(1., 0.), |at| along(at, at.plus(P::new(8., 0.))), &taken);
+        let at = free_spot(
+            P::new(1., 0.),
+            |at| along(at, at.plus(P::new(8., 0.))),
+            &taken,
+        );
         assert!(taken.iter().all(|p| p.distance(at) >= 4.), "{at:?}");
         assert_eq!(along(P::new(0., 0.), P::new(8., 0.)).len(), 5);
-        assert_eq!(free_spot(P::new(3., 3.), |at| vec![at], &[]), P::new(2., 2.));
+        assert_eq!(
+            free_spot(P::new(3., 3.), |at| vec![at], &[]),
+            P::new(2., 2.)
+        );
     }
 }

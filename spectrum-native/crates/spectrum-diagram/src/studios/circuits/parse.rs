@@ -155,11 +155,17 @@ fn mark_variants(mark: Option<&Mark>) -> Vec<Option<Mark>> {
     all
 }
 
+/// What a pass read, each with the line it is on.
+type Lines<T> = Vec<(usize, T)>;
+
 /// One element read from the code, and the lines it took.
 struct Read {
     element: Element,
     first: usize,
     count: usize,
+    /// For an element kept as the drawing has it: the same with its ends as the code's own
+    /// coordinates say, should what it held have moved from under it.
+    alt: Option<Element>,
 }
 
 struct Reader<'a> {
@@ -185,7 +191,7 @@ impl<'a> Reader<'a> {
             .map(|r| r.element.id())
             .chain(self.known.values().flatten().map(|el| el.id()))
             .collect();
-        (1u32..)
+        (1..=u32::MAX)
             .map(|n| format!("e{n}"))
             .find(|id| !taken.contains(id.as_str()))
             .unwrap_or_default()
@@ -242,7 +248,8 @@ impl<'a> Reader<'a> {
         let mut count = 1;
         let mut labels: Vec<(&str, &str, &str)> = Vec::new();
         let named = lines::node(line, None)?.name;
-        while let Some((anchor, at, text)) = self.lines.get(i + count).and_then(|l| lines::pin_text(l))
+        while let Some((anchor, at, text)) =
+            self.lines.get(i + count).and_then(|l| lines::pin_text(l))
         {
             let pin = named
                 .as_deref()
@@ -257,17 +264,12 @@ impl<'a> Reader<'a> {
         let mut node = lines::node(line, hint)?;
         let code_name = node.name.take();
         let id = self.id_for(was, code_name.as_deref());
-        match was {
-            Some(Element::Node(was)) => {
-                node = was.clone();
-            }
-            _ => {
-                node.name = code_name
-                    .clone()
-                    .filter(|name| !self.only_an_id(name, &id));
-                if !labels.is_empty() {
-                    node = pins_labelled(&node, &labels)?;
-                }
+        if let Some(Element::Node(was)) = was {
+            node = was.clone();
+        } else {
+            node.name = code_name.clone().filter(|name| !self.only_an_id(name, &id));
+            if !labels.is_empty() {
+                node = pins_labelled(&node, &labels)?;
             }
         }
         node.id.clone_from(&id);
@@ -278,6 +280,7 @@ impl<'a> Reader<'a> {
             element: Element::Node(node),
             first: i,
             count,
+            alt: None,
         });
         Some(count)
     }
@@ -294,12 +297,13 @@ impl<'a> Reader<'a> {
             element: Element::Annotation(annotation),
             first: i,
             count,
+            alt: None,
         });
         Some(count)
     }
 
     /// The first pass: every line as the element it reads as, ends still as written.
-    fn read_lines(&mut self) -> (Vec<(usize, PathLine)>, Vec<(usize, WireLine)>) {
+    fn read_lines(&mut self) -> (Lines<PathLine>, Lines<WireLine>) {
         let (mut paths, mut wires) = (Vec::new(), Vec::new());
         let (mut i, mut over) = (0, false);
         while i < self.lines.len() {
@@ -336,13 +340,10 @@ impl<'a> Reader<'a> {
                 || self.read.last().is_some_and(
                     |r| matches!(&r.element, Element::Annotation(a) if r.first == i && !annotate::is_behind(a)),
                 );
-            match took {
-                Some(count) => i += count,
-                None => {
-                    self.raw.push((i, line.to_owned()));
-                    i += 1;
-                }
+            if took.is_none() {
+                self.raw.push((i, line.to_owned()));
             }
+            i += took.unwrap_or(1);
         }
         (paths, wires)
     }
@@ -361,50 +362,67 @@ impl<'a> Reader<'a> {
                 .any(|l| l.contains(&format!("({name}.")) || l.contains(&format!("({name}-")))
     }
 
-    /// The second pass: parts between two points and wires, now that every name is known.
-    fn join(&mut self, paths: Vec<(usize, PathLine)>, wires: Vec<(usize, WireLine)>) {
+    /// Every end is a point, or on a part that was read.
+    fn all_held(&self, ends: &[&End]) -> bool {
+        ends.iter().all(|end| {
+            end.part()
+                .is_none_or(|part| self.read.iter().any(|r| r.element.id() == part))
+        })
+    }
+
+    /// The second pass: parts between two points and wires, now that every name is known. One
+    /// whose line is unchanged keeps the ends the drawing has for it.
+    fn join(&mut self, paths: Lines<PathLine>, wires: Lines<WireLine>) {
         // every part first, so one may end on another's anchor whichever comes first
-        let mut ends: Vec<(String, Coord, Coord)> = Vec::new();
+        let mut ends: Vec<(String, Coord, Coord, bool)> = Vec::new();
         for (i, read) in paths {
             let was = self.known(self.lines[i]);
             let code_name = read.part.name.clone();
             let id = self.id_for(was, code_name.as_deref());
-            let mut path = match was {
-                Some(Element::Path(was)) => was.clone(),
-                _ => {
-                    let mut path = read.part;
-                    path.name = code_name
-                        .clone()
-                        .filter(|name| !self.only_an_id(name, &id));
-                    let length = self.style.length.unwrap_or(DEFAULT_LENGTH);
-                    // sizes go in steps of 5 %
-                    path.size = read.length_cm.map(|cm| (cm / length * 20.).round() / 20.);
-                    path
-                }
+            let (mut path, kept) = if let Some(Element::Path(was)) = was {
+                (was.clone(), true)
+            } else {
+                let mut path = read.part;
+                path.name = code_name.clone().filter(|name| !self.only_an_id(name, &id));
+                let length = self.style.length.unwrap_or(DEFAULT_LENGTH);
+                // sizes go in steps of 5 %
+                path.size = read.length_cm.map(|cm| (cm / length * 20.).round() / 20.);
+                (path, false)
             };
             path.id.clone_from(&id);
             if let Some(name) = code_name {
                 self.names.insert(name, id.clone());
             }
-            ends.push((id, read.a, read.b));
+            ends.push((id, read.a, read.b, kept));
             self.read.push(Read {
                 element: Element::Path(path),
                 first: i,
                 count: 1,
+                alt: None,
             });
         }
-        for (id, a, b) in ends {
+        for (id, a, b, kept) in ends {
             let (a, b) = (self.end(&a), self.end(&b));
             let Some(at) = self.read.iter().position(|r| r.element.id() == id) else {
                 continue;
             };
-            match (&mut self.read[at].element, a, b) {
-                (Element::Path(path), Some(a), Some(b)) => (path.a, path.b) = (a, b),
-                _ => {
-                    let gone = self.read.remove(at);
-                    self.names.retain(|_, named| *named != id);
-                    self.raw.push((gone.first, self.lines[gone.first].to_owned()));
-                }
+            let (Element::Path(path), Some(a), Some(b)) = (self.read[at].element.clone(), a, b)
+            else {
+                let gone = self.read.remove(at);
+                self.names.retain(|_, named| *named != id);
+                self.raw
+                    .push((gone.first, self.lines[gone.first].to_owned()));
+                continue;
+            };
+            let read_ends = PathPart {
+                a,
+                b,
+                ..path.clone()
+            };
+            if kept && self.all_held(&[&path.a, &path.b]) {
+                self.read[at].alt = Some(Element::Path(read_ends));
+            } else {
+                self.read[at].element = Element::Path(read_ends);
             }
         }
         for (i, read) in wires {
@@ -415,16 +433,35 @@ impl<'a> Reader<'a> {
                 self.raw.push((i, line.to_owned()));
                 continue;
             };
-            let mut wire = match was {
-                Some(Element::Wire(was)) => was.clone(),
-                _ => read.wire,
+            let id = self.id_for(was, None);
+            let (element, alt) = match was {
+                Some(Element::Wire(was)) => {
+                    let read_ends = Wire {
+                        id: id.clone(),
+                        points,
+                        ..was.clone()
+                    };
+                    if self.all_held(&was.points.iter().collect::<Vec<_>>()) {
+                        let kept = Wire { id, ..was.clone() };
+                        (kept, Some(Element::Wire(read_ends)))
+                    } else {
+                        (read_ends, None)
+                    }
+                }
+                _ => (
+                    Wire {
+                        id,
+                        points,
+                        ..read.wire
+                    },
+                    None,
+                ),
             };
-            wire.id = self.id_for(was, None);
-            wire.points = points;
             self.read.push(Read {
-                element: Element::Wire(wire),
+                element: Element::Wire(element),
                 first: i,
                 count: 1,
+                alt,
             });
         }
     }
@@ -444,7 +481,7 @@ impl<'a> Reader<'a> {
                     .filter_map(|(pin, end)| Some((path.id.clone(), pin, end.point()?)))
             })
             .collect();
-        for read in &mut self.read {
+        for read in self.read.iter_mut().filter(|read| read.alt.is_none()) {
             let Element::Wire(wire) = &mut read.element else {
                 continue;
             };
@@ -481,7 +518,7 @@ impl<'a> Reader<'a> {
     /// Writes every element again: one whose line doesn't come back as it was read is tried the
     /// other ways it may have been set, and then kept as the line it was. Until all agree.
     fn check(&mut self) {
-        for _ in 0..=self.read.len() {
+        for _ in 0..=self.read.len() * 2 {
             self.build();
             let model = self.model.clone();
             let mut writer = Writer::new(&model, self.style.clone());
@@ -498,6 +535,13 @@ impl<'a> Reader<'a> {
                     failed = Some(at);
                     break;
                 }
+            }
+            // what it held has moved from under it: its ends are where its own line says
+            if let Some(at) = failed
+                && let Some(alt) = self.read[at].alt.take()
+            {
+                self.read[at].element = alt;
+                continue;
             }
             let Some(at) = failed else {
                 // with the ways that agreed
@@ -548,7 +592,12 @@ impl<'a> Reader<'a> {
                 .iter()
                 .filter(|r| r.first < *i)
                 .max_by_key(|r| r.first);
-            let junction = self.junctions.iter().map(|(j, _)| *j).filter(|j| j < i).max();
+            let junction = self
+                .junctions
+                .iter()
+                .map(|(j, _)| *j)
+                .filter(|j| j < i)
+                .max();
             let key = match (element, junction) {
                 (Some(read), Some(j)) if j < read.first => read.element.id().to_owned(),
                 (_, Some(_)) => AFTER_JUNCTIONS.to_owned(),
@@ -591,17 +640,20 @@ fn pins_labelled(node: &NodePart, labels: &[(&str, &str, &str)]) -> Option<NodeP
     };
     let ways = [
         (None, Map::new()),
-        (Some("numbers"), numbers(false)),
         (Some("both"), numbers(true)),
+        (Some("numbers"), numbers(false)),
     ];
     for (show, numbers) in ways {
         labelled.pin_show = show.map(str::to_owned);
         labelled.pin_numbers = numbers;
         let written = pin_texts(&labelled);
         if written.len() == labels.len()
-            && written.iter().zip(labels).all(|(spot, (anchor, pin, text))| {
-                spot.pin == *pin && spot.letter == *text && anchor_for(spot.dir) == *anchor
-            })
+            && written
+                .iter()
+                .zip(labels)
+                .all(|(spot, (anchor, pin, text))| {
+                    spot.pin == *pin && spot.letter == *text && anchor_for(spot.dir) == *anchor
+                })
         {
             return Some(labelled);
         }
@@ -709,9 +761,7 @@ pub fn parse(
             ParseError::new("The picture has to start with \\begin{circuitikz}.").at(begin + 1)
         })?;
     if all[end] != "\\end{circuitikz}" || end == begin {
-        return Err(
-            ParseError::new("The picture has to end with \\end{circuitikz}.").at(end + 1),
-        );
+        return Err(ParseError::new("The picture has to end with \\end{circuitikz}.").at(end + 1));
     }
     let options = options
         .strip_prefix('[')
@@ -720,7 +770,10 @@ pub fn parse(
     let ctikz = all[begin + 1..end]
         .first()
         .and_then(|line| line.strip_prefix("\\ctikzset{")?.strip_suffix('}'));
-    let was = current.map_or_else(|| CircuitStyle::read(&Map::new()), |(_, style)| style.clone());
+    let was = current.map_or_else(
+        || CircuitStyle::read(&Map::new()),
+        |(_, style)| style.clone(),
+    );
     let style = style_of(options, ctikz, &was);
     let first = begin + 1 + usize::from(ctikz.is_some());
 

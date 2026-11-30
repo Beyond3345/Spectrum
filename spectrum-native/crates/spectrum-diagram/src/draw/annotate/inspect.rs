@@ -95,7 +95,7 @@ fn choice(id: &str, label: &str, options: Options, value: Option<&String>) -> Fi
 }
 
 /// A colour's swatches, after the fallback, and the colour itself when it's typed.
-fn colours(id: &str, label: &str, fallback: &str, value: Option<&String>) -> Field {
+pub(crate) fn colours(id: &str, label: &str, fallback: &str, value: Option<&String>) -> Field {
     let mut options = vec![(String::new(), fallback.to_owned())];
     options.extend(swatches().into_iter().map(|s| (s.to_owned(), s.to_owned())));
     if let Some(v) = value.filter(|v| !options.iter().any(|(o, _)| o == *v)) {

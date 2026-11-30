@@ -137,7 +137,12 @@ pub fn measured(style: &str, kind: &str) -> Option<Measured> {
         (true, ..) => (P::new(width / 2. - origin.x, 0.), stand_in.length),
         _ => (P::default(), None),
     };
-    let from_middle = |at: P| P::new((at.x - middle.x) / PT_PER_GRID, (at.y - middle.y) / PT_PER_GRID);
+    let from_middle = |at: P| {
+        P::new(
+            (at.x - middle.x) / PT_PER_GRID,
+            (at.y - middle.y) / PT_PER_GRID,
+        )
+    };
     // the catalogue's pins in its order, each where it was measured; then any others
     let mut shape_pins: Vec<(String, P)> = stand_in
         .pins
@@ -294,14 +299,14 @@ impl<'a> Locator<'a> {
     /// Every pin an element offers, by name, with its position and, for a node's, the
     /// coordinate it wants on the grid.
     pub fn pins(&self, el: &Element) -> Vec<Pin> {
-        let named = self.shape(el).pins.into_iter().map(|(pin, _)| pin);
+        let own = self.shape(el).pins.into_iter().map(|(pin, _)| pin);
         let names: Vec<String> = match el {
             Element::Path(_) => ["a", "b"]
                 .into_iter()
                 .map(str::to_owned)
-                .chain(named)
+                .chain(own)
                 .collect(),
-            Element::Node(_) => named.collect(),
+            Element::Node(_) => own.collect(),
             _ => return Vec::new(),
         };
         names
@@ -327,6 +332,10 @@ pub enum Axis {
 /// A pin of an element: where it is and the coordinate it wants on the grid.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Pin {
+    #[allow(
+        clippy::struct_field_names,
+        reason = "2.8's name for it: the pin an end holds"
+    )]
     pub pin: String,
     pub at: P,
     pub axis: Option<Axis>,
@@ -455,22 +464,19 @@ pub fn find_junctions(model: &CircuitModel, shape_of: ShapeOf) -> Vec<End> {
     let key = |p: P| (js_round(p.x * 1000.) as i64, js_round(p.y * 1000.) as i64);
     let mut add = |at: P, count: u32, pin: Option<End>| {
         let k = key(at);
-        let at_spot = spots.iter().position(|(have, _)| *have == k);
-        let spot = match at_spot {
-            Some(i) => &mut spots[i].1,
-            None => {
-                spots.push((
-                    k,
-                    Spot {
-                        at,
-                        count: 0,
-                        pin: None,
-                    },
-                ));
-                let last = spots.len() - 1;
-                &mut spots[last].1
-            }
-        };
+        let i = spots
+            .iter()
+            .position(|(have, _)| *have == k)
+            .unwrap_or_else(|| {
+                let fresh = Spot {
+                    at,
+                    count: 0,
+                    pin: None,
+                };
+                spots.push((k, fresh));
+                spots.len() - 1
+            });
+        let spot = &mut spots[i].1;
         spot.count += count;
         if spot.pin.is_none() {
             spot.pin = pin;
@@ -523,59 +529,6 @@ pub fn find_junctions(model: &CircuitModel, shape_of: ShapeOf) -> Vec<End> {
             })
         })
         .collect()
-}
-
-/// The drawing's extent for Fit and the overview, with room for symbols and labels. A placed part
-/// counts 5 grid steps about its point and its pins, and its drawn symbol's outline (from its
-/// point) turned and flipped with it, so a large symbol fits in the view.
-pub fn circuit_bounds(
-    model: &CircuitModel,
-    shape_of: ShapeOf,
-    outline_of: &dyn Fn(&NodePart) -> Option<Outline>,
-) -> Option<Outline> {
-    let locator = Locator::new(model, shape_of);
-    let mut points: Vec<P> = Vec::new();
-    for el in &model.elements {
-        match el {
-            Element::Node(node) => {
-                points.push(P::new(node.at.x - 5., node.at.y - 5.));
-                points.push(P::new(node.at.x + 5., node.at.y + 5.));
-                points.extend(locator.pins(el).into_iter().map(|pin| pin.at));
-                if let Some(o) = outline_of(node) {
-                    for corner in [
-                        P::new(o.min_x, o.min_y),
-                        P::new(o.max_x, o.min_y),
-                        P::new(o.min_x, o.max_y),
-                        P::new(o.max_x, o.max_y),
-                    ] {
-                        points.push(node.at.plus(place_node_offset(node.into(), corner)));
-                    }
-                }
-            }
-            Element::Path(path) => points.extend([locator.pos(&path.a), locator.pos(&path.b)]),
-            Element::Wire(wire) => points.extend(wire.points.iter().map(|p| locator.pos(p))),
-            Element::Annotation(a) => points.extend(&a.points),
-        }
-    }
-    let first = points.first()?;
-    let mut bounds = Outline {
-        min_x: first.x,
-        max_x: first.x,
-        min_y: first.y,
-        max_y: first.y,
-    };
-    for p in &points {
-        bounds.min_x = bounds.min_x.min(p.x);
-        bounds.max_x = bounds.max_x.max(p.x);
-        bounds.min_y = bounds.min_y.min(p.y);
-        bounds.max_y = bounds.max_y.max(p.y);
-    }
-    Some(Outline {
-        min_x: bounds.min_x - 4.,
-        max_x: bounds.max_x + 4.,
-        min_y: bounds.min_y - 4.,
-        max_y: bounds.max_y + 4.,
-    })
 }
 
 #[cfg(test)]

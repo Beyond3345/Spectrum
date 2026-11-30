@@ -83,27 +83,32 @@ fn turns(keys: &mut Vec<&str>, node: &mut NodePart) {
     }
 }
 
-/// Text's look: `text=<colour>` and `font=\bfseries\itshape\small`.
-fn look(keys: &[&str], node: &mut NodePart) -> Option<()> {
-    for key in keys {
-        if let Some(colour) = key.strip_prefix("text=") {
-            node.colour = Some(from_tikz(colour)?);
-        } else if let Some(font) = key.strip_prefix("font=") {
-            for word in font.split('\\').filter(|w| !w.is_empty()) {
-                match word {
-                    "bfseries" => node.bold = true,
-                    "itshape" => node.italic = true,
-                    "scriptsize" | "footnotesize" | "small" | "large" => {
-                        node.font = Some(word.to_owned());
-                    }
-                    _ => return None,
-                }
-            }
-        } else {
-            return None;
+/// Text's look, read off the front of its keys: `text=<colour>`, then
+/// `font=\bfseries\itshape\small`. What's left are its options.
+fn look(keys: &mut Vec<&str>, node: &mut NodePart) {
+    if let Some(colour) = keys
+        .first()
+        .and_then(|k| k.strip_prefix("text="))
+        .and_then(from_tikz)
+    {
+        node.colour = Some(colour);
+        keys.remove(0);
+    }
+    let Some(font) = keys.first().and_then(|k| k.strip_prefix("font=")) else {
+        return;
+    };
+    let (mut bold, mut italic, mut size) = (false, false, None);
+    for word in font.split('\\').filter(|w| !w.is_empty()) {
+        match word {
+            "bfseries" => bold = true,
+            "itshape" => italic = true,
+            "scriptsize" | "footnotesize" | "small" | "large" => size = Some(word.to_owned()),
+            // a font of its own: an option, as it is
+            _ => return,
         }
     }
-    Some(())
+    (node.bold, node.italic, node.font) = (bold, italic, size);
+    keys.remove(0);
 }
 
 /// A placed part's line, `\node[…] (name) at (x,y) {text};` or a set's `\pic`. Its name in the
@@ -151,13 +156,13 @@ pub(super) fn node(line: &str, hint: Option<&str>) -> Option<NodePart> {
         return Some(node);
     }
     turns(&mut keys, &mut node);
-    let (part, options) = match parts_for(&keys, PartKind::Node, hint).into_iter().next() {
-        Some(found) => found,
-        None => {
-            // Text: its keys are only its look
-            look(&keys, &mut node)?;
-            (catalogue().iter().find(|p| p.id == "text")?, Vec::new())
-        }
+    let found = parts_for(&keys, PartKind::Node, hint).into_iter().next();
+    let (part, options) = if let Some(found) = found {
+        found
+    } else {
+        // Text: its look, then its options
+        look(&mut keys, &mut node);
+        (catalogue().iter().find(|p| p.id == "text")?, keys)
     };
     node.kind.clone_from(&part.id);
     node.options = options.into_iter().map(str::to_owned).collect();
@@ -236,7 +241,12 @@ pub(super) fn path(line: &str, hint: Option<&str>) -> Option<PathLine> {
         return None;
     }
     let (found, rest) = parts_for(&keys, PartKind::Path, hint).into_iter().next()?;
-    let mut part = PathPart::new(String::new(), &found.id, P::default().into(), P::default().into());
+    let mut part = PathPart::new(
+        String::new(),
+        &found.id,
+        P::default().into(),
+        P::default().into(),
+    );
     let mut length_cm = None;
     for key in rest {
         let pole = |c: char| matches!(c, '*' | 'o');

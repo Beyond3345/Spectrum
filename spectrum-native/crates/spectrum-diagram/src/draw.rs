@@ -1,12 +1,13 @@
 //! What every drawing on a TikZ grid shares (session 9c; the Circuits studio is built on it, and
 //! Structures, Maths and Graphs reuse it): points on the 0.25 cm grid with y up, numbers as the
-//! code writes them, Annotate ([`annotate`]) and the symbols TeX draws for the canvas
-//! ([`symbols`]).
+//! code writes them, Annotate ([`annotate`]), the symbols TeX draws for the canvas ([`symbols`])
+//! and labels sketched as they print ([`text`]).
 
 pub mod annotate;
 pub mod colour;
 pub mod sets;
 pub mod symbols;
+pub mod text;
 
 use serde::{Deserialize, Serialize};
 

@@ -239,6 +239,9 @@ pub(crate) struct Editor {
     pub fields: Vec<FieldInput>,
     pub fields_for: String,
     pub field_subscriptions: Vec<Subscription>,
+    /// The inspector's folds the user opened or closed, by name; the others open when something
+    /// in them is set.
+    pub folds: BTreeMap<String, bool>,
     pub clipboard: Option<Value>,
     pub preview: Preview,
     pub preview_open: bool,
@@ -299,6 +302,7 @@ impl ComposerView {
             .as_ref()
             .and_then(|file| spectrum_core::settings::load_app_settings(file).ok())
             .unwrap_or_default();
+        options.studios.use_settings(&settings);
         let mut view = Self {
             focus_handle: cx.focus_handle(),
             prefs: Prefs::from_settings(&settings),
@@ -343,6 +347,7 @@ impl ComposerView {
     /// Settings changed in the app: the canvas, tool keys and defaults follow.
     pub fn use_settings(&mut self, settings: &AppSettings, cx: &mut Context<Self>) {
         self.prefs = Prefs::from_settings(settings);
+        self.options.studios.use_settings(settings);
         cx.notify();
     }
 
