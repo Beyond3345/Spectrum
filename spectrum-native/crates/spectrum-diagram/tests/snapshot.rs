@@ -156,7 +156,7 @@ mod mac {
             ("conic", "conic"),
         ] {
             let text = spectrum_diagram::catalogue::starter(starter)
-                .and_then(|s| s.file_text())
+                .and_then(spectrum_diagram::catalogue::Starter::file_text)
                 .unwrap();
             let rel = format!("diagrams/9d-{name}.tex");
             std::fs::write(root.join(&rel), text).unwrap();
