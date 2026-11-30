@@ -877,3 +877,34 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
      agents use. Putting the user in the restricting list mends it but would open all the user's
      files to reading, so it was not done. Follow-up: make the program's own pipes accessible through
      the token's default access list (a per-run restricting SID), keeping files closed.
+
+## GitHub sync (session 8b)
+
+301. **Research sessions merge by search through a hook** (`ProjectSync.research_merge`, which the app
+     fills with spectrum-references' `merge_results`): spectrum-git can't depend on references
+     without a dependency cycle through spectrum-ai.
+302. **Case-only renames are found by listing folders at commit**: libgit2 honours `core.ignorecase`,
+     which 2.8's isomorphic-git didn't. A conflicted copy with GitHub's exact bytes already beside
+     the file isn't made again, so an interrupted pull never doubles them.
+303. **Settings follow by key, compared as this build stores them** (17 and 17.0 are the same);
+     `editorKeymap` now follows, which 2.8's secret check had dropped. To-dos and PDF notes reload
+     after a pull. A 1.10.4 mirror record is Link's base and is put aside on Get from GitHub.
+304. **One sync task per project** (pull on open, back up after typing rests and on leaving, commit on
+     quit and push next start, retry after 2 minutes); the computer name lives in
+     `DATA_DIR/computer.json`. (`spectrum-app/src/github.rs`, `spectrum-git/src/computer.rs`)
+305. **Deferred**: the user's own templates in the settings repository (entry 178; template code is
+     1d's).
+
+## Node-based local agents on Windows (user's decision, 30 Nov)
+
+306. **On Windows, external Node-based local CLIs (Claude Code, Codex, Gemini CLI …) run without the
+     sandbox, with a clear notice saying why; Spectrum's own agent and the compilers stay fully
+     sandboxed.** Confirmed cause: `CreateNamedPipe` with no security attributes builds its own
+     access list (ntdll `RtlDefaultNpAcl`: SYSTEM, Administrators and the token owner full) and never
+     reads the token's default DACL, and libuv opens the client end for writing, so only a
+     full-control entry serves; every such identity is on all of a profile's files. No token-only fix
+     exists without opening the user's files, so the token is not weakened. A patched
+     `CreateNamedPipe` inside Node (a shipped native addon) or a dedicated local account were the
+     alternatives; the user chose this option. The hardened escape tests now model a real profile
+     folder (user, SYSTEM, Administrators), so any token that could read it fails.
+     (`spectrum-win-sandbox/API.md`, `src/win/token.rs`, `tests/escape.rs`)

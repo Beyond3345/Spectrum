@@ -364,3 +364,11 @@ GitHub signed in), so the upgrade path is real. Tick each box; note anything odd
 - [ ] Running Spectrum as an administrator, a restricted-tier program starts (no 0xC0000142).
 - [ ] After a run, files the program wrote open normally in other apps (no low-integrity label left).
 - [ ] A Node-based local agent (e.g. Claude Code) can run shell commands in the restricted tier.
+
+## GitHub sync
+
+- [ ] Device sign-in, Back up a new project (a private repo appears), and Pull on another computer.
+- [ ] A clash makes "(GitHub's conflicted copy <date>)" beside the file, and Compare / Use this copy / Delete copy work.
+- [ ] A project in a OneDrive folder is warned about, and Move to this computer… copies and checks every file.
+- [ ] Renaming a file by case only (main.tex → Main.tex) syncs.
+- [ ] Quitting commits; the next start pushes.
