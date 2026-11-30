@@ -72,6 +72,10 @@ mod mac {
         include!("snapshot/update.rs");
     }
 
+    /// The Assistant's Review side by side (A4).
+    mod assistant_review {
+        include!("snapshot/assistant_review.rs");
+    }
     /// Session fin-d's History search, Use from another agent and MCP servers' Set up.
     mod fin_d {
         include!("snapshot/fin_d.rs");
@@ -521,6 +525,7 @@ def f(x):
                 Ok("parity3") => Some(parity3::screens),
                 Ok("fin-a") => Some(fin_a::screens),
                 Ok("fin-c") => Some(fin_c::screens),
+                Ok("assistant-review") => Some(assistant_review::screens),
                 Ok("fin-e") => Some(fin_e::screens),
                 _ => None,
             };
@@ -669,6 +674,7 @@ def f(x):
         fin_c::screens(&mut cx, &paths, temp.path());
         update::screens(&mut cx, &paths, temp.path());
         fin_d::screens(&mut cx, &paths, temp.path());
+        assistant_review::screens(&mut cx, &paths, temp.path());
         fin_e::screens(&mut cx, &paths, temp.path());
         pdf_extras(&mut cx, &paths, temp.path());
         grammar::grammar(&mut cx, temp.path());

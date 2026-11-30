@@ -7,6 +7,7 @@
 
 pub(crate) mod files;
 mod manifest;
+mod share;
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -98,6 +99,8 @@ pub struct Templates {
     seed: PathBuf,
     drafts: PathBuf,
     registry: PathBuf,
+    /// The settings repository's `templates/`, through which the user's own follow them.
+    shared: PathBuf,
 }
 
 impl Templates {
@@ -109,6 +112,7 @@ impl Templates {
             seed: seed_dir.into(),
             drafts: paths.data_dir.join("template-drafts"),
             registry: paths.registry_file(),
+            shared: paths.data_dir.join("settings-repo").join("templates"),
         }
     }
 
@@ -400,10 +404,13 @@ impl Templates {
         if device {
             base.push_str("-template");
         }
+        // and the ones on the user's other computers, not all here yet
+        let shared = fs::read_dir(&self.shared).into_iter().flatten().flatten();
         let taken: BTreeSet<String> = manifest::raw_list(&self.dir)
             .0
             .iter()
             .map(|t| str_of(t, "id").to_lowercase())
+            .chain(shared.map(|e| e.file_name().to_string_lossy().to_lowercase()))
             .collect();
         fs::create_dir_all(&self.dir)
             .map_err(|e| CoreError::io("couldn't create", &self.dir, e))?;
@@ -449,6 +456,11 @@ impl Templates {
 
     /// Restore original: the files and manifest entry Spectrum ships for a built-in the user edited.
     pub fn restore(&self, id: &str) -> Result<Template, CoreError> {
+        self.restore_original(id, true)
+    }
+
+    /// `share`: restored here, so on the user's other computers too; otherwise restored on one of those.
+    fn restore_original(&self, id: &str, share: bool) -> Result<Template, CoreError> {
         let template = self.find(id)?;
         let shipped = (str_of(&template, "author") != USER)
             .then(|| manifest::shipped_entry(&self.seed, id))
@@ -470,12 +482,21 @@ impl Templates {
                 })
                 .collect()
         })?;
+        if share {
+            self.share(id, &share::tombstone(&template));
+        }
         Ok(crate::json::lenient(shipped))
     }
 
     /// Deletes one of the user's own templates, and its working copy (unsaved changes and all, or a later
     /// template given the same name would open it). Shipped ones can only be restored.
     pub fn delete(&self, id: &str) -> Result<(), CoreError> {
+        self.remove(id, true)
+    }
+
+    /// `share`: deleted here, so on the user's other computers too; otherwise deleted on one of those,
+    /// and a working copy with unsaved changes stays.
+    fn remove(&self, id: &str, share: bool) -> Result<(), CoreError> {
         let template = self.find(id)?;
         if str_of(&template, "author") != USER {
             return Err(CoreError::NotYourTemplate);
@@ -501,9 +522,12 @@ impl Templates {
             tracing::warn!(%err, path = %gone.display(), "couldn't remove a deleted template's files");
         }
         for (root, _) in self.drafts_of(id)? {
-            if let Err(err) = self.close_draft(&root, true) {
+            if let Err(err) = self.close_draft(&root, share) {
                 tracing::warn!(%err, "couldn't close a deleted template's working copy");
             }
+        }
+        if share {
+            self.share(id, &share::tombstone(&template));
         }
         Ok(())
     }

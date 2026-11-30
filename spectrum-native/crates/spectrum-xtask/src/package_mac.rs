@@ -79,6 +79,17 @@ fn build(version: &str) -> Result<()> {
             TARGET,
         ])
         .env("SPECTRUM_VERSION", version)
+        .current_dir(workspace()))?;
+    // the local agents' tools server, found beside the app (AG38)
+    run(Command::new(env!("CARGO"))
+        .args([
+            "build",
+            "--release",
+            "-p",
+            "spectrum-tools",
+            "--target",
+            TARGET,
+        ])
         .current_dir(workspace()))
 }
 
@@ -102,6 +113,13 @@ fn assemble(version: &str) -> Result<PathBuf> {
                 run(Command::new("install_name_tool")
                     .args(["-add_rpath", "@executable_path/../Frameworks"])
                     .arg(&dest))?;
+            }
+            Source::Tools => {
+                let exe = root
+                    .join("target")
+                    .join(TARGET)
+                    .join("release/spectrum-tools");
+                std::fs::copy(&exe, &dest)?;
             }
             Source::InfoPlist => std::fs::write(&dest, plan::info_plist(version))?,
             Source::Pdfium => {
@@ -287,7 +305,7 @@ fn sign(app: &Path, identity: Option<&str>) -> Result<()> {
         run(command.arg(path))
     };
     codesign(&contents.join("Frameworks/libpdfium.dylib"), false)?;
-    for name in ENGINES {
+    for name in ENGINES.iter().chain(&["spectrum-tools"]) {
         codesign(&contents.join("MacOS").join(name), false)?;
     }
     codesign(app, true)

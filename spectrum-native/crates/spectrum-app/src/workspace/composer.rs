@@ -223,6 +223,34 @@ impl WorkspaceView {
         let (cache_dir, engine) = (self.cache_dir.clone(), self.options.engine);
         let tex_folder = self.settings.tex_folder.clone();
         let main = window.window_handle();
+        // the preamble's packages and TikZ libraries, for the Symbol sets rows' clash notes (DC24)
+        let tex_main = self
+            .main_file
+            .clone()
+            .filter(|m| Language::from_path(m) == Some(Language::Latex));
+        let files: HashSet<PathBuf> = self
+            .items
+            .iter()
+            .filter(|i| !i.is_dir())
+            .map(|i| i.rel.clone())
+            .collect();
+        let loads = cx.background_spawn({
+            let root = root.clone();
+            async move {
+                let Some(tex_main) = tex_main else {
+                    return (HashSet::new(), HashSet::new());
+                };
+                let mut read = |p: &Path| std::fs::read_to_string(root.join(p)).ok();
+                let packages =
+                    spectrum_editor::insert::preamble_inputs(&tex_main, &files, false, &mut read);
+                let libraries =
+                    spectrum_editor::insert::preamble_inputs(&tex_main, &files, true, &mut read);
+                (
+                    packages.into_iter().collect::<HashSet<_>>(),
+                    libraries.into_iter().collect::<HashSet<_>>(),
+                )
+            }
+        });
         self.composers.opening = Some(cx.spawn_in(window, async move |this, cx| {
             // what only the disk can say, off the UI thread: Spectrum's own Typst, and the trust
             let found = tools.clone().await;
@@ -257,7 +285,7 @@ impl WorkspaceView {
                 typst_built_in,
             };
             let _ = this.update_in(cx, |this, window, cx| {
-                this.open_composer_window(options, file, main, window, cx);
+                this.open_composer_window(options, file, main, loads, window, cx);
             });
         }));
     }
@@ -267,6 +295,7 @@ impl WorkspaceView {
         options: ComposerOptions,
         file: Option<String>,
         main: AnyWindowHandle,
+        loads: Task<(HashSet<String>, HashSet<String>)>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -310,6 +339,16 @@ impl WorkspaceView {
                     window.set_window_title(&view.read(cx).title());
                     window.activate_window();
                 });
+                let shown = view.downgrade();
+                cx.spawn(async move |_, cx| {
+                    let (packages, libraries) = loads.await;
+                    let _ = composer.update(cx, |_, _, cx| {
+                        let _ = shown.update(cx, |v, cx| {
+                            v.set_project_loads(packages, libraries, cx);
+                        });
+                    });
+                })
+                .detach();
                 let subscription = cx.subscribe(&view, move |_, view, event, cx| {
                     // the composer's window is being updated now: the workspace's turn comes after
                     let (view, event) = (view.downgrade(), event.clone());

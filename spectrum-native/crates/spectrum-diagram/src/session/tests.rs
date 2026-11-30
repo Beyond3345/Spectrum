@@ -125,6 +125,9 @@ fn every_2_8_file_round_trips_byte_for_byte_when_nothing_changed() {
         // with its studio built it opens on the canvas, otherwise as code with its last line kept
         let drawing = read_diagram_file(&text).drawing.unwrap();
         let drawn = studios.for_drawing(&drawing).is_some();
+        // N18: every 2.8.1 mode (circuits, structures, forms, vectors, tikz-cd, pgfplots, plain
+        // TikZ, fletcher, Mermaid) opens in its parent studio
+        assert!(drawn, "{path}: {} has a studio", drawing.mode());
         assert_eq!(
             session.first_tab(),
             if drawn { Tab::Draw } else { Tab::Code },

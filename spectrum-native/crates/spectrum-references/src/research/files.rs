@@ -294,7 +294,7 @@ pub async fn open_note(root: &Path, id: &str, rid: &str) -> Result<KeptFile, Ref
 }
 
 /// The PDF's bytes, or `None` when the link gives something else (a landing page, too large).
-async fn download_pdf(http: &Http, url: &str) -> Result<Option<Vec<u8>>, RefError> {
+pub(crate) async fn download_pdf(http: &Http, url: &str) -> Result<Option<Vec<u8>>, RefError> {
     let (reply, _) = http
         .get_page(url, "application/pdf", Some(PDF_TIMEOUT), MAX_PDF + 1)
         .await?;

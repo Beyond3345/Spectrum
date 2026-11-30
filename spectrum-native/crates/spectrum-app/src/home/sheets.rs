@@ -66,6 +66,14 @@ pub(crate) fn templates(paths: &AppPaths) -> Templates {
     Templates::new(paths, templates_dir())
 }
 
+/// A template saved, uploaded, deleted or restored: once done, shared with the user's other computers.
+pub(crate) fn shared<T>(paths: &AppPaths, done: Result<T, CoreError>) -> Result<T, CoreError> {
+    if done.is_ok() {
+        crate::github::follow::share_templates(paths.clone());
+    }
+    done
+}
+
 /// Where the bundled templates are: `$SPECTRUM_TEMPLATES`, the app bundle's (`Resources/templates`,
 /// or `templates` beside the program on Windows), else the repository's in a dev build.
 pub(crate) fn templates_dir() -> PathBuf {

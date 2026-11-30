@@ -299,6 +299,7 @@ fn binaries(app: &Path) -> Vec<std::path::PathBuf> {
     let contents = app.join("Contents");
     let mut all = vec![
         contents.join("MacOS/spectrum"),
+        contents.join("MacOS/spectrum-tools"),
         contents.join("Frameworks/libpdfium.dylib"),
     ];
     all.extend(ENGINES.iter().map(|name| contents.join("MacOS").join(name)));

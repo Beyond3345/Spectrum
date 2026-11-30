@@ -252,6 +252,36 @@ mod mac {
         }
     }
 
+    /// DC24: a circuit's style, tall enough to show its Symbol sets rows, each with what it adds
+    /// and its clash with a preamble that loads stanli.
+    fn circuit_sets(
+        cx: &mut VisualTestAppContext,
+        root: &Path,
+        pdf: Option<&PathBuf>,
+        size: (f32, f32),
+        tag: &str,
+    ) {
+        let circuit = Some("diagrams/amplifier.tex");
+        let (window, view) = open(cx, root, circuit, pdf.cloned(), (size.0, 1500.));
+        cx.update(|cx| {
+            view.update(cx, |v, cx| {
+                v.set_project_loads(
+                    ["stanli".to_owned()].into(),
+                    std::collections::HashSet::new(),
+                    cx,
+                );
+            });
+        });
+        // the palette's Symbol sets… at the foot of the parts opens them in the Style
+        cx.simulate_click(
+            window.into(),
+            gpui_kit::point(px(103.), px(814.)),
+            gpui_kit::Modifiers::default(),
+        );
+        settle(cx);
+        save(cx, window, &format!("composer-circuit-sets{tag}"));
+    }
+
     pub fn main() {
         if std::env::var_os("SPECTRUM_SNAPSHOT").is_none() {
             eprintln!("snapshot: skipped (set SPECTRUM_SNAPSHOT=1 to render)");
@@ -356,6 +386,14 @@ mod mac {
                     &mut cx,
                     window,
                     &format!("composer-circuit-part{width}-{look}"),
+                );
+
+                circuit_sets(
+                    &mut cx,
+                    root,
+                    pdf.as_ref(),
+                    size,
+                    &format!("{width}-{look}"),
                 );
 
                 // a studio that isn't built yet opens as code; Mermaid has no compiled preview

@@ -89,13 +89,13 @@ fn first_author_of(field: &str) -> String {
     surname(AND.split(field).next().unwrap_or(""))
 }
 
-struct Compared {
-    title: Level,
-    author: Option<Level>,
-    year: Option<Level>,
+pub(crate) struct Compared {
+    pub title: Level,
+    pub author: Option<Level>,
+    pub year: Option<Level>,
 }
 
-fn compare(want: (&str, &str, &str), got: (&str, &str, &str)) -> Compared {
+pub(crate) fn compare(want: (&str, &str, &str), got: (&str, &str, &str)) -> Compared {
     let author = (!want.1.is_empty() && !got.1.is_empty()).then(|| {
         if want.1 == got.1 {
             Level::Same

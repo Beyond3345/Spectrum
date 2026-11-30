@@ -71,6 +71,9 @@ pub enum AssistantEvent {
     AgentTask(String),
     /// This chat goes on in the Spectrum agent, as a thread there (A5).
     ContinueInAgent(String),
+    /// Review side by side (A4, 2.8's Review diff): the edits of message `entry` still waiting in the editor go
+    /// to the agent's review.
+    ReviewEdits(usize),
     /// A review key on the review bar, for the changes shown in the editor (AX3).
     Review(ReviewKey),
 }
@@ -90,6 +93,8 @@ pub(crate) struct Entry {
     pub cut: bool,
     /// What became of its edits.
     pub note: Option<String>,
+    /// Its edits wait in the editor: Review side by side is offered.
+    pub review: bool,
 }
 
 impl Entry {
@@ -102,6 +107,7 @@ impl Entry {
             error: false,
             cut: false,
             note: None,
+            review: false,
         }
     }
 }
@@ -521,7 +527,30 @@ impl AssistantPanel {
             );
         }
         e.note = Some(note);
+        e.review = placed > 0;
         self.scroll.scroll_to_bottom();
+        cx.notify();
+    }
+
+    /// None of the answer's edits wait in the editor any more (each accepted or rejected there).
+    pub fn edits_settled(&mut self, entry: usize, cx: &mut Context<Self>) {
+        if let Some(e) = self.entries.get_mut(entry) {
+            e.review = false;
+            cx.notify();
+        }
+    }
+
+    /// The answer's edits went to the agent's review (`moved`: how many; none when they were settled already).
+    pub fn edits_moved(&mut self, entry: usize, moved: usize, cx: &mut Context<Self>) {
+        let Some(e) = self.entries.get_mut(entry) else {
+            return;
+        };
+        e.review = false;
+        e.note = Some(match moved {
+            0 => "These changes are already settled.".into(),
+            1 => "1 change moved to the agent’s review, beside the PDF.".into(),
+            n => format!("{n} changes moved to the agent’s review, beside the PDF."),
+        });
         cx.notify();
     }
 

@@ -22,6 +22,7 @@ use spectrum_core::AppSettings;
 pub use keyed::{parse_ads, parse_core, parse_ieee, parse_scopus, parse_springer};
 pub(crate) use openalex::search_openalex;
 pub use pubmed::parse_pubmed;
+pub(crate) use scholarly::{ScholarHit, from_record};
 pub(crate) use semantic_scholar::search_semantic_scholar;
 
 use super::{ResearchKeys, ResearchResult};

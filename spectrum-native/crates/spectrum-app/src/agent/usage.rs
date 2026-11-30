@@ -1,9 +1,14 @@
 //! The usage row under the message box (2.8's `spectrumStats`): the thread's turns, steps and time; its
 //! tokens with the cache's share and the cost; how full the model's context is. Each chip opens its figures.
-//! ponytail: costs in US dollars (models.dev's and the provider's own); 2.8's 14 currencies wait for
-//! Settings › Models' own prices in other currencies.
+//! A cost is the provider's own figure (US dollars), else an estimate at the user's price in Settings ›
+//! Models in that price's currency, else at models.dev's in US dollars (AG5): summed apart by currency and
+//! by reported or estimated, never converted or added across currencies, as 2.8 did.
 
+use std::collections::BTreeMap;
+
+use serde_json::Value;
 use spectrum_ai::{Price, Usage};
+use spectrum_core::settings::Currency;
 
 use super::thread::{ChatMessage, StoredUsage};
 
@@ -57,16 +62,65 @@ pub fn duration(ms: u64) -> String {
     }
 }
 
-fn money(cost: f64) -> String {
-    if cost < 0.01 {
-        format!("${cost:.4}")
-    } else {
-        format!("${cost:.2}")
+/// `amount` in `currency` to its smallest unit (`US$0.42`, `JP¥12`); less than that is "under" it.
+fn money(amount: f64, currency: Currency) -> String {
+    let least = if currency.decimals() == 0 { 1. } else { 0.01 };
+    if amount > 0. && amount < least {
+        return format!("under {}", currency.price(least));
     }
+    currency.price((amount / least).round() * least)
+}
+
+/// The user's own price for `model` in Settings › Models, when both its sides are set: in the price's
+/// own currency (2.8 kept one on each price), else the pane's.
+pub fn own_price(
+    prices: &BTreeMap<String, Value>,
+    currency: Currency,
+    model: &str,
+) -> Option<(Price, Currency)> {
+    let p = prices.get(model)?;
+    let side = |key: &str| p.get(key).and_then(Value::as_f64).filter(|n| *n >= 0.);
+    let price = Price {
+        input: side("input")?,
+        output: side("output")?,
+        context: None,
+        cache_read: side("cached"),
+        cache_write: None,
+    };
+    let currency = p
+        .get("currency")
+        .and_then(Value::as_str)
+        .and_then(Currency::from_code)
+        .unwrap_or(currency);
+    Some((price, currency))
+}
+
+/// One cost summed: its currency, and whether the provider reported it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Sum {
+    currency: Currency,
+    reported: bool,
+    cost: f64,
+}
+
+/// Costs summed by currency and by reported or estimated: reported first, then each currency as first met.
+fn sums(costs: impl IntoIterator<Item = Sum>) -> Vec<Sum> {
+    let mut out: Vec<Sum> = Vec::new();
+    for c in costs {
+        match out
+            .iter_mut()
+            .find(|s| s.currency == c.currency && s.reported == c.reported)
+        {
+            Some(s) => s.cost += c.cost,
+            None => out.push(c),
+        }
+    }
+    out.sort_by_key(|s| !s.reported);
+    out
 }
 
 /// The thread's chips: its saved replies' usage, then the turn running now (`live`). `price` looks up a
-/// model's price (models.dev's list).
+/// model's price and its currency (the user's own, else models.dev's in US dollars, with its context).
 #[allow(
     clippy::cast_precision_loss,
     clippy::cast_possible_truncation,
@@ -77,7 +131,7 @@ pub fn stats(
     messages: &[ChatMessage],
     live: Option<StoredUsage>,
     model: &str,
-    price: &dyn Fn(&str) -> Option<Price>,
+    price: &dyn Fn(&str) -> Option<(Price, Currency)>,
 ) -> Vec<StatChip> {
     let replies: Vec<_> = messages
         .iter()
@@ -102,31 +156,39 @@ pub fn stats(
     } else {
         cache_read as f64 / input as f64
     };
-    // the provider's own figure where it gave one, else models.dev's price
+    // the provider's own figure where it gave one, else an estimate at the price
     let price_now = price(model);
-    let costs: Vec<Option<(f64, bool)>> = turns
+    let costs: Vec<Option<Sum>> = turns
         .iter()
         .map(|u| {
-            u.cost.map(|c| (c, true)).or_else(|| {
-                price_now.as_ref().map(|p| {
-                    let usage = Usage {
-                        input: u.input,
-                        output: u.output,
-                        cache_read: u.cache_read,
-                        cache_write: u.cache_write,
-                        cost: None,
-                    };
-                    (p.cost(&usage), false)
+            u.cost
+                .map(|cost| Sum {
+                    currency: Currency::Usd,
+                    reported: true,
+                    cost,
                 })
-            })
+                .or_else(|| {
+                    price_now.as_ref().map(|(p, currency)| {
+                        let usage = Usage {
+                            input: u.input,
+                            output: u.output,
+                            cache_read: u.cache_read,
+                            cache_write: u.cache_write,
+                            cost: None,
+                        };
+                        Sum {
+                            currency: *currency,
+                            reported: false,
+                            cost: p.cost(&usage),
+                        }
+                    })
+                })
         })
         .collect();
-    let cost = costs.iter().all(Option::is_some).then(|| {
-        costs
-            .iter()
-            .flatten()
-            .fold((0., true), |(sum, all), (c, r)| (sum + c, all && *r))
-    });
+    let cost = costs
+        .iter()
+        .all(Option::is_some)
+        .then(|| sums(costs.iter().flatten().copied()));
     let plural = |n: usize, one: &str| format!("{n} {one}{}", if n == 1 { "" } else { "s" });
 
     let mut session = vec![plural(turns.len(), "turn")];
@@ -169,26 +231,37 @@ pub fn stats(
     }
     rows.push(("Output".into(), format!("{} tok", whole(output))));
     let note = match cost {
-        Some((sum, reported)) => {
-            text.push(format!(
-                "{}{}",
-                if reported { "" } else { "est. " },
-                money(sum)
-            ));
-            rows.push((
-                if reported {
-                    "Cost, as the provider reports it".into()
+        Some(sums) => {
+            for s in &sums {
+                let amount = money(s.cost, s.currency);
+                text.push(if s.reported {
+                    amount.clone()
                 } else {
-                    "Estimated cost (USD)".into()
-                },
-                money(sum),
-            ));
-            (!reported).then(|| {
-                "Estimated at models.dev’s prices; the provider’s bill may differ.".to_owned()
+                    format!("est. {amount}")
+                });
+                rows.push((
+                    if s.reported {
+                        "Cost, as the provider reports it".into()
+                    } else {
+                        format!("Estimated cost ({})", s.currency.code())
+                    },
+                    amount,
+                ));
+            }
+            let estimated = sums.iter().filter(|s| !s.reported).count();
+            (estimated > 0).then(|| {
+                format!(
+                    "Estimated at your prices in Settings › Models, or models.dev’s in US dollars where you set none{}. The provider’s bill may differ.",
+                    if estimated > 1 {
+                        ", in the currency of each price and not added together"
+                    } else {
+                        ""
+                    }
+                )
             })
         }
         None => Some(format!(
-            "models.dev has no price for {}, so there’s no estimate.",
+            "No cost is shown: set a price for {} in Settings › Models to see an estimate.",
             if model.is_empty() {
                 "this model"
             } else {
@@ -206,7 +279,7 @@ pub fn stats(
         ring: None,
     });
 
-    if let Some(size) = price_now.and_then(|p| p.context).filter(|s| *s > 0)
+    if let Some(size) = price_now.and_then(|(p, _)| p.context).filter(|s| *s > 0)
         && last.context > 0
     {
         let full = (last.context as f64 / size as f64).min(1.);
@@ -262,22 +335,86 @@ mod tests {
             }),
         );
         let price = |_: &str| {
-            Some(Price {
-                input: 1.,
-                output: 2.,
-                context: Some(200_000),
-                cache_read: None,
-                cache_write: None,
-            })
+            Some((
+                Price {
+                    input: 1.,
+                    output: 2.,
+                    context: Some(200_000),
+                    cache_read: None,
+                    cache_write: None,
+                },
+                Currency::Usd,
+            ))
         };
         let chips = stats(&[reply], None, "m", &price);
         assert_eq!(chips[0].text, ["1 turn", "2 steps", "1 min 5 s"]);
         assert_eq!(chips[1].text[0], "12k tok");
         assert_eq!(chips[1].text[1], "Cache 50%");
-        assert!(chips[1].text[2].starts_with("est. $"));
+        assert!(chips[1].text[2].starts_with("est. US$"));
         assert_eq!(chips[2].text, ["30%"]);
         assert_eq!(stats(&[], None, "m", &price), Vec::new());
         assert_eq!(whole(1_234_567), "1,234,567");
         assert_eq!(tokens(1_500), "1.5k");
+    }
+
+    /// AG5: a reported cost and estimates in two currencies are three figures, never one sum.
+    #[test]
+    fn costs_are_summed_apart_by_currency() {
+        let reply = |cost: Option<f64>| {
+            ChatMessage::new(
+                false,
+                "done",
+                Some(Meta {
+                    usage: Some(StoredUsage {
+                        input: 1_000_000,
+                        output: 0,
+                        cost,
+                        ..StoredUsage::default()
+                    }),
+                    ..Meta::default()
+                }),
+            )
+        };
+        let messages = [
+            reply(Some(0.5)),
+            reply(None),
+            reply(Some(0.25)),
+            reply(None),
+        ];
+        let mut prices = BTreeMap::new();
+        prices.insert(
+            "m".to_owned(),
+            serde_json::json!({ "input": 3.1, "output": 9, "currency": "CNY" }),
+        );
+        let price = |m: &str| own_price(&prices, Currency::Aud, m);
+        let chips = stats(&messages, None, "m", &price);
+        assert_eq!(chips[1].text[1..], ["US$0.75", "est. CN¥6.20"]);
+        assert!(
+            chips[1]
+                .rows
+                .iter()
+                .any(|(k, v)| k == "Estimated cost (CNY)" && v == "CN¥6.20")
+        );
+        // the pane's currency where the price names none; a price with a side missing isn't one
+        prices.insert(
+            "n".to_owned(),
+            serde_json::json!({ "input": 1, "output": 1 }),
+        );
+        prices.insert("half".to_owned(), serde_json::json!({ "input": 1 }));
+        assert_eq!(
+            own_price(&prices, Currency::Aud, "n").map(|p| p.1),
+            Some(Currency::Aud)
+        );
+        assert_eq!(own_price(&prices, Currency::Aud, "half"), None);
+        assert_eq!(money(0.004, Currency::Usd), "under US$0.01");
+        assert_eq!(money(12.4, Currency::Jpy), "JP¥12");
+        let none = stats(&[reply(None)], None, "x", &|_: &str| None);
+        assert!(
+            none[1]
+                .note
+                .as_deref()
+                .unwrap()
+                .contains("Settings › Models")
+        );
     }
 }

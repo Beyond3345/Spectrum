@@ -14,6 +14,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
+pub(crate) use files::download_pdf;
 pub use files::{KeptFile, fetch_pdf, note_text, open_note};
 pub use keys::{ResearchKeys, SOURCE_KEYS, set_source_key};
 pub use merge::{mark_in_bib, merge_results};

@@ -89,7 +89,14 @@ impl SearchConfig {
         let provider = name_of(&settings.search_provider);
         let engine = name_of(&settings.serp_engine);
         let mut connections = Vec::new();
-        for p in &settings.search_connections {
+        // the default is always tried, first, whether or not it is in the list (2.8's `searchConfig`)
+        let order = std::iter::once(&provider).chain(
+            settings
+                .search_connections
+                .iter()
+                .filter(|p| **p != provider),
+        );
+        for p in order {
             let key = settings
                 .search_provider_keys
                 .get(p)

@@ -35,7 +35,7 @@ pub use projects::{
     Item, Kind, ProjectCard, home_order, load_projects, new_project, new_project_in, newest_in,
     time_ago,
 };
-pub(crate) use sheets::{templates, templates_dir};
+pub(crate) use sheets::{shared, templates, templates_dir};
 
 /// The folders that can't be a project: the drive, home, Desktop, Documents, Downloads, the data and
 /// projects folders and sync apps' own folders (2.8's `resolveExistingFolder`).

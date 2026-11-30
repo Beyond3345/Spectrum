@@ -173,6 +173,19 @@ fn an_answer_is_drawn_as_it_streams_and_its_edits_go_out_at_the_end(cx: &mut Tes
     assert_eq!((*entry, path.as_str()), (1, "main.tex"));
     assert_eq!(blocks[0].replace, "A sentence with a typo.");
     assert_eq!(selection.clone(), Some(14..38));
+    drop(seen);
+
+    // edits placed in the editor offer Review side by side, until they move to the agent's review
+    let review = |cx: &mut VisualTestContext| cx.read(|cx| panel.read(cx).entries[1].review);
+    cx.update(|_, cx| panel.update(cx, |p, cx| p.note_edits(1, 1, 0, "main.tex", cx)));
+    assert!(review(cx));
+    cx.update(|_, cx| panel.update(cx, |p, cx| p.edits_moved(1, 1, cx)));
+    assert!(!review(cx));
+    let note = cx.read(|cx| panel.read(cx).entries[1].note.clone());
+    assert_eq!(
+        note.as_deref(),
+        Some("1 change moved to the agent’s review, beside the PDF.")
+    );
 }
 
 #[gpui_kit::test]
@@ -231,6 +244,9 @@ fn a_chat_is_kept_with_its_model_and_opened_again(cx: &mut TestAppContext) {
             p.set_root(root.clone(), cx);
             p.chats.models = vec![("m-1".into(), "One".into()), ("m-2".into(), "Two".into())];
             p.chats.thread.model = Some("m-2".into());
+            // A8: the persona picked is kept with the chat
+            let starter = spectrum_ai::personas::personas(&serde_json::Value::Null)[1].clone();
+            p.set_persona(Some(starter), cx);
             p.send(Ask::Chat("What does this section say?".into()), cx);
         });
     });
@@ -244,11 +260,20 @@ fn a_chat_is_kept_with_its_model_and_opened_again(cx: &mut TestAppContext) {
     assert_eq!(listed[0].title, "What does this section say?");
     let saved = crate::agent::thread::load(&root, &listed[0].id).unwrap();
     assert_eq!(saved.model.as_deref(), Some("m-2"));
+    let persona = spectrum_ai::personas::personas(&serde_json::Value::Null)[1]
+        .id
+        .clone();
+    assert_eq!(saved.persona.as_deref(), Some(persona.as_str()));
     assert_eq!(saved.messages.len(), 2);
     // not one of the agent's threads
     assert_eq!(crate::agent::thread::list(&root).len(), 0);
 
-    cx.update(|_, cx| panel.update(cx, AssistantPanel::new_chat));
+    cx.update(|_, cx| {
+        panel.update(cx, |p, cx| {
+            p.new_chat(cx);
+            p.set_persona(None, cx);
+        });
+    });
     assert!(cx.read(|cx| panel.read(cx).entries.is_empty()));
     let id = listed[0].id.clone();
     cx.update(|_, cx| panel.update(cx, |p, cx| p.open_chat(&id, cx)));
@@ -258,6 +283,7 @@ fn a_chat_is_kept_with_its_model_and_opened_again(cx: &mut TestAppContext) {
         assert_eq!(p.entries.len(), 2);
         assert!(p.entries[0].user && !p.entries[1].user);
         assert_eq!(p.chats.thread.id, id);
+        assert_eq!(p.persona().map(|p| p.id.as_str()), Some(persona.as_str()));
     });
     cx.update(|_, cx| panel.update(cx, |p, cx| p.remove_chat(id.clone(), cx)));
     cx.run_until_parked();

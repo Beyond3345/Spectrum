@@ -25,7 +25,10 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use spectrum_git::history::{self, Reason};
 
-pub use apply::{Applied, OwnChoice, Recovery, apply_changes, recover_apply, recoveries};
+pub use apply::{
+    Applied, OwnChoice, Recovery, apply_changes, dismiss_recovery, proposed_file, recover_apply,
+    recoveries,
+};
 pub use hidden::{agent_hidden, agent_hidden_name, safe_join};
 pub use reader::{Files, Limits, workspace_files};
 pub use util::{file_hash, unique_id};

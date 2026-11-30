@@ -98,6 +98,11 @@ fn folder(root: &Path) -> PathBuf {
     root.join(".spectrum").join("research").join("claims")
 }
 
+/// A claim's own file.
+pub(crate) fn claim_file(root: &Path, id: &str) -> PathBuf {
+    folder(root).join(format!("{id}.json"))
+}
+
 /// The ledger, oldest first; half-written or hand-broken files, and copies not named by their id, are passed by.
 pub fn list_claims(root: &Path) -> Vec<ClaimRow> {
     let mut out: Vec<ClaimRow> = std::fs::read_dir(folder(root))

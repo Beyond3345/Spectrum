@@ -682,3 +682,47 @@ fn an_instruction_file_the_user_has_not_allowed_stays_out_of_the_copy_and_is_nev
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].path, "main.tex");
 }
+
+#[test]
+fn a_binary_file_is_taken_whole_and_an_unfinished_apply_can_be_kept_as_it_is() {
+    let f = review(&[("figure.png", &[0, 1, 2])]);
+    let (run, root) = (&f.run, &f.run.root);
+    fs::write(run.workspace.join("figure.png"), [0, 9, 9]).unwrap();
+    capture_proposal(run).unwrap();
+    let found = changes(run).unwrap();
+    let figure = found.iter().find(|c| c.path == "figure.png").unwrap();
+    assert!(figure.binary);
+    assert_eq!(proposed_file(run, figure).unwrap(), Some(vec![0, 9, 9]));
+    // the user's own change to it can't be merged
+    fs::write(root.join("figure.png"), [0, 4]).unwrap();
+    assert!(message(proposed_file(run, figure)).contains("binary changes"));
+    fs::write(root.join("figure.png"), [0, 1, 2]).unwrap();
+    fs::write(run.dir.join("proposal/figure.png"), [7]).unwrap();
+    assert!(message(proposed_file(run, figure)).contains("damaged"));
+    fs::write(run.dir.join("proposal/figure.png"), [0, 9, 9]).unwrap();
+
+    apply_changes(
+        run,
+        &paths(&["figure.png"]),
+        &expected(&found),
+        &no_own(),
+        false,
+    )
+    .unwrap();
+    let txn = fs::read_dir(&run.dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .find(|n| n.starts_with("apply-"))
+        .unwrap();
+    let journal_path = run.dir.join(&txn).join("journal.json");
+    let mut journal: serde_json::Value =
+        serde_json::from_slice(&fs::read(&journal_path).unwrap()).unwrap();
+    journal["state"] = "partial".into();
+    fs::write(&journal_path, journal.to_string()).unwrap();
+    assert_eq!(recoveries(run).unwrap().len(), 1);
+    dismiss_recovery(run, &txn).unwrap();
+    assert_eq!(recoveries(run).unwrap(), []);
+    assert!(message(recover_apply(run, &txn)).contains("does not need recovery"));
+    assert_eq!(fs::read(root.join("figure.png")).unwrap(), [0, 9, 9]);
+    assert!(message(dismiss_recovery(run, "apply-x")).contains("Invalid recovery id"));
+}

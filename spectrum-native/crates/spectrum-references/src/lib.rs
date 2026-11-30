@@ -7,6 +7,7 @@
 #![cfg_attr(test, allow(clippy::assert_is_empty, clippy::too_many_lines))]
 
 mod add;
+mod agent_tools;
 mod ai;
 mod arxiv;
 mod bibtex;
@@ -26,6 +27,7 @@ pub mod research;
 mod resolve;
 pub mod review;
 mod search;
+mod source;
 mod style_switch;
 mod suggest;
 mod text;
@@ -35,6 +37,10 @@ mod zotero;
 pub use add::{
     BibContext, ItemResult, ReadyEntry, Resolved, Status, add_reference, append_entries,
     bib_context, commit_reference, new_entry, resolve_items, resolve_references, split_input,
+};
+pub use agent_tools::{
+    BibBrief, FetchedBibtex, FoundWork, LiteraturePaper, MatchLevel, bib_entries, fetch_bibtex,
+    literature_search, search_bib,
 };
 pub use ai::Model;
 pub use arxiv::{Paper, arxiv_record_from_atom, search_arxiv};
@@ -69,6 +75,10 @@ pub use html::{HtmlCitation, parse_html_meta, read_html_citation, title_fits_pag
 pub use http::{Endpoints, Http};
 pub use resolve::{Candidate, Found, FoundRecord, Resolver, title_match};
 pub use search::{Connection, SearchConfig, WebHit, reference_records, web_search};
+pub use source::{
+    Located, SourceAsk, SourceText, locate_source, place_quote, prepare_claim, quote_in,
+    read_source_answer, write_claim,
+};
 pub use style_switch::{
     BibSetup, CitationStandard, DocLanguage, Switched, detect_setup, one_edit, switch_standard,
 };
