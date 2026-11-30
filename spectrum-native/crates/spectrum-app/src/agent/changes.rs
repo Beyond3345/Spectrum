@@ -51,13 +51,63 @@ impl AgentPanel {
                 if let Some(review) = &mut this.review {
                     review.sync(&this.tray);
                 }
+                let wanted = std::mem::take(&mut this.review_on_read);
                 if this.tray.is_empty() {
                     this.review = None;
+                } else if wanted {
+                    this.sitting = Sitting::default();
+                    this.review = Some(super::review::ReviewState::new(&this.tray, cx));
                 }
                 cx.emit(AgentPanelEvent::Changed);
                 cx.notify();
             });
         });
+    }
+
+    /// The Assistant's suggested edits to review here (A4, 2.8's Review diff): a thread of their own holding them as
+    /// a proposal, `(path, file now, proposed)` each, whose review opens once the tray is read. They are applied,
+    /// rejected or edited as the agent's own are, after the sitting's checkpoint. `false` while a turn runs.
+    pub fn review_offered(
+        &mut self,
+        changes: Vec<(String, String, String)>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if self.running.is_some() || changes.is_empty() {
+            return false;
+        }
+        self.new_thread(cx);
+        let names: Vec<&str> = changes
+            .iter()
+            .map(|(p, _, _)| p.rsplit('/').next().unwrap_or(p))
+            .collect();
+        let ask = format!("Review the Assistant’s changes to {}.", names.join(", "));
+        let changes = changes
+            .into_iter()
+            .map(|(file_path, original, proposed)| thread::StoredChange {
+                file_path,
+                original: Some(original),
+                proposed: Some(proposed),
+                ..thread::StoredChange::default()
+            })
+            .collect();
+        self.thread.messages = vec![
+            thread::ChatMessage::new(true, ask, None),
+            thread::ChatMessage::new(
+                false,
+                "The Assistant’s suggested changes, to apply, reject or edit one at a time.",
+                Some(Meta {
+                    changes,
+                    ..Meta::default()
+                }),
+            ),
+        ];
+        self.tab = super::panel::Tab::Spectrum;
+        self.review_on_read = true;
+        self.save_thread(cx);
+        self.refresh_tray(cx);
+        window.focus(&self.focus_handle, cx);
+        true
     }
 
     pub fn open_review(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -93,6 +143,7 @@ impl AgentPanel {
         self.applying = Some((vec![path.clone()], left));
         cx.emit(AgentPanelEvent::Apply(ApplyRequest {
             writes: vec![(path, content)],
+            bytes: Vec::new(),
             checkpoint,
         }));
     }
@@ -192,7 +243,11 @@ impl AgentPanel {
         self.applying = Some((paths, None));
         let checkpoint = self.sitting.due(every);
         self.review = None;
-        cx.emit(AgentPanelEvent::Apply(ApplyRequest { writes, checkpoint }));
+        cx.emit(AgentPanelEvent::Apply(ApplyRequest {
+            writes,
+            bytes: Vec::new(),
+            checkpoint,
+        }));
     }
 
     pub(super) fn every_apply(cx: &App) -> bool {

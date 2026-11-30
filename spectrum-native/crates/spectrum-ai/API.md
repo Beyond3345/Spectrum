@@ -44,7 +44,8 @@ the crate; the ledger links here.
   `initialise(root, run_dir, Mode::{Isolated, Direct}, withheld_fn) -> Initialised` (baseline + `work/`; Direct saves a
   `before-ai` checkpoint and refuses when a file could not be saved), `capture_proposal(&Run)`, `changes(&Run) ->
   Vec<Change>` (SHA-256 checked), `apply_changes(run, selected, expected, own, checkpoint) -> Vec<Applied>` (3-way merge,
-  `apply-<id>/journal.json`), `recoveries`, `recover_apply`, `rebase_change`, `refresh_draft`, `read_current`,
+  `apply-<id>/journal.json`), `recoveries`, `recover_apply`, `dismiss_recovery` (kept as it is), `proposed_file(run,
+  change)` (a binary change's bytes, hash-checked, refused if the user changed the file), `rebase_change`, `refresh_draft`, `read_current`,
   `agent_hidden(rel)`, `agent_hidden_name`, `safe_join`, `file_hash`, `unique_id`. `WorkspaceError` (Display = user copy).
 - `sandbox`: `spawn_agent_process(SpawnOptions { command, args, workspace, home, runtime_paths, forbidden_roots, env,
   offline, gate: Option<GateOptions>, local_ports, loopback, spectrum_ports, windows_worker, windows_tier }) ->

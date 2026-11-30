@@ -62,6 +62,8 @@ pub enum Dot {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ApplyRequest {
     pub writes: Vec<(String, Option<String>)>,
+    /// Files written whole as they are (a local agent's binary files), never open in an editor.
+    pub bytes: Vec<(String, Vec<u8>)>,
     /// Save a "Before AI changes" checkpoint first (one per review sitting, or each time).
     pub checkpoint: bool,
 }
@@ -157,6 +159,8 @@ pub struct AgentPanel {
     pub(super) tray_task: Task<()>,
     pub(super) open_task: Task<()>,
     pub(super) review: Option<super::review::ReviewState>,
+    /// Open the review once the tray is read (the Assistant's changes, A4).
+    pub(super) review_on_read: bool,
     /// The review's PDF before and after (AG24).
     pub(super) compare: Option<super::compare::Compare>,
     pub(super) sitting: Sitting,
@@ -298,6 +302,7 @@ impl AgentPanel {
             tray_task: Task::ready(()),
             open_task: Task::ready(()),
             review: None,
+            review_on_read: false,
             compare: None,
             sitting: Sitting::default(),
             applying: None,

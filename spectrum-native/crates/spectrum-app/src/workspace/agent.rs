@@ -283,6 +283,11 @@ impl WorkspaceView {
             else {
                 return;
             };
+            let disk = disk
+                .into_iter()
+                .map(|(path, text)| (path, text.map(String::into_bytes)))
+                .chain(request.bytes.into_iter().map(|(path, b)| (path, Some(b))))
+                .collect();
             let root2 = root.clone();
             let written = cx
                 .background_executor()
@@ -675,12 +680,12 @@ fn page_png_blocking(pdf: &Path, page: usize) -> Option<Vec<u8>> {
 /// Writes closed files atomically and moves deletions to the Bin; stops at the first failure.
 fn write_closed(
     root: &Path,
-    writes: Vec<(String, Option<String>)>,
+    writes: Vec<(String, Option<Vec<u8>>)>,
 ) -> Result<(), spectrum_core::UserNotice> {
     for (path, content) in writes {
         let rel = Path::new(&path);
         match content {
-            Some(text) => {
+            Some(bytes) => {
                 let abs = crate::file_ops::editable(root, rel)?;
                 if let Some(dir) = abs.parent() {
                     std::fs::create_dir_all(dir).map_err(|e| {
@@ -690,7 +695,7 @@ fn write_closed(
                         )
                     })?;
                 }
-                spectrum_core::write_atomic(&abs, text.as_bytes()).map_err(|e| e.notice())?;
+                spectrum_core::write_atomic(&abs, &bytes).map_err(|e| e.notice())?;
             }
             None => crate::file_ops::move_to_bin(root, rel)?,
         }

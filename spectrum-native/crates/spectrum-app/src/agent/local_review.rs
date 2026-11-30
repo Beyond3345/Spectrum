@@ -1,6 +1,6 @@
 //! A local agent's changes reviewed hunk by hunk (2.8's `HunkReview` for a session): each file's changes against
 //! the file as it is now, each applied or rejected by itself, a deleted file whole. What is written goes through
-//! the workspace (a "Before AI changes" checkpoint before the first); a file settled whole becomes the base of
+//! the workspace (a "Before AI changes" checkpoint before the first), a binary file's bytes too; a file settled whole becomes the base of
 //! the agent's copy, applied or rejected, so the agent goes on from there (AG34).
 
 use gpui_kit::{
@@ -12,6 +12,7 @@ use spectrum_theme::{RADIUS_CARD, SpectrumTheme};
 
 use super::hunks::{self, Choice};
 use super::panel::{AgentPanel, AgentPanelEvent, ApplyRequest};
+use super::transcript::Item;
 use super::view::{Tone, button};
 
 /// One file under review: what is left of its change, and the file as it is now.
@@ -19,6 +20,8 @@ use super::view::{Tone, button};
 pub struct LocalFile {
     pub path: String,
     pub deleted: bool,
+    /// A binary file, applied or rejected whole: its size in bytes.
+    pub binary: Option<u64>,
     pub original: String,
     pub proposed: String,
     pub current: Option<String>,
@@ -35,7 +38,7 @@ impl LocalFile {
 
     /// Nothing left to review.
     fn done(&self) -> bool {
-        if self.deleted {
+        if self.deleted || self.binary.is_some() {
             return false;
         }
         let r = self.review();
@@ -43,17 +46,17 @@ impl LocalFile {
     }
 }
 
-/// The files of a turn's changes that can be reviewed in text; the project's files read as they are now.
+/// The files of a turn's changes to review, text against the project's files as they are now.
 pub fn files_of(changes: &[Change], current: impl Fn(&str) -> Option<String>) -> Vec<LocalFile> {
     changes
         .iter()
-        .filter(|c| !c.binary)
         .map(|c| LocalFile {
             path: c.path.clone(),
             deleted: c.kind == ChangeKind::Deleted,
+            binary: c.binary.then_some(c.size),
             original: c.original.clone().unwrap_or_default(),
             proposed: c.proposed.clone().unwrap_or_default(),
-            current: current(&c.path),
+            current: if c.binary { None } else { current(&c.path) },
         })
         .collect()
 }
@@ -106,10 +109,15 @@ impl AgentPanel {
         .detach();
     }
 
+    /// Shows a turn's changes under review without an agent (snapshots).
+    pub fn show_local_review(&mut self, changes: Vec<Change>, cx: &mut Context<Self>) {
+        self.local.changes = changes;
+        self.local_review_open(cx);
+    }
+
     /// Writes what a choice gave, then makes a file settled whole the base of the agent's copy.
     #[allow(
         clippy::option_option,
-        clippy::needless_pass_by_value,
         reason = "nothing to write, a file to write, or a deletion"
     )]
     fn local_settle(
@@ -119,49 +127,198 @@ impl AgentPanel {
         left: Option<super::local_review::LocalFile>,
         cx: &mut Context<Self>,
     ) {
-        let Some(files) = &mut self.local.review else {
-            return;
-        };
-        let Some(file) = files.get(ix).cloned() else {
+        let Some(file) = self.local.review.as_ref().and_then(|f| f.get(ix)).cloned() else {
             return;
         };
         if let Some(content) = &write {
-            let checkpoint = !self.local.review_written;
-            self.local.review_written = true;
-            cx.emit(AgentPanelEvent::Apply(ApplyRequest {
-                writes: vec![(file.path.clone(), content.clone())],
-                checkpoint,
-            }));
+            self.local_write(vec![(file.path.clone(), content.clone())], Vec::new(), cx);
         }
         if let Some(left) = left {
-            files[ix] = left;
-        } else {
-            {
-                files.remove(ix);
-                // the copy's base: the file as the project holds it now
-                let now = match &write {
-                    Some(content) => content.clone(),
-                    None => file.current.clone(),
-                };
-                self.local.changes.retain(|c| c.path != file.path);
-                if let Some(session) = self.local_session() {
-                    let path = file.path.clone();
-                    cx.background_spawn(crate::runtime::spawn_tokio(async move {
-                        let _ = session
-                            .lock()
-                            .await
-                            .settle(&path, now.map(String::into_bytes))
-                            .await;
-                    }))
-                    .detach();
-                }
+            if let Some(files) = &mut self.local.review {
+                files[ix] = left;
             }
+            cx.notify();
+        } else {
+            // the copy's base: the file as the project holds it now
+            let now = match write {
+                Some(content) => content,
+                None => file.current,
+            };
+            self.local_done(&file.path, now.map(String::into_bytes), cx);
+        }
+    }
+
+    /// Apply all: the turn's changes through the workspace, which saves a checkpoint first; a binary file's bytes
+    /// read off the UI thread first, each checked as the engine checks them. What was applied becomes the base of
+    /// the agent's copy (AG34).
+    pub(super) fn local_apply(&mut self, cx: &mut Context<Self>) {
+        self.local.review = None;
+        let (binary, text): (Vec<Change>, Vec<Change>) = std::mem::take(&mut self.local.changes)
+            .into_iter()
+            .partition(|c| c.binary && c.kind != ChangeKind::Deleted);
+        let mut writes: Vec<(String, Option<String>)> = text
+            .into_iter()
+            .filter_map(|c| match (c.kind, c.proposed) {
+                (ChangeKind::Deleted, _) => Some((c.path, None)),
+                (_, Some(text)) => Some((c.path, Some(text))),
+                _ => None,
+            })
+            .collect();
+        let session = self.local_session().filter(|_| !binary.is_empty());
+        let Some(session) = session else {
+            self.local.changes.extend(binary);
+            self.local_apply_writes(writes, Vec::new(), cx);
+            return;
+        };
+        let read = crate::runtime::spawn_tokio(async move {
+            let run = session.lock().await.run.clone();
+            tokio::task::spawn_blocking(move || {
+                binary
+                    .into_iter()
+                    .map(|c| {
+                        let bytes = spectrum_ai::workspace::proposed_file(&run, &c)
+                            .map_err(|e| e.to_string());
+                        (c, bytes)
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .await
+        });
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(read)) = read.await else {
+                return;
+            };
+            let _ = this.update(cx, |this, cx| {
+                let mut bytes = Vec::new();
+                for (change, read) in read {
+                    match read {
+                        Ok(Some(b)) => bytes.push((change.path, b)),
+                        Ok(None) => writes.push((change.path, None)),
+                        // left to review
+                        Err(text) => {
+                            this.local.items.push(Item::Notice { text, error: true });
+                            this.local.changes.push(change);
+                        }
+                    }
+                }
+                this.local_apply_writes(writes, bytes, cx);
+            });
+        })
+        .detach();
+    }
+
+    fn local_apply_writes(
+        &mut self,
+        writes: Vec<(String, Option<String>)>,
+        bytes: Vec<(String, Vec<u8>)>,
+        cx: &mut Context<Self>,
+    ) {
+        if !(writes.is_empty() && bytes.is_empty()) {
+            if let Some(session) = self.local_session() {
+                let settled: Vec<(String, Option<Vec<u8>>)> = writes
+                    .iter()
+                    .map(|(p, t)| (p.clone(), t.clone().map(String::into_bytes)))
+                    .chain(bytes.iter().map(|(p, b)| (p.clone(), Some(b.clone()))))
+                    .collect();
+                cx.background_spawn(crate::runtime::spawn_tokio(async move {
+                    let s = session.lock().await;
+                    for (path, now) in settled {
+                        let _ = s.settle(&path, now).await;
+                    }
+                }))
+                .detach();
+            }
+            cx.emit(AgentPanelEvent::Apply(ApplyRequest {
+                writes,
+                bytes,
+                checkpoint: true,
+            }));
+        }
+        cx.notify();
+    }
+
+    /// Writes through the workspace, a checkpoint before this review's first write.
+    fn local_write(
+        &mut self,
+        writes: Vec<(String, Option<String>)>,
+        bytes: Vec<(String, Vec<u8>)>,
+        cx: &mut Context<Self>,
+    ) {
+        let checkpoint = !self.local.review_written;
+        self.local.review_written = true;
+        cx.emit(AgentPanelEvent::Apply(ApplyRequest {
+            writes,
+            bytes,
+            checkpoint,
+        }));
+    }
+
+    /// A file settled whole: out of the review, and `now` (the project's file as it now is) the base of the copy.
+    fn local_done(&mut self, path: &str, now: Option<Vec<u8>>, cx: &mut Context<Self>) {
+        if let Some(files) = &mut self.local.review {
+            files.retain(|f| f.path != path);
+        }
+        self.local.changes.retain(|c| c.path != path);
+        if let Some(session) = self.local_session() {
+            let path = path.to_owned();
+            cx.background_spawn(crate::runtime::spawn_tokio(async move {
+                let _ = session.lock().await.settle(&path, now).await;
+            }))
+            .detach();
         }
         if self.local.review.as_ref().is_some_and(Vec::is_empty) {
             self.local.review = None;
             self.local.review_written = false;
         }
         cx.notify();
+    }
+
+    /// A binary file, whole: the agent's bytes written through the workspace (Apply), or the project's file kept
+    /// (Reject); read off the UI thread, each checked as the engine checks them.
+    fn local_binary(&mut self, path: String, apply: bool, cx: &mut Context<Self>) {
+        let Some(change) = self.local.changes.iter().find(|c| c.path == path).cloned() else {
+            return;
+        };
+        let Some(session) = self.local_session() else {
+            return;
+        };
+        let read = crate::runtime::spawn_tokio(async move {
+            let run = session.lock().await.run.clone();
+            tokio::task::spawn_blocking(move || {
+                if apply {
+                    spectrum_ai::workspace::proposed_file(&run, &change)
+                } else {
+                    spectrum_ai::workspace::read_current(&run.root, &change.path)
+                }
+                .map_err(|e| e.to_string())
+            })
+            .await
+            .map_err(|e| e.to_string())
+        });
+        cx.spawn(async move |this, cx| {
+            let read = match read.await {
+                Ok(Ok(read)) => read,
+                Ok(Err(e)) => Err(e),
+                Err(e) => Err(e.to_string()),
+            };
+            let _ = this.update(cx, |this, cx| match read {
+                Ok(bytes) => {
+                    if apply {
+                        let (writes, bytes) = match &bytes {
+                            Some(b) => (Vec::new(), vec![(path.clone(), b.clone())]),
+                            None => (vec![(path.clone(), None)], Vec::new()),
+                        };
+                        this.local_write(writes, bytes, cx);
+                    }
+                    this.local_done(&path, bytes, cx);
+                }
+                Err(text) => {
+                    this.local.items.push(Item::Notice { text, error: true });
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
     }
 
     fn local_hunk(&mut self, ix: usize, hunk: usize, apply: bool, cx: &mut Context<Self>) {
@@ -181,6 +338,10 @@ impl AgentPanel {
         let Some(file) = self.local.review.as_ref().and_then(|f| f.get(ix)).cloned() else {
             return;
         };
+        if file.binary.is_some() && !file.deleted {
+            self.local_binary(file.path, apply, cx);
+            return;
+        }
         if file.deleted {
             let write = apply.then_some(None);
             self.local_settle(ix, write, None, cx);
@@ -233,11 +394,15 @@ impl AgentPanel {
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(f.path.clone()),
                 )
-                .child(div().text_color(theme.text_tertiary).child(if f.deleted {
-                    "Delete".to_owned()
-                } else {
-                    format!("+{added} −{removed}")
-                }))
+                .child(
+                    div()
+                        .text_color(theme.text_tertiary)
+                        .child(match (f.deleted, f.binary) {
+                            (true, _) => "Delete".to_owned(),
+                            (false, Some(size)) => format!("Binary · {}", size_words(size)),
+                            (false, None) => format!("+{added} −{removed}"),
+                        }),
+                )
                 .child(
                     button(
                         SharedString::from(format!("agent-local-file-apply-{fi}")),
@@ -264,7 +429,7 @@ impl AgentPanel {
                 .flex()
                 .flex_col()
                 .child(head);
-            if !f.deleted {
+            if !f.deleted && f.binary.is_none() {
                 for (hi, h) in r.hunks.iter().enumerate() {
                     let gone = r.mine[h.start.min(r.mine.len())..h.end.min(r.mine.len())].to_vec();
                     let line = |text: &str, sign: &str, colour, bg| {
@@ -340,6 +505,16 @@ impl AgentPanel {
     }
 }
 
+/// "12 KB", "3.4 MB".
+#[allow(clippy::cast_precision_loss, reason = "a size to read")]
+fn size_words(size: u64) -> String {
+    match size {
+        0..1024 => format!("{size} bytes"),
+        1024..1_048_576 => format!("{} KB", size.div_ceil(1024)),
+        _ => format!("{:.1} MB", size as f64 / 1_048_576.),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -348,6 +523,7 @@ mod tests {
         LocalFile {
             path: "a.tex".into(),
             deleted: false,
+            binary: None,
             original: original.into(),
             proposed: proposed.into(),
             current: Some(current.into()),
@@ -365,6 +541,24 @@ mod tests {
         // the last one rejected: nothing written, nothing left
         let (write, left) = choose(&left, None, Some(0));
         assert_eq!((write, left), (None, None));
+    }
+
+    #[test]
+    fn a_binary_file_is_reviewed_whole() {
+        let change = Change {
+            path: "figure.png".into(),
+            kind: ChangeKind::Modified,
+            binary: true,
+            before_hash: Some("a".into()),
+            after_hash: Some("b".into()),
+            size: 2048,
+            original: None,
+            proposed: None,
+        };
+        let files = files_of(&[change], |_| panic!("a binary file isn't read as text"));
+        assert_eq!(files[0].binary, Some(2048));
+        assert!(!files[0].done());
+        assert_eq!(size_words(2048), "2 KB");
     }
 
     #[test]

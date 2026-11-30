@@ -7,8 +7,8 @@ use spectrum_git::history::{self, Reason};
 use spectrum_git::merge_text;
 
 use super::{
-    Mode, Result, Run, agent_hidden, changes, file_hash, hash_of, is_id, private_dir, read_current,
-    refused, remove_file, safe_join, unique_id, write_atomic, write_json,
+    Change, Mode, Result, Run, agent_hidden, changes, file_hash, hash_of, is_id, private_dir,
+    read_current, refused, remove_file, safe_join, unique_id, write_atomic, write_json,
 };
 
 /// For a file the user settled in part: the text they chose (`None`: no file) in place of the whole proposal,
@@ -221,6 +221,34 @@ pub fn apply_changes(
         .collect())
 }
 
+/// A change applied whole (a binary file) through the app's own writes: the proposal's bytes, checked against the
+/// hash the review showed (`change.after_hash`; `None` for a deletion). Refused where the user changed the
+/// project's file since the agent started from it, as such a file can't be merged.
+pub fn proposed_file(run: &Run, change: &Change) -> Result<Option<Vec<u8>>> {
+    let rel = &change.path;
+    if agent_hidden(rel) {
+        return refused(format!(
+            "“{rel}” is a name agents may not change. Nothing was applied."
+        ));
+    }
+    let now = hash_of(read_current(&run.root, rel)?.as_deref());
+    if now != change.before_hash && now != change.after_hash {
+        return refused(format!(
+            "“{rel}” has overlapping or binary changes. Keep your work and review this conflict separately."
+        ));
+    }
+    let proposed = match &change.after_hash {
+        Some(_) => Some(std::fs::read(safe_join(&run.dir.join("proposal"), rel)?)?),
+        None => None,
+    };
+    if hash_of(proposed.as_deref()) != change.after_hash {
+        return refused(format!(
+            "The saved proposal for “{rel}” is damaged. Nothing was applied."
+        ));
+    }
+    Ok(proposed)
+}
+
 /// An apply that did not finish (Spectrum closed, or a file changed part-way), with the files it meant to write.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Recovery {
@@ -238,6 +266,11 @@ fn read_journal(run: &Run, id: &str) -> Result<Journal> {
     )?)?)
 }
 
+/// A journal that needs nothing more: finished, put back, or kept as it is.
+fn settled(state: &str) -> bool {
+    matches!(state, "complete" | "recovered" | "dismissed")
+}
+
 /// The applies of this session that need recovery.
 pub fn recoveries(run: &Run) -> Result<Vec<Recovery>> {
     let mut found = Vec::new();
@@ -247,7 +280,7 @@ pub fn recoveries(run: &Run) -> Result<Vec<Recovery>> {
             continue;
         }
         let journal = read_journal(run, &id)?;
-        if !matches!(journal.state.as_str(), "complete" | "recovered") {
+        if !settled(&journal.state) {
             found.push(Recovery {
                 id,
                 files: journal.files.into_iter().map(|f| f.path).collect(),
@@ -269,7 +302,7 @@ pub fn recover_apply(run: &Run, id: &str) -> Result<()> {
     }
     let transaction = run.dir.join(id);
     let mut journal = read_journal(run, id)?;
-    if matches!(journal.state.as_str(), "complete" | "recovered") {
+    if settled(&journal.state) {
         return refused("This application does not need recovery.".into());
     }
     let mut restore: Vec<Restore<'_>> = Vec::new();
@@ -310,4 +343,17 @@ pub fn recover_apply(run: &Run, id: &str) -> Result<()> {
     }
     journal.state = "recovered".into();
     Ok(write_json(&transaction.join("journal.json"), &journal)?)
+}
+
+/// Leaves the files of an unfinished apply as they are now: its journal is offered no more.
+pub fn dismiss_recovery(run: &Run, id: &str) -> Result<()> {
+    if !is_transaction(id) {
+        return refused("Invalid recovery id.".into());
+    }
+    let mut journal = read_journal(run, id)?;
+    journal.state = "dismissed".into();
+    Ok(write_json(
+        &run.dir.join(id).join("journal.json"),
+        &journal,
+    )?)
 }
