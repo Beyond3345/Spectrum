@@ -8,6 +8,7 @@ pub(crate) mod kit;
 pub mod maths;
 pub mod plots;
 pub mod structures;
+pub mod tikzcd;
 pub mod venn;
 
 use crate::studio::Studios;
