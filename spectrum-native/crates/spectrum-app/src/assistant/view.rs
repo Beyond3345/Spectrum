@@ -108,6 +108,7 @@ impl AssistantPanel {
             )
             .child(div().flex_1().min_w(px(4.)))
             .children(status)
+            .child(self.history_menu(theme, cx))
             .child(
                 IconButton::plain("assistant-new", IconName::SquarePen, theme)
                     .tooltip("New chat")
@@ -152,8 +153,9 @@ impl AssistantPanel {
                 ))
                 .child("Translate")
                 .child(icon(SpectrumIcon::ChevronDown, 11., theme.text_tertiary)),
-            move |menu, _, _| {
-                LANGUAGES.iter().fold(menu, |menu, language| {
+            move |menu, _, cx| {
+                let project = this.upgrade().is_some_and(|p| p.read(cx).translate_project);
+                let menu = LANGUAGES.iter().fold(menu, |menu, language| {
                     let this = this.clone();
                     menu.item(
                         PopupMenuItem::new(*language).on_click(move |_, window, cx| {
@@ -161,7 +163,22 @@ impl AssistantPanel {
                             let _ = this.update(cx, |p, cx| p.quick(action, window, cx));
                         }),
                     )
-                })
+                });
+                let scope = |label: &'static str, whole: bool| {
+                    let this = this.clone();
+                    PopupMenuItem::new(label)
+                        .checked(project == whole)
+                        .on_click(move |_, _, cx| {
+                            let _ = this.update(cx, |p, cx| {
+                                p.translate_project = whole;
+                                cx.notify();
+                            });
+                        })
+                };
+                menu.separator()
+                    .label("Scope")
+                    .item(scope("Selection or current file", false))
+                    .item(scope("Whole project (Spectrum agent)", true))
             },
         );
         div()
@@ -280,6 +297,27 @@ impl AssistantPanel {
             .into_any_element()
     }
 
+    /// After an answer with changes: the chat can go on in the Spectrum agent (2.8's suggestion card).
+    fn continue_card(&self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let id = self.chats.thread.id.clone();
+        let offered = self
+            .entries
+            .last()
+            .is_some_and(|e| !e.user && e.note.is_some());
+        (offered && !id.is_empty() && self.running.is_none()).then(|| {
+            pill(
+                "assistant-continue",
+                IconName::Send,
+                "Continue in Spectrum agent",
+                theme,
+            )
+            .on_click(cx.listener(move |_, _, _, cx| {
+                cx.emit(AssistantEvent::ContinueInAgent(id.clone()));
+            }))
+            .into_any_element()
+        })
+    }
+
     fn fix_card(theme: &SpectrumTheme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         div()
             .p(px(10.))
@@ -376,6 +414,7 @@ impl AssistantPanel {
                     .child(div().flex_1().min_w_0().child(Textarea::new(&self.input)))
                     .child(send),
             )
+            .child(div().flex().child(self.model_menu(theme, cx)))
     }
 }
 
@@ -419,6 +458,7 @@ impl Render for AssistantPanel {
                     .gap(px(12.))
                     .children(empty)
                     .children(entries)
+                    .children(self.continue_card(&theme, cx))
                     .when(self.fix_offer, |d| d.child(Self::fix_card(&theme, cx))),
             )
             .child(self.composer(&theme, cx))

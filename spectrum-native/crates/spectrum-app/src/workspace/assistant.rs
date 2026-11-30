@@ -119,7 +119,12 @@ impl WorkspaceView {
             weak.upgrade().and_then(|w| w.read(cx).selection_label(cx))
         });
         let source = self.source(cx);
-        let panel = cx.new(|cx| AssistantPanel::new(context, selection, source, window, cx));
+        let root = self.root.clone();
+        let panel = cx.new(|cx| {
+            let mut p = AssistantPanel::new(context, selection, source, window, cx);
+            p.set_root(root, cx);
+            p
+        });
         // display maths is drawn by the bundled Typst
         let toolchain = super::compile::toolchain(cx);
         let to = panel.downgrade();
@@ -196,6 +201,23 @@ impl WorkspaceView {
             AssistantEvent::OpenFile(rel) => self.open(Path::new(rel), window, cx),
             AssistantEvent::ShowInstructions => self.show_instructions(window, cx),
             AssistantEvent::ShowReferences => self.show_reference_helper(true, window, cx),
+            AssistantEvent::AgentTask(prompt) => {
+                self.set_agent_open(true, window, cx);
+                if let Some(agent) = &self.agent {
+                    agent.panel.update(cx, |p, cx| {
+                        p.take_task(prompt, "", None, false, None, window, cx);
+                    });
+                }
+            }
+            AssistantEvent::ContinueInAgent(id) => {
+                self.set_assistant_open(false, window, cx);
+                self.set_agent_open(true, window, cx);
+                if let Some(agent) = &self.agent {
+                    agent
+                        .panel
+                        .update(cx, |p, cx| p.open_thread(id.clone(), cx));
+                }
+            }
             AssistantEvent::Edits {
                 entry,
                 path,

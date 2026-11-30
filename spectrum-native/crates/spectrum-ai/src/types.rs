@@ -87,6 +87,8 @@ pub struct Request {
     /// A key for a conversation a tool loop sends again at every step, which asks the provider to cache its
     /// prefix. One-off requests leave it out: a cache written and never read costs more than none.
     pub cache_key: Option<String>,
+    /// A model of the role's provider to use instead of the role's own (a chat's choice in its menu).
+    pub model: Option<String>,
     pub cancel: CancellationToken,
 }
 
@@ -100,6 +102,7 @@ impl Request {
             max_tokens: None,
             temperature: Some(0.2),
             cache_key: None,
+            model: None,
             cancel: CancellationToken::new(),
         }
     }

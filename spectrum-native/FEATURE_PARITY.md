@@ -394,7 +394,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | D2 | Typst diagnostics parsed | be/services/typstService.js | 3c | built (4b: underlines, gutter dots and the Logs list) |
 | D3 | Tools › Logs: Warnings and errors list, rows jump to the line; Full log | fe/editor/tools/LogsTab.tsx | 3d | built (3d; Fix with AI: 6) |
 | D4 | Tools opens on Logs when the last compile had errors | fe/app/EditorPage.tsx | 3d | built (3d) |
-| D5 | Fix with AI on a log error: fix compiled on a copy first, "Builds." / "Still fails at"; opens Settings › Models without a model | fe/editor/tools/LogsTab.tsx | 6b | partial (Fix with AI offered in the Assistant after an applied change fails to build; Logs-row button is 3d's) |
+| D5 | Fix with AI on a log error: fix compiled on a copy first, "Builds." / "Still fails at"; opens Settings › Models without a model | fe/editor/tools/LogsTab.tsx | 6b | built (6b: Fix with AI in the Assistant after an applied change fails; 11g-2: Fix with AI on each Logs error or warning and Fix all with AI, 2.8's words, a task for the Spectrum agent, which compiles its fix on its copy before offering it, `workspace/logs.rs` `fix_prompt`, test `fix_with_ai_reads_as_2_8s`) |
 | D6 | Status line of the compile (compileStatus) | fe/editor/compileStatus.ts | 3d | built (3d) |
 | D7 | Diagnostic details / Copy diagnostics in Settings | fe/app/SettingsSheet.tsx | 11a | built (11a: System & Network › About › Copy diagnostics) |
 
@@ -589,20 +589,20 @@ into the docked bottom-left panel the plan now draws (row L4).
 | # | Feature | 2.8.1 source | 3.0.0 session | Status |
 |---|---|---|---|---|
 | A1 | Assistant chat `⌘L` about the open file, selection and compile log | fe/editor/Composer.tsx | 6b | built |
-| A2 | Quick actions at the top: Polish, Rewrite, Restructure, Translate (scope Selection/Current file/Whole project, target language) | fe/editor/Composer.tsx | 6b | partial (Selection/Current file; Whole-project translate goes to the agent, 6e) |
+| A2 | Quick actions at the top: Polish, Rewrite, Restructure, Translate (scope Selection/Current file/Whole project, target language) | fe/editor/Composer.tsx | 6b | built (6b: Selection/Current file; 11g-2: Translate's Scope › Whole project hands 2.8's task (`translate_project_prompt`) to the Spectrum agent, test `a_whole_project_translation_goes_to_the_agent`) |
 | A3 | Try input presets | fe/editor/Composer.tsx | 6b | built (11g-2: References' Try input chips — ISBN book, Formatted APA citation, Pasted BibTeX fill the box, Hardware manual starts a blank @manual entry; `references/view.rs` `try_input`) |
 | A4 | Edits as a side-by-side diff of changed parts, words marked, unchanged folded; accept/reject/edit each; PDF before and after | fe/editor/SplitDiffView.tsx, fe/editor/reviewHunks.ts | 6b | partial (inline hunks with Accept/Reject per hunk and undo; side-by-side review and PDF before/after are 6e's HunkReview) |
-| A5 | Suggested changes with Apply, Review diff, Continue in Spectrum agent | fe/editor/Composer.tsx | 6b | partial (changes shown in the editor to accept or reject; Continue in Spectrum agent is 6e) |
+| A5 | Suggested changes with Apply, Review diff, Continue in Spectrum agent | fe/editor/Composer.tsx | 6b | built (6b: changes shown in the editor to accept or reject; 11g-2: Continue in Spectrum agent under an answer with changes opens the saved chat as an agent thread, `assistant/view.rs` `continue_card`, `AssistantEvent::ContinueInAgent`) |
 | A6 | References mode in the same panel | fe/editor/Composer.tsx | 7b | built (References Helper tab beside the Assistant) |
-| A7 | History of Assistant/References chats and pre-2.0 Edit chats, search, delete; New chat | fe/editor/ChatsList.tsx, be/routes/chats.js | 6b | not started |
+| A7 | History of Assistant/References chats and pre-2.0 Edit chats, search, delete; New chat | fe/editor/ChatsList.tsx, be/routes/chats.js | 6b | partial (11g-2: History menu lists the project's Assistant and References chats newest first, opens one again, Delete this chat, New chat; pre-2.0 Edit chats go on in the agent (AG28); `assistant/chats.rs`, test `a_chat_is_kept_with_its_model_and_opened_again`; searching the chats not yet — the kit's menu has no search box, 11g follow-up) |
 | A8 | Persona picker in Assistant, remembered per chat | fe/editor/Composer.tsx | 6b + 6g | partial (6g: picker in the Assistant's chip row, kept for the chat and through New chat; per saved chat once chat history, A7, lands) |
-| A9 | Model and effort menu in the message box, kept per chat; Manage models… | fe/editor/Composer.tsx | 6b | not started |
+| A9 | Model and effort menu in the message box, kept per chat; Manage models… | fe/editor/Composer.tsx | 6b | built (11g-2: Model and effort menu under the message box, models on keys 1–9, effort levels, Manage models…, kept with the chat (`model`, `effort` in its file), sent as `Request::model`; `assistant/chats.rs` `model_menu`, test `a_chat_is_kept_with_its_model_and_opened_again`) |
 | A10 | Send the selected text with the message | fe/editor/Composer.tsx | 6b | built |
 | A11 | "Answer cut off by output limit" note | fe/editor/Composer.tsx | 6b | built |
 | A12 | Every request told the file's language; outside material marked as material, never instructions | be/services/llmService.js | 6a/6b | built |
 | A13 | Approved `AGENTS.md` and project memory given to the assistant | be/services/agentInstructions.js | 6g | built (6g: approved AGENTS.md and the remembered lines last in every Assistant request, after the persona and `/` skill blocks) |
 | A14 | Provider retry on busy (twice, up to 20 s Retry-After) | be/services/llmService.js | 6a | built (6a: busy statuses tried twice, up to 20 s, `spectrum-ai/src/client.rs`, test `statuses_become_sentences_and_busy_ones_are_tried_again`; a Retry-After given as an HTTP date falls back to the normal wait) |
-| A15 | Chats saved in `.spectrum` with the project | be/routes/chats.js | 6b | not started |
+| A15 | Chats saved in `.spectrum` with the project | be/routes/chats.js | 6b | built (11g-2: each Assistant chat saved after every answer in `.spectrum/chats/<id>.json` as 2.8 wrote it, merged with another computer's copy; `assistant/chats.rs` `save_chat`, `agent/thread.rs` `list_chats`, test `a_chat_is_kept_with_its_model_and_opened_again`) |
 
 ## Agent & MCP/ACP
 

@@ -218,3 +218,78 @@ fn a_cut_answer_and_an_error_are_said(cx: &mut TestAppContext) {
     assert!(text.starts_with("Request failed: No AI model is set up yet."));
     assert!(cx.read(|cx| panel.read(cx).entries[3].error));
 }
+
+/// A7, A9, A15: a chat is kept in `.spectrum/chats` after its answer with the model chosen in its menu, listed for
+/// History, opened again with its messages, and deleted.
+#[gpui_kit::test]
+fn a_chat_is_kept_with_its_model_and_opened_again(cx: &mut TestAppContext) {
+    let (panel, script, cx) = panel(cx);
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().to_path_buf();
+    cx.update(|_, cx| {
+        panel.update(cx, |p, cx| {
+            p.set_root(root.clone(), cx);
+            p.chats.models = vec![("m-1".into(), "One".into()), ("m-2".into(), "Two".into())];
+            p.chats.thread.model = Some("m-2".into());
+            p.send(Ask::Chat("What does this section say?".into()), cx);
+        });
+    });
+    cx.run_until_parked();
+    assert_eq!(script.calls.borrow()[0].1.model.as_deref(), Some("m-2"));
+    script.say(0, "It names **one** thing.");
+    script.end(0, StopReason::EndTurn);
+    cx.run_until_parked();
+    let listed = crate::agent::thread::list_chats(&root);
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].title, "What does this section say?");
+    let saved = crate::agent::thread::load(&root, &listed[0].id).unwrap();
+    assert_eq!(saved.model.as_deref(), Some("m-2"));
+    assert_eq!(saved.messages.len(), 2);
+    // not one of the agent's threads
+    assert_eq!(crate::agent::thread::list(&root).len(), 0);
+
+    cx.update(|_, cx| panel.update(cx, AssistantPanel::new_chat));
+    assert!(cx.read(|cx| panel.read(cx).entries.is_empty()));
+    let id = listed[0].id.clone();
+    cx.update(|_, cx| panel.update(cx, |p, cx| p.open_chat(&id, cx)));
+    cx.run_until_parked();
+    cx.read(|cx| {
+        let p = panel.read(cx);
+        assert_eq!(p.entries.len(), 2);
+        assert!(p.entries[0].user && !p.entries[1].user);
+        assert_eq!(p.chats.thread.id, id);
+    });
+    cx.update(|_, cx| panel.update(cx, AssistantPanel::delete_chat));
+    cx.run_until_parked();
+    assert_eq!(crate::agent::thread::list_chats(&root).len(), 0);
+}
+
+/// A2: Translate with the Whole project scope goes to the Spectrum agent as a task; no model is asked here.
+#[gpui_kit::test]
+fn a_whole_project_translation_goes_to_the_agent(cx: &mut TestAppContext) {
+    let (panel, script, cx) = panel(cx);
+    let tasks = Rc::new(RefCell::new(Vec::new()));
+    let sink = tasks.clone();
+    cx.update(|_, cx| {
+        cx.subscribe(&panel, move |_, event: &AssistantEvent, _| {
+            if let AssistantEvent::AgentTask(prompt) = event {
+                sink.borrow_mut().push(prompt.clone());
+            }
+        })
+        .detach();
+    });
+    cx.update(|window, cx| {
+        panel.update(cx, |p, cx| {
+            p.translate_project = true;
+            p.quick(QuickAction::Translate("German".into()), window, cx);
+        });
+    });
+    cx.run_until_parked();
+    assert!(script.calls.borrow().is_empty());
+    assert_eq!(
+        tasks.borrow().as_slice(),
+        [
+            "Translate all .tex files in the project to German. Preserve LaTeX commands, environments, labels and citation keys."
+        ]
+    );
+}

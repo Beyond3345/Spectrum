@@ -727,7 +727,7 @@ impl AgentPanel {
 
 /// The level shown for an effort, and its colour slot.
 /// A thread's saved effort (`"default"`, `"fast"` or a level).
-fn effort_of(word: &str) -> Option<Effort> {
+pub(crate) fn effort_of(word: &str) -> Option<Effort> {
     match word {
         "default" => Some(Effort::Default),
         "fast" => Some(Effort::Fast),
@@ -738,7 +738,7 @@ fn effort_of(word: &str) -> Option<Effort> {
     }
 }
 
-pub(super) fn effort_word(effort: Effort) -> (&'static str, usize) {
+pub(crate) fn effort_word(effort: Effort) -> (&'static str, usize) {
     match effort {
         Effort::Default => ("Recommended", 2),
         Effort::Fast => ("Fast", 1),
