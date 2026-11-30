@@ -2,10 +2,13 @@
 //! shapes of its first builds plus Terminal and Manual step, straight, right-angled and curved
 //! arrows, written and read back line for line. It is here to prove the frame end to end; session
 //! 9e adds the rest of 2.8's TikZ mode (states and loops, containers, swimlanes, block-diagram
-//! parts, bent pairs), fletcher, Mermaid and the Automata and Control Blocks sub-tabs. Until then a
-//! drawing with any of those opens as code, its last line kept.
+//! parts, bent pairs), fletcher, Mermaid and the Automata and Control Blocks sub-tabs. The
+//! `fletcher` and `mermaid` modules hold their code writers and parsers, which the 9e UI pass plugs
+//! in; until then a drawing in either opens as code, its last line kept.
 
 mod canvas;
+pub mod fletcher;
+pub mod mermaid;
 mod model;
 mod parse;
 mod tikz;

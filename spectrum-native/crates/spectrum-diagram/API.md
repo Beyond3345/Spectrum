@@ -104,3 +104,21 @@ the crate; the ledger links here.
 - Tests: `cargo test -p spectrum-diagram circuits` (writer, reader, edits, label layout, no overlapping labels, the
   studio through `Session`); the snapshot test adds `composer-circuit*` (its symbols drawn by this Mac's pdflatex).
 
+## Session 9e: the Graphs & Flow backends (fletcher and Mermaid)
+
+- **`studios::graphs::fletcher`** (DC49, 2.8's `modes/fletcher/code.ts` over the backend's `latex/flowchart.js`):
+  the Graphs model written as a Typst fletcher diagram, byte for byte 2.8.1's on its three fletcher starters.
+  `fletcher_for(typst_version) -> "0.5.8" | "0.5.5"`, `code(model, raw, typst_version) -> Result<DiagramCode,
+  StudioError>` (the import line follows the project's Typst version), `parse(picture, current: Option<&Drawing>) ->
+  Result<Parsed, ParseError>` (every node and edge is written again, and only a line that comes back exactly is taken;
+  the rest are raw blocks at their element, so nothing is quietly rewritten). Every shape 2.8's flowchart mode has:
+  the automata (state, accepting, a start arrow), flowchart (cylinder, document, trapezium), model architecture
+  (operator, stack, container with its ×N) and 2.5 shapes (terminal, manualInput, offPage, gain, takeoff, swimlane),
+  with loops, bent arrows, junction signs, label sides and positions.
+- **`studios::graphs::mermaid`** (DC48): all eleven `TEMPLATES` of `modes/mermaid/templates.ts` (flowchart,
+  sequence, class, state, gantt, er, pie, xychart, mindmap, timeline, gitgraph), `template(id)`,
+  `empty_model()`, `code(model)`, `parse(picture)`; and the render/export helpers of `render.ts` and `pdf.ts`:
+  `config(dark)` and `SECURE` (the keys a diagram's own `%%{init}%%` line or front matter may not widen, dropped at
+  any depth by `applied(dark, code)`), `svg_size(svg)`, `image_svg(svg)` (the SVG at its own width and height and
+  with no container style, before it is rasterised), `RASTER_SCALE`, `png_size(png)` and `png_to_pdf(png, scale)`
+  (one PDF page at the picture's CSS size, the PNG's pixels embedded as a Flate-compressed image).

@@ -11,6 +11,8 @@ publish = false
 base64.workspace = true
 # the date in a conflicted copy's name, in local time
 chrono.workspace = true
+# a Mermaid PNG's pixels compressed into its PDF page
+flate2.workspace = true
 futures.workspace = true
 gpui-kit.workspace = true
 # the preview's page as a RenderImage frame (the version GPUI renders into), and Export PNG
