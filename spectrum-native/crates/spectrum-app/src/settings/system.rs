@@ -5,13 +5,13 @@ use super::SettingsView;
 use super::catalogue::Field;
 use crate::runtime::spawn_tokio;
 use gpui_kit::{
-    AnyElement, ClipboardItem, Context, FontWeight, IntoElement, ParentElement, SharedString,
-    Styled, Subscription, Window, div, prelude::*, px,
+    AnyElement, ClipboardItem, Context, Entity, FontWeight, IntoElement, ParentElement,
+    SharedString, Styled, Subscription, Window, div, prelude::*, px,
 };
 use spectrum_compile::{CheckStatus, EngineList, SystemChecker, SystemReport};
 use spectrum_core::{UserNotice, net};
 use spectrum_theme::SpectrumTheme;
-use spectrum_ui::input::Input;
+use spectrum_ui::input::{Input, InputState};
 use spectrum_ui::menu::PopupMenuItem;
 use spectrum_ui::{
     PillButton, SpectrumIcon, Tone, field_box, icon, menu_button, setting_row, sheet, status_chip,
@@ -65,6 +65,8 @@ pub(crate) struct PaneState {
     pub draft_colour: String,
     /// The provider being connected (a preset id or `custom`).
     pub connecting: Option<String>,
+    /// The Models pane's filter over the menus' models (session 11g-3).
+    pub models_filter: Option<Entity<InputState>>,
     /// Editor colours: the dark theme's, else the light one's.
     pub dark_colours: bool,
     pub licences: bool,

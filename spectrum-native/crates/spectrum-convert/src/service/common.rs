@@ -157,18 +157,6 @@ pub(crate) fn line_of(source: &str, snippet: &str) -> Option<usize> {
     source.find(&key).map(|at| line_at(source, at))
 }
 
-/// A short random name part, for a temporary file.
-pub(crate) fn random_suffix() -> String {
-    use std::hash::{BuildHasher, Hasher};
-    let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
-    hasher.write_u128(
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| d.as_nanos()),
-    );
-    format!("{:x}", hasher.finish())
-}
-
 /// Now as `new Date().toISOString()`: `2026-11-29T05:03:00.123Z`.
 pub(crate) fn iso_now() -> String {
     let now = SystemTime::now()

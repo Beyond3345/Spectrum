@@ -379,3 +379,26 @@ GitHub signed in), so the upgrade path is real. Tick each box; note anything odd
 - [ ] Antigravity (agy.exe) runs isolated.
 - [ ] A Codex adapter installs and later updates.
 - [ ] Stop ends the agent's whole process tree.
+
+## Self-updater
+
+- [ ] The update pill opens the Update sheet, and the download shows progress.
+- [ ] Cancel, then retry: the download resumes where it stopped.
+- [ ] Restart to Update: Spectrum quits, setup updates without a UAC prompt, and Spectrum relaunches on the new version.
+- [ ] The downloaded setup has no Zone.Identifier (no Mark of the Web).
+- [ ] A tampered manifest falls back to the Release page.
+
+## Installer and packaging
+
+- [ ] Spectrum_3.0.0_x64-setup.exe installs per user with no UAC prompt; the Start menu entry and uninstaller appear.
+- [ ] Installing over 2.8.x keeps projects, settings and keys.dpapi, and 2.8's leftovers are cleaned up.
+- [ ] Repair and Uninstall work; uninstall removes only Spectrum's own files.
+- [ ] .tex/.bib become Spectrum's only where no other app had claimed them; Open with lists Spectrum for every listed type.
+- [ ] The installer looks right at 150% and 200% scaling on Windows 10 and 11.
+- [ ] Updating while Spectrum is open waits for it to close (locked-process timeout), then relaunches.
+- [ ] A failed install rolls back to the previous version.
+
+## Trust and uninstall (CI fixes)
+
+- [ ] Trust a project, delete its folder and put a different folder with the same name in its place within a few seconds: Spectrum asks for trust again.
+- [ ] Uninstall removes the Start Menu and desktop shortcuts.

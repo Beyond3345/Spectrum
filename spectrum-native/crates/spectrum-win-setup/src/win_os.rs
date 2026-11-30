@@ -296,13 +296,15 @@ impl Setup {
                 check_data_path(path, &self.folders.documents)?;
             }
         }
+        // shortcuts first, while Spectrum.exe still exists: telling ours from another app's compares
+        // resolved paths, and a target already deleted can't be resolved (8.3 names like RUNNER~1)
+        shell::set_shortcuts(&self.folders, dir, Integration::NONE)?;
         for file in installed.iter().rev() {
             if file == Path::new(SETUP) && running_from_install {
                 continue;
             }
             remove_installed(dir, file)?;
         }
-        shell::set_shortcuts(&self.folders, dir, Integration::NONE)?;
         registry::unregister(&self.registry, dir)?;
         if self.options.remove_data {
             for path in &data_folders {

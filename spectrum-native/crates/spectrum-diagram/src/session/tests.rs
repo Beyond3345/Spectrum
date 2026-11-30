@@ -35,8 +35,93 @@ fn every_2_8_file_round_trips_byte_for_byte_when_nothing_changed() {
     });
     for (path, text) in fixtures().into_iter().chain(starters) {
         let session = open(&text, &path);
-        assert!(!session.is_changed(), "{path}: opening changes nothing");
-        assert_eq!(session.file_text(), text, "{path}");
+        // circuits from before every style key was written are written again on opening, as 2.8
+        // did: only the picture's options and its \ctikzset line change (and a label and value
+        // that met a voltage on their side go to the other as two lines)
+        if path.starts_with("figures/circuit-") {
+            assert!(session.is_changed(), "{path}: saved once more");
+            assert!(!session.edited_by_hand(), "{path}");
+            let body = |code: &str| -> Vec<String> {
+                code.lines()
+                    .filter(|l| {
+                        !l.starts_with("\\begin{circuitikz}[") && !l.starts_with("\\ctikzset{")
+                    })
+                    .map(|l| {
+                        l.replace(
+                            "l={$R_1$}, a={\\SI{4.7}{\\kilo\\ohm}}",
+                            "l2 halign=c, l2 valign=b, l2^={$R_1$} and {\\SI{4.7}{\\kilo\\ohm}}",
+                        )
+                    })
+                    .collect()
+            };
+            let was = read_diagram_file(&text).code;
+            assert_eq!(body(session.code()), body(&was), "{path}");
+            assert_eq!(
+                read_diagram_file(&session.file_text())
+                    .drawing
+                    .map(|d| d.version()),
+                Some(1),
+                "{path}"
+            );
+        } else if path == "figures/structure-rc.tex" {
+            // written by the release candidate before labels were kept clear: opening rewrites
+            // only its \node lines and marks it changed (2.8's needsSave)
+            assert!(session.is_changed(), "{path}: saved once more");
+            assert!(!session.edited_by_hand(), "{path}");
+            let was = read_diagram_file(&text).code;
+            assert_eq!(
+                session.code().lines().count(),
+                was.lines().count(),
+                "{path}"
+            );
+            let changed: Vec<_> = session
+                .code()
+                .lines()
+                .zip(was.lines())
+                .filter(|(a, b)| a != b)
+                .collect();
+            assert!(!changed.is_empty(), "{path}");
+            assert!(
+                changed
+                    .into_iter()
+                    .all(|(a, _)| a.trim_start().starts_with("\\node")),
+                "{path}"
+            );
+        } else if path == "figures/plot-1.tex" {
+            // older 2.8 fixture wrote \addlegendentry{}\n...\addlegendentry{Run}; 2.8.1's code.ts
+            // writes mixed legends with \legend{,{Run}}
+            assert!(session.is_changed(), "{path}: saved once more");
+            assert!(!session.edited_by_hand(), "{path}");
+            let was = read_diagram_file(&text).code;
+            let expected = was
+                .replace("\\addlegendentry{}\n", "")
+                .replace("\\addlegendentry{Run}", "\\legend{,{Run}}");
+            assert_eq!(session.code(), expected, "{path}");
+        } else if path == "figures/flow-1.typ" || path == "figures/flow-old.typ" {
+            // 2.0's fletcher writer, before 2.8.1 wrote `diamond.with(fit: 0)`, a box's dash and
+            // an angled arrow's corner point: the picture is written once more on opening (2.8's
+            // needsSave), as circuits from before every style key were. The drawing is unchanged.
+            assert!(session.is_changed(), "{path}: saved once more");
+            assert!(!session.edited_by_hand(), "{path}");
+            let drawing = read_diagram_file(&text).drawing.unwrap();
+            let saved = session.file_text();
+            assert_eq!(
+                read_diagram_file(&saved).drawing.unwrap(),
+                drawing,
+                "{path}: the drawing is kept"
+            );
+            assert!(
+                session.code().contains("diamond.with(fit: 0)"),
+                "{path}: 2.8.1's writing"
+            );
+            // and what it writes is stable: opening that again changes nothing
+            let again = open(&saved, &path);
+            assert!(!again.is_changed(), "{path}: stable once written");
+            assert_eq!(again.file_text(), saved, "{path}");
+        } else {
+            assert!(!session.is_changed(), "{path}: opening changes nothing");
+            assert_eq!(session.file_text(), text, "{path}");
+        }
         // with its studio built it opens on the canvas, otherwise as code with its last line kept
         let drawing = read_diagram_file(&text).drawing.unwrap();
         let drawn = studios.for_drawing(&drawing).is_some();

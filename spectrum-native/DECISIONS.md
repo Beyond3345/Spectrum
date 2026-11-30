@@ -928,3 +928,57 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
 311. **Deferred** (to the 11g-2 sweep): local sessions history (AG31), hunk-by-hunk review of a local
      agent's changes (Apply all only for now), form questions with fields (Decline/Cancel only), the
      5-minute keep-alive between turns (AG34).
+
+## Verified self-updater (session 10e)
+
+312. **`latest.json` is checked with Ed25519 `verify_strict` against the compiled-in key before its
+     JSON is read**, and is fetched only once `check()` knows a newer version exists. It refuses
+     downgrades, a beta offered to a stable install, non-HTTPS URLs and hosts other than GitHub.
+     (`spectrum-core/src/update*`)
+313. **Downloads resume**: Cancel keeps the `.part` file so a retry continues; it's deleted only on a
+     SHA-256 mismatch or when it grows past the manifest's size.
+314. **On macOS the helper is Spectrum's own executable run with `--apply-update`**: after open files
+     are flushed and the app quits, it swaps the bundle with rollback. Archive entries outside
+     `Spectrum.app`, and any path through a symlink, are refused. A copy that can't update itself
+     (from the DMG, translocated, or in a read-only folder) offers the Release page instead. On
+     Windows it hands over to setup with `--update --pid N --silent`.
+315. **The Update sheet replaces "Not now" with "Skip <version>"**, and its progress fill is Calm
+     Slate. (`spectrum-app/src/update*`)
+316. **Deferred**: the plan's right-hand column of mechanism notes on the sheet; U12 (Windows
+     self-update) stays partial until 10c's installer is merged and tested.
+
+## Mac packaging (session 10b, built by Codex, merged 30 Nov)
+
+317. **`cargo xtask package-mac` emits the DMG, the updater tarball (`Spectrum_<v>_aarch64.app.tar.gz`,
+     `Spectrum.app` at its root), SHA-256 sidecars and an unsigned `latest.mac.json`; a seventh probe
+     checks the archive's tree, executable, version, associations, icon and notices.**
+     `cargo xtask make-manifest` builds Blueprint 14's `latest.json`; the tag workflow packages both
+     platforms, signs the combined manifest with `SPECTRUM_UPDATE_KEY`, writes checksums and ships the
+     pinned TexLab source.
+318. **Deferred**: a custom Finder window layout for the DMG (Finder defaults for now; a layout needs
+     Finder automation or a separate .DS_Store tool).
+
+## Windows installer (session 10c, built by Codex, merged 30 Nov)
+
+319. **`spectrum-win-setup` verifies the payload before decoding it, stages before changing the
+     install, and backs up replaced files and 2.8's leftovers so any failure rolls back**; the install
+     inventory keeps uninstall to Spectrum's own files. (`payload.rs`, `win_os/files.rs`, `migrate.rs`)
+320. **File types: Spectrum becomes the default only for extensions nobody has claimed, and is offered
+     under Open with for all listed ones**; other apps' defaults are kept. (`win_os/registry.rs`)
+321. **The setup stub is lean Win32 with a static CRT**; `embed-resource` compiles its icon and
+     manifest under cargo-xwin. `cargo xtask package-windows` assembles the release, including the x64
+     Visual C++ runtime (set `SPECTRUM_VCRUNTIME140` on macOS). (`ui.rs`, `build.rs`, `package_win.rs`)
+322. **The installer UI was previewed and approved by the user.** Native Windows runs (lifecycle and
+     rollback, DPI, Explorer/Registry, 2.8 migration, locked-process timeout, update) are hand tests.
+
+## Windows CI fixes (30 Nov evening)
+
+323. **"Trust this project" knows a folder by its identity on the disk on Windows too**: volume serial
+     and file index (`spectrum_core::paths::disk_identity`, via `GetFileInformationByHandle`), as
+     Node's `fs.stat` gave 2.8, with the creation time. Before, Windows used the creation time alone,
+     and NTFS "tunnelling" gives a same-named folder made within 15 seconds the old one's creation
+     time, so a folder swapped into a trusted project's place could inherit its trust. The macOS
+     format (`dev:ino:birthtimeNs`) is unchanged. (`spectrum-compile/src/trust.rs`)
+324. **Uninstall removes Spectrum's shortcuts before its files**: telling Spectrum's shortcut from
+     another app's compares resolved paths, and a deleted target can't be resolved, so the Start Menu
+     and desktop shortcuts were left behind. (`spectrum-win-setup/src/win_os.rs`)

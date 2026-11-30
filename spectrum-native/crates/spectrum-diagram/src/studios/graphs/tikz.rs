@@ -2,7 +2,11 @@
 //! (`backend/src/latex/flowchart.js`: `boxLines`, `linkLine`, `tikzCode`), for the shapes and
 //! arrows this build draws.
 
-use super::model::{CM_PER_UNIT, FlowBox, FlowModel, Link, along, path_points, plain};
+use super::geometry::{
+    BEND, MATHS_SHAPES, ROUND_SHAPES, SIGN_AT, band_of, dividers, drawing_order, holds, polygon_of,
+    state_shape,
+};
+use super::model::{CM_PER_UNIT, FlowBox, FlowModel, Link, Side, along, path_points, plain};
 use crate::format::{DiagramCode, js_number, js_round};
 use crate::studio::{Anchor, RawBlock};
 use crate::units::maths_packages;
@@ -126,8 +130,14 @@ fn line_options(
 
 fn tikz_shape(b: &FlowBox) -> String {
     match b.shape.as_str() {
-        "rectangle" => "rectangle".into(),
-        "rounded" => "rectangle, rounded corners".into(),
+        "rectangle" | "stack" | "manualInput" | "offPage" | "gain" | "swimlane" => "rectangle".into(),
+        "rounded" | "container" => "rectangle, rounded corners".into(),
+        "state" => "state".into(),
+        "accepting" => "state, accepting".into(),
+        "operator" => "circle, inner sep=0pt".into(),
+        "cylinder" => "cylinder, shape border rotate=90, aspect=0.25".into(),
+        "document" => "tape, tape bend top=none".into(),
+        "takeoff" => "circle, inner sep=0pt, minimum size=1.2mm".into(),
         "circle" => "circle".into(),
         "ellipse" => "ellipse".into(),
         "diamond" => "diamond".into(),
@@ -142,29 +152,77 @@ fn tikz_shape(b: &FlowBox) -> String {
     }
 }
 
-/// A box's `\node` line.
-pub(super) fn box_line(b: &FlowBox) -> String {
+pub(super) const fn compass(side: Side) -> &'static str {
+    match side {
+        Side::Top => "above",
+        Side::Right => "right",
+        Side::Bottom => "below",
+        Side::Left => "left",
+    }
+}
+
+pub(super) const fn loop_angles(side: Side) -> (i32, i32) {
+    match side {
+        Side::Top => (105, 75),
+        Side::Right => (15, -15),
+        Side::Bottom => (285, 255),
+        Side::Left => (195, 165),
+    }
+}
+
+fn multiline(text: &str) -> String {
+    text.split('\n')
+        .map(|line| tex_text(line.trim()))
+        .collect::<Vec<_>>()
+        .join(" \\\\ ")
+        .trim()
+        .to_owned()
+}
+
+fn draw(options: &[String], path: &str) -> String {
+    if options.is_empty() {
+        format!("\\draw {path};")
+    } else {
+        format!("\\draw[{}] {path};", options.join(", "))
+    }
+}
+
+/// A box's node and any drawing primitives belonging to it.
+#[allow(
+    clippy::too_many_lines,
+    reason = "matches the reference node option and line order"
+)]
+pub(super) fn box_lines(b: &FlowBox) -> Vec<String> {
     let plain = plain(&b.shape);
-    let mut options: Vec<String> = Vec::new();
-    // a label's colour is its text's; a box's is its border's
-    if !plain {
-        options.push(match b.stroke.as_deref().filter(|s| !s.is_empty()) {
-            Some(stroke) => format!("draw={}", latex_colour(stroke)),
-            None => "draw".into(),
-        });
+    let polygon = polygon_of(b);
+    let dot = b.shape == "takeoff";
+    let colour_option = |key: &str, colour: Option<&str>| {
+        colour
+            .filter(|c| !c.is_empty())
+            .map_or_else(|| key.to_owned(), |c| format!("{key}={}", latex_colour(c)))
+    };
+    let mut options = Vec::new();
+    if !plain && polygon.is_none() {
+        options.push(colour_option(
+            if dot { "fill" } else { "draw" },
+            b.stroke.as_deref(),
+        ));
     }
     options.push(tikz_shape(b));
     if b.shape == "diamond" {
         options.push(format!("aspect={}", num(b.w / b.h)));
     }
-    if let Some(fill) = b.fill.as_deref().filter(|f| !f.is_empty()) {
-        options.push(format!("fill={}", latex_colour(fill)));
+    let fill = b.fill.as_deref().filter(|f| !f.is_empty());
+    if polygon.is_none() && !dot && fill.is_some() {
+        options.push(colour_option("fill", fill));
     }
     if plain {
         options.extend(line_options(b.stroke.as_deref(), None, None, "text"));
-    } else {
-        options.extend(line_options(None, b.dash.as_deref(), b.width, "draw"));
-        if b.shape == "circle" {
+    } else if !dot {
+        if polygon.is_none() {
+            options.extend(line_options(None, b.dash.as_deref(), b.width, "draw"));
+        }
+        if ROUND_SHAPES.contains(&b.shape.as_str()) {
             options.push(format!(
                 "minimum size={}cm",
                 num(b.w.min(b.h) * CM_PER_UNIT)
@@ -173,37 +231,94 @@ pub(super) fn box_line(b: &FlowBox) -> String {
             options.push(format!("minimum width={}cm", num(b.w * CM_PER_UNIT)));
             options.push(format!("minimum height={}cm", num(b.h * CM_PER_UNIT)));
         }
-        if b.wrap {
+    }
+    if state_shape(&b.shape)
+        && let Some(side) = b.initial
+    {
+        options.push(format!(
+            "initial, initial where={}, initial text=",
+            compass(side)
+        ));
+    }
+    let title = b.text.trim();
+    if b.shape == "container" {
+        if !title.is_empty() {
             options.push(format!(
-                "text width={}cm",
-                num((b.w * CM_PER_UNIT - 0.25).max(0.25))
+                "label={{[anchor=north west]north west:{{{}}}}}",
+                tex_text(title)
             ));
         }
+        if let Some(repeat) = b.repeat.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            options.push(format!("label={{east:{{$\\times {repeat}$}}}}"));
+        }
+    } else if b.shape == "stack" && !title.is_empty() {
+        options.push(format!("label={{below:{{{}}}}}", tex_text(title)));
+    }
+    if b.wrap && !plain {
+        options.push(format!(
+            "text width={}cm",
+            num((b.w * CM_PER_UNIT - 0.25).max(0.25))
+        ));
     }
     options.push("align=center".into());
     options.retain(|o| !o.is_empty());
-    let title = b.text.trim();
-    let text = if b.shape == "maths" {
+    let text = if holds(&b.shape) || b.shape == "stack" || dot {
+        String::new()
+    } else if MATHS_SHAPES.contains(&b.shape.as_str()) {
         if title.is_empty() {
             String::new()
         } else {
             format!("${title}$")
         }
     } else {
-        b.text
-            .split('\n')
-            .map(|line| tex_text(line.trim()))
-            .collect::<Vec<_>>()
-            .join(" \\\\ ")
-            .trim()
-            .to_owned()
+        multiline(&b.text)
     };
-    format!(
+    let node = format!(
         "\\node[{}] ({}) at {} {{{text}}};",
         options.join(", "),
         b.id,
         at(b.x + b.w / 2., b.y + b.h / 2.)
-    )
+    );
+    let mut look = line_options(b.stroke.as_deref(), b.dash.as_deref(), b.width, "draw");
+    if let Some(polygon) = polygon {
+        if fill.is_some() {
+            look.push(colour_option("fill", fill));
+        }
+        let corners = polygon
+            .into_iter()
+            .map(|(x, y)| at(x, y))
+            .collect::<Vec<_>>();
+        return vec![
+            draw(&look, &format!("{} -- cycle", corners.join(" -- "))),
+            node,
+        ];
+    }
+    let mut lines = vec![node];
+    if b.shape == "swimlane" {
+        let band = band_of(b);
+        let [(ax, ay), (bx, by)] = band.line;
+        lines.push(draw(&look, &format!("{} -- {}", at(ax, ay), at(bx, by))));
+        let name = multiline(&b.text);
+        if !name.is_empty() {
+            let rotate = if band.rotate == 0 {
+                String::new()
+            } else {
+                format!("rotate={}, ", band.rotate)
+            };
+            lines.push(format!(
+                "\\node[{rotate}align=center] at {} {{{name}}};",
+                at(band.title.0, band.title.1)
+            ));
+        }
+    } else if b.shape == "stack" {
+        for y in dividers(b) {
+            lines.push(draw(
+                &look,
+                &format!("{} -- {}", at(b.x, y), at(b.x + b.w, y)),
+            ));
+        }
+    }
+    lines
 }
 
 fn heads(link: &Link) -> &'static str {
@@ -256,18 +371,37 @@ pub(super) fn link_line(link: &Link, model: &FlowModel) -> Option<String> {
             tex_text(text)
         ),
     };
+    let sign = |pos: String| {
+        link.sign
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .map_or_else(String::new, |sign| {
+                format!(" node[{pos}, auto] {{${sign}$}}")
+            })
+    };
     let place = link.label_pos.unwrap_or(0.5);
-    let path = if link.route == "curved" {
+    let marks = || label(tikz_pos(place)) + &sign(tikz_pos(SIGN_AT));
+    let path = if from.id == to.id {
+        let (out, back) = loop_angles(link.from_side);
+        format!(
+            "({0}) to[out={out}, in={back}, looseness=8, min distance=5mm]{1} ({0})",
+            from.id,
+            marks()
+        )
+    } else if link.route == "bend" {
+        format!("({}) to[bend left={BEND}]{} ({})", from.id, marks(), to.id)
+    } else if link.route == "curved" {
         format!(
             "{start} to[out={}, in={}]{} {end}",
             link.from_side.angle(),
             link.to_side.angle(),
-            label(tikz_pos(place))
+            marks()
         )
     } else {
         // the label on the leg its place along the whole route falls on
         let points = path_points(link, from, to);
         let (leg, pos) = along(&points, place);
+        let (sign_leg, sign_pos) = along(&points, SIGN_AT);
         let mut targets: Vec<String> = points[1..points.len() - 1]
             .iter()
             .map(|(x, y)| at(*x, *y))
@@ -279,32 +413,40 @@ pub(super) fn link_line(link: &Link, model: &FlowModel) -> Option<String> {
             if i == leg {
                 path.push_str(&label(tikz_pos(pos)));
             }
+            if i == sign_leg {
+                path.push_str(&sign(tikz_pos(sign_pos)));
+            }
             path.push(' ');
             path.push_str(target);
         }
         path
     };
-    Some(if options.is_empty() {
-        format!("\\draw {path};")
-    } else {
-        format!("\\draw[{}] {path};", options.join(", "))
-    })
+    Some(draw(&options, &path))
 }
 
 /// The raw blocks kept at one of the picture's places, as they were typed.
+fn append_raw(out: &mut String, text: &str) {
+    out.push_str(text);
+    if !text.ends_with('\n') {
+        out.push('\n');
+    }
+}
+
 fn raw_at(raw: &[RawBlock], key: &str) -> String {
     let mut out = String::new();
     for block in raw
         .iter()
         .filter(|b| matches!(&b.anchor, Anchor::In(k) if k == key))
     {
-        out.push_str(&block.text);
-        // a last line typed without its line break still ends here
-        if !block.text.ends_with('\n') {
-            out.push('\n');
-        }
+        append_raw(&mut out, &block.text);
     }
     out
+}
+
+/// Raw code between lines of a compound shape is anchored after its nth generated line.
+fn within_box(key: &str) -> Option<(&str, usize)> {
+    let (id, line) = key.rsplit_once('@')?;
+    Some((id, line.parse().ok()?))
 }
 
 pub(super) const OPEN: &str = "\\begin{tikzpicture}";
@@ -325,9 +467,21 @@ pub(super) fn tikz_code(model: &FlowModel, raw: &[RawBlock]) -> DiagramCode {
         body.push_str(&opening);
     }
     body.push_str(&raw_at(raw, ""));
-    for b in &model.boxes {
-        body.push_str(&box_line(b));
-        body.push('\n');
+    for b in drawing_order(&model.boxes) {
+        let lines = box_lines(b);
+        for (i, line) in lines.iter().enumerate() {
+            body.push_str(line);
+            body.push('\n');
+            for block in raw {
+                if let Anchor::In(key) = &block.anchor
+                    && let Some((id, after)) = within_box(key)
+                    && id == b.id
+                    && after.min(lines.len()) == i + 1
+                {
+                    append_raw(&mut body, &block.text);
+                }
+            }
+        }
         body.push_str(&raw_at(raw, &b.id));
     }
     for link in &model.links {
@@ -341,13 +495,12 @@ pub(super) fn tikz_code(model: &FlowModel, raw: &[RawBlock]) -> DiagramCode {
     for block in raw {
         if let Anchor::In(key) = &block.anchor
             && !matches!(key.as_str(), "" | BEFORE | AFTER)
-            && model.find(key).is_none()
+            && model
+                .find(within_box(key).map_or(key, |(id, _)| id))
+                .is_none()
             && !model.links.iter().any(|l| &l.id == key)
         {
-            body.push_str(&block.text);
-            if !block.text.ends_with('\n') {
-                body.push('\n');
-            }
+            append_raw(&mut body, &block.text);
         }
     }
     body.push_str(CLOSE);
@@ -356,16 +509,24 @@ pub(super) fn tikz_code(model: &FlowModel, raw: &[RawBlock]) -> DiagramCode {
     let texts: Vec<&str> = model
         .boxes
         .iter()
-        .map(|b| b.text.as_str())
+        .flat_map(|b| [b.text.as_str(), b.repeat.as_deref().unwrap_or_default()])
         .chain(model.links.iter().filter_map(|l| l.label.as_deref()))
         .collect();
     let mut packages = vec!["tikz".to_owned()];
     packages.extend(maths_packages(&texts));
     // positioning isn't used by the picture itself, but loaded for code added by hand in the TikZ
     // way (right=of n1)
-    let libraries = ["shapes.geometric", "arrows.meta", "positioning"]
-        .map(str::to_owned)
-        .to_vec();
+    let mut libraries = vec![
+        "shapes.geometric".into(),
+        "arrows.meta".into(),
+        "positioning".into(),
+    ];
+    if model.boxes.iter().any(|b| state_shape(&b.shape)) {
+        libraries.push("automata".into());
+    }
+    if model.boxes.iter().any(|b| b.shape == "document") {
+        libraries.push("shapes.symbols".into());
+    }
     DiagramCode {
         body,
         packages,

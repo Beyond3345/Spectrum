@@ -134,6 +134,20 @@ impl Stroke {
 /// An arrowhead at a line's start and at its end.
 pub type Heads = (bool, bool);
 
+/// One stretch of a [`Shape::Path`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Seg {
+    Move(Pt),
+    Line(Pt),
+    /// A cubic Bézier from where the path is.
+    Curve {
+        c1: Pt,
+        c2: Pt,
+        to: Pt,
+    },
+    Close,
+}
+
 /// One thing the canvas paints.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Shape {
@@ -168,6 +182,12 @@ pub enum Shape {
         stroke: Stroke,
         heads: Heads,
     },
+    /// Any outline: what TeX drew of a symbol, stretch by stretch.
+    Path {
+        segments: Vec<Seg>,
+        fill: Option<Paint>,
+        stroke: Option<Stroke>,
+    },
     /// Centred on `at`, one line per `\n`; `size` in pixels at 100 %.
     Text {
         at: Pt,
@@ -179,7 +199,175 @@ pub enum Shape {
     },
 }
 
+/// A turn, flip, stretch and shift of the canvas: `x' = a·x + c·y + e`, `y' = b·x + d·y + f`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Affine {
+    pub a: f32,
+    pub b: f32,
+    pub c: f32,
+    pub d: f32,
+    pub e: f32,
+    pub f: f32,
+}
+
+impl Affine {
+    pub const IDENTITY: Self = Self {
+        a: 1.,
+        b: 0.,
+        c: 0.,
+        d: 1.,
+        e: 0.,
+        f: 0.,
+    };
+
+    pub fn apply(&self, p: Pt) -> Pt {
+        Pt::new(
+            self.a * p.x + self.c * p.y + self.e,
+            self.b * p.x + self.d * p.y + self.f,
+        )
+    }
+
+    /// How much it scales lengths (a line's width, a text's size).
+    pub fn scale(&self) -> f32 {
+        (self.a * self.d - self.b * self.c).abs().sqrt()
+    }
+}
+
+/// An ellipse as four Bézier curves.
+fn ellipse_path(rect: Rect) -> Vec<Seg> {
+    const K: f32 = 0.552_284_8;
+    let (c, rx, ry) = (rect.centre(), rect.w / 2., rect.h / 2.);
+    let at = |x: f32, y: f32| Pt::new(c.x + x * rx, c.y + y * ry);
+    vec![
+        Seg::Move(at(1., 0.)),
+        Seg::Curve {
+            c1: at(1., K),
+            c2: at(K, 1.),
+            to: at(0., 1.),
+        },
+        Seg::Curve {
+            c1: at(-K, 1.),
+            c2: at(-1., K),
+            to: at(-1., 0.),
+        },
+        Seg::Curve {
+            c1: at(-1., -K),
+            c2: at(-K, -1.),
+            to: at(0., -1.),
+        },
+        Seg::Curve {
+            c1: at(K, -1.),
+            c2: at(1., -K),
+            to: at(1., 0.),
+        },
+        Seg::Close,
+    ]
+}
+
 impl Shape {
+    /// The shape turned, flipped, stretched and shifted (a symbol as its part is placed). A box or
+    /// an ellipse becomes its outline, so any turn draws it; text moves and stays upright.
+    #[must_use]
+    pub fn transformed(&self, by: &Affine) -> Self {
+        let at = |p: &Pt| by.apply(*p);
+        let scaled = |stroke: &Stroke| Stroke {
+            width: stroke.width * by.scale(),
+            ..*stroke
+        };
+        let path = |segments: &[Seg]| {
+            segments
+                .iter()
+                .map(|segment| match segment {
+                    Seg::Move(p) => Seg::Move(at(p)),
+                    Seg::Line(p) => Seg::Line(at(p)),
+                    Seg::Curve { c1, c2, to } => Seg::Curve {
+                        c1: at(c1),
+                        c2: at(c2),
+                        to: at(to),
+                    },
+                    Seg::Close => Seg::Close,
+                })
+                .collect()
+        };
+        match self {
+            Self::Rect {
+                rect, fill, stroke, ..
+            } => Self::Polygon {
+                points: [
+                    Pt::new(rect.x, rect.y),
+                    Pt::new(rect.x + rect.w, rect.y),
+                    Pt::new(rect.x + rect.w, rect.y + rect.h),
+                    Pt::new(rect.x, rect.y + rect.h),
+                ]
+                .iter()
+                .map(at)
+                .collect(),
+                fill: *fill,
+                stroke: stroke.as_ref().map(scaled),
+            },
+            Self::Ellipse { rect, fill, stroke } => Self::Path {
+                segments: path(&ellipse_path(*rect)),
+                fill: *fill,
+                stroke: stroke.as_ref().map(scaled),
+            },
+            Self::Polygon {
+                points,
+                fill,
+                stroke,
+            } => Self::Polygon {
+                points: points.iter().map(at).collect(),
+                fill: *fill,
+                stroke: stroke.as_ref().map(scaled),
+            },
+            Self::Line {
+                points,
+                stroke,
+                heads,
+            } => Self::Line {
+                points: points.iter().map(at).collect(),
+                stroke: scaled(stroke),
+                heads: *heads,
+            },
+            Self::Curve {
+                from,
+                c1,
+                c2,
+                to,
+                stroke,
+                heads,
+            } => Self::Curve {
+                from: at(from),
+                c1: at(c1),
+                c2: at(c2),
+                to: at(to),
+                stroke: scaled(stroke),
+                heads: *heads,
+            },
+            Self::Path {
+                segments,
+                fill,
+                stroke,
+            } => Self::Path {
+                segments: path(segments),
+                fill: *fill,
+                stroke: stroke.as_ref().map(scaled),
+            },
+            Self::Text {
+                at: centre,
+                text,
+                size,
+                paint,
+                backed,
+            } => Self::Text {
+                at: at(centre),
+                text: text.clone(),
+                size: size * by.scale(),
+                paint: *paint,
+                backed: *backed,
+            },
+        }
+    }
+
     /// The points a click near the shape is measured against, for an item that is a line.
     fn spine(&self) -> Vec<Pt> {
         match self {
@@ -216,6 +404,9 @@ pub struct Item {
     pub bounds: Rect,
     pub shapes: Vec<Shape>,
     pub ports: Vec<Port>,
+    /// Shown while it alone is selected: a drag of one is a [`Gesture::Reshape`] (a wire's
+    /// points, a part's two ends, a box's corners).
+    pub handles: Vec<Port>,
     /// Picked by a click near its lines rather than anywhere in its bounds (an arrow, a wire), and
     /// not dragged by itself.
     pub line: bool,
@@ -289,6 +480,12 @@ pub enum Gesture {
         from_port: Option<String>,
         to_port: Option<String>,
     },
+    /// A drawing tool's points, snapped: the two ends of a drag (a wire, a part between two
+    /// points, a box's corners), or every point clicked with a point-by-point tool (a polygon),
+    /// finished with a double-click or Return. A click without a drag is a [`Gesture::Place`].
+    Draw { tool: String, points: Vec<Pt> },
+    /// A selected item's handle dragged to a point, snapped.
+    Reshape { id: String, handle: String, to: Pt },
 }
 
 /// A studio's grid: sizes in grid units, `unit` in pixels at 100 %.
@@ -453,6 +650,7 @@ mod tests {
             bounds: rect,
             shapes: Vec::new(),
             ports: Vec::new(),
+            handles: Vec::new(),
             line: false,
         }
     }
@@ -468,6 +666,7 @@ mod tests {
                 heads: (false, true),
             }],
             ports: Vec::new(),
+            handles: Vec::new(),
             line: true,
         };
         let scene = Scene {

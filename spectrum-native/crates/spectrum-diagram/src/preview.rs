@@ -1,12 +1,14 @@
 //! The compiled preview (2.8's `Preview.tsx` and the compile half of `ComposerApp.tsx`): what the
 //! composer asks of a compiler, what it hears back, and the picture drawn from the PDF.
 //!
-//! The composer never runs an engine itself. The app gives it a [`PreviewCompiler`], which compiles
-//! the saved diagram file through spectrum-compile on the Tokio runtime; tests give it a stub.
+//! The app provides a [`PreviewCompiler`] for TeX and Typst and can supply a Mermaid SVG renderer.
+//! Mermaid otherwise uses the system CLI and rasterises its SVG off the UI thread.
 
 use crate::format::DiagramLanguage;
+use crate::studio::Sheet;
+use crate::studios::graphs::mermaid::{self, Picture, Raster};
 use futures::future::BoxFuture;
-use gpui_kit::RenderImage;
+use gpui_kit::{BackgroundExecutor, RenderImage};
 use spectrum_pdf::{PageColour, PdfEngine, PixelRect, RenderRequest, page_pixels};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -43,12 +45,44 @@ pub struct PreviewOutcome {
     pub stopped: bool,
 }
 
+/// What a [`Sheet`]'s compile came to. TeX carries on past a part's error, so a PDF with errors
+/// is still an answer.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SheetOutcome {
+    pub pdf: Option<PathBuf>,
+    /// TeX's log, with the lines the sheet's `\typeout`s wrote.
+    pub log: String,
+    /// Why there is no PDF (user copy).
+    pub failure: Option<String>,
+}
+
 /// Compiles a diagram file off the UI thread. A new job stops the one before it.
 pub trait PreviewCompiler: Send + Sync {
     fn compile(&self, job: PreviewJob) -> BoxFuture<'static, PreviewOutcome>;
 
+    /// Optionally render Mermaid source to SVG with the supplied Mermaid configuration.
+    /// The future must render off the UI thread. Returning `None` lets the composer use Mermaid CLI.
+    fn render_mermaid(
+        &self,
+        _source: String,
+        _config: serde_json::Value,
+    ) -> Option<BoxFuture<'static, Result<String, String>>> {
+        None
+    }
+
     /// Stops the compile running, if any (the diagram was deleted, the window closed).
     fn stop(&self) {}
+
+    /// Compiles a studio's sheet. It neither stops nor is stopped by [`Self::compile`], and
+    /// several may run at once.
+    fn draw_sheet(&self, _sheet: Sheet) -> BoxFuture<'static, SheetOutcome> {
+        Box::pin(async {
+            SheetOutcome {
+                failure: Some("The symbols need TeX, which isn’t available here.".into()),
+                ..SheetOutcome::default()
+            }
+        })
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -74,6 +108,7 @@ pub(crate) struct Preview {
     pub status: PreviewStatus,
     pub page: Option<Page>,
     pub pdf: Option<PathBuf>,
+    pub mermaid: Option<Arc<Picture>>,
     pub errors: Vec<PreviewError>,
     pub log: String,
     pub failure: Option<String>,
@@ -105,8 +140,34 @@ impl Preview {
     /// Whether Export has a picture of the diagram as it is now.
     pub fn exportable(&self, current: &str) -> bool {
         self.status == PreviewStatus::Ok
-            && self.pdf.is_some()
+            && self.has_picture()
             && self.source.as_deref() == Some(current)
+    }
+
+    pub fn has_picture(&self) -> bool {
+        self.pdf.is_some() || self.mermaid.is_some()
+    }
+
+    pub fn take_mermaid(&mut self, result: Result<Raster, String>, source: String) {
+        self.errors.clear();
+        self.log.clear();
+        match result {
+            Ok(raster) => {
+                self.status = PreviewStatus::Ok;
+                self.failure = None;
+                self.source = Some(source);
+                self.page = Some(Page {
+                    image: raster.image,
+                    width: raster.width,
+                    height: raster.height,
+                });
+                self.mermaid = Some(Arc::new(raster.picture));
+            }
+            Err(why) => {
+                self.status = PreviewStatus::Failed;
+                self.failure = Some(why);
+            }
+        }
     }
 
     /// A compile's outcome taken in; `source` is the file text it compiled.
@@ -122,6 +183,29 @@ impl Preview {
             self.status = PreviewStatus::Failed;
         }
     }
+}
+
+/// The host renderer or Mermaid CLI draws an SVG, then resvg makes the preview and exports.
+pub(crate) async fn draw_mermaid(
+    compiler: &dyn PreviewCompiler,
+    source: String,
+    dark: bool,
+    background: &BackgroundExecutor,
+) -> Result<Raster, String> {
+    let config = mermaid::applied(dark, &source);
+    let injected = match compiler.render_mermaid(source.clone(), config.clone()) {
+        Some(rendering) => Some(rendering.await?),
+        None => None,
+    };
+    background
+        .spawn(async move {
+            let svg = match injected {
+                Some(svg) => svg,
+                None => mermaid::cli_svg(&source, &config).map_err(|e| e.to_string())?,
+            };
+            Raster::from_svg(&svg).map_err(|e| e.to_string())
+        })
+        .await
 }
 
 /// The scale Export PNG draws at: four times the page's size in points, about 290 dpi (2.8's).

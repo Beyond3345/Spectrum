@@ -7,10 +7,12 @@ mod actions;
 mod canvas;
 mod gallery;
 mod header;
+mod import_table;
 mod panels;
 mod pointer;
 mod preview_pane;
 mod saving;
+mod sheets;
 #[cfg(test)]
 mod tests;
 mod widgets;
@@ -182,6 +184,17 @@ pub(crate) enum Drag {
         start: Pt,
         to: Pt,
     },
+    /// A drawing tool's line from where it was pressed, both ends snapped.
+    Draw {
+        from: Pt,
+        to: Pt,
+    },
+    /// A handle of the selected item, last dragged to `at`.
+    Handle {
+        id: String,
+        handle: String,
+        at: Pt,
+    },
 }
 
 /// The file on disk against what this window last read or wrote.
@@ -214,6 +227,9 @@ pub(crate) struct Editor {
     pub pane: Bounds<Pixels>,
     pub fitted: bool,
     pub drag: Option<Drag>,
+    /// The points clicked so far with a point-by-point tool, and where the pointer is.
+    pub trace: Vec<Pt>,
+    pub trace_to: Pt,
     /// The pointer is over the drawing: where the tool keys answer.
     pub hover: bool,
     pub canvas_focus: FocusHandle,
@@ -224,6 +240,9 @@ pub(crate) struct Editor {
     pub fields: Vec<FieldInput>,
     pub fields_for: String,
     pub field_subscriptions: Vec<Subscription>,
+    /// The inspector's folds the user opened or closed, by name; the others open when something
+    /// in them is set.
+    pub folds: BTreeMap<String, bool>,
     pub clipboard: Option<Value>,
     pub preview: Preview,
     pub preview_open: bool,
@@ -259,6 +278,13 @@ pub struct ComposerView {
     /// The tool a new drawing opens with, when the gallery found it through one of its symbols.
     pub(crate) first_tool: Option<String>,
     pub(crate) thumbs: widgets::Thumbs,
+    /// The editor's document as it is there, unsaved changes and all: Import table… lists its
+    /// tables first. Set by the app through `ComposerView::set_open_document`.
+    pub(crate) open_document: Option<(String, String)>,
+    /// The Import table… sheet, while it is open.
+    import: Option<import_table::ImportSheet>,
+    /// Bumped whenever the sheet opens or closes, so an older scan never lands in a newer sheet.
+    import_scan: u64,
     load: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
@@ -284,6 +310,7 @@ impl ComposerView {
             .as_ref()
             .and_then(|file| spectrum_core::settings::load_app_settings(file).ok())
             .unwrap_or_default();
+        options.studios.use_settings(&settings);
         let mut view = Self {
             focus_handle: cx.focus_handle(),
             prefs: Prefs::from_settings(&settings),
@@ -291,6 +318,9 @@ impl ComposerView {
             options,
             first_tool: None,
             thumbs: widgets::Thumbs::default(),
+            open_document: None,
+            import: None,
+            import_scan: 0,
             load: None,
             // a window closed, a project left or the app quitting: what isn't saved is written
             _subscriptions: vec![
@@ -325,9 +355,16 @@ impl ComposerView {
         )
     }
 
+    /// The project document open in the editor, as it is there (unsaved changes and all), so
+    /// Import table… lists its tables first. None when no document is open.
+    pub fn set_open_document(&mut self, document: Option<(String, String)>) {
+        self.open_document = document;
+    }
+
     /// Settings changed in the app: the canvas, tool keys and defaults follow.
     pub fn use_settings(&mut self, settings: &AppSettings, cx: &mut Context<Self>) {
         self.prefs = Prefs::from_settings(settings);
+        self.options.studios.use_settings(settings);
         cx.notify();
     }
 
@@ -343,6 +380,19 @@ impl ComposerView {
             Screen::Editor(editor) => Some(editor),
             _ => None,
         }
+    }
+
+    /// Selects these items of the open drawing (the ones it has), as a click on each would.
+    pub fn select(&mut self, ids: &[String], cx: &mut Context<Self>) {
+        if let Some(editor) = self.editor_mut() {
+            editor.selection = ids
+                .iter()
+                .filter(|id| editor.scene.item(id).is_some())
+                .cloned()
+                .collect();
+            editor.fields_for.clear();
+        }
+        cx.notify();
     }
 
     /// The open diagram's session, for tests and the app.
@@ -383,6 +433,7 @@ impl Render for ComposerView {
         } else {
             div().flex_1().into_any_element()
         };
+        let overlay = self.import_sheet(&theme, cx);
         div()
             .id("composer")
             .key_context(KEY_CONTEXT)
@@ -392,10 +443,12 @@ impl Render for ComposerView {
             .size_full()
             .flex()
             .flex_col()
+            .relative()
             .bg(theme.bg_app)
             .text_color(theme.text)
             .text_size(px(12.))
             .child(self.header(&theme, window, cx))
             .child(body)
+            .children(overlay)
     }
 }

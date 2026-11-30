@@ -63,6 +63,9 @@ pub struct Session {
     hand: bool,
     paused: Option<ParseError>,
     changed: bool,
+    /// The file as it was opened, until it changes or is saved: one from before a version rule
+    /// (2.0's siunitx) or a writer's change (labels kept clear) is written back as it was.
+    as_opened: Option<String>,
     opened: Opened,
     history: History,
 }
@@ -120,11 +123,13 @@ impl Session {
             hand: false,
             paused: None,
             changed: false,
+            as_opened: Some(text.to_owned()),
             opened: Opened::Code,
             history: History::default(),
         };
         let mark = read.mark.map(|m| format!("{m}\n")).unwrap_or_default();
         let studio = read.drawing.as_ref().and_then(|d| studios.for_drawing(d));
+        let mut rewritten = false;
         if let (Some(drawing), Some(studio)) = (&read.drawing, studio) {
             session.studio = Some(studio);
             session.drawing = Some(drawing.clone());
@@ -133,6 +138,15 @@ impl Session {
                 session.reparse();
                 Opened::Edited
             } else {
+                // drawn by an older build whose writing has changed since (a circuit from before
+                // every style key was written): the code is written again as this build draws it
+                // and the file saved once more, as 2.8 did on opening (its needsSave)
+                if let Some(drawn) = session.drawn(&[])
+                    && drawn != session.code
+                {
+                    session.code = drawn;
+                    rewritten = true;
+                }
                 Opened::Drawn
             };
         } else {
@@ -144,7 +158,7 @@ impl Session {
                 session.adopt();
             }
         }
-        session.changed = false;
+        session.changed = rewritten;
         session.history.now = session.drawing.as_ref().map(snapshot).unwrap_or_default();
         session
     }
@@ -210,6 +224,7 @@ impl Session {
 
     pub fn mark_saved(&mut self) {
         self.changed = false;
+        self.as_opened = None;
     }
 
     pub fn scene(&self) -> Scene {
@@ -239,6 +254,9 @@ impl Session {
 
     /// The whole file as it is now: the code, then the drawing's last line.
     pub fn file_text(&self) -> String {
+        if let Some(text) = self.as_opened.as_ref().filter(|_| !self.changed) {
+            return text.clone();
+        }
         let with_tail = || {
             if !self.tail.is_empty() && !self.code.ends_with('\n') {
                 format!("{}\n{}", self.code, self.tail)
@@ -295,6 +313,11 @@ impl Session {
     /// A canvas gesture; the ids to select next.
     pub fn gesture(&mut self, gesture: &Gesture) -> Option<Vec<String>> {
         self.edit(|studio, drawing| studio.gesture(drawing, gesture))
+    }
+
+    /// Runs one of the studio's commands on the selection (Turn, Flip): the ids to select next.
+    pub fn run(&mut self, selection: &[String], command: &str) -> Option<Vec<String>> {
+        self.edit(|studio, drawing| studio.run(drawing, selection, command))
     }
 
     /// An inspector field set. A typed value goes in as siunitx unless the drawing has it off.
