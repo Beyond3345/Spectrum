@@ -13,7 +13,7 @@ the crate; the ledger links here.
   `ENTRY_TYPES`, `Edition`/`edition_label`/`apply_edition`. Records: `Record` (CSL), `record_to_draft`, `to_bibtex`, `base_key`,
   `unique_key`, `parse_name`. Dedupe: `bib_identity`, `find_duplicate`, `build_bib_index`, `bib_records` (Review's, `duplicate_of`),
   `pick_bib_target`, `tex_includes_bib`. Input: `detect_input`, `split_lines`, `classify_line`, `parse_ris`, `parse_formatted`.
-- Lookups: `Http::new(Endpoints)` (`Endpoints::local(base)` for tests; Crossref queue, retries, private-address guard),
+- Lookups: `Http::new(Endpoints)` (`Endpoints::local(base)` for tests; through the proxy in use, `tests/proxy.rs`; Crossref queue, retries, private-address guard),
   `Resolver { http, search }`: `record_from_doi/arxiv/url/isbn`, `find(&Lookup)`, `book_editions`. Adds (blocking IO inside, one
   lock): `resolve_references(.., model, preview)`, `resolve_items(.., style)`, `add_reference`, `new_entry`, `commit_reference(.., style)`,
   `append_entries`, `bib_context` → `Resolved { results: Vec<ItemResult>, bib_file, bib_included, style, keys }` (`added()` keys for Zotero).

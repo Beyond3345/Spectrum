@@ -25,6 +25,7 @@ use parking_lot::Mutex;
 use rmcp::model::{CallToolRequestParams, ClientCapabilities, ClientConfig, Implementation, Tool};
 use rmcp::service::RunningService;
 use rmcp::transport::StreamableHttpClientTransport;
+use rmcp::transport::streamable_http_client::StreamableHttpClientTransportConfig;
 use rmcp::{RoleClient, ServiceExt};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -77,6 +78,34 @@ fn client_info() -> ClientConfig {
         ClientCapabilities::default(),
         Implementation::new("spectrum", env!("CARGO_PKG_VERSION")),
     )
+}
+
+/// The client of the servers reached by URL: rmcp's own settings, through the proxy in use (FR3).
+static URL_CLIENT: spectrum_core::net::SharedClient = spectrum_core::net::SharedClient::new(|b| {
+    b.pool_max_idle_per_host(0)
+        .redirect(same_origin_redirects())
+});
+
+/// rmcp's default: only a same-origin 307 or 308 is followed (each keeps the method and body, and no
+/// session id or header goes to another host), at most 10.
+fn same_origin_redirects() -> reqwest::redirect::Policy {
+    reqwest::redirect::Policy::custom(|attempt| {
+        let keeps_body = matches!(
+            attempt.status(),
+            reqwest::StatusCode::TEMPORARY_REDIRECT | reqwest::StatusCode::PERMANENT_REDIRECT
+        );
+        let same_origin = attempt
+            .previous()
+            .first()
+            .is_some_and(|first| first.origin() == attempt.url().origin());
+        if !keeps_body || !same_origin {
+            attempt.stop()
+        } else if attempt.previous().len() > 10 {
+            attempt.error("more than 10 redirects")
+        } else {
+            attempt.follow()
+        }
+    })
 }
 
 /// What a server's process said and was refused, for the words of a failure.
@@ -406,7 +435,10 @@ impl McpServers {
             _ => {
                 let run = Arc::new(match &server.url {
                     Some(url) => {
-                        let transport = StreamableHttpClientTransport::from_uri(url.as_str());
+                        let transport = StreamableHttpClientTransport::with_client(
+                            URL_CLIENT.get(),
+                            StreamableHttpClientTransportConfig::with_uri(url.as_str()),
+                        );
                         let client = tokio::time::timeout(START, client_info().serve(transport))
                             .await
                             .map_err(|_| "It did not answer within 30 seconds.".to_owned())

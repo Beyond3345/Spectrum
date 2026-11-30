@@ -193,7 +193,7 @@ pub fn prices_of(data: &Value) -> BTreeMap<String, Price> {
 pub struct PriceCache {
     file: PathBuf,
     url: String,
-    http: reqwest::Client,
+    http: spectrum_core::net::SharedClient,
     /// One request at a time; a second caller waits and reads what the first saved.
     asking: tokio::sync::Mutex<()>,
 }
@@ -217,7 +217,7 @@ impl PriceCache {
         Self {
             file: data_dir.join("models-dev.json"),
             url: url.to_owned(),
-            http: reqwest::Client::new(),
+            http: spectrum_core::net::SharedClient::default(),
             asking: tokio::sync::Mutex::new(()),
         }
     }
@@ -269,6 +269,7 @@ impl PriceCache {
     async fn fetch(&self) -> Result<BTreeMap<String, Price>, String> {
         let res = self
             .http
+            .get()
             .get(&self.url)
             .header("accept", "application/json")
             .timeout(Duration::from_secs(20))

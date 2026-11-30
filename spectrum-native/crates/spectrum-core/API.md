@@ -37,7 +37,8 @@ the crate; the ledger links here.
   `find_storage`, `read_storage` → `StorageItems` (WebKit SQLite on macOS, WebView2 LevelDB in memory), `SETTINGS_KEY`.
 - `setup`: `prepare_start(&paths, &locations) -> SetupState` (`DATA_DIR/setup.json`; settings.json from 2.8 once,
   other keys to `legacy-storage.json`), `.first_run_due(projects)`, `finish_first_run`.
-- `net`: `http_client()` (every crate's reqwest builder; proxy in use), `client_builder(Option<&Proxy>)`, `discover(&paths)`
+- `net`: `http_client()` (every crate's reqwest builder; proxy in use), `SharedClient::new(fn(builder) -> builder).get()`
+  (a crate's kept client, built again after `use_proxy`: LlmClient, PriceCache, MCP by URL, references' `Http`), `client_builder(Option<&Proxy>)`, `discover(&paths)`
   (typed `network.json`, then `scutil --proxy`, then login shell; blocking), `use_proxy`, `current_proxy`,
   `parse_proxy`, `typed_proxy`, `save_typed_proxy`, `system_proxy`, `shell_proxy`, `bypasses`, `no_proxy_list`;
   `Proxy { server: ProxyServer, no_proxy, source: ProxySource }`. `net::gate`: `SCHOLARLY_HOSTS`, `TOOL_HOSTS`,

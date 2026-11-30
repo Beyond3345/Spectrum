@@ -860,7 +860,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 |---|---|---|---|---|
 | FR1 | Setup page on a computer's first start: TeX used, model (optional), first project from template or folder; Set up ticks; Skip/Continue | fe/app/FirstRunPage.tsx, fe/app/firstRun.ts | 1e first-run & migration | built (1e: first_run.rs steps, Skip/Continue, Templates→gallery; no test yet) |
 | FR2 | Never shown to someone updating; reopens if quit while open | fe/app/firstRun.ts | 1e | built |
-| FR3 | Proxy used for everything Spectrum reaches on the internet | be/services/networkProxy.js | 1e | partial (net::http_client in core, git, checkers; ai, references, convert to switch; PAC not read, as 2.8) |
+| FR3 | Proxy used for everything Spectrum reaches on the internet | be/services/networkProxy.js | 1e | built (fin-b: `spectrum_core::net::http_client` in core, git, checkers, compile; `net::SharedClient` rebuilt on a proxy change for spectrum-ai (LlmClient, PriceCache/models.dev, MCP by URL) and spectrum-references (`Http`: every source, Zotero, DOI/Crossref, downloads); spectrum-convert has no client of its own (pandoc comes through spectrum-compile, the tidying through LlmClient); PAC not read, as 2.8; tests `http_client_goes_through_the_proxy_in_use_with_its_password`, spectrum-ai and spectrum-references `tests/proxy.rs` with a stand-in proxy) |
 | FR4 | 1.10 → 2.0 mirror stop (still read as the merge base; the notice is removed) | be/services/mirrorService.js | 1d / 8b | built (codex ax4: live 1.10 mirror refused with 2.8's notice, `project/mirror.rs`; `detects_a_live_mirror_without_touching_its_record_or_base`) |
 
 ## Accessibility & language

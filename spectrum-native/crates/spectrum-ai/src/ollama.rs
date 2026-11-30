@@ -23,8 +23,8 @@ pub struct LiveModels {
 impl LlmClient {
     async fn ollama_json(&self, url: &str, body: Option<Value>) -> Option<Value> {
         let req = match &body {
-            Some(body) => self.http.post(url).json(body),
-            None => self.http.get(url),
+            Some(body) => self.http.get().post(url).json(body),
+            None => self.http.get().get(url),
         };
         let res = req.timeout(TIMEOUT).send().await.ok()?;
         if !res.status().is_success() {
