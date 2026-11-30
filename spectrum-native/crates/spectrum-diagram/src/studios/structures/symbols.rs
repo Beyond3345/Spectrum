@@ -11,6 +11,10 @@ use std::sync::LazyLock;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Fill {
     Paper,
+    #[allow(
+        dead_code,
+        reason = "2.8's symbols may be filled with ink; none of its own is"
+    )]
     Ink,
 }
 

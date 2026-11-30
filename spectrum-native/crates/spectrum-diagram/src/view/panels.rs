@@ -466,11 +466,16 @@ impl ComposerView {
                 false,
             )));
         }
-        let output = editor
-            .session
-            .studio()
-            .zip(editor.session.drawing())
-            .map_or("", |(s, d)| s.output(d));
+        let shown = editor.session.studio().zip(editor.session.drawing());
+        if let Some(status) = shown.as_ref().and_then(|(s, d)| s.status(d)) {
+            panel = panel.child(
+                div()
+                    .text_size(px(10.5))
+                    .text_color(theme.text_secondary)
+                    .child(status),
+            );
+        }
+        let output = shown.map_or("", |(s, d)| s.output(d));
         panel.child(
             div()
                 .mt_auto()

@@ -3,7 +3,7 @@
 
 use super::{at_node, id, is, kind, list, model_of, number, on_member, on_node, point, text, with};
 use crate::studios::kit::{P, to_fixed, to_precision};
-use crate::studios::structures::model::{Model, Part, bend_of, forward, sign, truthy, units};
+use crate::studios::structures::model::{Model, bend_of, forward, sign, truthy, units};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::f64::consts::PI;
@@ -17,7 +17,10 @@ pub(crate) fn nodes_of(model: &Value, ids: &[String]) -> HashSet<String> {
         .filter(|n| picked.contains(id(n)))
         .map(|n| id(n).to_owned())
         .collect();
-    for p in list(model, "parts").iter().filter(|p| picked.contains(id(p))) {
+    for p in list(model, "parts")
+        .iter()
+        .filter(|p| picked.contains(id(p)))
+    {
         match kind(p) {
             "member" | "dim" => out.extend([text(p, "a").to_owned(), text(p, "b").to_owned()]),
             "support" | "angle" => {
@@ -83,7 +86,10 @@ fn tidy_angle(a: f64) -> f64 {
 /// turn, loads and angle arcs turn or mirror, a moment's sense and a cut's kept side swap in a
 /// mirror. A member mirrored whole is drawn the other way round, its loads along it measured from
 /// its other end, so a load square to it stays on the side it was mirrored to.
-#[allow(clippy::too_many_lines, reason = "2.8's reshape, a case for each kind of part")]
+#[allow(
+    clippy::too_many_lines,
+    reason = "2.8's reshape, a case for each kind of part"
+)]
 fn reshape(
     model: &Value,
     ids: &[String],
@@ -147,7 +153,8 @@ fn reshape(
                 "member" => {
                     let swapped = if swap.contains_key(id(p)) {
                         let release = p.get("release").filter(|r| truthy(Some(r)));
-                        let mut sets = vec![("a", Some(p["b"].clone())), ("b", Some(p["a"].clone()))];
+                        let mut sets =
+                            vec![("a", Some(p["b"].clone())), ("b", Some(p["a"].clone()))];
                         if let Some(release) = release {
                             sets.push(("release", Some(json!([release[1], release[0]]))));
                         }
@@ -165,7 +172,9 @@ fn reshape(
                     // when the turn or mirror takes the member's own way round, and an S-bend's
                     // when the member is drawn the other way
                     let end = |key: &str| {
-                        let node = list(model, "nodes").iter().find(|n| id(n) == text(&swapped, key));
+                        let node = list(model, "nodes")
+                            .iter()
+                            .find(|n| id(n) == text(&swapped, key));
                         map(node.map_or(P::default(), at_node))
                     };
                     let (a, b) = (end("a"), end("b"));
@@ -174,12 +183,21 @@ fn reshape(
                     if turned_round == s_bend {
                         return swapped;
                     }
-                    let bend = with(&p["bend"], &[("sag", Some(json!(-number(&p["bend"], "sag"))))]);
+                    let bend = with(
+                        &p["bend"],
+                        &[("sag", Some(json!(-number(&p["bend"], "sag"))))],
+                    );
                     with(&swapped, &[("bend", Some(bend))])
                 }
                 "support" => {
                     let angle = symbol(p.get("angle").and_then(Value::as_f64).unwrap_or(0.));
-                    with(p, &[("angle", None), ("angle", (angle != 0.).then(|| json!(angle)))])
+                    with(
+                        p,
+                        &[
+                            ("angle", None),
+                            ("angle", (angle != 0.).then(|| json!(angle))),
+                        ],
+                    )
                 }
                 "force" => {
                     let mut sets = Vec::new();
@@ -265,7 +283,10 @@ fn reshape(
                     if dir == was_dir && offset == was_offset {
                         p.clone()
                     } else {
-                        with(p, &[("dir", Some(json!(dir))), ("offset", Some(json!(offset)))])
+                        with(
+                            p,
+                            &[("dir", Some(json!(dir))), ("offset", Some(json!(offset)))],
+                        )
                     }
                 }
                 "label" | "axes" => with(p, &[("at", Some(point(map(P::of(&p["at"])))))]),
@@ -306,7 +327,13 @@ pub(crate) fn move_by(model: &Value, ids: &[String], d: P) -> Value {
 pub(crate) fn mirror(model: &Value, ids: &[String], axis: char) -> Value {
     let c = centre_of(model, ids);
     if axis == 'x' {
-        reshape(model, ids, &|p| P::new(2. * c.x - p.x, p.y), &|a| 180. - a, true)
+        reshape(
+            model,
+            ids,
+            &|p| P::new(2. * c.x - p.x, p.y),
+            &|a| 180. - a,
+            true,
+        )
     } else {
         reshape(model, ids, &|p| P::new(p.x, 2. * c.y - p.y), &|a| -a, true)
     }
@@ -315,10 +342,7 @@ pub(crate) fn mirror(model: &Value, ids: &[String], axis: char) -> Value {
 /// The picked group turned anticlockwise by some degrees about its middle.
 pub(crate) fn turn(model: &Value, ids: &[String], degrees: f64) -> Value {
     let c = centre_of(model, ids);
-    let (cos, sin) = (
-        ((degrees * PI) / 180.).cos(),
-        ((degrees * PI) / 180.).sin(),
-    );
+    let (cos, sin) = (((degrees * PI) / 180.).cos(), ((degrees * PI) / 180.).sin());
     reshape(
         model,
         ids,
@@ -334,7 +358,9 @@ pub(crate) fn turn(model: &Value, ids: &[String], degrees: f64) -> Value {
 }
 
 /// What lies wholly inside a box (drawing units, its lowest corner then its highest): nodes, and
-/// parts whose joints, members or points are all in it.
+/// parts whose joints, members or points are all in it. The frame's own marquee takes what the
+/// scene shows inside it; this is 2.8's, kept to check the edits against.
+#[cfg(test)]
 pub(crate) fn in_box(model: &Value, low: P, high: P) -> Vec<String> {
     let read = Model::read(model);
     let inside = |p: P| p.x >= low.x && p.x <= high.x && p.y >= low.y && p.y <= high.y;
@@ -350,6 +376,7 @@ pub(crate) fn in_box(model: &Value, low: P, high: P) -> Vec<String> {
         .map(|m| m.id.as_str())
         .collect();
     let load_at = |part: &str| {
+        use crate::studios::structures::model::Part;
         read.parts.iter().find_map(|p| match p {
             Part::Force(f) if f.id == part => Some(read.place_at(&f.on)),
             Part::Moment(m) if m.id == part => Some(read.place_at(&m.on)),
@@ -385,7 +412,12 @@ pub(crate) fn takes(part: &Value, key: &str) -> bool {
 }
 
 /// Each picked part that takes a colour or a thickness given it; `None` gives it back its default.
-pub(crate) fn restyle_ids(model: &Value, ids: &[String], key: &str, value: Option<&Value>) -> Value {
+pub(crate) fn restyle_ids(
+    model: &Value,
+    ids: &[String],
+    key: &str,
+    value: Option<&Value>,
+) -> Value {
     let parts = list(model, "parts")
         .iter()
         .map(|p| {
@@ -437,9 +469,12 @@ pub(crate) fn convert_units(model: &Value, from: &str, to: &str) -> Value {
                     ei
                 } else {
                     #[allow(clippy::float_cmp, reason = "exactly 1 is left out")]
-                    Some(c(ei.as_ref().and_then(Value::as_f64).unwrap_or(1.), f * l * l))
-                        .filter(|stiff| *stiff != 1.)
-                        .map(|stiff| json!(stiff))
+                    Some(c(
+                        ei.as_ref().and_then(Value::as_f64).unwrap_or(1.),
+                        f * l * l,
+                    ))
+                    .filter(|stiff| *stiff != 1.)
+                    .map(|stiff| json!(stiff))
                 };
                 let mut sets = vec![("EI".to_owned(), None), ("EI".to_owned(), ei)];
                 if truthy(p.get("bend")) {
@@ -459,7 +494,10 @@ pub(crate) fn convert_units(model: &Value, from: &str, to: &str) -> Value {
                 }
                 set(p, sets)
             }
-            "force" => set(p, vec![("on".to_owned(), Some(place(p))), of(p, "value", f)]),
+            "force" => set(
+                p,
+                vec![("on".to_owned(), Some(place(p))), of(p, "value", f)],
+            ),
             "moment" => set(
                 p,
                 vec![("on".to_owned(), Some(place(p))), of(p, "value", f * l)],

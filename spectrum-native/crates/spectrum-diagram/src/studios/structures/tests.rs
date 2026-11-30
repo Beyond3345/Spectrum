@@ -3,6 +3,7 @@
 //! byte, the status word for word, the reactions and member forces to the solver's own precision.
 
 mod edits;
+mod frame;
 
 use super::code::structure_code;
 use super::draw::{build_scene, read_style};

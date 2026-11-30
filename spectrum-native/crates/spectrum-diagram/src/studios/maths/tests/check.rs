@@ -63,6 +63,7 @@ fn point(id: &str, x: f64, y: f64) -> Value {
     json!({ "id": id, "name": id, "x": x, "y": y, "panel": "g1" })
 }
 
+#[allow(clippy::needless_pass_by_value, reason = "lists written in place")]
 fn drawing(points: Vec<Value>, items: Vec<Value>) -> Value {
     json!({ "panels": [{ "id": "g1", "shift": 0 }], "points": points, "items": items })
 }
@@ -799,10 +800,6 @@ fn version_5_only_with_what_is_new() {
         "−v follows v",
     );
     close_pt(&starter("vector-eqline"), "X", 3., 0., "the x intercept");
-    assert!(
-        VectorModel::read(&json!({ "nothing": true }))
-            .unwrap()
-            .points
-            .is_empty()
-    );
+    let nothing = VectorModel::read(&json!({ "nothing": true })).unwrap();
+    assert_eq!(nothing.points.len(), 0);
 }

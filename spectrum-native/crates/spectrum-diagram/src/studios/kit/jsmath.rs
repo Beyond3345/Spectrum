@@ -2,6 +2,12 @@
 //! `Math.round(atan2(…) / (π/4))` and a coordinate's third decimal on a member's length, and
 //! libm's answers aren't always V8's: its `atan2` is fdlibm's, and its `hypot` its own.
 
+#![allow(
+    clippy::excessive_precision,
+    clippy::approx_constant,
+    reason = "fdlibm's constants, digit for digit"
+)]
+
 /// V8's `Math.hypot`: each over the larger, squared and summed with Kahan's compensation, then
 /// the root times the larger.
 pub(crate) fn js_hypot(x: f64, y: f64) -> f64 {

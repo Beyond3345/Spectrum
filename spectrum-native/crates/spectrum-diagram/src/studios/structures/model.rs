@@ -3,7 +3,7 @@
 //! from the drawing's JSON as leniently as 2.8 read it: a part of a kind this build doesn't know
 //! is passed over, and a number that isn't one is 0.
 
-use crate::studios::kit::{P, cubic_points};
+use crate::studios::kit::P;
 use serde_json::{Map, Value};
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -426,6 +426,7 @@ impl Model {
     }
 
     /// The point s along a member's chord, carried onto its curve when it's bent.
+    #[allow(clippy::unused_self, reason = "asked of the model, as its frame is")]
     pub fn point_along(&self, member: &Member, s: f64, f: &Frame) -> P {
         let on = P::new(f.a.x + f.u.x * s, f.a.y + f.u.y * s);
         let Some(bend) = bend_of(member) else {
@@ -438,12 +439,11 @@ impl Model {
     /// A member's name from its nodes' letters (AB), or its number.
     pub fn member_name(&self, member: &Member) -> String {
         let name = |id: &str| self.node(id).and_then(|n| n.name.clone());
-        match (name(&member.a), name(&member.b)) {
-            (Some(a), Some(b)) => format!("{a}{b}"),
-            _ => {
-                let ix = self.members().position(|m| std::ptr::eq(m, member));
-                ix.map_or(0, |i| i + 1).to_string()
-            }
+        if let (Some(a), Some(b)) = (name(&member.a), name(&member.b)) {
+            format!("{a}{b}")
+        } else {
+            let ix = self.members().position(|m| std::ptr::eq(m, member));
+            ix.map_or(0, |i| i + 1).to_string()
         }
     }
 
@@ -547,11 +547,6 @@ pub(crate) fn bend_controls(f: &Frame, bend: &Bend, sag: f64) -> [P; 2] {
     [at(1. / 3., k), at(2. / 3., if bend.sbend { -k } else { k })]
 }
 
-/// A bent member's curve as points, both ends included.
-pub(crate) fn curve_points(a: P, controls: [P; 2], b: P) -> Vec<P> {
-    cubic_points(a, controls[0], controls[1], b, 24)
-}
-
 /// What a distributed load's w is multiplied by to give it per length of member.
 pub(crate) fn per_length(load: &Dist, u: P) -> f64 {
     if load.projected { u.x.abs() } else { 1. }
@@ -589,6 +584,8 @@ pub(crate) struct Units {
     pub grids: [f64; 4],
     /// Its force in kN and its length in m.
     pub si: (f64, f64),
+    /// Centimetres of canvas one of its lengths takes at 100 %.
+    pub canvas_cm: f64,
 }
 
 pub(crate) const UNITS: [Units; 4] = [
@@ -599,6 +596,7 @@ pub(crate) const UNITS: [Units; 4] = [
         length: "m",
         grids: [0.1, 0.25, 0.5, 1.],
         si: (1., 1.),
+        canvas_cm: 1.5,
     },
     Units {
         id: "N-mm",
@@ -607,6 +605,7 @@ pub(crate) const UNITS: [Units; 4] = [
         length: "mm",
         grids: [100., 250., 500., 1000.],
         si: (1e-3, 1e-3),
+        canvas_cm: 0.0015,
     },
     Units {
         id: "kip-ft",
@@ -615,6 +614,7 @@ pub(crate) const UNITS: [Units; 4] = [
         length: "ft",
         grids: [0.5, 1., 2., 5.],
         si: (4.448_221_615_260_5, 0.3048),
+        canvas_cm: 0.45,
     },
     Units {
         id: "lb-in",
@@ -623,6 +623,7 @@ pub(crate) const UNITS: [Units; 4] = [
         length: "in",
         grids: [6., 12., 24., 60.],
         si: (4.448_221_615_260_5e-3, 0.0254),
+        canvas_cm: 0.04,
     },
 ];
 

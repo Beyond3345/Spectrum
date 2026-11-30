@@ -238,6 +238,7 @@ impl Builder<'_> {
     /// thickness on both.
     #[allow(
         clippy::too_many_arguments,
+        clippy::unused_self,
         reason = "2.8's arrowTo, argument for argument"
     )]
     pub(super) fn arrow_to(
@@ -262,6 +263,7 @@ impl Builder<'_> {
     /// A moment arc around a point, anticlockwise when ccw, with its label towards `label`.
     #[allow(
         clippy::too_many_arguments,
+        clippy::unused_self,
         reason = "2.8's momentAt, argument for argument"
     )]
     pub(super) fn moment_at(
@@ -456,7 +458,7 @@ impl Builder<'_> {
                 }
                 Part::Moment(p) => {
                     let at = self.p(self.model.place_at(&p.on));
-                    let ccw = !p.cw == (p.value >= 0.);
+                    let ccw = p.cw != (p.value >= 0.);
                     let tex = p
                         .label
                         .clone()
@@ -632,12 +634,7 @@ impl Builder<'_> {
                             let u = unit(t.minus(s));
                             let n = P::new(-u.y, u.x).times(side);
                             let off = n.times(p.offset.abs() * scale);
-                            (
-                                s.plus(off),
-                                t.plus(off),
-                                n,
-                                js_hypot((b.x - a.x), b.y - a.y),
-                            )
+                            (s.plus(off), t.plus(off), n, js_hypot(b.x - a.x, b.y - a.y))
                         }
                     };
                     let look = own(&p.look, true);

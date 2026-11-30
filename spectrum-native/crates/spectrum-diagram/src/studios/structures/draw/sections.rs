@@ -105,6 +105,7 @@ fn concurrent(model: &Model, list: &[&Member]) -> bool {
 }
 
 impl Builder<'_> {
+    #[allow(clippy::too_many_lines, reason = "2.8's jointScene, in its order")]
     pub(super) fn joint_scene(&self) -> Scene {
         let id = self
             .style
@@ -359,9 +360,7 @@ impl Builder<'_> {
         for (i, first) in crossed.iter().enumerate() {
             for second in &crossed[i + 1..] {
                 if let Some(p) = line_meet(self.model, first.member, second.member)
-                    && !meets
-                        .iter()
-                        .any(|q| js_hypot((p.x - q.x), p.y - q.y) < 1e-6)
+                    && !meets.iter().any(|q| js_hypot(p.x - q.x, p.y - q.y) < 1e-6)
                 {
                     meets.push(p);
                 }

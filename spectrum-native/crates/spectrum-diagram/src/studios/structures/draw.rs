@@ -21,8 +21,6 @@ use crate::units::UnitWriter;
 use serde_json::{Map, Value};
 use std::cell::RefCell;
 
-pub(crate) use sections::cut_section;
-
 // ─── style ───
 
 /// The views, as the file names them and as the picture's heading says.
@@ -46,6 +44,10 @@ pub(crate) enum Deflection {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "2.8's style, a switch for each"
+)]
 pub(crate) struct StructStyle {
     pub view: &'static str,
     /// Bending moments on the tension side (sagging below) rather than positive up.

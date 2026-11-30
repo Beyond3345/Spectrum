@@ -14,7 +14,7 @@ use std::sync::Arc;
 pub fn built_in() -> Studios {
     Studios::new(vec![
         Arc::new(graphs::Graphs),
-        // Arc::new(structures::Structures),
+        Arc::new(structures::Structures),
         Arc::new(maths::Maths),
     ])
 }

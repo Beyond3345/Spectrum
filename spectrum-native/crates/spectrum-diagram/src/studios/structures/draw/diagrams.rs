@@ -458,7 +458,7 @@ impl Builder<'_> {
         // two to a row, the free-body diagram first
         let spot = |i: usize| {
             #[allow(clippy::cast_precision_loss, reason = "a handful of diagrams")]
-            P::new(((i + 1) % 2) as f64 * dx, -(((i + 1) / 2) as f64) * dy)
+            P::new(((i + 1) % 2) as f64 * dx, -(i.div_ceil(2) as f64) * dy)
         };
         let corner = P::new(frame.min_x - pad + 0.3, frame.max_y + pad);
         let on_member = |m: &Member, s: f64| self.along(&self.frame(m), s);

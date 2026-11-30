@@ -30,7 +30,11 @@ fn canon(before: &Value, after: &Value) -> String {
         .chain(list(before, "parts"))
         .map(|v| text(v, "id"))
         .collect();
-    let model = if after.get("model").is_some() { &after["model"] } else { after };
+    let model = if after.get("model").is_some() {
+        &after["model"]
+    } else {
+        after
+    };
     let mut json = js_json(after);
     let new = list(model, "nodes")
         .iter()
@@ -46,13 +50,18 @@ fn canon(before: &Value, after: &Value) -> String {
 #[test]
 #[allow(clippy::too_many_lines, reason = "a case for each of 2.8's edits")]
 fn every_edit_2_8_made_leaves_the_same_model() {
-    let cases: Vec<Value> =
-        serde_json::from_str(include_str!("../../../../tests/fixtures/structures-edits.json"))
-            .unwrap();
+    let cases: Vec<Value> = serde_json::from_str(include_str!(
+        "../../../../tests/fixtures/structures-edits.json"
+    ))
+    .unwrap();
     assert!(cases.len() > 500, "{} edits", cases.len());
     let mut wrong = Vec::new();
     for case in &cases {
-        let (name, args, model) = (case["name"].as_str().unwrap(), &case["args"], &case["before"]);
+        let (name, args, model) = (
+            case["name"].as_str().unwrap(),
+            &case["args"],
+            &case["before"],
+        );
         let number = |v: &Value| v.as_f64().unwrap();
         let made = |made: Option<(Value, String)>| match made {
             Some((model, id)) => json!({ "model": model, "id": id }),
@@ -81,7 +90,11 @@ fn every_edit_2_8_made_leaves_the_same_model() {
             }
             "inside" => {
                 let corner = |x: &str, y: &str| P::new(number(&args[0][x]), number(&args[0][y]));
-                json!(in_box(model, corner("minX", "minY"), corner("maxX", "maxY")))
+                json!(in_box(
+                    model,
+                    corner("minX", "minY"),
+                    corner("maxX", "maxY")
+                ))
             }
             "units" => convert_units(model, args[0].as_str().unwrap(), args[1].as_str().unwrap()),
             "fit" => fit_loads(model),

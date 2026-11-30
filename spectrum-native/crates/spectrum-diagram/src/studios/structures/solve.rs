@@ -10,9 +10,20 @@
 //! The solve's lengths are fractions of the longest member, Lc, with EI as typed: its forces are
 //! the true ones, and its displacements the true ones over Lc² (in lengths of Lc).
 
-use super::model::{Member, Model, Part, Place, Support, load_direction, per_length, sign};
+mod balance;
+mod count;
+mod matrix;
+mod poly;
+
+pub(crate) use count::indeterminacy;
+pub(crate) use poly::{eval_poly, extremes_inside, roots_inside};
+
+use super::model::{Member, Model, Part, Place, Support, load_direction, per_length};
 use crate::studios::kit::{P, js_hypot};
-use std::collections::{HashMap, HashSet};
+use balance::{Cut, Point, point_at, totals, w_at};
+use count::{holds_turning, restraints, slid_ends};
+use matrix::{Element, M6, condense, gauss, invert_small, local_loads, local_stiffness, transform};
+use std::collections::HashMap;
 
 /// Forces along a piece of a member, as polynomials in s, 0 to L from the piece's start (N
 /// tension, V and M beam signs).
@@ -60,8 +71,10 @@ pub(crate) enum Status {
 impl Status {
     pub fn text(&self) -> &str {
         match self {
-            Self::Empty(text) | Self::Error(text) => text,
-            Self::Ok { text, .. } | Self::Unstable { text, .. } => text,
+            Self::Empty(text)
+            | Self::Error(text)
+            | Self::Ok { text, .. }
+            | Self::Unstable { text, .. } => text,
         }
     }
 
@@ -85,352 +98,9 @@ pub(crate) struct Solution {
     pub notes: Vec<String>,
 }
 
-// ─── small helpers ───
-
-pub(crate) fn eval_poly(c: &[f64], s: f64) -> f64 {
-    c.iter().rev().fold(0., |acc, k| acc * s + k)
-}
-
-fn derivative(c: &[f64]) -> Vec<f64> {
-    c.iter()
-        .enumerate()
-        .skip(1)
-        .map(|(i, k)| k * f64::from(u32::try_from(i).unwrap_or(0)))
-        .collect()
-}
-
-/// The real roots of a polynomial of degree at most two strictly inside (0, L).
-pub(crate) fn roots_inside(c: &[f64], l: f64) -> Vec<f64> {
-    let at = |i: usize| c.get(i).copied().unwrap_or(0.);
-    let (c0, c1, c2) = (at(0), at(1), at(2));
-    let scale = c0.abs().max(c1.abs() * l).max(c2.abs() * l * l);
-    if scale == 0. || scale.is_nan() {
-        return Vec::new();
-    }
-    let mut roots = if c2.abs() * l * l < 1e-12 * scale {
-        if c1.abs() * l < 1e-12 * scale {
-            Vec::new()
-        } else {
-            vec![-c0 / c1]
-        }
-    } else {
-        let disc = c1 * c1 - 4. * c2 * c0;
-        if disc >= 0. {
-            vec![
-                (-c1 + disc.sqrt()) / (2. * c2),
-                (-c1 - disc.sqrt()) / (2. * c2),
-            ]
-        } else {
-            Vec::new()
-        }
-    };
-    roots.retain(|r| *r > l * 1e-9 && *r < l * (1. - 1e-9));
-    roots.sort_by(f64::total_cmp);
-    roots
-}
-
-/// Where a force polynomial has an extreme inside its piece: the roots of its derivative.
-pub(crate) fn extremes_inside(c: &[f64], l: f64) -> Vec<f64> {
-    roots_inside(&derivative(c), l)
-}
-
 // ─── the solve ───
 
-/// Members are this much stiffer along their length than across, times the largest EI, unless
-/// EA says otherwise: rigid, as by hand.
-const AXIAL: f64 = 1e4;
-
-struct Element<'a> {
-    member: &'a Member,
-    s0: f64,
-    l: f64,
-    nodes: [usize; 2],
-    released: [bool; 2],
-    bar: bool,
-    /// The ends whose shear is released (they slide square to the member).
-    slid: [bool; 2],
-    ei: f64,
-    ea: f64,
-    c: f64,
-    s: f64,
-    /// Distributed load at each end, along (p) and across (q) the member, per real length.
-    p: [f64; 2],
-    q: [f64; 2],
-}
-
-/// A support's freedoms held in its own frame (0 along its surface, 1 out of it, 2 turning), and
-/// the one it springs on.
-fn restraints(kind: &str) -> (&'static [usize], Option<usize>) {
-    match kind {
-        "roller" => (&[1], None),
-        "fixed" => (&[0, 1, 2], None),
-        "guided" => (&[1, 2], None),
-        "spring" => (&[], Some(1)),
-        "rotspring" => (&[0, 1], Some(2)),
-        _ => (&[0, 1], None),
-    }
-}
-
-fn holds_turning(kind: &str) -> bool {
-    matches!(kind, "fixed" | "guided" | "rotspring")
-}
-
-type M6 = [[f64; 6]; 6];
-
-/// A 6×6 element stiffness in local freedoms (u, v, θ at a, then b).
-fn local_stiffness(e: &Element, l: f64) -> M6 {
-    let ea = (e.ea * AXIAL) / l;
-    let mut k = [[0.; 6]; 6];
-    k[0][0] = ea;
-    k[3][3] = ea;
-    k[0][3] = -ea;
-    k[3][0] = -ea;
-    if e.bar {
-        return k;
-    }
-    let (a, b, c, d) = (
-        (12. * e.ei) / l.powf(3.),
-        (6. * e.ei) / l.powf(2.),
-        (4. * e.ei) / l,
-        (2. * e.ei) / l,
-    );
-    for (i, j, v) in [
-        (1, 1, a),
-        (1, 2, b),
-        (1, 4, -a),
-        (1, 5, b),
-        (2, 2, c),
-        (2, 4, -b),
-        (2, 5, d),
-        (4, 4, a),
-        (4, 5, -b),
-        (5, 5, c),
-    ] {
-        k[i][j] = v;
-        k[j][i] = v;
-    }
-    k
-}
-
-/// The consistent loads at the ends of a piece with linear distributed loads.
-fn local_loads(p: [f64; 2], q: [f64; 2], l: f64, bar: bool) -> [f64; 6] {
-    let mut f = [
-        l * (2. * p[0] + p[1]) / 6.,
-        0.,
-        0.,
-        l * (p[0] + 2. * p[1]) / 6.,
-        0.,
-        0.,
-    ];
-    if bar {
-        return f;
-    }
-    f[1] = (l * (7. * q[0] + 3. * q[1])) / 20.;
-    f[2] = (l * l * (3. * q[0] + 2. * q[1])) / 60.;
-    f[4] = (l * (3. * q[0] + 7. * q[1])) / 20.;
-    f[5] = (-l * l * (2. * q[0] + 3. * q[1])) / 60.;
-    f
-}
-
-/// The inverse of a small matrix (the released freedoms of one piece), by Gauss–Jordan.
-fn invert_small(m: &[Vec<f64>]) -> Vec<Vec<f64>> {
-    let n = m.len();
-    let mut a: Vec<Vec<f64>> = m
-        .iter()
-        .enumerate()
-        .map(|(i, row)| {
-            let mut wide = row.clone();
-            wide.extend((0..n).map(|j| if i == j { 1. } else { 0. }));
-            wide
-        })
-        .collect();
-    for col in 0..n {
-        let mut best = col;
-        for r in 0..n {
-            if r >= col && a[r][col].abs() > a[best][col].abs() {
-                best = r;
-            }
-        }
-        a.swap(col, best);
-        let pivot = a[col][col];
-        for v in &mut a[col] {
-            *v /= pivot;
-        }
-        for r in 0..n {
-            if r != col {
-                let factor = a[r][col];
-                let pivot_row = a[col].clone();
-                for (v, p) in a[r].iter_mut().zip(&pivot_row) {
-                    *v -= factor * p;
-                }
-            }
-        }
-    }
-    a.into_iter().map(|row| row[n..].to_vec()).collect()
-}
-
-/// Static condensation of the released freedoms: k and f with those rows and columns folded in.
-fn condense(k: &M6, f: &[f64; 6], released: &[usize]) -> (M6, [f64; 6]) {
-    if released.is_empty() {
-        return (*k, *f);
-    }
-    let keep: Vec<usize> = (0..6).filter(|i| !released.contains(i)).collect();
-    let rr: Vec<Vec<f64>> = released
-        .iter()
-        .map(|i| released.iter().map(|j| k[*i][*j]).collect())
-        .collect();
-    let inv = invert_small(&rr);
-    let mut kc = [[0.; 6]; 6];
-    let mut fc = [0.; 6];
-    for &i in &keep {
-        // row i's coupling to the released freedoms, times inverse
-        let w: Vec<f64> = (0..released.len())
-            .map(|a| {
-                released
-                    .iter()
-                    .enumerate()
-                    .fold(0., |sum, (b, r)| sum + k[i][*r] * inv[b][a])
-            })
-            .collect();
-        for &j in &keep {
-            kc[i][j] = k[i][j]
-                - released
-                    .iter()
-                    .enumerate()
-                    .fold(0., |sum, (a, r)| sum + w[a] * k[*r][j]);
-        }
-        fc[i] = f[i]
-            - released
-                .iter()
-                .enumerate()
-                .fold(0., |sum, (a, r)| sum + w[a] * f[*r]);
-    }
-    (kc, fc)
-}
-
-/// The member ends whose shear is released, as (member, end): at a node with a shear release,
-/// every beam member's end but the first one's, which carries the node.
-pub(crate) fn slid_ends(model: &Model) -> HashSet<(String, usize)> {
-    let mut out = HashSet::new();
-    for n in model.nodes.iter().filter(|n| n.shear) {
-        for m in model
-            .members()
-            .filter(|m| !m.bar && (m.a == n.id || m.b == n.id))
-            .skip(1)
-        {
-            out.insert((m.id.clone(), usize::from(m.a != n.id)));
-        }
-    }
-    out
-}
-
-/// Solves A x = b by Gaussian elimination with partial pivoting; `Err` is a column with no
-/// usable pivot.
-fn gauss(mut a: Vec<Vec<f64>>, mut b: Vec<f64>, tolerance: f64) -> Result<Vec<f64>, usize> {
-    let n = b.len();
-    for col in 0..n {
-        let mut best = col;
-        for r in col + 1..n {
-            if a[r][col].abs() > a[best][col].abs() {
-                best = r;
-            }
-        }
-        if a[best][col].abs() < tolerance {
-            return Err(col);
-        }
-        a.swap(col, best);
-        b.swap(col, best);
-        for r in col + 1..n {
-            let factor = a[r][col] / a[col][col];
-            if factor == 0. || factor.is_nan() {
-                continue;
-            }
-            let pivot_row = a[col].clone();
-            for c in col..n {
-                a[r][c] -= factor * pivot_row[c];
-            }
-            b[r] -= factor * b[col];
-        }
-    }
-    let mut x = vec![0.; n];
-    for r in (0..n).rev() {
-        let mut sum = b[r];
-        for c in r + 1..n {
-            sum -= a[r][c] * x[c];
-        }
-        x[r] = sum / a[r][r];
-    }
-    Ok(x)
-}
-
-fn end_released(model: &Model, m: &Member, end: usize) -> bool {
-    let hinge = |id: &str| model.node(id).is_some_and(|n| n.hinge);
-    !m.bar && (m.release.is_some_and(|r| r[end]) || hinge(if end == 1 { &m.b } else { &m.a }))
-}
-
-/// The degree of indeterminacy: unknown forces (3 a beam, 1 a bar, less each released end, plus
-/// reactions) less equations.
-pub(crate) fn indeterminacy(model: &Model) -> i64 {
-    let all: Vec<&Member> = model.members().filter(|m| m.a != m.b).collect();
-    let mut used: Vec<&str> = Vec::new();
-    for m in &all {
-        for id in [m.a.as_str(), m.b.as_str()] {
-            if !used.contains(&id) {
-                used.push(id);
-            }
-        }
-    }
-    let sups: Vec<&Support> = model
-        .supports()
-        .filter(|s| used.contains(&s.node.as_str()))
-        .collect();
-    let turns = |id: &str| {
-        all.iter().any(|m| {
-            !m.bar
-                && ((m.a == id && !end_released(model, m, 0))
-                    || (m.b == id && !end_released(model, m, 1)))
-        }) || sups.iter().any(|s| s.node == id && holds_turning(&s.kind))
-    };
-    let slid = slid_ends(model);
-    let count = |n: usize| i64::try_from(n).unwrap_or(0);
-    let unknowns: i64 = all
-        .iter()
-        .map(|m| {
-            if m.bar {
-                1
-            } else {
-                3 - count((0..2).filter(|end| end_released(model, m, *end)).count())
-                    - count(
-                        (0..2)
-                            .filter(|end| slid.contains(&(m.id.clone(), *end)))
-                            .count(),
-                    )
-            }
-        })
-        .sum();
-    let reactions: i64 = sups
-        .iter()
-        .map(|s| {
-            let (fixed, spring) = restraints(&s.kind);
-            count(fixed.len()) + i64::from(spring.is_some())
-        })
-        .sum();
-    let equations: i64 = used.iter().map(|id| if turns(id) { 3 } else { 2 }).sum();
-    unknowns + reactions - equations
-}
-
 const DIRECTIONS: [&str; 3] = ["sideways", "up and down", "by turning"];
-
-struct Point {
-    at: P,
-    name: String,
-    real: Option<String>,
-}
-
-struct Cut {
-    s: f64,
-    point: usize,
-}
 
 struct Prepared<'a> {
     e: Element<'a>,
@@ -451,23 +121,6 @@ fn failed(status: Status, notes: Vec<String>) -> Solution {
         tiny_moment: 0.,
         notes,
     }
-}
-
-fn transform(e: &Element) -> M6 {
-    let mut t = [[0.; 6]; 6];
-    for o in [0, 3] {
-        t[o][o] = e.c;
-        t[o][o + 1] = e.s;
-        t[o + 1][o] = -e.s;
-        t[o + 1][o + 1] = e.c;
-        t[o + 2][o + 2] = 1.;
-    }
-    t
-}
-
-/// A distributed load's value s along its member.
-fn w_at(p: &super::model::Dist, s: f64) -> f64 {
-    p.w1 + ((p.w2 - p.w1) * (s - p.from)) / (p.to - p.from)
 }
 
 #[allow(
@@ -546,6 +199,10 @@ pub(crate) fn solve(model: &Model) -> Solution {
         stops.sort_by(f64::total_cmp);
         let mut sorted: Vec<f64> = Vec::new();
         for s in stops {
+            #[allow(
+                clippy::neg_cmp_op_on_partial_ord,
+                reason = "as JavaScript compares: a stop that isn't a number is kept"
+            )]
             if sorted.last().is_none_or(|last| !(s - last <= tol)) {
                 sorted.push(s);
             }
@@ -578,8 +235,8 @@ pub(crate) fn solve(model: &Model) -> Solution {
             } else {
                 None
             };
-            let point = match end {
-                Some(id) => *index.entry(id).or_insert_with(|| {
+            let point = if let Some(id) = end {
+                *index.entry(id).or_insert_with(|| {
                     let n = model.node(id);
                     points.push(Point {
                         at: n.map_or(P::default(), |n| n.at),
@@ -589,15 +246,14 @@ pub(crate) fn solve(model: &Model) -> Solution {
                         real: Some(id.to_owned()),
                     });
                     points.len() - 1
-                }),
-                None => {
-                    points.push(Point {
-                        at: P::new(f.a.x + f.u.x * s, f.a.y + f.u.y * s),
-                        name: format!("member {}", model.member_name(m)),
-                        real: None,
-                    });
-                    points.len() - 1
-                }
+                })
+            } else {
+                points.push(Point {
+                    at: P::new(f.a.x + f.u.x * s, f.a.y + f.u.y * s),
+                    name: format!("member {}", model.member_name(m)),
+                    real: None,
+                });
+                points.len() - 1
             };
             cuts.push(Cut { s: *s, point });
         }
@@ -646,24 +302,7 @@ pub(crate) fn solve(model: &Model) -> Solution {
         }
         cuts_of.insert(m.id.as_str(), cuts);
     }
-    // the cut nearest a distance along a member: where the solve puts a load there
-    let cut_at = |member: &str, at: f64| -> Option<&Cut> {
-        cuts_of.get(member).and_then(|cuts| {
-            cuts.iter().reduce(|best, c| {
-                if (c.s - at).abs() < (best.s - at).abs() {
-                    c
-                } else {
-                    best
-                }
-            })
-        })
-    };
-    let point_at = |place: &Place| -> Option<usize> {
-        match place {
-            Place::Node(id) => index.get(id.as_str()).copied(),
-            Place::Member(id, at) => cut_at(id, *at).map(|c| c.point),
-        }
-    };
+    let point_at = |place: &Place| point_at(&index, &cuts_of, place);
 
     // ─── freedoms ───
     let sups: Vec<&Support> = model
@@ -1043,75 +682,9 @@ pub(crate) fn solve(model: &Model) -> Solution {
     }
 
     // ─── the check: the loads and reactions balance ───
-    let (mut tx, mut ty, mut tm) = (0., 0., 0.);
-    let mut add = |at: P, force: P, moment: f64| {
-        tx += force.x;
-        ty += force.y;
-        tm += at.x * force.y - at.y * force.x + moment;
-    };
-    for r in &reactions {
-        add(
-            model.node(&r.node).map_or(P::default(), |n| n.at),
-            r.force,
-            r.moment,
-        );
-    }
-    for p in &loads {
-        match p {
-            Part::Dist(p) => {
-                let Some(m) = all.iter().find(|m| m.id == p.member) else {
-                    continue;
-                };
-                let f = model.frame_of(m);
-                // the load as the solve carries it: its ends at their cuts, its values there
-                let (Some(from), Some(to)) = (cut_at(&m.id, p.from), cut_at(&m.id, p.to)) else {
-                    continue;
-                };
-                let (from, to) = (from.s, to.s);
-                #[allow(clippy::float_cmp, reason = "a load of no length has one value")]
-                let at = |s: f64| if p.to == p.from { p.w1 } else { w_at(p, s) };
-                let (w1, w2) = (at(from) * per_length(p, f.u), at(to) * per_length(p, f.u));
-                let d = load_direction(p.angle, p.perp, Some(f.u));
-                let span = to - from;
-                let on = |c: f64| P::new(f.a.x + f.u.x * c, f.a.y + f.u.y * c);
-                if sign(w1) * sign(w2) < 0. {
-                    // a load whose ends have opposite signs: its two triangles
-                    let zero = from + (span * w1) / (w1 - w2);
-                    for (v1, v2, start, end) in [(w1, 0., from, zero), (0., w2, zero, to)] {
-                        let s = end - start;
-                        let c = start + (s * (v1 + 2. * v2)) / (3. * (v1 + v2));
-                        let w = ((v1 + v2) / 2.) * s;
-                        add(on(c), P::new(d.x * w, d.y * w), 0.);
-                    }
-                } else {
-                    let total = ((w1 + w2) / 2.) * span;
-                    let sum = w1 + w2;
-                    let centre = if sum == 0. || sum.is_nan() {
-                        from + span / 2.
-                    } else {
-                        from + (span * (w1 + 2. * w2)) / (3. * (w1 + w2))
-                    };
-                    add(on(centre), P::new(d.x * total, d.y * total), 0.);
-                }
-            }
-            Part::Force(p) => {
-                let Some(at) = point_at(&p.on) else { continue };
-                let d = load_direction(p.angle, p.perp, member_u(&p.on));
-                add(points[at].at, P::new(p.value * d.x, p.value * d.y), 0.);
-            }
-            Part::Moment(p) => {
-                let Some(at) = point_at(&p.on) else { continue };
-                if dofs[at][2].is_some() {
-                    add(
-                        points[at].at,
-                        P::default(),
-                        (if p.cw { -1. } else { 1. }) * p.value,
-                    );
-                }
-            }
-            _ => {}
-        }
-    }
+    let (tx, ty, tm) = totals(
+        model, &all, &loads, &reactions, &cuts_of, &index, &points, &dofs,
+    );
     let force_scale = reactions
         .iter()
         .fold(load, |max, r| max.max(js_hypot(r.force.x, r.force.y)));

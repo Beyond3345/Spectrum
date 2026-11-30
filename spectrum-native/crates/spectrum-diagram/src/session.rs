@@ -63,6 +63,9 @@ pub struct Session {
     hand: bool,
     paused: Option<ParseError>,
     changed: bool,
+    /// The file as it was opened, until it changes or is saved: one from before a version rule
+    /// (2.0's siunitx) or a writer's change (labels kept clear) is written back as it was.
+    as_opened: Option<String>,
     opened: Opened,
     history: History,
 }
@@ -120,6 +123,7 @@ impl Session {
             hand: false,
             paused: None,
             changed: false,
+            as_opened: Some(text.to_owned()),
             opened: Opened::Code,
             history: History::default(),
         };
@@ -210,6 +214,7 @@ impl Session {
 
     pub fn mark_saved(&mut self) {
         self.changed = false;
+        self.as_opened = None;
     }
 
     pub fn scene(&self) -> Scene {
@@ -239,6 +244,9 @@ impl Session {
 
     /// The whole file as it is now: the code, then the drawing's last line.
     pub fn file_text(&self) -> String {
+        if let Some(text) = self.as_opened.as_ref().filter(|_| !self.changed) {
+            return text.clone();
+        }
         let with_tail = || {
             if !self.tail.is_empty() && !self.code.ends_with('\n') {
                 format!("{}\n{}", self.code, self.tail)
