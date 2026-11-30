@@ -450,3 +450,15 @@ the crate; the ledger links here.
 - `HomeView::select_click(&folders::Item, Modifiers) -> bool` (whether to open: a plain click), `selection()`; Escape and ⌘A on Home;
   Move to folder… and drags take the selection when they start in it. `projects::Item::key()` names a tile as a `folders::Item`.
   Snapshots `home-selected-*` (`SPECTRUM_SNAPSHOT_ONLY=home`).
+
+## Files drag and drop, Save as template (fin-a; `workspace/{tree_drag,file_order}.rs`, `save_template.rs`)
+
+- Files rows drag (`DraggedFile`): onto a folder moves into it, onto a file goes before it; the folder's order is kept in
+  `project.json`'s `fileOrder` (2.8's shape; `file_order::{from_meta, after_move, record_move, read}`), saved-order names
+  first, then files, then folders. Moves and the name field's renames go through `move_path` (save_all, `file_ops::rename`
+  with its reference rewriting and checkpoint, then the order). `ExternalPaths` dropped on a row or the list are copied in
+  with `file_ops::copy_into` (never replacing a name; nested unfit names refused). `WorkspaceView::copy_in`.
+- `save_template::{SaveTemplateView::new(paths, root, name, from_template, ..), save, close, set_category,
+  SaveTemplateEvent::{Saved, Closed}}`: the one Save as template sheet (Home's project menu, the editor's project menu, a
+  working copy's Save as new template…; `WorkspaceView::{begin_save_as_template, save_template_view}`). It seeds the template
+  store before listing sections. Snapshots `files-drag-*`, `files-dropped-*`, `save-template-*` (`SPECTRUM_SNAPSHOT_ONLY=fin-a`).

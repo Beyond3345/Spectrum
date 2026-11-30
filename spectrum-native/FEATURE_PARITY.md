@@ -108,7 +108,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | P27 | Sync with GitHub in a project's menu | fe/app/ProjectPage.tsx | 8b GitHub sync & settings repo | built (8b: Sync with GitHub in a project's ··· menu on Home, `github::flow::sync_from_menu`; asks before linking or many deletions) |
 | P28 | Change template… in a project's menu | fe/app/ProjectPage.tsx | 11b import, export & transfer | removed (user, 29 Nov) |
 | P29 | Convert to Typst project… / Convert to LaTeX project… in a project's menu | fe/app/ProjectPage.tsx | 9a | built (11g-3: `convert.rs` ConvertView; Home project menu (`home/actions.rs` `begin_convert`) and the project switcher's menu (`workspace/convert.rs`); `the_menu_offers_the_other_language_and_steps_replace_their_counts`, snapshot `convert-*`) |
-| P30 | Save as template… from a project (Home and editor) | fe/app/ProjectPage.tsx | 1d | partial (Home's project menu; the editor's project menu not yet) |
+| P30 | Save as template… from a project (Home and editor) | fe/app/ProjectPage.tsx | 1d | built (fin-a: `save_template.rs` shared by Home, the editor's project menu and T4's Save as new template…; snapshot `save-template-*` saves one) |
 | P31 | Back to <folder> in the editor's project menu opens Home at the project's folder | fe/app/EditorPage.tsx | 1d | built (the switcher's Back to <folder>) |
 | P32 | Open Spectrum on Home or All projects (setting) | fe/app/settings.ts (openOn) | 1d | built (1d + 11a: Home/All setting in Settings and honoured on start) |
 | P33 | Project switcher opens at Home or the project's folder (setting) | fe/app/settings.ts (switcherOpensAt) | 1d | built (1d + 11a: switcherOpensAt in Settings and used by the switcher) |
@@ -144,8 +144,8 @@ into the docked bottom-left panel the plan now draws (row L4).
 | F4 | Rename… (inline in 3.0.0) | fe/editor/FileTree.tsx | 1c | built |
 | F5 | Move to Bin… with Undo on macOS 15+; delete for good asks where a drive has no Bin | fe/editor/FileTree.tsx | 1c | built (deepseek f5-f6: `move_to_bin_with_undo` + Undo toast, Delete permanently where there's no Bin; `undo_restores_a_file_and_refuses_to_replace_one_that_took_its_name`, `deleting_permanently_removes_files_and_folders`) |
 | F6 | Upload files… / Upload folder… | fe/editor/FileTree.tsx | 1c follow-up | built (deepseek f5-f6: Upload files… / Upload folder…, `file_ops::copy_into`; `uploads_copy_files_and_never_replace_a_name` and 4 more) |
-| F7 | Drag files to move them between folders and reorder; order kept per folder | fe/editor/FileTree.tsx, be/routes/projects.js (file-order) | 1c follow-up | not started |
-| F8 | Drop files from Finder into the tree | fe/editor/FileTree.tsx | 1c follow-up | not started |
+| F7 | Drag files to move them between folders and reorder; order kept per folder | fe/editor/FileTree.tsx, be/routes/projects.js (file-order) | 1c follow-up | built (fin-a: `workspace/tree_drag.rs` + `file_order.rs`, moves through `file_ops::rename` (F15); `file_order` tests, snapshot `fin-a` drags and drops for real) |
+| F8 | Drop files from Finder into the tree | fe/editor/FileTree.tsx | 1c follow-up | built (fin-a: `ExternalPaths` drops on the tree → `file_ops::copy_into`, never replacing; `a_folder_holding_a_name_windows_cant_hold_is_not_uploaded`, `uploads_copy_files_and_never_replace_a_name`) |
 | F9 | Set as main file (marked in the tree) | fe/editor/FileTree.tsx | 1c follow-up | built (deepseek f9-f16: Set as main file, `WorkspaceView::set_main_file`, Main badge; `only_documents_can_be_the_main_file`) |
 | F10 | Edit diagram on a file under `diagrams/` | fe/editor/FileTree.tsx | 9b | built (9b: for files that end with a drawing and `.mmd`, found after each folder scan) |
 | F11 | Show in Finder / File Explorer for a file | fe/editor/FileTree.tsx | 1c follow-up | built (deepseek filetree: Show in Finder / File Explorer on every row, `workspace/sidebar.rs`; UI, no test) |

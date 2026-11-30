@@ -45,29 +45,14 @@ impl SaveTemplateView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let list = crate::home::templates(&paths).list();
-        let categories: Vec<Category> = list
-            .categories
-            .into_iter()
-            .filter(|c| c.id != "all")
-            .collect();
-        let template = from.and_then(|id| list.templates.into_iter().find(|t| t.id == id));
-        let category = template
-            .as_ref()
-            .and_then(|t| categories.iter().position(|c| c.id == t.category))
-            .unwrap_or(0);
-        let described = template.map(|t| t.description).unwrap_or_default();
         let name = cx.new(|cx| {
             InputState::new(window, cx)
                 .placeholder("Template name")
                 .default_value(name.to_owned())
         });
         name.update(cx, |i, cx| i.focus(window, cx));
-        let description = cx.new(|cx| {
-            InputState::new(window, cx)
-                .placeholder("One line on what it’s for")
-                .default_value(described)
-        });
+        let description =
+            cx.new(|cx| InputState::new(window, cx).placeholder("One line on what it’s for"));
         let on_enter = |this: &mut Self,
                         _: &Entity<InputState>,
                         e: &InputEvent,
@@ -81,14 +66,48 @@ impl SaveTemplateView {
             cx.subscribe_in(&name, window, on_enter),
             cx.subscribe_in(&description, window, on_enter),
         ];
+        // the sections are the store's, brought up to date first (as the gallery does)
+        let (job_paths, from_id) = (paths.clone(), from.map(str::to_owned));
+        cx.spawn_in(window, async move |this, cx| {
+            let list = cx
+                .background_executor()
+                .spawn(async move {
+                    let store = crate::home::templates(&job_paths);
+                    if let Err(err) = store.seed() {
+                        tracing::warn!(%err, "couldn't bring the bundled templates up to date");
+                    }
+                    store.list()
+                })
+                .await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.categories = list
+                    .categories
+                    .into_iter()
+                    .filter(|c| c.id != "all")
+                    .collect();
+                let template =
+                    from_id.and_then(|id| list.templates.into_iter().find(|t| t.id == id));
+                if let Some(t) = template {
+                    this.category = this
+                        .categories
+                        .iter()
+                        .position(|c| c.id == t.category)
+                        .unwrap_or(0);
+                    this.description
+                        .update(cx, |i, cx| i.set_value(t.description, window, cx));
+                }
+                cx.notify();
+            });
+        })
+        .detach();
         Self {
             paths,
             root,
             as_new: from.is_some(),
             name,
             description,
-            categories,
-            category,
+            categories: Vec::new(),
+            category: 0,
             saving: false,
             _subscriptions: subs,
         }
@@ -201,7 +220,15 @@ impl Render for SaveTemplateView {
                         .child(Self::label(&theme, "Name"))
                         .child(Self::field(&theme, &self.name))
                         .child(Self::label(&theme, "Section"))
-                        .child(sections)
+                        .child(if self.categories.is_empty() {
+                            div()
+                                .text_size(px(12.))
+                                .text_color(theme.text_tertiary)
+                                .child("Reading the sections…")
+                                .into_any_element()
+                        } else {
+                            sections.into_any_element()
+                        })
                         .child(Self::label(&theme, "Description"))
                         .child(Self::field(&theme, &self.description)),
                 )
