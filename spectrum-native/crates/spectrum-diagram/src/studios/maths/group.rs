@@ -134,7 +134,7 @@ fn middle_of(model: &VectorModel, movers: &Movers) -> P {
         .points
         .iter()
         .filter(|p| movers.points.contains(&p.id))
-        .map(|p| p.at())
+        .map(super::model::VPoint::at)
         .collect();
     for item in model.items.iter().filter(|i| movers.items.contains(i.id())) {
         match item {

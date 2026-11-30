@@ -4,7 +4,9 @@
 
 use super::super::plane::{View, clip_line, nice_step, view_of};
 use super::super::presets::preset_for;
-use super::super::transformation::{BASIS, EIGENVECTOR, Eigen, LinearMap, Matrix, linear_map, linear_working};
+use super::super::transformation::{
+    BASIS, EIGENVECTOR, Eigen, LinearMap, Matrix, linear_map, linear_working,
+};
 use super::conics::along;
 use super::{body, clear, count, draw, drawing, round};
 use crate::studios::form::version;
@@ -37,7 +39,11 @@ fn shears_turns_and_reflections() {
     // Notes, Section 4, the horizontal shear H_x(1) = [1 1; 0 1]: the unit square goes to (1,0),
     // (2,1), (1,1), and "both have determinant 1"; its only eigenvalue is 1, along the x-axis
     let shear = map(1., 1., 0., 1.);
-    assert_eq!((shear.e1, shear.e2, shear.det), (p(1., 0.), p(1., 1.), 1.), "shear");
+    assert_eq!(
+        (shear.e1, shear.e2, shear.det),
+        (p(1., 0.), p(1., 1.), 1.),
+        "shear"
+    );
     let along_x = Eigen::Repeated {
         value: 1.,
         vector: Some(p(1., 0.)),
@@ -66,12 +72,25 @@ fn shears_turns_and_reflections() {
     // real eigenvectors. Section 5: the quarter-turn [0 −1; 1 0] has eigenvalues ±i
     let turn = map(FRAC_1_SQRT_2, -FRAC_1_SQRT_2, FRAC_1_SQRT_2, FRAC_1_SQRT_2);
     assert_eq!(
-        [round(turn.e1.x, 3), round(turn.e1.y, 3), round(turn.e2.x, 3), round(turn.e2.y, 3), round(turn.det, 12)],
+        [
+            round(turn.e1.x, 3),
+            round(turn.e1.y, 3),
+            round(turn.e2.x, 3),
+            round(turn.e2.y, 3),
+            round(turn.det, 12)
+        ],
         [0.707, 0.707, -0.707, 0.707, 1.],
         "rotation by 45°"
     );
-    assert!(matches!(turn.eigen, Eigen::Complex { .. }), "rotation by 45°");
-    assert_eq!(map(0., -1., 1., 0.).eigen, Eigen::Complex { re: 0., im: 1. }, "the quarter-turn: ±i");
+    assert!(
+        matches!(turn.eigen, Eigen::Complex { .. }),
+        "rotation by 45°"
+    );
+    assert_eq!(
+        map(0., -1., 1., 0.).eigen,
+        Eigen::Complex { re: 0., im: 1. },
+        "the quarter-turn: ±i"
+    );
     assert_eq!(
         working(0., -1., 1., 0., "A")[2],
         "no real eigenvectors: $\\lambda =  \\pm i$",
@@ -81,14 +100,25 @@ fn shears_turns_and_reflections() {
     // Tutorial 8, Q6: reflection in y = x is [0 1; 1 0] with T(1,0) = (0,1); in y = 3x it is
     // (1/5)[−4 3; 3 4]. It fixes (1, m) and reverses (−m, 1); determinant −1
     let mirror = map(-0.8, 0.6, 0.6, 0.8);
-    assert_eq!((mirror.e1, mirror.e2, round(mirror.det, 12)), (p(-0.8, 0.6), p(0.6, 0.8), -1.));
+    assert_eq!(
+        (mirror.e1, mirror.e2, round(mirror.det, 12)),
+        (p(-0.8, 0.6), p(0.6, 0.8), -1.)
+    );
     let (values, vectors) = real(&mirror, "reflection");
-    assert_eq!(values.map(|l| round(l, 12)), [1., -1.], "its eigenvalues 1 and −1");
+    assert_eq!(
+        values.map(|l| round(l, 12)),
+        [1., -1.],
+        "its eigenvalues 1 and −1"
+    );
     along(vectors[0], 1., 3., "fixed along (1, 3)");
     along(vectors[1], -3., 1., "reversed along (−3, 1)");
     let swap = map(0., 1., 1., 0.);
     assert_eq!((swap.e1, swap.det), (p(0., 1.), -1.), "reflection in y = x");
-    assert_eq!(real(&swap, "y = x").1, [p(1., 1.), p(1., -1.)], "reflection in y = x");
+    assert_eq!(
+        real(&swap, "y = x").1,
+        [p(1., 1.), p(1., -1.)],
+        "reflection in y = x"
+    );
     assert_eq!(
         working(0., 1., 1., 0., "A")[1],
         "$\\det A = -1$: areas are kept and the plane is turned over",
@@ -101,7 +131,11 @@ fn eigenvalues_and_eigenvectors() {
     // Tutorial 9, Q7 (2): [2 6; 1 3] has polynomial λ(λ − 5): (−3, 1) at 0 and (2, 1) at 5
     let flat = map(2., 6., 1., 3.);
     let (values, vectors) = real(&flat, "singular");
-    assert_eq!((flat.det, flat.singular, values), (0., true, [5., 0.]), "singular");
+    assert_eq!(
+        (flat.det, flat.singular, values),
+        (0., true, [5., 0.]),
+        "singular"
+    );
     along(vectors[0], 2., 1., "(2, 1) at 5");
     along(vectors[1], -3., 1., "(−3, 1) at 0");
     assert_eq!(
@@ -131,7 +165,11 @@ fn eigenvalues_and_eigenvectors() {
         ((1., 1., 4., 1.), [3., -1.], [p(1., 2.), p(1., -2.)]),
         ((1., 4., 4., 1.), [5., -3.], [p(1., 1.), p(1., -1.)]),
     ] {
-        assert_eq!(real(&map(a, b, c, d), "real"), (values, vectors), "[{a} {b}; {c} {d}]");
+        assert_eq!(
+            real(&map(a, b, c, d), "real"),
+            (values, vectors),
+            "[{a} {b}; {c} {d}]"
+        );
     }
     // Tutorial 9, Q6 (1): (3, 1) is an eigenvector of [7 3; 3 −1] with eigenvalue 8
     let (values, vectors) = real(&map(7., 3., 3., -1.), "T9 Q6(1)");
@@ -155,20 +193,31 @@ fn eigenvalues_and_eigenvectors() {
     along(vectors[1], 1., 1. + SQRT_2, "(1, 1 + √2)");
     // Notes, Section 4, composition: BA = [1 1; 0 2] sends the square to (1,0), (2,2), (1,2)
     let ba = map(1., 1., 0., 2.);
-    assert_eq!((ba.e1, ba.e2, ba.e1.plus(ba.e2), ba.det), (p(1., 0.), p(1., 2.), p(2., 2.), 2.));
+    assert_eq!(
+        (ba.e1, ba.e2, ba.e1.plus(ba.e2), ba.det),
+        (p(1., 0.), p(1., 2.), p(2., 2.), 2.)
+    );
     // S = 2I: every vector is an eigenvector, and areas are multiplied by 4
     let every = Eigen::Repeated {
         value: 2.,
         vector: None,
     };
     assert_eq!(map(2., 0., 0., 2.).eigen, every, "uniform scaling");
-    assert_eq!(working(2., 0., 0., 2., "S")[1], "$\\det S = 4$: areas are multiplied by 4");
+    assert_eq!(
+        working(2., 0., 0., 2., "S")[1],
+        "$\\det S = 4$: areas are multiplied by 4"
+    );
 }
 
 #[test]
 fn the_plane_they_are_drawn_on() {
     assert_eq!(
-        [nice_step(0.13), nice_step(0.3), nice_step(0.6), nice_step(8.)],
+        [
+            nice_step(0.13),
+            nice_step(0.3),
+            nice_step(0.6),
+            nice_step(8.)
+        ],
         [0.1, 0.2, 0.5, 10.],
         "steps of 1, 2 and 5"
     );
@@ -183,10 +232,20 @@ fn the_plane_they_are_drawn_on() {
         Some((p(-1., -1.), p(2., 2.))),
         "a line cut to the view"
     );
-    assert_eq!(clip_line(p(5., 0.), p(0., 1.), view), None, "a line that misses it");
+    assert_eq!(
+        clip_line(p(5., 0.), p(0., 1.), view),
+        None,
+        "a line that misses it"
+    );
     // the origin is in view when it is near, and left out when the conic is far from it
-    assert!(view_of(&[p(1., 1.), p(3., 2.)], 1e-9).x0 < 0., "the origin in view");
-    assert!(view_of(&[p(100., 100.), p(103., 102.)], 1e-9).x0 > 0., "the origin left out");
+    assert!(
+        view_of(&[p(1., 1.), p(3., 2.)], 1e-9).x0 < 0.,
+        "the origin in view"
+    );
+    assert!(
+        view_of(&[p(100., 100.), p(103., 102.)], 1e-9).x0 > 0.,
+        "the origin left out"
+    );
 }
 
 /// A conic by its general equation, with more of the form's values.
@@ -223,15 +282,28 @@ fn a_conics_drawing_shows_and_hides() {
         own.contains("\\draw[very thick, teal, rotate around={135:(3.5,3.5)}] (3.5,3.5) ellipse [x radius=3.341, y radius=2.187];"),
         "the ellipse, thick and teal, turned to its axes"
     );
-    assert_eq!(count(&own, "\\draw[red, line width=0.8pt]"), 2, "two foci as red crosses");
-    assert_eq!(count(&own, "\\draw[->, dashed]"), 2, "the turned axes dashed");
+    assert_eq!(
+        count(&own, "\\draw[red, line width=0.8pt]"),
+        2,
+        "two foci as red crosses"
+    );
+    assert_eq!(
+        count(&own, "\\draw[->, dashed]"),
+        2,
+        "the turned axes dashed"
+    );
     all_in(
         &own,
-        &["{$U$}", "{$V$}", "{$C$}", "{$F_1$}", "{$F_2$}", "{$V_1$}", "{$V_2$}"],
+        &[
+            "{$U$}", "{$V$}", "{$C$}", "{$F_1$}", "{$F_2$}", "{$V_1$}", "{$V_2$}",
+        ],
         "named: the turned axes, the centre, foci and vertices",
     );
     // not A and B, the letters of B² − 4AC in the working under it
-    assert!(!Regex::new(r"\{\$[AB]\$\}").unwrap().is_match(&own), "no point named A or B");
+    assert!(
+        !Regex::new(r"\{\$[AB]\$\}").unwrap().is_match(&own),
+        "no point named A or B"
+    );
     assert!(
         own.contains("% centre C(-2, 0), a = 2.646, b = 1.732, c = 2, e = 0.7559"),
         "the working in the code's comments"
@@ -244,15 +316,27 @@ fn a_conics_drawing_shows_and_hides() {
         assert!(!hidden.contains(gone), "each can be hidden: {gone}");
     }
     let hyperbola = conic(HYPERBOLA, &none);
-    assert_eq!(count(&hyperbola, "\\draw[dashed, gray]"), 2, "a hyperbola's asymptotes dashed grey");
+    assert_eq!(
+        count(&hyperbola, "\\draw[dashed, gray]"),
+        2,
+        "a hyperbola's asymptotes dashed grey"
+    );
     assert_eq!(count(&hyperbola, "cosh"), 2, "and both branches");
     assert!(
         !conic(HYPERBOLA, &json!({ "asymptotes": false })).contains("dashed, gray"),
         "asymptotes hidden"
     );
     let parabola = conic(PARABOLA, &none);
-    assert_eq!(count(&parabola, "\\draw[dashed, gray]"), 1, "a parabola's directrix dashed grey");
-    all_in(&parabola, &["{directrix}", "{$V$}", "{$F$}"], "its vertex and focus");
+    assert_eq!(
+        count(&parabola, "\\draw[dashed, gray]"),
+        1,
+        "a parabola's directrix dashed grey"
+    );
+    all_in(
+        &parabola,
+        &["{directrix}", "{$V$}", "{$F$}"],
+        "its vertex and focus",
+    );
     assert!(
         !conic(PARABOLA, &json!({ "directrix": false })).contains("dashed, gray"),
         "directrix hidden"
@@ -267,9 +351,15 @@ fn a_conics_drawing_shows_and_hides() {
     );
     // a conic far from the origin keeps its size, with the axes along the view's edges
     let bad = Regex::new("NaN|Infinity|undefined").unwrap();
-    assert!(!bad.is_match(&conic([1., 0., 1., -200., -200., 19999.], &none)), "far from the origin");
+    assert!(
+        !bad.is_match(&conic([1., 0., 1., -200., -200., 19999.], &none)),
+        "far from the origin"
+    );
     for (what, values) in [
-        ("nothing second-degree", general([0., 0., 0., 1., 2., -4.], &none)),
+        (
+            "nothing second-degree",
+            general([0., 0., 0., 1., 2., -4.], &none),
+        ),
         ("nothing at all", general([0.; 6], &none)),
         ("a tiny ellipse", general([19., 0., 2., -4., 3., 1.], &none)),
         (
@@ -288,7 +378,12 @@ fn a_conics_names_are_typed_switched_hidden_and_kept_apart() {
     let lower = conic(NOTES, &json!({ "axisNames": "uv" }));
     all_in(
         &lower,
-        &["{$u$}", "{$v$}", "$7(u + 1.414)^2 + 3(v - 1.414)^2 = 21$", "% 7(u + 1.414)^2"],
+        &[
+            "{$u$}",
+            "{$v$}",
+            "$7(u + 1.414)^2 + 3(v - 1.414)^2 = 21$",
+            "% 7(u + 1.414)^2",
+        ],
         "u and v: the axes, the working and the comments",
     );
     let typed = conic(
@@ -300,7 +395,17 @@ fn a_conics_names_are_typed_switched_hidden_and_kept_apart() {
     );
     all_in(
         &typed,
-        &["{$X'$}", "{$Y'$}", "{$O$}", "{$A_1$}", "{$A_2$}", "{$S$}", "{$S'$}", "7(X' + 1.414)^2", "centre $O(-2, 0)$"],
+        &[
+            "{$X'$}",
+            "{$Y'$}",
+            "{$O$}",
+            "{$A_1$}",
+            "{$A_2$}",
+            "{$S$}",
+            "{$S'$}",
+            "7(X' + 1.414)^2",
+            "centre $O(-2, 0)$",
+        ],
         "every name typed, in the figure and the working",
     );
     let unnamed = conic(
@@ -308,7 +413,9 @@ fn a_conics_names_are_typed_switched_hidden_and_kept_apart() {
         &json!({ "axisNames": "own", "axisU": "X'", "centre": "", "coordinates": true }),
     );
     assert!(
-        !Regex::new(r"\{\$\((-2, 0)\)\$\}|\{\$Y'\$\}|\{\$C").unwrap().is_match(&unnamed),
+        !Regex::new(r"\{\$\((-2, 0)\)\$\}|\{\$Y'\$\}|\{\$C")
+            .unwrap()
+            .is_match(&unnamed),
         "an empty name hides its label, coordinates too"
     );
     assert!(
@@ -333,7 +440,9 @@ fn a_conics_names_are_typed_switched_hidden_and_kept_apart() {
         "a longer name squared in braces, so it takes its square",
     );
     assert!(
-        !Regex::new(r"\{\$[UVuv]\$\}").unwrap().is_match(&conic(CIRCLE, &none)),
+        !Regex::new(r"\{\$[UVuv]\$\}")
+            .unwrap()
+            .is_match(&conic(CIRCLE, &none)),
         "no turn, no turned axes named"
     );
     // a parabola turned 45°: U and V would put V on an axis and the vertex, so the axes are u and
@@ -358,7 +467,11 @@ fn a_conics_names_are_typed_switched_hidden_and_kept_apart() {
     );
     all_in(
         &conic(HYPERBOLA, &json!({ "coordinates": true })),
-        &["{$V_1(0.6307, 0.75)$}", "{$V_2(3.369, 0.75)$}", "{$C(2, 0.75)$}"],
+        &[
+            "{$V_1(0.6307, 0.75)$}",
+            "{$V_2(3.369, 0.75)$}",
+            "{$C(2, 0.75)$}",
+        ],
         "a hyperbola's vertices V₁ and V₂ with theirs",
     );
 }
@@ -369,10 +482,16 @@ fn a_transformations_drawing_shows_and_hides() {
     let warp = |more: Value| body("transformation", &more, &none);
     let own = warp(json!({}));
     assert!(
-        own.contains("\\draw[blue, dashed] (0.6,0.6) -- (3.1,0.6) -- (3.1,3.1) -- (0.6,3.1) -- cycle;"),
+        own.contains(
+            "\\draw[blue, dashed] (0.6,0.6) -- (3.1,0.6) -- (3.1,3.1) -- (0.6,3.1) -- cycle;"
+        ),
         "the unit square blue and dashed"
     );
-    all_in(&own, &["\\fill[red!10]", "\\draw[red, thick]"], "its image red over a light fill");
+    all_in(
+        &own,
+        &["\\fill[red!10]", "\\draw[red, thick]"],
+        "its image red over a light fill",
+    );
     assert_eq!(count(&own, "\\draw[gray!55]"), 2, "two eigenlines grey");
     all_in(
         &own,
@@ -394,7 +513,11 @@ fn a_transformations_drawing_shows_and_hides() {
         "a rotation has no eigenlines to draw"
     );
     let grid = warp(json!({ "show": "grid" }));
-    assert_eq!(count(&grid, "very thin") + count(&grid, "red!45"), 2, "a grid before and after");
+    assert_eq!(
+        count(&grid, "very thin") + count(&grid, "red!45"),
+        2,
+        "a grid before and after"
+    );
     assert!(
         warp(json!({ "name": "H_x(1)" })).contains("$\\det H_x(1) = 2$"),
         "its name in the working"
@@ -407,14 +530,31 @@ fn a_transformations_drawing_shows_and_hides() {
     // the arrows unnamed
     all_in(
         &warp(json!({ "basisName": "\\hat{e}", "eigenName": "\\vec{u}" })),
-        &["{$A\\hat{e}_2$}", "{$\\hat{e}_2$}", "{$A\\vec{u}_1$}", "$A\\hat{e}_1 = (1, 0)$", "$\\vec{u}_1 = "],
+        &[
+            "{$A\\hat{e}_2$}",
+            "{$\\hat{e}_2$}",
+            "{$A\\vec{u}_1$}",
+            "$A\\hat{e}_1 = (1, 0)$",
+            "$\\vec{u}_1 = ",
+        ],
         "e and v renamed in the figure and the working",
     );
     let unnamed = warp(json!({ "basisName": "", "eigenName": "" }));
-    for gone in ["{$A\\mathbf{e}_2$}", "{$\\mathbf{e}_2$}", "{$A\\mathbf{v}_1$}", "{$\\mathbf{v}_1$}"] {
-        assert!(!unnamed.contains(gone), "empty: no names on the arrows: {gone}");
+    for gone in [
+        "{$A\\mathbf{e}_2$}",
+        "{$\\mathbf{e}_2$}",
+        "{$A\\mathbf{v}_1$}",
+        "{$\\mathbf{v}_1$}",
+    ] {
+        assert!(
+            !unnamed.contains(gone),
+            "empty: no names on the arrows: {gone}"
+        );
     }
-    assert!(unnamed.contains("$A\\mathbf{e}_1 = (1, 0)$"), "the working with e and v");
+    assert!(
+        unnamed.contains("$A\\mathbf{e}_1 = (1, 0)$"),
+        "the working with e and v"
+    );
     let bad = Regex::new("NaN|Infinity|undefined").unwrap();
     for [a11, a12, a21, a22] in [
         [0., 0., 0., 0.],
@@ -438,7 +578,10 @@ fn labels_keep_clear_in_the_notes_figures() {
         ("T1(b) ellipse", general([1., 0., 2., -4., 3., -15.], &none)),
         ("T1(c) hyperbola", general(HYPERBOLA, &none)),
         ("T1(d) parabola", general(PARABOLA, &none)),
-        ("T1b(a) hyperbola", general([-1., 0., 1., 0., 0., -19.], &none)),
+        (
+            "T1b(a) hyperbola",
+            general([-1., 0., 1., 0., 0., -19.], &none),
+        ),
         (
             "T1b(d) parabola, with coordinates",
             general([0., 0., 1., -1., 1., -1.], &json!({ "coordinates": true })),
@@ -446,22 +589,40 @@ fn labels_keep_clear_in_the_notes_figures() {
         ("x² − y² = 0", general([1., 0., -1., 0., 0., 0.], &none)),
         ("x² + 2y² = 0", general([1., 0., 2., 0., 0., 0.], &none)),
         ("A4, k = 1", general([1., 0., 0., -4., 0., 3.], &none)),
-        ("y² = 4x", json!({ "input": "standard", "kind": "parabola", "a": 1 })),
+        (
+            "y² = 4x",
+            json!({ "input": "standard", "kind": "parabola", "a": 1 }),
+        ),
         ("ellipse (3 and 2)", json!({ "input": "standard" })),
-        ("x² + 4xy + y² = 3", general([1., 4., 1., 0., 0., -3.], &none)),
+        (
+            "x² + 4xy + y² = 3",
+            general([1., 4., 1., 0., 0., -3.], &none),
+        ),
     ] {
-        clear(&draw("conic", &values, &none), &format!("{what}: no label touches"));
+        clear(
+            &draw("conic", &values, &none),
+            &format!("{what}: no label touches"),
+        );
     }
     let h = FRAC_1_SQRT_2;
     for (what, values) in [
         ("shear then stretch", json!({})),
         ("H_x(1)", json!({ "a22": 1 })),
         ("R(45°)", json!({ "a11": h, "a12": -h, "a21": h, "a22": h })),
-        ("reflection in y = 3x", json!({ "a11": -0.8, "a12": 0.6, "a21": 0.6, "a22": 0.8 })),
-        ("[2 6; 1 3]", json!({ "a11": 2, "a12": 6, "a21": 1, "a22": 3 })),
+        (
+            "reflection in y = 3x",
+            json!({ "a11": -0.8, "a12": 0.6, "a21": 0.6, "a22": 0.8 }),
+        ),
+        (
+            "[2 6; 1 3]",
+            json!({ "a11": 2, "a12": 6, "a21": 1, "a22": 3 }),
+        ),
         ("2I", json!({ "a11": 2, "a12": 0, "a21": 0, "a22": 2 })),
     ] {
-        clear(&draw("transformation", &values, &none), &format!("{what}: no label touches"));
+        clear(
+            &draw("transformation", &values, &none),
+            &format!("{what}: no label touches"),
+        );
     }
 }
 
@@ -472,7 +633,11 @@ fn both_presets_are_version_5_and_plain_tikz() {
         assert!(preset_for(id).unwrap().version5, "{id}");
         assert_eq!(version(&drawing(id, &none, &none)), 5, "{id}: version 5");
     }
-    assert_eq!(draw("conic", &none, &none).code.packages, ["tikz"], "plain TikZ");
+    assert_eq!(
+        draw("conic", &none, &none).code.packages,
+        ["tikz"],
+        "plain TikZ"
+    );
     assert_eq!(
         draw("transformation", &none, &none).code.libraries,
         ["arrows.meta", "babel"],

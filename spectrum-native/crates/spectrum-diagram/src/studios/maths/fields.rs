@@ -2,6 +2,11 @@
 //! is left out of the drawing, one out of range isn't taken, and a label follows its point's name
 //! or its line's equation while it's still the one written for it.
 
+#![allow(
+    clippy::option_option,
+    reason = "None: not a value the field takes; Some(None): the default, which the drawing leaves out"
+)]
+
 use super::code::{in_reach, read_style};
 use super::edit::{
     clean_name, find_mut, list, name_free, scaled_name, set, set_equation, text, vector_name,

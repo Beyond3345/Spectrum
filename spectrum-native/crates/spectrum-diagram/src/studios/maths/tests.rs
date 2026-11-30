@@ -100,6 +100,7 @@ fn every_case_2_8_wrote_is_written_the_same() {
             let resolved = model.resolve();
             for (id, at) in places {
                 let got = resolved[id];
+                #[allow(clippy::float_cmp, reason = "to the last bit")]
                 let same = |got: f64, want: &Value| match want.as_f64() {
                     Some(want) => got == want,
                     None => !got.is_finite(),

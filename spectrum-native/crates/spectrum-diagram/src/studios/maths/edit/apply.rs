@@ -67,24 +67,24 @@ pub(crate) fn apply_tool(
             return Some(constructed(
                 model,
                 &panel,
-                json!({ "kind": "mid", "a": a, "b": b }),
+                &json!({ "kind": "mid", "a": a, "b": b }),
                 false,
             ));
         }
         "ratio" if a != b => {
             let of = json!({ "kind": "ratio", "a": a, "b": b, "m": 1, "n": 2 });
-            return Some(constructed(model, &panel, of, false));
+            return Some(constructed(model, &panel, &of, false));
         }
         "foot" | "reflect" if b != c => {
             let of = json!({ "kind": tool, "p": a, "a": b, "b": c });
-            return Some(constructed(model, &panel, of, false));
+            return Some(constructed(model, &panel, &of, false));
         }
         "sum" | "diff" if a != b => {
             let mut of = json!({ "kind": tool, "u": a, "v": b });
             if let Some(o) = origin.as_deref().filter(|o| *o != a && *o != b) {
                 of["o"] = json!(o);
             }
-            let made = constructed(model, &panel, of, false);
+            let made = constructed(model, &panel, &of, false);
             // drawn as a vector from the origin
             if let Some(origin) = origin {
                 let mut vector =
@@ -139,7 +139,7 @@ pub(crate) fn apply_tool(
         }
         "meet" if a != b && c != pick(3) => {
             let of = json!({ "kind": "meet", "a": a, "b": b, "c": c, "d": pick(3) });
-            return Some(constructed(model, &panel, of, false));
+            return Some(constructed(model, &panel, &of, false));
         }
         "scale" | "place" if a != b => {
             // 2 times AB, drawn from A over it; or AB drawn again from P: P + B − A, as v − u from P
@@ -156,7 +156,7 @@ pub(crate) fn apply_tool(
                     format!("${}$", vector_name(model, a, b)),
                 )
             };
-            let made = constructed(model, &panel, of, true);
+            let made = constructed(model, &panel, &of, true);
             let mut vector =
                 json!({ "id": new_id(model, "i"), "kind": "vector", "a": from, "b": made });
             thick(&mut vector);
@@ -171,7 +171,7 @@ pub(crate) fn apply_tool(
             } else {
                 json!({ "kind": "perp", "p": c, "a": a, "b": b })
             };
-            let made = constructed(model, &panel, of, true);
+            let made = constructed(model, &panel, &of, true);
             let line = new_id(model, "i");
             push(
                 model,

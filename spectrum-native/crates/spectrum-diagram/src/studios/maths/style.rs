@@ -2,6 +2,11 @@
 //! until it has its own, and how vector names are written; then, as 2.8's inspector showed with
 //! nothing selected, every free point's coordinates to type exactly, and the panels.
 
+#![allow(
+    clippy::option_option,
+    reason = "None: not a value the field takes; Some(None): the default, which the drawing leaves out"
+)]
+
 use super::code::{GRIDS, NOTATIONS, in_reach, read_style};
 use super::edit::{find_mut, list, set, text};
 use super::inspect::{Rows, capital, number, options};

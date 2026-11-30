@@ -6,6 +6,13 @@
 //! Style on the frame's `Studio`. Each method here hands a `vectors` drawing to `vectors` and its
 //! neighbours; the Form presets (conic, transformation) get their arm at integration.
 
+#![allow(
+    clippy::many_single_char_names,
+    clippy::similar_names,
+    clippy::manual_midpoint,
+    reason = "the formulae keep the letters and the arithmetic 2.8's code gives them"
+)]
+
 mod canvas;
 mod code;
 mod edit;

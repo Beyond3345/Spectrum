@@ -193,7 +193,7 @@ pub(crate) fn picks(tool: &str) -> Option<usize> {
 
 /// A construction's point, from its picked parents; bare: no dot or letter, a point a line is
 /// drawn through.
-fn constructed(model: &mut Value, panel: &str, of: Value, bare: bool) -> String {
+fn constructed(model: &mut Value, panel: &str, of: &Value, bare: bool) -> String {
     let id = new_id(model, "v");
     let name = next_name(model, panel);
     let mut point = json!({ "id": id, "name": name, "x": 0, "y": 0, "of": of, "panel": panel });
@@ -262,7 +262,8 @@ pub(crate) fn scaled_name(k: f64, name: &str) -> String {
 /// ax + by + c = 0 as TeX: `$x+2y-4=0$`.
 #[allow(
     clippy::float_cmp,
-    reason = "a coefficient of exactly 1 is left unwritten"
+    clippy::format_collect,
+    reason = "a coefficient of exactly 1 is left unwritten; three short terms"
 )]
 pub(crate) fn equation_text(a: f64, b: f64, c: f64) -> String {
     let tex: String = [(a, "x"), (b, "y"), (c, "")]
@@ -351,7 +352,7 @@ pub(crate) fn new_eq_line(model: &mut Value, panel: &str) -> String {
         let made = constructed(
             model,
             panel,
-            json!({ "kind": "intercept", "line": id, "axis": axis }),
+            &json!({ "kind": "intercept", "line": id, "axis": axis }),
             true,
         );
         if let Some(p) = find_mut(model, "points", &made) {

@@ -88,9 +88,6 @@ pub(crate) struct Label {
 
 /// The anchor that puts a label beyond a point in direction d.
 pub(crate) fn anchor_for(d: P) -> Anchor {
-    if d.x == 0. && d.y == 0. {
-        return Anchor::Center;
-    }
     const NAMES: [Anchor; 8] = [
         Anchor::West,
         Anchor::SouthWest,
@@ -101,6 +98,9 @@ pub(crate) fn anchor_for(d: P) -> Anchor {
         Anchor::North,
         Anchor::NorthWest,
     ];
+    if d.x == 0. && d.y == 0. {
+        return Anchor::Center;
+    }
     let sector = js_round(d.y.atan2(d.x) / (PI / 4.));
     #[allow(
         clippy::cast_possible_truncation,
@@ -588,10 +588,7 @@ mod tests {
         );
         let clear = label(P::new(2., 1.), "$G$", Anchor::South, Some(P::new(2., 0.9)));
         let placed = place_labels(
-            &[
-                (clear.clone(), P::default()),
-                (on_it.clone(), P::default()),
-            ],
+            &[(clear.clone(), P::default()), (on_it.clone(), P::default())],
             &shapes,
         );
         // the clear one stays; the other moves until it touches nothing
@@ -603,7 +600,7 @@ mod tests {
             .flatten()
             .map(|l| (l, P::default()))
             .collect();
-        assert!(clashes(&all, &shapes).is_empty());
+        assert_eq!(clashes(&all, &shapes), [] as [String; 0]);
         // an optional label with nowhere to go is left out
         let wall = ShapeItem::area(vec![
             P::new(-9., -9.),

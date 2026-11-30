@@ -207,6 +207,10 @@ fn on(flag: Option<bool>) -> bool {
     flag == Some(true)
 }
 
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "what the picture needs loaded, each on its own"
+)]
 struct Writer<'a> {
     model: &'a VectorModel,
     style: &'a VectorStyle,

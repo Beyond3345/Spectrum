@@ -78,7 +78,11 @@ pub(crate) fn hand_edits(own: &str, typed: &str) -> Vec<RawBlock> {
             for (ix, line) in own_lines[i..next_i].iter().enumerate() {
                 raw.push(RawBlock {
                     anchor: Anchor::In(key('=', *line)),
-                    text: if ix == 0 { added.clone() } else { String::new() },
+                    text: if ix == 0 {
+                        added.clone()
+                    } else {
+                        String::new()
+                    },
                 });
             }
         } else if !added.is_empty() {
@@ -155,7 +159,7 @@ mod tests {
 
     #[test]
     fn what_is_typed_comes_back_exactly() {
-        assert!(round_trip(OWN).is_empty());
+        assert_eq!(round_trip(OWN), []);
         // a line added, at the start, in the middle and after a line that repeats
         round_trip(&format!("% mine\n{OWN}"));
         round_trip(&OWN.replace("\\node", "\\fill (2,2) circle (1pt);\n\\node"));

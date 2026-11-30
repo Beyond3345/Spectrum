@@ -1,6 +1,8 @@
 //! 2.8's `maths.check.ts`, the conics: their numbers against the worked examples in MATH2150SEF's
 //! notes, tutorials, practice paper and Assignment 1, and the working they write.
 
+#![allow(clippy::approx_constant, reason = "the notes' own rounded numbers")]
+
 use super::super::conic::{
     Conic, ConicInput, ConicNames, Kind, StandardConic, asymptotes, conic, conic_working,
     equation_tex, line_tex, perp, standard_conic,
@@ -28,7 +30,18 @@ struct Centred {
 /// The conic, which must be of this kind.
 fn central(q: &Conic, kind: &str, what: &str) -> Centred {
     assert_eq!(q.name(), kind, "{what}");
-    let Kind::Central { centre, a, b, c, e, axis, foci, vertices, .. } = q.kind else {
+    let Kind::Central {
+        centre,
+        a,
+        b,
+        c,
+        e,
+        axis,
+        foci,
+        vertices,
+        ..
+    } = q.kind
+    else {
         panic!("{what}: not a central conic");
     };
     Centred {
@@ -45,7 +58,14 @@ fn central(q: &Conic, kind: &str, what: &str) -> Centred {
 
 /// A parabola's vertex, focal length, axis, focus and foot.
 fn parabola(q: &Conic, what: &str) -> (P, f64, P, P, P) {
-    let Kind::Parabola { vertex, a, axis, focus, foot } = q.kind else {
+    let Kind::Parabola {
+        vertex,
+        a,
+        axis,
+        focus,
+        foot,
+    } = q.kind
+    else {
         panic!("{what}: {} is not a parabola", q.name());
     };
     (vertex, a, axis, focus, foot)
@@ -59,14 +79,23 @@ fn at(actual: P, x: f64, y: f64, what: &str) {
 /// Two points, whichever way round.
 fn pair(actual: [P; 2], p: (f64, f64), q: (f64, f64), what: &str) {
     let to = |a: P| (a.x - p.0).hypot(a.y - p.1);
-    let [first, second] = if to(actual[0]) <= to(actual[1]) { actual } else { [actual[1], actual[0]] };
+    let [first, second] = if to(actual[0]) <= to(actual[1]) {
+        actual
+    } else {
+        [actual[1], actual[0]]
+    };
     at(first, p.0, p.1, what);
     at(second, q.0, q.1, what);
 }
 
 /// Along the same line, either way.
 pub(super) fn along(v: P, x: f64, y: f64, what: &str) {
-    close((v.x * y - v.y * x) / (v.x.hypot(v.y) * x.hypot(y)), 0., 1e-9, what);
+    close(
+        (v.x * y - v.y * x) / (v.x.hypot(v.y) * x.hypot(y)),
+        0.,
+        1e-9,
+        what,
+    );
 }
 
 fn working(q: &Conic) -> Vec<String> {
@@ -95,7 +124,11 @@ fn conics_with_an_xy_term() {
     let whole = of(5., 4., 5., 20., 8., -1.);
     let q = central(&whole, "ellipse", "cross-term ellipse");
     close(whole.theta, 45., 1e-9, "turned 45°");
-    assert_eq!([round(whole.l1, 9), round(whole.l2, 9)], [7., 3.], "eigenvalues 7 and 3");
+    assert_eq!(
+        [round(whole.l1, 9), round(whole.l2, 9)],
+        [7., 3.],
+        "eigenvalues 7 and 3"
+    );
     close(whole.g1, 14. * SQRT_2, 1e-9, "linear row, u");
     close(whole.g2, -6. * SQRT_2, 1e-9, "linear row, v");
     at(q.centre, -2., 0., "centre (−2, 0)");
@@ -104,7 +137,12 @@ fn conics_with_an_xy_term() {
     along(q.axis, -1., 1., "the major axis along V");
     close(q.c, 2., 1e-9, "c = 2");
     close(q.e, 2. / 7f64.sqrt(), 1e-9, "e");
-    pair(q.foci, (-2. - SQRT_2, SQRT_2), (-2. + SQRT_2, -SQRT_2), "foci");
+    pair(
+        q.foci,
+        (-2. - SQRT_2, SQRT_2),
+        (-2. + SQRT_2, -SQRT_2),
+        "foci",
+    );
     assert_eq!(
         working(&whole),
         [
@@ -139,18 +177,29 @@ fn conics_with_an_xy_term() {
     );
     pair(h.foci, (-SQRT_2, -SQRT_2), (SQRT_2, SQRT_2), "xy = 1 foci");
     pair(h.vertices, (-1., -1.), (1., 1.), "xy = 1 vertices");
-    assert_eq!(asymptote_lines(&h), ["x = 0", "y = 0"], "xy = 1: the axes are its asymptotes");
+    assert_eq!(
+        asymptote_lines(&h),
+        ["x = 0", "y = 0"],
+        "xy = 1: the axes are its asymptotes"
+    );
     // a hyperbola with a cross term, from the same method: x² + 4xy + y² = 3 is 3u² − v² = 3
     let whole = of(1., 4., 1., 0., 0., -3.);
     let r = central(&whole, "hyperbola", "x² + 4xy + y² = 3");
     assert_eq!(
-        [round(whole.l1, 9), round(whole.l2, 9), round(r.a, 9), round(r.b, 9), round(r.c, 9)],
+        [
+            round(whole.l1, 9),
+            round(whole.l2, 9),
+            round(r.a, 9),
+            round(r.b, 9),
+            round(r.c, 9)
+        ],
         [3., -1., 1., round(3f64.sqrt(), 9), 2.],
         "its eigenvalues and semi-axes"
     );
     // a parabola with a cross term: x² − 2xy + y² − 8x − 8y = 0 is v² = 4√2 u, vertex at the
     // origin, opening along (1, 1)
-    let (vertex, a, axis, focus, foot) = parabola(&of(1., -2., 1., -8., -8., 0.), "a turned parabola");
+    let (vertex, a, axis, focus, foot) =
+        parabola(&of(1., -2., 1., -8., -8., 0.), "a turned parabola");
     at(vertex, 0., 0., "its vertex");
     close(a, SQRT_2, 1e-9, "its focal length");
     at(focus, 1., 1., "its focus");
@@ -166,7 +215,11 @@ fn tutorial_1_classifying_four_conics() {
     close(a.a, 6., 1e-9, "T1(a) radius");
     assert_eq!(
         working(&whole),
-        ["Circle: $B^2 - 4AC = -4 < 0$", "$(x - 4)^2 + (y + 1)^2 = 36$", "centre $C(4, -1)$, radius $6$"],
+        [
+            "Circle: $B^2 - 4AC = -4 < 0$",
+            "$(x - 4)^2 + (y + 1)^2 = 36$",
+            "centre $C(4, -1)$, radius $6$"
+        ],
         "T1(a) working"
     );
     // (b) x² + 2y² − 4x + 3y − 15 = 0: (x − 2)² + 2(y + 3/4)² = 161/8
@@ -176,13 +229,21 @@ fn tutorial_1_classifying_four_conics() {
     close(b.a, (161f64 / 8.).sqrt(), 1e-9, "T1(b) a");
     close(b.b, 161f64.sqrt() / 4., 1e-9, "T1(b) b");
     close(b.c, 161f64.sqrt() / 4., 1e-9, "T1(b) c");
-    assert_eq!((round(b.a, 2), round(b.b, 2)), (4.49, 3.17), "T1(b) as the tutorial rounds them");
+    assert_eq!(
+        (round(b.a, 2), round(b.b, 2)),
+        (4.49, 3.17),
+        "T1(b) as the tutorial rounds them"
+    );
     assert_eq!(
         b.foci.map(|f| (round(f.x, 2), f.y)),
         [(-1.17, -0.75), (5.17, -0.75)],
         "T1(b) foci"
     );
-    assert_eq!(working(&whole)[1], "$(x - 2)^2 + 2(y + 0.75)^2 = 20.13$", "T1(b) squares (161/8)");
+    assert_eq!(
+        working(&whole)[1],
+        "$(x - 2)^2 + 2(y + 0.75)^2 = 20.13$",
+        "T1(b) squares (161/8)"
+    );
     // (c) x² − 2y² − 4x + 3y + 1 = 0: (x − 2)² − 2(y − 3/4)² = 15/8
     let whole = of(1., 0., -2., -4., 3., 1.);
     let c = central(&whole, "hyperbola", "T1(c)");
@@ -190,11 +251,19 @@ fn tutorial_1_classifying_four_conics() {
     close(c.a, (15f64 / 8.).sqrt(), 1e-9, "T1(c) a");
     close(c.b, (15f64 / 16.).sqrt(), 1e-9, "T1(c) b");
     close(c.c, 3. * 5f64.sqrt() / 4., 1e-9, "T1(c) c");
-    assert_eq!(c.vertices.map(|p| round(p.x, 2)), [0.63, 3.37], "T1(c) vertices");
+    assert_eq!(
+        c.vertices.map(|p| round(p.x, 2)),
+        [0.63, 3.37],
+        "T1(c) vertices"
+    );
     assert_eq!(c.foci.map(|p| round(p.x, 2)), [0.32, 3.68], "T1(c) foci");
     let mut slopes = asymptotes(c.axis, c.a, c.b).map(|d| round(d.y / d.x, 5));
     slopes.sort_by(f64::total_cmp);
-    assert_eq!(slopes, [-0.70711, 0.70711], "T1(c) asymptotes of slope ±1/√2");
+    assert_eq!(
+        slopes,
+        [-0.70711, 0.70711],
+        "T1(c) asymptotes of slope ±1/√2"
+    );
     assert_eq!(
         working(&whole).last().unwrap(),
         "asymptotes $y = 0.7071x - 0.6642$ and $y = -0.7071x + 2.164$",
@@ -226,10 +295,28 @@ fn tutorial_1_the_second_four_and_practice_1() {
     // (a) −x² + y² − 19 = 0: y²/19 − x²/19 = 1, vertices (0, ±√19), asymptotes y = ±x
     let whole = of(-1., 0., 1., 0., 0., -19.);
     let a = central(&whole, "hyperbola", "T1b(a)");
-    pair(a.vertices, (0., -(19f64.sqrt())), (0., 19f64.sqrt()), "T1b(a) vertices");
-    pair(a.foci, (0., -(38f64.sqrt())), (0., 38f64.sqrt()), "T1b(a) foci");
-    assert_eq!(asymptote_lines(&a), ["y = -x", "y = x"], "T1b(a) asymptotes y = ±x");
-    assert_eq!(working(&whole)[2], "$\\frac{y^2}{19} - \\frac{x^2}{19} = 1$", "T1b(a) opens up and down");
+    pair(
+        a.vertices,
+        (0., -(19f64.sqrt())),
+        (0., 19f64.sqrt()),
+        "T1b(a) vertices",
+    );
+    pair(
+        a.foci,
+        (0., -(38f64.sqrt())),
+        (0., 38f64.sqrt()),
+        "T1b(a) foci",
+    );
+    assert_eq!(
+        asymptote_lines(&a),
+        ["y = -x", "y = x"],
+        "T1b(a) asymptotes y = ±x"
+    );
+    assert_eq!(
+        working(&whole)[2],
+        "$\\frac{y^2}{19} - \\frac{x^2}{19} = 1$",
+        "T1b(a) opens up and down"
+    );
     // (b) 2x² + 2y² + 3y − 15 = 0: a circle, centre (0, −3/4), radius √129/4
     let b = central(&of(2., 0., 2., 0., 3., -15.), "circle", "T1b(b)");
     at(b.centre, 0., -0.75, "T1b(b) centre");
@@ -246,7 +333,11 @@ fn tutorial_1_the_second_four_and_practice_1() {
         [(0.105, -1.137), (0.105, -0.363)],
         "T1b(c) foci"
     );
-    assert_eq!(of(19., 0., 2., -4., 3., 2.).name(), "none", "T1b(c) with + 2: no real points");
+    assert_eq!(
+        of(19., 0., 2., -4., 3., 2.).name(),
+        "none",
+        "T1b(c) with + 2: no real points"
+    );
     // (d) y² − x + y − 1 = 0: (y + 1/2)² = x + 5/4; vertex (−5/4, −1/2), focus (−1, −1/2)
     let whole = of(0., 0., 1., -1., 1., -1.);
     let (vertex, _, _, focus, _) = parabola(&whole, "T1b(d)");
@@ -269,13 +360,26 @@ fn tutorial_1_the_second_four_and_practice_1() {
     at(axis, 1., 0., "Practice 1 opens to the right");
     assert_eq!(line_tex(foot, perp(axis)), "x = -1", "Practice 1 directrix");
     // 9(x − 1)² + 4(y + 2)² = 36: centre (1, −2), major axis vertical, a = 3, b = 2, c = √5
-    let e = central(&of(9., 0., 4., -18., 16., -11.), "ellipse", "Practice 1 ellipse");
+    let e = central(
+        &of(9., 0., 4., -18., 16., -11.),
+        "ellipse",
+        "Practice 1 ellipse",
+    );
     at(e.centre, 1., -2., "Practice 1 centre");
-    assert_eq!([round(e.a, 9), round(e.b, 9)], [3., 2.], "Practice 1 a and b");
+    assert_eq!(
+        [round(e.a, 9), round(e.b, 9)],
+        [3., 2.],
+        "Practice 1 a and b"
+    );
     close(e.c, 5f64.sqrt(), 1e-9, "Practice 1 c");
     close(e.e, 5f64.sqrt() / 3., 1e-9, "Practice 1 eccentricity");
     pair(e.vertices, (1., -5.), (1., 1.), "Practice 1 vertices");
-    pair(e.foci, (1., -2. - 5f64.sqrt()), (1., -2. + 5f64.sqrt()), "Practice 1 foci");
+    pair(
+        e.foci,
+        (1., -2. - 5f64.sqrt()),
+        (1., -2. + 5f64.sqrt()),
+        "Practice 1 foci",
+    );
 }
 
 #[test]
@@ -284,7 +388,10 @@ fn degenerate_cases() {
     assert_eq!(none.name(), "none", "x² + y² + 1 = 0 has no real points");
     assert_eq!(
         working(&none),
-        ["No real points, so nothing to draw: $B^2 - 4AC = -4 < 0$", "$x^2 + y^2 = -1$"],
+        [
+            "No real points, so nothing to draw: $B^2 - 4AC = -4 < 0$",
+            "$x^2 + y^2 = -1$"
+        ],
         "and says so"
     );
     let point = of(1., 0., 2., 0., 0., 0.);
@@ -320,7 +427,11 @@ fn degenerate_cases() {
     let Kind::Parallel { through, dir } = k1.kind else {
         panic!("A4, k = 1 is {}", k1.name());
     };
-    assert_eq!(through.map(|p| line_tex(p, dir)), ["x = 1", "x = 3"], "A4, k = 1");
+    assert_eq!(
+        through.map(|p| line_tex(p, dir)),
+        ["x = 1", "x = 3"],
+        "A4, k = 1"
+    );
     assert_eq!(
         working(&k1),
         [
@@ -333,16 +444,30 @@ fn degenerate_cases() {
     // k = 2: the circle (x − 2)² + (y + 1)² = 1; k = 5: the ellipse of semi-axes 1 and 1/2;
     // k < 1: a hyperbola, all about (2, −1)
     let k2 = central(&a4(2.), "circle", "A4, k = 2");
-    assert_eq!([round(k2.centre.x, 9), round(k2.centre.y, 9), round(k2.a, 9)], [2., -1., 1.]);
+    assert_eq!(
+        [round(k2.centre.x, 9), round(k2.centre.y, 9), round(k2.a, 9)],
+        [2., -1., 1.]
+    );
     let k5 = central(&a4(5.), "ellipse", "A4, k = 5");
     assert_eq!(
-        [round(k5.centre.x, 9), round(k5.centre.y, 9), round(k5.a, 9), round(k5.b, 9), round(k5.axis.x, 9)],
+        [
+            round(k5.centre.x, 9),
+            round(k5.centre.y, 9),
+            round(k5.a, 9),
+            round(k5.b, 9),
+            round(k5.axis.x, 9)
+        ],
         [2., -1., 1., 0.5, 1.],
         "A4, k = 5: semi-axes 1 along x and 1/2"
     );
     let k0 = central(&a4(0.), "hyperbola", "A4, k = 0");
     assert_eq!(
-        [round(k0.centre.x, 9), round(k0.centre.y, 9), round(k0.a, 9), round(k0.axis.x, 9)],
+        [
+            round(k0.centre.x, 9),
+            round(k0.centre.y, 9),
+            round(k0.a, 9),
+            round(k0.axis.x, 9)
+        ],
         [2., -1., 1., 1.],
         "A4, k < 1: transverse axis parallel to the x-axis"
     );
@@ -385,7 +510,11 @@ fn from_a_conics_own_numbers() {
         "the point (2.25, 3)"
     );
     // the ellipse of semi-axes 3 and 2: F1 and F2 at (±2.236, 0)
-    let e = central(&conic(&standard_conic(&own("ellipse", 3., 2.))), "ellipse", "ellipse (3 and 2)");
+    let e = central(
+        &conic(&standard_conic(&own("ellipse", 3., 2.))),
+        "ellipse",
+        "ellipse (3 and 2)",
+    );
     assert_eq!(e.foci.map(|f| round(f.x, 3)), [-2.236, 2.236], "its foci");
     // the hyperbola a = 1.5, b = 1: foci (±1.803, 0), asymptotes through (4.8, ±3.2)
     let whole = conic(&standard_conic(&own("hyperbola", 1.5, 1.)));
@@ -414,7 +543,12 @@ fn from_a_conics_own_numbers() {
         "y² = 4x working"
     );
     // each parabola opens the way it says, each hyperbola along its axis
-    for (opens, way) in [("right", (1., 0.)), ("left", (-1., 0.)), ("up", (0., 1.)), ("down", (0., -1.))] {
+    for (opens, way) in [
+        ("right", (1., 0.)),
+        ("left", (-1., 0.)),
+        ("up", (0., 1.)),
+        ("down", (0., -1.)),
+    ] {
         let turned = StandardConic {
             opens: opens.into(),
             ..own("parabola", 1., 1.)
@@ -446,5 +580,9 @@ fn from_a_conics_own_numbers() {
         "5x^2 + 4xy + 5y^2 + 20x + 8y - 1 = 0",
         "the equation written out"
     );
-    assert_eq!(equation(1., -1., 0., 0., -1., 0.), "x^2 - xy - y = 0", "ones and zeros left out");
+    assert_eq!(
+        equation(1., -1., 0., 0., -1., 0.),
+        "x^2 - xy - y = 0",
+        "ones and zeros left out"
+    );
 }

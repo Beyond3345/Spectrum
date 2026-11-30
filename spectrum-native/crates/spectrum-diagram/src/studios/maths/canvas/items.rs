@@ -118,6 +118,7 @@ impl Painter<'_> {
         Self::item(&axes.id, shapes, &[on(x0, y0), on(x1, y1)], true)
     }
 
+    #[allow(clippy::too_many_lines, reason = "one arm for each kind of item")]
     pub(super) fn other(&self, item: &Item, panel: &str, frame: Frame) -> Option<SceneItem> {
         let at = |id: &str| self.world(self.place(id), panel);
         Some(match item {
@@ -173,7 +174,7 @@ impl Painter<'_> {
             }
             Item::Drop(drop) => {
                 let from = self.place(&drop.from);
-                let stroke = self.stroke(
+                let stroke = Self::stroke(
                     &drop.stroke,
                     self.style.width.as_ref(),
                     Some("dashed"),

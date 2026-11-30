@@ -55,7 +55,11 @@ fn the_circles_numbers_are_the_textbooks() {
     let (sigma, tau_abs) = m.three_d.unwrap();
     assert_eq!(sigma, [50., 30., 0.], "σ1 ≥ σ2 ≥ σ3");
     close(tau_abs, 25., 1e-9, "absolute τmax");
-    assert_eq!(mohr(stress(50., 30., 0.), 0., None).three_d, None, "no σz, no 3D state");
+    assert_eq!(
+        mohr(stress(50., 30., 0.), 0., None).three_d,
+        None,
+        "no σz, no 3D state"
+    );
 }
 
 #[test]
@@ -95,15 +99,36 @@ fn the_code_follows_the_convention() {
     let none = json!({});
     let down = draw("mohr", &none, &json!({ "mohrShear": "down" })).code;
     assert!(x_point(&down.body) < 0., "τ down: X below the axis");
-    assert!(down.body.contains("node[anchor=north] {$\\tau$}"), "τ down: the axis points down");
+    assert!(
+        down.body.contains("node[anchor=north] {$\\tau$}"),
+        "τ down: the axis points down"
+    );
     let above = code(&json!({ "mohrShear": "clockwise-above" }), &none);
-    assert!(x_point(&above) < 0., "clockwise above: X (anticlockwise on its element) below");
-    assert!(above.contains("{$\\tau$ (clockwise)}"), "clockwise above: the axis says so");
-    assert!(x_point(&code(&json!({ "mohrShear": "up" }), &none)) > 0., "τ up: X above the axis");
-    assert_eq!(code(&none, &none), down.body, "no convention: τ positive downward");
+    assert!(
+        x_point(&above) < 0.,
+        "clockwise above: X (anticlockwise on its element) below"
+    );
+    assert!(
+        above.contains("{$\\tau$ (clockwise)}"),
+        "clockwise above: the axis says so"
+    );
+    assert!(
+        x_point(&code(&json!({ "mohrShear": "up" }), &none)) > 0.,
+        "τ up: X above the axis"
+    );
+    assert_eq!(
+        code(&none, &none),
+        down.body,
+        "no convention: τ positive downward"
+    );
     assert_eq!(down.packages, ["tikz"], "plain TikZ");
     assert_eq!(down.libraries, ["arrows.meta", "babel"], "two libraries");
-    for label in ["$C = 20$", "\\sigma_1 = 85$", "\\sigma_2 = -45$", "2\\theta_p = 22.6^\\circ"] {
+    for label in [
+        "$C = 20$",
+        "\\sigma_1 = 85$",
+        "\\sigma_2 = -45$",
+        "2\\theta_p = 22.6^\\circ",
+    ] {
         assert!(down.body.contains(label), "the labels: {label}");
     }
 }
@@ -114,18 +139,43 @@ fn stress_elements_and_the_3d_state() {
     let elements = |values: Value| count(&code(&none, &values), "% Stress element");
     assert_eq!(elements(json!({ "elements": "none" })), 0, "no elements");
     assert_eq!(elements(json!({})), 1, "the original");
-    assert_eq!(elements(json!({ "elements": "rotated", "theta": 30 })), 2, "original and rotated");
-    assert_eq!(elements(json!({ "elements": "rotated" })), 1, "no rotation, no rotated element");
-    assert_eq!(elements(json!({ "elements": "all", "theta": 30 })), 4, "all four");
-    assert!(code(&none, &json!({ "theta": 30 })).contains("$X'("), "the rotated state");
+    assert_eq!(
+        elements(json!({ "elements": "rotated", "theta": 30 })),
+        2,
+        "original and rotated"
+    );
+    assert_eq!(
+        elements(json!({ "elements": "rotated" })),
+        1,
+        "no rotation, no rotated element"
+    );
+    assert_eq!(
+        elements(json!({ "elements": "all", "theta": 30 })),
+        4,
+        "all four"
+    );
+    assert!(
+        code(&none, &json!({ "theta": 30 })).contains("$X'("),
+        "the rotated state"
+    );
     // σz between σ1 and σ2: the in-plane circle is the largest, so its top is both; one label there
     let between = code(&none, &json!({ "threeD": true, "sigmaZ": 0 }));
     assert!(between.contains("\\tau_{\\mathrm{abs}}"), "the 3D state");
     assert!(between.contains("$\\tau_{\\max} = \\tau_{\\mathrm{abs}} = 65$"));
-    assert_eq!(count(&between, "\\tau_{\\m"), 2, "σz between: one label for both");
+    assert_eq!(
+        count(&between, "\\tau_{\\m"),
+        2,
+        "σz between: one label for both"
+    );
     let outside = code(&none, &json!({ "threeD": true, "sigmaZ": 100 }));
-    assert!(outside.contains("$\\tau_{\\max} = 65$"), "σz outside: a label each");
-    assert!(outside.contains("$\\tau_{\\mathrm{abs}} = 72.5$"), "σz outside: a label each");
+    assert!(
+        outside.contains("$\\tau_{\\max} = 65$"),
+        "σz outside: a label each"
+    );
+    assert!(
+        outside.contains("$\\tau_{\\mathrm{abs}} = 72.5$"),
+        "σz outside: a label each"
+    );
     let circles = Regex::new(r"\\draw\[line width=[^\]]*\] \([^)]*\) circle").unwrap();
     assert_eq!(circles.find_iter(&between).count(), 3, "three circles");
 }
@@ -140,7 +190,10 @@ fn units_go_through_siunitx_when_the_drawing_says() {
     assert!(si.body.contains("{\\qty{80}{\\mega\\pascal}}"), "stresses");
     assert!(si.body.contains("{(\\unit{\\mega\\pascal})}"), "the unit");
     let down = code(&none, &none);
-    assert!(down.contains("{$80$\\,MPa}") && down.contains("{(MPa)}"), "off: as typed");
+    assert!(
+        down.contains("{$80$\\,MPa}") && down.contains("{(MPa)}"),
+        "off: as typed"
+    );
     assert!(
         code(&json!({ "siUnits": true }), &json!({ "unit": "ksi" })).contains("\\qty{80}{ksi}"),
         "an unknown unit literally"
@@ -150,9 +203,15 @@ fn units_go_through_siunitx_when_the_drawing_says() {
         &none,
         &json!({ "sigmaX": 10, "sigmaY": 10, "tauXY": 0, "elements": "all" }),
     );
-    assert!(!point.contains("NaN") && !point.contains("Infinity"), "a point circle");
+    assert!(
+        !point.contains("NaN") && !point.contains("Infinity"),
+        "a point circle"
+    );
     // a % in the unit is written \%
-    assert!(code(&none, &json!({ "unit": "%" })).contains("{$80$\\,\\%}"), "a % unit escaped");
+    assert!(
+        code(&none, &json!({ "unit": "%" })).contains("{$80$\\,\\%}"),
+        "a % unit escaped"
+    );
 }
 
 #[test]
@@ -160,8 +219,14 @@ fn labels_keep_clear_of_the_circle_and_each_other() {
     // small shear (Y was over σ2 and the diameter struck 2θp), pure shear (Y over τmax on the τ
     // axis, C crossed by it), the default (C crossed by the diameter)
     for (what, values) in [
-        ("small shear", json!({ "sigmaX": 80, "sigmaY": -40, "tauXY": 5 })),
-        ("pure shear", json!({ "sigmaX": 0, "sigmaY": 0, "tauXY": 50 })),
+        (
+            "small shear",
+            json!({ "sigmaX": 80, "sigmaY": -40, "tauXY": 5 }),
+        ),
+        (
+            "pure shear",
+            json!({ "sigmaX": 0, "sigmaY": 0, "tauXY": 50 }),
+        ),
         ("the default", json!({})),
         ("rotated", json!({ "theta": 30 })),
         ("3D", json!({ "threeD": true, "sigmaZ": 100 })),
@@ -185,18 +250,29 @@ fn sigma_z_and_the_names() {
             .filter(|f| f.is_shown(&values))
             .any(|f| f.key == "sigmaZ")
     };
-    assert!(!shown(json!({})) && shown(json!({ "threeD": true })), "σz with the 3D switch only");
+    assert!(
+        !shown(json!({})) && shown(json!({ "threeD": true })),
+        "σz with the 3D switch only"
+    );
 
     // the points' names (2.6): as before unless changed, which makes the drawing file version 5
     let none = json!({});
     let named = code(&none, &json!({ "xName": "A", "yName": "B", "cName": "O" }));
     assert!(named.contains("$A(80, 25)$") && named.contains("$B(-40, -25)$"));
     assert!(named.contains("$O = 20$"), "X, Y and C renamed");
-    assert!(!Regex::new(r"\$[XY]\(").unwrap().is_match(&named), "X, Y and C renamed");
-    let rotated = code(&none, &json!({ "theta": 30, "xName": "A", "yName": "" }));
-    assert!(rotated.contains("$A'("), "the rotated point takes the prime");
     assert!(
-        !Regex::new(r"\$-?[0-9.]+, -?[0-9.]+\)\$|\$B|\$Y").unwrap().is_match(&rotated),
+        !Regex::new(r"\$[XY]\(").unwrap().is_match(&named),
+        "X, Y and C renamed"
+    );
+    let rotated = code(&none, &json!({ "theta": 30, "xName": "A", "yName": "" }));
+    assert!(
+        rotated.contains("$A'("),
+        "the rotated point takes the prime"
+    );
+    assert!(
+        !Regex::new(r"\$-?[0-9.]+, -?[0-9.]+\)\$|\$B|\$Y")
+            .unwrap()
+            .is_match(&rotated),
         "an empty name, no label"
     );
     let own = Value::Object(mohr.values.0.clone());

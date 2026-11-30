@@ -111,7 +111,6 @@ impl Painter<'_> {
 
     /// A line's look on screen at its printed width: its own, else the Style's.
     fn stroke(
-        &self,
         s: &Stroke,
         width: Option<&Thickness>,
         dash: Option<&str>,
@@ -136,7 +135,7 @@ impl Painter<'_> {
     }
 
     fn look(&self, s: &Stroke) -> LineStroke {
-        self.stroke(
+        Self::stroke(
             s,
             self.style.width.as_ref(),
             None,
@@ -291,7 +290,7 @@ impl Painter<'_> {
             let colour = link.stroke.colour.as_deref().filter(|c| !c.is_empty());
             LineStroke {
                 paint: paint_of(Some(colour.unwrap_or("blue!50"))),
-                ..self.stroke(&link.stroke, Some(&Thickness::Pt(2.5)), None, None)
+                ..Self::stroke(&link.stroke, Some(&Thickness::Pt(2.5)), None, None)
             }
         } else if vector {
             let width = self
@@ -299,7 +298,7 @@ impl Painter<'_> {
                 .vector_width
                 .as_ref()
                 .or(self.style.width.as_ref());
-            self.stroke(&link.stroke, width, None, self.style.colour.as_deref())
+            Self::stroke(&link.stroke, width, None, self.style.colour.as_deref())
         } else {
             self.look(&link.stroke)
         };
