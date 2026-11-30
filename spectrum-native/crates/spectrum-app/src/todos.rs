@@ -11,6 +11,7 @@ mod store;
 mod tests;
 mod view;
 
+pub(crate) use row::DragGhost;
 pub use store::{ScanFiles, SourceTodo, StoreEvent, TodoStore};
 
 use gpui_kit::{

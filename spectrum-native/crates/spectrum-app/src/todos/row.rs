@@ -19,7 +19,7 @@ use spectrum_ui::{SpectrumIcon, dot, icon, more_dots, tip};
 type RowAct = dyn Fn(&mut TodosPanel, &str, &mut Window, &mut Context<TodosPanel>);
 
 /// The label that follows the pointer while a to-do is dragged.
-pub(crate) struct DragGhost(SharedString);
+pub(crate) struct DragGhost(pub(crate) SharedString);
 
 impl Render for DragGhost {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
