@@ -1,5 +1,4 @@
-//! The minimal Graphs & Flow mode against 2.8's own files: its writer line for line, its reader
-//! back to the same model, and what it leaves for 9e opening as code.
+//! Graphs & Flow compatibility and studio interaction tests.
 
 use super::*;
 use crate::format::{drawn_text, read_diagram_file, with_last_line};
@@ -102,25 +101,6 @@ const MERMAID: [&str; 9] = [
 ];
 
 #[test]
-fn tikz_2_5_shapes_still_open_as_code() {
-    // 9e's TikZ pass writes states, block-diagram parts, containers and swimlanes; until it lands
-    // they open as code, as the fletcher and Mermaid drawings did before this wiring.
-    for id in [
-        "state-machine",
-        "feedback-loop",
-        "swimlane",
-        "model-architecture",
-    ] {
-        let drawing = starter_drawing(id);
-        assert!(!Graphs.draws(&drawing), "{id}");
-        assert!(matches!(
-            Graphs.to_code(&drawing, &[], &CodeContext::default()),
-            Err(StudioError::Unsupported(_))
-        ));
-    }
-}
-
-#[test]
 fn fletcher_and_mermaid_are_named_and_drawn() {
     for id in FLETCHER {
         let drawing = starter_drawing(id);
@@ -192,7 +172,7 @@ fn the_projects_typst_version_picks_the_fletcher_import() {
 }
 
 #[test]
-fn a_tikz_box_only_becomes_a_shape_tikz_writes() {
+fn shape_choices_follow_the_output_language() {
     let mut drawing = empty();
     Graphs
         .gesture(
@@ -213,19 +193,14 @@ fn a_tikz_box_only_becomes_a_shape_tikz_writes() {
     let FieldKind::Choice(options) = &shape.kind else {
         panic!("Shape is a choice");
     };
-    assert!(
-        options
-            .iter()
-            .all(|(value, _)| model::TIKZ_SHAPES.contains(&value.as_str()))
-    );
-    assert!(!Graphs.set_field(
+    assert_eq!(options.len(), SHAPES.len());
+    assert!(Graphs.set_field(
         &mut drawing,
         &selection,
         "shape",
         &FieldValue::Text("state".into())
     ));
 
-    // fletcher writes the whole set
     let mut fletcher = starter_drawing("state-machine-typst");
     assert!(Graphs.set_field(
         &mut fletcher,
@@ -419,13 +394,16 @@ fn the_palette_follows_the_mode_and_the_tab() {
     assert!(flow.contains(&"shape:diamond".to_owned()));
     assert!(flow.contains(&"shape:text".to_owned()));
     assert!(!flow.contains(&"shape:state".to_owned()));
-    // TikZ's palette never offers a shape its writer can't write
-    for tab in 0..Graphs.tabs().len() {
-        for tool in tools(&tikz, tab) {
-            let shape = tool.strip_prefix("shape:").unwrap();
-            assert!(model::TIKZ_SHAPES.contains(&shape), "{shape}");
-        }
-    }
+    let all: std::collections::HashSet<_> = (0..Graphs.tabs().len())
+        .flat_map(|tab| tools(&tikz, tab))
+        .collect();
+    assert_eq!(
+        all,
+        SHAPES
+            .iter()
+            .map(|(shape, _)| format!("shape:{shape}"))
+            .collect()
+    );
 
     let fletcher = starter_drawing("state-machine-typst");
     let automata = tools(&fletcher, 1);
@@ -624,18 +602,6 @@ fn placing_connecting_and_moving_on_the_canvas() {
         )
         .unwrap();
     assert_eq!(link, ["e1"]);
-    assert_eq!(
-        Graphs.gesture(
-            &mut drawing,
-            &Gesture::Connect {
-                from: "n1".into(),
-                to: "n1".into(),
-                from_port: None,
-                to_port: None
-            }
-        ),
-        None
-    );
     Graphs
         .gesture(
             &mut drawing,
@@ -729,3 +695,5 @@ fn copy_paste_and_delete_take_their_arrows_along() {
     );
     assert!(!Graphs.remove(&mut drawing, &["nobody".into()]));
 }
+
+mod tikz_parity;

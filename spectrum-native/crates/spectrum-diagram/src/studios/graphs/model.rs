@@ -5,6 +5,7 @@
 use crate::scene::Pt;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
+use std::collections::HashMap;
 
 pub(super) const CM_PER_UNIT: f64 = 0.25;
 
@@ -32,21 +33,6 @@ pub(super) const SHAPES: [(&str, &str); 22] = [
     ("gain", "Gain"),
     ("takeoff", "Takeoff"),
     ("swimlane", "Swimlane"),
-];
-
-/// The shapes this build's TikZ writer draws; a drawing with another opens as code until 9e's TikZ
-/// pass lands.
-pub(super) const TIKZ_SHAPES: [&str; 10] = [
-    "rectangle",
-    "rounded",
-    "circle",
-    "ellipse",
-    "diamond",
-    "parallelogram",
-    "trapezium",
-    "terminal",
-    "text",
-    "maths",
 ];
 
 /// The shapes fletcher can write (2.8's `FLETCHER_SHAPES`): it has no document or stack of its own,
@@ -217,7 +203,7 @@ pub(super) struct Link {
     pub to: String,
     pub from_side: Side,
     pub to_side: Side,
-    /// `straight`, `angled` or `curved` (2.8's `bend` and loops are 9e's).
+    /// Self-links loop regardless of their stored route (2.8 stores these as straight).
     pub route: String,
     /// `none`, `end`, `start` or `both`.
     pub heads: String,
@@ -248,18 +234,15 @@ impl FlowModel {
 
     /// Everything in it is something this build's TikZ writer draws.
     pub fn drawable(&self) -> bool {
-        self.boxes.iter().all(|b| {
-            TIKZ_SHAPES.contains(&b.shape.as_str())
-                && b.initial.is_none()
-                && b.cells.is_none()
-                && b.repeat.is_none()
-                && b.dir.is_none()
-        }) && self.links.iter().all(|l| {
-            matches!(l.route.as_str(), "straight" | "angled" | "curved")
-                && l.from != l.to
-                && l.sign.is_none()
-                && matches!(l.heads.as_str(), "none" | "end" | "start" | "both")
-        })
+        self.boxes
+            .iter()
+            .all(|b| SHAPES.iter().any(|(shape, _)| *shape == b.shape))
+            && self.links.iter().all(|l| {
+                matches!(
+                    l.route.as_str(),
+                    "straight" | "angled" | "curved" | "bend" | "loop"
+                ) && matches!(l.heads.as_str(), "none" | "end" | "start" | "both")
+            })
     }
 
     /// 2.8's `tikzIsNewer` and `tikzNeedsVersion5`: the file version the drawing needs.
@@ -311,7 +294,7 @@ impl FlowModel {
 }
 
 /// The corners a right-angled arrow turns at, in grid units (2.8's `corners`).
-fn corners(link: &Link, from: &FlowBox, to: &FlowBox) -> Vec<(f64, f64)> {
+pub(super) fn corners(link: &Link, from: &FlowBox, to: &FlowBox) -> Vec<(f64, f64)> {
     let (ax, ay) = from.anchor(link.from_side);
     let (bx, by) = to.anchor(link.to_side);
     let (out, back) = (link.from_side, link.to_side);
@@ -431,19 +414,68 @@ pub(super) fn place(model: &mut Value, shape: &str, at: Pt) -> Option<String> {
     Some(id)
 }
 
-/// The boxes named moved by (`dx`, `dy`) grid units.
+/// The boxes named moved by (dx, dy) grid units.
 pub(super) fn move_boxes(model: &mut Value, ids: &[String], dx: f64, dy: f64) -> bool {
+    move_to(model, |b| {
+        ids.contains(&b.id).then_some((b.x + dx, b.y + dy))
+    })
+}
+
+/// Move boxes to their new corners. Children follow a moved holder unless they have a target
+/// of their own. Test containment against positions before the move.
+pub(super) fn move_to(model: &mut Value, target: impl Fn(&FlowBox) -> Option<(f64, f64)>) -> bool {
+    let Ok(read) = FlowModel::read(model) else {
+        return false;
+    };
+    let explicit: HashMap<_, _> = read
+        .boxes
+        .iter()
+        .filter_map(|b| Some((b.id.as_str(), target(b)?)))
+        .collect();
+    let holders: Vec<_> = read
+        .boxes
+        .iter()
+        .filter_map(|b| {
+            let &(x, y) = explicit.get(b.id.as_str())?;
+            let by = (x - b.x, y - b.y);
+            (super::geometry::holds(&b.shape) && (by.0 != 0. || by.1 != 0.)).then_some((b, by))
+        })
+        .collect();
+    let destinations: HashMap<_, _> = read
+        .boxes
+        .iter()
+        .filter_map(|b| {
+            if let Some(at) = explicit.get(b.id.as_str()) {
+                return Some((b.id.as_str(), *at));
+            }
+            let (cx, cy) = (b.x + b.w / 2., b.y + b.h / 2.);
+            let (_, (dx, dy)) = holders.iter().rev().find(|(parent, _)| {
+                cx > parent.x
+                    && cx < parent.x + parent.w
+                    && cy > parent.y
+                    && cy < parent.y + parent.h
+            })?;
+            Some((b.id.as_str(), (b.x + dx, b.y + dy)))
+        })
+        .collect();
     let Some(boxes) = list(model, "boxes") else {
         return false;
     };
     let mut moved = false;
-    for item in boxes
-        .iter_mut()
-        .filter(|b| ids.iter().any(|id| id == id_of(b)))
-    {
-        for (key, by) in [("x", dx), ("y", dy)] {
-            if let Some(at) = item.get(key).and_then(Value::as_f64) {
-                item[key] = json!(at + by);
+    for item in boxes {
+        if let Some(&(x, y)) = destinations.get(id_of(item)) {
+            if item["x"]
+                .as_f64()
+                .is_some_and(|was| was.total_cmp(&x).is_ne())
+            {
+                item["x"] = json!(x);
+                moved = true;
+            }
+            if item["y"]
+                .as_f64()
+                .is_some_and(|was| was.total_cmp(&y).is_ne())
+            {
+                item["y"] = json!(y);
                 moved = true;
             }
         }
@@ -453,6 +485,9 @@ pub(super) fn move_boxes(model: &mut Value, ids: &[String], dx: f64, dy: f64) ->
 
 /// The sides of two boxes that face each other, for an arrow between them (2.8's `facing`).
 pub(super) fn facing(from: &FlowBox, to: &FlowBox) -> (Side, Side) {
+    if from.id == to.id {
+        return (Side::Top, Side::Top);
+    }
     let dx = to.x + to.w / 2. - (from.x + from.w / 2.);
     let dy = to.y + to.h / 2. - (from.y + from.h / 2.);
     if dx.abs() >= dy.abs() {
@@ -468,7 +503,7 @@ pub(super) fn facing(from: &FlowBox, to: &FlowBox) -> (Side, Side) {
     }
 }
 
-/// A new straight arrow between two boxes; its id.
+/// Connect two ports, bending a pair of opposing arrows and keeping a loop on one side.
 pub(super) fn connect(
     model: &mut Value,
     from: &str,
@@ -477,9 +512,20 @@ pub(super) fn connect(
 ) -> Option<String> {
     let links = list(model, "links")?;
     let id = next_id("e", links.iter().map(id_of));
+    let mut paired = false;
+    for link in links
+        .iter_mut()
+        .filter(|l| from != to && l["from"] == to && l["to"] == from)
+    {
+        paired = true;
+        if link["route"] == "straight" {
+            link["route"] = json!("bend");
+        }
+    }
+    let end = if from == to { sides.0 } else { sides.1 };
     links.push(json!({
-        "id": id, "from": from, "to": to, "fromSide": sides.0.id(), "toSide": sides.1.id(),
-        "route": "straight", "heads": "end"
+        "id": id, "from": from, "to": to, "fromSide": sides.0.id(), "toSide": end.id(),
+        "route": if paired { "bend" } else { "straight" }, "heads": "end"
     }));
     Some(id)
 }
@@ -625,6 +671,17 @@ pub(super) fn box_json(b: &FlowBox) -> Value {
     if b.wrap {
         map.insert("wrap".into(), json!(true));
     }
+    for (key, side) in [("initial", b.initial), ("dir", b.dir)] {
+        if let Some(side) = side {
+            map.insert(key.into(), json!(side.id()));
+        }
+    }
+    if let Some(cells) = b.cells {
+        map.insert("cells".into(), json!(cells));
+    }
+    if let Some(repeat) = &b.repeat {
+        map.insert("repeat".into(), json!(repeat));
+    }
     Value::Object(map)
 }
 
@@ -642,6 +699,7 @@ pub(super) fn link_json(l: &Link) -> Value {
         ("stroke", &l.stroke),
         ("dash", &l.dash),
         ("labelSide", &l.label_side),
+        ("sign", &l.sign),
     ] {
         if let Some(value) = value {
             map.insert(key.into(), json!(value));
@@ -654,4 +712,36 @@ pub(super) fn link_json(l: &Link) -> Value {
         map.insert("labelPos".into(), json!(pos));
     }
     Value::Object(map)
+}
+
+/// Resize a box from a corner, keeping the opposite corner fixed.
+pub(super) fn resize(model: &mut Value, id: &str, handle: &str, to: Pt) -> bool {
+    let Ok(read) = FlowModel::read(model) else {
+        return false;
+    };
+    let Some(node) = read.find(id) else {
+        return false;
+    };
+    if !to.x.is_finite() || !to.y.is_finite() || !matches!(handle, "nw" | "ne" | "sw" | "se") {
+        return false;
+    }
+    let west = handle.ends_with('w');
+    let north = handle.starts_with('n');
+    let extent = |start: f64, size: f64, tip: f32, near: bool| {
+        let tip = f64::from(tip);
+        let distance = if near {
+            start + size - tip
+        } else {
+            tip - start
+        };
+        let new = (2. * crate::format::js_round(distance / 2.)).max(2.);
+        (if near { start + size - new } else { start }, new)
+    };
+    let (x, w) = extent(node.x, node.w, to.x, west);
+    let (y, h) = extent(node.y, node.h, to.y, north);
+    let mut changed = false;
+    for (field, value) in [("x", x), ("y", y), ("w", w), ("h", h)] {
+        changed |= set(model, "boxes", id, field, Some(json!(value)));
+    }
+    changed
 }
