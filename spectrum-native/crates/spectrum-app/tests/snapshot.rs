@@ -675,10 +675,10 @@ def f(x):
                     let workspace = cx.read(|cx| shell.read(cx).workspace()).unwrap();
                     cx.update_window(window.into(), |_, window, cx| {
                         workspace.update(cx, |w, cx| {
-                            if kind != "live" {
-                                w.toggle_preview(window, cx);
-                            } else {
+                            if kind == "live" {
                                 w.toggle_live(window, cx);
+                            } else {
+                                w.toggle_preview(window, cx);
                             }
                         });
                     })
@@ -693,10 +693,10 @@ def f(x):
                     for _ in 0..20 {
                         settle(cx);
                     }
-                    if kind != "live" {
-                        assert!(cx.read(|cx| workspace.read(cx).preview_shown()));
-                    } else {
+                    if kind == "live" {
                         assert!(cx.read(|cx| workspace.read(cx).live_shown().is_some()));
+                    } else {
+                        assert!(cx.read(|cx| workspace.read(cx).preview_shown()));
                     }
                     save(cx, window, &format!("pdf-extras-{kind}-{name}-{suffix}"));
                 }
