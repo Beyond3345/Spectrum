@@ -10,7 +10,7 @@ use gpui_kit::{
 use serde_json::Value;
 use spectrum_theme::{RADIUS_CARD, RADIUS_CONTROL, SpectrumTheme, ToolbarSlot};
 use spectrum_ui::menu::PopupMenuItem;
-use spectrum_ui::{Icon, IconButton, IconName, SpectrumIcon, icon, menu_button, panel, tip};
+use spectrum_ui::{Icon, IconButton, IconName, SpectrumIcon, icon, icon_menu_button, panel, tip};
 
 use super::panel::{AgentPanel, AgentPanelEvent, Tab, effort_word};
 use super::thread::{self};
@@ -197,8 +197,9 @@ impl AgentPanel {
         let weak = cx.entity().downgrade();
         let threads = self.threads.clone();
         let current = self.thread.id.clone();
-        let history = menu_button(
+        let history = icon_menu_button(
             "agent-threads",
+            "Threads",
             icon(IconName::Clock, 14., theme.text_secondary),
             move |menu, _, _| {
                 let new = weak.clone();

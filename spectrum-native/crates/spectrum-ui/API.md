@@ -9,10 +9,10 @@ the crate; the ledger links here.
   a test checks it against the folder), `Icon::{Line, Lucide}` (`From` both; Lucide only where none of the 92 fits),
   `icon(impl Into<Icon>, size, colour)`. `Assets` serves the line icons at `icons/ui/<name>.svg` and
   `icons/brands/<name>.svg` (rust-embed; read from disk in debug) and every Lucide icon at `icons/<name>.svg`.
-- `IconButton::pastel(id, impl Into<Icon>, ToolbarSlot, theme)` / `::plain(id, icon, theme)`; `.active .size .tooltip .on_click`.
+- `IconButton::pastel(id, impl Into<Icon>, ToolbarSlot, theme)` / `::plain(id, icon, theme)`; `.active .size .tooltip .on_click` (the tooltip is also its screen-reader name: always give one; xtask's `icon_only_controls_are_named` checks).
 - `SplitButton::primary(id, label, theme)` (solid Calm Slate pill, white semibold label; `.compiling(bool)`
   turns a ring in place of play, `.on_click`, `.on_menu`); `prism_bar(theme)` for brand moments.
-- `Segmented::new(id).item(label).icon_item(icon).selected(ix).on_select(|&ix, w, cx|)`; `sidebar_tabs(id, SidebarTab, theme)`.
+- `Segmented::new(id).item(label).icon_item(icon, name).selected(ix).on_select(|&ix, w, cx|)`; `sidebar_tabs(id, SidebarTab, theme)`.
 - `FileRow::new(id, name, glyph, tint).depth(n).folder(open).count(n).badge(label).active().selected().on_click()` (tree row with
   chevron; `badge`: a mono tag after the name, Blueprint 1's "Main"); `PalettePill::new(id, label).keys(Option<label>).on_click()` (header pill, 300 px giving way to 120); `key_tag(theme, keys)`; `panel(theme)` (16 px), `card(theme)` (12 px), `pane_bar(theme)`.
 - `show_notice(window, cx, &UserNotice, Tone)` toast; `confirm(window, cx, title, message, ok, on_ok)` (red OK);
@@ -35,7 +35,9 @@ the crate; the ledger links here.
   `PillButton::{primary (Calm Slate), secondary, danger}(id, label).icon().disabled().on_click()`; `menu_button(id, trigger,
   |menu, window, cx| menu)` (a quiet button opening a menu); `spectrum_mark(theme, size)` (the header mark: the user's
   squircle and page, pastel bars; mono in Simple); `pastel(theme, ToolbarSlot)` (full hue in both styles, for what the user
-  picked); `folder_symbol(name, size, colour)` (`icons/symbols/<name>.svg`, Fluent UI, MIT); `dot`, `more_dots`, `tip(text)`.
+  picked); `folder_symbol(name, size, colour)` (`icons/symbols/<name>.svg`, Fluent UI, MIT); `dot`, `more_dots`, `tip(text)`;
+  `IconLabel` (on any `StatefulInteractiveElement`): `.icon_label(label)` names an icon-only control for screen readers
+  (role Button + `aria_label`) and shows `label` as its tooltip; `.aria_button(label)` names it when it has its own tooltip.
 - Session 11a, Settings' rows: `setting_row(theme, label, help, found, control)` (label over help, control right, hairline; `found`
   tints it for a search), `setting_heading`, `toggle(id, on, label, f)` (the kit's switch), `choice_menu(id, theme, options, selected, f)`,
   `pick_menu(id, theme, label, options, selected, f)`, `field_box(theme, width)`, `status_chip(theme, ok, text)`.

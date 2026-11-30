@@ -13,8 +13,9 @@ use spectrum_core::folders::{
     FOLDER_SYMBOLS, FolderColour, FolderMark, ProjectFolder, is_folder_emoji,
 };
 use spectrum_theme::{RADIUS_CONTROL, SpectrumTheme};
+use spectrum_ui::IconLabel as _;
 use spectrum_ui::input::{Input, InputEvent, InputState};
-use spectrum_ui::{PillButton, SpectrumIcon, folder_symbol, icon, sheet, sheet_actions, tip};
+use spectrum_ui::{PillButton, SpectrumIcon, folder_symbol, icon, sheet, sheet_actions};
 
 /// A few to start from; the system's emoji viewer has the rest (2.8's list).
 const EMOJI: [&str; 46] = [
@@ -160,7 +161,8 @@ impl CustomiseView {
                                 }),
                             }),
                     )
-                    .tooltip(tip(colour.map_or("No colour", FolderColour::name)))
+                    .icon_label(colour.map_or("No colour", FolderColour::name))
+                    .aria_selected(on)
                     .on_click(
                         cx.listener(move |this, _, window, cx| this.colour(colour, window, cx)),
                     )
@@ -210,7 +212,8 @@ impl CustomiseView {
                             18.,
                             if on { tint } else { theme.text_secondary },
                         ))
-                        .tooltip(tip(name.replace('.', " ")))
+                        .icon_label(name.replace('.', " "))
+                        .aria_selected(on)
                         .on_click(cx.listener(move |this, _, window, cx| {
                             this.mark(FolderMark::Symbol(symbol.clone()), window, cx);
                         })),

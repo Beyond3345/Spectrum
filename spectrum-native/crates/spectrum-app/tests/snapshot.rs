@@ -77,6 +77,11 @@ mod mac {
         include!("snapshot/fin_d.rs");
     }
 
+    /// Session fin-e's review bar, Home's keyboard cursor and solid surfaces.
+    mod fin_e {
+        include!("snapshot/fin_e.rs");
+    }
+
     use gpui_kit::{
         AppContext, Entity, Focusable, VisualTestAppContext, WindowHandle, base::Root, px, size,
     };
@@ -516,6 +521,7 @@ def f(x):
                 Ok("parity3") => Some(parity3::screens),
                 Ok("fin-a") => Some(fin_a::screens),
                 Ok("fin-c") => Some(fin_c::screens),
+                Ok("fin-e") => Some(fin_e::screens),
                 _ => None,
             };
         if let Some(only) = only {
@@ -663,6 +669,7 @@ def f(x):
         fin_c::screens(&mut cx, &paths, temp.path());
         update::screens(&mut cx, &paths, temp.path());
         fin_d::screens(&mut cx, &paths, temp.path());
+        fin_e::screens(&mut cx, &paths, temp.path());
         pdf_extras(&mut cx, &paths, temp.path());
         grammar::grammar(&mut cx, temp.path());
     }

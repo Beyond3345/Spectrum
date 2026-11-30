@@ -109,6 +109,10 @@ impl HomeView {
         if self.sheet.is_some() {
             return;
         }
+        if self.tile_key(e, window, cx) {
+            cx.stop_propagation();
+            return;
+        }
         let k = &e.keystroke;
         if k.key == "escape" && !self.selected.is_empty() {
             self.clear_selection();

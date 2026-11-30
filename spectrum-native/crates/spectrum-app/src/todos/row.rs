@@ -87,6 +87,9 @@ impl TodosPanel {
             })
             .when(todo.done, |d| d.bg(tint.active))
             .cursor_pointer()
+            .role(gpui_kit::Role::CheckBox)
+            .aria_toggled(todo.done.into())
+            .aria_label(label.clone())
             .tooltip(tip(label))
             .when(todo.done, |d| {
                 d.child(icon(SpectrumIcon::Check, 10., tint.fg))

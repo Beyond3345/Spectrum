@@ -13,7 +13,7 @@ use gpui_kit::{
 use spectrum_theme::SpectrumTheme;
 use spectrum_ui::input::Input;
 use spectrum_ui::menu::PopupMenuItem;
-use spectrum_ui::{Segmented, icon_menu_button, pane_bar, tip};
+use spectrum_ui::{IconLabel as _, Segmented, icon_menu_button, pane_bar};
 
 /// Below these pane widths the zoom pill, then the fit switch, go into the ··· menu.
 const ZOOM_FROM: f32 = 360.;
@@ -44,7 +44,7 @@ pub(super) fn tool_button(
                 .size(px(15.))
                 .text_color(theme.text_secondary),
         )
-        .tooltip(tip(label))
+        .icon_label(label)
         .on_click(on_click)
 }
 

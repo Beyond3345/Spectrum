@@ -16,6 +16,7 @@ use gpui_kit::{
 };
 use spectrum_core::UserNotice;
 use spectrum_theme::{ColourStyle, SIDEBAR_WIDTH, SpectrumTheme, ToolbarSlot};
+use spectrum_ui::IconLabel as _;
 use spectrum_ui::menu::ContextMenuExt;
 use spectrum_ui::resizable::{h_resizable, resizable_panel};
 use spectrum_ui::{
@@ -150,9 +151,9 @@ impl WorkspaceView {
             ))
             .on_click(|_, window, cx| window.dispatch_action(Box::new(ShowCommandPalette), cx));
         let views = Segmented::new("view-mode")
-            .icon_item(SpectrumIcon::LayoutEditor)
-            .icon_item(SpectrumIcon::LayoutSplit)
-            .icon_item(SpectrumIcon::LayoutPdf)
+            .icon_item(SpectrumIcon::LayoutEditor, "Editor only")
+            .icon_item(SpectrumIcon::LayoutSplit, "Editor and PDF")
+            .icon_item(SpectrumIcon::LayoutPdf, "PDF only")
             .selected(match self.view {
                 ViewMode::Editor => 0,
                 ViewMode::Split => 1,
@@ -455,6 +456,7 @@ impl WorkspaceView {
                         .text_color(theme.text_tertiary)
                         .hover(move |s| s.bg(hover))
                         .child("×")
+                        .icon_label("Close tab")
                         .on_click(cx.listener(move |this, _, window, cx| {
                             cx.stop_propagation();
                             this.close_tab(&close, window, cx);

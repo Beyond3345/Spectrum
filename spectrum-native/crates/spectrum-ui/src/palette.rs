@@ -164,7 +164,8 @@ impl PaletteView {
             "up" => self.step(false, cx),
             "down" => self.step(true, cx),
             "enter" => self.choose(self.active, cx),
-            "escape" => cx.emit(PaletteEvent::Dismissed),
+            // as in 2.8, Tab leaves the palette too: its list is the one stop
+            "escape" | "tab" => cx.emit(PaletteEvent::Dismissed),
             _ => return,
         }
         cx.stop_propagation();
@@ -318,5 +319,72 @@ impl Render for PaletteView {
                     .child(field)
                     .child(div().p(px(6.)).child(list)),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, reason = "test helpers")]
+
+    use super::*;
+    use gpui_kit::TestAppContext;
+    use spectrum_theme::{ColourStyle, ThemeMode};
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    fn item(label: &str) -> PaletteItem {
+        PaletteItem {
+            label: label.to_owned().into(),
+            detail: SharedString::default(),
+            shortcut: None,
+            icon: None,
+        }
+    }
+
+    /// AX3: ↓ ↑ wrap over the list, Return chooses, Escape and Tab (as in 2.8) close it.
+    #[gpui_kit::test]
+    fn the_palette_works_from_the_keyboard(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            spectrum_theme::init(cx);
+            cx.set_global(SpectrumTheme::new(
+                ThemeMode::Light,
+                ColourStyle::Spectrum,
+                gpui_kit::WindowAppearance::Light,
+            ));
+        });
+        let events = Rc::new(RefCell::new(Vec::new()));
+        let (view, cx) = cx.add_window_view(|window, cx| {
+            let text = PaletteText {
+                placeholder: "Go to a file",
+                empty: "Nothing",
+                icon: crate::SpectrumIcon::Search.into(),
+                paths: true,
+            };
+            PaletteView::new(
+                vec![item("a.tex"), item("b.tex"), item("c.tex")],
+                text,
+                window,
+                cx,
+            )
+        });
+        let sink = events.clone();
+        cx.update(|_, cx| {
+            cx.subscribe(&view, move |_, e: &PaletteEvent, _| {
+                sink.borrow_mut().push(e.clone());
+            })
+            .detach();
+        });
+        cx.simulate_keystrokes("down down enter");
+        cx.simulate_keystrokes("up up up enter");
+        cx.simulate_keystrokes("escape tab");
+        assert_eq!(
+            *events.borrow(),
+            [
+                PaletteEvent::Confirmed(2),
+                PaletteEvent::Confirmed(2),
+                PaletteEvent::Dismissed,
+                PaletteEvent::Dismissed,
+            ]
+        );
     }
 }

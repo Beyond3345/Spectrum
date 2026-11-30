@@ -186,6 +186,9 @@ impl WorkspaceView {
             })
             .hover(move |s| s.bg(hover))
             .cursor_pointer()
+            .role(gpui_kit::Role::Button)
+            .aria_toggled(on.into())
+            .aria_label(name)
             .tooltip(spectrum_ui::tip(if on {
                 format!("{name} (on)")
             } else {

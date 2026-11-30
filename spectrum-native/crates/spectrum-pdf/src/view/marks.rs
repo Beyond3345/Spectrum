@@ -14,7 +14,7 @@ use gpui_kit::{
 };
 use spectrum_theme::{SpectrumTheme, ToolbarSlot};
 use spectrum_ui::menu::{PopupMenu, PopupMenuItem};
-use spectrum_ui::{SpectrumIcon, icon, tip};
+use spectrum_ui::{IconLabel as _, SpectrumIcon, icon, tip};
 use std::collections::HashMap;
 
 /// A sticky note on the shown PDF: page 0-based, its point in PDF points from the page's top left.
@@ -381,7 +381,7 @@ impl PdfPanel {
                         .id(SharedString::from(format!("pdf-note-agent-{}", n.id)))
                         .flex_none()
                         .px(px(2.))
-                        .tooltip(tip("Send the note to the agent"))
+                        .icon_label("Send the note to the agent")
                         .child(icon(SpectrumIcon::Agent, 11., theme.text_tertiary))
                         .on_click(cx.listener(move |_, _, _, cx| {
                             cx.stop_propagation();
@@ -395,7 +395,7 @@ impl PdfPanel {
                         .px(px(3.))
                         .text_size(px(12.))
                         .text_color(theme.text_tertiary)
-                        .tooltip(tip("Remove note"))
+                        .icon_label("Remove note")
                         .child("×")
                         .on_click(cx.listener(move |_, _, _, cx| {
                             cx.stop_propagation();

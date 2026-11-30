@@ -7,7 +7,7 @@ use spectrum_ai::{Effort, EffortLevel};
 use spectrum_theme::{RADIUS_CONTROL, SpectrumTheme, ToolbarSlot};
 use spectrum_ui::input::Textarea;
 use spectrum_ui::menu::{MenuButton, MenuItem};
-use spectrum_ui::{IconName, PillButton, SpectrumIcon, icon, tip};
+use spectrum_ui::{IconLabel as _, IconName, PillButton, SpectrumIcon, icon, tip};
 
 use super::panel::{AgentPanel, effort_word};
 use super::view::{Tone, button};
@@ -177,6 +177,7 @@ impl AgentPanel {
                                 .child(p.name.clone().unwrap_or_else(|| "Picture".into())),
                         )
                         .child(icon(IconName::Close, 10., theme.text_tertiary))
+                        .icon_label("Remove picture")
                         .on_click(cx.listener(move |this, _, _, cx| {
                             if i < this.pictures.len() {
                                 this.pictures.remove(i);
@@ -319,6 +320,7 @@ impl AgentPanel {
                     )
                     .child(
                         chip("agent-pictures", false, theme)
+                            .aria_button("Add pictures")
                             .tooltip(tip("Add pictures (up to 4), or paste or drop them here"))
                             .child(icon(IconName::Image, 11., calm.fg))
                             .on_click(cx.listener(|_, _, window, cx| {

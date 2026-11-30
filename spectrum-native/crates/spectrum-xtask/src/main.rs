@@ -18,6 +18,8 @@ mod package_mac;
 mod package_win;
 mod pdfium;
 mod sign;
+#[cfg(test)]
+mod ui_lint;
 
 use std::io::Write as _;
 use std::process::{Command, ExitCode};

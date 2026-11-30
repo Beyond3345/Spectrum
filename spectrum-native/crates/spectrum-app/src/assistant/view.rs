@@ -9,6 +9,7 @@ use gpui_kit::{
 use spectrum_ai::assistant::{Ask, LANGUAGES, QuickAction};
 use spectrum_ai::{Effort, EffortLevel};
 use spectrum_theme::{RADIUS_CONTROL, SpectrumTheme, ToolbarSlot};
+use spectrum_ui::IconLabel as _;
 use spectrum_ui::input::Textarea;
 use spectrum_ui::menu::PopupMenuItem;
 use spectrum_ui::{Icon, IconButton, IconName, PillButton, SpectrumIcon, icon, menu_button, panel};
@@ -132,6 +133,7 @@ impl AssistantPanel {
                     .hover(move |s| s.bg(hover))
                     .cursor_pointer()
                     .child("×")
+                    .icon_label("Close")
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(AssistantEvent::Close))),
             )
     }
@@ -424,7 +426,7 @@ impl AssistantPanel {
 }
 
 impl Render for AssistantPanel {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<SpectrumTheme>().clone();
         let empty = self.entries.is_empty().then(|| {
             div()
@@ -466,6 +468,7 @@ impl Render for AssistantPanel {
                     .children(self.continue_card(&theme, cx))
                     .when(self.fix_offer, |d| d.child(Self::fix_card(&theme, cx))),
             )
+            .children(self.review_bar(&theme, window, cx))
             .child(self.composer(&theme, cx))
     }
 }
