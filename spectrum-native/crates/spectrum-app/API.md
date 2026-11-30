@@ -91,7 +91,11 @@ the crate; the ledger links here.
 ## Assistant (session 6b; `assistant.rs`, `assistant/*.rs`, `workspace/{assistant,suggest}.rs`)
 
 - `assistant::AssistantPanel::new(ContextFn, SelectionFn, Source, window, cx)`: `send(Ask)`, `stop`, `new_chat`, `set_typst`,
-  `note_edits`, `offer_fix`, `is_running`, `focus_input`; emits `AssistantEvent::{Edits { entry, path, blocks, selection }, Close, ShowReferences}`.
+  `note_edits`, `offer_fix`, `is_running`, `focus_input`, `set_root(project)` (its chats in `.spectrum/chats`, History, the
+  Model and effort menu kept per chat); emits `AssistantEvent::{Edits { entry, path, blocks, selection }, Close,
+  ShowReferences, AgentTask(prompt), ContinueInAgent(chat id)}`. `agent::thread::{list_chats, delete}` for the Assistant's chats.
+- `WorkspaceView::zotero_follow(cx)`: the Zotero collection brought up to the `.bib` (open, focus, `.bib` save; Z5).
+- `SettingsView::show_connection_test(at, ConnectionTest, cx)` (snapshots).
   Its header (Blueprint 5) carries the Assistant / References Helper tabs, the last request's effort and the chat's cost.
   `Source = Rc<dyn Fn(ModelRole, Request) -> EventStream>`; `provider_source(Option<AppPaths>)` reads settings and keys per
   request off the UI thread and pumps `LlmClient` on Tokio. Markdown (`assistant/markdown.rs`, pulldown-cmark) and display maths

@@ -8,7 +8,11 @@ the crate; the ledger links here.
 
 - `LlmClient::new()` (Clone): `.stream(LlmConfig, Request) -> EventStream` (Tokio; no GPUI executor),
   `.list_live_models(&Preset, endpoint) -> LiveModels`, `.reads_images(&LlmConfig)`. Retries busy statuses and
-  dropped connections before anything is heard (`StreamEvent::Retrying`), drops rejected parameters.
+  dropped connections before anything is heard (`StreamEvent::Retrying`), drops rejected parameters. `Request.model:
+  Option<String>` names a model of the role's provider instead of the role's own (a chat's menu; the app's `provider_source`
+  honours it).
+- `test_connection(provider id or "", endpoint, key).await -> ConnectionTest { ok, message, models }` (S-PV2): the model
+  list only, no redirects, 2.8's plain sentences; OpenRouter / Ollama Cloud keys checked at their key and balance requests.
 - `LlmConfig { endpoint, api_key (the key itself), model, provider: Option<preset id> }`;
   `role_config(&AppSettings, ModelRole, &KeyStore)` / `role_config_refs` (empty main-model parts filled from
   `SPECTRUM_LLM_*` or `DATA_DIR/.env`, S0d); `model_choices(&AppSettings) -> Vec<(id, label)>` (the model menu); `ModelRole::{Main, Fast, Vision,
@@ -80,6 +84,7 @@ the crate; the ledger links here.
   Rewrite, Restructure, Translate(lang)}, note }, ExplainLog, FixLog}` (`.label(selection)` is the user's line, `.wants_edits()`);
   `Context { path, main_file, text, selection: Option<Range>, compile_log, instructions }`; `Said { user, text }` (last 8 sent).
   The file, selection and log go as `untrusted` material; `LANGUAGES` is Translate's list.
+  `assistant::translate_project_prompt(path, to, note)`: Translate's Whole project task for the agent (A2).
 - Edits are SEARCH/REPLACE blocks in the answer: `parse_answer(text) -> Answer { prose, blocks: Vec<SearchReplace>, open_block }`
   (works on a half-streamed answer); `place(text, &blocks, within) -> Placed { edits: Vec<ProposedEdit { range, text }>, unplaced }`
   (whole-line hunks, each block diffed by `spectrum_git::diff_text`; trailing spaces forgiven; the selection's copy first).

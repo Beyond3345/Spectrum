@@ -20,7 +20,8 @@ the crate; the ledger links here.
   watch / Tinymist before install or remove. `DownloadError` Display is 2.8's copy, `.notice()`.
 - System check: `SystemChecker::new().check(&engines, &manifest, again).await -> SystemReport { tools: Vec<Check> (8, 2.8's
   order), tex_real, tex_name, tectonic_biber, python }`; `Check { name, status: CheckStatus {Ok, Missing, Broken}, path,
-  version, detail, hint }`. Successful probes are cached per file size/mtime; `again` reruns. `parse_version`, `tex_name`.
+  version, detail, hint }`. Successful probes are cached per file size/mtime; `again` reruns. `parse_version`, `tex_name`,
+  `python_program(search_path)` (the Python DDGS runs: `SPECTRUM_PYTHON`, conda, PATH).
 - Compile: `Toolchain::new(engines, data_dir)` (+ `typst_fonts`, `csl`, `crossref_filter`, Mac `sandbox`);
   `CompileRequest::new(root, main_rel, out_dir)` (`engine: LatexEngine`, `markdown_engine`, `bib_tool`,
   `trust: Trust {Normal, Trusted, Untrusted}`, `halt_on_error`, `draft`, `typst_version`, `typst_inputs`).
