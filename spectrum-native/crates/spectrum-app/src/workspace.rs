@@ -13,6 +13,7 @@ mod compile_settings;
 mod composer;
 mod documents;
 mod files;
+mod github;
 mod grammar;
 mod inserting;
 mod insights;
@@ -242,6 +243,8 @@ pub struct WorkspaceView {
     extras: pdf_extras::PdfExtras,
     /// Document insights in the PDF's place (session 11d).
     insights: Option<insights::Insights>,
+    /// Tools › GitHub, the sync banners and their sheets (session 8b).
+    github: github::GitHubGlue,
     /// Check grammar in the PDF's place, and the project's own language list (session 5d).
     grammar: Option<grammar::Grammar>,
     project_languages: Option<Vec<String>>,
@@ -440,6 +443,7 @@ impl WorkspaceView {
             refs: references::Refs::default(),
             extras: pdf_extras::PdfExtras::default(),
             insights: None,
+            github: github::GitHubGlue::default(),
             grammar: None,
             project_languages: None,
             todos,
@@ -700,6 +704,7 @@ impl WorkspaceView {
         // the engines are looked for now, so the first compile doesn't wait for them
         drop(compile::toolchain(cx));
         self.start_servers(window, cx);
+        self.github_opened(window, cx);
         let (watcher, rx) = opened.watcher?;
         self.watcher = Some(watcher);
         // the watcher's channel blocks, so a plain thread waits on it and wakes the UI; it ends when
@@ -731,6 +736,7 @@ impl WorkspaceView {
             Ok(entries) => {
                 self.items = file_items(&entries);
                 self.loaded = true;
+                self.note_conflicts();
                 self.scan_todos(cx);
                 self.read_documents(window, cx);
                 self.find_diagrams(cx);

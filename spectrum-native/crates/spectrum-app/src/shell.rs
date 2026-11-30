@@ -6,8 +6,9 @@ use crate::actions::{
     InsertTable, MoveFileToBin, NewFile, NewFolder, NewProject, QuickOpen, RecompileAll,
     RecompileFromScratch, RefreshFiles, RenameFile, SaveFile, ShowCommandPalette, ShowEditorAndPdf,
     ShowEditorOnly, ShowPdfOnly, ShowProjects, ShowSettings, ShowSetupPage, ShowThemePreview,
-    StopCompile, ToggleInsights, ToggleReferences, ToggleSidebar, ToggleTools, UseDarkAppearance,
-    UseLightAppearance, UseSimpleColours, UseSpectrumColours, UseSystemAppearance,
+    StopCompile, SyncWithGitHub, ToggleInsights, ToggleReferences, ToggleSidebar, ToggleTools,
+    UseDarkAppearance, UseLightAppearance, UseSimpleColours, UseSpectrumColours,
+    UseSystemAppearance,
 };
 use crate::first_run::{FirstRunEvent, FirstRunView};
 use crate::home::{HomeEvent, HomeView};
@@ -293,6 +294,14 @@ pub fn commands() -> Vec<Command> {
             WORKSPACE,
         ),
         c(
+            "Sync with GitHub",
+            "Project",
+            SpectrumIcon::Github.into(),
+            Tint::Plain,
+            Box::new(SyncWithGitHub),
+            WORKSPACE,
+        ),
+        c(
             "Show or hide the sidebar",
             "View",
             SpectrumIcon::Sidebar.into(),
@@ -384,6 +393,12 @@ enum Picked {
 
 pub struct ShellView {
     paths: AppPaths,
+    /// The settings follow under way or waiting (session 8b), and when the last one ran.
+    following: Option<gpui_kit::Task<()>>,
+    followed_at: Option<std::time::Instant>,
+    /// "Use the same settings on each computer", to tell when it is turned on.
+    sync_settings: bool,
+    _follow: Vec<Subscription>,
     screen: Screen,
     palette: Option<(Entity<PaletteView>, Picked)>,
     screen_sub: Option<Subscription>,
@@ -409,9 +424,22 @@ impl ShellView {
             spectrum_core::settings::load_app_settings(&paths.settings_file()).unwrap_or_default();
         crate::settings::apply::apply_rest(&settings, cx);
         let home = cx.new(|cx| HomeView::new(paths.clone(), window, cx));
+        let activation = cx.observe_window_activation(window, |this, window, cx| {
+            // the window came forward: the other computers' settings, at most every 30 s
+            let recent = this
+                .followed_at
+                .is_some_and(|at| at.elapsed() < std::time::Duration::from_secs(30));
+            if window.is_window_active() && !recent {
+                this.follow_settings(false, std::time::Duration::ZERO, window, cx);
+            }
+        });
         let bounds = cx.observe_window_bounds(window, Self::bounds_changed);
         let mut this = Self {
             paths,
+            following: None,
+            followed_at: None,
+            sync_settings: settings.sync_settings,
+            _follow: vec![activation],
             screen: Screen::Home(home.clone()),
             palette: None,
             screen_sub: None,
@@ -422,7 +450,76 @@ impl ShellView {
             _bounds: bounds,
         };
         this.watch_home(&home, window, cx);
+        if this.signed_in_once() {
+            // what an earlier quit only committed goes to GitHub now (G5)
+            let registry = this.paths.registry_file();
+            crate::github::hub(cx).update(cx, |hub, cx| hub.resume(registry, cx));
+            this.follow_settings(false, std::time::Duration::ZERO, window, cx);
+        }
         this
+    }
+
+    /// GitHub was signed in to on this computer at some time (github.json names the account), so there is
+    /// something to resume or follow. A plain look at the folder: nothing asks the keystore.
+    fn signed_in_once(&self) -> bool {
+        self.paths.data_dir.join("github.json").exists()
+    }
+
+    /// Settings that follow the user (G17): after `pause`, the settings repository is brought up to date
+    /// and the newest settings another computer shared are taken in and applied. `theirs_first`: the
+    /// switch was just turned on, so the other computers' settings win.
+    pub fn follow_settings(
+        &mut self,
+        theirs_first: bool,
+        pause: std::time::Duration,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.signed_in_once() {
+            return;
+        }
+        self.followed_at = Some(std::time::Instant::now());
+        let paths = self.paths.clone();
+        self.following = Some(cx.spawn_in(window, async move |this, cx| {
+            if !pause.is_zero() {
+                cx.background_executor().timer(pause).await;
+            }
+            let done =
+                crate::runtime::spawn_tokio(crate::github::follow::follow(paths, theirs_first))
+                    .await;
+            match done {
+                Ok(Ok(followed)) => {
+                    if let Some(settings) = followed.settings {
+                        let _ = this.update_in(cx, |this, window, cx| {
+                            this.use_followed(settings, window, cx);
+                        });
+                    }
+                }
+                Ok(Err(err)) => tracing::warn!(%err, "the settings didn't follow"),
+                Err(err) => tracing::warn!(%err, "the settings didn't follow"),
+            }
+        }));
+    }
+
+    /// Another computer's settings, taken in: applied as a change made in Settings is.
+    fn use_followed(
+        &mut self,
+        settings: spectrum_core::AppSettings,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.sync_settings = settings.sync_settings;
+        crate::settings::apply::apply(&settings, cx);
+        if let Some((view, _)) = &self.settings {
+            let shown = settings.clone();
+            view.update(cx, |v, cx| v.take_settings(shown, cx));
+        }
+        if let Screen::Workspace(w) = &self.screen {
+            w.update(cx, |w, cx| w.use_settings(settings, window, cx));
+        }
+        if let Screen::Home(home) = &self.screen {
+            home.update(cx, |h, cx| h.reload(window, cx));
+        }
     }
 
     fn watch_home(&mut self, home: &Entity<HomeView>, window: &mut Window, cx: &mut Context<Self>) {
@@ -656,6 +753,11 @@ impl ShellView {
         match event {
             SettingsEvent::Changed(settings) => {
                 let settings = (**settings).clone();
+                // 2 s after the last change, this computer's settings go to the others; turned on just
+                // now, theirs come first
+                let turned_on = settings.sync_settings && !self.sync_settings;
+                self.sync_settings = settings.sync_settings;
+                self.follow_settings(turned_on, std::time::Duration::from_secs(2), window, cx);
                 crate::settings::apply::apply(&settings, cx);
                 if let Screen::Workspace(w) = &self.screen {
                     w.update(cx, |w, cx| w.use_settings(settings, window, cx));

@@ -408,6 +408,21 @@ pub(crate) fn commit_all(root: &Path, o: &CommitOptions) -> Result<Committed> {
             adds.push(rel);
         }
     }
+    // a file renamed only in letter case (or Unicode form), which a Mac's or Windows' disk doesn't report
+    for (old, new) in respelt(root, &committed) {
+        let untouched = |list: &[String]| !list.contains(&old) && !list.contains(&new);
+        if keys.get(&key_of(&old)).copied().unwrap_or(0) == 1
+            && untouched(&leave)
+            && untouched(&removes)
+            && !kept_out(&new)
+            && !(o.hold)(&new)
+            && !compiled.contains(&key_of(&new))
+        {
+            adds.retain(|a| *a != old);
+            removes.push(old);
+            adds.push(new);
+        }
+    }
     let mut index = repo.index()?;
     index.read(true)?;
     // what stays out of this commit goes back to the commit's in the index (Git may have staged it already)
@@ -444,6 +459,45 @@ pub(crate) fn commit_all(root: &Path, o: &CommitOptions) -> Result<Committed> {
         committed: true,
         left,
     })
+}
+
+/// The committed paths that are on disk under another spelling (letter case or Unicode form): `(committed,
+/// on disk)`. Each folder is listed once; a path that isn't there at all is the status's to report.
+fn respelt(root: &Path, committed: &BTreeMap<String, (Oid, i32)>) -> Vec<(String, String)> {
+    let mut listings: HashMap<String, HashMap<String, String>> = HashMap::new();
+    let mut out = Vec::new();
+    for rel in committed.keys() {
+        let mut actual = String::new();
+        let mut found = true;
+        for part in rel.split('/') {
+            let names = listings.entry(actual.clone()).or_insert_with(|| {
+                fs::read_dir(root.join(&actual))
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                    .filter_map(|e| e.file_name().into_string().ok())
+                    .map(|n| (key_of(&n), n))
+                    .collect()
+            });
+            // the committed spelling when it's there (a disk that tells them apart may hold both)
+            let name = if names.values().any(|n| n == part) {
+                part
+            } else if let Some(n) = names.get(&key_of(part)) {
+                n.as_str()
+            } else {
+                found = false;
+                break;
+            };
+            if !actual.is_empty() {
+                actual.push('/');
+            }
+            actual.push_str(name);
+        }
+        if found && actual != *rel {
+            out.push((rel.clone(), actual));
+        }
+    }
+    out
 }
 
 /// Each path's index entry put back to `files`' (a commit's), or taken out when it has none. Not through

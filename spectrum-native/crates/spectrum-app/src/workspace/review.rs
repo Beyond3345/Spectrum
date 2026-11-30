@@ -150,12 +150,15 @@ impl WorkspaceView {
         self.tools_tab
     }
 
-    /// Shows a Tools tab (Versions and GitHub arrive with 8b).
+    /// Shows a Tools tab (Versions arrives with session 8's panel).
     pub fn set_tools_tab(&mut self, tab: ToolsTab, window: &mut Window, cx: &mut Context<Self>) {
         self.tools_tab = tab;
         self.tools_open = true;
         if tab == ToolsTab::Review {
             self.ensure_review(window, cx);
+        }
+        if tab == ToolsTab::Github {
+            self.ensure_github(window, cx);
         }
         cx.notify();
     }

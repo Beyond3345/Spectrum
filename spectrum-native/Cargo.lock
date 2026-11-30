@@ -9519,6 +9519,7 @@ dependencies = [
  "chrono",
  "directories",
  "futures",
+ "git2",
  "gpui-kit",
  "image",
  "objc2 0.6.5",
@@ -9717,6 +9718,7 @@ dependencies = [
  "tokio",
  "tracing",
  "unicode-normalization",
+ "uuid",
 ]
 
 [[package]]

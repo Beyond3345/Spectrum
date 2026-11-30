@@ -220,6 +220,66 @@ pub(crate) fn merge_chat_files(ours: &[u8], theirs: &[u8]) -> Option<(Vec<u8>, b
     Some((serde_json::to_vec(&merged).ok()?, more))
 }
 
+/// Joins two computers' results of one research session (spectrum-references' `merge_results`, which this
+/// crate can't depend on): `(ours, theirs)` → ours' choices, with the results only theirs found.
+pub type ResearchMerge = dyn Fn(&[Value], &[Value]) -> Vec<Value> + Send + Sync;
+
+/// A research session changed on both sides, merged as a search merges them: our choices where we made one,
+/// theirs where we didn't, the results only one side found, and every run. `None` unless both are the session.
+// ponytail: a choice one side cleared comes back from the other's, which loses nothing (as 2.8)
+pub(crate) fn merge_session_files(
+    ours: &[u8],
+    theirs: &[u8],
+    results: &ResearchMerge,
+) -> Option<Vec<u8>> {
+    let session = |b: &[u8]| -> Option<Map<String, Value>> {
+        let Value::Object(v) = serde_json::from_slice(b).ok()? else {
+            return None;
+        };
+        (v.get("id")?.is_string() && v.get("results")?.is_array() && v.get("runs")?.is_array())
+            .then_some(v)
+    };
+    let (mine, other) = (session(ours)?, session(theirs)?);
+    if mine["id"] != other["id"] {
+        return None;
+    }
+    let at = |r: &Value| match r.get("at") {
+        Some(Value::String(s)) => s.clone(),
+        Some(v) => v.to_string(),
+        None => "undefined".into(),
+    };
+    // one run per time, ours where both have it, in time order
+    let mut runs: Vec<Value> = Vec::new();
+    for r in list(other.get("runs"))
+        .into_iter()
+        .chain(list(mine.get("runs")))
+    {
+        match runs.iter_mut().find(|x| at(x) == at(&r)) {
+            Some(slot) => *slot = r,
+            None => runs.push(r),
+        }
+    }
+    runs.sort_by_key(at);
+    let stamp = |m: &Map<String, Value>| {
+        m.get("updatedAt")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let mut merged = other.clone();
+    merged.extend(mine.clone());
+    merged.insert("runs".into(), Value::Array(runs));
+    merged.insert(
+        "results".into(),
+        Value::Array(results(
+            &list(mine.get("results")),
+            &list(other.get("results")),
+        )),
+    );
+    merged.insert("updatedAt".into(), json!(stamp(&mine).max(stamp(&other))));
+    serde_json::to_vec(&Value::Object(merged)).ok()
+}
+
 /// Beside `rel`, the other side's copy of a file that didn't merge, named as Dropbox names one
 /// (`main (GitHub’s conflicted copy 2026-10-18 104233).tex`), so the editor's conflicted-copy banner offers it.
 pub(crate) fn conflict_copy_path(

@@ -24,6 +24,7 @@ thiserror.workspace = true
 tokio = { workspace = true, features = ["rt", "time", "sync"] }
 tracing.workspace = true
 unicode-normalization.workspace = true
+uuid.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

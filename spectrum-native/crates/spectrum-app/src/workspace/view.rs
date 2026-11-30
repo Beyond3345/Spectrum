@@ -886,6 +886,11 @@ impl Render for WorkspaceView {
             .on_action(cx.listener(Self::on_toggle_agent))
             .on_action(cx.listener(Self::on_toggle_references))
             .on_action(cx.listener(Self::on_toggle_insights))
+            .on_action(
+                cx.listener(|this, _: &crate::actions::SyncWithGitHub, window, cx| {
+                    this.sync_from_palette(window, cx);
+                }),
+            )
             .on_action(cx.listener(Self::on_check_grammar))
             .on_action(cx.listener(Self::on_add_todo_here))
             .on_action(cx.listener(Self::on_suggest))
@@ -910,6 +915,7 @@ impl Render for WorkspaceView {
             .text_color(theme.text)
             .child(self.title_bar(&theme, window, cx))
             .children(self.template_bar(&theme, cx))
+            .children(self.copy_banner(&theme, cx))
             .child(
                 div().flex_1().min_h_0().p(px(4.)).child(
                     h_resizable("workspace-panes")
@@ -926,6 +932,7 @@ impl Render for WorkspaceView {
                 ),
             )
             .children(self.rename_sheet(&theme, cx))
+            .children(self.github_sheet(&theme, cx))
             .children(self.todo_prompt(&theme, cx))
             .children(self.floats().cloned())
             .children(self.review_reader(cx))
