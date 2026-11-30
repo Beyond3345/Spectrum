@@ -9621,8 +9621,10 @@ version = "3.0.0"
 dependencies = [
  "base64 0.22.1",
  "directories",
+ "ed25519-dalek",
  "flate2",
  "hmac 0.13.0",
+ "libc",
  "notify",
  "notify-debouncer-mini",
  "parking_lot",
@@ -9639,6 +9641,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "tokio-util",
  "tracing",
  "unicode-normalization",
  "url",
