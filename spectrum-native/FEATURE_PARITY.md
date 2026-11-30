@@ -89,7 +89,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | P8 | Hide/show the projects sidebar | fe/app/ProjectPage.tsx | 1d | built |
 | P9 | Each project row shows the first page of its last PDF (thumbnail) | be/routes/projects.js (thumbnail) | 1d | built (first page of the PDF beside the main file; 2.8's cached PNG shared) |
 | P10 | Project folders: New folder…, Rename…, Delete… (contents move up), nested folders | fe/app/folders.ts | 1d | built |
-| P11 | Move a project into a folder by dragging or Move to folder… | fe/app/folders.ts | 1d | partial (drag or Move to folder… one item at a time; Home's multi-select not yet) |
+| P11 | Move a project into a folder by dragging or Move to folder… | fe/app/folders.ts | 1d | built (11g-3: `home/select.rs` ⌘/Ctrl-click toggles, ⇧-click selects the run, plain click clears and opens, Escape clears, ⌘A selects all, cleared on a new place or search; Move to folder… and dragging take the selection along (`taking`, `dragged`); `clicks_select_as_2_8_does`, snapshot `home-selected-*` (`SPECTRUM_SNAPSHOT_ONLY=home`)) |
 | P12 | Customise Folder…: colour row (No colour + 7 tag colours), ~190 symbols in categories, any emoji | fe/app/CustomiseFolderSheet.tsx | 1d | built (symbols drawn with their Fluent UI line twins) |
 | P13 | Tags: New tag, Tags… on a project, right-click a tag to rename it or choose its colour | fe/app/ProjectPage.tsx | 1d | built |
 | P14 | Archive / Unarchive a project; Archived view | fe/app/ProjectPage.tsx, be/routes/projects.js | 1d | built |

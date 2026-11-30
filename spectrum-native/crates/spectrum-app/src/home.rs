@@ -17,6 +17,7 @@ mod customise;
 mod gallery;
 mod github;
 mod projects;
+mod select;
 mod sheet_view;
 mod sheets;
 mod sidebar;
@@ -103,6 +104,9 @@ pub struct HomeView {
     icon_size: Entity<SliderState>,
     thumbs: HashMap<String, Arc<RenderImage>>,
     sheet: Option<sheets::Sheet>,
+    /// The multi-selection (P11) and the item its ⇧-clicks run from.
+    selected: Vec<folders::Item>,
+    anchor: Option<folders::Item>,
     /// The GitHub view's repositories (session 8b).
     github: github::GitHubView,
     subscriptions: Vec<Subscription>,
@@ -125,7 +129,10 @@ impl HomeView {
             &search,
             window,
             |this, _, event: &InputEvent, window, cx| match event {
-                InputEvent::Change => cx.notify(),
+                InputEvent::Change => {
+                    this.clear_selection();
+                    cx.notify();
+                }
                 InputEvent::PressEnter { .. } => this.open_first(window, cx),
                 _ => {}
             },
@@ -172,6 +179,8 @@ impl HomeView {
             icon_size,
             thumbs: HashMap::new(),
             sheet: None,
+            selected: Vec::new(),
+            anchor: None,
             github: github::GitHubView::default(),
             subscriptions: vec![search_sub, size_sub],
         };
@@ -228,6 +237,7 @@ impl HomeView {
             self.load_github(cx);
         }
         self.place = place;
+        self.clear_selection();
         cx.notify();
     }
 
@@ -501,6 +511,7 @@ impl Render for HomeView {
             .on_action(cx.listener(Self::on_open))
             .on_action(cx.listener(Self::on_go_up))
             .on_action(cx.listener(Self::on_toggle_sidebar))
+            .on_key_down(cx.listener(Self::selection_key))
             .relative()
             .size_full()
             .flex()

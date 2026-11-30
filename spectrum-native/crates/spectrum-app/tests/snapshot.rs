@@ -543,6 +543,12 @@ def f(x):
             audit::narrow(&mut cx, &paths, temp.path());
             return;
         }
+        // SPECTRUM_SNAPSHOT_ONLY=home: Projects Home, its sheets and its multi-select (P11)
+        if std::env::var("SPECTRUM_SNAPSHOT_ONLY").as_deref() == Ok("home") {
+            spectrum_app::runtime::init().unwrap();
+            projects_home(&mut cx, temp.path());
+            return;
+        }
         if std::env::var("SPECTRUM_SNAPSHOT_ONLY").as_deref() == Ok("audit") {
             spectrum_app::runtime::init().unwrap();
             audit::screens(&mut cx, &paths, temp.path(), &project);
@@ -1582,6 +1588,16 @@ The measurements agree with the model to within two per cent.
             save(cx, window, &format!("projects-home-{suffix}"));
 
             let home = cx.read(|cx| shell.read(cx).home()).unwrap();
+            // P11: three chosen with ⌘-click
+            let select = |cx: &mut VisualTestAppContext| {
+                let cmd = gpui_kit::Modifiers::command();
+                for id in [&dsp, &thesis, &ieee] {
+                    let key = spectrum_core::folders::Item::Project(id.clone());
+                    cx.update(|cx| home.update(cx, |h, cx| h.select_click(&key, cmd, cx)));
+                }
+            };
+            select(cx);
+            save(cx, window, &format!("home-selected-{suffix}"));
             cx.update_window(window.into(), |_, window, cx| {
                 home.update(cx, |h, cx| h.show_customise(&ankie, window, cx));
             })
@@ -1594,8 +1610,15 @@ The measurements agree with the model to within two per cent.
             .unwrap();
             settle(cx);
             save(cx, window, &format!("template-gallery-{suffix}"));
-            let (small, _) = open_shell_sized(cx, paths.clone(), 860., 520.);
+            let (small, small_shell) = open_shell_sized(cx, paths.clone(), 860., 520.);
             save(cx, small, &format!("projects-home-narrow-{suffix}"));
+            let home = cx.read(|cx| small_shell.read(cx).home()).unwrap();
+            for id in [&dsp, &thesis, &ieee] {
+                let key = spectrum_core::folders::Item::Project(id.clone());
+                let cmd = gpui_kit::Modifiers::command();
+                cx.update(|cx| home.update(cx, |h, cx| h.select_click(&key, cmd, cx)));
+            }
+            save(cx, small, &format!("home-selected-narrow-{suffix}"));
         }
     }
     /// Research with a saved session (no network: the session is on disk), its Claims Ledger, the Reference

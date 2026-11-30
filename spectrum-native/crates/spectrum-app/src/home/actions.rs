@@ -125,7 +125,7 @@ impl HomeView {
                 this.open_tags(&d, w, cx);
             }))
             .item(item(entity, "Move to folder…", move |this, _, cx| {
-                this.sheet = Some(Sheet::Move(vec![Item::Project(e.id.clone())]));
+                this.sheet = Some(Sheet::Move(this.taking(&Item::Project(e.id.clone()), cx)));
                 cx.notify();
             }))
             .item(item(entity, "Save as template…", move |this, w, cx| {
@@ -197,7 +197,7 @@ impl HomeView {
                 this.open_customise(d.clone(), w, cx);
             }))
             .item(item(entity, "Move to folder…", move |this, _, cx| {
-                this.sheet = Some(Sheet::Move(vec![Item::Folder(e.clone())]));
+                this.sheet = Some(Sheet::Move(this.taking(&Item::Folder(e.clone()), cx)));
                 cx.notify();
             }))
             .separator()
@@ -360,6 +360,7 @@ impl HomeView {
             );
             show_notice(window, cx, &notice, Tone::Error);
         }
+        self.clear_selection();
         self.change_tree(window, cx, move |t| t.move_items(&items, to.as_deref()));
     }
 

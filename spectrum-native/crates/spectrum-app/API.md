@@ -433,3 +433,9 @@ the crate; the ledger links here.
 - Workspace: `open_jyutping` (toolbar 粵, Insert › Jyutping…), `jyutping_sheet()`. `crate::workspace::draw_pdf_page(pdf, scale)` draws
   a PDF's first page on white. Snapshots `jyutping-*` (`SPECTRUM_SNAPSHOT_ONLY=parity3`).
 - spectrum-ui `sheet`: the panel is now bounded by the window as well as 640 px; a body that should scroll is `flex_1().min_h_0()`.
+
+## Home multi-select (11g-3; `home/select.rs`)
+
+- `HomeView::select_click(&folders::Item, Modifiers) -> bool` (whether to open: a plain click), `selection()`; Escape and ⌘A on Home;
+  Move to folder… and drags take the selection when they start in it. `projects::Item::key()` names a tile as a `folders::Item`.
+  Snapshots `home-selected-*` (`SPECTRUM_SNAPSHOT_ONLY=home`).
