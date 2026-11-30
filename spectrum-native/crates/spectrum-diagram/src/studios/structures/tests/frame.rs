@@ -82,14 +82,19 @@ fn round_trips(name: &str, file: &str) {
     );
     let session = open(file);
     assert_eq!(session.opened(), Opened::Drawn, "{name}");
-    let saved = session.file_text();
-    if saved != file {
-        let differ = saved.lines().zip(file.lines()).find(|(a, b)| a != b);
-        panic!(
-            "{name}: saved untouched, but {differ:?} ({} and {} lines)",
-            saved.lines().count(),
-            file.lines().count()
-        );
+    if name == "structure-rc" {
+        assert!(session.is_changed(), "{name}: rewritten on open");
+        assert_eq!(session.code(), written, "{name}");
+    } else {
+        let saved = session.file_text();
+        if saved != file {
+            let differ = saved.lines().zip(file.lines()).find(|(a, b)| a != b);
+            panic!(
+                "{name}: saved untouched, but {differ:?} ({} and {} lines)",
+                saved.lines().count(),
+                file.lines().count()
+            );
+        }
     }
     assert!(!session.scene().items.is_empty(), "{name}: nothing drawn");
 }

@@ -63,6 +63,30 @@ fn every_2_8_file_round_trips_byte_for_byte_when_nothing_changed() {
                 Some(1),
                 "{path}"
             );
+        } else if path == "figures/structure-rc.tex" {
+            // written by the release candidate before labels were kept clear: opening rewrites
+            // only its \node lines and marks it changed (2.8's needsSave)
+            assert!(session.is_changed(), "{path}: saved once more");
+            assert!(!session.edited_by_hand(), "{path}");
+            let was = read_diagram_file(&text).code;
+            assert_eq!(
+                session.code().lines().count(),
+                was.lines().count(),
+                "{path}"
+            );
+            let changed: Vec<_> = session
+                .code()
+                .lines()
+                .zip(was.lines())
+                .filter(|(a, b)| a != b)
+                .collect();
+            assert!(!changed.is_empty(), "{path}");
+            assert!(
+                changed
+                    .into_iter()
+                    .all(|(a, _)| a.trim_start().starts_with("\\node")),
+                "{path}"
+            );
         } else {
             assert!(!session.is_changed(), "{path}: opening changes nothing");
             assert_eq!(session.file_text(), text, "{path}");
