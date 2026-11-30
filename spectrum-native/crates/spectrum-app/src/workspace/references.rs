@@ -286,6 +286,12 @@ impl WorkspaceView {
         }
     }
 
+    /// The project's Zotero collection brought up to the `.bib` (adding only): on opening, on coming back to the
+    /// window, and after a `.bib` is saved (Z5). Without a Zotero key it does nothing.
+    pub fn zotero_follow(&mut self, cx: &mut Context<Self>) {
+        self.bib_written(Vec::new(), cx);
+    }
+
     /// The project's Zotero collection follows the entries just written.
     fn bib_written(&mut self, added: Vec<String>, cx: &mut Context<Self>) {
         if let Some(panel) = &self.refs.research {

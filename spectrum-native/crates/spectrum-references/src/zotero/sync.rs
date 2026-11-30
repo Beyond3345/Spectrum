@@ -274,6 +274,10 @@ impl Zotero {
 
     #[allow(clippy::too_many_lines)]
     async fn reconcile(&self, root: &Path, options: &SyncOptions) -> Result<SyncOutcome, RefError> {
+        // never allowed: no zotero.json, and no keystore read (this runs on every open and focus)
+        if !self.key_file().exists() {
+            return Ok(SyncOutcome::Off);
+        }
         let auth = self.read_auth();
         if auth.key.is_empty() {
             return Ok(SyncOutcome::Off);
