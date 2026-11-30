@@ -91,7 +91,11 @@ pub struct RenderRequest {
 }
 
 enum Job {
-    Open(PathBuf, oneshot::Sender<Result<PdfDoc, PdfError>>),
+    Open {
+        path: PathBuf,
+        engine: PdfEngine,
+        reply: oneshot::Sender<Result<PendingOpen, PdfError>>,
+    },
     Render(
         RenderRequest,
         oneshot::Sender<Result<Vec<Bitmap>, PdfError>>,
@@ -122,6 +126,33 @@ enum Job {
 #[derive(Clone)]
 pub struct PdfEngine {
     jobs: Sender<Job>,
+}
+
+// Keeps the actor responsible for the document until the caller receives it. A cancelled
+// receiver can drop the reply even after the actor successfully sent it.
+struct PendingOpen {
+    doc: PdfDoc,
+    close: CloseOnDrop,
+}
+
+struct CloseOnDrop {
+    engine: PdfEngine,
+    id: Option<DocId>,
+}
+
+impl Drop for CloseOnDrop {
+    fn drop(&mut self) {
+        if let Some(id) = self.id {
+            self.engine.close(id);
+        }
+    }
+}
+
+impl PendingOpen {
+    fn receive(mut self) -> PdfDoc {
+        self.close.id = None;
+        self.doc
+    }
 }
 
 static ENGINE: Mutex<Option<Sender<Job>>> = Mutex::new(None);
@@ -175,8 +206,17 @@ impl PdfEngine {
         path: impl Into<PathBuf>,
     ) -> impl Future<Output = Result<PdfDoc, PdfError>> + Send + 'static {
         let (reply, answer) = oneshot::channel();
-        let _ = self.jobs.send(Job::Open(path.into(), reply));
-        async move { answer.await.map_err(|_| PdfError::Closed)? }
+        let _ = self.jobs.send(Job::Open {
+            path: path.into(),
+            engine: self.clone(),
+            reply,
+        });
+        async move {
+            answer
+                .await
+                .map_err(|_| PdfError::Closed)?
+                .map(PendingOpen::receive)
+        }
     }
 
     /// Draws regions of a page. Dropping the future before the thread reaches the job skips it,
@@ -326,14 +366,12 @@ fn actor(library: &Path, queue: &Receiver<Job>, ready: oneshot::Sender<Result<()
     let mut next = 0;
     for job in queue {
         match job {
-            Job::Open(path, reply) => {
-                let opened = open(&pdfium, &path);
-                let _ = reply.send(opened.map(|(doc, pages)| {
-                    next += 1;
-                    let id = DocId(next);
-                    docs.insert(id, doc);
-                    PdfDoc { id, path, pages }
-                }));
+            Job::Open {
+                path,
+                engine,
+                reply,
+            } => {
+                open_queued(&pdfium, &mut docs, &mut next, path, engine, reply);
             }
             Job::Render(request, reply) => {
                 if reply.is_canceled() {
@@ -428,6 +466,32 @@ fn actor(library: &Path, queue: &Receiver<Job>, ready: oneshot::Sender<Result<()
             }
         }
     }
+}
+
+fn open_queued<'a>(
+    pdfium: &'a Pdfium,
+    docs: &mut HashMap<DocId, PdfDocument<'a>>,
+    next: &mut u64,
+    path: PathBuf,
+    engine: PdfEngine,
+    reply: oneshot::Sender<Result<PendingOpen, PdfError>>,
+) {
+    if reply.is_canceled() {
+        return;
+    }
+    let opened = open(pdfium, &path);
+    let _ = reply.send(opened.map(|(doc, pages)| {
+        *next += 1;
+        let id = DocId(*next);
+        docs.insert(id, doc);
+        PendingOpen {
+            doc: PdfDoc { id, path, pages },
+            close: CloseOnDrop {
+                engine,
+                id: Some(id),
+            },
+        }
+    }));
 }
 
 fn open<'a>(pdfium: &'a Pdfium, path: &Path) -> Result<(PdfDocument<'a>, Vec<PageSize>), PdfError> {
@@ -537,4 +601,37 @@ fn render(doc: &PdfDocument<'_>, request: &RenderRequest) -> Result<Vec<Bitmap>,
         out.push(Bitmap { rect, bgra });
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use futures::executor::block_on;
+
+    #[test]
+    fn dropping_a_completed_open_reply_closes_its_document() {
+        let Some(library) = find_library() else {
+            eprintln!("skipped: set SPECTRUM_PDFIUM to exercise the PDFium actor");
+            return;
+        };
+        let engine = PdfEngine::start(&library).unwrap();
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/three-pages.pdf");
+        let (reply, answer) = oneshot::channel();
+        engine
+            .jobs
+            .send(Job::Open {
+                path,
+                engine: engine.clone(),
+                reply,
+            })
+            .unwrap();
+        let pending = block_on(answer).unwrap().unwrap();
+        let id = pending.doc.id;
+        assert!(block_on(engine.lines(id, 0)).is_ok());
+        drop(pending);
+        assert!(matches!(
+            block_on(engine.lines(id, 0)),
+            Err(PdfError::Closed)
+        ));
+    }
 }
