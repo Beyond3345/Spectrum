@@ -32,8 +32,6 @@ pub(super) struct OpenDoc {
     pub marks: Marks,
     /// The version the language server was last sent.
     pub lsp_version: i32,
-    /// The language server's errors in this file (0-based line, message), for the syntax check before compiling.
-    pub lsp_errors: Vec<(usize, String)>,
     pub autosave: Task<()>,
     /// The spelling and grammar check waiting for typing to pause.
     pub check: Task<()>,
@@ -250,7 +248,6 @@ impl WorkspaceView {
             deleted: false,
             marks: Marks::default(),
             lsp_version: 0,
-            lsp_errors: Vec::new(),
             autosave: Task::ready(()),
             check: Task::ready(()),
             _subscriptions: subscriptions,

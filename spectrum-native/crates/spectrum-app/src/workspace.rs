@@ -38,6 +38,7 @@ mod rename;
 mod review;
 mod sidebar;
 mod suggest;
+mod syntax_check;
 mod text_search;
 mod todos;
 mod told;
@@ -81,6 +82,7 @@ pub(crate) use grammar::{project_languages, set_project_languages};
 pub use jump::Jump;
 pub use logs::LogFilter;
 pub(crate) use preview::draw_pdf_page;
+pub use syntax_check::SyntaxFinding;
 pub use text_search::SearchSwitch;
 pub use usages::Usage;
 pub(crate) use words::{add_word, read_words, remove_word, user_dictionary};
@@ -201,6 +203,8 @@ pub struct WorkspaceView {
     chapter_only: bool,
     /// Recompile all: the documents still to compile, last first.
     recompile_queue: Vec<PathBuf>,
+    /// The syntax check before compiling and its question (LS7).
+    syntax: syntax_check::SyntaxCheck,
     /// Logs' Download Biber, while it runs.
     biber_download: Option<Task<()>>,
     /// The Logs tab's filter and its open sections.
@@ -480,6 +484,7 @@ impl WorkspaceView {
             project_compile: serde_json::Map::new(),
             chapter_only: false,
             recompile_queue: Vec::new(),
+            syntax: syntax_check::SyntaxCheck::default(),
             biber_download: None,
             log_filter: logs::LogFilter::All,
             raw_log: false,
