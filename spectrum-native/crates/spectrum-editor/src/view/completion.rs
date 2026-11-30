@@ -40,6 +40,8 @@ pub(crate) struct CompletionState {
 struct Menu {
     own: Vec<CompletionItem>,
     server: Vec<CompletionItem>,
+    /// The reference library's (Zotero), listed under the rest.
+    library: Vec<CompletionItem>,
     items: Vec<CompletionItem>,
     shown: Vec<RankedItem>,
     selected: usize,
@@ -162,13 +164,14 @@ impl EditorView {
     }
 
     fn own_completions(&mut self, own: Vec<CompletionItem>, cx: &mut Context<Self>) {
-        let server = match self.completion.menu.take() {
-            Some(menu) => menu.server,
-            None => Vec::new(),
+        let (server, library) = match self.completion.menu.take() {
+            Some(menu) => (menu.server, menu.library),
+            None => (Vec::new(), Vec::new()),
         };
         self.completion.menu = Some(Menu {
             own,
             server,
+            library,
             items: Vec::new(),
             shown: Vec::new(),
             selected: 0,
@@ -206,6 +209,44 @@ impl EditorView {
                 self.completion.menu = Some(Menu {
                     own: Vec::new(),
                     server: items,
+                    library: Vec::new(),
+                    items: Vec::new(),
+                    shown: Vec::new(),
+                    selected: 0,
+                    top: 0,
+                });
+            }
+        }
+        self.rerank(cx);
+    }
+
+    /// The reference library's items for the list asked for at `offset` (each answer replaces the
+    /// last; an empty one takes them away). Shown with the Zotero mark under the rest; each should
+    /// carry its item key in `library`.
+    pub fn add_library_completions(
+        &mut self,
+        offset: usize,
+        items: Vec<CompletionItem>,
+        cx: &mut Context<Self>,
+    ) {
+        let buffer = self.document.read(cx).buffer();
+        let head = self.selections.primary().head;
+        let line = buffer.offset_to_point(head).line;
+        if offset > head || buffer.offset_to_point(offset).line != line {
+            return;
+        }
+        let items: Vec<CompletionItem> = items
+            .into_iter()
+            .filter(|i| i.from <= head && buffer.offset_to_point(i.from).line == line)
+            .collect();
+        match &mut self.completion.menu {
+            Some(menu) => menu.library = items,
+            None if items.is_empty() => return,
+            None => {
+                self.completion.menu = Some(Menu {
+                    own: Vec::new(),
+                    server: Vec::new(),
+                    library: items,
                     items: Vec::new(),
                     shown: Vec::new(),
                     selected: 0,
@@ -226,7 +267,8 @@ impl EditorView {
             .shown
             .get(menu.selected)
             .map(|r| menu.items[r.index].label.clone());
-        menu.items = merge(&menu.own, &menu.server);
+        let own: Vec<CompletionItem> = menu.own.iter().chain(&menu.library).cloned().collect();
+        menu.items = merge(&own, &menu.server);
         menu.shown = rank(&menu.items, &text, head);
         if menu.shown.is_empty() {
             self.close_completions(cx);
@@ -359,6 +401,13 @@ impl EditorView {
                 }
             }
         }
+        if let (Some(item_key), CompletionInsert::Text(key)) = (&item.library, &item.insert) {
+            cx.emit(LanguageEvent::LibraryPicked {
+                item_key: item_key.clone(),
+                key: key.clone(),
+                at: range.start,
+            });
+        }
         cx.notify();
         // picking \ref{} or \cite{} lists what goes in its braces
         if reopen {
@@ -397,7 +446,10 @@ impl EditorView {
             .map(|(row, ranked)| {
                 let item = &menu.items[ranked.index];
                 let selected = row == menu.selected;
-                let (glyph, slot) = kind_look(item.kind);
+                let (mut glyph, slot) = kind_look(item.kind);
+                if item.library.is_some() {
+                    glyph = SpectrumIcon::Zotero;
+                }
                 let calm = theme.toolbar(slot);
                 let label = StyledText::new(SharedString::from(item.label.clone()))
                     .with_highlights(ranked.ranges.iter().map(|r| {

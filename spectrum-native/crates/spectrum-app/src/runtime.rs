@@ -48,6 +48,15 @@ where
     rx.await.map_err(|_| RuntimeError::TaskCancelled)
 }
 
+/// Starts `fut` on the Tokio runtime and lets it run on its own, from any thread.
+pub fn spawn_detached(fut: impl Future<Output = ()> + Send + 'static) {
+    if let Some(runtime) = TOKIO.get() {
+        drop(runtime.spawn(fut));
+    } else {
+        tracing::warn!("{}", RuntimeError::NotInitialised);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -84,7 +84,8 @@ impl LlmConfig {
 /// Sends model calls. Cheap to clone; keeps Ollama's model details and the servers that refused a cache key.
 #[derive(Clone, Default)]
 pub struct LlmClient {
-    pub(crate) http: reqwest::Client,
+    /// Built again when the proxy changes (`spectrum_core::net`).
+    pub(crate) http: Arc<spectrum_core::net::SharedClient>,
     /// `/api/show` answers by `base model`, kept for the session.
     pub(crate) shown: Arc<Mutex<HashMap<String, Value>>>,
     /// The servers that refused a prompt cache key, by host: asked once, not at every step of a run.
@@ -219,6 +220,7 @@ impl LlmClient {
             let body = crate::provider::merge(body, &stream_fields);
             let mut req = self
                 .http
+                .get()
                 .post(provider.url(&url))
                 .timeout(REQUEST_TIMEOUT)
                 .json(&body);

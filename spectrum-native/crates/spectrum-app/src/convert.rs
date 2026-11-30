@@ -1,7 +1,10 @@
 //! Convert to Typst project… / Convert to LaTeX project… (2.8's `ConvertSheet.tsx`, P29/LT1/LT4): what happens, then
 //! each step as it starts, then the checks and the new project to open. The source project is only read
 //! (`spectrum_convert::convert_project`). Closing the sheet while it runs lets the conversion finish, and a toast
-//! says so. Shown over Home (a project's menu) and over the workspace (the project switcher's menu).
+//! says so. Shown over Home (a project's menu) and over the workspace (the project switcher's menu). With the
+//! quick model set up, the AI model may tidy the parts the conversion flagged (LT3, `convert/tidy.rs`).
+
+mod tidy;
 
 use std::path::PathBuf;
 
@@ -9,11 +12,15 @@ use gpui_kit::{
     AnyElement, App, Context, EventEmitter, IntoElement, ParentElement, Render, SharedString,
     Styled, Window, div, px,
 };
+use spectrum_ai::LlmConfig;
 use spectrum_compile::LatexEngine;
+use spectrum_convert::tidy::{TOKEN_LIMIT, Tidy, TidyRequest, TidySkill, tidy_regions};
 use spectrum_convert::{Checks, ConvertOptions, ConvertedProject, Target};
 use spectrum_core::UserNotice;
+
 use spectrum_theme::{SpectrumTheme, editor_font_family};
 use spectrum_ui::{PillButton, SpectrumIcon, Tone, icon, sheet, sheet_actions, show_notice};
+pub use tidy::{TidyReview, settle_change};
 
 use crate::actions::OpenSettingsPane;
 use crate::runtime::spawn_tokio;
@@ -58,6 +65,14 @@ pub struct ConvertView {
     shown: bool,
     error: Option<String>,
     made: Option<(PathBuf, String, Checks)>,
+    /// The quick model, when it's set up (read when the sheet opens), and the tidying skill.
+    model: Option<LlmConfig>,
+    skill: TidySkill,
+    /// "Tidy flagged parts with the AI model", off by default.
+    tidy_on: bool,
+    /// What the tidying did; its `changes` are the edits not yet reviewed.
+    tidy: Option<Tidy>,
+    review: Option<TidyReview>,
 }
 
 impl EventEmitter<ConvertEvent> for ConvertView {}
@@ -157,7 +172,23 @@ fn names(to: Target) -> (&'static str, &'static str) {
 }
 
 impl ConvertView {
-    pub fn new(ask: ConvertAsk) -> Self {
+    /// The sheet, reading off the UI thread whether the quick model is set up (the tidying switch shows only
+    /// then).
+    pub fn new(ask: ConvertAsk, cx: &mut Context<Self>) -> Self {
+        if let Some(paths) = cx.try_global::<crate::shell::Paths>().map(|p| p.0.clone()) {
+            let found = cx
+                .background_executor()
+                .spawn(async move { (tidy::quick_model(&paths), tidy::skill(&paths)) });
+            cx.spawn(async move |this, cx| {
+                let (model, skill) = found.await;
+                let _ = this.update(cx, |this, cx| {
+                    this.model = model;
+                    this.skill = skill;
+                    cx.notify();
+                });
+            })
+            .detach();
+        }
         Self {
             ask,
             steps: Vec::new(),
@@ -165,7 +196,24 @@ impl ConvertView {
             shown: true,
             error: None,
             made: None,
+            model: None,
+            skill: TidySkill::default(),
+            tidy_on: false,
+            tidy: None,
+            review: None,
         }
+    }
+
+    /// What the AI tidying did, once it ran.
+    pub fn tidy(&self) -> Option<&Tidy> {
+        self.tidy.as_ref()
+    }
+
+    /// Sets the quick model the tidying uses and the switch (snapshots, and a test without settings).
+    pub fn set_tidy(&mut self, model: Option<LlmConfig>, on: bool, cx: &mut Context<Self>) {
+        self.model = model;
+        self.tidy_on = on;
+        cx.notify();
     }
 
     pub fn is_running(&self) -> bool {
@@ -202,6 +250,14 @@ impl ConvertView {
         let toolchain = crate::workspace::toolchain(cx);
         let ask = self.ask.clone();
         let (target, _) = names(ask.to);
+        // the tidying, when it's on and the quick model set up
+        let tidying = self
+            .model
+            .clone()
+            .filter(|_| self.tidy_on)
+            .map(|model| (model, self.skill.clone()));
+        self.tidy = None;
+        self.review = None;
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<String>();
         let pump = cx.spawn(async move |this, cx| {
             while let Some(step) = rx.recv().await {
@@ -231,11 +287,33 @@ impl ConvertView {
                         let on_step = move |step: &str| {
                             let _ = tx.send(step.to_owned());
                         };
-                        spectrum_convert::convert_project(
+                        let made = spectrum_convert::convert_project(
                             &paths, &ask.root, &ask.doc, ask.to, &options, &on_step,
                         )
                         .await
-                        .map_err(|e| e.to_string())
+                        .map_err(|e| e.to_string())?;
+                        let regions = &made.conversion.regions;
+                        let Some((model, skill)) = tidying.filter(|_| !regions.is_empty()) else {
+                            return Ok((made, None));
+                        };
+                        let request = TidyRequest {
+                            root: &made.root,
+                            main_file: &made.conversion.main_file,
+                            regions,
+                            to: ask.to,
+                            options: &options,
+                            skill: &skill,
+                            model: &model.model,
+                            token_limit: TOKEN_LIMIT,
+                            conversion: Some(&made.conversion),
+                        };
+                        let tidy = tidy_regions(&request, &*tidy::ask(model.clone()), &on_step)
+                            .await
+                            .unwrap_or_else(|err| Tidy {
+                                error: Some(err.to_string()),
+                                ..Tidy::default()
+                            });
+                        Ok((made, Some(tidy)))
                     })
                     .await
                     .unwrap_or_else(|e| Err(e.to_string()))
@@ -249,7 +327,15 @@ impl ConvertView {
             } else {
                 let _ = cx.update(|window, cx| {
                     let (notice, tone) = match made {
-                        Ok(p) => (
+                        // the AI's edits are reviewed in the sheet, which is gone
+                        Ok((p, Some(t))) if !t.changes.is_empty() => (
+                            UserNotice::new(
+                                format!("Made {}.", p.meta.name),
+                                "The AI’s edits weren’t kept: they’re reviewed in the sheet, which was closed.",
+                            ),
+                            Tone::Success,
+                        ),
+                        Ok((p, _)) => (
                             UserNotice::new(format!("Made {}.", p.meta.name), ""),
                             Tone::Success,
                         ),
@@ -265,12 +351,25 @@ impl ConvertView {
         .detach();
     }
 
-    fn finished(&mut self, made: Result<ConvertedProject, String>, cx: &mut Context<Self>) {
+    fn finished(
+        &mut self,
+        made: Result<(ConvertedProject, Option<Tidy>), String>,
+        cx: &mut Context<Self>,
+    ) {
         self.running = false;
         match made {
-            Ok(p) => self.made = Some((p.root, p.meta.name, p.conversion.checks)),
+            Ok((p, tidy)) => {
+                self.made = Some((p.root, p.meta.name, p.conversion.checks));
+                self.tidy = tidy;
+            }
             Err(err) => self.error = Some(err),
         }
+        cx.notify();
+    }
+
+    /// Shows what a tidying did after [`Self::show_result`], without running one (snapshots).
+    pub fn show_tidy(&mut self, tidy: Tidy, cx: &mut Context<Self>) {
+        self.tidy = Some(tidy);
         cx.notify();
     }
 
@@ -302,6 +401,9 @@ impl ConvertView {
         reason = "the sheet before and after, in one place"
     )]
     pub fn sheet(&self, cx: &mut Context<Self>) -> AnyElement {
+        if let Some(review) = &self.review {
+            return Self::review_sheet(review, cx);
+        }
         let theme = cx.global::<SpectrumTheme>().clone();
         let (target, source) = names(self.ask.to);
         let hint = |text: String| {
@@ -340,12 +442,31 @@ impl ConvertView {
                     "Some of the original did not come through."
                 }
             )));
+            let changes = self.tidy.as_ref().is_some_and(|t| !t.changes.is_empty());
+            if let Some(tidy) = &self.tidy {
+                body = body.child(hint(format!(
+                    "{}{}",
+                    tidy.summary(),
+                    if changes {
+                        " Review the edits before you keep them."
+                    } else {
+                        ""
+                    }
+                )));
+            }
             let root = root.clone();
             buttons.push(
                 PillButton::secondary("convert-close", "Close")
                     .on_click(cx.listener(|this, _, _, cx| this.close(cx)))
                     .into_any_element(),
             );
+            if changes {
+                buttons.push(
+                    PillButton::secondary("convert-review", "Review the AI’s edits…")
+                        .on_click(cx.listener(|this, _, _, cx| this.open_review(cx)))
+                        .into_any_element(),
+                );
+            }
             buttons.push(
                 PillButton::primary("convert-open", "Open new project")
                     .on_click(cx.listener(move |_, _, _, cx| {
@@ -363,6 +484,9 @@ impl ConvertView {
                     ""
                 }
             )));
+            if let Some(row) = self.tidy_row(&theme, cx) {
+                body = body.child(row);
+            }
             if !self.steps.is_empty() {
                 let last = self.steps.len() - 1;
                 body = body.child(log(self
@@ -525,5 +649,31 @@ mod tests {
                 "99 per cent of the words",
             ]
         );
+    }
+
+    #[test]
+    fn a_reviewed_edit_is_written_only_as_it_is_accepted() {
+        use spectrum_convert::tidy::FileChange;
+        let change = FileChange {
+            file: "main.typ".into(),
+            original: "a\nb\nc\nd\n".into(),
+            proposed: "a\nB\nc\nD\n".into(),
+        };
+        // the first change accepted is written; the second waits
+        let (write, left) = settle_change(&change, Some(0), true);
+        assert_eq!(write.as_deref(), Some("a\nB\nc\nd\n"));
+        let left = left.unwrap();
+        assert_eq!(
+            (left.original.as_str(), left.proposed.as_str()),
+            ("a\nB\nc\nd\n", "a\nB\nc\nD\n")
+        );
+        // rejected, nothing is written and nothing is left
+        assert_eq!(settle_change(&left, Some(0), false), (None, None));
+        // a file's changes all at once
+        assert_eq!(
+            settle_change(&change, None, true),
+            (Some("a\nB\nc\nD\n".to_owned()), None)
+        );
+        assert_eq!(settle_change(&change, None, false), (None, None));
     }
 }

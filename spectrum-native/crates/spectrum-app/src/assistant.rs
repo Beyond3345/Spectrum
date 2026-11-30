@@ -32,7 +32,7 @@ use spectrum_ai::{
 };
 use spectrum_core::AppPaths;
 use spectrum_theme::SpectrumTheme;
-use spectrum_ui::input::{InputEvent, TextareaState};
+use spectrum_ui::input::{InputEvent, InputState, TextareaState};
 
 use markdown::Block;
 
@@ -141,6 +141,8 @@ pub struct AssistantPanel {
     told: told::Told,
     /// The chat as kept with the project, the others, and the model menu (A7, A9, A15).
     chats: chats::Chats,
+    /// History's search field (A7).
+    history_search: Entity<InputState>,
     /// Translate's scope: the whole project (the agent's) rather than the selection or file.
     pub(crate) translate_project: bool,
     _subscriptions: Vec<Subscription>,
@@ -168,6 +170,7 @@ impl AssistantPanel {
                 .submit_on_enter(true)
                 .placeholder("Ask about this file, or pick a quick action above")
         });
+        let history_search = cx.new(|cx| InputState::new(window, cx).placeholder("Search chats"));
         let subscriptions =
             vec![
                 cx.subscribe_in(&input, window, |this, _, event: &InputEvent, window, cx| {
@@ -177,8 +180,10 @@ impl AssistantPanel {
                         _ => {}
                     }
                 }),
+                cx.subscribe(&history_search, |_, _, _: &InputEvent, cx| cx.notify()),
             ];
         Self {
+            history_search,
             focus_handle: cx.focus_handle(),
             input,
             entries: Vec::new(),

@@ -14,6 +14,7 @@ mod maths;
 mod regions;
 mod service;
 mod tex;
+pub mod tidy;
 mod to_latex;
 mod to_typst;
 mod typst_read;

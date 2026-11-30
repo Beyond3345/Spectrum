@@ -62,10 +62,19 @@ mod mac {
     mod fin_a {
         include!("snapshot/fin_a.rs");
     }
+    /// Session fin-c's Zotero completion and syntax check sheet.
+    mod fin_c {
+        include!("snapshot/fin_c.rs");
+    }
 
     /// Session 10a's update pill and Home banner.
     mod update {
         include!("snapshot/update.rs");
+    }
+
+    /// Session fin-d's History search, Use from another agent and MCP servers' Set up.
+    mod fin_d {
+        include!("snapshot/fin_d.rs");
     }
 
     use gpui_kit::{
@@ -506,6 +515,7 @@ def f(x):
                 Ok("checkpoints") => Some(checkpoints::screens),
                 Ok("parity3") => Some(parity3::screens),
                 Ok("fin-a") => Some(fin_a::screens),
+                Ok("fin-c") => Some(fin_c::screens),
                 _ => None,
             };
         if let Some(only) = only {
@@ -561,6 +571,12 @@ def f(x):
         if std::env::var("SPECTRUM_SNAPSHOT_ONLY").as_deref() == Ok("home") {
             spectrum_app::runtime::init().unwrap();
             projects_home(&mut cx, temp.path());
+            return;
+        }
+        // SPECTRUM_SNAPSHOT_ONLY=find: session fin-d's screens
+        if std::env::var("SPECTRUM_SNAPSHOT_ONLY").as_deref() == Ok("find") {
+            spectrum_app::runtime::init().unwrap();
+            fin_d::screens(&mut cx, &paths, temp.path());
             return;
         }
         if std::env::var("SPECTRUM_SNAPSHOT_ONLY").as_deref() == Ok("audit") {
@@ -644,7 +660,9 @@ def f(x):
         checkpoints::screens(&mut cx, &paths, temp.path());
         parity3::screens(&mut cx, &paths, temp.path());
         fin_a::screens(&mut cx, &paths, temp.path());
+        fin_c::screens(&mut cx, &paths, temp.path());
         update::screens(&mut cx, &paths, temp.path());
+        fin_d::screens(&mut cx, &paths, temp.path());
         pdf_extras(&mut cx, &paths, temp.path());
         grammar::grammar(&mut cx, temp.path());
     }

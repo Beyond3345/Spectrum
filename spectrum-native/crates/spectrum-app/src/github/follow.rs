@@ -6,8 +6,6 @@
 //! this computer last shared or took settings in and what they were, as 2.8 kept it in the window's
 //! storage (read from there the first time).
 // ponytail: newest by each computer's clock, as 2.8, which is fine while both keep the right time
-// ponytail: the user's own templates don't follow yet (2.8's syncTemplates); the repository keeps their
-// folder for when spectrum-core's templates share them
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -406,49 +404,84 @@ pub struct Followed {
     pub note: String,
 }
 
+/// One sync of the settings repository at a time: a follow and a template's share both pull and push.
+static SYNCING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// The settings repository, when GitHub is signed in to and the repository is switched on.
+async fn open_repo(paths: &AppPaths) -> Result<Option<(SettingsRepo, Machine)>, GitError> {
+    let paths = paths.clone();
+    tokio::task::spawn_blocking(move || -> Result<_, GitError> {
+        let keys = KeyStore::new(SystemSecretStore::new(&paths));
+        let auth = GitHubAuth::new(&paths, &keys);
+        let Some(account) = auth.account() else {
+            return Ok(None);
+        };
+        if !auth.status().settings_repo {
+            return Ok(None);
+        }
+        let Ok(token) = auth.token() else {
+            return Ok(None);
+        };
+        let machine = read_computer(&paths.data_dir)?;
+        let repo = SettingsRepo::new(
+            &paths.data_dir,
+            GitHub::new(token)?,
+            &account.login,
+            auth.author(&machine.name),
+            machine.clone(),
+        );
+        Ok(Some((repo, machine)))
+    })
+    .await
+    .map_err(|_| GitError::Refused("The settings sync stopped unexpectedly.".into()))?
+}
+
+/// A template saved, uploaded, deleted or restored (2.8's `addTemplateToManifest`, `shareTemplate`): the
+/// user's own templates shared with their other computers now, on the Tokio runtime, off the UI thread.
+pub fn share_templates(paths: AppPaths) {
+    crate::runtime::spawn_detached(async move {
+        let _one_at_a_time = SYNCING.lock().await;
+        let shared = async {
+            let Some((repo, machine)) = open_repo(&paths).await? else {
+                return Ok(());
+            };
+            let p = paths.clone();
+            tokio::task::spawn_blocking(move || {
+                crate::home::templates(&p).sync_shared(&machine.name)
+            })
+            .await
+            .map_err(|_| GitError::Refused("The settings sync stopped unexpectedly.".into()))??;
+            repo.sync(&paths.data_dir.join("skills").join("own"))
+                .await?;
+            Ok::<_, GitError>(())
+        };
+        if let Err(err) = shared.await {
+            tracing::warn!(%err, "the templates weren't shared");
+        }
+    });
+}
+
 /// The whole follow (2.8's `followSharedSettings` and `syncSettingsRepo`): the repository brought up to
-/// date both ways (with the user's own skills), the newest shared settings taken in, this computer's
-/// shared, the personas joined, and what that wrote pushed. Signed out, or with the repository switched
-/// off, nothing happens. On the Tokio runtime.
+/// date both ways (with the user's own skills and templates), the newest shared settings taken in, this
+/// computer's shared, the personas joined, and what that wrote pushed. Signed out, or with the repository
+/// switched off, nothing happens. On the Tokio runtime.
 pub async fn follow(paths: AppPaths, theirs_first: bool) -> Result<Followed, GitError> {
     let quiet = Followed {
         settings: None,
         note: String::new(),
     };
-    let setup = {
-        let paths = paths.clone();
-        tokio::task::spawn_blocking(move || -> Result<_, GitError> {
-            let keys = KeyStore::new(SystemSecretStore::new(&paths));
-            let auth = GitHubAuth::new(&paths, &keys);
-            let Some(account) = auth.account() else {
-                return Ok(None);
-            };
-            if !auth.status().settings_repo {
-                return Ok(None);
-            }
-            let Ok(token) = auth.token() else {
-                return Ok(None);
-            };
-            let machine = read_computer(&paths.data_dir)?;
-            let repo = SettingsRepo::new(
-                &paths.data_dir,
-                GitHub::new(token)?,
-                &account.login,
-                auth.author(&machine.name),
-                machine.clone(),
-            );
-            Ok(Some((repo, machine)))
-        })
-        .await
-        .map_err(|_| GitError::Refused("The settings sync stopped unexpectedly.".into()))??
-    };
-    let Some((repo, machine)) = setup else {
+    let _one_at_a_time = SYNCING.lock().await;
+    let Some((repo, machine)) = open_repo(&paths).await? else {
         return Ok(quiet);
     };
     let own_skills = paths.data_dir.join("skills").join("own");
     let state = repo.sync(&own_skills).await?;
     let (p, m) = (paths.clone(), machine.clone());
     let followed = tokio::task::spawn_blocking(move || -> Result<_, GitError> {
+        // the user's own templates, which 2.8's syncSettingsRepo follows after the pull
+        if let Err(err) = crate::home::templates(&p).sync_shared(&m.name) {
+            tracing::warn!(%err, "the templates didn't follow");
+        }
         let mut changed = follow_files(&p, &m, theirs_first, state.first)?;
         // the personas, one file each
         let file = p.settings_file();
@@ -471,7 +504,7 @@ pub async fn follow(paths: AppPaths, theirs_first: bool) -> Result<Followed, Git
     .await
     .map_err(|_| GitError::Refused("The settings sync stopped unexpectedly.".into()))??;
     let (settings, wanted, repo) = followed;
-    // what the follow wrote (this computer's file, the personas) goes up now
+    // what the follow wrote (this computer's file, the personas, the templates) goes up now
     repo.sync(&own_skills).await?;
     let note = if wanted {
         "Up to date."

@@ -1,9 +1,9 @@
 //! The compile menu's settings and actions (2.8's `compileChoice`, `useForAllProjects`, `toggleTrust`,
-//! `recompileAll`, the syntax check and Typst's exports): a project's own choices in its
+//! `recompileAll` and Typst's exports; the syntax check is `syntax_check.rs`): a project's own choices in its
 //! `.spectrum/settings.json`, which can go back to the app's default or become it.
 
+use super::WorkspaceView;
 use super::compile::{CompileAsk, compile_options, is_document, toolchain};
-use super::{Jump, WorkspaceView};
 use crate::runtime::spawn_tokio;
 use crate::shell::Paths;
 use gpui_kit::{Context, Window};
@@ -326,79 +326,6 @@ impl WorkspaceView {
             window,
             cx,
         );
-    }
-
-    /// The syntax check before compiling (2.8's `syntaxCheckPasses`): TexLab's errors in the open LaTeX files.
-    /// With some, the first is shown and "Compile anyway?" asked; `true` when there are none. ponytail: only
-    /// the open files are checked, as TexLab reports on those.
-    pub(super) fn syntax_check_passes(
-        &mut self,
-        main: &Path,
-        ask: &CompileAsk,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> bool {
-        let latex = main
-            .extension()
-            .is_some_and(|e| e.eq_ignore_ascii_case("tex") || e.eq_ignore_ascii_case("ltx"));
-        if !latex {
-            return true;
-        }
-        let mut errors: Vec<(PathBuf, usize, String)> = Vec::new();
-        for doc in &self.docs {
-            if !doc
-                .rel
-                .extension()
-                .is_some_and(|e| e.eq_ignore_ascii_case("tex"))
-            {
-                continue;
-            }
-            for (line, message) in &doc.lsp_errors {
-                errors.push((doc.rel.clone(), *line, message.clone()));
-            }
-        }
-        if errors.is_empty() {
-            return true;
-        }
-        let mut listed: Vec<String> = errors
-            .iter()
-            .take(6)
-            .map(|(file, line, message)| {
-                format!(
-                    "{}, line {}: {message}",
-                    super::compile::slashed(file),
-                    line + 1
-                )
-            })
-            .collect();
-        if errors.len() > 6 {
-            listed.push(format!("and {} more", errors.len() - 6));
-        }
-        let count = if errors.len() == 1 {
-            "1 syntax error".to_owned()
-        } else {
-            format!("{} syntax errors", errors.len())
-        };
-        let message = format!("TexLab found {count}:\n{}", listed.join("\n"));
-        let (file, line, _) = errors[0].clone();
-        self.jump_to(&file, Jump::Line(line), window, cx);
-        let this = cx.entity().downgrade();
-        let again = CompileAsk {
-            checked: true,
-            ..ask.clone()
-        };
-        spectrum_ui::confirm(
-            window,
-            cx,
-            "Compile anyway?".to_owned(),
-            message,
-            "Compile anyway".to_owned(),
-            move |window, cx| {
-                let again = again.clone();
-                let _ = this.update(cx, |this, cx| this.compile_with(again, window, cx));
-            },
-        );
-        false
     }
 
     /// Exports the open Typst document (PDF/A, PDF/UA, PNG, SVG, HTML) to a place the person picks; a failed

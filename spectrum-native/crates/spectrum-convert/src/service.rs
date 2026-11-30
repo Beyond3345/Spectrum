@@ -9,7 +9,7 @@ pub(crate) mod common;
 pub(crate) mod compile;
 mod latex_to_typst;
 pub(crate) mod notes;
-mod project;
+pub(crate) mod project;
 mod typst_to_latex;
 pub(crate) mod unknown;
 

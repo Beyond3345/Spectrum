@@ -95,15 +95,20 @@ impl AssistantPanel {
             .border_b_1()
             .border_color(theme.border)
             .child(
+                // the tabs give way in a narrow panel, so History, New chat and close stay in view
                 tag("assistant-tab", "", Look::Tint(lavender), theme)
+                    .flex_shrink(1.)
+                    .min_w(px(30.))
                     .child(icon(SpectrumIcon::Assistant, 11., lavender.text))
-                    .child("Assistant"),
+                    .child(div().min_w_0().truncate().child("Assistant")),
             )
             .child(
                 tag("references-tab", "", Look::Plain, theme)
+                    .flex_shrink(1.)
+                    .min_w(px(30.))
                     .cursor_pointer()
                     .child(icon(SpectrumIcon::Cite, 11., theme.text_secondary))
-                    .child("References Helper")
+                    .child(div().min_w_0().truncate().child("References Helper"))
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(AssistantEvent::ShowReferences))),
             )
             .child(div().flex_1().min_w(px(4.)))

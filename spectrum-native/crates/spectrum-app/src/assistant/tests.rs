@@ -259,9 +259,69 @@ fn a_chat_is_kept_with_its_model_and_opened_again(cx: &mut TestAppContext) {
         assert!(p.entries[0].user && !p.entries[1].user);
         assert_eq!(p.chats.thread.id, id);
     });
-    cx.update(|_, cx| panel.update(cx, AssistantPanel::delete_chat));
+    cx.update(|_, cx| panel.update(cx, |p, cx| p.remove_chat(id.clone(), cx)));
     cx.run_until_parked();
     assert_eq!(crate::agent::thread::list_chats(&root).len(), 0);
+}
+
+/// A7: History's search keeps the chats whose title holds the words, ignoring case; a chat other than the
+/// open one is deleted from its row and the open chat stays.
+#[gpui_kit::test]
+fn history_finds_chats_by_title_and_deletes_one_from_its_row(cx: &mut TestAppContext) {
+    use crate::agent::thread::{self, ChatMessage, Thread};
+    let summary = |id: &str, title: &str| thread::Summary {
+        id: id.into(),
+        title: title.into(),
+        updated_at: String::new(),
+        edit_chat: false,
+        references: false,
+    };
+    let list = [
+        summary("a", "Fix the Introduction"),
+        summary("b", "Shorten the abstract"),
+    ];
+    let found = super::chats::matching(&list, "  INTRO ");
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].id, "a");
+    assert_eq!(super::chats::matching(&list, "").len(), 2);
+    assert_eq!(super::chats::matching(&list, "methods").len(), 0);
+
+    let (panel, _, cx) = panel(cx);
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().to_path_buf();
+    for (id, mode) in [("c1", "assistant"), ("c2", "references")] {
+        let chat = Thread {
+            id: id.into(),
+            title: format!("Chat {id}"),
+            mode: mode.into(),
+            created_at: "2026-01-01".into(),
+            updated_at: "2026-01-01".into(),
+            messages: vec![ChatMessage {
+                role: "user".into(),
+                content: "Hi".into(),
+                created_at: "2026-01-01".into(),
+                meta: None,
+            }],
+            ..Thread::default()
+        };
+        thread::save(&root, &chat, None).unwrap();
+    }
+    let listed = thread::list_chats(&root);
+    assert!(listed.iter().any(|s| s.id == "c2" && s.references));
+    cx.update(|_, cx| {
+        panel.update(cx, |p, cx| {
+            p.set_root(root.clone(), cx);
+            p.chats.thread.id = "c1".into();
+            p.remove_chat("c2".into(), cx);
+        });
+    });
+    cx.run_until_parked();
+    let left: Vec<String> = thread::list_chats(&root)
+        .into_iter()
+        .map(|s| s.id)
+        .collect();
+    assert_eq!(left, ["c1"]);
+    assert_eq!(cx.read(|cx| panel.read(cx).chats.thread.id.clone()), "c1");
 }
 
 /// A2: Translate with the Whole project scope goes to the Spectrum agent as a task; no model is asked here.

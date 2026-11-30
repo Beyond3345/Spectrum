@@ -146,6 +146,47 @@ fn labels_citations_and_files_in_braces() {
     assert!(labels(&complete(&req, &project)).contains(&"amssymb"));
 }
 
+/// I32: xjyutping's commands and `jyutpingscope` once the document loads the package (as 2.8's
+/// `latexCommands.ts`; spectrum-convert's `XJYUTPING_COMMANDS` is the same list).
+#[test]
+fn xjyutping_commands_once_the_package_is_loaded() {
+    let wanted = [
+        "\\xjyutping*{}",
+        "\\xjyutping{}{}",
+        "\\setjyutping{}{}",
+        "\\xjyutpingsetup{}",
+        "\\disablejyutping",
+        "\\enablejyutping",
+    ];
+    let loaded = "\\documentclass{article}\n\\usepackage{xeCJK}\n\\usepackage{xjyutping}\n\\begin{document}\n";
+    let req = request(
+        &format!("{loaded}我哋 \\|\n\\end{{document}}"),
+        Language::Latex,
+    );
+    let found = labels(&complete(&req, &ProjectWords::default()))
+        .into_iter()
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
+    for name in wanted {
+        assert!(found.iter().any(|l| l == name), "{name} in {found:?}");
+    }
+    let req = request(
+        &format!("{loaded}\\xjyut|\n\\end{{document}}"),
+        Language::Latex,
+    );
+    let items = complete(&req, &ProjectWords::default());
+    assert_eq!(ranked(&req, &items).first(), Some(&"\\xjyutping*{}"));
+    let req = request(&format!("{loaded}\\begin{{jyut|"), Language::Latex);
+    assert!(labels(&complete(&req, &ProjectWords::default())).contains(&"\\begin{jyutpingscope}"));
+    // without the package they stay out of the list
+    let req = request(
+        &format!("{DOC}\\xjyut|\n\\end{{document}}"),
+        Language::Latex,
+    );
+    let items = complete(&req, &ProjectWords::default());
+    assert!(!labels(&items).iter().any(|l| l.contains("jyutping")));
+}
+
 #[test]
 fn the_projects_own_commands_and_packages() {
     let project = ProjectWords {
@@ -310,4 +351,36 @@ fn snippets_join_when_asked() {
     req.snippets = crate::default_snippets();
     let items = complete(&req, &ProjectWords::default());
     assert!(items.iter().any(|i| i.kind == CompletionKind::Snippet));
+}
+
+/// Z4: the library is searched once three letters of a key are typed in a citation's braces, and
+/// its items list under the project's own whatever they score.
+#[test]
+fn the_library_is_asked_after_three_letters_and_listed_last() {
+    let at = |text: &str| {
+        let cursor = text.find('|').expect("a cursor mark");
+        let text = text.replacen('|', "", 1);
+        library_query(&text, cursor).map(|(from, typed)| (from, typed.to_owned()))
+    };
+    assert_eq!(at("\\cite{va|}"), None, "two letters");
+    assert_eq!(at("\\cite{vas|}"), Some((6, "vas".into())));
+    assert_eq!(
+        at("\\parencite[p.~3]{knuth84, vas|}"),
+        Some((26, "vas".into()))
+    );
+    assert_eq!(at("\\ref{sec|}"), None, "not a citation");
+    assert_eq!(at("\\setcitestyle{aut|}"), None);
+    assert_eq!(at("\\cite{vas} more|"), None, "outside the braces");
+
+    let text = "\\cite{vas}";
+    let mut library = CompletionItem::new("vaswani2017", CompletionKind::Citation, 6);
+    library.filter = Some("vaswani2017 Attention Is All You Need Ashish Vaswani 2017".into());
+    library.library = Some("ABCD1234".into());
+    let own = CompletionItem::new("vasquez", CompletionKind::Citation, 6);
+    let items = [library, own];
+    let order: Vec<&str> = rank(&items, text, 9)
+        .into_iter()
+        .map(|r| items[r.index].label.as_str())
+        .collect();
+    assert_eq!(order, ["vasquez", "vaswani2017"]);
 }

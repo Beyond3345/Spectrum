@@ -1057,3 +1057,60 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
      menu and T4**, replacing T4's name-only prompt as in 2.8; it refreshes the template store before
      listing sections. (`save_template.rs`)
 341. **Known, as in 2.8**: moving the main file doesn't update `mainFile`.
+
+## Final parity: completion, syntax check, Zotero (fin-c)
+
+342. **Z4: three letters inside a `\cite`-style command's braces search the Zotero library 250 ms
+     after the last letter (20 items), when Settings › Zotero's completion switch is on (S-ZO1).**
+     Keys the project's `.bib` already has are left out; Zotero items rank under the project's own
+     keys and carry the Zotero mark on each row (2.8 used a "Zotero" heading). Picking one adds its
+     entry to the `.bib` and uses the `.bib`'s key if it differs. (`workspace/library.rs`,
+     `view/completion.rs`)
+343. **I32: 2.8's completion table already lists the xjyutping commands and `jyutpingscope`; they
+     show once the document loads the package**, as in 2.8 (test added).
+344. **Z7: the GitHub hub counts pulls, syncs and links waiting or running, and both Zotero sync
+     paths pass it**, so the other computer shows "Waiting for Zotero to sync"; a merged pull runs the
+     Zotero sync again.
+345. **LS7: the syntax check before compiling reads the document and the `.tex` files it pulls in,
+     off the UI thread, with open files as typed.** It pairs braces and `\begin`/`\end` (at the same
+     brace depth, nothing after `\end{document}`) and uses the syntax tree only to skip comments,
+     `\iffalse … \fi` and code environments, since tree-sitter can't say where a brace is missing.
+     This replaces entry 206 (open files only, from TexLab); TexLab's `lsp_errors` aren't used for it
+     any more. A 460 px sheet lists the mistakes: a row goes to its line, Cancel goes to the first,
+     Compile anyway compiles; its list scrolls at 860 × 520. (`spectrum-editor/src/syntax/problems.rs`,
+     `workspace/syntax_check.rs`)
+
+## Final parity: proxy everywhere and AI tidying (fin-b)
+
+346. **FR3: spectrum-ai (model calls, models.dev prices, MCP servers by URL) and spectrum-references
+     (every source, Zotero, DOI/Crossref, downloads) go through the proxy.** spectrum-convert has no
+     client of its own (pandoc downloads go through spectrum-compile, already proxied; tidying through
+     spectrum-ai). PAC files aren't read, as in 2.8. `net::SharedClient` rebuilds a kept client when
+     the proxy changes, so a client made before proxy discovery finished, or kept while the proxy
+     changed in Settings, never connects directly. (`spectrum-core/src/net.rs`; `tests/proxy.rs` in
+     both crates)
+347. **LT3: AI tidying of a converted project (2.8's checks 1–8 and run limits), off by default and
+     marked Experimental, shown only when the quick model is set up.** Its edits stay out of the new
+     project until accepted in "Review the AI's edits…" (Accept/Reject per change, Accept all/Reject
+     all, on `agent::hunks`); 2.8 wrote them in and let Reject restore them. The first accept saves a
+     "Before AI tidying" checkpoint; TODO comments and notes are written at once. Closing the sheet
+     while tidying drops the edits and says so. (`spectrum-convert/src/tidy*.rs`, `spectrum-app/src/convert.rs`)
+
+## Final parity: History search, Use from another agent, Settings › MCP (fin-d)
+
+348. **A7: History is a popover with a search field** (the kit's menu has none): the References mark,
+     per-chat × Delete with a confirm, New chat when empty. New `spectrum_ui::popover_button`.
+349. **AG39: "Use from another agent" offers this project's tools to Claude Code (or any MCP client)
+     through a small hand-written HTTP/1.1 server** (no new crates): it listens on 127.0.0.1 only, checks
+     the Host header (DNS rebinding), refuses any browser request (`Origin`/`Sec-Fetch-Site`), caps the
+     request head and body, and needs a 32-byte bearer secret (`spectrum_core::secret()`, compared in
+     constant time) that is new each time it's switched on and ends when Spectrum quits. The card sits
+     inline in the Local agents tab. (`spectrum-ai/src/mcp/outside.rs`, `agent/outside.rs`)
+350. **AG48–AG50, S-AG4: Settings › MCP cards on 6c's engine**: status chips, variables shown as dots
+     (Keychain/DPAPI), ports, hosts and Any host, the npx/uvx registry offer, and a stopped Check with
+     Allow / Allow and check again / Details, behind a per-card Set up/Done button. Settings and the
+     agent's turns share one MCP engine, so hosts refused during a turn show in Settings. On Windows
+     the hosts, ports and download offer are hidden. The Assistant header's tabs now truncate at narrow
+     widths (History, New chat and close had clipped). (`settings/mcp.rs`, `mcp_setup.rs`)
+351. **Known in tests**: in a fresh test binary, looking for local agents reads the Keychain and can wait
+     on a Keychain dialog; snapshots avoid it.

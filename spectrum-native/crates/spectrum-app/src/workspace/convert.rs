@@ -37,7 +37,7 @@ impl WorkspaceView {
         cx.spawn_in(window, async move |this, cx| {
             saved.await;
             let _ = this.update_in(cx, |this, window, cx| {
-                let view = cx.new(|_| ConvertView::new(ask));
+                let view = cx.new(|cx| ConvertView::new(ask, cx));
                 let sub = cx.subscribe_in(&view, window, |this, _, event: &ConvertEvent, _, cx| {
                     this.convert = None;
                     if let ConvertEvent::Open(root) = event {

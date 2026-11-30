@@ -12,8 +12,9 @@ pub mod gate;
 mod system;
 
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 
-use parking_lot::RwLock;
+use parking_lot::{Mutex, RwLock};
 use serde_json::json;
 
 use crate::{AppPaths, CoreError, json};
@@ -334,6 +335,8 @@ pub fn discover(paths: &AppPaths) -> Option<Proxy> {
 }
 
 static CURRENT: RwLock<Option<Proxy>> = RwLock::new(None);
+/// Counts the changes of proxy, so a [`SharedClient`] knows to build its client again.
+static GENERATION: AtomicU64 = AtomicU64::new(0);
 
 /// Sets the proxy [`http_client`] goes through from now on (`None`: connect as the system does).
 pub fn use_proxy(proxy: Option<Proxy>) {
@@ -343,6 +346,7 @@ pub fn use_proxy(proxy: Option<Proxy>) {
         tracing::info!("no proxy of Spectrum's own");
     }
     *CURRENT.write() = proxy;
+    GENERATION.fetch_add(1, Ordering::AcqRel);
 }
 
 /// The proxy [`http_client`] goes through now.
@@ -354,6 +358,54 @@ pub fn current_proxy() -> Option<Proxy> {
 /// before a change keep the proxy they had.
 pub fn http_client() -> reqwest::ClientBuilder {
     client_builder(current_proxy().as_ref())
+}
+
+/// The client a crate's requests share (connections kept between them), built from [`http_client`] by
+/// `make` and built again once the proxy in use changes: a client made before the proxy was found, or
+/// kept while the user changes it in Settings, goes through the new one.
+pub struct SharedClient {
+    make: fn(reqwest::ClientBuilder) -> reqwest::ClientBuilder,
+    built: Mutex<Option<(u64, reqwest::Client)>>,
+}
+
+impl SharedClient {
+    pub const fn new(make: fn(reqwest::ClientBuilder) -> reqwest::ClientBuilder) -> Self {
+        Self {
+            make,
+            built: Mutex::new(None),
+        }
+    }
+
+    /// The client for the proxy in use now (cheap: a clone of the shared one).
+    pub fn get(&self) -> reqwest::Client {
+        let now = GENERATION.load(Ordering::Acquire);
+        let mut built = self.built.lock();
+        if let Some((at, client)) = built.as_ref()
+            && *at == now
+        {
+            return client.clone();
+        }
+        let client = (self.make)(http_client()).build().unwrap_or_else(|err| {
+            tracing::warn!(%err, "can't build the client; connecting directly");
+            (self.make)(reqwest::Client::builder().no_proxy())
+                .build()
+                .unwrap_or_default()
+        });
+        *built = Some((now, client.clone()));
+        client
+    }
+}
+
+impl Default for SharedClient {
+    fn default() -> Self {
+        Self::new(|b| b)
+    }
+}
+
+impl std::fmt::Debug for SharedClient {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("SharedClient")
+    }
 }
 
 /// A client builder going through `proxy`, or connecting as the system does with `None`.

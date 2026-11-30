@@ -233,9 +233,9 @@ impl WorkspaceView {
         let save = spectrum_ui::PillButton::secondary("template-save", "Save template").on_click(
             move |_, window, cx| {
                 let (root, paths) = (root.clone(), save_paths.clone());
-                let task = cx
-                    .background_executor()
-                    .spawn(async move { crate::home::templates(&paths).save_draft(&root) });
+                let task = cx.background_executor().spawn(async move {
+                    crate::home::shared(&paths, crate::home::templates(&paths).save_draft(&root))
+                });
                 window
                     .spawn(cx, async move |cx| {
                         let saved = task.await;
@@ -997,6 +997,7 @@ impl Render for WorkspaceView {
             .children(self.rename_sheet(&theme, cx))
             .children(self.github_sheet(&theme, cx))
             .children(self.disk_sheet(&theme, cx))
+            .children(self.syntax_sheet(&theme, cx))
             .children(self.todo_prompt(&theme, cx))
             .children(
                 self.save_template_view()

@@ -8,8 +8,8 @@ mod typst;
 
 use std::ops::Range;
 
-pub(crate) use latex::without_comments;
 pub use latex::{TexScan, link_external_labels, scan_tex};
+pub(crate) use latex::{re, without_comments};
 pub use typst::{definitions_in as typst_definitions, own_labels as typst_labels};
 
 use crate::{Language, UserSnippet};
@@ -58,6 +58,9 @@ pub struct CompletionItem {
     pub boost: i32,
     /// From the language server, not Spectrum's own lists.
     pub server: bool,
+    /// From the person's reference library (Zotero), with its item key: listed under the rest,
+    /// and picking it is told with [`crate::LanguageEvent::LibraryPicked`].
+    pub library: Option<String>,
 }
 
 impl CompletionItem {
@@ -74,6 +77,7 @@ impl CompletionItem {
             past: 0,
             boost: 0,
             server: false,
+            library: None,
         }
     }
 
@@ -203,6 +207,18 @@ fn snippet_items(
         .collect()
 }
 
+/// How many letters of a key are typed before the reference library is searched (2.8's Zotero completion).
+pub const LIBRARY_LETTERS: usize = 3;
+
+/// What to search the reference library for at `cursor` in a LaTeX file: where the key typed in a
+/// `\cite{…}` argument starts and the key so far, once it has [`LIBRARY_LETTERS`] letters.
+pub fn library_query(text: &str, cursor: usize) -> Option<(usize, &str)> {
+    if cursor > text.len() || !text.is_char_boundary(cursor) {
+        return None;
+    }
+    latex::cite_at(text, cursor).filter(|(_, typed)| typed.chars().count() >= LIBRARY_LETTERS)
+}
+
 /// A label without what tells Spectrum's and a server's apart: the backslash and empty braces.
 fn same_key(label: &str) -> &str {
     let label = label.strip_prefix('\\').unwrap_or(label);
@@ -250,11 +266,16 @@ pub fn rank(items: &[CompletionItem], text: &str, cursor: usize) -> Vec<RankedIt
         for m in spectrum_ui::fuzzy::rank(typed, &labels, false) {
             let index = group[m.index];
             let item = &items[index];
-            // a match in the filter text only highlights when the label is that text
-            let ranges = if item.filter.is_some() {
-                Vec::new()
-            } else {
-                m.ranges
+            // a match in the filter text only highlights where the filter starts with the label
+            // (a library item's key, then its title and authors)
+            let ranges = match &item.filter {
+                Some(filter) if filter.starts_with(&item.label) => m
+                    .ranges
+                    .into_iter()
+                    .filter(|r| r.end <= item.label.len())
+                    .collect(),
+                Some(_) => Vec::new(),
+                None => m.ranges,
             };
             found.push((
                 i64::from(m.score) + i64::from(item.boost) * 8,
@@ -263,8 +284,15 @@ pub fn rank(items: &[CompletionItem], text: &str, cursor: usize) -> Vec<RankedIt
             ));
         }
     }
-    // stable: ties keep the caller's order (Spectrum's own first)
-    found.sort_by_key(|(score, index, _)| (std::cmp::Reverse(*score), *index));
+    // the library's under the rest (2.8's Zotero section); stable: ties keep the caller's order
+    // (Spectrum's own first)
+    found.sort_by_key(|(score, index, _)| {
+        (
+            items[*index].library.is_some(),
+            std::cmp::Reverse(*score),
+            *index,
+        )
+    });
     found
         .into_iter()
         .map(|(_, index, ranges)| RankedItem { index, ranges })

@@ -140,7 +140,13 @@ impl SaveTemplateView {
             let saved = cx
                 .background_executor()
                 .spawn(async move {
-                    crate::home::templates(&paths).save_as(&root, &label, &category, &description)
+                    let saved = crate::home::templates(&paths).save_as(
+                        &root,
+                        &label,
+                        &category,
+                        &description,
+                    );
+                    crate::home::shared(&paths, saved)
                 })
                 .await;
             let _ = this.update_in(cx, |this, window, cx| match saved {

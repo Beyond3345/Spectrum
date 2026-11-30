@@ -1,0 +1,65 @@
+[
+ {
+  "id": "l2t-titlepage-3",
+  "kind": "titlepage",
+  "direction": "latex-to-typst",
+  "original": "\\begin{titlepage}\n\\centering\n\\vspace*{30mm}\n{\\LARGE\\bfseries Battery storage for a small dairy farm\\par}\n\\vspace{20mm}\n\\begin{minipage}[t]{0.45\\linewidth}\n\\raggedright\n\\textbf{Author}\\\\\nLiam O'Connor\n\\end{minipage}\\hfill\n\\begin{minipage}[t]{0.45\\linewidth}\n\\raggedleft\n\\textbf{Supervisor}\\\\\nProf.\\ Aiko Tanaka\n\\end{minipage}\n\\vfill\n{\\large Faculty of Engineering\\par}\n\\end{titlepage}",
+  "converted": "#page(numbering: none)[\n  #align(center)[\n    #v(30mm) #text(size: 17pt, weight: \"bold\")[Battery storage for a small dairy farm] \\\n    #v(20mm) \\\n    *Author* \\ Liam O'Connor \\\n    #h(1fr) \\\n    *Supervisor* \\ Prof.~Aiko Tanaka \\\n    #v(1fr) #text(size: 12pt)[Faculty of Engineering]\n  ]\n]"
+ },
+ {
+  "id": "l2t-titlepage-5",
+  "kind": "titlepage",
+  "direction": "latex-to-typst",
+  "original": "\\begin{titlepage}\n\\raggedleft\n\\vspace*{40mm}\n{\\Huge\\bfseries Night\\\\ sky\\\\ survey\\par}\n\\vspace{10mm}\n{\\large\\scshape Observing notes, winter 2026\\par}\n\\vfill\n{\\large Ruby Walsh\\par}\n\\end{titlepage}",
+  "converted": "#page(numbering: none)[\n  #align(center)[\n    #v(40mm) #text(size: 25pt, weight: \"bold\")[Night \\ sky \\ survey] \\\n    #v(10mm) #text(size: 12pt)[Observing notes, winter 2026] \\\n    #v(1fr) #text(size: 12pt)[Ruby Walsh]\n  ]\n]"
+ },
+ {
+  "id": "l2t-unknown-command-4",
+  "kind": "unknown-command",
+  "direction": "latex-to-typst",
+  "original": "\\sethlcolor{yellow}Check the \\hl{drain valve} before each run, and close it again afterwards.",
+  "converted": "// TODO(spectrum): \\sethlcolor is not a command Spectrum knows; check this paragraph.\n\nCheck the #highlight[drain valve] before each run, and close it again afterwards.\n"
+ },
+ {
+  "id": "l2t-unknown-command-10",
+  "kind": "unknown-command",
+  "direction": "latex-to-typst",
+  "original": "\\lettrine{T}{he} survey began in March, when the creek was at its lowest for ten years.",
+  "converted": "// TODO(spectrum): \\lettrine is not a command Spectrum knows; check this paragraph.\n\nT he survey began in March, when the creek was at its lowest for ten years.\n"
+ },
+ {
+  "id": "t2l-titlepage-2",
+  "kind": "titlepage",
+  "direction": "typst-to-latex",
+  "original": "#align(center)[\n  #v(30mm)\n  #text(size: 17pt, weight: \"bold\", title())\n  #v(20mm)\n  *Author:* Lucas Fernandes #h(1fr) *Supervisor:* Dr Mei Lin\n  #v(1fr)\n  #text(size: 12pt)[Faculty of Engineering]\n]",
+  "converted": "\\begin{titlepage}\n  \\centering\n  \\vspace*{30mm}\n  {\\LARGE\\bfseries Heat pumps in cold climates\\par}\n  \\vspace{20mm}\n  \\textbf{Author:} Lucas Fernandes \\hfill \\textbf{Supervisor:} Dr Mei Lin\\par\n  \\vfill\n  {\\large Faculty of Engineering\\par}\n\\end{titlepage}"
+ },
+ {
+  "id": "t2l-titlepage-4",
+  "kind": "titlepage",
+  "direction": "typst-to-latex",
+  "original": "#align(right)[\n  #v(40mm)\n  #text(size: 24pt, weight: \"bold\", title())\n  #v(10mm)\n  #grid(\n    columns: (auto, auto),\n    column-gutter: 1em,\n    align(left)[*Student* \\ Jack Wilson],\n    align(right)[*Teacher* \\ Ms Ana Lopez],\n  )\n  #v(1fr)\n  Year 11 Geography\n]",
+  "converted": "\\begin{titlepage}\n  \\raggedleft\n  \\vspace*{40mm}\n  {\\Huge\\bfseries Field trip report\\par}\n  \\vspace{10mm}\n\\noindent\\begin{tabular}{@{}lr@{}}\n  \\begin{tabular}[t]{@{}l@{}}\\textbf{Student}\\\\\nJack Wilson\\end{tabular} & \\begin{tabular}[t]{@{}r@{}}\\textbf{Teacher}\\\\\nMs Ana Lopez\\end{tabular} \\\\\n\\end{tabular}\n\\par\n  \\vfill\n  Year 11 Geography\\par\n\\end{titlepage}"
+ },
+ {
+  "id": "t2l-cv-header-3",
+  "kind": "cv-header",
+  "direction": "typst-to-latex",
+  "original": "#grid(\n  columns: (2fr, 1fr),\n  [#text(size: 18pt, weight: \"bold\")[Mateo Garcia]],\n  align(right)[mateo.garcia\\@example.com],\n)",
+  "converted": "\\noindent\\begin{tabular}{@{}lr@{}}\n  \\textbf{Mateo Garcia} & mateo.garcia@example.com \\\\\n\\end{tabular}"
+ },
+ {
+  "id": "t2l-unknown-command-1",
+  "kind": "unknown-command",
+  "direction": "typst-to-latex",
+  "original": "The east abutment is #flag[not yet] signed off by the council engineer.",
+  "converted": "% TODO(spectrum): #flag is a function of this document; its text was kept without its look.\n\nThe east abutment is \\textbf{not yet} signed off by the council engineer.\n"
+ },
+ {
+  "id": "t2l-unknown-command-3",
+  "kind": "unknown-command",
+  "direction": "typst-to-latex",
+  "original": "Turn the #key[main valve] a quarter turn before you open the tap.",
+  "converted": "% TODO(spectrum): #key is a function of this document; its text was kept without its look.\n\nTurn the \\textbf{main valve} a quarter turn before you open the tap.\n"
+ }
+]

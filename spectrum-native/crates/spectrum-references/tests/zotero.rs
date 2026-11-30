@@ -371,6 +371,22 @@ async fn status_permission_search_import_picker_and_collections() {
         (Status::Added, "lovelace1843")
     );
 
+    // a GitHub pull under way may bring the other computer's collection: waited for, nothing made (Z7)
+    let waiting = zotero
+        .sync_collection(
+            root,
+            &SyncOptions {
+                pulling: true,
+                ..SyncOptions::default()
+            },
+        )
+        .await;
+    assert!(
+        matches!(waiting, SyncOutcome::Waiting(ref m) if m.starts_with("Waiting for Zotero to sync")),
+        "{waiting:?}"
+    );
+    assert!(state.lock().collections.is_empty());
+
     // the project's collection: Spectrum › Engines, the items Zotero has filed, the one it lacks made
     let outcome = zotero
         .sync_collection(

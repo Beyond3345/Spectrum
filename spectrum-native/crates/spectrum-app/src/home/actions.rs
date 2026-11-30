@@ -55,7 +55,7 @@ impl HomeView {
             engine: crate::workspace::latex_engine(defaults.engine),
             typst_version: defaults.typst_version,
         };
-        let view = cx.new(|_| ConvertView::new(ask));
+        let view = cx.new(|cx| ConvertView::new(ask, cx));
         let sub = cx.subscribe_in(
             &view,
             window,

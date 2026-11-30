@@ -3,7 +3,7 @@
 //!   settings/<machine id>.json  each computer's own (written by the settings code, never a key or path)
 //!   personas/<id>.json          { id, updatedAt, by, persona } or { id, updatedAt, by, deleted: true }
 //!   skills/<id>/                skill.json { id, updatedAt, by, files } (or deleted) and files/
-//!   templates/<id>/             the user's own templates (the template code fills these)
+//!   templates/<id>/             the user's own templates (spectrum-core's `Templates::sync_shared` fills these)
 //! A persona, skill or template changed on both computers is taken whole from the newer, never merged by
 //! line. `DATA_DIR/settings-repo.json` keeps what this computer and the repository last agreed on.
 //! The caller schedules it: 2.8 pulls at start, when the window comes forward and every 5 minutes, and

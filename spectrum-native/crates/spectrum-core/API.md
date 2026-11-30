@@ -37,7 +37,8 @@ the crate; the ledger links here.
   `find_storage`, `read_storage` → `StorageItems` (WebKit SQLite on macOS, WebView2 LevelDB in memory), `SETTINGS_KEY`.
 - `setup`: `prepare_start(&paths, &locations) -> SetupState` (`DATA_DIR/setup.json`; settings.json from 2.8 once,
   other keys to `legacy-storage.json`), `.first_run_due(projects)`, `finish_first_run`.
-- `net`: `http_client()` (every crate's reqwest builder; proxy in use), `client_builder(Option<&Proxy>)`, `discover(&paths)`
+- `net`: `http_client()` (every crate's reqwest builder; proxy in use), `SharedClient::new(fn(builder) -> builder).get()`
+  (a crate's kept client, built again after `use_proxy`: LlmClient, PriceCache, MCP by URL, references' `Http`), `client_builder(Option<&Proxy>)`, `discover(&paths)`
   (typed `network.json`, then `scutil --proxy`, then login shell; blocking), `use_proxy`, `current_proxy`,
   `parse_proxy`, `typed_proxy`, `save_typed_proxy`, `system_proxy`, `shell_proxy`, `bypasses`, `no_proxy_list`;
   `Proxy { server: ProxyServer, no_proxy, source: ProxySource }`. `net::gate`: `SCHOLARLY_HOSTS`, `TOOL_HOSTS`,
@@ -48,6 +49,7 @@ the crate; the ledger links here.
   `SystemSecretStore::new(&AppPaths)` (Keychain / DPAPI), `key_ref`, `ref_id`.
 - `write_atomic(path, bytes)`: a temp file in the same folder, then a rename, keeping the file's permissions (the
   editor's saves use it).
+- `secret()`: 32 bytes from the system's random source as hex (fin-d: the outside agents' bearer secret).
 
 ## Home's data, templates, Universe, imports (session 1d)
 
@@ -67,7 +69,9 @@ the crate; the ledger links here.
   `path`, `dir`, `new_project(id, parent, name)`, `edit(id) -> Draft { root, meta, existing }`, `save_draft(root)`,
   `save_as(root, label, category, description)`, `close_draft(root, discard)` (`UnsavedTemplate` until discarded),
   `restore(id)`, `delete(id)`, `upload(zip)`; `folder_hash`, `USER`. 2.8's `DATA_DIR/templates` and `template-drafts`.
-  Lists must leave out projects whose `template_draft` is set.
+  Lists must leave out projects whose `template_draft` is set. `sync_shared(machine_name)`: the user's own and edited
+  templates followed through `DATA_DIR/settings-repo/templates/<id>/` (2.8's `syncTemplates`; call between
+  `SettingsRepo::sync`'s pull and push); `delete`/`restore` leave a tombstone there when the repository is here.
 - `universe` (async, Tokio): `universe_index(&paths) -> UniverseIndex { fetched_at, packages, offline }` (`.templates(typst)`),
   `create_universe_project(&paths, parent, name, template, version)`; `universe_templates`, `mit_compatible`, `LICENCE_NOTE`.
 - `import`: `import_zip(&paths, parent, zip, name)` (blocks), `arxiv_id(input)`, async `import_arxiv(&paths, parent,
