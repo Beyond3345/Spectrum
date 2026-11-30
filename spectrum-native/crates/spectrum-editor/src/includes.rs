@@ -128,7 +128,7 @@ pub fn includes(language: Language, text: &str) -> Vec<Include> {
 }
 
 /// `a/./b/../c` as `a/c`; a `..` past the root is dropped.
-fn normalise(path: &Path) -> PathBuf {
+pub(crate) fn normalise(path: &Path) -> PathBuf {
     let mut out = PathBuf::new();
     for part in path.components() {
         match part {
@@ -140,6 +140,29 @@ fn normalise(path: &Path) -> PathBuf {
         }
     }
     out
+}
+
+/// The quoted string at `pos` on its line in Typst (`#include`, `image`, `read`…), without its
+/// quotes: 2.8's `typstPathAt`; resolve it with [`resolve_include`].
+pub fn typst_string_at(text: &str, pos: usize) -> Option<&str> {
+    let pos = pos.min(text.len());
+    let start = text[..pos].rfind('\n').map_or(0, |i| i + 1);
+    let end = text[pos..].find('\n').map_or(text.len(), |i| pos + i);
+    let line = &text[start..end];
+    let mut from = 0;
+    while let Some(open) = line[from..].find('"').map(|i| from + i) {
+        let close = open + 1 + line[open + 1..].find(['"', '\\'])?;
+        if line.as_bytes()[close] == b'\\' {
+            // an escape: 2.8's pattern skips strings that hold one
+            from = close + 1 + line[close + 1..].find('"')? + 1;
+            continue;
+        }
+        if close > open + 1 && start + open <= pos && pos <= start + close + 1 {
+            return Some(&line[open + 1..close]);
+        }
+        from = close + 1;
+    }
+    None
 }
 
 /// The project file an include names, if the project has it. LaTeX names are looked up from the
@@ -291,6 +314,31 @@ mod tests {
         let mut syntax = Syntax::new(language, &buffer);
         syntax.parse(&buffer);
         syntax.outline(&buffer)
+    }
+
+    #[test]
+    fn the_quoted_string_under_a_click() {
+        let text = "#import \"lib.typ\": f\n#image(\"fig/a.png\", alt: \"a \\\"b\\\"\") \"x\"";
+        let at = |needle: &str| typst_string_at(text, text.find(needle).unwrap());
+        assert_eq!(at("lib.typ"), Some("lib.typ"));
+        assert_eq!(at("a.png"), Some("fig/a.png"));
+        assert_eq!(at("alt"), None);
+        assert_eq!(at("\"x\""), Some("x"));
+        assert_eq!(at("#import"), None);
+        let files: HashSet<PathBuf> = ["chapters/fig/a.png", "lib.typ"]
+            .iter()
+            .map(PathBuf::from)
+            .collect();
+        assert_eq!(
+            resolve_include(
+                Language::Typst,
+                Path::new("chapters/one.typ"),
+                Path::new("main.typ"),
+                "fig/a.png",
+                &files
+            ),
+            Some(PathBuf::from("chapters/fig/a.png"))
+        );
     }
 
     #[test]

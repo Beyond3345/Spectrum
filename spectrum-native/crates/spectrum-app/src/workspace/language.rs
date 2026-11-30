@@ -140,6 +140,8 @@ pub(super) fn scan_project(root: &Path, files: &[PathBuf], main: Option<&Path>) 
             _ => words.scans.push(scan_tex(&name, &text)),
         }
     }
+    // `\ref{notes:` lists a linked `\externaldocument`'s labels
+    spectrum_editor::link_external_labels(&mut words.scans);
     words
 }
 
@@ -434,6 +436,26 @@ impl WorkspaceView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // a project file's quoted path in Typst opens it, with or without Tinymist (2.8)
+        let rel = self.docs[ix].rel.clone();
+        if Language::from_path(&rel) == Some(Language::Typst) {
+            let text = self.docs[ix].document.read(cx).buffer().text();
+            if let Some(name) = spectrum_editor::typst_string_at(&text, offset) {
+                let files: HashSet<PathBuf> = self
+                    .items
+                    .iter()
+                    .filter(|i| !i.is_dir())
+                    .map(|i| i.rel.clone())
+                    .collect();
+                let main = self.main_file.clone().unwrap_or_else(|| rel.clone());
+                if let Some(path) =
+                    spectrum_editor::resolve_include(Language::Typst, &rel, &main, name, &files)
+                {
+                    self.open(&path, window, cx);
+                    return;
+                }
+            }
+        }
         let Some((server, uri, _)) = self.doc_server(ix) else {
             self.missing_server_notice(ix, "Go to definition", window, cx);
             return;

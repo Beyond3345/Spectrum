@@ -148,6 +148,62 @@ fn the_projects_own_commands_and_packages() {
     assert!(labels(&items).contains(&"\\kilogram"));
 }
 
+/// 2.8's `envs.check.ts` xr case: the tutorial offers the notes' labels (and those of the files
+/// they `\input`) prefixed; the notes link back, which isn't followed.
+#[test]
+fn a_linked_documents_labels_come_with_its_prefix() {
+    assert_eq!(
+        scan_tex(
+            "a.tex",
+            "\\externaldocument[notes:]{Lecture_Notes}\n\\zexternaldocument*[A-][http://x.org/a.pdf]{sub/other.tex}\n\\externaldocument{plain}\n% \\externaldocument[x:]{gone}"
+        )
+        .externals,
+        [
+            ("notes:".into(), "Lecture_Notes".into()),
+            ("A-".into(), "sub/other.tex".into()),
+            (String::new(), "plain".into())
+        ]
+    );
+    let mut scans = vec![
+        scan_tex(
+            "unit/tutorial.tex",
+            "\\usepackage{xr-hyper}\n\\externaldocument[notes:]{notes}\n\\label{q:one}",
+        ),
+        scan_tex(
+            "unit/notes.tex",
+            "\\externaldocument[tut:]{tutorial}\n\\label{eq:ohm}\n\\input{ch1}",
+        ),
+        scan_tex("unit/ch1.tex", "\\label{sec:one}"),
+    ];
+    link_external_labels(&mut scans);
+    let linked: Vec<_> = scans[3..]
+        .iter()
+        .map(|s| (s.file.as_str(), s.labels.clone()))
+        .collect();
+    assert_eq!(
+        linked,
+        [
+            (
+                "unit/notes.tex",
+                vec!["notes:eq:ohm".to_owned(), "notes:sec:one".to_owned()]
+            ),
+            ("unit/tutorial.tex", vec!["tut:q:one".to_owned()]),
+        ]
+    );
+    let project = ProjectWords {
+        scans,
+        ..ProjectWords::default()
+    };
+    let req = request(&format!("{DOC}\\eqref{{notes:|}}"), Language::Latex);
+    let items = complete(&req, &project);
+    assert_eq!(
+        &ranked(&req, &items)[..2],
+        ["notes:eq:ohm", "notes:sec:one"]
+    );
+    let ohm = items.iter().find(|i| i.label == "notes:eq:ohm");
+    assert_eq!(ohm.and_then(|i| i.detail.as_deref()), Some("notes.tex"));
+}
+
 #[test]
 fn typst_references_and_definitions() {
     let project = ProjectWords {
@@ -186,6 +242,18 @@ fn markdown_offers_maths_commands_and_its_labels() {
     assert_eq!(complete(&req, &ProjectWords::default()), []);
     let req = request("![A](a.png){#fig:a}\n\nSee @|", Language::Markdown);
     assert_eq!(labels(&complete(&req, &ProjectWords::default())), ["fig:a"]);
+    // citation keys inside brackets
+    let project = ProjectWords {
+        bib: vec![BibKey {
+            key: "knuth84".into(),
+            detail: String::new(),
+        }],
+        ..ProjectWords::default()
+    };
+    let req = request("As shown [@kn|", Language::Markdown);
+    assert_eq!(labels(&complete(&req, &project)), ["knuth84"]);
+    let req = request("See [@a; @|", Language::Markdown);
+    assert_eq!(labels(&complete(&req, &project)), ["knuth84"]);
 }
 
 #[test]

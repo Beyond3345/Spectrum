@@ -29,12 +29,14 @@ mod vim;
 pub use buffer::{Bias, Buffer, Change, LineEnding, Point, PointUtf16};
 pub use completion::{
     BibKey, CompletionInsert, CompletionItem, CompletionKind, CompletionRequest, ProjectWords,
-    RankedItem, TexScan, complete, merge, rank, scan_tex, shared_start, typst_definitions,
-    typst_labels,
+    RankedItem, TexScan, complete, link_external_labels, merge, rank, scan_tex, shared_start,
+    typst_definitions, typst_labels,
 };
 pub use document::{Applied, Document, Edit, Transaction};
 pub use history::{EditKind, GROUP_INTERVAL};
-pub use includes::{Include, document_outline, includes, number_floats, resolve_include};
+pub use includes::{
+    Include, document_outline, includes, number_floats, resolve_include, typst_string_at,
+};
 pub use maths::{FigurePiece, MathsSpan, figure_at, maths_at, paragraph_start};
 pub use model::{DocumentEvent, SharedDocument};
 pub use scope::{MAX_SCOPE_DEPTH, Scope, ScopeMap};
