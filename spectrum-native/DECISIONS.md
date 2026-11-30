@@ -1057,3 +1057,25 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
      menu and T4**, replacing T4's name-only prompt as in 2.8; it refreshes the template store before
      listing sections. (`save_template.rs`)
 341. **Known, as in 2.8**: moving the main file doesn't update `mainFile`.
+
+## Final parity: completion, syntax check, Zotero (fin-c)
+
+342. **Z4: three letters inside a `\cite`-style command's braces search the Zotero library 250 ms
+     after the last letter (20 items), when Settings › Zotero's completion switch is on (S-ZO1).**
+     Keys the project's `.bib` already has are left out; Zotero items rank under the project's own
+     keys and carry the Zotero mark on each row (2.8 used a "Zotero" heading). Picking one adds its
+     entry to the `.bib` and uses the `.bib`'s key if it differs. (`workspace/library.rs`,
+     `view/completion.rs`)
+343. **I32: 2.8's completion table already lists the xjyutping commands and `jyutpingscope`; they
+     show once the document loads the package**, as in 2.8 (test added).
+344. **Z7: the GitHub hub counts pulls, syncs and links waiting or running, and both Zotero sync
+     paths pass it**, so the other computer shows "Waiting for Zotero to sync"; a merged pull runs the
+     Zotero sync again.
+345. **LS7: the syntax check before compiling reads the document and the `.tex` files it pulls in,
+     off the UI thread, with open files as typed.** It pairs braces and `\begin`/`\end` (at the same
+     brace depth, nothing after `\end{document}`) and uses the syntax tree only to skip comments,
+     `\iffalse … \fi` and code environments, since tree-sitter can't say where a brace is missing.
+     This replaces entry 206 (open files only, from TexLab); TexLab's `lsp_errors` aren't used for it
+     any more. A 460 px sheet lists the mistakes: a row goes to its line, Cancel goes to the first,
+     Compile anyway compiles; its list scrolls at 860 × 520. (`spectrum-editor/src/syntax/problems.rs`,
+     `workspace/syntax_check.rs`)

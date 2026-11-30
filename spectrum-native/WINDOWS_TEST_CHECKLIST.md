@@ -431,3 +431,9 @@ GitHub signed in), so the upgrade path is real. Tick each box; note anything odd
 - [ ] Dragging Explorer files and folders onto a Files folder row copies them in; existing names are kept.
 - [ ] Dragging a row onto a folder moves it, onto a file reorders it, and references update.
 - [ ] Project menu › Save as template… saves a template.
+
+## Zotero completion and the syntax check
+
+- [ ] With Zotero running, `\cite{vas` lists Zotero items; picking one adds its .bib entry.
+- [ ] A pull under way on the second computer shows "Waiting for Zotero to sync".
+- [ ] The syntax check sheet: clicking a row, Cancel and Compile anyway.
