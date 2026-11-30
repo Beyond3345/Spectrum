@@ -13,7 +13,7 @@ use spectrum_ai::agents::words::{self, Action};
 use spectrum_ai::agents::{AgentEntry, Group, LocalAgents, Places, Setup, Tone as AgentTone};
 use spectrum_core::AppPaths;
 use spectrum_core::keystore::{KeyStore, SystemSecretStore};
-use spectrum_theme::{RADIUS_CARD, SpectrumTheme};
+use spectrum_theme::{RADIUS_CARD, SpectrumTheme, ToolbarSlot};
 use spectrum_ui::input::Input;
 use spectrum_ui::{
     IconName, PillButton, SpectrumIcon, Tone, choice_menu, confirm, field_box, icon,
@@ -57,6 +57,21 @@ pub(crate) fn agent_mark(id: &str) -> SpectrumIcon {
         "deepseek" => SpectrumIcon::AgentDeepseekHarness,
         "zcode" => SpectrumIcon::AgentZcode,
         _ => SpectrumIcon::Agent,
+    }
+}
+
+/// The pastel an agent's mark is drawn in (Blueprint 12: Claude apricot, Codex sage, `OpenCode` indigo …).
+pub(crate) fn agent_slot(id: &str) -> ToolbarSlot {
+    match id {
+        "claude" => ToolbarSlot::Figure,
+        "codex" => ToolbarSlot::Diagram,
+        "opencode" | "kimi" => ToolbarSlot::Insights,
+        "gemini" | "antigravity" => ToolbarSlot::Grammar,
+        "deepseek" => ToolbarSlot::Jyutping,
+        "cursor" => ToolbarSlot::Table,
+        "pi" => ToolbarSlot::Insert,
+        "zcode" => ToolbarSlot::Agent,
+        _ => ToolbarSlot::Tools,
     }
 }
 
@@ -415,7 +430,7 @@ impl SettingsView {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .child(icon(agent_mark(id), 18., theme.text_secondary)),
+                    .child(icon(agent_mark(id), 18., theme.toolbar(agent_slot(id)).fg)),
             )
             .child(
                 div()
@@ -430,11 +445,15 @@ impl SettingsView {
                             .gap(px(6.))
                             .text_size(px(12.5))
                             .child(div().font_weight(FontWeight::SEMIBOLD).child(entry.name()))
-                            .child(
-                                div()
-                                    .text_color(theme.text_tertiary)
-                                    .child(format!("· {}", entry.profile.support().label())),
-                            ),
+                            .child(div().text_color(theme.text_tertiary).child(format!(
+                                "· {} · {}",
+                                if entry.profile.adapter.is_some() {
+                                    "ACP adapter"
+                                } else {
+                                    "Native ACP"
+                                },
+                                entry.profile.support().label()
+                            ))),
                     )
                     .child(
                         div()

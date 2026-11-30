@@ -16,13 +16,13 @@ use spectrum_ai::agents::{
     AgentEntry, Control, LocalSession, Places, Prompt, Start, TurnEnd, shown_agents,
 };
 use spectrum_ai::workspace::{Change, ChangeKind, Mode};
-use spectrum_theme::{RADIUS_CARD, SpectrumTheme, ToolbarSlot};
+use spectrum_theme::{RADIUS_CARD, SpectrumTheme};
 use spectrum_ui::{IconName, SpectrumIcon, icon, pick_menu, tip};
 
 use super::panel::{AgentPanel, AgentPanelEvent, ApplyRequest};
 use super::transcript::{Card, CardBody, CardStatus, Item};
 use super::view::{Tone, button, card_box, muted};
-use crate::settings::agents::{agent_mark, local_agents, unconfined_notice};
+use crate::settings::agents::{agent_mark, agent_slot, local_agents, unconfined_notice};
 
 /// Local items' indices start here, so a thought opened in one tab isn't opened in the other.
 pub(super) const OFFSET: usize = 100_000;
@@ -761,7 +761,6 @@ impl AgentPanel {
         theme: &SpectrumTheme,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let calm = theme.toolbar(ToolbarSlot::Agent);
         let mut row = div().flex().flex_wrap().items_center().gap(px(4.));
         for a in shown {
             let id = a.id();
@@ -769,7 +768,7 @@ impl AgentPanel {
             row = row.child(
                 super::composer::chip(format!("agent-local-{id}"), on, theme)
                     .tooltip(tip(spectrum_ai::agents::words::status_line(a)))
-                    .child(icon(agent_mark(id), 12., calm.fg))
+                    .child(icon(agent_mark(id), 12., theme.toolbar(agent_slot(id)).fg))
                     .child(a.name())
                     .on_click(cx.listener(move |this, _, _, cx| this.local_pick(id, cx))),
             );
