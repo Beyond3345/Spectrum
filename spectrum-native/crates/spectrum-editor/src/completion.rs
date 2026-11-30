@@ -266,11 +266,16 @@ pub fn rank(items: &[CompletionItem], text: &str, cursor: usize) -> Vec<RankedIt
         for m in spectrum_ui::fuzzy::rank(typed, &labels, false) {
             let index = group[m.index];
             let item = &items[index];
-            // a match in the filter text only highlights when the label is that text
-            let ranges = if item.filter.is_some() {
-                Vec::new()
-            } else {
-                m.ranges
+            // a match in the filter text only highlights where the filter starts with the label
+            // (a library item's key, then its title and authors)
+            let ranges = match &item.filter {
+                Some(filter) if filter.starts_with(&item.label) => m
+                    .ranges
+                    .into_iter()
+                    .filter(|r| r.end <= item.label.len())
+                    .collect(),
+                Some(_) => Vec::new(),
+                None => m.ranges,
             };
             found.push((
                 i64::from(m.score) + i64::from(item.boost) * 8,

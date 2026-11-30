@@ -58,6 +58,11 @@ mod mac {
         include!("snapshot/parity3.rs");
     }
 
+    /// Session fin-c's Zotero completion and syntax check sheet.
+    mod fin_c {
+        include!("snapshot/fin_c.rs");
+    }
+
     /// Session 10a's update pill and Home banner.
     mod update {
         include!("snapshot/update.rs");
@@ -500,6 +505,7 @@ def f(x):
                 Ok("references") => Some(references),
                 Ok("checkpoints") => Some(checkpoints::screens),
                 Ok("parity3") => Some(parity3::screens),
+                Ok("fin-c") => Some(fin_c::screens),
                 _ => None,
             };
         if let Some(only) = only {
@@ -637,6 +643,7 @@ def f(x):
         github::screens(&mut cx, &paths, temp.path());
         checkpoints::screens(&mut cx, &paths, temp.path());
         parity3::screens(&mut cx, &paths, temp.path());
+        fin_c::screens(&mut cx, &paths, temp.path());
         update::screens(&mut cx, &paths, temp.path());
         pdf_extras(&mut cx, &paths, temp.path());
         grammar::grammar(&mut cx, temp.path());

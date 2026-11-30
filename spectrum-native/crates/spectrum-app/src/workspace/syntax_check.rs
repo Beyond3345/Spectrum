@@ -245,9 +245,15 @@ impl WorkspaceView {
                 .text_color(theme.text_tertiary)
                 .child(format!("and {} more", count - LISTED))
         });
+        // the list scrolls in a short window; the lead and the buttons stay
         let body = div()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
             .child(
                 div()
+                    .flex_none()
                     .px(px(20.))
                     .pb(px(8.))
                     .text_size(px(12.5))
@@ -255,8 +261,18 @@ impl WorkspaceView {
                     .text_color(theme.text_secondary)
                     .child(lead),
             )
-            .child(div().flex().flex_col().gap(px(2.)).children(rows))
-            .children(more)
+            .child(
+                div()
+                    .id("syntax-problems")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.))
+                    .children(rows)
+                    .children(more),
+            )
             .child(sheet_actions([
                 PillButton::secondary("syntax-cancel", "Cancel")
                     .on_click(cx.listener(|this, _, window, cx| this.syntax_go(0, window, cx)))
