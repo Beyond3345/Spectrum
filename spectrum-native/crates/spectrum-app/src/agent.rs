@@ -13,6 +13,7 @@ mod local;
 mod local_form;
 mod local_history;
 mod local_review;
+mod outside;
 mod panel;
 mod queue;
 mod review;

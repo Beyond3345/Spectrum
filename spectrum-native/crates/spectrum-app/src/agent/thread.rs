@@ -289,6 +289,8 @@ pub struct Summary {
     pub updated_at: String,
     /// A pre-2.0 Edit chat, not marked `agent` yet: opening it adopts it.
     pub edit_chat: bool,
+    /// A References chat (2.8's `mode: "references"`), shown with the cite mark in History.
+    pub references: bool,
 }
 
 /// An Edit chat from before 2.0, whose suggested changes the workspace now looks after.
@@ -371,6 +373,7 @@ fn summaries(root: &Path, agent: bool) -> Vec<Summary> {
                 } else {
                     thread.updated_at
                 },
+                references: thread.mode == "references",
                 id: thread.id,
                 edit_chat,
             })

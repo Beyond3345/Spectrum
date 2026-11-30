@@ -41,3 +41,5 @@ the crate; the ledger links here.
   `pick_menu(id, theme, label, options, selected, f)`, `field_box(theme, width)`, `status_chip(theme, ok, text)`.
 - Session 11c: `show_undo(window, cx, message, on_undo)` (a toast with Undo; hides itself), 11g-3 `show_action(window, cx, message, label, f)` (any one action, e.g. Name it); `Segmented::fill()`, `.count(ix, n)`
   (a number after a choice's label: the To-dos tab's badge, Open/Done/All, the PDF's Notes).
+- fin-d: `popover_button(id, label, trigger, open, focus, on_open_change, content)`: a quiet button opening a card of
+  any content below it, right-aligned (the kit's `Popover`, controlled; `focus` takes focus as it opens): History's search.

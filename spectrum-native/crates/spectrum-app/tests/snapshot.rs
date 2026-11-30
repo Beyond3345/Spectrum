@@ -72,6 +72,11 @@ mod mac {
         include!("snapshot/update.rs");
     }
 
+    /// Session fin-d's History search, Use from another agent and MCP servers' Set up.
+    mod fin_d {
+        include!("snapshot/fin_d.rs");
+    }
+
     use gpui_kit::{
         AppContext, Entity, Focusable, VisualTestAppContext, WindowHandle, base::Root, px, size,
     };
@@ -568,6 +573,12 @@ def f(x):
             projects_home(&mut cx, temp.path());
             return;
         }
+        // SPECTRUM_SNAPSHOT_ONLY=find: session fin-d's screens
+        if std::env::var("SPECTRUM_SNAPSHOT_ONLY").as_deref() == Ok("find") {
+            spectrum_app::runtime::init().unwrap();
+            fin_d::screens(&mut cx, &paths, temp.path());
+            return;
+        }
         if std::env::var("SPECTRUM_SNAPSHOT_ONLY").as_deref() == Ok("audit") {
             spectrum_app::runtime::init().unwrap();
             audit::screens(&mut cx, &paths, temp.path(), &project);
@@ -651,6 +662,7 @@ def f(x):
         fin_a::screens(&mut cx, &paths, temp.path());
         fin_c::screens(&mut cx, &paths, temp.path());
         update::screens(&mut cx, &paths, temp.path());
+        fin_d::screens(&mut cx, &paths, temp.path());
         pdf_extras(&mut cx, &paths, temp.path());
         grammar::grammar(&mut cx, temp.path());
     }

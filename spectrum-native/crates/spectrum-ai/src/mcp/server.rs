@@ -92,6 +92,19 @@ impl ToolsServer {
         }
     }
 
+    /// The tools as MCP lists them, those `keep` takes.
+    pub(crate) fn listed(&self, keep: impl Fn(&str) -> bool) -> Vec<Tool> {
+        self.tools()
+            .into_iter()
+            .filter(|spec| keep(spec.name))
+            .map(|spec| {
+                let schema = spec.parameters().as_object().cloned().unwrap_or_default();
+                Tool::new(spec.name, spec.description, Arc::new(schema))
+                    .with_annotations(ToolAnnotations::new().read_only(spec.read_only))
+            })
+            .collect()
+    }
+
     /// The tools this server has: the registry's shared ones whose part of Spectrum is here.
     pub fn tools(&self) -> Vec<ToolSpec> {
         let has = |spec: &ToolSpec| match spec.name {
@@ -242,12 +255,7 @@ impl ServerHandler for ToolsServer {
         _request: Option<PaginatedRequestParams>,
         _context: RequestContext<RoleServer>,
     ) -> impl Future<Output = Result<ListToolsResult, ErrorData>> + Send + '_ {
-        let listed = self.tools().into_iter().map(|spec| {
-            let schema = spec.parameters().as_object().cloned().unwrap_or_default();
-            Tool::new(spec.name, spec.description, Arc::new(schema))
-                .with_annotations(ToolAnnotations::new().read_only(spec.read_only))
-        });
-        std::future::ready(Ok(ListToolsResult::with_all_items(listed.collect())))
+        std::future::ready(Ok(ListToolsResult::with_all_items(self.listed(|_| true))))
     }
 
     async fn call_tool(

@@ -1,16 +1,14 @@
-//! The accounts and servers Settings talks to: GitHub (spectrum-git), Zotero (spectrum-references)
-//! and the agents' MCP servers (spectrum-ai). Their calls run on the Tokio runtime.
+//! The accounts Settings talks to: GitHub (spectrum-git) and Zotero (spectrum-references). Their calls run
+//! on the Tokio runtime. The agents' MCP servers are `mcp.rs`.
 
 use super::SettingsView;
 use super::catalogue::Field;
-use super::mcp_check::{self, CheckState};
 use super::system::SettingsSync;
 use crate::runtime::spawn_tokio;
 use gpui_kit::{
-    AnyElement, App, Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, Window,
-    div, prelude::*, px,
+    AnyElement, App, Context, FontWeight, IntoElement, ParentElement, Styled, Window, div,
+    prelude::*, px,
 };
-use spectrum_ai::mcp::{McpServer, McpServers, NewServer, VariableStore};
 use spectrum_core::keystore::{KeyStore, SystemSecretStore};
 use spectrum_core::{AppPaths, UserNotice};
 use spectrum_git::github::{
@@ -24,13 +22,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-fn keys(paths: &AppPaths) -> KeyStore<SystemSecretStore> {
+pub(super) fn keys(paths: &AppPaths) -> KeyStore<SystemSecretStore> {
     KeyStore::new(SystemSecretStore::new(paths))
-}
-
-fn mcp(paths: &AppPaths) -> Arc<McpServers> {
-    let store: Arc<dyn VariableStore> = Arc::new(keys(paths));
-    McpServers::new(paths.data_dir.clone(), store)
 }
 
 fn zotero(paths: &AppPaths) -> Zotero {
@@ -488,217 +481,4 @@ impl SettingsView {
             ))
             .into_any_element()
     }
-
-    pub(super) fn load_mcp(&mut self, cx: &mut Context<Self>) {
-        let paths = self.paths.clone();
-        cx.spawn(async move |this, cx| {
-            let list = cx.background_spawn(async move { mcp(&paths).list() }).await;
-            let _ = this.update(cx, |this, cx| {
-                this.state.mcp = Some(list);
-                cx.notify();
-            });
-        })
-        .detach();
-    }
-
-    /// Starts the server isolated, off the UI thread, and shows what it lists, or why it gave nothing; the
-    /// tools it lists are pinned, so it can be switched on.
-    fn check_mcp(&mut self, server: McpServer, cx: &mut Context<Self>) {
-        let name = server.name.clone();
-        self.state
-            .mcp_checks
-            .insert(name.clone(), CheckState::Checking);
-        let paths = self.paths.clone();
-        cx.spawn(async move |this, cx| {
-            let found = spawn_tokio(async move {
-                let servers = mcp(&paths);
-                let found = servers.check(&server.name).await;
-                servers.stop(&server.name).await;
-                found
-            })
-            .await;
-            let state = match found {
-                Ok(Ok(tools)) => CheckState::Found(tools.into_iter().map(Into::into).collect()),
-                Ok(Err(why)) => CheckState::Failed(why.to_string()),
-                Err(err) => CheckState::Failed(format!("The check couldn’t run: {err}")),
-            };
-            let _ = this.update(cx, |this, cx| {
-                this.state.mcp_checks.insert(name, state);
-                cx.notify();
-            });
-        })
-        .detach();
-        cx.notify();
-    }
-
-    /// Adds, removes or switches a server, then lists them again.
-    fn mcp_change(&mut self, change: McpChange, window: &mut Window, cx: &mut Context<Self>) {
-        // a removed server's last check goes with it, so a new server of that name doesn't wear it
-        let removed = match &change {
-            McpChange::Remove(name) => Some(name.clone()),
-            _ => None,
-        };
-        let paths = self.paths.clone();
-        cx.spawn_in(window, async move |this, cx| {
-            let done = spawn_tokio(async move {
-                let servers = mcp(&paths);
-                match change {
-                    McpChange::Add(new) => servers.add(new),
-                    McpChange::Remove(name) => servers.remove(&name).await,
-                    McpChange::On(name, on) => servers.set_on(&name, on).await,
-                }
-                .map_err(|e| e.to_string())
-            })
-            .await;
-            let _ = this.update_in(cx, |this, window, cx| {
-                if let Ok(Err(err)) = done {
-                    Self::say(
-                        window,
-                        cx,
-                        &UserNotice::new("Couldn’t change the MCP servers", err),
-                        Tone::Error,
-                    );
-                }
-                this.forget_fields("mcp-");
-                if let Some(name) = removed {
-                    this.state.mcp_checks.remove(&name);
-                }
-                this.load_mcp(cx);
-            });
-        })
-        .detach();
-    }
-
-    pub(super) fn mcp_section(
-        &mut self,
-        field: &Field,
-        found: bool,
-        theme: &SpectrumTheme,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let nothing: super::Commit = Rc::new(|_, _, _, _| {});
-        let name = self.input("mcp-name", "", "Name", false, nothing.clone(), window, cx);
-        let command = self.input(
-            "mcp-command",
-            "",
-            "Command and arguments, or https:// address",
-            false,
-            nothing,
-            window,
-            cx,
-        );
-        let servers = self.state.mcp.clone().unwrap_or_default();
-        let on = servers.iter().filter(|s| s.on).count();
-        let mut out = div().child(setting_row(
-            theme,
-            field.label,
-            format!("{} · {on} of {} on", field.help, servers.len()),
-            found,
-            div(),
-        ));
-        for (ix, server) in servers.iter().enumerate() {
-            let what = server.url.clone().unwrap_or_else(|| {
-                std::iter::once(server.command.clone())
-                    .chain(server.args.iter().cloned())
-                    .collect::<Vec<_>>()
-                    .join(" ")
-            });
-            let check = self.state.mcp_checks.get(&server.name);
-            let checking = matches!(check, Some(CheckState::Checking));
-            // the row keeps its command, and what Check found after it
-            let help = match check {
-                Some(CheckState::Found(tools)) => format!("{what} · {}", mcp_check::summary(tools)),
-                Some(CheckState::Failed(why)) => format!("{what} · Check failed: {why}"),
-                _ => what,
-            };
-            let (n1, n2) = (server.name.clone(), server.name.clone());
-            let to_check = server.clone();
-            let this = cx.entity().downgrade();
-            let button = PillButton::secondary(
-                SharedString::from(format!("mcp-check-{ix}")),
-                if checking { "Checking…" } else { "Check" },
-            )
-            .disabled(checking)
-            .on_click(cx.listener(move |this, _, _, cx| {
-                this.check_mcp(to_check.clone(), cx);
-            }));
-            out = out.child(setting_row(
-                theme,
-                server.name.clone(),
-                help,
-                false,
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .child(button)
-                    .child(toggle(
-                        SharedString::from(format!("mcp-on-{ix}")),
-                        server.on,
-                        server.name.clone(),
-                        move |on, window, cx: &mut App| {
-                            let on = *on;
-                            let name = n1.clone();
-                            let _ = this.update(cx, |v, cx| {
-                                v.mcp_change(McpChange::On(name, on), window, cx);
-                            });
-                        },
-                    ))
-                    .child(
-                        PillButton::danger(
-                            SharedString::from(format!("mcp-remove-{ix}")),
-                            "Remove",
-                        )
-                        .on_click(cx.listener(
-                            move |this, _, window, cx| {
-                                this.mcp_change(McpChange::Remove(n2.clone()), window, cx);
-                            },
-                        )),
-                    ),
-            ));
-        }
-        out.child(setting_row(
-            theme,
-            "Add server",
-            "A program that speaks MCP over stdio, or a Streamable HTTP address",
-            false,
-            div()
-                .flex()
-                .items_center()
-                .gap(px(6.))
-                .child(field_box(theme, 110.).child(Input::new(&name).appearance(false)))
-                .child(field_box(theme, 200.).child(Input::new(&command).appearance(false)))
-                .child(
-                    PillButton::secondary("mcp-add", "Add").on_click(cx.listener(
-                        |this, _, window, cx| {
-                            let name = this.typed("mcp-name", cx).trim().to_owned();
-                            let typed = this.typed("mcp-command", cx).trim().to_owned();
-                            if name.is_empty() || typed.is_empty() {
-                                return;
-                            }
-                            let mut new = NewServer {
-                                name,
-                                ..NewServer::default()
-                            };
-                            if typed.starts_with("https://") || typed.starts_with("http://") {
-                                new.url = Some(typed);
-                            } else {
-                                let mut words = typed.split_whitespace().map(str::to_owned);
-                                new.command = words.next().unwrap_or_default();
-                                new.args = words.collect();
-                            }
-                            this.mcp_change(McpChange::Add(new), window, cx);
-                        },
-                    )),
-                ),
-        ))
-        .into_any_element()
-    }
-}
-
-enum McpChange {
-    Add(NewServer),
-    Remove(String),
-    On(String, bool),
 }
