@@ -445,3 +445,10 @@ GitHub signed in), so the upgrade path is real. Tick each box; note anything odd
 - [ ] MCP variables are kept with DPAPI, and the Set up help says "encrypted for your Windows account".
 - [ ] The MCP Hosts, Ports and download offer are hidden on Windows, and the Windows footer text shows.
 - [ ] "Use from another agent": Claude Code on Windows connects with the copied command and can compile the project.
+
+## Accessibility and keyboard
+
+- [ ] Narrator reads the icon buttons' names.
+- [ ] Tab reaches the "changes to review" bar; J, K, A, R, E and Esc work there.
+- [ ] The agent's review says "Recycle Bin".
+- [ ] Home's arrow keys and Enter work with a PC keyboard.
