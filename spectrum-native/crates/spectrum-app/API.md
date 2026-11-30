@@ -133,6 +133,11 @@ the crate; the ledger links here.
   through the `LookPrefs` global the shell's canvas reads, editor look/typing/keys). main.rs gives `init` the saved theme and colour style;
   the palette's appearance commands save them too. The OS Reduce Transparency preference is read during settings
   application and on window activation, and forces an opaque canvas and theme surfaces.
+- Settings › Models (11g-3): a "Filter models…" field over the menus' models — `matches_model_filter`
+  reads provider, label, id and note case-insensitively, and `"No model matches “…”"` says when none does.
+  Settings › Prices: a `Currency` picker (all 14) formatting each price as it is typed, every model of every
+  connection listed (not just the ones in use), models.dev's reference price in US dollars beside it, and
+  `Update now`; `set_price` keeps 2.8's per-price `currency` (written only when not US dollars).
 - Keys typed into Settings go to the keystore (`settings::rows::store_key`); settings keep `spectrum-key:` references.
   `WorkspaceView::use_settings(settings, window, cx)` applies a change to an open workspace (PDF paper, compile reads, checks re-run).
 - Settings › Agents' cards (6f, `settings/agents.rs`): `Section::LocalAgents`, grouped by `Group`, each opening to its next

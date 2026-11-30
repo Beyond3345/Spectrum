@@ -12,7 +12,9 @@ the crate; the ledger links here.
   `detect_sync_roots`, `place_of` → `SyncPlace { provider: SyncProvider, rel }`.
 - `settings`: `AppSettings` (2.8 `settings.ts` fields, camelCase, `extra` keeps unknown keys, `from_value`),
   `load_app_settings`, `update_app_settings`; `ProjectSettings`, `read_project_settings`,
-  `update_project_settings`, `project_settings_file`; choice enums (`Theme`, `PdfPageLight`, …).
+  `update_project_settings`, `project_settings_file`; choice enums (`Theme`, `PdfPageLight`, …);
+  `Currency` (2.8's 14, `ALL`/`code`/`symbol`/`name`/`price`) and `AppSettings::currency` (3.0 keeps one
+  for prices; 2.8 kept one on each price, adopted on load).
   Bad JSON file → `CoreError::Unreadable`, never overwritten. Writes are atomic, one lock per file.
 - `project`: `ProjectMeta` (`read_meta`, `write_meta`, `meta_file`), `Registry`/`RegistryEntry`
   (`load_registry`, `update_registry`, `register`), `create_project`, `sanitise_folder_name`,

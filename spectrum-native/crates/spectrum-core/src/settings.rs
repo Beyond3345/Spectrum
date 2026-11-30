@@ -3,6 +3,7 @@
 //! version doesn't know survives a save, and a file that exists but can't be parsed is never overwritten.
 
 mod choices;
+mod currency;
 mod project;
 
 use std::collections::BTreeMap;
@@ -12,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 pub use choices::*;
+pub use currency::Currency;
 pub use project::{
     ProjectSettings, project_settings_file, read_project_settings, update_project_settings,
 };
@@ -132,9 +134,9 @@ pub struct SavedParser {
     pub extra: BTreeMap<String, Value>,
 }
 
-/// The app's settings, field for field as 2.8's `settings.ts` names them. API keys are `spectrum-key:` references
-/// into the keystore, never the keys. `snippets`, `personas`, `project_folders` and `composer_diagrams` stay
-/// JSON (`null` until set) for the crates that own them to read.
+/// The app's settings, field for field as 2.8's `settings.ts` names them (3.0 adds `currency`). API keys are
+/// `spectrum-key:` references into the keystore, never the keys. `snippets`, `personas`, `project_folders` and
+/// `composer_diagrams` stay JSON (`null` until set) for the crates that own them to read.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 #[allow(clippy::struct_excessive_bools)]
@@ -166,6 +168,8 @@ pub struct AppSettings {
     pub reasoning_effort: ReasoningEffort,
     pub model_prices: BTreeMap<String, Value>,
     pub auto_prices: bool,
+    /// 3.0's price currency (2.8 kept a currency on each price): the Prices pane's picker.
+    pub currency: Currency,
     pub hidden_models: BTreeMap<String, Vec<String>>,
     // the search model
     pub search_endpoint: String,
@@ -286,6 +290,7 @@ impl Default for AppSettings {
             reasoning_effort: ReasoningEffort::Default,
             model_prices: BTreeMap::new(),
             auto_prices: true,
+            currency: Currency::Usd,
             hidden_models: BTreeMap::new(),
             search_endpoint: s(),
             search_api_key: s(),
@@ -382,12 +387,14 @@ impl AppSettings {
         let Value::Object(map) = value else {
             return None;
         };
+        // 3.0 writes `currency`; a 2.8 file has none, so a price's own currency speaks for it
+        let stated = map.contains_key("currency");
         let mut settings: Self = json::lenient(map);
-        settings.clean();
+        settings.clean(stated);
         Some(settings)
     }
 
-    fn clean(&mut self) {
+    fn clean(&mut self, currency_stated: bool) {
         let d = Self::default();
         self.glass_clarity = self.glass_clarity.clamp(0.0, 100.0);
         self.sync_highlight_seconds = self.sync_highlight_seconds.clamp(1, 10);
@@ -408,6 +415,18 @@ impl AppSettings {
             self.languages = d.languages;
         }
         self.composer_recent.truncate(8);
+        // 2.8 kept a currency on each price and none in the settings: a file from it opens in the
+        // currency its prices were typed in
+        if !currency_stated && self.currency == Currency::Usd {
+            let stored = self
+                .model_prices
+                .values()
+                .find_map(|price| price.get("currency").and_then(Value::as_str))
+                .and_then(Currency::from_code);
+            if let Some(currency) = stored {
+                self.currency = currency;
+            }
+        }
     }
 }
 
@@ -504,6 +523,30 @@ mod tests {
         assert_eq!(settings, AppSettings::default());
         assert_eq!(settings.languages, ["en-AU"]);
         assert_eq!(settings.serp_engine, SerpEngine::GoogleScholar);
+    }
+
+    #[test]
+    fn the_price_currency_survives_and_falls_back_to_us_dollars() {
+        let s = AppSettings::from_value(json!({
+            "modelPrices": { "gpt-x": { "input": 2.5, "output": 10.0, "currency": "EUR" } }
+        }))
+        .unwrap();
+        assert_eq!(s.currency, Currency::Eur);
+
+        let s = AppSettings::from_value(json!({ "currency": "JPY" })).unwrap();
+        assert_eq!(s.currency, Currency::Jpy);
+
+        // a 3.0 file's own choice stands; only one that names none (2.8's) takes its prices' currency
+        let s = AppSettings::from_value(json!({
+            "currency": "USD",
+            "modelPrices": { "gpt-x": { "input": 2.5, "output": 10.0, "currency": "EUR" } }
+        }))
+        .unwrap();
+        assert_eq!(s.currency, Currency::Usd);
+
+        let s = AppSettings::from_value(json!({ "currency": "XYZ" })).unwrap();
+        assert_eq!(s.currency, Currency::Usd);
+        assert_eq!(serde_json::to_value(&s).unwrap()["currency"], json!("USD"));
     }
 
     #[test]
