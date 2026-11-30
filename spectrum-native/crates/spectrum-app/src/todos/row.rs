@@ -12,7 +12,7 @@ use spectrum_core::todos::{Todo, TodoLink, group_of, ordered_groups};
 use spectrum_theme::{SidebarTab, SpectrumTheme, editor_font_family};
 use spectrum_ui::input::{Input, Textarea};
 use spectrum_ui::menu::{PopupMenu, PopupMenuItem};
-use spectrum_ui::{SpectrumIcon, dot, icon, menu_button, more_dots, tip};
+use spectrum_ui::{SpectrumIcon, dot, icon, icon_menu_button, more_dots, tip};
 
 /// What a row's menu item does to the panel, given the to-do's id.
 type RowAct = dyn Fn(&mut TodosPanel, &str, &mut Window, &mut Context<TodosPanel>);
@@ -112,8 +112,9 @@ impl TodosPanel {
         let has_note = todo.note.is_some();
         let me = cx.entity().downgrade();
         let id = todo.id.clone();
-        menu_button(
+        icon_menu_button(
             SharedString::from(format!("todo-menu-{id}")),
+            "To-do actions",
             more_dots(theme.text_tertiary),
             move |menu: PopupMenu, _, _| {
                 let act = |f: Box<RowAct>| {

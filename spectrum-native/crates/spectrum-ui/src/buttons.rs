@@ -235,6 +235,7 @@ fn run_glyph(compiling: bool, ink: Hsla) -> AnyElement {
 impl RenderOnce for SplitButton {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
         let ink = self.ink;
+        let menu_tip = SharedString::from(format!("{} options", self.label));
         let press = |d: gpui_kit::Stateful<gpui_kit::Div>| d.hover(|s| s.bg(ink.opacity(0.1)));
         div()
             .id(self.id)
@@ -274,6 +275,7 @@ impl RenderOnce for SplitButton {
                     .rounded_r_full()
                     .cursor_pointer()
                     .child(icon(SpectrumIcon::ChevronDown, 12., ink.opacity(0.9)))
+                    .tooltip(crate::tip(menu_tip))
                     .when_some(self.on_menu, |d, f| d.on_click(move |e, w, cx| f(e, w, cx))),
             )
     }

@@ -25,7 +25,8 @@ pub use rows::{
 pub use gpui_kit::assets::IconName;
 pub use icons::{Assets, Icon, SpectrumIcon, folder_symbol, icon};
 pub use sheet::{
-    PillButton, dot, menu_button, more_dots, pastel, sheet, sheet_actions, spectrum_mark, tip,
+    PillButton, dot, icon_menu_button, menu_button, more_dots, pastel, sheet, sheet_actions,
+    spectrum_mark, tip,
 };
 
 /// Text fields: a kit input with Spectrum's theme applied through spectrum-theme.

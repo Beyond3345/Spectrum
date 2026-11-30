@@ -13,16 +13,18 @@ use gpui_kit::{
 use spectrum_theme::SpectrumTheme;
 use spectrum_ui::input::Input;
 use spectrum_ui::menu::PopupMenuItem;
-use spectrum_ui::{Segmented, menu_button, pane_bar};
+use spectrum_ui::{Segmented, icon_menu_button, pane_bar, tip};
 
 /// Below these pane widths the zoom pill, then the fit switch, go into the ··· menu.
 const ZOOM_FROM: f32 = 360.;
 const FIT_FROM: f32 = 520.;
 
 /// A quiet round icon button; `icon` is an asset path (`icons/ui/…` or a Lucide `icons/…`).
+/// `label` is the hover tip, which the glyph alone cannot give.
 pub(super) fn tool_button(
     id: impl Into<ElementId>,
     icon: &'static str,
+    label: impl Into<SharedString>,
     theme: &SpectrumTheme,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut gpui_kit::App) + 'static,
 ) -> gpui_kit::Stateful<gpui_kit::Div> {
@@ -42,6 +44,7 @@ pub(super) fn tool_button(
                 .size(px(15.))
                 .text_color(theme.text_secondary),
         )
+        .tooltip(tip(label))
         .on_click(on_click)
 }
 
@@ -84,6 +87,7 @@ impl PdfPanel {
                     tool_button(
                         "pdf-sidebar",
                         "icons/ui/sidebar.svg",
+                        "Toggle sidebar",
                         theme,
                         on(|p, cx| p.set_sidebar(!p.sidebar_open, p.sidebar_tab, cx)),
                     )
@@ -131,6 +135,7 @@ impl PdfPanel {
                         .child(tool_button(
                             "pdf-zoom-out",
                             "icons/ui/pdf-zoom-out.svg",
+                            "Zoom out",
                             theme,
                             on(|p, cx| p.step(-1, cx)),
                         ))
@@ -146,6 +151,7 @@ impl PdfPanel {
                         .child(tool_button(
                             "pdf-zoom-in",
                             "icons/ui/pdf-zoom-in.svg",
+                            "Zoom in",
                             theme,
                             on(|p, cx| p.step(1, cx)),
                         )),
@@ -204,8 +210,9 @@ impl PdfPanel {
             })
             .when(shown, |bar| {
                 bar.child(
-                    div().flex_none().child(menu_button(
+                    div().flex_none().child(icon_menu_button(
                         "pdf-more",
+                        "More PDF actions",
                         svg()
                             .path("icons/ellipsis.svg")
                             .size(px(15.))
