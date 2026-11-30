@@ -422,8 +422,16 @@ impl ComposerView {
                 _ => None,
             },
             connecting: match &editor.drag {
+                Some(Drag::Draw { from, to }) => Some((*from, *to)),
                 Some(Drag::Connect { start, to, .. }) => Some((*start, *to)),
                 _ => None,
+            },
+            tracing: if editor.trace.is_empty() {
+                Vec::new()
+            } else {
+                let mut points = editor.trace.clone();
+                points.push(editor.trace_to);
+                points
             },
             minimap: self.prefs.minimap,
         };
@@ -479,7 +487,7 @@ impl ComposerView {
             .on_action(cx.listener(Self::on_delete))
             .on_action(cx.listener(Self::on_select_all))
             .on_action(cx.listener(Self::on_cancel))
-            .on_key_down(cx.listener(|this, event, _, cx| this.canvas_key(event, cx)))
+            .on_key_down(cx.listener(Self::canvas_key))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::canvas_down))
             .on_mouse_down(MouseButton::Middle, cx.listener(Self::canvas_down))
             .on_mouse_move(cx.listener(Self::canvas_move))

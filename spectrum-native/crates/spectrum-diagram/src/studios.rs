@@ -2,6 +2,8 @@
 //! Maths & Geometry, Plots & Data, and the rest of Graphs & Flow.
 
 pub mod graphs;
+pub(crate) mod kit;
+pub mod structures;
 
 use crate::studio::Studios;
 use std::sync::Arc;

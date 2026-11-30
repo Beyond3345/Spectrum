@@ -182,6 +182,17 @@ pub(crate) enum Drag {
         start: Pt,
         to: Pt,
     },
+    /// A drawing tool's line from where it was pressed, both ends snapped.
+    Draw {
+        from: Pt,
+        to: Pt,
+    },
+    /// A handle of the selected item, last dragged to `at`.
+    Handle {
+        id: String,
+        handle: String,
+        at: Pt,
+    },
 }
 
 /// The file on disk against what this window last read or wrote.
@@ -214,6 +225,9 @@ pub(crate) struct Editor {
     pub pane: Bounds<Pixels>,
     pub fitted: bool,
     pub drag: Option<Drag>,
+    /// The points clicked so far with a point-by-point tool, and where the pointer is.
+    pub trace: Vec<Pt>,
+    pub trace_to: Pt,
     /// The pointer is over the drawing: where the tool keys answer.
     pub hover: bool,
     pub canvas_focus: FocusHandle,

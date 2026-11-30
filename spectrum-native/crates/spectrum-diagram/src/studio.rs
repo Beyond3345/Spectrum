@@ -215,6 +215,38 @@ pub enum ToolKind {
     Connect,
     /// Click to place: [`Gesture::Place`].
     Place,
+    /// Drag from one point to another: [`Gesture::Draw`]; a click alone is a [`Gesture::Place`].
+    Draw,
+    /// Click point after point, finished with a double-click or Return: [`Gesture::Draw`] with
+    /// every point.
+    Trace,
+}
+
+/// TeX a studio's canvas wants drawn before it can show a drawing as its PDF will: a circuit's
+/// symbols in the drawing's style, one page each. The frame compiles it once with the preview's
+/// compiler, reads each page's outlines and keeps them (`view/sheets.rs`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Sheet {
+    /// Names the sheet in the cache: the same key is the same TeX.
+    pub key: String,
+    /// A whole document.
+    pub tex: String,
+}
+
+/// One page of a [`Sheet`] as TeX drew it: its size and outlines in PDF points from the page's
+/// top-left corner, y down.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct DrawnPage {
+    pub width: f32,
+    pub height: f32,
+    pub shapes: Vec<crate::scene::Shape>,
+}
+
+/// A compiled [`Sheet`]: its pages, and the log (what the TeX wrote with `\typeout`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct DrawnSheet {
+    pub pages: Vec<DrawnPage>,
+    pub log: String,
 }
 
 /// A part on the palette: a click picks its tool, a click on the canvas places it.
@@ -235,6 +267,16 @@ pub struct PaletteGroup {
     pub parts: Vec<Part>,
 }
 
+/// Something to do to the selection: a button in the inspector, and a key over the canvas.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Command {
+    pub id: String,
+    pub label: String,
+    /// A plain key that runs it while the pointer is over the drawing (`r`); upper case is with
+    /// Shift (`R`).
+    pub key: Option<&'static str>,
+}
+
 /// One row of the inspector or the Style menu.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Field {
@@ -242,6 +284,8 @@ pub struct Field {
     pub label: String,
     pub kind: FieldKind,
     pub value: FieldValue,
+    /// The fold it sits in ("Voltage, current and more"); `None`: always shown.
+    pub fold: Option<&'static str>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -351,6 +395,16 @@ pub trait Studio: Send + Sync {
         None
     }
 
+    /// The sheets this drawing's canvas wants that it hasn't asked for yet. A studio that asks
+    /// keeps what comes back ([`Studio::sheet_drawn`]) and draws with it from then on.
+    fn sheets(&self, _drawing: &Drawing) -> Vec<Sheet> {
+        Vec::new()
+    }
+
+    /// A sheet came back: drawn, or why TeX couldn't draw it (user copy). The frame then asks
+    /// for the scene again.
+    fn sheet_drawn(&self, _key: &str, _sheet: Result<&DrawnSheet, &str>) {}
+
     /// The canvas's grid for this drawing.
     fn grid(&self, _drawing: &Drawing) -> GridSpec {
         GridSpec::default()
@@ -362,6 +416,28 @@ pub trait Studio: Send + Sync {
     fn tools(&self, tab: usize) -> Vec<Tool>;
 
     fn palette(&self, drawing: &Drawing, tab: usize) -> Vec<PaletteGroup>;
+
+    /// How a palette part's tool is used, when it isn't a click to place (an Annotate line is
+    /// dragged out: [`ToolKind::Draw`]).
+    fn tool_kind(&self, _tool: &str) -> Option<ToolKind> {
+        None
+    }
+
+    /// What can be done to the selection besides its fields: Turn, Flip. The inspector shows them
+    /// as buttons and the canvas answers their keys.
+    fn commands(&self, _drawing: &Drawing, _selection: &[String]) -> Vec<Command> {
+        Vec::new()
+    }
+
+    /// Runs a command and gives the ids to select next (`None`: nothing changed).
+    fn run(
+        &self,
+        _drawing: &mut Drawing,
+        _selection: &[String],
+        _command: &str,
+    ) -> Option<Vec<String>> {
+        None
+    }
 
     /// Applies a gesture to the drawing and gives the ids to select next (`None`: nothing changed).
     fn gesture(&self, drawing: &mut Drawing, gesture: &Gesture) -> Option<Vec<String>>;

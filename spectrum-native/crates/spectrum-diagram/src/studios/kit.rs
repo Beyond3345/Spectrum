@@ -1,0 +1,457 @@
+//! What the Structures & Mechanics and Maths & Geometry studios share (session 9d): points in the
+//! drawing's own units with y up, numbers as 2.8's JavaScript wrote them (`toPrecision`,
+//! `toFixed`, three decimals in code), colours as typed, and the labels kept clear of the drawing
+//! ([`labels`]).
+
+pub(crate) mod labels;
+
+use crate::format::{js_number, js_round};
+use crate::scene::Paint;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+/// A point in the drawing's units (or cm in a picture), y up.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub(crate) struct P {
+    pub x: f64,
+    pub y: f64,
+}
+
+impl P {
+    pub const fn new(x: f64, y: f64) -> Self {
+        Self { x, y }
+    }
+
+    pub fn dist(self, other: Self) -> f64 {
+        (self.x - other.x).hypot(self.y - other.y)
+    }
+
+    #[must_use]
+    pub fn plus(self, other: Self) -> Self {
+        Self::new(self.x + other.x, self.y + other.y)
+    }
+
+    #[must_use]
+    pub fn minus(self, other: Self) -> Self {
+        Self::new(self.x - other.x, self.y - other.y)
+    }
+
+    #[must_use]
+    pub fn times(self, k: f64) -> Self {
+        Self::new(self.x * k, self.y * k)
+    }
+
+    /// `{ x, y }` read from a model; anything missing is 0.
+    pub fn of(value: &Value) -> Self {
+        let n = |key: &str| value.get(key).and_then(Value::as_f64).unwrap_or(0.);
+        Self::new(n("x"), n("y"))
+    }
+}
+
+/// A length or coordinate for TikZ: at most three decimals, no trailing zeros, never "-0"
+/// (2.8's `num`).
+pub(crate) fn num(value: f64) -> String {
+    let rounded = js_round(value * 1000.) / 1000.;
+    js_number(if rounded == 0. { 0. } else { rounded })
+}
+
+/// A point as a TikZ coordinate: `(1.5,-0.25)`.
+pub(crate) fn at(p: P) -> String {
+    format!("({},{})", num(p.x), num(p.y))
+}
+
+/// A number's digits exactly as its double holds them: the significant digits and the power of
+/// ten of the first (`1234.5` is `12345…`, 3).
+fn exact_digits(magnitude: f64) -> (Vec<u8>, i32) {
+    let text = format!("{magnitude:.800e}");
+    let (mantissa, exponent) = text.split_once('e').unwrap_or((&text, "0"));
+    let digits = mantissa
+        .bytes()
+        .filter(u8::is_ascii_digit)
+        .map(|b| b - b'0')
+        .collect();
+    (digits, exponent.parse().unwrap_or(0))
+}
+
+/// The first `keep` digits rounded as JavaScript rounds (a half goes up in size), back as a number.
+fn rounded(negative: bool, digits: &[u8], exponent: i32, keep: usize) -> f64 {
+    let mut kept = digits.get(..keep).unwrap_or(digits).to_vec();
+    let mut exponent = exponent;
+    if digits.get(keep).is_some_and(|d| *d >= 5) {
+        let mut ix = kept.len();
+        loop {
+            if ix == 0 {
+                kept.insert(0, 1);
+                kept.pop();
+                exponent += 1;
+                break;
+            }
+            ix -= 1;
+            if kept[ix] == 9 {
+                kept[ix] = 0;
+            } else {
+                kept[ix] += 1;
+                break;
+            }
+        }
+    }
+    let mut text = String::with_capacity(kept.len() + 8);
+    if negative {
+        text.push('-');
+    }
+    for (ix, digit) in kept.iter().enumerate() {
+        text.push(char::from(b'0' + digit));
+        if ix == 0 {
+            text.push('.');
+        }
+    }
+    text.push_str(&format!("e{exponent}"));
+    text.parse().unwrap_or(0.)
+}
+
+/// `Number(value.toPrecision(figures))`.
+pub(crate) fn to_precision(value: f64, figures: usize) -> f64 {
+    if value == 0. || !value.is_finite() || figures == 0 {
+        return value;
+    }
+    let (digits, exponent) = exact_digits(value.abs());
+    rounded(value < 0., &digits, exponent, figures)
+}
+
+/// `Number(value.toFixed(places))`.
+pub(crate) fn to_fixed(value: f64, places: i32) -> f64 {
+    if value == 0. || !value.is_finite() {
+        return value;
+    }
+    let (digits, exponent) = exact_digits(value.abs());
+    let keep = exponent + 1 + places;
+    let magnitude = match usize::try_from(keep) {
+        Ok(0) => {
+            // nothing kept: a half or more of the last place is one of it
+            if digits.first().is_some_and(|d| *d >= 5) {
+                format!("1e{}", -places).parse().unwrap_or(0.)
+            } else {
+                0.
+            }
+        }
+        Ok(keep) => rounded(false, &digits, exponent, keep),
+        Err(_) => 0.,
+    };
+    if value < 0. { -magnitude } else { magnitude }
+}
+
+/// A value to some significant figures, as 2.8's `formatValue` writes it: `24`, `-0.125`, `0`.
+pub(crate) fn format_value(value: f64, figures: usize) -> String {
+    if value.abs() < 1e-12 {
+        return "0".into();
+    }
+    js_number(to_precision(value, figures))
+}
+
+/// Text typed into a field, made safe to write into TeX (2.8's `escapeTex`): each of `chars` not
+/// already escaped gets its backslash. A % is escaped everywhere, as TeX reads one as a comment
+/// even in maths; the others only outside `$…$`, where maths uses them.
+pub(crate) fn escape_tex(text: &str, chars: &str) -> String {
+    let in_maths = if chars.contains('%') { "%" } else { "" };
+    let mut out = String::with_capacity(text.len() + 4);
+    let escape = |part: &str, set: &str, out: &mut String| {
+        let mut slashes = 0usize;
+        for c in part.chars() {
+            if c == '\\' {
+                slashes += 1;
+            } else {
+                if set.contains(c) && slashes.is_multiple_of(2) {
+                    out.push('\\');
+                }
+                slashes = 0;
+            }
+            out.push(c);
+        }
+    };
+    // the parts outside and inside $…$ in turn
+    let mut rest = text;
+    loop {
+        let maths = rest.find('$').and_then(|open| {
+            let close = rest[open + 1..].find('$')?;
+            Some((open, open + 1 + close + 1))
+        });
+        let Some((open, end)) = maths else {
+            escape(rest, chars, &mut out);
+            return out;
+        };
+        escape(&rest[..open], chars, &mut out);
+        escape(&rest[open..end], in_maths, &mut out);
+        rest = &rest[end..];
+    }
+}
+
+// ─── colours as typed: an xcolor name or mix (blue!15, red!30!yellow), or '#rrggbb' ───
+
+/// xcolor's own colours (without dvipsnames), as RGB from 0 to 1.
+const XCOLORS: [(&str, [f64; 3]); 19] = [
+    ("red", [1., 0., 0.]),
+    ("green", [0., 1., 0.]),
+    ("blue", [0., 0., 1.]),
+    ("cyan", [0., 1., 1.]),
+    ("magenta", [1., 0., 1.]),
+    ("yellow", [1., 1., 0.]),
+    ("black", [0., 0., 0.]),
+    ("white", [1., 1., 1.]),
+    ("gray", [0.5, 0.5, 0.5]),
+    ("darkgray", [0.25, 0.25, 0.25]),
+    ("lightgray", [0.75, 0.75, 0.75]),
+    ("brown", [0.75, 0.5, 0.25]),
+    ("lime", [0.75, 1., 0.]),
+    ("olive", [0.5, 0.5, 0.]),
+    ("orange", [1., 0.5, 0.]),
+    ("pink", [1., 0.75, 0.75]),
+    ("purple", [0.75, 0., 0.25]),
+    ("teal", [0., 0.5, 0.5]),
+    ("violet", [0.5, 0., 0.5]),
+];
+
+fn xcolor(name: &str) -> Option<[f64; 3]> {
+    XCOLORS.iter().find(|(n, _)| *n == name).map(|(_, c)| *c)
+}
+
+fn is_hex(value: &str) -> bool {
+    value.len() == 7
+        && value.starts_with('#')
+        && value[1..].bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// A colour the code can write as it is: `#rrggbb`, or xcolor's own names with their mixes
+/// (`blue!15`, `red!30!yellow`); never a name xcolor alone doesn't have, or a word that's no colour.
+pub(crate) fn is_colour(value: &str) -> bool {
+    if is_hex(value) {
+        return true;
+    }
+    // ^[a-z]+(?:![0-9]{1,3}(?:\.[0-9]+)?(?:![a-z]+)?)*$ with every name one of xcolor's
+    let name = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_lowercase());
+    let percent = |part: &str| {
+        let (whole, decimals) = part.split_once('.').map_or((part, None), |(w, d)| (w, Some(d)));
+        (1..=3).contains(&whole.len())
+            && whole.bytes().all(|b| b.is_ascii_digit())
+            && decimals.is_none_or(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()))
+    };
+    value.split('!').enumerate().all(|(ix, part)| {
+        if ix % 2 == 1 {
+            percent(part)
+        } else {
+            name(part) && xcolor(part).is_some()
+        }
+    })
+}
+
+/// `#rrggbb` as an xcolor colour written in place, so the picture needs no `\definecolor`.
+pub(crate) fn latex_colour(hex: &str) -> String {
+    let part = |at: usize| {
+        hex.get(at..at + 2)
+            .and_then(|h| u8::from_str_radix(h, 16).ok())
+            .unwrap_or(0)
+    };
+    format!("{{rgb,255:red,{};green,{};blue,{}}}", part(1), part(3), part(5))
+}
+
+/// A colour for a TikZ option: an xcolor expression as typed, `#rrggbb` written in place.
+pub(crate) fn tikz_colour(value: &str) -> String {
+    if is_hex(value) {
+        latex_colour(value)
+    } else {
+        value.to_owned()
+    }
+}
+
+/// A colour for the canvas, worked out as xcolor does (2.8's `colourCss`): a mix with white
+/// (`blue!15`) is that much of the colour in white. A name xcolor alone doesn't know is grey.
+pub(crate) fn colour_paint(value: &str) -> Paint {
+    if let Some(paint) = Paint::hex(value).filter(|_| is_hex(value)) {
+        return paint;
+    }
+    let grey = [0.5, 0.5, 0.5];
+    let lower = value.to_lowercase();
+    let mut parts = lower.split('!');
+    let first = parts.next().unwrap_or_default();
+    let rest: Vec<&str> = parts.collect();
+    // the colour so far, and how much of it there is over white
+    let mut rgb = xcolor(first).unwrap_or(grey);
+    let mut strength = if first == "white" { 0. } else { 1. };
+    for pair in rest.chunks(2) {
+        let p = pair[0].parse::<f64>().unwrap_or(0.).min(100.) / 100.;
+        let other = pair.get(1).copied().unwrap_or("white");
+        if other == "white" {
+            strength *= p;
+        } else {
+            let second = xcolor(other).unwrap_or(grey);
+            for k in 0..3 {
+                rgb[k] = p * (rgb[k] * strength + 1. - strength) + (1. - p) * second[k];
+            }
+            strength = 1.;
+        }
+    }
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "0 to 255 by construction"
+    )]
+    let channel = |c: f64| js_round((c * strength + 1. - strength) * 255.).clamp(0., 255.) as u8;
+    Paint::Rgb(channel(rgb[0]), channel(rgb[1]), channel(rgb[2]))
+}
+
+// ─── a line's thickness and colour as options (2.8's vectors/code.ts, which Structures shares) ───
+
+/// TikZ's own line widths by name.
+pub(crate) const WIDTHS: [&str; 7] = [
+    "ultra thin",
+    "very thin",
+    "thin",
+    "semithick",
+    "thick",
+    "very thick",
+    "ultra thick",
+];
+
+/// A line's thickness: one of TikZ's names, or a width in pt.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Thickness {
+    Named(String),
+    Pt(f64),
+}
+
+impl Thickness {
+    pub fn to_value(&self) -> Value {
+        match self {
+            Self::Named(name) => Value::from(name.as_str()),
+            Self::Pt(width) => Value::from(*width),
+        }
+    }
+}
+
+/// A thickness read back: a TikZ name, or a width in pt up to 20.
+pub(crate) fn as_thickness(raw: Option<&Value>) -> Option<Thickness> {
+    match raw? {
+        Value::String(name) if WIDTHS.contains(&name.as_str()) => {
+            Some(Thickness::Named(name.clone()))
+        }
+        Value::Number(n) => n
+            .as_f64()
+            .filter(|w| *w > 0. && *w <= 20.)
+            .map(Thickness::Pt),
+        _ => None,
+    }
+}
+
+/// A colour as an option: `blue!50` as it is, a picked one (`#rrggbb`) written in place; black,
+/// TikZ's own, not at all.
+pub(crate) fn colour_option(colour: Option<&str>, key: &str) -> String {
+    match colour {
+        None | Some("" | "black") => String::new(),
+        Some(c) if c.starts_with('#') => format!("{key}={}", latex_colour(c)),
+        Some(c) if key == "color" => c.to_owned(),
+        Some(c) => format!("{key}={c}"),
+    }
+}
+
+pub(crate) fn width_option(width: Option<&Thickness>) -> String {
+    match width {
+        None => String::new(),
+        Some(Thickness::Pt(w)) => format!("line width={}pt", num(*w)),
+        Some(Thickness::Named(name)) => name.clone(),
+    }
+}
+
+/// Points along a cubic Bézier, both ends included (2.8's `cubicPoints`, 24 steps).
+pub(crate) fn cubic_points(a: P, c1: P, c2: P, b: P, steps: u32) -> Vec<P> {
+    (0..=steps)
+        .map(|i| {
+            let t = f64::from(i) / f64::from(steps);
+            let (w0, w1, w2, w3) = (
+                (1. - t).powi(3),
+                3. * t * (1. - t).powi(2),
+                3. * t * t * (1. - t),
+                t.powi(3),
+            );
+            P::new(
+                w0 * a.x + w1 * c1.x + w2 * c2.x + w3 * b.x,
+                w0 * a.y + w1 * c1.y + w2 * c2.y + w3 * b.y,
+            )
+        })
+        .collect()
+}
+
+/// JavaScript's `\s`.
+pub(crate) fn js_space(c: char) -> bool {
+    matches!(
+        c,
+        '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'
+            ..='\u{200a}' | '\u{2028}' | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}' | '\u{feff}'
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn numbers_as_javascript_writes_them() {
+        assert_eq!(num(-0.0001), "0");
+        assert_eq!(num(0.1 + 0.2), "0.3");
+        assert_eq!(num(-1.23456), "-1.235");
+        assert_eq!(num(2.0005), "2.001");
+        // toPrecision rounds the exact value, a half going up in size
+        assert_eq!(format_value(2.5, 1), "3");
+        assert_eq!(format_value(-2.5, 1), "-3");
+        assert_eq!(format_value(0.15, 1), "0.1");
+        assert_eq!(format_value(1.005, 3), "1");
+        assert_eq!(format_value(24., 3), "24");
+        assert_eq!(format_value(12.345_678, 4), "12.35");
+        assert_eq!(format_value(99.96, 3), "100");
+        assert_eq!(format_value(0.000_123_456, 3), "0.000123");
+        assert_eq!(format_value(1234.5, 3), "1230");
+        assert_eq!(format_value(1e-13, 3), "0");
+        assert_eq!(format_value(1.234e-8, 2), "1.2e-8");
+        assert_eq!(js_number(to_precision(2.999_999_999_999_999_6, 12)), "3");
+        assert_eq!(js_number(to_fixed(4e-12, 9)), "0");
+        assert_eq!(js_number(to_fixed(0.000_000_000_5, 9)), "1e-9");
+        assert_eq!(js_number(to_fixed(-1.234_567_890_15, 9)), "-1.23456789");
+        assert_eq!(js_number(to_fixed(2.5, 0)), "3");
+        assert_eq!(js_number(to_fixed(0.4, 0)), "0");
+        assert_eq!(js_number(to_fixed(123.456, 1)), "123.5");
+    }
+
+    #[test]
+    fn colours_as_typed() {
+        for good in ["blue!15", "red!30!yellow", "#1a2B3c", "black", "teal!12.5"] {
+            assert!(is_colour(good), "{good}");
+        }
+        for bad in ["RoyalBlue", "thick", "blue!", "blue!1000", "#12345", ""] {
+            assert!(!is_colour(bad), "{bad}");
+        }
+        assert_eq!(tikz_colour("#ff8000"), "{rgb,255:red,255;green,128;blue,0}");
+        assert_eq!(tikz_colour("blue!15"), "blue!15");
+        assert_eq!(colour_paint("blue!15"), Paint::Rgb(217, 217, 255));
+        assert_eq!(colour_paint("red!30!yellow"), Paint::Rgb(255, 179, 0));
+        assert_eq!(colour_paint("nonsense"), Paint::Rgb(128, 128, 128));
+        assert_eq!(colour_option(Some("black"), "color"), "");
+        assert_eq!(colour_option(Some("blue!50"), "color"), "blue!50");
+        assert_eq!(colour_option(Some("blue!50"), "fill"), "fill=blue!50");
+        assert_eq!(
+            colour_option(Some("#000000"), "color"),
+            "color={rgb,255:red,0;green,0;blue,0}"
+        );
+        assert_eq!(width_option(Some(&Thickness::Pt(1.25))), "line width=1.25pt");
+        assert_eq!(
+            width_option(as_thickness(Some(&Value::from("thick"))).as_ref()),
+            "thick"
+        );
+        assert_eq!(as_thickness(Some(&Value::from(25))), None);
+    }
+
+    #[test]
+    fn text_is_escaped_as_2_8_escaped_it() {
+        assert_eq!(escape_tex("50% of $a%b$", "%"), "50\\% of $a\\%b$");
+        assert_eq!(escape_tex("a\\%b", "%"), "a\\%b");
+        assert_eq!(escape_tex("a\\\\%b", "%"), "a\\\\\\%b");
+        assert_eq!(escape_tex("R&D $x_1$ a_b", "%&#_"), "R\\&D $x_1$ a\\_b");
+    }
+}
