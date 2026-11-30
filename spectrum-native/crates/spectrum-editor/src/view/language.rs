@@ -40,6 +40,14 @@ pub enum LanguageEvent {
     FixCommand(String),
     /// Format the document (⇧⌥F).
     Format,
+    /// A reference library item was picked from the completion list: `key` went in at `at`.
+    /// The owner adds its entry to the `.bib` and, when the `.bib` has it under another key,
+    /// puts that one in its place.
+    LibraryPicked {
+        item_key: String,
+        key: String,
+        at: usize,
+    },
 }
 
 impl EventEmitter<LanguageEvent> for EditorView {}
