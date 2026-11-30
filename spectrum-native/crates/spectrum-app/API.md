@@ -43,6 +43,8 @@ the crate; the ledger links here.
   executable or in `$SPECTRUM_ENGINES`. Build folder: `<cache>/<project id>/build/<main>`; SyncTeX in `<cache>/<id>/synctex`.
 - Jumps: `jump_to(rel, Jump::{Line(n), Range(bytes)})`, `show_in_pdf` (the cursor's line, pulsed in the PDF),
   `jump_from_pdf(page, x, y)` (what a double-click on the PDF does). LaTeX by `SynctexStore`; Typst/Markdown by words.
+- Find references (⇧F12): the server's places listed under the editor, `show_usages(Vec<Usage { rel, line, column, text }>)`,
+  `usages()`, `go_to_usage(i)`, `close_usages()` (also after a rename).
 - Layout: `ViewMode::{Editor, Split, Pdf}` (`view_mode`, `set_view_mode`), `tools_open` / `set_tools_open`, `pdf() -> &Entity<PdfPanel>`.
 - Checks: TexLab (`built_in("texlab")` or the PATH's) and Tinymist (`Engines::tinymist`) start per project when found;
   spelling and grammar run 350 ms after typing stops (dictionaries: `$SPECTRUM_DICTIONARIES`, `../Resources/dictionaries`,

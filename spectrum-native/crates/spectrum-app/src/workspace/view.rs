@@ -781,6 +781,7 @@ impl WorkspaceView {
                 d.child(self.tab_strip(theme, cx))
             })
             .child(div().flex_1().min_h_0().bg(theme.bg_code).child(body))
+            .children(self.usages_panel(theme, cx))
             .children(self.figure_panel(theme, cx))
     }
 

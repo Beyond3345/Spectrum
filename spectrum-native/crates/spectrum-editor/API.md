@@ -109,8 +109,8 @@ the crate; the ledger links here.
   (accepted only while the pointer rests in `range`), `hover()`; `show_fixes(FixMenu { range, title, items: Vec<FixItem {
   label, kind: FixKind, action: FixAction::{Replace, Edit, Command} }> })`, `fixes()`, `choose_fix(ix)`.
   `EditorView` emits `LanguageEvent::{Complete { offset, explicit }, Hover { offset } (after HOVER_DELAY), Definition
-  (F12, ⌘/Ctrl-click), Rename (F2), Fixes (right-click on an underline, ⌘. / Ctrl+.), FixCommand(String), Format (⇧⌥F)}`.
-  Actions: `ShowCompletions`, `GoToDefinition`, `RenameSymbol`, `ShowFixes`, `FormatDocument`.
+  (F12, ⌘/Ctrl-click), References (⇧F12), Rename (F2), Fixes (right-click on an underline, ⌘. / Ctrl+.), FixCommand(String), Format (⇧⌥F)}`.
+  Actions: `ShowCompletions`, `GoToDefinition`, `FindReferences`, `RenameSymbol`, `ShowFixes`, `FormatDocument`.
 - Insert and the whole outline (2f). `insert::insert_entries(Option<Language>) -> Vec<InsertEntry::{Item(&InsertItem { label,
   icon: IconName, text, select, block, packages }), Figure, Table, Diagram, Separator}>` (2.8's Insert (+) per language; LaTeX
   adds Footnote, Comment, Link), `insert::layout_insert(doc, from, to, text, InsertLayout::{Inline, Block, Float})`,

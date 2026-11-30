@@ -78,6 +78,8 @@ actions!(
         ShowCompletions,
         /// Goes to where the label, citation, command or file at the cursor is defined.
         GoToDefinition,
+        /// Lists where the label, citation key or command at the cursor is used.
+        FindReferences,
         /// Renames the label, citation key or command at the cursor across the project.
         RenameSymbol,
         /// Shows the quick fixes for the underline at the cursor.
@@ -111,6 +113,7 @@ pub fn init(cx: &mut App) {
         "backspace" => Backspace, "shift-backspace" => Backspace, "delete" => Delete,
         "enter" => Newline, "tab" => Tab, "shift-tab" => Outdent, "escape" => Cancel,
         "ctrl-space" => ShowCompletions, "f12" => GoToDefinition, "f2" => RenameSymbol,
+        "shift-f12" => FindReferences,
         "shift-alt-f" => FormatDocument,
     }
     super::find_bar::bind_keys(&mut bindings);
@@ -233,6 +236,9 @@ pub(super) fn bind(mut root: Div, cx: &mut Context<EditorView>) -> Div {
         }))
         .on_action(cx.listener(|this, _: &GoToDefinition, _, cx| {
             this.ask_at_cursor(|offset| super::LanguageEvent::Definition { offset }, cx);
+        }))
+        .on_action(cx.listener(|this, _: &FindReferences, _, cx| {
+            this.ask_at_cursor(|offset| super::LanguageEvent::References { offset }, cx);
         }))
         .on_action(cx.listener(|this, _: &RenameSymbol, _, cx| {
             this.ask_at_cursor(|offset| super::LanguageEvent::Rename { offset }, cx);

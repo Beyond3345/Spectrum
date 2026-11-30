@@ -37,6 +37,7 @@ mod suggest;
 mod todos;
 mod told;
 mod tools;
+mod usages;
 mod view;
 mod words;
 
@@ -74,6 +75,7 @@ pub use files::FileKind;
 pub(crate) use grammar::{project_languages, set_project_languages};
 pub use jump::Jump;
 pub use logs::LogFilter;
+pub use usages::Usage;
 pub(crate) use words::{add_word, read_words, remove_word, user_dictionary};
 
 /// What the workspace shows beside the sidebar (2.8's Editor / Split / PDF, Cmd/Ctrl+1 2 3).
@@ -162,6 +164,8 @@ pub struct WorkspaceView {
     pending_jump: Option<(PathBuf, Jump)>,
     /// The pending jump came from the PDF: its line is lit when it lands.
     flash_landing: bool,
+    /// ⇧F12's list under the editor, while it is open.
+    usages: Option<Vec<usages::Usage>>,
     /// The last "couldn't find it" a jump showed, so it isn't said twice running.
     jump_notice: Option<String>,
     /// The open file's headings, for the Outline.
@@ -443,6 +447,7 @@ impl WorkspaceView {
             preview: None,
             pending_jump: None,
             flash_landing: false,
+            usages: None,
             jump_notice: None,
             outline: Vec::new(),
             outline_task: Task::ready(()),

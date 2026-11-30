@@ -870,6 +870,7 @@ Below threshold the drain current depends exponentially on the gate voltage \cit
             })
             .unwrap();
             settle(cx);
+            find_references(cx, window, &workspace, suffix);
             cx.update_window(window.into(), |_, window, cx| {
                 workspace.update(cx, |w, cx| w.open_floats(FloatsTab::Figure, window, cx));
                 let panel = workspace.read(cx).floats().unwrap().clone();
@@ -922,6 +923,36 @@ Below threshold the drain current depends exponentially on the gate voltage \cit
             assert!(source.contains("S[table-format=-2.1]"), "{source}");
             save(cx, window, &format!("insert-table-{suffix}"));
         }
+    }
+
+    /// ⇧F12's list under the editor (session 5c, LS5), with a line too long for it.
+    fn find_references(
+        cx: &mut VisualTestAppContext,
+        window: WindowHandle<Root>,
+        workspace: &Entity<Workspace>,
+        suffix: &str,
+    ) {
+        cx.update(|cx| {
+            workspace.update(cx, |w, cx| {
+                let usage = |rel: &str, line, text: &str| spectrum_app::workspace::Usage {
+                    rel: rel.into(),
+                    line,
+                    column: 0,
+                    text: text.into(),
+                };
+                w.show_usages(
+                    vec![
+                        usage("main.tex", 3, "\\section{Results}\\label{sec:results}"),
+                        usage("chapters/discussion-of-the-measured-results.tex", 41, "As \\ref{sec:results} shows, the cascode stage keeps its gain across the whole band while the common-source stage loses a third of it."),
+                        usage("appendix.tex", 7, "See \\ref{sec:results}."),
+                    ],
+                    cx,
+                );
+            });
+        });
+        settle(cx);
+        save(cx, window, &format!("find-references-{suffix}"));
+        cx.update(|cx| workspace.update(cx, Workspace::close_usages));
     }
 
     /// Settings (Blueprints 3 and 12): Appearance, Providers, Shortcuts, Engines, a search, and the

@@ -40,7 +40,7 @@ pub(super) struct LanguageGlue {
     hover: Option<Task<()>>,
     fixes: Option<Task<()>>,
     symbols: Option<Task<()>>,
-    other: Option<Task<()>>,
+    pub(super) other: Option<Task<()>>,
     pub rename: Option<super::rename::RenameSheet>,
 }
 
@@ -318,6 +318,9 @@ impl WorkspaceView {
             LanguageEvent::Complete { offset, .. } => self.server_completions(ix, *offset, cx),
             LanguageEvent::Hover { offset } => self.hover(ix, *offset, cx),
             LanguageEvent::Definition { offset } => self.go_to_definition(ix, *offset, window, cx),
+            LanguageEvent::References { offset } => {
+                self.find_references(ix, *offset, window, cx);
+            }
             LanguageEvent::Rename { offset } => self.start_rename(ix, *offset, window, cx),
             LanguageEvent::Fixes { offset } => self.fixes(ix, *offset, cx),
             LanguageEvent::FixCommand(command) => self.fix_command(command, window, cx),

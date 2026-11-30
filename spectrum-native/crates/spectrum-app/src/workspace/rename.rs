@@ -213,6 +213,8 @@ impl WorkspaceView {
                     });
                 }
                 this.cancel_rename(window, cx);
+                // ⇧F12's list named the old name on lines that have moved
+                this.usages = None;
                 let notice = spectrum_core::UserNotice::new(
                     "Renamed",
                     format!(
