@@ -78,11 +78,7 @@ pub(crate) fn hand_edits(own: &str, typed: &str) -> Vec<RawBlock> {
             for (ix, line) in own_lines[i..next_i].iter().enumerate() {
                 raw.push(RawBlock {
                     anchor: Anchor::In(key('=', *line)),
-                    text: if ix == 0 {
-                        added.clone()
-                    } else {
-                        String::new()
-                    },
+                    text: if ix == 0 { added.clone() } else { String::new() },
                 });
             }
         } else if !added.is_empty() {

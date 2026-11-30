@@ -588,7 +588,10 @@ mod tests {
         );
         let clear = label(P::new(2., 1.), "$G$", Anchor::South, Some(P::new(2., 0.9)));
         let placed = place_labels(
-            &[(clear.clone(), P::default()), (on_it.clone(), P::default())],
+            &[
+                (clear.clone(), P::default()),
+                (on_it.clone(), P::default()),
+            ],
             &shapes,
         );
         // the clear one stays; the other moves until it touches nothing

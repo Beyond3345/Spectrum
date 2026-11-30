@@ -216,7 +216,9 @@ fn xcolor(name: &str) -> Option<[f64; 3]> {
 }
 
 fn is_hex(value: &str) -> bool {
-    value.len() == 7 && value.starts_with('#') && value[1..].bytes().all(|b| b.is_ascii_hexdigit())
+    value.len() == 7
+        && value.starts_with('#')
+        && value[1..].bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 /// A colour the code can write as it is: `#rrggbb`, or xcolor's own names with their mixes
@@ -228,9 +230,7 @@ pub(crate) fn is_colour(value: &str) -> bool {
     // ^[a-z]+(?:![0-9]{1,3}(?:\.[0-9]+)?(?:![a-z]+)?)*$ with every name one of xcolor's
     let name = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_lowercase());
     let percent = |part: &str| {
-        let (whole, decimals) = part
-            .split_once('.')
-            .map_or((part, None), |(w, d)| (w, Some(d)));
+        let (whole, decimals) = part.split_once('.').map_or((part, None), |(w, d)| (w, Some(d)));
         (1..=3).contains(&whole.len())
             && whole.bytes().all(|b| b.is_ascii_digit())
             && decimals.is_none_or(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()))
@@ -251,12 +251,7 @@ pub(crate) fn latex_colour(hex: &str) -> String {
             .and_then(|h| u8::from_str_radix(h, 16).ok())
             .unwrap_or(0)
     };
-    format!(
-        "{{rgb,255:red,{};green,{};blue,{}}}",
-        part(1),
-        part(3),
-        part(5)
-    )
+    format!("{{rgb,255:red,{};green,{};blue,{}}}", part(1), part(3), part(5))
 }
 
 /// A colour for a TikZ option: an xcolor expression as typed, `#rrggbb` written in place.
@@ -390,13 +385,7 @@ pub(crate) fn js_space(c: char) -> bool {
     matches!(
         c,
         '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'
-            ..='\u{200a}'
-                | '\u{2028}'
-                | '\u{2029}'
-                | '\u{202f}'
-                | '\u{205f}'
-                | '\u{3000}'
-                | '\u{feff}'
+            ..='\u{200a}' | '\u{2028}' | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}' | '\u{feff}'
     )
 }
 
@@ -451,10 +440,7 @@ mod tests {
             colour_option(Some("#000000"), "color"),
             "color={rgb,255:red,0;green,0;blue,0}"
         );
-        assert_eq!(
-            width_option(Some(&Thickness::Pt(1.25))),
-            "line width=1.25pt"
-        );
+        assert_eq!(width_option(Some(&Thickness::Pt(1.25))), "line width=1.25pt");
         assert_eq!(
             width_option(as_thickness(Some(&Value::from("thick"))).as_ref()),
             "thick"
