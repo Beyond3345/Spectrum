@@ -604,3 +604,53 @@ fn a_found_reference_opens_its_file_at_its_line(cx: &mut TestAppContext) {
     t.update(|w, _, cx| w.close_usages(cx));
     t.cx.read(|cx| assert!(t.workspace.read(cx).usages().is_none()));
 }
+
+/// LS7: Compile checks the document and the chapter it pulls in first (the chapter closed, the main
+/// file as typed); the sheet lists each mistake, one goes to its line, and nothing compiles.
+#[gpui_kit::test]
+fn the_syntax_check_lists_mistakes_and_goes_to_one(cx: &mut TestAppContext) {
+    let broken = MAIN_TEX.replace("\\section{Functions}", "\\section{Functions");
+    let chapter = "\\section{A worked example}\nFind the domain }.\n";
+    let mut t = open(&[("main.tex", &broken), ("chapters/one.tex", chapter)], cx);
+    t.open_file("main.tex");
+    t.update(|w, window, cx| w.compile(false, window, cx));
+    t.wait("the syntax check's question", |w, _| {
+        w.syntax_question().is_some()
+    });
+    let found: Vec<(String, usize, String)> = t.cx.read(|cx| {
+        let (doc, found) = t.workspace.read(cx).syntax_question().unwrap();
+        assert_eq!(doc, Path::new("main.tex"));
+        found
+            .iter()
+            .map(|f| {
+                let file = f.file.to_string_lossy().replace('\\', "/");
+                (file, f.line, f.message.clone())
+            })
+            .collect()
+    });
+    assert_eq!(
+        found,
+        [
+            ("main.tex".into(), 2, "A { that’s never closed".into()),
+            (
+                "chapters/one.tex".into(),
+                1,
+                "A } that closes nothing".into()
+            ),
+        ]
+    );
+    t.update(|w, window, cx| w.syntax_go(1, window, cx));
+    t.wait("the chapter at its line", |w, cx| {
+        w.open_file() == Some(Path::new("chapters/one.tex"))
+            && w.editor().is_some_and(|e| {
+                let e = e.read(cx);
+                let buffer = e.document().read(cx).buffer();
+                buffer.offset_to_point(e.selections().primary().head).line == 1
+            })
+    });
+    t.cx.read(|cx| {
+        let w = t.workspace.read(cx);
+        assert!(w.syntax_question().is_none());
+        assert!(!w.is_compiling() && w.last_compile().is_none());
+    });
+}

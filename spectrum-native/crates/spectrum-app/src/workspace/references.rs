@@ -293,17 +293,19 @@ impl WorkspaceView {
     }
 
     /// The project's Zotero collection follows the entries just written.
-    fn bib_written(&mut self, added: Vec<String>, cx: &mut Context<Self>) {
+    pub(super) fn bib_written(&mut self, added: Vec<String>, cx: &mut Context<Self>) {
         if let Some(panel) = &self.refs.research {
             panel.update(cx, |p, cx| p.zotero_sync(added, cx));
             return;
         }
         let paths = cx.try_global::<crate::shell::Paths>().map(|p| p.0.clone());
         let root = self.root.clone();
+        let pulling = crate::github::hub(cx).read(cx).pulling(&root);
         cx.spawn(async move |_, _| {
             let zotero = services::zotero(paths.as_ref());
             let options = SyncOptions {
                 added,
+                pulling,
                 ..SyncOptions::default()
             };
             let _ = spawn_tokio(async move { zotero.sync_collection(&root, &options).await }).await;

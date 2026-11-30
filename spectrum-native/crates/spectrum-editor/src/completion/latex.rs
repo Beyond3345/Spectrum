@@ -95,7 +95,7 @@ static DATA: LazyLock<Data> = LazyLock::new(|| {
     })
 });
 
-fn re(pattern: &str) -> Regex {
+pub(crate) fn re(pattern: &str) -> Regex {
     // the patterns are constants; a broken one is a bug the tests catch
     Regex::new(pattern).unwrap_or_else(|_| Regex::new("$^").unwrap_or_else(|_| unreachable!()))
 }
@@ -761,6 +761,12 @@ fn arg_context(text: &str, pos: usize) -> Option<(String, usize)> {
     let list = COMMENT.replace_all(&caps[2], "");
     let typed = list[list.rfind(',').map_or(0, |at| at + 1)..].trim_start();
     Some((command.to_owned(), pos - typed.len()))
+}
+
+/// Where the key being typed in a `\cite{…}` argument starts, and the key so far.
+pub(crate) fn cite_at(text: &str, cursor: usize) -> Option<(usize, &str)> {
+    let (command, from) = arg_context(text, cursor)?;
+    is_cite_command(&command).then(|| (from, &text[from..cursor]))
 }
 
 fn name_of(path: &str) -> &str {

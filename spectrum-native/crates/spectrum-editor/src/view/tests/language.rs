@@ -99,6 +99,37 @@ fn the_servers_items_join_the_list(cx: &mut TestAppContext) {
     assert_eq!(shown.iter().filter(|l| *l == "text").count(), 1);
 }
 
+/// Z4: the library's items list under the project's keys; taking one puts its key in and says so.
+#[gpui::test]
+fn a_library_item_lists_last_and_its_pick_is_told(cx: &mut TestAppContext) {
+    let (view, cx) = editor("See \\cite{vas}", cx);
+    let seen = events(&view, cx);
+    set_cursor(&view, cx, 13);
+    cx.update(|_, cx| view.update(cx, |v, cx| v.show_completions(false, cx)));
+    cx.run_until_parked();
+    let mut item = CompletionItem::new("vaswani2017", CompletionKind::Citation, 10);
+    item.filter = Some("vaswani2017 Attention Is All You Need Vaswani 2017".into());
+    item.library = Some("ABCD1234".into());
+    let own = CompletionItem::new("vasquez", CompletionKind::Citation, 10);
+    cx.update(|_, cx| {
+        view.update(cx, |v, cx| {
+            v.add_server_completions(13, vec![own], cx);
+            v.add_library_completions(13, vec![item], cx);
+        });
+    });
+    assert_eq!(labels(&view, cx), ["vasquez", "vaswani2017"]);
+    cx.simulate_keystrokes("down enter");
+    assert_eq!(text(&view, cx), "See \\cite{vaswani2017}");
+    assert_eq!(
+        seen.borrow().last(),
+        Some(&LanguageEvent::LibraryPicked {
+            item_key: "ABCD1234".into(),
+            key: "vaswani2017".into(),
+            at: 10,
+        })
+    );
+}
+
 #[gpui::test]
 fn hover_shows_where_the_pointer_rests_and_goes_on_a_key(cx: &mut TestAppContext) {
     let (view, cx) = editor("See \\ref{sec:intro} here", cx);

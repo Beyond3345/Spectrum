@@ -997,6 +997,7 @@ impl Render for WorkspaceView {
             .children(self.rename_sheet(&theme, cx))
             .children(self.github_sheet(&theme, cx))
             .children(self.disk_sheet(&theme, cx))
+            .children(self.syntax_sheet(&theme, cx))
             .children(self.todo_prompt(&theme, cx))
             .children(
                 self.save_template_view()
