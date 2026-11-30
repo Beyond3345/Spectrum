@@ -670,6 +670,39 @@ impl ReferenceHelper {
                 })
             },
         );
+        let edition_menu = (!c.editions.is_empty()).then(|| {
+            let (editions, this) = (c.editions.clone(), cx.entity().downgrade());
+            menu_button(
+                ("edition-menu", ix),
+                div()
+                    .px(px(7.))
+                    .py(px(3.))
+                    .rounded(px(6.))
+                    .border_1()
+                    .border_color(theme.border)
+                    .bg(theme.bg_panel)
+                    .text_size(px(11.))
+                    .text_color(theme.text_secondary)
+                    .child(format!("Edition ({}) ▾", c.editions.len())),
+                move |menu, _, _| {
+                    editions.iter().fold(menu, |menu, e| {
+                        let (e2, this) = (e.clone(), this.clone());
+                        menu.item(
+                            PopupMenuItem::new(spectrum_references::edition_label(e)).on_click(
+                                move |_, window, cx| {
+                                    let _ = this.update(cx, |h, cx| {
+                                        if let Some(card) = h.cards.get_mut(ix) {
+                                            card.use_edition(&e2, window, cx);
+                                        }
+                                        cx.notify();
+                                    });
+                                },
+                            ),
+                        )
+                    })
+                },
+            )
+        });
         let status = if problems.any() {
             tags::badge(
                 problems.first().unwrap_or_default(),
@@ -691,6 +724,7 @@ impl ReferenceHelper {
             .border_b_1()
             .border_color(theme.border)
             .child(type_menu)
+            .children(edition_menu)
             .child(
                 div()
                     .w(px(130.))

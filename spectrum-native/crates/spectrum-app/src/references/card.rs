@@ -2,7 +2,8 @@
 
 use gpui_kit::{App, AppContext as _, Context, Entity, Window};
 use spectrum_references::{
-    Draft, FIELD_HINTS, FIELD_LABELS, ItemResult, Locator, LocatorKind, fields_shown, suggest_key,
+    Draft, Edition, FIELD_HINTS, FIELD_LABELS, ItemResult, Locator, LocatorKind, fields_shown,
+    suggest_key,
 };
 use spectrum_ui::input::InputState;
 
@@ -18,6 +19,8 @@ pub(crate) struct DraftCard {
     pub locator: Entity<InputState>,
     /// The fields are open for editing.
     pub editing: bool,
+    /// A book's editions, for the Edition menu (R8).
+    pub editions: Vec<Edition>,
 }
 
 /// The card's fields in order: the year (a web page's date), title, authors, then the rest the type shows.
@@ -100,6 +103,7 @@ impl DraftCard {
             locator_kind: None,
             locator,
             editing: false,
+            editions: Vec::new(),
         }
     }
 
@@ -143,5 +147,32 @@ impl DraftCard {
         let order = card_order(kind, &now);
         self.fields
             .sort_by_key(|(n, _)| order.iter().position(|o| o == n).unwrap_or(usize::MAX));
+    }
+
+    /// An edition picked from the menu: its year, publisher, place, ISBN and edition fill the boxes.
+    pub fn use_edition(
+        &mut self,
+        e: &Edition,
+        window: &mut Window,
+        cx: &mut Context<ReferenceHelper>,
+    ) {
+        let mut now = self.draft(cx);
+        self.key.read(cx).value().trim().clone_into(&mut now.key);
+        let next = spectrum_references::apply_edition(&now, e);
+        for name in ["year", "publisher", "address", "isbn", "edition"] {
+            let value = next.get(name).to_owned();
+            match self.fields.iter().find(|(n, _)| n == name) {
+                Some((_, b)) => b.update(cx, |b, cx| b.set_value(value, window, cx)),
+                None if !value.is_empty() => {
+                    let b = field_box(name, &value, window, cx);
+                    self.fields.push((name.to_owned(), b));
+                }
+                None => {}
+            }
+        }
+        if !next.key.is_empty() {
+            self.key
+                .update(cx, |b, cx| b.set_value(next.key.clone(), window, cx));
+        }
     }
 }

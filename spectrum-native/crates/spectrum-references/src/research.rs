@@ -2,6 +2,7 @@
 //! keeps in `.spectrum/research/<id>.json` (2.8's format), one failing source never stopping the others
 //! (2.8's `researchService.js`). The sources are adapters in [`sources`].
 
+mod files;
 mod keys;
 mod merge;
 mod session;
@@ -13,6 +14,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
+pub use files::{KeptFile, fetch_pdf, note_text, open_note};
 pub use keys::{ResearchKeys, SOURCE_KEYS, set_source_key};
 pub use merge::{mark_in_bib, merge_results};
 pub use session::{

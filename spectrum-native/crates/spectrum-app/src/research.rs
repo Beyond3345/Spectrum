@@ -11,7 +11,7 @@ mod tests;
 mod view;
 mod zotero;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -136,6 +136,8 @@ pub struct ResearchPanel {
     library: Vec<LibraryItem>,
     zotero_note: String,
     suggestions: Option<(Suggested, BTreeSet<usize>)>,
+    /// A decided result's reason box, by result id, with the decision it was made for.
+    pub(crate) reasons: HashMap<String, (String, Entity<InputState>, Subscription)>,
     selection: SelectionFn,
     scroll: ScrollHandle,
     _subscriptions: Vec<Subscription>,
@@ -215,6 +217,7 @@ impl ResearchPanel {
             library: Vec::new(),
             zotero_note: String::new(),
             suggestions: None,
+            reasons: HashMap::new(),
             selection,
             scroll: ScrollHandle::new(),
             _subscriptions: subscriptions,
@@ -437,11 +440,19 @@ impl ResearchPanel {
             Some(decision.to_owned())
         };
         next.clone().unwrap_or_default().clone_into(&mut r.decision);
+        self.save_field(id, "decision", next, cx);
+    }
+
+    /// One field of a result, saved.
+    fn save_field(&mut self, id: &str, field: &str, value: Option<String>, cx: &mut Context<Self>) {
+        let Some(session) = &self.session else {
+            return;
+        };
         let change = SessionChange {
             question: None,
             results: vec![(
                 id.to_owned(),
-                [("decision".to_owned(), next)].into_iter().collect(),
+                [(field.to_owned(), value)].into_iter().collect(),
             )],
         };
         let (root, sid) = (self.root.clone(), session.id.clone());
@@ -455,6 +466,114 @@ impl ResearchPanel {
                 match out {
                     Ok(s) => this.session = Some(s),
                     Err(e) => this.status = format!("Couldn’t save the change: {e}"),
+                }
+                this.reload(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// The decided results' reason boxes (“Why keep it?”), made as they're shown; saved on Enter or leaving.
+    pub(crate) fn sync_reasons(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let decided: Vec<(String, String, String)> = self
+            .session
+            .as_ref()
+            .map(|s| {
+                s.results
+                    .iter()
+                    .filter(|r| !r.decision.is_empty())
+                    .map(|r| (r.id.clone(), r.decision.clone(), r.reason.clone()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        self.reasons
+            .retain(|id, (d, ..)| decided.iter().any(|(i, dd, _)| i == id && dd == d));
+        for (id, decision, reason) in decided {
+            if self.reasons.contains_key(&id) {
+                continue;
+            }
+            let hint = if decision == "keep" {
+                "Why keep it? (optional)"
+            } else {
+                "Why drop it? (optional)"
+            };
+            let input = cx.new(|cx| {
+                InputState::new(window, cx)
+                    .placeholder(hint)
+                    .default_value(reason)
+            });
+            let rid = id.clone();
+            let sub = cx.subscribe_in(&input, window, move |this, input, e: &InputEvent, _, cx| {
+                if matches!(e, InputEvent::Blur | InputEvent::PressEnter { .. }) {
+                    let text: String = input.read(cx).value().trim().chars().take(2000).collect();
+                    let Some(r) = this
+                        .session
+                        .as_mut()
+                        .and_then(|s| s.results.iter_mut().find(|r| r.id == rid))
+                    else {
+                        return;
+                    };
+                    if r.reason != text {
+                        text.clone_into(&mut r.reason);
+                        let value = (!text.is_empty()).then_some(text);
+                        this.save_field(&rid.clone(), "reason", value, cx);
+                    }
+                }
+            });
+            self.reasons.insert(id, (decision, input, sub));
+        }
+    }
+
+    /// Open note (`research/notes/<stem>.md`, made the first time) or Get PDF (`research/papers/`).
+    fn keep_file(&mut self, id: &str, pdf: bool, cx: &mut Context<Self>) {
+        let Some(session) = &self.session else {
+            return;
+        };
+        if self.is_busy() {
+            return;
+        }
+        self.busy = Some(format!("{id}:{}", if pdf { "pdf" } else { "note" }));
+        self.status.clear();
+        cx.notify();
+        let (root, paths) = (self.root.clone(), self.paths.clone());
+        let (sid, rid) = (session.id.clone(), id.to_owned());
+        cx.spawn(async move |this, cx| {
+            let out = spawn_tokio(async move {
+                let kept = if pdf {
+                    let loaded =
+                        tokio::task::spawn_blocking(move || services::load(paths.as_ref()))
+                            .await
+                            .map_err(|e| e.to_string())?;
+                    let email = loaded.settings.unpaywall_email.trim().to_owned();
+                    spectrum_references::research::fetch_pdf(
+                        &loaded.resolver.http,
+                        &root,
+                        &sid,
+                        &rid,
+                        &email,
+                    )
+                    .await
+                } else {
+                    spectrum_references::research::open_note(&root, &sid, &rid).await
+                };
+                kept.map_err(|e| e.to_string())
+            })
+            .await
+            .map_err(|e| e.to_string())
+            .and_then(|r| r);
+            let _ = this.update(cx, |this, cx| {
+                this.busy = None;
+                match out {
+                    Ok(kept) if pdf => {
+                        this.status = if kept.existing {
+                            format!("{} is already in the project.", kept.path)
+                        } else {
+                            format!("Saved {}.", kept.path)
+                        };
+                    }
+                    Ok(kept) => cx.emit(ResearchEvent::Open(PathBuf::from(kept.path))),
+                    Err(e) => this.status = e,
                 }
                 this.reload(cx);
                 cx.notify();

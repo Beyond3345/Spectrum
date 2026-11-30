@@ -478,7 +478,7 @@ def f(x):
         let temp = tempfile::tempdir().unwrap();
         let paths = app_paths(temp.path());
         // SPECTRUM_SNAPSHOT_ONLY=pdf: the PDF pane's extras (4c); =insights: Document insights (11d); =todos (11c);
-        // =agent: the agent workspace (6e); =agents: Settings › Agents (6f)
+        // =agent: the agent workspace (6e); =agents: Settings › Agents (6f); =references: Research and References
         let only: Option<fn(&mut VisualTestAppContext, &AppPaths, &Path)> =
             match std::env::var("SPECTRUM_SNAPSHOT_ONLY").as_deref() {
                 Ok("pdf") => Some(pdf_extras),
@@ -487,6 +487,7 @@ def f(x):
                 Ok("update") => Some(update::screens),
                 Ok("agent") => Some(agent::screens),
                 Ok("agents") => Some(local_agents::screens),
+                Ok("references") => Some(references),
                 _ => None,
             };
         if let Some(only) = only {

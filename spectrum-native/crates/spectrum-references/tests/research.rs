@@ -520,3 +520,52 @@ async fn citations_for_a_passage_without_a_model() {
             .is_err()
     );
 }
+
+/// RS7: Open note writes research/notes/<stem>.md once; Get PDF takes arXiv's copy into research/papers/, a
+/// landing page instead of a PDF is refused, and a second Get PDF names the copy already there.
+#[tokio::test(flavor = "multi_thread")]
+async fn notes_and_pdfs_are_kept_once_per_result() {
+    use spectrum_references::research::{fetch_pdf, open_note};
+    let server = Server::start(|req| match req.path.as_str() {
+        "/arxiv/pdf/1706.03762" => text(200, "application/pdf", "%PDF-1.4 fake"),
+        "/arxiv/pdf/2000.00001" => text(200, "text/html", "<html>landing</html>"),
+        _ => text(404, "text/plain", "not found"),
+    })
+    .await;
+    let http = Http::new(Endpoints::local(&server.base));
+    let dir = project();
+    let root = dir.path();
+    std::fs::create_dir_all(root.join(".spectrum/research")).unwrap();
+    std::fs::write(
+        root.join(".spectrum/research/s1.json"),
+        r#"{"id":"s1","question":"attention","sources":["arxiv"],"runs":[],"results":[
+            {"id":"a","title":"Attention is all you need","authors":["Ashish Vaswani"],"year":"2017","arxiv":"1706.03762","sources":["arxiv"]},
+            {"id":"b","title":"Attention again","authors":["Ashish Vaswani"],"year":"2017","arxiv":"2000.00001","sources":["arxiv"]}]}"#,
+    )
+    .unwrap();
+    let note = open_note(root, "s1", "a").await.unwrap();
+    assert_eq!(note.path, "research/notes/Vaswani2017Attention.md");
+    assert!(!note.existing);
+    let again = open_note(root, "s1", "a").await.unwrap();
+    assert!(again.existing);
+    // the second paper's stem is taken: it gets -2
+    let other = open_note(root, "s1", "b").await.unwrap();
+    assert_eq!(other.path, "research/notes/Vaswani2017Attention-2.md");
+
+    let pdf = fetch_pdf(&http, root, "s1", "a", "").await.unwrap();
+    assert_eq!(pdf.path, "research/papers/Vaswani2017Attention.pdf");
+    assert_eq!(
+        std::fs::read(root.join(&pdf.path)).unwrap(),
+        b"%PDF-1.4 fake"
+    );
+    assert!(
+        fetch_pdf(&http, root, "s1", "a", "")
+            .await
+            .unwrap()
+            .existing
+    );
+    let refused = fetch_pdf(&http, root, "s1", "b", "").await.unwrap_err();
+    assert!(refused.to_string().contains("aren’t PDFs"), "{refused}");
+    let s = get_session(root, "s1").unwrap();
+    assert_eq!(s.results[0].pdf, "research/papers/Vaswani2017Attention.pdf");
+}
