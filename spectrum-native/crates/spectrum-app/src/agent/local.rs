@@ -57,6 +57,7 @@ pub(super) struct LocalState {
     pub changes: Vec<Change>,
     /// Where to look instead of this computer (snapshots).
     places: Option<Places>,
+    load: Option<Task<()>>,
     events: Option<Task<()>>,
     turn: Option<Task<()>>,
 }
@@ -120,11 +121,14 @@ impl LocalState {
             }),
             AcpEvent::Notice(n) => {
                 if let Some(host) = n["refusedHost"].as_str() {
-                    self.waiting.push(Waiting {
-                        id: format!("host:{host}"),
-                        kind: "host",
-                        params: json!({ "host": host }),
-                    });
+                    let id = format!("host:{host}");
+                    if !self.waiting.iter().any(|w| w.id == id) {
+                        self.waiting.push(Waiting {
+                            id,
+                            kind: "host",
+                            params: json!({ "host": host }),
+                        });
+                    }
                 } else if let Some(text) = n["message"].as_str() {
                     self.items.push(Item::Notice {
                         text: text.to_owned(),
@@ -312,7 +316,7 @@ impl AgentPanel {
             self.local.agents = Some(Vec::new());
             return;
         };
-        cx.spawn(async move |this, cx| {
+        self.local.load = Some(cx.spawn(async move |this, cx| {
             let list = cx
                 .background_spawn(async move { agents.list() })
                 .await
@@ -330,8 +334,7 @@ impl AgentPanel {
                 this.local_menus_from_saved();
                 cx.notify();
             });
-        })
-        .detach();
+        }));
     }
 
     /// Shows the Local agents tab, looking in other places than this computer (snapshots' fake install trees).
@@ -369,7 +372,9 @@ impl AgentPanel {
     }
 
     fn local_pick(&mut self, id: &'static str, cx: &mut Context<Self>) {
-        if self.local.session.is_some() && self.local.session_agent != Some(id) {
+        if (self.local.session.is_some() || self.local.turn.is_some())
+            && self.local.picked != Some(id)
+        {
             self.local_new_session(cx);
         }
         self.local.picked = Some(id);
@@ -405,14 +410,14 @@ impl AgentPanel {
     }
 
     /// The turn's request: the task, the context the chips say, the chat's persona (AG45).
-    fn local_prompt(&self, task: String, cx: &App) -> Prompt {
+    fn local_prompt(&mut self, task: String, cx: &App) -> Prompt {
         let ctx = self.context_now(cx);
         let chips = self.chips;
         let context = spectrum_ai::acp::Context {
             active_path: ctx.active_path.filter(|_| chips.file),
             selection: ctx.selection.map(|(s, _)| s).filter(|_| chips.selection),
             log: Some(ctx.compile_log).filter(|l| chips.log && !l.trim().is_empty()),
-            skill: self.told.skill.clone(),
+            skill: self.told.skill.take(),
             ..spectrum_ai::acp::Context::default()
         };
         let persona = self.told.persona.as_ref().map(|p| Persona {
