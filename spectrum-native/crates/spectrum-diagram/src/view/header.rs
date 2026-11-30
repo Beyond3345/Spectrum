@@ -164,7 +164,8 @@ impl ComposerView {
                     ),
                 );
         }
-        let compiles = editor.session.language() != DiagramLanguage::Mermaid;
+        // Every diagram language (TikZ, Typst, Mermaid) compiles a preview now (9e DC48).
+        let compiles = true;
         // the drawing's own conventions: the inspector shows them when nothing is selected
         let styled = editor
             .session
@@ -230,6 +231,12 @@ impl ComposerView {
         let can_paste =
             editor.clipboard.is_some() && editor.session.can_draw() && editor.tab == Tab::Draw;
         let exportable = editor.preview.exportable(&editor.on_disk) && !editor.session.is_changed();
+        // a plot's data can come from a table in the project's documents (DC43)
+        let plots = editor
+            .session
+            .studio()
+            .is_some_and(|s| s.id() == StudioId::Plots);
+        let importable = plots && editor.session.can_draw();
         spectrum_ui::menu_button(
             "composer-more",
             icon(IconName::Ellipsis, 15., theme.text_secondary),
@@ -251,6 +258,13 @@ impl ComposerView {
                     }
                     menu = menu
                         .item(item("Save", true, super::ComposerView::refresh))
+                        .separator();
+                }
+                if plots {
+                    menu = menu
+                        .item(item("Import table…", importable, |t, _, cx| {
+                            t.open_import_table(cx);
+                        }))
                         .separator();
                 }
                 menu.item(item("Copy", selected, |t, _, cx| {
@@ -381,8 +395,7 @@ impl ComposerView {
         if !session.drawable() {
             let why = match (session.opened(), editor.parent_studio(), session.language()) {
                 (_, _, DiagramLanguage::Mermaid) => {
-                    "Mermaid diagrams are written as text. Drawing them arrives with Graphs & Flow."
-                        .to_owned()
+                    "Mermaid diagrams are written as text and rendered to the preview.".to_owned()
                 }
                 (Opened::NoStudio, Some(studio), _)
                     if self.options.studios.get(studio).is_some() =>
@@ -422,8 +435,16 @@ impl ComposerView {
                 _ => None,
             },
             connecting: match &editor.drag {
+                Some(Drag::Draw { from, to }) => Some((*from, *to)),
                 Some(Drag::Connect { start, to, .. }) => Some((*start, *to)),
                 _ => None,
+            },
+            tracing: if editor.trace.is_empty() {
+                Vec::new()
+            } else {
+                let mut points = editor.trace.clone();
+                points.push(editor.trace_to);
+                points
             },
             minimap: self.prefs.minimap,
         };
@@ -479,7 +500,7 @@ impl ComposerView {
             .on_action(cx.listener(Self::on_delete))
             .on_action(cx.listener(Self::on_select_all))
             .on_action(cx.listener(Self::on_cancel))
-            .on_key_down(cx.listener(|this, event, _, cx| this.canvas_key(event, cx)))
+            .on_key_down(cx.listener(Self::canvas_key))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::canvas_down))
             .on_mouse_down(MouseButton::Middle, cx.listener(Self::canvas_down))
             .on_mouse_move(cx.listener(Self::canvas_move))

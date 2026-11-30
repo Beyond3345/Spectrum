@@ -1,7 +1,7 @@
 //! What goes where in `Spectrum.app`, its Info.plist and the DMG's names: pure, so it is tested
 //! without a build.
 
-use anyhow::{Result, ensure};
+pub(super) use crate::manifest::check_version;
 
 pub const TARGET: &str = "aarch64-apple-darwin";
 pub const BUNDLE_ID: &str = "com.beyond3345.spectrum";
@@ -54,23 +54,31 @@ pub fn layout() -> Vec<Item> {
             "Resources/icon.icns",
             Source::Repo("spectrum-native/assets/icons/app/icon.icns"),
         ),
+        item(
+            "Resources/THIRD_PARTY_NOTICES.md",
+            Source::Repo("THIRD_PARTY_NOTICES.md"),
+        ),
+        item(
+            "Resources/assets/engines.json",
+            Source::Repo("spectrum-native/assets/engines.json"),
+        ),
+        item(
+            "Resources/assets/checkers.lock.json",
+            Source::Repo("native/checkers.lock.json"),
+        ),
+        item(
+            "Resources/assets/update-key.pub",
+            Source::Repo("spectrum-native/assets/update-key.pub"),
+        ),
+        item(
+            "Resources/licences/texlab-GPL-3.0.txt",
+            Source::Repo("apps/frontend/public/licences/texlab-GPL-3.0.txt"),
+        ),
         item("Resources/dictionaries", Source::Repo("dictionaries")),
         item("Resources/templates", Source::Repo("templates")),
         item("Resources/skills", Source::Repo("skills")),
         item("Resources/fonts/cjk", Source::CjkFonts),
     ]
-}
-
-/// A version for file names and the plist: digits, letters, dots and dashes only.
-pub fn check_version(version: &str) -> Result<()> {
-    ensure!(
-        version.starts_with(|c: char| c.is_ascii_digit())
-            && version
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-'),
-        "version {version:?} isn't like 3.0.0 or 3.0.0-beta.1"
-    );
-    Ok(())
 }
 
 /// `Spectrum_3.0.0-beta.1_aarch64.dmg`, as 2.8 named its DMGs.
@@ -87,7 +95,7 @@ pub fn volume_name(version: &str) -> String {
 }
 
 /// 2.8's `bundle.fileAssociations`: name, role, rank, extensions.
-const DOCUMENT_TYPES: [(&str, &str, &str, &[&str]); 5] = [
+pub(super) const DOCUMENT_TYPES: [(&str, &str, &str, &[&str]); 5] = [
     ("TeX document", "Editor", "Owner", &["tex", "ltx"]),
     ("BibTeX bibliography", "Editor", "Owner", &["bib"]),
     (
@@ -272,7 +280,9 @@ mod tests {
 
     #[test]
     fn versions_and_names() {
-        assert!(check_version("3.0.0-beta.1").is_ok());
+        assert!(check_version("3.0.0-beta.2").is_ok());
+        assert!(check_version("3.0").is_err());
+        assert!(check_version("3.0.0-beta..2").is_err());
         assert!(check_version("3.0.0").is_ok());
         assert!(check_version("3.0.0 beta").is_err());
         assert!(check_version("<3.0>").is_err());

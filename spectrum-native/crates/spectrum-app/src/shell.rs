@@ -21,7 +21,7 @@ use gpui_kit::{
     Action, AnyView, App, AppContext, Context, Entity, FocusHandle, Focusable, Global, IntoElement,
     ParentElement, Render, Styled, Subscription, Task, Window, div, prelude::*,
 };
-use spectrum_core::AppPaths;
+use spectrum_core::{AppPaths, AppSettings};
 use spectrum_theme::{ColourStyle, SidebarTab, SpectrumTheme, ThemeMode, ToolbarSlot, ToolsTab};
 use spectrum_ui::{
     Icon, PaletteEvent, PaletteItem, PaletteText, PaletteView, SpectrumIcon, shortcut_label,
@@ -469,6 +469,18 @@ pub struct ShellView {
 
 impl ShellView {
     pub fn new(paths: AppPaths, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let settings =
+            spectrum_core::settings::load_app_settings(&paths.settings_file()).unwrap_or_default();
+        Self::with_settings(paths, &settings, window, cx)
+    }
+
+    /// Construct the shell with the same settings snapshot used for the initial theme.
+    pub fn with_settings(
+        paths: AppPaths,
+        settings: &AppSettings,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         // System appearance follows the OS live
         let appearance = cx.observe_window_appearance(window, |_, _, cx| {
             let theme = cx.global::<SpectrumTheme>();
@@ -477,9 +489,7 @@ impl ShellView {
             }
         });
         cx.set_global(Paths(paths.clone()));
-        let settings =
-            spectrum_core::settings::load_app_settings(&paths.settings_file()).unwrap_or_default();
-        crate::settings::apply::apply_rest(&settings, cx);
+        crate::settings::apply::apply_rest(settings, cx);
         let home = cx.new(|cx| HomeView::new(paths.clone(), window, cx));
         let activation = cx.observe_window_activation(window, |this, window, cx| {
             // the window came forward: the other computers' settings, at most every 30 s
@@ -973,6 +983,8 @@ impl Render for ShellView {
             ))
             .child(screen)
             .children(self.settings.as_ref().map(|(s, _)| s.clone()))
+            // the Update sheet (session 10e), over any screen
+            .children(crate::update::sheet(theme, cx))
             .children(self.palette.as_ref().map(|(p, _)| p.clone()))
     }
 }

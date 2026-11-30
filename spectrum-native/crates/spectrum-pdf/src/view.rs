@@ -211,12 +211,9 @@ pub struct PdfPanel {
 impl PdfPanel {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let release = cx.on_release(|this: &mut Self, cx| {
-            for image in this.cache.clear() {
-                cx.drop_image(image, None);
-            }
-            for (_, image) in this.thumbs.drain() {
-                cx.drop_image(image, None);
-            }
+            let mut images = this.cache.clear();
+            images.extend(this.thumbs.drain().map(|(_, image)| image));
+            drop_textures(images, cx);
             if let Ok(engine) = &this.engine {
                 for doc in this.shown.iter().chain(&this.pending) {
                     engine.close(doc.id);
@@ -290,10 +287,12 @@ impl PdfPanel {
         cx: &mut Context<Self>,
     ) {
         let Ok(engine) = &self.engine else { return };
+        let engine = engine.clone();
         let opening = engine.open(path);
         self.opening_task = Some(cx.spawn(async move |this, cx| {
             let result = opening.await;
-            let _ = this.update(cx, |panel, cx| {
+            let opened = result.as_ref().ok().map(|doc| doc.id);
+            let updated = this.update(cx, |panel, cx| {
                 if let (Some(page), Ok(_)) = (page, &result) {
                     // another document: no waiting to swap, and its own page
                     if let Some(old) = panel.shown.take() {
@@ -306,6 +305,11 @@ impl PdfPanel {
                 }
                 panel.opened(result, cx);
             });
+            if updated.is_err()
+                && let Some(id) = opened
+            {
+                engine.close(id);
+            }
         }));
     }
 
@@ -396,9 +400,7 @@ impl PdfPanel {
         }
         self.jobs
             .retain(|_, job| job.keys.iter().all(|k| k.doc != doc));
-        for image in self.cache.retain(|k| k.doc != doc) {
-            cx.drop_image(image, None);
-        }
+        drop_textures(self.cache.retain(|k| k.doc != doc), cx);
     }
 
     pub fn set_page_colour(&mut self, colour: PageColour, cx: &mut Context<Self>) {
@@ -556,9 +558,7 @@ impl PdfPanel {
     /// minimised. Pages redraw when it shows again.
     pub fn release_textures(&mut self, cx: &mut Context<Self>) {
         self.jobs.clear();
-        for image in self.cache.clear() {
-            cx.drop_image(image, None);
-        }
+        drop_textures(self.cache.clear(), cx);
         self.drop_thumbs(cx);
     }
 
@@ -751,6 +751,7 @@ impl PdfPanel {
             Ok(bitmaps) => {
                 let page = self.page().map_or(0, |(p, _)| p);
                 let focus = keys.first().and_then(|k| self.focus(page, k.scale));
+                let mut evicted = Vec::new();
                 for (key, bitmap) in keys.iter().zip(bitmaps) {
                     let bytes = bitmap.bgra.len();
                     let Some(image) = to_image(bitmap) else {
@@ -762,10 +763,9 @@ impl PdfPanel {
                         scale: key.scale,
                         colour: key.colour,
                     });
-                    for old in self.cache.insert(*key, image, bytes, focus) {
-                        cx.drop_image(old, None);
-                    }
+                    evicted.extend(self.cache.insert(*key, image, bytes, focus));
                 }
+                drop_textures(evicted, cx);
             }
             Err(PdfError::Closed) => {}
             Err(e) => {
@@ -774,6 +774,18 @@ impl PdfPanel {
             }
         }
         cx.notify();
+    }
+}
+
+// A window under update is temporarily absent from App's window map. Defer until it is
+// back so page swaps, zoom and hides remove the images from that window's atlas too.
+fn drop_textures(images: Vec<Image>, cx: &mut gpui_kit::App) {
+    if !images.is_empty() {
+        cx.defer(move |cx| {
+            for image in images {
+                cx.drop_image(image, None);
+            }
+        });
     }
 }
 
@@ -1029,5 +1041,44 @@ impl PdfPanel {
             out.push(page.into_any_element());
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui_kit::{TestAppContext, size};
+
+    struct AtlasProbe(Option<Image>);
+
+    impl Render for AtlasProbe {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().children(self.0.iter().cloned().map(|image| img(image).size(px(8.))))
+        }
+    }
+
+    #[gpui_kit::test]
+    fn eviction_clears_the_atlas_of_the_window_being_updated(cx: &mut TestAppContext) {
+        let pixels = image::RgbaImage::from_pixel(8, 8, image::Rgba([255; 4]));
+        let image = Arc::new(RenderImage::new(vec![image::Frame::new(pixels)]));
+        let window = cx.open_window(size(px(32.), px(32.)), |_, _| {
+            AtlasProbe(Some(image.clone()))
+        });
+        window
+            .update(cx, |probe, window, cx| {
+                let evicted = probe.0.take().unwrap();
+                assert!(window.has_image_atlas_entry(&evicted));
+                // The old synchronous call misses the active window.
+                cx.drop_image(evicted.clone(), None);
+                assert!(window.has_image_atlas_entry(&evicted));
+                drop_textures(vec![evicted], cx);
+                cx.notify();
+            })
+            .unwrap();
+        window
+            .update(cx, |_, window, _| {
+                assert!(!window.has_image_atlas_entry(&image));
+            })
+            .unwrap();
     }
 }

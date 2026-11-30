@@ -60,7 +60,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | # | Layout element | 2.8.1 source | 3.0.0 session | Status |
 |---|---|---|---|---|
 | L1 | Collapsible left sidebar, `⌘\` | fe/app/EditorPage.tsx | 1c | built |
-| L2 | Files / Research / To-dos tabs at the top of the sidebar | fe/app/EditorPage.tsx | 1c | partial (only Files works; an extra Outline tab) |
+| L2 | Files / Research / To-dos tabs at the top of the sidebar | fe/app/EditorPage.tsx | 1c | built (1c: Files / Research / To-dos in workspace/sidebar.rs; no test yet) |
 | L3 | To-dos tab badge counting open to-dos | fe/app/EditorPage.tsx | 11c to-dos & PDF notes | built (11c: the count after "To-dos", yours open and the source's marks) |
 | L4 | Outline docked as a collapsible panel at the bottom-left, above Settings | fe/app/EditorPage.tsx | 2b (data) + 1c follow-up (dock) | built (4b: the open file's headings, a click goes to one) |
 | L5 | Editor left/centre, PDF right, resizable split remembered per project | fe/app/EditorPage.tsx (Layout) | 1c / 4b | built (4b split; 11g-1: the editor's share kept as `split` in `<cache>/view.json` and put back, `pdf_extras.rs::restore_split`; `the_layout_and_zoom_round_trip`) |
@@ -110,8 +110,8 @@ into the docked bottom-left panel the plan now draws (row L4).
 | P29 | Convert to Typst project… / Convert to LaTeX project… in a project's menu | fe/app/ProjectPage.tsx | 9a | partial (`convert_project` in spectrum-convert; menu not wired) |
 | P30 | Save as template… from a project (Home and editor) | fe/app/ProjectPage.tsx | 1d | partial (Home's project menu; the editor's project menu not yet) |
 | P31 | Back to <folder> in the editor's project menu opens Home at the project's folder | fe/app/EditorPage.tsx | 1d | built (the switcher's Back to <folder>) |
-| P32 | Open Spectrum on Home or All projects (setting) | fe/app/settings.ts (openOn) | 1d | partial (read from the settings; the Settings control is 11a) |
-| P33 | Project switcher opens at Home or the project's folder (setting) | fe/app/settings.ts (switcherOpensAt) | 1d | partial (read from the settings; the Settings control is 11a) |
+| P32 | Open Spectrum on Home or All projects (setting) | fe/app/settings.ts (openOn) | 1d | built (1d + 11a: Home/All setting in Settings and honoured on start) |
+| P33 | Project switcher opens at Home or the project's folder (setting) | fe/app/settings.ts (switcherOpensAt) | 1d | built (1d + 11a: switcherOpensAt in Settings and used by the switcher) |
 | P34 | Projects in a sync app's folder warned about, with Move to this computer… (copies and checks every file) | be/routes/projects.js (move-here), be/services/syncService.js | 8b | built (8b: Tools › GitHub warns and offers Move to this computer…, `spectrum_git::move_here` copies into the projects folder and checks every file; the sync app's copy stays) |
 | P35 | 1.10 migration notice: mirrored projects named, files the cloud copy has listed, Show in Finder, Dismiss | be/services/mirrorService.js, be/routes/sync.js | 1d | removed (user, 29 Nov) |
 | P36 | Project list follows outside changes (folder moved, file added in Finder) | be/services/projectService.js | 1a | built |
@@ -151,7 +151,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | F11 | Show in Finder / File Explorer for a file | fe/editor/FileTree.tsx | 1c follow-up | not started |
 | F12 | Refresh | fe/editor/FileTree.tsx | 1c | built |
 | F13 | Tree follows outside changes (watcher) | be/routes/projects.js (events) | 1a/1c | built |
-| F14 | Main file detected on open (`% !TEX root`, documents list) | be/services/projectService.js | 1a | partial (detect_main_file, no UI) |
+| F14 | Main file detected on open (`% !TEX root`, documents list) | be/services/projectService.js | 1a | built (1a: detected on open and opened, spectrum-core/main_file.rs) |
 | F15 | Rename/move offers to update `\include`, `\input`, `\includegraphics`, `\bibliography`, `#include`, `image()`, Markdown links, after a Before updating references checkpoint | fe/editor/references.ts | 1c follow-up + 8 | not started |
 | F16 | Search box filters file names | fe/editor/FileTree.tsx | 1c follow-up | not started |
 | F17 | Search "In text": lines matching across the project, by file, first 100 | fe/editor/TextSearch.tsx, be/routes/projects.js (search) | 1c follow-up | not started |
@@ -280,7 +280,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | I26 | Apply when compiling reads each paragraph whole (行 hong4 vs haang4); verbatim/code left alone | be/services/jyutpingService.js | 9a + 3d | built (`jyutping_compile.rs::JyutpingAsk::prepare` from `compile.rs`, `write_auto_copy`; `auto_modes_copy_keeps_every_line_where_it_was_around_what_a_scope_cant_hold`, `jyutping_picks_a_unicode_engine`) |
 | I27 | In the .tex file: Add to preamble, wrap selection in `jyutpingscope` or `\xjyutping*{}`, insert scope at cursor | fe/app/JyutpingSheet.tsx | 9a | partial (`jyutping_preamble`, `jyutping_wrap`; no sheet yet) |
 | I28 | Every xjyutping option (size, position, cell width, colours, fancy tones, lazy sounds, script, line breaks, alignment) with a live sample preview, saved with the project | fe/app/JyutpingSheet.tsx, be/routes/jyutping.js | 9a | partial (options, checks, `preview_document`/`preview_cache_key`; no sheet or preview compile yet) |
-| I29 | Chinese support added (xeCJK or luatexja-fontspec) with the chosen font; changing font/engine edits existing lines | be/services/jyutpingService.js | 9a | partial (`jyutping_preamble` swaps the CJK package and edits the font line; no UI yet) |
+| I29 | Chinese support added (xeCJK or luatexja-fontspec) with the chosen font; changing font/engine edits existing lines | be/services/jyutpingService.js | 9a | built (9a: spectrum-convert jyutping/preamble.rs; the sheet that drives it is I25) |
 | I30 | Six bundled Chinese fonts (Noto Serif/Sans TC/SC, LXGW WenKai TC/SC) or any installed font | be/data/fonts.json | 9a + 3d | built (packed by `package_mac.rs::cjk_fonts` with SHA-256, on TeX's path via `bundled_cjk_fonts`, `font_line`; `layout_has_each_place_once_and_stays_inside_contents`) |
 | I31 | Auto/pdfLaTeX switches to XeLaTeX while Jyutping is on, logged | be/services/compileService.js | 3d | built (3d) |
 | I32 | Completion lists xjyutping commands; right-click wraps | fe/app/EditorPage.tsx | 9a | partial (`XJYUTPING_COMMANDS`, `jyutping_wrap`; editor wiring not done) |
@@ -525,7 +525,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | # | Feature | 2.8.1 source | 3.0.0 session | Status |
 |---|---|---|---|---|
 | LT1 | Convert to Typst project… / Convert to LaTeX project… make a new project, original untouched | fe/app/ConvertSheet.tsx, be/services/convertService.js | 9a | partial (`convert_project`: new project, original untouched; no sheet yet) |
-| LT2 | Keeps labels, references, citations, numbered equations, figures, sub-figures, tables | be/services/convert | 9a | partial (spectrum-convert keeps all of them; 2.8's tests and round trips pass; no UI yet) |
+| LT2 | Keeps labels, references, citations, numbered equations, figures, sub-figures, tables | be/services/convert | 9a | built (9a: spectrum-convert round trips keep all of them) |
 | LT3 | Tidy flagged parts with the AI model (experimental, off); Review the AI's edits… | be/services/convertTidy.js | 9a + 6a (convertTidy deferred from 9a; needs spectrum-ai) | not started |
 | LT4 | Open new project from the sheet | fe/app/ConvertSheet.tsx | 9a | not started |
 
@@ -547,32 +547,32 @@ into the docked bottom-left panel the plan now draws (row L4).
 | DC12 | Tool keys over the drawing only (W, M, T, P, V), changeable | fe/diagram/toolKeys.ts | 9b | built (9b: the frame; each studio names its tools’ keys) |
 | DC13 | Gear opens Settings › Diagram composer | fe/diagram/ComposerApp.tsx | 9b | built (9b: in the header’s More menu) |
 | DC14 | siunitx units in labels load siunitx in every figure (2.8.1 fix) | CHANGELOG 2.8.1 | 9b | built (9b: the frame adds siunitx wherever a label uses it) |
-| DC15 | Circuits: 120 circuitikz parts drawn by the installed circuitikz, every MOSFET style, 5 mechanical supports | fe/diagram/modes/circuitikz/symbols.ts, be/services/symbolService.js | 9c composer: circuits | not started |
-| DC16 | 20 circuit templates + logic schematic | fe/diagram/modes/circuitikz/templates.ts | 9c | not started |
-| DC17 | Place parts (Return/Space places at centre), wires follow parts, labels/values/arrows/styles | fe/diagram/modes/circuitikz/Canvas.tsx | 9c | not started |
-| DC18 | Label pins (G/D/S, B/C/E, C/G/E), Voltage +/− with Flip polarity, Voltage between two points | fe/diagram/modes/circuitikz/labels.ts | 9c | not started |
-| DC19 | Labels placed clear of symbols, `_`/`^` drawn as sub/superscripts; texts never overlap | fe/diagram/modes/circuitikz/labels.ts | 9c | not started |
-| DC20 | Inspector folds Voltage, current and more | fe/diagram/modes/circuitikz/panels.tsx | 9c | not started |
-| DC21 | Wire segments take current/flow arrows | fe/diagram/modes/circuitikz/edit.ts | 9c | not started |
-| DC22 | Logic gates American/IEC/IEEE, IEC inverted output triangle or circle | fe/diagram/modes/circuitikz/symbols.ts | 9c | not started |
-| DC23 | MU Style parts (HKMU slides) and their variants; University styles switches | fe/diagram/universityStyles.ts | 9c | not started |
-| DC24 | Symbol kinds per drawing; Symbols from other packages + Symbol sets… | fe/diagram/sets.ts | 9c | not started |
-| DC25 | General drawing: every set incl. flowchart shapes; Fluid mechanics and Construction materials sets; synonyms in Find a part | be/data/symbolSets.js | 9c | not started |
-| DC26 | Annotate: lines/arrows with heads, rectangles, ellipses, crosses, colour/dash/width, text styling, presets (Resistance looking in, Current arrow, Loop/Mesh current, Frame, Highlight) | fe/diagram/modes/circuitikz/annotate.ts | 9c | not started |
-| DC27 | Annotate: Liquid or solid fills (water, seawater, oil, mercury, air, concrete; tint or pattern), hatched boundary, dimension, free surface, points (C, CP, G, B, M), leader | fe/diagram/modes/circuitikz/annotate.ts | 9c | not started |
+| DC15 | Circuits: 120 circuitikz parts drawn by the installed circuitikz, every MOSFET style, 5 mechanical supports | fe/diagram/modes/circuitikz/symbols.ts, be/services/symbolService.js | 9c composer: circuits | built (9c: 2.8’s 203-part catalogue; symbols drawn a sheet at a time by the preview’s TeX in the drawing’s style and shown as vectors, an outline box of 2.8’s measured size until they are) |
+| DC16 | 20 circuit templates + logic schematic | fe/diagram/modes/circuitikz/templates.ts | 9c | built (9c: the 23 circuit starters open on the canvas and are written byte for byte) |
+| DC17 | Place parts (Return/Space places at centre), wires follow parts, labels/values/arrows/styles | fe/diagram/modes/circuitikz/Canvas.tsx | 9c | built (9c: a wire moves by its handles, the arrow keys or with the parts it joins, not dragged by itself; a moved part keeps to the grid) |
+| DC18 | Label pins (G/D/S, B/C/E, C/G/E), Voltage +/− with Flip polarity, Voltage between two points | fe/diagram/modes/circuitikz/labels.ts | 9c | built |
+| DC19 | Labels placed clear of symbols, `_`/`^` drawn as sub/superscripts; texts never overlap | fe/diagram/modes/circuitikz/labels.ts | 9c | built (9c: a label that would cover a symbol or another label moves out along its side) |
+| DC20 | Inspector folds Voltage, current and more | fe/diagram/modes/circuitikz/panels.tsx | 9c | built (9c: folds in the frame’s inspector, open when something in them is set) |
+| DC21 | Wire segments take current/flow arrows | fe/diagram/modes/circuitikz/edit.ts | 9c | built |
+| DC22 | Logic gates American/IEC/IEEE, IEC inverted output triangle or circle | fe/diagram/modes/circuitikz/symbols.ts | 9c | built (9c: in the drawing’s Style) |
+| DC23 | MU Style parts (HKMU slides) and their variants; University styles switches | fe/diagram/universityStyles.ts | 9c | built (9c: listed unless Settings switches the style off) |
+| DC24 | Symbol kinds per drawing; Symbols from other packages + Symbol sets… | fe/diagram/sets.ts | 9c | partial (9c: the sets are rows of the drawing’s Style under Symbol sets, opened by the palette’s Symbol sets…; not the dialog’s note of a set’s packages clashing with the project’s preamble) |
+| DC25 | General drawing: every set incl. flowchart shapes; Fluid mechanics and Construction materials sets; synonyms in Find a part | be/data/symbolSets.js | 9c | built |
+| DC26 | Annotate: lines/arrows with heads, rectangles, ellipses, crosses, colour/dash/width, text styling, presets (Resistance looking in, Current arrow, Loop/Mesh current, Frame, Highlight) | fe/diagram/modes/circuitikz/annotate.ts | 9c | built (9c: shared by every TikZ studio as `draw::annotate`) |
+| DC27 | Annotate: Liquid or solid fills (water, seawater, oil, mercury, air, concrete; tint or pattern), hatched boundary, dimension, free surface, points (C, CP, G, B, M), leader | fe/diagram/modes/circuitikz/annotate.ts | 9c | built (9c: on the canvas a pattern shows as a tint and dash-dot as dashed; the preview has them exactly) |
 | DC28 | Structures: members, truss bars, joints, hinges, releases, shear release, 6 supports, point/moment/UDL/linearly varying loads at any angle, annotations | fe/diagram/modes/structures/model.ts | 9d composer: structures, vectors & forms | not started |
-| DC29 | Structures solved live: reactions, SFD, BMD, AFD, truss member forces (T/C, zero-force dashed), joint and section FBDs; unstable joint named | fe/diagram/modes/structures/solve.ts | 9d | not started |
-| DC30 | EI/EA, springs, settlements, per-horizontal loads, deflected shape (fitted or true ×factor), zero-shear x | fe/diagram/modes/structures/solve.ts | 9d | not started |
-| DC31 | Units kN·m / N·mm / kip·ft / lb·in with convert-or-keep; significant figures; BMD tension side or positive up | fe/diagram/modes/structures/panels.tsx | 9d | not started |
-| DC32 | Bent beam tool (parabola or S-bend) with sag handle, dashed axis | fe/diagram/modes/structures/bend.check.ts | 9d | not started |
-| DC33 | Twelve ready structures, each opens solved | fe/diagram/modes/structures/templates.ts | 9d | not started |
-| DC34 | Marquee select, drag, nudge, mirror X/Y, rotate by angle; Space-drag pans; colour and thickness for selection | fe/diagram/modes/structures/Canvas.tsx | 9d | not started |
-| DC35 | Vector diagrams: free and constructed points (midpoint, ratio, projection foot, u+v, v−u, intersection, scalar multiple, translate, reflection, parallel, perpendicular) following parents | fe/diagram/modes/vectors/model.ts | 9d | not started |
-| DC36 | Vectors: segments, lines, highlighted segments, polygons, text, axes, grid, right-angle marks, drops, line from equation, circle, arc, angle, equal ticks | fe/diagram/modes/vectors/model.ts | 9d | not started |
-| DC37 | Vectors: coordinate table, panels side by side with captions, label placement "Where it's clear", vector names notation (`\vv`, `\overrightarrow`) | fe/diagram/modes/vectors/panels.tsx | 9d | not started |
-| DC38 | Form presets: Mohr's circle, hydrostatic gate, manometer walk, accelerating tank, floating body; Lecture/Exam look; Names fold | fe/diagram/modes/form/*.ts | 9d | not started |
-| DC39 | Form presets: conic section (classification, working, rotated axes) and linear transformation (eigenvectors, determinant) | fe/diagram/modes/form/conics.ts, transformation.ts | 9d | not started |
-| DC40 | Liquids and levels in manometers, piezometer, barometer, columns | fe/diagram/modes/form/manometer.ts | 9d | not started |
+| DC29 | Structures solved live: reactions, SFD, BMD, AFD, truss member forces (T/C, zero-force dashed), joint and section FBDs; unstable joint named | fe/diagram/modes/structures/solve.ts | 9d | built (9d: 2.8's solver ported, 619 drawings from 2.8's own code written byte for byte; the status and reactions at the inspector's foot; joint and section views in the code and preview, the canvas showing the whole structure as 2.8's did) |
+| DC30 | EI/EA, springs, settlements, per-horizontal loads, deflected shape (fitted or true ×factor), zero-shear x | fe/diagram/modes/structures/solve.ts | 9d | built (9d: inspector rows for EI, EA, k and settlement; Style › Auto-solved diagrams for the deflected shape and x marks) |
+| DC31 | Units kN·m / N·mm / kip·ft / lb·in with convert-or-keep; significant figures; BMD tension side or positive up | fe/diagram/modes/structures/panels.tsx | 9d | built (9d: Style › Units and numbers: "Convert to" and "Relabel as" rows, figures, siunitx; bending moments tension side or positive up) |
+| DC32 | Bent beam tool (parabola or S-bend) with sag handle, dashed axis | fe/diagram/modes/structures/bend.check.ts | 9d | built (9d: Bent beam part, Drawn: Straight / Parabola / S-bend, a sag handle on the canvas, Show the straight axis) |
+| DC33 | Twelve ready structures, each opens solved | fe/diagram/modes/structures/templates.ts | 9d | built (9d: the gallery's twelve starters open solved; also palette parts under Templates, pasted where clicked) |
+| DC34 | Marquee select, drag, nudge, mirror X/Y, rotate by angle; Space-drag pans; colour and thickness for selection | fe/diagram/modes/structures/Canvas.tsx | 9d | built (9d: the frame's marquee, drag, nudge and pan; Turn 90° (R), Mirror (X, Y), Turn by any angle, Colour and Thickness for the selection in the inspector) |
+| DC35 | Vector diagrams: free and constructed points (midpoint, ratio, projection foot, u+v, v−u, intersection, scalar multiple, translate, reflection, parallel, perpendicular) following parents | fe/diagram/modes/vectors/model.ts | 9d | built (9d: 2.8's vectors ported, 508 drawings byte for byte; all eleven constructions follow their parents) |
+| DC36 | Vectors: segments, lines, highlighted segments, polygons, text, axes, grid, right-angle marks, drops, line from equation, circle, arc, angle, equal ticks | fe/diagram/modes/vectors/model.ts | 9d | built (9d) |
+| DC37 | Vectors: coordinate table, panels side by side with captions, label placement "Where it's clear", vector names notation (`\vv`, `\overrightarrow`) | fe/diagram/modes/vectors/panels.tsx | 9d | built (9d: free points' coordinates and the panels in the Style with nothing selected) |
+| DC38 | Form presets: Mohr's circle, hydrostatic gate, manometer walk, accelerating tank, floating body; Lecture/Exam look; Names fold | fe/diagram/modes/form/*.ts | 9d | built (9d: fields in the inspector on the Mohr's Circle and Fluid Statics sub-tabs, 526 cases byte for byte; an exam paper's dashed water shows in the preview, not on the canvas) |
+| DC39 | Form presets: conic section (classification, working, rotated axes) and linear transformation (eigenvectors, determinant) | fe/diagram/modes/form/conics.ts, transformation.ts | 9d | built (9d: Maths & Geometry › Conics & Warp) |
+| DC40 | Liquids and levels in manometers, piezometer, barometer, columns | fe/diagram/modes/form/manometer.ts | 9d | built (9d) |
 | DC41 | Plots (pgfplots): functions, parametric, polar, data files, fields, points typed in with error bars and labels, least-squares line, shaded area between series, equal axes, tick format | fe/diagram/modes/pgfplots/code.ts | 9e composer: plots, flow, tikz-cd, Mermaid | not started |
 | DC42 | Plot starters (normal curve, Bode, damped oscillation, polar rose, Lissajous, conics, phase portrait, stress–strain, grading curve) | fe/diagram/modes/pgfplots/index.tsx | 9e | not started |
 | DC43 | Plot › Import table…: tables from the project's documents (open one first, unsaved) or a CSV; x column, series; word column as tick labels/bars | fe/diagram/modes/pgfplots/index.tsx | 9e | not started |
@@ -684,7 +684,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 
 | # | Feature | 2.8.1 source | 3.0.0 session | Status |
 |---|---|---|---|---|
-| V1 | Checkpoints in `.spectrum`, compressed, stored once; readable by 1.10.4 as versions | be/services/versionService.js | 8 | not started |
+| V1 | Checkpoints in `.spectrum`, compressed, stored once; readable by 1.10.4 as versions | be/services/versionService.js | 8 | built (8: spectrum-git history.rs, 2.8-format store) |
 | V2 | Save checkpoint button and `⇧⌘S`; notice offers to name it | fe/app/EditorPage.tsx | 8 | not started |
 | V3 | Tools › Checkpoints: list, save with label, Rename, Delete, What changed, Compare with current, Restore this checkpoint…, restore one file | fe/editor/tools/VersionsTab.tsx | 8 | not started |
 | V4 | Automatic checkpoints before AI changes, restore, template change, pull, rename, reference update | be/services/versionService.js | 8 | not started |
@@ -697,8 +697,8 @@ into the docked bottom-left panel the plan now draws (row L4).
 
 | # | Feature | 2.8.1 source | 3.0.0 session | Status |
 |---|---|---|---|---|
-| G1 | Sign in with a personal access token; device-code sign-in in an OAuth build; token in `github.json`, never in the window | fe/app/GitHubSettings.tsx, be/services/githubService.js | 8 | not started |
-| G2 | Sign out | fe/app/GitHubSettings.tsx | 8 | not started |
+| G1 | Sign in with a personal access token; device-code sign-in in an OAuth build; token in `github.json`, never in the window | fe/app/GitHubSettings.tsx, be/services/githubService.js | 8 | built (8 + 11a: token in the keystore, github.json names the account; no test yet) |
+| G2 | Sign out | fe/app/GitHubSettings.tsx | 8 | built (8 + 11a: Sign out in Settings › GitHub) |
 | G3 | No Git install needed; commits as the account's noreply address | be/services/gitService.js | 8b GitHub sync & settings repo | built (8/8b: libgit2 with our reqwest transport; commits as the account's noreply address, named after this computer) |
 | G4 | Back up: private repo named after the project, recorded with the project id; Initialise without GitHub | be/routes/github.js | 8b | built (8b: Back up to GitHub makes the private repository and records the project id; Initialise only) |
 | G5 | Pull on open, back up a minute after typing stops and on leaving; quit commits, push next start | be/services/githubService.js | 8b | built (8b: `github::Hub`: pull on open, backup 60 s after the last save and on leaving, quit commits, the next start pushes) |
@@ -728,7 +728,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | S-AP1 | Theme System/Light/Dark | fe/app/appearance.ts | 0b + 11a | built (11a; saved, read at start) |
 | S-AP2 | Accent colour: follow macOS, Spectrum (wheel), Blue, Purple, Pink, Red, Orange, Yellow, Green, Graphite, custom | fe/app/appearance.ts | 0b + 11a | built (11a: 2.8's colours; 2.8's "system" is Calm Slate, the plan's tokens; Custom #rrggbb) |
 | S-AP3 | Colour style Spectrum/Simple | fe/app/appearance.ts | 0b + 11a | built (11a) |
-| S-AP4 | Logos: line marks or full logos | fe/app/settings.ts | 11a | partial (11a: the switch and the marks in Providers; Full draws the line marks in the AI band's colour, as 3.0 ships no full logos) |
+| S-AP4 | Logos: line marks or full logos | fe/app/settings.ts | 11a | built (11a: Full draws the line marks in the AI band's colour, since 3.0 ships no full logos) |
 | S-AP5 | See-through window (Liquid Glass/frosted) with Clarity; solid under Reduce transparency | tauri/src/main.rs (follow_glass) | 0b + 11a | partial (11a: switch and Clarity tint the window's canvas over the blur; Reduce transparency is 11e's) |
 | S-AP6 | PDF page colour for light and dark | fe/app/settings.ts | 4a + 11a | built (11a rows; 4a colours) |
 | **Shortcuts** | | | | |
@@ -764,8 +764,8 @@ into the docked bottom-left panel the plan now draws (row L4).
 | S-SN1 | Create/Edit/Delete snippets, Works in, Reset to defaults | fe/app/SnippetsPane.tsx | 2d | built (11a: create, edit (name, trigger, works in, body), delete, reset to defaults) |
 | **Diagram composer** | | | | |
 | S-DC1 | Canvas background, grid every N, dark canvas, minimap, tool keys | fe/app/settings.ts | 9b | built (11a: the settings; 9b: the composer reads them and its canvas controls write them) |
-| S-DC2 | New drawings: symbols from other packages, BMD side, Mohr shear axis, vector names, diagram fills/opacity, siunitx | fe/app/settings.ts | 9c/9d | partial (11a: every new-drawing row incl. structure diagrams' on/fill/opacity; read by 9c/9d) |
-| S-DC3 | University styles switches | fe/app/settings.ts | 9c | partial (11a: MU Style switch; read by 9c) |
+| S-DC2 | New drawings: symbols from other packages, BMD side, Mohr shear axis, vector names, diagram fills/opacity, siunitx | fe/app/settings.ts | 9c/9d | partial (11a: every new-drawing row incl. structure diagrams' on/fill/opacity; read by 9c/9d; 9c: symbols from other packages and siunitx read by the Circuits studio) |
+| S-DC3 | University styles switches | fe/app/settings.ts | 9c | built (11a: MU Style switch; 9c: its parts leave the parts list) |
 | **Projects** | | | | |
 | S-PR1 | Open Spectrum on; project switcher opens at; default folder (sync folders refused) | fe/app/SettingsSheet.tsx | 1d | built (11a: Open Spectrum on, switcher, default folder typed or chosen; a folder in a sync app is refused) |
 | S-PR2 | Opening files: default app per kind on macOS (LaTeX, .bib, other TeX, Typst, Markdown) | fe/app/SettingsSheet.tsx, tauri/src/main.rs | 10a | built (macOS switches; Windows shows each kind's state and how to choose Spectrum) |
@@ -812,18 +812,18 @@ into the docked bottom-left panel the plan now draws (row L4).
 |---|---|---|---|---|
 | OS1 | Single instance: a second launch or file open goes to the running app | tauri/src/main.rs | 10a | built (macOS socket in the data folder, Windows named pipe) |
 | OS2 | Window size and position remembered | tauri/src/main.rs (window_state) | 10a | built (`DATA_DIR/window-state.json`, same display) |
-| OS3 | File associations: .tex/.ltx/.bib (owner), .sty/.cls/.clo/.dtx/.ins/.bst/.bbx/.cbx/.lbx/.dbx, .typ, .md/.markdown (alternate); PDFs never | tauri/tauri.conf.json | 10b / 10c | not started |
+| OS3 | File associations: .tex/.ltx/.bib (owner), .sty/.cls/.clo/.dtx/.ins/.bst/.bbx/.cbx/.lbx/.dbx, .typ, .md/.markdown (alternate); PDFs never | tauri/tauri.conf.json | 10b / 10c | partial (macOS: packaged plist associations and handler ranks verified, PDF excluded; Windows pending; 10c: Windows per-user registration and removal built, Explorer hand test pending) |
 | OS4 | Claims default app for TeX/.bib on first macOS launch; per-kind switches; previous app restored when released | tauri/src/main.rs (claim_defaults) | 10a | built (release builds; 2.8's marker and previous-apps files) |
 | OS5 | Opened files (Finder/Explorer, Open With) open in their project | tauri/src/main.rs (RunEvent::Opened) | 10a | built |
 | OS6 | App menu with Quit flushing unsaved editors first | tauri/src/main.rs (quit, flush) | 10a | built (macOS menu bar; Cmd+Q, the close button, Dock Quit) |
 | OS7 | Composer windows numbered (diagram, diagram-2…) | tauri/src/main.rs | 9b | built (9b: a window per diagram, found by the file it shows; GPUI windows have no labels) |
 | OS8 | Full-screen tracking (layout adjusts) | tauri/src/main.rs | 10a | built (the title bar drops the traffic-light room in full screen) |
 | OS9 | Splash while starting | tauri/tauri.conf.json (splash) | 10a | built (replaced: no server to wait for; the window opens in Spectrum's colours) |
-| OS10 | Native folder and file pickers | fe/app/desktop.ts | 1c | partial |
+| OS10 | Native folder and file pickers | fe/app/desktop.ts | 1c | built (1c: system folder picker via GPUI's prompt_for_paths) |
 | OS11 | Bin / Recycle Bin for deletes | be/routes/projects.js (trash) | 1c | built |
 | OS12 | Liquid Glass app icon on macOS 26; Fluent icons on Windows; SF Symbols on Mac | fe/app/Icon.tsx | 10b / 0b | not started |
-| OS13 | Windows: per-user installer, no admin, Start menu, `%APPDATA%\com.beyond3345.spectrum` | src-tauri (NSIS) | 10c | not started |
-| OS14 | Mac DMG layout, ad-hoc signing, hardened runtime, macOS 13.5+ | tauri/tauri.conf.json | 10b | partial (beta: `cargo xtask package-mac` builds the app and DMG, ad hoc or Developer ID with the hardened runtime, 13.5+, document types; no Finder window layout, notarising: 10b) |
+| OS13 | Windows: per-user installer, no admin, Start menu, `%APPDATA%\com.beyond3345.spectrum` | src-tauri (NSIS) | 10c | built (10c: per-user setup and offline servicing, Windows hand test pending) |
+| OS14 | Mac DMG layout, ad-hoc signing, hardened runtime, macOS 13.5+ | tauri/tauri.conf.json | 10b | partial (beta: `cargo xtask package-mac` builds the app and DMG, ad hoc or Developer ID with the hardened runtime, 13.5+, checksummed updater archive and seven package probes; custom Finder layout and notarisation deferred: 10b; beta: `cargo xtask package-mac` builds the app and DMG, ad hoc or Developer ID with the hardened runtime, 13.5+, document types; no Finder window layout, notarising: 10b) |
 | OS15 | Links open in the default browser | tauri plugin opener | 10a | built (`cx.open_url`) |
 | OS16 | Data dir `com.beyond3345.spectrum`, Windows `Ctrl` for `⌘` key labels | — | 1a / 2e | built (paths) |
 
@@ -838,12 +838,12 @@ into the docked bottom-left panel the plan now draws (row L4).
 | U5 | Check for updates in the palette and About | REWRITE_V3_PLAN | 10a | built |
 | U6 | Open the release page in the default browser (2.8.1's link didn't open; fix) | fe/app/UpdateNotice.tsx | 10a | built |
 | U7 | Not now hides that version | REWRITE_V3_PLAN | 10a | built (the pill's Not now; Home's Later hides the banner for a day) |
-| U8 | Signed `latest.json` (Ed25519 + SHA-256); a bad or missing signature falls back to the release page | Blueprint 14 | 10e (+10b/10c release side) | not started |
-| U9 | Update sheet: versions, verified mark, What's new, progress, Skip this version, Release page, Restart to Update | Blueprint 14 | 10e | not started |
-| U10 | Sage pill before Compile and Home banner (Later = 24 h) lead to the sheet | Blueprint 14 | 10e | not started |
-| U11 | macOS self-update: staged `.app.tar.gz`, flush, helper swaps the bundle atomically with rollback, relaunch; DMG/translocated/read-only → open the DMG | Blueprint 14 | 10e | not started |
-| U12 | Windows self-update: setup `--update --pid --silent`, per-user, no UAC, relaunch | Blueprint 14 | 10e + 10c | not started |
-| U13 | Downloads made in-app (no quarantine / Mark of the Web), resumable, verified before running | Blueprint 14 | 10e | not started |
+| U8 | Signed `latest.json` (Ed25519 + SHA-256); a bad or missing signature falls back to the release page | Blueprint 14 | 10e (+10b/10c release side) | built (signed manifest verified before parsing; missing or bad → release page) |
+| U9 | Update sheet: versions, verified mark, What's new, progress, Skip this version, Release page, Restart to Update | Blueprint 14 | 10e | built |
+| U10 | Sage pill before Compile and Home banner (Later = 24 h) lead to the sheet | Blueprint 14 | 10e | built |
+| U11 | macOS self-update: staged `.app.tar.gz`, flush, helper swaps the bundle atomically with rollback, relaunch; DMG/translocated/read-only → open the DMG | Blueprint 14 | 10e | built (DMG/translocated/read-only → Release page with "Move Spectrum to Applications"; not hand-tested on a real install) |
+| U12 | Windows self-update: setup `--update --pid --silent`, per-user, no UAC, relaunch | Blueprint 14 | 10e + 10c | partial (app side built; the setup's `--update` is 10c's; 10c: setup CLI, process wait and relaunch built, 10e updater integration pending) |
+| U13 | Downloads made in-app (no quarantine / Mark of the Web), resumable, verified before running | Blueprint 14 | 10e | built |
 
 ## Command palette & toasts
 
@@ -858,7 +858,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 
 | # | Feature | 2.8.1 source | 3.0.0 session | Status |
 |---|---|---|---|---|
-| FR1 | Setup page on a computer's first start: TeX used, model (optional), first project from template or folder; Set up ticks; Skip/Continue | fe/app/FirstRunPage.tsx, fe/app/firstRun.ts | 1e first-run & migration | partial (its Settings › Engines/Providers/Agents buttons say not yet until 11a; Templates opens New project until 1d) |
+| FR1 | Setup page on a computer's first start: TeX used, model (optional), first project from template or folder; Set up ticks; Skip/Continue | fe/app/FirstRunPage.tsx, fe/app/firstRun.ts | 1e first-run & migration | built (1e: first_run.rs steps, Skip/Continue, Templates→gallery; no test yet) |
 | FR2 | Never shown to someone updating; reopens if quit while open | fe/app/firstRun.ts | 1e | built |
 | FR3 | Proxy used for everything Spectrum reaches on the internet | be/services/networkProxy.js | 1e | partial (net::http_client in core, git, checkers; ai, references, convert to switch; PAC not read, as 2.8) |
 | FR4 | 1.10 → 2.0 mirror stop (still read as the merge base; the notice is removed) | be/services/mirrorService.js | 1d / 8b | not started |
@@ -885,7 +885,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | DK5 | `trusted-projects.json` format | be/services/trustService.js | 3b | built |
 | DK6 | SyncTeX cache location and code-page decoding | be/services/synctex.js | 3c | built (legacy 1.4/1.7 caches not read, decision 33) |
 | DK7 | `.spectrum/todos`, `.spectrum/notes`, `.spectrum/research`, chats, todo groups | be/routes/*.js | 11c / 7b / 6b | partial (11c: to-dos, notes and groups; research 7b; chats 6b) |
-| DK8 | Checkpoint store compatible with 2.8 and 1.10.4 | be/services/versionService.js | 8 | not started |
+| DK8 | Checkpoint store compatible with 2.8 and 1.10.4 | be/services/versionService.js | 8 | built (8: history.rs reads and writes 2.8's format) |
 | DK9 | `github.json`, `zotero.json`, settings repo clone, `.git/info/exclude` | be/services/githubService.js | 8b / 7 | built (8/8b: `github.json`, the settings repository's clone in `DATA_DIR/settings-repo`, `.git/info/exclude`; `zotero.json` is session 7's) |
 | DK10 | Agent memory, sessions, transcripts, instruction approvals on this computer | be/services/agentMemory.js | 6c / 6g | partial (6c: a run's folders, journals and the MCP list; transcripts 6e, memory and approvals 6g) |
 | DK11 | Composer diagram files with trailer, composer settings blobs | fe/diagram/fileFormat.ts | 9b | built |
@@ -933,7 +933,7 @@ New 3.0.0 requirements beyond 2.8.1. Same rules: tick when built, never delete.
 
 | ID | Feature | Source | 3.0.0 session | Status |
 |---|---|---|---|---|
-| N1 | Line icons (92 SVGs) everywhere; coloured dots only for tags and status | blueprint addendum | 1f, every UI session | partial (1f: asset source, `SpectrumIcon`, the whole shell; later screens use them as they land) |
+| N1 | Line icons (92 SVGs) everywhere; coloured dots only for tags and status | blueprint addendum | 1f, every UI session | built (1f: the 92 line icons, SpectrumIcon, the shell) |
 | N2 | Files tree keeps collapsible folders (`diagrams/`, `figures/`, subfolders) | blueprint addendum | 1f | built |
 | N3 | Command palette pill in the workspace and Home headers | blueprint addendum | 1f | built |
 | N4 | Projects Home sidebar: nested folder tree with counts, Archived row, Tags, Sources | Blueprint 4 | 1d | built |
@@ -945,20 +945,20 @@ New 3.0.0 requirements beyond 2.8.1. Same rules: tick when built, never delete.
 | N10 | Pinned source pills (`researchPinnedSources`) in Settings › Search & Web, + Sources popover, discipline presets | blueprint Phase 7 | 7b, 11a, 11f | built (pills, popover, presets, pin in Research; Settings › Search & Web (11a); Research's Pin in Settings opens it (11f)) |
 | N11 | Reference Helper: entry-type picker and BibLaTeX (default) / BibTeX toggle on the draft card | Blueprint 6B | 7, 7b | built |
 | N12 | Settings › Appearance: Accent colour (Calm Slate default), Provider & agent marks (Line / Full) | Blueprint 3 | 11a | built (11a) |
-| N13 | Composer studio: Circuits (snap grid, wire routing, sub-circuits, siunitx default, CircuiTikZ + CeTZ/Zap) | Blueprint 9A | 9c | not started |
-| N14 | Composer studio: Structures & Mechanics (beams, trusses, reactions, AFD/SFD/BMD, Mohr, fluid statics) | Blueprint 9B | 9d | not started |
-| N15 | Composer studio: Maths & Geometry (vectors, constructions, conics, matrix warp, Venn, commutative diagrams) | Blueprint 9C | 9d | not started |
+| N13 | Composer studio: Circuits (snap grid, wire routing, sub-circuits, siunitx default, CircuiTikZ + CeTZ/Zap) | Blueprint 9A | 9c | partial (9c: the grid, pins that pull, wire routes, siunitx by default, CircuiTikZ; not sub-circuits or a Typst CeTZ/Zap output) |
+| N14 | Composer studio: Structures & Mechanics (beams, trusses, reactions, AFD/SFD/BMD, Mohr, fluid statics) | Blueprint 9B | 9d | built (9d) |
+| N15 | Composer studio: Maths & Geometry (vectors, constructions, conics, matrix warp, Venn, commutative diagrams) | Blueprint 9C | 9d | partial (9d: vectors, constructions, conics and the matrix warp; Venn and commutative diagrams are 9e's) |
 | N16 | Composer studio: Plots & Data (CSV preview, 9 series, Bode, groupplot, 3D, histograms, annotations) | Blueprint 9D | 9e | not started |
 | N17 | Composer studio: Graphs & Flow (flowcharts, state machines, block diagrams, swimlanes → TikZ/Fletcher/Mermaid) | Blueprint 9E | 9e | not started |
-| N18 | Every 2.8.1 `spectrum-diagram v1` file (including form, tikzcd, fletcher, Mermaid, plain TikZ modes) opens in its parent studio | blueprint Phase 9 | 9b–9e | partial (9b: every file opens and is kept byte for byte; Graphs’ TikZ flowchart on the canvas, the rest as code until 9c–9e) |
+| N18 | Every 2.8.1 `spectrum-diagram v1` file (including form, tikzcd, fletcher, Mermaid, plain TikZ modes) opens in its parent studio | blueprint Phase 9 | 9b–9e | partial (9b: every file opens and is kept byte for byte; Graphs’ TikZ flowchart on the canvas, the rest as code until 9c–9e; 9c: circuits and general drawings on the canvas) |
 | N20 | No version in title bars: Spectrum mark + "Spectrum" top-left; version in the Settings row of both sidebars | blueprint addendum | shell follow-up (next shell session) | built (4b: workspace; 1d: Home's title bar and Settings row) |
-| N21 | Composer two-way Code ↔ Canvas sync with verbatim passthrough of unknown lines (fixes 2.8.1's detach) | blueprint Phase 9 | 9b–9e | partial (9b: the frame, proved on the TikZ flowchart; the other modes with 9c–9e) |
-| N22 | Circuits: per-component capability flags (polarity/invert/mirror) and IC package pin numbers | Blueprint 9A | 9c | not started |
+| N21 | Composer two-way Code ↔ Canvas sync with verbatim passthrough of unknown lines (fixes 2.8.1's detach) | blueprint Phase 9 | 9b–9e | partial (9b: the frame, proved on the TikZ flowchart; the other modes with 9c–9e; 9c: circuits, each line kept unless writing it again gives the same line) |
+| N22 | Circuits: per-component capability flags (polarity/invert/mirror) and IC package pin numbers | Blueprint 9A | 9c | built (9c: Mirror and Invert only where they change the part; pin numbers in place of the letters or beside them) |
 | N23 | Insert Figure tool: drop/paste/pick, tile picker, sub-figures, crop, alt text, auto packages | Blueprint 13A | 2f | built (2f) |
 | N24 | Insert Table tool: editable grid, clickable rules, siunitx S columns, merges, CSV paste | Blueprint 13B | 2f | built (2f) |
 | N25 | Citation Standard switcher (APA 7 default; Harvard, IEEE, Chicago, MLA, Vancouver, Nature, ACS, Springer/LNCS) that rewrites the bibliography preamble or Typst `#bibliography` and removes stale code in one undoable edit | Blueprint 6B, Phase 7 | 7b | built |
 | N26 | Every screen matches its blueprint mockup (structure, elements, colours, spacing, icons) or has a logged deviation; nothing clipped at narrowest widths | user, 29 Nov | every UI session; 11f for earlier screens | built for the screens before the rule (11f: workspace, Home, Assistant, Tools/Logs, palette, first run, editor popovers; deviations logged; `*-narrow-*` snapshots); later sessions keep it |
-| N19 | siunitx value fields by default in the Composer (accepts `\qty{}{}`, formats typed units; raw toggle) | blueprint addendum | 9c–9e | not started |
+| N19 | siunitx value fields by default in the Composer (accepts `\qty{}{}`, formats typed units; raw toggle) | blueprint addendum | 9c–9e | partial (9c: a circuit’s values; the Style’s Write units with siunitx is the raw switch) |
 
 ## Deferred by session 2b (now owned by 2f)
 

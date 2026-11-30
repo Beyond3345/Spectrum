@@ -135,6 +135,11 @@ the crate; the ledger links here.
   through the `LookPrefs` global the shell's canvas reads, editor look/typing/keys). main.rs gives `init` the saved theme and colour style;
   the palette's appearance commands save them too. The OS Reduce Transparency preference is read during settings
   application and on window activation, and forces an opaque canvas and theme surfaces.
+- Settings › Models (11g-3): a "Filter models…" field over the menus' models — `matches_model_filter`
+  reads provider, label, id and note case-insensitively, and `"No model matches “…”"` says when none does.
+  Settings › Prices: a `Currency` picker (all 14) formatting each price as it is typed, every model of every
+  connection listed (not just the ones in use), models.dev's reference price in US dollars beside it, and
+  `Update now`; `set_price` keeps 2.8's per-price `currency` (written only when not US dollars).
 - Keys typed into Settings go to the keystore (`settings::rows::store_key`); settings keep `spectrum-key:` references.
   `WorkspaceView::use_settings(settings, window, cx)` applies a change to an open workspace (PDF paper, compile reads, checks re-run).
 - Settings › Agents' cards (6f, `settings/agents.rs`): `Section::LocalAgents`, grouped by `Group`, each opening to its next
@@ -334,10 +339,17 @@ the crate; the ledger links here.
   `Section::OpeningFiles` (`settings/opening.rs`).
 - `update::{start(&paths, cx), check_now(window, cx), notice, banner_version, open_release_page, not_now, later, pill(theme, cx),
   banner(theme, cx), current(), set_for_test}`: the `Updates` global; every 5 min it asks whether the kept answer is due (setting
-  `updateCheck`); `$SPECTRUM_UPDATE_URL` stands in for GitHub. The sage pill sits before Compile (menu: Open the release page,
-  Not now); Home's banner (Later, Release page ↗) sits above the projects. 10e replaces "Release page" with the Update sheet.
-  "Check for updates" is in the palette (App), About and the app menu.
-- Snapshots `update-{pill,banner}-{default,narrow}-{light,dark}` (`SPECTRUM_SNAPSHOT_ONLY=update`).
+  `updateCheck`); `$SPECTRUM_UPDATE_URL` stands in for GitHub (its `/download/latest.json` is the manifest). The sage pill sits
+  before Compile; Home's banner (Later, Update; "Verified release (42 MB)" once the manifest is read) sits above the projects.
+  Both open the Update sheet. "Check for updates" is in the palette (App), About and the app menu.
+- Session 10e: `update::{open_sheet, close_sheet, skip, download_and_update, cancel_download, restart_to_update (deferred),
+  sheet(theme, cx), sheet_state(cx) -> Option<(Version, Option<Release>, Stage)>, show_sheet_for_test}`; `Stage::{Checking,
+  Ready, PageOnly(why), Ineligible(why), Downloading { done, total }, Restart(Handoff), Failed(why)}`, `Handoff::{Bundle(Staged)
+  (macOS), Setup(path)}`. The manifest is fetched once a newer version is noticed (`update/flow.rs`); the shell draws the sheet
+  over any screen. Restart flushes like quitting (`quit::flush_all`; stays with "Changes weren't saved"), hands off, quits.
+  main.rs runs `spectrum --apply-update …` as the macOS swap helper before anything else.
+- Snapshots `update-{pill,banner}-{default,narrow}-{light,dark}`, `update-sheet-{ready,downloading,restart,ineligible,fallback}-
+  {default,narrow}-{light,dark}` (`SPECTRUM_SNAPSHOT_ONLY=update`).
 
 ## Agent workspace (session 6e; `agent.rs`, `agent/*.rs`, `workspace/agent.rs`)
 

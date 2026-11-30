@@ -548,7 +548,7 @@ impl SettingsView {
             Section::GitHub => self.github_section(field, found, theme, window, cx),
             Section::ComputerName => self.computer_section(field, found, theme, window, cx),
             Section::Providers => self.providers_section(theme, window, cx),
-            Section::Models => self.models_section(theme, cx),
+            Section::Models => self.models_section(theme, window, cx),
             Section::Prices => self.prices_section(field, found, theme, window, cx),
             Section::Mcp => self.mcp_section(field, found, theme, window, cx),
             Section::Personas => self.personas_section(theme, window, cx),

@@ -199,8 +199,7 @@ pub(crate) async fn pandoc_for(options: &ConvertOptions) -> Result<PathBuf, Conv
     Ok(executable)
 }
 
-/// pandoc run in its sandbox on input, from standard input, its output read back from a file in
-/// work.
+/// Run Pandoc in its sandbox with piped input and output, keeping diagnostics separate.
 pub(crate) async fn pandoc(
     executable: &Path,
     input: &str,
@@ -208,15 +207,10 @@ pub(crate) async fn pandoc(
     work: &Path,
 ) -> Result<String, ConvertError> {
     use tokio::io::AsyncWriteExt;
-    let out = work.join(format!(
-        "pandoc-{}.out",
-        crate::service::common::random_suffix()
-    ));
     let mut command = tokio::process::Command::new(executable);
     command
         .args(args)
-        .args(["--sandbox", "-o"])
-        .arg(&out)
+        .arg("--sandbox")
         .current_dir(work)
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
@@ -232,22 +226,51 @@ pub(crate) async fn pandoc(
         })
     };
     let mut child = command.spawn().map_err(|e| failed(&e.to_string()))?;
-    if let Some(mut stdin) = child.stdin.take() {
-        let bytes = input.as_bytes().to_vec();
-        tokio::spawn(async move {
-            let _ = stdin.write_all(&bytes).await;
+    let stdin = child.stdin.take();
+    let (written, output) = tokio::join!(
+        async move {
+            if let Some(mut stdin) = stdin {
+                stdin.write_all(input.as_bytes()).await?;
+            }
+            Ok::<_, std::io::Error>(())
+        },
+        child.wait_with_output()
+    );
+    let output = output.map_err(|e| failed(&e.to_string()))?;
+    if !output.status.success() {
+        let log = String::from_utf8_lossy(&output.stderr);
+        return Err(if log.trim().is_empty() {
+            failed(&String::from_utf8_lossy(&output.stdout))
+        } else {
+            failed(&log)
         });
     }
-    let output = child
-        .wait_with_output()
-        .await
-        .map_err(|e| failed(&e.to_string()))?;
-    let text = tokio::fs::read_to_string(&out).await.ok();
-    let _ = tokio::fs::remove_file(&out).await;
-    let mut log = String::from_utf8_lossy(&output.stderr).into_owned();
-    log.push_str(&String::from_utf8_lossy(&output.stdout));
-    match text {
-        Some(text) if output.status.success() => Ok(text),
-        _ => Err(failed(&log)),
+    written.map_err(|e| failed(&e.to_string()))?;
+    String::from_utf8(output.stdout).map_err(|e| failed(&e.to_string()))
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt as _;
+
+    #[tokio::test]
+    async fn pandoc_does_not_need_an_output_file() {
+        let temp = tempfile::tempdir().unwrap();
+        let executable = temp.path().join("pandoc");
+        // Reject output-file arguments even on a writable volume, so the test does not need
+        // to exhaust disk space. stderr is deliberately non-empty to exercise pipe separation.
+        std::fs::write(
+            &executable,
+            "#!/bin/sh\n[ \"$#\" -eq 1 ] && [ \"$1\" = --sandbox ] || exit 1\nprintf 'warning\\n' >&2\nexec /bin/cat\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let input = "écriture\n".repeat(16_384);
+        assert_eq!(
+            pandoc(&executable, &input, &[], temp.path()).await.unwrap(),
+            input
+        );
+        assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 1);
     }
 }

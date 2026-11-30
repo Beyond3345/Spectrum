@@ -13,6 +13,8 @@ tokio = { workspace = true, features = ["rt-multi-thread", "time", "macros", "sy
 serde.workspace = true
 serde_json.workspace = true
 futures.workspace = true
+# the update download's Cancel
+tokio-util.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 tracing-subscriber = { workspace = true, features = ["env-filter"] }

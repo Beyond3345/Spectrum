@@ -27,7 +27,8 @@ the crate; the ledger links here.
   `tools(tab) -> Vec<Tool { id, label, key, kind: ToolKind::{Select, Connect, Place} }>`, `palette(drawing, tab) ->
   Vec<PaletteGroup { label, parts: Vec<Part { tool, label, glyph, aliases }> }>`, `gesture(&mut drawing, &Gesture)`,
   `inspector(drawing, selection) -> Option<Inspector { title, fields }>`, `set_field`, `style_fields` / `set_style`
-  (the header's Style), `copy` / `paste` / `remove`. Every method is pure; the frame does the rest.
+  (the header's Style; shown in the inspector while nothing is selected), `status(drawing) -> Option<String>` (a line at
+  the inspector's foot: Structures' "Live solver: …"), `copy` / `paste` / `remove`. Every method is pure; the frame does the rest.
   `Field { id, label, kind: FieldKind::{Text, Value, Number, Choice, Toggle}, value: FieldValue }`: names and letters
   are `Text` fields (editable, their defaults from `ComposerDefaults::from_settings`), typed values are `Value`
   (siunitx by default). `Studios::{new, get, for_drawing, recognise}`, `frame_version(drawing)`, `StudioId::{name,
@@ -52,3 +53,72 @@ the crate; the ledger links here.
 - Tests: `cargo test -p spectrum-diagram` (format round-trips on 2.8's compat fixtures and all 92 starters, code ↔
   canvas, the view with a stub compiler); `SPECTRUM_SNAPSHOT=1 cargo test -p spectrum-diagram --test snapshot` writes
   `target/snapshots/composer-*.png` (gallery, draw, selected, code, unbuilt, Mermaid; default and 860 × 520; light and dark).
+- Studios built (session 9d): `studios::structures::Structures` (2.8's `structures` mode solved live, and the Form
+  presets `mohr`, `gate`, `manometer`, `tank`, `floating` on its Mohr's Circle and Fluid Statics sub-tabs) and
+  `studios::maths::Maths` (2.8's `vectors` mode, and the Form presets `conic`, `transformation` on Conics & Warp; Venn
+  and `tikz-cd` are 9e's). Shared, crate-private: `studios::kit` (numbers as 2.8's JavaScript wrote them, `jsmath`'s
+  V8 `hypot` and `atan2`, colours, `labels` kept clear of the drawing, `handwork`: typed code kept as a diff from a
+  computed picture) and `studios::form` (the Form frame a studio hands a `form` drawing to). 9c may reuse `kit`.
+- `Session::file_text()` of a file nothing has changed since it was opened is that file's own text.
+- 9d's fixtures, written by 2.8's own code (`tests/fixtures/dump/*.ts`, `node build.mjs <name>` there):
+  `structures.json` (619 drawings: TikZ, status, reactions, member forces), `structures-edits.json` (676 edits),
+  `vectors.json`, `vectors-edits.json`, `form.json`. Snapshots also write `composer-9d-*.png` (beam, truss, frame,
+  Mohr, gate, vectors, conic; both sizes; light and dark).
+
+
+## Session 9c: drawing on a TikZ grid, Annotate, and the Circuits studio
+
+- **Frame additions every studio may use.** `ToolKind::{Draw, Trace}` (a drag from point to point; click point by
+  point, finished with a double-click or Return: both arrive as `Gesture::Draw { tool, points }`, a click alone as
+  `Gesture::Place`); `Gesture::Reshape { id, handle, to }` for an `Item.handles` handle; `Shape::Path` / `Seg`,
+  `Affine`, `Shape::transformed`. `Studio::tool_kind(tool)` (a palette part that is dragged or traced), `commands` /
+  `run` (Turn, Flip: buttons in the inspector, each with its plain key over the canvas; the frame also runs
+  `"settle"` when a drag of the selection or of a handle ends, for a studio whose items take hold of what they are
+  dropped on), `sheets` / `sheet_drawn` (TeX a canvas wants drawn: `Sheet { key, tex }` → `DrawnSheet { pages, log }`
+  of vector shapes, compiled by `PreviewCompiler::draw_sheet`), `use_settings(&AppSettings)` (called when the composer
+  opens and when Settings change). `Field.fold`: rows with the same fold sit under one heading, open when something
+  in them is set. `SETS_FOLD`: Style rows under this fold are a drawing's symbol sets, and the palette ends with
+  "Symbol sets…". `Session::run`; `Session::open` writes a drawn file again when an older build's writer wrote it
+  differently and marks it changed (2.8's needsSave). `ComposerView::select(ids, cx)`.
+- **`draw`** (shared by 9d/9e): `P` (grid steps, y up; `on_canvas`, `from_canvas`), `GRID_CM` (0.25), `GRID_PX`,
+  `PT_PER_GRID`, `Outline`, `num` (a number as 2.8's code writes it), `coordinate(p)`.
+  - `draw::text`: `plain(tex)`, `script_runs(tex)` (`R_{in}` as runs, siunitx read as it prints), `label_size(runs,
+    font)`, `label_shapes(at, tex, px, paint)` (a label with its sub- and superscripts set).
+  - `draw::annotate` (2.8's Annotate, in any TikZ picture): `Annotation` (2.8's JSON), `code(a)` and `parse(lines) ->
+    (Annotation, lines taken)`, `palette(sets)`, `tool_kind(tool)`, `drawn(tool, points)`, `preset(name, centre)`,
+    `item(a)` (its canvas item with handles), `fields(a)` / `set_field` / `title`, `moved` / `turned` / `flipped` /
+    `reshape`, `is_behind`, `uses_arrows`, `patterns_used`, `pattern_definition`, `uses_2_5`, `text_keys`.
+    `annotate::parse::read::{Cursor, grid, split}` (crate-wide) read a line of TikZ.
+  - `draw::symbols`: `SymbolStore` (`sheets(options, wanted)`, `drawn(key, sheet)`, `symbol(options, id) ->
+    Arc<Symbol { shapes, outline, pins, length }>`, `error()`), `SymbolRequest`, `SymbolKind::{Path, Node, Pic}`:
+    parts drawn by the user's own TeX, one page each, kept as vector shapes.
+  - `draw::sets` (the symbol sets' TeX: `set(id)`, `pic_definition`, `shape_definitions(keys)`, `fluid_levels`, …),
+    `draw::colour` (`tikz_colour`, `from_tikz`, `paint`, `tint`, `is_colour`).
+- **`studios::circuits::Circuits`** (`Circuits::new()`, in `studios::built_in()`): 2.8's `circuitikz` mode. Its model
+  is 2.8's JSON (`{ elements, junctions }`); the writer is byte for byte 2.8.1's on its 1188 dumped cases and 23
+  starters (`tests/fixtures/circuits.json`, from `tools/composer_dump`). Tools `select`, `wire` (Trace),
+  `part:<catalogue id>` (a two-terminal part is dragged out, a placed one clicked), `annotate:<shape>`,
+  `preset:<name>`. Commands `turn`, `turn45`, `flipx`, `flipy`. N22 keeps a part's package pin numbers in
+  `pinNumbers` with `pinShow: "numbers" | "both"`. Code is read back a line at a time and kept only where writing it
+  again gives the same line; the rest are raw blocks after the element they follow.
+- Tests: `cargo test -p spectrum-diagram circuits` (writer, reader, edits, label layout, no overlapping labels, the
+  studio through `Session`); the snapshot test adds `composer-circuit*` (its symbols drawn by this Mac's pdflatex).
+
+## Session 9e: the Graphs & Flow backends (fletcher and Mermaid)
+
+- **`studios::graphs::fletcher`** (DC49, 2.8's `modes/fletcher/code.ts` over the backend's `latex/flowchart.js`):
+  the Graphs model written as a Typst fletcher diagram, byte for byte 2.8.1's on its three fletcher starters.
+  `fletcher_for(typst_version) -> "0.5.8" | "0.5.5"`, `code(model, raw, typst_version) -> Result<DiagramCode,
+  StudioError>` (the import line follows the project's Typst version), `parse(picture, current: Option<&Drawing>) ->
+  Result<Parsed, ParseError>` (every node and edge is written again, and only a line that comes back exactly is taken;
+  the rest are raw blocks at their element, so nothing is quietly rewritten). Every shape 2.8's flowchart mode has:
+  the automata (state, accepting, a start arrow), flowchart (cylinder, document, trapezium), model architecture
+  (operator, stack, container with its ×N) and 2.5 shapes (terminal, manualInput, offPage, gain, takeoff, swimlane),
+  with loops, bent arrows, junction signs, label sides and positions.
+- **`studios::graphs::mermaid`** (DC48): all eleven `TEMPLATES` of `modes/mermaid/templates.ts` (flowchart,
+  sequence, class, state, gantt, er, pie, xychart, mindmap, timeline, gitgraph), `template(id)`,
+  `empty_model()`, `code(model)`, `parse(picture)`; and the render/export helpers of `render.ts` and `pdf.ts`:
+  `config(dark)` and `SECURE` (the keys a diagram's own `%%{init}%%` line or front matter may not widen, dropped at
+  any depth by `applied(dark, code)`), `svg_size(svg)`, `image_svg(svg)` (the SVG at its own width and height and
+  with no container style, before it is rasterised), `RASTER_SCALE`, `png_size(png)` and `png_to_pdf(png, scale)`
+  (one PDF page at the picture's CSS size, the PNG's pixels embedded as a Flate-compressed image).

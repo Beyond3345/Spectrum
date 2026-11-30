@@ -1,6 +1,6 @@
 use super::catalogue::{self, Kind, NOT_ROWS, Pane, fields, index, search};
 use spectrum_core::settings::{load_app_settings, update_app_settings};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The keys of 2.8.1's `AppSettings` type in `apps/frontend/src/app/settings.ts`.
 fn keys_of_2_8() -> Vec<String> {
@@ -150,6 +150,100 @@ fn settings_round_trip_through_the_rows() {
     let back: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
     assert_eq!(back["futureSetting"]["kept"], true);
+}
+
+/// Each search connection's row keeps its own key in `searchProviderKeys`, and the default's is
+/// mirrored into the older single `searchProviderKey` as 2.8.1's `providerKeyPatch` did.
+#[test]
+fn each_search_provider_key_row_keeps_its_own_entry() {
+    let rows: Vec<catalogue::Field> = fields(Pane::Search)
+        .into_iter()
+        .filter(|field| {
+            matches!(field.kind, Kind::Secret(..)) && field.keys.contains(&"searchProviderKeys")
+        })
+        .collect();
+    assert_eq!(rows.len(), catalogue::SEARCH_KEY_PROVIDERS.len());
+    let mut settings = spectrum_core::AppSettings {
+        search_provider: spectrum_core::settings::SearchProvider::Exa,
+        ..Default::default()
+    };
+    let default = catalogue::stored(&settings.search_provider);
+    let mut keys = BTreeMap::new();
+    let mut mirrored = false;
+    for (n, field) in rows.iter().enumerate() {
+        let Kind::Secret(get, set) = field.kind else {
+            continue;
+        };
+        assert_eq!(get(&settings), "", "{} starts empty", field.label);
+        let value = format!("spectrum-key:{n:032x}");
+        let before = settings.search_provider_key.clone();
+        set(&mut settings, value.clone());
+        assert_eq!(get(&settings), value, "{}", field.label);
+        let written: Vec<String> = settings
+            .search_provider_keys
+            .iter()
+            .filter(|(_, key)| **key == value)
+            .map(|(provider, _)| provider.clone())
+            .collect();
+        assert_eq!(
+            written.len(),
+            1,
+            "{} writes one connection's entry",
+            field.label
+        );
+        let provider = written[0].clone();
+        assert!(
+            catalogue::SEARCH_KEY_PROVIDERS.contains(&provider.as_str()),
+            "{} wrote {:?}",
+            field.label,
+            provider
+        );
+        assert!(
+            settings.search_connections.contains(&provider),
+            "{} turns its connection on",
+            field.label
+        );
+        if provider == default {
+            assert_eq!(
+                settings.search_provider_key, value,
+                "{} mirrors the default's key",
+                field.label
+            );
+            mirrored = true;
+        } else {
+            assert_eq!(
+                settings.search_provider_key, before,
+                "{} leaves the default's key alone",
+                field.label
+            );
+        }
+        keys.insert(provider, value);
+    }
+    assert!(mirrored, "the default's row was one of them");
+    assert_eq!(settings.search_provider_keys, keys);
+    let expected: BTreeSet<String> = catalogue::SEARCH_KEY_PROVIDERS
+        .iter()
+        .map(|provider| (*provider).to_owned())
+        .collect();
+    assert_eq!(
+        keys.keys().cloned().collect::<BTreeSet<_>>(),
+        expected,
+        "every provider 2.8 keys has exactly one row"
+    );
+    // the default's older single key still shows in its row until its own entry is set
+    let legacy = spectrum_core::AppSettings {
+        search_provider: spectrum_core::settings::SearchProvider::Exa,
+        search_provider_key: "spectrum-key:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into(),
+        ..Default::default()
+    };
+    let exa = rows
+        .iter()
+        .find(|field| field.label == "Exa API key")
+        .expect("Exa's row");
+    let Kind::Secret(get, _) = exa.kind else {
+        panic!("Exa's row is a key");
+    };
+    assert_eq!(get(&legacy), legacy.search_provider_key);
 }
 
 #[test]

@@ -28,7 +28,7 @@ fn read(path: &Path) -> Map<String, Value> {
         .unwrap_or_default()
 }
 
-/// The folder as the disk knows it, as 2.8 wrote it (`dev:ino:birthtimeNs` on a Mac), or `None` when it isn't a
+/// The folder as the disk knows it, as 2.8 wrote it (`dev:ino:birthtimeNs`, from Node's `fs.stat`), or `None` when it isn't a
 /// folder.
 fn folder_mark(root: &Path) -> Option<String> {
     let meta = std::fs::metadata(root).ok()?;
@@ -40,16 +40,10 @@ fn folder_mark(root: &Path) -> Option<String> {
         .ok()
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
         .map_or(0, |d| d.as_nanos());
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        Some(format!("{}:{}:{born}", meta.dev(), meta.ino()))
-    }
-    #[cfg(not(unix))]
-    {
-        // Windows' volume and file index aren't on stable Rust's metadata: the creation time stands alone
-        Some(format!("0:0:{born}"))
-    }
+    // device and inode (volume serial and file index on Windows): a creation time alone isn't enough, as
+    // NTFS gives a same-named folder made within 15 seconds the old one's
+    let (dev, ino) = spectrum_core::paths::disk_identity(root)?;
+    Some(format!("{dev}:{ino}:{born}"))
 }
 
 /// Whether the project in this folder is the one the user trusted.

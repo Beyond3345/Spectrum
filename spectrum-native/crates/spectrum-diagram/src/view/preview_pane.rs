@@ -47,7 +47,8 @@ impl ComposerView {
         let status = preview.status_line(stale);
         let hint = match editor.session.language() {
             DiagramLanguage::Typst => "live, through Typst",
-            _ => "live, through your document’s TeX",
+            DiagramLanguage::Mermaid => "live, through Mermaid",
+            DiagramLanguage::Tikz => "live, through your document’s TeX",
         };
         let chevron = if editor.preview_open {
             IconName::ChevronDown
@@ -205,16 +206,13 @@ impl ComposerView {
         editor: &Editor,
         theme: &SpectrumTheme,
         cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
-        if editor.session.language() == DiagramLanguage::Mermaid {
-            return None;
-        }
+    ) -> [AnyElement; 1] {
         let preview = &editor.preview;
         let stale = preview.source.as_deref() != Some(editor.on_disk.as_str())
             || editor.session.is_changed();
         let bar = Self::preview_bar(editor, stale, theme, cx);
         if !editor.preview_open {
-            return Some(bar.into_any_element());
+            return [bar.into_any_element()];
         }
 
         let notes = Self::preview_notes(editor, theme, cx);
@@ -274,14 +272,12 @@ impl ComposerView {
                     .overflow_hidden()
                     .child(picture),
             );
-        Some(
-            div()
-                .flex()
-                .flex_none()
-                .flex_col()
-                .child(bar)
-                .child(pane)
-                .into_any_element(),
-        )
+        [div()
+            .flex()
+            .flex_none()
+            .flex_col()
+            .child(bar)
+            .child(pane)
+            .into_any_element()]
     }
 }

@@ -8,10 +8,14 @@
 //! into `target/pdfium/<triple>/`, where spectrum-pdf's tests and a dev build find it.
 //! `cargo xtask update-key public` / `sign-manifest <file>`: the self-updater's release key (`sign.rs`).
 //! `cargo xtask package-mac [--version <v>] [--out <folder>]` builds, signs and checks the Apple
-//! silicon DMG (`package_mac.rs`).
+//! silicon DMG and updater archive (`package_mac.rs`).
+//! `cargo xtask make-manifest` hashes release assets and writes the updater manifest.
+//! `cargo xtask package-windows [--version <v>] [--out <folder>]` builds the x64 installer.
 
+mod manifest;
 #[cfg(target_os = "macos")]
 mod package_mac;
+mod package_win;
 mod pdfium;
 mod sign;
 
@@ -59,7 +63,11 @@ fn main() -> ExitCode {
                 }
             }
         }
+        Some("make-manifest") => report(manifest::run_cli(&args[1..])),
         Some("package-mac") => package_mac(&args[1..]),
+        Some("package-windows") => {
+            report(package_win::run_cli(&args[1..]).map_err(|e| e.context("package-windows")))
+        }
         Some("update-key") if args.get(1).map(String::as_str) == Some("public") => {
             report(sign::public_key().and_then(|k| Ok(writeln!(std::io::stdout(), "{k}")?)))
         }
@@ -69,7 +77,8 @@ fn main() -> ExitCode {
         ),
         _ => {
             eprintln!(
-                "usage: cargo xtask check | check-windows | fetch-pdfium [--target <triple>] | package-mac [--version <v>] [--out <folder>] | update-key public | sign-manifest <latest.json>"
+                "usage: cargo xtask check | check-windows | fetch-pdfium [--target <triple>] | package-mac [--version <v>] [--out <folder>] | package-windows [--version <v>] [--out <folder>] | update-key public | sign-manifest <latest.json> | {}",
+                manifest::USAGE
             );
             ExitCode::FAILURE
         }

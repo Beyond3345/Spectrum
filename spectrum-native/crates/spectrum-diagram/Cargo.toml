@@ -11,14 +11,17 @@ publish = false
 base64.workspace = true
 # the date in a conflicted copy's name, in local time
 chrono.workspace = true
+# a Mermaid PNG's pixels compressed into its PDF page
+flate2.workspace = true
 futures.workspace = true
 gpui-kit.workspace = true
 # the preview's page as a RenderImage frame (the version GPUI renders into), and Export PNG
 image.workspace = true
 regex.workspace = true
 serde = { workspace = true, features = ["derive"] }
-# a drawing's JSON keeps its keys in the order 2.8 wrote them
-serde_json = { workspace = true, features = ["preserve_order"] }
+# a drawing's JSON keeps its keys in the order 2.8 wrote them, and its numbers to the last bit
+# (without float_roundtrip serde_json reads 1.9333333333333331 as the double next to it)
+serde_json = { workspace = true, features = ["preserve_order", "float_roundtrip"] }
 sha2.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
