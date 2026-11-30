@@ -315,5 +315,6 @@ the crate; the ledger links here.
   shares this computer's, joins personas. The shell runs it at start, when the window comes forward (at most every 30 s) and
   2 s after a settings change (`ShellView::follow_settings`); `SettingsView::take_settings` shows what came in.
   State in `DATA_DIR/settings-follow.json`. Settings rows: This computer's name (`Section::ComputerName`), Sync settings now.
-- Tests: `tests/github.rs` (a local repository stands in for GitHub); snapshots `github-{tab,compare}-*`, `home-github-*`
-  (`SPECTRUM_SNAPSHOT_ONLY=github`).
+- Tests: `tests/github.rs` (a local repository stands in for GitHub); snapshots `github-{tab,compare}-*`, `home-github-*`,
+  `settings-{projects,github}-8b-*` (`SPECTRUM_SNAPSHOT_ONLY=github`; `SettingsView::set_github_status` shows an account
+  without the keystore: a snapshot must never open Settings › GitHub for a data folder that has a github.json).

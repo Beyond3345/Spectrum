@@ -1,7 +1,8 @@
 // Session 8b's GitHub screens, at the default window and at its narrowest (860 × 520, sidebar 200 px),
 // light and dark: Tools › GitHub for a linked project (how it stands, the shared-repository question, a
 // backup that waits) and for one in a sync app's folder, the conflicted-copy banner with its rows in Files
-// and the comparison sheet, and Home's GitHub view. Nothing asks GitHub: the engine says signed out and
+// and the comparison sheet, Home's GitHub view, and Settings' rows (this computer's name, Sync settings
+// now). Nothing asks GitHub: the engine says signed out and
 // the screens are given what they show.
 
 use super::{
@@ -104,6 +105,7 @@ fn repos(root: &Path) -> Vec<spectrum_app::github::RepoRow> {
 pub(super) fn screens(cx: &mut VisualTestAppContext, paths: &AppPaths, dir: &Path) {
     use spectrum_app::github::{self, EngineFn};
     use spectrum_app::home::Place;
+    use spectrum_app::settings::catalogue::Pane;
     spectrum_app::runtime::init().unwrap();
     let nobody: EngineFn = std::sync::Arc::new(|| Err(spectrum_git::GitError::SignedOut));
     for (suffix, mode) in [("light", ThemeMode::Light), ("dark", ThemeMode::Dark)] {
@@ -182,6 +184,32 @@ pub(super) fn screens(cx: &mut VisualTestAppContext, paths: &AppPaths, dir: &Pat
             .unwrap();
             settle(cx);
             save(cx, window, &format!("github-compare-{size}{suffix}"));
+
+            // Settings: this computer's name (Projects) and Sync settings now (GitHub)
+            spectrum_git::set_machine_name(&paths.data_dir, "Study Mac").unwrap();
+            for (pane, name) in [(Pane::Projects, "projects"), (Pane::GitHub, "github")] {
+                cx.update_window(window.into(), |_, window, cx| {
+                    shell.update(cx, |s, cx| s.show_settings(Some(pane), window, cx));
+                })
+                .unwrap();
+                settle(cx);
+                let view = cx.read(|cx| shell.read(cx).settings()).unwrap();
+                cx.update(|cx| {
+                    view.update(cx, |v, cx| {
+                        v.set_github_status(
+                            spectrum_git::github::AuthStatus {
+                                signed_in: true,
+                                login: "beyond3345".into(),
+                                name: String::new(),
+                                device_sign_in: true,
+                                settings_repo: true,
+                            },
+                            cx,
+                        );
+                    });
+                });
+                save(cx, window, &format!("settings-{name}-8b-{size}{suffix}"));
+            }
         }
     }
 }

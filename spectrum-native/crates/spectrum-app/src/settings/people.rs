@@ -51,6 +51,16 @@ impl SettingsView {
         .detach();
     }
 
+    /// Shows `status` as the GitHub account without asking the keystore (snapshots).
+    pub fn set_github_status(
+        &mut self,
+        status: spectrum_git::github::AuthStatus,
+        cx: &mut Context<Self>,
+    ) {
+        self.state.github = Some(status);
+        cx.notify();
+    }
+
     fn github_token(&mut self, token: String, window: &mut Window, cx: &mut Context<Self>) {
         let paths = self.paths.clone();
         cx.spawn_in(window, async move |this, cx| {
