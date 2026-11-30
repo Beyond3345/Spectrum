@@ -17,13 +17,13 @@ use windows_sys::Win32::Security::Authorization::{
     TRUSTEE_W,
 };
 use windows_sys::Win32::Security::{
-    ACCESS_ALLOWED_ACE, ACE_HEADER, ACL, ACL_SIZE_INFORMATION, AclSizeInformation, AddAce,
-    DACL_SECURITY_INFORMATION, GetAce, GetAclInformation, GetKernelObjectSecurity,
+    ACCESS_ALLOWED_ACE, ACE_HEADER, ACL, ACL_REVISION, ACL_SIZE_INFORMATION, AclSizeInformation,
+    AddAce, DACL_SECURITY_INFORMATION, GetAce, GetAclInformation, GetKernelObjectSecurity,
     GetSecurityDescriptorControl, GetSecurityDescriptorDacl, INHERIT_ONLY_ACE, InitializeAcl,
     InitializeSecurityDescriptor, LABEL_SECURITY_INFORMATION, NO_INHERITANCE, PSECURITY_DESCRIPTOR,
     PSID, SE_DACL_AUTO_INHERIT_REQ, SE_DACL_AUTO_INHERITED, SE_DACL_PROTECTED, SECURITY_DESCRIPTOR,
     SUB_CONTAINERS_AND_OBJECTS_INHERIT, SetKernelObjectSecurity, SetSecurityDescriptorControl,
-    SetSecurityDescriptorDacl,
+    SetSecurityDescriptorDacl, SetSecurityDescriptorSacl,
 };
 use windows_sys::Win32::Storage::FileSystem::{
     BY_HANDLE_FILE_INFORMATION, CreateFileW, FILE_ATTRIBUTE_DIRECTORY,
@@ -324,9 +324,8 @@ pub(crate) struct WinFs {
     runtime: Sid,
     /// Serialises changes with other workers: an entry is added by reading, then writing.
     mutex: OwnedHandle,
-    /// Low and medium integrity, for a folder (inherited by what is made in it) and a file.
+    /// Low integrity, for a folder (inherited by what is made in it) and a file.
     low: [Vec<u64>; 2],
-    medium: [Vec<u64>; 2],
 }
 
 struct Lock<'a>(&'a OwnedHandle);
@@ -354,7 +353,6 @@ impl WinFs {
             // SAFETY: a handle CreateMutexW has just returned
             mutex: unsafe { own(raw) },
             low: [label("S:(ML;OICI;NW;;;LW)")?, label("S:(ML;;NW;;;LW)")?],
-            medium: [label("S:(ML;OICI;NW;;;ME)")?, label("S:(ML;;NW;;;ME)")?],
         })
     }
 
@@ -374,6 +372,28 @@ impl WinFs {
             return Err(failed("Set an integrity label"));
         }
         Ok(())
+    }
+
+    /// Takes an object's integrity label off, which leaves it medium, as an object without one
+    /// is. A medium label written out instead would be inherited by what is made in a folder,
+    /// and Windows refuses a program below medium a new file that inherits one (error 1314).
+    fn clear_label(handle: HANDLE) -> Result<(), String> {
+        let mut empty = ACL::default();
+        let mut descriptor = SECURITY_DESCRIPTOR::default();
+        let pointer: PSECURITY_DESCRIPTOR = (&raw mut descriptor).cast();
+        // SAFETY: a list of no entries and the descriptor that holds it, each initialised
+        // before it is used and alive to the end of the call
+        let set = unsafe {
+            InitializeAcl(&raw mut empty, dword(size_of::<ACL>()), ACL_REVISION) != 0
+                && InitializeSecurityDescriptor(pointer, SECURITY_DESCRIPTOR_REVISION) != 0
+                && SetSecurityDescriptorSacl(pointer, 1, &raw const empty, 0) != 0
+                && SetKernelObjectSecurity(handle, LABEL_SECURITY_INFORMATION, pointer) != 0
+        };
+        if set {
+            Ok(())
+        } else {
+            Err(failed("Take off an integrity label"))
+        }
     }
 }
 
@@ -510,7 +530,7 @@ impl Objects for WinFs {
                     }
                 }
                 if reset_label {
-                    Self::set_label(raw, &self.medium[which])?;
+                    Self::clear_label(raw)?;
                 }
             }
         }
