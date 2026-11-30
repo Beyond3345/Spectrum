@@ -16,7 +16,7 @@ use crate::studio::{
     Sheet, Studio, StudioError, StudioId, Studios, Tool,
 };
 use futures::future::BoxFuture;
-use gpui_kit::{Entity, TestAppContext, VisualTestContext};
+use gpui_kit::{AppContext as _, Entity, TestAppContext, VisualTestContext, WindowOptions};
 use serde_json::Value;
 use spectrum_theme::{ColourStyle, SpectrumTheme, ThemeMode};
 use std::path::Path;
@@ -28,6 +28,8 @@ use std::time::Duration;
 struct Stub {
     jobs: Mutex<Vec<PreviewJob>>,
     answer: Mutex<PreviewOutcome>,
+    mermaid_jobs: Mutex<Vec<(String, Value)>>,
+    mermaid_answer: Mutex<Option<Result<String, String>>>,
 }
 
 impl PreviewCompiler for Stub {
@@ -35,6 +37,16 @@ impl PreviewCompiler for Stub {
         self.jobs.lock().unwrap().push(job);
         let answer = self.answer.lock().unwrap().clone();
         Box::pin(async move { answer })
+    }
+
+    fn render_mermaid(
+        &self,
+        source: String,
+        config: Value,
+    ) -> Option<BoxFuture<'static, Result<String, String>>> {
+        self.mermaid_jobs.lock().unwrap().push((source, config));
+        let answer = self.mermaid_answer.lock().unwrap().clone()?;
+        Some(Box::pin(async move { answer }))
     }
 
     fn draw_sheet(&self, _: Sheet) -> BoxFuture<'static, SheetOutcome> {
@@ -69,13 +81,25 @@ fn composer_with<'a>(
     file: Option<&str>,
     studios: Studios,
 ) -> (Entity<ComposerView>, Arc<Stub>, &'a mut VisualTestContext) {
+    let stub = Arc::new(Stub::default());
+    let (view, cx) = composer_with_stub(cx, root, file, studios, &stub);
+    (view, stub, cx)
+}
+
+fn composer_with_stub<'a>(
+    cx: &'a mut TestAppContext,
+    root: &Path,
+    file: Option<&str>,
+    studios: Studios,
+    stub: &Arc<Stub>,
+) -> (Entity<ComposerView>, &'a mut VisualTestContext) {
     cx.update(|cx| {
+        gpui_kit::init(cx);
         spectrum_theme::init(cx);
         SpectrumTheme::apply(ThemeMode::Light, ColourStyle::Spectrum, cx);
         spectrum_editor::init(cx);
         super::bind_keys(cx);
     });
-    let stub = Arc::new(Stub::default());
     let options = ComposerOptions {
         root: root.to_path_buf(),
         settings_file: None,
@@ -86,9 +110,15 @@ fn composer_with<'a>(
         typst_built_in: true,
     };
     let file = file.map(str::to_owned);
-    let (view, cx) = cx.add_window_view(|window, cx| ComposerView::new(options, file, window, cx));
+    let (window, view) = cx.update(|cx| {
+        gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
+            cx.new(|cx| ComposerView::new(options, file, window, cx))
+        })
+        .unwrap()
+    });
+    let cx = VisualTestContext::from_window(window, cx).into_mut();
     cx.run_until_parked();
-    (view, stub, cx)
+    (view, cx)
 }
 
 /// Runs what is ready until the preview has its answer. A compile that made a PDF has its page
@@ -439,4 +469,151 @@ fn a_circuit_opens_on_the_canvas_with_its_folds_commands_and_symbol_sets(cx: &mu
         saved.contains("v={$v_C$}") || saved.contains("v_={$v_C$}"),
         "{saved}"
     );
+}
+
+const MERMAID_SOURCE: &str = "flowchart LR\n  A --> B\n";
+const MERMAID_SVG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 5">
+    <rect width="10" height="5" fill="red"/>
+</svg>"#;
+
+fn mermaid_composer<'a>(
+    cx: &'a mut TestAppContext,
+    root: &Path,
+    answer: Result<String, String>,
+) -> (Entity<ComposerView>, Arc<Stub>, &'a mut VisualTestContext) {
+    let rel = "figures/flow.mmd";
+    std::fs::create_dir(root.join("figures")).unwrap();
+    std::fs::write(root.join(rel), MERMAID_SOURCE).unwrap();
+    let stub = Arc::new(Stub {
+        mermaid_answer: Mutex::new(Some(answer)),
+        ..Stub::default()
+    });
+    let (view, cx) = composer_with_stub(cx, root, Some(rel), crate::studios::built_in(), &stub);
+    preview_settled(&view, cx);
+    (view, stub, cx)
+}
+
+#[gpui_kit::test]
+fn mermaid_compiles_on_open_and_refreshes_from_saved_edits(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let (view, stub, cx) = mermaid_composer(cx, dir.path(), Ok(MERMAID_SVG.into()));
+    cx.update(|_, cx| {
+        let editor = view.read(cx).editor().unwrap();
+        assert!(editor.preview.exportable(&editor.on_disk));
+        assert!(editor.preview.page.is_some());
+    });
+    assert_eq!(stub.mermaid_jobs.lock().unwrap()[0].0, MERMAID_SOURCE);
+    assert_eq!(
+        stub.mermaid_jobs.lock().unwrap()[0].1["securityLevel"],
+        "strict"
+    );
+    assert!(
+        stub.jobs.lock().unwrap().is_empty(),
+        "the TeX compiler is unused"
+    );
+
+    cx.update(|_, cx| {
+        let code = view.read(cx).editor().unwrap().code_view.clone();
+        code.update(cx, |code, cx| code.type_text("%% added\n", cx));
+    });
+    cx.run_until_parked();
+    assert_eq!(stub.mermaid_jobs.lock().unwrap().len(), 1);
+    cx.executor().advance_clock(Duration::from_millis(800));
+    preview_settled(&view, cx);
+    let jobs = stub.mermaid_jobs.lock().unwrap();
+    assert_eq!(jobs.len(), 2);
+    assert!(jobs[1].0.contains("%% added"));
+    let saved = std::fs::read_to_string(dir.path().join("figures/flow.mmd")).unwrap();
+    assert!(saved.contains("%% added"));
+    cx.update(|_, cx| {
+        let editor = view.read(cx).editor().unwrap();
+        assert!(editor.preview.exportable(&saved));
+    });
+    assert!(!dir.path().join("figures/flow.pdf").exists());
+}
+
+#[gpui_kit::test]
+fn mermaid_exports_both_formats_and_inserts_the_sibling_pdf(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let (view, _, cx) = mermaid_composer(cx, dir.path(), Ok(MERMAID_SVG.into()));
+    for (png, ext) in [(false, "pdf"), (true, "png")] {
+        let target = dir.path().join(format!("export.{ext}"));
+        cx.update(|window, cx| view.update(cx, |view, cx| view.export(png, window, cx)));
+        cx.simulate_new_path_selection(|_| Some(target.clone()));
+        cx.run_until_parked();
+        let bytes = std::fs::read(target).unwrap();
+        if png {
+            assert_eq!(
+                crate::studios::graphs::mermaid::png_size(&bytes).unwrap(),
+                (30, 15)
+            );
+        } else {
+            assert!(bytes.starts_with(b"%PDF-1.7"));
+        }
+    }
+
+    let inserted = Arc::new(Mutex::new(Vec::new()));
+    let _heard = cx.update(|_, cx| {
+        let inserted = inserted.clone();
+        cx.subscribe(&view, move |_, event: &ComposerEvent, _| {
+            if let ComposerEvent::Insert { rel, language } = event {
+                inserted.lock().unwrap().push((rel.clone(), *language));
+            }
+        })
+    });
+    cx.update(|window, cx| view.update(cx, |view, cx| view.insert(window, cx)));
+    cx.run_until_parked();
+    assert_eq!(
+        *inserted.lock().unwrap(),
+        [("figures/flow.pdf".into(), DiagramLanguage::Mermaid)]
+    );
+    assert_eq!(
+        std::fs::read(dir.path().join("figures/flow.pdf")).unwrap(),
+        std::fs::read(dir.path().join("export.pdf")).unwrap()
+    );
+
+    // PNG remains insertable if generating the PDF failed.
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            let picture = view.editor_mut().unwrap().preview.mermaid.as_mut().unwrap();
+            Arc::get_mut(picture).unwrap().pdf =
+                Err(crate::studios::graphs::mermaid::ExportError::Scale);
+            view.insert(window, cx);
+        });
+    });
+    cx.run_until_parked();
+    assert_eq!(
+        inserted.lock().unwrap()[1],
+        ("figures/flow.png".into(), DiagramLanguage::Mermaid)
+    );
+    assert_eq!(
+        std::fs::read(dir.path().join("figures/flow.png")).unwrap(),
+        std::fs::read(dir.path().join("export.png")).unwrap()
+    );
+}
+
+#[gpui_kit::test]
+fn a_failed_mermaid_render_explains_why_and_disables_stale_output(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let (view, stub, cx) = mermaid_composer(cx, dir.path(), Ok(MERMAID_SVG.into()));
+    let error = "Mermaid couldn’t parse line 2.";
+    *stub.mermaid_answer.lock().unwrap() = Some(Err(error.into()));
+    cx.update(|window, cx| view.update(cx, |view, cx| view.compile(window, cx)));
+    preview_settled(&view, cx);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            let editor = view.editor().unwrap();
+            assert_eq!(editor.preview.status, PreviewStatus::Failed);
+            assert!(editor.preview.page.is_some(), "keep the previous image");
+            assert!(!editor.preview.exportable(&editor.on_disk));
+            assert_eq!(
+                super::saving::render_notice(editor, "inserting").detail,
+                error
+            );
+            view.insert(window, cx);
+            view.export(false, window, cx);
+        });
+    });
+    cx.run_until_parked();
+    assert!(!dir.path().join("figures/flow.pdf").exists());
 }
