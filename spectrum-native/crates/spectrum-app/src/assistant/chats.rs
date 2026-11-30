@@ -4,15 +4,29 @@
 
 use std::path::PathBuf;
 
-use gpui_kit::{AnyElement, Context, IntoElement, ParentElement, Styled, div, prelude::*, px};
+use gpui_kit::{
+    AnyElement, Context, Focusable as _, FontWeight, IntoElement, ParentElement, Styled, Window,
+    div, prelude::*, px,
+};
 use spectrum_ai::{Effort, EffortLevel};
 use spectrum_theme::SpectrumTheme;
+use spectrum_ui::input::Input;
 use spectrum_ui::menu::{MenuButton, MenuItem};
-use spectrum_ui::{SpectrumIcon, icon};
+use spectrum_ui::{
+    IconButton, IconName, PillButton, SpectrumIcon, confirm, field_box, icon, popover_button,
+};
 
 use super::{AssistantPanel, Entry};
 use crate::agent::thread::{self, ChatMessage, Summary, Thread};
 use crate::agent::{effort_of, effort_word};
+
+/// The chats whose title holds `needle`, ignoring case (History's search); all of them for an empty one.
+pub(crate) fn matching<'a>(list: &'a [Summary], needle: &str) -> Vec<&'a Summary> {
+    let needle = needle.trim().to_lowercase();
+    list.iter()
+        .filter(|s| needle.is_empty() || s.title.to_lowercase().contains(&needle))
+        .collect()
+}
 
 /// The chat open in the Assistant, the project's other chats, and the model menu's list.
 #[derive(Default)]
@@ -25,6 +39,8 @@ pub(crate) struct Chats {
     pub models: Vec<(String, String)>,
     pub settings_model: String,
     pub settings_effort: Effort,
+    /// History's popover is open (A7).
+    history_open: bool,
 }
 
 impl Chats {
@@ -177,12 +193,14 @@ impl AssistantPanel {
         cx.notify();
     }
 
-    /// Deletes the open chat's file and starts a new one.
-    pub(crate) fn delete_chat(&mut self, cx: &mut Context<Self>) {
-        let (Some(root), id) = (self.chats.root.clone(), self.chats.thread.id.clone()) else {
+    /// Deletes a chat's file; the open one gives way to a new chat.
+    pub(crate) fn remove_chat(&mut self, id: String, cx: &mut Context<Self>) {
+        let Some(root) = self.chats.root.clone() else {
             return;
         };
-        self.new_chat(cx);
+        if id == self.chats.thread.id {
+            self.new_chat(cx);
+        }
         if id.is_empty() {
             return;
         }
@@ -200,55 +218,195 @@ impl AssistantPanel {
         .detach();
     }
 
-    /// History: the project's chats, newest first, to open again; and Delete this chat.
+    /// Opens or shuts History; it opens with its search empty.
+    pub fn set_history_open(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if open && !self.chats.history_open {
+            self.history_search
+                .update(cx, |s, cx| s.set_value("", window, cx));
+        }
+        self.chats.history_open = open;
+        cx.notify();
+    }
+
+    /// History: a small popover with a search field over the project's Assistant and References chats,
+    /// newest first; a row opens its chat, its × deletes it (2.8's `ChatsList`).
     pub(crate) fn history_menu(&self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> AnyElement {
-        let mut menu = MenuButton::new(
+        let trigger = div()
+            .flex()
+            .items_center()
+            .gap(px(4.))
+            .px(px(6.))
+            .h(px(22.))
+            .rounded(px(6.))
+            .text_size(px(11.))
+            .text_color(theme.text_secondary)
+            .child(icon(IconName::Clock, 11., theme.text_tertiary))
+            .child("History");
+        let (shut, card) = (cx.entity().downgrade(), cx.entity().downgrade());
+        let focus = self.history_search.focus_handle(cx);
+        popover_button(
             "assistant-history",
-            div()
-                .flex()
-                .items_center()
-                .gap(px(4.))
-                .px(px(6.))
-                .h(px(22.))
-                .rounded(px(6.))
-                .text_size(px(11.))
-                .text_color(theme.text_secondary)
-                .child(icon(spectrum_ui::IconName::Clock, 11., theme.text_tertiary))
-                .child("History"),
+            "History",
+            trigger,
+            self.chats.history_open,
+            Some(&focus),
+            move |open, window, cx| {
+                let _ = shut.update(cx, |this, cx| this.set_history_open(*open, window, cx));
+            },
+            move |window, cx| {
+                card.update(cx, |this, cx| this.history_card(window, cx))
+                    .unwrap_or_else(|_| div().into_any_element())
+            },
         )
-        .label("History")
-        .max_height(380.);
-        if self.chats.list.is_empty() {
-            menu = menu.item(MenuItem::new("No saved chats yet").disabled(true));
-        }
-        let open = &self.chats.thread.id;
-        for s in self.chats.list.iter().take(50) {
-            let weak = cx.entity().downgrade();
-            let id = s.id.clone();
-            menu = menu.item(
-                MenuItem::new(format!(
-                    "{} · {}",
-                    s.title,
-                    crate::home::time_ago(&s.updated_at, std::time::SystemTime::now())
-                ))
-                .checked(s.id == *open)
-                .on_click(move |_, cx| {
-                    let id = id.clone();
-                    let _ = weak.update(cx, |this, cx| this.open_chat(&id, cx));
-                }),
-            );
-        }
-        if !open.is_empty() {
-            let weak = cx.entity().downgrade();
-            menu =
-                menu.separator()
-                    .item(MenuItem::new("Delete this chat").destructive().on_click(
-                        move |_, cx| {
-                            let _ = weak.update(cx, AssistantPanel::delete_chat);
-                        },
-                    ));
-        }
-        menu.into_any_element()
+        .into_any_element()
+    }
+
+    fn history_card(&mut self, _: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let theme = cx.global::<SpectrumTheme>().clone();
+        let needle = self.history_search.read(cx).value().to_string();
+        let shown: Vec<Summary> = matching(&self.chats.list, &needle)
+            .into_iter()
+            .cloned()
+            .collect();
+        let rows: Vec<AnyElement> = shown
+            .iter()
+            .enumerate()
+            .map(|(ix, s)| self.history_row(ix, s, &theme, cx))
+            .collect();
+        let empty = shown.is_empty().then(|| {
+            let searching = !needle.trim().is_empty();
+            div()
+                .py(px(10.))
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap(px(8.))
+                .text_size(px(12.))
+                .text_color(theme.text_tertiary)
+                .child(if searching {
+                    "No matching chats"
+                } else {
+                    "No chats yet"
+                })
+                .when(!searching, |d| {
+                    d.child(
+                        PillButton::secondary("assistant-history-new", "New chat").on_click(
+                            cx.listener(|this, _, window, cx| {
+                                this.set_history_open(false, window, cx);
+                                this.new_chat(cx);
+                            }),
+                        ),
+                    )
+                })
+        });
+        div()
+            .w(px(300.))
+            .flex()
+            .flex_col()
+            .gap(px(6.))
+            .child(
+                field_box(&theme, 300.)
+                    .gap(px(6.))
+                    .child(icon(IconName::Search, 12., theme.text_tertiary))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .child(Input::new(&self.history_search).appearance(false)),
+                    ),
+            )
+            .child(
+                div()
+                    .id("assistant-history-list")
+                    .flex()
+                    .flex_col()
+                    .gap(px(1.))
+                    .max_h(px(300.))
+                    .overflow_y_scroll()
+                    .children(rows),
+            )
+            .children(empty)
+            .into_any_element()
+    }
+
+    /// One chat in History: its mark (Assistant or References), title and age to open it; × to delete it.
+    fn history_row(
+        &self,
+        ix: usize,
+        s: &Summary,
+        theme: &SpectrumTheme,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let on = s.id == self.chats.thread.id;
+        let (id, gone, title) = (s.id.clone(), s.id.clone(), s.title.clone());
+        let mark = if s.references {
+            SpectrumIcon::Cite
+        } else {
+            SpectrumIcon::Assistant
+        };
+        let open = div()
+            .id(("assistant-history-row", ix))
+            .flex_1()
+            .min_w_0()
+            .h(px(28.))
+            .pl(px(7.))
+            .flex()
+            .items_center()
+            .gap(px(7.))
+            .cursor_pointer()
+            .child(icon(mark, 12., theme.text_tertiary))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_size(px(12.))
+                    .text_color(theme.text)
+                    .when(on, |d| d.font_weight(FontWeight::SEMIBOLD))
+                    .child(s.title.clone()),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .text_size(px(10.5))
+                    .text_color(theme.text_tertiary)
+                    .child(crate::home::time_ago(
+                        &s.updated_at,
+                        std::time::SystemTime::now(),
+                    )),
+            )
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.set_history_open(false, window, cx);
+                this.open_chat(&id, cx);
+            }));
+        let delete = IconButton::plain(("assistant-history-delete", ix), IconName::Close, theme)
+            .size(22.)
+            .tooltip("Delete chat")
+            .on_click(cx.listener(move |_, _, window, cx| {
+                let this = cx.entity().downgrade();
+                let gone = gone.clone();
+                confirm(
+                    window,
+                    cx,
+                    format!("Delete “{title}”?"),
+                    "The conversation is removed from this project. When the project is on GitHub, its history there keeps the earlier copies.".into(),
+                    "Delete".into(),
+                    move |_, cx| {
+                        let gone = gone.clone();
+                        let _ = this.update(cx, |this, cx| this.remove_chat(gone, cx));
+                    },
+                );
+            }));
+        div()
+            .flex()
+            .items_center()
+            .gap(px(2.))
+            .rounded(px(8.))
+            .when(on, |d| d.bg(theme.bg_selected))
+            .hover(|d| d.bg(theme.bg_hover))
+            .child(open)
+            .child(delete)
+            .into_any_element()
     }
 
     /// The model and effort beside Send, kept with the chat (A9): models 1 to 9, the effort levels, Manage models….

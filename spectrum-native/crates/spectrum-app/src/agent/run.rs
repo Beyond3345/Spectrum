@@ -128,11 +128,8 @@ pub fn start(
             && turn.extra_tools.is_empty()
             && let Some(paths) = &mcp_paths
         {
-            let store: Arc<dyn spectrum_ai::mcp::VariableStore> =
-                Arc::new(spectrum_core::keystore::KeyStore::new(
-                    spectrum_core::keystore::SystemSecretStore::new(paths),
-                ));
-            let servers = spectrum_ai::mcp::McpServers::new(paths.data_dir.clone(), store);
+            // the app's one engine, so the hosts a call was refused show in Settings (AG50)
+            let servers = crate::settings::mcp::servers(paths);
             let (tools, notes) = servers.server_tools().await;
             turn.extra_tools = tools;
             for message in notes {

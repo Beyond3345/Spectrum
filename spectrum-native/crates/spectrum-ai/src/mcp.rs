@@ -12,6 +12,7 @@
 //! says; changing one switches it off until it is checked again.
 
 mod config;
+mod outside;
 mod server;
 #[cfg(test)]
 mod tests;
@@ -36,6 +37,7 @@ use crate::network::{GateOptions, host_allowed};
 use crate::sandbox::{AgentChild, SpawnOptions, WindowsTier, spawn_agent_process};
 
 pub use config::{McpServer, NewServer, VariableStore, port_refused, variable_refused};
+pub use outside::{ContextFn, OUTSIDE_TOOLS, Offer, OutsideTools};
 pub use server::{ToolsServer, serve_main};
 
 const IDLE: Duration = Duration::from_mins(5);

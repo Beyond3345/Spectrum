@@ -306,3 +306,36 @@ fn menu(
     };
     button.dropdown_menu_with_anchor(gpui_kit::Anchor::TopRight, f)
 }
+
+/// A quiet button that opens a small card of any content below it, right-aligned (History's search and
+/// list). The caller keeps it open or shut: `open` with `on_open_change` (a click outside or Escape shuts
+/// it); `focus` is given focus as it opens (its search field).
+pub fn popover_button(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    trigger: impl IntoElement,
+    open: bool,
+    focus: Option<&gpui_kit::FocusHandle>,
+    on_open_change: impl Fn(&bool, &mut Window, &mut App) + 'static,
+    content: impl Fn(&mut Window, &mut App) -> AnyElement + 'static,
+) -> impl IntoElement {
+    use gpui_kit::base::Popover;
+    use gpui_kit::component::button::{Button, ButtonVariants as _};
+    let id = id.into();
+    let button = Button::new(id.clone())
+        .ghost()
+        .compact()
+        .child(trigger)
+        .accessibility_label(label.into());
+    let popover = Popover::new(id)
+        .anchor(gpui_kit::Anchor::TopRight)
+        .offset(px(4.))
+        .trigger(button)
+        .open(open)
+        .on_open_change(on_open_change)
+        .content(move |_, window, cx| content(window, cx));
+    match focus {
+        Some(handle) => popover.track_focus(handle),
+        None => popover,
+    }
+}

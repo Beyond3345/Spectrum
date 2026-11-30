@@ -72,6 +72,8 @@ pub(super) struct LocalState {
     pub(super) earlier: Vec<super::local_history::Said>,
     /// Direct (AG33): the agent edits the project itself, a checkpoint saved before each task; else Isolated.
     pub(super) direct: bool,
+    /// Use from another agent's card (AG39).
+    pub(super) outside: super::outside::OutsideState,
     /// Where to look instead of this computer (snapshots).
     places: Option<Places>,
     load: Option<Task<()>>,
@@ -766,7 +768,23 @@ impl AgentPanel {
         let list = self.local.agents.clone().unwrap_or_default();
         let shown = shown_agents(&list, self.local.session_agent);
         if self.local.agents.is_some() && shown.is_empty() {
-            return Self::local_empty(theme).into_any_element();
+            return div()
+                .id("agent-local")
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scroll()
+                .flex()
+                .flex_col()
+                .child(Self::local_empty(theme).child(self.outside_button(theme, cx)))
+                .when(self.local.outside.open, |d| {
+                    d.child(
+                        div()
+                            .px(px(12.))
+                            .pb(px(10.))
+                            .child(self.outside_card(theme, cx)),
+                    )
+                })
+                .into_any_element();
         }
         if let Some(e) = self.picked_entry().filter(|e| e.unconfined) {
             let _ = e;
@@ -838,11 +856,14 @@ impl AgentPanel {
             .flex_col()
             .gap(px(10.))
             .child(self.local_row(&shown, theme, cx))
+            .when(self.local.outside.open, |d| {
+                d.child(self.outside_card(theme, cx))
+            })
             .children(items)
             .into_any_element()
     }
 
-    fn local_empty(theme: &SpectrumTheme) -> impl IntoElement {
+    fn local_empty(theme: &SpectrumTheme) -> gpui_kit::Div {
         div()
             .flex_1()
             .min_h_0()
@@ -904,21 +925,22 @@ impl AgentPanel {
         if let Some(menu) = self.local_sessions_menu(theme, cx) {
             row = row.child(menu);
         }
-        row.child(
-            div()
-                .id("agent-local-settings-link")
-                .text_size(px(11.))
-                .text_color(theme.text_tertiary)
-                .cursor_pointer()
-                .child("Settings › Agents")
-                .on_click(|_, window, cx| {
-                    cx.set_global(crate::settings::OpenAt(
-                        crate::settings::catalogue::Pane::Agents,
-                    ));
-                    window.dispatch_action(Box::new(crate::actions::ShowSettings), cx);
-                }),
-        )
-        .into_any_element()
+        row.child(self.outside_button(theme, cx))
+            .child(
+                div()
+                    .id("agent-local-settings-link")
+                    .text_size(px(11.))
+                    .text_color(theme.text_tertiary)
+                    .cursor_pointer()
+                    .child("Settings › Agents")
+                    .on_click(|_, window, cx| {
+                        cx.set_global(crate::settings::OpenAt(
+                            crate::settings::catalogue::Pane::Agents,
+                        ));
+                        window.dispatch_action(Box::new(crate::actions::ShowSettings), cx);
+                    }),
+            )
+            .into_any_element()
     }
 
     fn local_waiting(w: &Waiting, theme: &SpectrumTheme, cx: &mut Context<Self>) -> AnyElement {

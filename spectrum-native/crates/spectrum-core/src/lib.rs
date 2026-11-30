@@ -24,4 +24,5 @@ mod win32;
 pub use error::{CoreError, UserNotice};
 pub use json::write_atomic;
 pub use paths::AppPaths;
+pub use random::secret;
 pub use settings::{AppSettings, ProjectSettings};

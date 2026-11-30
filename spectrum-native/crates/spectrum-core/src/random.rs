@@ -31,6 +31,11 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
         })
 }
 
+/// A new secret: 32 random bytes as hex (the outside agents' bearer secret, AG39).
+pub fn secret() -> Result<String, CoreError> {
+    Ok(hex(&bytes::<32>()?))
+}
+
 /// A random (version 4) UUID, as `crypto.randomUUID()` gives 2.8's project ids.
 pub(crate) fn uuid_v4() -> Result<String, CoreError> {
     let mut b = bytes::<16>()?;
