@@ -274,6 +274,22 @@ impl ConvertView {
         cx.notify();
     }
 
+    /// Shows a finished conversion's steps and result without running one (snapshots).
+    pub fn show_result(
+        &mut self,
+        steps: &[&str],
+        made: Result<(PathBuf, String, Checks), String>,
+        cx: &mut Context<Self>,
+    ) {
+        self.steps = steps.iter().map(|s| (*s).to_owned()).collect();
+        self.running = false;
+        match made {
+            Ok(m) => self.made = Some(m),
+            Err(err) => self.error = Some(err),
+        }
+        cx.notify();
+    }
+
     /// Close or Cancel: a running conversion goes on and says how it went in a toast.
     pub fn close(&mut self, cx: &mut Context<Self>) {
         self.shown = false;
@@ -400,7 +416,7 @@ impl ConvertView {
             // no pandoc, or too old: Settings › Engines downloads it
             if err.to_lowercase().contains("pandoc") {
                 body = body.child(
-                    div().px(px(20.)).child(
+                    div().px(px(20.)).flex().child(
                         PillButton::secondary("convert-pandoc", "Download pandoc in Settings…")
                             .on_click(|_, window, cx| {
                                 window.dispatch_action(

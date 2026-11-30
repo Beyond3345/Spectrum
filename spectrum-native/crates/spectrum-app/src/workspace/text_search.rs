@@ -6,8 +6,8 @@
 use std::time::Duration;
 
 use gpui_kit::{
-    AnyElement, Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, Task,
-    Window, div, prelude::*, px,
+    AnyElement, Context, FontWeight, HighlightStyle, IntoElement, ParentElement, SharedString,
+    Styled, StyledText, Task, Window, div, prelude::*, px,
 };
 use spectrum_core::project::search::{SearchOptions, SearchResults, search};
 use spectrum_theme::{SpectrumTheme, editor_font_family};
@@ -121,6 +121,14 @@ impl WorkspaceView {
     /// The search's results, once found (tests).
     pub fn text_matches(&self) -> Option<&Result<SearchResults, String>> {
         self.text_search.found.as_ref().map(|(_, f)| f)
+    }
+
+    /// Types `text` into the Files box and searches at once (tests and snapshots).
+    pub fn set_file_filter(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let text = text.to_owned();
+        self.filter
+            .update(cx, |i, cx| i.set_value(text, window, cx));
+        self.search_text(Duration::ZERO, window, cx);
     }
 
     /// Opens a match: the file at the line, the match selected.
@@ -317,15 +325,16 @@ impl WorkspaceView {
                         .min_w_0()
                         .truncate()
                         .text_color(theme.text_secondary)
-                        .child(before)
                         .child(
-                            div()
-                                .rounded(px(3.))
-                                .bg(theme.amber_soft)
-                                .text_color(theme.text)
-                                .child(hit),
-                        )
-                        .child(after),
+                            StyledText::new(format!("{before}{hit}{after}")).with_highlights([(
+                                before.len()..before.len() + hit.len(),
+                                HighlightStyle {
+                                    background_color: Some(theme.amber_soft),
+                                    color: Some(theme.text),
+                                    ..HighlightStyle::default()
+                                },
+                            )]),
+                        ),
                 )
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.open_text_match(&rel, line, range.clone(), window, cx);

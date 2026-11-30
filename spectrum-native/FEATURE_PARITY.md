@@ -107,7 +107,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | P26 | From arXiv…: an arXiv ID or URL becomes a project, with live progress | be/routes/arxiv.js, be/services/arxivService.js | 1a + 1d | built |
 | P27 | Sync with GitHub in a project's menu | fe/app/ProjectPage.tsx | 8b GitHub sync & settings repo | built (8b: Sync with GitHub in a project's ··· menu on Home, `github::flow::sync_from_menu`; asks before linking or many deletions) |
 | P28 | Change template… in a project's menu | fe/app/ProjectPage.tsx | 11b import, export & transfer | removed (user, 29 Nov) |
-| P29 | Convert to Typst project… / Convert to LaTeX project… in a project's menu | fe/app/ProjectPage.tsx | 9a | partial (`convert_project` in spectrum-convert; menu not wired) |
+| P29 | Convert to Typst project… / Convert to LaTeX project… in a project's menu | fe/app/ProjectPage.tsx | 9a | built (11g-3: `convert.rs` ConvertView; Home project menu (`home/actions.rs` `begin_convert`) and the project switcher's menu (`workspace/convert.rs`); `the_menu_offers_the_other_language_and_steps_replace_their_counts`, snapshot `convert-*`) |
 | P30 | Save as template… from a project (Home and editor) | fe/app/ProjectPage.tsx | 1d | partial (Home's project menu; the editor's project menu not yet) |
 | P31 | Back to <folder> in the editor's project menu opens Home at the project's folder | fe/app/EditorPage.tsx | 1d | built (the switcher's Back to <folder>) |
 | P32 | Open Spectrum on Home or All projects (setting) | fe/app/settings.ts (openOn) | 1d | built (1d + 11a: Home/All setting in Settings and honoured on start) |
@@ -154,8 +154,8 @@ into the docked bottom-left panel the plan now draws (row L4).
 | F14 | Main file detected on open (`% !TEX root`, documents list) | be/services/projectService.js | 1a | built (1a: detected on open and opened, spectrum-core/main_file.rs) |
 | F15 | Rename/move offers to update `\include`, `\input`, `\includegraphics`, `\bibliography`, `#include`, `image()`, Markdown links, after a Before updating references checkpoint | fe/editor/references.ts | 1c follow-up + 8 | built (codex 11g3-backend: `spectrum-core/project/refs.rs` + rename after a "Before updating references" checkpoint; `latex_rename_preserves_omissions_comments_and_spacing`, `folder_move_updates_incoming_and_outgoing_typst_and_markdown_paths`) |
 | F16 | Search box filters file names | fe/editor/FileTree.tsx | 1c follow-up | built (deepseek f9-f16: Filter files… `files::filter_visible`; `filtering_finds_names_case_insensitively_and_keeps_their_folders`) |
-| F17 | Search "In text": lines matching across the project, by file, first 100 | fe/editor/TextSearch.tsx, be/routes/projects.js (search) | 1c follow-up | not started |
-| F18 | Search options Aa (case), ab (whole words), .* (regex); click opens the line with the match selected | fe/editor/textMatches.ts | 1c follow-up | not started |
+| F17 | Search "In text": lines matching across the project, by file, first 100 | fe/editor/TextSearch.tsx, be/routes/projects.js (search) | 1c follow-up | built (11g-3: `workspace/text_search.rs` In text section under the Files tree, searched at a pause in the Files box's typing with the open files saved first, by file, first 100 then "Type more to narrow"; `project::search`; `the_count_says_when_more_match_and_previews_split_round_the_match`, snapshot `files-search-*`) |
+| F18 | Search options Aa (case), ab (whole words), .* (regex); click opens the line with the match selected | fe/editor/textMatches.ts | 1c follow-up | built (11g-3: `workspace/text_search.rs` Aa/ab/.* switches (`toggle_search_switch`), click → `Jump::InLine` selects the match (`workspace/jump.rs`), core `LineMatch.preview_range`; spectrum-core search tests, snapshot `files-search-*`) |
 | F19 | Quick Open `⌘P` to a file | fe/app/CommandPalette.tsx | 1c | built |
 | F20 | Quick Open to an Outline heading by name; `>` there switches to commands | fe/app/CommandPalette.tsx | 2b | not started |
 | F21 | Conflicted copies marked in the list with Compare, Use this copy, Delete copy | fe/editor/SyncBanners.tsx, be/routes/projects.js (conflict-copy) | 8b | built (8b: Copy tag in Files, the banner over the workspace with Compare, Delete copy (to the Bin) and Use this copy (checkpoint first)) |
@@ -524,10 +524,10 @@ into the docked bottom-left panel the plan now draws (row L4).
 
 | # | Feature | 2.8.1 source | 3.0.0 session | Status |
 |---|---|---|---|---|
-| LT1 | Convert to Typst project… / Convert to LaTeX project… make a new project, original untouched | fe/app/ConvertSheet.tsx, be/services/convertService.js | 9a | partial (`convert_project`: new project, original untouched; no sheet yet) |
+| LT1 | Convert to Typst project… / Convert to LaTeX project… make a new project, original untouched | fe/app/ConvertSheet.tsx, be/services/convertService.js | 9a | built (11g-3: `convert.rs` sheet: what happens, steps as they start, checks in 2.8's words, pandoc missing → Download pandoc in Settings…; `spectrum_convert::convert_project`; `the_checks_read_as_2_8_says_them`, snapshot `convert-ask-*`/`convert-pandoc-*`) |
 | LT2 | Keeps labels, references, citations, numbered equations, figures, sub-figures, tables | be/services/convert | 9a | built (9a: spectrum-convert round trips keep all of them) |
 | LT3 | Tidy flagged parts with the AI model (experimental, off); Review the AI's edits… | be/services/convertTidy.js | 9a + 6a (convertTidy deferred from 9a; needs spectrum-ai) | not started |
-| LT4 | Open new project from the sheet | fe/app/ConvertSheet.tsx | 9a | not started |
+| LT4 | Open new project from the sheet | fe/app/ConvertSheet.tsx | 9a | built (11g-3: `convert.rs` Open new project emits `ConvertEvent::Open`, Home and the workspace switch to it; snapshot `convert-made-*`) |
 
 ## Diagram Composer
 

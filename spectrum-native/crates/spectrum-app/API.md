@@ -414,3 +414,13 @@ the crate; the ledger links here.
   (`checkpointOnCompile`, not at As you type's pauses; `checkpointNotice` warns once per left-out file), and the pre-2.1 layout move
   before each compile (`file_ops::migrate_project_layout` now returns how many moved). Snapshots `checkpoints-*`
   (`SPECTRUM_SNAPSHOT_ONLY=checkpoints`).
+
+## Files text search and Convert (11g-3; `workspace/text_search.rs`, `convert.rs`, `workspace/convert.rs`)
+
+- Workspace text search (F17/F18): the Files box's text is searched at a 250 ms pause (`project::search`, open files saved first).
+  `search_options()`, `toggle_search_switch(SearchSwitch::{Case, Word, Regex})`, `text_matches()`, `open_text_match(rel, line,
+  byte_range)` (→ `Jump::InLine`), `set_file_filter(text)` (tests). Core `LineMatch.preview_range` is the match inside `preview`.
+- `ConvertView` (P29/LT1/LT4): `new(ConvertAsk { root, doc, to, engine, typst_version })`, `start`, `close`, `is_running`, `steps`,
+  `error`, `made`, `show_result(steps, result)` (snapshots); emits `ConvertEvent::{Close, Open(root)}`. `target_for(main_file)` gives
+  the menu label. Home: a project's menu → `Sheet::Convert`; workspace: switcher menu → `begin_convert`, `convert_view()`.
+  Snapshots `files-search-*`, `convert-*` (`SPECTRUM_SNAPSHOT_ONLY=parity3`).

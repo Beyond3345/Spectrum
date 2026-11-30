@@ -53,6 +53,11 @@ mod mac {
         include!("snapshot/checkpoints.rs");
     }
 
+    /// Session 11g-3's Files text search and Convert sheet.
+    mod parity3 {
+        include!("snapshot/parity3.rs");
+    }
+
     /// Session 10a's update pill and Home banner.
     mod update {
         include!("snapshot/update.rs");
@@ -493,6 +498,7 @@ def f(x):
                 Ok("agent") => Some(agent::screens),
                 Ok("agents") => Some(local_agents::screens),
                 Ok("checkpoints") => Some(checkpoints::screens),
+                Ok("parity3") => Some(parity3::screens),
                 _ => None,
             };
         if let Some(only) = only {
@@ -616,6 +622,7 @@ def f(x):
         review::screens(&mut cx, &paths, temp.path());
         github::screens(&mut cx, &paths, temp.path());
         checkpoints::screens(&mut cx, &paths, temp.path());
+        parity3::screens(&mut cx, &paths, temp.path());
         update::screens(&mut cx, &paths, temp.path());
         pdf_extras(&mut cx, &paths, temp.path());
         grammar::grammar(&mut cx, temp.path());
