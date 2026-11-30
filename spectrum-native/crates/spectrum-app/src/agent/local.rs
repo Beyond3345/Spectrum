@@ -66,6 +66,8 @@ pub(super) struct LocalState {
     pub(super) review_written: bool,
     /// Applies this project's sessions left unfinished (AG32).
     pub(super) leftovers: Vec<super::local_recover::Leftover>,
+    /// The hunk J and K move between in that review: (file, hunk) (AX3).
+    pub(super) review_cursor: (usize, usize),
     /// The keep-alive: stops the agent after [`IDLE`] without a turn.
     idle: Option<Task<()>>,
     /// This project's past sessions (AG31), this one's start, and a reopened session's transcript.
@@ -1035,8 +1037,13 @@ impl AgentPanel {
             )))
             .when(!direct, |d| {
                 d.child(
-                    button("agent-local-review", "Review", Tone::Plain, theme)
-                        .on_click(cx.listener(|this, _, _, cx| this.local_review_open(cx))),
+                    button("agent-local-review", "Review", Tone::Plain, theme).on_click(
+                        cx.listener(|this, _, window, cx| {
+                            this.local_review_open(cx);
+                            // the review's keys answer the panel
+                            window.focus(&this.focus_handle, cx);
+                        }),
+                    ),
                 )
                 .child(
                     button("agent-local-apply", "Apply all", Tone::Apply, theme)

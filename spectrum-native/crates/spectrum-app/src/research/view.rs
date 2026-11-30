@@ -13,7 +13,7 @@ use spectrum_references::{Rating, ledger_counts, ledger_markdown, ordered_claims
 use spectrum_theme::{SidebarTab, SpectrumTheme, ToolbarSlot};
 use spectrum_ui::input::Input;
 use spectrum_ui::menu::PopupMenuItem;
-use spectrum_ui::{IconButton, PillButton, SpectrumIcon, card, icon, menu_button};
+use spectrum_ui::{IconButton, PillButton, SpectrumIcon, card, icon, icon_menu_button};
 
 use super::sources::chip;
 use super::{ResearchEvent, ResearchPanel, Show, Tab, plural};
@@ -450,8 +450,9 @@ impl ResearchPanel {
         });
         let this = cx.entity().downgrade();
         let (sid, question) = (s.id.clone(), s.question.clone());
-        let session_menu = menu_button(
+        let session_menu = icon_menu_button(
             "session-menu",
+            "Session actions",
             icon(SpectrumIcon::ChevronDown, 12., theme.text_tertiary),
             move |menu, _, _| {
                 let (deep, related, verify, delete) =

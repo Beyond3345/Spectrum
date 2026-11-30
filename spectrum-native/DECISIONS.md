@@ -1114,3 +1114,21 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
      widths (History, New chat and close had clipped). (`settings/mcp.rs`, `mcp_setup.rs`)
 351. **Known in tests**: in a fresh test binary, looking for local agents reads the Keychain and can wait
      on a Keychain dialog; snapshots avoid it.
+
+## Accessibility and copy (fin-e, 11e)
+
+352. **AX1: the UI copy was already Australian English; the agent review now says "Recycle Bin" on
+     Windows** (from `file_ops::BIN`). A lint (`spectrum-xtask/src/ui_lint.rs`,
+     `copy_is_australian_english`) stops US spellings coming back.
+353. **AX2: every icon-only control has a button role, a screen-reader name and a tooltip**: new
+     `spectrum_ui::IconLabel` (`.icon_label`, `.aria_button`); `IconButton` names itself from its
+     tooltip; `Segmented::icon_item` requires a name; glyph-only menu triggers use `icon_menu_button`.
+     About 25 files fixed; the lint `icon_only_controls_are_named` stops unnamed ones coming back.
+354. **AX3: full keyboard operation.** The Assistant's changes sit inline in the editor, so 2.8's
+     J/K/A/R/E/Esc keys live on a focusable "N changes to review" bar above the message box (Tab or a
+     click; E accepts and selects the new text to edit); J/K also step between hunks in the editor.
+     The agent review: Esc closes an edit, ⌘/Ctrl+↩ applies it, focus returns to the review; local
+     agents get J/K/A/R. The palette closes on Tab, as in 2.8. Home: arrows, Home/End, ↩ and Space
+     over the tiles, the cursor shown as the accent border. (`assistant/review.rs`, `home/keys.rs`)
+355. **Plan deviation**: the review bar is an addition in the calm style (subtle fill, accent ring when
+     focused, key tags).

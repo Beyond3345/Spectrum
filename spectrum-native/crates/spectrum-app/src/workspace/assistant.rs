@@ -23,6 +23,8 @@ use super::compile::slashed;
 use crate::actions::{SuggestCompletion, ToggleAssistant};
 use crate::assistant::{AssistantEvent, AssistantPanel, Source, provider_source};
 
+mod review;
+
 /// The panel's height under the editor.
 const PANEL_HEIGHT: f32 = 340.;
 const CHECKPOINT_LABEL: &str = "Before AI changes";
@@ -45,6 +47,8 @@ pub(super) struct Assistant {
     checkpointed: HashSet<usize>,
     /// Accepts waiting for their checkpoint.
     applying: HashSet<u64>,
+    /// Accepts from the review's E: the new text is selected to edit once it is in (AX3).
+    edit_after: HashSet<u64>,
     /// Editors whose Accept and Reject are followed, by file.
     watched: HashMap<PathBuf, Subscription>,
     /// The compile after an Accept, watched for Fix with AI.
@@ -172,6 +176,7 @@ impl WorkspaceView {
             next_id: 1,
             checkpointed: HashSet::new(),
             applying: HashSet::new(),
+            edit_after: HashSet::new(),
             watched: HashMap::new(),
             fix_watch: None,
             suggest: super::suggest::Suggest::default(),
@@ -247,6 +252,7 @@ impl WorkspaceView {
                 blocks,
                 selection,
             } => self.offer_edits(*entry, path, blocks, selection.as_ref(), window, cx),
+            AssistantEvent::Review(key) => self.assistant_review(*key, window, cx),
             AssistantEvent::ReviewEdits(entry) => self.review_assistant_edits(*entry, window, cx),
         }
     }
@@ -403,9 +409,29 @@ impl WorkspaceView {
         a.panel.update(cx, |p, cx| {
             p.note_edits(answer, placed.edits.len(), placed.unplaced, &name, cx);
         });
+        self.sync_review_count(cx);
     }
 
     fn on_hunk_event(
+        &mut self,
+        editor: &Entity<EditorView>,
+        event: &HunkEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.hunk_event(editor, event, window, cx);
+        self.sync_review_count(cx);
+        // the last change settled from the review bar: the bar goes, and the text has focus again
+        if self
+            .assistant
+            .as_ref()
+            .is_some_and(|a| a.offered.is_empty() && a.panel.read(cx).review_has_focus(window))
+        {
+            window.focus(&editor.focus_handle(cx), cx);
+        }
+    }
+
+    fn hunk_event(
         &mut self,
         editor: &Entity<EditorView>,
         event: &HunkEvent,
@@ -509,9 +535,26 @@ impl WorkspaceView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let edit = self
+            .assistant
+            .as_mut()
+            .is_some_and(|a| a.edit_after.remove(&id));
+        let block = editor
+            .read(cx)
+            .hunk_blocks()
+            .iter()
+            .find(|b| b.id == id)
+            .map(|b| (b.range.start, b.text.len()));
         let applied = editor.update(cx, |e, cx| e.apply_hunk(id, cx));
         if let Some(a) = &mut self.assistant {
             a.settle(id, cx);
+        }
+        self.sync_review_count(cx);
+        if applied
+            && edit
+            && let Some((start, len)) = block
+        {
+            Self::select_applied(editor, start, len, window, cx);
         }
         if applied && self.settings.compile_after_apply {
             self.compile(true, window, cx);

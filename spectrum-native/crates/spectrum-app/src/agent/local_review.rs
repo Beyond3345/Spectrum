@@ -103,6 +103,7 @@ impl AgentPanel {
                 .await;
             let _ = this.update(cx, |this, cx| {
                 this.local.review = Some(files);
+                this.local.review_cursor = (0, 0);
                 cx.notify();
             });
         })
@@ -361,6 +362,39 @@ impl AgentPanel {
         self.local_settle(ix, settled.content.map(Some), None, cx);
     }
 
+    /// J K move, A applies and R rejects the hunk under the cursor (a deleted file whole), as in the
+    /// Spectrum agent's review. False when the key isn't one of them or there is no review.
+    pub(super) fn local_review_key(&mut self, key: &str, cx: &mut Context<Self>) -> bool {
+        let Some(files) = &self.local.review else {
+            return false;
+        };
+        let places = local_places(files);
+        let Some(&(fi, hi)) = places
+            .iter()
+            .find(|p| **p >= self.local.review_cursor)
+            .or(places.last())
+        else {
+            return false;
+        };
+        let at = places.iter().position(|p| *p == (fi, hi)).unwrap_or(0);
+        let deleted = files.get(fi).is_some_and(|f| f.deleted);
+        match key {
+            "j" | "down" => self.local.review_cursor = places[(at + 1).min(places.len() - 1)],
+            "k" | "up" => self.local.review_cursor = places[at.saturating_sub(1)],
+            "a" | "r" => {
+                self.local.review_cursor = (fi, hi);
+                if deleted {
+                    self.local_file(fi, key == "a", cx);
+                } else {
+                    self.local_hunk(fi, hi, key == "a", cx);
+                }
+            }
+            _ => return false,
+        }
+        cx.notify();
+        true
+    }
+
     /// The review in the changes card's place.
     #[allow(
         clippy::too_many_lines,
@@ -372,7 +406,18 @@ impl AgentPanel {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let files = self.local.review.as_ref()?;
-        let mut out = div().flex().flex_col().gap(px(8.));
+        let places = local_places(files);
+        let cursor = places
+            .iter()
+            .find(|p| **p >= self.local.review_cursor)
+            .or(places.last())
+            .copied();
+        let mut out = div().flex().flex_col().gap(px(8.)).child(
+            div()
+                .text_size(px(11.))
+                .text_color(theme.text_tertiary)
+                .child("J K to move · A apply · R reject"),
+        );
         for (fi, f) in files.iter().enumerate() {
             let r = f.review();
             let (added, removed) = hunks::count(&r.hunks);
@@ -424,7 +469,11 @@ impl AgentPanel {
             let mut card = div()
                 .rounded(px(RADIUS_CARD))
                 .border_1()
-                .border_color(theme.border)
+                .border_color(if f.deleted && cursor == Some((fi, 0)) {
+                    theme.accent
+                } else {
+                    theme.border
+                })
                 .overflow_hidden()
                 .flex()
                 .flex_col()
@@ -445,6 +494,9 @@ impl AgentPanel {
                         div()
                             .border_b_1()
                             .border_color(theme.border)
+                            .when(cursor == Some((fi, hi)), |d| {
+                                d.border_l_2().border_color(theme.accent)
+                            })
                             .flex()
                             .flex_col()
                             .child(
@@ -515,9 +567,37 @@ fn size_words(size: u64) -> String {
     }
 }
 
+/// Every place J and K stop at, as (file, hunk): each hunk, a deleted or binary file once.
+fn local_places(files: &[LocalFile]) -> Vec<(usize, usize)> {
+    files
+        .iter()
+        .enumerate()
+        .flat_map(|(f, file)| {
+            let n = if file.deleted || file.binary.is_some() {
+                1
+            } else {
+                file.review().hunks.len().max(1)
+            };
+            (0..n).map(move |h| (f, h))
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn j_and_k_stop_at_each_hunk_and_a_deleted_file_once() {
+        let two = file("a\nb\nc\nd\ne\n", "A\nb\nc\nd\nE\n", "a\nb\nc\nd\ne\n");
+        let mut gone = file("x\n", "", "x\n");
+        gone.deleted = true;
+        assert_eq!(
+            local_places(&[two, gone]),
+            [(0, 0), (0, 1), (1, 0)],
+            "two hunks, then the deletion"
+        );
+    }
 
     fn file(original: &str, proposed: &str, current: &str) -> LocalFile {
         LocalFile {

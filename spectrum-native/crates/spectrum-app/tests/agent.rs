@@ -308,3 +308,41 @@ fn reject_all_leaves_the_files_alone(cx: &mut TestAppContext) {
     assert_eq!(read(&s.root, "notes.txt"), NOTES);
     assert_eq!(s.checkpoints(), 0);
 }
+
+/// AX3: the review from the keyboard. E opens the edit, Escape puts it away with the review's keys
+/// working again, A accepts the change under the cursor.
+#[gpui_kit::test]
+fn the_review_keys_work_without_a_mouse(cx: &mut TestAppContext) {
+    let mut s = open(
+        cx,
+        vec![
+            Reply::Call(
+                "edit_file",
+                json!({ "path": "notes.txt", "old": "A sentense with a typo.", "new": "A sentence with a typo." }),
+            ),
+            Reply::Text("Fixed the typo."),
+        ],
+    );
+    s.send("Fix the typo");
+    s.wait("the tray", |p, _| p.tray().len() == 1);
+    let panel = s.panel.clone();
+    s.cx.update(|window, cx| panel.update(cx, |p, cx| p.open_review(window, cx)));
+    s.cx.run_until_parked();
+    let panel_focused = |s: &mut Setup| {
+        s.cx.update(|window, cx| {
+            gpui_kit::Focusable::focus_handle(panel.read(cx), cx).is_focused(window)
+        })
+    };
+    assert!(panel_focused(&mut s), "the review takes focus");
+    s.cx.simulate_keystrokes("e");
+    assert!(!panel_focused(&mut s), "the edit's box has focus");
+    s.cx.simulate_keystrokes("escape");
+    assert!(panel_focused(&mut s), "back to the review");
+    assert_eq!(read(&s.root, "notes.txt"), NOTES, "Escape changed nothing");
+    s.cx.simulate_keystrokes("a");
+    s.wait("the change applied", |p, _| p.tray().is_empty());
+    assert_eq!(
+        read(&s.root, "notes.txt"),
+        "First line.\nA sentence with a typo.\nLast line.\n"
+    );
+}

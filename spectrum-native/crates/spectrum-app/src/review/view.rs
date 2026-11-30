@@ -13,6 +13,7 @@ use spectrum_references::review::{
     check_head, exist_id, score_line,
 };
 use spectrum_theme::{Calm, SpectrumTheme, ToolbarSlot, ToolsTab, editor_font_family};
+use spectrum_ui::IconLabel as _;
 use spectrum_ui::{Icon, IconName, SpectrumIcon, icon, sheet, toggle};
 
 use super::{Check, ReviewEvent, ReviewPanel, Tone, checks_for, is_latex, tone_of};
@@ -547,7 +548,7 @@ impl ReviewPanel {
                 .rounded(px(6.))
                 .cursor_pointer()
                 .hover(move |s| s.bg(hover))
-                .tooltip(spectrum_ui::tip(tip))
+                .icon_label(tip)
                 .child(icon(glyph, 12., theme.text_tertiary))
         };
         let fix = fix.map(|event| {

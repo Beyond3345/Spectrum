@@ -1,8 +1,7 @@
 //! The pastel toolbar button, the Calm Slate Compile split button (plan Section 3B, Snippet B) and
 //! the prism bar for brand moments.
 
-use crate::{Icon, SpectrumIcon, alpha, icon};
-use gpui_kit::component::tooltip::Tooltip;
+use crate::{Icon, IconLabel, SpectrumIcon, alpha, icon};
 use gpui_kit::{
     Animation, AnimationExt as _, AnyElement, App, ClickEvent, ElementId, FontWeight, Hsla,
     IntoElement, ParentElement, RenderOnce, SharedString, Styled, Transformation, Window, div,
@@ -14,7 +13,7 @@ use std::time::Duration;
 
 pub(crate) type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
-/// A square icon button. `pastel` draws a toolbar slot's calm pastel icon with nothing behind it,
+/// A square icon button. Its `tooltip` is also its name for screen readers, so give it one. `pastel` draws a toolbar slot's calm pastel icon with nothing behind it,
 /// a faint tint on hover and the plan's 12% tint (with a soft ring) when on; `plain` is neutral
 /// chrome.
 #[derive(IntoElement)]
@@ -130,9 +129,7 @@ impl RenderOnce for IconButton {
             .hover(move |s| s.bg(hover))
             .cursor_pointer()
             .child(icon(self.icon, (self.size * 0.57).round(), self.fg))
-            .when_some(self.tooltip, |d, text| {
-                d.tooltip(move |window, cx| Tooltip::new(text.clone()).build(window, cx))
-            })
+            .when_some(self.tooltip, IconLabel::icon_label)
             .when_some(self.on_click, |d, f| {
                 d.on_click(move |e, w, cx| f(e, w, cx))
             })
@@ -275,7 +272,7 @@ impl RenderOnce for SplitButton {
                     .rounded_r_full()
                     .cursor_pointer()
                     .child(icon(SpectrumIcon::ChevronDown, 12., ink.opacity(0.9)))
-                    .tooltip(crate::tip(menu_tip))
+                    .icon_label(menu_tip)
                     .when_some(self.on_menu, |d, f| d.on_click(move |e, w, cx| f(e, w, cx))),
             )
     }

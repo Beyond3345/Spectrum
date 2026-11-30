@@ -18,8 +18,8 @@ use spectrum_core::settings::ComposerGrid;
 use spectrum_theme::SpectrumTheme;
 use spectrum_ui::menu::PopupMenuItem;
 use spectrum_ui::{
-    IconButton, IconName, PillButton, SpectrumIcon, TITLE_BAR_HEIGHT, TitleBar, icon, tip,
-    title_bar_row,
+    IconButton, IconLabel as _, IconName, PillButton, SpectrumIcon, TITLE_BAR_HEIGHT, TitleBar,
+    icon, tip, title_bar_row,
 };
 
 /// Below this the header's quieter buttons fold into its More menu, so nothing clips.
@@ -237,8 +237,9 @@ impl ComposerView {
             .studio()
             .is_some_and(|s| s.id() == StudioId::Plots);
         let importable = plots && editor.session.can_draw();
-        spectrum_ui::menu_button(
+        spectrum_ui::icon_menu_button(
             "composer-more",
+            "More diagram actions",
             icon(IconName::Ellipsis, 15., theme.text_secondary),
             move |mut menu, _, _| {
                 let item =
@@ -532,7 +533,7 @@ impl ComposerView {
                 .rounded(px(5.))
                 .cursor_pointer()
                 .hover(move |s| s.bg(hover))
-                .tooltip(tip(hint))
+                .icon_label(hint)
                 .child(label)
         };
         #[allow(clippy::cast_possible_truncation, reason = "a zoom of 20 to 400")]

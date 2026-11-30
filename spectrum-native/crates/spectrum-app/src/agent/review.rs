@@ -219,10 +219,34 @@ impl AgentPanel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let keys = &event.keystroke;
         let Some(review) = &mut self.review else {
+            // a local agent's review: only while the panel itself has focus, not its message box
+            if !keys.modifiers.modified()
+                && self.focus_handle.is_focused(window)
+                && self.local_review_key(&keys.key, cx)
+            {
+                cx.stop_propagation();
+            }
             return;
         };
-        if review.editing.is_some() || event.keystroke.modifiers.modified() {
+        if review.editing.is_some() {
+            // the edit's own keys: Escape puts it away, ⌘/Ctrl-Return applies it; focus goes back
+            // to the review so its keys work again (2.8's closeEdit)
+            let apply = keys.key == "enter" && (keys.modifiers.platform || keys.modifiers.control);
+            if keys.key == "escape" && !keys.modifiers.modified() {
+                review.editing = None;
+            } else if apply {
+                self.save_edit(cx);
+            } else {
+                return;
+            }
+            window.focus(&self.focus_handle, cx);
+            cx.stop_propagation();
+            cx.notify();
+            return;
+        }
+        if keys.modifiers.modified() {
             return;
         }
         let (file, hunk) = review.cursor;
@@ -339,10 +363,18 @@ impl AgentPanel {
                                 .flex_1()
                                 .min_w(px(140.))
                                 .text_color(theme.text_secondary)
-                                .child("The agent would delete this file. It goes to the Bin, so you can get it back."),
+                                .child(format!(
+                                    "The agent would delete this file. It goes to the {}, so you can get it back.",
+                                    crate::file_ops::BIN
+                                )),
                         )
                         .child(
-                            button(format!("agent-bin-{fi}"), "Move to the Bin", Tone::Apply, theme)
+                            button(
+                                format!("agent-bin-{fi}"),
+                                format!("Move to the {}", crate::file_ops::BIN),
+                                Tone::Apply,
+                                theme,
+                            )
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.settle_deletion(fi, true, cx);
                                 })),
@@ -483,7 +515,7 @@ impl AgentPanel {
             .py(px(4.))
             .text_size(px(11.))
             .text_color(theme.text_tertiary)
-            .child("J K to move · A apply · R reject · E edit");
+            .child("J K to move · A apply · R reject · E edit · Esc close");
         Some(
             div()
                 .size_full()
@@ -533,14 +565,19 @@ impl AgentPanel {
             actions =
                 actions
                     .child(
-                        button(id("save"), "Apply edit", Tone::Apply, theme)
-                            .on_click(cx.listener(|this, _, _, cx| this.save_edit(cx))),
+                        button(id("save"), "Apply edit", Tone::Apply, theme).on_click(cx.listener(
+                            |this, _, window, cx| {
+                                this.save_edit(cx);
+                                window.focus(&this.focus_handle, cx);
+                            },
+                        )),
                     )
                     .child(button(id("cancel"), "Cancel", Tone::Plain, theme).on_click(
-                        cx.listener(|this, _, _, cx| {
+                        cx.listener(|this, _, window, cx| {
                             if let Some(r) = &mut this.review {
                                 r.editing = None;
                             }
+                            window.focus(&this.focus_handle, cx);
                             cx.notify();
                         }),
                     ));

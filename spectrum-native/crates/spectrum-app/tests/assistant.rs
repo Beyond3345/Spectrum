@@ -233,6 +233,81 @@ fn autocomplete_waits_for_the_keys_to_rest_and_tab_takes_it(cx: &mut TestAppCont
     assert_eq!(sent(&mut s), 2, "taking it asks for nothing more");
 }
 
+/// AX3: the review bar's keys, 2.8's J K A R E and Escape, act on the changes in the editor.
+#[gpui_kit::test]
+fn the_review_keys_move_accept_edit_and_reject_without_a_mouse(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    spectrum_app::runtime::init().unwrap();
+    let mut s = open(cx);
+    s.cx.update(|window, cx| {
+        s.workspace
+            .update(cx, |w, cx| w.set_assistant_open(true, window, cx));
+    });
+    let panel = s.cx.read(|cx| s.workspace.read(cx).assistant()).unwrap();
+    s.cx.update(|_, cx| {
+        panel.update(cx, |p, cx| {
+            p.send(
+                Ask::Quick {
+                    action: QuickAction::Polish,
+                    note: String::new(),
+                },
+                cx,
+            );
+        });
+    });
+    s.cx.run_until_parked();
+    s.answer(0, ANSWER);
+    s.cx.run_until_parked();
+    let main = PathBuf::from("main.tex");
+    assert_eq!(s.cx.read(|cx| s.workspace.read(cx).offered_in(&main)), 2);
+    let focus_review = |s: &mut Setup| {
+        s.cx.update(|window, cx| panel.update(cx, |p, cx| p.focus_review(window, cx)));
+    };
+    let editor = s.editor();
+    let caret_line = |s: &mut Setup| {
+        s.cx.read(|cx| {
+            let e = editor.read(cx);
+            let head = e.selections().primary().head;
+            e.document().read(cx).buffer().offset_to_point(head).line
+        })
+    };
+
+    // Escape gives the editor focus back
+    let editor_focused = |s: &mut Setup| {
+        s.cx.update(|window, cx| editor.read(cx).focus_handle(cx).is_focused(window))
+    };
+    focus_review(&mut s);
+    s.cx.simulate_keystrokes("escape");
+    assert!(editor_focused(&mut s));
+
+    // J on to the second change, K back to the first
+    focus_review(&mut s);
+    s.cx.simulate_keystrokes("j");
+    assert_eq!(caret_line(&mut s), 4, "the second change's line");
+    s.cx.simulate_keystrokes("k");
+    assert_eq!(caret_line(&mut s), 2, "the first change's line");
+
+    // E accepts (after the checkpoint) and selects the new text in the editor, which has focus
+    s.cx.simulate_keystrokes("e");
+    s.wait(|w, _| w.offered_in(&PathBuf::from("main.tex")) == 1);
+    let (selected, focused) = s.cx.update(|window, cx| {
+        let e = editor.read(cx);
+        let range = e.selections().primary().range();
+        let text = e.document().read(cx).buffer().slice(range).to_string();
+        (text, e.focus_handle(cx).is_focused(window))
+    });
+    assert_eq!(selected, "A sentence with a typo.\n");
+    assert!(focused, "the editor takes focus to edit the change");
+
+    // R rejects the change at the caret, the next one; with none left the editor has focus again
+    focus_review(&mut s);
+    s.cx.simulate_keystrokes("r");
+    s.cx.run_until_parked();
+    assert_eq!(s.cx.read(|cx| s.workspace.read(cx).offered_in(&main)), 0);
+    assert!(s.text().contains("Another pargraph here."));
+    assert!(editor_focused(&mut s));
+}
+
 #[gpui_kit::test]
 fn review_side_by_side_moves_an_answers_edits_to_the_agents_review(cx: &mut TestAppContext) {
     cx.executor().allow_parking();

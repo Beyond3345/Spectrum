@@ -414,8 +414,9 @@ impl WorkspaceView {
         let entity = cx.entity().downgrade();
         let button = IconButton::pastel("Insert", SpectrumIcon::Insert, ToolbarSlot::Insert, theme)
             .tooltip("Insert");
-        spectrum_ui::menu_button(
+        spectrum_ui::icon_menu_button(
             "insert-menu",
+            "Insert",
             div().child(button),
             move |mut menu, _, cx| {
                 let Some(language) = language else {

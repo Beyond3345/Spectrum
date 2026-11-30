@@ -7,11 +7,13 @@
 mod chats;
 pub(crate) mod markdown;
 pub(crate) mod maths;
+mod review;
 #[cfg(test)]
 mod tests;
 pub(crate) mod told;
 mod view;
 
+pub use review::ReviewKey;
 pub use told::ProjectFn;
 
 use std::collections::HashMap;
@@ -72,6 +74,8 @@ pub enum AssistantEvent {
     /// Review side by side (A4, 2.8's Review diff): the edits of message `entry` still waiting in the editor go
     /// to the agent's review.
     ReviewEdits(usize),
+    /// A review key on the review bar, for the changes shown in the editor (AX3).
+    Review(ReviewKey),
 }
 
 /// One message of the chat.
@@ -127,6 +131,9 @@ struct Running {
 
 pub struct AssistantPanel {
     focus_handle: FocusHandle,
+    /// The review bar's focus, and how many changes the editor shows (AX3).
+    review_focus: FocusHandle,
+    changes: usize,
     input: Entity<TextareaState>,
     pub(crate) entries: Vec<Entry>,
     running: Option<Running>,
@@ -191,6 +198,8 @@ impl AssistantPanel {
         Self {
             history_search,
             focus_handle: cx.focus_handle(),
+            review_focus: cx.focus_handle(),
+            changes: 0,
             input,
             entries: Vec::new(),
             running: None,

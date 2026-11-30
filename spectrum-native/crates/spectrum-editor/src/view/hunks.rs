@@ -133,6 +133,43 @@ impl EditorView {
         true
     }
 
+    /// The block the caret is on (on a line it replaces, or the line it hangs under), else the
+    /// next one after the caret: what the review's A, R and E act on (AX3).
+    pub fn hunk_at_cursor(&self, cx: &App) -> Option<u64> {
+        let buffer = self.document.read(cx).buffer();
+        let line = buffer.offset_to_point(self.selections.primary().head).line;
+        let mut blocks: Vec<&HunkBlock> = self.decorations.hunks.iter().collect();
+        blocks.sort_by_key(|b| b.range.start);
+        blocks
+            .iter()
+            .find(|b| replaced_lines(b, buffer).contains(&line) || anchor_line(b, buffer) == line)
+            .or_else(|| blocks.iter().find(|b| anchor_line(b, buffer) > line))
+            .map(|b| b.id)
+    }
+
+    /// The review's J and K: the caret to the line the next (or previous) block hangs under, so
+    /// it scrolls into view. False when there is none that way.
+    pub fn step_hunk(&mut self, forward: bool, cx: &mut Context<Self>) -> bool {
+        let (line, anchors) = {
+            let buffer = self.document.read(cx).buffer();
+            let line = buffer.offset_to_point(self.selections.primary().head).line;
+            let mut anchors: Vec<usize> = self
+                .decorations
+                .hunks
+                .iter()
+                .map(|b| anchor_line(b, buffer))
+                .collect();
+            anchors.sort_unstable();
+            (line, anchors)
+        };
+        let to = if forward {
+            anchors.into_iter().find(|a| *a > line)
+        } else {
+            anchors.into_iter().rev().find(|a| *a < line)
+        };
+        to.inspect(|a| self.go_to_line(*a, cx)).is_some()
+    }
+
     /// What a click on a block's button does: Reject takes it away, then the event goes out.
     pub fn press_hunk(&mut self, event: HunkEvent, cx: &mut Context<Self>) {
         if let HunkEvent::Reject(id) = event {

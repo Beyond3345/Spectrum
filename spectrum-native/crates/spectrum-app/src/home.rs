@@ -16,6 +16,7 @@ mod content;
 mod customise;
 mod gallery;
 mod github;
+mod keys;
 mod projects;
 mod select;
 mod sheet_view;
@@ -107,6 +108,10 @@ pub struct HomeView {
     /// The multi-selection (P11) and the item its ⇧-clicks run from.
     selected: Vec<folders::Item>,
     anchor: Option<folders::Item>,
+    /// The keyboard's cursor over the tiles, where each tile last painted, and their scroll (AX3).
+    cursor: Option<usize>,
+    tiles: std::rc::Rc<std::cell::RefCell<Vec<gpui_kit::Bounds<gpui_kit::Pixels>>>>,
+    items_scroll: gpui_kit::ScrollHandle,
     /// The GitHub view's repositories (session 8b).
     github: github::GitHubView,
     subscriptions: Vec<Subscription>,
@@ -181,6 +186,9 @@ impl HomeView {
             sheet: None,
             selected: Vec::new(),
             anchor: None,
+            cursor: None,
+            tiles: std::rc::Rc::default(),
+            items_scroll: gpui_kit::ScrollHandle::new(),
             github: github::GitHubView::default(),
             subscriptions: vec![search_sub, size_sub],
         };
@@ -238,6 +246,7 @@ impl HomeView {
         }
         self.place = place;
         self.clear_selection();
+        self.cursor = None;
         cx.notify();
     }
 
