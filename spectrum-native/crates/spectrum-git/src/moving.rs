@@ -78,6 +78,11 @@ fn files_in(root: &Path, rel: &str, found: &mut Vec<(String, u64)>) -> Result<()
     Ok(())
 }
 
+/// Windows `MAX_PATH` counts UTF-16 code units (`WCHAR`), not UTF-8 bytes.
+fn windows_path_len(path: &Path) -> usize {
+    path.to_string_lossy().encode_utf16().count()
+}
+
 /// The project at `from` copied to the new, empty folder `to`, project.json last (so a computer that finds
 /// the folder before the rest has arrived doesn't take it for the whole project), then every file's size
 /// and SHA-256 compared. On any failure `to` is removed again.
@@ -87,11 +92,11 @@ fn copy_project(from: &Path, to: &Path, windows: bool) -> Result<usize> {
     if windows
         && let Some((rel, _)) = files
             .iter()
-            .find(|(rel, _)| to.join(rel).as_os_str().len() > MAX_WINDOWS_PATH)
+            .find(|(rel, _)| windows_path_len(&to.join(rel)) > MAX_WINDOWS_PATH)
     {
         return refused(format!(
             "“{rel}” would have a path of {} characters there, more than Windows allows ({MAX_WINDOWS_PATH}). Shorten its name or its folders’ names, then try again.",
-            to.join(rel).as_os_str().len()
+            windows_path_len(&to.join(rel))
         ));
     }
     // project.json last
@@ -286,5 +291,14 @@ mod tests {
         let err = move_here(&root, "p1", &tmp.join("Here"), &registry, &tmp, &roots).unwrap_err();
         assert!(err.to_string().contains("isn’t in the list"), "{err}");
         assert_eq!(fs::read_dir(tmp.join("Here")).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn windows_path_limit_counts_utf16_not_utf8_bytes() {
+        // 100 CJK characters = 300 UTF-8 bytes (> 259) but only 100 UTF-16 code units (< 259).
+        let cjk = "論".repeat(100);
+        let p = PathBuf::from(format!("C:\\Users\\test\\{cjk}.tex"));
+        assert!(p.as_os_str().len() > MAX_WINDOWS_PATH);
+        assert!(windows_path_len(&p) <= MAX_WINDOWS_PATH);
     }
 }

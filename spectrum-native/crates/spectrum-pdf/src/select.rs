@@ -66,8 +66,23 @@ pub fn word_at(letters: &[(char, Option<PageBox>)], ix: usize) -> std::ops::Rang
 
 /// The typeset line around letter `ix`: up to the line breaks on either side.
 pub fn line_at(letters: &[(char, Option<PageBox>)], ix: usize) -> std::ops::Range<usize> {
-    let ix = ix.min(letters.len().saturating_sub(1));
-    let Some(anchor) = letters.get(ix).and_then(|(_, b)| *b) else {
+    if letters.is_empty() {
+        return 0..0;
+    }
+    let ix = ix.min(letters.len() - 1);
+    let anchor = letters[ix].1.or_else(|| {
+        // Generated spaces have no box; look left then right before a line break.
+        let left = (0..ix)
+            .rev()
+            .take_while(|&i| !matches!(letters[i].0, '\n' | '\r'))
+            .find_map(|i| letters[i].1);
+        left.or_else(|| {
+            (ix + 1..letters.len())
+                .take_while(|&i| !matches!(letters[i].0, '\n' | '\r'))
+                .find_map(|i| letters[i].1)
+        })
+    });
+    let Some(anchor) = anchor else {
         return ix..ix;
     };
     let on = |i: usize| {
@@ -78,7 +93,7 @@ pub fn line_at(letters: &[(char, Option<PageBox>)], ix: usize) -> std::ops::Rang
     while start > 0 && on(start - 1) {
         start -= 1;
     }
-    let mut end = ix + 1;
+    let mut end = if on(ix) { ix + 1 } else { ix };
     while end < letters.len() && on(end) {
         end += 1;
     }
@@ -157,7 +172,13 @@ mod tests {
         assert_eq!(word_at(&p, 4), 3..5);
         assert_eq!(word_at(&p, 2), 2..3);
         assert_eq!(line_at(&p, 1), 0..5);
+        assert_eq!(
+            line_at(&p, 2),
+            0..5,
+            "triple-clicking a space selects its line"
+        );
         assert_eq!(line_at(&p, 8), 7..9);
+        assert_eq!(line_at(&[], 0), 0..0);
     }
 
     #[test]

@@ -14,7 +14,9 @@ use spectrum_theme::{RADIUS_CARD, RADIUS_CONTROL, SpectrumTheme, ToolbarSlot};
 use spectrum_ui::input::Input;
 use spectrum_ui::menu::{ContextMenuExt, PopupMenuItem};
 use spectrum_ui::slider::Slider;
-use spectrum_ui::{Segmented, SpectrumIcon, dot, icon, menu_button, more_dots, panel, pastel};
+use spectrum_ui::{
+    Segmented, SpectrumIcon, dot, icon, icon_menu_button, menu_button, more_dots, panel, pastel,
+};
 use std::time::SystemTime;
 
 /// What is being dragged: projects and folders on their way to a folder.
@@ -445,8 +447,9 @@ impl HomeView {
         let entity = cx.entity();
         let card = p.clone();
         let menu_card = p.clone();
-        let more = menu_button(
+        let more = icon_menu_button(
             SharedString::from(format!("more-{}", p.id)),
+            "Project actions",
             div()
                 .px(px(4.))
                 .py(px(6.))
@@ -602,8 +605,9 @@ impl HomeView {
             // the project card's size and three rows, so folders and projects line up on a row
             let width = 176. * scale;
             let (menu_entity, more_folder) = (entity.clone(), f.clone());
-            let more = menu_button(
+            let more = icon_menu_button(
                 SharedString::from(format!("folder-more-{}", f.id)),
+                "Folder actions",
                 div()
                     .px(px(4.))
                     .py(px(6.))

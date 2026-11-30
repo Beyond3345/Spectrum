@@ -17,6 +17,18 @@ use regex::Regex;
 use spectrum_convert::{Checks, Conversion, typst_to_latex};
 use support::Tools;
 use tempfile::TempDir;
+use tokio::sync::{Semaphore, SemaphorePermit};
+
+/// Each conversion launches several real compilers, some with worker pools of their own.
+/// Bound that fan-out even when libtest runs many tests alongside the workspace build.
+async fn latex_tools() -> Result<(SemaphorePermit<'static>, Tools), String> {
+    static COMPILER_SLOTS: Semaphore = Semaphore::const_new(2);
+    let slot = COMPILER_SLOTS
+        .acquire()
+        .await
+        .map_err(|err| err.to_string())?;
+    Ok((slot, support::latex_tools()?))
+}
 
 /// A project converted into a fresh staging folder.
 struct Converted {
@@ -118,7 +130,7 @@ fn counts(checks: &Checks) -> [Option<usize>; 4] {
 
 /// 'the <name> template converts to LaTeX and loses nothing'
 async fn template_loses_nothing(name: &str) {
-    let tools = match support::latex_tools() {
+    let (_slot, tools) = match latex_tools().await {
         Ok(tools) => tools,
         Err(reason) => return support::skipped(&reason),
     };
@@ -151,7 +163,7 @@ async fn template_loses_nothing(name: &str) {
 macro_rules! template_tests {
     ($($test:ident => $name:literal),* $(,)?) => {
         $(
-            #[tokio::test(flavor = "multi_thread")]
+            #[tokio::test]
             async fn $test() {
                 template_loses_nothing($name).await;
             }
@@ -171,10 +183,10 @@ template_tests! {
 
 // 'the Typst stress document converts to LaTeX with every label, reference, citation, equation
 // and float'
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test]
 async fn the_typst_stress_document_converts_to_latex_with_every_label_reference_citation_equation_and_float()
  {
-    let tools = match support::latex_tools() {
+    let (_slot, tools) = match latex_tools().await {
         Ok(tools) => tools,
         Err(reason) => return support::skipped(&reason),
     };
@@ -214,9 +226,9 @@ async fn the_typst_stress_document_converts_to_latex_with_every_label_reference_
 
 // 'what only Typst's own parser reads converts too: a package's drawings, semicolons, a #text
 // over lines, short rules and the document's own functions'
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test]
 async fn what_only_typsts_own_parser_reads_converts_too() {
-    let tools = match support::latex_tools() {
+    let (_slot, tools) = match latex_tools().await {
         Ok(tools) => tools,
         Err(reason) => return support::skipped(&reason),
     };
@@ -270,9 +282,9 @@ async fn what_only_typsts_own_parser_reads_converts_too() {
 }
 
 // '#move, #scale, #hide and #terms, which pandoc drops with their text, become LaTeX'
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test]
 async fn move_scale_hide_and_terms_which_pandoc_drops_with_their_text_become_latex() {
-    let tools = match support::latex_tools() {
+    let (_slot, tools) = match latex_tools().await {
         Ok(tools) => tools,
         Err(reason) => return support::skipped(&reason),
     };
@@ -315,10 +327,10 @@ async fn move_scale_hide_and_terms_which_pandoc_drops_with_their_text_become_lat
 
 // 'Typst to LaTeX keeps a title page's alignment and a page of its own, and names the words it
 // loses'
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test]
 async fn typst_to_latex_keeps_a_title_pages_alignment_and_a_page_of_its_own_and_names_the_words_it_loses()
  {
-    let tools = match support::latex_tools() {
+    let (_slot, tools) = match latex_tools().await {
         Ok(tools) => tools,
         Err(reason) => return support::skipped(&reason),
     };
@@ -398,9 +410,9 @@ fn region_at(text: &str, id: &str) -> Option<String> {
 
 // 2.8's convert-tidy.test.js: 'from Typst too: a title page beyond the rule, a CV header, the
 // document's own functions and a table in a grid'
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test]
 async fn from_typst_a_title_page_a_cv_header_own_functions_and_a_grid_table_are_marked() {
-    let tools = match support::latex_tools() {
+    let (_slot, tools) = match latex_tools().await {
         Ok(tools) => tools,
         Err(reason) => return support::skipped(&reason),
     };
@@ -465,9 +477,9 @@ async fn from_typst_a_title_page_a_cv_header_own_functions_and_a_grid_table_are_
 // A project converted from LaTeX goes back with what its record keeps: the class and its options,
 // the title page as it was, code in a sentence as it was written, and a picture's TikZ in its
 // figure (2.8's round trips read the same record).
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test]
 async fn a_record_from_latex_puts_back_the_class_title_page_inline_code_and_tikz() {
-    let tools = match support::latex_tools() {
+    let (_slot, tools) = match latex_tools().await {
         Ok(tools) => tools,
         Err(reason) => return support::skipped(&reason),
     };
