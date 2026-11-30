@@ -268,6 +268,8 @@ impl WorkspaceView {
         if result.changed_app {
             self.project_data_changed(cx);
         }
+        // the other computer's collection may have come with it, or new entries (Z7)
+        self.zotero_follow(cx);
         for problem in &result.problems {
             say(window, cx, problem.clone(), Tone::Error);
         }

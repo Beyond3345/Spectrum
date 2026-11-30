@@ -214,9 +214,11 @@ impl ResearchPanel {
     /// Keeps the project's Zotero collection in step (after adds, `.bib` saves and on opening the tab).
     pub fn zotero_sync(&mut self, added: Vec<String>, cx: &mut Context<Self>) {
         let (zotero, root) = (self.zotero.clone(), self.root.clone());
+        let pulling = crate::github::hub(cx).read(cx).pulling(&root);
         cx.spawn(async move |this, cx| {
             let options = SyncOptions {
                 added,
+                pulling,
                 ..SyncOptions::default()
             };
             let out =

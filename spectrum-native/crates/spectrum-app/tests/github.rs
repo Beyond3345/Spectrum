@@ -335,6 +335,37 @@ fn a_save_backs_up_a_moment_later_and_leaving_backs_up_at_once(cx: &mut TestAppC
     });
 }
 
+/// Z7: while a pull waits or runs, the hub says so, and Zotero waits for the other computer's
+/// collection instead of making another (2.8's `gitHubPulling`).
+#[gpui_kit::test]
+fn a_pull_under_way_is_known_until_it_ends(cx: &mut TestAppContext) {
+    let w = world();
+    let (cx, _shell, _workspace) = open(cx, &w);
+    let root = w.a.clone();
+    until(cx, "the pull on open ends", |cx| {
+        cx.update(|_, cx| !github::hub(cx).read(cx).pulling(&root))
+    });
+    let task = cx.update(|_, cx| {
+        github::hub(cx).update(cx, |hub, cx| {
+            let task = hub.run(
+                root.clone(),
+                Job::Pull {
+                    allow_deletions: false,
+                },
+                cx,
+            );
+            assert!(hub.pulling(&root));
+            // a backup brings nothing in
+            assert!(!hub.pulling(&w.b));
+            task
+        })
+    });
+    task.detach();
+    until(cx, "the pull ends", |cx| {
+        cx.update(|_, cx| !github::hub(cx).read(cx).pulling(&root))
+    });
+}
+
 #[gpui_kit::test]
 fn a_project_that_was_never_a_repository_is_left_alone(cx: &mut TestAppContext) {
     let w = world();

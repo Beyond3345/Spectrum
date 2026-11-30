@@ -37,6 +37,8 @@ pub(super) struct LanguageGlue {
     pub ignored_rules: Arc<Vec<String>>,
     words_task: Option<Task<()>>,
     completion: Option<Task<()>>,
+    /// The Zotero library's search for `\cite{` completion (`library.rs`).
+    pub library: Option<Task<()>>,
     hover: Option<Task<()>>,
     fixes: Option<Task<()>>,
     symbols: Option<Task<()>>,
@@ -315,7 +317,10 @@ impl WorkspaceView {
             return;
         };
         match event {
-            LanguageEvent::Complete { offset, .. } => self.server_completions(ix, *offset, cx),
+            LanguageEvent::Complete { offset, .. } => {
+                self.server_completions(ix, *offset, cx);
+                self.library_completions(ix, *offset, cx);
+            }
             LanguageEvent::Hover { offset } => self.hover(ix, *offset, cx),
             LanguageEvent::Definition { offset } => self.go_to_definition(ix, *offset, window, cx),
             LanguageEvent::References { offset } => {
@@ -325,6 +330,9 @@ impl WorkspaceView {
             LanguageEvent::Fixes { offset } => self.fixes(ix, *offset, cx),
             LanguageEvent::FixCommand(command) => self.fix_command(command, window, cx),
             LanguageEvent::Format => self.format(ix, window, cx),
+            LanguageEvent::LibraryPicked { item_key, key, at } => {
+                self.library_picked(ix, item_key.clone(), key.clone(), *at, window, cx);
+            }
         }
     }
 

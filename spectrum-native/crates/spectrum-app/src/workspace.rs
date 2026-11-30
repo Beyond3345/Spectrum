@@ -24,6 +24,7 @@ mod jump;
 mod jyutping;
 mod jyutping_compile;
 mod language;
+mod library;
 mod logs;
 mod lsp_items;
 mod marks;
