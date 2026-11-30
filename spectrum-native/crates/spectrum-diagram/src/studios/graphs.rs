@@ -40,6 +40,7 @@ fn field(id: &str, label: &str, kind: FieldKind, value: FieldValue) -> Field {
         label: label.to_owned(),
         kind,
         value,
+        fold: None,
     }
 }
 
@@ -175,6 +176,8 @@ impl Studio for Graphs {
                 let sides = (side(from_port, faced.0), side(to_port, faced.1));
                 vec![model::connect(&mut model, from, to, sides)?]
             }
+            // a flowchart has no drawing tools or handles
+            Gesture::Draw { .. } | Gesture::Reshape { .. } => return None,
         };
         drawing.set_model(model);
         Some(selected)

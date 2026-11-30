@@ -21,6 +21,7 @@ mod nav;
 mod presentation;
 pub mod select;
 pub mod text;
+mod vectors;
 mod view;
 
 pub use colour::PageColour;
@@ -33,6 +34,7 @@ pub use layout::Zoom;
 pub use nav::{LinkTarget, MAX_MATCHES, OutlineEntry, PdfLink, PdfTarget};
 pub use presentation::PresentationView;
 pub use text::{PageBox, TextLine};
+pub use vectors::{PageMark, PagePath, PageVectors, PageWord, PathStep, PathStroke, Rgba};
 pub use view::{
     Accessory, CloseFind, Copy, Find, FirstPage, FitPage, FitWidth, LastPage, NextPage, NoteMark,
     PdfPanel, PdfPanelEvent, PreviousPage, SelectAll, SidebarTab, ZoomIn, ZoomOut, bind_keys,

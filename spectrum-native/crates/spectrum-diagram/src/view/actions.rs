@@ -143,6 +143,8 @@ impl ComposerView {
             pane: gpui_kit::Bounds::default(),
             fitted: false,
             drag: None,
+            trace: Vec::new(),
+            trace_to: crate::scene::Pt::default(),
             hover: false,
             canvas_focus: cx.focus_handle(),
             code,
@@ -270,6 +272,7 @@ impl ComposerView {
         if let Some(editor) = self.editor_mut() {
             tool.clone_into(&mut editor.tool);
             editor.drag = None;
+            editor.trace.clear();
         }
         cx.notify();
     }
@@ -387,6 +390,7 @@ impl ComposerView {
             editor.tool = "select".into();
             editor.selection.clear();
             editor.drag = None;
+            editor.trace.clear();
             editor.fields_for.clear();
         }
         cx.notify();

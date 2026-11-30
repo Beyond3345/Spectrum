@@ -2,7 +2,9 @@
 //! studio's scene, what's selected with its ports, a marquee or a line being connected, and the
 //! minimap. Painted fresh each frame from a snapshot; `actions.rs` turns the mouse into gestures.
 
-use crate::scene::{Dash, GridSpec, Paint, Pt, Rect, Scene, Shape, Stroke, Viewport, grid_spacing};
+use crate::scene::{
+    Dash, GridSpec, Paint, Pt, Rect, Scene, Seg, Shape, Stroke, Viewport, grid_spacing,
+};
 use gpui_kit::{
     App, BorderStyle, Bounds, Hsla, PathBuilder, Pixels, Point, Rgba, SharedString, TextAlign,
     TextRun, Window, fill, point, px, quad, size,
@@ -70,6 +72,8 @@ pub(crate) struct Overlay {
     pub marquee: Option<Rect>,
     /// A line being drawn from an item to the pointer.
     pub connecting: Option<(Pt, Pt)>,
+    /// A point-by-point tool's line so far, to the pointer.
+    pub tracing: Vec<Pt>,
     pub minimap: bool,
 }
 
@@ -296,6 +300,40 @@ fn paint_text(
     }
 }
 
+/// Any outline, stretch by stretch: filled, then stroked.
+fn paint_segments(
+    frame: &Frame,
+    segments: &[Seg],
+    fill: Option<Paint>,
+    stroke: Option<Stroke>,
+    window: &mut Window,
+) {
+    let colours = frame.paint.colours;
+    let traced = |mut path: PathBuilder| {
+        for segment in segments {
+            match *segment {
+                Seg::Move(p) => path.move_to(frame.at(p)),
+                Seg::Line(p) => path.line_to(frame.at(p)),
+                Seg::Curve { c1, c2, to } => {
+                    path.cubic_bezier_to(frame.at(to), frame.at(c1), frame.at(c2));
+                }
+                Seg::Close => path.close(),
+            }
+        }
+        path.build()
+    };
+    if let Some(fill) = fill
+        && let Ok(path) = traced(PathBuilder::fill())
+    {
+        window.paint_path(path, colours.paint(fill));
+    }
+    if let Some(stroke) = stroke
+        && let Ok(path) = traced(stroke_path(stroke, frame.zoom()))
+    {
+        window.paint_path(path, colours.paint(stroke.paint));
+    }
+}
+
 fn paint_shape(frame: &Frame, shape: &Shape, window: &mut Window, cx: &mut App) {
     let colours = &frame.paint.colours;
     let zoom = frame.zoom();
@@ -391,6 +429,11 @@ fn paint_shape(frame: &Frame, shape: &Shape, window: &mut Window, cx: &mut App) 
                 paint_head(d, c, colour, zoom, window);
             }
         }
+        Shape::Path {
+            segments,
+            fill,
+            stroke,
+        } => paint_segments(frame, segments, *fill, *stroke, window),
         Shape::Text {
             at,
             text,
@@ -522,7 +565,9 @@ fn paint_selection(frame: &Frame, window: &mut Window) {
             size(bounds.size.width + px(8.), bounds.size.height + px(8.)),
         );
         dashed_box(grown, hue, window);
-        for port in &item.ports {
+        // its handles when it alone is selected, else its ports
+        let alone = frame.paint.overlay.selection.len() == 1 && !item.handles.is_empty();
+        for port in if alone { &item.handles } else { &item.ports } {
             let at = frame.at(port.at);
             window.paint_quad(quad(
                 Bounds::new(at - point(px(3.), px(3.)), size(px(6.), px(6.))),
@@ -620,6 +665,19 @@ pub(crate) fn paint_canvas(
         };
         let mut path = stroke_path(stroke, 1.);
         trace(&mut path, &[frame.at(from), frame.at(to)], false);
+        if let Ok(path) = path.build() {
+            window.paint_path(path, paint.colours.hue);
+        }
+    }
+    if paint.overlay.tracing.len() > 1 {
+        let stroke = Stroke {
+            paint: Paint::Hue,
+            width: 1.6,
+            dash: Dash::Dashed,
+        };
+        let points: Vec<_> = paint.overlay.tracing.iter().map(|p| frame.at(*p)).collect();
+        let mut path = stroke_path(stroke, 1.);
+        trace(&mut path, &points, false);
         if let Ok(path) = path.build() {
             window.paint_path(path, paint.colours.hue);
         }

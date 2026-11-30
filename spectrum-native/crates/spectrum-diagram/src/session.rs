@@ -297,6 +297,11 @@ impl Session {
         self.edit(|studio, drawing| studio.gesture(drawing, gesture))
     }
 
+    /// Runs one of the studio's commands on the selection (Turn, Flip): the ids to select next.
+    pub fn run(&mut self, selection: &[String], command: &str) -> Option<Vec<String>> {
+        self.edit(|studio, drawing| studio.run(drawing, selection, command))
+    }
+
     /// An inspector field set. A typed value goes in as siunitx unless the drawing has it off.
     pub fn set_field(&mut self, selection: &[String], field: &str, value: &FieldValue) -> bool {
         self.edit(|studio, drawing| {

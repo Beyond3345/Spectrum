@@ -5,6 +5,7 @@
 //! verbatim ([`format`]); sessions 9c–9e build the five studios in [`studios`]. See `API.md`.
 
 pub mod catalogue;
+pub mod draw;
 mod files;
 pub mod format;
 pub mod preview;
