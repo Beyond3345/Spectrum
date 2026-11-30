@@ -5,7 +5,7 @@
 //! Steps: `write` and `read` a file, `connect` to an address, `env` a variable, `temp` (write a
 //! file in the temporary folder and say where), `echo` stdin to stdout, `sleep` seconds,
 //! `breakaway` (start a process outside the job), `child` (run the rest of the line in a
-//! process of its own).
+//! process of its own), `piped` (the `env` step in a process of its own, read through a pipe).
 
 use std::io::Write;
 use std::net::{SocketAddr, TcpStream};
@@ -25,6 +25,13 @@ fn main() -> ExitCode {
             "read" => std::fs::read_to_string(argument).map_err(|e| e.to_string()),
             "connect" => connect(argument),
             "env" => Ok(std::env::var(argument).unwrap_or_default()),
+            "piped" => own()
+                .and_then(|mut c| {
+                    c.args(["env", argument])
+                        .output()
+                        .map_err(|e| e.to_string())
+                })
+                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned()),
             "temp" => {
                 let made = std::env::temp_dir().join("probe.tmp");
                 std::fs::write(&made, "written by the probe")
