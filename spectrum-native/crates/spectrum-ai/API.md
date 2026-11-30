@@ -70,6 +70,10 @@ the crate; the ledger links here.
   (Vec<ExtraTool>, notes)` for `Turn::extra_tools`, `refused_hosts`, `stop`, `stop_all`; `DATA_DIR/mcp-servers.json` in
   2.8's format plus `url` for Streamable HTTP. `ToolsServer` (Spectrum's tools over MCP; `serve_main`), run as
   `spectrum-tools --root <copy> --state <run folder> [--compile …]`; `tools_main(args)` is the binary.
+  fin-d (AG39): `OutsideTools::new()` → `offer(key, ToolsServer, ContextFn) -> Offer { url, token }` (a new secret,
+  the listener on `127.0.0.1:0` started once; `Offer::{claude_command, json_config}`), `withdraw(key)`, `offered(key)`:
+  Streamable HTTP at `/mcp`, stateless JSON, Bearer secret, browser requests (`Origin`, `Sec-Fetch-Site`, another
+  `Host`) refused, only `OUTSIDE_TOOLS`; `context.json` written from `ContextFn` each request.
 - `acp`: `Connection::open(reader, writer, Arc<dyn AcpClient>)` (`request`, `notify`, `close`), `open_session(&conn,
   &SessionClient, &SessionOptions) -> Opened` (initialize, authenticate, load/resume or new, presets), `prompt`, `cancel`,
   `set_option`, `outcome_of`, `prompt_text`, `context_blocks`, `client_capabilities`. `SessionClient::new(workspace,

@@ -775,7 +775,11 @@ impl AgentPanel {
                 .overflow_y_scroll()
                 .flex()
                 .flex_col()
-                .child(Self::local_empty(theme).child(self.outside_button(theme, cx)))
+                .child(
+                    Self::local_empty(theme)
+                        .when(self.local.outside.open, gpui_kit::Styled::flex_none)
+                        .child(self.outside_button(theme, cx)),
+                )
                 .when(self.local.outside.open, |d| {
                     d.child(
                         div()

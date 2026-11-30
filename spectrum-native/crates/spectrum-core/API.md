@@ -48,6 +48,7 @@ the crate; the ledger links here.
   `SystemSecretStore::new(&AppPaths)` (Keychain / DPAPI), `key_ref`, `ref_id`.
 - `write_atomic(path, bytes)`: a temp file in the same folder, then a rename, keeping the file's permissions (the
   editor's saves use it).
+- `secret()`: 32 bytes from the system's random source as hex (fin-d: the outside agents' bearer secret).
 
 ## Home's data, templates, Universe, imports (session 1d)
 

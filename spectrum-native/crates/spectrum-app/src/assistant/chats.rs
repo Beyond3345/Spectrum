@@ -228,6 +228,13 @@ impl AssistantPanel {
         cx.notify();
     }
 
+    /// Types `text` into History's search (snapshots).
+    pub fn search_history(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.history_search
+            .update(cx, |s, cx| s.set_value(text.to_owned(), window, cx));
+        cx.notify();
+    }
+
     /// History: a small popover with a search field over the project's Assistant and References chats,
     /// newest first; a row opens its chat, its × deletes it (2.8's `ChatsList`).
     pub(crate) fn history_menu(&self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> AnyElement {

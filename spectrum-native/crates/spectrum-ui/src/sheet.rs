@@ -333,7 +333,11 @@ pub fn popover_button(
         .trigger(button)
         .open(open)
         .on_open_change(on_open_change)
-        .content(move |_, window, cx| content(window, cx));
+        // the menus' surface: the kit's popover draws none around content of its own
+        .content(move |_, window, cx| {
+            use gpui_kit::component::ThemeStyled as _;
+            div().popover_style(cx).p(px(8.)).child(content(window, cx))
+        });
     match focus {
         Some(handle) => popover.track_focus(handle),
         None => popover,

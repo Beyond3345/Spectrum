@@ -155,6 +155,17 @@ impl SettingsView {
         if open {
             self.state.mcp.open = Some(name.to_owned());
         }
+        self.load_mcp(cx);
+        cx.notify();
+    }
+
+    /// Scrolls the pane to `from_bottom` px above its end (snapshots of the sections at the foot of a pane).
+    pub fn scroll_pane_from_bottom(&mut self, from_bottom: f32, cx: &mut Context<Self>) {
+        let end = self.scroll.max_offset().y;
+        self.scroll.set_offset(gpui_kit::point(
+            px(0.),
+            -(end - px(from_bottom)).max(px(0.)),
+        ));
         cx.notify();
     }
 
@@ -330,7 +341,7 @@ impl SettingsView {
             .border_1()
             .border_color(theme.border)
             .child(head);
-        card = card.children(Self::mcp_download(l, theme, cx));
+        card = card.children(Self::mcp_download(l, check.as_ref(), theme, cx));
         if let Some(CheckState::Failed {
             message,
             refused,
@@ -434,6 +445,17 @@ impl SettingsView {
                     .flex()
                     .items_center()
                     .gap(px(6.))
+                    .child(spectrum_ui::status_chip(
+                        theme,
+                        s.on,
+                        if s.on {
+                            "On"
+                        } else if s.tools.is_some() {
+                            "Off"
+                        } else {
+                            "Not checked"
+                        },
+                    ))
                     .child(
                         PillButton::secondary(
                             SharedString::from(format!("mcp-check-{name}")),
@@ -488,6 +510,7 @@ impl SettingsView {
     /// Before its first Check, a command that downloads its program is offered its registry's hosts.
     fn mcp_download(
         l: &Listed,
+        check: Option<&CheckState>,
         theme: &SpectrumTheme,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
@@ -500,6 +523,8 @@ impl SettingsView {
             .iter()
             .map(|h| (*h).to_owned())
             .filter(|h| !s.hosts.contains(h) && !l.refused.contains(h))
+            // once refused, the failure's line offers it instead
+            .filter(|h| !matches!(check, Some(CheckState::Failed { refused, .. }) if refused.contains(h)))
             .collect();
         if needs.is_empty() {
             return None;

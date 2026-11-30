@@ -44,8 +44,22 @@ impl AgentPanel {
         cx.notify();
     }
 
+    /// The Local agents tab with no agent set up and the card open (snapshots: looking for agents reads the
+    /// keychain, which a fresh test binary may not).
+    pub fn show_outside_alone(&mut self, cx: &mut Context<Self>) {
+        self.tab = super::panel::Tab::Local;
+        self.local.agents = Some(Vec::new());
+        self.set_outside_open(true, cx);
+    }
+
+    /// Shows `offer` as this project's without serving it (snapshots: the real one reads the keychain).
+    pub fn show_outside_offer(&mut self, offer: Offer, cx: &mut Context<Self>) {
+        self.local.outside.offer = Some(offer);
+        cx.notify();
+    }
+
     /// Switches the offer on (a new secret) or off.
-    fn outside_switch(&mut self, on: bool, cx: &mut Context<Self>) {
+    pub fn set_outside_offered(&mut self, on: bool, cx: &mut Context<Self>) {
         let key = self.outside_key();
         self.local.outside.error = None;
         if !on {
@@ -117,7 +131,8 @@ impl AgentPanel {
         theme: &SpectrumTheme,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let on = tools().offered(&self.outside_key()).is_some();
+        let on =
+            self.local.outside.offer.is_some() || tools().offered(&self.outside_key()).is_some();
         button(
             "agent-local-outside",
             if on {
@@ -184,7 +199,7 @@ impl AgentPanel {
                         "Offer this project’s tools",
                         move |on, _, cx: &mut App| {
                             let on = *on;
-                            let _ = weak.update(cx, |this, cx| this.outside_switch(on, cx));
+                            let _ = weak.update(cx, |this, cx| this.set_outside_offered(on, cx));
                         },
                     ))
                     .child(
