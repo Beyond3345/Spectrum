@@ -55,6 +55,7 @@ fn tidied() -> spectrum_convert::tidy::Tidy {
     }
 }
 
+#[allow(clippy::too_many_lines, reason = "each sheet's states in the order a user meets them")]
 pub(super) fn screens(cx: &mut VisualTestAppContext, paths: &AppPaths, dir: &Path) {
     use spectrum_convert::{Checks, Count, LabelCheck, UseCheck, WordCheck};
     for (suffix, mode) in [("light", ThemeMode::Light), ("dark", ThemeMode::Dark)] {
