@@ -269,7 +269,7 @@ fn tectonic_biber(own: Option<PathBuf>, wanted: &str, path_biber: Option<String>
 
 /// The Python Spectrum runs, as 2.8's `resolvePythonExecutable`: `SPECTRUM_PYTHON`, the active conda
 /// environment's, or the one on the PATH (Windows has no `python3`).
-fn python_program(search_path: &std::ffi::OsStr) -> PathBuf {
+pub fn python_program(search_path: &std::ffi::OsStr) -> PathBuf {
     let given = std::env::var_os("SPECTRUM_PYTHON").filter(|v| !v.is_empty());
     let conda = std::env::var_os("CONDA_PREFIX").filter(|v| !v.is_empty());
     let program: OsString = match (given, conda) {
