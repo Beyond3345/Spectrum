@@ -212,18 +212,21 @@ impl PdfPanel {
                         .child(tool_button(
                             "pdf-find-previous",
                             "icons/chevron-up.svg",
+                            "Previous match",
                             theme,
                             step(-1),
                         ))
                         .child(tool_button(
                             "pdf-find-next",
                             "icons/ui/chevron-down.svg",
+                            "Next match",
                             theme,
                             step(1),
                         ))
                         .child(tool_button(
                             "pdf-find-close",
                             "icons/x.svg",
+                            "Close find",
                             theme,
                             move |_, window, cx| {
                                 let _ = close.update(cx, |p, cx| p.close_find(window, cx));

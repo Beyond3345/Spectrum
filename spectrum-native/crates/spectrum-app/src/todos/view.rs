@@ -14,7 +14,9 @@ use spectrum_core::todos::{
 use spectrum_theme::{SidebarTab, SpectrumTheme, editor_font_family};
 use spectrum_ui::input::{Input, InputState};
 use spectrum_ui::menu::{PopupMenu, PopupMenuItem};
-use spectrum_ui::{Icon, IconButton, Segmented, SpectrumIcon, dot, icon, menu_button, more_dots};
+use spectrum_ui::{
+    Icon, IconButton, Segmented, SpectrumIcon, dot, icon, icon_menu_button, more_dots,
+};
 
 /// A quiet rounded field holding an input (the plan's control: 10 px radius, hairline).
 pub(super) fn field(theme: &SpectrumTheme, input: &gpui_kit::Entity<InputState>) -> gpui_kit::Div {
@@ -85,8 +87,9 @@ impl TodosPanel {
                 .into_iter()
                 .map(|(id, g)| (id.clone(), g.name.clone()))
                 .collect();
-            menu_button(
+            icon_menu_button(
                 "todo-add-to",
+                "Choose a group to add to",
                 icon(
                     SpectrumIcon::Folder,
                     14.,
@@ -268,8 +271,9 @@ impl TodosPanel {
         let id = id.to_owned();
         let name = groups.get(&id).map(|g| g.name.clone()).unwrap_or_default();
         let text = theme.text;
-        menu_button(
+        icon_menu_button(
             SharedString::from(format!("todo-group-menu-{id}")),
+            "Group actions",
             more_dots(theme.text_tertiary),
             move |menu: PopupMenu, _, _| {
                 let act = |f: fn(&mut TodosPanel, &str, &mut Window, &mut Context<TodosPanel>)| {
