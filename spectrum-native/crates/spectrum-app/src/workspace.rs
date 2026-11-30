@@ -56,7 +56,8 @@ use spectrum_editor::OutlineItem;
 use spectrum_pdf::{PageColour, PdfPanel, PdfPanelEvent};
 use spectrum_theme::{SidebarTab, SpectrumTheme};
 use spectrum_ui::input::{InputEvent, InputState};
-use spectrum_ui::{PaletteItem, Tone, show_notice};
+use spectrum_ui::{PaletteItem, Tone, confirm, show_notice, show_undo};
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
@@ -1248,7 +1249,7 @@ impl WorkspaceView {
             let job = rel.clone();
             let done = cx
                 .background_executor()
-                .spawn(async move { file_ops::move_to_bin(&root, &job) })
+                .spawn(async move { file_ops::move_to_bin_with_undo(&root, &job) })
                 .await;
             let _ = this.update_in(cx, |this, window, cx| {
                 let shown = rel
@@ -1256,18 +1257,130 @@ impl WorkspaceView {
                     .map(|n| n.to_string_lossy().into_owned())
                     .unwrap_or_default();
                 match done {
-                    Ok(()) => {
+                    Ok(binned) => {
                         // its tab (and those of files inside a folder) goes with it
                         while let Some(ix) = this.docs.iter().position(|d| d.rel.starts_with(&rel))
                         {
                             this.drop_doc(ix, window, cx);
                         }
-                        let notice = UserNotice::new(format!("Moved “{shown}” to the {BIN}"), "");
-                        show_notice(window, cx, &notice, Tone::Success);
                         this.refresh(window, cx);
+                        if binned.can_undo() {
+                            let entity = cx.entity().downgrade();
+                            // Undo is a Fn: the copy is taken out of here on its one click
+                            let binned = RefCell::new(Some(binned));
+                            let message = format!("Moved “{shown}” to the {BIN}");
+                            show_undo(window, cx, message, move |window, cx| {
+                                let Some(binned) = binned.borrow_mut().take() else {
+                                    return;
+                                };
+                                let _ = entity.update(cx, |_, cx| {
+                                    Self::restore_binned(binned, window, cx);
+                                });
+                            });
+                        } else if binned.moved_to_bin() {
+                            // the disk wouldn't hold a copy for Undo, but the item is in the Bin
+                            let notice =
+                                UserNotice::new(format!("Moved “{shown}” to the {BIN}"), "");
+                            show_notice(window, cx, &notice, Tone::Success);
+                        } else {
+                            // a link goes for good: only the link is lost
+                            let notice = UserNotice::new(format!("Deleted “{shown}”"), "");
+                            show_notice(window, cx, &notice, Tone::Success);
+                        }
                     }
-                    Err(notice) => show_notice(window, cx, &notice, Tone::Error),
+                    Err(failure) if failure.no_bin => {
+                        this.offer_permanent_delete(
+                            rel.clone(),
+                            shown,
+                            &failure.notice,
+                            window,
+                            cx,
+                        );
+                    }
+                    Err(failure) => show_notice(window, cx, &failure.notice, Tone::Error),
                 }
+            });
+        });
+        task.detach();
+    }
+
+    /// The Bin refused the item (no Bin on that volume, or the Trash tools are unavailable): the
+    /// user chooses whether to delete it for good, with the reason in the question.
+    fn offer_permanent_delete(
+        &mut self,
+        rel: PathBuf,
+        shown: String,
+        failure: &UserNotice,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let entity = cx.entity().downgrade();
+        let root = self.root.clone();
+        confirm(
+            window,
+            cx,
+            format!("Delete “{shown}” permanently?"),
+            format!(
+                "It couldn't be moved to the {BIN}: {}\nDeleting it can't be undone.",
+                failure.detail
+            ),
+            "Delete permanently".into(),
+            move |window, cx| {
+                let _ = entity.update(cx, |_, cx| {
+                    Self::delete_for_good(rel.clone(), shown.clone(), root.clone(), window, cx);
+                });
+            },
+        );
+    }
+
+    fn delete_for_good(
+        rel: PathBuf,
+        shown: String,
+        root: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let task = cx.spawn_in(window, async move |this, cx| {
+            let job = rel.clone();
+            let done = cx
+                .background_executor()
+                .spawn(async move { file_ops::delete_permanently(&root, &job) })
+                .await;
+            let _ = this.update_in(cx, |this, window, cx| match done {
+                Ok(()) => {
+                    while let Some(ix) = this.docs.iter().position(|d| d.rel.starts_with(&rel)) {
+                        this.drop_doc(ix, window, cx);
+                    }
+                    this.refresh(window, cx);
+                    let notice = UserNotice::new(format!("Deleted “{shown}”"), "");
+                    show_notice(window, cx, &notice, Tone::Success);
+                }
+                Err(notice) => show_notice(window, cx, &notice, Tone::Error),
+            });
+        });
+        task.detach();
+    }
+
+    /// The toast's Undo: puts the copy back where the file was, then shows the tree again.
+    fn restore_binned(binned: file_ops::Binned, window: &mut Window, cx: &mut Context<Self>) {
+        let task = cx.spawn_in(window, async move |this, cx| {
+            let done = cx
+                .background_executor()
+                .spawn(async move { binned.restore() })
+                .await;
+            let _ = this.update_in(cx, |this, window, cx| match done {
+                Ok(rel) => {
+                    let shown = rel
+                        .file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    this.selected = Some(rel.clone());
+                    this.reveal(&rel, cx);
+                    this.refresh(window, cx);
+                    let notice = UserNotice::new(format!("Put “{shown}” back"), "");
+                    show_notice(window, cx, &notice, Tone::Success);
+                }
+                Err(notice) => show_notice(window, cx, &notice, Tone::Error),
             });
         });
         task.detach();

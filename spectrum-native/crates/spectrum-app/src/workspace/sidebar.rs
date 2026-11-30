@@ -7,8 +7,9 @@ use crate::actions::{EditDiagram, MoveFileToBin, NewFile, NewFolder, RefreshFile
 use crate::file_ops::{self, BIN};
 use gpui_kit::{
     AnyElement, Context, Focusable, FontWeight, Hsla, IntoElement, MouseButton, ParentElement,
-    Styled, WeakEntity, Window, div, prelude::*, px,
+    PathPromptOptions, Styled, WeakEntity, Window, div, prelude::*, px,
 };
+use spectrum_core::UserNotice;
 use spectrum_theme::{SidebarTab, SpectrumTheme, ToolbarSlot};
 use spectrum_ui::input::Input;
 use spectrum_ui::menu::{ContextMenuExt, PopupMenu, PopupMenuItem};
@@ -64,9 +65,9 @@ pub(super) fn glyph(theme: &SpectrumTheme, item: &FileItem, open: bool) -> (Icon
     }
 }
 
-/// The tree's right-click menu. `folder` is where a new bibliography goes (the row's own folder,
-/// or the project's top); `reveal` is the absolute path Show in Finder opens, for a row; `set_main`
-/// is the document the row can make the project's main file.
+/// The tree's right-click menu. `folder` is where a new bibliography or an upload goes (the row's
+/// own folder, or the project's top); `reveal` is the absolute path Show in Finder opens, for a
+/// row; `set_main` is the document the row can make the project's main file.
 fn menu(
     menu: PopupMenu,
     on_file: bool,
@@ -83,14 +84,31 @@ fn menu(
     };
     let new_bib = {
         let entity = entity.clone();
+        let folder = folder.clone();
         PopupMenuItem::new("New .bib…").on_click(move |_, window, cx| {
             let _ = entity.update(cx, |this, cx| this.new_bib(&folder, window, cx));
+        })
+    };
+    let upload_files = {
+        let entity = entity.clone();
+        let folder = folder.clone();
+        PopupMenuItem::new("Upload files…").on_click(move |_, window, cx| {
+            let _ = entity.update(cx, |this, cx| this.upload(&folder, false, window, cx));
+        })
+    };
+    let upload_folder = {
+        let entity = entity.clone();
+        PopupMenuItem::new("Upload folder…").on_click(move |_, window, cx| {
+            let _ = entity.update(cx, |this, cx| this.upload(&folder, true, window, cx));
         })
     };
     let menu = menu
         .menu("New file…", Box::new(NewFile))
         .menu("New folder…", Box::new(NewFolder))
-        .item(new_bib);
+        .item(new_bib)
+        .separator()
+        .item(upload_files)
+        .item(upload_folder);
     let set_main = set_main.map(|rel| {
         let entity = entity.clone();
         PopupMenuItem::new("Set as main file").on_click(move |_, window, cx| {
@@ -162,6 +180,67 @@ impl WorkspaceView {
                     this.show_file(&rel, window, cx);
                     this.refresh(window, cx);
                     cx.notify();
+                }
+                Err(notice) => show_notice(window, cx, &notice, Tone::Error),
+            });
+        });
+        task.detach();
+    }
+
+    /// Upload files… / Upload folder…: the system's picker, then a copy into `folder` (the
+    /// project's top when empty) under fresh names, then the tree again.
+    fn upload(
+        &mut self,
+        folder: &Path,
+        directories: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let answer = cx.prompt_for_paths(PathPromptOptions {
+            files: !directories,
+            directories,
+            multiple: !directories,
+            prompt: None,
+        });
+        let root = self.root.clone();
+        let folder = folder.to_path_buf();
+        let task = cx.spawn_in(window, async move |this, cx| {
+            let Ok(Ok(Some(mut picked))) = answer.await else {
+                return;
+            };
+            if picked.is_empty() {
+                return;
+            }
+            if directories {
+                picked.truncate(1);
+            }
+            let (job_root, job_folder) = (root.clone(), folder.clone());
+            let made = cx
+                .background_executor()
+                .spawn(async move { file_ops::copy_into(&job_root, &job_folder, &picked) })
+                .await;
+            let _ = this.update_in(cx, |this, window, cx| match made {
+                Ok(paths) if paths.is_empty() => {
+                    let notice = UserNotice::new(
+                        "Nothing was uploaded",
+                        "Links, .git, .spectrum and .DS_Store are skipped.",
+                    );
+                    show_notice(window, cx, &notice, Tone::Info);
+                }
+                Ok(paths) => {
+                    if let Some(first) = paths.first() {
+                        this.selected = Some(first.clone());
+                        this.reveal(first, cx);
+                    }
+                    let line = match paths.as_slice() {
+                        [one] => format!(
+                            "Uploaded “{}”",
+                            one.file_name().unwrap_or(one.as_os_str()).to_string_lossy()
+                        ),
+                        _ => format!("Uploaded {} items", paths.len()),
+                    };
+                    this.refresh(window, cx);
+                    show_notice(window, cx, &UserNotice::new(line, ""), Tone::Success);
                 }
                 Err(notice) => show_notice(window, cx, &notice, Tone::Error),
             });
@@ -367,7 +446,24 @@ impl WorkspaceView {
                     move |menu, _, _| {
                         let expand = entity.clone();
                         let collapse = entity.clone();
-                        menu.item(PopupMenuItem::new("Expand all").on_click(move |_, _, cx| {
+                        let upload_files = entity.clone();
+                        let upload_folder = entity.clone();
+                        menu.item(PopupMenuItem::new("Upload files…").on_click(
+                            move |_, window, cx| {
+                                let _ = upload_files.update(cx, |this, cx| {
+                                    this.upload(Path::new(""), false, window, cx);
+                                });
+                            },
+                        ))
+                        .item(PopupMenuItem::new("Upload folder…").on_click(
+                            move |_, window, cx| {
+                                let _ = upload_folder.update(cx, |this, cx| {
+                                    this.upload(Path::new(""), true, window, cx);
+                                });
+                            },
+                        ))
+                        .separator()
+                        .item(PopupMenuItem::new("Expand all").on_click(move |_, _, cx| {
                             let _ = expand.update(cx, Self::expand_all);
                         }))
                         .item(
