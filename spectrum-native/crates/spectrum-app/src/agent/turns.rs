@@ -195,6 +195,7 @@ impl AgentPanel {
         let (mut events, ended) = run::start(run::Start {
             turn,
             model: self.model.clone(),
+            model_id: Some(self.model_now().to_owned()).filter(|m| *m != self.settings_model),
             paths,
             link,
             conversation,

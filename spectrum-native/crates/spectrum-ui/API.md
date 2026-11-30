@@ -25,7 +25,7 @@ the crate; the ledger links here.
   `menu::{ContextMenuExt, DropdownMenu, PopupMenu, PopupMenuItem, menu_icon(SpectrumIcon)}`, `slider::{Slider, SliderState,
   SliderEvent, SliderValue}`, `resizable::{h_resizable (no resting hairline), resizable_panel, ResizableState}`.
 - Session 11e, menus without a mouse: `menu::MenuButton::new(id, trigger).label(name).anchor(Anchor).max_height(h)` with
-  `.item(MenuItem::new(label).checked(on).disabled(bool).icon(Icon).swatch(Hsla).destructive().on_click(|window, cx|))`,
+  `.item(MenuItem::new(label).checked(on).disabled(bool).icon(Icon).swatch(Hsla).destructive().key(char).on_click(|window, cx|))` (`key`: typed while open, chooses it; shown at the right),
   `.items(…).separator().heading(text)` (`MenuEntry`). Up/Down move the highlight over the selectable rows (wrapping,
   separators, headings and disabled items skipped), Home/End jump to the ends, Enter/Space chooses, Escape closes and
   restores focus. `MenuNav`/`MenuKey`/`MenuRow`/`MenuStep` are the tested keyboard model behind it. `pick_menu` and

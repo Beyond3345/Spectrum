@@ -49,7 +49,7 @@ pub use provider::{
     AnthropicMessages, BodyParts, ChatCompletions, LlmProvider, OpenAiResponses, StreamParser,
     provider,
 };
-pub use roles::{ModelRole, role_config, role_config_refs};
+pub use roles::{ModelRole, model_choices, role_config, role_config_refs};
 pub use store::StoreError;
 pub use tokio_util::sync::CancellationToken;
 pub use tools_main::tools_main;

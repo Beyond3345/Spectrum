@@ -25,6 +25,8 @@ pub type SteerQueue = Arc<Mutex<Vec<String>>>;
 pub struct Start {
     pub turn: Turn,
     pub model: Option<Arc<dyn Model>>,
+    /// The thread's own model from the model menu, instead of Settings' (AG3).
+    pub model_id: Option<String>,
     pub paths: Option<AppPaths>,
     pub link: Option<ProjectLink>,
     pub conversation: Option<Conversation>,
@@ -60,15 +62,21 @@ impl Kept {
 }
 
 /// The provider Settings name for the Main role, keys from the keystore. Blocking.
-fn provider_model(paths: Option<&AppPaths>) -> Result<Arc<dyn Model>, String> {
+fn provider_model(
+    paths: Option<&AppPaths>,
+    model_id: Option<String>,
+) -> Result<Arc<dyn Model>, String> {
     let paths = paths.ok_or_else(|| "Spectrum couldn’t find its settings.".to_owned())?;
     let settings = spectrum_core::settings::load_app_settings(&paths.settings_file())
         .map_err(|e| e.notice().detail)?;
     let keys = spectrum_core::keystore::KeyStore::new(
         spectrum_core::keystore::SystemSecretStore::new(paths),
     );
-    let config = spectrum_ai::role_config(&settings, ModelRole::Main, &keys)
+    let mut config = spectrum_ai::role_config(&settings, ModelRole::Main, &keys)
         .map_err(|e| e.notice().detail)?;
+    if let Some(id) = model_id.filter(|id| !id.trim().is_empty()) {
+        config.model = id;
+    }
     if config.model.trim().is_empty() {
         return Err("Choose a model for the agent in Settings › AI Providers.".into());
     }
@@ -89,6 +97,7 @@ pub fn start(
     let Start {
         turn,
         model,
+        model_id,
         paths,
         link,
         mut conversation,
@@ -101,7 +110,7 @@ pub fn start(
         let gathered = tokio::task::spawn_blocking(move || {
             let model = match model {
                 Some(model) => Ok(model),
-                None => provider_model(paths.as_ref()),
+                None => provider_model(paths.as_ref(), model_id),
             };
             (
                 model,

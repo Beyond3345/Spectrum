@@ -34,15 +34,97 @@ fn preset_id(provider: &str) -> Option<String> {
     (!provider.is_empty() && provider != "custom").then(|| provider.to_owned())
 }
 
+/// The models the main provider offers, as `(id, label)`, the chosen one first when its preset doesn't list it
+/// (2.8's `turnChoice`): the agent's and the Assistant's model menu.
+pub fn model_choices(settings: &AppSettings) -> Vec<(String, String)> {
+    let preset = preset_id(&settings.llm_provider)
+        .and_then(|id| crate::presets::preset(&id))
+        .or_else(|| crate::presets::preset_for_endpoint(&settings.llm_endpoint));
+    let mut models: Vec<(String, String)> = preset
+        .map(|p| {
+            p.models
+                .iter()
+                .map(|m| (m.id.clone(), m.label.clone()))
+                .collect()
+        })
+        .unwrap_or_default();
+    let chosen = settings.llm_model.trim();
+    if !chosen.is_empty() && !models.iter().any(|(id, _)| id == chosen) {
+        models.insert(0, (chosen.to_owned(), chosen.to_owned()));
+    }
+    models
+}
+
+/// `SPECTRUM_LLM_ENDPOINT`, `_API_KEY` and `_MODEL` from the environment, else from `.env` in the data folder
+/// (2.8's `.env`): read once.
+fn env_value(name: &str) -> Option<String> {
+    static DOT_ENV: std::sync::OnceLock<Vec<(String, String)>> = std::sync::OnceLock::new();
+    let file = DOT_ENV.get_or_init(|| {
+        spectrum_core::paths::AppPaths::system()
+            .ok()
+            .and_then(|p| std::fs::read_to_string(p.data_dir.join(".env")).ok())
+            .map(|text| parse_dot_env(&text))
+            .unwrap_or_default()
+    });
+    std::env::var(name)
+        .ok()
+        .or_else(|| file.iter().find(|(k, _)| k == name).map(|(_, v)| v.clone()))
+        .map(|v| v.trim().to_owned())
+        .filter(|v| !v.is_empty())
+}
+
+/// `KEY=value` lines (`export`, quotes and `#` comments allowed), as Node's `loadEnvFile` reads them.
+fn parse_dot_env(text: &str) -> Vec<(String, String)> {
+    text.lines()
+        .filter_map(|line| {
+            let line = line.trim();
+            let line = line.strip_prefix("export ").unwrap_or(line);
+            if line.starts_with('#') {
+                return None;
+            }
+            let (key, value) = line.split_once('=')?;
+            let value = value.trim();
+            let value = match value.chars().next() {
+                Some(q @ ('"' | '\'')) => value[1..].split(q).next().unwrap_or_default(),
+                _ => value.split(" #").next().unwrap_or_default().trim(),
+            };
+            Some((key.trim().to_owned(), value.to_owned()))
+        })
+        .collect()
+}
+
+/// The main model from settings, its empty parts filled from the `.env` model (S0d): settings always win, and the
+/// `.env` key and model only go to the `.env` endpoint's host.
+fn with_env(mut main: LlmConfig, env: impl Fn(&str) -> Option<String>) -> LlmConfig {
+    let Some(env_endpoint) = env("SPECTRUM_LLM_ENDPOINT") else {
+        return main;
+    };
+    if main.endpoint.trim().is_empty() {
+        main.endpoint.clone_from(&env_endpoint);
+    }
+    if host_of(&main.endpoint) == host_of(&env_endpoint) {
+        if main.api_key.trim().is_empty() {
+            main.api_key = env("SPECTRUM_LLM_API_KEY").unwrap_or_default();
+        }
+        if main.model.trim().is_empty() {
+            main.model = env("SPECTRUM_LLM_MODEL").unwrap_or_default();
+        }
+    }
+    main
+}
+
 /// The endpoint, key reference, model and preset for a role, before the key is looked up.
 pub fn role_config_refs(settings: &AppSettings, role: ModelRole) -> LlmConfig {
     let s = settings;
-    let main = LlmConfig {
-        endpoint: s.llm_endpoint.clone(),
-        api_key: s.llm_api_key.clone(),
-        model: s.llm_model.clone(),
-        provider: preset_id(&s.llm_provider),
-    };
+    let main = with_env(
+        LlmConfig {
+            endpoint: s.llm_endpoint.clone(),
+            api_key: s.llm_api_key.clone(),
+            model: s.llm_model.clone(),
+            provider: preset_id(&s.llm_provider),
+        },
+        env_value,
+    );
     let (provider, endpoint, key, model) = match role {
         ModelRole::Main => return main,
         ModelRole::Vision => (
@@ -129,6 +211,67 @@ mod tests {
             references_model: "claude-haiku-5-5".into(),
             ..AppSettings::default()
         }
+    }
+
+    #[test]
+    fn the_dot_env_model_fills_only_what_settings_leave_empty() {
+        let env = |name: &str| match name {
+            "SPECTRUM_LLM_ENDPOINT" => Some("https://api.deepseek.com/v1".to_owned()),
+            "SPECTRUM_LLM_API_KEY" => Some("sk-env".to_owned()),
+            "SPECTRUM_LLM_MODEL" => Some("deepseek-chat".to_owned()),
+            _ => None,
+        };
+        let empty = with_env(LlmConfig::default(), env);
+        assert_eq!(
+            (
+                empty.endpoint.as_str(),
+                empty.api_key.as_str(),
+                empty.model.as_str()
+            ),
+            ("https://api.deepseek.com/v1", "sk-env", "deepseek-chat")
+        );
+        // another provider never gets the .env key or model; settings always win
+        let other = with_env(
+            LlmConfig {
+                endpoint: "https://api.anthropic.com/v1/messages".into(),
+                ..LlmConfig::default()
+            },
+            env,
+        );
+        assert_eq!((other.api_key.as_str(), other.model.as_str()), ("", ""));
+        let own = with_env(
+            LlmConfig {
+                model: "deepseek-reasoner".into(),
+                ..LlmConfig::default()
+            },
+            env,
+        );
+        assert_eq!(own.model, "deepseek-reasoner");
+        assert_eq!(
+            parse_dot_env(
+                "# a comment\nexport SPECTRUM_LLM_MODEL=\"m 1\"\nSPECTRUM_LLM_API_KEY=k # note\n"
+            ),
+            vec![
+                ("SPECTRUM_LLM_MODEL".to_owned(), "m 1".to_owned()),
+                ("SPECTRUM_LLM_API_KEY".to_owned(), "k".to_owned())
+            ]
+        );
+    }
+
+    #[test]
+    fn the_model_menu_lists_the_presets_models_and_the_chosen_one() {
+        let s = settings();
+        let models = model_choices(&s);
+        assert!(models.len() > 1);
+        assert!(models.iter().any(|(id, _)| id == "claude-opus-5-5"));
+        let custom = AppSettings {
+            llm_model: "my-own".into(),
+            ..s
+        };
+        assert_eq!(
+            model_choices(&custom)[0],
+            ("my-own".into(), "my-own".into())
+        );
     }
 
     #[test]

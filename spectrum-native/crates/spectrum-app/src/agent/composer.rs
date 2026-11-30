@@ -6,8 +6,8 @@ use gpui_kit::{Context, IntoElement, ParentElement, SharedString, Styled, div, p
 use spectrum_ai::{Effort, EffortLevel};
 use spectrum_theme::{RADIUS_CONTROL, SpectrumTheme, ToolbarSlot};
 use spectrum_ui::input::Textarea;
-use spectrum_ui::menu::PopupMenuItem;
-use spectrum_ui::{IconName, PillButton, SpectrumIcon, icon, menu_button, tip};
+use spectrum_ui::menu::{MenuButton, MenuItem};
+use spectrum_ui::{IconName, PillButton, SpectrumIcon, icon, tip};
 
 use super::panel::{AgentPanel, effort_word};
 use super::view::{Tone, button};
@@ -197,70 +197,89 @@ impl AgentPanel {
                 this.send_typed(window, cx);
             }
         }));
-        let weak = cx.entity().downgrade();
         let (word, slot) = effort_word(self.effort);
-        let effort_colour = [
+        let colours = [
             theme.eff_off,
             theme.eff_low,
             theme.eff_med,
             theme.eff_high,
             theme.eff_xhigh,
             theme.eff_max,
-        ][slot.min(5)];
-        let effort = menu_button(
+        ];
+        let model_now = self.model_now().to_owned();
+        let model_label = self
+            .models
+            .iter()
+            .find(|(id, _)| *id == model_now)
+            .map_or(model_now.clone(), |(_, label)| label.clone());
+        let mut effort = MenuButton::new(
             "agent-effort",
             div()
                 .flex()
                 .items_center()
                 .gap(px(5.))
+                .max_w(px(220.))
                 .text_size(px(11.))
                 .text_color(theme.text_secondary)
-                .child(spectrum_ui::dot(effort_colour, 7.))
-                .child(word)
+                .child(spectrum_ui::dot(colours[slot.min(5)], 7.))
+                .when(!model_label.is_empty(), |d| {
+                    d.child(div().min_w_0().truncate().child(model_label))
+                        .child(div().text_color(theme.text_tertiary).child("·"))
+                })
+                .child(div().flex_none().child(word))
                 .child(icon(SpectrumIcon::ChevronDown, 10., theme.text_tertiary)),
-            move |menu, _, cx| {
-                let theme = cx.global::<SpectrumTheme>().clone();
-                let colours = [
-                    theme.eff_off,
-                    theme.eff_low,
-                    theme.eff_med,
-                    theme.eff_high,
-                    theme.eff_xhigh,
-                    theme.eff_max,
-                ];
-                let mut menu = menu;
-                let levels = std::iter::once(Effort::Default)
-                    .chain(EffortLevel::ALL.into_iter().map(Effort::Level));
-                for e in levels {
-                    let (word, slot) = effort_word(e);
-                    let weak = weak.clone();
-                    let colour = colours[slot.min(5)];
-                    menu = menu.item(
-                        PopupMenuItem::element(move |_, _| {
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(px(6.))
-                                .child(spectrum_ui::dot(colour, 7.))
-                                .child(word)
-                        })
-                        .on_click(move |_, _, cx| {
-                            let _ = weak.update(cx, |this, cx| this.set_effort(e, cx));
-                        }),
-                    );
+        )
+        .label("Model and effort")
+        .max_height(420.);
+        // the models, 1 to 9 choosing them while the menu is open (2.8's AgentTuning)
+        if self.models.len() > 1 {
+            effort = effort.heading("Model");
+            for (i, (id, label)) in self.models.iter().enumerate() {
+                let weak = cx.entity().downgrade();
+                let id = id.clone();
+                let mut item = MenuItem::new(label.clone()).checked(id == model_now);
+                if let Some(key) =
+                    char::from_digit(u32::try_from(i + 1).unwrap_or(0), 10).filter(|_| i < 9)
+                {
+                    item = item.key(key);
                 }
-                menu.separator()
-                    .item(
-                        PopupMenuItem::new("Manage models…").on_click(|_, window, cx| {
-                            cx.set_global(crate::settings::OpenAt(
-                                crate::settings::catalogue::Pane::Models,
-                            ));
-                            window.dispatch_action(Box::new(crate::actions::ShowSettings), cx);
-                        }),
-                    )
-            },
-        );
+                effort = effort.item(item.on_click(move |_, cx| {
+                    let id = id.clone();
+                    let _ = weak.update(cx, |this, cx| this.set_model_choice(id, cx));
+                }));
+            }
+            effort = effort.separator();
+        }
+        effort = effort.heading("Effort");
+        let levels =
+            std::iter::once(Effort::Default).chain(EffortLevel::ALL.into_iter().map(Effort::Level));
+        for e in levels {
+            let (word, slot) = effort_word(e);
+            let weak = cx.entity().downgrade();
+            effort = effort.item(
+                MenuItem::new(word)
+                    .swatch(colours[slot.min(5)])
+                    .checked(e == self.effort)
+                    .on_click(move |_, cx| {
+                        let _ = weak.update(cx, |this, cx| this.set_effort(e, cx));
+                    }),
+            );
+        }
+        let effort = effort
+            .separator()
+            .item(MenuItem::new("Manage models…").on_click(|window, cx| {
+                cx.set_global(crate::settings::OpenAt(
+                    crate::settings::catalogue::Pane::Models,
+                ));
+                window.dispatch_action(Box::new(crate::actions::ShowSettings), cx);
+            }));
         let plan_on = self.plan_first;
+        let pasting = cx.entity().downgrade();
+        let input = Textarea::new(&self.input).on_paste(move |item, _, cx| {
+            pasting
+                .update(cx, |_, cx| Self::paste(item, cx))
+                .unwrap_or(false)
+        });
         div()
             .flex_none()
             .relative()
@@ -278,7 +297,7 @@ impl AgentPanel {
                     .flex()
                     .items_end()
                     .gap(px(6.))
-                    .child(div().flex_1().min_w_0().child(Textarea::new(&self.input)))
+                    .child(div().flex_1().min_w_0().child(input))
                     .child(send),
             )
             .child(
@@ -299,7 +318,7 @@ impl AgentPanel {
                     )
                     .child(
                         chip("agent-pictures", false, theme)
-                            .tooltip(tip("Add pictures (up to 4), or drop them here"))
+                            .tooltip(tip("Add pictures (up to 4), or paste or drop them here"))
                             .child(icon(IconName::Image, 11., calm.fg))
                             .on_click(cx.listener(|_, _, window, cx| {
                                 let picked = cx.prompt_for_paths(gpui_kit::PathPromptOptions {
