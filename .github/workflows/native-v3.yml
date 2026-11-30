@@ -1,10 +1,10 @@
 # Runs the 3.0.0 gate (cargo xtask check) on Apple silicon and Windows x64 for the Rust rewrite.
-# Only this branch triggers it; windows.yml keeps building 2.8.
+# This branch and main trigger it; windows.yml keeps building 2.8.
 name: Native 3.0.0
 
 on:
   push:
-    branches: [rust-gpui-rewrite-v3]
+    branches: [rust-gpui-rewrite-v3, main]
     # code and what the tests read; decision logs, checklists and tracker ticks don't run it
     paths:
       - 'spectrum-native/crates/**'

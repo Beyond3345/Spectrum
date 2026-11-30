@@ -1008,9 +1008,11 @@ mod tests {
             ])
         );
         let env = e["env"].as_array().cloned().unwrap_or_default();
+        // joined as the code joins it: `\tmp` on Windows
+        let tmp = Path::new("/home/a").join("tmp").display().to_string();
         for (name, value) in [
             ("HOME", "/home/a"),
-            ("TMPDIR", "/home/a/tmp"),
+            ("TMPDIR", tmp.as_str()),
             ("SPECTRUM_DATA_DIR", "/data"),
             ("HTTPS_PROXY", "http://127.0.0.1:9"),
         ] {
