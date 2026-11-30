@@ -1,8 +1,8 @@
 //! Settings' flat labelled rows (Blueprint 3): a label and a line of help on the left, one control on
 //! the right, a hairline under each. The controls: a switch, a choice menu, a field box.
 
+use crate::menu::{MenuButton, MenuEntry, MenuItem};
 use crate::{SpectrumIcon, icon};
-use gpui_kit::component::menu::PopupMenuItem;
 use gpui_kit::{
     AnyElement, App, Div, ElementId, FontWeight, IntoElement, ParentElement, SharedString, Styled,
     Window, div, prelude::*, px,
@@ -117,7 +117,15 @@ pub fn pick_menu(
 ) -> impl IntoElement {
     let current: SharedString = label.into();
     let pick: Pick = Rc::new(f);
-    crate::menu_button(
+    let entries = options.into_iter().enumerate().map(|(ix, label)| {
+        let pick = pick.clone();
+        MenuEntry::Item(
+            MenuItem::new(label)
+                .checked(selected == Some(ix))
+                .on_click(move |window, cx| pick(ix, window, cx)),
+        )
+    });
+    MenuButton::new(
         id,
         div()
             .flex()
@@ -127,20 +135,9 @@ pub fn pick_menu(
             .text_color(theme.text)
             .child(current)
             .child(icon(SpectrumIcon::ChevronDown, 11., theme.text_tertiary)),
-        move |menu, _, _| {
-            options.iter().enumerate().fold(
-                menu.scrollable(true).max_h(px(360.)),
-                |menu, (ix, label)| {
-                    let pick = pick.clone();
-                    menu.item(
-                        PopupMenuItem::new(label.clone())
-                            .checked(selected == Some(ix))
-                            .on_click(move |_, window, cx| pick(ix, window, cx)),
-                    )
-                },
-            )
-        },
     )
+    .max_height(360.)
+    .items(entries)
 }
 
 /// The bordered box a field or a fixed value sits in, `width` wide.

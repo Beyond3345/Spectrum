@@ -3,16 +3,17 @@
 
 use super::view::small;
 use super::{DraggedTodo, SourceTodo, TodosPanel};
+use gpui_kit::base::ElementExt as _;
 use gpui_kit::{
     AnyElement, App, Context, DragMoveEvent, Hsla, InteractiveElement, IntoElement, MouseButton,
     MouseDownEvent, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled,
-    Window, div, prelude::*, px,
+    Window, div, prelude::*, px, transparent_black,
 };
 use spectrum_core::todos::{Todo, TodoLink, group_of, ordered_groups};
 use spectrum_theme::{SidebarTab, SpectrumTheme, editor_font_family};
 use spectrum_ui::input::{Input, Textarea};
-use spectrum_ui::menu::{PopupMenu, PopupMenuItem};
-use spectrum_ui::{SpectrumIcon, dot, icon, menu_button, more_dots, tip};
+use spectrum_ui::menu::{MenuButton, MenuItem};
+use spectrum_ui::{SpectrumIcon, dot, icon, more_dots, tip};
 
 /// What a row's menu item does to the panel, given the to-do's id.
 type RowAct = dyn Fn(&mut TodosPanel, &str, &mut Window, &mut Context<TodosPanel>);
@@ -112,71 +113,74 @@ impl TodosPanel {
         let has_note = todo.note.is_some();
         let me = cx.entity().downgrade();
         let id = todo.id.clone();
-        menu_button(
+        let act = |f: Box<RowAct>| {
+            let (me, id) = (me.clone(), id.clone());
+            move |window: &mut Window, cx: &mut App| {
+                let _ = me.update(cx, |this, cx| f(this, &id, window, cx));
+            }
+        };
+        let mut menu = MenuButton::new(
             SharedString::from(format!("todo-menu-{id}")),
             more_dots(theme.text_tertiary),
-            move |menu: PopupMenu, _, _| {
-                let act = |f: Box<RowAct>| {
-                    let (me, id) = (me.clone(), id.clone());
-                    move |_: &gpui_kit::ClickEvent, window: &mut Window, cx: &mut App| {
-                        let _ = me.update(cx, |this, cx| f(this, &id, window, cx));
-                    }
-                };
-                let cur = current.clone();
-                let cur2 = current.clone();
-                let mut menu = menu
-                    .item(
-                        PopupMenuItem::new("Edit")
-                            .on_click(act(Box::new(|t, id, w, cx| t.begin_edit(id, false, w, cx)))),
-                    )
-                    .when(!has_note, |m| {
-                        m.item(PopupMenuItem::new("Add a note").on_click(act(Box::new(
-                            |t, id, w, cx| {
-                                t.begin_edit(id, true, w, cx);
-                            },
-                        ))))
-                    })
-                    .item(PopupMenuItem::new("Send to agent").on_click(act(Box::new(
-                        |_, id, _, cx| cx.emit(super::TodosEvent::SendToAgent(id.to_owned())),
-                    ))))
-                    .separator()
-                    .item(
-                        PopupMenuItem::new("Move up")
-                            .disabled(place == 0)
-                            .on_click(act(Box::new(move |t, id, w, cx| {
-                                t.move_to(id, &cur, Some(place.saturating_sub(1)), w, cx);
-                            }))),
-                    )
-                    .item(
-                        PopupMenuItem::new("Move down")
-                            .disabled(place >= last)
-                            .on_click(act(Box::new(move |t, id, w, cx| {
-                                t.move_to(id, &cur2, Some(place + 1), w, cx);
-                            }))),
-                    );
-                if !ordered.is_empty() {
-                    menu = menu.separator().label("Move to");
-                    for (gid, name) in std::iter::once((String::new(), "No group".to_owned()))
-                        .chain(ordered.clone())
-                    {
-                        let on = gid == current;
-                        menu = menu.item(PopupMenuItem::new(name).checked(on).on_click(act(
-                            Box::new(move |t, id, w, cx| {
-                                if !on {
-                                    t.move_to(id, &gid, None, w, cx);
-                                }
-                            }),
-                        )));
-                    }
-                }
-                menu.separator()
-                    .item(
-                        PopupMenuItem::new("Delete").on_click(act(Box::new(|t, id, w, cx| {
-                            t.delete(&[id.to_owned()], w, cx);
-                        }))),
-                    )
-            },
         )
+        .label("To-do actions")
+        .item(
+            MenuItem::new("Edit")
+                .on_click(act(Box::new(|t, id, w, cx| t.begin_edit(id, false, w, cx)))),
+        );
+        if !has_note {
+            menu = menu.item(MenuItem::new("Add a note").on_click(act(Box::new(
+                |t, id, w, cx| {
+                    t.begin_edit(id, true, w, cx);
+                },
+            ))));
+        }
+        let cur = current.clone();
+        let cur2 = current.clone();
+        menu = menu
+            .item(
+                MenuItem::new("Send to agent").on_click(act(Box::new(|_, id, _, cx| {
+                    cx.emit(super::TodosEvent::SendToAgent(id.to_owned()));
+                }))),
+            )
+            .separator()
+            .item(
+                MenuItem::new("Move up")
+                    .disabled(place == 0)
+                    .on_click(act(Box::new(move |t, id, w, cx| {
+                        t.move_to(id, &cur, Some(place.saturating_sub(1)), w, cx);
+                    }))),
+            )
+            .item(
+                MenuItem::new("Move down")
+                    .disabled(place >= last)
+                    .on_click(act(Box::new(move |t, id, w, cx| {
+                        t.move_to(id, &cur2, Some(place + 1), w, cx);
+                    }))),
+            );
+        if !ordered.is_empty() {
+            menu = menu.separator().heading("Move to");
+            for (gid, name) in
+                std::iter::once((String::new(), "No group".to_owned())).chain(ordered.clone())
+            {
+                let on = gid == current;
+                menu = menu.item(MenuItem::new(name).checked(on).on_click(act(Box::new(
+                    move |t, id, w, cx| {
+                        if !on {
+                            t.move_to(id, &gid, None, w, cx);
+                        }
+                    },
+                ))));
+            }
+        }
+        menu.separator()
+            .item(
+                MenuItem::new("Delete")
+                    .destructive()
+                    .on_click(act(Box::new(|t, id, w, cx| {
+                        t.delete(&[id.to_owned()], w, cx);
+                    }))),
+            )
     }
 
     /// One of your own to-dos.
@@ -303,6 +307,10 @@ impl TodosPanel {
         let ghost = SharedString::from(todo.text.clone());
         let hint_id = id.clone();
         let accent = theme.accent;
+        let selected = self.selection.as_deref() == Some(id.as_str());
+        let bounds = self.row_bounds.clone();
+        let row_id = id.clone();
+        let click_id = id.clone();
         div()
             .id(SharedString::from(format!("todo-{id}")))
             .group(SharedString::from(format!("todo-row-{id}")))
@@ -313,7 +321,23 @@ impl TodosPanel {
             .px(px(4.))
             .py(px(4.))
             .rounded(px(8.))
+            .border_1()
+            .border_color(if selected {
+                accent
+            } else {
+                transparent_black()
+            })
+            .when(selected, |d| d.bg(theme.bg_selected))
             .hover(move |s| s.bg(hover))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, _, window, cx| {
+                    this.click_row(&click_id, window, cx);
+                }),
+            )
+            .on_prepaint(move |bounds_px, _, _| {
+                bounds.borrow_mut().insert(row_id.clone(), bounds_px);
+            })
             .child(Self::tick(todo, theme, cx))
             .child(div().flex_none().mt(px(5.)).child(dot(colour, 7.)))
             .child(body)

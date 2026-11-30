@@ -160,9 +160,9 @@ pub(crate) fn restricted_low(unique: &Sid, runtime: &Sid) -> Result<OwnedHandle,
     Ok(token)
 }
 
-/// Opens what the program makes (pipes, processes, events, its console's host) to the program:
-/// the default access list of its token gets the user and this run's identifier, as Chromium's
-/// sandbox gives its tokens. Windows checks the list twice, as it does everything for this
+/// Opens what the program makes (pipes without a name, processes, events, its console's host)
+/// to the program: the default access list of its token gets the user and this run's
+/// identifier, as Chromium's sandbox gives its tokens. Windows checks the list twice, as it does everything for this
 /// token. As the user: an administrator's list names Administrators, which this token keeps
 /// only to deny by, and without the user no program starts (it exits with 0xC0000142). Against
 /// the restricting list: that holds `unique`, and not the user.
@@ -170,6 +170,10 @@ pub(crate) fn restricted_low(unique: &Sid, runtime: &Sid) -> Result<OwnedHandle,
 /// Neither entry opens anything of anyone else's: the list is only for what this program makes
 /// without naming who may use it, and another run holds neither this run's identifier nor, in
 /// its restricting list, the user.
+///
+/// It does not reach a pipe made with `CreateNamedPipe` and no security, as libuv makes them:
+/// for that one Windows ignores this list and names SYSTEM, Administrators and the owner (the
+/// Node gap in `API.md`).
 fn open_to_itself(token: &OwnedHandle, unique: &Sid) -> Result<(), Failure> {
     let user = information(token.as_raw_handle(), TokenUser)?;
     let default_dacl = information(token.as_raw_handle(), TokenDefaultDacl)?;

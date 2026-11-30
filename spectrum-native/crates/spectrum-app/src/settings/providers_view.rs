@@ -23,6 +23,41 @@ use spectrum_ui::{
     status_chip, tip, toggle,
 };
 use std::rc::Rc;
+use std::sync::{Arc, Mutex, OnceLock};
+
+/// models.dev's kept price list, which carries each text model's context length. Read once per
+/// run, off the UI thread, from `models-dev.json`; the Models rows draw without the tag until the
+/// read lands and the pane redraws.
+enum PricesState {
+    Idle,
+    Loading,
+    Ready(Arc<spectrum_ai::PriceList>),
+}
+
+static PRICES: OnceLock<Mutex<PricesState>> = OnceLock::new();
+
+/// A context length as the model rows show it: `128k`, `200k`, `1M`, `1.2M`. Whole millions have
+/// no decimal; thousands round to the nearest thousand, and a length just under a million reads 1M.
+fn format_context(tokens: u64) -> String {
+    if tokens >= 1_000_000 {
+        let whole = tokens / 1_000_000;
+        let tenths = (tokens % 1_000_000 + 50_000) / 100_000;
+        return match tenths {
+            0 => format!("{whole}M"),
+            10 => format!("{}M", whole + 1),
+            n => format!("{whole}.{n}M"),
+        };
+    }
+    if tokens >= 1000 {
+        let thousands = (tokens + 500) / 1000;
+        return if thousands >= 1000 {
+            "1M".to_owned()
+        } else {
+            format!("{thousands}k")
+        };
+    }
+    tokens.to_string()
+}
 
 /// A provider's line mark (`assets/icons/brands`).
 pub(crate) fn brand_mark(id: &str) -> SpectrumIcon {
@@ -99,6 +134,51 @@ fn card(theme: &SpectrumTheme) -> gpui_kit::Div {
 }
 
 impl SettingsView {
+    /// models.dev's kept prices (its context lengths), started on the first Models render. `None`
+    /// while the read is on its way; the next frame draws the tags.
+    fn kept_prices(cx: &mut Context<Self>) -> Option<Arc<spectrum_ai::PriceList>> {
+        let state = PRICES.get_or_init(|| Mutex::new(PricesState::Idle));
+        {
+            let Ok(mut slot) = state.lock() else {
+                return None;
+            };
+            match &*slot {
+                PricesState::Ready(list) => return Some(list.clone()),
+                PricesState::Loading => return None,
+                PricesState::Idle => *slot = PricesState::Loading,
+            }
+        }
+        let empty = Arc::new(spectrum_ai::PriceList::default());
+        let Some(data) = cx
+            .try_global::<crate::shell::Paths>()
+            .map(|p| p.0.data_dir.clone())
+        else {
+            if let Ok(mut slot) = state.lock() {
+                *slot = PricesState::Ready(empty);
+            }
+            return None;
+        };
+        cx.spawn(async move |this, cx| {
+            let list = cx
+                .background_executor()
+                .spawn(async move {
+                    std::fs::read(data.join("models-dev.json"))
+                        .ok()
+                        .and_then(|bytes| {
+                            serde_json::from_slice::<spectrum_ai::PriceList>(&bytes).ok()
+                        })
+                        .unwrap_or_default()
+                })
+                .await;
+            if let Ok(mut slot) = state.lock() {
+                *slot = PricesState::Ready(Arc::new(list));
+            }
+            let _ = this.update(cx, |_, cx| cx.notify());
+        })
+        .detach();
+        None
+    }
+
     fn full_marks(&self) -> bool {
         self.settings.logos == Logos::Full
     }
@@ -475,6 +555,7 @@ impl SettingsView {
         theme: &SpectrumTheme,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let prices = Self::kept_prices(cx);
         let conns = connections(&self.settings);
         // every model of every connection, as "Provider · model"
         let mut options: Vec<(usize, String, String)> = Vec::new();
@@ -620,6 +701,12 @@ impl SettingsView {
                 } else {
                     m.note.clone()
                 };
+                // models.dev's context window, when it knows the model and one was taken
+                let context = prices
+                    .as_ref()
+                    .and_then(|list| list.price(&m.id).copied())
+                    .and_then(|price| price.context)
+                    .filter(|tokens| *tokens > 0);
                 out = out.child(setting_row(
                     theme,
                     format!("{} · {}", connection_name(c), m.label),
@@ -628,6 +715,15 @@ impl SettingsView {
                     div()
                         .flex()
                         .gap(px(6.))
+                        .when_some(context, |d, tokens| {
+                            d.child(
+                                div()
+                                    .font_family(spectrum_theme::editor_font_family())
+                                    .text_size(px(11.))
+                                    .text_color(theme.text_tertiary)
+                                    .child(format!("{} context", format_context(tokens))),
+                            )
+                        })
                         .when(m.vision, |d| d.child(status_chip(theme, true, "Vision")))
                         .child(div().opacity(if in_use { 0.5 } else { 1.0 }).child(toggle(
                             SharedString::from(format!("menu-{provider}-{model}")),
@@ -772,5 +868,24 @@ impl SettingsView {
             ));
         }
         out.into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::format_context;
+
+    #[test]
+    fn context_lengths_read_as_128k_and_1m() {
+        assert_eq!(format_context(0), "0");
+        assert_eq!(format_context(512), "512");
+        assert_eq!(format_context(8_192), "8k");
+        assert_eq!(format_context(128_000), "128k");
+        assert_eq!(format_context(200_000), "200k");
+        assert_eq!(format_context(1_000_000), "1M");
+        assert_eq!(format_context(1_048_576), "1M");
+        assert_eq!(format_context(1_200_000), "1.2M");
+        assert_eq!(format_context(2_000_000), "2M");
+        assert_eq!(format_context(999_999), "1M");
     }
 }

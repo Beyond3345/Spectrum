@@ -11,7 +11,7 @@ use gpui_kit::{
 use spectrum_core::folders::{FolderColour, ProjectFolder, tag_colour};
 use spectrum_theme::{SpectrumTheme, ToolbarSlot};
 use spectrum_ui::menu::{ContextMenuExt, PopupMenuItem};
-use spectrum_ui::{SpectrumIcon, dot, folder_symbol, icon, pastel};
+use spectrum_ui::{SpectrumIcon, dot, folder_symbol, icon, pastel, tip};
 
 const WIDTH: f32 = 248.;
 const INDENT: f32 = 14.;
@@ -210,6 +210,11 @@ impl HomeView {
                         12.,
                         theme.text_tertiary,
                     ))
+                    .tooltip(tip(if open {
+                        "Collapse folder"
+                    } else {
+                        "Expand folder"
+                    }))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
                         let closed = &mut this.prefs.closed_folders;

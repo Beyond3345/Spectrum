@@ -13,7 +13,7 @@ use gpui_kit::{
 use spectrum_git::GitError;
 use spectrum_theme::{RADIUS_CONTROL, SpectrumTheme, ToolbarSlot, editor_font_family};
 use spectrum_ui::menu::{PopupMenu, PopupMenuItem};
-use spectrum_ui::{IconName, PillButton, SpectrumIcon, Tone, icon, menu_button, more_dots};
+use spectrum_ui::{IconName, PillButton, SpectrumIcon, Tone, icon, icon_menu_button, more_dots};
 
 use super::{HomeEvent, HomeView, Place, ProjectCard, time_ago};
 use crate::github::flow::{self, After, Outcome, Project, say};
@@ -283,8 +283,9 @@ impl HomeView {
             )
         };
         let (entity, menu_row) = (cx.entity(), row.clone());
-        let more = menu_button(
+        let more = icon_menu_button(
             SharedString::from(format!("repo-more-{ix}")),
+            "Repository actions",
             div()
                 .px(px(4.))
                 .py(px(6.))

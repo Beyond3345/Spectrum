@@ -101,7 +101,7 @@ Each crate's API is in `crates/<crate>/API.md`; read only the ones your session 
 - `project`: `ProjectMeta` (`read_meta`, `write_meta`, `meta_file`), `Registry`/`RegistryEntry`
   (`load_registry`, `update_registry`, `register`), `create_project`, `sanitise_folder_name`,
   `make_unique_folder`, `scan_tree` → `TreeEntry { rel, kind: EntryKind }`, `is_hidden_path`,
-  `detect_main_file`, `conflict_copies`, `extract_zip`, `extract_arxiv`.
+  `detect_main_file`, `conflict_copies`, `extract_zip`, `extract_arxiv`, read-only legacy mirror guard and project text search.
 - `watcher`: `ProjectWatcher::new(root, debounce)` → `Receiver<FsEvent>` (`Changed`, `Removed`, `Error`).
 - `keystore`: `KeyStore<S: SecretStore>` (`store_keys`, `with_keys`, `held_values`, `hold_values`),
   `SystemSecretStore::new(&AppPaths)` (Keychain / DPAPI), `key_ref`, `ref_id`.

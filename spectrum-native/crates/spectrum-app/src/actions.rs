@@ -1,6 +1,7 @@
 //! The app's actions (verb-noun) and their key bindings: Cmd on macOS, Ctrl on Windows.
 
 use gpui_kit::{App, KeyBinding};
+use spectrum_theme::ToolsTab;
 
 gpui_kit::actions!(
     spectrum,
@@ -28,6 +29,7 @@ gpui_kit::actions!(
         RecompileAll,
         StopCompile,
         SaveFile,
+        SaveCheckpoint,
         CloseTab,
         ShowEditorOnly,
         ShowEditorAndPdf,
@@ -69,6 +71,21 @@ gpui_kit::actions!(
 // the workspace answers it, as only it knows the models
 gpui_kit::actions!(editor, [SuggestCompletion]);
 
+/// Opens Settings on one of its panes (the Command Palette's "Settings: …" rows). The pane
+/// travels with the action, so no global has to be set first.
+#[derive(Clone, PartialEq, gpui_kit::Action)]
+#[action(namespace = spectrum, no_json, no_register)]
+pub struct OpenSettingsPane {
+    pub pane: crate::settings::catalogue::Pane,
+}
+
+/// Opens the Tools panel on one of its tabs (the Command Palette's "Tools: …" rows).
+#[derive(Clone, PartialEq, gpui_kit::Action)]
+#[action(namespace = spectrum, no_json, no_register)]
+pub struct OpenToolsTab {
+    pub tab: ToolsTab,
+}
+
 /// `mod-…` with the platform's command key.
 #[cfg(target_os = "macos")]
 macro_rules! keys {
@@ -98,6 +115,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new(keys!("shift-enter"), CompileOpenDocument, Some("Workspace")),
         // 2.8's Save and view keys
         KeyBinding::new(keys!("s"), SaveFile, Some("Workspace")),
+        // 2.8's Save checkpoint (the shortcut table's saveVersion)
+        KeyBinding::new(keys!("shift-s"), SaveCheckpoint, Some("Workspace")),
         KeyBinding::new(keys!("1"), ShowEditorOnly, Some("Workspace")),
         KeyBinding::new(keys!("2"), ShowEditorAndPdf, Some("Workspace")),
         KeyBinding::new(keys!("3"), ShowPdfOnly, Some("Workspace")),
