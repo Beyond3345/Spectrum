@@ -137,6 +137,46 @@ mod mac {
         (window, view.unwrap())
     }
 
+    /// Session 9d's studios (Blueprints 9B and 9C): 2.8's own starters on the canvas, each kind
+    /// of drawing on its sub-tab, and a part clicked for its inspector.
+    fn structures_and_maths(
+        cx: &mut VisualTestAppContext,
+        root: &Path,
+        pdf: Option<&PathBuf>,
+        size: (f32, f32),
+        tag: &str,
+    ) {
+        for (name, starter) in [
+            ("beam", "structure"),
+            ("truss", "pratt-truss"),
+            ("frame", "three-hinged-frame"),
+            ("mohr", "mohr"),
+            ("gate", "gate"),
+            ("vectors", "vector-projections"),
+            ("conic", "conic"),
+        ] {
+            let text = spectrum_diagram::catalogue::starter(starter)
+                .and_then(|s| s.file_text())
+                .unwrap();
+            let rel = format!("diagrams/9d-{name}.tex");
+            std::fs::write(root.join(&rel), text).unwrap();
+            let (window, view) = open(cx, root, Some(&rel), pdf.cloned(), size);
+            assert_eq!(cx.read(|cx| view.read(cx).tab()), Some(Tab::Draw), "{name}");
+            save(cx, window, &format!("composer-9d-{name}{tag}"));
+            // everything selected: the inspector's rows for a selection
+            if matches!(name, "beam" | "vectors") {
+                cx.simulate_keystrokes(window.into(), "cmd-a");
+                save(cx, window, &format!("composer-9d-{name}-selected{tag}"));
+            }
+            // nothing above wrote a file that nothing changed
+            assert_eq!(
+                std::fs::read_to_string(root.join(&rel)).unwrap(),
+                text,
+                "{name}"
+            );
+        }
+    }
+
     pub fn main() {
         if std::env::var_os("SPECTRUM_SNAPSHOT").is_none() {
             eprintln!("snapshot: skipped (set SPECTRUM_SNAPSHOT=1 to render)");
@@ -168,6 +208,13 @@ mod mac {
         for (mode, look) in [(ThemeMode::Light, "light"), (ThemeMode::Dark, "dark")] {
             cx.update(|cx| SpectrumTheme::apply(mode, ColourStyle::Spectrum, cx));
             for (size, width) in [((1180., 760.), ""), ((860., 520.), "-narrow")] {
+                structures_and_maths(
+                    &mut cx,
+                    root,
+                    pdf.as_ref(),
+                    size,
+                    &format!("{width}-{look}"),
+                );
                 let (window, _) = open(&mut cx, root, None, None, size);
                 save(&mut cx, window, &format!("composer-gallery{width}-{look}"));
 
