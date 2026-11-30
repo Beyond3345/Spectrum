@@ -1,11 +1,14 @@
-//! Whether a newer Spectrum is out: the update notice (the plan's "Update notifier"; session 10e builds
-//! the verified self-updater on top). One fixed address is asked, the release page's `latest` link, with
+//! Whether a newer Spectrum is out: the update notice (the plan's "Update notifier"), and the verified
+//! self-updater on top of it (session 10e: [`manifest`], [`download`], [`macos`], [`windows`]). One fixed address is asked, the release page's `latest` link, with
 //! a HEAD request whose redirect isn't followed: its `Location` names the newest release's tag. Nothing
 //! about the user, the computer or a project goes with it.
 //!
 //! 2.8.1 kept each answer, and each failure, for a day, which hid a release published shortly after the
 //! day's check. Here a success is kept for [`KEEP`] and a failure only stops asking for [`RETRY`]; a
 //! failure never counts as "no update".
+//!
+//! Once a newer version is known, its signed `latest.json` ([`manifest::manifest_url`]) is fetched for
+//! the Update sheet; a release without one, or with a bad signature, offers its release page only.
 
 use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -13,6 +16,14 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 
 use crate::{json, net};
+
+pub mod download;
+#[cfg(target_os = "macos")]
+pub mod macos;
+pub mod manifest;
+#[cfg(test)]
+mod serve;
+pub mod windows;
 
 /// Spectrum's releases on GitHub.
 pub const RELEASES: &str = "https://github.com/Beyond3345/Spectrum/releases";
