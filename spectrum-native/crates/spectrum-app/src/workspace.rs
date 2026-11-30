@@ -112,6 +112,12 @@ struct Naming {
     _subscription: Subscription,
 }
 
+/// The "Save as new template" name prompt: its field and the subscription that saves on Return.
+struct TemplatePrompt {
+    input: Entity<InputState>,
+    _subscription: Subscription,
+}
+
 // independent view flags (loaded, sidebar, outline, compiling), not a state machine
 #[allow(clippy::struct_excessive_bools)]
 pub struct WorkspaceView {
@@ -222,6 +228,8 @@ pub struct WorkspaceView {
     switcher: Option<std::rc::Rc<crate::switcher::SwitcherData>>,
     /// The project is a working copy of this template (Edit template in the gallery).
     template_draft: Option<String>,
+    /// The "Save as new template" prompt's name field, while it is open.
+    template_prompt: Option<TemplatePrompt>,
     /// Insert figure / Insert table, while open, and its subscription (session 2f).
     floats: Option<(Entity<crate::insert::FloatsPanel>, Subscription)>,
     /// The Diagram Composer's windows, and the files Edit diagram is offered for.
@@ -357,6 +365,10 @@ impl WorkspaceView {
         }
     }
 
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one field per line, in the view's order"
+    )]
     pub fn new(root: PathBuf, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus_handle = cx.focus_handle();
         focus_handle.focus(window, cx);
@@ -460,6 +472,7 @@ impl WorkspaceView {
             load_task: None,
             switcher: None,
             template_draft: None,
+            template_prompt: None,
             floats: None,
             composers: composer::Composers::default(),
             package_task: Task::ready(()),
@@ -898,6 +911,96 @@ impl WorkspaceView {
                         &UserNotice::new("Checkpoint saved", detail),
                         Tone::Success,
                     );
+                }
+                Err(err) => show_notice(window, cx, &err.notice(), Tone::Error),
+            });
+        })
+        .detach();
+    }
+
+    /// Save as new template…: saves the open files, then asks for the new template's name, prefilled
+    /// with "‹this copy's name› copy" (2.8's Save as new template from the editing bar).
+    pub(super) fn begin_save_as_template(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let saved = self.save_all(window, cx);
+        let suggestion = format!("{} copy", self.name);
+        cx.spawn_in(window, async move |this, cx| {
+            saved.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                let input = cx.new(|cx| {
+                    InputState::new(window, cx)
+                        .placeholder("Template name")
+                        .default_value(suggestion.clone())
+                });
+                input.update(cx, |i, cx| i.focus(window, cx));
+                let subscription =
+                    cx.subscribe_in(&input, window, |this, _, event: &InputEvent, window, cx| {
+                        if matches!(event, InputEvent::PressEnter { .. }) {
+                            this.finish_save_as_template(window, cx);
+                        }
+                    });
+                this.template_prompt = Some(TemplatePrompt {
+                    input,
+                    _subscription: subscription,
+                });
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Closes the "Save as new template" prompt without saving.
+    pub(super) fn cancel_save_as_template(&mut self, cx: &mut Context<Self>) {
+        if self.template_prompt.take().is_some() {
+            cx.notify();
+        }
+    }
+
+    /// Saves the working copy as a new template of the same section; the working copy carries on as
+    /// the new template's, as `TemplateStore::save_as` does for a draft.
+    pub(super) fn finish_save_as_template(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(prompt) = self.template_prompt.take() else {
+            return;
+        };
+        let label = prompt.input.read(cx).value().trim().to_owned();
+        if label.is_empty() {
+            // an empty name is refused by the store; leave the field open to type one
+            self.template_prompt = Some(prompt);
+            return;
+        }
+        cx.notify();
+        let root = self.root.clone();
+        let template_id = self.template_draft.clone().unwrap_or_default();
+        let Some(paths) = cx.try_global::<crate::shell::Paths>().map(|p| p.0.clone()) else {
+            return;
+        };
+        cx.spawn_in(window, async move |this, cx| {
+            let made = cx
+                .background_executor()
+                .spawn(async move {
+                    let store = crate::home::templates(&paths);
+                    let list = store.list();
+                    let category = list
+                        .templates
+                        .iter()
+                        .find(|t| t.id == template_id)
+                        .map(|t| t.category.clone())
+                        .or_else(|| {
+                            list.categories
+                                .iter()
+                                .find(|c| c.id != "all")
+                                .map(|c| c.id.clone())
+                        })
+                        .ok_or(spectrum_core::CoreError::TemplateNeedsSection)?;
+                    store.save_as(&root, &label, &category, "")
+                })
+                .await;
+            let _ = this.update_in(cx, |this, window, cx| match made {
+                Ok(t) => {
+                    this.name.clone_from(&t.label);
+                    this.template_draft = Some(t.id.clone());
+                    let notice = UserNotice::new(format!("Saved template “{}”", t.label), "");
+                    show_notice(window, cx, &notice, Tone::Success);
+                    cx.notify();
                 }
                 Err(err) => show_notice(window, cx, &err.notice(), Tone::Error),
             });
