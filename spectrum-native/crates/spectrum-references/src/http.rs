@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 
 use reqwest::header::HeaderMap;
 use serde_json::Value;
+use spectrum_core::net::SharedClient;
 use tokio::sync::Mutex;
 use url::Url;
 
@@ -169,8 +170,9 @@ pub(crate) const USER_AGENT: &str = "Spectrum/1.0";
 #[derive(Clone)]
 pub struct Http {
     pub(crate) endpoints: Arc<Endpoints>,
-    follow: reqwest::Client,
-    manual: reqwest::Client,
+    // built again when the proxy changes (`spectrum_core::net`)
+    follow: Arc<SharedClient>,
+    manual: Arc<SharedClient>,
     // Crossref's public pool takes one request at a time and about one search a second (doi.org hands Crossref
     // DOIs on to it): requests to either wait here, holding the time of the last search
     crossref: Arc<Mutex<Option<Instant>>>,
@@ -184,16 +186,14 @@ impl Default for Http {
 
 impl Http {
     pub fn new(endpoints: Endpoints) -> Self {
-        let build = |policy| {
-            spectrum_core::net::http_client()
-                .redirect(policy)
-                .build()
-                .unwrap_or_default()
-        };
         Self {
             endpoints: Arc::new(endpoints),
-            follow: build(reqwest::redirect::Policy::limited(10)),
-            manual: build(reqwest::redirect::Policy::none()),
+            follow: Arc::new(SharedClient::new(|b| {
+                b.redirect(reqwest::redirect::Policy::limited(10))
+            })),
+            manual: Arc::new(SharedClient::new(|b| {
+                b.redirect(reqwest::redirect::Policy::none())
+            })),
             crossref: Arc::new(Mutex::new(None)),
         }
     }
@@ -268,10 +268,10 @@ impl Http {
                     }
                     *last = Some(Instant::now());
                 }
-                self.once(&self.follow, url, accept, TIMEOUT, usize::MAX)
+                self.once(&self.follow.get(), url, accept, TIMEOUT, usize::MAX)
                     .await?
             } else {
-                self.once(&self.follow, url, accept, TIMEOUT, usize::MAX)
+                self.once(&self.follow.get(), url, accept, TIMEOUT, usize::MAX)
                     .await?
             };
             if (res.status != 429 && res.status != 503) || attempt >= 2 {
@@ -301,7 +301,7 @@ impl Http {
             self.assert_public_url(&current).await?;
             let res = self
                 .once(
-                    &self.manual,
+                    &self.manual.get(),
                     &current,
                     accept,
                     timeout.unwrap_or(TIMEOUT),
@@ -335,8 +335,8 @@ impl Http {
     ) -> Result<Value, RefError> {
         let host = Url::parse(url).map(|u| host_port(&u)).unwrap_or_default();
         let mut req = match body {
-            Some(b) => self.manual.post(url).json(b),
-            None => self.manual.get(url),
+            Some(b) => self.manual.get().post(url).json(b),
+            None => self.manual.get().get(url),
         };
         req = req.header("User-Agent", USER_AGENT);
         for (k, v) in headers {
@@ -423,8 +423,8 @@ impl Http {
         Ok(())
     }
 
-    pub(crate) fn client(&self) -> &reqwest::Client {
-        &self.manual
+    pub(crate) fn client(&self) -> reqwest::Client {
+        self.manual.get()
     }
 }
 

@@ -526,7 +526,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 |---|---|---|---|---|
 | LT1 | Convert to Typst project… / Convert to LaTeX project… make a new project, original untouched | fe/app/ConvertSheet.tsx, be/services/convertService.js | 9a | built (11g-3: `convert.rs` sheet: what happens, steps as they start, checks in 2.8's words, pandoc missing → Download pandoc in Settings…; `spectrum_convert::convert_project`; `the_checks_read_as_2_8_says_them`, snapshot `convert-ask-*`/`convert-pandoc-*`) |
 | LT2 | Keeps labels, references, citations, numbered equations, figures, sub-figures, tables | be/services/convert | 9a | built (9a: spectrum-convert round trips keep all of them) |
-| LT3 | Tidy flagged parts with the AI model (experimental, off); Review the AI's edits… | be/services/convertTidy.js | 9a + 6a (convertTidy deferred from 9a; needs spectrum-ai) | not started |
+| LT3 | Tidy flagged parts with the AI model (experimental, off); Review the AI's edits… | be/services/convertTidy.js | 9a + 6a (convertTidy deferred from 9a; needs spectrum-ai) | built (fin-b: `spectrum_convert::tidy` (2.8's checks 1-8, the skill's rule cards, 20 regions, 3 answers, token limit; tests `tidy::tests`, `tests/tidy.rs` with real Typst); Convert sheet switch "Tidy flagged parts with the AI model" + Experimental, off, only with the quick model set up; "Review the AI's edits…" per-change Accept/Reject with `agent::hunks`, first accept saves "Before AI tidying" (`convert/tidy.rs`, `a_reviewed_edit_is_written_only_as_it_is_accepted`, snapshots `convert-tidy-{ask,made,review}-*`)) |
 | LT4 | Open new project from the sheet | fe/app/ConvertSheet.tsx | 9a | built (11g-3: `convert.rs` Open new project emits `ConvertEvent::Open`, Home and the workspace switch to it; snapshot `convert-made-*`) |
 
 ## Diagram Composer
@@ -860,7 +860,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 |---|---|---|---|---|
 | FR1 | Setup page on a computer's first start: TeX used, model (optional), first project from template or folder; Set up ticks; Skip/Continue | fe/app/FirstRunPage.tsx, fe/app/firstRun.ts | 1e first-run & migration | built (1e: first_run.rs steps, Skip/Continue, Templates→gallery; no test yet) |
 | FR2 | Never shown to someone updating; reopens if quit while open | fe/app/firstRun.ts | 1e | built |
-| FR3 | Proxy used for everything Spectrum reaches on the internet | be/services/networkProxy.js | 1e | partial (net::http_client in core, git, checkers; ai, references, convert to switch; PAC not read, as 2.8) |
+| FR3 | Proxy used for everything Spectrum reaches on the internet | be/services/networkProxy.js | 1e | built (fin-b: `spectrum_core::net::http_client` in core, git, checkers, compile; `net::SharedClient` rebuilt on a proxy change for spectrum-ai (LlmClient, PriceCache/models.dev, MCP by URL) and spectrum-references (`Http`: every source, Zotero, DOI/Crossref, downloads); spectrum-convert has no client of its own (pandoc comes through spectrum-compile, the tidying through LlmClient); PAC not read, as 2.8; tests `http_client_goes_through_the_proxy_in_use_with_its_password`, spectrum-ai and spectrum-references `tests/proxy.rs` with a stand-in proxy) |
 | FR4 | 1.10 → 2.0 mirror stop (still read as the merge base; the notice is removed) | be/services/mirrorService.js | 1d / 8b | built (codex ax4: live 1.10 mirror refused with 2.8's notice, `project/mirror.rs`; `detects_a_live_mirror_without_touching_its_record_or_base`) |
 
 ## Accessibility & language

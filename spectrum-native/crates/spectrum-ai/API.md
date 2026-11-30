@@ -31,6 +31,8 @@ the crate; the ledger links here.
   `Effort::{Default, Fast, Level}` (`From<ReasoningEffort>`), `effort_for`, `ollama_model`.
 - `PriceCache::new(data_dir).prices(refresh) -> PriceList` (`DATA_DIR/models-dev.json`, 6 h), `.price(model)`,
   `Price::cost(&Usage)`; `normalize_model_id`, `is_local_model`, `prices_of`.
+- Proxy (FR3): the model calls, models.dev and MCP servers by URL go through `spectrum_core::net`'s proxy, a client
+  made before it was found too (`tests/proxy.rs`).
 - Tests: `tests/streams.rs` + `tests/bodies.rs` on a local server (`tests/support/server.rs`), fixtures in
   `tests/fixtures/*.sse`. No network.
 

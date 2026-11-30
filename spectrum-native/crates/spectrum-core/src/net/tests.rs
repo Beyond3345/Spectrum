@@ -220,13 +220,26 @@ fn get(builder: reqwest::ClientBuilder, url: &str) -> String {
 #[test]
 fn http_client_goes_through_the_proxy_in_use_with_its_password() {
     let (port, seen) = http_proxy();
+    // made before the proxy was found, as the app's clients may be
+    let shared = SharedClient::default();
+    let before = shared.get();
     use_proxy(Some(proxy(
         &format!("http://name:secret@127.0.0.1:{port}"),
         &[],
     )));
     assert_eq!(current_proxy().unwrap().server.port, port);
     assert_eq!(get(http_client(), "http://example.test/hello"), "ok");
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let shared_said = rt.block_on(async {
+        let res = shared.get().get("http://example.test/shared").send().await;
+        res.unwrap().text().await.unwrap()
+    });
     use_proxy(None);
+    drop(before);
+    assert_eq!(shared_said, "ok");
     let head = seen.recv().unwrap();
     assert!(
         head.starts_with("GET http://example.test/hello HTTP/1.1"),
@@ -237,6 +250,11 @@ fn http_client_goes_through_the_proxy_in_use_with_its_password() {
         head.to_lowercase()
             .contains("proxy-authorization: basic bmftztpzzwnyzxq="),
         "{head}"
+    );
+    let head = seen.recv().unwrap();
+    assert!(
+        head.starts_with("GET http://example.test/shared HTTP/1.1"),
+        "a shared client built again for the new proxy: {head}"
     );
 }
 
