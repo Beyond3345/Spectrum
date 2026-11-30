@@ -5,6 +5,7 @@
 use super::projects::{Item, home_order, list_order, newest_in};
 use super::sidebar::{folder_glyph, folder_tint, tag_tint};
 use super::{HomeView, Kind, Place, ProjectCard, time_ago};
+use gpui_kit::base::ElementExt as _;
 use gpui_kit::{
     AnyElement, App, ClickEvent, Context, FontWeight, Hsla, ImageSource, IntoElement, ObjectFit,
     ParentElement, Render, SharedString, Styled, Window, div, img, prelude::*, px,
@@ -473,6 +474,7 @@ impl HomeView {
         let key = folders::Item::Project(p.id.clone());
         let drag = self.dragged(&key, &p.name, cx);
         let selected = self.selected.contains(&key);
+        let ring = self.cursor == Some(ix);
         let entity = cx.entity();
         let ctx_card = p.clone();
         let strong = theme.border_strong;
@@ -508,7 +510,11 @@ impl HomeView {
                     theme.bg_subtle
                 })
                 .border_1()
-                .border_color(if selected { theme.accent } else { theme.border })
+                .border_color(if selected || ring {
+                    theme.accent
+                } else {
+                    theme.border
+                })
                 .when(!selected, |d| d.hover(move |s| s.border_color(strong)))
                 .child(thumb_frame.h(px(width * 0.56)).rounded(px(6.)))
                 .child(
@@ -545,6 +551,7 @@ impl HomeView {
                 .rounded(px(RADIUS_CONTROL))
                 .when(selected, |d| d.bg(theme.accent_soft))
                 .when(!selected, |d| d.hover(move |s| s.bg(hover)))
+                .when(ring, |d| d.border_1().border_color(theme.accent))
                 .child(thumb_frame.w(px(34.)).h(px(26.)).rounded(px(4.)))
                 .child(name)
                 .children(tags)
@@ -564,6 +571,7 @@ impl HomeView {
         div()
             .id(("project-menu", ix))
             .child(el)
+            .on_prepaint(self.tile_painted(ix))
             .context_menu(move |menu, window, cx| {
                 HomeView::project_menu(&entity, &ctx_card, menu, window, cx)
             })
@@ -587,6 +595,7 @@ impl HomeView {
         let key = folders::Item::Folder(f.id.clone());
         let drag = self.dragged(&key, &f.name, cx);
         let selected = self.selected.contains(&key);
+        let ring = self.cursor == Some(ix);
         let over = theme.accent_soft;
         let drop_id = f.id.clone();
         let sub = if searching {
@@ -654,7 +663,11 @@ impl HomeView {
                     theme.bg_subtle
                 })
                 .border_1()
-                .border_color(if selected { theme.accent } else { border })
+                .border_color(if selected || ring {
+                    theme.accent
+                } else {
+                    border
+                })
                 .when(!selected, |d| d.hover(move |s| s.border_color(hover)))
                 .child(
                     div()
@@ -701,6 +714,7 @@ impl HomeView {
                 .rounded(px(RADIUS_CONTROL))
                 .when(selected, |d| d.bg(theme.accent_soft))
                 .when(!selected, |d| d.hover(move |s| s.bg(hover)))
+                .when(ring, |d| d.border_1().border_color(theme.accent))
                 .child(
                     div()
                         .w(px(34.))
@@ -724,10 +738,26 @@ impl HomeView {
         div()
             .id(("folder-menu", ix))
             .child(el)
+            .on_prepaint(self.tile_painted(ix))
             .context_menu(move |menu, window, cx| {
                 HomeView::folder_menu(&entity, &menu_folder, menu, window, cx)
             })
             .into_any_element()
+    }
+
+    /// Notes where tile `ix` painted, for the keyboard's grid moves and scrolling (AX3).
+    fn tile_painted(
+        &self,
+        ix: usize,
+    ) -> impl FnOnce(gpui_kit::Bounds<gpui_kit::Pixels>, &mut Window, &mut App) + 'static {
+        let tiles = self.tiles.clone();
+        move |bounds, _, _| {
+            let mut tiles = tiles.borrow_mut();
+            if tiles.len() <= ix {
+                tiles.resize(ix + 1, gpui_kit::Bounds::default());
+            }
+            tiles[ix] = bounds;
+        }
     }
 
     fn empty(&self, theme: &SpectrumTheme, searching: bool) -> AnyElement {
@@ -794,6 +824,7 @@ impl HomeView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let items = self.items(cx);
+        self.tiles.borrow_mut().clear();
         let searching = !self.query(cx).is_empty();
         let live: Vec<&str> = self
             .projects
@@ -832,6 +863,7 @@ impl HomeView {
                 .flex_1()
                 .min_h_0()
                 .overflow_y_scroll()
+                .track_scroll(&self.items_scroll)
                 .p(px(16.))
                 .child(
                     div()
