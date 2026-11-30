@@ -1,13 +1,17 @@
-//! A project's file actions from the sidebar: create, rename, move to the Bin. Blocking file IO:
-//! call from the background executor. Errors come back as the toast shows them. Ported from 2.8's
-//! `routes/projects.js` (`editablePath`, `unfit`, rename's same-file check, `moveToBin`).
+//! A project's file actions from the sidebar: create, rename, upload, move to the Bin. Blocking
+//! file IO: call from the background executor. Errors come back as the toast shows them. Ported
+//! from 2.8's `routes/projects.js` (`editablePath`, `unfit`, rename's same-file check, `moveToBin`,
+//! uploads' unique names and `.git`/`.spectrum` skipping).
 
 use spectrum_core::project::{migrate_21, refs};
 use spectrum_core::{CoreError, UserNotice};
 use spectrum_git::history::{self, Reason};
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io;
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 /// The Bin as the platform calls it.
 pub const BIN: &str = if cfg!(windows) { "Recycle Bin" } else { "Bin" };
@@ -239,6 +243,385 @@ pub fn move_to_bin(root: &Path, rel: &Path) -> Result<(), UserNotice> {
     Ok(())
 }
 
+/// Why moving to the Bin failed. `no_bin` means the platform refused it (the volume has no Bin,
+/// or the Trash tools are unavailable), so the user may delete the item permanently instead.
+#[derive(Debug, Clone)]
+pub struct BinFailure {
+    pub notice: UserNotice,
+    pub no_bin: bool,
+}
+
+impl BinFailure {
+    fn failed(notice: UserNotice) -> Self {
+        Self {
+            notice,
+            no_bin: false,
+        }
+    }
+
+    fn no_bin(notice: UserNotice) -> Self {
+        Self {
+            notice,
+            no_bin: true,
+        }
+    }
+}
+
+/// A copy of an item, in the temp folder, taken before it goes to the Bin so Undo can put it back.
+#[derive(Debug)]
+struct Backup {
+    dir: PathBuf,
+    path: PathBuf,
+}
+
+static NEXT_BACKUP: AtomicU64 = AtomicU64::new(0);
+
+impl Backup {
+    /// Copies `source` (a file, a folder or a link) into a fresh temp folder. Blocking.
+    fn of(source: &Path) -> io::Result<Self> {
+        let name = source.file_name().ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidInput, "The path has no file name.")
+        })?;
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        let dir = std::env::temp_dir().join("spectrum-undo").join(format!(
+            "{}-{stamp}-{}",
+            std::process::id(),
+            NEXT_BACKUP.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir_all(&dir)?;
+        let path = dir.join(name);
+        if let Err(err) = copy_entry(source, &path) {
+            let _ = fs::remove_dir_all(&dir);
+            return Err(err);
+        }
+        Ok(Self { dir, path })
+    }
+
+    /// Puts the copy at `to`, which must not exist. A rename keeps a link or a folder whole; across
+    /// volumes (the temp folder may be elsewhere) the copy is made instead. Blocking.
+    fn restore_to(&self, to: &Path) -> io::Result<()> {
+        if fs::rename(&self.path, to).is_ok() {
+            return Ok(());
+        }
+        copy_entry(&self.path, to)?;
+        if fs::symlink_metadata(&self.path)?.is_dir() {
+            fs::remove_dir_all(&self.path)
+        } else {
+            fs::remove_file(&self.path)
+        }
+    }
+}
+
+impl Drop for Backup {
+    fn drop(&mut self) {
+        // the toast hid itself, or Undo ran: the copy is no longer needed
+        let _ = fs::remove_dir_all(&self.dir);
+    }
+}
+
+/// Copies `from` to `to` exactly: folders recursively, links as links. Blocking.
+fn copy_entry(from: &Path, to: &Path) -> io::Result<()> {
+    let meta = fs::symlink_metadata(from)?;
+    if meta.file_type().is_symlink() {
+        let target = fs::read_link(from)?;
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&target, to)?;
+        #[cfg(windows)]
+        {
+            let dir = fs::metadata(from).is_ok_and(|m| m.is_dir());
+            if dir {
+                std::os::windows::fs::symlink_dir(&target, to)?;
+            } else {
+                std::os::windows::fs::symlink_file(&target, to)?;
+            }
+        }
+        return Ok(());
+    }
+    if meta.is_dir() {
+        fs::create_dir_all(to)?;
+        for entry in fs::read_dir(from)? {
+            let entry = entry?;
+            copy_entry(&entry.path(), &to.join(entry.file_name()))?;
+        }
+        return Ok(());
+    }
+    if meta.is_file() {
+        fs::copy(from, to)?;
+    }
+    Ok(())
+}
+
+/// What a move to the Bin left behind for its toast. A link goes for good (only the link is lost),
+/// so it has nothing to undo.
+#[derive(Debug)]
+pub struct Binned {
+    root: PathBuf,
+    rel: PathBuf,
+    backup: Option<Backup>,
+    in_bin: bool,
+}
+
+impl Binned {
+    /// Whether the toast can offer Undo.
+    pub fn can_undo(&self) -> bool {
+        self.backup.is_some()
+    }
+
+    /// Whether the item went to the Bin (a link is only deleted, so it didn't).
+    pub fn moved_to_bin(&self) -> bool {
+        self.in_bin
+    }
+
+    /// Puts the item back from the copy taken before the Bin (blocking). The copy in the Bin stays:
+    /// the platform's Bin doesn't say where it put the item on every system.
+    pub fn restore(self) -> Result<PathBuf, UserNotice> {
+        let Self {
+            root, rel, backup, ..
+        } = self;
+        let title = || "Couldn't put it back".to_owned();
+        let Some(backup) = backup else {
+            return Err(UserNotice::new(title(), "There is no copy to put back."));
+        };
+        let abs = editable(&root, &rel)?;
+        if fs::symlink_metadata(&abs).is_ok() {
+            return Err(UserNotice::new(
+                title(),
+                format!("Something called “{}” is there now.", shown(&rel)),
+            ));
+        }
+        if let Some(parent) = abs.parent() {
+            fs::create_dir_all(parent).map_err(|e| io_notice(title(), &e))?;
+        }
+        backup.restore_to(&abs).map_err(|e| {
+            io_notice(title(), &e).with_action(format!("Put it back from the {BIN} instead."))
+        })?;
+        Ok(rel)
+    }
+}
+
+/// Moves a file or folder to the system Bin for the tree, keeping a copy so its toast can offer
+/// Undo. Blocking.
+pub fn move_to_bin_with_undo(root: &Path, rel: &Path) -> Result<Binned, BinFailure> {
+    let abs = editable(root, rel).map_err(BinFailure::failed)?;
+    let title = || format!("Couldn't move “{}” to the {BIN}", shown(rel));
+    let meta = fs::symlink_metadata(&abs).map_err(|e| match e.kind() {
+        io::ErrorKind::NotFound => {
+            BinFailure::failed(UserNotice::new(title(), "It's no longer there."))
+        }
+        _ => BinFailure::failed(io_notice(title(), &e)),
+    })?;
+    if meta.file_type().is_symlink() {
+        fs::remove_file(&abs).map_err(|e| BinFailure::failed(io_notice(title(), &e)))?;
+        return Ok(Binned {
+            root: root.to_path_buf(),
+            rel: rel.to_path_buf(),
+            backup: None,
+            in_bin: false,
+        });
+    }
+    // a copy is only for Undo: if the disk won't hold one, the move to the Bin still goes ahead
+    let backup = match Backup::of(&abs) {
+        Ok(backup) => Some(backup),
+        Err(err) => {
+            tracing::warn!(path = %abs.display(), error = %err, "couldn't keep a copy for Undo");
+            None
+        }
+    };
+    if let Err(err) = trash::delete(&abs) {
+        // the copy goes with the failure: the item is still in the project
+        return Err(BinFailure::no_bin(UserNotice::new(
+            title(),
+            err.to_string(),
+        )));
+    }
+    // the Bin's tools can report success and leave it where it was
+    if fs::symlink_metadata(&abs).is_ok() {
+        return Err(BinFailure::no_bin(UserNotice::new(
+            title(),
+            "It is still in the project.",
+        )));
+    }
+    Ok(Binned {
+        root: root.to_path_buf(),
+        rel: rel.to_path_buf(),
+        backup,
+        in_bin: true,
+    })
+}
+
+/// Deletes a file or folder for good, the fallback where there is no Bin. Blocking.
+pub fn delete_permanently(root: &Path, rel: &Path) -> Result<(), UserNotice> {
+    let abs = editable(root, rel)?;
+    let title = || format!("Couldn't delete “{}”", shown(rel));
+    let meta = fs::symlink_metadata(&abs).map_err(|e| match e.kind() {
+        io::ErrorKind::NotFound => UserNotice::new(title(), "It's no longer there."),
+        _ => io_notice(title(), &e),
+    })?;
+    if meta.is_dir() {
+        fs::remove_dir_all(&abs).map_err(|e| io_notice(title(), &e))
+    } else {
+        fs::remove_file(&abs).map_err(|e| io_notice(title(), &e))
+    }
+}
+
+/// Folders that never go into a project: a repository's own data, the app's, and macOS's junk.
+fn private_name(name: &OsStr) -> bool {
+    let name = name.to_string_lossy();
+    [".git", ".spectrum", ".DS_Store"]
+        .iter()
+        .any(|private| name.eq_ignore_ascii_case(private))
+}
+
+fn private_path(path: &Path) -> bool {
+    path.components()
+        .any(|part| matches!(part, Component::Normal(name) if private_name(name)))
+}
+
+/// A name no entry in `folder` holds: `foo.tex`, else `foo-2.tex`, `foo-3.tex`…
+fn free_name(folder: &Path, name: &OsStr) -> OsString {
+    if fs::symlink_metadata(folder.join(name)).is_err() {
+        return name.to_os_string();
+    }
+    let path = Path::new(name);
+    let stem = path.file_stem().unwrap_or(name);
+    let ext = path.extension().map(|e| e.to_string_lossy().into_owned());
+    let mut n = 2u64;
+    loop {
+        let candidate = match &ext {
+            Some(ext) if !stem.is_empty() => format!("{}-{n}.{ext}", stem.to_string_lossy()),
+            _ => format!("{}-{n}", name.to_string_lossy()),
+        };
+        if fs::symlink_metadata(folder.join(&candidate)).is_err() {
+            return candidate.into();
+        }
+        n += 1;
+    }
+}
+
+/// Copies a file without ever replacing one already at `to`. Blocking.
+fn copy_file_new(from: &Path, to: &Path) -> io::Result<()> {
+    let mut source = fs::File::open(from)?;
+    let mut target = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(to)?;
+    io::copy(&mut source, &mut target)?;
+    if let Ok(meta) = fs::metadata(from) {
+        let _ = fs::set_permissions(to, meta.permissions());
+    }
+    Ok(())
+}
+
+/// Copies a folder recursively, leaving out `.git`, `.spectrum`, `.DS_Store` and links. Blocking.
+fn copy_dir_filtered(from: &Path, to: &Path) -> io::Result<()> {
+    fs::create_dir_all(to)?;
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        if private_name(&name) {
+            continue;
+        }
+        let file_type = entry.file_type()?;
+        if file_type.is_symlink() {
+            continue;
+        }
+        let from = entry.path();
+        let to = to.join(&name);
+        if file_type.is_dir() {
+            copy_dir_filtered(&from, &to)?;
+        } else if file_type.is_file() {
+            copy_file_new(&from, &to)?;
+        }
+    }
+    Ok(())
+}
+
+/// Copies uploaded files or folders into `folder` (project-relative; empty is the project's top).
+/// Links and `.git`, `.spectrum` and `.DS_Store` are skipped at any depth, and a name already there
+/// is never replaced: `foo.tex` becomes `foo-2.tex`. Blocking. Returns the new project-relative
+/// paths.
+pub fn copy_into(
+    root: &Path,
+    folder: &Path,
+    sources: &[PathBuf],
+) -> Result<Vec<PathBuf>, UserNotice> {
+    let title = || "Couldn't upload".to_owned();
+    if private_path(folder) {
+        return Err(UserNotice::new(
+            title(),
+            "That folder is reserved for the app or Git.",
+        ));
+    }
+    let dest = if folder.as_os_str().is_empty() {
+        root.to_path_buf()
+    } else {
+        editable(root, folder)?
+    };
+    let real_dest = fs::canonicalize(&dest).map_err(|e| io_notice(title(), &e))?;
+    if !real_dest.is_dir() {
+        return Err(UserNotice::new(title(), "That isn't a folder."));
+    }
+    let mut copied = Vec::new();
+    for source in sources {
+        if private_path(source) {
+            continue;
+        }
+        let Some(name) = source.file_name() else {
+            continue;
+        };
+        if unfit_name(&name.to_string_lossy()) {
+            return Err(UserNotice::new(
+                format!("Can't upload “{}”", name.to_string_lossy()),
+                UNFIT,
+            ));
+        }
+        let meta = fs::symlink_metadata(source).map_err(|e| io_notice(title(), &e))?;
+        if meta.file_type().is_symlink() {
+            continue;
+        }
+        if meta.is_dir() {
+            let real_source = fs::canonicalize(source).map_err(|e| io_notice(title(), &e))?;
+            if real_dest.starts_with(&real_source) {
+                return Err(UserNotice::new(
+                    "Can't upload a folder into itself",
+                    "Choose another folder, or upload its files instead.",
+                ));
+            }
+        }
+        let name = free_name(&dest, name);
+        let to = dest.join(&name);
+        if to.parent() != Some(dest.as_path()) {
+            return Err(UserNotice::new(
+                title(),
+                "That path is outside the project.",
+            ));
+        }
+        if meta.is_dir() {
+            if let Err(err) = copy_dir_filtered(source, &to) {
+                let _ = fs::remove_dir_all(&to);
+                return Err(io_notice(
+                    format!("Couldn't upload “{}”", name.to_string_lossy()),
+                    &err,
+                ));
+            }
+        } else if meta.is_file() {
+            if let Err(err) = copy_file_new(source, &to) {
+                let _ = fs::remove_file(&to);
+                return Err(io_notice(
+                    format!("Couldn't upload “{}”", name.to_string_lossy()),
+                    &err,
+                ));
+            }
+        } else {
+            continue;
+        }
+        copied.push(folder.join(&name));
+    }
+    Ok(copied)
+}
+
 /// A new file's or folder's path: `name` in the folder of `near` (inside it when it is a folder).
 pub fn sibling_path(near: Option<(&Path, bool)>, name: &str) -> PathBuf {
     let folder = match near {
@@ -441,6 +824,214 @@ mod tests {
         let dir = project();
         let err = move_to_bin(dir.path(), Path::new("gone.tex")).unwrap_err();
         assert_eq!(err.detail, "It's no longer there.");
+    }
+
+    #[test]
+    fn binning_a_missing_file_does_not_offer_permanent_delete() {
+        let dir = project();
+        let err = move_to_bin_with_undo(dir.path(), Path::new("gone.tex")).unwrap_err();
+        assert!(!err.no_bin);
+        assert_eq!(err.notice.detail, "It's no longer there.");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_moved_to_the_bin_goes_for_good_and_has_no_undo() {
+        let dir = project();
+        let outside = tempfile::tempdir().unwrap();
+        std::os::unix::fs::symlink(outside.path(), dir.path().join("out")).unwrap();
+        let binned = move_to_bin_with_undo(dir.path(), Path::new("out")).unwrap();
+        assert!(!binned.can_undo());
+        assert!(!binned.moved_to_bin());
+        assert!(!dir.path().join("out").exists());
+        assert!(outside.path().exists());
+    }
+
+    #[test]
+    fn a_backup_restores_a_folder_whole() {
+        let dir = project();
+        let root = dir.path();
+        fs::create_dir_all(root.join("figures/sub")).unwrap();
+        fs::write(root.join("figures/plot.png"), "png").unwrap();
+        fs::write(root.join("figures/sub/data.txt"), "data").unwrap();
+        let backup = Backup::of(&root.join("figures")).unwrap();
+        fs::remove_dir_all(root.join("figures")).unwrap();
+        backup.restore_to(&root.join("figures")).unwrap();
+        assert_eq!(
+            fs::read_to_string(root.join("figures/plot.png")).unwrap(),
+            "png"
+        );
+        assert_eq!(
+            fs::read_to_string(root.join("figures/sub/data.txt")).unwrap(),
+            "data"
+        );
+    }
+
+    #[test]
+    fn undo_restores_a_file_and_refuses_to_replace_one_that_took_its_name() {
+        let dir = project();
+        let root = dir.path();
+        let source = root.join("notes.tex");
+        fs::write(&source, "notes").unwrap();
+        let backup = Backup::of(&source).unwrap();
+        fs::remove_file(&source).unwrap();
+        let rel = PathBuf::from("notes.tex");
+        let binned = Binned {
+            root: root.to_path_buf(),
+            rel: rel.clone(),
+            backup: Some(backup),
+            in_bin: true,
+        };
+        assert!(binned.can_undo());
+        assert!(binned.moved_to_bin());
+        assert_eq!(binned.restore().unwrap(), rel);
+        assert_eq!(fs::read_to_string(&source).unwrap(), "notes");
+
+        // something new now holds the old name: the copy is not allowed to replace it
+        let backup = Backup::of(&source).unwrap();
+        fs::remove_file(&source).unwrap();
+        fs::write(&source, "other").unwrap();
+        let binned = Binned {
+            root: root.to_path_buf(),
+            rel,
+            backup: Some(backup),
+            in_bin: true,
+        };
+        let err = binned.restore().unwrap_err();
+        assert!(err.detail.contains("is there now"), "{err:?}");
+        assert_eq!(fs::read_to_string(&source).unwrap(), "other");
+    }
+
+    #[test]
+    fn deleting_permanently_removes_files_and_folders() {
+        let dir = project();
+        let root = dir.path();
+        fs::create_dir(root.join("figures")).unwrap();
+        fs::write(root.join("figures/plot.png"), "png").unwrap();
+        delete_permanently(root, Path::new("figures")).unwrap();
+        assert!(!root.join("figures").exists());
+        delete_permanently(root, Path::new("main.tex")).unwrap();
+        assert!(!root.join("main.tex").exists());
+        let err = delete_permanently(root, Path::new("main.tex")).unwrap_err();
+        assert_eq!(err.detail, "It's no longer there.");
+    }
+
+    #[test]
+    fn uploads_copy_files_and_never_replace_a_name() {
+        let dir = project();
+        let root = dir.path();
+        let from = tempfile::tempdir().unwrap();
+        fs::write(from.path().join("main.tex"), "new").unwrap();
+        let copied = copy_into(root, Path::new(""), &[from.path().join("main.tex")]).unwrap();
+        assert_eq!(copied, vec![PathBuf::from("main-2.tex")]);
+        assert_eq!(fs::read_to_string(root.join("main.tex")).unwrap(), "x");
+        assert_eq!(fs::read_to_string(root.join("main-2.tex")).unwrap(), "new");
+
+        let copied = copy_into(root, Path::new(""), &[from.path().join("main.tex")]).unwrap();
+        assert_eq!(copied, vec![PathBuf::from("main-3.tex")]);
+        assert_eq!(fs::read_to_string(root.join("main-3.tex")).unwrap(), "new");
+
+        // into a folder of the project, as the tree's Upload here does
+        create_folder(root, Path::new("chapters")).unwrap();
+        let copied =
+            copy_into(root, Path::new("chapters"), &[from.path().join("main.tex")]).unwrap();
+        assert_eq!(copied, vec![PathBuf::from("chapters/main.tex")]);
+        assert_eq!(
+            fs::read_to_string(root.join("chapters/main.tex")).unwrap(),
+            "new"
+        );
+    }
+
+    #[test]
+    fn uploads_folders_recursively_and_rename_a_folder_on_collision() {
+        let dir = project();
+        let root = dir.path();
+        let from = tempfile::tempdir().unwrap();
+        let source = from.path().join("figures");
+        fs::create_dir_all(source.join("sub")).unwrap();
+        fs::write(source.join("plot.png"), "png").unwrap();
+        fs::write(source.join("sub/deep.tex"), "deep").unwrap();
+        fs::create_dir(root.join("figures")).unwrap();
+        fs::write(root.join("figures/keep.txt"), "keep").unwrap();
+
+        let copied = copy_into(root, Path::new(""), &[source]).unwrap();
+        assert_eq!(copied, vec![PathBuf::from("figures-2")]);
+        assert_eq!(
+            fs::read_to_string(root.join("figures-2/plot.png")).unwrap(),
+            "png"
+        );
+        assert_eq!(
+            fs::read_to_string(root.join("figures-2/sub/deep.tex")).unwrap(),
+            "deep"
+        );
+        assert_eq!(
+            fs::read_to_string(root.join("figures/keep.txt")).unwrap(),
+            "keep"
+        );
+    }
+
+    #[test]
+    fn uploads_skip_git_and_spectrum_folders_at_any_depth() {
+        let dir = project();
+        let root = dir.path();
+        let from = tempfile::tempdir().unwrap();
+        let source = from.path().join("paper");
+        fs::create_dir_all(source.join(".git/objects")).unwrap();
+        fs::create_dir_all(source.join(".spectrum")).unwrap();
+        fs::create_dir_all(source.join("chapters/.git")).unwrap();
+        fs::create_dir_all(source.join("chapters/.spectrum")).unwrap();
+        fs::write(source.join(".git/config"), "git").unwrap();
+        fs::write(source.join(".spectrum/state"), "app").unwrap();
+        fs::write(source.join("chapters/.git/head"), "git").unwrap();
+        fs::write(source.join("chapters/.spectrum/data"), "app").unwrap();
+        fs::write(source.join("chapters/intro.tex"), "intro").unwrap();
+        fs::write(source.join(".DS_Store"), "junk").unwrap();
+
+        let copied = copy_into(root, Path::new(""), &[source]).unwrap();
+        assert_eq!(copied, vec![PathBuf::from("paper")]);
+        assert_eq!(
+            fs::read_to_string(root.join("paper/chapters/intro.tex")).unwrap(),
+            "intro"
+        );
+        assert!(!root.join("paper/.git").exists());
+        assert!(!root.join("paper/.spectrum").exists());
+        assert!(!root.join("paper/chapters/.git").exists());
+        assert!(!root.join("paper/chapters/.spectrum").exists());
+        assert!(!root.join("paper/.DS_Store").exists());
+    }
+
+    #[test]
+    fn uploads_stay_inside_the_project() {
+        let dir = project();
+        let root = dir.path();
+        let from = tempfile::tempdir().unwrap();
+        fs::write(from.path().join("a.tex"), "a").unwrap();
+        assert!(copy_into(root, Path::new("../out"), &[from.path().join("a.tex")]).is_err());
+        assert!(copy_into(root, Path::new(".spectrum"), &[from.path().join("a.tex")]).is_err());
+        assert!(copy_into(root, Path::new("missing"), &[from.path().join("a.tex")]).is_err());
+
+        // a folder can't be uploaded into itself, or it would copy its own copy for ever
+        fs::create_dir(root.join("figs")).unwrap();
+        fs::write(root.join("figs/a.tex"), "a").unwrap();
+        let err = copy_into(root, Path::new("figs"), &[root.join("figs")]).unwrap_err();
+        assert_eq!(err.title, "Can't upload a folder into itself");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn uploads_do_not_follow_links() {
+        let dir = project();
+        let root = dir.path();
+        let outside = tempfile::tempdir().unwrap();
+        fs::write(outside.path().join("secret"), "secret").unwrap();
+        std::os::unix::fs::symlink(outside.path().join("secret"), root.join("link.tex")).unwrap();
+        let copied = copy_into(root, Path::new(""), &[root.join("link.tex")]).unwrap();
+        assert_eq!(copied, Vec::<PathBuf>::new());
+        assert!(!root.join("link-2.tex").exists());
+        assert_eq!(
+            fs::read_to_string(outside.path().join("secret")).unwrap(),
+            "secret"
+        );
     }
 
     #[test]
