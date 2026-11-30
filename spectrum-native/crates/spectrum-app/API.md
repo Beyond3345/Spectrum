@@ -325,10 +325,17 @@ the crate; the ledger links here.
   `Section::OpeningFiles` (`settings/opening.rs`).
 - `update::{start(&paths, cx), check_now(window, cx), notice, banner_version, open_release_page, not_now, later, pill(theme, cx),
   banner(theme, cx), current(), set_for_test}`: the `Updates` global; every 5 min it asks whether the kept answer is due (setting
-  `updateCheck`); `$SPECTRUM_UPDATE_URL` stands in for GitHub. The sage pill sits before Compile (menu: Open the release page,
-  Not now); Home's banner (Later, Release page ↗) sits above the projects. 10e replaces "Release page" with the Update sheet.
-  "Check for updates" is in the palette (App), About and the app menu.
-- Snapshots `update-{pill,banner}-{default,narrow}-{light,dark}` (`SPECTRUM_SNAPSHOT_ONLY=update`).
+  `updateCheck`); `$SPECTRUM_UPDATE_URL` stands in for GitHub (its `/download/latest.json` is the manifest). The sage pill sits
+  before Compile; Home's banner (Later, Update; "Verified release (42 MB)" once the manifest is read) sits above the projects.
+  Both open the Update sheet. "Check for updates" is in the palette (App), About and the app menu.
+- Session 10e: `update::{open_sheet, close_sheet, skip, download_and_update, cancel_download, restart_to_update (deferred),
+  sheet(theme, cx), sheet_state(cx) -> Option<(Version, Option<Release>, Stage)>, show_sheet_for_test}`; `Stage::{Checking,
+  Ready, PageOnly(why), Ineligible(why), Downloading { done, total }, Restart(Handoff), Failed(why)}`, `Handoff::{Bundle(Staged)
+  (macOS), Setup(path)}`. The manifest is fetched once a newer version is noticed (`update/flow.rs`); the shell draws the sheet
+  over any screen. Restart flushes like quitting (`quit::flush_all`; stays with "Changes weren't saved"), hands off, quits.
+  main.rs runs `spectrum --apply-update …` as the macOS swap helper before anything else.
+- Snapshots `update-{pill,banner}-{default,narrow}-{light,dark}`, `update-sheet-{ready,downloading,restart,ineligible,fallback}-
+  {default,narrow}-{light,dark}` (`SPECTRUM_SNAPSHOT_ONLY=update`).
 
 ## Agent workspace (session 6e; `agent.rs`, `agent/*.rs`, `workspace/agent.rs`)
 

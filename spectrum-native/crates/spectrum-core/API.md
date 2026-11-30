@@ -87,7 +87,21 @@ the crate; the ledger links here.
   reads as no answer): `latest`, `due(now)` (a time from the future doesn't count), `notice(current)`, `banner(current, now)`;
   `load_check`, `update_check(file, f)` (locked read-modify-write), `hide`, `later`. Async (Tokio): `ask_latest(url)` (HEAD, no
   redirect, UA `Spectrum`, 10 s) → `Result<Version, UpdateError::{Unreachable, Answer(status), NoTag}>` (Display: user copy);
-  `check(file, url, now, force) -> Outcome { check, error, asked }`. Session 10e adds the signed manifest beside it.
+  `check(file, url, now, force) -> Outcome { check, error, asked }`.
+- Session 10e (U8–U13), all async on Tokio unless marked blocking:
+  `update::manifest`: `manifest_url(latest)` (`…/releases/latest/download/latest.json`), `fetch_release(url, current) ->
+  Result<Release { version, published_at, notes, asset: Asset { url, sha256, size } }, ManifestError>` (404 → `Missing`),
+  `verify(raw, sig_b64, current)` (Ed25519 `verify_strict` over the raw bytes with `assets/update-key.pub` before any JSON;
+  then version `notifies`, `TARGET`'s asset on https github.com / objects.githubusercontent.com, 64-hex SHA-256, 0 < size ≤
+  `MAX_ASSET`), `MAX_MANIFEST` 512 KiB. `update::download`: `download(&asset, &version, dir, &CancellationToken,
+  progress(done, total)) -> Result<PathBuf, DownloadError>` (`staging-<ver>.part` resumed with Range/206, restarted on 200;
+  SHA-256 before the rename to the URL's file name; mismatch or oversize deletes; Cancelled keeps the part), `updates_dir(&paths)`,
+  `sha256_file`, `sweep(dir)` (older than `STALE` 24 h; blocking). `update::macos` (macOS only; blocking): `can_self_update(exe)
+  -> Result<bundle, InstallError>` (not a bundle / AppTranslocation or read-only / folder not writable), `prepare(archive,
+  target, updates_dir, version) -> Staged { target, app, stage }` (safe `extract_app`: no absolute, `..`, escaping links or paths
+  through links; Info.plist version must match), `swap(&staged)` (rename aside, move in, roll back), `wait_for_exit(pid, timeout)`,
+  `hand_off(&staged)` (this executable with `HELPER_FLAG` `--apply-update`, detached), `run_helper(args)` (main.rs).
+  `update::windows`: `setup_args(pid)` (`--update --pid <pid> --silent`), `hand_off(setup)` (Windows; `CREATE_NO_WINDOW`).
 - `project::{OPENABLE, openable(path), open_file(registry, file, refused) -> (root, rel)}`: 2.8's `openFile` (deepest listed project;
   a carried `.spectrum/project.json` above; a chapter's document folder up to three up; `main.typ`/`main.md`; else its own folder;
   a lone Typst/Markdown file becomes the main file). Blocking.
