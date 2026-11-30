@@ -272,6 +272,13 @@ mod mac {
                 );
             });
         });
+        // the palette's Symbol sets… at the foot of the parts opens them in the Style
+        cx.simulate_click(
+            window.into(),
+            gpui_kit::point(px(103.), px(814.)),
+            gpui_kit::Modifiers::default(),
+        );
+        settle(cx);
         save(cx, window, &format!("composer-circuit-sets{tag}"));
     }
 

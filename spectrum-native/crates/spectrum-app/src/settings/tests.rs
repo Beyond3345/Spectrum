@@ -117,6 +117,10 @@ fn settings_round_trip_through_the_rows() {
             match field.kind {
                 Kind::Toggle(get, set) => {
                     let before = get(&load_app_settings(&file).unwrap());
+                    // the default search connection stays on (its own test covers the switches)
+                    if before && field.keys == ["searchConnections"] {
+                        continue;
+                    }
                     let after = update_app_settings(&file, |s| set(s, !before)).unwrap();
                     assert_eq!(get(&after), !before, "{}", field.label);
                     assert_eq!(
