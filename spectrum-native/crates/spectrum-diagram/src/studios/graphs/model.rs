@@ -8,9 +8,8 @@ use serde_json::{Map, Value, json};
 
 pub(super) const CM_PER_UNIT: f64 = 0.25;
 
-/// The shapes this build draws. 9e adds 2.8's others (states, cylinder, document, operator, stack,
-/// container, manual input, off-page, gain, takeoff, swimlane); a drawing with one opens as code.
-pub(super) const SHAPES: [(&str, &str); 10] = [
+/// Every shape 2.8's flowchart mode knows, as the palette and inspector name them.
+pub(super) const SHAPES: [(&str, &str); 22] = [
     ("rectangle", "Process"),
     ("rounded", "Rounded"),
     ("diamond", "Decision"),
@@ -21,6 +20,58 @@ pub(super) const SHAPES: [(&str, &str); 10] = [
     ("ellipse", "Ellipse"),
     ("text", "Text"),
     ("maths", "Maths"),
+    ("state", "State"),
+    ("accepting", "Accepting state"),
+    ("cylinder", "Cylinder"),
+    ("document", "Document"),
+    ("operator", "Operator"),
+    ("stack", "Stack"),
+    ("container", "Container"),
+    ("manualInput", "Manual input"),
+    ("offPage", "Off-page"),
+    ("gain", "Gain"),
+    ("takeoff", "Takeoff"),
+    ("swimlane", "Swimlane"),
+];
+
+/// The shapes this build's TikZ writer draws; a drawing with another opens as code until 9e's TikZ
+/// pass lands.
+pub(super) const TIKZ_SHAPES: [&str; 10] = [
+    "rectangle",
+    "rounded",
+    "circle",
+    "ellipse",
+    "diamond",
+    "parallelogram",
+    "trapezium",
+    "terminal",
+    "text",
+    "maths",
+];
+
+/// The shapes fletcher can write (2.8's `FLETCHER_SHAPES`): it has no document or stack of its own,
+/// and reads both back as a plain rectangle.
+pub(super) const FLETCHER_SHAPES: [&str; 20] = [
+    "rectangle",
+    "rounded",
+    "circle",
+    "ellipse",
+    "diamond",
+    "parallelogram",
+    "text",
+    "maths",
+    "state",
+    "accepting",
+    "cylinder",
+    "trapezium",
+    "operator",
+    "container",
+    "terminal",
+    "manualInput",
+    "offPage",
+    "gain",
+    "takeoff",
+    "swimlane",
 ];
 
 /// A new shape's size in grid units, and its text (2.8's `NEW`, `modes/tikz/code.ts`). Every size
@@ -195,10 +246,10 @@ impl FlowModel {
         self.boxes.iter().find(|b| b.id == id)
     }
 
-    /// Everything in it is something this build draws.
+    /// Everything in it is something this build's TikZ writer draws.
     pub fn drawable(&self) -> bool {
         self.boxes.iter().all(|b| {
-            SHAPES.iter().any(|(s, _)| *s == b.shape)
+            TIKZ_SHAPES.contains(&b.shape.as_str())
                 && b.initial.is_none()
                 && b.cells.is_none()
                 && b.repeat.is_none()

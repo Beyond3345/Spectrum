@@ -19,10 +19,77 @@ use crate::studio::{
     CodeContext, Field, FieldKind, FieldValue, Inspector, PaletteGroup, ParseError, Parsed,
     RawBlock, Studio, StudioError, StudioId, Tool, ToolKind,
 };
-use model::{FlowModel, SHAPES, Side, plain};
+use model::{FlowModel, SHAPES, Side, TIKZ_SHAPES, plain};
 use serde_json::{Value, json};
 
 pub struct Graphs;
+
+/// Whether a Typst picture is fletcher's: its package imported, or a `#diagram(` call.
+fn looks_like_fletcher(picture: &str) -> bool {
+    picture.lines().any(|line| {
+        let line = line.trim_start();
+        line.starts_with("#import \"@preview/fletcher:") || line.starts_with("#diagram(")
+    })
+}
+
+/// The diagram kinds a Mermaid file can open with (after its front matter and directives).
+const MERMAID_KINDS: [&str; 24] = [
+    "flowchart",
+    "graph",
+    "sequenceDiagram",
+    "classDiagram",
+    "classDiagram-v2",
+    "stateDiagram",
+    "stateDiagram-v2",
+    "erDiagram",
+    "journey",
+    "gantt",
+    "pie",
+    "quadrantChart",
+    "requirementDiagram",
+    "gitGraph",
+    "C4Context",
+    "mindmap",
+    "timeline",
+    "zenuml",
+    "sankey-beta",
+    "xychart-beta",
+    "block-beta",
+    "packet-beta",
+    "architecture-beta",
+    "kanban",
+];
+
+/// Whether a picture is a Mermaid diagram: its first line that isn't a directive, a comment or
+/// front matter opens with one of Mermaid's diagram kinds.
+fn looks_like_mermaid(picture: &str) -> bool {
+    let mut front_matter = false;
+    let mut seen_front_matter = false;
+    for line in picture.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with("%%") {
+            continue;
+        }
+        if line == "---" {
+            if !seen_front_matter {
+                seen_front_matter = true;
+                front_matter = true;
+            } else if front_matter {
+                front_matter = false;
+            }
+            continue;
+        }
+        if front_matter {
+            continue;
+        }
+        let kind = line
+            .split(|c: char| c.is_whitespace() || c == ';')
+            .next()
+            .unwrap_or_default();
+        return MERMAID_KINDS.contains(&kind);
+    }
+    false
+}
 
 fn read(drawing: &Drawing) -> Result<FlowModel, StudioError> {
     FlowModel::read(drawing.model()).map_err(StudioError::Model)
@@ -66,18 +133,57 @@ impl Studio for Graphs {
         StudioId::Graphs
     }
 
-    fn output(&self, _: &Drawing) -> &'static str {
-        "TikZ"
+    fn tabs(&self) -> &'static [&'static str] {
+        &["Flowchart", "Automata", "Control Blocks"]
+    }
+
+    fn tab_of(&self, drawing: &Drawing) -> usize {
+        let Ok(model) = read(drawing) else {
+            return 0;
+        };
+        if model
+            .boxes
+            .iter()
+            .any(|b| matches!(b.shape.as_str(), "state" | "accepting"))
+        {
+            1
+        } else if model.boxes.iter().any(|b| {
+            matches!(
+                b.shape.as_str(),
+                "gain" | "operator" | "takeoff" | "container" | "swimlane"
+            )
+        }) {
+            2
+        } else {
+            0
+        }
+    }
+
+    fn output(&self, drawing: &Drawing) -> &'static str {
+        match drawing.language() {
+            DiagramLanguage::Typst => "Typst (Fletcher)",
+            DiagramLanguage::Mermaid => "Mermaid",
+            DiagramLanguage::Tikz => "TikZ",
+        }
     }
 
     fn draws(&self, drawing: &Drawing) -> bool {
-        drawing.language() == DiagramLanguage::Tikz
-            && drawing.pkg() == Some("tikz")
-            && read(drawing).is_ok_and(|m| m.drawable())
+        match drawing.language() {
+            DiagramLanguage::Tikz => {
+                drawing.pkg() == Some("tikz") && read(drawing).is_ok_and(|m| m.drawable())
+            }
+            // a Typst diagram is fletcher's when its model is a flowchart's
+            DiagramLanguage::Typst => FlowModel::read(drawing.model()).is_ok(),
+            DiagramLanguage::Mermaid => mermaid::code(drawing.model()).is_ok(),
+        }
     }
 
     fn empty_model(&self, mode: &str) -> Option<Value> {
-        (mode == "tikz").then(model::empty)
+        match mode {
+            "tikz" | "fletcher" => Some(model::empty()),
+            "mermaid" => Some(mermaid::empty_model()),
+            _ => None,
+        }
     }
 
     fn version(&self, drawing: &Drawing) -> u8 {
@@ -88,15 +194,21 @@ impl Studio for Graphs {
         &self,
         drawing: &Drawing,
         raw: &[RawBlock],
-        _: &CodeContext,
+        context: &CodeContext,
     ) -> Result<DiagramCode, StudioError> {
-        let model = read(drawing)?;
-        if !model.drawable() {
-            return Err(StudioError::Unsupported(
-                "This flowchart has shapes or arrows this build doesn’t draw yet.".into(),
-            ));
+        match drawing.language() {
+            DiagramLanguage::Typst => fletcher::code(drawing.model(), raw, &context.typst_version),
+            DiagramLanguage::Mermaid => mermaid::code(drawing.model()),
+            DiagramLanguage::Tikz => {
+                let model = read(drawing)?;
+                if !model.drawable() {
+                    return Err(StudioError::Unsupported(
+                        "This flowchart has shapes or arrows this build doesn’t draw yet.".into(),
+                    ));
+                }
+                Ok(tikz::tikz_code(&model, raw))
+            }
         }
-        Ok(tikz::tikz_code(&model, raw))
     }
 
     fn parse(
@@ -105,17 +217,19 @@ impl Studio for Graphs {
         language: DiagramLanguage,
         current: Option<&Drawing>,
     ) -> Result<Parsed, ParseError> {
-        if language != DiagramLanguage::Tikz {
-            return Err(ParseError::new(
-                "Only TikZ flowcharts are drawn in this build.",
-            ));
+        match language {
+            DiagramLanguage::Tikz => parse::parse(picture, current.map(Drawing::model)),
+            DiagramLanguage::Typst => fletcher::parse(picture, current),
+            DiagramLanguage::Mermaid => Ok(mermaid::parse(picture)),
         }
-        parse::parse(picture, current.map(Drawing::model))
     }
 
     fn recognises(&self, picture: &str, language: DiagramLanguage) -> Option<&'static str> {
-        (language == DiagramLanguage::Tikz && parse::looks_like_a_flowchart(picture))
-            .then_some("tikz")
+        match language {
+            DiagramLanguage::Tikz => parse::looks_like_a_flowchart(picture).then_some("tikz"),
+            DiagramLanguage::Typst => looks_like_fletcher(picture).then_some("fletcher"),
+            DiagramLanguage::Mermaid => looks_like_mermaid(picture).then_some("mermaid"),
+        }
     }
 
     fn grid(&self, _: &Drawing) -> GridSpec {
@@ -144,8 +258,13 @@ impl Studio for Graphs {
         ]
     }
 
-    fn palette(&self, _: &Drawing, _: usize) -> Vec<PaletteGroup> {
-        canvas::palette()
+    fn palette(&self, drawing: &Drawing, tab: usize) -> Vec<PaletteGroup> {
+        match drawing.language() {
+            // Mermaid is written as code; its drawing comes from the renderer, not this palette.
+            DiagramLanguage::Mermaid => Vec::new(),
+            DiagramLanguage::Typst => canvas::palette(true, tab),
+            DiagramLanguage::Tikz => canvas::palette(false, tab),
+        }
     }
 
     fn gesture(&self, drawing: &mut Drawing, gesture: &Gesture) -> Option<Vec<String>> {
@@ -154,6 +273,10 @@ impl Studio for Graphs {
             Gesture::Place { tool, at } => {
                 let shape = tool.strip_prefix("shape:")?;
                 SHAPES.iter().find(|(s, _)| *s == shape)?;
+                // the palette only shows what the mode writes; a stray tool can't place the rest
+                if drawing.language() == DiagramLanguage::Tikz && !TIKZ_SHAPES.contains(&shape) {
+                    return None;
+                }
                 vec![model::place(&mut model, shape, *at)?]
             }
             Gesture::Move { ids, dx, dy } => {
@@ -199,6 +322,14 @@ impl Studio for Graphs {
                 .iter()
                 .find(|(s, _)| *s == b.shape)
                 .map_or("Box", |(_, l)| l);
+            // a TikZ drawing may only become a shape its writer draws; fletcher has them all
+            let shapes: Vec<(&str, &str)> = SHAPES
+                .iter()
+                .filter(|(shape, _)| {
+                    drawing.language() != DiagramLanguage::Tikz || TIKZ_SHAPES.contains(shape)
+                })
+                .copied()
+                .collect();
             let mut fields = vec![
                 field(
                     "text",
@@ -209,7 +340,7 @@ impl Studio for Graphs {
                 field(
                     "shape",
                     "Shape",
-                    choices(&SHAPES),
+                    choices(&shapes),
                     FieldValue::Text(b.shape.clone()),
                 ),
                 field("w", "Width", FieldKind::Number, FieldValue::Number(b.w)),
@@ -289,7 +420,11 @@ impl Studio for Graphs {
         let is_box = model.find(id).is_some();
         let set = match (is_box, field, value) {
             (true, "text", FieldValue::Text(text)) => Some(json!(text.replace(" \\\\ ", "\n"))),
-            (true, "shape", FieldValue::Text(shape)) if SHAPES.iter().any(|(s, _)| s == shape) => {
+            (true, "shape", FieldValue::Text(shape))
+                if SHAPES.iter().any(|(s, _)| s == shape)
+                    && (drawing.language() != DiagramLanguage::Tikz
+                        || TIKZ_SHAPES.contains(&shape.as_str())) =>
+            {
                 Some(json!(shape))
             }
             // in steps of 2, so the centre stays on the grid
