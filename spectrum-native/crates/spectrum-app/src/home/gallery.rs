@@ -15,7 +15,7 @@ use spectrum_theme::{RADIUS_CARD, RADIUS_CONTROL, SpectrumTheme};
 use spectrum_ui::input::{Input, InputEvent, InputState};
 use spectrum_ui::menu::PopupMenuItem;
 use spectrum_ui::{
-    PillButton, Segmented, SpectrumIcon, Tone, confirm, icon, menu_button, more_dots, sheet,
+    PillButton, Segmented, SpectrumIcon, Tone, confirm, icon, icon_menu_button, more_dots, sheet,
     show_notice,
 };
 
@@ -305,8 +305,9 @@ impl GalleryView {
         let entity = cx.entity();
         let menu_t = t.clone();
         let editing = self.drafts.contains(&t.id);
-        let more = menu_button(
+        let more = icon_menu_button(
             SharedString::from(format!("template-more-{}", t.id)),
+            "Template actions",
             div()
                 .px(px(4.))
                 .py(px(6.))

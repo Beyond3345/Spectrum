@@ -1,0 +1,111 @@
+use super::*;
+
+#[test]
+fn each_screen_lists_only_its_commands() {
+    let labels = |s| {
+        commands_for(s)
+            .into_iter()
+            .map(|c| c.label.into_owned())
+            .collect::<Vec<_>>()
+    };
+    let home = labels(ScreenKind::Home);
+    assert!(home.iter().any(|l| l == "New project…"));
+    assert!(home.iter().any(|l| l == "Show theme preview"));
+    assert!(!home.iter().any(|l| l == "New file…"));
+    assert!(!home.iter().any(|l| l == "Show projects"));
+    let workspace = labels(ScreenKind::Workspace);
+    assert!(workspace.iter().any(|l| l == BIN_LABEL));
+    assert!(workspace.iter().any(|l| l == "Show projects"));
+    assert!(!workspace.iter().any(|l| l == "New project…"));
+}
+
+#[test]
+fn every_settings_pane_has_a_palette_row() {
+    let panes = crate::settings::catalogue::Pane::ALL;
+    assert_eq!(panes.len(), 18, "the rail's 18 panes");
+    for screen in [
+        ScreenKind::Home,
+        ScreenKind::Workspace,
+        ScreenKind::ThemePreview,
+    ] {
+        let commands = commands_for(screen);
+        for pane in panes {
+            let label = format!("Settings: {}", pane.name());
+            assert!(
+                commands.iter().any(|c| c.label.as_ref() == label),
+                "{label} is missing on {screen:?}"
+            );
+        }
+    }
+    // the setup page has its own way in; CP1 puts panes on the app's other screens
+    assert!(
+        commands_for(ScreenKind::FirstRun)
+            .iter()
+            .all(|c| !c.label.starts_with("Settings: "))
+    );
+}
+
+#[test]
+fn every_tools_tab_has_a_palette_row() {
+    let commands = commands_for(ScreenKind::Workspace);
+    for tab in ToolsTab::ALL {
+        let label = format!("Tools: {}", tab.name());
+        assert!(
+            commands.iter().any(|c| c.label.as_ref() == label),
+            "{label} is missing"
+        );
+    }
+    // the Tools panel lives in a project only
+    assert!(
+        commands_for(ScreenKind::Home)
+            .iter()
+            .all(|c| !c.label.starts_with("Tools: "))
+    );
+}
+
+#[test]
+fn save_checkpoint_is_a_workspace_command() {
+    let workspace = commands_for(ScreenKind::Workspace);
+    assert!(
+        workspace
+            .iter()
+            .any(|c| c.label.as_ref() == "Save checkpoint"),
+        "the workspace lists Save checkpoint"
+    );
+    assert!(
+        commands_for(ScreenKind::Home)
+            .iter()
+            .all(|c| c.label.as_ref() != "Save checkpoint"),
+        "Home has no project to checkpoint"
+    );
+    let labels: Vec<_> = workspace.iter().map(|c| c.label.as_ref()).collect();
+    let found = spectrum_ui::fuzzy::rank("save checkpoint", &labels, false);
+    assert_eq!(labels[found[0].index], "Save checkpoint");
+}
+
+#[test]
+fn searching_a_settings_pane_or_tools_tab_ranks_it_first() {
+    let commands = commands_for(ScreenKind::Workspace);
+    let labels: Vec<_> = commands.iter().map(|c| c.label.as_ref()).collect();
+    for (query, first) in [
+        ("zotero", "Settings: Zotero"),
+        ("checkpoints", "Settings: Checkpoints"),
+        ("models", "Settings: Models"),
+        ("logs", "Tools: Logs"),
+    ] {
+        let found = spectrum_ui::fuzzy::rank(query, &labels, false);
+        assert_eq!(labels[found[0].index], first, "“{query}”");
+    }
+}
+
+#[test]
+fn the_palette_ranks_commands_by_name() {
+    let commands = commands_for(ScreenKind::Workspace);
+    let labels: Vec<_> = commands.iter().map(|c| c.label.as_ref()).collect();
+    let found = spectrum_ui::fuzzy::rank("theme", &labels, false);
+    assert_eq!(labels[found[0].index], "Show theme preview");
+    let found = spectrum_ui::fuzzy::rank("bin", &labels, false);
+    assert_eq!(labels[found[0].index], BIN_LABEL);
+    let found = spectrum_ui::fuzzy::rank("nf", &labels, false);
+    assert_eq!(labels[found[0].index], "New file…");
+}

@@ -3,12 +3,14 @@
 
 use super::SettingsView;
 use super::catalogue::Field;
+use super::mcp_check::{self, CheckState, Probe};
+use super::system::SettingsSync;
 use crate::runtime::spawn_tokio;
 use gpui_kit::{
     AnyElement, App, Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, Window,
     div, prelude::*, px,
 };
-use spectrum_ai::mcp::{McpServers, NewServer, VariableStore};
+use spectrum_ai::mcp::{McpServer, McpServers, NewServer, VariableStore};
 use spectrum_core::keystore::{KeyStore, SystemSecretStore};
 use spectrum_core::{AppPaths, UserNotice};
 use spectrum_git::github::{
@@ -18,6 +20,7 @@ use spectrum_references::{Endpoints, Http, Zotero};
 use spectrum_theme::SpectrumTheme;
 use spectrum_ui::input::Input;
 use spectrum_ui::{PillButton, Tone, field_box, setting_row, status_chip, toggle};
+use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -29,6 +32,35 @@ fn keys(paths: &AppPaths) -> KeyStore<SystemSecretStore> {
 fn mcp(paths: &AppPaths) -> Arc<McpServers> {
     let store: Arc<dyn VariableStore> = Arc::new(keys(paths));
     McpServers::new(paths.data_dir.clone(), store)
+}
+
+/// A server as Check starts it: its program and arguments, and the values of the variables it needs.
+fn probe_for(paths: &AppPaths, server: &McpServer) -> Probe {
+    let values: BTreeMap<String, String> = if server.env.is_empty() {
+        BTreeMap::new()
+    } else if server.env_why.is_some() {
+        // the key store would not hold them: they are in the file only this account reads
+        std::fs::read(paths.data_dir.join("mcp-variables.json"))
+            .ok()
+            .and_then(|bytes| {
+                serde_json::from_slice::<BTreeMap<String, BTreeMap<String, String>>>(&bytes).ok()
+            })
+            .and_then(|mut all| all.remove(&server.name))
+            .unwrap_or_default()
+    } else {
+        keys(paths)
+            .held_values(&format!("mcp:{}", server.name))
+            .unwrap_or_default()
+    };
+    Probe {
+        command: server.command.clone(),
+        args: server.args.clone(),
+        env: server
+            .env
+            .iter()
+            .filter_map(|name| values.get(name).map(|value| (name.clone(), value.clone())))
+            .collect(),
+    }
 }
 
 fn zotero(paths: &AppPaths) -> Zotero {
@@ -50,6 +82,16 @@ impl SettingsView {
         .detach();
     }
 
+    /// Shows `status` as the GitHub account without asking the keystore (snapshots).
+    pub fn set_github_status(
+        &mut self,
+        status: spectrum_git::github::AuthStatus,
+        cx: &mut Context<Self>,
+    ) {
+        self.state.github = Some(status);
+        cx.notify();
+    }
+
     fn github_token(&mut self, token: String, window: &mut Window, cx: &mut Context<Self>) {
         let paths = self.paths.clone();
         cx.spawn_in(window, async move |this, cx| {
@@ -62,7 +104,12 @@ impl SettingsView {
             .await;
             let _ = this.update_in(cx, |this, window, cx| {
                 match signed {
-                    Ok(Ok(status)) => this.state.github = Some(status),
+                    Ok(Ok(status)) => {
+                        this.state.github = Some(status);
+                        // this computer's settings and personas join the settings repository now,
+                        // before another computer's first share wins over them
+                        this.sync_settings_now(window, cx);
+                    }
                     Ok(Err(err)) => Self::say(window, cx, &err.notice(), Tone::Error),
                     Err(err) => tracing::error!(%err, "the sign-in didn't run"),
                 }
@@ -156,6 +203,110 @@ impl SettingsView {
         .detach();
     }
 
+    /// Sync settings now: the settings repository brought up to date both ways, then what it says.
+    pub(super) fn sync_settings_now(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.state.settings_sync == SettingsSync::Running {
+            return;
+        }
+        self.state.settings_sync = SettingsSync::Running;
+        let paths = self.paths.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            let done = spawn_tokio(crate::github::follow::follow(paths, false)).await;
+            let _ = this.update(cx, |this, cx| {
+                this.state.settings_sync = SettingsSync::Said(match done {
+                    Ok(Ok(followed)) => {
+                        if let Some(settings) = followed.settings {
+                            this.settings = settings;
+                            this.refresh_fields();
+                            cx.emit(super::SettingsEvent::Changed(Box::new(
+                                this.settings.clone(),
+                            )));
+                        }
+                        followed.note
+                    }
+                    Ok(Err(err)) => format!("Couldn’t sync: {err}"),
+                    Err(err) => format!("Couldn’t sync: {err}"),
+                });
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub(super) fn load_computer(&mut self, cx: &mut Context<Self>) {
+        let data_dir = self.paths.data_dir.clone();
+        cx.spawn(async move |this, cx| {
+            let name = cx
+                .background_spawn(
+                    async move { spectrum_git::read_computer(&data_dir).map(|m| m.name) },
+                )
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.state.computer = name.ok();
+                this.inputs.remove("computer-name");
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// This computer's name, as commits and the settings repository say it; cleared, the system's name.
+    pub(super) fn computer_section(
+        &mut self,
+        field: &Field,
+        found: bool,
+        theme: &SpectrumTheme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let Some(name) = self.state.computer.clone() else {
+            return setting_row(theme, field.label, field.help, found, div()).into_any_element();
+        };
+        let commit = Rc::new(
+            |v: &mut SettingsView, text: String, _: &mut Window, cx: &mut Context<Self>| {
+                if v.state.computer.as_deref() == Some(text.trim()) {
+                    return;
+                }
+                let data_dir = v.paths.data_dir.clone();
+                cx.spawn(async move |this, cx| {
+                    let named = cx
+                        .background_spawn(async move {
+                            spectrum_git::set_machine_name(&data_dir, &text).map(|m| m.name)
+                        })
+                        .await;
+                    let _ = this.update(cx, |this, cx| {
+                        match named {
+                            Ok(name) => this.state.computer = Some(name),
+                            Err(err) => tracing::warn!(%err, "can't keep this computer's name"),
+                        }
+                        // cleared, the field shows the system's name again
+                        this.inputs.remove("computer-name");
+                        cx.notify();
+                    });
+                })
+                .detach();
+            },
+        );
+        let input = self.input(
+            "computer-name",
+            &name,
+            "This computer",
+            false,
+            commit,
+            window,
+            cx,
+        );
+        setting_row(
+            theme,
+            field.label,
+            "How your other computers name this one, and what its backups to GitHub are called. Clear it to use the system’s name.",
+            found,
+            field_box(theme, 220.).child(Input::new(&input).appearance(false)),
+        )
+        .into_any_element()
+    }
+
     pub(super) fn github_section(
         &mut self,
         field: &Field,
@@ -187,7 +338,7 @@ impl SettingsView {
                 .child(setting_row(
                     theme,
                     "Keep my settings in a private repository",
-                    "Your settings, personas and skills in spectrum-settings on GitHub, for your other computers",
+                    "Appearance, editor, spelling, shortcuts, personas, your own skills, the folders on Home and tag colours follow you in spectrum-settings on GitHub. API keys, tokens and folders on disk stay on each computer.",
                     false,
                     toggle("github-repo", status.settings_repo, "Keep my settings in a private repository", {
                         let this = cx.entity().downgrade();
@@ -197,6 +348,27 @@ impl SettingsView {
                         }
                     }),
                 ))
+                .when(status.settings_repo, |d| {
+                    let syncing = self.state.settings_sync == SettingsSync::Running;
+                    let note = match &self.state.settings_sync {
+                        SettingsSync::Running => "Syncing…".to_owned(),
+                        SettingsSync::Said(said) => said.clone(),
+                        SettingsSync::Idle => {
+                            "Spectrum also syncs them at start and after each change".into()
+                        }
+                    };
+                    d.child(setting_row(
+                        theme,
+                        "Sync settings now",
+                        note,
+                        false,
+                        PillButton::secondary("github-sync-settings", "Sync now")
+                            .disabled(syncing)
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.sync_settings_now(window, cx);
+                            })),
+                    ))
+                })
                 .into_any_element();
         }
         let commit = Rc::new(
@@ -359,8 +531,39 @@ impl SettingsView {
         .detach();
     }
 
+    /// Starts a stdio server off the UI thread and shows what it lists, or why it gave nothing.
+    fn check_mcp(&mut self, server: McpServer, cx: &mut Context<Self>) {
+        let name = server.name.clone();
+        self.state
+            .mcp_checks
+            .insert(name.clone(), CheckState::Checking);
+        let paths = self.paths.clone();
+        cx.spawn(async move |this, cx| {
+            let probe = cx
+                .background_spawn(async move { probe_for(&paths, &server) })
+                .await;
+            let found = spawn_tokio(async move { mcp_check::check(&probe).await }).await;
+            let state = match found {
+                Ok(Ok(tools)) => CheckState::Found(tools),
+                Ok(Err(why)) => CheckState::Failed(why.to_string()),
+                Err(err) => CheckState::Failed(format!("The check couldn’t run: {err}")),
+            };
+            let _ = this.update(cx, |this, cx| {
+                this.state.mcp_checks.insert(name, state);
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
     /// Adds, removes or switches a server, then lists them again.
     fn mcp_change(&mut self, change: McpChange, window: &mut Window, cx: &mut Context<Self>) {
+        // a removed server's last check goes with it, so a new server of that name doesn't wear it
+        let removed = match &change {
+            McpChange::Remove(name) => Some(name.clone()),
+            _ => None,
+        };
         let paths = self.paths.clone();
         cx.spawn_in(window, async move |this, cx| {
             let done = spawn_tokio(async move {
@@ -383,6 +586,9 @@ impl SettingsView {
                     );
                 }
                 this.forget_fields("mcp-");
+                if let Some(name) = removed {
+                    this.state.mcp_checks.remove(&name);
+                }
                 this.load_mcp(cx);
             });
         })
@@ -424,17 +630,36 @@ impl SettingsView {
                     .collect::<Vec<_>>()
                     .join(" ")
             });
+            let check = self.state.mcp_checks.get(&server.name);
+            let checking = matches!(check, Some(CheckState::Checking));
+            // the row keeps its command, and what Check found after it
+            let help = match check {
+                Some(CheckState::Found(tools)) => format!("{what} · {}", mcp_check::summary(tools)),
+                Some(CheckState::Failed(why)) => format!("{what} · Check failed: {why}"),
+                _ => what,
+            };
             let (n1, n2) = (server.name.clone(), server.name.clone());
+            let to_check = server.clone();
             let this = cx.entity().downgrade();
+            let button = PillButton::secondary(
+                SharedString::from(format!("mcp-check-{ix}")),
+                if checking { "Checking…" } else { "Check" },
+            )
+            .disabled(checking)
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.check_mcp(to_check.clone(), cx);
+            }));
             out = out.child(setting_row(
                 theme,
                 server.name.clone(),
-                what,
+                help,
                 false,
                 div()
                     .flex()
                     .items_center()
                     .gap(px(6.))
+                    // a Streamable HTTP address has no program to start
+                    .when(server.url.is_none(), |d| d.child(button))
                     .child(toggle(
                         SharedString::from(format!("mcp-on-{ix}")),
                         server.on,

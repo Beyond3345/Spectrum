@@ -67,8 +67,12 @@ impl Todos {
                     }
                 }),
                 cx.subscribe_in(&panel, window, |this, _, event: &TodosEvent, window, cx| {
-                    let TodosEvent::Open { id, link } = event;
-                    this.open_todo_link(id.as_deref(), link, window, cx);
+                    match event {
+                        TodosEvent::Open { id, link } => {
+                            this.open_todo_link(id.as_deref(), link, window, cx);
+                        }
+                        TodosEvent::SendToAgent(id) => this.todo_to_agent(id, window, cx),
+                    }
                 }),
             ];
         Self {

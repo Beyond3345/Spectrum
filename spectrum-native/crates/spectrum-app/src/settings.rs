@@ -5,11 +5,14 @@
 //! Every change is written at once through `spectrum_core::settings::update_app_settings` (atomic,
 //! unknown fields kept) and handed to the shell (`SettingsEvent::Changed`), which applies it live.
 
+pub(crate) mod agents;
 pub mod apply;
 pub mod catalogue;
 mod engines;
 mod languages;
 mod lists;
+pub(crate) mod mcp_check;
+mod opening;
 mod people;
 mod providers;
 mod providers_view;
@@ -197,6 +200,14 @@ impl SettingsView {
         cx.notify();
     }
 
+    /// Another computer's settings were taken in (the settings repository): shown here at once. They
+    /// are saved already, so nothing is written or told to the shell.
+    pub fn take_settings(&mut self, settings: AppSettings, cx: &mut Context<Self>) {
+        self.settings = settings;
+        self.refresh_fields();
+        cx.notify();
+    }
+
     /// Settings were replaced as a whole (restore defaults): the fields read them afresh.
     pub(crate) fn refresh_fields(&mut self) {
         self.inputs.clear();
@@ -299,8 +310,12 @@ impl SettingsView {
                 self.load_languages(cx);
             }
             Pane::GitHub => self.load_github(cx),
+            Pane::Projects => self.load_computer(cx),
             Pane::Zotero => self.load_zotero(cx),
-            Pane::Agents => self.load_mcp(cx),
+            Pane::Agents => {
+                self.load_mcp(cx);
+                self.load_agents(cx);
+            }
             Pane::Skills => self.load_skills(cx),
             _ => {}
         }
@@ -520,6 +535,7 @@ impl SettingsView {
                 self.projects_folder_section(field, found, theme, window, cx)
             }
             Section::About => self.about_section(field, found, theme, cx),
+            Section::OpeningFiles => self.opening_section(field, found, theme, cx),
             Section::EditorColours => self.colours_section(field, found, theme, window, cx),
             Section::Typst => self.typst_section(field, found, theme, cx),
             Section::Pandoc => self.pandoc_section(field, found, theme, cx),
@@ -529,6 +545,7 @@ impl SettingsView {
             Section::Snippets => self.snippets_section(theme, window, cx),
             Section::ClearCheckpoints => self.checkpoints_section(field, found, theme, cx),
             Section::GitHub => self.github_section(field, found, theme, window, cx),
+            Section::ComputerName => self.computer_section(field, found, theme, window, cx),
             Section::Providers => self.providers_section(theme, window, cx),
             Section::Models => self.models_section(theme, cx),
             Section::Prices => self.prices_section(field, found, theme, window, cx),
@@ -537,8 +554,8 @@ impl SettingsView {
             Section::PinnedSources => self.pinned_section(field, found, theme, cx),
             Section::Zotero => self.zotero_section(field, found, theme, cx),
             Section::Skills => self.skills_section(theme, window, cx),
-            // session 6f (agent cards) builds these; until then they say so
-            Section::LocalAgents | Section::NotYet => rows::not_yet(field, found, theme),
+            Section::LocalAgents => self.local_agents_section(field, found, theme, window, cx),
+            Section::NotYet => rows::not_yet(field, found, theme),
         }
     }
 }

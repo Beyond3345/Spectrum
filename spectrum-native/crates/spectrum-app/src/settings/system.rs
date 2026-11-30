@@ -20,6 +20,15 @@ use std::fmt::Write as _;
 use std::path::PathBuf;
 use std::rc::Rc;
 
+/// Sync settings now: running, or what it last said.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) enum SettingsSync {
+    #[default]
+    Idle,
+    Running,
+    Said(String),
+}
+
 /// What the panes looked up or are in the middle of.
 #[derive(Default)]
 pub(crate) struct PaneState {
@@ -34,11 +43,16 @@ pub(crate) struct PaneState {
     pub downloading: Option<(String, u64, Option<u64>)>,
     pub dictionary: Option<Vec<String>>,
     pub github: Option<spectrum_git::github::AuthStatus>,
+    /// This computer's name (`computer.json`).
+    pub computer: Option<String>,
+    pub settings_sync: SettingsSync,
     /// A device sign-in's code and the page to enter it on.
     pub device: Option<(String, String)>,
     pub device_cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     pub zotero: Option<spectrum_references::ZoteroStatus>,
     pub mcp: Option<Vec<spectrum_ai::mcp::McpServer>>,
+    /// Check's answer for each MCP server, by name.
+    pub mcp_checks: std::collections::HashMap<String, super::mcp_check::CheckState>,
     /// The shortcut waiting for its keys, what was wrong with the last ones, and the key listener.
     pub recording: Option<&'static str>,
     pub record_problem: Option<(String, String)>,
@@ -55,6 +69,10 @@ pub(crate) struct PaneState {
     pub dark_colours: bool,
     pub licences: bool,
     pub skills: super::skills::SkillsState,
+    /// Opening files: which app opens each kind, as the system said (session 10a).
+    pub opening: super::opening::OpeningState,
+    /// Settings › Agents' cards (session 6f).
+    pub agents: super::agents::AgentsState,
 }
 
 const NOTICES: &str = include_str!("../../../../../THIRD_PARTY_NOTICES.md");
@@ -475,6 +493,15 @@ impl SettingsView {
                             }),
                         ),
                     ),
+            ))
+            .child(setting_row(
+                theme,
+                "Check for updates",
+                "Asks GitHub’s release page now and says what it found",
+                false,
+                PillButton::secondary("about-updates", "Check now").on_click(|_, window, cx| {
+                    crate::update::check_now(window, cx);
+                }),
             ))
             .child(setting_row(
                 theme,

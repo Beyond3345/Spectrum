@@ -6,7 +6,9 @@
 use super::{ComposerEvent, ComposerOptions, ComposerView};
 use crate::format::tests::fixtures;
 use crate::format::{DiagramCode, DiagramLanguage, Drawing};
-use crate::preview::{PreviewCompiler, PreviewError, PreviewJob, PreviewOutcome, SheetOutcome};
+use crate::preview::{
+    PreviewCompiler, PreviewError, PreviewJob, PreviewOutcome, PreviewStatus, SheetOutcome,
+};
 use crate::scene::{Gesture, Scene};
 use crate::session::Tab;
 use crate::studio::{
@@ -89,6 +91,28 @@ fn composer_with<'a>(
     (view, stub, cx)
 }
 
+/// Runs what is ready until the preview has its answer. A compile that made a PDF has its page
+/// drawn before it shows, and where PDFium is installed (`cargo xtask fetch-pdfium`) that is asked
+/// of PDFium's own thread: the test's executor neither waits for that thread nor, unless parking
+/// is allowed, lets it wake a task. Without this the test passed or failed by whether PDFium was
+/// there.
+fn preview_settled(view: &Entity<ComposerView>, cx: &mut VisualTestContext) {
+    cx.executor().allow_parking();
+    for _ in 0..1000 {
+        cx.run_until_parked();
+        let compiling = cx.update(|_, cx| {
+            view.read(cx)
+                .editor()
+                .is_some_and(|e| e.preview.status == PreviewStatus::Compiling)
+        });
+        if !compiling {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    panic!("the preview was still compiling after five seconds");
+}
+
 #[gpui_kit::test]
 fn a_2_8_file_opens_on_the_canvas_and_previews_without_being_written(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
@@ -162,7 +186,7 @@ fn typing_in_code_saves_and_compiles_once_it_rests(cx: &mut TestAppContext) {
     assert_eq!(stub.jobs.lock().unwrap().len(), 1, "not until typing rests");
 
     cx.executor().advance_clock(Duration::from_millis(800));
-    cx.run_until_parked();
+    preview_settled(&view, cx);
     assert_eq!(stub.jobs.lock().unwrap().len(), 2);
     assert_eq!(*saved.lock().unwrap(), ["diagrams/flow.tex"]);
     let on_disk = std::fs::read_to_string(&file).unwrap();

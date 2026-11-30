@@ -15,7 +15,7 @@ mod sheet;
 
 pub use buttons::{IconButton, SplitButton, prism_bar};
 pub use controls::{FileRow, PalettePill, Segmented, card, key_tag, pane_bar, panel, sidebar_tabs};
-pub use notice::{Tone, confirm, notice_message, show_notice, show_undo};
+pub use notice::{Tone, ask, confirm, notice_message, show_notice, show_undo};
 pub use palette::{PaletteEvent, PaletteItem, PaletteText, PaletteView};
 pub use rows::{
     choice_menu, field_box, pick_menu, setting_heading, setting_row, status_chip, toggle,
@@ -25,7 +25,8 @@ pub use rows::{
 pub use gpui_kit::assets::IconName;
 pub use icons::{Assets, Icon, SpectrumIcon, folder_symbol, icon};
 pub use sheet::{
-    PillButton, dot, menu_button, more_dots, pastel, sheet, sheet_actions, spectrum_mark, tip,
+    PillButton, dot, icon_menu_button, menu_button, more_dots, pastel, sheet, sheet_actions,
+    spectrum_mark, tip,
 };
 
 /// Text fields: a kit input with Spectrum's theme applied through spectrum-theme.
@@ -34,15 +35,8 @@ pub mod input {
     pub use gpui_kit::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
 }
 
-/// Right-click menus.
-pub mod menu {
-    pub use gpui_kit::component::menu::{ContextMenuExt, DropdownMenu, PopupMenu, PopupMenuItem};
-
-    /// A line icon (or a Lucide one) for a menu row (`PopupMenuItem::icon`, `submenu_with_icon`).
-    pub fn menu_icon(icon: impl Into<crate::Icon>) -> gpui_kit::component::Icon {
-        gpui_kit::component::Icon::empty().path(icon.into().path())
-    }
-}
+/// Popup menus: the kit's menu types and triggers, and Spectrum's keyboard-operated `MenuButton`.
+pub mod menu;
 
 /// The icon-size slider.
 pub mod slider {

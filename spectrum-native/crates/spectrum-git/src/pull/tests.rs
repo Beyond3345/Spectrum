@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 use serde_json::{Value, json};
 
 use super::*;
+
+mod fixtures;
 use crate::repo::{
     CommitOptions, clone_into, commit_all, fetch_origin, init_repo, push_origin, set_remote,
 };
@@ -55,6 +57,7 @@ fn merge(root: &Path, allow_deletions: bool) -> Result<PullResult> {
             side: &|_| None,
             message: "Pull from GitHub",
             checkpoint: true,
+            research: None,
         },
     )
 }

@@ -15,6 +15,7 @@ mod actions;
 mod content;
 mod customise;
 mod gallery;
+mod github;
 mod projects;
 mod sheet_view;
 mod sheets;
@@ -33,6 +34,24 @@ pub use projects::{
     time_ago,
 };
 pub(crate) use sheets::{templates, templates_dir};
+
+/// The folders that can't be a project: the drive, home, Desktop, Documents, Downloads, the data and
+/// projects folders and sync apps' own folders (2.8's `resolveExistingFolder`).
+pub fn refused_folders(paths: &AppPaths) -> Vec<std::path::PathBuf> {
+    let mut refused = vec![paths.data_dir.clone(), paths.projects_dir.clone()];
+    if let Some(home) = std::env::home_dir() {
+        for name in ["Desktop", "Downloads", "Documents"] {
+            refused.push(home.join(name));
+        }
+        refused.extend(
+            spectrum_core::paths::detect_sync_roots(&home)
+                .into_iter()
+                .map(|r| r.path),
+        );
+        refused.push(home);
+    }
+    refused
+}
 use spectrum_core::folders::{self, HomePrefs, Layout, ProjectFolders};
 use spectrum_core::settings::{load_app_settings, update_app_settings};
 use spectrum_core::{AppPaths, CoreError, UserNotice};
@@ -84,6 +103,8 @@ pub struct HomeView {
     icon_size: Entity<SliderState>,
     thumbs: HashMap<String, Arc<RenderImage>>,
     sheet: Option<sheets::Sheet>,
+    /// The GitHub view's repositories (session 8b).
+    github: github::GitHubView,
     subscriptions: Vec<Subscription>,
 }
 
@@ -151,6 +172,7 @@ impl HomeView {
             icon_size,
             thumbs: HashMap::new(),
             sheet: None,
+            github: github::GitHubView::default(),
             subscriptions: vec![search_sub, size_sub],
         };
         this.reload(window, cx);
@@ -202,6 +224,9 @@ impl HomeView {
     }
 
     pub fn go(&mut self, place: Place, cx: &mut Context<Self>) {
+        if place == Place::GitHub {
+            self.load_github(cx);
+        }
         self.place = place;
         cx.notify();
     }
@@ -416,7 +441,7 @@ impl HomeView {
             .bg(theme.bg_app)
             .border_color(theme.border)
             .child(
-                spectrum_ui::title_bar_row()
+                crate::window_state::title_row(window)
                     .child(
                         div()
                             .flex_shrink(1.)

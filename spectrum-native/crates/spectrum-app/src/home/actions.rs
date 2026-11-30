@@ -56,6 +56,7 @@ impl HomeView {
             p.clone(),
             p.clone(),
         );
+        let sync = p.clone();
         if p.missing {
             return menu
                 .item(item(entity, "Locate…", move |this, w, cx| {
@@ -88,6 +89,9 @@ impl HomeView {
         }))
         .item(item(entity, FILE_MANAGER, move |_, _, cx| {
             cx.reveal_path(&g.path);
+        }))
+        .item(item(entity, "Sync with GitHub", move |this, w, cx| {
+            this.sync_project(&sync, w, cx);
         }))
         .separator()
         .item(item(
@@ -457,21 +461,7 @@ impl HomeView {
     /// The folders that can't be a project: the drive, home, Desktop, Documents, Downloads, the data and
     /// projects folders and sync apps' own folders (2.8's `resolveExistingFolder`).
     fn refused_folders(&self) -> Vec<PathBuf> {
-        let mut refused = vec![self.paths.data_dir.clone(), self.paths.projects_dir.clone()];
-        if let Some(home) = std::env::home_dir() {
-            for name in ["Desktop", "Downloads", "Documents"] {
-                refused.push(home.join(name));
-            }
-            refused.push(home);
-        }
-        if let Some(home) = std::env::home_dir() {
-            refused.extend(
-                spectrum_core::paths::detect_sync_roots(&home)
-                    .into_iter()
-                    .map(|r| r.path),
-            );
-        }
-        refused
+        super::refused_folders(&self.paths)
     }
 
     fn locate(&mut self, p: &ProjectCard, window: &mut Window, cx: &mut Context<Self>) {
@@ -532,27 +522,20 @@ impl HomeView {
 
     /// Open existing folder…: the folder becomes a project in place, in the open Home folder.
     pub(super) fn open_existing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let file = self.paths.registry_file();
-        let refused = self.refused_folders();
+        let paths = self.paths.clone();
         self.pick_folder(window, cx, move |this, folder, window, cx| {
-            let real = std::fs::canonicalize(&folder).unwrap_or_else(|_| folder.clone());
-            if refused
-                .iter()
-                .any(|r| std::fs::canonicalize(r).unwrap_or_else(|_| r.clone()) == real)
-                || real.parent().is_none()
-            {
-                let notice = UserNotice::new(
-                    "Couldn’t use that folder",
-                    "That folder can’t be used as a project. Choose a folder inside it.",
-                );
-                show_notice(window, cx, &notice, Tone::Error);
-                return;
-            }
-            let file = file.clone();
             this.background(
                 window,
                 cx,
-                move || project::open_folder(&file, &folder),
+                move || {
+                    let refused = super::refused_folders(&paths);
+                    let home = std::env::home_dir().unwrap_or_default();
+                    let roots = spectrum_core::paths::detect_sync_roots(&home);
+                    let root =
+                        project::check_open_folder(&paths, &folder, &refused, &home, &roots)?;
+                    crate::file_ops::migrate_project_layout(&root)?;
+                    project::open_folder(&paths.registry_file(), &root)
+                },
                 |this, (root, meta), window, cx| this.made(root, &meta.id, window, cx),
             );
         });

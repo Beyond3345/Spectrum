@@ -1,0 +1,310 @@
+//! The agent workspace with a scripted model (no network): a turn's proposal waits in the tray, the thread
+//! is kept in 2.8's chat file, Apply all saves one "Before AI changes" checkpoint and writes the file, an
+//! overlap with the user's edits keeps theirs on Keep mine, a proposed deletion goes to the Bin, and Reject
+//! all leaves the files alone.
+#![allow(clippy::unwrap_used, reason = "test helpers outside #[test] functions")]
+
+use std::collections::VecDeque;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use futures::StreamExt as _;
+use futures::future::BoxFuture;
+use gpui_kit::base::Root;
+use gpui_kit::{AppContext as _, Entity, TestAppContext, VisualTestContext, px, size};
+use serde_json::{Value, json};
+use spectrum_ai::agent::Model;
+use spectrum_ai::{AssistantMessage, EventStream, Request, StopReason, StreamEvent, ToolCall};
+use spectrum_app::agent::AgentPanel;
+use spectrum_app::shell::ShellView;
+use spectrum_app::workspace::WorkspaceView;
+use spectrum_core::AppPaths;
+use spectrum_theme::{ColourStyle, ThemeMode};
+
+/// Each call's reply: a tool call or the last words.
+enum Reply {
+    Call(&'static str, Value),
+    Text(&'static str),
+}
+
+struct Script(Mutex<VecDeque<Reply>>);
+
+impl Model for Script {
+    fn stream(&self, _: Request) -> EventStream {
+        let (reason, message) = match self.0.lock().unwrap().pop_front() {
+            Some(Reply::Call(name, arguments)) => (
+                StopReason::ToolUse,
+                AssistantMessage {
+                    text: String::new(),
+                    tool_calls: vec![ToolCall {
+                        id: format!("call-{name}"),
+                        name: name.to_owned(),
+                        arguments,
+                    }],
+                    replay: None,
+                },
+            ),
+            Some(Reply::Text(text)) => (
+                StopReason::EndTurn,
+                AssistantMessage {
+                    text: text.to_owned(),
+                    tool_calls: Vec::new(),
+                    replay: None,
+                },
+            ),
+            None => (
+                StopReason::EndTurn,
+                AssistantMessage {
+                    text: "Nothing more.".into(),
+                    tool_calls: Vec::new(),
+                    replay: None,
+                },
+            ),
+        };
+        let mut events = Vec::new();
+        if !message.text.is_empty() {
+            events.push(StreamEvent::TextDelta(message.text.clone()));
+        }
+        events.push(StreamEvent::Stop { reason, message });
+        futures::stream::iter(events).boxed()
+    }
+
+    fn key(&self) -> String {
+        "test\nscripted".into()
+    }
+
+    fn name(&self) -> String {
+        "scripted".into()
+    }
+
+    fn reads_images(&self) -> BoxFuture<'_, bool> {
+        Box::pin(async { false })
+    }
+}
+
+const NOTES: &str = "First line.\nA sentense with a typo.\nLast line.\n";
+
+struct Setup<'a> {
+    cx: &'a mut VisualTestContext,
+    workspace: Entity<WorkspaceView>,
+    panel: Entity<AgentPanel>,
+    root: PathBuf,
+    _dir: tempfile::TempDir,
+}
+
+fn open(cx: &mut TestAppContext, replies: Vec<Reply>) -> Setup<'_> {
+    cx.executor().allow_parking();
+    let _ = spectrum_app::runtime::init();
+    let dir = tempfile::tempdir().unwrap();
+    let base = std::fs::canonicalize(dir.path()).unwrap();
+    let root = base.join("project");
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(root.join("notes.txt"), NOTES).unwrap();
+    std::fs::write(root.join("old.txt"), "Not needed.\n").unwrap();
+    let data = base.join("data");
+    std::fs::create_dir_all(&data).unwrap();
+    std::fs::write(
+        data.join("settings.json"),
+        r#"{"compileAfterApply": false}"#,
+    )
+    .unwrap();
+    let paths = AppPaths::new(data.clone(), data.join("logs"), base.join("Spectrum"));
+    cx.update(|cx| spectrum_app::init(ThemeMode::Light, ColourStyle::Spectrum, cx));
+    let mut shell = None;
+    let window = cx.add_window(|window, cx| {
+        let view = cx.new(|cx| ShellView::new(paths, window, cx));
+        shell = Some(view.clone());
+        Root::new(view, window, cx)
+    });
+    let shell = shell.unwrap();
+    let cx = VisualTestContext::from_window(window.into(), cx).into_mut();
+    cx.simulate_resize(size(px(1280.), px(800.)));
+    let project = root.clone();
+    cx.update(|window, cx| shell.update(cx, |s, cx| s.open_project(project, window, cx)));
+    let workspace = cx.read(|cx| shell.read(cx).workspace()).unwrap();
+    let model: Arc<dyn Model> = Arc::new(Script(Mutex::new(replies.into())));
+    cx.update(|window, cx| {
+        workspace.update(cx, |w, cx| {
+            w.set_agent_model(model, cx);
+            w.set_agent_open(true, window, cx);
+        });
+    });
+    let panel = cx.read(|cx| workspace.read(cx).agent()).unwrap();
+    Setup {
+        cx,
+        workspace,
+        panel,
+        root,
+        _dir: dir,
+    }
+}
+
+impl Setup<'_> {
+    fn wait(&mut self, what: &str, done: impl Fn(&AgentPanel, &PathBuf) -> bool) {
+        for _ in 0..400 {
+            self.cx.executor().advance_clock(Duration::from_millis(50));
+            self.cx.run_until_parked();
+            let panel = self.panel.clone();
+            if self.cx.read(|cx| done(panel.read(cx), &self.root)) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let panel = self.panel.clone();
+        let state = self.cx.read(|cx| {
+            let p = panel.read(cx);
+            format!(
+                "running {} messages {:?}",
+                p.is_running(),
+                p.thread().messages
+            )
+        });
+        panic!("timed out waiting for {what}: {state}");
+    }
+
+    fn send(&mut self, text: &str) {
+        let panel = self.panel.clone();
+        self.cx
+            .update(|_, cx| panel.update(cx, |p, cx| p.send_message(text, cx)));
+        self.wait("the turn to end", |p, _| !p.is_running());
+    }
+
+    fn checkpoints(&self) -> usize {
+        spectrum_git::history::list(&self.root)
+            .unwrap_or_default()
+            .iter()
+            .filter(|c| c.label == "Before AI changes")
+            .count()
+    }
+}
+
+fn read(root: &std::path::Path, rel: &str) -> String {
+    std::fs::read_to_string(root.join(rel)).unwrap_or_default()
+}
+
+#[gpui_kit::test]
+fn a_proposal_waits_in_the_tray_and_apply_all_writes_it_after_one_checkpoint(
+    cx: &mut TestAppContext,
+) {
+    let mut s = open(
+        cx,
+        vec![
+            Reply::Call(
+                "edit_file",
+                json!({ "path": "notes.txt", "old": "A sentense with a typo.", "new": "A sentence with a typo." }),
+            ),
+            Reply::Text("Fixed the typo."),
+        ],
+    );
+    s.send("Fix the typo in notes.txt");
+    s.wait("the tray", |p, _| p.tray().len() == 1);
+    assert_eq!(
+        read(&s.root, "notes.txt"),
+        NOTES,
+        "nothing written before the review"
+    );
+    let thread = s.cx.read(|cx| s.panel.read(cx).thread().clone());
+    assert!(thread.agent);
+    assert_eq!(thread.messages.len(), 2);
+    assert_eq!(thread.messages[1].content, "Fixed the typo.");
+    let id = thread.id.clone();
+    s.wait("the thread file", move |_, root| {
+        root.join(".spectrum/chats")
+            .join(format!("{id}.json"))
+            .exists()
+    });
+    // the Agent button's dot says there is something to review
+    let dot = s.cx.read(|cx| s.workspace.read(cx).agent_dot(cx));
+    assert_eq!(dot, Some(spectrum_app::agent::Dot::Review));
+
+    let panel = s.panel.clone();
+    s.cx.update(|_, cx| panel.update(cx, |p, cx| p.settle_all(true, cx)));
+    s.wait("the write", |p, root| {
+        p.tray().is_empty() && read(root, "notes.txt").contains("sentence")
+    });
+    assert_eq!(
+        read(&s.root, "notes.txt"),
+        "First line.\nA sentence with a typo.\nLast line.\n"
+    );
+    assert_eq!(s.checkpoints(), 1, "one Before AI changes checkpoint");
+}
+
+#[gpui_kit::test]
+fn keep_mine_keeps_the_users_overlapping_edit_and_a_deletion_goes_to_the_bin(
+    cx: &mut TestAppContext,
+) {
+    let mut s = open(
+        cx,
+        vec![
+            Reply::Call(
+                "edit_file",
+                json!({ "path": "notes.txt", "old": "A sentense with a typo.", "new": "A sentence with a typo." }),
+            ),
+            Reply::Call("delete_file", json!({ "path": "old.txt" })),
+            Reply::Text("Fixed the typo and removed old.txt."),
+        ],
+    );
+    s.send("Tidy up");
+    s.wait("the tray", |p, _| p.tray().len() == 2);
+    // the user changes the same line before reviewing
+    std::fs::write(
+        s.root.join("notes.txt"),
+        "First line.\nMy own words.\nLast line.\n",
+    )
+    .unwrap();
+    let panel = s.panel.clone();
+    s.cx.update(|_, cx| panel.update(cx, AgentPanel::refresh_tray));
+    s.wait("the overlap", |p, _| {
+        p.tray()
+            .iter()
+            .any(spectrum_app::agent::tray::TrayChange::overlaps)
+    });
+    s.cx.update(|window, cx| panel.update(cx, |p, cx| p.open_review(window, cx)));
+    s.cx.run_until_parked();
+    // the review lists the change first, then the deletion: Keep mine on the change
+    s.cx.update(|_, cx| panel.update(cx, |p, cx| p.reject_hunk(0, 0, cx)));
+    s.wait("the change closed", |p, _| p.tray().len() == 1);
+    assert_eq!(
+        read(&s.root, "notes.txt"),
+        "First line.\nMy own words.\nLast line.\n"
+    );
+    // the Bin may be out of reach (a test runner Finder won't answer): then nothing is lost
+    let probe = s.root.join("probe.txt");
+    std::fs::write(&probe, "x").unwrap();
+    let bin = trash::delete(&probe).is_ok() && !probe.exists();
+    s.cx.update(|_, cx| panel.update(cx, |p, cx| p.settle_all(true, cx)));
+    if bin {
+        s.wait("the deletion", |p, root| {
+            p.tray().is_empty() && !root.join("old.txt").exists()
+        });
+    } else {
+        s.wait("the apply to fail", |p, _| p.tray().len() == 1);
+        assert!(
+            s.root.join("old.txt").exists(),
+            "kept when the Bin can't take it"
+        );
+    }
+    assert_eq!(s.checkpoints(), 1);
+}
+
+#[gpui_kit::test]
+fn reject_all_leaves_the_files_alone(cx: &mut TestAppContext) {
+    let mut s = open(
+        cx,
+        vec![
+            Reply::Call(
+                "edit_file",
+                json!({ "path": "notes.txt", "old": "Last line.", "new": "The end." }),
+            ),
+            Reply::Text("Changed the last line."),
+        ],
+    );
+    s.send("Change the ending");
+    s.wait("the tray", |p, _| p.tray().len() == 1);
+    let panel = s.panel.clone();
+    s.cx.update(|_, cx| panel.update(cx, |p, cx| p.settle_all(false, cx)));
+    s.wait("the tray to empty", |p, _| p.tray().is_empty());
+    assert_eq!(read(&s.root, "notes.txt"), NOTES);
+    assert_eq!(s.checkpoints(), 0);
+}

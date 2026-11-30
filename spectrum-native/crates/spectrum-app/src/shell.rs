@@ -2,12 +2,13 @@
 //! and Quick Open over whichever is showing.
 
 use crate::actions::{
-    CheckGrammar, CloseTab, CompileOpenDocument, CompileProject, InsertFigure, InsertTable,
-    MoveFileToBin, NewFile, NewFolder, NewProject, QuickOpen, RecompileAll, RecompileFromScratch,
-    RefreshFiles, RenameFile, SaveFile, ShowCommandPalette, ShowEditorAndPdf, ShowEditorOnly,
-    ShowPdfOnly, ShowProjects, ShowSettings, ShowSetupPage, ShowThemePreview, StopCompile,
-    ToggleInsights, ToggleReferences, ToggleSidebar, ToggleTools, UseDarkAppearance,
-    UseLightAppearance, UseSimpleColours, UseSpectrumColours, UseSystemAppearance,
+    CheckForUpdates, CheckGrammar, CloseTab, CompileOpenDocument, CompileProject, InsertFigure,
+    InsertTable, MoveFileToBin, NewFile, NewFolder, NewProject, OpenSettingsPane, OpenToolsTab,
+    QuickOpen, RecompileAll, RecompileFromScratch, RefreshFiles, RenameFile, SaveCheckpoint,
+    SaveFile, ShowCommandPalette, ShowEditorAndPdf, ShowEditorOnly, ShowPdfOnly, ShowProjects,
+    ShowSettings, ShowSetupPage, ShowThemePreview, StopCompile, SyncWithGitHub, ToggleInsights,
+    ToggleReferences, ToggleSidebar, ToggleTools, UseDarkAppearance, UseLightAppearance,
+    UseSimpleColours, UseSpectrumColours, UseSystemAppearance,
 };
 use crate::first_run::{FirstRunEvent, FirstRunView};
 use crate::home::{HomeEvent, HomeView};
@@ -18,14 +19,18 @@ use crate::workspace::{WorkspaceEvent, WorkspaceView};
 use gpui_kit::Hsla;
 use gpui_kit::{
     Action, AnyView, App, AppContext, Context, Entity, FocusHandle, Focusable, Global, IntoElement,
-    ParentElement, Render, Styled, Subscription, Window, div, prelude::*,
+    ParentElement, Render, Styled, Subscription, Task, Window, div, prelude::*,
 };
 use spectrum_core::AppPaths;
-use spectrum_theme::{ColourStyle, SidebarTab, SpectrumTheme, ThemeMode, ToolbarSlot};
+use spectrum_theme::{ColourStyle, SidebarTab, SpectrumTheme, ThemeMode, ToolbarSlot, ToolsTab};
 use spectrum_ui::{
     Icon, PaletteEvent, PaletteItem, PaletteText, PaletteView, SpectrumIcon, shortcut_label,
 };
+use std::borrow::Cow;
 use std::path::PathBuf;
+
+mod appearance;
+mod os;
 
 /// Which screen a command makes sense on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,7 +64,7 @@ impl Tint {
 
 /// A command the palette lists: its name, group, icon, action and where it applies.
 pub struct Command {
-    pub label: &'static str,
+    pub label: Cow<'static, str>,
     pub section: &'static str,
     pub icon: Icon,
     pub tint: Tint,
@@ -85,8 +90,13 @@ const BIN_LABEL: &str = if cfg!(windows) {
 // one flat list, a row a command
 #[allow(clippy::too_many_lines)]
 pub fn commands() -> Vec<Command> {
-    let c = |label, section, icon: Icon, tint, action: Box<dyn Action>, on| Command {
-        label,
+    let c = |label: &'static str,
+             section: &'static str,
+             icon: Icon,
+             tint: Tint,
+             action: Box<dyn Action>,
+             on: &'static [ScreenKind]| Command {
+        label: label.into(),
         section,
         icon,
         tint,
@@ -104,7 +114,7 @@ pub fn commands() -> Vec<Command> {
         )
     };
     let files = Tint::Tab(SidebarTab::Files);
-    vec![
+    let mut all = vec![
         c(
             "Go to a file",
             "Files",
@@ -210,6 +220,14 @@ pub fn commands() -> Vec<Command> {
             WORKSPACE,
         ),
         c(
+            "Save checkpoint",
+            "Project",
+            SpectrumIcon::Checkpoint.into(),
+            Tint::Plain,
+            Box::new(SaveCheckpoint),
+            WORKSPACE,
+        ),
+        c(
             "Close tab",
             "Files",
             SpectrumIcon::FileText.into(),
@@ -290,6 +308,14 @@ pub fn commands() -> Vec<Command> {
             WORKSPACE,
         ),
         c(
+            "Sync with GitHub",
+            "Project",
+            SpectrumIcon::Github.into(),
+            Tint::Plain,
+            Box::new(SyncWithGitHub),
+            WORKSPACE,
+        ),
+        c(
             "Show or hide the sidebar",
             "View",
             SpectrumIcon::Sidebar.into(),
@@ -322,6 +348,14 @@ pub fn commands() -> Vec<Command> {
             ],
         ),
         c(
+            "Check for updates",
+            "App",
+            SpectrumIcon::Download.into(),
+            Tint::Plain,
+            Box::new(CheckForUpdates),
+            ALL,
+        ),
+        c(
             "Show the setup page",
             "App",
             SpectrumIcon::Settings.into(),
@@ -343,7 +377,49 @@ pub fn commands() -> Vec<Command> {
         appearance("Use Spectrum colours", Box::new(UseSpectrumColours)),
         appearance("Use Simple colours", Box::new(UseSimpleColours)),
         appearance("Show theme preview", Box::new(ShowThemePreview)),
-    ]
+    ];
+    // CP1: one row per Settings pane and one per Tools tab, after the shell's own commands.
+    all.extend(settings_panes());
+    all.extend(tools_tabs());
+    all
+}
+
+/// Every Settings pane as a palette row: "Settings: Appearance" and so on, each opening Settings on
+/// that pane. Available wherever Settings can open.
+fn settings_panes() -> impl Iterator<Item = Command> {
+    crate::settings::catalogue::Pane::ALL
+        .into_iter()
+        .map(|pane| Command {
+            label: Cow::Owned(format!("Settings: {}", pane.name())),
+            section: "Settings",
+            icon: SpectrumIcon::Settings.into(),
+            tint: Tint::Plain,
+            action: Box::new(OpenSettingsPane { pane }),
+            on: &[
+                ScreenKind::Home,
+                ScreenKind::Workspace,
+                ScreenKind::ThemePreview,
+            ],
+        })
+}
+
+/// Every Tools panel tab as a palette row: "Tools: Logs" and so on, each opening the panel on that
+/// tab. Only in a project, where the panel exists.
+fn tools_tabs() -> impl Iterator<Item = Command> {
+    ToolsTab::ALL.into_iter().map(|tab| Command {
+        label: Cow::Owned(format!("Tools: {}", tab.name())),
+        section: "Tools",
+        icon: match tab {
+            ToolsTab::Logs => SpectrumIcon::Logs,
+            ToolsTab::Review => SpectrumIcon::Review,
+            ToolsTab::Versions => SpectrumIcon::Checkpoint,
+            ToolsTab::Github => SpectrumIcon::Github,
+        }
+        .into(),
+        tint: Tint::Toolbar(ToolbarSlot::Tools),
+        action: Box::new(OpenToolsTab { tab }),
+        on: WORKSPACE,
+    })
 }
 
 /// The commands that make sense on `screen`.
@@ -373,12 +449,21 @@ enum Picked {
 
 pub struct ShellView {
     paths: AppPaths,
+    /// The settings follow under way or waiting (session 8b), and when the last one ran.
+    following: Option<gpui_kit::Task<()>>,
+    followed_at: Option<std::time::Instant>,
+    /// "Use the same settings on each computer", to tell when it is turned on.
+    sync_settings: bool,
+    _follow: Vec<Subscription>,
     screen: Screen,
     palette: Option<(Entity<PaletteView>, Picked)>,
     screen_sub: Option<Subscription>,
     palette_sub: Option<Subscription>,
     settings: Option<(Entity<SettingsView>, Subscription)>,
+    /// Keeps the window's size and place once it rests (session 10a).
+    keep_bounds: Task<()>,
     _appearance: Subscription,
+    _bounds: Subscription,
 }
 
 impl ShellView {
@@ -395,17 +480,105 @@ impl ShellView {
             spectrum_core::settings::load_app_settings(&paths.settings_file()).unwrap_or_default();
         crate::settings::apply::apply_rest(&settings, cx);
         let home = cx.new(|cx| HomeView::new(paths.clone(), window, cx));
+        let activation = cx.observe_window_activation(window, |this, window, cx| {
+            // the window came forward: the other computers' settings, at most every 30 s
+            let recent = this
+                .followed_at
+                .is_some_and(|at| at.elapsed() < std::time::Duration::from_secs(30));
+            if window.is_window_active() {
+                crate::settings::apply::refresh_transparency(cx);
+                if !recent {
+                    this.follow_settings(false, std::time::Duration::ZERO, window, cx);
+                }
+            }
+        });
+        let bounds = cx.observe_window_bounds(window, Self::bounds_changed);
         let mut this = Self {
             paths,
+            following: None,
+            followed_at: None,
+            sync_settings: settings.sync_settings,
+            _follow: vec![activation],
             screen: Screen::Home(home.clone()),
             palette: None,
             screen_sub: None,
             palette_sub: None,
             settings: None,
+            keep_bounds: os::idle(),
             _appearance: appearance,
+            _bounds: bounds,
         };
         this.watch_home(&home, window, cx);
+        if this.signed_in_once() {
+            // what an earlier quit only committed goes to GitHub now (G5)
+            let registry = this.paths.registry_file();
+            crate::github::hub(cx).update(cx, |hub, cx| hub.resume(registry, cx));
+            this.follow_settings(false, std::time::Duration::ZERO, window, cx);
+        }
         this
+    }
+
+    /// GitHub was signed in to on this computer at some time (github.json names the account), so there is
+    /// something to resume or follow. A plain look at the folder: nothing asks the keystore.
+    fn signed_in_once(&self) -> bool {
+        self.paths.data_dir.join("github.json").exists()
+    }
+
+    /// Settings that follow the user (G17): after `pause`, the settings repository is brought up to date
+    /// and the newest settings another computer shared are taken in and applied. `theirs_first`: the
+    /// switch was just turned on, so the other computers' settings win.
+    pub fn follow_settings(
+        &mut self,
+        theirs_first: bool,
+        pause: std::time::Duration,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.signed_in_once() {
+            return;
+        }
+        self.followed_at = Some(std::time::Instant::now());
+        let paths = self.paths.clone();
+        self.following = Some(cx.spawn_in(window, async move |this, cx| {
+            if !pause.is_zero() {
+                cx.background_executor().timer(pause).await;
+            }
+            let done =
+                crate::runtime::spawn_tokio(crate::github::follow::follow(paths, theirs_first))
+                    .await;
+            match done {
+                Ok(Ok(followed)) => {
+                    if let Some(settings) = followed.settings {
+                        let _ = this.update_in(cx, |this, window, cx| {
+                            this.use_followed(settings, window, cx);
+                        });
+                    }
+                }
+                Ok(Err(err)) => tracing::warn!(%err, "the settings didn't follow"),
+                Err(err) => tracing::warn!(%err, "the settings didn't follow"),
+            }
+        }));
+    }
+
+    /// Another computer's settings, taken in: applied as a change made in Settings is.
+    fn use_followed(
+        &mut self,
+        settings: spectrum_core::AppSettings,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.sync_settings = settings.sync_settings;
+        crate::settings::apply::apply(&settings, cx);
+        if let Some((view, _)) = &self.settings {
+            let shown = settings.clone();
+            view.update(cx, |v, cx| v.take_settings(shown, cx));
+        }
+        if let Screen::Workspace(w) = &self.screen {
+            w.update(cx, |w, cx| w.use_settings(settings, window, cx));
+        }
+        if let Screen::Home(home) = &self.screen {
+            home.update(cx, |h, cx| h.reload(window, cx));
+        }
     }
 
     fn watch_home(&mut self, home: &Entity<HomeView>, window: &mut Window, cx: &mut Context<Self>) {
@@ -417,6 +590,9 @@ impl ShellView {
 
     /// Shows Home, reading the project list afresh.
     pub fn show_home(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.leave_project(window, cx) {
+            return;
+        }
         let home = cx.new(|cx| HomeView::new(self.paths.clone(), window, cx));
         self.watch_home(&home, window, cx);
         self.screen = Screen::Home(home);
@@ -425,6 +601,9 @@ impl ShellView {
 
     /// Shows the setup page (on a fresh computer's first start, or asked for again).
     pub fn show_first_run(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.leave_project(window, cx) {
+            return;
+        }
         let page = cx.new(|cx| FirstRunView::new(self.paths.clone(), window, cx));
         self.screen_sub = Some(
             cx.subscribe_in(&page, window, |this, _, event, window, cx| {
@@ -471,6 +650,9 @@ impl ShellView {
 
     /// Opens the project in `root` in the workspace.
     pub fn open_project(&mut self, root: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.leave_project(window, cx) {
+            return;
+        }
         let workspace = cx.new(|cx| WorkspaceView::new(root, window, cx));
         self.screen_sub = Some(cx.subscribe_in(
             &workspace,
@@ -524,7 +706,7 @@ impl ShellView {
         let items = commands
             .iter()
             .map(|c| PaletteItem {
-                label: c.label.into(),
+                label: c.label.as_ref().into(),
                 detail: c.section.into(),
                 shortcut: shortcut_label(c.action.as_ref(), contexts, window).map(Into::into),
                 icon: Some((c.icon, c.tint.colour(theme))),
@@ -630,6 +812,11 @@ impl ShellView {
         match event {
             SettingsEvent::Changed(settings) => {
                 let settings = (**settings).clone();
+                // 2 s after the last change, this computer's settings go to the others; turned on just
+                // now, theirs come first
+                let turned_on = settings.sync_settings && !self.sync_settings;
+                self.sync_settings = settings.sync_settings;
+                self.follow_settings(turned_on, std::time::Duration::from_secs(2), window, cx);
                 crate::settings::apply::apply(&settings, cx);
                 if let Screen::Workspace(w) = &self.screen {
                     w.update(cx, |w, cx| w.use_settings(settings, window, cx));
@@ -693,35 +880,6 @@ impl ShellView {
             }
         }
     }
-
-    fn set_theme(mode: Option<ThemeMode>, style: Option<ColourStyle>, cx: &mut App) {
-        let theme = cx.global::<SpectrumTheme>();
-        let (mode, style) = (mode.unwrap_or(theme.mode), style.unwrap_or(theme.style));
-        SpectrumTheme::apply(mode, style, cx);
-        // kept, as Settings › Appearance keeps it
-        let Some(file) = cx.try_global::<Paths>().map(|p| p.0.settings_file()) else {
-            return;
-        };
-        cx.background_executor()
-            .spawn(async move {
-                use spectrum_core::settings::{ColourStyle as Style, Theme};
-                let saved = spectrum_core::settings::update_app_settings(&file, |s| {
-                    s.theme = match mode {
-                        ThemeMode::Light => Theme::Light,
-                        ThemeMode::Dark => Theme::Dark,
-                        ThemeMode::System => Theme::System,
-                    };
-                    s.colour_style = match style {
-                        ColourStyle::Spectrum => Style::Spectrum,
-                        ColourStyle::Simple => Style::Simple,
-                    };
-                });
-                if let Err(err) = saved {
-                    tracing::warn!(%err, "can't keep the appearance");
-                }
-            })
-            .detach();
-    }
 }
 
 impl Render for ShellView {
@@ -747,10 +905,21 @@ impl Render for ShellView {
                 }
                 this.show_settings(pane, window, cx);
             }))
+            .on_action(cx.listener(|this, e: &OpenSettingsPane, window, cx| {
+                this.show_settings(Some(e.pane), window, cx);
+            }))
+            .on_action(cx.listener(|this, e: &OpenToolsTab, window, cx| {
+                if let Screen::Workspace(workspace) = &this.screen {
+                    workspace.update(cx, |w, cx| w.open_tools_tab(e.tab, window, cx));
+                }
+            }))
             .on_action(cx.listener(|this, _: &ShowSetupPage, window, cx| {
                 this.show_first_run(window, cx);
             }))
             .on_action(cx.listener(|this, _: &ShowThemePreview, window, cx| {
+                if !this.leave_project(window, cx) {
+                    return;
+                }
                 this.screen = Screen::ThemePreview(cx.new(|cx| ThemePreviewView::new(window, cx)));
                 this.screen_sub = None;
                 cx.notify();
@@ -784,32 +953,4 @@ impl Render for ShellView {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn each_screen_lists_only_its_commands() {
-        let labels = |s| commands_for(s).iter().map(|c| c.label).collect::<Vec<_>>();
-        let home = labels(ScreenKind::Home);
-        assert!(home.contains(&"New project…"));
-        assert!(home.contains(&"Show theme preview"));
-        assert!(!home.contains(&"New file…"));
-        assert!(!home.contains(&"Show projects"));
-        let workspace = labels(ScreenKind::Workspace);
-        assert!(workspace.contains(&BIN_LABEL));
-        assert!(workspace.contains(&"Show projects"));
-        assert!(!workspace.contains(&"New project…"));
-    }
-
-    #[test]
-    fn the_palette_ranks_commands_by_name() {
-        let commands = commands_for(ScreenKind::Workspace);
-        let labels: Vec<_> = commands.iter().map(|c| c.label).collect();
-        let found = spectrum_ui::fuzzy::rank("theme", &labels, false);
-        assert_eq!(labels[found[0].index], "Show theme preview");
-        let found = spectrum_ui::fuzzy::rank("bin", &labels, false);
-        assert_eq!(labels[found[0].index], BIN_LABEL);
-        let found = spectrum_ui::fuzzy::rank("nf", &labels, false);
-        assert_eq!(labels[found[0].index], "New file…");
-    }
-}
+mod tests;

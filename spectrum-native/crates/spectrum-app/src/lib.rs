@@ -2,16 +2,24 @@
 //! and what they share, starting with the Tokio bridge (`spectrum_app::runtime::spawn_tokio`).
 
 pub mod actions;
+pub mod agent;
 pub mod assistant;
+pub mod default_apps;
 pub mod editor_settings;
 pub mod file_ops;
 pub mod first_run;
+pub mod github;
 pub mod grammar;
 pub mod home;
 pub mod insert;
 pub mod insights;
+pub mod instance;
 pub mod instructions;
 pub mod languages;
+#[cfg(target_os = "macos")]
+mod launch_services;
+pub mod menus;
+pub mod quit;
 pub mod references;
 pub mod research;
 pub mod review;
@@ -22,6 +30,10 @@ pub mod switcher;
 mod tags;
 pub mod theme_preview;
 pub mod todos;
+pub mod update;
+#[cfg(windows)]
+mod win32;
+pub mod window_state;
 pub mod workspace;
 
 /// Spectrum's version: `$SPECTRUM_VERSION` when the build sets it (`cargo xtask package-mac
@@ -66,4 +78,5 @@ pub fn init(
     spectrum_editor::init(cx);
     spectrum_pdf::bind_keys(cx);
     spectrum_diagram::bind_keys(cx);
+    menus::init(cx);
 }

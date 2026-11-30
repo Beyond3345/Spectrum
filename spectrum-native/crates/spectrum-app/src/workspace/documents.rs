@@ -402,6 +402,27 @@ impl WorkspaceView {
         })
     }
 
+    /// Writes every changed open file now, on this thread (quitting, leaving the project: session
+    /// 10a), not ones deleted outside. Returns the files that couldn't be written, with why.
+    pub fn flush_now(&mut self, cx: &mut Context<Self>) -> Vec<(PathBuf, String)> {
+        let mut failed = Vec::new();
+        for doc in &mut self.docs {
+            let state = doc.document.read(cx);
+            if doc.deleted || !state.document().is_dirty() {
+                continue;
+            }
+            let text = state.buffer().file_text();
+            match spectrum_core::write_atomic(&self.root.join(&doc.rel), text.as_bytes()) {
+                Ok(()) => {
+                    doc.disk = text_hash(&text);
+                    doc.document.update(cx, SharedDocument::mark_saved);
+                }
+                Err(err) => failed.push((doc.rel.clone(), err.to_string())),
+            }
+        }
+        failed
+    }
+
     /// Closes a tab, saving the file first.
     pub fn close_tab(&mut self, rel: &Path, window: &mut Window, cx: &mut Context<Self>) {
         let Some(ix) = self.doc_index(rel) else {

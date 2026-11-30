@@ -18,6 +18,18 @@ the crate; the ledger links here.
   (`load_registry`, `update_registry`, `register`), `create_project`, `sanitise_folder_name`,
   `make_unique_folder`, `scan_tree` → `TreeEntry { rel, kind: EntryKind }`, `is_hidden_path`,
   `detect_main_file`, `conflict_copies`, `extract_zip`, `extract_arxiv`.
+- `project::refs`: `plan_rewrite(root, old_rel, new_rel)` reads the pre-move tree and returns document edits
+  addressed by their post-move paths. `apply_rewrite` checks the original text, then replaces each document atomically.
+  LaTeX paths resolve from the project root. Typst and Markdown resolve from the containing document.
+- `project::check_open_folder`: validate a Home picker selection against refused folders, registered projects,
+  and legacy cloud-mirror records before adopting it in place.
+- `project::mirror::{cloud_folder, check_cloud_copy}`: read 1.10's mirror records and refuse Home adoption of
+  a cloud copy whose original is still listed and present. The record, cloud copy and merge base stay in place.
+- `project::search::search(root, query, SearchOptions)`: blocking on-disk search with case, whole-word and regex
+  options. Files are ordered by relative path and results hold the first UTF-8 byte range per matching line.
+  The default cap is 100 matching lines. Previews are trimmed and limited to 300 UTF-16 units.
+- `project::migrate_21::migrate`: migrate a legacy project's composer drawings, previews and images once,
+  invoking the supplied checkpoint callback before moving files or rewriting references.
 - `watcher`: `ProjectWatcher::new(root, debounce)` → `Receiver<FsEvent>` (`Changed`, `Removed`, `Error`).
 - `legacy`: 2.8's localStorage, read-only from copies: `system_locations()`, `storage_locations(home, local)`,
   `find_storage`, `read_storage` → `StorageItems` (WebKit SQLite on macOS, WebView2 LevelDB in memory), `SETTINGS_KEY`.
@@ -77,3 +89,17 @@ the crate; the ledger links here.
   `HUE_NAMES`, `PICKER_HUES` (no blue), `AUTO_HUES` (five), `STARTER_GROUPS`, `starter_hue`, `hue_distance` (wheel steps),
   `NEAR`, `pick_hue`, `group_hues`, `todo_hues`, `loose_hues`, `hue_of`. Links: `snippet_of`, `find_line`, `find_range`,
   `range_link`, `line_link`, `place_of` (UTF-16 columns, as 2.8 kept them), `quote_of`, `range_label`, `find_key`.
+
+## Update notice and opening files (session 10a; `update.rs`, `project/open_file.rs`)
+
+- `update`: `Version` (semver: `parse` (optional `v`, `-pre`, `+build` ignored), `Ord` by precedence, `is_beta`,
+  `notifies(current)` (later; a beta only tells betas), `release_page()` → `…/releases/tag/vX.Y.Z`), `tag_version(location)`,
+  `RELEASES`, `latest_url()`, `KEEP` (6 h), `RETRY` (30 min), `LATER` (24 h), `now_ms()`. `UpdateCheck { checked_at, version,
+  failed_at, hidden, later_version, later_at }` in `check_file(&paths)` (`DATA_DIR/update-check.json`; 2.8's empty-version failure
+  reads as no answer): `latest`, `due(now)` (a time from the future doesn't count), `notice(current)`, `banner(current, now)`;
+  `load_check`, `update_check(file, f)` (locked read-modify-write), `hide`, `later`. Async (Tokio): `ask_latest(url)` (HEAD, no
+  redirect, UA `Spectrum`, 10 s) → `Result<Version, UpdateError::{Unreachable, Answer(status), NoTag}>` (Display: user copy);
+  `check(file, url, now, force) -> Outcome { check, error, asked }`. Session 10e adds the signed manifest beside it.
+- `project::{OPENABLE, openable(path), open_file(registry, file, refused) -> (root, rel)}`: 2.8's `openFile` (deepest listed project;
+  a carried `.spectrum/project.json` above; a chapter's document folder up to three up; `main.typ`/`main.md`; else its own folder;
+  a lone Typst/Markdown file becomes the main file). Blocking.

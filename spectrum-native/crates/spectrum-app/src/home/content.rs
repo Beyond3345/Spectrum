@@ -14,7 +14,9 @@ use spectrum_theme::{RADIUS_CARD, RADIUS_CONTROL, SpectrumTheme, ToolbarSlot};
 use spectrum_ui::input::Input;
 use spectrum_ui::menu::{ContextMenuExt, PopupMenuItem};
 use spectrum_ui::slider::Slider;
-use spectrum_ui::{Segmented, SpectrumIcon, dot, icon, menu_button, more_dots, panel, pastel};
+use spectrum_ui::{
+    Segmented, SpectrumIcon, dot, icon, icon_menu_button, menu_button, more_dots, panel, pastel,
+};
 use std::time::SystemTime;
 
 /// What is being dragged: projects and folders on their way to a folder.
@@ -445,8 +447,9 @@ impl HomeView {
         let entity = cx.entity();
         let card = p.clone();
         let menu_card = p.clone();
-        let more = menu_button(
+        let more = icon_menu_button(
             SharedString::from(format!("more-{}", p.id)),
+            "Project actions",
             div()
                 .px(px(4.))
                 .py(px(6.))
@@ -602,8 +605,9 @@ impl HomeView {
             // the project card's size and three rows, so folders and projects line up on a row
             let width = 176. * scale;
             let (menu_entity, more_folder) = (entity.clone(), f.clone());
-            let more = menu_button(
+            let more = icon_menu_button(
                 SharedString::from(format!("folder-more-{}", f.id)),
+                "Folder actions",
                 div()
                     .px(px(4.))
                     .py(px(6.))
@@ -717,10 +721,8 @@ impl HomeView {
                     "Archive a project from its menu to keep it out of the way.",
                 ),
                 Place::Tag(_) => ("No project has this tag", "Tag projects from their menu."),
-                Place::GitHub => (
-                    "GitHub sync isn’t in this build yet",
-                    "Backing up and syncing projects with GitHub arrives with session 8b.",
-                ),
+                // the GitHub view draws its own notes (`github.rs`)
+                Place::GitHub => ("", ""),
                 Place::All => ("No projects yet", "+ New makes one."),
             }
         };
@@ -782,7 +784,15 @@ impl HomeView {
                 Item::Project(p) => self.project_tile(ix, p, theme, searching, cx),
             })
             .collect();
-        let body = if !self.loaded {
+        let github = self.place == Place::GitHub;
+        let count = if github {
+            self.github_count(cx)
+        } else {
+            items.len()
+        };
+        let body = if github {
+            self.github_body(theme, cx)
+        } else if !self.loaded {
             div().flex_1().into_any_element()
         } else if tiles.is_empty() {
             self.empty(theme, searching)
@@ -806,8 +816,9 @@ impl HomeView {
             .size_full()
             .flex()
             .flex_col()
-            .child(self.toolbar(theme, items.len(), cx))
-            // session 10a adds the update notice card here
+            .child(self.toolbar(theme, count, cx))
+            // a newer Spectrum (session 10a)
+            .children(crate::update::banner(theme, cx))
             .child(body)
     }
 }

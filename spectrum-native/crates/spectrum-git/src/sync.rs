@@ -4,6 +4,7 @@
 //! linked. The caller holds the project's file lock and waits for compiles and agents, as 2.8's queue did.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use serde_json::{Value, json};
 use spectrum_core::paths::{SyncRoot, place_of};
@@ -12,6 +13,8 @@ use spectrum_core::settings::{read_project_settings, update_project_settings};
 
 use crate::error::{GitError, Result};
 use crate::github::{GitHub, RepoRef, valid_name};
+use crate::merge_rules::ResearchMerge;
+use crate::mirror::{mirror_base, set_mirror_aside};
 use crate::pull::{MergeOptions, PullResult, PullState, merge_origin};
 use crate::repo::{
     self, Author, CommitOptions, ahead_behind, commit_all, fetch_origin, init_repo, is_repo, open,
@@ -28,6 +31,11 @@ pub struct ProjectSync {
     pub machine_name: String,
     pub home: PathBuf,
     pub sync_roots: Vec<SyncRoot>,
+    /// The app's data folder, for 1.10.4's mirror records (Link's merge base); `None` reads none.
+    pub data_dir: Option<PathBuf>,
+    /// How a research session changed on both computers joins its results (spectrum-references'
+    /// `merge_results`); without it this computer's session stays.
+    pub research_merge: Option<Arc<ResearchMerge>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -74,6 +82,9 @@ pub struct ProjectStatus {
     /// The sync app whose folder the project is in.
     pub sync_folder: Option<String>,
     pub personal: Option<bool>,
+    /// The repository is public or has other people in it and the user hasn't answered yet: chats, to-dos,
+    /// notes and research stay here until they do.
+    pub ask_personal: bool,
 }
 
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T> + Send + 'static) -> Result<T> {
@@ -261,19 +272,27 @@ impl ProjectSync {
         allow_deletions: bool,
         dry_run: bool,
         message: String,
+        mirrored: Option<&str>,
     ) -> Result<PullResult> {
         let (root, author) = (root.to_path_buf(), self.author.clone());
+        let research = self.research_merge.clone();
+        let mirror = self.data_dir.clone().zip(mirrored.map(str::to_owned));
         blocking(move || {
+            let base = match &mirror {
+                Some((data_dir, id)) => mirror_base(data_dir, id, &root)?,
+                None => None,
+            };
             merge_origin(
                 &root,
                 &MergeOptions {
                     author: &author,
                     allow_deletions,
                     dry_run,
-                    base: None,
+                    base,
                     side: &|_| None,
                     message: &message,
                     checkpoint: true,
+                    research: research.as_deref(),
                 },
             )
         })
@@ -302,6 +321,7 @@ impl ProjectSync {
             allow_deletions,
             false,
             format!("Pull from GitHub on {}", self.machine_name),
+            None,
         )
         .await
     }
@@ -396,6 +416,27 @@ impl ProjectSync {
             left: committed.left,
             pulled,
         })
+    }
+
+    /// Quitting: what changed is committed here and now, without asking GitHub anything; the next start
+    /// pushes it (`unpushed`). Blocking. In a repository whose sharing hasn't been answered, chats, to-dos,
+    /// notes and research wait for the next backup, which checks who can read it.
+    pub fn commit_now(&self, root: &Path) -> Result<Vec<String>> {
+        let link = self.linked(root)?;
+        refuse_repo(root)?;
+        let hold_personal = link.personal != Some(true);
+        let message = self.message("");
+        Ok(commit_all(
+            root,
+            &CommitOptions {
+                message: &message,
+                author: &self.author,
+                hold: &|rel| hold_personal && personal(rel),
+                always: false,
+                compiled: true,
+            },
+        )?
+        .left)
     }
 
     /// Pull: GitHub's changes merged in.
@@ -506,11 +547,11 @@ impl ProjectSync {
         self.commit(root, "", hold, false, false).await?;
         self.fetch(root, Some(target)).await?;
         if preview {
-            return self.merge(root, false, true, String::new()).await;
+            return self.merge(root, false, true, String::new(), Some(id)).await;
         }
         self.commit(root, "", hold, false, false).await?;
         let merged = self
-            .merge(root, allow, false, "Link with GitHub".into())
+            .merge(root, allow, false, "Link with GitHub".into(), Some(id))
             .await?;
         if merged.state == PullState::Confirm {
             return Ok(merged);
@@ -566,8 +607,41 @@ impl ProjectSync {
         Ok(())
     }
 
+    /// Whether the project is linked here with commits GitHub hasn't had (an earlier quit's), without
+    /// asking GitHub: the next start pushes them.
+    pub fn unpushed(&self, root: &Path) -> bool {
+        link_of(root).is_ok_and(|(_, _, link)| self.linked_here(root, link.as_ref()))
+            && ahead_behind(root).is_ok_and(|(ahead, _)| ahead > 0)
+    }
+
+    /// Whether the project is linked to GitHub from this folder (what pulls on open and backs up by itself).
+    pub fn is_linked(&self, root: &Path) -> bool {
+        link_of(root).is_ok_and(|(_, _, link)| self.linked_here(root, link.as_ref()))
+    }
+
     /// What the GitHub tab shows, after checking GitHub (offline, as of the last check).
     pub async fn status(&self, root: &Path) -> Result<ProjectStatus> {
+        self.status_with(root, true).await
+    }
+
+    /// The repository the project is linked to from this folder, with how many commits GitHub hasn't had
+    /// and how many this computer hasn't, as of the last check (GitHub isn't asked).
+    pub fn linked_repo(&self, root: &Path) -> Option<(RepoRef, usize, usize)> {
+        let (_, _, link) = link_of(root).ok()?;
+        let link = link.filter(|l| self.linked_here(root, Some(l)))?;
+        let (ahead, behind) = ahead_behind(root).unwrap_or((0, 0));
+        Some((
+            RepoRef {
+                owner: link.owner,
+                repo: link.repo,
+            },
+            ahead,
+            behind,
+        ))
+    }
+
+    /// `status`, asking GitHub only when `check` (signed out, nothing is asked).
+    pub async fn status_with(&self, root: &Path, check: bool) -> Result<ProjectStatus> {
         let (_, _, link) = link_of(root)?;
         let repo = is_repo(root);
         let refusal = if repo { refusal(root) } else { None };
@@ -576,7 +650,7 @@ impl ProjectSync {
             owner: l.owner.clone(),
             repo: l.repo.clone(),
         };
-        if linked {
+        if linked && check {
             let _ = self.fetch(root, link.as_ref().map(as_ref).as_ref()).await;
         }
         let (ahead, behind) = if linked { ahead_behind(root)? } else { (0, 0) };
@@ -586,6 +660,17 @@ impl ProjectSync {
                 .and_then(|r| repo::commit_time(&r, repo::remote_head(&r)))
         } else {
             None
+        };
+        let unanswered = link
+            .as_ref()
+            .filter(|l| linked && check && l.personal.is_none());
+        let ask_personal = match unanswered {
+            Some(l) => self
+                .github
+                .repo_shared(&l.owner, &l.repo)
+                .await
+                .unwrap_or(false),
+            None => false,
         };
         Ok(ProjectStatus {
             repo,
@@ -598,6 +683,7 @@ impl ProjectSync {
             last_backup,
             sync_folder: place_of(root, &self.home, &self.sync_roots)
                 .map(|p| p.provider.label().to_owned()),
+            ask_personal,
             personal: link.and_then(|l| l.personal),
         })
     }
@@ -655,6 +741,10 @@ impl ProjectSync {
             let meta = read_meta(&target)?.ok_or_else(|| {
                 GitError::Refused(format!("{owner}/{repo} isn’t a Spectrum project."))
             })?;
+            // 1.10.4, gone back to, would mirror the clone against that project's last sync
+            if let Some(data_dir) = &self.data_dir {
+                set_mirror_aside(data_dir, &meta.id)?;
+            }
             register(registry_file, &target, &meta)?;
             Ok(())
         });

@@ -28,10 +28,29 @@ mod mac {
     mod todos {
         include!("snapshot/todos.rs");
     }
+    /// Session 6e's agent workspace.
+    mod agent {
+        include!("snapshot/agent.rs");
+    }
 
     /// Session 7c's Tools › Review.
     mod review {
         include!("snapshot/review.rs");
+    }
+
+    /// Session 6f's Settings › Agents and Local agents tab.
+    mod local_agents {
+        include!("snapshot/local_agents.rs");
+    }
+
+    /// Session 8b's GitHub screens.
+    mod github {
+        include!("snapshot/github.rs");
+    }
+
+    /// Session 10a's update pill and Home banner.
+    mod update {
+        include!("snapshot/update.rs");
     }
 
     use gpui_kit::{
@@ -458,12 +477,16 @@ def f(x):
 
         let temp = tempfile::tempdir().unwrap();
         let paths = app_paths(temp.path());
-        // SPECTRUM_SNAPSHOT_ONLY=pdf: the PDF pane's extras (4c); =insights: Document insights (11d); =todos (11c)
+        // SPECTRUM_SNAPSHOT_ONLY=pdf: the PDF pane's extras (4c); =insights: Document insights (11d); =todos (11c);
+        // =agent: the agent workspace (6e); =agents: Settings › Agents (6f)
         let only: Option<fn(&mut VisualTestAppContext, &AppPaths, &Path)> =
             match std::env::var("SPECTRUM_SNAPSHOT_ONLY").as_deref() {
                 Ok("pdf") => Some(pdf_extras),
                 Ok("insights") => Some(insights),
                 Ok("todos") => Some(todos::screens),
+                Ok("update") => Some(update::screens),
+                Ok("agent") => Some(agent::screens),
+                Ok("agents") => Some(local_agents::screens),
                 _ => None,
             };
         if let Some(only) = only {
@@ -476,6 +499,12 @@ def f(x):
         if std::env::var("SPECTRUM_SNAPSHOT_ONLY").as_deref() == Ok("review") {
             cx.update(spectrum_editor::init);
             review::screens(&mut cx, &paths, temp.path());
+            return;
+        }
+        // SPECTRUM_SNAPSHOT_ONLY=github: Tools › GitHub, the sync banner and Home's GitHub view (8b)
+        if std::env::var("SPECTRUM_SNAPSHOT_ONLY").as_deref() == Ok("github") {
+            cx.update(spectrum_editor::init);
+            github::screens(&mut cx, &paths, temp.path());
             return;
         }
         // SPECTRUM_SNAPSHOT_ONLY=insert: just the Insert figure and table pictures
@@ -506,6 +535,7 @@ def f(x):
             spectrum_app::runtime::init().unwrap();
             audit::screens(&mut cx, &paths, temp.path(), &project);
             todos::screens(&mut cx, &paths, temp.path());
+            agent::screens(&mut cx, &paths, temp.path());
             first_run(&mut cx, temp.path());
             projects_home(&mut cx, temp.path());
             assistant(&mut cx, &paths, temp.path());
@@ -575,7 +605,11 @@ def f(x):
         audit::narrow(&mut cx, &paths, temp.path());
         insights(&mut cx, &paths, temp.path());
         todos::screens(&mut cx, &paths, temp.path());
+        agent::screens(&mut cx, &paths, temp.path());
+        local_agents::screens(&mut cx, &paths, temp.path());
         review::screens(&mut cx, &paths, temp.path());
+        github::screens(&mut cx, &paths, temp.path());
+        update::screens(&mut cx, &paths, temp.path());
         pdf_extras(&mut cx, &paths, temp.path());
         grammar::grammar(&mut cx, temp.path());
     }

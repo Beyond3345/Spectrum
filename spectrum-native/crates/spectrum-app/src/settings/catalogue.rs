@@ -185,6 +185,10 @@ pub enum Section {
     Skills,
     PinnedSources,
     Zotero,
+    /// This computer's name, kept in `computer.json` (session 8b).
+    ComputerName,
+    /// Projects › Opening files: the default app per kind (session 10a).
+    OpeningFiles,
     /// Something a later piece of 3.0 brings; the row says it isn't in this build yet.
     NotYet,
 }
@@ -584,7 +588,7 @@ pub fn fields(pane: Pane) -> Vec<Field> {
             ),
             toggle!(
                 "Tell me when a newer Spectrum is out",
-                "Once a day, asks the release page and says so on the projects page",
+                "Asks GitHub’s release page at start and every 6 hours, and says so in the title bar and on Home",
                 "updateCheck",
                 update_check
             ),
@@ -1106,7 +1110,7 @@ pub fn fields(pane: Pane) -> Vec<Field> {
                 "Opening files",
                 "The default app for each kind of file",
                 &[],
-                Section::NotYet,
+                Section::OpeningFiles,
             ),
             heading("Your other computers"),
             toggle!(
@@ -1119,7 +1123,7 @@ pub fn fields(pane: Pane) -> Vec<Field> {
                 "This computer’s name",
                 "How your other computers name this one",
                 &[],
-                Section::NotYet,
+                Section::ComputerName,
             ),
         ],
         Pane::Checkpoints => vec![
@@ -1384,8 +1388,14 @@ pub fn section_labels(section: Section) -> Vec<String> {
             "Version",
             "Licences",
             "Copy diagnostics",
+            "Check for updates",
             "Show the setup page again",
         ]),
+        Section::OpeningFiles => crate::default_apps::KINDS
+            .iter()
+            .map(|k| format!("Open {} with Spectrum", k.name))
+            .chain(["Default app".to_owned()])
+            .collect(),
         Section::EditorColours => spectrum_theme::EditorTheme::ROLES
             .iter()
             .map(|(_, label)| (*label).to_owned())
@@ -1465,7 +1475,7 @@ pub fn section_labels(section: Section) -> Vec<String> {
             "Project collections",
             "Citing",
         ]),
-        Section::NotYet => Vec::new(),
+        Section::ComputerName | Section::NotYet => Vec::new(),
     }
 }
 

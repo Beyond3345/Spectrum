@@ -105,17 +105,17 @@ into the docked bottom-left panel the plan now draws (row L4).
 | P24 | Choose where to create the project (folder picker) | fe/app/ProjectPage.tsx | 1d | built |
 | P25 | Upload a .zip… (Overleaf export) as a new project; a Git repo inside is left out | be/routes/projects.js (import-zip) | 1a + 1d | built |
 | P26 | From arXiv…: an arXiv ID or URL becomes a project, with live progress | be/routes/arxiv.js, be/services/arxivService.js | 1a + 1d | built |
-| P27 | Sync with GitHub in a project's menu | fe/app/ProjectPage.tsx | 8b GitHub sync & settings repo | not started |
+| P27 | Sync with GitHub in a project's menu | fe/app/ProjectPage.tsx | 8b GitHub sync & settings repo | built (8b: Sync with GitHub in a project's ··· menu on Home, `github::flow::sync_from_menu`; asks before linking or many deletions) |
 | P28 | Change template… in a project's menu | fe/app/ProjectPage.tsx | 11b import, export & transfer | removed (user, 29 Nov) |
 | P29 | Convert to Typst project… / Convert to LaTeX project… in a project's menu | fe/app/ProjectPage.tsx | 9a | partial (`convert_project` in spectrum-convert; menu not wired) |
 | P30 | Save as template… from a project (Home and editor) | fe/app/ProjectPage.tsx | 1d | partial (Home's project menu; the editor's project menu not yet) |
 | P31 | Back to <folder> in the editor's project menu opens Home at the project's folder | fe/app/EditorPage.tsx | 1d | built (the switcher's Back to <folder>) |
 | P32 | Open Spectrum on Home or All projects (setting) | fe/app/settings.ts (openOn) | 1d | partial (read from the settings; the Settings control is 11a) |
 | P33 | Project switcher opens at Home or the project's folder (setting) | fe/app/settings.ts (switcherOpensAt) | 1d | partial (read from the settings; the Settings control is 11a) |
-| P34 | Projects in a sync app's folder warned about, with Move to this computer… (copies and checks every file) | be/routes/projects.js (move-here), be/services/syncService.js | 8b | partial (sync roots detected, decision 27) |
+| P34 | Projects in a sync app's folder warned about, with Move to this computer… (copies and checks every file) | be/routes/projects.js (move-here), be/services/syncService.js | 8b | built (8b: Tools › GitHub warns and offers Move to this computer…, `spectrum_git::move_here` copies into the projects folder and checks every file; the sync app's copy stays) |
 | P35 | 1.10 migration notice: mirrored projects named, files the cloud copy has listed, Show in Finder, Dismiss | be/services/mirrorService.js, be/routes/sync.js | 1d | removed (user, 29 Nov) |
 | P36 | Project list follows outside changes (folder moved, file added in Finder) | be/services/projectService.js | 1a | built |
-| P37 | "Spectrum needs to be opened again" guard for a stale window | tauri/src/main.rs | 10a | not started |
+| P37 | "Spectrum needs to be opened again" guard for a stale window | tauri/src/main.rs | 10a | built (not needed: 3.0.0 has no local server for a window to lose) |
 | P38 | Pre-2.1 project: diagrams and images moved into `diagrams/` and `figures/` with a checkpoint first | be/services/projectService.js | 1d | not started |
 | P39 | Get started block on Home was removed in 2.6.4; first-run page replaces it | CHANGELOG 2.6.4 | 1e first-run & migration | n/a (not a target) |
 
@@ -158,7 +158,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | F18 | Search options Aa (case), ab (whole words), .* (regex); click opens the line with the match selected | fe/editor/textMatches.ts | 1c follow-up | not started |
 | F19 | Quick Open `⌘P` to a file | fe/app/CommandPalette.tsx | 1c | built |
 | F20 | Quick Open to an Outline heading by name; `>` there switches to commands | fe/app/CommandPalette.tsx | 2b | not started |
-| F21 | Conflicted copies marked in the list with Compare, Use this copy, Delete copy | fe/editor/SyncBanners.tsx, be/routes/projects.js (conflict-copy) | 8b | partial (core conflict_copies) |
+| F21 | Conflicted copies marked in the list with Compare, Use this copy, Delete copy | fe/editor/SyncBanners.tsx, be/routes/projects.js (conflict-copy) | 8b | built (8b: Copy tag in Files, the banner over the workspace with Compare, Delete copy (to the Bin) and Use this copy (checkpoint first)) |
 | F22 | Hidden: `.spectrum`, `.git`, build files; non-UTF-8 names shown | be/services/projectService.js | 1a | built (also hides node_modules etc., decision 24) |
 | F23 | File dots by kind (3.0.0 addition, decision 69) | — | 1c | superseded by N1's file-type line icons (1f) |
 | F24 | Open a binary or image file shows a preview instead of text | fe/app/EditorPage.tsx | 4b (was 2c: needs the editor in the workspace) | built (4b: images are drawn, other non-text files get a card with their size, a `.pdf` opens in the PDF pane) |
@@ -187,7 +187,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | E18 | Go to matching bracket `⇧⌘\` | fe/app/shortcuts.ts | 2d | built (2e) |
 | E19 | IME input (Cantonese, Pinyin, Japanese) | — | 2d | partial (complete handler, compositions at every cursor, tested through GPUI's input handler; hand tests on a real IME pending: Windows checklist) |
 | E20 | Save `⌘S`; unsaved marks on tabs | fe/app/EditorPage.tsx | 4b (was 2c: needs the editor in the workspace) | built (4b; also saves 1.5 s after typing stops, as 2.8) |
-| E21 | Unsaved changes flushed on quit; "Changes weren't saved" if not | tauri/src/main.rs (flush) | 10a | not started |
+| E21 | Unsaved changes flushed on quit; "Changes weren't saved" if not | tauri/src/main.rs (flush) | 10a | built (quit, the close button and leaving a project write every changed file first; a failed write stops it and says so) |
 | E22 | File changed on disk reloads when clean; asks keep mine / use theirs / compare when dirty; the unused text kept in a checkpoint | fe/editor/heldFiles.ts, fe/app/EditorPage.tsx | 4b + 8 (was 2c + 8) | partial (4b: a clean file reloads; a changed one asks keep mine / use the file on disk; compare and the checkpoint of the unused text: 8b) |
 | E23 | File deleted on disk marked in its tab instead of re-created by a save | fe/editor/heldFiles.ts | 4b (was 2c: needs the editor in the workspace) | built (4b: the tab reads "deleted", the pause-and-save leaves it, Save asks before putting it back) |
 | E24 | Editor font: system, 4 bundled (JetBrains Mono, Fira Code, IBM Plex Mono, Source Code Pro) or any installed by name; font size | fe/app/settings.ts | 2e | built (2e: system, the four bundled and a typed name, size; the Settings pane is 11a's) |
@@ -378,7 +378,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | PDF16 | Page bar names the showing PDF and switches between documents' PDFs | fe/app/EditorPage.tsx | 4c (was 4b) | built (4c: the bar names the PDF and switches between the documents' PDFs when there are two or more) |
 | PDF17 | Download the PDF (Finder-style "Thesis v1.2 2.pdf" naming) | fe/app/EditorPage.tsx, tauri/src/main.rs (download_path) | 4c | built (4c: into Downloads, Finder-style numbering, revealed; main under the project's name) |
 | PDF18 | Export to Word (.docx) | be/routes/projects.js (export/docx) | 11b import, export & transfer | removed (user, 29 Nov) |
-| PDF19 | Send page to agent (right-click), with the source line of the spot | fe/editor/agent/handoff.ts | 6e agent workspace UI | not started |
+| PDF19 | Send page to agent (right-click), with the source line of the spot | fe/editor/agent/handoff.ts | 6e agent workspace UI | built (6e: page menu Send page to agent, the page as a picture, SyncTeX spot with source lines) |
 | PDF20 | Add to-do here on a PDF page | fe/app/EditorPage.tsx | 11c | built (11c: the page's right-click menu) |
 | PDF21 | Live (Typst): Tinymist's preview as you type; says why when it can't show, Back to the PDF | fe/editor/liveFrame.ts, be/routes/tinymist.js | 4c | built (4c: Tinymist lays out the unsaved text 300 ms after each edit into the PDF pane; the bar says why when it can't, Back to the PDF) |
 | PDF22 | Markdown live preview (eye): maths, Mermaid, numbered refs, pictures; follows scroll; double-click goes to the line | fe/editor/MarkdownPreview.tsx, fe/editor/previewText.ts | 4c | partial (4c: display maths, numbered references, pictures, follows scroll, double-click to the line; Mermaid shows Spectrum's kept picture, else its code until 9e's renderer; inline maths is styled text) |
@@ -441,7 +441,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | TD11 | Highlight of linked words in the to-do's colour, follows typing; "text changed" / "text removed" | fe/editor/todoHighlights.ts | 11c | built (11c: written back on autosave and when the file closes) |
 | TD12 | New to-dos go at the end or by line (setting) | fe/app/settings.ts (todoPlacement) | 11c | built (11c) |
 | TD13 | Sidebar search finds to-dos by text, notes, links and group | fe/editor/TodosList.tsx | 11c | built (11c: a search field in the tab) |
-| TD14 | Send to agent on a to-do | fe/editor/agent/handoff.ts | 6e | not started |
+| TD14 | Send to agent on a to-do | fe/editor/agent/handoff.ts | 6e | built (6e: the to-do row menu, its file and line or page with the source lines) |
 | TD15 | Each to-do a file in `.spectrum/todos`; groups in project settings; old order kept | be/routes/todos.js | 11c | built (11c) |
 
 ## Document insights
@@ -510,7 +510,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 |---|---|---|---|---|
 | IM1 | Overleaf/any `.zip` import (unsafe entries refused outright, decision 23) | be/services/projectService.js | 1a + 1d | built |
 | IM2 | arXiv source import | be/services/arxivService.js | 1a + 1d | built |
-| IM3 | Open a file from Finder: its project, or a new project from its document's folder | tauri/src/main.rs, be/routes/projects.js (open-file) | 10a | not started |
+| IM3 | Open a file from Finder: its project, or a new project from its document's folder | tauri/src/main.rs, be/routes/projects.js (open-file) | 10a | built (`project::open_file`) |
 | IM4 | Change template… Quick switch (preamble swap, checkpoint, no model) | fe/app/TransferPanel.tsx | 11b import, export & transfer | removed (user, 29 Nov) |
 | IM5 | Change template… Classic (LaTeX source with the main model) | be/services/transferAgent | 11b | removed (user, 29 Nov) |
 | IM6 | Change template… From the PDF: parser → Markdown with maths and figures → main model writes into the template; vision layout check | fe/app/TransferPanel.tsx | 11b | removed (user, 29 Nov) |
@@ -608,37 +608,37 @@ into the docked bottom-left panel the plan now draws (row L4).
 
 | # | Feature | 2.8.1 source | 3.0.0 session | Status |
 |---|---|---|---|---|
-| AG1 | Agent workspace in the PDF's place, PDF in its header to go back; Spectrum agent and Local agents tabs | fe/editor/agent/AgentWorkspace.tsx | 6e agent workspace UI | not started |
-| AG2 | Header: threads/session history, Isolated/Direct (lock for Spectrum agent), persona picker, Stop | fe/editor/agent/AgentHeader.tsx | 6e | not started |
-| AG3 | Model menu beside Send: keys 1–9, effort side menu in coloured levels, Recommended, Manage models…, session switches (Plan before editing) | fe/editor/agent/AgentTuning.tsx | 6e | not started |
-| AG4 | Usage row: turns/tasks with steps and time, tokens with cache share and cost (est.), context fill; each opens its figures | fe/editor/agent/usage.ts | 6e | not started |
-| AG5 | Costs in 14 currencies, never summed across currencies; OpenRouter/agent-reported cost preferred | fe/editor/agent/usage.ts | 6a + 6e | partial (price cache) |
-| AG6 | Start screen "What would you like to do today?" with Literature sweep, Related work, Citation audit, Manuscript review, Verify claims | fe/editor/agent/parts.tsx | 6e | not started |
-| AG7 | Transcript: messages, thinking folded, tool cards updating live with output/terminal/diff, questions and permissions inline, Restore rows | fe/editor/agent/parts.tsx, fe/editor/agent/transcript.ts | 6e | not started |
-| AG8 | Chips: open file, selection, compile log, open to-dos (first message), research session | fe/editor/agent/parts.tsx | 6e | not started |
-| AG9 | `/` lists commands and skills; a picked skill goes whole | fe/editor/agent/parts.tsx | 6e + 6g | not started |
-| AG10 | Pictures: paste, drop or choose up to 4; non-vision models told one was left out | fe/editor/agent/pictures.tsx | 6e | not started |
+| AG1 | Agent workspace in the PDF's place, PDF in its header to go back; Spectrum agent and Local agents tabs | fe/editor/agent/AgentWorkspace.tsx | 6e agent workspace UI | built (6e) |
+| AG2 | Header: threads/session history, Isolated/Direct (lock for Spectrum agent), persona picker, Stop | fe/editor/agent/AgentHeader.tsx | 6e | built (6e: threads menu, New thread, lock for the Spectrum agent (it only proposes), persona chip, Stop; Isolated/Direct for local agents is 6f) |
+| AG3 | Model menu beside Send: keys 1–9, effort side menu in coloured levels, Recommended, Manage models…, session switches (Plan before editing) | fe/editor/agent/AgentTuning.tsx | 6e | partial (6e: effort menu in coloured levels with Recommended and Manage models…, Plan switch; the model list with keys 1–9 waits) |
+| AG4 | Usage row: turns/tasks with steps and time, tokens with cache share and cost (est.), context fill; each opens its figures | fe/editor/agent/usage.ts | 6e | built (6e) |
+| AG5 | Costs in 14 currencies, never summed across currencies; OpenRouter/agent-reported cost preferred | fe/editor/agent/usage.ts | 6a + 6e | partial (price cache; 6e: provider cost first, models.dev price else, in US dollars only) |
+| AG6 | Start screen "What would you like to do today?" with Literature sweep, Related work, Citation audit, Manuscript review, Verify claims | fe/editor/agent/parts.tsx | 6e | built (6e: the five tasks, each picks its skill when on) |
+| AG7 | Transcript: messages, thinking folded, tool cards updating live with output/terminal/diff, questions and permissions inline, Restore rows | fe/editor/agent/parts.tsx, fe/editor/agent/transcript.ts | 6e | built (6e: messages, folded thinking, live tool cards opening to output/diff, questions, plans, suggestions, Restore rows) |
+| AG8 | Chips: open file, selection, compile log, open to-dos (first message), research session | fe/editor/agent/parts.tsx | 6e | built (6e) |
+| AG9 | `/` lists commands and skills; a picked skill goes whole | fe/editor/agent/parts.tsx | 6e + 6g | built (6e + 6g: `/` lists the skills on; a picked skill goes whole) |
+| AG10 | Pictures: paste, drop or choose up to 4; non-vision models told one was left out | fe/editor/agent/pictures.tsx | 6e | partial (6e: drop or choose up to 4, checked; paste waits; a non-vision model is told by the engine) |
 | AG11 | Spectrum agent tools: search text, project map, bibliography, exact-text edit, propose new/deleted file, compile, look at a draft page or figure (Open in composer), literature search, to-dos, load skill | be/services/agentRunService.js, be/services/researchTools.js | 6c | partial (6c: the loop, every tool with 2.8's schema; files, search, map, compile, to-dos, plan, question and memory run here; references, skills, web search and page pictures come through `ToolHost`, wired in 6e) |
 | AG12 | Agent compiles its changes on a copy, fixes the first error, three tries; untrusted compile | be/services/agentRunService.js | 6c | built (6c engine: untrusted compile of a copy with the proposals; needs the app's toolchain) |
-| AG13 | Live step cards with time; streamed answer | fe/editor/agent/SpectrumAgentTab.tsx | 6e | not started |
-| AG14 | Stop keeps prepared changes and words; Continue (25-step limit, cut-off, failure) in the same run for an hour, else a new run told what happened | be/routes/agent.js | 6c | partial (6c: Stop keeps changes and words, Continue from the kept conversation; the run store and its hour are 6e) |
-| AG15 | Steer now: queued message handed over between steps; queue survives reload | be/routes/agent.js (steer) | 6c + 6e | partial (6c: steered messages read between steps, late ones handed back; the queue's store is 6e) |
-| AG16 | Plan: untick steps, Edit as text, Approve and run, Approve and ask before each file, Keep planning; auto-plan for larger tasks | fe/editor/agent/parts.tsx | 6c + 6e | partial (6c engine: Plan turns, steps ticked, ask before each file; UI 6e) |
-| AG17 | Questions with choices and own words; waiting plan/question costs nothing and persists | fe/editor/agent/parts.tsx | 6c | partial (6c engine: a question or plan ends the turn and waits in the conversation; UI and persistence 6e) |
-| AG18 | `AGENTS.md` chip: create, open, in use; Use it approval for files from elsewhere; folder/override/local files excluded | fe/editor/agent/instructionCard.ts, be/services/agentInstructions.js | 6g personas, skills & memory | partial (6g: AGENTS.md chip in the Assistant: create (starter, approved), open, in use, Use it; editor saves approve; the Agent panel’s chip is 6e’s, same logic) |
+| AG13 | Live step cards with time; streamed answer | fe/editor/agent/SpectrumAgentTab.tsx | 6e | built (6e) |
+| AG14 | Stop keeps prepared changes and words; Continue (25-step limit, cut-off, failure) in the same run for an hour, else a new run told what happened | be/routes/agent.js | 6c | built (6c + 6e: Stop keeps words and changes; Continue in the same run within the hour, else told what happened) |
+| AG15 | Steer now: queued message handed over between steps; queue survives reload | be/routes/agent.js (steer) | 6c + 6e | partial (6c + 6e: Send while running steers between steps, late ones kept as messages; the queue is in memory, not across reloads) |
+| AG16 | Plan: untick steps, Edit as text, Approve and run, Approve and ask before each file, Keep planning; auto-plan for larger tasks | fe/editor/agent/parts.tsx | 6c + 6e | built (6e: untick, Edit as text, Approve and run, Approve and ask before each file, Keep planning) |
+| AG17 | Questions with choices and own words; waiting plan/question costs nothing and persists | fe/editor/agent/parts.tsx | 6c | built (6e: choices and own words; waiting asks kept in the thread file) |
+| AG18 | `AGENTS.md` chip: create, open, in use; Use it approval for files from elsewhere; folder/override/local files excluded | fe/editor/agent/instructionCard.ts, be/services/agentInstructions.js | 6g personas, skills & memory | built (6g + 6e: the agent panel shares the Assistant's chips) |
 | AG19 | Other agents' instruction files (CLAUDE.md, GEMINI.md, copilot, cursor rules, .agents, .pi, .qoder) held out of isolated copies with Allow / Leave out / Allow all / Leave all out, keyed by content | fe/editor/agent/InstructionFiles.tsx | 6g | partial (6g: `Instructions::{withheld, files, choose}` keyed by content; Project instructions sheet with Allow / Leave out / Allow all / Leave all out; isolated copies call `withheld` from 6e/6f) |
 | AG20 | Memory: suggested lines kept only on Add; edit/delete/add; 30 lines × 300 chars; on this computer only | be/services/agentMemory.js | 6g | built (6g: `Memory` in DATA_DIR/agent-memory, 30 × 300, add/edit/delete in the Project instructions sheet; only Add writes, so 6e’s suggestion cards keep a line only on Add) |
-| AG21 | Changes tray "3 files, +12 −4" opens review grouped under headings; Apply/Reject/Edit per change, J K A R E, Apply all, Reject all | fe/editor/HunkReview.tsx, fe/editor/ReviewChangesSheet.tsx | 6e | not started |
-| AG22 | One Before AI changes checkpoint per review (or per change, setting); deleted file gets its own | be/services/versionService.js | 6e + 8 | not started |
-| AG23 | Overlap with your edits: Keep mine, Use the agent's, Take both, Edit | fe/editor/HunkReview.tsx | 6e | not started |
-| AG24 | PDF before and after on confined copies | be/routes/agentSessions.js (preview) | 6e | not started |
-| AG25 | Proposed deletion applied whole moves to the Bin; line-ending change offered separately | fe/editor/reviewHunks.ts | 6e | not started |
-| AG26 | Save open steps as to-dos; suggested to-dos as cards with Add | fe/editor/agent/parts.tsx | 6e + 11c | not started |
-| AG27 | Dot on the Agent button: running, waiting, or changes to review | fe/app/EditorPage.tsx | 6e | not started |
-| AG28 | Pre-2.0 Edit chats continue in the workspace | fe/editor/chatThread.ts | 6e | not started |
-| AG29 | Send to agent from PDF notes, to-dos, Review rows (file, line, source lines) | fe/editor/agent/handoff.ts | 6e | not started |
-| AG30 | Automations: compile after applying, offer Fix with AI on failure | fe/app/settings.ts | 6e | not started |
-| AG31 | Local agents tab: pick an installed ACP agent from a row; sessions history; New session | fe/editor/agent/LocalAgentTab.tsx | 6f local agents & adapters | not started |
+| AG21 | Changes tray "3 files, +12 −4" opens review grouped under headings; Apply/Reject/Edit per change, J K A R E, Apply all, Reject all | fe/editor/HunkReview.tsx, fe/editor/ReviewChangesSheet.tsx | 6e | built (6e) |
+| AG22 | One Before AI changes checkpoint per review (or per change, setting); deleted file gets its own | be/services/versionService.js | 6e + 8 | built (6e + 8) |
+| AG23 | Overlap with your edits: Keep mine, Use the agent's, Take both, Edit | fe/editor/HunkReview.tsx | 6e | built (6e) |
+| AG24 | PDF before and after on confined copies | be/routes/agentSessions.js (preview) | 6e | not started (deferred: needs compiles of confined copies) |
+| AG25 | Proposed deletion applied whole moves to the Bin; line-ending change offered separately | fe/editor/reviewHunks.ts | 6e | built (6e) |
+| AG26 | Save open steps as to-dos; suggested to-dos as cards with Add | fe/editor/agent/parts.tsx | 6e + 11c | built (6e + 11c) |
+| AG27 | Dot on the Agent button: running, waiting, or changes to review | fe/app/EditorPage.tsx | 6e | built (6e) |
+| AG28 | Pre-2.0 Edit chats continue in the workspace | fe/editor/chatThread.ts | 6e | built (6e) |
+| AG29 | Send to agent from PDF notes, to-dos, Review rows (file, line, source lines) | fe/editor/agent/handoff.ts | 6e | partial (6e: to-dos, Review rows, PDF pages; the PDF Notes list's Send to agent waits) |
+| AG30 | Automations: compile after applying, offer Fix with AI on failure | fe/app/settings.ts | 6e | built (6e) |
+| AG31 | Local agents tab: pick an installed ACP agent from a row; sessions history; New session | fe/editor/agent/LocalAgentTab.tsx | 6f local agents & adapters | partial (6f: the agents row (set up, plus the open session’s), New session, the transcript, permissions, plans and refused hosts answered, Apply all; deferred: sessions history, per-hunk review of a local agent’s changes) |
 | AG32 | Isolated (default): Seatbelt on macOS, project copy and private home; apply/reject text, new, deleted, binary files; recovery journals | be/services/agentSandbox.js, be/services/agentWorkspace.js | 6c | partial (6c: Seatbelt, copy, SHA-256 proposal, apply with 3-way merge, recovery journals; UI 6e) |
 | AG33 | Direct: edits in place with recovery copies before each task; warns it can't leave out AGENTS.md | be/services/agentService.js | 6c | partial (6c: before-ai checkpoint, no start when a file can't be saved; the notice is 6e) |
 | AG34 | Isolated agent stays up 5 minutes between turns; applied files become its base, rejected ones are reverted in its copy | be/services/agentSessionService.js | 6c | partial (6c: applied files rebase the draft, rejected ones revert, the draft follows the project; keeping an agent 5 minutes is 6f) |
@@ -647,12 +647,12 @@ into the docked bottom-left panel the plan now draws (row L4).
 | AG37 | Windows isolation: LPAC AppContainer, file grants, job object; no host list yet | be/services/agentSandboxWindows.js | 6d | not started |
 | AG38 | Local agents get Spectrum's tools (compile, get_log, project_map, search_text, bib_entries, bib_search, literature_search, fetch_bibtex, list_todos, suggest_todo, load_skill) on macOS | be/routes/agent.js (/mcp) | 6c | partial (6c: `spectrum-tools`, pure Rust, runs inside Seatbelt and the Windows worker: compile, get_log, project_map, search_text, list_todos, suggest_todo, load_skill; the bibliography and literature tools wait for a host that links spectrum-references) |
 | AG39 | Use from another agent: Offer this project's tools, copy command for Claude Code or MCP config; secret per switch-on, ends at quit | fe/editor/agent/OutsideTools.tsx, be/routes/outsideTools.js | 6c + 6e | not started |
-| AG40 | Profiles: OpenCode 2, Codex, Claude Agent, Gemini CLI, Antigravity, Copilot CLI, Cursor, Kimi Code, Hermes, Qoder, Pi, DeepSeek Harness, ZCode; WorkBuddy planned | be/services/agentProfiles.js | 6f | not started |
-| AG41 | Agent found in installer folders, `/Applications`, package managers, Homebrew | be/services/agentProfiles.js | 6f | not started |
-| AG42 | Pinned adapters installed with bundled npm (scripts off); Update needed with both versions, Update adapter then retest | be/routes/agent.js (adapter) | 6f | not started |
-| AG43 | Agent model/effort mid-session sticks; choice before start applied at open | fe/editor/agent/LocalAgentTab.tsx | 6f | not started |
-| AG44 | Sign-in needed / Ended without changes / refused key named with the way back | be/services/agentSessionService.js | 6f | not started |
-| AG45 | Persona to local agents via system prompt or first message; persona change starts a new session told the history | be/services/agentSessionService.js | 6f + 6g | not started (6g: the text is `personas::{resolve_instructions, user_instructions}`; sending it is 6f's) |
+| AG40 | Profiles: OpenCode 2, Codex, Claude Agent, Gemini CLI, Antigravity, Copilot CLI, Cursor, Kimi Code, Hermes, Qoder, Pi, DeepSeek Harness, ZCode; WorkBuddy planned | be/services/agentProfiles.js | 6f | built (6f: `spectrum_ai::agents::PROFILES`) |
+| AG41 | Agent found in installer folders, `/Applications`, package managers, Homebrew | be/services/agentProfiles.js | 6f | built (6f: `discover`, macOS and Windows layouts incl. npm global, winget, Scoop, Program Files) |
+| AG42 | Pinned adapters installed with bundled npm (scripts off); Update needed with both versions, Update adapter then retest | be/routes/agent.js (adapter) | 6f | built (6f: `npm ci --ignore-scripts` from the pinned locks, checked against them; Node found bundled or on the system) |
+| AG43 | Agent model/effort mid-session sticks; choice before start applied at open | fe/editor/agent/LocalAgentTab.tsx | 6f | built (6f: `LocalSession::set_option`; menus chosen before start go in `Start::preset`) |
+| AG44 | Sign-in needed / Ended without changes / refused key named with the way back | be/services/agentSessionService.js | 6f | built (6f: `signin`, tests from recorded ACP exchanges) |
+| AG45 | Persona to local agents via system prompt or first message; persona change starts a new session told the history | be/services/agentSessionService.js | 6f + 6g | built (6f: `acp::open_session` system prompt, else `session::persona_in_message`; a changed persona opens a new session told the history) |
 | AG46 | Skills copied into the agent's private home before each session, marked as Spectrum's | be/services/skillService.js | 6g | partial (6g: `sync_agent_skills` copies the project’s skills into the agent’s home marked `.spectrum-managed`; 6f calls it before each session) |
 | AG47 | MCP servers for the Spectrum agent: add by command, Check lists tools, switch on; run isolated; non-read-only tools ask first | fe/app/McpServers.tsx, be/services/mcpServers.js | 6c + 11a | partial (6c engine: add, Check, pinned tools, on, isolated, ask first; stdio and Streamable HTTP; Settings UI 11a) |
 | AG48 | MCP env variables in keychain/DPAPI, shown as dots, redacted; isolation names refused; change switches off | fe/app/McpServers.tsx | 6c | partial (6c engine: values in the key store or a 0600 file, hidden from output, reserved names refused; UI 11a) |
@@ -677,7 +677,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | RV9 | AI review: summary, strengths, score, confidence, limits, Major/Minor/Note points with line; parts of ~160k chars with progress; Stop keeps parts | be/services/reviewService.js | 7c + 6a | built (7c: Main model through the Assistant’s source; parts of 160k characters with progress; Stop keeps the parts done) |
 | RV10 | Typst and Markdown documents run their subsets | fe/editor/tools/ReviewTab.tsx | 7c | built (7c: Typst and Markdown show no Accessibility or Submission rows; their References tags) |
 | RV11 | "Compile first" instead of false all-clear; unreadable PDF says why | fe/editor/tools/ReviewTab.tsx | 7c | built (7c: no compile of this document gives Compile first, never an old log; an unreadable PDF says why) |
-| RV12 | Rows jump to line or PDF page; Show in PDF; Fix with AI per row or group; Dismiss; Send to agent | fe/editor/tools/ReviewTab.tsx | 7c | partial (7c: jumps, page, Show in PDF, Fix with AI per row and group, Dismiss; Send to agent goes to the Assistant until 6e’s agent workspace lands) |
+| RV12 | Rows jump to line or PDF page; Show in PDF; Fix with AI per row or group; Dismiss; Send to agent | fe/editor/tools/ReviewTab.tsx | 7c | built (7c: jumps, page, Show in PDF, Fix with AI per row and group, Dismiss; 6e: Send to agent fills the agent workspace's message box) |
 | RV13 | Status line (last run, source changed since); Copy report as Markdown; latest run kept until quit | fe/editor/tools/ReviewTab.tsx | 7c | built (7c: source changed follows edits in Spectrum only; Copy report; results kept per project until quit) |
 
 ## Versions & checkpoints
@@ -699,22 +699,22 @@ into the docked bottom-left panel the plan now draws (row L4).
 |---|---|---|---|---|
 | G1 | Sign in with a personal access token; device-code sign-in in an OAuth build; token in `github.json`, never in the window | fe/app/GitHubSettings.tsx, be/services/githubService.js | 8 | not started |
 | G2 | Sign out | fe/app/GitHubSettings.tsx | 8 | not started |
-| G3 | No Git install needed; commits as the account's noreply address | be/services/gitService.js | 8b GitHub sync & settings repo | not started |
-| G4 | Back up: private repo named after the project, recorded with the project id; Initialise without GitHub | be/routes/github.js | 8b | not started |
-| G5 | Pull on open, back up a minute after typing stops and on leaving; quit commits, push next start | be/services/githubService.js | 8b | not started |
-| G6 | Tools › GitHub: Sync, Pull, Back up… with label, Open on GitHub, ahead/behind counts | fe/editor/tools/GitHubTab.tsx | 8b | not started |
-| G7 | What goes: sources, figures, .bib, project settings, chats, to-dos, notes, research; excluded: checkpoints, build files, compiled PDFs, key-like files, >100 MB; `.git/info/exclude`, `.gitignore` when none | be/services/mergeRules.js | 8b | not started |
-| G8 | Public or shared repos: chats/to-dos/notes/research held until Back them up / Leave them out | fe/editor/tools/GitHubTab.tsx | 8b | not started |
-| G9 | Pull merges text by lines, settings by key, chats by message, research by search, to-dos/notes by field, after a Before pull checkpoint | be/services/mergeRules.js | 8b | not started |
-| G10 | Unmergeable file gets "(GitHub's conflicted copy <date>)" beside it; deletions/renames rules; mass delete asks | be/services/githubService.js | 8b | not started |
-| G11 | Files written only if unchanged since commit; branch moves last | be/services/githubService.js | 8b | not started |
-| G12 | To-dos, notes and Research reload after a pull | fe/app/EditorPage.tsx | 8b | not started |
-| G13 | GitHub view on the projects page: Spectrum repos, Get from GitHub (clone with the project id), Link (with file/conflict counts), Open on GitHub, Public badge | fe/app/GitHubView.tsx | 8b | not started |
-| G14 | 1.10.4 mirror records used as the merge base | be/services/mirrorService.js | 8b | not started |
-| G15 | Refused: index.lock, LFS, submodules, mid-merge, detached; sync-app folders | be/routes/github.js (problems) | 8b | not started |
-| G16 | Offline retry every 2 minutes; Sign in again / No access / GitHub's message; Not backed up since | be/services/githubService.js | 8b | not started |
-| G17 | Settings repo `spectrum-settings`: appearance, editor, spelling, shortcuts, personas, skills, templates, project folders, tag colours; newer value per setting wins; keys and paths never sent | be/services/settingsRepoService.js | 8b | not started |
-| G18 | Use the same settings on each computer (per-machine settings files); This computer's name | be/services/presenceService.js | 8b | not started |
+| G3 | No Git install needed; commits as the account's noreply address | be/services/gitService.js | 8b GitHub sync & settings repo | built (8/8b: libgit2 with our reqwest transport; commits as the account's noreply address, named after this computer) |
+| G4 | Back up: private repo named after the project, recorded with the project id; Initialise without GitHub | be/routes/github.js | 8b | built (8b: Back up to GitHub makes the private repository and records the project id; Initialise only) |
+| G5 | Pull on open, back up a minute after typing stops and on leaving; quit commits, push next start | be/services/githubService.js | 8b | built (8b: `github::Hub`: pull on open, backup 60 s after the last save and on leaving, quit commits, the next start pushes) |
+| G6 | Tools › GitHub: Sync, Pull, Back up… with label, Open on GitHub, ahead/behind counts | fe/editor/tools/GitHubTab.tsx | 8b | built (8b: `GitHubPanel` in Blueprint 7's rows: Sync, Pull, Back up… with a label, Open on GitHub, commits to back up / to pull, Check again) |
+| G7 | What goes: sources, figures, .bib, project settings, chats, to-dos, notes, research; excluded: checkpoints, build files, compiled PDFs, key-like files, >100 MB; `.git/info/exclude`, `.gitignore` when none | be/services/mergeRules.js | 8b | built (8: `merge_rules`; 8b: left-out files named in the tab) |
+| G8 | Public or shared repos: chats/to-dos/notes/research held until Back them up / Leave them out | fe/editor/tools/GitHubTab.tsx | 8b | built (8b: the Shared repository row asks Back them up / Leave them out) |
+| G9 | Pull merges text by lines, settings by key, chats by message, research by search, to-dos/notes by field, after a Before pull checkpoint | be/services/mergeRules.js | 8b | built (8/8b: research sessions by search through `ResearchMerge` = spectrum-references' `merge_results`; Before pull from GitHub checkpoint) |
+| G10 | Unmergeable file gets "(GitHub's conflicted copy <date>)" beside it; deletions/renames rules; mass delete asks | be/services/githubService.js | 8b | built (8/8b: conflicted copies, not doubled after a cut-short pull; many deletions ask in a sheet) |
+| G11 | Files written only if unchanged since commit; branch moves last | be/services/githubService.js | 8b | built (8; 8b fixtures: a pull cut short before the branch moved) |
+| G12 | To-dos, notes and Research reload after a pull | fe/app/EditorPage.tsx | 8b | built (8b: the file tree, Research, the To-dos tab and the PDF's notes read the project again after a pull, `project_data_changed`) |
+| G13 | GitHub view on the projects page: Spectrum repos, Get from GitHub (clone with the project id), Link (with file/conflict counts), Open on GitHub, Public badge | fe/app/GitHubView.tsx | 8b | built (8b: Home › GitHub Sync in Blueprint 4's list rows: Get from GitHub, Link… with the preview's counts, Open on GitHub, Public badge) |
+| G14 | 1.10.4 mirror records used as the merge base | be/services/mirrorService.js | 8b | built (8b: `mirror.rs`, Link's base; the record is put aside on Get from GitHub) |
+| G15 | Refused: index.lock, LFS, submodules, mid-merge, detached; sync-app folders | be/routes/github.js (problems) | 8b | built (8: `refusal`; 8b: the tab's row says why, sync-app folders offer the move) |
+| G16 | Offline retry every 2 minutes; Sign in again / No access / GitHub's message; Not backed up since | be/services/githubService.js | 8b | built (8b: what waited is retried every 2 min; the tab's Not backed up since row with GitHub's message and Settings › GitHub… for a sign-in) |
+| G17 | Settings repo `spectrum-settings`: appearance, editor, spelling, shortcuts, personas, skills, templates, project folders, tag colours; newer value per setting wins; keys and paths never sent | be/services/settingsRepoService.js | 8b | partial (8b: `github::follow` and `SettingsRepo`: settings per key with the newer value winning, personas, the user's own skills, folders and tag colours; never keys or paths; Sync settings now. The user's own templates don't follow yet, DECISIONS 178) |
+| G18 | Use the same settings on each computer (per-machine settings files); This computer's name | be/services/presenceService.js | 8b | built (8b: `settings/<machine id>.json` per computer; This computer's name in Settings › Projects, `computer.json`) |
 
 ## Settings (19 panes)
 
@@ -741,7 +741,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | S-SY2 | Tools check, Folders, Check again | fe/app/SettingsSheet.tsx | 3e | built (11a: 3e's system check with Check again; folders) |
 | S-SY3 | About with version and Licences page | fe/app/Licences.tsx | 11a | built (11a: About with version; Licences sheet from THIRD_PARTY_NOTICES.md) |
 | S-SY4 | Show the setup page again | fe/app/SettingsSheet.tsx | 1e | built (11a) |
-| S-SY5 | Tell me when a newer Spectrum is out | fe/app/settings.ts (updateCheck) | 10a | partial (11a: the switch; the check itself is 10a's) |
+| S-SY5 | Tell me when a newer Spectrum is out | fe/app/settings.ts (updateCheck) | 10a | built |
 | **Editor** | | | | |
 | S-ED1 | Insert `\cite` after adding a reference | fe/app/settings.ts | 7b | built (Auto-insert \cite) |
 | S-ED2 | Typing: Continue lists, Close maths delimiters | fe/app/settings.ts | 2d | built (11a rows, applied live) |
@@ -768,8 +768,8 @@ into the docked bottom-left panel the plan now draws (row L4).
 | S-DC3 | University styles switches | fe/app/settings.ts | 9c | partial (11a: MU Style switch; read by 9c) |
 | **Projects** | | | | |
 | S-PR1 | Open Spectrum on; project switcher opens at; default folder (sync folders refused) | fe/app/SettingsSheet.tsx | 1d | built (11a: Open Spectrum on, switcher, default folder typed or chosen; a folder in a sync app is refused) |
-| S-PR2 | Opening files: default app per kind on macOS (LaTeX, .bib, other TeX, Typst, Markdown) | fe/app/SettingsSheet.tsx, tauri/src/main.rs | 10a | not started (10a; 11a's row says not in this build yet) |
-| S-PR3 | Your other computers: same settings on each, this computer's name | fe/app/SettingsSheet.tsx | 8b | partial (11a: Use the same settings on each computer; this computer's name is 8b's) |
+| S-PR2 | Opening files: default app per kind on macOS (LaTeX, .bib, other TeX, Typst, Markdown) | fe/app/SettingsSheet.tsx, tauri/src/main.rs | 10a | built (macOS switches; Windows shows each kind's state and how to choose Spectrum) |
+| S-PR3 | Your other computers: same settings on each, this computer's name | fe/app/SettingsSheet.tsx | 8b | built (11a: Use the same settings on each computer; 8b: This computer's name) |
 | **Checkpoints** | | | | |
 | S-CP1 | On compile, warn on failure, before every apply, clearing out | fe/app/settings.ts | 8 | built (11a: the three switches; Clearing out deletes automatic checkpoints older than a week/month/three months/a year in every project) |
 | **GitHub** | | | | |
@@ -787,9 +787,9 @@ into the docked bottom-left panel the plan now draws (row L4).
 | S-MO4 | Prices per model in 14 currencies; models.dev auto prices every 6 h, Update now, off switch; local models never priced | fe/app/ModelsPane.tsx, be/services/modelsDev.js | 6a + 11a | partial (11a: auto prices switch, Update now, US dollar prices for the models in use; other models and currencies not yet) |
 | S-MO5 | Context length shown | fe/app/ModelsPane.tsx | 11a | not started |
 | **Agents** | | | | |
-| S-AG1 | Agent cards: logo, status chip (Supported/In progress/Untested), program found, Test, sign-in command, key, adapter, next step | fe/app/AgentSettings.tsx | 6f | not started |
-| S-AG2 | Advanced: program, launcher arguments, runtime folders; import login files; Codex key vs ChatGPT login | fe/app/AgentSettings.tsx | 6f | not started |
-| S-AG3 | Network per agent; local-port switch for OpenCode 2 and Antigravity | fe/app/AgentSettings.tsx | 6f | not started |
+| S-AG1 | Agent cards: logo, status chip (Supported/In progress/Untested), program found, Test, sign-in command, key, adapter, next step | fe/app/AgentSettings.tsx | 6f | built (6f: `settings/agents.rs`) |
+| S-AG2 | Advanced: program, launcher arguments, runtime folders; import login files; Codex key vs ChatGPT login | fe/app/AgentSettings.tsx | 6f | built (6f) |
+| S-AG3 | Network per agent; local-port switch for OpenCode 2 and Antigravity | fe/app/AgentSettings.tsx | 6f | built (6f; Windows can’t hold an agent to a list, so it says so) |
 | S-AG4 | MCP servers section; Automations | fe/app/McpServers.tsx | 6c + 6e | partial (11a: MCP servers list, add (stdio or URL), on/off, remove; Automations switches) |
 | **Personas** | | | | |
 | S-PE1 | Default instructions; personas with name, colour, instructions; Create/Edit/Delete/Reset; four starters | fe/app/SettingsSheet.tsx, fe/editor/personas.ts | 6g | built (11a: default instructions; personas create/edit/delete/reset, four starters; 6g: starters from spectrum-ai, picker in the Assistant) |
@@ -810,34 +810,34 @@ into the docked bottom-left panel the plan now draws (row L4).
 
 | # | Feature | 2.8.1 source | 3.0.0 session | Status |
 |---|---|---|---|---|
-| OS1 | Single instance: a second launch or file open goes to the running app | tauri/src/main.rs | 10a | not started |
-| OS2 | Window size and position remembered | tauri/src/main.rs (window_state) | 10a | not started |
+| OS1 | Single instance: a second launch or file open goes to the running app | tauri/src/main.rs | 10a | built (macOS socket in the data folder, Windows named pipe) |
+| OS2 | Window size and position remembered | tauri/src/main.rs (window_state) | 10a | built (`DATA_DIR/window-state.json`, same display) |
 | OS3 | File associations: .tex/.ltx/.bib (owner), .sty/.cls/.clo/.dtx/.ins/.bst/.bbx/.cbx/.lbx/.dbx, .typ, .md/.markdown (alternate); PDFs never | tauri/tauri.conf.json | 10b / 10c | not started |
-| OS4 | Claims default app for TeX/.bib on first macOS launch; per-kind switches; previous app restored when released | tauri/src/main.rs (claim_defaults) | 10a | not started |
-| OS5 | Opened files (Finder/Explorer, Open With) open in their project | tauri/src/main.rs (RunEvent::Opened) | 10a | not started |
-| OS6 | App menu with Quit flushing unsaved editors first | tauri/src/main.rs (quit, flush) | 10a | not started |
+| OS4 | Claims default app for TeX/.bib on first macOS launch; per-kind switches; previous app restored when released | tauri/src/main.rs (claim_defaults) | 10a | built (release builds; 2.8's marker and previous-apps files) |
+| OS5 | Opened files (Finder/Explorer, Open With) open in their project | tauri/src/main.rs (RunEvent::Opened) | 10a | built |
+| OS6 | App menu with Quit flushing unsaved editors first | tauri/src/main.rs (quit, flush) | 10a | built (macOS menu bar; Cmd+Q, the close button, Dock Quit) |
 | OS7 | Composer windows numbered (diagram, diagram-2…) | tauri/src/main.rs | 9b | built (9b: a window per diagram, found by the file it shows; GPUI windows have no labels) |
-| OS8 | Full-screen tracking (layout adjusts) | tauri/src/main.rs | 10a | not started |
-| OS9 | Splash while starting | tauri/tauri.conf.json (splash) | 10a | not started |
+| OS8 | Full-screen tracking (layout adjusts) | tauri/src/main.rs | 10a | built (the title bar drops the traffic-light room in full screen) |
+| OS9 | Splash while starting | tauri/tauri.conf.json (splash) | 10a | built (replaced: no server to wait for; the window opens in Spectrum's colours) |
 | OS10 | Native folder and file pickers | fe/app/desktop.ts | 1c | partial |
 | OS11 | Bin / Recycle Bin for deletes | be/routes/projects.js (trash) | 1c | built |
 | OS12 | Liquid Glass app icon on macOS 26; Fluent icons on Windows; SF Symbols on Mac | fe/app/Icon.tsx | 10b / 0b | not started |
 | OS13 | Windows: per-user installer, no admin, Start menu, `%APPDATA%\com.beyond3345.spectrum` | src-tauri (NSIS) | 10c | not started |
 | OS14 | Mac DMG layout, ad-hoc signing, hardened runtime, macOS 13.5+ | tauri/tauri.conf.json | 10b | partial (beta: `cargo xtask package-mac` builds the app and DMG, ad hoc or Developer ID with the hardened runtime, 13.5+, document types; no Finder window layout, notarising: 10b) |
-| OS15 | Links open in the default browser | tauri plugin opener | 10a | not started |
+| OS15 | Links open in the default browser | tauri plugin opener | 10a | built (`cx.open_url`) |
 | OS16 | Data dir `com.beyond3345.spectrum`, Windows `Ctrl` for `⌘` key labels | — | 1a / 2e | built (paths) |
 
 ## Update notice
 
 | # | Feature | 2.8.1 source | 3.0.0 session | Status |
 |---|---|---|---|---|
-| U1 | Check GitHub's latest release with a HEAD request, nothing about the user sent; setting turns it off | be/services/updateService.js | 10a | not started |
-| U2 | At startup and every 6 h; success cached 6 h, failure retried after 30 min and never cached as "no update" (fix) | REWRITE_V3_PLAN | 10a | not started |
-| U3 | Semver comparison; betas notify betas only | REWRITE_V3_PLAN | 10a | not started |
-| U4 | Pill in the title bar and card on Home (2.8.1: projects page only) | fe/app/UpdateNotice.tsx | 10a | not started |
-| U5 | Check for updates in the palette and About | REWRITE_V3_PLAN | 10a | not started |
-| U6 | Open the release page in the default browser (2.8.1's link didn't open; fix) | fe/app/UpdateNotice.tsx | 10a | not started |
-| U7 | Not now hides that version | REWRITE_V3_PLAN | 10a | not started |
+| U1 | Check GitHub's latest release with a HEAD request, nothing about the user sent; setting turns it off | be/services/updateService.js | 10a | built |
+| U2 | At startup and every 6 h; success cached 6 h, failure retried after 30 min and never cached as "no update" (fix) | REWRITE_V3_PLAN | 10a | built |
+| U3 | Semver comparison; betas notify betas only | REWRITE_V3_PLAN | 10a | built |
+| U4 | Pill in the title bar and card on Home (2.8.1: projects page only) | fe/app/UpdateNotice.tsx | 10a | built |
+| U5 | Check for updates in the palette and About | REWRITE_V3_PLAN | 10a | built |
+| U6 | Open the release page in the default browser (2.8.1's link didn't open; fix) | fe/app/UpdateNotice.tsx | 10a | built |
+| U7 | Not now hides that version | REWRITE_V3_PLAN | 10a | built (the pill's Not now; Home's Later hides the banner for a day) |
 | U8 | Signed `latest.json` (Ed25519 + SHA-256); a bad or missing signature falls back to the release page | Blueprint 14 | 10e (+10b/10c release side) | not started |
 | U9 | Update sheet: versions, verified mark, What's new, progress, Skip this version, Release page, Restart to Update | Blueprint 14 | 10e | not started |
 | U10 | Sage pill before Compile and Home banner (Later = 24 h) lead to the sheet | Blueprint 14 | 10e | not started |
@@ -886,12 +886,12 @@ into the docked bottom-left panel the plan now draws (row L4).
 | DK6 | SyncTeX cache location and code-page decoding | be/services/synctex.js | 3c | built (legacy 1.4/1.7 caches not read, decision 33) |
 | DK7 | `.spectrum/todos`, `.spectrum/notes`, `.spectrum/research`, chats, todo groups | be/routes/*.js | 11c / 7b / 6b | partial (11c: to-dos, notes and groups; research 7b; chats 6b) |
 | DK8 | Checkpoint store compatible with 2.8 and 1.10.4 | be/services/versionService.js | 8 | not started |
-| DK9 | `github.json`, `zotero.json`, settings repo clone, `.git/info/exclude` | be/services/githubService.js | 8b / 7 | not started |
+| DK9 | `github.json`, `zotero.json`, settings repo clone, `.git/info/exclude` | be/services/githubService.js | 8b / 7 | built (8/8b: `github.json`, the settings repository's clone in `DATA_DIR/settings-repo`, `.git/info/exclude`; `zotero.json` is session 7's) |
 | DK10 | Agent memory, sessions, transcripts, instruction approvals on this computer | be/services/agentMemory.js | 6c / 6g | partial (6c: a run's folders, journals and the MCP list; transcripts 6e, memory and approvals 6g) |
 | DK11 | Composer diagram files with trailer, composer settings blobs | fe/diagram/fileFormat.ts | 9b | built |
 | DK12 | `models-dev.json` cache | be/services/modelsDev.js | 6a | built |
 | DK13 | Snippets, personas, project folders, tag colours parsed from settings (raw JSON until then) | fe/app/settings.ts | 2d / 6g / 1d | partial (decision 25; snippets parsed by spectrum-editor's `clean_snippets`, 2d; decision 25; 1d: project folders and tag colours typed; 6g: personas typed, `spectrum_ai::personas`) |
-| DK14 | Per-machine shared settings files and `.spectrum/open/<machine>.json` names | be/services/presenceService.js | 8b | not started |
+| DK14 | Per-machine shared settings files and `.spectrum/open/<machine>.json` names | be/services/presenceService.js | 8b | built (8b: `settings/<machine id>.json`, `.spectrum/open/<machine>.json` names read to tell conflicted copies) |
 | DK15 | Templates edited by the user and their own templates kept across updates | be/services/templateService.js | 1d | built |
 
 ## Removed in 2.8.x (not targets, kept for the record)

@@ -4,6 +4,7 @@
 //! (`documents`), Compile (`compile`), the jumps between source and PDF (`jump`) and the checks
 //! (`checks`). File IO runs on the background executor; the folder is watched for outside changes.
 
+mod agent;
 mod assistant;
 mod checks;
 mod compile;
@@ -12,6 +13,7 @@ mod compile_settings;
 mod composer;
 mod documents;
 mod files;
+mod github;
 mod grammar;
 mod inserting;
 mod insights;
@@ -54,7 +56,8 @@ use spectrum_editor::OutlineItem;
 use spectrum_pdf::{PageColour, PdfPanel, PdfPanelEvent};
 use spectrum_theme::{SidebarTab, SpectrumTheme};
 use spectrum_ui::input::{InputEvent, InputState};
-use spectrum_ui::{PaletteItem, Tone, show_notice};
+use spectrum_ui::{PaletteItem, Tone, confirm, show_notice, show_undo};
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
@@ -110,6 +113,12 @@ struct Naming {
     _subscription: Subscription,
 }
 
+/// The "Save as new template" name prompt: its field and the subscription that saves on Return.
+struct TemplatePrompt {
+    input: Entity<InputState>,
+    _subscription: Subscription,
+}
+
 // independent view flags (loaded, sidebar, outline, compiling), not a state machine
 #[allow(clippy::struct_excessive_bools)]
 pub struct WorkspaceView {
@@ -124,6 +133,8 @@ pub struct WorkspaceView {
     selected: Option<PathBuf>,
     /// Open folders in the Files tree (all start closed).
     expanded: HashSet<PathBuf>,
+    /// The Files pane's name filter (F16).
+    filter: Entity<InputState>,
     tree_scroll: ScrollHandle,
     tab: SidebarTab,
     sidebar_open: bool,
@@ -218,6 +229,8 @@ pub struct WorkspaceView {
     switcher: Option<std::rc::Rc<crate::switcher::SwitcherData>>,
     /// The project is a working copy of this template (Edit template in the gallery).
     template_draft: Option<String>,
+    /// The "Save as new template" prompt's name field, while it is open.
+    template_prompt: Option<TemplatePrompt>,
     /// Insert figure / Insert table, while open, and its subscription (session 2f).
     floats: Option<(Entity<crate::insert::FloatsPanel>, Subscription)>,
     /// The Diagram Composer's windows, and the files Edit diagram is offered for.
@@ -226,6 +239,9 @@ pub struct WorkspaceView {
     package_task: Task<()>,
     /// The Assistant panel and the edits it offers, made when first opened.
     assistant: Option<assistant::Assistant>,
+    /// The agent workspace in the PDF's place, made when first opened (session 6e).
+    agent: Option<agent::Agent>,
+    agent_model: Option<std::sync::Arc<dyn spectrum_ai::agent::Model>>,
     assistant_source: Option<crate::assistant::Source>,
     /// The Project instructions sheet, while open (session 6g).
     instructions_sheet: Option<(
@@ -238,6 +254,8 @@ pub struct WorkspaceView {
     extras: pdf_extras::PdfExtras,
     /// Document insights in the PDF's place (session 11d).
     insights: Option<insights::Insights>,
+    /// Tools › GitHub, the sync banners and their sheets (session 8b).
+    github: github::GitHubGlue,
     /// Check grammar in the PDF's place, and the project's own language list (session 5d).
     grammar: Option<grammar::Grammar>,
     project_languages: Option<Vec<String>>,
@@ -325,6 +343,33 @@ fn open_project(root: &Path, settings_file: Option<&Path>) -> Opened {
 }
 
 impl WorkspaceView {
+    /// The Files pane's filter input (F16) and the re-render each change of its text asks for.
+    fn filter_input(
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> (Entity<InputState>, Subscription) {
+        let filter = cx.new(|cx| InputState::new(window, cx).placeholder("Filter files…"));
+        let sub = cx.subscribe_in(&filter, window, Self::filter_changed);
+        (filter, sub)
+    }
+
+    /// A change of the Files pane's filter text: the rows are filtered as it is typed.
+    fn filter_changed(
+        _: &mut Self,
+        _: &Entity<InputState>,
+        event: &InputEvent,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let InputEvent::Change = event {
+            cx.notify();
+        }
+    }
+
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one field per line, in the view's order"
+    )]
     pub fn new(root: PathBuf, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus_handle = cx.focus_handle();
         focus_handle.focus(window, cx);
@@ -337,7 +382,9 @@ impl WorkspaceView {
             .and_then(|m| m.0.get(&root).cloned())
             .unwrap_or_default();
         let pdf = cx.new(|cx| PdfPanel::new(window, cx));
+        let (filter, filter_sub) = Self::filter_input(window, cx);
         let subscriptions = vec![
+            filter_sub,
             cx.subscribe_in(
                 &pdf,
                 window,
@@ -414,6 +461,7 @@ impl WorkspaceView {
             open_file: None,
             selected: None,
             expanded,
+            filter,
             tree_scroll: ScrollHandle::new(),
             tab: SidebarTab::Files,
             sidebar_open: true,
@@ -425,15 +473,19 @@ impl WorkspaceView {
             load_task: None,
             switcher: None,
             template_draft: None,
+            template_prompt: None,
             floats: None,
             composers: composer::Composers::default(),
             package_task: Task::ready(()),
             assistant: None,
+            agent: None,
+            agent_model: None,
             assistant_source: None,
             instructions_sheet: None,
             refs: references::Refs::default(),
             extras: pdf_extras::PdfExtras::default(),
             insights: None,
+            github: github::GitHubGlue::default(),
             grammar: None,
             project_languages: None,
             todos,
@@ -694,6 +746,7 @@ impl WorkspaceView {
         // the engines are looked for now, so the first compile doesn't wait for them
         drop(compile::toolchain(cx));
         self.start_servers(window, cx);
+        self.github_opened(window, cx);
         let (watcher, rx) = opened.watcher?;
         self.watcher = Some(watcher);
         // the watcher's channel blocks, so a plain thread waits on it and wakes the UI; it ends when
@@ -725,6 +778,7 @@ impl WorkspaceView {
             Ok(entries) => {
                 self.items = file_items(&entries);
                 self.loaded = true;
+                self.note_conflicts();
                 self.scan_todos(cx);
                 self.read_documents(window, cx);
                 self.find_diagrams(cx);
@@ -788,6 +842,171 @@ impl WorkspaceView {
             self.remember_expanded(cx);
             cx.notify();
         }
+    }
+
+    /// Set as main file: Compile builds this document from now on, and the project's `project.json`
+    /// remembers the choice (`mainFile`), as 2.8's project page does.
+    pub fn set_main_file(&mut self, rel: &Path, window: &mut Window, cx: &mut Context<Self>) {
+        if !files::is_main_document(rel) {
+            return;
+        }
+        self.main_file = Some(rel.to_path_buf());
+        cx.notify();
+        let root = self.root.clone();
+        let stored = compile::slashed(rel);
+        let paths = cx.try_global::<crate::shell::Paths>().map(|p| p.0.clone());
+        let task = cx.spawn_in(window, async move |this, cx| {
+            let saved = cx
+                .background_executor()
+                .spawn(async move {
+                    let Some(paths) = paths else {
+                        return Ok(());
+                    };
+                    spectrum_core::project::update_meta(&paths.registry_file(), &root, |m| {
+                        m.main_file = Some(stored);
+                    })
+                    .map(|_| ())
+                    .map_err(|e| e.notice())
+                })
+                .await;
+            let _ = this.update_in(cx, |_, window, cx| {
+                if let Err(notice) = saved {
+                    show_notice(window, cx, &notice, Tone::Error);
+                }
+                cx.notify();
+            });
+        });
+        task.detach();
+    }
+
+    /// Save checkpoint: writes the open files, then saves a manual checkpoint of the project (2.8's
+    /// Save checkpoint, also ⇧⌘S). Nothing changed returns the latest checkpoint rather than a new
+    /// one, and a file too big to capture is said in the notice's detail.
+    pub fn save_checkpoint(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let saved = self.save_all(window, cx);
+        let root = self.root.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            saved.await;
+            let made = cx
+                .background_executor()
+                .spawn(async move {
+                    spectrum_git::history::create(&root, "", spectrum_git::history::Reason::Manual)
+                })
+                .await;
+            let _ = this.update_in(cx, |_, window, cx| match made {
+                Ok(created) if created.unchanged => show_notice(
+                    window,
+                    cx,
+                    &UserNotice::new("Nothing changed since the last checkpoint.", ""),
+                    Tone::Info,
+                ),
+                Ok(created) => {
+                    let detail = match created.skipped.len() {
+                        0 => String::new(),
+                        1 => "1 file over 50 MB was skipped.".to_owned(),
+                        n => format!("{n} files over 50 MB were skipped."),
+                    };
+                    show_notice(
+                        window,
+                        cx,
+                        &UserNotice::new("Checkpoint saved", detail),
+                        Tone::Success,
+                    );
+                }
+                Err(err) => show_notice(window, cx, &err.notice(), Tone::Error),
+            });
+        })
+        .detach();
+    }
+
+    /// Save as new template…: saves the open files, then asks for the new template's name, prefilled
+    /// with "‹this copy's name› copy" (2.8's Save as new template from the editing bar).
+    pub(super) fn begin_save_as_template(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let saved = self.save_all(window, cx);
+        let suggestion = format!("{} copy", self.name);
+        cx.spawn_in(window, async move |this, cx| {
+            saved.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                let input = cx.new(|cx| {
+                    InputState::new(window, cx)
+                        .placeholder("Template name")
+                        .default_value(suggestion.clone())
+                });
+                input.update(cx, |i, cx| i.focus(window, cx));
+                let subscription =
+                    cx.subscribe_in(&input, window, |this, _, event: &InputEvent, window, cx| {
+                        if matches!(event, InputEvent::PressEnter { .. }) {
+                            this.finish_save_as_template(window, cx);
+                        }
+                    });
+                this.template_prompt = Some(TemplatePrompt {
+                    input,
+                    _subscription: subscription,
+                });
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Closes the "Save as new template" prompt without saving.
+    pub(super) fn cancel_save_as_template(&mut self, cx: &mut Context<Self>) {
+        if self.template_prompt.take().is_some() {
+            cx.notify();
+        }
+    }
+
+    /// Saves the working copy as a new template of the same section; the working copy carries on as
+    /// the new template's, as `TemplateStore::save_as` does for a draft.
+    pub(super) fn finish_save_as_template(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(prompt) = self.template_prompt.take() else {
+            return;
+        };
+        let label = prompt.input.read(cx).value().trim().to_owned();
+        if label.is_empty() {
+            // an empty name is refused by the store; leave the field open to type one
+            self.template_prompt = Some(prompt);
+            return;
+        }
+        cx.notify();
+        let root = self.root.clone();
+        let template_id = self.template_draft.clone().unwrap_or_default();
+        let Some(paths) = cx.try_global::<crate::shell::Paths>().map(|p| p.0.clone()) else {
+            return;
+        };
+        cx.spawn_in(window, async move |this, cx| {
+            let made = cx
+                .background_executor()
+                .spawn(async move {
+                    let store = crate::home::templates(&paths);
+                    let list = store.list();
+                    let category = list
+                        .templates
+                        .iter()
+                        .find(|t| t.id == template_id)
+                        .map(|t| t.category.clone())
+                        .or_else(|| {
+                            list.categories
+                                .iter()
+                                .find(|c| c.id != "all")
+                                .map(|c| c.id.clone())
+                        })
+                        .ok_or(spectrum_core::CoreError::TemplateNeedsSection)?;
+                    store.save_as(&root, &label, &category, "")
+                })
+                .await;
+            let _ = this.update_in(cx, |this, window, cx| match made {
+                Ok(t) => {
+                    this.name.clone_from(&t.label);
+                    this.template_draft = Some(t.id.clone());
+                    let notice = UserNotice::new(format!("Saved template “{}”", t.label), "");
+                    show_notice(window, cx, &notice, Tone::Success);
+                    cx.notify();
+                }
+                Err(err) => show_notice(window, cx, &err.notice(), Tone::Error),
+            });
+        })
+        .detach();
     }
 
     /// Opens the folders holding `rel`.
@@ -1030,7 +1249,7 @@ impl WorkspaceView {
             let job = rel.clone();
             let done = cx
                 .background_executor()
-                .spawn(async move { file_ops::move_to_bin(&root, &job) })
+                .spawn(async move { file_ops::move_to_bin_with_undo(&root, &job) })
                 .await;
             let _ = this.update_in(cx, |this, window, cx| {
                 let shown = rel
@@ -1038,18 +1257,130 @@ impl WorkspaceView {
                     .map(|n| n.to_string_lossy().into_owned())
                     .unwrap_or_default();
                 match done {
-                    Ok(()) => {
+                    Ok(binned) => {
                         // its tab (and those of files inside a folder) goes with it
                         while let Some(ix) = this.docs.iter().position(|d| d.rel.starts_with(&rel))
                         {
                             this.drop_doc(ix, window, cx);
                         }
-                        let notice = UserNotice::new(format!("Moved “{shown}” to the {BIN}"), "");
-                        show_notice(window, cx, &notice, Tone::Success);
                         this.refresh(window, cx);
+                        if binned.can_undo() {
+                            let entity = cx.entity().downgrade();
+                            // Undo is a Fn: the copy is taken out of here on its one click
+                            let binned = RefCell::new(Some(binned));
+                            let message = format!("Moved “{shown}” to the {BIN}");
+                            show_undo(window, cx, message, move |window, cx| {
+                                let Some(binned) = binned.borrow_mut().take() else {
+                                    return;
+                                };
+                                let _ = entity.update(cx, |_, cx| {
+                                    Self::restore_binned(binned, window, cx);
+                                });
+                            });
+                        } else if binned.moved_to_bin() {
+                            // the disk wouldn't hold a copy for Undo, but the item is in the Bin
+                            let notice =
+                                UserNotice::new(format!("Moved “{shown}” to the {BIN}"), "");
+                            show_notice(window, cx, &notice, Tone::Success);
+                        } else {
+                            // a link goes for good: only the link is lost
+                            let notice = UserNotice::new(format!("Deleted “{shown}”"), "");
+                            show_notice(window, cx, &notice, Tone::Success);
+                        }
                     }
-                    Err(notice) => show_notice(window, cx, &notice, Tone::Error),
+                    Err(failure) if failure.no_bin => {
+                        this.offer_permanent_delete(
+                            rel.clone(),
+                            shown,
+                            &failure.notice,
+                            window,
+                            cx,
+                        );
+                    }
+                    Err(failure) => show_notice(window, cx, &failure.notice, Tone::Error),
                 }
+            });
+        });
+        task.detach();
+    }
+
+    /// The Bin refused the item (no Bin on that volume, or the Trash tools are unavailable): the
+    /// user chooses whether to delete it for good, with the reason in the question.
+    fn offer_permanent_delete(
+        &mut self,
+        rel: PathBuf,
+        shown: String,
+        failure: &UserNotice,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let entity = cx.entity().downgrade();
+        let root = self.root.clone();
+        confirm(
+            window,
+            cx,
+            format!("Delete “{shown}” permanently?"),
+            format!(
+                "It couldn't be moved to the {BIN}: {}\nDeleting it can't be undone.",
+                failure.detail
+            ),
+            "Delete permanently".into(),
+            move |window, cx| {
+                let _ = entity.update(cx, |_, cx| {
+                    Self::delete_for_good(rel.clone(), shown.clone(), root.clone(), window, cx);
+                });
+            },
+        );
+    }
+
+    fn delete_for_good(
+        rel: PathBuf,
+        shown: String,
+        root: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let task = cx.spawn_in(window, async move |this, cx| {
+            let job = rel.clone();
+            let done = cx
+                .background_executor()
+                .spawn(async move { file_ops::delete_permanently(&root, &job) })
+                .await;
+            let _ = this.update_in(cx, |this, window, cx| match done {
+                Ok(()) => {
+                    while let Some(ix) = this.docs.iter().position(|d| d.rel.starts_with(&rel)) {
+                        this.drop_doc(ix, window, cx);
+                    }
+                    this.refresh(window, cx);
+                    let notice = UserNotice::new(format!("Deleted “{shown}”"), "");
+                    show_notice(window, cx, &notice, Tone::Success);
+                }
+                Err(notice) => show_notice(window, cx, &notice, Tone::Error),
+            });
+        });
+        task.detach();
+    }
+
+    /// The toast's Undo: puts the copy back where the file was, then shows the tree again.
+    fn restore_binned(binned: file_ops::Binned, window: &mut Window, cx: &mut Context<Self>) {
+        let task = cx.spawn_in(window, async move |this, cx| {
+            let done = cx
+                .background_executor()
+                .spawn(async move { binned.restore() })
+                .await;
+            let _ = this.update_in(cx, |this, window, cx| match done {
+                Ok(rel) => {
+                    let shown = rel
+                        .file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    this.selected = Some(rel.clone());
+                    this.reveal(&rel, cx);
+                    this.refresh(window, cx);
+                    let notice = UserNotice::new(format!("Put “{shown}” back"), "");
+                    show_notice(window, cx, &notice, Tone::Success);
+                }
+                Err(notice) => show_notice(window, cx, &notice, Tone::Error),
             });
         });
         task.detach();

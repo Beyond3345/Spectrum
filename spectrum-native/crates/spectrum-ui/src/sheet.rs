@@ -260,11 +260,42 @@ pub fn menu_button(
     ) -> gpui_kit::component::menu::PopupMenu
     + 'static,
 ) -> impl IntoElement {
+    menu(id, None, trigger, f)
+}
+
+/// A menu button whose trigger is a glyph alone (a row of dots): `label` is the name a screen reader
+/// announces, which the glyph cannot give it.
+pub fn icon_menu_button(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    trigger: impl IntoElement,
+    f: impl Fn(
+        gpui_kit::component::menu::PopupMenu,
+        &mut Window,
+        &mut gpui_kit::Context<gpui_kit::component::menu::PopupMenu>,
+    ) -> gpui_kit::component::menu::PopupMenu
+    + 'static,
+) -> impl IntoElement {
+    menu(id, Some(label.into()), trigger, f)
+}
+
+fn menu(
+    id: impl Into<ElementId>,
+    label: Option<SharedString>,
+    trigger: impl IntoElement,
+    f: impl Fn(
+        gpui_kit::component::menu::PopupMenu,
+        &mut Window,
+        &mut gpui_kit::Context<gpui_kit::component::menu::PopupMenu>,
+    ) -> gpui_kit::component::menu::PopupMenu
+    + 'static,
+) -> impl IntoElement {
     use gpui_kit::component::button::{Button, ButtonVariants as _};
     use gpui_kit::component::menu::DropdownMenu as _;
-    Button::new(id)
-        .ghost()
-        .compact()
-        .child(trigger)
-        .dropdown_menu_with_anchor(gpui_kit::Anchor::TopRight, f)
+    let button = Button::new(id).ghost().compact().child(trigger);
+    let button = match label {
+        Some(label) => button.accessibility_label(label),
+        None => button,
+    };
+    button.dropdown_menu_with_anchor(gpui_kit::Anchor::TopRight, f)
 }

@@ -75,6 +75,39 @@ pub fn confirm(
     ok: String,
     on_ok: impl Fn(&mut Window, &mut App) + 'static,
 ) {
+    dialog(window, cx, title, message, ok, ButtonVariant::Danger, on_ok);
+}
+
+/// Asks before something that loses nothing (linking a project, moving a copy): as [`confirm`], with
+/// the plain primary `ok` button.
+pub fn ask(
+    window: &mut Window,
+    cx: &mut App,
+    title: String,
+    message: String,
+    ok: String,
+    on_ok: impl Fn(&mut Window, &mut App) + 'static,
+) {
+    dialog(
+        window,
+        cx,
+        title,
+        message,
+        ok,
+        ButtonVariant::Primary,
+        on_ok,
+    );
+}
+
+fn dialog(
+    window: &mut Window,
+    cx: &mut App,
+    title: String,
+    message: String,
+    ok: String,
+    variant: ButtonVariant,
+    on_ok: impl Fn(&mut Window, &mut App) + 'static,
+) {
     let on_ok = std::rc::Rc::new(on_ok);
     window.open_alert_dialog(cx, move |dialog, _, _| {
         let on_ok = on_ok.clone();
@@ -83,7 +116,7 @@ pub fn confirm(
             .title(title.clone())
             .description(message.clone())
             .ok_text(ok.clone())
-            .ok_variant(ButtonVariant::Danger)
+            .ok_variant(variant)
             .cancel_text("Cancel")
             .on_ok(move |_, window, cx| {
                 on_ok(window, cx);

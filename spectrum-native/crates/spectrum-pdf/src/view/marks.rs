@@ -284,7 +284,7 @@ impl PdfPanel {
     }
 }
 
-/// The pages' right-click menu: Copy, Select all on the page, Add a note here, Add to-do here.
+/// The pages' right-click menu: Copy, Select all on the page, Add a note here, Add to-do here, Send page to agent.
 pub(super) fn page_menu(
     menu: PopupMenu,
     weak: gpui_kit::WeakEntity<PdfPanel>,
@@ -320,6 +320,12 @@ pub(super) fn page_menu(
         .item(
             PopupMenuItem::new("Add to-do here").on_click(act(|_, (page, ..), cx| {
                 cx.emit(PdfPanelEvent::AddTodo { page });
+            })),
+        )
+        .separator()
+        .item(
+            PopupMenuItem::new("Send page to agent").on_click(act(|_, (page, x, y), cx| {
+                cx.emit(PdfPanelEvent::SendToAgent { page, x, y });
             })),
         )
     }

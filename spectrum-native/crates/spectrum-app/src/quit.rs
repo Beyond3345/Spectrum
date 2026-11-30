@@ -1,0 +1,94 @@
+//! Quitting (Cmd+Q, the app menu, the window's close button): every changed open file is written
+//! first, on this thread, and the window's size and place kept. A file that can't be written stops
+//! the quit and says "Changes weren't saved", with the work still open. The Dock's Quit and logging
+//! out can't be stopped, so they write what they can ([`flush_all`] from `on_app_quit`).
+
+use std::path::PathBuf;
+
+use gpui_kit::base::Root;
+use gpui_kit::{App, PromptLevel};
+
+use crate::shell::ShellView;
+
+/// Writes every changed editor in every Spectrum window now (the main window's and the Diagram
+/// Composer's, which keeps a refused save beside the file) and keeps the main window's place; returns
+/// the files that couldn't be written, with why.
+pub fn flush_all(cx: &mut App) -> Vec<(PathBuf, String)> {
+    let mut failed = Vec::new();
+    for handle in cx.windows() {
+        // every window's root is the kit's Root around the view (`gpui_kit::open_window`)
+        let _ = handle.update(cx, |root, window, cx| {
+            let Ok(root) = root.downcast::<Root>() else {
+                return;
+            };
+            let view = root.read(cx).view().clone();
+            if let Ok(shell) = view.clone().downcast::<ShellView>() {
+                shell.update(cx, |shell, cx| {
+                    shell.keep_window_state(window, cx);
+                    failed.extend(shell.flush(cx));
+                });
+            } else if let Ok(composer) = view.downcast::<spectrum_diagram::ComposerView>() {
+                composer.update(cx, |composer, _| composer.flush());
+            }
+        });
+    }
+    failed
+}
+
+/// What the dialog says about `failed`.
+pub fn failure_text(failed: &[(PathBuf, String)]) -> String {
+    let files: Vec<String> = failed
+        .iter()
+        .map(|(rel, why)| format!("“{}”: {why}", rel.display()))
+        .collect();
+    format!(
+        "{}\n\nYour work is still open. Save it again, or copy it somewhere safe, before quitting.",
+        files.join("\n")
+    )
+}
+
+/// Quits once everything is written; otherwise says what wasn't and stays open. Call it deferred
+/// (`cx.defer(quit)`), never from inside a window's update.
+pub fn quit(cx: &mut App) {
+    let failed = flush_all(cx);
+    if failed.is_empty() {
+        cx.quit();
+        return;
+    }
+    tracing::error!(?failed, "quit stopped: changes weren't saved");
+    let detail = failure_text(&failed);
+    let window = cx
+        .active_window()
+        .or_else(|| cx.windows().into_iter().next());
+    if let Some(window) = window {
+        let _ = window.update(cx, |_, window, cx| {
+            let _answer = window.prompt(
+                PromptLevel::Critical,
+                "Changes weren’t saved",
+                Some(&detail),
+                &["OK"],
+                cx,
+            );
+        });
+    }
+}
+
+/// The Dock's Quit, logging out, `cx.quit()`: write what can be written. Nothing can stop it now.
+pub fn on_app_quit(cx: &mut App) -> impl Future<Output = ()> + use<> {
+    let failed = flush_all(cx);
+    if !failed.is_empty() {
+        tracing::error!(?failed, "quitting: changes weren't saved");
+    }
+    std::future::ready(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_dialog_names_each_file() {
+        let text = failure_text(&[(PathBuf::from("chapters/intro.tex"), "disk full".into())]);
+        assert!(text.starts_with("“chapters/intro.tex”: disk full\n\nYour work is still open."));
+    }
+}

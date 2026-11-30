@@ -131,11 +131,18 @@ the crate; the ledger links here.
   here is searchable; `settings/tests.rs` fails when a 2.8 `settings.ts` key has no row.
 - `settings::apply::{apply, apply_rest, theme_mode, colour_style, accent, LookPrefs}`: live apply (theme, accent, the see-through window
   through the `LookPrefs` global the shell's canvas reads, editor look/typing/keys). main.rs gives `init` the saved theme and colour style;
-  the palette's appearance commands save them too.
+  the palette's appearance commands save them too. The OS Reduce Transparency preference is read during settings
+  application and on window activation, and forces an opaque canvas and theme surfaces.
 - Keys typed into Settings go to the keystore (`settings::rows::store_key`); settings keep `spectrum-key:` references.
   `WorkspaceView::use_settings(settings, window, cx)` applies a change to an open workspace (PDF paper, compile reads, checks re-run).
-- Hooks for other sessions: Agents' cards (6f), Opening files (10a) and This computer's name
-  (8b) are `Section::{LocalAgents, NotYet}` rows reading "Not in this build yet" (`SettingsView::section`).
+- Settings › Agents' cards (6f, `settings/agents.rs`): `Section::LocalAgents`, grouped by `Group`, each opening to its next
+  step, program, adapter, login, key, network and Advanced; `SettingsView::set_agent_places(Places, open, cx)` for snapshots.
+  `Section::NotYet` rows still read "Not in this build yet".
+- MCP servers' Check (AG47, `settings/people.rs`, `settings/mcp_check.rs`): a stdio row's Check starts its program off the
+  UI thread (`mcp_check::check`, 10 s at most: `initialize`, `notifications/initialized`, `tools/list`, then stopped) and
+  the row shows the tools' names or why it gave none. Streamable HTTP rows have no Check yet.
+- The Local agents tab (6f, `agent/local.rs`): `AgentPanel::set_local_places(Places, cx)` (shows the tab over fake install
+  trees) and `show_local_events(task, Vec<AcpEvent>, cx)` (snapshots); Apply all goes out as `AgentPanelEvent::Apply`.
 - Snapshots: `SPECTRUM_SNAPSHOT=settings cargo test -p spectrum-app --test snapshot` renders `settings-*` alone (also in the full run),
   including `settings-narrow-*` at the window's smallest size.
 
@@ -239,7 +246,7 @@ the crate; the ledger links here.
   `checks_for(doc)` (Typst and Markdown: no Accessibility or Submission). Results are kept per project root until Spectrum quits.
   Verify citations and the AI review run in the panel (`review/run.rs`: `verify_entries` + `check_references` on Tokio; the AI review
   through the Assistant's `Source` with `ModelRole::Main`, a part at a time, Stop keeps the parts done).
-- Workspace: `tools_tab()`, `set_tools_tab(ToolsTab, window, cx)` (Logs and Review; Versions and GitHub still say "not in this build"),
+- Workspace: `tools_tab()`, `set_tools_tab(ToolsTab, window, cx)` (Logs, Review and GitHub; Versions still says "not in this build"),
   `review_panel()`. A run saves, reads the source off the UI thread (TexLab's diagnostics for every file kept from `lsp_diagnostics`),
   shows the source half, then for the PDF groups compiles first unless the last compile is this document's and its PDF is newer than
   every file it reads and every `.bib` (polls the compile every 200 ms), and reads the PDF with `PdfEngine::facts`. No compile of this
@@ -303,3 +310,81 @@ the crate; the ledger links here.
   (`InsightsPanel::set_todos(TodoList { open, items: Vec<ListedTodo> })`, `InsightsEvent::OpenTodo(link)`).
 - Snapshots `todos-{,narrow-}{light,dark}` (`SPECTRUM_SNAPSHOT_ONLY=todos`); spectrum-pdf's `pdf-{selection-notes,notes-tab,
   message-narrow}-{light,dark}`.
+
+## OS integration and the update notice (session 10a)
+
+- `instance::{claim(data_dir, paths) -> Claim::{First(Listener), Handed}, Listener::serve(f)}`: one copy per user (macOS
+  `DATA_DIR/instance.sock`, Windows pipe `com.beyond3345.spectrum.<user>` whose first instance is the lock); main.rs hands files
+  from later launches, `Application::on_open_urls` (Finder) and the command line to `ShellView::open_paths(paths)` (folder →
+  project; file → `project::open_file`, the open workspace reused when it's that project).
+- `window_state::{WindowState { x, y, width, height, maximized, fullscreen, display (UUID) }, load, save, title_row(window)}`
+  (`DATA_DIR/window-state.json`, written 0.5 s after the window rests and on quit; `title_row` drops the kit's traffic-light room in
+  macOS full screen; Home and the workspace title bars use it).
+- `quit::{quit (call deferred), flush_all, on_app_quit, failure_text}`; `WorkspaceView::flush_now(cx)` writes changed files on the UI
+  thread. The shell flushes before leaving a project (Home, another project, the setup page, the theme preview) and stays when a
+  write fails ("Changes weren’t saved").
+- `menus::init(cx)` (from `init`): the macOS menu bar (Spectrum, File, Edit (the editor's actions by name), View, Window) and the
+  global actions `QuitSpectrum` (Cmd-Q), `ShowAbout` (Settings › System & Network), `CheckForUpdates`, `HideSpectrum`,
+  `HideOtherApps`, `ShowAllApps`, `MinimizeWindow`, `ZoomWindow`, `ToggleFullScreen` (Ctrl-Cmd-F / F11).
+- `default_apps::{KINDS, Kind, dotted, capitalised, opens(exts), claim, release, on_start(data_dir), SWITCHES}`: macOS LaunchServices
+  (`launch_services.rs`; the first start takes .tex/.ltx/.bib once, 2.8's marker and `default-apps-before.json`), Windows "Open with"
+  for the user (HKCU ProgID `Spectrum.Document`, `win32.rs`); release builds only. Settings › Projects › Opening files is
+  `Section::OpeningFiles` (`settings/opening.rs`).
+- `update::{start(&paths, cx), check_now(window, cx), notice, banner_version, open_release_page, not_now, later, pill(theme, cx),
+  banner(theme, cx), current(), set_for_test}`: the `Updates` global; every 5 min it asks whether the kept answer is due (setting
+  `updateCheck`); `$SPECTRUM_UPDATE_URL` stands in for GitHub. The sage pill sits before Compile (menu: Open the release page,
+  Not now); Home's banner (Later, Release page ↗) sits above the projects. 10e replaces "Release page" with the Update sheet.
+  "Check for updates" is in the palette (App), About and the app menu.
+- Snapshots `update-{pill,banner}-{default,narrow}-{light,dark}` (`SPECTRUM_SNAPSHOT_ONLY=update`).
+
+## Agent workspace (session 6e; `agent.rs`, `agent/*.rs`, `workspace/agent.rs`)
+
+- Pure: `agent::thread` (2.8's chats in `.spectrum/chats/<id>.json`, `agent: true`; `list`, `load`, `save` (merges a copy
+  saved elsewhere), `open_changes`, `close_changes`, `plan_of`, `waiting_ask`, `resume_note`, `history`), `agent::hunks`
+  (2.8's `reviewHunks`: `review(base, mine, theirs)`, `settle(&Review, &Choice)`, `both`, `edited_lines`, `sections`,
+  `Sitting`), `agent::transcript` (`thread_items`, `LiveRun::add(AgentEvent)`), `agent::tray` (`TrayChange`, `label`,
+  `ordered`, `renames`), `agent::usage::stats`, `agent::handoff` (`located_prompt`, `page_prompt`), `agent::host::AppHost`
+  (the `ToolHost`: skills, bibliography, web search, BibTeX, reference checks, PDF pages; `page_png`).
+- `agent::AgentPanel::new(root, AgentContextFn, window, cx)`: `set_project`, `set_model(Arc<dyn Model>)` (tests),
+  `set_toolchain`, `send_message(text)`, `set_message(text)` (Send to agent: the box filled, not sent), `attach(pictures)`,
+  `stop`, `open_thread(id)`, `new_thread`, `thread()`, `tray()`, `reviewing()`, `open_review`, `apply_hunk(file, hunk,
+  lines)`, `reject_hunk`, `settle_all(apply)`, `applied(result)` (the workspace's answer to `Apply`), `refresh_tray`
+  (deferred), `offer_fix`, `dot() -> Option<Dot::{Running, Waiting, Review}>`. Emits `AgentPanelEvent::{ShowPdf,
+  OpenFile, ShowInstructions, Apply(ApplyRequest { writes: Vec<(path, Option<text>)>, checkpoint }), Restore(id),
+  AddTodos(texts), Changed}`. Turns run on Tokio (`agent/run.rs`); the conversation is kept an hour for Continue.
+- Workspace: `agent()`, `agent_open()`, `set_agent_open`, `agent_dot`, `set_agent_model`, `send_to_agent(text, pictures)`;
+  action `spectrum::ToggleAgent` (the toolbar's Agent button, with its dot). The panel shows in the PDF's place. Apply:
+  save all → "Before AI changes" checkpoint (one per sitting, or each with `checkpointEveryApply`) → open files edited in
+  their editor (one undo step) and saved, others written atomically, deletions to the Bin → compile and Fix with AI per
+  `compileAfterApply` / `offerFixAfterApply`. Send to agent: Review rows, the PDF page menu, a to-do's ··· menu
+  (`TodosEvent::SendToAgent(id)`).
+- Tests: `agent/*/tests.rs`, `agent/run.rs`, `tests/agent.rs` (scripted model); snapshots `agent-{start,thread,review}-
+  {default,narrow}-{light,dark}` (`SPECTRUM_SNAPSHOT_ONLY=agent`).
+
+## GitHub sync (session 8b; `github.rs`, `github/*.rs`, `workspace/github.rs`, `home/github.rs`)
+
+- `github::hub(cx) -> Entity<Hub>`: every project's GitHub task, one at a time per project, on Tokio. `run(root, Job, cx) ->
+  Task<Result<Done, GitError>>`; `Job::{BackUp { label, idle }, Pull, Sync, Link { target, preview, allow_deletions }, Initialise,
+  Personal(bool), Status}`; `Done::{BackedUp, Pulled, Status(Standing), Ok}`. `opened(root, workspace)` pulls then pushes,
+  `backup_soon(root)` backs up a minute after the last save (`set_idle_after`, `SPECTRUM_GITHUB_IDLE_MS`), `left(root)` backs up
+  at once, quitting commits (`commit_now`), `resume(registry)` pushes that at the next start, what waited is retried every 2 min.
+  `problem(root)`, `left_out(root)`, `running(root)`, `repos(registry)`, `get(owner, repo, parent, registry)`. Emits
+  `HubEvent::{Pulled { root, result }, Changed(root)}`. `set_engine(EngineFn, cx)` points it at a stand-in (tests);
+  `engine_for(&AppPaths) -> Engine { sync: ProjectSync, signed_in }` is the real one (token from the keystore, never logged).
+- `github::flow::{run(Project, Job, After, window, cx), move_here, sync_from_menu}`: a task with its questions (Link's preview,
+  many deletions at once, an existing backup, a sync app's folder), from the tab, Home's menu or Home's GitHub view.
+- `GitHubPanel` (Tools › GitHub): `standing()`, `set_standing`, `read`; emits `GitHubPanelEvent`. Workspace:
+  `github_panel()`, `sync_with_github`, `back_up_to_github`, `github_run(Job)`, `move_here`, `conflict_copies()`, `compare_copy`,
+  `ask_use_copy`, `use_copy`, `delete_copy` (Use this copy saves a checkpoint first; Delete copy goes to the Bin), the
+  sheets `github_sheet_open` / `confirm_github_sheet` / `close_github_sheet`. To-dos, notes and Research reload after a pull.
+- `github::{conflict_copies_in, CopyBanner, compare -> Vec<CompareLine>, use_copy, pull_summary}`.
+- Home: `Place::GitHub` lists `RepoRow { repo, local, linked, ahead, behind }` (`load_github`, `set_github_rows`,
+  `set_github_signed_out`); Get from GitHub, Link…, Open on GitHub, and Sync with GitHub in a project's ··· menu.
+- `github::follow` (settings that follow): `follow(paths, theirs_first) -> Followed { settings, note }` syncs the settings
+  repository, takes the newest `settings/<machine id>.json` in per setting (`follow_step`, `SHARED_KEYS`; never a key or path),
+  shares this computer's, joins personas. The shell runs it at start, when the window comes forward (at most every 30 s) and
+  2 s after a settings change (`ShellView::follow_settings`); `SettingsView::take_settings` shows what came in.
+  State in `DATA_DIR/settings-follow.json`. Settings rows: This computer's name (`Section::ComputerName`), Sync settings now.
+- Tests: `tests/github.rs` (a local repository stands in for GitHub); snapshots `github-{tab,compare}-*`, `home-github-*`,
+  `settings-{projects,github}-8b-*` (`SPECTRUM_SNAPSHOT_ONLY=github`; `SettingsView::set_github_status` shows an account
+  without the keystore: a snapshot must never open Settings › GitHub for a data folder that has a github.json).

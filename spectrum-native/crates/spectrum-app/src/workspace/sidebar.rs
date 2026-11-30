@@ -1,18 +1,30 @@
 //! The left sidebar: the Files / Research / To-dos strip, the Files tree with its name field and
 //! right-click menu, and the Outline and Settings docked at its foot.
 
-use super::files::{FileItem, visible};
+use super::files::{self, FileItem};
 use super::{FileKind, NameFor, WorkspaceView};
 use crate::actions::{EditDiagram, MoveFileToBin, NewFile, NewFolder, RefreshFiles, RenameFile};
-use crate::file_ops::BIN;
+use crate::file_ops::{self, BIN};
 use gpui_kit::{
     AnyElement, Context, Focusable, FontWeight, Hsla, IntoElement, MouseButton, ParentElement,
-    Styled, Window, div, prelude::*, px,
+    PathPromptOptions, Styled, WeakEntity, Window, div, prelude::*, px,
 };
+use spectrum_core::UserNotice;
 use spectrum_theme::{SidebarTab, SpectrumTheme, ToolbarSlot};
 use spectrum_ui::input::Input;
-use spectrum_ui::menu::{ContextMenuExt, PopupMenu};
-use spectrum_ui::{FileRow, Icon, IconButton, SpectrumIcon, icon, panel, sidebar_tabs};
+use spectrum_ui::menu::{ContextMenuExt, PopupMenu, PopupMenuItem};
+use spectrum_ui::{
+    FileRow, Icon, IconButton, SpectrumIcon, Tone, icon, icon_menu_button, more_dots, panel,
+    show_notice, sidebar_tabs,
+};
+use std::path::{Path, PathBuf};
+
+/// What the platform calls the file manager (the label Home's project menu uses).
+const FILE_MANAGER: &str = if cfg!(windows) {
+    "Show in File Explorer"
+} else {
+    "Show in Finder"
+};
 
 /// A row's line icon in the calm pastels Blueprint 1 gives it: sources coral, `.bib` teal,
 /// diagrams and the `diagrams/` folder green, images apricot, other folders and files grey
@@ -53,21 +65,73 @@ pub(super) fn glyph(theme: &SpectrumTheme, item: &FileItem, open: bool) -> (Icon
     }
 }
 
-fn menu(menu: PopupMenu, on_file: bool, diagram: bool) -> PopupMenu {
+/// The tree's right-click menu. `folder` is where a new bibliography or an upload goes (the row's
+/// own folder, or the project's top); `reveal` is the absolute path Show in Finder opens, for a
+/// row; `set_main` is the document the row can make the project's main file.
+fn menu(
+    menu: PopupMenu,
+    on_file: bool,
+    diagram: bool,
+    entity: &WeakEntity<WorkspaceView>,
+    folder: PathBuf,
+    reveal: Option<PathBuf>,
+    set_main: Option<PathBuf>,
+) -> PopupMenu {
     let menu = if diagram {
         menu.menu("Edit diagram", Box::new(EditDiagram)).separator()
     } else {
         menu
     };
+    let new_bib = {
+        let entity = entity.clone();
+        let folder = folder.clone();
+        PopupMenuItem::new("New .bib…").on_click(move |_, window, cx| {
+            let _ = entity.update(cx, |this, cx| this.new_bib(&folder, window, cx));
+        })
+    };
+    let upload_files = {
+        let entity = entity.clone();
+        let folder = folder.clone();
+        PopupMenuItem::new("Upload files…").on_click(move |_, window, cx| {
+            let _ = entity.update(cx, |this, cx| this.upload(&folder, false, window, cx));
+        })
+    };
+    let upload_folder = {
+        let entity = entity.clone();
+        PopupMenuItem::new("Upload folder…").on_click(move |_, window, cx| {
+            let _ = entity.update(cx, |this, cx| this.upload(&folder, true, window, cx));
+        })
+    };
     let menu = menu
         .menu("New file…", Box::new(NewFile))
-        .menu("New folder…", Box::new(NewFolder));
+        .menu("New folder…", Box::new(NewFolder))
+        .item(new_bib)
+        .separator()
+        .item(upload_files)
+        .item(upload_folder);
+    let set_main = set_main.map(|rel| {
+        let entity = entity.clone();
+        PopupMenuItem::new("Set as main file").on_click(move |_, window, cx| {
+            let _ = entity.update(cx, |this, cx| this.set_main_file(&rel, window, cx));
+        })
+    });
     let menu = if on_file {
-        menu.separator()
-            .menu("Rename…", Box::new(RenameFile))
+        let menu = menu.separator();
+        let menu = if let Some(item) = set_main {
+            menu.item(item)
+        } else {
+            menu
+        };
+        menu.menu("Rename…", Box::new(RenameFile))
             .menu(format!("Move to {BIN}…"), Box::new(MoveFileToBin))
     } else {
         menu
+    };
+    let menu = match reveal {
+        Some(path) => menu
+            .separator()
+            .item(PopupMenuItem::new(FILE_MANAGER).on_click(move |_, _, cx| cx.reveal_path(&path))),
+        None => menu,
     };
     menu.separator().menu("Refresh", Box::new(RefreshFiles))
 }
@@ -85,6 +149,105 @@ impl WorkspaceView {
         cx.notify();
     }
 
+    /// Expand all: every folder in the Files tree open.
+    fn expand_all(&mut self, cx: &mut Context<Self>) {
+        self.expanded = files::expand_all(&self.items);
+        self.remember_expanded(cx);
+        cx.notify();
+    }
+
+    /// Collapse all: every folder in the Files tree closed.
+    fn collapse_all(&mut self, cx: &mut Context<Self>) {
+        self.expanded = files::collapse_all();
+        self.remember_expanded(cx);
+        cx.notify();
+    }
+
+    /// New .bib…: a bibliography in `folder` (the project's top when empty), `references.bib` or
+    /// the first free `references-N.bib`, with a starter comment; opened in the editor.
+    fn new_bib(&mut self, folder: &Path, window: &mut Window, cx: &mut Context<Self>) {
+        let root = self.root.clone();
+        let folder = folder.to_path_buf();
+        let task = cx.spawn_in(window, async move |this, cx| {
+            let made = cx
+                .background_executor()
+                .spawn(async move { file_ops::create_bib(&root, &folder) })
+                .await;
+            let _ = this.update_in(cx, |this, window, cx| match made {
+                Ok(rel) => {
+                    this.selected = Some(rel.clone());
+                    this.reveal(&rel, cx);
+                    this.show_file(&rel, window, cx);
+                    this.refresh(window, cx);
+                    cx.notify();
+                }
+                Err(notice) => show_notice(window, cx, &notice, Tone::Error),
+            });
+        });
+        task.detach();
+    }
+
+    /// Upload files… / Upload folder…: the system's picker, then a copy into `folder` (the
+    /// project's top when empty) under fresh names, then the tree again.
+    fn upload(
+        &mut self,
+        folder: &Path,
+        directories: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let answer = cx.prompt_for_paths(PathPromptOptions {
+            files: !directories,
+            directories,
+            multiple: !directories,
+            prompt: None,
+        });
+        let root = self.root.clone();
+        let folder = folder.to_path_buf();
+        let task = cx.spawn_in(window, async move |this, cx| {
+            let Ok(Ok(Some(mut picked))) = answer.await else {
+                return;
+            };
+            if picked.is_empty() {
+                return;
+            }
+            if directories {
+                picked.truncate(1);
+            }
+            let (job_root, job_folder) = (root.clone(), folder.clone());
+            let made = cx
+                .background_executor()
+                .spawn(async move { file_ops::copy_into(&job_root, &job_folder, &picked) })
+                .await;
+            let _ = this.update_in(cx, |this, window, cx| match made {
+                Ok(paths) if paths.is_empty() => {
+                    let notice = UserNotice::new(
+                        "Nothing was uploaded",
+                        "Links, .git, .spectrum and .DS_Store are skipped.",
+                    );
+                    show_notice(window, cx, &notice, Tone::Info);
+                }
+                Ok(paths) => {
+                    if let Some(first) = paths.first() {
+                        this.selected = Some(first.clone());
+                        this.reveal(first, cx);
+                    }
+                    let line = match paths.as_slice() {
+                        [one] => format!(
+                            "Uploaded “{}”",
+                            one.file_name().unwrap_or(one.as_os_str()).to_string_lossy()
+                        ),
+                        _ => format!("Uploaded {} items", paths.len()),
+                    };
+                    this.refresh(window, cx);
+                    show_notice(window, cx, &UserNotice::new(line, ""), Tone::Success);
+                }
+                Err(notice) => show_notice(window, cx, &notice, Tone::Error),
+            });
+        });
+        task.detach();
+    }
+
     fn name_field(&self, theme: &SpectrumTheme) -> Option<AnyElement> {
         let naming = self.naming.as_ref()?;
         Some(
@@ -100,17 +263,25 @@ impl WorkspaceView {
         )
     }
 
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the tree's rows, their badges and their menus, in one place"
+    )]
     fn files(&self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let renaming = self.naming.as_ref().and_then(|n| match &n.what {
             NameFor::Rename(rel) => Some(rel.clone()),
             _ => None,
         });
         let creating = self.naming.is_some() && renaming.is_none();
+        let query = self.filter.read(cx).value().trim().to_owned();
+        let filtering = !query.is_empty();
+        let shown = files::filter_visible(&self.items, &self.expanded, &query);
+        let entity = cx.entity().downgrade();
         let mut rows: Vec<AnyElement> = Vec::new();
         if creating && let Some(field) = self.name_field(theme) {
             rows.push(field);
         }
-        for ix in visible(&self.items, &self.expanded) {
+        for &ix in &shown {
             let item = &self.items[ix];
             if renaming.as_ref() == Some(&item.rel) {
                 if let Some(field) = self.name_field(theme) {
@@ -120,10 +291,22 @@ impl WorkspaceView {
             }
             let rel = item.rel.clone();
             let pick = rel.clone();
-            let open = item.is_dir() && self.expanded.contains(&item.rel);
+            // while filtering the matches are shown under their folders whatever the tree's state
+            let open = item.is_dir() && (filtering || self.expanded.contains(&item.rel));
             let (glyph, tint) = glyph(theme, item, open);
             let is_dir = item.is_dir();
             let diagram = self.is_diagram(&item.rel);
+            let folder = if is_dir {
+                item.rel.clone()
+            } else {
+                item.rel.parent().map(Path::to_path_buf).unwrap_or_default()
+            };
+            let reveal = self.root.join(&item.rel);
+            let set_main = (!is_dir
+                && self.main_file.as_ref() != Some(&item.rel)
+                && files::is_main_document(&item.rel))
+            .then(|| item.rel.clone());
+            let menu_entity = entity.clone();
             let row = FileRow::new(("file", ix), item.label.clone(), glyph, tint)
                 .depth(item.depth)
                 .when(is_dir, |r| r.folder(open))
@@ -133,6 +316,14 @@ impl WorkspaceView {
                 .when(self.main_file.as_ref() == Some(&item.rel), |r| {
                     r.badge("Main")
                 })
+                // a conflicted copy (a pull's or a sync app's), which the banner offers
+                .when(
+                    !is_dir
+                        && self
+                            .conflict_copies()
+                            .contains_key(&super::compile::slashed(&item.rel)),
+                    |r| r.badge("Copy"),
+                )
                 .active(self.open_file.as_ref() == Some(&item.rel))
                 .selected(self.selected.as_ref() == Some(&item.rel))
                 .on_click(cx.listener(move |this, _, window, cx| {
@@ -157,11 +348,30 @@ impl WorkspaceView {
                         }),
                     )
                     .child(row)
-                    .context_menu(move |m, _, _| menu(m, true, diagram))
+                    .context_menu(move |m, _, _| {
+                        menu(
+                            m,
+                            true,
+                            diagram,
+                            &menu_entity,
+                            folder.clone(),
+                            Some(reveal.clone()),
+                            set_main.clone(),
+                        )
+                    })
                     .into_any_element(),
             );
         }
-        let empty = if self.loaded && self.items.is_empty() && !creating {
+        let empty = if filtering && shown.is_empty() && !creating {
+            Some(
+                div()
+                    .px(px(9.))
+                    .py(px(6.))
+                    .text_size(px(12.))
+                    .text_color(theme.text_tertiary)
+                    .child(format!("No file matches “{query}”.")),
+            )
+        } else if self.loaded && self.items.is_empty() && !creating {
             Some(
                 div()
                     .px(px(9.))
@@ -187,7 +397,7 @@ impl WorkspaceView {
             .gap(px(2.))
             .children(rows)
             .children(empty)
-            .context_menu(|m, _, _| menu(m, false, false))
+            .context_menu(move |m, _, _| menu(m, false, false, &entity, PathBuf::new(), None, None))
     }
 
     fn header(&self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -226,6 +436,67 @@ impl WorkspaceView {
                 IconButton::plain("refresh", SpectrumIcon::Refresh, theme)
                     .tooltip("Refresh")
                     .on_click(cx.listener(|this, _, window, cx| this.refresh(window, cx))),
+            )
+            .child({
+                let entity = cx.entity().downgrade();
+                icon_menu_button(
+                    "files-actions",
+                    "Files actions",
+                    more_dots(theme.text_tertiary),
+                    move |menu, _, _| {
+                        let expand = entity.clone();
+                        let collapse = entity.clone();
+                        let upload_files = entity.clone();
+                        let upload_folder = entity.clone();
+                        menu.item(PopupMenuItem::new("Upload files…").on_click(
+                            move |_, window, cx| {
+                                let _ = upload_files.update(cx, |this, cx| {
+                                    this.upload(Path::new(""), false, window, cx);
+                                });
+                            },
+                        ))
+                        .item(PopupMenuItem::new("Upload folder…").on_click(
+                            move |_, window, cx| {
+                                let _ = upload_folder.update(cx, |this, cx| {
+                                    this.upload(Path::new(""), true, window, cx);
+                                });
+                            },
+                        ))
+                        .separator()
+                        .item(PopupMenuItem::new("Expand all").on_click(move |_, _, cx| {
+                            let _ = expand.update(cx, Self::expand_all);
+                        }))
+                        .item(
+                            PopupMenuItem::new("Collapse all").on_click(move |_, _, cx| {
+                                let _ = collapse.update(cx, Self::collapse_all);
+                            }),
+                        )
+                    },
+                )
+            })
+    }
+
+    /// The Files pane's filter box: a name filter over the tree (F16). The query lives in the input
+    /// state, which `files` reads each frame; a change re-renders the pane through its subscription.
+    fn filter_field(&self, theme: &SpectrumTheme) -> impl IntoElement + use<> {
+        div()
+            .mx(px(9.))
+            .h(px(26.))
+            .px(px(8.))
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .rounded(px(8.))
+            .bg(theme.bg_subtle)
+            .border_1()
+            .border_color(theme.border)
+            .text_size(px(12.))
+            .child(icon(SpectrumIcon::Search, 12., theme.text_tertiary))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .child(Input::new(&self.filter).appearance(false)),
             )
     }
 
@@ -404,6 +675,7 @@ impl WorkspaceView {
                 .flex_col()
                 .gap(px(4.))
                 .child(self.header(theme, cx))
+                .child(self.filter_field(theme))
                 .child(self.files(theme, cx))
                 .into_any_element(),
             SidebarTab::Research if self.refs.research.is_some() => div()

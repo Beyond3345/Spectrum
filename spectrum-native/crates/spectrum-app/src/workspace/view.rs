@@ -5,9 +5,9 @@ use super::documents::Preview;
 use super::tools::TOOLS_HEIGHT;
 use super::{ViewMode, WorkspaceEvent, WorkspaceView};
 use crate::actions::{
-    CloseTab, CompileOpenDocument, CompileProject, RecompileAll, RecompileFromScratch, SaveFile,
-    ShowCommandPalette, ShowEditorAndPdf, ShowEditorOnly, ShowPdfOnly, StopCompile,
-    ToggleAssistant, ToggleSidebar, ToggleTools,
+    CloseTab, CompileOpenDocument, CompileProject, RecompileAll, RecompileFromScratch,
+    SaveCheckpoint, SaveFile, ShowCommandPalette, ShowEditorAndPdf, ShowEditorOnly, ShowPdfOnly,
+    StopCompile, ToggleAssistant, ToggleSidebar, ToggleTools,
 };
 use gpui_kit::{
     AnyElement, App, Context, FontWeight, Image, ImageFormat, IntoElement, MouseButton,
@@ -16,11 +16,12 @@ use gpui_kit::{
 };
 use spectrum_core::UserNotice;
 use spectrum_theme::{ColourStyle, SIDEBAR_WIDTH, SpectrumTheme, ToolbarSlot};
+use spectrum_ui::input::Input;
 use spectrum_ui::menu::ContextMenuExt;
 use spectrum_ui::resizable::{h_resizable, resizable_panel};
 use spectrum_ui::{
-    IconButton, PalettePill, Segmented, SpectrumIcon, SplitButton, TITLE_BAR_HEIGHT, TitleBar,
-    Tone, icon, pane_bar, panel, shortcut_label, show_notice,
+    IconButton, PalettePill, PillButton, Segmented, SpectrumIcon, SplitButton, TITLE_BAR_HEIGHT,
+    TitleBar, Tone, icon, pane_bar, panel, sheet, sheet_actions, shortcut_label, show_notice,
 };
 use std::sync::Arc;
 
@@ -225,7 +226,12 @@ impl WorkspaceView {
                 };
                 window.dispatch_action(action, cx);
             });
-        // session 10a puts the update pill before Compile
+        // a newer Spectrum: the pill before Compile (session 10a)
+        let update_pill = crate::update::pill(theme, cx);
+        let checkpoint_tip = shortcut_label(&SaveCheckpoint, &["Workspace"], window).map_or_else(
+            || "Save checkpoint".to_owned(),
+            |keys| format!("Save checkpoint ({keys})"),
+        );
         let right = div()
             .flex_none()
             .flex()
@@ -234,6 +240,14 @@ impl WorkspaceView {
             .pl(px(8.))
             .pr(px(10.))
             .child(views)
+            .children(update_pill)
+            .child(
+                IconButton::plain("save-checkpoint", SpectrumIcon::Checkpoint, theme)
+                    .tooltip(checkpoint_tip)
+                    .on_click(|_, window, cx| {
+                        window.dispatch_action(Box::new(SaveCheckpoint), cx);
+                    }),
+            )
             .child(
                 // while it runs, Compile is Stop
                 SplitButton::primary(
@@ -259,7 +273,7 @@ impl WorkspaceView {
             .bg(theme.bg_app)
             .border_color(theme.border)
             .child(
-                spectrum_ui::title_bar_row()
+                crate::window_state::title_row(window)
                     .child(left)
                     .child(pill)
                     .child(right),
@@ -299,6 +313,8 @@ impl WorkspaceView {
                     .detach();
             },
         );
+        let as_new = PillButton::secondary("template-save-as", "Save as new template…")
+            .on_click(cx.listener(|this, _, window, cx| this.begin_save_as_template(window, cx)));
         let root = self.root.clone();
         let entity = cx.entity().downgrade();
         let done = spectrum_ui::PillButton::primary("template-done", "Done").on_click(
@@ -364,12 +380,65 @@ impl WorkspaceView {
                 .text_size(px(13.))
                 .child(icon(SpectrumIcon::Editor, 15., theme.accent))
                 .child(
-                    div()
-                        .flex_1()
-                        .child(format!("You’re editing a copy of the “{id}” template. Save template keeps your changes in it.")),
+                    div().flex_1().min_w_0().truncate().child(format!(
+                        "You’re editing a copy of the “{id}” template. Save template keeps your changes in it."
+                    )),
                 )
                 .child(save)
+                .child(as_new)
                 .child(done),
+        )
+    }
+
+    /// The "Save as new template" name sheet over the workspace: a name, prefilled with this
+    /// working copy's own plus " copy".
+    fn template_name_sheet(
+        &self,
+        theme: &SpectrumTheme,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let prompt = self.template_prompt.as_ref()?;
+        let entity = cx.entity().downgrade();
+        let dismiss = move |_: &mut Window, cx: &mut gpui_kit::App| {
+            let _ = entity.update(cx, Self::cancel_save_as_template);
+        };
+        let body = div()
+            .child(
+                div()
+                    .px(px(20.))
+                    .flex()
+                    .flex_col()
+                    .gap(px(10.))
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(theme.text_secondary)
+                            .child(
+                                "A template of your own, from this working copy. The template you are editing stays as it is.",
+                            ),
+                    )
+                    .child(Input::new(&prompt.input)),
+            )
+            .child(sheet_actions([
+                PillButton::secondary("template-name-cancel", "Cancel")
+                    .on_click(cx.listener(|this, _, _, cx| this.cancel_save_as_template(cx)))
+                    .into_any_element(),
+                PillButton::primary("template-name-ok", "Save as new template")
+                    .on_click(
+                        cx.listener(|this, _, window, cx| this.finish_save_as_template(window, cx)),
+                    )
+                    .into_any_element(),
+            ]));
+        Some(
+            sheet(
+                "template-name-sheet",
+                theme,
+                420.,
+                "Save as new template",
+                dismiss,
+                body,
+            )
+            .into_any_element(),
         )
     }
 
@@ -553,6 +622,8 @@ impl WorkspaceView {
         let assistant_open = self.assistant_open();
         let insights_open = self.insights_open();
         let grammar_open = self.grammar_open();
+        let agent_open = self.agent_open();
+        let agent_dot = self.agent_dot_colour(theme, cx);
         let insert = self.insert_button(theme, cx);
         let button = |(slot, glyph, name, comes_with): (
             ToolbarSlot,
@@ -561,7 +632,11 @@ impl WorkspaceView {
             &'static str,
         )| {
             let button = IconButton::pastel(name, glyph, slot, theme).tooltip(name);
-            if slot == ToolbarSlot::Tools {
+            let button = if slot == ToolbarSlot::Agent {
+                button.active(agent_open).on_click(|_, window, cx| {
+                    window.dispatch_action(Box::new(crate::actions::ToggleAgent), cx);
+                })
+            } else if slot == ToolbarSlot::Tools {
                 button
                     .active(tools_open)
                     .on_click(|_, window, cx| window.dispatch_action(Box::new(ToggleTools), cx))
@@ -592,7 +667,12 @@ impl WorkspaceView {
                 })
             } else {
                 button.on_click(move |_, window, cx| not_built(window, cx, name, comes_with))
-            }
+            };
+            super::agent::with_dot(
+                button,
+                (slot == ToolbarSlot::Agent).then_some(agent_dot).flatten(),
+                theme,
+            )
         };
         let (warm, cool) = TOOLBAR.split_at(5);
         let body = if let Some(preview) = &self.preview {
@@ -676,6 +756,11 @@ impl WorkspaceView {
             // Document insights in the PDF's place (session 11d)
             _ if self.insights_open() => match self.insights() {
                 Some(panel) => return div().size_full().child(panel.clone()).into_any_element(),
+                None => self.pdf.clone().into_any_element(),
+            },
+            // the agent workspace in the PDF's place (session 6e)
+            _ if self.agent_open() => match self.agent() {
+                Some(panel) => return div().size_full().child(panel).into_any_element(),
                 None => self.pdf.clone().into_any_element(),
             },
             Some(lines) => {
@@ -850,6 +935,9 @@ impl Render for WorkspaceView {
                 }
             }))
             .on_action(cx.listener(|this, _: &SaveFile, window, cx| this.save_active(window, cx)))
+            .on_action(cx.listener(|this, _: &SaveCheckpoint, window, cx| {
+                this.save_checkpoint(window, cx);
+            }))
             .on_action(cx.listener(|this, _: &CloseTab, window, cx| {
                 if let Some(rel) = this.open_file.clone() {
                     this.close_tab(&rel, window, cx);
@@ -865,8 +953,14 @@ impl Render for WorkspaceView {
                 this.set_view_mode(ViewMode::Pdf, window, cx);
             }))
             .on_action(cx.listener(Self::on_toggle_assistant))
+            .on_action(cx.listener(Self::on_toggle_agent))
             .on_action(cx.listener(Self::on_toggle_references))
             .on_action(cx.listener(Self::on_toggle_insights))
+            .on_action(
+                cx.listener(|this, _: &crate::actions::SyncWithGitHub, window, cx| {
+                    this.sync_from_palette(window, cx);
+                }),
+            )
             .on_action(cx.listener(Self::on_check_grammar))
             .on_action(cx.listener(Self::on_add_todo_here))
             .on_action(cx.listener(Self::on_suggest))
@@ -891,6 +985,7 @@ impl Render for WorkspaceView {
             .text_color(theme.text)
             .child(self.title_bar(&theme, window, cx))
             .children(self.template_bar(&theme, cx))
+            .children(self.copy_banner(&theme, cx))
             .child(
                 div().flex_1().min_h_0().p(px(4.)).child(
                     h_resizable("workspace-panes")
@@ -907,7 +1002,9 @@ impl Render for WorkspaceView {
                 ),
             )
             .children(self.rename_sheet(&theme, cx))
+            .children(self.github_sheet(&theme, cx))
             .children(self.todo_prompt(&theme, cx))
+            .children(self.template_name_sheet(&theme, cx))
             .children(self.floats().cloned())
             .children(self.review_reader(cx))
             .children(self.instructions_sheet.as_ref().map(|(s, _)| s.clone()))

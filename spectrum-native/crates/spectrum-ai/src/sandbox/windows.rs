@@ -7,6 +7,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use spectrum_win_sandbox::{Access, Controller, Event, Grant, Network, Request, Tier};
+use std::os::windows::process::CommandExt as _;
+
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::watch;
 
@@ -26,14 +28,18 @@ const PASSED: [&str; 9] = [
     "OS",
 ];
 
-pub(crate) struct Running {
-    control: Arc<Mutex<Controller>>,
-    exit: watch::Receiver<Exit>,
+pub(crate) enum Running {
+    Worker {
+        control: Arc<Mutex<Controller>>,
+        exit: watch::Receiver<Exit>,
+    },
+    /// [`WindowsTier::Unconfined`]: a child of Spectrum's, with no console window.
+    Direct(Box<tokio::process::Child>),
 }
 
 /// The program's state as the worker reports it.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Exit {
+pub(crate) enum Exit {
     Running,
     /// Its exit code, or `None` when the worker failed or it was killed.
     Ended(Option<i32>),
@@ -52,6 +58,9 @@ pub(crate) async fn spawn(
     launch: &Launch,
     gate: Option<&Gate>,
 ) -> Result<(Running, Writer, Reader, Reader), SandboxError> {
+    if options.windows_tier == WindowsTier::Unconfined {
+        return spawn_direct(options, launch, gate);
+    }
     let worker = options
         .windows_worker
         .clone()
@@ -68,27 +77,7 @@ pub(crate) async fn spawn(
     let mut request = Request::new(tier, &launch.executable, cwd);
     request.args.clone_from(&options.args);
     let home = &launch.home;
-    let text = |p: PathBuf| p.to_string_lossy().into_owned();
-    for (name, value) in base_env(launch, gate) {
-        request
-            .env
-            .insert(name, value.to_string_lossy().into_owned());
-    }
-    for name in PASSED {
-        if let Ok(value) = std::env::var(name) {
-            request.env.insert(name.to_owned(), value);
-        }
-    }
-    for (name, value) in [
-        ("USERPROFILE", home.clone()),
-        ("TEMP", home.join("tmp")),
-        ("TMP", home.join("tmp")),
-        ("APPDATA", home.join("AppData").join("Roaming")),
-        ("LOCALAPPDATA", home.join("AppData").join("Local")),
-    ] {
-        request.env.insert(name.to_owned(), text(value));
-    }
-    request.env.extend(options.env.iter().cloned());
+    request.env.extend(program_env(options, launch, gate));
     request.grants = vec![
         Grant::new(&launch.workspace, Access::Write),
         Grant::new(home, Access::Write),
@@ -168,28 +157,117 @@ pub(crate) async fn spawn(
         }
     });
     Ok((
-        Running { control, exit },
+        Running::Worker { control, exit },
         Box::new(in_w),
         Box::new(out_r),
         Box::new(err_r),
     ))
 }
 
+/// The environment both ways start a program with: the private home's, Windows' own, then the caller's.
+fn program_env(
+    options: &SpawnOptions,
+    launch: &Launch,
+    gate: Option<&Gate>,
+) -> Vec<(String, String)> {
+    let home = &launch.home;
+    let text = |p: PathBuf| p.to_string_lossy().into_owned();
+    let mut env: Vec<(String, String)> = base_env(launch, gate)
+        .into_iter()
+        .map(|(k, v)| (k, v.to_string_lossy().into_owned()))
+        .collect();
+    env.extend(
+        PASSED
+            .iter()
+            .filter_map(|name| std::env::var(name).ok().map(|v| ((*name).to_owned(), v))),
+    );
+    for (name, value) in [
+        ("USERPROFILE", home.clone()),
+        ("TEMP", home.join("tmp")),
+        ("TMP", home.join("tmp")),
+        ("APPDATA", home.join("AppData").join("Roaming")),
+        ("LOCALAPPDATA", home.join("AppData").join("Local")),
+    ] {
+        env.push((name.to_owned(), text(value)));
+    }
+    env.extend(options.env.iter().cloned());
+    env
+}
+
+/// A Node-based agent outside the worker: the same private home and variables, no console window, ended
+/// with everything it started (`taskkill /T`) when stopped.
+fn spawn_direct(
+    options: &SpawnOptions,
+    launch: &Launch,
+    gate: Option<&Gate>,
+) -> Result<(Running, Writer, Reader, Reader), SandboxError> {
+    let mut command = tokio::process::Command::new(&launch.executable);
+    command
+        .args(&options.args)
+        .current_dir(
+            options
+                .cwd
+                .clone()
+                .unwrap_or_else(|| launch.workspace.clone()),
+        )
+        .env_clear()
+        .envs(program_env(options, launch, gate))
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .creation_flags(CREATE_NO_WINDOW)
+        .kill_on_drop(true);
+    let mut child = command.spawn()?;
+    let (Some(stdin), Some(stdout), Some(stderr)) =
+        (child.stdin.take(), child.stdout.take(), child.stderr.take())
+    else {
+        return Err(refused("its pipes weren’t opened"));
+    };
+    Ok((
+        Running::Direct(Box::new(child)),
+        Box::new(stdin),
+        Box::new(stdout),
+        Box::new(stderr),
+    ))
+}
+
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
 impl Running {
     pub(crate) async fn wait(&mut self) -> Option<i32> {
-        let state = self.exit.wait_for(|s| *s != Exit::Running).await.ok()?;
-        match *state {
-            Exit::Ended(code) => code,
-            Exit::Running => None,
+        match self {
+            Self::Worker { exit, .. } => {
+                let state = exit.wait_for(|s| *s != Exit::Running).await.ok()?;
+                match *state {
+                    Exit::Ended(code) => code,
+                    Exit::Running => None,
+                }
+            }
+            Self::Direct(child) => child.wait().await.ok().and_then(|s| s.code()),
         }
     }
 
-    /// The worker ends the whole job at once: there is no asking first on Windows.
+    /// The worker ends the whole job at once; a direct child is ended with what it started. There is no
+    /// asking first on Windows.
     pub(crate) fn kill(&mut self, _grace: Duration) {
-        let _ = self
-            .control
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .kill();
+        match self {
+            Self::Worker { control, .. } => {
+                let _ = control
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .kill();
+            }
+            Self::Direct(child) => {
+                if let Some(pid) = child.id() {
+                    let _ = std::process::Command::new("taskkill")
+                        .args(["/T", "/F", "/PID", &pid.to_string()])
+                        .creation_flags(CREATE_NO_WINDOW)
+                        .stdout(std::process::Stdio::null())
+                        .stderr(std::process::Stdio::null())
+                        .status();
+                }
+                let _ = child.start_kill();
+            }
+        }
     }
 }

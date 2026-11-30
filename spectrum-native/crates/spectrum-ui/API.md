@@ -15,7 +15,8 @@ the crate; the ledger links here.
 - `Segmented::new(id).item(label).icon_item(icon).selected(ix).on_select(|&ix, w, cx|)`; `sidebar_tabs(id, SidebarTab, theme)`.
 - `FileRow::new(id, name, glyph, tint).depth(n).folder(open).count(n).badge(label).active().selected().on_click()` (tree row with
   chevron; `badge`: a mono tag after the name, Blueprint 1's "Main"); `PalettePill::new(id, label).keys(Option<label>).on_click()` (header pill, 300 px giving way to 120); `key_tag(theme, keys)`; `panel(theme)` (16 px), `card(theme)` (12 px), `pane_bar(theme)`.
-- `show_notice(window, cx, &UserNotice, Tone)` toast; `confirm(window, cx, title, message, ok, on_ok)` (red OK).
+- `show_notice(window, cx, &UserNotice, Tone)` toast; `confirm(window, cx, title, message, ok, on_ok)` (red OK);
+  `ask(..)` the same with the plain primary OK, for what loses nothing.
 - `PaletteView::new(Vec<PaletteItem { label, detail, shortcut, icon: Option<(Icon, Hsla)> }>, PaletteText, window, cx)` → `PaletteEvent::{Confirmed(ix), Dismissed}`; `.listed()`.
   `fuzzy::rank(query, items, paths) -> Vec<FuzzyMatch { index, score, ranges }>` (nucleo, byte ranges).
 - `shortcut_label(action, contexts, window)`, `IconName` (Lucide),
@@ -23,6 +24,12 @@ the crate; the ledger links here.
   narrow window instead of clipping; the kit's bar never shrinks); re-exports `input::{Input, InputState, InputEvent}`,
   `menu::{ContextMenuExt, DropdownMenu, PopupMenu, PopupMenuItem, menu_icon(SpectrumIcon)}`, `slider::{Slider, SliderState,
   SliderEvent, SliderValue}`, `resizable::{h_resizable (no resting hairline), resizable_panel, ResizableState}`.
+- Session 11e, menus without a mouse: `menu::MenuButton::new(id, trigger).label(name).anchor(Anchor).max_height(h)` with
+  `.item(MenuItem::new(label).checked(on).disabled(bool).icon(Icon).swatch(Hsla).destructive().on_click(|window, cx|))`,
+  `.items(…).separator().heading(text)` (`MenuEntry`). Up/Down move the highlight over the selectable rows (wrapping,
+  separators, headings and disabled items skipped), Home/End jump to the ends, Enter/Space chooses, Escape closes and
+  restores focus. `MenuNav`/`MenuKey`/`MenuRow`/`MenuStep` are the tested keyboard model behind it. `pick_menu` and
+  `choice_menu` use it; `menu_button`/`icon_menu_button` keep the kit's `PopupMenu` for submenus and element items.
 - Session 1d: `sheet(id, theme, width, title, on_dismiss, body)` (dimmed backdrop + 16 px panel) with `sheet_actions(buttons)`;
   `PillButton::{primary (Calm Slate), secondary, danger}(id, label).icon().disabled().on_click()`; `menu_button(id, trigger,
   |menu, window, cx| menu)` (a quiet button opening a menu); `spectrum_mark(theme, size)` (the header mark: the user's

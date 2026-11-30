@@ -110,6 +110,14 @@ pub fn conflict_copies(paths: &[String], machine_names: &[String]) -> HashMap<St
 }
 
 /// Strips TeX comments: a '%' not straight after a backslash, to the end of its line.
+/// A file that compiles on its own: `\documentclass` and `\begin{document}` outside comments.
+pub(crate) fn is_document(path: &Path) -> bool {
+    std::fs::read(path).is_ok_and(|bytes| {
+        let text = without_comments(&String::from_utf8_lossy(&bytes));
+        found(&DOCUMENTCLASS, &text) && found(&BEGIN_DOCUMENT, &text)
+    })
+}
+
 fn without_comments(tex: &str) -> String {
     tex.lines()
         .map(|line| {
