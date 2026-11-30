@@ -314,6 +314,7 @@ impl LocalAgents {
             told_unconfined: false,
             last: Value::Null,
             inbox: Some(inbox),
+            control: Control::default(),
         };
         session.connect(false).await?;
         Ok(session)
@@ -392,18 +393,33 @@ pub struct LocalSession {
     /// The session's menus as last reported: `{ configOptions, modes }`.
     last: Value,
     inbox: Option<mpsc::UnboundedReceiver<AcpEvent>>,
+    control: Control,
 }
 
-/// Stops the turn from another task.
-#[derive(Clone)]
-pub struct Stopper {
-    connection: Arc<Connection>,
-    remote_id: String,
-}
+/// Stops the turn and answers what the agent waits on, from another task while a turn runs; it follows the
+/// session's agent across a restart.
+#[derive(Clone, Default)]
+pub struct Control(Arc<Mutex<Option<Handle>>>);
 
-impl Stopper {
+/// The running agent's connection, client and session id.
+type Handle = (Arc<Connection>, SessionClient, String);
+
+impl Control {
     pub fn stop(&self) {
-        acp::cancel(&self.connection, &self.remote_id);
+        if let Some((connection, _, remote_id)) = self.0.lock().as_ref() {
+            acp::cancel(connection, remote_id);
+        }
+    }
+
+    /// Answers a permission, a form or a plan the agent waits on.
+    pub fn answer(&self, request_id: &str, answer: &Value) -> Result<(), String> {
+        let client = self
+            .0
+            .lock()
+            .as_ref()
+            .map(|(_, client, _)| client.clone())
+            .ok_or("The agent isn’t running.")?;
+        client.answer(request_id, answer)
     }
 }
 
@@ -473,12 +489,9 @@ impl LocalSession {
         &self.last
     }
 
-    pub fn stopper(&self) -> Option<Stopper> {
-        let live = self.live.as_ref()?;
-        Some(Stopper {
-            connection: live.connection.clone(),
-            remote_id: live.opened.remote_id.clone(),
-        })
+    /// Stop and answer from another task.
+    pub fn control(&self) -> Control {
+        self.control.clone()
     }
 
     /// Answers a permission, a form or a plan the agent waits on.
@@ -491,6 +504,7 @@ impl LocalSession {
     }
 
     fn disconnect(&mut self) {
+        *self.control.0.lock() = None;
         if let Some(mut live) = self.live.take() {
             live.client.end_turn("The session ended.");
             live.connection.close();
@@ -660,6 +674,8 @@ impl LocalSession {
         self.opened_new = !opened.loaded;
         self.fresh = opened.fresh;
         self.remote_id = Some(opened.remote_id.clone());
+        *self.control.0.lock() =
+            Some((connection.clone(), client.clone(), opened.remote_id.clone()));
         self.live = Some(Live {
             child,
             connection,

@@ -26,7 +26,7 @@ use std::sync::Arc;
 pub use config::{Saved, Setup, TestResult};
 pub use discover::{Found, Places, Source};
 pub use profiles::{PROFILES, Profile, Support, profile};
-pub use session::{LocalSession, Prompt, Start, Stopper, TurnEnd};
+pub use session::{Control, LocalSession, Prompt, Start, TurnEnd};
 pub use signin::Outcome;
 pub use state::{AgentEntry, Group, State, Tone, shown_agents};
 

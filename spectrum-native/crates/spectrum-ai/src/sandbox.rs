@@ -149,8 +149,8 @@ pub fn resolve_executable(
     Err(SandboxError::NotFound(command.to_owned()))
 }
 
-type Reader = Box<dyn AsyncRead + Send + Unpin>;
-type Writer = Box<dyn AsyncWrite + Send + Unpin>;
+type Reader = Box<dyn AsyncRead + Send + Sync + Unpin>;
+type Writer = Box<dyn AsyncWrite + Send + Sync + Unpin>;
 
 /// An isolated program. Dropping it ends the program and everything it started.
 pub struct AgentChild {

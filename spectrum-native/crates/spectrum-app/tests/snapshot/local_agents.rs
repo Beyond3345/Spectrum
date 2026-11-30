@@ -73,7 +73,7 @@ fn civil(z: i64) -> (i64, i64, i64) {
 }
 
 /// Windows: Gemini CLI as npm's shim (Node), Antigravity's native program.
-fn windows_tree(root: &Path) -> Places {
+fn windows_tree(root: &Path, data: &Path) -> Places {
     let home = root.join("Users/me");
     let npm = home.join("AppData/Roaming/npm");
     put(
@@ -83,6 +83,12 @@ fn windows_tree(root: &Path) -> Places {
     put(&npm.join("node_modules/@google/gemini-cli/dist/index.js"), "");
     put(&npm.join("node.exe"), "");
     put(&home.join("AppData/Local/agy/bin/agy.exe"), "");
+    // Gemini CLI chosen by its path: set up, so the Local agents tab lists it
+    let shim = std::fs::canonicalize(npm.join("gemini.cmd")).unwrap();
+    put(
+        &data.join("agents/config.json"),
+        &serde_json::json!({ "gemini": { "command": shim } }).to_string(),
+    );
     Places {
         vars: HashMap::from([
             ("APPDATA".to_owned(), home.join("AppData/Roaming").to_string_lossy().into_owned()),
@@ -105,7 +111,7 @@ pub(super) fn screens(cx: &mut VisualTestAppContext, _: &AppPaths, dir: &Path) {
         let places = if layout == "mac" {
             mac_tree(&root.join("disk"), &paths.data_dir)
         } else {
-            windows_tree(&root.join("disk"))
+            windows_tree(&root.join("disk"), &paths.data_dir)
         };
         for (suffix, mode) in [("light", ThemeMode::Light), ("dark", ThemeMode::Dark)] {
             set_theme(cx, mode, ColourStyle::Spectrum);
@@ -123,7 +129,71 @@ pub(super) fn screens(cx: &mut VisualTestAppContext, _: &AppPaths, dir: &Path) {
                 .unwrap();
                 settle(cx);
                 save(cx, window, &format!("settings-agents-{layout}-{name}-{suffix}"));
+                local_tab(cx, &paths, &places, &root, layout, name, width, height, suffix);
             }
         }
     }
+}
+
+/// The Local agents tab beside a project: the agents row, a turn's messages, a tool card, a permission and
+/// the changes; on Windows the notice for a Node-based agent.
+#[allow(clippy::too_many_arguments)]
+fn local_tab(
+    cx: &mut VisualTestAppContext,
+    paths: &AppPaths,
+    places: &Places,
+    root: &Path,
+    layout: &str,
+    name: &str,
+    width: f32,
+    height: f32,
+    suffix: &str,
+) {
+    use spectrum_ai::acp::AcpEvent;
+    use serde_json::json;
+    let project = root.join("thesis");
+    put(&project.join("main.tex"), "\\documentclass{article}\n\\begin{document}\nHi\n\\end{document}\n");
+    let (window, shell) = open_shell_sized(cx, paths.clone(), width, height);
+    cx.update_window(window.into(), |_, window, cx| {
+        shell.update(cx, |s, cx| s.open_project(project.clone(), window, cx));
+    })
+    .unwrap();
+    settle(cx);
+    let workspace = cx.read(|cx| shell.read(cx).workspace()).unwrap();
+    cx.update_window(window.into(), |_, window, cx| {
+        workspace.update(cx, |w, cx| {
+            w.open(Path::new("main.tex"), window, cx);
+            w.set_agent_open(true, window, cx);
+            if name == "narrow" {
+                w.set_sidebar_width(200., window, cx);
+            }
+        });
+    })
+    .unwrap();
+    settle(cx);
+    let panel = cx.read(|cx| workspace.read(cx).agent()).unwrap();
+    cx.update(|cx| panel.update(cx, |p, cx| p.set_local_places(places.clone(), cx)));
+    settle(cx);
+    if layout == "mac" {
+        let up = AcpEvent::Update;
+        cx.update(|cx| {
+            panel.update(cx, |p, cx| {
+                p.show_local_events(
+                    "Tighten the introduction.",
+                    vec![
+                        up(json!({ "sessionUpdate": "agent_thought_chunk", "content": { "text": "Read the introduction first." } })),
+                        up(json!({ "sessionUpdate": "tool_call", "toolCallId": "t1", "title": "Read main.tex", "kind": "read", "status": "completed" })),
+                        up(json!({ "sessionUpdate": "agent_message_chunk", "content": { "text": "I shortened the opening paragraph and kept your citations." } })),
+                        AcpEvent::Request {
+                            request_id: "r1".into(),
+                            kind: "permission",
+                            params: json!({ "toolCall": { "title": "Run latexmk" }, "options": [{ "optionId": "once", "name": "Allow once" }, { "optionId": "no", "name": "Reject" }] }),
+                        },
+                    ],
+                    cx,
+                );
+            });
+        });
+    }
+    save(cx, window, &format!("agent-local-{layout}-{name}-{suffix}"));
 }

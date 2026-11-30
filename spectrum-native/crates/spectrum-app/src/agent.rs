@@ -8,6 +8,7 @@ mod composer;
 pub mod handoff;
 pub mod host;
 pub mod hunks;
+mod local;
 mod panel;
 mod review;
 mod run;

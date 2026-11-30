@@ -136,7 +136,9 @@ fn a_mac_finds_an_agent_inside_its_app_in_applications() {
     let p = profile("deepseek").unwrap();
     let bin = p.app.unwrap().bin.unwrap();
     let real = file(
-        &dir.path().join("Applications/DeepSeek Harness.app").join(bin),
+        &dir.path()
+            .join("Applications/DeepSeek Harness.app")
+            .join(bin),
         "#!/bin/sh\n",
     );
     let found = find_program(&places, p, &Saved::default(), &dir.path().join("a")).unwrap();

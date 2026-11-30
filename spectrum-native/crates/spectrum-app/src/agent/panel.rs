@@ -162,6 +162,8 @@ pub struct AgentPanel {
     pub(super) model: Option<Arc<dyn Model>>,
     pub(super) toolchain: Option<spectrum_ai::agent::SharedToolchain>,
     pub(super) scroll: ScrollHandle,
+    /// The Local agents tab (session 6f).
+    pub(super) local: super::local::LocalState,
     pub(super) _subscriptions: Vec<Subscription>,
 }
 
@@ -243,6 +245,9 @@ impl AgentPanel {
             vec![
                 cx.subscribe_in(&input, window, |this, _, event: &InputEvent, window, cx| {
                     match event {
+                        InputEvent::PressEnter { shift: false, .. } if this.tab == Tab::Local => {
+                            this.local_send(window, cx);
+                        }
                         InputEvent::PressEnter { shift: false, .. } => this.send_typed(window, cx),
                         InputEvent::Change => told::typed_changed(this, cx),
                         _ => {}
@@ -288,6 +293,7 @@ impl AgentPanel {
             model: None,
             toolchain: None,
             scroll: ScrollHandle::new(),
+            local: super::local::LocalState::default(),
             _subscriptions: subscriptions,
         };
         panel.effort = cx
@@ -387,6 +393,9 @@ impl AgentPanel {
 
     pub(super) fn set_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
         self.tab = tab;
+        if tab == Tab::Local {
+            self.local_load(cx);
+        }
         cx.notify();
     }
 
