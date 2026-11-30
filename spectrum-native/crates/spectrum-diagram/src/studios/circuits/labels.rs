@@ -2,7 +2,7 @@
 //! and flow as circuitikz puts them, so none overlaps another; labels beside a part clear of its
 //! symbol's drawn outline; and the letters Label pins writes beside a transistor's pins.
 
-use super::geometry::{PathFrame, Turn, place_node_offset};
+use super::geometry::{PathFrame, Turn, measured, place_node_offset};
 use super::model::{Mark, NodePart, PathPart, PinSide, part};
 use super::style::CircuitStyle;
 use crate::draw::{Outline, P};
@@ -122,21 +122,79 @@ pub fn pin_label_spots(kind: &str, turn: Turn) -> Vec<PinSpot> {
                     if out.y == 0. { 1. } else { out.y },
                 ),
             );
-            // within 22.5° of an axis is along it, as a 45° turn gives
-            let step = |c: f64| {
-                if c.abs() / d.x.hypot(d.y) > 0.39 {
-                    c.signum()
-                } else {
-                    0.
-                }
-            };
             PinSpot {
                 pin: pin.to_owned(),
                 letter: if pin == "bulk" { "B" } else { pin }.to_owned(),
-                dir: P::new(step(d.x), step(d.y)),
+                dir: compass(d),
             }
         })
         .collect()
+}
+
+/// What Label pins writes beside a placed part's pins (N22): the catalogue's letters as 2.8 wrote
+/// them, the package's pin numbers in their place (`pinShow: "numbers"`), or each beside the other
+/// (`"both"`). A pin with no letter in the catalogue (an op amp's, a chip's) takes its number the
+/// same way, on the side its lead leaves the symbol. Nothing unless the part's pins are labelled.
+pub fn pin_texts(el: &NodePart) -> Vec<PinSpot> {
+    let Some(part) = part(&el.kind).filter(|_| el.pin_labels) else {
+        return Vec::new();
+    };
+    let lettered = pin_label_spots(&el.kind, el.into());
+    let show = el.pin_show.as_deref().unwrap_or("letters");
+    if show == "letters" {
+        return lettered;
+    }
+    let number = |pin: &str| {
+        el.pin_numbers
+            .get(pin)
+            .and_then(|n| n.as_str())
+            .map(str::trim)
+            .filter(|n| !n.is_empty())
+    };
+    let measured = measured("american", &el.kind);
+    part.pins
+        .iter()
+        .filter_map(|pin| {
+            let spot = lettered.iter().find(|spot| &spot.pin == pin);
+            let letter = spot.map(|s| s.letter.as_str()).filter(|_| show == "both");
+            let text = match (letter, number(pin)) {
+                (Some(letter), Some(number)) => format!("{letter}\\,{number}"),
+                (Some(letter), None) => letter.to_owned(),
+                (None, Some(number)) => number.to_owned(),
+                (None, None) => return None,
+            };
+            let dir = match spot {
+                Some(spot) => spot.dir,
+                None => {
+                    // beyond the pin and above its lead, as a gate's letter sits
+                    let at = measured.as_ref().and_then(|m| m.shape.pin(pin))?;
+                    let out = if at.x.abs() >= at.y.abs() {
+                        P::new(if at.x < 0. { -1. } else { 1. }, 1.)
+                    } else {
+                        P::new(-1., if at.y < 0. { -1. } else { 1. })
+                    };
+                    compass(place_node_offset(el.into(), out))
+                }
+            };
+            Some(PinSpot {
+                pin: pin.clone(),
+                letter: text,
+                dir,
+            })
+        })
+        .collect()
+}
+
+/// Within 22.5° of an axis is along it, as a 45° turn gives: x and y each -1, 0 or 1.
+fn compass(d: P) -> P {
+    let step = |c: f64| {
+        if c.abs() / d.x.hypot(d.y) > 0.39 {
+            c.signum()
+        } else {
+            0.
+        }
+    };
+    P::new(step(d.x), step(d.y))
 }
 
 /// circuitikz's voltage sources (`bipole/is voltage`): a voltage with no side goes above them, a

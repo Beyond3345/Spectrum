@@ -7,7 +7,7 @@
     reason = "points and ways named as 2.8's geometry names them: p, q, u, n"
 )]
 
-mod read;
+pub(crate) mod read;
 
 use super::Annotation;
 use super::code::code;

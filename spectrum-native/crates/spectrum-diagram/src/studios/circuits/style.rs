@@ -81,6 +81,43 @@ impl CircuitStyle {
         }
     }
 
+    /// As the drawing keeps it (2.8's `readStyle`): the preset, then each choice that isn't its
+    /// default.
+    pub fn to_map(&self) -> Map<String, Value> {
+        let mut map = Map::new();
+        map.insert("preset".into(), self.preset.into());
+        let mut choice = |key: &str, value: Option<&str>| {
+            if let Some(value) = value {
+                map.insert(key.into(), value.into());
+            }
+        };
+        choice("inductors", self.inductors);
+        choice("resistors", self.resistors);
+        choice("voltages", self.voltages);
+        choice("voltageDir", self.voltage_dir);
+        let mut on = |key: &str, value: bool| {
+            if value {
+                map.insert(key.into(), true.into());
+            }
+        };
+        on("siunitx", self.siunitx);
+        on("siUnits", self.si_units);
+        on("physics", self.physics);
+        let mut choice = |key: &str, value: Option<&str>| {
+            if let Some(value) = value {
+                map.insert(key.into(), value.into());
+            }
+        };
+        choice("logic", self.logic);
+        choice("notSymbol", self.not_circle.then_some("circle"));
+        choice("diodes", self.diodes);
+        choice("labels", self.labels);
+        if let Some(length) = self.length {
+            map.insert("length".into(), length.into());
+        }
+        map
+    }
+
     /// How voltages are marked, the preset's way when the drawing doesn't say.
     pub fn voltages(&self) -> &'static str {
         self.voltages.unwrap_or(self.preset)
@@ -163,5 +200,9 @@ mod tests {
             "american, ieee ports"
         );
         assert!(!style(&json!({ "preset": "european" })).signs());
+        // and it is kept as 2.8 kept it
+        let kept = json!({ "preset": "european", "inductors": "cute", "voltageDir": "RP", "siUnits": true,
+            "logic": "ieee", "diodes": "full", "length": 1.2 });
+        assert_eq!(Value::Object(style(&kept).to_map()), kept);
     }
 }

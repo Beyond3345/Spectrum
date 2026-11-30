@@ -8,7 +8,7 @@ mod code;
 mod edit;
 mod geometry;
 mod inspect;
-mod parse;
+pub(crate) mod parse;
 mod tools;
 
 use super::{P, num, sets};

@@ -6,10 +6,10 @@ use crate::draw::colour::from_tikz;
 use crate::draw::{GRID_CM, P};
 
 /// What's left of a line still to read.
-pub(super) struct Cursor<'a>(pub(super) &'a str);
+pub(crate) struct Cursor<'a>(pub(crate) &'a str);
 
 impl<'a> Cursor<'a> {
-    pub(super) fn eat(&mut self, prefix: &str) -> bool {
+    pub(crate) fn eat(&mut self, prefix: &str) -> bool {
         match self.0.strip_prefix(prefix) {
             Some(rest) => {
                 self.0 = rest;
@@ -20,14 +20,14 @@ impl<'a> Cursor<'a> {
     }
 
     /// Up to `end`, which is passed over.
-    pub(super) fn until(&mut self, end: &str) -> Option<&'a str> {
+    pub(crate) fn until(&mut self, end: &str) -> Option<&'a str> {
         let (before, after) = self.0.split_once(end)?;
         self.0 = after;
         Some(before)
     }
 
     /// `(x,y)` in cm, as a grid point.
-    pub(super) fn coord(&mut self) -> Option<P> {
+    pub(crate) fn coord(&mut self) -> Option<P> {
         let rest = self.0.strip_prefix('(')?;
         let (inside, after) = rest.split_once(')')?;
         let (x, y) = inside.split_once(',')?;
@@ -36,7 +36,7 @@ impl<'a> Cursor<'a> {
     }
 
     /// The inside of `open`…`close`, nested ones and all.
-    pub(super) fn group(&mut self, open: char, close: char) -> Option<&'a str> {
+    pub(crate) fn group(&mut self, open: char, close: char) -> Option<&'a str> {
         let rest = self.0.strip_prefix(open)?;
         let mut depth = 1;
         for (i, ch) in rest.char_indices() {
@@ -55,12 +55,12 @@ impl<'a> Cursor<'a> {
 }
 
 /// cm as grid steps, rid of the float's noise.
-pub(super) fn grid(cm: f64) -> f64 {
+pub(crate) fn grid(cm: f64) -> f64 {
     (cm / GRID_CM * 1e6).round() / 1e6
 }
 
 /// The options, split at the commas outside braces and brackets.
-pub(super) fn split(options: &str) -> Vec<&str> {
+pub(crate) fn split(options: &str) -> Vec<&str> {
     let mut parts = Vec::new();
     let (mut depth, mut start) = (0_i32, 0);
     for (i, ch) in options.char_indices() {

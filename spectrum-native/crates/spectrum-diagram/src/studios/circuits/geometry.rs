@@ -4,7 +4,7 @@
 
 use super::model::SETS_OF_2_5;
 use super::model::{CircuitModel, Element, End, NodePart, PartKind, PathPart, PinSide, part};
-use crate::draw::{Outline, P};
+use crate::draw::{Outline, P, PT_PER_GRID};
 use crate::format::js_round;
 use std::collections::HashMap;
 
@@ -96,6 +96,78 @@ pub fn placeholder_box(kind: &str) -> Outline {
         min_y: ys.clone().fold(f64::INFINITY, f64::min) - 1.5,
         max_y: ys.fold(f64::NEG_INFINITY, f64::max) + 1.5,
     }
+}
+
+/// A symbol as 2.8 measured it from the user's TeX (its `outlines.fixture.json`): its pins and
+/// what it covers, for the canvas until this TeX has drawn the part, and for anything that must
+/// not wait on TeX.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Measured {
+    pub shape: PartShape,
+    /// A node's from its reference point; a path part's from its symbol's middle, x along it.
+    pub outline: Outline,
+}
+
+/// The measured symbol of a part in a style (`american`, `european` or `american, ieee ports`).
+pub fn measured(style: &str, kind: &str) -> Option<Measured> {
+    let page = crate::draw::sets::data("outlines").get(style)?.get(kind)?;
+    let number = |value: &serde_json::Value, key: &str| value.get(key)?.as_f64();
+    let (width, height) = (number(page, "width")?, number(page, "height")?);
+    let origin = page.get("origin")?;
+    let origin = P::new(number(origin, "x")?, number(origin, "y")?);
+    let pins: Vec<(&str, P)> = page
+        .get("pins")?
+        .as_array()?
+        .iter()
+        .filter_map(|pin| {
+            Some((
+                pin.get("name")?.as_str()?,
+                P::new(number(pin, "x")?, number(pin, "y")?),
+            ))
+        })
+        .collect();
+    let pin = |name: &str| pins.iter().find(|(n, _)| *n == name).map(|(_, at)| *at);
+    let stand_in = placeholder_shape(kind, &[]);
+    let is_path = part(kind).is_some_and(|p| p.kind == PartKind::Path);
+    let (middle, length) = match (is_path, pin("start"), pin("end")) {
+        (true, Some(a), Some(b)) => (
+            P::new(f64::midpoint(a.x, b.x), f64::midpoint(a.y, b.y)),
+            Some((b.x - a.x).abs() / PT_PER_GRID),
+        ),
+        (true, ..) => (P::new(width / 2. - origin.x, 0.), stand_in.length),
+        _ => (P::default(), None),
+    };
+    let from_middle = |at: P| P::new((at.x - middle.x) / PT_PER_GRID, (at.y - middle.y) / PT_PER_GRID);
+    // the catalogue's pins in its order, each where it was measured; then any others
+    let mut shape_pins: Vec<(String, P)> = stand_in
+        .pins
+        .into_iter()
+        .map(|(name, at)| {
+            let at = pin(&name).map_or(at, from_middle);
+            (name, at)
+        })
+        .collect();
+    if !is_path {
+        for (name, at) in &pins {
+            if !shape_pins.iter().any(|(have, _)| have == name) {
+                shape_pins.push(((*name).to_owned(), from_middle(*at)));
+            }
+        }
+    }
+    let min_x = -(origin.x + middle.x) / PT_PER_GRID;
+    let max_y = (origin.y - middle.y) / PT_PER_GRID;
+    Some(Measured {
+        shape: PartShape {
+            pins: shape_pins,
+            length,
+        },
+        outline: Outline {
+            min_x,
+            max_x: min_x + width / PT_PER_GRID,
+            min_y: max_y - height / PT_PER_GRID,
+            max_y,
+        },
+    })
 }
 
 /// How a node part is turned: degrees and its two flips.
