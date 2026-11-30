@@ -1,19 +1,18 @@
 //! Mermaid: the text-first diagrams of Blueprint 9E. 2.8's eleven starting points live here, and
 //! the pure part of drawing one: the settings a diagram of its own may not widen, the SVG set to
 //! its own size before it is rasterised, and the PNG put on one PDF page at its CSS size.
-//!
-//! 2.8 renders Mermaid in the webview with the library itself. Nothing here draws: the composer's
-//! canvas, and the Markdown exporter, take this module's settings and wrappers and hand them to the
-//! renderer of their own.
 
+mod render;
 #[cfg(test)]
 mod tests;
+
+pub(crate) use render::{Picture, Raster, cli_svg};
 
 use crate::format::{DiagramCode, js_number};
 use crate::studio::{Parsed, StudioError};
 use flate2::Compression;
 use flate2::write::ZlibEncoder;
-use image::ImageFormat;
+use image::{ImageDecoder as _, ImageFormat};
 use serde_json::{Map, Value, json};
 use std::io::Write as _;
 
@@ -398,9 +397,9 @@ impl ExportError {
 
 /// A PNG's width and height in pixels.
 pub fn png_size(png: &[u8]) -> Result<(u32, u32), ExportError> {
-    let image =
-        image::load_from_memory_with_format(png, ImageFormat::Png).map_err(ExportError::png)?;
-    Ok((image.width(), image.height()))
+    let decoder =
+        image::codecs::png::PngDecoder::new(std::io::Cursor::new(png)).map_err(ExportError::png)?;
+    Ok(decoder.dimensions())
 }
 
 /// A PNG as one PDF page, at the PNG's CSS size (96 pixels an inch, 72 PDF points an inch): the
