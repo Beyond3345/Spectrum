@@ -172,6 +172,20 @@ fn local_tab(
     .unwrap();
     settle(cx);
     let panel = cx.read(|cx| workspace.read(cx).agent()).unwrap();
+    if layout == "mac" {
+        // AG32: an apply 2.8 left unfinished in one of this project's sessions
+        let run = paths.data_dir.join("agents/runs/0123abcd-0123-4abc-8abc-0123456789ab");
+        let root = std::fs::canonicalize(&project).unwrap();
+        put(&run.join("history.json"), &json!({ "root": root }).to_string());
+        put(
+            &run.join("apply-1123abcd-0123-4abc-8abc-0123456789ab/journal.json"),
+            &json!({ "state": "partial", "files": [
+                { "path": "main.tex", "before": null, "after": null, "applied": true },
+                { "path": "figures/plot.png", "before": null, "after": null, "applied": false },
+            ] })
+            .to_string(),
+        );
+    }
     cx.update(|cx| panel.update(cx, |p, cx| p.set_local_places(places.clone(), cx)));
     settle(cx);
     if layout == "mac" {
@@ -196,4 +210,49 @@ fn local_tab(
         });
     }
     save(cx, window, &format!("agent-local-{layout}-{name}-{suffix}"));
+    if layout == "mac" {
+        review_binary(cx, &panel, window, name, suffix);
+    }
+}
+
+/// AG32: an apply 2.8 left unfinished offered for recovery, and a turn's changes under review with a binary file
+/// applied or rejected whole.
+fn review_binary(
+    cx: &mut VisualTestAppContext,
+    panel: &gpui_kit::Entity<spectrum_app::agent::AgentPanel>,
+    window: gpui_kit::WindowHandle<gpui_kit::base::Root>,
+    name: &str,
+    suffix: &str,
+) {
+    use spectrum_ai::workspace::{Change, ChangeKind};
+    let text = |path: &str, kind, original: Option<&str>, proposed: Option<&str>| Change {
+        path: path.into(),
+        kind,
+        binary: false,
+        before_hash: None,
+        after_hash: None,
+        size: 0,
+        original: original.map(str::to_owned),
+        proposed: proposed.map(str::to_owned),
+    };
+    let changes = vec![
+        text(
+            "main.tex",
+            ChangeKind::Modified,
+            Some("\\documentclass{article}\n\\begin{document}\nHi\n\\end{document}\n"),
+            Some("\\documentclass{article}\n\\begin{document}\nHello, and welcome.\n\\end{document}\n"),
+        ),
+        Change {
+            binary: true,
+            size: 48_213,
+            ..text("figures/results-plot-final-version.png", ChangeKind::Created, None, None)
+        },
+    ];
+    cx.update(|cx| {
+        panel.update(cx, |p, cx| p.show_local_review(changes, cx));
+    });
+    for _ in 0..5 {
+        settle(cx);
+    }
+    save(cx, window, &format!("agent-local-review-{name}-{suffix}"));
 }

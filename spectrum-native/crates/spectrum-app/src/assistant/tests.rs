@@ -173,6 +173,19 @@ fn an_answer_is_drawn_as_it_streams_and_its_edits_go_out_at_the_end(cx: &mut Tes
     assert_eq!((*entry, path.as_str()), (1, "main.tex"));
     assert_eq!(blocks[0].replace, "A sentence with a typo.");
     assert_eq!(selection.clone(), Some(14..38));
+    drop(seen);
+
+    // edits placed in the editor offer Review side by side, until they move to the agent's review
+    let review = |cx: &mut VisualTestContext| cx.read(|cx| panel.read(cx).entries[1].review);
+    cx.update(|_, cx| panel.update(cx, |p, cx| p.note_edits(1, 1, 0, "main.tex", cx)));
+    assert!(review(cx));
+    cx.update(|_, cx| panel.update(cx, |p, cx| p.edits_moved(1, 1, cx)));
+    assert!(!review(cx));
+    let note = cx.read(|cx| panel.read(cx).entries[1].note.clone());
+    assert_eq!(
+        note.as_deref(),
+        Some("1 change moved to the agent’s review, beside the PDF.")
+    );
 }
 
 #[gpui_kit::test]

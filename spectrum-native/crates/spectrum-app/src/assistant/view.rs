@@ -18,14 +18,14 @@ use crate::tags::{Look, tag};
 
 /// A quiet pill with a line icon and a label.
 fn pill(
-    id: &'static str,
+    id: impl Into<SharedString>,
     glyph: impl Into<Icon>,
     label: &'static str,
     theme: &SpectrumTheme,
 ) -> gpui_kit::Stateful<gpui_kit::Div> {
     let calm = theme.toolbar(ToolbarSlot::Assistant);
     div()
-        .id(id)
+        .id(gpui_kit::ElementId::Name(id.into()))
         .flex()
         .items_center()
         .gap(px(5.))
@@ -437,7 +437,31 @@ impl Render for AssistantPanel {
             .entries
             .iter()
             .enumerate()
-            .map(|(ix, e)| self.entry(ix, e, &theme))
+            .map(|(ix, e)| {
+                let row = self.entry(ix, e, &theme);
+                if !(e.review && self.running.is_none()) {
+                    return row;
+                }
+                // under the note of the answer whose edits wait in the editor
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_start()
+                    .gap(px(6.))
+                    .child(row)
+                    .child(
+                        pill(
+                            SharedString::from(format!("assistant-review-{ix}")),
+                            SpectrumIcon::LayoutSplit,
+                            "Review side by side",
+                            &theme,
+                        )
+                        .on_click(cx.listener(move |_, _, _, cx| {
+                            cx.emit(AssistantEvent::ReviewEdits(ix));
+                        })),
+                    )
+                    .into_any_element()
+            })
             .collect();
         panel(&theme)
             .id("assistant")

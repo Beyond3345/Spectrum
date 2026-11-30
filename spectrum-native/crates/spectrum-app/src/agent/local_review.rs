@@ -109,6 +109,12 @@ impl AgentPanel {
         .detach();
     }
 
+    /// Shows a turn's changes under review without an agent (snapshots).
+    pub fn show_local_review(&mut self, changes: Vec<Change>, cx: &mut Context<Self>) {
+        self.local.changes = changes;
+        self.local_review_open(cx);
+    }
+
     /// Writes what a choice gave, then makes a file settled whole the base of the agent's copy.
     #[allow(
         clippy::option_option,
@@ -298,12 +304,11 @@ impl AgentPanel {
             let _ = this.update(cx, |this, cx| match read {
                 Ok(bytes) => {
                     if apply {
-                        match &bytes {
-                            Some(b) => {
-                                this.local_write(Vec::new(), vec![(path.clone(), b.clone())], cx)
-                            }
-                            None => this.local_write(vec![(path.clone(), None)], Vec::new(), cx),
-                        }
+                        let (writes, bytes) = match &bytes {
+                            Some(b) => (Vec::new(), vec![(path.clone(), b.clone())]),
+                            None => (vec![(path.clone(), None)], Vec::new()),
+                        };
+                        this.local_write(writes, bytes, cx);
                     }
                     this.local_done(&path, bytes, cx);
                 }

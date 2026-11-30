@@ -338,6 +338,7 @@ impl AgentPanel {
 
     /// Looks for the agents (in the background), keeping the one picked if it's still there.
     pub(super) fn local_load(&mut self, cx: &mut Context<Self>) {
+        self.local_find_leftovers(cx);
         let Some(agents) = self.agents_here(cx) else {
             self.local.agents = Some(Vec::new());
             return;
@@ -360,7 +361,6 @@ impl AgentPanel {
                 this.local_menus_from_saved();
                 if this.local.sessions.is_empty() {
                     this.local_list_sessions(cx);
-                    this.local_find_leftovers(cx);
                 }
                 cx.notify();
             });
@@ -729,6 +729,8 @@ impl AgentPanel {
         let list = self.local.agents.clone().unwrap_or_default();
         let shown = shown_agents(&list, self.local.session_agent);
         if self.local.agents.is_some() && shown.is_empty() {
+            let leftovers = self.local_leftovers_view(theme, cx);
+            let stacked = self.local.outside.open || !leftovers.is_empty();
             return div()
                 .id("agent-local")
                 .flex_1()
@@ -736,9 +738,21 @@ impl AgentPanel {
                 .overflow_y_scroll()
                 .flex()
                 .flex_col()
+                .when(!leftovers.is_empty(), |d| {
+                    d.child(
+                        div()
+                            .flex_none()
+                            .px(px(12.))
+                            .pt(px(10.))
+                            .flex()
+                            .flex_col()
+                            .gap(px(10.))
+                            .children(leftovers),
+                    )
+                })
                 .child(
                     Self::local_empty(theme)
-                        .when(self.local.outside.open, gpui_kit::Styled::flex_none)
+                        .when(stacked, gpui_kit::Styled::flex_none)
                         .child(self.outside_button(theme, cx)),
                 )
                 .when(self.local.outside.open, |d| {

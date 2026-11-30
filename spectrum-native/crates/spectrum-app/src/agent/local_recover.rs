@@ -33,6 +33,10 @@ pub fn leftovers(runs: &Path, root: &Path) -> Vec<Leftover> {
             .ok()
             .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
     };
+    // the folder however it is spelt (`/var/…` and `/private/var/…`)
+    let real = |p: &str| std::fs::canonicalize(p).unwrap_or_else(|_| p.into());
+    let root_text = root.to_string_lossy();
+    let real_root = real(&root_text);
     let id = json(&spectrum_core::project::meta_file(root))
         .and_then(|m| m["id"].as_str().map(str::to_owned))
         .unwrap_or_default();
@@ -40,7 +44,7 @@ pub fn leftovers(runs: &Path, root: &Path) -> Vec<Leftover> {
     for dir in std::fs::read_dir(runs).into_iter().flatten().flatten() {
         let dir = dir.path();
         let ours = json(&dir.join("history.json"))
-            .is_some_and(|h| h["root"].as_str().map(Path::new) == Some(root))
+            .is_some_and(|h| h["root"].as_str().map(real).as_ref() == Some(&real_root))
             || (!id.is_empty()
                 && json(&dir.join("session.json")).is_some_and(|s| s["projectId"] == id.as_str()));
         if !ours {
@@ -65,6 +69,14 @@ pub fn leftovers(runs: &Path, root: &Path) -> Vec<Leftover> {
 }
 
 impl AgentPanel {
+    /// The Local agents tab with no agent listed, and this project's unfinished applies (snapshots: listing the
+    /// agents reads the keychain).
+    pub fn show_leftovers_alone(&mut self, cx: &mut Context<Self>) {
+        self.tab = super::panel::Tab::Local;
+        self.local.agents = Some(Vec::new());
+        self.local_find_leftovers(cx);
+    }
+
     /// Looks for this project's unfinished applies (off the UI thread).
     pub(super) fn local_find_leftovers(&mut self, cx: &mut Context<Self>) {
         let Some(runs) = self

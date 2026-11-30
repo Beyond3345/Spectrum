@@ -1,9 +1,10 @@
 //! The Assistant in the workspace: its panel at the foot of the editor column (2.8's place), its
 //! edits as hunks in the editor, Accept after a "Before AI changes" checkpoint (Settings: one per
 //! answer, or one per Accept with `checkpointEveryApply`), a compile after (`compileAfterApply`) and
-//! Fix with AI offered when that fails (`offerFixAfterApply`). AI autocomplete is `suggest.rs`'s.
+//! Fix with AI offered when that fails (`offerFixAfterApply`). Review side by side moves an answer's hunks to the
+//! agent's review (A4). AI autocomplete is `suggest.rs`'s.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use gpui_kit::{
@@ -50,6 +51,28 @@ pub(super) struct Assistant {
     fix_watch: Option<(u64, Subscription)>,
     pub(super) suggest: super::suggest::Suggest,
     _subscriptions: Vec<Subscription>,
+}
+
+impl Assistant {
+    /// An offered edit taken away; once none of its answer's are left, the answer offers no review.
+    fn settle(&mut self, id: u64, cx: &mut gpui_kit::App) {
+        if let Some(o) = self.offered.remove(&id)
+            && !self.offered.values().any(|x| x.answer == o.answer)
+        {
+            self.panel.update(cx, |p, cx| p.edits_settled(o.answer, cx));
+        }
+    }
+}
+
+/// `text` with `edits` made (ranges into `text`, not overlapping).
+fn with_edits(text: &str, edits: &[HunkBlock]) -> String {
+    let mut edits: Vec<&HunkBlock> = edits.iter().collect();
+    edits.sort_by_key(|b| std::cmp::Reverse(b.range.start));
+    let mut out = text.to_owned();
+    for b in edits {
+        out.replace_range(b.range.clone(), &b.text);
+    }
+    out
 }
 
 impl WorkspaceView {
@@ -224,6 +247,92 @@ impl WorkspaceView {
                 blocks,
                 selection,
             } => self.offer_edits(*entry, path, blocks, selection.as_ref(), window, cx),
+            AssistantEvent::ReviewEdits(entry) => self.review_assistant_edits(*entry, window, cx),
+        }
+    }
+
+    /// Review side by side (A4, 2.8's Review diff): an answer's edits still offered leave the editor for the agent's
+    /// review beside the PDF, where each is applied, rejected or edited as the agent's are, with the PDF before and
+    /// after. A part changed since it was offered is dropped, as its Accept would refuse it.
+    pub fn review_assistant_edits(
+        &mut self,
+        answer: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self
+            .agent
+            .as_ref()
+            .is_some_and(|a| a.panel.read(cx).is_running())
+        {
+            let notice = UserNotice::new(
+                "The agent is working",
+                "Review these changes once it has finished.",
+            );
+            show_notice(window, cx, &notice, Tone::Info);
+            return;
+        }
+        let Some(a) = &self.assistant else {
+            return;
+        };
+        let mut ids: BTreeMap<PathBuf, Vec<u64>> = BTreeMap::new();
+        for (id, o) in &a.offered {
+            if o.answer == answer && !a.applying.contains(id) {
+                ids.entry(o.rel.clone()).or_default().push(*id);
+            }
+        }
+        let mut changes = Vec::new();
+        let mut moved = 0;
+        for (rel, ids) in ids {
+            let Some(ix) = self.doc_index(&rel) else {
+                continue;
+            };
+            let editor = self.docs[ix].editor.clone();
+            let text = self.docs[ix].document.read(cx).buffer().text();
+            let fresh: Vec<HunkBlock> = editor
+                .read(cx)
+                .hunk_blocks()
+                .iter()
+                .filter(|b| {
+                    ids.contains(&b.id)
+                        && self.assistant.as_ref().is_some_and(|a| {
+                            a.offered.get(&b.id).map(|o| o.original.as_str())
+                                == text.get(b.range.clone())
+                        })
+                })
+                .cloned()
+                .collect();
+            editor.update(cx, |e, cx| {
+                let left: Vec<HunkBlock> = e
+                    .hunk_blocks()
+                    .iter()
+                    .filter(|b| !ids.contains(&b.id))
+                    .cloned()
+                    .collect();
+                e.set_hunk_blocks(left, cx);
+            });
+            if let Some(a) = &mut self.assistant {
+                for id in &ids {
+                    a.offered.remove(id);
+                }
+            }
+            if !fresh.is_empty() {
+                moved += fresh.len();
+                let proposed = with_edits(&text, &fresh);
+                changes.push((slashed(&rel), text, proposed));
+            }
+        }
+        if let Some(a) = &self.assistant {
+            a.panel.update(cx, |p, cx| p.edits_moved(answer, moved, cx));
+        }
+        if changes.is_empty() {
+            return;
+        }
+        self.set_agent_open(true, window, cx);
+        if let Some(agent) = &self.agent {
+            agent
+                .panel
+                .update(cx, |p, cx| p.review_offered(changes, window, cx));
         }
     }
 
@@ -307,9 +416,7 @@ impl WorkspaceView {
             return;
         };
         match *event {
-            HunkEvent::Reject(id) => {
-                a.offered.remove(&id);
-            }
+            HunkEvent::Reject(id) => a.settle(id, cx),
             HunkEvent::Accept(id) => {
                 if a.applying.contains(&id) {
                     return;
@@ -333,7 +440,7 @@ impl WorkspaceView {
                         .to_string()
                 });
                 if current.as_deref() != Some(offered.original.as_str()) {
-                    a.offered.remove(&id);
+                    a.settle(id, cx);
                     editor.update(cx, |e, cx| e.remove_hunk(id, cx));
                     let notice = UserNotice::new(
                         "That part changed since the suggestion",
@@ -404,7 +511,7 @@ impl WorkspaceView {
     ) {
         let applied = editor.update(cx, |e, cx| e.apply_hunk(id, cx));
         if let Some(a) = &mut self.assistant {
-            a.offered.remove(&id);
+            a.settle(id, cx);
         }
         if applied && self.settings.compile_after_apply {
             self.compile(true, window, cx);

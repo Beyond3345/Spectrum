@@ -232,3 +232,55 @@ fn autocomplete_waits_for_the_keys_to_rest_and_tab_takes_it(cx: &mut TestAppCont
     s.cx.run_until_parked();
     assert_eq!(sent(&mut s), 2, "taking it asks for nothing more");
 }
+
+#[gpui_kit::test]
+fn review_side_by_side_moves_an_answers_edits_to_the_agents_review(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    spectrum_app::runtime::init().unwrap();
+    let mut s = open(cx);
+    s.cx.update(|window, cx| {
+        s.workspace
+            .update(cx, |w, cx| w.set_assistant_open(true, window, cx));
+    });
+    let panel = s.cx.read(|cx| s.workspace.read(cx).assistant()).unwrap();
+    s.cx.update(|_, cx| panel.update(cx, |p, cx| p.send(Ask::Chat("Fix the typos".into()), cx)));
+    s.cx.run_until_parked();
+    s.answer(0, ANSWER);
+    s.cx.run_until_parked();
+    let main = PathBuf::from("main.tex");
+    assert_eq!(s.cx.read(|cx| s.workspace.read(cx).offered_in(&main)), 2);
+
+    // the answer's hunks leave the editor for the agent's review, opened once its tray is read
+    s.cx.update(|window, cx| {
+        s.workspace
+            .update(cx, |w, cx| w.review_assistant_edits(1, window, cx));
+    });
+    s.wait(|w, cx| w.agent().is_some_and(|p| p.read(cx).reviewing()));
+    assert_eq!(s.cx.read(|cx| s.workspace.read(cx).offered_in(&main)), 0);
+    let editor = s.editor();
+    assert!(s.cx.read(|cx| editor.read(cx).hunk_blocks().is_empty()));
+    assert_eq!(s.text(), MAIN, "nothing changes before Accept");
+    let agent = s.cx.read(|cx| s.workspace.read(cx).agent()).unwrap();
+    let tray = s.cx.read(|cx| agent.read(cx).tray().to_vec());
+    assert_eq!(tray.len(), 1);
+    assert_eq!(
+        (tray[0].path.as_str(), tray[0].counts()),
+        ("main.tex", (2, 2))
+    );
+
+    // each applied or rejected as the agent's are, after one checkpoint
+    s.cx.update(|_, cx| agent.update(cx, |p, cx| p.apply_hunk(0, 0, None, cx)));
+    s.wait(|w, cx| {
+        w.agent().is_some_and(|p| {
+            p.read(cx)
+                .tray()
+                .first()
+                .is_some_and(|c| c.counts() == (1, 1))
+        })
+    });
+    assert!(s.text().contains("A sentence with a typo."));
+    s.cx.update(|_, cx| agent.update(cx, |p, cx| p.reject_hunk(0, 0, cx)));
+    s.wait(|w, cx| w.agent().is_some_and(|p| p.read(cx).tray().is_empty()));
+    assert!(s.text().contains("Another pargraph here."));
+    assert_eq!(spectrum_git::history::list(&s.root).unwrap().len(), 1);
+}

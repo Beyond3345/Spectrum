@@ -439,6 +439,7 @@ impl AgentPanel {
                     .flex_1()
                     .min_w(px(120.))
                     .flex()
+                    .flex_wrap()
                     .gap(px(4.))
                     .child(
                         div()
