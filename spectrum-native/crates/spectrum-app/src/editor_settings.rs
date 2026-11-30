@@ -57,7 +57,7 @@ mod tests {
             .filter_map(|s| s.action)
             .filter(|a| !names.contains(a))
             .collect();
-        assert_eq!(waiting, ["editor::GoToLine", "spectrum::SaveCheckpoint",]);
+        assert_eq!(waiting, ["editor::GoToLine"]);
     }
 
     #[test]

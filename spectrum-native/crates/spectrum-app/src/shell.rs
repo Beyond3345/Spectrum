@@ -4,11 +4,11 @@
 use crate::actions::{
     CheckForUpdates, CheckGrammar, CloseTab, CompileOpenDocument, CompileProject, InsertFigure,
     InsertTable, MoveFileToBin, NewFile, NewFolder, NewProject, OpenSettingsPane, OpenToolsTab,
-    QuickOpen, RecompileAll, RecompileFromScratch, RefreshFiles, RenameFile, SaveFile,
-    ShowCommandPalette, ShowEditorAndPdf, ShowEditorOnly, ShowPdfOnly, ShowProjects, ShowSettings,
-    ShowSetupPage, ShowThemePreview, StopCompile, SyncWithGitHub, ToggleInsights, ToggleReferences,
-    ToggleSidebar, ToggleTools, UseDarkAppearance, UseLightAppearance, UseSimpleColours,
-    UseSpectrumColours, UseSystemAppearance,
+    QuickOpen, RecompileAll, RecompileFromScratch, RefreshFiles, RenameFile, SaveCheckpoint,
+    SaveFile, ShowCommandPalette, ShowEditorAndPdf, ShowEditorOnly, ShowPdfOnly, ShowProjects,
+    ShowSettings, ShowSetupPage, ShowThemePreview, StopCompile, SyncWithGitHub, ToggleInsights,
+    ToggleReferences, ToggleSidebar, ToggleTools, UseDarkAppearance, UseLightAppearance,
+    UseSimpleColours, UseSpectrumColours, UseSystemAppearance,
 };
 use crate::first_run::{FirstRunEvent, FirstRunView};
 use crate::home::{HomeEvent, HomeView};
@@ -217,6 +217,14 @@ pub fn commands() -> Vec<Command> {
             SpectrumIcon::FileText.into(),
             files,
             Box::new(SaveFile),
+            WORKSPACE,
+        ),
+        c(
+            "Save checkpoint",
+            "Project",
+            SpectrumIcon::Checkpoint.into(),
+            Tint::Plain,
+            Box::new(SaveCheckpoint),
             WORKSPACE,
         ),
         c(
