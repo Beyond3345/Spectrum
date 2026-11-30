@@ -71,6 +71,7 @@ impl AgentPanel {
         if self.running.is_some() {
             return;
         }
+        self.open_task = gpui_kit::Task::ready(());
         let ctx = (self.context)(cx);
         let settings = cx
             .try_global::<crate::shell::Paths>()
