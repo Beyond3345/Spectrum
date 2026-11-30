@@ -812,7 +812,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 |---|---|---|---|---|
 | OS1 | Single instance: a second launch or file open goes to the running app | tauri/src/main.rs | 10a | built (macOS socket in the data folder, Windows named pipe) |
 | OS2 | Window size and position remembered | tauri/src/main.rs (window_state) | 10a | built (`DATA_DIR/window-state.json`, same display) |
-| OS3 | File associations: .tex/.ltx/.bib (owner), .sty/.cls/.clo/.dtx/.ins/.bst/.bbx/.cbx/.lbx/.dbx, .typ, .md/.markdown (alternate); PDFs never | tauri/tauri.conf.json | 10b / 10c | partial (macOS: packaged plist associations and handler ranks verified, PDF excluded; Windows pending) |
+| OS3 | File associations: .tex/.ltx/.bib (owner), .sty/.cls/.clo/.dtx/.ins/.bst/.bbx/.cbx/.lbx/.dbx, .typ, .md/.markdown (alternate); PDFs never | tauri/tauri.conf.json | 10b / 10c | partial (macOS: packaged plist associations and handler ranks verified, PDF excluded; Windows pending; 10c: Windows per-user registration and removal built, Explorer hand test pending) |
 | OS4 | Claims default app for TeX/.bib on first macOS launch; per-kind switches; previous app restored when released | tauri/src/main.rs (claim_defaults) | 10a | built (release builds; 2.8's marker and previous-apps files) |
 | OS5 | Opened files (Finder/Explorer, Open With) open in their project | tauri/src/main.rs (RunEvent::Opened) | 10a | built |
 | OS6 | App menu with Quit flushing unsaved editors first | tauri/src/main.rs (quit, flush) | 10a | built (macOS menu bar; Cmd+Q, the close button, Dock Quit) |
@@ -822,8 +822,8 @@ into the docked bottom-left panel the plan now draws (row L4).
 | OS10 | Native folder and file pickers | fe/app/desktop.ts | 1c | partial |
 | OS11 | Bin / Recycle Bin for deletes | be/routes/projects.js (trash) | 1c | built |
 | OS12 | Liquid Glass app icon on macOS 26; Fluent icons on Windows; SF Symbols on Mac | fe/app/Icon.tsx | 10b / 0b | not started |
-| OS13 | Windows: per-user installer, no admin, Start menu, `%APPDATA%\com.beyond3345.spectrum` | src-tauri (NSIS) | 10c | not started |
-| OS14 | Mac DMG layout, ad-hoc signing, hardened runtime, macOS 13.5+ | tauri/tauri.conf.json | 10b | partial (beta: `cargo xtask package-mac` builds the app and DMG, ad hoc or Developer ID with the hardened runtime, 13.5+, checksummed updater archive and seven package probes; custom Finder layout and notarisation deferred: 10b) |
+| OS13 | Windows: per-user installer, no admin, Start menu, `%APPDATA%\com.beyond3345.spectrum` | src-tauri (NSIS) | 10c | built (10c: per-user setup and offline servicing, Windows hand test pending) |
+| OS14 | Mac DMG layout, ad-hoc signing, hardened runtime, macOS 13.5+ | tauri/tauri.conf.json | 10b | partial (beta: `cargo xtask package-mac` builds the app and DMG, ad hoc or Developer ID with the hardened runtime, 13.5+, checksummed updater archive and seven package probes; custom Finder layout and notarisation deferred: 10b; beta: `cargo xtask package-mac` builds the app and DMG, ad hoc or Developer ID with the hardened runtime, 13.5+, document types; no Finder window layout, notarising: 10b) |
 | OS15 | Links open in the default browser | tauri plugin opener | 10a | built (`cx.open_url`) |
 | OS16 | Data dir `com.beyond3345.spectrum`, Windows `Ctrl` for `⌘` key labels | — | 1a / 2e | built (paths) |
 
@@ -842,7 +842,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | U9 | Update sheet: versions, verified mark, What's new, progress, Skip this version, Release page, Restart to Update | Blueprint 14 | 10e | built |
 | U10 | Sage pill before Compile and Home banner (Later = 24 h) lead to the sheet | Blueprint 14 | 10e | built |
 | U11 | macOS self-update: staged `.app.tar.gz`, flush, helper swaps the bundle atomically with rollback, relaunch; DMG/translocated/read-only → open the DMG | Blueprint 14 | 10e | built (DMG/translocated/read-only → Release page with "Move Spectrum to Applications"; not hand-tested on a real install) |
-| U12 | Windows self-update: setup `--update --pid --silent`, per-user, no UAC, relaunch | Blueprint 14 | 10e + 10c | partial (app side built; the setup's `--update` is 10c's) |
+| U12 | Windows self-update: setup `--update --pid --silent`, per-user, no UAC, relaunch | Blueprint 14 | 10e + 10c | partial (app side built; the setup's `--update` is 10c's; 10c: setup CLI, process wait and relaunch built, 10e updater integration pending) |
 | U13 | Downloads made in-app (no quarantine / Mark of the Web), resumable, verified before running | Blueprint 14 | 10e | built |
 
 ## Command palette & toasts
