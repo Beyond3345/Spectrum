@@ -33,6 +33,8 @@ pub struct PaletteItem {
 pub enum PaletteEvent {
     /// The item at this index (of the items given to [`PaletteView::new`]) was chosen.
     Confirmed(usize),
+    /// After `>`, the command at this index (of [`PaletteView::with_commands`]'s) was chosen.
+    Command(usize),
     Dismissed,
 }
 
@@ -52,6 +54,9 @@ pub struct PaletteView {
     matches: Vec<FuzzyMatch>,
     active: usize,
     text: PaletteText,
+    /// Text starting with `>` finds one of these instead (2.8's one box for files, headings and commands).
+    commands: Option<(Vec<PaletteItem>, PaletteText)>,
+    for_commands: bool,
     scroll: UniformListScrollHandle,
     _subscriptions: Vec<Subscription>,
 }
@@ -86,8 +91,25 @@ impl PaletteView {
             matches,
             active: 0,
             text,
+            commands: None,
+            for_commands: false,
             scroll: UniformListScrollHandle::new(),
             _subscriptions: vec![sub],
+        }
+    }
+
+    /// Lets text that starts with `>` find one of `items` instead, as Quick Open does.
+    #[must_use]
+    pub fn with_commands(mut self, items: Vec<PaletteItem>, text: PaletteText) -> Self {
+        self.commands = Some((items, text));
+        self
+    }
+
+    /// The items and words now in use: the commands after `>`, else the ones given first.
+    fn shown(&self) -> (&[PaletteItem], &PaletteText) {
+        match &self.commands {
+            Some((items, text)) if self.for_commands => (items, text),
+            _ => (&self.items, &self.text),
         }
     }
 
@@ -98,7 +120,11 @@ impl PaletteView {
 
     fn refilter(&mut self, cx: &mut Context<Self>) {
         let query = self.input.read(cx).value();
-        self.matches = rank(&query, &labels(&self.items), self.text.paths);
+        let rest = query.strip_prefix('>').filter(|_| self.commands.is_some());
+        self.for_commands = rest.is_some();
+        let (items, text) = self.shown();
+        let matches = rank(rest.unwrap_or(&query), &labels(items), text.paths);
+        self.matches = matches;
         self.active = 0;
         self.scroll.scroll_to_item(0, ScrollStrategy::Top);
         cx.notify();
@@ -121,7 +147,11 @@ impl PaletteView {
 
     fn choose(&mut self, ix: usize, cx: &mut Context<Self>) {
         if let Some(m) = self.matches.get(ix) {
-            cx.emit(PaletteEvent::Confirmed(m.index));
+            cx.emit(if self.for_commands {
+                PaletteEvent::Command(m.index)
+            } else {
+                PaletteEvent::Confirmed(m.index)
+            });
         }
     }
 
@@ -147,7 +177,7 @@ impl PaletteView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let m = &self.matches[ix];
-        let item = &self.items[m.index];
+        let item = &self.shown().0[m.index];
         let strong = HighlightStyle {
             font_weight: Some(FontWeight::BOLD),
             ..HighlightStyle::default()
@@ -214,7 +244,7 @@ impl Render for PaletteView {
             .border_color(theme.border)
             // Blueprint 10: the field on the subtle surface, "Esc to close" at its end
             .bg(theme.bg_subtle)
-            .child(icon(self.text.icon, 16., theme.text_tertiary))
+            .child(icon(self.shown().1.icon, 16., theme.text_tertiary))
             .child(
                 div()
                     .flex_1()
@@ -237,7 +267,7 @@ impl Render for PaletteView {
                 .items_center()
                 .text_size(px(13.))
                 .text_color(theme.text_tertiary)
-                .child(self.text.empty)
+                .child(self.shown().1.empty)
                 .into_any_element()
         } else {
             let row_theme = theme.clone();

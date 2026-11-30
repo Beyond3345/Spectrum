@@ -43,6 +43,8 @@ the crate; the ledger links here.
   executable or in `$SPECTRUM_ENGINES`. Build folder: `<cache>/<project id>/build/<main>`; SyncTeX in `<cache>/<id>/synctex`.
 - Jumps: `jump_to(rel, Jump::{Line(n), Range(bytes)})`, `show_in_pdf` (the cursor's line, pulsed in the PDF),
   `jump_from_pdf(page, x, y)` (what a double-click on the PDF does). LaTeX by `SynctexStore`; Typst/Markdown by words.
+- Find references (⇧F12): the server's places listed under the editor, `show_usages(Vec<Usage { rel, line, column, text }>)`,
+  `usages()`, `go_to_usage(i)`, `close_usages()` (also after a rename).
 - Layout: `ViewMode::{Editor, Split, Pdf}` (`view_mode`, `set_view_mode`), `tools_open` / `set_tools_open`, `pdf() -> &Entity<PdfPanel>`.
 - Checks: TexLab (`built_in("texlab")` or the PATH's) and Tinymist (`Engines::tinymist`) start per project when found;
   spelling and grammar run 350 ms after typing stops (dictionaries: `$SPECTRUM_DICTIONARIES`, `../Resources/dictionaries`,
@@ -278,7 +280,7 @@ the crate; the ledger links here.
   PDF (beside it, else its build folder) at its page; `subfiles`/`standalone` files leave it. `compile_target()` then builds
   the document showing. The bar's document switcher (two or more documents), Download (into Downloads, Finder-style
   "Thesis v1.2 2.pdf", then revealed), Live (`.typ`) and the eye (`.md`) are the PdfPanel's accessory.
-  `show_pdf_of(doc)`, `download_pdf`, `toggle_live`, `back_to_pdf`, `toggle_preview`, `live_shown()`, `preview_shown()`.
+  `show_pdf_of(doc)`, `download_pdf`, `toggle_live`, `back_to_pdf`, `toggle_preview`, `live_shown()`, `preview_shown()`, `set_preview_typst(path)` (the Typst the preview draws formulas with).
 - Typst Live: Tinymist's `tinymist.exportPdf` of the unsaved text into `<cache>/live/<name>.pdf` (its `outputPath`), 300 ms
   after each edit, shown in the PDF pane; a bar says what shows or why it can't, with Back to the PDF.
 - `MarkdownPreview` (2.8's): pandoc Markdown read as 2.8's `previewText.ts` (`md_text::prepare`: front matter, numbered
@@ -409,3 +411,42 @@ the crate; the ledger links here.
   the queue (`agent/queue.rs`, thread extra `spectrumQueue`); review PDF before/after (`agent/compare.rs`); local
   agents' forms (`local_form.rs`), hunk review (`local_review.rs`), sessions history (`local_history.rs`) and 5-minute
   keep-alive (`local.rs`). `ResearchEvent::AddTodo { text, file, line }`.
+
+## Checkpoints (11g-3; `checkpoints.rs`, `checkpoints/{view,sheet}.rs`, `workspace/checkpoints.rs`)
+
+- `CheckpointsPanel` (Tools › Versions): `new(root, window, cx)`, `checkpoints()`, `reload`, `set_busy`, `save`, `rename(&Checkpoint)` /
+  `begin_rename(id)` / `finish_rename(keep)`, `delete(id)`, `delete_older(days, age)` (`AGES`), `restore(id)`, `show_diff(CompareKind::{Current,
+  Changes}, id)`, `select_file(path)`, `reload_diff`, `close_diff`, `restore_file`, `diff()` → `Diff { files, selected, view: FileView }`,
+  `diff_sheet(window, cx)` (drawn by the workspace). Emits `CheckpointsEvent::{Save(label), Restore { id, number, file }}` once the
+  user has said yes; the workspace saves the open files, then runs it. Helpers: `summary_title`, `summary_counts`, `reason_label`,
+  `day_label`, `by_day`, `kept_aside_note`, `can_restore`.
+- Workspace: `checkpoints_panel()`, `save_checkpoint_as(label)` (nothing changed + a label: "Label checkpoint N instead?"; an
+  unnamed one's toast offers Name it → `name_checkpoint(&Checkpoint)`), the compile's `Reason::Compile` checkpoint after a success
+  (`checkpointOnCompile`, not at As you type's pauses; `checkpointNotice` warns once per left-out file), and the pre-2.1 layout move
+  before each compile (`file_ops::migrate_project_layout` now returns how many moved). Snapshots `checkpoints-*`
+  (`SPECTRUM_SNAPSHOT_ONLY=checkpoints`).
+
+## Files text search and Convert (11g-3; `workspace/text_search.rs`, `convert.rs`, `workspace/convert.rs`)
+
+- Workspace text search (F17/F18): the Files box's text is searched at a 250 ms pause (`project::search`, open files saved first).
+  `search_options()`, `toggle_search_switch(SearchSwitch::{Case, Word, Regex})`, `text_matches()`, `open_text_match(rel, line,
+  byte_range)` (→ `Jump::InLine`), `set_file_filter(text)` (tests). Core `LineMatch.preview_range` is the match inside `preview`.
+- `ConvertView` (P29/LT1/LT4): `new(ConvertAsk { root, doc, to, engine, typst_version })`, `start`, `close`, `is_running`, `steps`,
+  `error`, `made`, `show_result(steps, result)` (snapshots); emits `ConvertEvent::{Close, Open(root)}`. `target_for(main_file)` gives
+  the menu label. Home: a project's menu → `Sheet::Convert`; workspace: switcher menu → `begin_convert`, `convert_view()`.
+  Snapshots `files-search-*`, `convert-*` (`SPECTRUM_SNAPSHOT_ONLY=parity3`).
+
+## Jyutping sheet (11g-3; `jyutping_sheet.rs`, `jyutping_sheet/view.rs`, `workspace/jyutping.rs`)
+
+- `JyutpingSheet::new(JyutpingContext, window, cx)`: `mode`/`set_mode`, `options`/`set_choice`/`set_lazy`, `pick_font(Option<id>)`,
+  `reset`, `preview_state`, `current`/`stored`, `preamble(remove)` → `preamble_done(loaded)`, `wrap(WrapAsk::{Scope, Star, Insert})`,
+  `close`. Emits `JyutpingEvent::{Preamble { setting, remove }, Wrap(ask), Close}`.
+- Workspace: `open_jyutping` (toolbar 粵, Insert › Jyutping…), `jyutping_sheet()`. `crate::workspace::draw_pdf_page(pdf, scale)` draws
+  a PDF's first page on white. Snapshots `jyutping-*` (`SPECTRUM_SNAPSHOT_ONLY=parity3`).
+- spectrum-ui `sheet`: the panel is now bounded by the window as well as 640 px; a body that should scroll is `flex_1().min_h_0()`.
+
+## Home multi-select (11g-3; `home/select.rs`)
+
+- `HomeView::select_click(&folders::Item, Modifiers) -> bool` (whether to open: a plain click), `selection()`; Escape and ⌘A on Home;
+  Move to folder… and drags take the selection when they start in it. `projects::Item::key()` names a tile as a `folders::Item`.
+  Snapshots `home-selected-*` (`SPECTRUM_SNAPSHOT_ONLY=home`).

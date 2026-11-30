@@ -8,7 +8,7 @@ use super::sheets::{PromptFor, Sheet};
 use super::sidebar::tag_colour_name;
 use super::{HomeEvent, HomeView, Place, ProjectCard, tilde};
 use crate::file_ops::BIN;
-use gpui_kit::{Context, Entity, PathPromptOptions, Window, px};
+use gpui_kit::{AppContext as _, Context, Entity, PathPromptOptions, Window, px};
 use spectrum_core::folders::{Item, ProjectFolder, TAG_COLOURS};
 use spectrum_core::project;
 use spectrum_core::{CoreError, UserNotice};
@@ -35,6 +35,44 @@ fn item(
 }
 
 impl HomeView {
+    /// Convert to Typst / LaTeX project…: the sheet over Home; Open new project opens what it made.
+    pub(super) fn begin_convert(
+        &mut self,
+        root: PathBuf,
+        doc: String,
+        to: spectrum_convert::Target,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::convert::{ConvertAsk, ConvertEvent, ConvertView};
+        let defaults = spectrum_core::settings::load_app_settings(&self.paths.settings_file())
+            .map(|s| s.compile_defaults)
+            .unwrap_or_default();
+        let ask = ConvertAsk {
+            root,
+            doc,
+            to,
+            engine: crate::workspace::latex_engine(defaults.engine),
+            typst_version: defaults.typst_version,
+        };
+        let view = cx.new(|_| ConvertView::new(ask));
+        let sub = cx.subscribe_in(
+            &view,
+            window,
+            |this, _, event: &ConvertEvent, window, cx| {
+                this.close_sheet(window, cx);
+                if let ConvertEvent::Open(root) = event {
+                    cx.emit(HomeEvent::Open(root.clone()));
+                }
+            },
+        );
+        self.sheet = Some(Sheet::Convert {
+            view,
+            _subscription: sub,
+        });
+        cx.notify();
+    }
+
     /// A project's menu (also its right-click menu).
     pub(super) fn project_menu(
         entity: &Entity<Self>,
@@ -67,27 +105,43 @@ impl HomeView {
                     this.remove(&b, w, cx);
                 }));
         }
-        menu.item(item(entity, "Open", move |this, w, cx| {
-            this.open_project(&a, w, cx);
-        }))
-        .separator()
-        .item(item(entity, "Rename…", move |this, w, cx| {
-            this.prompt(PromptFor::RenameProject(b.path.clone()), &b.name, w, cx);
-        }))
-        .item(item(entity, "Duplicate", move |this, w, cx| {
-            this.duplicate(&c, w, cx);
-        }))
-        .item(item(entity, "Tags…", move |this, w, cx| {
-            this.open_tags(&d, w, cx);
-        }))
-        .item(item(entity, "Move to folder…", move |this, _, cx| {
-            this.sheet = Some(Sheet::Move(vec![Item::Project(e.id.clone())]));
-            cx.notify();
-        }))
-        .item(item(entity, "Save as template…", move |this, w, cx| {
-            this.begin_save_template(&f, w, cx);
-        }))
-        .item(item(entity, FILE_MANAGER, move |_, _, cx| {
+        let convert = p
+            .main_file
+            .as_deref()
+            .and_then(crate::convert::target_for)
+            .zip(p.main_file.clone());
+        let menu = menu
+            .item(item(entity, "Open", move |this, w, cx| {
+                this.open_project(&a, w, cx);
+            }))
+            .separator()
+            .item(item(entity, "Rename…", move |this, w, cx| {
+                this.prompt(PromptFor::RenameProject(b.path.clone()), &b.name, w, cx);
+            }))
+            .item(item(entity, "Duplicate", move |this, w, cx| {
+                this.duplicate(&c, w, cx);
+            }))
+            .item(item(entity, "Tags…", move |this, w, cx| {
+                this.open_tags(&d, w, cx);
+            }))
+            .item(item(entity, "Move to folder…", move |this, _, cx| {
+                this.sheet = Some(Sheet::Move(this.taking(&Item::Project(e.id.clone()), cx)));
+                cx.notify();
+            }))
+            .item(item(entity, "Save as template…", move |this, w, cx| {
+                this.begin_save_template(&f, w, cx);
+            }));
+        // as the editor's project menu offers it: a new project in the other language from the main file
+        let menu = match convert {
+            Some(((to, label), doc)) => {
+                let root = p.path.clone();
+                menu.item(item(entity, label, move |this, w, cx| {
+                    this.begin_convert(root.clone(), doc.clone(), to, w, cx);
+                }))
+            }
+            None => menu,
+        };
+        menu.item(item(entity, FILE_MANAGER, move |_, _, cx| {
             cx.reveal_path(&g.path);
         }))
         .item(item(entity, "Sync with GitHub", move |this, w, cx| {
@@ -143,7 +197,7 @@ impl HomeView {
                 this.open_customise(d.clone(), w, cx);
             }))
             .item(item(entity, "Move to folder…", move |this, _, cx| {
-                this.sheet = Some(Sheet::Move(vec![Item::Folder(e.clone())]));
+                this.sheet = Some(Sheet::Move(this.taking(&Item::Folder(e.clone()), cx)));
                 cx.notify();
             }))
             .separator()
@@ -306,6 +360,7 @@ impl HomeView {
             );
             show_notice(window, cx, &notice, Tone::Error);
         }
+        self.clear_selection();
         self.change_tree(window, cx, move |t| t.move_items(&items, to.as_deref()));
     }
 

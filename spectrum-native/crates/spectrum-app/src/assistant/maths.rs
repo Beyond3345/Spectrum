@@ -406,6 +406,13 @@ pub(crate) fn document(maths: &str, colour: &str) -> String {
     )
 }
 
+/// A formula in a sentence: text style, at the size of the text round it.
+pub(crate) fn inline_document(maths: &str, colour: &str) -> String {
+    format!(
+        "#set page(width: auto, height: auto, margin: 1pt, fill: none)\n#set text(fill: rgb(\"{colour}\"), size: 10.5pt)\n${maths}$\n"
+    )
+}
+
 /// An SVG's `width` and `height` (Typst writes points) in pixels, as GPUI draws it.
 pub(crate) fn svg_size(svg: &[u8]) -> Option<(f32, f32)> {
     let head = std::str::from_utf8(svg.get(..svg.len().min(400))?).ok()?;

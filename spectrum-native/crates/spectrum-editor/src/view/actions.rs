@@ -78,12 +78,16 @@ actions!(
         ShowCompletions,
         /// Goes to where the label, citation, command or file at the cursor is defined.
         GoToDefinition,
+        /// Lists where the label, citation key or command at the cursor is used.
+        FindReferences,
         /// Renames the label, citation key or command at the cursor across the project.
         RenameSymbol,
         /// Shows the quick fixes for the underline at the cursor.
         ShowFixes,
         /// Formats a Typst document (typstyle, through Tinymist).
         FormatDocument,
+        /// Asks for a line (`42`, `42:7`, `+5`, `50%`) and goes there.
+        GoToLine,
     ]
 );
 
@@ -109,6 +113,7 @@ pub fn init(cx: &mut App) {
         "backspace" => Backspace, "shift-backspace" => Backspace, "delete" => Delete,
         "enter" => Newline, "tab" => Tab, "shift-tab" => Outdent, "escape" => Cancel,
         "ctrl-space" => ShowCompletions, "f12" => GoToDefinition, "f2" => RenameSymbol,
+        "shift-f12" => FindReferences,
         "shift-alt-f" => FormatDocument,
     }
     super::find_bar::bind_keys(&mut bindings);
@@ -217,6 +222,9 @@ pub(super) fn bind(mut root: Div, cx: &mut Context<EditorView>) -> Div {
         GoToMatchingBracket => |this, cx| this.go_to_matching_bracket(cx),
     }
     root.on_action(cx.listener(|this, _: &Find, window, cx| this.deploy_find(window, cx)))
+        .on_action(cx.listener(|this, _: &GoToLine, window, cx| {
+            this.ask_for_line(window, cx);
+        }))
         .on_action(cx.listener(|this, _: &AddCursorAbove, window, cx| {
             this.add_cursors(false, window, cx);
         }))
@@ -228,6 +236,9 @@ pub(super) fn bind(mut root: Div, cx: &mut Context<EditorView>) -> Div {
         }))
         .on_action(cx.listener(|this, _: &GoToDefinition, _, cx| {
             this.ask_at_cursor(|offset| super::LanguageEvent::Definition { offset }, cx);
+        }))
+        .on_action(cx.listener(|this, _: &FindReferences, _, cx| {
+            this.ask_at_cursor(|offset| super::LanguageEvent::References { offset }, cx);
         }))
         .on_action(cx.listener(|this, _: &RenameSymbol, _, cx| {
             this.ask_at_cursor(|offset| super::LanguageEvent::Rename { offset }, cx);

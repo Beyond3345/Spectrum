@@ -234,7 +234,11 @@ fn icon_button(
 }
 
 /// A text pill for an action: Replace, All, Done.
-fn pill(id: &'static str, label: &'static str, theme: &SpectrumTheme) -> gpui::Stateful<gpui::Div> {
+pub(super) fn pill(
+    id: &'static str,
+    label: &'static str,
+    theme: &SpectrumTheme,
+) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id)
         .flex_none()
@@ -253,7 +257,7 @@ fn pill(id: &'static str, label: &'static str, theme: &SpectrumTheme) -> gpui::S
         .child(label)
 }
 
-fn field(input: &Entity<InputState>, theme: &SpectrumTheme) -> impl IntoElement {
+pub(super) fn field(input: &Entity<InputState>, theme: &SpectrumTheme) -> impl IntoElement {
     div()
         .flex_1()
         .min_w(px(80.))

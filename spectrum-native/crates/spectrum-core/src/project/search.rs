@@ -54,6 +54,8 @@ pub struct LineMatch {
     pub byte_range: Range<usize>,
     /// A trimmed, shortened copy of the line for display.
     pub preview: String,
+    /// The match within `preview` (empty when the shortening cut it off), for highlighting.
+    pub preview_range: Range<usize>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -106,10 +108,13 @@ pub fn search(
                     break;
                 }
                 result.total_matches += 1;
+                let preview = preview(line);
+                let preview_range = in_preview(line, &byte_range, &preview);
                 hits.push(LineMatch {
                     line: index + 1,
                     byte_range,
-                    preview: preview(line),
+                    preview,
+                    preview_range,
                 });
             }
         }
@@ -189,6 +194,14 @@ fn find_lowercase(line: &str, needle: &str) -> Option<Range<usize>> {
         }
     }
     None
+}
+
+/// The match's bytes in the trimmed preview; both ends are char boundaries of the line, so of the preview too.
+fn in_preview(line: &str, found: &Range<usize>, preview: &str) -> Range<usize> {
+    let lead = line.len() - line.trim_start().len();
+    let start = found.start.saturating_sub(lead).min(preview.len());
+    let end = found.end.saturating_sub(lead).min(preview.len());
+    start..end.max(start)
 }
 
 fn preview(line: &str) -> String {
@@ -330,6 +343,7 @@ mod tests {
                 line: 1,
                 byte_range: 6..8,
                 preview: "é Aa Aa".to_owned(),
+                preview_range: 3..5,
             }]
         );
         let folded = search(dir.path(), "Aa", SearchOptions::default()).unwrap();

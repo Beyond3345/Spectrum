@@ -160,6 +160,9 @@ impl WorkspaceView {
         if tab == ToolsTab::Github {
             self.ensure_github(window, cx);
         }
+        if tab == ToolsTab::Versions {
+            self.ensure_checkpoints(window, cx);
+        }
         cx.notify();
     }
 

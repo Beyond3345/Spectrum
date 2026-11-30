@@ -155,7 +155,7 @@ async fn tinymist_diagnostics_and_outline() {
 }
 
 /// What the editor asks TexLab for (session 5c): completion in `\\ref{`, a hover, Go to definition
-/// and a rename across the document.
+/// Find references and a rename across the document.
 #[tokio::test]
 async fn texlab_completion_hover_definition_and_rename() {
     let Some(program) = find("texlab", "SPECTRUM_TEXLAB") else {
@@ -191,6 +191,23 @@ async fn texlab_completion_hover_definition_and_rename() {
     assert!(definition.is_some(), "the reference has a definition");
     let hover = server.hover(&uri, at(3, 10)).await.unwrap();
     println!("texlab hover: {hover:?}");
+    // Find references (⇧F12), as the editor asks: the label and its use
+    let references = server
+        .request::<lsp_types::request::References>(lsp_types::ReferenceParams {
+            text_document_position: lsp_types::TextDocumentPositionParams {
+                text_document: lsp_types::TextDocumentIdentifier { uri: uri.clone() },
+                position: at(3, 10),
+            },
+            work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
+            partial_result_params: lsp_types::PartialResultParams::default(),
+            context: lsp_types::ReferenceContext {
+                include_declaration: true,
+            },
+        })
+        .await
+        .unwrap()
+        .unwrap_or_default();
+    assert!(references.len() >= 2, "{references:?}");
     let rename = server
         .rename(&uri, at(3, 10), "sec:start")
         .await

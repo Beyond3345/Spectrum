@@ -160,6 +160,21 @@ fn kind_label(path: &str) -> String {
     }
 }
 
+/// Why a Typst project can't show a diagram's PDF: Typst reads PDF images from 0.14 (2.8's check).
+fn pdf_refused(image: &str, typst: bool, version: &str) -> Option<String> {
+    (typst
+        && std::path::Path::new(image)
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
+        && !version.is_empty()
+        && !spectrum_compile::at_least(version, "0.14"))
+    .then(|| {
+        format!(
+            "Typst {version} can’t show PDF images. Choose Typst 0.14 or later in the compile menu."
+        )
+    })
+}
+
 /// A composer diagram's image beside it: its PDF, else its PNG; Markdown the PNG first.
 fn image_of(path: &str, files: &[String], markdown: bool) -> Option<String> {
     let stem = path.rsplit_once('.').map_or(path, |(s, _)| s);
@@ -429,7 +444,12 @@ impl FigureTool {
             for path in &paths {
                 if is_diagram(path) {
                     match image_of(path, &context.files, false) {
-                        Some(image) => images.push(image),
+                        Some(image) => {
+                            if let Some(why) = pdf_refused(&image, typst, &context.typst_version) {
+                                return problem(&why);
+                            }
+                            images.push(image);
+                        }
                         None => {
                             return problem(&format!(
                                 "{path} has no PDF or PNG beside it yet: compile the diagram first."
@@ -517,7 +537,12 @@ impl FigureTool {
             } else {
                 if is_diagram(&path) {
                     match image_of(&path, &context.files, markdown) {
-                        Some(image) => options.path = image,
+                        Some(image) => {
+                            if let Some(why) = pdf_refused(&image, typst, &context.typst_version) {
+                                return problem(&why);
+                            }
+                            options.path = image;
+                        }
                         None => {
                             return problem(&format!(
                                 "{path} has no PDF or PNG beside it yet: compile the diagram first."

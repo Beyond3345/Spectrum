@@ -217,7 +217,34 @@ impl Toolchain {
             }),
         }
     }
+
+    /// Writes Spectrum's pandoc files (2.8's APA 7 style and the `@fig:` cross-reference filter)
+    /// into `dir` when they aren't there as this build has them, and uses them. A file that can't
+    /// be written is left out: Markdown then compiles with pandoc's own style and no numbers.
+    #[must_use]
+    pub fn with_pandoc_data(mut self, dir: &Path) -> Self {
+        let write = |name: &str, text: &str| {
+            let path = dir.join(name);
+            if std::fs::read_to_string(&path).is_ok_and(|old| old == text) {
+                return Some(path);
+            }
+            std::fs::create_dir_all(dir)
+                .and_then(|()| std::fs::write(&path, text))
+                .map_err(|err| tracing::warn!(%err, name, "pandoc's file wasn't written"))
+                .ok()
+                .map(|()| path)
+        };
+        self.csl = write("apa.csl", APA_CSL);
+        self.crossref_filter = write("crossref.lua", CROSSREF_LUA);
+        // the style's licence (CC BY-SA 3.0) goes with it
+        let _ = write("apa.csl.LICENSE.txt", CSL_LICENCE);
+        self
+    }
 }
+
+const APA_CSL: &str = include_str!("../../../assets/pandoc/apa.csl");
+const CROSSREF_LUA: &str = include_str!("../../../assets/pandoc/crossref.lua");
+const CSL_LICENCE: &str = include_str!("../../../assets/pandoc/CC-BY-SA-3.0.txt");
 
 /// What a running compile reports.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -400,5 +427,38 @@ impl Job<'_> {
 
     fn take_log(&mut self) -> String {
         std::mem::take(&mut self.sink.log)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pandoc_data_is_written_once_and_used() {
+        let data = tempfile::tempdir().unwrap();
+        let paths = spectrum_core::AppPaths::new(
+            data.path().to_path_buf(),
+            data.path().join("logs"),
+            data.path().join("projects"),
+        );
+        let manifest = crate::EngineManifest::bundled().unwrap();
+        let engines = Engines::new(&paths, None, std::ffi::OsString::new(), &manifest);
+        let dir = data.path().join("pandoc");
+        let tools = Toolchain::new(engines.clone(), data.path()).with_pandoc_data(&dir);
+        let csl = tools.csl.clone().unwrap();
+        assert!(
+            std::fs::read_to_string(&csl)
+                .unwrap()
+                .contains("American Psychological Association")
+        );
+        assert!(tools.crossref_filter.unwrap().is_file());
+        // an edited copy is put back as this build has it
+        std::fs::write(&csl, "x").unwrap();
+        let again = Toolchain::new(engines, data.path()).with_pandoc_data(&dir);
+        assert_eq!(
+            std::fs::read_to_string(again.csl.unwrap()).unwrap(),
+            APA_CSL
+        );
     }
 }

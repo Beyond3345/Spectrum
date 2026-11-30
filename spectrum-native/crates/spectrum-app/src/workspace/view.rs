@@ -27,77 +27,18 @@ use std::sync::Arc;
 
 /// The editor toolbar, left to right along the calm pastel spectrum: warm authoring, then cool
 /// inspection and AI (plan Section 3).
-const TOOLBAR: [(ToolbarSlot, SpectrumIcon, &str, &str); 10] = [
-    (
-        ToolbarSlot::Insert,
-        SpectrumIcon::Insert,
-        "Insert",
-        "the editor",
-    ),
-    (
-        ToolbarSlot::Figure,
-        SpectrumIcon::Figure,
-        "Figure",
-        "the editor",
-    ),
-    (
-        ToolbarSlot::Table,
-        SpectrumIcon::Table,
-        "Table",
-        "the editor",
-    ),
-    (
-        ToolbarSlot::Diagram,
-        SpectrumIcon::Diagram,
-        "Diagram",
-        "the diagram composer",
-    ),
-    (
-        ToolbarSlot::Jyutping,
-        SpectrumIcon::Jyutping,
-        "Jyutping",
-        "the converters",
-    ),
-    (
-        ToolbarSlot::Insights,
-        SpectrumIcon::Insights,
-        "Insights",
-        "the editor",
-    ),
-    (
-        ToolbarSlot::Grammar,
-        SpectrumIcon::Grammar,
-        "Grammar",
-        "the checkers' editor wiring",
-    ),
-    (
-        ToolbarSlot::Tools,
-        SpectrumIcon::Tools,
-        "Tools",
-        "the compile and version panels",
-    ),
-    (
-        ToolbarSlot::Assistant,
-        SpectrumIcon::Assistant,
-        "Assistant",
-        "the assistant",
-    ),
-    (
-        ToolbarSlot::Agent,
-        SpectrumIcon::Agent,
-        "Agent",
-        "the agent",
-    ),
+const TOOLBAR: [(ToolbarSlot, SpectrumIcon, &str); 10] = [
+    (ToolbarSlot::Insert, SpectrumIcon::Insert, "Insert"),
+    (ToolbarSlot::Figure, SpectrumIcon::Figure, "Figure"),
+    (ToolbarSlot::Table, SpectrumIcon::Table, "Table"),
+    (ToolbarSlot::Diagram, SpectrumIcon::Diagram, "Diagram"),
+    (ToolbarSlot::Jyutping, SpectrumIcon::Jyutping, "Jyutping"),
+    (ToolbarSlot::Insights, SpectrumIcon::Insights, "Insights"),
+    (ToolbarSlot::Grammar, SpectrumIcon::Grammar, "Grammar"),
+    (ToolbarSlot::Tools, SpectrumIcon::Tools, "Tools"),
+    (ToolbarSlot::Assistant, SpectrumIcon::Assistant, "Assistant"),
+    (ToolbarSlot::Agent, SpectrumIcon::Agent, "Agent"),
 ];
-
-/// Says plainly that a control's feature isn't in this build yet.
-pub(super) fn not_built(window: &mut Window, cx: &mut App, name: &str, comes_with: &str) {
-    let notice = UserNotice::new(
-        format!("{name} isn't in this build yet"),
-        format!("It arrives with {comes_with}."),
-    );
-    show_notice(window, cx, &notice, Tone::Info);
-}
 
 /// A clearly labelled empty slot that another part of the rewrite fills.
 fn slot(
@@ -460,13 +401,13 @@ impl WorkspaceView {
             .child(icon(SpectrumIcon::ChevronDown, 11., theme.text_tertiary));
         let data = self.switcher.clone();
         let entity = cx.entity().downgrade();
+        let convert = self.convert_offer();
+        let me = entity.clone();
         let pick: crate::switcher::OnPick = std::rc::Rc::new(move |to, _, cx| {
             let _ = entity.update(cx, |_, cx| cx.emit(WorkspaceEvent::Switch(to)));
         });
-        spectrum_ui::menu_button(
-            "project-switcher",
-            label,
-            move |menu, window, cx| match &data {
+        spectrum_ui::menu_button("project-switcher", label, move |menu, window, cx| {
+            let menu = match &data {
                 Some(data) => crate::switcher::menu(
                     data,
                     crate::switcher::start(data).as_deref(),
@@ -478,8 +419,21 @@ impl WorkspaceView {
                 None => menu.item(
                     spectrum_ui::menu::PopupMenuItem::new("Reading the projects…").disabled(true),
                 ),
-            },
-        )
+            };
+            // the project's own items under the projects (2.8's project menu)
+            match convert {
+                Some(label) => {
+                    let me = me.clone();
+                    menu.separator()
+                        .item(spectrum_ui::menu::PopupMenuItem::new(label).on_click(
+                            move |_, window, cx| {
+                                let _ = me.update(cx, |this, cx| this.begin_convert(window, cx));
+                            },
+                        ))
+                }
+                None => menu,
+            }
+        })
     }
 
     /// The open files as tabs: a dot for unsaved changes, "deleted" for a file that went.
@@ -613,6 +567,65 @@ impl WorkspaceView {
         }
     }
 
+    /// The editor's right-click menu: 2.8's items for the file's kind, the selection and Tinymist.
+    fn editor_menu(
+        &self,
+        doc: &super::documents::OpenDoc,
+        cx: &App,
+    ) -> impl Fn(
+        spectrum_ui::menu::PopupMenu,
+        &mut Window,
+        &mut Context<spectrum_ui::menu::PopupMenu>,
+    ) -> spectrum_ui::menu::PopupMenu
+    + 'static {
+        let language = spectrum_editor::Language::from_path(&doc.rel);
+        let latex = language == Some(spectrum_editor::Language::Latex);
+        let typst = language == Some(spectrum_editor::Language::Typst);
+        let formats = typst && self.server(spectrum_lsp::ServerKind::Tinymist).is_some();
+        let selected = !doc
+            .editor
+            .read(cx)
+            .selections()
+            .primary()
+            .range()
+            .is_empty();
+        move |menu, _, cx| {
+            // the editor's own actions, by name: it keeps the types to itself
+            let editor = |menu: spectrum_ui::menu::PopupMenu, label, name| match cx
+                .build_action(name, None)
+            {
+                Ok(action) => menu.menu(label, action),
+                Err(_) => menu,
+            };
+            let mut menu = editor(menu, "Cut", "editor::Cut");
+            menu = editor(menu, "Copy", "editor::Copy");
+            menu = editor(menu, "Paste", "editor::Paste").separator();
+            if latex {
+                menu = menu
+                    .menu_with_disabled(
+                        "Wrap in Jyutping scope",
+                        Box::new(crate::actions::WrapInJyutpingScope),
+                        !selected,
+                    )
+                    .menu_with_disabled(
+                        "Add Jyutping to selection (\\xjyutping*)",
+                        Box::new(crate::actions::AddJyutpingToSelection),
+                        !selected,
+                    )
+                    .separator();
+                menu = editor(menu, "Preview this figure", "editor::PreviewFigure");
+            }
+            menu = menu.menu(
+                "Cite from Zotero…",
+                Box::new(crate::actions::CiteFromZotero),
+            );
+            if formats {
+                menu = editor(menu, "Format document", "editor::FormatDocument");
+            }
+            menu.menu("Add to-do here", Box::new(crate::actions::AddTodoHere))
+        }
+    }
+
     pub(super) fn editor_pane(
         &self,
         theme: &SpectrumTheme,
@@ -625,12 +638,7 @@ impl WorkspaceView {
         let agent_open = self.agent_open();
         let agent_dot = self.agent_dot_colour(theme, cx);
         let insert = self.insert_button(theme, cx);
-        let button = |(slot, glyph, name, comes_with): (
-            ToolbarSlot,
-            SpectrumIcon,
-            &'static str,
-            &'static str,
-        )| {
+        let button = |(slot, glyph, name): (ToolbarSlot, SpectrumIcon, &'static str)| {
             let button = IconButton::pastel(name, glyph, slot, theme).tooltip(name);
             let button = if slot == ToolbarSlot::Agent {
                 button.active(agent_open).on_click(|_, window, cx| {
@@ -661,12 +669,13 @@ impl WorkspaceView {
                 button.on_click(
                     cx.listener(move |this, _, window, cx| this.open_floats(tab, window, cx)),
                 )
-            } else if slot == ToolbarSlot::Diagram {
+            } else if slot == ToolbarSlot::Jyutping {
+                button.on_click(cx.listener(|this, _, window, cx| this.open_jyutping(window, cx)))
+            } else {
+                // Diagram (Insert has its own menu button)
                 button.on_click(|_, window, cx| {
                     window.dispatch_action(Box::new(crate::actions::DrawDiagram), cx);
                 })
-            } else {
-                button.on_click(move |_, window, cx| not_built(window, cx, name, comes_with))
             };
             super::agent::with_dot(
                 button,
@@ -692,23 +701,7 @@ impl WorkspaceView {
                     }),
                 )
                 .child(doc.editor.clone())
-                .context_menu(|menu, _, cx| {
-                    // the editor's own actions, by name: it keeps the types to itself
-                    [
-                        ("Cut", "editor::Cut"),
-                        ("Copy", "editor::Copy"),
-                        ("Paste", "editor::Paste"),
-                    ]
-                    .into_iter()
-                    .fold(menu, |menu, (label, name)| {
-                        match cx.build_action(name, None) {
-                            Ok(action) => menu.menu(label, action),
-                            Err(_) => menu,
-                        }
-                    })
-                    .separator()
-                    .menu("Add to-do here", Box::new(crate::actions::AddTodoHere))
-                })
+                .context_menu(self.editor_menu(doc, cx))
                 .into_any_element()
         } else {
             let title = self.open_file.as_ref().map_or_else(
@@ -738,6 +731,7 @@ impl WorkspaceView {
                 d.child(self.tab_strip(theme, cx))
             })
             .child(div().flex_1().min_h_0().bg(theme.bg_code).child(body))
+            .children(self.usages_panel(theme, cx))
             .children(self.figure_panel(theme, cx))
     }
 
@@ -822,7 +816,27 @@ impl WorkspaceView {
             .flex_col()
             .children(bar)
             .children(live_bar)
-            .child(div().flex_1().min_h_0().child(body))
+            .child(
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .child(body)
+                    // Biber couldn't be fetched: the way to get it, over the PDF (2.8's notice)
+                    .children(
+                        self.biber_card("pdf-download-biber", theme, cx)
+                            .filter(|_| self.live_output().is_none())
+                            .map(|card| {
+                                div()
+                                    .absolute()
+                                    .top(px(8.))
+                                    .left(px(8.))
+                                    .right(px(8.))
+                                    .shadow_md()
+                                    .child(card)
+                            }),
+                    ),
+            )
             .into_any_element()
     }
 }
@@ -845,7 +859,9 @@ impl Render for WorkspaceView {
             self.mark = mark_image(theme.text, cx).map(|image| (theme.text, image));
         }
         let sidebar = self.sidebar(&theme, cx);
+        self.restore_split(window, cx);
         let panes = h_resizable("editor-pdf")
+            .with_state(&self.split)
             .child(
                 resizable_panel()
                     .size(px(560.))
@@ -963,6 +979,22 @@ impl Render for WorkspaceView {
             )
             .on_action(cx.listener(Self::on_check_grammar))
             .on_action(cx.listener(Self::on_add_todo_here))
+            .on_action(
+                cx.listener(|this, _: &crate::actions::WrapInJyutpingScope, _, cx| {
+                    this.jyutping_wrap_selection(spectrum_convert::jyutping::WrapKind::Scope, cx);
+                }),
+            )
+            .on_action(
+                cx.listener(|this, _: &crate::actions::AddJyutpingToSelection, _, cx| {
+                    this.jyutping_wrap_selection(spectrum_convert::jyutping::WrapKind::Star, cx);
+                }),
+            )
+            .on_action(
+                cx.listener(|this, _: &crate::actions::CiteFromZotero, window, cx| {
+                    let research = this.research(window, cx);
+                    research.update(cx, crate::research::ResearchPanel::zotero_pick);
+                }),
+            )
             .on_action(cx.listener(Self::on_suggest))
             .on_action(
                 cx.listener(|this, _: &crate::actions::InsertFigure, window, cx| {
@@ -1003,10 +1035,14 @@ impl Render for WorkspaceView {
             )
             .children(self.rename_sheet(&theme, cx))
             .children(self.github_sheet(&theme, cx))
+            .children(self.disk_sheet(&theme, cx))
             .children(self.todo_prompt(&theme, cx))
             .children(self.template_name_sheet(&theme, cx))
             .children(self.floats().cloned())
             .children(self.review_reader(cx))
+            .children(self.checkpoint_sheet(window, cx))
+            .children(self.convert_sheet())
+            .children(self.jyutping_sheet_view())
             .children(self.instructions_sheet.as_ref().map(|(s, _)| s.clone()))
             .when(self.compile_menu, |d| {
                 // a click anywhere else (the chevron too) closes the menu

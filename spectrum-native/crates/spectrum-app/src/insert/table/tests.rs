@@ -90,6 +90,22 @@ fn merges_short_rules_and_clicked_lines(cx: &mut TestAppContext) {
         g.text
     );
     assert!(g.text.contains("\\hline"), "{}", g.text);
+
+    // the current cell's lines from the keyboard: on, then off again
+    let before = generated(&panel, cx).text;
+    panel.update(cx, |p, _| {
+        p.table.at = (0, 0);
+        p.table.flip_at(false, false);
+    });
+    let above = generated(&panel, cx).text;
+    assert!(
+        !above.contains("{|lS[table-format=2.2]|l|}\n        \\hline"),
+        "{above}"
+    );
+    panel.update(cx, |p, _| p.table.flip_at(false, false));
+    assert_eq!(generated(&panel, cx).text, before);
+    panel.update(cx, |p, _| p.table.flip_at(true, false));
+    assert_ne!(generated(&panel, cx).text, before, "a line before column 1");
 }
 
 #[gpui_kit::test]

@@ -380,36 +380,7 @@ impl WorkspaceView {
                 .text_color(theme.text_secondary)
                 .child(error)
         });
-        let biber = last.filter(|l| l.biber_missing).map(|_| {
-            let busy = self.is_downloading_biber();
-            div()
-                .mx(px(6.))
-                .my(px(4.))
-                .p(px(10.))
-                .rounded(px(12.))
-                .border_1()
-                .border_color(theme.border)
-                .bg(theme.bg_panel)
-                .flex()
-                .items_center()
-                .gap(px(10.))
-                .text_size(px(12.))
-                .child(icon(SpectrumIcon::Download, 14., theme.amber))
-                .child(div().flex_1().text_color(theme.text).child(
-                    "This document’s bibliography uses biblatex with Biber. The built-in Tectonic needs its own Biber for that, which Spectrum can download.",
-                ))
-                .child(
-                    Self::pill(
-                        "download-biber",
-                        if busy { "Downloading…".to_owned() } else { "Download Biber".to_owned() },
-                        false,
-                        theme,
-                    )
-                    .when(!busy, |d| {
-                        d.on_click(cx.listener(|this, _, window, cx| this.download_biber(window, cx)))
-                    }),
-                )
-        });
+        let biber = self.biber_card("download-biber", theme, cx);
 
         let body: AnyElement = if self.raw_log {
             let lines: Vec<String> = self.log.lines().map(str::to_owned).collect();
@@ -507,6 +478,55 @@ impl WorkspaceView {
             .children(biber)
             .child(body)
             .into_any_element()
+    }
+
+    /// After a Tectonic compile that needed Biber and couldn't get it (offline, say): one button
+    /// downloads it and compiles again. In Logs and over the PDF, as 2.8's `BiberNotice`.
+    pub(super) fn biber_card(
+        &self,
+        id: &'static str,
+        theme: &SpectrumTheme,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui_kit::Div> {
+        let last = self.last_compile.as_ref().filter(|_| !self.compiling)?;
+        if !last.biber_missing {
+            return None;
+        }
+        let busy = self.is_downloading_biber();
+        Some(
+            div()
+                .mx(px(6.))
+                .my(px(4.))
+                .p(px(10.))
+                .rounded(px(12.))
+                .border_1()
+                .border_color(theme.border)
+                .bg(theme.bg_panel)
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(10.))
+                .text_size(px(12.))
+                .child(icon(SpectrumIcon::Download, 14., theme.amber))
+                .child(div().flex_1().min_w(px(160.)).text_color(theme.text).child(
+                    "This document’s bibliography uses biblatex with Biber. The built-in Tectonic needs its own Biber for that, and Spectrum couldn’t download it by itself.",
+                ))
+                .child(
+                    Self::pill(
+                        id,
+                        if busy {
+                            "Downloading Biber…".to_owned()
+                        } else {
+                            "Download Biber and compile".to_owned()
+                        },
+                        false,
+                        theme,
+                    )
+                    .when(!busy, |d| {
+                        d.on_click(cx.listener(|this, _, window, cx| this.download_biber(window, cx)))
+                    }),
+                ),
+        )
     }
 
     fn empty_line(line: &'static str, theme: &SpectrumTheme) -> impl IntoElement + use<> {

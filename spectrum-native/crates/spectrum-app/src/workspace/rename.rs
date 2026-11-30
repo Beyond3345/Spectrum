@@ -1,7 +1,7 @@
 //! Rename (F2): a label, citation key or command renamed across the project, `.bib` included,
 //! by the language server. A sheet takes the new name; open files change as one undo step each,
 //! closed files are written atomically, and if one write fails the ones already written are put
-//! back. A notice says how many places in how many files changed.
+//! back. A "Before rename" checkpoint is saved first. A notice says how many places in how many files changed.
 
 use super::WorkspaceView;
 use super::lsp_items::{apply_text_edits, editor_edits, position, workspace_changes};
@@ -122,6 +122,7 @@ impl WorkspaceView {
             return;
         }
         let (rel, offset) = (sheet.rel.clone(), sheet.offset);
+        let label = format!("Before rename of “{}” to “{name}”", sheet.old);
         sheet.busy = true;
         let Some(ix) = self.doc_index(&rel) else {
             return;
@@ -135,7 +136,9 @@ impl WorkspaceView {
         cx.spawn_in(window, async move |this, cx| {
             let answer = spawn_tokio(async move { server.rename(&uri, at, &name).await }).await;
             let _ = this.update_in(cx, |this, window, cx| match answer {
-                Ok(Ok(Some(edit))) => this.apply_rename(workspace_changes(edit), window, cx),
+                Ok(Ok(Some(edit))) => {
+                    this.apply_rename(workspace_changes(edit), label, window, cx);
+                }
                 Ok(Ok(None)) => this.rename_failed("There’s nothing to rename here.".into(), cx),
                 Ok(Err(err)) => this.rename_failed(err.to_string(), cx),
                 Err(err) => this.rename_failed(err.to_string(), cx),
@@ -152,9 +155,12 @@ impl WorkspaceView {
         cx.notify();
     }
 
+    /// Saves the open files and a "Before rename" checkpoint (2.8 renamed nothing without it),
+    /// then writes the closed files and edits the open ones.
     fn apply_rename(
         &mut self,
         changes: Vec<(Uri, Vec<TextEdit>)>,
+        label: String,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -171,10 +177,21 @@ impl WorkspaceView {
             }
         }
         let files = open.len() + closed.len();
+        let saved = self.save_all(window, cx);
+        let root = self.root.clone();
         cx.spawn_in(window, async move |this, cx| {
+            saved.await;
             let written = cx
                 .background_executor()
-                .spawn(async move { write_all(closed) })
+                .spawn(async move {
+                    spectrum_git::history::create(
+                        &root,
+                        &label,
+                        spectrum_git::history::Reason::Manual,
+                    )
+                    .map_err(|e| format!("its checkpoint couldn’t be saved ({e})"))?;
+                    write_all(closed)
+                })
                 .await;
             let _ = this.update_in(cx, |this, window, cx| {
                 if let Err(err) = written {
@@ -196,6 +213,8 @@ impl WorkspaceView {
                     });
                 }
                 this.cancel_rename(window, cx);
+                // ⇧F12's list named the old name on lines that have moved
+                this.usages = None;
                 let notice = spectrum_core::UserNotice::new(
                     "Renamed",
                     format!(
@@ -236,7 +255,7 @@ impl WorkspaceView {
                             .text_size(px(12.))
                             .text_color(theme.text_secondary)
                             .child(format!(
-                                "Every use of “{}” in the project changes, the bibliography included.",
+                                "Every use of “{}” in the project changes, the bibliography included. A “Before rename” checkpoint is saved first.",
                                 sheet_state.old
                             )),
                     )

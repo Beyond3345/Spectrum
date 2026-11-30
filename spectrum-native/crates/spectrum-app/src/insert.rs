@@ -57,6 +57,8 @@ pub struct FloatsContext {
     pub files: Vec<String>,
     /// The main file's folder (`""` at the root).
     pub main_dir: String,
+    /// The Typst the project compiles with when it pins one (`""`: the built-in one).
+    pub typst_version: String,
 }
 
 impl FloatsContext {

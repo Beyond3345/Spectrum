@@ -93,6 +93,22 @@ fn environments_keep_the_indent_and_the_open_one_closes() {
     let req = request(&format!("{DOC}\\itemiz|"), Language::Latex);
     let items = complete(&req, &ProjectWords::default());
     assert_eq!(labels(&items), ["\\begin{itemize}"]);
+    // maths-only environments in maths, never in text
+    let req = request(&format!("{DOC}$$\\begin{{alig|}}$$"), Language::Latex);
+    let found = labels(&complete(&req, &ProjectWords::default())).join(" ");
+    assert!(found.contains("{aligned}") && !found.contains("{align}"));
+    let req = request(&format!("{DOC}\\begin{{alig|"), Language::Latex);
+    let found = labels(&complete(&req, &ProjectWords::default())).join(" ");
+    assert!(found.contains("{align}") && !found.contains("{aligned}"));
+}
+
+#[test]
+fn a_slash_in_prose_lists_commands() {
+    let req = request(&format!("{DOC}Some /sectio|"), Language::Latex);
+    assert!(labels(&complete(&req, &ProjectWords::default())).contains(&"\\section{}"));
+    // a path's slash lists nothing
+    let req = request(&format!("{DOC}see a/sectio|"), Language::Latex);
+    assert_eq!(complete(&req, &ProjectWords::default()).len(), 0);
 }
 
 #[test]
@@ -126,6 +142,8 @@ fn labels_citations_and_files_in_braces() {
     assert_eq!(labels(&complete(&req, &project)), ["chapters/one"]);
     let req = request(&format!("{DOC}\\includegraphics{{|}}"), Language::Latex);
     assert_eq!(labels(&complete(&req, &project)), ["fig/plot.png"]);
+    let req = request(&format!("{DOC}\\usepackage{{amssy|}}"), Language::Latex);
+    assert!(labels(&complete(&req, &project)).contains(&"amssymb"));
 }
 
 #[test]
@@ -133,7 +151,7 @@ fn the_projects_own_commands_and_packages() {
     let project = ProjectWords {
         scans: vec![scan_tex(
             "macros.sty",
-            "\\newcommand{\\R}{\\mathbb{R}}\\newcommand\\pair[2]{(#1,#2)}\\usepackage{siunitx}",
+            "\\newcommand{\\R}{\\mathbb{R}}\\newcommand\\pair[2]{(#1,#2)}\\DeclareMathOperator{\\trace}{tr}\\usepackage{siunitx}",
         )],
         ..ProjectWords::default()
     };
@@ -141,11 +159,69 @@ fn the_projects_own_commands_and_packages() {
     let items = complete(&req, &project);
     assert_eq!(labels(&items), ["\\pair{}{}"]);
     assert_eq!(items[0].detail.as_deref(), Some("this project"));
+    let req = request(&format!("{DOC}$\\trac|$"), Language::Latex);
+    assert!(labels(&complete(&req, &project)).contains(&"\\trace"));
     // siunitx's units in a unit argument
     let req = request(&format!("{DOC}\\qty{{3}}{{\\kilo|}}"), Language::Latex);
     let items = complete(&req, &project);
     assert_eq!(items[0].kind, CompletionKind::Unit);
     assert!(labels(&items).contains(&"\\kilogram"));
+}
+
+/// 2.8's `envs.check.ts` xr case: the tutorial offers the notes' labels (and those of the files
+/// they `\input`) prefixed; the notes link back, which isn't followed.
+#[test]
+fn a_linked_documents_labels_come_with_its_prefix() {
+    assert_eq!(
+        scan_tex(
+            "a.tex",
+            "\\externaldocument[notes:]{Lecture_Notes}\n\\zexternaldocument*[A-][http://x.org/a.pdf]{sub/other.tex}\n\\externaldocument{plain}\n% \\externaldocument[x:]{gone}"
+        )
+        .externals,
+        [
+            ("notes:".into(), "Lecture_Notes".into()),
+            ("A-".into(), "sub/other.tex".into()),
+            (String::new(), "plain".into())
+        ]
+    );
+    let mut scans = vec![
+        scan_tex(
+            "unit/tutorial.tex",
+            "\\usepackage{xr-hyper}\n\\externaldocument[notes:]{notes}\n\\label{q:one}",
+        ),
+        scan_tex(
+            "unit/notes.tex",
+            "\\externaldocument[tut:]{tutorial}\n\\label{eq:ohm}\n\\input{ch1}",
+        ),
+        scan_tex("unit/ch1.tex", "\\label{sec:one}"),
+    ];
+    link_external_labels(&mut scans);
+    let linked: Vec<_> = scans[3..]
+        .iter()
+        .map(|s| (s.file.as_str(), s.labels.clone()))
+        .collect();
+    assert_eq!(
+        linked,
+        [
+            (
+                "unit/notes.tex",
+                vec!["notes:eq:ohm".to_owned(), "notes:sec:one".to_owned()]
+            ),
+            ("unit/tutorial.tex", vec!["tut:q:one".to_owned()]),
+        ]
+    );
+    let project = ProjectWords {
+        scans,
+        ..ProjectWords::default()
+    };
+    let req = request(&format!("{DOC}\\eqref{{notes:|}}"), Language::Latex);
+    let items = complete(&req, &project);
+    assert_eq!(
+        &ranked(&req, &items)[..2],
+        ["notes:eq:ohm", "notes:sec:one"]
+    );
+    let ohm = items.iter().find(|i| i.label == "notes:eq:ohm");
+    assert_eq!(ohm.and_then(|i| i.detail.as_deref()), Some("notes.tex"));
 }
 
 #[test]
@@ -186,6 +262,18 @@ fn markdown_offers_maths_commands_and_its_labels() {
     assert_eq!(complete(&req, &ProjectWords::default()), []);
     let req = request("![A](a.png){#fig:a}\n\nSee @|", Language::Markdown);
     assert_eq!(labels(&complete(&req, &ProjectWords::default())), ["fig:a"]);
+    // citation keys inside brackets
+    let project = ProjectWords {
+        bib: vec![BibKey {
+            key: "knuth84".into(),
+            detail: String::new(),
+        }],
+        ..ProjectWords::default()
+    };
+    let req = request("As shown [@kn|", Language::Markdown);
+    assert_eq!(labels(&complete(&req, &project)), ["knuth84"]);
+    let req = request("See [@a; @|", Language::Markdown);
+    assert_eq!(labels(&complete(&req, &project)), ["knuth84"]);
 }
 
 #[test]

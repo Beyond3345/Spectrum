@@ -48,6 +48,16 @@ mod mac {
         include!("snapshot/github.rs");
     }
 
+    /// Session 11g-3's Tools › Versions.
+    mod checkpoints {
+        include!("snapshot/checkpoints.rs");
+    }
+
+    /// Session 11g-3's Files text search and Convert sheet.
+    mod parity3 {
+        include!("snapshot/parity3.rs");
+    }
+
     /// Session 10a's update pill and Home banner.
     mod update {
         include!("snapshot/update.rs");
@@ -488,6 +498,8 @@ def f(x):
                 Ok("agent") => Some(agent::screens),
                 Ok("agents") => Some(local_agents::screens),
                 Ok("references") => Some(references),
+                Ok("checkpoints") => Some(checkpoints::screens),
+                Ok("parity3") => Some(parity3::screens),
                 _ => None,
             };
         if let Some(only) = only {
@@ -506,6 +518,13 @@ def f(x):
         if std::env::var("SPECTRUM_SNAPSHOT_ONLY").as_deref() == Ok("github") {
             cx.update(spectrum_editor::init);
             github::screens(&mut cx, &paths, temp.path());
+            return;
+        }
+        // SPECTRUM_SNAPSHOT_ONLY=pdf-extras: just the Markdown preview and Typst Live pictures
+        if std::env::var("SPECTRUM_SNAPSHOT_ONLY").as_deref() == Ok("pdf-extras") {
+            cx.update(spectrum_editor::init);
+            spectrum_app::runtime::init().unwrap();
+            pdf_extras(&mut cx, &paths, temp.path());
             return;
         }
         // SPECTRUM_SNAPSHOT_ONLY=insert: just the Insert figure and table pictures
@@ -530,6 +549,12 @@ def f(x):
         // SPECTRUM_SNAPSHOT_ONLY=narrow: the narrow sweep alone
         if std::env::var("SPECTRUM_SNAPSHOT_ONLY").as_deref() == Ok("narrow") {
             audit::narrow(&mut cx, &paths, temp.path());
+            return;
+        }
+        // SPECTRUM_SNAPSHOT_ONLY=home: Projects Home, its sheets and its multi-select (P11)
+        if std::env::var("SPECTRUM_SNAPSHOT_ONLY").as_deref() == Ok("home") {
+            spectrum_app::runtime::init().unwrap();
+            projects_home(&mut cx, temp.path());
             return;
         }
         if std::env::var("SPECTRUM_SNAPSHOT_ONLY").as_deref() == Ok("audit") {
@@ -610,6 +635,8 @@ def f(x):
         local_agents::screens(&mut cx, &paths, temp.path());
         review::screens(&mut cx, &paths, temp.path());
         github::screens(&mut cx, &paths, temp.path());
+        checkpoints::screens(&mut cx, &paths, temp.path());
+        parity3::screens(&mut cx, &paths, temp.path());
         update::screens(&mut cx, &paths, temp.path());
         pdf_extras(&mut cx, &paths, temp.path());
         grammar::grammar(&mut cx, temp.path());
@@ -620,6 +647,10 @@ def f(x):
     /// Session 4c: the Markdown preview in the PDF's place, Typst Live saying why it can't show,
     /// at the default window and at its smallest (860 px), light and dark.
     fn pdf_extras(cx: &mut VisualTestAppContext, paths: &AppPaths, dir: &Path) {
+        let typst = spectrum_compile::find_executable(
+            "typst",
+            &std::ffi::OsString::from(std::env::var("PATH").unwrap_or_default()),
+        );
         for (suffix, mode) in [("light", ThemeMode::Light), ("dark", ThemeMode::Dark)] {
             set_theme(cx, mode, ColourStyle::Spectrum);
             let notes = dir.join(format!("md-{suffix}")).join("notes");
@@ -638,8 +669,16 @@ def f(x):
             let slides = dir.join(format!("typ-{suffix}")).join("slides");
             std::fs::create_dir_all(&slides).unwrap();
             std::fs::write(slides.join("main.typ"), "= Slides\nHello.\n").unwrap();
+            // a Mermaid block at the top: drawn by the Mermaid CLI, or why it can't be
+            let flow = dir.join(format!("flow-{suffix}")).join("flow");
+            std::fs::create_dir_all(&flow).unwrap();
+            std::fs::write(
+                flow.join("main.md"),
+                "# Flow\n\n```mermaid\ngraph TD; A-->B\n```\n",
+            )
+            .unwrap();
             for (width, name) in [(1280., "default"), (860., "narrow")] {
-                for (root, kind) in [(&notes, "md"), (&slides, "live")] {
+                for (root, kind) in [(&notes, "md"), (&slides, "live"), (&flow, "mermaid")] {
                     let mut shell = None;
                     let window = cx
                         .open_offscreen_window(size(px(width), px(760.)), |window, cx| {
@@ -657,21 +696,28 @@ def f(x):
                     let workspace = cx.read(|cx| shell.read(cx).workspace()).unwrap();
                     cx.update_window(window.into(), |_, window, cx| {
                         workspace.update(cx, |w, cx| {
-                            if kind == "md" {
-                                w.toggle_preview(window, cx);
-                            } else {
+                            if kind == "live" {
                                 w.toggle_live(window, cx);
+                            } else {
+                                w.toggle_preview(window, cx);
                             }
                         });
                     })
                     .unwrap();
+                    if kind == "md"
+                        && let Some(typst) = typst.clone()
+                    {
+                        cx.update(|cx| {
+                            workspace.update(cx, |w, cx| w.set_preview_typst(typst, cx));
+                        });
+                    }
                     for _ in 0..20 {
                         settle(cx);
                     }
-                    if kind == "md" {
-                        assert!(cx.read(|cx| workspace.read(cx).preview_shown()));
-                    } else {
+                    if kind == "live" {
                         assert!(cx.read(|cx| workspace.read(cx).live_shown().is_some()));
+                    } else {
+                        assert!(cx.read(|cx| workspace.read(cx).preview_shown()));
                     }
                     save(cx, window, &format!("pdf-extras-{kind}-{name}-{suffix}"));
                 }
@@ -871,6 +917,7 @@ Below threshold the drain current depends exponentially on the gate voltage \cit
             })
             .unwrap();
             settle(cx);
+            find_references(cx, window, &workspace, suffix);
             cx.update_window(window.into(), |_, window, cx| {
                 workspace.update(cx, |w, cx| w.open_floats(FloatsTab::Figure, window, cx));
                 let panel = workspace.read(cx).floats().unwrap().clone();
@@ -923,6 +970,36 @@ Below threshold the drain current depends exponentially on the gate voltage \cit
             assert!(source.contains("S[table-format=-2.1]"), "{source}");
             save(cx, window, &format!("insert-table-{suffix}"));
         }
+    }
+
+    /// ⇧F12's list under the editor (session 5c, LS5), with a line too long for it.
+    fn find_references(
+        cx: &mut VisualTestAppContext,
+        window: WindowHandle<Root>,
+        workspace: &Entity<Workspace>,
+        suffix: &str,
+    ) {
+        cx.update(|cx| {
+            workspace.update(cx, |w, cx| {
+                let usage = |rel: &str, line, text: &str| spectrum_app::workspace::Usage {
+                    rel: rel.into(),
+                    line,
+                    column: 0,
+                    text: text.into(),
+                };
+                w.show_usages(
+                    vec![
+                        usage("main.tex", 3, "\\section{Results}\\label{sec:results}"),
+                        usage("chapters/discussion-of-the-measured-results.tex", 41, "As \\ref{sec:results} shows, the cascode stage keeps its gain across the whole band while the common-source stage loses a third of it."),
+                        usage("appendix.tex", 7, "See \\ref{sec:results}."),
+                    ],
+                    cx,
+                );
+            });
+        });
+        settle(cx);
+        save(cx, window, &format!("find-references-{suffix}"));
+        cx.update(|cx| workspace.update(cx, Workspace::close_usages));
     }
 
     /// Settings (Blueprints 3 and 12): Appearance, Providers, Shortcuts, Engines, a search, and the
@@ -1586,6 +1663,16 @@ The measurements agree with the model to within two per cent.
             save(cx, window, &format!("projects-home-{suffix}"));
 
             let home = cx.read(|cx| shell.read(cx).home()).unwrap();
+            // P11: three chosen with ⌘-click
+            let select = |cx: &mut VisualTestAppContext| {
+                let cmd = gpui_kit::Modifiers::command();
+                for id in [&dsp, &thesis, &ieee] {
+                    let key = spectrum_core::folders::Item::Project(id.clone());
+                    cx.update(|cx| home.update(cx, |h, cx| h.select_click(&key, cmd, cx)));
+                }
+            };
+            select(cx);
+            save(cx, window, &format!("home-selected-{suffix}"));
             cx.update_window(window.into(), |_, window, cx| {
                 home.update(cx, |h, cx| h.show_customise(&ankie, window, cx));
             })
@@ -1598,8 +1685,15 @@ The measurements agree with the model to within two per cent.
             .unwrap();
             settle(cx);
             save(cx, window, &format!("template-gallery-{suffix}"));
-            let (small, _) = open_shell_sized(cx, paths.clone(), 860., 520.);
+            let (small, small_shell) = open_shell_sized(cx, paths.clone(), 860., 520.);
             save(cx, small, &format!("projects-home-narrow-{suffix}"));
+            let home = cx.read(|cx| small_shell.read(cx).home()).unwrap();
+            for id in [&dsp, &thesis, &ieee] {
+                let key = spectrum_core::folders::Item::Project(id.clone());
+                let cmd = gpui_kit::Modifiers::command();
+                cx.update(|cx| home.update(cx, |h, cx| h.select_click(&key, cmd, cx)));
+            }
+            save(cx, small, &format!("home-selected-narrow-{suffix}"));
         }
     }
     /// Research with a saved session (no network: the session is on disk), its Claims Ledger, the Reference

@@ -61,7 +61,9 @@ pub fn spectrum_mark(theme: &SpectrumTheme, size: f32) -> Div {
 }
 
 /// A sheet: the backdrop (a click on it calls `on_dismiss`) and the panel with its title row. Put the
-/// body and the actions in with `.child`.
+/// body and the actions in with `.child`. The panel is at most 640 px tall and never taller than the window
+/// leaves it: a body that should scroll rather than push its actions off the window is `flex_1().min_h_0()`
+/// with `overflow_y_scroll`.
 pub fn sheet(
     id: impl Into<ElementId>,
     theme: &SpectrumTheme,
@@ -79,37 +81,42 @@ pub fn sheet(
         .justify_center()
         .items_start()
         .pt(px(64.))
+        .pb(px(16.))
         .bg(gpui_kit::black().opacity(if theme.is_dark() { 0.3 } else { 0.12 }))
         .on_mouse_down(MouseButton::Left, move |_, window, cx| {
             on_dismiss(window, cx);
         })
         .child(
-            div()
-                .id("sheet-panel")
-                .occlude()
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .w(px(width))
-                .max_h(px(640.))
-                .flex()
-                .flex_col()
-                .bg(theme.bg_panel)
-                .text_color(theme.text)
-                .border_1()
-                .border_color(theme.border_strong)
-                .rounded(px(RADIUS_PANEL))
-                .shadow_lg()
-                .overflow_hidden()
-                .child(
-                    div()
-                        .flex_none()
-                        .px(px(20.))
-                        .pt(px(16.))
-                        .pb(px(10.))
-                        .text_size(px(15.))
-                        .font_weight(FontWeight::BOLD)
-                        .child(title.into()),
-                )
-                .child(body),
+            // the window's height bounds the wrapper, the wrapper shrinks the panel
+            div().max_h_full().flex().flex_col().child(
+                div()
+                    .id("sheet-panel")
+                    .occlude()
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .w(px(width))
+                    .max_h(px(640.))
+                    .min_h_0()
+                    .flex()
+                    .flex_col()
+                    .bg(theme.bg_panel)
+                    .text_color(theme.text)
+                    .border_1()
+                    .border_color(theme.border_strong)
+                    .rounded(px(RADIUS_PANEL))
+                    .shadow_lg()
+                    .overflow_hidden()
+                    .child(
+                        div()
+                            .flex_none()
+                            .px(px(20.))
+                            .pt(px(16.))
+                            .pb(px(10.))
+                            .text_size(px(15.))
+                            .font_weight(FontWeight::BOLD)
+                            .child(title.into()),
+                    )
+                    .child(body),
+            ),
         )
 }
 

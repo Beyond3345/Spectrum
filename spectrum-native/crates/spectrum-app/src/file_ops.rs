@@ -220,8 +220,9 @@ fn checkpoint(root: &Path, label: &str) -> Result<(), CoreError> {
         })
 }
 
-pub(crate) fn migrate_project_layout(root: &Path) -> Result<(), CoreError> {
-    migrate_21::migrate(root, || checkpoint(root, migrate_21::CHECKPOINT)).map(|_| ())
+/// The pre-2.1 layout move, after its checkpoint; how many files moved. Blocking.
+pub(crate) fn migrate_project_layout(root: &Path) -> Result<usize, CoreError> {
+    migrate_21::migrate(root, || checkpoint(root, migrate_21::CHECKPOINT))
 }
 
 /// Moves a file or folder to the system Bin. A link goes for good (only the link is lost).

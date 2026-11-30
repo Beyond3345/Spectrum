@@ -44,7 +44,7 @@ pub use runner::{
     stop_typst_watch,
 };
 #[cfg(target_os = "macos")]
-pub use sandbox::{CompileSandbox, Confinement};
+pub use sandbox::{CompileSandbox, Confinement, TECTONIC_HOSTS, TectonicGate};
 pub use status::compile_status;
 pub use synctex::{
     EditHit, SyncBox, SyncHit, Synctex, SynctexError, SynctexStore, decode_synctex,

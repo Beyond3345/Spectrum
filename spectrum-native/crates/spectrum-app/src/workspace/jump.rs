@@ -23,6 +23,8 @@ pub enum Jump {
     Line(usize),
     /// Text to select (bytes).
     Range(Range<usize>),
+    /// Text to select in a line (from 0), its bytes counted from the line's start: Search's In text.
+    InLine { line: usize, range: Range<usize> },
 }
 
 /// Which files a PDF's words are looked for in: the ones written in its document's markup.
@@ -193,6 +195,13 @@ impl WorkspaceView {
             return;
         };
         let editor = self.docs[ix].editor.clone();
+        // a jump from the PDF lights the line it lands on, as long as Settings says (2.8)
+        let flash = std::mem::take(&mut self.flash_landing).then(|| {
+            (
+                pulse_colour(&self.settings, cx.global::<SpectrumTheme>()),
+                Duration::from_secs(u64::from(self.settings.sync_highlight_seconds)),
+            )
+        });
         editor.update(cx, |editor, cx| match jump {
             Jump::Line(line) => {
                 let last = editor
@@ -202,12 +211,38 @@ impl WorkspaceView {
                     .len_lines()
                     .saturating_sub(1);
                 editor.go_to_line(line.min(last), cx);
+                if let Some((colour, hold)) = flash {
+                    editor.flash_line(line.min(last), colour, hold, cx);
+                }
+            }
+            Jump::InLine { line, range } => {
+                let (start, end) = {
+                    let buffer = editor.document().read(cx).buffer();
+                    let at = buffer.line_range(line);
+                    (
+                        buffer.clip(at.start + range.start),
+                        buffer.clip((at.start + range.end).min(at.end)),
+                    )
+                };
+                editor.set_selections(
+                    SelectionSet::new(vec![Selection::new(start, end.max(start))], 0),
+                    cx,
+                );
             }
             Jump::Range(range) => {
                 editor.set_selections(
                     SelectionSet::new(vec![Selection::new(range.start, range.end)], 0),
                     cx,
                 );
+                if let Some((colour, hold)) = flash {
+                    let line = editor
+                        .document()
+                        .read(cx)
+                        .buffer()
+                        .offset_to_point(range.start)
+                        .line;
+                    editor.flash_line(line, colour, hold, cx);
+                }
             }
         });
         editor.focus_handle(cx).focus(window, cx);
@@ -282,6 +317,7 @@ impl WorkspaceView {
             if let Some(hit) = hit {
                 let line = usize::try_from(hit.line - 1).unwrap_or(0);
                 let _ = this.update_in(cx, |this, window, cx| {
+                    this.flash_landing = true;
                     this.jump_to(Path::new(&hit.file), Jump::Line(line), window, cx);
                 });
                 return;
@@ -307,6 +343,7 @@ impl WorkspaceView {
                 .await;
             if let Some((rel, range)) = found {
                 let _ = this.update_in(cx, |this, window, cx| {
+                    this.flash_landing = true;
                     this.jump_to(&rel, Jump::Range(range), window, cx);
                 });
             }

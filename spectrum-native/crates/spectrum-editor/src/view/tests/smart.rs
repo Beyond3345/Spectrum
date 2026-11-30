@@ -121,3 +121,27 @@ fn a_field_used_twice_is_typed_in_both_places(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("tab");
     assert_eq!(spans(&view, cx), [(18, 18)]);
 }
+
+#[gpui::test]
+fn return_after_begin_adds_the_end(cx: &mut TestAppContext) {
+    let start = "  \\begin{proof}";
+    let (view, cx) = editor(start, cx);
+    set_cursor(&view, cx, start.len());
+    cx.simulate_keystrokes("enter");
+    cx.simulate_input("Done.");
+    assert_eq!(
+        text(&view, cx),
+        "  \\begin{proof}\n      Done.\n  \\end{proof}"
+    );
+}
+
+#[gpui::test]
+fn escape_then_tab_leaves_the_editor_instead_of_indenting(cx: &mut TestAppContext) {
+    let (view, cx) = editor("a", cx);
+    cx.simulate_keystrokes("escape tab");
+    assert_eq!(text(&view, cx), "a", "no indent");
+    // one Tab only: back in the editor Tab indents again
+    cx.update(|window, cx| window.focus(&view.read(cx).focus_handle.clone(), cx));
+    cx.simulate_keystrokes("tab");
+    assert_ne!(text(&view, cx), "a");
+}

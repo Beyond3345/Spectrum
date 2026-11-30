@@ -94,7 +94,7 @@ impl ResearchPanel {
     }
 
     /// Better BibTeX's picker: what's picked goes into the `.bib` and is cited.
-    fn zotero_pick(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn zotero_pick(&mut self, cx: &mut Context<Self>) {
         self.busy = Some("zotero".into());
         self.zotero_note = "Pick the references in Zotero…".into();
         cx.notify();

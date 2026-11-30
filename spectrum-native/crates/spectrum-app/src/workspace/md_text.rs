@@ -60,6 +60,37 @@ static ATTRS: LazyLock<Regex> = re!(r"(!\[[^\]]*\]\([^)]*\))\{[^}]*\}");
 static ID: LazyLock<Regex> = re!(r"#([^\s}]+)");
 static MERMAID_CAPTION: LazyLock<Regex> = re!(r#"caption\s*=\s*"([^"]*)""#);
 static KIND: LazyLock<Regex> = re!(r"^(fig|tbl|tab|eq|sec)[:-]");
+static MERMAID_INFO: LazyLock<Regex> = re!(r"^\s*(?:mermaid\b|\{[^}]*\.mermaid\b[^}]*\})");
+
+/// Each fenced block whose info is mermaid (```mermaid or ```{.mermaid …}): its code and the
+/// 1-based line of its fence (2.8's `mermaidBlocks`).
+pub(crate) fn mermaid_blocks(text: &str) -> Vec<(String, u32)> {
+    let lines: Vec<&str> = text.lines().collect();
+    let mut blocks = Vec::new();
+    let mut i = 0;
+    while i < lines.len() {
+        let Some(open) = FENCE.captures(lines[i]) else {
+            i += 1;
+            continue;
+        };
+        let fence = &open[1];
+        let closes = |line: &str| {
+            let line = line.trim();
+            line.len() >= fence.len() && line.chars().all(|c| fence.starts_with(c))
+        };
+        let end = (i + 1..lines.len())
+            .find(|&e| closes(lines[e]))
+            .unwrap_or(lines.len());
+        if MERMAID_INFO.is_match(&open[2]) {
+            blocks.push((
+                lines[i + 1..end].join("\n"),
+                u32::try_from(i + 1).unwrap_or(u32::MAX),
+            ));
+        }
+        i = end + 1;
+    }
+    blocks
+}
 
 fn unquote(v: &str) -> String {
     let v = v.trim();
@@ -482,6 +513,15 @@ mod tests {
             Some("Table 1: Numbers")
         );
         assert_eq!(lines[25], "A note(quietly). `@fig:cat stays`");
+    }
+
+    #[test]
+    fn mermaid_blocks_are_found_by_their_info() {
+        let doc = "# T\n\n```mermaid\ngraph TD\n  A-->B\n```\n\n```mermaidish\nx\n```\n\n~~~{.mermaid caption=\"F\"}\npie\n~~~\n\n```python\nprint()\n```\n";
+        assert_eq!(
+            mermaid_blocks(doc),
+            [("graph TD\n  A-->B".to_owned(), 3), ("pie".to_owned(), 12)]
+        );
     }
 
     #[test]

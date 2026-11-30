@@ -185,3 +185,21 @@ fn todo_forms_and_the_environment_at_the_cursor(cx: &mut TestAppContext) {
     set_cursor(&view, cx, text.len());
     assert_eq!(cx.read(|cx| view.read(cx).environment_at_cursor(cx)), None);
 }
+
+#[gpui::test]
+fn a_flashed_line_holds_then_fades(cx: &mut TestAppContext) {
+    use std::time::{Duration, Instant};
+    let (view, cx) = editor("one\ntwo\n", cx);
+    cx.update(|_, cx| {
+        view.update(cx, |v, cx| {
+            v.flash_line(1, gpui::red(), Duration::from_secs(2), cx);
+        });
+    });
+    let flash = cx.read(|cx| view.read(cx).decorations().flash).unwrap();
+    assert_eq!(flash.line, 1);
+    let at = |ms| flash.strength(flash.started + Duration::from_millis(ms));
+    assert_eq!(at(1_000), Some(1.));
+    assert!(at(2_300).is_some_and(|s| s > 0. && s < 1.));
+    assert_eq!(at(3_000), None);
+    assert!(flash.strength(Instant::now()).is_some());
+}

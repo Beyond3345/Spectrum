@@ -6,8 +6,8 @@ use super::projects::{Item, home_order, list_order, newest_in};
 use super::sidebar::{folder_glyph, folder_tint, tag_tint};
 use super::{HomeView, Kind, Place, ProjectCard, time_ago};
 use gpui_kit::{
-    AnyElement, App, Context, FontWeight, Hsla, ImageSource, IntoElement, ObjectFit, ParentElement,
-    Render, SharedString, Styled, Window, div, img, prelude::*, px,
+    AnyElement, App, ClickEvent, Context, FontWeight, Hsla, ImageSource, IntoElement, ObjectFit,
+    ParentElement, Render, SharedString, Styled, Window, div, img, prelude::*, px,
 };
 use spectrum_core::folders::{self, DateField, HomeSort, Layout, ProjectFolder, SortDir, SortKey};
 use spectrum_theme::{RADIUS_CARD, RADIUS_CONTROL, SpectrumTheme, ToolbarSlot};
@@ -79,7 +79,7 @@ fn plural(n: usize, one: &str) -> String {
 
 impl HomeView {
     /// What the open place shows, in order, and whether a search is on.
-    fn items(&self, cx: &App) -> Vec<Item> {
+    pub(super) fn items(&self, cx: &App) -> Vec<Item> {
         let query = self.query(cx);
         let live = || self.projects.iter().filter(|p| !p.archived);
         match &self.place {
@@ -133,6 +133,20 @@ impl HomeView {
                 }
                 list.into_iter().map(|p| Item::Project(p.clone())).collect()
             }
+        }
+    }
+
+    /// What a drag from `key` carries: the selection when it starts in it.
+    fn dragged(&self, key: &folders::Item, name: &str, cx: &App) -> Dragged {
+        let items = self.taking(key, cx);
+        let label = if items.len() > 1 {
+            format!("{} items", items.len())
+        } else {
+            name.to_owned()
+        };
+        Dragged {
+            items,
+            label: label.into(),
         }
     }
 
@@ -456,10 +470,9 @@ impl HomeView {
                 .child(more_dots(theme.text_tertiary)),
             move |menu, window, cx| HomeView::project_menu(&entity, &menu_card, menu, window, cx),
         );
-        let drag = Dragged {
-            items: vec![folders::Item::Project(p.id.clone())],
-            label: p.name.clone().into(),
-        };
+        let key = folders::Item::Project(p.id.clone());
+        let drag = self.dragged(&key, &p.name, cx);
+        let selected = self.selected.contains(&key);
         let entity = cx.entity();
         let ctx_card = p.clone();
         let strong = theme.border_strong;
@@ -467,7 +480,11 @@ impl HomeView {
         let base = div()
             .id(("project", ix))
             .cursor_pointer()
-            .on_click(cx.listener(move |this, _, window, cx| this.open_project(&card, window, cx)))
+            .on_click(cx.listener(move |this, e: &ClickEvent, window, cx| {
+                if this.select_click(&key, e.modifiers(), cx) {
+                    this.open_project(&card, window, cx);
+                }
+            }))
             .on_drag(drag, |d: &Dragged, _, _, cx| {
                 cx.new(|_| DragGhost(d.label.clone()))
             });
@@ -485,10 +502,14 @@ impl HomeView {
                 .flex_col()
                 .gap(px(6.))
                 .rounded(px(RADIUS_CARD))
-                .bg(theme.bg_subtle)
+                .bg(if selected {
+                    theme.accent_soft
+                } else {
+                    theme.bg_subtle
+                })
                 .border_1()
-                .border_color(theme.border)
-                .hover(move |s| s.border_color(strong))
+                .border_color(if selected { theme.accent } else { theme.border })
+                .when(!selected, |d| d.hover(move |s| s.border_color(strong)))
                 .child(thumb_frame.h(px(width * 0.56)).rounded(px(6.)))
                 .child(
                     div()
@@ -522,7 +543,8 @@ impl HomeView {
                 .items_center()
                 .gap(px(12.))
                 .rounded(px(RADIUS_CONTROL))
-                .hover(move |s| s.bg(hover))
+                .when(selected, |d| d.bg(theme.accent_soft))
+                .when(!selected, |d| d.hover(move |s| s.bg(hover)))
                 .child(thumb_frame.w(px(34.)).h(px(26.)).rounded(px(4.)))
                 .child(name)
                 .children(tags)
@@ -562,10 +584,9 @@ impl HomeView {
         #[allow(clippy::cast_possible_truncation)]
         let scale = self.prefs.icon_size.clamp(0.75, 2.) as f32;
         let id = f.id.clone();
-        let drag = Dragged {
-            items: vec![folders::Item::Folder(f.id.clone())],
-            label: f.name.clone().into(),
-        };
+        let key = folders::Item::Folder(f.id.clone());
+        let drag = self.dragged(&key, &f.name, cx);
+        let selected = self.selected.contains(&key);
         let over = theme.accent_soft;
         let drop_id = f.id.clone();
         let sub = if searching {
@@ -576,7 +597,11 @@ impl HomeView {
         let base = div()
             .id(("folder", ix))
             .cursor_pointer()
-            .on_click(cx.listener(move |this, _, _, cx| this.open_folder(Some(id.clone()), cx)))
+            .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
+                if this.select_click(&key, e.modifiers(), cx) {
+                    this.open_folder(Some(id.clone()), cx);
+                }
+            }))
             .on_drag(drag, |d: &Dragged, _, _, cx| {
                 cx.new(|_| DragGhost(d.label.clone()))
             })
@@ -623,10 +648,14 @@ impl HomeView {
                 .flex_col()
                 .gap(px(6.))
                 .rounded(px(RADIUS_CARD))
-                .bg(theme.bg_subtle)
+                .bg(if selected {
+                    theme.accent_soft
+                } else {
+                    theme.bg_subtle
+                })
                 .border_1()
-                .border_color(border)
-                .hover(move |s| s.border_color(hover))
+                .border_color(if selected { theme.accent } else { border })
+                .when(!selected, |d| d.hover(move |s| s.border_color(hover)))
                 .child(
                     div()
                         .flex_none()
@@ -670,7 +699,8 @@ impl HomeView {
                 .items_center()
                 .gap(px(12.))
                 .rounded(px(RADIUS_CONTROL))
-                .hover(move |s| s.bg(hover))
+                .when(selected, |d| d.bg(theme.accent_soft))
+                .when(!selected, |d| d.hover(move |s| s.bg(hover)))
                 .child(
                     div()
                         .w(px(34.))

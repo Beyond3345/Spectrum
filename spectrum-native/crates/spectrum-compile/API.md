@@ -58,7 +58,8 @@ the crate; the ledger links here.
   `warm_up_state()`, `tectonic_online()`; gives way to a user's Tectonic compile.
 - Trust and sandbox: `is_trusted(&paths, id, root)`, `set_trusted(..)` (`DATA_DIR/trusted-projects.json`,
   2.8's format). Mac: `CompileSandbox::new(data_dir, home)` (`confinement()`, sandbox-exec profile, thinned
-  Biber and real python3 in `DATA_DIR/compile-cache`); `blocked_notes(log, pass_log, confined, failed)`.
+  Biber and real python3 in `DATA_DIR/compile-cache`; `set_tectonic_gate(TectonicGate(..))`: behind a proxy a
+  confined Tectonic reaches only that gate's port, with `gate_env`; `TECTONIC_HOSTS`); `blocked_notes(log, pass_log, confined, failed)`.
 
 - `parse_tex_log(log, root) -> Vec<Diagnostic>`: pdfLaTeX/XeLaTeX/LuaLaTeX/Latexmk/Tectonic logs,
   errors first. `last_pass(log) -> Vec<String>` (unwrapped lines of the last TeX pass, for Preflight).

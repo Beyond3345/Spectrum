@@ -444,7 +444,8 @@ impl Global for Paths {}
 
 enum Picked {
     Command(Vec<Box<dyn Action>>),
-    File(Vec<PathBuf>),
+    /// Quick Open's files and headings, and after `>` the commands.
+    Place(Vec<(PathBuf, Option<usize>)>, Vec<Box<dyn Action>>),
 }
 
 pub struct ShellView {
@@ -709,6 +710,16 @@ impl ShellView {
 
     /// Opens the Command Palette (also Cmd+Shift+P).
     pub fn show_command_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (items, actions, text) = self.commands(window, cx);
+        self.open_palette(items, Picked::Command(actions), text, None, window, cx);
+    }
+
+    /// The palette's commands for the screen showing, their actions and its words.
+    fn commands(
+        &self,
+        window: &Window,
+        cx: &App,
+    ) -> (Vec<PaletteItem>, Vec<Box<dyn Action>>, PaletteText) {
         let kind = self.kind();
         let contexts: &[&str] = match kind {
             ScreenKind::Home => &["Spectrum Home"],
@@ -733,7 +744,7 @@ impl ShellView {
             icon: SpectrumIcon::ChevronRight.into(),
             paths: false,
         };
-        self.open_palette(items, Picked::Command(actions), text, window, cx);
+        (items, actions, text)
     }
 
     /// Opens Quick Open over the project's files (also Cmd+P).
@@ -745,12 +756,20 @@ impl ShellView {
             .read(cx)
             .quick_open_items(cx.global::<SpectrumTheme>());
         let text = PaletteText {
-            placeholder: "Type a file name",
-            empty: "No file has that name",
+            placeholder: "Type a file or heading, or > for a command",
+            empty: "No file or heading has that name",
             icon: SpectrumIcon::Search.into(),
             paths: true,
         };
-        self.open_palette(items, Picked::File(paths), text, window, cx);
+        let (commands, actions, command_text) = self.commands(window, cx);
+        self.open_palette(
+            items,
+            Picked::Place(paths, actions),
+            text,
+            Some((commands, command_text)),
+            window,
+            cx,
+        );
     }
 
     fn open_palette(
@@ -758,10 +777,17 @@ impl ShellView {
         items: Vec<PaletteItem>,
         picked: Picked,
         text: PaletteText,
+        commands: Option<(Vec<PaletteItem>, PaletteText)>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let palette = cx.new(|cx| PaletteView::new(items, text, window, cx));
+        let palette = cx.new(|cx| {
+            let palette = PaletteView::new(items, text, window, cx);
+            match commands {
+                Some((items, text)) => palette.with_commands(items, text),
+                None => palette,
+            }
+        });
         self.palette_sub = Some(cx.subscribe_in(&palette, window, Self::on_palette));
         self.palette = Some((palette, picked));
         cx.notify();
@@ -873,25 +899,24 @@ impl ShellView {
         if let Some(focus) = &focus {
             focus.focus(window, cx);
         }
-        let PaletteEvent::Confirmed(ix) = event else {
-            return;
+        let (ix, actions) = match (event, picked) {
+            (PaletteEvent::Confirmed(ix), Picked::Place(places, _)) => {
+                if let (Some(place), Screen::Workspace(w)) = (places.get(*ix), &self.screen) {
+                    w.update(cx, |w, cx| w.go_to_place(place, window, cx));
+                }
+                return;
+            }
+            (PaletteEvent::Confirmed(ix), Picked::Command(actions))
+            | (PaletteEvent::Command(ix), Picked::Place(_, actions)) => (ix, actions),
+            _ => return,
         };
-        match picked {
-            Picked::Command(actions) => {
-                if let Some(action) = actions.get(*ix) {
-                    let action = action.boxed_clone();
-                    // after the frame without the palette, so the action starts from the screen
-                    cx.defer_in(window, move |_, window, cx| match focus {
-                        Some(focus) => focus.dispatch_action(action.as_ref(), window, cx),
-                        None => window.dispatch_action(action, cx),
-                    });
-                }
-            }
-            Picked::File(paths) => {
-                if let (Some(rel), Screen::Workspace(w)) = (paths.get(*ix), &self.screen) {
-                    w.update(cx, |w, cx| w.open(rel, window, cx));
-                }
-            }
+        if let Some(action) = actions.get(*ix) {
+            let action = action.boxed_clone();
+            // after the frame without the palette, so the action starts from the screen
+            cx.defer_in(window, move |_, window, cx| match focus {
+                Some(focus) => focus.dispatch_action(action.as_ref(), window, cx),
+                None => window.dispatch_action(action, cx),
+            });
         }
     }
 }

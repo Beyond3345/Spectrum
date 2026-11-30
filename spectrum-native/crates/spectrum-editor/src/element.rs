@@ -322,6 +322,15 @@ fn paint_under_text(
             window.paint_quad(fill(full_width(fl), look.colours.active_line));
         }
     }
+    // a jump's landed line, held then faded (asks for frames until it has gone)
+    if let Some(flash) = &view.decorations().flash
+        && let Some(strength) = flash.strength(std::time::Instant::now())
+    {
+        if let Some(fl) = frame.line(flash.line) {
+            window.paint_quad(fill(full_width(fl), flash.colour.opacity(0.28 * strength)));
+        }
+        window.request_animation_frame();
+    }
     // 2. diff hunks
     for hunk in diff_hunks {
         let colour = match hunk.kind {

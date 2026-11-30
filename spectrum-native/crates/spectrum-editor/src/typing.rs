@@ -356,6 +356,59 @@ pub(crate) fn continue_list(language: Language, buffer: &Buffer, pos: usize) -> 
     })
 }
 
+/// Return at the end of `\begin{name}` (with any `[options]` or `{arguments}`) closes the
+/// environment at the same indent, the cursor on an indented line between, unless the document
+/// already closes it: 2.8's `closeEnvironment`.
+pub(crate) fn close_environment(buffer: &Buffer, pos: usize) -> Option<Typed> {
+    let (_, before, after) = around(buffer, pos);
+    if !after.is_empty() {
+        return None;
+    }
+    let code = crate::completion::without_comments(&before);
+    let rest = code.trim_end();
+    let open = rest.rfind("\\begin{")?;
+    let name_end = open + 7 + rest[open + 7..].find('}')?;
+    let name = &rest[open + 7..name_end];
+    if name.is_empty() || name.contains('{') || !only_arguments(&rest[name_end + 1..]) {
+        return None;
+    }
+    let text = buffer.text();
+    let count = |word: &str| text.matches(&format!("\\{word}{{{name}}}")).count();
+    if count("begin") <= count("end") {
+        return None;
+    }
+    let base: String = before
+        .chars()
+        .take_while(|c| *c == ' ' || *c == '\t')
+        .collect();
+    let inner = format!("{base}    ");
+    Some(Typed::insert(
+        pos,
+        format!("\n{inner}\n{base}\\end{{{name}}}"),
+        1 + inner.len(),
+    ))
+}
+
+/// Whether `rest` is nothing but `[options]` and `{arguments}` (no nesting), as 2.8's pattern.
+fn only_arguments(rest: &str) -> bool {
+    let mut s = rest.trim_start();
+    while !s.is_empty() {
+        let close = match s.as_bytes()[0] {
+            b'[' => ']',
+            b'{' => '}',
+            _ => return false,
+        };
+        let Some(end) = s.find(close) else {
+            return false;
+        };
+        if close == '}' && s[1..end].contains('{') {
+            return false;
+        }
+        s = s[end + 1..].trim_start();
+    }
+    true
+}
+
 /// Markdown, as `CodeMirror`'s Markdown mode carried lists and quotes on: `-`, `*`, `+`, `1.` and
 /// `1)` (counting on), task items (a new one unticked) and `>` quotes. Not in a code fence.
 fn continue_markdown(buffer: &Buffer, pos: usize) -> Option<Typed> {

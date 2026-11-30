@@ -247,6 +247,13 @@ impl WorkspaceView {
             .map(|s| &s.handle)
     }
 
+    /// Takes this project's server of `kind` away (Settings is installing or removing it), for
+    /// the caller to shut down; its files go without it until [`Self::start_servers`] again.
+    pub(crate) fn take_server(&mut self, kind: ServerKind) -> Option<Arc<LanguageServer>> {
+        let ix = self.servers.iter().position(|s| s.kind == kind)?;
+        Some(self.servers.remove(ix).handle)
+    }
+
     /// The open file's server, its URI there and its language.
     pub(super) fn doc_server(
         &self,
@@ -260,7 +267,7 @@ impl WorkspaceView {
 
     /// Starts TexLab and Tinymist for the project, when it has files for them and this computer
     /// has the servers. Without one, its files go without its diagnostics.
-    pub(super) fn start_servers(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn start_servers(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let wanted: Vec<ServerKind> = [ServerKind::TexLab, ServerKind::Tinymist]
             .into_iter()
             .filter(|kind| {

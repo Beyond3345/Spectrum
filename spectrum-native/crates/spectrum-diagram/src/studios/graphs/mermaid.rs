@@ -16,6 +16,16 @@ use image::{ImageDecoder as _, ImageFormat};
 use serde_json::{Map, Value, json};
 use std::io::Write as _;
 
+/// A Markdown document's `mermaid` fenced block drawn as a compile keeps it (2.8's `drawMermaid`): a PNG on
+/// white at [`RASTER_SCALE`], in the composer's light settings, by the Mermaid CLI. Blocking: run it
+/// off the UI thread.
+pub fn draw_png(code: &str) -> Result<Vec<u8>, String> {
+    let svg = cli_svg(code, &applied(false, code)).map_err(|e| e.to_string())?;
+    Raster::from_svg(&svg)
+        .map(|raster| raster.picture.png)
+        .map_err(|e| e.to_string())
+}
+
 /// A starting point: its id, its name in the template menu, and the code it starts with.
 pub struct Template {
     pub id: &'static str,

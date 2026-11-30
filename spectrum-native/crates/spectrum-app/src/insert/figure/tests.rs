@@ -26,6 +26,7 @@ fn tool(
         root: "/p".into(),
         files: files.iter().map(|f| (*f).to_owned()).collect(),
         main_dir: String::new(),
+        typst_version: String::new(),
     };
     cx.add_window_view(|window, cx| FloatsPanel::new(FloatsTab::Figure, context, window, cx))
 }
@@ -211,6 +212,16 @@ fn typst_diagrams(cx: &mut TestAppContext) {
             .unwrap()
             .contains("compile the diagram first")
     );
+    // a TikZ diagram goes in as its PDF, which Typst reads from 0.14
+    pick(&panel, cx, &["diagrams/c.tex"], Layout::Single);
+    assert!(generated(&panel, cx).text.contains("diagrams/c.pdf"));
+    assert_eq!(
+        pdf_refused("diagrams/c.pdf", true, "0.13.1").as_deref(),
+        Some("Typst 0.13.1 can’t show PDF images. Choose Typst 0.14 or later in the compile menu.")
+    );
+    assert_eq!(pdf_refused("diagrams/c.pdf", true, "0.14.0"), None);
+    assert_eq!(pdf_refused("diagrams/c.png", true, "0.13.1"), None);
+    assert_eq!(pdf_refused("diagrams/c.pdf", false, "0.13.1"), None);
 }
 
 #[gpui_kit::test]
