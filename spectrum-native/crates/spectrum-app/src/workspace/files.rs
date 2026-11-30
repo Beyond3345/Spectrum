@@ -129,6 +129,20 @@ pub fn visible(items: &[FileItem], expanded: &HashSet<PathBuf>) -> Vec<usize> {
     shown
 }
 
+/// Every folder in the tree: what "Expand all" opens, so each folder's children show.
+pub fn expand_all(items: &[FileItem]) -> HashSet<PathBuf> {
+    items
+        .iter()
+        .filter(|item| item.is_dir())
+        .map(|item| item.rel.clone())
+        .collect()
+}
+
+/// No folder open: what "Collapse all" leaves.
+pub fn collapse_all() -> HashSet<PathBuf> {
+    HashSet::new()
+}
+
 /// The folders holding `rel`, innermost first.
 pub fn ancestors(rel: &Path) -> impl Iterator<Item = PathBuf> + '_ {
     rel.ancestors()
@@ -301,6 +315,34 @@ mod tests {
         assert_eq!(
             shown(&items, &set(&["diagrams", "diagrams/parts", "figures"])).len(),
             10
+        );
+    }
+
+    #[test]
+    fn expand_all_opens_every_folder_and_collapse_all_closes_them() {
+        let items = mockup();
+        let all = expand_all(&items);
+        assert_eq!(all, set(&["diagrams", "diagrams/parts", "figures"]));
+        assert_eq!(
+            shown(&items, &all),
+            [
+                "main.tex",
+                "refs.bib",
+                "diagrams",
+                "  circuit.tex",
+                "  parts",
+                "    r.tex",
+                "figures",
+                "  a.png",
+                "  b.pdf",
+                "  C.jpg",
+            ]
+        );
+        let none = collapse_all();
+        assert!(none.is_empty());
+        assert_eq!(
+            shown(&items, &none),
+            ["main.tex", "refs.bib", "diagrams", "figures"]
         );
     }
 

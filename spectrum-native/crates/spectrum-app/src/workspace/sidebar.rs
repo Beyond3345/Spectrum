@@ -1,18 +1,29 @@
 //! The left sidebar: the Files / Research / To-dos strip, the Files tree with its name field and
 //! right-click menu, and the Outline and Settings docked at its foot.
 
-use super::files::{FileItem, visible};
+use super::files::{self, FileItem, visible};
 use super::{FileKind, NameFor, WorkspaceView};
 use crate::actions::{EditDiagram, MoveFileToBin, NewFile, NewFolder, RefreshFiles, RenameFile};
-use crate::file_ops::BIN;
+use crate::file_ops::{self, BIN};
 use gpui_kit::{
     AnyElement, Context, Focusable, FontWeight, Hsla, IntoElement, MouseButton, ParentElement,
-    Styled, Window, div, prelude::*, px,
+    Styled, WeakEntity, Window, div, prelude::*, px,
 };
 use spectrum_theme::{SidebarTab, SpectrumTheme, ToolbarSlot};
 use spectrum_ui::input::Input;
-use spectrum_ui::menu::{ContextMenuExt, PopupMenu};
-use spectrum_ui::{FileRow, Icon, IconButton, SpectrumIcon, icon, panel, sidebar_tabs};
+use spectrum_ui::menu::{ContextMenuExt, PopupMenu, PopupMenuItem};
+use spectrum_ui::{
+    FileRow, Icon, IconButton, SpectrumIcon, Tone, icon, icon_menu_button, more_dots, panel,
+    show_notice, sidebar_tabs,
+};
+use std::path::{Path, PathBuf};
+
+/// What the platform calls the file manager (the label Home's project menu uses).
+const FILE_MANAGER: &str = if cfg!(windows) {
+    "Show in File Explorer"
+} else {
+    "Show in Finder"
+};
 
 /// A row's line icon in the calm pastels Blueprint 1 gives it: sources coral, `.bib` teal,
 /// diagrams and the `diagrams/` folder green, images apricot, other folders and files grey
@@ -53,21 +64,43 @@ pub(super) fn glyph(theme: &SpectrumTheme, item: &FileItem, open: bool) -> (Icon
     }
 }
 
-fn menu(menu: PopupMenu, on_file: bool, diagram: bool) -> PopupMenu {
+/// The tree's right-click menu. `folder` is where a new bibliography goes (the row's own folder,
+/// or the project's top); `reveal` is the absolute path Show in Finder opens, for a row.
+fn menu(
+    menu: PopupMenu,
+    on_file: bool,
+    diagram: bool,
+    entity: &WeakEntity<WorkspaceView>,
+    folder: PathBuf,
+    reveal: Option<PathBuf>,
+) -> PopupMenu {
     let menu = if diagram {
         menu.menu("Edit diagram", Box::new(EditDiagram)).separator()
     } else {
         menu
     };
+    let new_bib = {
+        let entity = entity.clone();
+        PopupMenuItem::new("New .bib…").on_click(move |_, window, cx| {
+            let _ = entity.update(cx, |this, cx| this.new_bib(&folder, window, cx));
+        })
+    };
     let menu = menu
         .menu("New file…", Box::new(NewFile))
-        .menu("New folder…", Box::new(NewFolder));
+        .menu("New folder…", Box::new(NewFolder))
+        .item(new_bib);
     let menu = if on_file {
         menu.separator()
             .menu("Rename…", Box::new(RenameFile))
             .menu(format!("Move to {BIN}…"), Box::new(MoveFileToBin))
     } else {
         menu
+    };
+    let menu = match reveal {
+        Some(path) => menu
+            .separator()
+            .item(PopupMenuItem::new(FILE_MANAGER).on_click(move |_, _, cx| cx.reveal_path(&path))),
+        None => menu,
     };
     menu.separator().menu("Refresh", Box::new(RefreshFiles))
 }
@@ -83,6 +116,44 @@ impl WorkspaceView {
         self.tab = tab;
         self.sidebar_tab_changed(tab, window, cx);
         cx.notify();
+    }
+
+    /// Expand all: every folder in the Files tree open.
+    fn expand_all(&mut self, cx: &mut Context<Self>) {
+        self.expanded = files::expand_all(&self.items);
+        self.remember_expanded(cx);
+        cx.notify();
+    }
+
+    /// Collapse all: every folder in the Files tree closed.
+    fn collapse_all(&mut self, cx: &mut Context<Self>) {
+        self.expanded = files::collapse_all();
+        self.remember_expanded(cx);
+        cx.notify();
+    }
+
+    /// New .bib…: a bibliography in `folder` (the project's top when empty), `references.bib` or
+    /// the first free `references-N.bib`, with a starter comment; opened in the editor.
+    fn new_bib(&mut self, folder: &Path, window: &mut Window, cx: &mut Context<Self>) {
+        let root = self.root.clone();
+        let folder = folder.to_path_buf();
+        let task = cx.spawn_in(window, async move |this, cx| {
+            let made = cx
+                .background_executor()
+                .spawn(async move { file_ops::create_bib(&root, &folder) })
+                .await;
+            let _ = this.update_in(cx, |this, window, cx| match made {
+                Ok(rel) => {
+                    this.selected = Some(rel.clone());
+                    this.reveal(&rel, cx);
+                    this.show_file(&rel, window, cx);
+                    this.refresh(window, cx);
+                    cx.notify();
+                }
+                Err(notice) => show_notice(window, cx, &notice, Tone::Error),
+            });
+        });
+        task.detach();
     }
 
     fn name_field(&self, theme: &SpectrumTheme) -> Option<AnyElement> {
@@ -106,6 +177,7 @@ impl WorkspaceView {
             _ => None,
         });
         let creating = self.naming.is_some() && renaming.is_none();
+        let entity = cx.entity().downgrade();
         let mut rows: Vec<AnyElement> = Vec::new();
         if creating && let Some(field) = self.name_field(theme) {
             rows.push(field);
@@ -124,6 +196,13 @@ impl WorkspaceView {
             let (glyph, tint) = glyph(theme, item, open);
             let is_dir = item.is_dir();
             let diagram = self.is_diagram(&item.rel);
+            let folder = if is_dir {
+                item.rel.clone()
+            } else {
+                item.rel.parent().map(Path::to_path_buf).unwrap_or_default()
+            };
+            let reveal = self.root.join(&item.rel);
+            let menu_entity = entity.clone();
             let row = FileRow::new(("file", ix), item.label.clone(), glyph, tint)
                 .depth(item.depth)
                 .when(is_dir, |r| r.folder(open))
@@ -165,7 +244,16 @@ impl WorkspaceView {
                         }),
                     )
                     .child(row)
-                    .context_menu(move |m, _, _| menu(m, true, diagram))
+                    .context_menu(move |m, _, _| {
+                        menu(
+                            m,
+                            true,
+                            diagram,
+                            &menu_entity,
+                            folder.clone(),
+                            Some(reveal.clone()),
+                        )
+                    })
                     .into_any_element(),
             );
         }
@@ -195,7 +283,7 @@ impl WorkspaceView {
             .gap(px(2.))
             .children(rows)
             .children(empty)
-            .context_menu(|m, _, _| menu(m, false, false))
+            .context_menu(move |m, _, _| menu(m, false, false, &entity, PathBuf::new(), None))
     }
 
     fn header(&self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -235,6 +323,26 @@ impl WorkspaceView {
                     .tooltip("Refresh")
                     .on_click(cx.listener(|this, _, window, cx| this.refresh(window, cx))),
             )
+            .child({
+                let entity = cx.entity().downgrade();
+                icon_menu_button(
+                    "files-actions",
+                    "Files actions",
+                    more_dots(theme.text_tertiary),
+                    move |menu, _, _| {
+                        let expand = entity.clone();
+                        let collapse = entity.clone();
+                        menu.item(PopupMenuItem::new("Expand all").on_click(move |_, _, cx| {
+                            let _ = expand.update(cx, Self::expand_all);
+                        }))
+                        .item(
+                            PopupMenuItem::new("Collapse all").on_click(move |_, _, cx| {
+                                let _ = collapse.update(cx, Self::collapse_all);
+                            }),
+                        )
+                    },
+                )
+            })
     }
 
     /// The Outline docked at the sidebar's foot (2.8.1's place for it): the open file's headings,
