@@ -10,6 +10,7 @@ pub mod catalogue;
 mod engines;
 mod languages;
 mod lists;
+mod opening;
 mod people;
 mod providers;
 mod providers_view;
@@ -520,6 +521,7 @@ impl SettingsView {
                 self.projects_folder_section(field, found, theme, window, cx)
             }
             Section::About => self.about_section(field, found, theme, cx),
+            Section::OpeningFiles => self.opening_section(field, found, theme, cx),
             Section::EditorColours => self.colours_section(field, found, theme, window, cx),
             Section::Typst => self.typst_section(field, found, theme, cx),
             Section::Pandoc => self.pandoc_section(field, found, theme, cx),

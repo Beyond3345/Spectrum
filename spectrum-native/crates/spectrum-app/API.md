@@ -303,3 +303,29 @@ the crate; the ledger links here.
   (`InsightsPanel::set_todos(TodoList { open, items: Vec<ListedTodo> })`, `InsightsEvent::OpenTodo(link)`).
 - Snapshots `todos-{,narrow-}{light,dark}` (`SPECTRUM_SNAPSHOT_ONLY=todos`); spectrum-pdf's `pdf-{selection-notes,notes-tab,
   message-narrow}-{light,dark}`.
+
+## OS integration and the update notice (session 10a)
+
+- `instance::{claim(data_dir, paths) -> Claim::{First(Listener), Handed}, Listener::serve(f)}`: one copy per user (macOS
+  `DATA_DIR/instance.sock`, Windows pipe `com.beyond3345.spectrum.<user>` whose first instance is the lock); main.rs hands files
+  from later launches, `Application::on_open_urls` (Finder) and the command line to `ShellView::open_paths(paths)` (folder →
+  project; file → `project::open_file`, the open workspace reused when it's that project).
+- `window_state::{WindowState { x, y, width, height, maximized, fullscreen, display (UUID) }, load, save, title_row(window)}`
+  (`DATA_DIR/window-state.json`, written 0.5 s after the window rests and on quit; `title_row` drops the kit's traffic-light room in
+  macOS full screen; Home and the workspace title bars use it).
+- `quit::{quit (call deferred), flush_all, on_app_quit, failure_text}`; `WorkspaceView::flush_now(cx)` writes changed files on the UI
+  thread. The shell flushes before leaving a project (Home, another project, the setup page, the theme preview) and stays when a
+  write fails ("Changes weren’t saved").
+- `menus::init(cx)` (from `init`): the macOS menu bar (Spectrum, File, Edit (the editor's actions by name), View, Window) and the
+  global actions `QuitSpectrum` (Cmd-Q), `ShowAbout` (Settings › System & Network), `CheckForUpdates`, `HideSpectrum`,
+  `HideOtherApps`, `ShowAllApps`, `MinimizeWindow`, `ZoomWindow`, `ToggleFullScreen` (Ctrl-Cmd-F / F11).
+- `default_apps::{KINDS, Kind, dotted, capitalised, opens(exts), claim, release, on_start(data_dir), SWITCHES}`: macOS LaunchServices
+  (`launch_services.rs`; the first start takes .tex/.ltx/.bib once, 2.8's marker and `default-apps-before.json`), Windows "Open with"
+  for the user (HKCU ProgID `Spectrum.Document`, `win32.rs`); release builds only. Settings › Projects › Opening files is
+  `Section::OpeningFiles` (`settings/opening.rs`).
+- `update::{start(&paths, cx), check_now(window, cx), notice, banner_version, open_release_page, not_now, later, pill(theme, cx),
+  banner(theme, cx), current(), set_for_test}`: the `Updates` global; every 5 min it asks whether the kept answer is due (setting
+  `updateCheck`); `$SPECTRUM_UPDATE_URL` stands in for GitHub. The sage pill sits before Compile (menu: Open the release page,
+  Not now); Home's banner (Later, Release page ↗) sits above the projects. 10e replaces "Release page" with the Update sheet.
+  "Check for updates" is in the palette (App), About and the app menu.
+- Snapshots `update-{pill,banner}-{default,narrow}-{light,dark}` (`SPECTRUM_SNAPSHOT_ONLY=update`).

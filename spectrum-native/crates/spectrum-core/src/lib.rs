@@ -16,6 +16,7 @@ pub mod setup;
 pub mod template;
 pub mod todos;
 pub mod universe;
+pub mod update;
 pub mod watcher;
 #[cfg(windows)]
 mod win32;

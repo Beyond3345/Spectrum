@@ -53,6 +53,10 @@ notify = "8.2.2"
 notify-debouncer-mini = "0.7.0"
 security-framework = "3.7.0"
 windows-sys = "0.61.2"
+# macOS calls (LaunchServices for Opening files); the versions GPUI already builds
+objc2 = "0.6.5"
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSString"] }
+block2 = "0.6.2"
 directories = "6.0.0"
 git2 = { version = "0.21.0", features = ["vendored-libgit2"] }
 similar = "2.7.0"

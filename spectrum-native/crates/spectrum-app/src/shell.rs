@@ -2,11 +2,11 @@
 //! and Quick Open over whichever is showing.
 
 use crate::actions::{
-    CheckGrammar, CloseTab, CompileOpenDocument, CompileProject, InsertFigure, InsertTable,
-    MoveFileToBin, NewFile, NewFolder, NewProject, QuickOpen, RecompileAll, RecompileFromScratch,
-    RefreshFiles, RenameFile, SaveFile, ShowCommandPalette, ShowEditorAndPdf, ShowEditorOnly,
-    ShowPdfOnly, ShowProjects, ShowSettings, ShowSetupPage, ShowThemePreview, StopCompile,
-    ToggleInsights, ToggleReferences, ToggleSidebar, ToggleTools, UseDarkAppearance,
+    CheckForUpdates, CheckGrammar, CloseTab, CompileOpenDocument, CompileProject, InsertFigure,
+    InsertTable, MoveFileToBin, NewFile, NewFolder, NewProject, QuickOpen, RecompileAll,
+    RecompileFromScratch, RefreshFiles, RenameFile, SaveFile, ShowCommandPalette, ShowEditorAndPdf,
+    ShowEditorOnly, ShowPdfOnly, ShowProjects, ShowSettings, ShowSetupPage, ShowThemePreview,
+    StopCompile, ToggleInsights, ToggleReferences, ToggleSidebar, ToggleTools, UseDarkAppearance,
     UseLightAppearance, UseSimpleColours, UseSpectrumColours, UseSystemAppearance,
 };
 use crate::first_run::{FirstRunEvent, FirstRunView};
@@ -18,7 +18,7 @@ use crate::workspace::{WorkspaceEvent, WorkspaceView};
 use gpui_kit::Hsla;
 use gpui_kit::{
     Action, AnyView, App, AppContext, Context, Entity, FocusHandle, Focusable, Global, IntoElement,
-    ParentElement, Render, Styled, Subscription, Window, div, prelude::*,
+    ParentElement, Render, Styled, Subscription, Task, Window, div, prelude::*,
 };
 use spectrum_core::AppPaths;
 use spectrum_theme::{ColourStyle, SidebarTab, SpectrumTheme, ThemeMode, ToolbarSlot};
@@ -26,6 +26,9 @@ use spectrum_ui::{
     Icon, PaletteEvent, PaletteItem, PaletteText, PaletteView, SpectrumIcon, shortcut_label,
 };
 use std::path::PathBuf;
+
+mod appearance;
+mod os;
 
 /// Which screen a command makes sense on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -322,6 +325,14 @@ pub fn commands() -> Vec<Command> {
             ],
         ),
         c(
+            "Check for updates",
+            "App",
+            SpectrumIcon::Download.into(),
+            Tint::Plain,
+            Box::new(CheckForUpdates),
+            ALL,
+        ),
+        c(
             "Show the setup page",
             "App",
             SpectrumIcon::Settings.into(),
@@ -378,7 +389,10 @@ pub struct ShellView {
     screen_sub: Option<Subscription>,
     palette_sub: Option<Subscription>,
     settings: Option<(Entity<SettingsView>, Subscription)>,
+    /// Keeps the window's size and place once it rests (session 10a).
+    keep_bounds: Task<()>,
     _appearance: Subscription,
+    _bounds: Subscription,
 }
 
 impl ShellView {
@@ -395,6 +409,7 @@ impl ShellView {
             spectrum_core::settings::load_app_settings(&paths.settings_file()).unwrap_or_default();
         crate::settings::apply::apply_rest(&settings, cx);
         let home = cx.new(|cx| HomeView::new(paths.clone(), window, cx));
+        let bounds = cx.observe_window_bounds(window, Self::bounds_changed);
         let mut this = Self {
             paths,
             screen: Screen::Home(home.clone()),
@@ -402,7 +417,9 @@ impl ShellView {
             screen_sub: None,
             palette_sub: None,
             settings: None,
+            keep_bounds: os::idle(),
             _appearance: appearance,
+            _bounds: bounds,
         };
         this.watch_home(&home, window, cx);
         this
@@ -417,6 +434,9 @@ impl ShellView {
 
     /// Shows Home, reading the project list afresh.
     pub fn show_home(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.leave_project(window, cx) {
+            return;
+        }
         let home = cx.new(|cx| HomeView::new(self.paths.clone(), window, cx));
         self.watch_home(&home, window, cx);
         self.screen = Screen::Home(home);
@@ -425,6 +445,9 @@ impl ShellView {
 
     /// Shows the setup page (on a fresh computer's first start, or asked for again).
     pub fn show_first_run(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.leave_project(window, cx) {
+            return;
+        }
         let page = cx.new(|cx| FirstRunView::new(self.paths.clone(), window, cx));
         self.screen_sub = Some(
             cx.subscribe_in(&page, window, |this, _, event, window, cx| {
@@ -471,6 +494,9 @@ impl ShellView {
 
     /// Opens the project in `root` in the workspace.
     pub fn open_project(&mut self, root: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.leave_project(window, cx) {
+            return;
+        }
         let workspace = cx.new(|cx| WorkspaceView::new(root, window, cx));
         self.screen_sub = Some(cx.subscribe_in(
             &workspace,
@@ -693,35 +719,6 @@ impl ShellView {
             }
         }
     }
-
-    fn set_theme(mode: Option<ThemeMode>, style: Option<ColourStyle>, cx: &mut App) {
-        let theme = cx.global::<SpectrumTheme>();
-        let (mode, style) = (mode.unwrap_or(theme.mode), style.unwrap_or(theme.style));
-        SpectrumTheme::apply(mode, style, cx);
-        // kept, as Settings › Appearance keeps it
-        let Some(file) = cx.try_global::<Paths>().map(|p| p.0.settings_file()) else {
-            return;
-        };
-        cx.background_executor()
-            .spawn(async move {
-                use spectrum_core::settings::{ColourStyle as Style, Theme};
-                let saved = spectrum_core::settings::update_app_settings(&file, |s| {
-                    s.theme = match mode {
-                        ThemeMode::Light => Theme::Light,
-                        ThemeMode::Dark => Theme::Dark,
-                        ThemeMode::System => Theme::System,
-                    };
-                    s.colour_style = match style {
-                        ColourStyle::Spectrum => Style::Spectrum,
-                        ColourStyle::Simple => Style::Simple,
-                    };
-                });
-                if let Err(err) = saved {
-                    tracing::warn!(%err, "can't keep the appearance");
-                }
-            })
-            .detach();
-    }
 }
 
 impl Render for ShellView {
@@ -751,6 +748,9 @@ impl Render for ShellView {
                 this.show_first_run(window, cx);
             }))
             .on_action(cx.listener(|this, _: &ShowThemePreview, window, cx| {
+                if !this.leave_project(window, cx) {
+                    return;
+                }
                 this.screen = Screen::ThemePreview(cx.new(|cx| ThemePreviewView::new(window, cx)));
                 this.screen_sub = None;
                 cx.notify();
@@ -784,32 +784,4 @@ impl Render for ShellView {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn each_screen_lists_only_its_commands() {
-        let labels = |s| commands_for(s).iter().map(|c| c.label).collect::<Vec<_>>();
-        let home = labels(ScreenKind::Home);
-        assert!(home.contains(&"New project…"));
-        assert!(home.contains(&"Show theme preview"));
-        assert!(!home.contains(&"New file…"));
-        assert!(!home.contains(&"Show projects"));
-        let workspace = labels(ScreenKind::Workspace);
-        assert!(workspace.contains(&BIN_LABEL));
-        assert!(workspace.contains(&"Show projects"));
-        assert!(!workspace.contains(&"New project…"));
-    }
-
-    #[test]
-    fn the_palette_ranks_commands_by_name() {
-        let commands = commands_for(ScreenKind::Workspace);
-        let labels: Vec<_> = commands.iter().map(|c| c.label).collect();
-        let found = spectrum_ui::fuzzy::rank("theme", &labels, false);
-        assert_eq!(labels[found[0].index], "Show theme preview");
-        let found = spectrum_ui::fuzzy::rank("bin", &labels, false);
-        assert_eq!(labels[found[0].index], BIN_LABEL);
-        let found = spectrum_ui::fuzzy::rank("nf", &labels, false);
-        assert_eq!(labels[found[0].index], "New file…");
-    }
-}
+mod tests;
