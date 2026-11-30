@@ -23,6 +23,38 @@ fn project(dir: &Path, name: &str) -> std::path::PathBuf {
     root
 }
 
+/// A tidying that rewrote a title page, left a CV header to the model's SKIP and one table as converted.
+fn tidied() -> spectrum_convert::tidy::Tidy {
+    use spectrum_convert::tidy::{FileChange, TidiedRegion, Tidy, TidyResult};
+    let region = |id: &str, kind: &str, result| TidiedRegion {
+        id: id.into(),
+        kind: kind.into(),
+        file: "main.typ".into(),
+        result,
+        answers: 1,
+        fault: None,
+    };
+    let converted = "// spectrum:region r1 start kind=titlepage\n#page(numbering: none)[\n  #align(center)[\n    #v(30mm) #text(size: 17pt, weight: \"bold\")[Rooftop solar output across a Melbourne year, measured on twelve houses] \\\n    #v(12mm) #text(size: 14pt)[Your Name] \\\n    #v(1fr) School of Engineering \\\n    Your University\n  ]\n]\n// spectrum:region r1 end\n\n= Introduction <sec:intro>\n";
+    let tidy = converted.replace(
+        "    #v(30mm) #text(size: 17pt, weight: \"bold\")[Rooftop solar output across a Melbourne year, measured on twelve houses] \\\n    #v(12mm) #text(size: 14pt)[Your Name] \\\n    #v(1fr) School of Engineering \\\n",
+        "    #v(30mm)\n    #text(size: 17pt, weight: \"bold\")[Rooftop solar output across a Melbourne year, measured on twelve houses]\n    #v(12mm)\n    #text(size: 14pt)[Your Name]\n    #v(1fr)\n    School of Engineering \\\n",
+    );
+    Tidy {
+        regions: vec![
+            region("r1", "titlepage", TidyResult::Replaced),
+            region("r2", "cv-header", TidyResult::Skipped),
+            region("r3", "table-layout", TidyResult::Kept),
+        ],
+        left: 0,
+        changes: vec![FileChange {
+            file: "main.typ".into(),
+            original: converted.into(),
+            proposed: tidy,
+        }],
+        error: None,
+    }
+}
+
 pub(super) fn screens(cx: &mut VisualTestAppContext, paths: &AppPaths, dir: &Path) {
     use spectrum_convert::{Checks, Count, LabelCheck, UseCheck, WordCheck};
     for (suffix, mode) in [("light", ThemeMode::Light), ("dark", ThemeMode::Dark)] {
@@ -106,6 +138,38 @@ pub(super) fn screens(cx: &mut VisualTestAppContext, paths: &AppPaths, dir: &Pat
                 });
             });
             save(cx, window, &format!("convert-pandoc-{size}{suffix}"));
+
+            // the AI tidying (LT3): its switch with the quick model set up, its line after, and the review
+            cx.update(|cx| view.update(cx, spectrum_app::convert::ConvertView::close));
+            cx.update_window(window.into(), |_, window, cx| {
+                workspace.update(cx, |w, cx| w.begin_convert(window, cx));
+            })
+            .unwrap();
+            settle(cx);
+            let view = cx
+                .read(|cx| workspace.read(cx).convert_view().cloned())
+                .unwrap();
+            let model = spectrum_ai::LlmConfig {
+                endpoint: "http://localhost:11434/v1".into(),
+                api_key: String::new(),
+                model: "llama3.2".into(),
+                provider: None,
+            };
+            cx.update(|cx| view.update(cx, |v, cx| v.set_tidy(Some(model), true, cx)));
+            save(cx, window, &format!("convert-tidy-ask-{size}{suffix}"));
+            cx.update(|cx| {
+                view.update(cx, |v, cx| {
+                    v.show_result(
+                        &["Reading the LaTeX", "Tidying (3 of 3 regions)"],
+                        Ok((root.with_file_name("thesis-2026 (Typst)"), "thesis-2026 (Typst)".into(), Checks { compiles: true, ok: true, words: WordCheck { coverage: 1.0, ..WordCheck::default() }, ..Checks::default() })),
+                        cx,
+                    );
+                    v.show_tidy(tidied(), cx);
+                });
+            });
+            save(cx, window, &format!("convert-tidy-made-{size}{suffix}"));
+            cx.update(|cx| view.update(cx, spectrum_app::convert::ConvertView::open_review));
+            save(cx, window, &format!("convert-tidy-review-{size}{suffix}"));
 
             // the Jyutping sheet (I25/I27/I28/I30): Off, then In the .tex file with its options
             cx.update(|cx| view.update(cx, spectrum_app::convert::ConvertView::close));
