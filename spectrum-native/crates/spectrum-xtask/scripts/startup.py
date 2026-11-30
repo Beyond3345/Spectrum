@@ -49,7 +49,7 @@ def run(binary):
                 )
                 phases = {
                     phase: int(micros) / 1000
-                    for phase, micros in re.findall(
+                    for micros, phase in re.findall(
                         r'elapsed_us=(\d+)[^\n]*phase="([^"]+)"', log_text
                     )
                 }
