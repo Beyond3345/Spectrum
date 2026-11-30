@@ -7,7 +7,7 @@
 mod sheets;
 
 use super::WorkspaceView;
-use super::compile::{latex_engine, toolchain};
+use super::compile::{latex_engine, slashed, toolchain};
 use crate::insert::FloatsTab;
 use crate::runtime::spawn_tokio;
 use crate::shell::Paths;
@@ -283,8 +283,16 @@ impl WorkspaceView {
             app_id: Some("com.beyond3345.spectrum".into()),
             ..WindowOptions::default()
         };
+        // the document open in the editor, unsaved changes and all, so Import table… lists its tables first
+        let open_document = self
+            .active()
+            .map(|d| (slashed(&d.rel), d.document.read(cx).buffer().text()));
         let opened = gpui_kit::open_window(window_options, cx, |window, cx| {
-            cx.new(|cx| ComposerView::new(options, file, window, cx))
+            cx.new(|cx| {
+                let mut view = ComposerView::new(options, file, window, cx);
+                view.set_open_document(open_document);
+                view
+            })
         });
         // the project left (another opened, or Home): its composers close, saving as they go
         self.composers.closing.get_or_insert_with(|| {
