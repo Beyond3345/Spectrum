@@ -22,6 +22,7 @@ pub use ai::{
     merge_part, read_review, review_parts,
 };
 pub use check::{Brief, CheckRow, CheckStatus, Notice, ReadAt, check_entry, check_references};
+pub(crate) use check::{Level, compare, surname};
 pub use report::{GroupResult, Results, Verified, exist_id, score_line};
 pub use verify::{BibChoice, check_counts, check_head, check_report, date_words, verify_entries};
 

@@ -7,6 +7,7 @@
 #![cfg_attr(test, allow(clippy::assert_is_empty, clippy::too_many_lines))]
 
 mod add;
+mod agent_tools;
 mod ai;
 mod arxiv;
 mod bibtex;
@@ -35,6 +36,10 @@ mod zotero;
 pub use add::{
     BibContext, ItemResult, ReadyEntry, Resolved, Status, add_reference, append_entries,
     bib_context, commit_reference, new_entry, resolve_items, resolve_references, split_input,
+};
+pub use agent_tools::{
+    BibBrief, FetchedBibtex, FoundWork, LiteraturePaper, MatchLevel, bib_entries, fetch_bibtex,
+    literature_search, search_bib,
 };
 pub use ai::Model;
 pub use arxiv::{Paper, arxiv_record_from_atom, search_arxiv};

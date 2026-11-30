@@ -1,0 +1,27 @@
+[package]
+name = "spectrum-tools"
+description = "Spectrum's tools for a local agent (an MCP server over stdio) and the file helper inside its isolation; shipped beside the app."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+# its own crate as it links spectrum-references, which depends on spectrum-ai
+[[bin]]
+name = "spectrum-tools"
+path = "src/main.rs"
+
+[dependencies]
+spectrum-ai.workspace = true
+spectrum-references.workspace = true
+futures.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio = { workspace = true, features = ["time", "sync", "macros", "rt", "fs", "net", "io-util", "rt-multi-thread"] }
+
+[lints]
+workspace = true

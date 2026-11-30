@@ -80,6 +80,15 @@ async fn a_server_the_user_added_runs_only_once_checked_and_on_isolated_with_its
         names.contains(&"search_text") && names.contains(&"suggest_todo"),
         "{names:?}"
     );
+    // the program adds spectrum-references' tools (AG38)
+    for tool in [
+        "bib_entries",
+        "bib_search",
+        "literature_search",
+        "fetch_bibtex",
+    ] {
+        assert!(names.contains(&tool), "{tool} in {names:?}");
+    }
     assert!(
         shown
             .iter()

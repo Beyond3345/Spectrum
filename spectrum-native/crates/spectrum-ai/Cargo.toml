@@ -38,11 +38,5 @@ windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Storage
 tempfile.workspace = true
 tokio = { workspace = true, features = ["time", "sync", "macros", "rt", "fs", "net", "io-util", "rt-multi-thread"] }
 
-# Spectrum's tools for a local agent (an MCP server over stdio), and the file helper that runs inside an
-# agent's isolation; shipped beside the app
-[[bin]]
-name = "spectrum-tools"
-path = "src/bin/spectrum_tools.rs"
-
 [lints]
 workspace = true

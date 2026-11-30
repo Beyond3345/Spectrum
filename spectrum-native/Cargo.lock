@@ -9795,6 +9795,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "spectrum-tools"
+version = "3.0.0"
+dependencies = [
+ "futures",
+ "serde",
+ "serde_json",
+ "spectrum-ai",
+ "spectrum-references",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "spectrum-ui"
 version = "3.0.0"
 dependencies = [

@@ -71,7 +71,8 @@ the crate; the ledger links here.
   `set_on`, `set_network`, `set_variables`, `check(name) -> Vec<ToolInfo>` (pins the tools' hash), `server_tools() ->
   (Vec<ExtraTool>, notes)` for `Turn::extra_tools`, `refused_hosts`, `stop`, `stop_all`; `DATA_DIR/mcp-servers.json` in
   2.8's format plus `url` for Streamable HTTP. `ToolsServer` (Spectrum's tools over MCP; `serve_main`), run as
-  `spectrum-tools --root <copy> --state <run folder> [--compile …]`; `tools_main(args)` is the binary.
+  `spectrum-tools --root <copy> --state <run folder> [--compile …]`; `tools_main(args, host)` is the binary (the
+  `spectrum-tools` crate passes its reference tools as the `ToolHost`); the server goes through the gate its proxy variables name.
   fin-d (AG39): `OutsideTools::new()` → `offer(key, ToolsServer, ContextFn) -> Offer { url, token }` (a new secret,
   the listener on `127.0.0.1:0` started once; `Offer::{claude_command, json_config}`), `withdraw(key)`, `offered(key)`:
   Streamable HTTP at `/mcp`, stateless JSON, Bearer secret, browser requests (`Origin`, `Sec-Fetch-Site`, another
