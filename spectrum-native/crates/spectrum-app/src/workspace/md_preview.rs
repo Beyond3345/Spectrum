@@ -301,8 +301,13 @@ impl MarkdownPreview {
         !self.meta.title.is_empty() || !self.meta.authors.is_empty() || !self.meta.date.is_empty()
     }
 
+    /// Draws `tex` once: a display formula, or by its [`markdown::inline_key`] one in a sentence.
     fn draw_maths(&mut self, tex: &str, colour: &str, cx: &mut Context<Self>) {
         let key = format!("{colour}{tex}");
+        let (tex, inline) = match tex.strip_prefix('\0') {
+            Some(tex) => (tex, true),
+            None => (tex, false),
+        };
         if self.maths.contains_key(&key) {
             return;
         }
@@ -315,10 +320,12 @@ impl MarkdownPreview {
         let drawing = cx.background_executor().spawn(async move {
             let typst_maths = crate::assistant::maths::tex_to_typst(&tex)
                 .ok_or_else(|| "not translated".to_owned())?;
-            crate::assistant::maths::render(
-                &typst,
-                &crate::assistant::maths::document(&typst_maths, &colour),
-            )
+            let document = if inline {
+                crate::assistant::maths::inline_document(&typst_maths, &colour)
+            } else {
+                crate::assistant::maths::document(&typst_maths, &colour)
+            };
+            crate::assistant::maths::render(&typst, &document)
         });
         cx.spawn(async move |this, cx| {
             let state = match drawing.await {
@@ -353,6 +360,11 @@ impl Render for MarkdownPreview {
                 Piece::Text(text) => {
                     let blocks = markdown::parse(text);
                     wanted.extend(markdown::display_maths(&blocks));
+                    wanted.extend(
+                        markdown::inline_maths(&blocks)
+                            .iter()
+                            .map(|tex| markdown::inline_key(tex)),
+                    );
                     Some(blocks)
                 }
                 Piece::Equation(tex, _) => {

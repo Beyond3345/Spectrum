@@ -507,6 +507,13 @@ def f(x):
             github::screens(&mut cx, &paths, temp.path());
             return;
         }
+        // SPECTRUM_SNAPSHOT_ONLY=pdf-extras: just the Markdown preview and Typst Live pictures
+        if std::env::var("SPECTRUM_SNAPSHOT_ONLY").as_deref() == Ok("pdf-extras") {
+            cx.update(spectrum_editor::init);
+            spectrum_app::runtime::init().unwrap();
+            pdf_extras(&mut cx, &paths, temp.path());
+            return;
+        }
         // SPECTRUM_SNAPSHOT_ONLY=insert: just the Insert figure and table pictures
         if std::env::var("SPECTRUM_SNAPSHOT_ONLY").as_deref() == Ok("insert") {
             cx.update(spectrum_editor::init);
@@ -619,6 +626,10 @@ def f(x):
     /// Session 4c: the Markdown preview in the PDF's place, Typst Live saying why it can't show,
     /// at the default window and at its smallest (860 px), light and dark.
     fn pdf_extras(cx: &mut VisualTestAppContext, paths: &AppPaths, dir: &Path) {
+        let typst = spectrum_compile::find_executable(
+            "typst",
+            &std::ffi::OsString::from(std::env::var("PATH").unwrap_or_default()),
+        );
         for (suffix, mode) in [("light", ThemeMode::Light), ("dark", ThemeMode::Dark)] {
             set_theme(cx, mode, ColourStyle::Spectrum);
             let notes = dir.join(format!("md-{suffix}")).join("notes");
@@ -664,6 +675,13 @@ def f(x):
                         });
                     })
                     .unwrap();
+                    if kind == "md"
+                        && let Some(typst) = typst.clone()
+                    {
+                        cx.update(|cx| {
+                            workspace.update(cx, |w, cx| w.set_preview_typst(typst, cx));
+                        });
+                    }
                     for _ in 0..20 {
                         settle(cx);
                     }

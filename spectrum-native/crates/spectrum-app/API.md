@@ -275,7 +275,7 @@ the crate; the ledger links here.
   PDF (beside it, else its build folder) at its page; `subfiles`/`standalone` files leave it. `compile_target()` then builds
   the document showing. The bar's document switcher (two or more documents), Download (into Downloads, Finder-style
   "Thesis v1.2 2.pdf", then revealed), Live (`.typ`) and the eye (`.md`) are the PdfPanel's accessory.
-  `show_pdf_of(doc)`, `download_pdf`, `toggle_live`, `back_to_pdf`, `toggle_preview`, `live_shown()`, `preview_shown()`.
+  `show_pdf_of(doc)`, `download_pdf`, `toggle_live`, `back_to_pdf`, `toggle_preview`, `live_shown()`, `preview_shown()`, `set_preview_typst(path)` (the Typst the preview draws formulas with).
 - Typst Live: Tinymist's `tinymist.exportPdf` of the unsaved text into `<cache>/live/<name>.pdf` (its `outputPath`), 300 ms
   after each edit, shown in the PDF pane; a bar says what shows or why it can't, with Back to the PDF.
 - `MarkdownPreview` (2.8's): pandoc Markdown read as 2.8's `previewText.ts` (`md_text::prepare`: front matter, numbered

@@ -618,6 +618,17 @@ impl WorkspaceView {
         self.extras.preview.is_some()
     }
 
+    /// The Typst the Markdown preview draws its formulas with, in place of the built-in one (a
+    /// checkout without the bundled engines, as the snapshots run).
+    pub fn set_preview_typst(&mut self, typst: std::path::PathBuf, cx: &mut Context<Self>) {
+        if let Some((preview, _)) = &self.extras.preview {
+            preview.update(cx, |p, cx| {
+                p.set_typst(typst);
+                cx.notify();
+            });
+        }
+    }
+
     /// Live on or off for the Typst document whose PDF shows.
     pub fn toggle_live(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.extras.live.take().is_some() {
