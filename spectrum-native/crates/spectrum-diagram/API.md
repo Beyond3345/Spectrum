@@ -27,7 +27,8 @@ the crate; the ledger links here.
   `tools(tab) -> Vec<Tool { id, label, key, kind: ToolKind::{Select, Connect, Place} }>`, `palette(drawing, tab) ->
   Vec<PaletteGroup { label, parts: Vec<Part { tool, label, glyph, aliases }> }>`, `gesture(&mut drawing, &Gesture)`,
   `inspector(drawing, selection) -> Option<Inspector { title, fields }>`, `set_field`, `style_fields` / `set_style`
-  (the header's Style), `copy` / `paste` / `remove`. Every method is pure; the frame does the rest.
+  (the header's Style; shown in the inspector while nothing is selected), `status(drawing) -> Option<String>` (a line at
+  the inspector's foot: Structures' "Live solver: …"), `copy` / `paste` / `remove`. Every method is pure; the frame does the rest.
   `Field { id, label, kind: FieldKind::{Text, Value, Number, Choice, Toggle}, value: FieldValue }`: names and letters
   are `Text` fields (editable, their defaults from `ComposerDefaults::from_settings`), typed values are `Value`
   (siunitx by default). `Studios::{new, get, for_drawing, recognise}`, `frame_version(drawing)`, `StudioId::{name,
@@ -52,6 +53,18 @@ the crate; the ledger links here.
 - Tests: `cargo test -p spectrum-diagram` (format round-trips on 2.8's compat fixtures and all 92 starters, code ↔
   canvas, the view with a stub compiler); `SPECTRUM_SNAPSHOT=1 cargo test -p spectrum-diagram --test snapshot` writes
   `target/snapshots/composer-*.png` (gallery, draw, selected, code, unbuilt, Mermaid; default and 860 × 520; light and dark).
+- Studios built (session 9d): `studios::structures::Structures` (2.8's `structures` mode solved live, and the Form
+  presets `mohr`, `gate`, `manometer`, `tank`, `floating` on its Mohr's Circle and Fluid Statics sub-tabs) and
+  `studios::maths::Maths` (2.8's `vectors` mode, and the Form presets `conic`, `transformation` on Conics & Warp; Venn
+  and `tikz-cd` are 9e's). Shared, crate-private: `studios::kit` (numbers as 2.8's JavaScript wrote them, `jsmath`'s
+  V8 `hypot` and `atan2`, colours, `labels` kept clear of the drawing, `handwork`: typed code kept as a diff from a
+  computed picture) and `studios::form` (the Form frame a studio hands a `form` drawing to). 9c may reuse `kit`.
+- `Session::file_text()` of a file nothing has changed since it was opened is that file's own text.
+- 9d's fixtures, written by 2.8's own code (`tests/fixtures/dump/*.ts`, `node build.mjs <name>` there):
+  `structures.json` (619 drawings: TikZ, status, reactions, member forces), `structures-edits.json` (676 edits),
+  `vectors.json`, `vectors-edits.json`, `form.json`. Snapshots also write `composer-9d-*.png` (beam, truss, frame,
+  Mohr, gate, vectors, conic; both sizes; light and dark).
+
 
 ## Session 9c: drawing on a TikZ grid, Annotate, and the Circuits studio
 

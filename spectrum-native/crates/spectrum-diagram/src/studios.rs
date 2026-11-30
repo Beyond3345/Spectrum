@@ -2,7 +2,11 @@
 //! Maths & Geometry, Plots & Data, and the rest of Graphs & Flow.
 
 pub mod circuits;
+pub(crate) mod form;
 pub mod graphs;
+pub(crate) mod kit;
+pub mod maths;
+pub mod structures;
 
 use crate::studio::Studios;
 use std::sync::Arc;
@@ -12,5 +16,7 @@ pub fn built_in() -> Studios {
     Studios::new(vec![
         Arc::new(graphs::Graphs),
         Arc::new(circuits::Circuits::new()),
+        Arc::new(structures::Structures),
+        Arc::new(maths::Maths),
     ])
 }

@@ -417,6 +417,12 @@ pub trait Studio: Send + Sync {
     /// What the canvas draws.
     fn scene(&self, drawing: &Drawing) -> Scene;
 
+    /// A line about the drawing as it stands, at the inspector's foot (Blueprint 9B's "Live
+    /// Solver", with the reactions, or why a structure can't be solved).
+    fn status(&self, _drawing: &Drawing) -> Option<String> {
+        None
+    }
+
     fn tools(&self, tab: usize) -> Vec<Tool>;
 
     fn palette(&self, drawing: &Drawing, tab: usize) -> Vec<PaletteGroup>;

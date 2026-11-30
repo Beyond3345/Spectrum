@@ -448,6 +448,7 @@ impl ComposerView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let label = div()
+            .max_w_full()
             .flex()
             .items_center()
             .gap(px(4.))
@@ -535,7 +536,8 @@ impl ComposerView {
             _ => false,
         };
         if beside {
-            row.items_center()
+            row.flex_wrap()
+                .items_center()
                 .justify_between()
                 .child(label)
                 .child(control)
@@ -619,11 +621,16 @@ impl ComposerView {
                 false,
             )));
         }
-        let output = editor
-            .session
-            .studio()
-            .zip(editor.session.drawing())
-            .map_or("", |(s, d)| s.output(d));
+        let shown = editor.session.studio().zip(editor.session.drawing());
+        if let Some(status) = shown.as_ref().and_then(|(s, d)| s.status(d)) {
+            panel = panel.child(
+                div()
+                    .text_size(px(10.5))
+                    .text_color(theme.text_secondary)
+                    .child(status),
+            );
+        }
+        let output = shown.map_or("", |(s, d)| s.output(d));
         panel.child(
             div()
                 .mt_auto()
