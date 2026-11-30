@@ -14,6 +14,14 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Instant;
 
+fn startup_phase(started: Instant, phase: &str) {
+    tracing::debug!(
+        elapsed_us = started.elapsed().as_micros(),
+        phase,
+        "startup phase"
+    );
+}
+
 /// A `file://` URL from Finder's Open as a path.
 fn file_path(url: &str) -> Option<PathBuf> {
     url::Url::parse(url).ok()?.to_file_path().ok()
@@ -47,6 +55,7 @@ fn main() -> ExitCode {
         )
         .with_writer(std::io::stderr)
         .init();
+    startup_phase(started, "logging ready");
     let paths = match AppPaths::system() {
         Ok(paths) => paths,
         Err(err) => {
@@ -72,6 +81,7 @@ fn main() -> ExitCode {
             None
         }
     };
+    startup_phase(started, "paths and single instance ready");
     if let Err(err) = spectrum_app::runtime::init() {
         tracing::error!(%err, "can't start");
         return ExitCode::FAILURE;
@@ -80,23 +90,16 @@ fn main() -> ExitCode {
     // 2.8's settings brought over once, and whether this is a fresh computer's first start
     let first_run = match setup::prepare_start(&paths, &legacy::system_locations()) {
         Ok(state) => {
-            let listed =
-                project::load_registry(&paths.registry_file()).map_or(0, |r| r.projects.len());
-            state.first_run_due(listed)
+            state.first_run_due(0)
+                && project::load_registry(&paths.registry_file())
+                    .map_or(true, |r| r.projects.is_empty())
         }
         Err(err) => {
             tracing::warn!(%err, "can't settle the first start");
             false
         }
     };
-    // the proxy, off the main thread: scutil and the login shell take a moment; Launch Services
-    // and the registry too
-    let found = paths.clone();
-    std::thread::spawn(move || {
-        spectrum_app::log_resources(&found);
-        net::use_proxy(net::discover(&found));
-        spectrum_app::default_apps::on_start(&found.data_dir);
-    });
+    startup_phase(started, "runtime and setup ready");
 
     // files from Finder, Explorer and later launches, opened in the window once it's there
     let (opened_tx, mut opened_rx) = futures::channel::mpsc::unbounded::<Vec<PathBuf>>();
@@ -110,21 +113,22 @@ fn main() -> ExitCode {
         let _ = opened_tx.unbounded_send(named.clone());
     }
     let app = gpui_kit::application().with_assets(spectrum_ui::Assets);
+    startup_phase(started, "GPUI application created");
     app.on_open_urls(move |urls| {
         let _ = opened_tx.unbounded_send(urls.iter().filter_map(|u| file_path(u)).collect());
     });
     app.run(move |cx| {
-        tracing::debug!(elapsed_ms = started.elapsed().as_millis(), "platform up");
+        startup_phase(started, "GPUI platform ready");
         // the appearance Settings keep, before the first frame
         let settings =
             spectrum_core::settings::load_app_settings(&paths.settings_file()).unwrap_or_default();
+        startup_phase(started, "settings loaded");
         spectrum_app::init(
             spectrum_app::settings::apply::theme_mode(&settings),
             spectrum_app::settings::apply::colour_style(&settings),
             cx,
         );
-        tracing::debug!(elapsed_ms = started.elapsed().as_millis(), "theme applied");
-        spectrum_app::update::start(&paths, cx);
+        startup_phase(started, "kit, bundled fonts, theme and bindings ready");
         // the Dock's Quit and logging out: write what can be written
         cx.on_app_quit(quit::on_app_quit).detach();
 
@@ -157,6 +161,7 @@ fn main() -> ExitCode {
             ..WindowOptions::default()
         };
         let waiting = !named.is_empty();
+        let services = paths.clone();
         let opened = gpui_kit::open_window(options, cx, |window, cx| {
             // the close button quits, writing changed files first
             window.on_window_should_close(cx, |_, cx| {
@@ -164,7 +169,8 @@ fn main() -> ExitCode {
                 false
             });
             cx.new(|cx| {
-                let mut shell = ShellView::new(paths, window, cx);
+                let mut shell = ShellView::with_settings(paths, &settings, window, cx);
+                startup_phase(started, "Home shell constructed");
                 if first_run && !waiting {
                     shell.show_first_run(window, cx);
                 }
@@ -173,7 +179,17 @@ fn main() -> ExitCode {
         });
         match opened {
             Ok((handle, shell)) => {
-                tracing::info!(elapsed_ms = started.elapsed().as_millis(), "window open");
+                // GPUI draws the initial frame before open_window returns.
+                tracing::info!(elapsed_us = started.elapsed().as_micros(), "window open");
+                cx.defer(move |cx| {
+                    let found = services.clone();
+                    std::thread::spawn(move || {
+                        net::use_proxy(net::discover(&found));
+                        spectrum_app::log_resources(&found);
+                        spectrum_app::default_apps::on_start(&found.data_dir);
+                    });
+                    spectrum_app::update::start(&services, cx);
+                });
                 cx.spawn(async move |cx| {
                     while let Some(paths) = opened_rx.next().await {
                         let _ = handle.update(cx, |_, window, cx| {

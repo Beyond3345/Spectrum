@@ -3,7 +3,7 @@
 //! headings the workspace gives it ([`PdfPanel::set_source_contents`]). Pages has a thumbnail of
 //! each page, drawn while near the view, the page being read outlined. A click goes there.
 
-use super::{Image, PdfPanel, PdfPanelEvent, to_image};
+use super::{Image, PdfPanel, PdfPanelEvent, drop_textures, to_image};
 use crate::engine::{PixelRect, RenderRequest, page_pixels};
 use crate::nav::OutlineEntry;
 use gpui_kit::{
@@ -83,9 +83,7 @@ impl PdfPanel {
 
     pub(super) fn drop_thumbs(&mut self, cx: &mut Context<Self>) {
         self.thumb_jobs.clear();
-        for (_, image) in self.thumbs.drain() {
-            cx.drop_image(image, None);
-        }
+        drop_textures(self.thumbs.drain().map(|(_, image)| image).collect(), cx);
     }
 
     /// The bookmark being read: the last one at or above the top of the view.
@@ -338,11 +336,12 @@ impl PdfPanel {
             let middle = pages.first().copied().unwrap_or(0);
             let mut held: Vec<usize> = self.thumbs.keys().copied().collect();
             held.sort_by_key(|p| std::cmp::Reverse(p.abs_diff(middle)));
-            for page in held.into_iter().take(self.thumbs.len() - KEPT_THUMBS) {
-                if let Some(image) = self.thumbs.remove(&page) {
-                    cx.drop_image(image, None);
-                }
-            }
+            let evicted = held
+                .into_iter()
+                .take(self.thumbs.len() - KEPT_THUMBS)
+                .filter_map(|page| self.thumbs.remove(&page))
+                .collect();
+            drop_textures(evicted, cx);
         }
         for &page in pages {
             if self.thumbs.contains_key(&page) || self.thumb_jobs.contains_key(&page) {
@@ -371,7 +370,7 @@ impl PdfPanel {
                     let image: Option<Image> = bitmap.and_then(to_image);
                     if let (Some(image), true) = (image, panel.thumbs_doc == key) {
                         if let Some(old) = panel.thumbs.insert(page, image) {
-                            cx.drop_image(old, None);
+                            drop_textures(vec![old], cx);
                         }
                         cx.notify();
                     }
