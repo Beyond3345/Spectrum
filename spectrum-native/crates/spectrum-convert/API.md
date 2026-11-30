@@ -25,6 +25,13 @@ table writers. Depends on spectrum-core, spectrum-compile, spectrum-checkers (ma
   undefined_references, ok }`, with `floats_in_order()`.
 - `Note { file, line, text }`: what was approximated.
 - `Region { id, kind, file, from, original }`: a part marked `spectrum:region` for tidying.
+- AI tidying (`spectrum_convert::tidy`, 2.8's `convertTidy.js`, LT3): `tidy_regions(&TidyRequest { root, main_file, regions,
+  to, options, skill: &TidySkill::parse(SKILL.md), model, token_limit: TOKEN_LIMIT, conversion: Some(&conversion) }, &ask,
+  on_step) -> Tidy { regions: Vec<TidiedRegion { result: Replaced|Skipped|Kept, answers, fault }>, left, changes:
+  Vec<FileChange { file, original, proposed }>, error }` (`.summary()` is 2.8's line). `ask: &Ask` is one model call
+  (system, user) -> `Result<String, String>`; the app wires the quick model. Every answer is checked (`read_answer`,
+  `check_replacement`) and compiled in a copy; the edits come back in `changes` for review and are never written; the
+  TODO comments and the notes are. `region_at`, `replace_region`, `user_message`, `worse`, `MAX_REGIONS`, `MAX_ANSWERS`.
 - `ConvertError::{Refused, Tool, Io}`: Display is user copy; `.notice() -> UserNotice`.
 - Composer flowcharts are compiled to PDFs until session 9b rewrites them.
 
