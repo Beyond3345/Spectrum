@@ -1,8 +1,10 @@
 //! The studios this build has. Sessions 9c–9e add theirs here: Circuits, Structures & Mechanics,
 //! Maths & Geometry, Plots & Data, and the rest of Graphs & Flow.
 
+pub(crate) mod form;
 pub mod graphs;
 pub(crate) mod kit;
+pub mod maths;
 pub mod structures;
 
 use crate::studio::Studios;
