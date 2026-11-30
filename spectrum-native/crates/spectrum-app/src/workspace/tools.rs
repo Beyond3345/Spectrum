@@ -1,5 +1,6 @@
 //! The Tools panel under the editor and the PDF: its tabs and the compile's summary; the Logs
-//! tab's body is `logs.rs`, Review's is `crate::review` (session 7c). Versions and GitHub arrive with 8b.
+//! tab's body is `logs.rs`, Review's is `crate::review` (session 7c), GitHub's is `crate::github` (8b).
+//! Versions still says it isn't in this build.
 
 use super::WorkspaceView;
 use super::view::not_built;
@@ -59,11 +60,16 @@ impl WorkspaceView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let logs = self.tools_tab == ToolsTab::Logs;
-        let body = match self.review_panel().filter(|_| !logs) {
-            Some(review) => gpui_kit::div()
+        let own = match self.tools_tab {
+            ToolsTab::Review => self.review_panel().map(|p| p.clone().into_any_element()),
+            ToolsTab::Github => self.github_panel().map(|p| p.clone().into_any_element()),
+            _ => None,
+        };
+        let body = match own {
+            Some(panel) => gpui_kit::div()
                 .flex_1()
                 .min_h_0()
-                .child(review.clone())
+                .child(panel)
                 .into_any_element(),
             None => self.logs_body(theme, cx),
         };
@@ -86,8 +92,10 @@ impl WorkspaceView {
                 .child(icon(glyph, 11., calm.fg))
                 .child(tab.name())
                 .on_click(cx.listener(move |this, _, window, cx| match tab {
-                    ToolsTab::Logs | ToolsTab::Review => this.set_tools_tab(tab, window, cx),
-                    _ => not_built(window, cx, tab.name(), "its own panel"),
+                    ToolsTab::Logs | ToolsTab::Review | ToolsTab::Github => {
+                        this.set_tools_tab(tab, window, cx);
+                    }
+                    ToolsTab::Versions => not_built(window, cx, tab.name(), "its own panel"),
                 }))
         });
         let hover = theme.bg_hover;

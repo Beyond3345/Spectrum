@@ -2,9 +2,10 @@
 //!
 //! `probe <step> <argument> …`: tries each step and prints one line for it,
 //! `<step> <argument> ok <result>` or `<step> <argument> denied <error>`.
-//! Steps: `write` and `read` a file, `connect` to an address, `env` a variable, `echo` stdin
-//! to stdout, `sleep` seconds, `breakaway` (start a process outside the job), `child` (run the
-//! rest of the line in a process of its own).
+//! Steps: `write` and `read` a file, `connect` to an address, `env` a variable, `temp` (write a
+//! file in the temporary folder and say where), `echo` stdin to stdout, `sleep` seconds,
+//! `breakaway` (start a process outside the job), `child` (run the rest of the line in a
+//! process of its own).
 
 use std::io::Write;
 use std::net::{SocketAddr, TcpStream};
@@ -24,6 +25,12 @@ fn main() -> ExitCode {
             "read" => std::fs::read_to_string(argument).map_err(|e| e.to_string()),
             "connect" => connect(argument),
             "env" => Ok(std::env::var(argument).unwrap_or_default()),
+            "temp" => {
+                let made = std::env::temp_dir().join("probe.tmp");
+                std::fs::write(&made, "written by the probe")
+                    .map(|()| made.display().to_string())
+                    .map_err(|e| format!("{}: {e}", made.display()))
+            }
             "echo" => std::io::copy(&mut std::io::stdin(), &mut out)
                 .map(|bytes| bytes.to_string())
                 .map_err(|e| e.to_string()),

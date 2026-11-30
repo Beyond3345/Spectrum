@@ -255,17 +255,25 @@ pub fn review(base: &str, mine: &str, theirs: &str) -> Review {
 
 /// The file with every change taken: what the review shows on the right.
 pub fn target(r: &Review) -> String {
-    build(&r.mine, &r.hunks, |_, h| Some(h.lines.clone()))
+    let text = build(&r.mine, &r.hunks, |_, h| Some(h.lines.clone()));
+    match r.eol {
+        Some((_, to)) => with_eol(&text, to),
+        None => text,
+    }
+}
+
+fn file_eol(lines: &[String]) -> Eol {
+    if lines.iter().any(|l| l.ends_with("\r\n")) {
+        Eol::CrLf
+    } else {
+        Eol::Lf
+    }
 }
 
 /// Text typed in a hunk's editor as the lines that hunk puts in: the file's line endings, and a line end
 /// after the last line where one belongs.
 pub fn edited_lines(r: &Review, hunk: &Hunk, text: &str) -> Vec<String> {
-    let eol = if r.mine.iter().any(|l| l.ends_with("\r\n")) {
-        Eol::CrLf
-    } else {
-        Eol::Lf
-    };
+    let eol = file_eol(&r.mine);
     let mut lines = to_lines(&with_eol(text, eol));
     let ends = match hunk.lines.last() {
         Some(last) => last.ends_with('\n'),
@@ -291,6 +299,12 @@ pub fn edit_text(lines: &[String]) -> String {
 /// The lines an overlap's Take both puts in: the user's own, then the agent's.
 pub fn both(r: &Review, hunk: &Hunk) -> Vec<String> {
     let mut lines = r.mine[hunk.start..hunk.end].to_vec();
+    if !hunk.lines.is_empty()
+        && let Some(last) = lines.last_mut()
+        && !last.ends_with('\n')
+    {
+        last.push_str(file_eol(&r.mine).text());
+    }
     lines.extend(hunk.lines.iter().cloned());
     lines
 }

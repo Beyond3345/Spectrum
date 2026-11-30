@@ -151,6 +151,7 @@ pub struct AgentPanel {
     /// The open changes, each against the file as it is now.
     pub(super) tray: Vec<TrayChange>,
     pub(super) tray_task: Task<()>,
+    pub(super) open_task: Task<()>,
     pub(super) review: Option<super::review::ReviewState>,
     pub(super) sitting: Sitting,
     /// An apply the workspace is making: (paths, what is left of a single file's change once written).
@@ -279,6 +280,7 @@ impl AgentPanel {
             plan: PlanDraft::default(),
             tray: Vec::new(),
             tray_task: Task::ready(()),
+            open_task: Task::ready(()),
             review: None,
             sitting: Sitting::default(),
             applying: None,
@@ -440,31 +442,36 @@ impl AgentPanel {
             return;
         }
         let root = self.root.clone();
-        cx.spawn(async move |this, cx| {
+        self.open_task = cx.spawn(async move |this, cx| {
             let loaded = cx
                 .background_spawn(async move { thread::load(&root, &id) })
                 .await;
-            let _ = this.update(cx, |this, cx| match loaded {
-                Ok(mut t) => {
-                    // a pre-2.0 Edit chat continues here as an agent thread (AG28)
-                    t.agent = true;
-                    this.base = Some(t.updated_at.clone());
-                    this.told.persona = t.persona.as_ref().and_then(|id| {
-                        told::saved_personas(cx).0.into_iter().find(|p| p.id == *id)
-                    });
-                    this.thread = t;
-                    this.after_switch(cx);
+            let _ = this.update(cx, |this, cx| {
+                if this.running.is_some() {
+                    return;
                 }
-                Err(err) => tracing::warn!(%err, "thread not opened"),
+                match loaded {
+                    Ok(mut t) => {
+                        // a pre-2.0 Edit chat continues here as an agent thread (AG28)
+                        t.agent = true;
+                        this.base = Some(t.updated_at.clone());
+                        this.told.persona = t.persona.as_ref().and_then(|id| {
+                            told::saved_personas(cx).0.into_iter().find(|p| p.id == *id)
+                        });
+                        this.thread = t;
+                        this.after_switch(cx);
+                    }
+                    Err(err) => tracing::warn!(%err, "thread not opened"),
+                }
             });
-        })
-        .detach();
+        });
     }
 
     pub fn new_thread(&mut self, cx: &mut Context<Self>) {
         if self.running.is_some() {
             return;
         }
+        self.open_task = Task::ready(());
         self.thread = new_thread();
         self.base = None;
         self.after_switch(cx);

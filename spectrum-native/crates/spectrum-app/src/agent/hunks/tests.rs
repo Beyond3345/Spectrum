@@ -353,3 +353,31 @@ fn one_checkpoint_per_sitting() {
     assert!(!sitting.due(false));
     assert!(sitting.due(true));
 }
+
+#[test]
+fn target_applies_line_ending_changes() {
+    let crlf = doc(4, |_| None, "\r\n");
+    let lf = doc(4, |i| (i == 2).then_some(Some("two")), "\n");
+    let r = review(&crlf, &crlf, &lf);
+    assert_eq!(target(&r), lf);
+
+    let eol_only = review(&crlf, &crlf, &doc(4, |_| None, "\n"));
+    assert_eq!(target(&eol_only), doc(4, |_| None, "\n"));
+}
+
+#[test]
+fn take_both_separates_last_line_without_trailing_newline() {
+    let r = review("a\nbase", "a\nmine", "a\ntheirs");
+    assert_eq!(r.hunks.len(), 1);
+    let combined = both(&r, &r.hunks[0]);
+    assert_eq!(combined, ["mine\n", "theirs"]);
+    let settled = settle(
+        &r,
+        &Choice {
+            apply: vec![0],
+            lines: HashMap::from([(0, combined)]),
+            ..Choice::default()
+        },
+    );
+    assert_eq!(settled.content.as_deref(), Some("a\nmine\ntheirs"));
+}

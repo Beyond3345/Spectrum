@@ -131,7 +131,10 @@ pub(crate) const EXPORT_SCALE: f32 = 4.;
 async fn first_page(pdf: &Path, scale: f32) -> Result<(u32, u32, Vec<u8>, (f32, f32)), String> {
     let engine = PdfEngine::shared().map_err(|e| e.to_string())?;
     let doc = engine.open(pdf).await.map_err(|e| e.to_string())?;
-    let size = *doc.pages.first().ok_or("The preview has no page.")?;
+    let Some(&size) = doc.pages.first() else {
+        engine.close(doc.id);
+        return Err("The preview has no page.".into());
+    };
     let (width, height) = page_pixels(size, scale);
     let drawn = engine
         .render(RenderRequest {

@@ -339,6 +339,7 @@ impl SettingsRepo {
                 side: &side,
                 message: &message,
                 checkpoint: false,
+                research: None,
             },
         )?;
         let r = open(&dir)?;
