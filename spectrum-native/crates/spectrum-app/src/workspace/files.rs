@@ -59,6 +59,18 @@ pub fn kind_of(rel: &Path) -> FileKind {
     }
 }
 
+/// Whether `rel` is a document a project can build: LaTeX, Typst or Markdown. `.bib`, images and
+/// folders are not. (A folder named `notes.md` would read as one; callers know a row's kind from
+/// `FileItem::is_dir` and only ask this of files.)
+pub fn is_main_document(rel: &Path) -> bool {
+    matches!(
+        rel.extension()
+            .map(|e| e.to_string_lossy().to_ascii_lowercase())
+            .as_deref(),
+        Some("tex" | "ltx" | "typ" | "md" | "markdown")
+    )
+}
+
 fn name_of(rel: &Path) -> String {
     rel.file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -141,6 +153,32 @@ pub fn expand_all(items: &[FileItem]) -> HashSet<PathBuf> {
 /// No folder open: what "Collapse all" leaves.
 pub fn collapse_all() -> HashSet<PathBuf> {
     HashSet::new()
+}
+
+/// The rows the Files pane shows under its filter: `visible` when the query is blank, else every
+/// row whose name or relative path contains it (letters compared case-insensitively), plus the
+/// folders above a matching file so the matches keep the tree's shape. Branches with no match are
+/// left out, and folders are drawn open while filtering (the sidebar's call), so a match deeper down
+/// is still on screen.
+pub fn filter_visible(items: &[FileItem], expanded: &HashSet<PathBuf>, query: &str) -> Vec<usize> {
+    let query = query.trim().to_lowercase();
+    if query.is_empty() {
+        return visible(items, expanded);
+    }
+    let mut keep: HashSet<PathBuf> = HashSet::new();
+    for item in items {
+        let path = item.rel.to_string_lossy().replace('\\', "/").to_lowercase();
+        if path.contains(&query) {
+            keep.insert(item.rel.clone());
+            keep.extend(ancestors(&item.rel));
+        }
+    }
+    items
+        .iter()
+        .enumerate()
+        .filter(|(_, item)| keep.contains(&item.rel))
+        .map(|(ix, _)| ix)
+        .collect()
 }
 
 /// The folders holding `rel`, innermost first.
@@ -344,6 +382,61 @@ mod tests {
             shown(&items, &none),
             ["main.tex", "refs.bib", "diagrams", "figures"]
         );
+    }
+
+    /// The filtered rows' labels, in tree order.
+    fn filter_labels<'a>(items: &'a [FileItem], query: &str) -> Vec<&'a str> {
+        filter_visible(items, &HashSet::new(), query)
+            .into_iter()
+            .map(|ix| items[ix].label.as_str())
+            .collect()
+    }
+
+    #[test]
+    fn only_documents_can_be_the_main_file() {
+        for doc in [
+            "main.tex",
+            "chapter.ltx",
+            "paper.typ",
+            "notes.md",
+            "README.markdown",
+            "chapters/Notes.MD",
+        ] {
+            assert!(is_main_document(Path::new(doc)), "{doc}");
+        }
+        for other in [
+            "refs.bib",
+            "plot.png",
+            "figures",
+            "diagrams/parts",
+            "main.pdf",
+            "main",
+        ] {
+            assert!(!is_main_document(Path::new(other)), "{other}");
+        }
+    }
+
+    #[test]
+    fn filtering_finds_names_case_insensitively_and_keeps_their_folders() {
+        let items = mockup();
+        let none = HashSet::new();
+        assert_eq!(filter_visible(&items, &none, ""), visible(&items, &none));
+        assert_eq!(filter_visible(&items, &none, "   "), visible(&items, &none));
+
+        // a file deep in the tree brings the folders above it
+        assert_eq!(
+            filter_labels(&items, "R.TEX"),
+            ["diagrams", "parts", "r.tex"]
+        );
+        assert_eq!(filter_labels(&items, "a.PNG"), ["figures", "a.png"]);
+        // a folder's own name matches, and its path carries the files under it
+        assert_eq!(
+            filter_labels(&items, "circuit"),
+            ["diagrams", "circuit.tex"]
+        );
+        assert_eq!(filter_labels(&items, "main"), ["main.tex"]);
+        // branches with no match are left out
+        assert_eq!(filter_labels(&items, "chapter"), Vec::<&str>::new());
     }
 
     #[test]
