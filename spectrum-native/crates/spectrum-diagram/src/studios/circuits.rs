@@ -410,6 +410,12 @@ impl Studio for Circuits {
         .is_some()
     }
 
+    fn sets_in_use(&self, drawing: &Drawing) -> Vec<String> {
+        read(drawing)
+            .map(|model| model.sets_in_use(&drawing.sets()))
+            .unwrap_or_default()
+    }
+
     fn style_fields(&self, drawing: &Drawing) -> Vec<Field> {
         let mut rows = style::style_fields(&style_of(drawing));
         let Ok(model) = read(drawing) else {

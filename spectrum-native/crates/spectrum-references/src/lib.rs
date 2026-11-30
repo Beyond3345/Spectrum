@@ -27,6 +27,7 @@ pub mod research;
 mod resolve;
 pub mod review;
 mod search;
+mod source;
 mod style_switch;
 mod suggest;
 mod text;
@@ -74,6 +75,10 @@ pub use html::{HtmlCitation, parse_html_meta, read_html_citation, title_fits_pag
 pub use http::{Endpoints, Http};
 pub use resolve::{Candidate, Found, FoundRecord, Resolver, title_match};
 pub use search::{Connection, SearchConfig, WebHit, reference_records, web_search};
+pub use source::{
+    Located, SourceAsk, SourceText, locate_source, place_quote, prepare_claim, quote_in,
+    read_source_answer, write_claim,
+};
 pub use style_switch::{
     BibSetup, CitationStandard, DocLanguage, Switched, detect_setup, one_edit, switch_standard,
 };

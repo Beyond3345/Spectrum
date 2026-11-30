@@ -286,13 +286,23 @@ impl AgentPanel {
                     context: u.context,
                     cost: u.cost,
                 });
+        // the turn running's model, else the thread's: a finished turn keeps its cost
         let model = self
             .running
             .as_ref()
-            .map(|r| r.live.model.clone())
-            .unwrap_or_default();
+            .map_or_else(|| self.model_now().to_owned(), |r| r.live.model.clone());
         let prices = self.prices.clone();
-        let price = move |m: &str| prices.as_ref().and_then(|p| p.price(m).copied());
+        let (own, currency) = self.own_prices.clone();
+        let price = move |m: &str| {
+            let dev = prices.as_ref().and_then(|p| p.price(m).copied());
+            match super::usage::own_price(&own, currency, m) {
+                Some((mut p, currency)) => {
+                    p.context = dev.and_then(|d| d.context);
+                    Some((p, currency))
+                }
+                None => dev.map(|p| (p, spectrum_core::settings::Currency::Usd)),
+            }
+        };
         let chips = super::usage::stats(&self.thread.messages, live, &model, &price);
         if chips.is_empty() {
             return None;

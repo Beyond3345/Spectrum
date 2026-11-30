@@ -92,6 +92,11 @@ impl Telling for AssistantPanel {
     fn show_instructions(&mut self, cx: &mut Context<Self>) {
         cx.emit(AssistantEvent::ShowInstructions);
     }
+
+    /// A8: the chat keeps its persona (saved with it once it has messages).
+    fn persona_picked(&mut self, cx: &mut Context<Self>) {
+        self.save_chat(cx);
+    }
 }
 
 /// The settings' personas (the starters while never set).

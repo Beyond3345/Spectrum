@@ -110,7 +110,9 @@ impl AssistantPanel {
             return;
         };
         let now = thread::now();
+        let persona = self.told.persona.as_ref().map(|p| p.id.clone());
         let t = &mut self.chats.thread;
+        t.persona = persona;
         let had = t.messages.len();
         let said: Vec<&Entry> = self
             .entries
@@ -188,6 +190,13 @@ impl AssistantPanel {
             }
         }
         self.chats.base = Some(t.updated_at.clone());
+        // the persona the chat was kept with (A8); one deleted since gives the default instructions
+        self.told.persona = t.persona.as_ref().and_then(|id| {
+            super::told::saved_personas(cx)
+                .0
+                .into_iter()
+                .find(|p| p.id == *id)
+        });
         self.chats.thread = t;
         self.scroll.scroll_to_bottom();
         cx.notify();

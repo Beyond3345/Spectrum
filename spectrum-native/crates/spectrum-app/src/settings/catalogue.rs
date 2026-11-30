@@ -427,6 +427,38 @@ fn set_search_key(settings: &mut AppSettings, provider: &str, key: String) {
     }
 }
 
+/// A connection is on when it is the default (which can't be switched off) or in `searchConnections`.
+fn search_on(settings: &AppSettings, provider: &str) -> bool {
+    stored(&settings.search_provider) == provider
+        || settings.search_connections.iter().any(|p| p == provider)
+}
+
+/// 2.8's connection switch: on adds it to `searchConnections`, off takes it out; the default stays on.
+fn set_search_on(settings: &mut AppSettings, provider: &str, on: bool) {
+    if stored(&settings.search_provider) == provider {
+        return;
+    }
+    settings.search_connections.retain(|p| p != provider);
+    if on {
+        settings.search_connections.push(provider.to_owned());
+    }
+}
+
+/// A connection's switch (WS2): several kept on at once, tried after the default in this order.
+macro_rules! search_switch {
+    ($label:literal, $help:literal, $provider:literal) => {
+        Field {
+            label: $label,
+            help: $help,
+            keys: &["searchConnections"],
+            kind: Kind::Toggle(
+                |s| search_on(s, $provider),
+                |s, v| set_search_on(s, $provider, v),
+            ),
+        }
+    };
+}
+
 macro_rules! search_key_row {
     ($label:literal, $help:literal, $provider:literal) => {
         Field {
@@ -1326,6 +1358,42 @@ pub fn fields(pane: Pane) -> Vec<Field> {
                 search_provider
             ),
             heading("Search connections"),
+            search_switch!(
+                "Model’s built-in web search",
+                "Native web search on supported OpenAI or Claude APIs; others use the connections below",
+                "llm"
+            ),
+            search_switch!(
+                "OpenAlex",
+                "Papers, preprints, books and theses with full details for BibTeX",
+                "openalex"
+            ),
+            search_switch!(
+                "Semantic Scholar",
+                "Papers in every field with authors, venue and DOI",
+                "semanticscholar"
+            ),
+            search_switch!(
+                "SerpApi",
+                "Google Scholar, Google or Baidu results",
+                "serpapi"
+            ),
+            search_switch!(
+                "Exa",
+                "Publication details for references, the web for chat",
+                "exa"
+            ),
+            search_switch!("Tavily", "Citable sources first, with dates", "tavily"),
+            search_switch!(
+                "Brave Search",
+                "Citable sources first for references",
+                "brave"
+            ),
+            search_switch!(
+                "DDGS",
+                "Google, Bing, DuckDuckGo and others through Python’s ddgs; no key",
+                "ddgs"
+            ),
             search_key_row!(
                 "OpenAlex API key (optional)",
                 "Raises the daily limit; the Research panel uses it too",

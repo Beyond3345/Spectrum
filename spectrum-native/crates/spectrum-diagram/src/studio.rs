@@ -464,6 +464,11 @@ pub trait Studio: Send + Sync {
     ) -> bool;
 
     /// The header's Style menu (the drawing's own conventions); empty hides the button.
+    /// The symbol sets the drawing has parts from, which its Symbol sets rows can't take away.
+    fn sets_in_use(&self, _drawing: &Drawing) -> Vec<String> {
+        Vec::new()
+    }
+
     fn style_fields(&self, _drawing: &Drawing) -> Vec<Field> {
         Vec::new()
     }

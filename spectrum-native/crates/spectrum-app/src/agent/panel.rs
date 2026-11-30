@@ -170,6 +170,11 @@ pub struct AgentPanel {
     /// Thoughts the user opened.
     pub(super) open_thoughts: BTreeSet<usize>,
     pub(super) prices: Option<spectrum_ai::PriceList>,
+    /// The user's own prices in Settings › Models and the pane's currency (AG5).
+    pub(super) own_prices: (
+        std::collections::BTreeMap<String, serde_json::Value>,
+        spectrum_core::settings::Currency,
+    ),
     pub(super) model: Option<Arc<dyn Model>>,
     /// The main provider's models for the model menu (AG3), and the one Settings names.
     pub(super) models: Vec<(String, String)>,
@@ -309,6 +314,7 @@ impl AgentPanel {
             fix_offer: false,
             open_thoughts: BTreeSet::new(),
             prices: None,
+            own_prices: Default::default(),
             model: None,
             models: Vec::new(),
             settings_model: String::new(),
@@ -455,8 +461,9 @@ impl AgentPanel {
             return;
         };
         // with auto prices off, only what Update now fetched (S-MO4)
-        let auto = spectrum_core::settings::load_app_settings(&paths.settings_file())
-            .map_or(true, |s| s.auto_prices);
+        let settings = spectrum_core::settings::load_app_settings(&paths.settings_file()).ok();
+        let auto = settings.as_ref().is_none_or(|s| s.auto_prices);
+        let own = settings.map(|s| (s.model_prices, s.currency));
         let data = paths.data_dir;
         let prices = crate::runtime::spawn_tokio(async move {
             let cache = spectrum_ai::PriceCache::new(&data);
@@ -467,12 +474,16 @@ impl AgentPanel {
             }
         });
         cx.spawn(async move |this, cx| {
-            if let Ok(prices) = prices.await {
-                let _ = this.update(cx, |this, cx| {
-                    this.prices = Some(prices);
-                    cx.notify();
-                });
-            }
+            let prices = prices.await.ok();
+            let _ = this.update(cx, |this, cx| {
+                if let Some(own) = own {
+                    this.own_prices = own;
+                }
+                if prices.is_some() {
+                    this.prices = prices;
+                }
+                cx.notify();
+            });
         })
         .detach();
     }

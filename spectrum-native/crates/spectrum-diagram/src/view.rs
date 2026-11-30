@@ -32,7 +32,7 @@ use spectrum_core::settings::{AppSettings, ComposerGrid};
 use spectrum_editor::{EditorView, SharedDocument};
 use spectrum_theme::SpectrumTheme;
 use spectrum_ui::input::InputState;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -281,6 +281,9 @@ pub struct ComposerView {
     /// The editor's document as it is there, unsaved changes and all: Import table… lists its
     /// tables first. Set by the app through `ComposerView::set_open_document`.
     pub(crate) open_document: Option<(String, String)>,
+    /// The packages and TikZ libraries the project's preamble loads, for the Symbol sets rows' clash
+    /// notes (DC24); `None` until the app has read them.
+    pub(crate) project_loads: Option<(HashSet<String>, HashSet<String>)>,
     /// The Import table… sheet, while it is open.
     import: Option<import_table::ImportSheet>,
     /// Bumped whenever the sheet opens or closes, so an older scan never lands in a newer sheet.
@@ -319,6 +322,7 @@ impl ComposerView {
             first_tool: None,
             thumbs: widgets::Thumbs::default(),
             open_document: None,
+            project_loads: None,
             import: None,
             import_scan: 0,
             load: None,
@@ -359,6 +363,18 @@ impl ComposerView {
     /// Import table… lists its tables first. None when no document is open.
     pub fn set_open_document(&mut self, document: Option<(String, String)>) {
         self.open_document = document;
+    }
+
+    /// The packages and TikZ libraries the project's preamble loads (empty for a project that isn't
+    /// LaTeX), so each Symbol sets row says whether it clashes with them.
+    pub fn set_project_loads(
+        &mut self,
+        packages: HashSet<String>,
+        libraries: HashSet<String>,
+        cx: &mut Context<Self>,
+    ) {
+        self.project_loads = Some((packages, libraries));
+        cx.notify();
     }
 
     /// Settings changed in the app: the canvas, tool keys and defaults follow.

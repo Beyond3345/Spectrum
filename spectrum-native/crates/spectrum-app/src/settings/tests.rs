@@ -290,3 +290,36 @@ fn stored_choices_read_back() {
     );
     assert_eq!(catalogue::parsed::<PdfPageDark>("mauve"), None);
 }
+
+/// WS2: each connection has its switch; the default stays on, the others go in and out of
+/// `searchConnections` in the order they're switched on.
+#[test]
+fn each_search_connection_switches_on_and_off_but_the_default_stays() {
+    let switches: Vec<catalogue::Field> = fields(Pane::Search)
+        .into_iter()
+        .filter(|f| matches!(f.kind, Kind::Toggle(..)) && f.keys == ["searchConnections"])
+        .collect();
+    assert_eq!(switches.len(), 8);
+    let switch = |label: &str| match switches.iter().find(|f| f.label == label).map(|f| f.kind) {
+        Some(Kind::Toggle(get, set)) => (get, set),
+        _ => panic!("{label}"),
+    };
+    let mut settings = spectrum_core::AppSettings {
+        search_provider: spectrum_core::settings::SearchProvider::Exa,
+        search_connections: Vec::new(),
+        ..Default::default()
+    };
+    let (exa_on, exa_set) = switch("Exa");
+    assert!(exa_on(&settings), "the default is on");
+    exa_set(&mut settings, false);
+    assert!(exa_on(&settings), "and stays on");
+    let (ddgs_on, ddgs_set) = switch("DDGS");
+    let (brave_on, brave_set) = switch("Brave Search");
+    assert!(!ddgs_on(&settings));
+    ddgs_set(&mut settings, true);
+    brave_set(&mut settings, true);
+    assert!(ddgs_on(&settings) && brave_on(&settings));
+    assert_eq!(settings.search_connections, ["ddgs", "brave"]);
+    ddgs_set(&mut settings, false);
+    assert_eq!(settings.search_connections, ["brave"]);
+}

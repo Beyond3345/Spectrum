@@ -5,9 +5,10 @@
 use super::canvas::{CanvasColours, paint_glyph};
 use super::widgets::{alpha, heading, tag, tag_button};
 use super::{ComposerView, Editor, FieldInput};
+use crate::draw::sets::{Names, set_status};
 use crate::studio::{Field, FieldKind, FieldValue, Inspector, Part, SETS_FOLD, StudioId};
 use gpui_kit::{
-    AnyElement, Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, Window,
+    AnyElement, Context, Div, FontWeight, IntoElement, ParentElement, SharedString, Styled, Window,
     canvas, div, prelude::*, px,
 };
 use spectrum_editor::keymap;
@@ -444,6 +445,7 @@ impl ComposerView {
     fn field_row(
         editor: &Editor,
         field: &Field,
+        project: Option<&(Names, Names)>,
         theme: &SpectrumTheme,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -535,7 +537,7 @@ impl ComposerView {
             FieldKind::Choice(_) => field.label.chars().count() + chosen <= 22,
             _ => false,
         };
-        if beside {
+        let row = if beside {
             row.flex_wrap()
                 .items_center()
                 .justify_between()
@@ -548,11 +550,55 @@ impl ComposerView {
                 .child(label)
                 .child(div().flex().max_w_full().overflow_hidden().child(control))
                 .into_any_element()
+        };
+        // a Symbol sets row says what it adds and whether that clashes with the preamble (DC24)
+        match field.id.strip_prefix("set:") {
+            Some(set) => div()
+                .flex()
+                .flex_col()
+                .gap(px(2.))
+                .child(row)
+                .child(Self::set_note(editor, set, project, theme))
+                .into_any_element(),
+            None => row,
         }
+    }
+
+    /// A Symbol sets row's note under it: what the set adds and its state, then a clash's reason.
+    fn set_note(
+        editor: &Editor,
+        set: &str,
+        project: Option<&(Names, Names)>,
+        theme: &SpectrumTheme,
+    ) -> Div {
+        let in_use = editor
+            .session
+            .studio()
+            .zip(editor.session.drawing())
+            .is_some_and(|(s, d)| s.sets_in_use(d).iter().any(|u| u == set));
+        let (note, clash) = set_status(set, in_use, project.map(|(p, l)| (p, l)));
+        let hint = |text: String, error: bool| {
+            div()
+                .text_size(px(10.5))
+                .text_color(if error {
+                    theme.red
+                } else {
+                    theme.text_tertiary
+                })
+                .child(text)
+        };
+        let error = clash.as_ref().is_some_and(|c| !c.fixed);
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(2.))
+            .child(hint(note, error))
+            .children(clash.map(|c| hint(c.message.to_owned(), !c.fixed)))
     }
 
     pub(super) fn inspector(
         editor: &Editor,
+        project: Option<&(Names, Names)>,
         theme: &SpectrumTheme,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
@@ -605,7 +651,7 @@ impl ComposerView {
                         }
                         last_fold = field.fold;
                         if open {
-                            panel = panel.child(Self::field_row(editor, field, theme, cx));
+                            panel = panel.child(Self::field_row(editor, field, project, theme, cx));
                         }
                     }
                     if !editor.selection.is_empty() {

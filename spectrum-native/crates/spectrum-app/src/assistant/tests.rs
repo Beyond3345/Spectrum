@@ -244,6 +244,9 @@ fn a_chat_is_kept_with_its_model_and_opened_again(cx: &mut TestAppContext) {
             p.set_root(root.clone(), cx);
             p.chats.models = vec![("m-1".into(), "One".into()), ("m-2".into(), "Two".into())];
             p.chats.thread.model = Some("m-2".into());
+            // A8: the persona picked is kept with the chat
+            let starter = spectrum_ai::personas::personas(&serde_json::Value::Null)[1].clone();
+            p.set_persona(Some(starter), cx);
             p.send(Ask::Chat("What does this section say?".into()), cx);
         });
     });
@@ -257,11 +260,20 @@ fn a_chat_is_kept_with_its_model_and_opened_again(cx: &mut TestAppContext) {
     assert_eq!(listed[0].title, "What does this section say?");
     let saved = crate::agent::thread::load(&root, &listed[0].id).unwrap();
     assert_eq!(saved.model.as_deref(), Some("m-2"));
+    let persona = spectrum_ai::personas::personas(&serde_json::Value::Null)[1]
+        .id
+        .clone();
+    assert_eq!(saved.persona.as_deref(), Some(persona.as_str()));
     assert_eq!(saved.messages.len(), 2);
     // not one of the agent's threads
     assert_eq!(crate::agent::thread::list(&root).len(), 0);
 
-    cx.update(|_, cx| panel.update(cx, AssistantPanel::new_chat));
+    cx.update(|_, cx| {
+        panel.update(cx, |p, cx| {
+            p.new_chat(cx);
+            p.set_persona(None, cx);
+        });
+    });
     assert!(cx.read(|cx| panel.read(cx).entries.is_empty()));
     let id = listed[0].id.clone();
     cx.update(|_, cx| panel.update(cx, |p, cx| p.open_chat(&id, cx)));
@@ -271,6 +283,7 @@ fn a_chat_is_kept_with_its_model_and_opened_again(cx: &mut TestAppContext) {
         assert_eq!(p.entries.len(), 2);
         assert!(p.entries[0].user && !p.entries[1].user);
         assert_eq!(p.chats.thread.id, id);
+        assert_eq!(p.persona().map(|p| p.id.as_str()), Some(persona.as_str()));
     });
     cx.update(|_, cx| panel.update(cx, |p, cx| p.remove_chat(id.clone(), cx)));
     cx.run_until_parked();

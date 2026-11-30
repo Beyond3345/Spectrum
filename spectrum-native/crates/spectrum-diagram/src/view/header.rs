@@ -658,7 +658,12 @@ impl ComposerView {
                 .children(Self::preview_pane(editor, theme, cx)),
         );
         if drawing {
-            row = row.child(Self::inspector(editor, theme, cx));
+            row = row.child(Self::inspector(
+                editor,
+                self.project_loads.as_ref(),
+                theme,
+                cx,
+            ));
         }
         div()
             .flex_1()
