@@ -18,7 +18,8 @@ use serde_json::{Map, Value, json};
 fn draw(preset: &str, more: &Value, style: &Value) -> Drawn {
     let preset = preset_for(preset).unwrap();
     let style = style.as_object().cloned().unwrap_or_default();
-    (preset.draw)(&preset.values.with(more), &style)
+    let values = preset.values_of(&Value::Object(preset.values.with(more).0));
+    (preset.draw)(&values, &style)
 }
 
 fn body(preset: &str, more: &Value, style: &Value) -> String {
