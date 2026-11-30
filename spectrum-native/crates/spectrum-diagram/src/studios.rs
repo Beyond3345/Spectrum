@@ -6,6 +6,7 @@ pub(crate) mod form;
 pub mod graphs;
 pub(crate) mod kit;
 pub mod maths;
+pub mod plots;
 pub mod structures;
 
 use crate::studio::Studios;
