@@ -51,6 +51,8 @@ pub(crate) struct PaneState {
     pub device_cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     pub zotero: Option<spectrum_references::ZoteroStatus>,
     pub mcp: Option<Vec<spectrum_ai::mcp::McpServer>>,
+    /// Check's answer for each MCP server, by name.
+    pub mcp_checks: std::collections::HashMap<String, super::mcp_check::CheckState>,
     /// The shortcut waiting for its keys, what was wrong with the last ones, and the key listener.
     pub recording: Option<&'static str>,
     pub record_problem: Option<(String, String)>,

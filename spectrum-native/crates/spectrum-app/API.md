@@ -138,6 +138,9 @@ the crate; the ledger links here.
 - Settings › Agents' cards (6f, `settings/agents.rs`): `Section::LocalAgents`, grouped by `Group`, each opening to its next
   step, program, adapter, login, key, network and Advanced; `SettingsView::set_agent_places(Places, open, cx)` for snapshots.
   `Section::NotYet` rows still read "Not in this build yet".
+- MCP servers' Check (AG47, `settings/people.rs`, `settings/mcp_check.rs`): a stdio row's Check starts its program off the
+  UI thread (`mcp_check::check`, 10 s at most: `initialize`, `notifications/initialized`, `tools/list`, then stopped) and
+  the row shows the tools' names or why it gave none. Streamable HTTP rows have no Check yet.
 - The Local agents tab (6f, `agent/local.rs`): `AgentPanel::set_local_places(Places, cx)` (shows the tab over fake install
   trees) and `show_local_events(task, Vec<AcpEvent>, cx)` (snapshots); Apply all goes out as `AgentPanelEvent::Apply`.
 - Snapshots: `SPECTRUM_SNAPSHOT=settings cargo test -p spectrum-app --test snapshot` renders `settings-*` alone (also in the full run),

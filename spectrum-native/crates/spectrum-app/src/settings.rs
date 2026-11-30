@@ -11,6 +11,7 @@ pub mod catalogue;
 mod engines;
 mod languages;
 mod lists;
+pub(crate) mod mcp_check;
 mod opening;
 mod people;
 mod providers;
