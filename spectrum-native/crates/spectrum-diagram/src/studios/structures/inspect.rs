@@ -137,8 +137,8 @@ fn part_fields(drawing: &Drawing, part: &Value) -> (String, Vec<Field>) {
                         .and_then(|r| r.get(end))
                         .is_some_and(|v| super::model::truthy(Some(v)))
                 };
-                out.push(toggle("release0", "Released at its start", release(0)));
-                out.push(toggle("release1", "Released at its end", release(1)));
+                out.push(toggle("release0", "Start released", release(0)));
+                out.push(toggle("release1", "End released", release(1)));
                 out.push(number(
                     "EI",
                     "EI (relative)",
@@ -176,7 +176,7 @@ fn part_fields(drawing: &Drawing, part: &Value) -> (String, Vec<Field>) {
                         "Bend",
                     ));
                     out.push(folded(
-                        toggle("ghost", "Show the straight axis", on(bend, "ghost")),
+                        toggle("ghost", "Show its axis", on(bend, "ghost")),
                         "Bend",
                     ));
                     out.push(folded(
@@ -226,7 +226,7 @@ fn part_fields(drawing: &Drawing, part: &Value) -> (String, Vec<Field>) {
             ));
             place_fields(part, length, &mut out);
             if part["on"].get("node").is_none() {
-                out.push(toggle("perp", "Square to its member", on(part, "perp")));
+                out.push(toggle("perp", "Square to member", on(part, "perp")));
             }
             if !on(part, "perp") {
                 out.push(number("angle", "Pushes towards (°)", num(part, "angle")));
@@ -263,13 +263,13 @@ fn part_fields(drawing: &Drawing, part: &Value) -> (String, Vec<Field>) {
                 num(part, "from"),
             ));
             out.push(number("to", format!("To x ({length})"), num(part, "to")));
-            out.push(toggle("perp", "Square to its member", on(part, "perp")));
+            out.push(toggle("perp", "Square to member", on(part, "perp")));
             if !on(part, "perp") {
                 out.push(number("angle", "Pushes towards (°)", num(part, "angle")));
             }
             out.push(toggle(
                 "projected",
-                "Per horizontal length (on plan)",
+                "Per plan length",
                 on(part, "projected"),
             ));
             out.push(typed("label", "Label", text(part, "label")));
@@ -279,7 +279,7 @@ fn part_fields(drawing: &Drawing, part: &Value) -> (String, Vec<Field>) {
             out.push(choice(
                 "dir",
                 "Measures",
-                &[("h", "Across"), ("v", "Up"), ("aligned", "Along the line")],
+                &[("h", "Across"), ("v", "Up"), ("aligned", "Along")],
                 text(part, "dir"),
             ));
             out.push(number(
@@ -302,7 +302,7 @@ fn part_fields(drawing: &Drawing, part: &Value) -> (String, Vec<Field>) {
         }
         "axes" => "Axes",
         "cut" => {
-            out.push(toggle("flip", "Keep the other side", on(part, "flip")));
+            out.push(toggle("flip", "Keep other side", on(part, "flip")));
             "Section cut"
         }
         _ => {

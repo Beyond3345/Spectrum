@@ -71,7 +71,16 @@ const LOOK_LABELS: [(&str, &str, &str); 3] = [
 pub(super) fn style_fields(drawing: &Drawing) -> Vec<Field> {
     let style = read_style(drawing.style());
     let model = drawing.model();
-    let mut out = vec![choice("view", "Shows", pairs(&VIEWS), style.view, None)];
+    // the views by names short enough for the inspector; the code's heading has 2.8's own
+    let views = [
+        ("loading", "Loading"),
+        ("fbd", "Free body"),
+        ("diagrams", "Free body + diagrams"),
+        ("forces", "Member forces"),
+        ("joint", "Joint free body"),
+        ("section", "Section free body"),
+    ];
+    let mut out = vec![choice("view", "Shows", pairs(&views), style.view, None)];
     if style.view == "joint" {
         let joints: Vec<(String, String)> = list(model, "nodes")
             .iter()
@@ -125,8 +134,8 @@ pub(super) fn style_fields(drawing: &Drawing) -> Vec<Field> {
         "Deflection",
         pairs(&[
             ("", "Not drawn"),
-            ("fit", "Fitted to the diagrams"),
-            ("times", "True, times a factor"),
+            ("fit", "Fitted"),
+            ("times", "True × factor"),
         ]),
         deflection,
         Some(DIAGRAMS),
@@ -142,7 +151,7 @@ pub(super) fn style_fields(drawing: &Drawing) -> Vec<Field> {
     }
     out.push(toggle(
         "positions",
-        "Mark x where the shear is zero",
+        "x at zero shear",
         style.positions,
         Some(DIAGRAMS),
     ));
@@ -180,14 +189,14 @@ pub(super) fn style_fields(drawing: &Drawing) -> Vec<Field> {
         .collect();
     out.push(choice(
         "units:convert",
-        "Units, numbers converted",
+        "Convert to",
         units.clone(),
         style.units.id,
         Some(NUMBERS),
     ));
     out.push(choice(
         "units:keep",
-        "Units, numbers kept",
+        "Relabel as",
         units,
         style.units.id,
         Some(NUMBERS),
@@ -202,7 +211,7 @@ pub(super) fn style_fields(drawing: &Drawing) -> Vec<Field> {
     ));
     out.push(toggle(
         "siUnits",
-        "Write units with siunitx",
+        "siunitx units",
         style.si_units,
         Some(NUMBERS),
     ));

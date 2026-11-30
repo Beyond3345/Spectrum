@@ -321,6 +321,7 @@ impl ComposerView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let label = div()
+            .max_w_full()
             .flex()
             .items_center()
             .gap(px(4.))
@@ -395,7 +396,9 @@ impl ComposerView {
         };
         let row = div().flex().gap(px(6.)).text_size(px(11.5));
         if matches!(field.kind, FieldKind::Toggle | FieldKind::Choice(_)) {
-            row.items_center()
+            // a switch or a menu that doesn't fit beside a long label goes under it
+            row.flex_wrap()
+                .items_center()
                 .justify_between()
                 .child(label)
                 .child(control)

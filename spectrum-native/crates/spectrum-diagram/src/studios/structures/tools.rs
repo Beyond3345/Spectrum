@@ -212,7 +212,7 @@ const SUPPORTS: [Entry; 6] = [
 ];
 const LOADS: [Entry; 8] = [
     ("force", "Point force", "point load P"),
-    ("udl", "Distributed (UDL)", "uniform load w"),
+    ("udl", "Uniform (UDL)", "distributed load w"),
     ("linear", "Linear load", "triangular varying load"),
     ("moment-ccw", "Moment ↺", "couple anticlockwise"),
     ("moment-cw", "Moment ↻", "couple clockwise"),

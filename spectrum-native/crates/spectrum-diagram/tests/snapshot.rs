@@ -165,6 +165,10 @@ mod mac {
             save(cx, window, &format!("composer-9d-{name}{tag}"));
             // everything selected: the inspector's rows for a selection
             if matches!(name, "beam" | "vectors") {
+                cx.update_window(window.into(), |_, window, cx| {
+                    view.update(cx, |v, cx| v.set_tab(Tab::Draw, window, cx));
+                })
+                .unwrap();
                 cx.simulate_keystrokes(window.into(), "cmd-a");
                 save(cx, window, &format!("composer-9d-{name}-selected{tag}"));
             }
