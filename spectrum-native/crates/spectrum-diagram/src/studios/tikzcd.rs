@@ -18,6 +18,7 @@ mod code;
 mod examples;
 mod model;
 mod parse;
+pub(crate) mod studio;
 
 #[cfg(test)]
 mod tests;

@@ -128,13 +128,13 @@ fn a_form_knows_its_preset() {
         assert!(form::draws(&drawn) && form::label(id).is_some(), "{id}");
     }
     assert_eq!(form::label("mohr"), Some("Mohr’s circle"));
-    assert_eq!(form::label("venn"), None, "Venn is another session's");
+    assert_eq!(form::label("venn"), Some("Venn diagram"));
     // a form this build doesn't have, and a drawing that isn't a form
-    let mut venn = drawing("mohr", &none, &none);
-    venn.set_model(json!({ "preset": "venn", "values": {} }));
-    assert_eq!(form::preset_id(&venn), None);
-    assert!(!form::draws(&venn) && form::to_code(&venn, &[]).is_err());
-    assert!(form::fields(&venn).is_empty() && form::scene(&venn).items.is_empty());
+    let mut unknown = drawing("mohr", &none, &none);
+    unknown.set_model(json!({ "preset": "not-a-preset", "values": {} }));
+    assert_eq!(form::preset_id(&unknown), None);
+    assert!(!form::draws(&unknown) && form::to_code(&unknown, &[]).is_err());
+    assert!(form::fields(&unknown).is_empty() && form::scene(&unknown).items.is_empty());
     let other = Drawing::new(
         DiagramLanguage::Tikz,
         Some("tikz"),

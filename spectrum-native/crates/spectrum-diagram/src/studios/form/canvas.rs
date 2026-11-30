@@ -393,6 +393,17 @@ impl Reader {
                     points.push(last);
                 }
                 rest = after;
+            } else if let Some(after) = rest.strip_prefix("rectangle") {
+                let (inner, after) = balanced(after.trim_start())?;
+                let far = point(&format!("({inner})"))?;
+                let start = last;
+                let points = &mut stretches.last_mut()?.0;
+                points.push(P::new(far.x, start.y));
+                points.push(far);
+                points.push(P::new(start.x, far.y));
+                stretches.last_mut()?.1 = true;
+                last = far;
+                rest = after;
             } else {
                 let after = rest.strip_prefix("node")?.trim_start();
                 let (options, after) = if after.starts_with('[') {
