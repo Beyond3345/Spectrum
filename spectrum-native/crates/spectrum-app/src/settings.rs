@@ -5,6 +5,7 @@
 //! Every change is written at once through `spectrum_core::settings::update_app_settings` (atomic,
 //! unknown fields kept) and handed to the shell (`SettingsEvent::Changed`), which applies it live.
 
+pub(crate) mod agents;
 pub mod apply;
 pub mod catalogue;
 mod engines;
@@ -301,7 +302,10 @@ impl SettingsView {
             }
             Pane::GitHub => self.load_github(cx),
             Pane::Zotero => self.load_zotero(cx),
-            Pane::Agents => self.load_mcp(cx),
+            Pane::Agents => {
+                self.load_mcp(cx);
+                self.load_agents(cx);
+            }
             Pane::Skills => self.load_skills(cx),
             _ => {}
         }
@@ -539,8 +543,8 @@ impl SettingsView {
             Section::PinnedSources => self.pinned_section(field, found, theme, cx),
             Section::Zotero => self.zotero_section(field, found, theme, cx),
             Section::Skills => self.skills_section(theme, window, cx),
-            // session 6f (agent cards) builds these; until then they say so
-            Section::LocalAgents | Section::NotYet => rows::not_yet(field, found, theme),
+            Section::LocalAgents => self.local_agents_section(field, found, theme, window, cx),
+            Section::NotYet => rows::not_yet(field, found, theme),
         }
     }
 }
