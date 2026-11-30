@@ -3,6 +3,7 @@
 //! `toFixed`, three decimals in code), colours as typed, and the labels kept clear of the drawing
 //! ([`labels`]).
 
+pub(crate) mod handwork;
 pub(crate) mod labels;
 
 use crate::format::{js_number, js_round};
