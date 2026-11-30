@@ -1,6 +1,7 @@
 //! The app's actions (verb-noun) and their key bindings: Cmd on macOS, Ctrl on Windows.
 
 use gpui_kit::{App, KeyBinding};
+use spectrum_theme::ToolsTab;
 
 gpui_kit::actions!(
     spectrum,
@@ -62,6 +63,21 @@ gpui_kit::actions!(
 // AI autocomplete, named as the editor's shortcut table (2e) binds it (Alt-/ in the editor);
 // the workspace answers it, as only it knows the models
 gpui_kit::actions!(editor, [SuggestCompletion]);
+
+/// Opens Settings on one of its panes (the Command Palette's "Settings: …" rows). The pane
+/// travels with the action, so no global has to be set first.
+#[derive(Clone, PartialEq, gpui_kit::Action)]
+#[action(namespace = spectrum, no_json, no_register)]
+pub struct OpenSettingsPane {
+    pub pane: crate::settings::catalogue::Pane,
+}
+
+/// Opens the Tools panel on one of its tabs (the Command Palette's "Tools: …" rows).
+#[derive(Clone, PartialEq, gpui_kit::Action)]
+#[action(namespace = spectrum, no_json, no_register)]
+pub struct OpenToolsTab {
+    pub tab: ToolsTab,
+}
 
 /// `mod-…` with the platform's command key.
 #[cfg(target_os = "macos")]
