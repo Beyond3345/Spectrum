@@ -42,7 +42,8 @@ fn icacls(arguments: &[&OsStr]) -> String {
 }
 
 /// A scratch folder with `work` (granted for writing), `bin` (the probe, granted for reading)
-/// and `outside` (never granted, and open to this user alone, whatever the temp folder inherits).
+/// and `outside` (never granted; whatever the temp folder inherits, it is the user's own as a
+/// folder of the profile is: owned by the user, open to the user, SYSTEM and Administrators).
 struct Bed {
     _dir: tempfile::TempDir,
     root: PathBuf,
@@ -77,8 +78,17 @@ impl Bed {
             user.as_ref(),
             "/grant:r".as_ref(),
             "*S-1-5-18:(OI)(CI)F".as_ref(),
+            "/grant:r".as_ref(),
+            "*S-1-5-32-544:(OI)(CI)F".as_ref(),
         ]);
         std::fs::write(bed.private(), "private").unwrap();
+        // what an administrator makes is the Administrators' by default: make it the user's
+        icacls(&[
+            bed.outside.as_os_str(),
+            "/setowner".as_ref(),
+            std::env::var_os("USERNAME").unwrap().as_ref(),
+            "/T".as_ref(),
+        ]);
         bed
     }
 
@@ -247,6 +257,17 @@ fn what_the_program_starts_is_as_confined() {
         assert_said(&output, tier, &format!("write {} ok", text(&inside)));
         assert_eq!(std::fs::read_to_string(&private).unwrap(), "private");
     }
+}
+
+/// Pipes without a name, as `CreatePipe` and Rust's `Command` make them (cmd's and
+/// PowerShell's pipelines too): Windows gives those the token's default access list, which
+/// names this run's identifier (`token::open_to_itself`).
+#[test]
+fn a_restricted_program_reads_its_child_through_a_pipe() {
+    let bed = Bed::new();
+    let tier = Tier::RestrictedLowIntegrity;
+    let output = bed.run(tier, &["piped", "SystemRoot"]);
+    assert_said(&output, tier, "piped SystemRoot ok env SystemRoot ok ");
 }
 
 fn refused_as_unsafe(bed: &Bed, tier: Tier) {
@@ -446,10 +467,12 @@ fn a_runtime_grant_stays_for_the_next_run() {
 
 /// The reason the second tier exists: libuv names its pipes where an `AppContainer` may not.
 ///
-/// It fails today (Windows CI run 46323122393, Node 22): `spawnSync … EPERM`. A pipe made with
-/// Windows' default security is open for writing to SYSTEM, Administrators and its owner, and
-/// the token's restricting list holds none of them, so Node may not open the end it made for
-/// its child. With the user in that list it passes, and every file of the user's can be read.
+/// It fails today (Windows CI run 46323122393, Node 22): `spawnSync … EPERM`. libuv makes its
+/// pipes with `CreateNamedPipe` and no security, and for those Windows ignores the token's
+/// default access list and writes a list of its own: SYSTEM, Administrators and the owner in
+/// full, everyone else to read. The owner is the user. So Node may open the writing end of
+/// its own pipe only if the restricting list holds the user, SYSTEM or Administrators, and
+/// each of those is on every file of the user's too: no token opens the one and not the other.
 #[test]
 #[ignore = "needs Node on the PATH: a Windows hand test"]
 fn node_in_the_restricted_tier_starts_a_child_with_new_pipes() {
