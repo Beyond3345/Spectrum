@@ -378,7 +378,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | PDF16 | Page bar names the showing PDF and switches between documents' PDFs | fe/app/EditorPage.tsx | 4c (was 4b) | built (4c: the bar names the PDF and switches between the documents' PDFs when there are two or more) |
 | PDF17 | Download the PDF (Finder-style "Thesis v1.2 2.pdf" naming) | fe/app/EditorPage.tsx, tauri/src/main.rs (download_path) | 4c | built (4c: into Downloads, Finder-style numbering, revealed; main under the project's name) |
 | PDF18 | Export to Word (.docx) | be/routes/projects.js (export/docx) | 11b import, export & transfer | removed (user, 29 Nov) |
-| PDF19 | Send page to agent (right-click), with the source line of the spot | fe/editor/agent/handoff.ts | 6e agent workspace UI | not started |
+| PDF19 | Send page to agent (right-click), with the source line of the spot | fe/editor/agent/handoff.ts | 6e agent workspace UI | built (6e: page menu Send page to agent, the page as a picture, SyncTeX spot with source lines) |
 | PDF20 | Add to-do here on a PDF page | fe/app/EditorPage.tsx | 11c | built (11c: the page's right-click menu) |
 | PDF21 | Live (Typst): Tinymist's preview as you type; says why when it can't show, Back to the PDF | fe/editor/liveFrame.ts, be/routes/tinymist.js | 4c | built (4c: Tinymist lays out the unsaved text 300 ms after each edit into the PDF pane; the bar says why when it can't, Back to the PDF) |
 | PDF22 | Markdown live preview (eye): maths, Mermaid, numbered refs, pictures; follows scroll; double-click goes to the line | fe/editor/MarkdownPreview.tsx, fe/editor/previewText.ts | 4c | partial (4c: display maths, numbered references, pictures, follows scroll, double-click to the line; Mermaid shows Spectrum's kept picture, else its code until 9e's renderer; inline maths is styled text) |
@@ -441,7 +441,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | TD11 | Highlight of linked words in the to-do's colour, follows typing; "text changed" / "text removed" | fe/editor/todoHighlights.ts | 11c | built (11c: written back on autosave and when the file closes) |
 | TD12 | New to-dos go at the end or by line (setting) | fe/app/settings.ts (todoPlacement) | 11c | built (11c) |
 | TD13 | Sidebar search finds to-dos by text, notes, links and group | fe/editor/TodosList.tsx | 11c | built (11c: a search field in the tab) |
-| TD14 | Send to agent on a to-do | fe/editor/agent/handoff.ts | 6e | not started |
+| TD14 | Send to agent on a to-do | fe/editor/agent/handoff.ts | 6e | built (6e: the to-do row menu, its file and line or page with the source lines) |
 | TD15 | Each to-do a file in `.spectrum/todos`; groups in project settings; old order kept | be/routes/todos.js | 11c | built (11c) |
 
 ## Document insights
@@ -608,36 +608,36 @@ into the docked bottom-left panel the plan now draws (row L4).
 
 | # | Feature | 2.8.1 source | 3.0.0 session | Status |
 |---|---|---|---|---|
-| AG1 | Agent workspace in the PDF's place, PDF in its header to go back; Spectrum agent and Local agents tabs | fe/editor/agent/AgentWorkspace.tsx | 6e agent workspace UI | not started |
-| AG2 | Header: threads/session history, Isolated/Direct (lock for Spectrum agent), persona picker, Stop | fe/editor/agent/AgentHeader.tsx | 6e | not started |
-| AG3 | Model menu beside Send: keys 1–9, effort side menu in coloured levels, Recommended, Manage models…, session switches (Plan before editing) | fe/editor/agent/AgentTuning.tsx | 6e | not started |
-| AG4 | Usage row: turns/tasks with steps and time, tokens with cache share and cost (est.), context fill; each opens its figures | fe/editor/agent/usage.ts | 6e | not started |
-| AG5 | Costs in 14 currencies, never summed across currencies; OpenRouter/agent-reported cost preferred | fe/editor/agent/usage.ts | 6a + 6e | partial (price cache) |
-| AG6 | Start screen "What would you like to do today?" with Literature sweep, Related work, Citation audit, Manuscript review, Verify claims | fe/editor/agent/parts.tsx | 6e | not started |
-| AG7 | Transcript: messages, thinking folded, tool cards updating live with output/terminal/diff, questions and permissions inline, Restore rows | fe/editor/agent/parts.tsx, fe/editor/agent/transcript.ts | 6e | not started |
-| AG8 | Chips: open file, selection, compile log, open to-dos (first message), research session | fe/editor/agent/parts.tsx | 6e | not started |
-| AG9 | `/` lists commands and skills; a picked skill goes whole | fe/editor/agent/parts.tsx | 6e + 6g | not started |
-| AG10 | Pictures: paste, drop or choose up to 4; non-vision models told one was left out | fe/editor/agent/pictures.tsx | 6e | not started |
+| AG1 | Agent workspace in the PDF's place, PDF in its header to go back; Spectrum agent and Local agents tabs | fe/editor/agent/AgentWorkspace.tsx | 6e agent workspace UI | built (6e) |
+| AG2 | Header: threads/session history, Isolated/Direct (lock for Spectrum agent), persona picker, Stop | fe/editor/agent/AgentHeader.tsx | 6e | built (6e: threads menu, New thread, lock for the Spectrum agent (it only proposes), persona chip, Stop; Isolated/Direct for local agents is 6f) |
+| AG3 | Model menu beside Send: keys 1–9, effort side menu in coloured levels, Recommended, Manage models…, session switches (Plan before editing) | fe/editor/agent/AgentTuning.tsx | 6e | partial (6e: effort menu in coloured levels with Recommended and Manage models…, Plan switch; the model list with keys 1–9 waits) |
+| AG4 | Usage row: turns/tasks with steps and time, tokens with cache share and cost (est.), context fill; each opens its figures | fe/editor/agent/usage.ts | 6e | built (6e) |
+| AG5 | Costs in 14 currencies, never summed across currencies; OpenRouter/agent-reported cost preferred | fe/editor/agent/usage.ts | 6a + 6e | partial (price cache; 6e: provider cost first, models.dev price else, in US dollars only) |
+| AG6 | Start screen "What would you like to do today?" with Literature sweep, Related work, Citation audit, Manuscript review, Verify claims | fe/editor/agent/parts.tsx | 6e | built (6e: the five tasks, each picks its skill when on) |
+| AG7 | Transcript: messages, thinking folded, tool cards updating live with output/terminal/diff, questions and permissions inline, Restore rows | fe/editor/agent/parts.tsx, fe/editor/agent/transcript.ts | 6e | built (6e: messages, folded thinking, live tool cards opening to output/diff, questions, plans, suggestions, Restore rows) |
+| AG8 | Chips: open file, selection, compile log, open to-dos (first message), research session | fe/editor/agent/parts.tsx | 6e | built (6e) |
+| AG9 | `/` lists commands and skills; a picked skill goes whole | fe/editor/agent/parts.tsx | 6e + 6g | built (6e + 6g: `/` lists the skills on; a picked skill goes whole) |
+| AG10 | Pictures: paste, drop or choose up to 4; non-vision models told one was left out | fe/editor/agent/pictures.tsx | 6e | partial (6e: drop or choose up to 4, checked; paste waits; a non-vision model is told by the engine) |
 | AG11 | Spectrum agent tools: search text, project map, bibliography, exact-text edit, propose new/deleted file, compile, look at a draft page or figure (Open in composer), literature search, to-dos, load skill | be/services/agentRunService.js, be/services/researchTools.js | 6c | partial (6c: the loop, every tool with 2.8's schema; files, search, map, compile, to-dos, plan, question and memory run here; references, skills, web search and page pictures come through `ToolHost`, wired in 6e) |
 | AG12 | Agent compiles its changes on a copy, fixes the first error, three tries; untrusted compile | be/services/agentRunService.js | 6c | built (6c engine: untrusted compile of a copy with the proposals; needs the app's toolchain) |
-| AG13 | Live step cards with time; streamed answer | fe/editor/agent/SpectrumAgentTab.tsx | 6e | not started |
-| AG14 | Stop keeps prepared changes and words; Continue (25-step limit, cut-off, failure) in the same run for an hour, else a new run told what happened | be/routes/agent.js | 6c | partial (6c: Stop keeps changes and words, Continue from the kept conversation; the run store and its hour are 6e) |
-| AG15 | Steer now: queued message handed over between steps; queue survives reload | be/routes/agent.js (steer) | 6c + 6e | partial (6c: steered messages read between steps, late ones handed back; the queue's store is 6e) |
-| AG16 | Plan: untick steps, Edit as text, Approve and run, Approve and ask before each file, Keep planning; auto-plan for larger tasks | fe/editor/agent/parts.tsx | 6c + 6e | partial (6c engine: Plan turns, steps ticked, ask before each file; UI 6e) |
-| AG17 | Questions with choices and own words; waiting plan/question costs nothing and persists | fe/editor/agent/parts.tsx | 6c | partial (6c engine: a question or plan ends the turn and waits in the conversation; UI and persistence 6e) |
-| AG18 | `AGENTS.md` chip: create, open, in use; Use it approval for files from elsewhere; folder/override/local files excluded | fe/editor/agent/instructionCard.ts, be/services/agentInstructions.js | 6g personas, skills & memory | partial (6g: AGENTS.md chip in the Assistant: create (starter, approved), open, in use, Use it; editor saves approve; the Agent panel’s chip is 6e’s, same logic) |
+| AG13 | Live step cards with time; streamed answer | fe/editor/agent/SpectrumAgentTab.tsx | 6e | built (6e) |
+| AG14 | Stop keeps prepared changes and words; Continue (25-step limit, cut-off, failure) in the same run for an hour, else a new run told what happened | be/routes/agent.js | 6c | built (6c + 6e: Stop keeps words and changes; Continue in the same run within the hour, else told what happened) |
+| AG15 | Steer now: queued message handed over between steps; queue survives reload | be/routes/agent.js (steer) | 6c + 6e | partial (6c + 6e: Send while running steers between steps, late ones kept as messages; the queue is in memory, not across reloads) |
+| AG16 | Plan: untick steps, Edit as text, Approve and run, Approve and ask before each file, Keep planning; auto-plan for larger tasks | fe/editor/agent/parts.tsx | 6c + 6e | built (6e: untick, Edit as text, Approve and run, Approve and ask before each file, Keep planning) |
+| AG17 | Questions with choices and own words; waiting plan/question costs nothing and persists | fe/editor/agent/parts.tsx | 6c | built (6e: choices and own words; waiting asks kept in the thread file) |
+| AG18 | `AGENTS.md` chip: create, open, in use; Use it approval for files from elsewhere; folder/override/local files excluded | fe/editor/agent/instructionCard.ts, be/services/agentInstructions.js | 6g personas, skills & memory | built (6g + 6e: the agent panel shares the Assistant's chips) |
 | AG19 | Other agents' instruction files (CLAUDE.md, GEMINI.md, copilot, cursor rules, .agents, .pi, .qoder) held out of isolated copies with Allow / Leave out / Allow all / Leave all out, keyed by content | fe/editor/agent/InstructionFiles.tsx | 6g | partial (6g: `Instructions::{withheld, files, choose}` keyed by content; Project instructions sheet with Allow / Leave out / Allow all / Leave all out; isolated copies call `withheld` from 6e/6f) |
 | AG20 | Memory: suggested lines kept only on Add; edit/delete/add; 30 lines × 300 chars; on this computer only | be/services/agentMemory.js | 6g | built (6g: `Memory` in DATA_DIR/agent-memory, 30 × 300, add/edit/delete in the Project instructions sheet; only Add writes, so 6e’s suggestion cards keep a line only on Add) |
-| AG21 | Changes tray "3 files, +12 −4" opens review grouped under headings; Apply/Reject/Edit per change, J K A R E, Apply all, Reject all | fe/editor/HunkReview.tsx, fe/editor/ReviewChangesSheet.tsx | 6e | not started |
-| AG22 | One Before AI changes checkpoint per review (or per change, setting); deleted file gets its own | be/services/versionService.js | 6e + 8 | not started |
-| AG23 | Overlap with your edits: Keep mine, Use the agent's, Take both, Edit | fe/editor/HunkReview.tsx | 6e | not started |
-| AG24 | PDF before and after on confined copies | be/routes/agentSessions.js (preview) | 6e | not started |
-| AG25 | Proposed deletion applied whole moves to the Bin; line-ending change offered separately | fe/editor/reviewHunks.ts | 6e | not started |
-| AG26 | Save open steps as to-dos; suggested to-dos as cards with Add | fe/editor/agent/parts.tsx | 6e + 11c | not started |
-| AG27 | Dot on the Agent button: running, waiting, or changes to review | fe/app/EditorPage.tsx | 6e | not started |
-| AG28 | Pre-2.0 Edit chats continue in the workspace | fe/editor/chatThread.ts | 6e | not started |
-| AG29 | Send to agent from PDF notes, to-dos, Review rows (file, line, source lines) | fe/editor/agent/handoff.ts | 6e | not started |
-| AG30 | Automations: compile after applying, offer Fix with AI on failure | fe/app/settings.ts | 6e | not started |
+| AG21 | Changes tray "3 files, +12 −4" opens review grouped under headings; Apply/Reject/Edit per change, J K A R E, Apply all, Reject all | fe/editor/HunkReview.tsx, fe/editor/ReviewChangesSheet.tsx | 6e | built (6e) |
+| AG22 | One Before AI changes checkpoint per review (or per change, setting); deleted file gets its own | be/services/versionService.js | 6e + 8 | built (6e + 8) |
+| AG23 | Overlap with your edits: Keep mine, Use the agent's, Take both, Edit | fe/editor/HunkReview.tsx | 6e | built (6e) |
+| AG24 | PDF before and after on confined copies | be/routes/agentSessions.js (preview) | 6e | not started (deferred: needs compiles of confined copies) |
+| AG25 | Proposed deletion applied whole moves to the Bin; line-ending change offered separately | fe/editor/reviewHunks.ts | 6e | built (6e) |
+| AG26 | Save open steps as to-dos; suggested to-dos as cards with Add | fe/editor/agent/parts.tsx | 6e + 11c | built (6e + 11c) |
+| AG27 | Dot on the Agent button: running, waiting, or changes to review | fe/app/EditorPage.tsx | 6e | built (6e) |
+| AG28 | Pre-2.0 Edit chats continue in the workspace | fe/editor/chatThread.ts | 6e | built (6e) |
+| AG29 | Send to agent from PDF notes, to-dos, Review rows (file, line, source lines) | fe/editor/agent/handoff.ts | 6e | partial (6e: to-dos, Review rows, PDF pages; the PDF Notes list's Send to agent waits) |
+| AG30 | Automations: compile after applying, offer Fix with AI on failure | fe/app/settings.ts | 6e | built (6e) |
 | AG31 | Local agents tab: pick an installed ACP agent from a row; sessions history; New session | fe/editor/agent/LocalAgentTab.tsx | 6f local agents & adapters | not started |
 | AG32 | Isolated (default): Seatbelt on macOS, project copy and private home; apply/reject text, new, deleted, binary files; recovery journals | be/services/agentSandbox.js, be/services/agentWorkspace.js | 6c | partial (6c: Seatbelt, copy, SHA-256 proposal, apply with 3-way merge, recovery journals; UI 6e) |
 | AG33 | Direct: edits in place with recovery copies before each task; warns it can't leave out AGENTS.md | be/services/agentService.js | 6c | partial (6c: before-ai checkpoint, no start when a file can't be saved; the notice is 6e) |
@@ -677,7 +677,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | RV9 | AI review: summary, strengths, score, confidence, limits, Major/Minor/Note points with line; parts of ~160k chars with progress; Stop keeps parts | be/services/reviewService.js | 7c + 6a | built (7c: Main model through the Assistant’s source; parts of 160k characters with progress; Stop keeps the parts done) |
 | RV10 | Typst and Markdown documents run their subsets | fe/editor/tools/ReviewTab.tsx | 7c | built (7c: Typst and Markdown show no Accessibility or Submission rows; their References tags) |
 | RV11 | "Compile first" instead of false all-clear; unreadable PDF says why | fe/editor/tools/ReviewTab.tsx | 7c | built (7c: no compile of this document gives Compile first, never an old log; an unreadable PDF says why) |
-| RV12 | Rows jump to line or PDF page; Show in PDF; Fix with AI per row or group; Dismiss; Send to agent | fe/editor/tools/ReviewTab.tsx | 7c | partial (7c: jumps, page, Show in PDF, Fix with AI per row and group, Dismiss; Send to agent goes to the Assistant until 6e’s agent workspace lands) |
+| RV12 | Rows jump to line or PDF page; Show in PDF; Fix with AI per row or group; Dismiss; Send to agent | fe/editor/tools/ReviewTab.tsx | 7c | built (7c: jumps, page, Show in PDF, Fix with AI per row and group, Dismiss; 6e: Send to agent fills the agent workspace's message box) |
 | RV13 | Status line (last run, source changed since); Copy report as Markdown; latest run kept until quit | fe/editor/tools/ReviewTab.tsx | 7c | built (7c: source changed follows edits in Spectrum only; Copy report; results kept per project until quit) |
 
 ## Versions & checkpoints

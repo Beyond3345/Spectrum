@@ -115,6 +115,8 @@ pub enum PdfPanelEvent {
     AddNote { page: usize, x: f32, y: f32 },
     /// The menu's Add to-do here (page 0-based).
     AddTodo { page: usize },
+    /// The menu's Send page to agent: page 0-based, the spot in PDF points from its top left.
+    SendToAgent { page: usize, x: f32, y: f32 },
     /// A note's × in the Notes list.
     RemoveNotes(Vec<String>),
     /// Notes' Clear all (the app asks first).

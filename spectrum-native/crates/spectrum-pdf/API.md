@@ -58,7 +58,8 @@ the crate; the ledger links here.
   a line; `selected_text()`, `copy_selection`, `select_page(Option<page>)`, `clear_selection`; actions `Copy` (Mod-C) and
   `SelectAll` (Mod-A, the page in view). Notes: `set_notes(Vec<NoteMark { id, page (0-based), x, y, text }>)`, `notes()`,
   `show_notes()`; pins on the pages, the sidebar's Notes tab (`SidebarTab::Notes`). Right-click on a page: Copy, Select all on
-  this page, Add a note here, Add to-do here. Events added: `AddNote { page, x, y }`, `AddTodo { page }`, `RemoveNotes(ids)`,
+  this page, Add a note here, Add to-do here, Send page to agent (6e). Events added: `AddNote { page, x, y }`, `AddTodo { page }`,
+  `SendToAgent { page, x, y }`, `RemoveNotes(ids)`,
   `ClearNotes(ids)` (the app asks first). The pane's message wraps (at most 360 px wide).
 - Review (7c): `PdfEngine::facts(path) -> Future<Result<PdfFacts { version, encrypted, title, author, lang, outline, tagged,
   fonts: Option<Vec<FontFacts { name, embedded, type3 }>>, pages: Vec<PageFacts { width, height, chars, small_chars (under

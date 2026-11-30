@@ -26,7 +26,7 @@ pub enum Jump {
 }
 
 /// Which files a PDF's words are looked for in: the ones written in its document's markup.
-fn markup(rel: &Path) -> &'static str {
+pub(super) fn markup(rel: &Path) -> &'static str {
     match rel
         .extension()
         .map(|e| e.to_string_lossy().to_ascii_lowercase())

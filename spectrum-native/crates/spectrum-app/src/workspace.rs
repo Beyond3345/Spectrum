@@ -4,6 +4,7 @@
 //! (`documents`), Compile (`compile`), the jumps between source and PDF (`jump`) and the checks
 //! (`checks`). File IO runs on the background executor; the folder is watched for outside changes.
 
+mod agent;
 mod assistant;
 mod checks;
 mod compile;
@@ -226,6 +227,9 @@ pub struct WorkspaceView {
     package_task: Task<()>,
     /// The Assistant panel and the edits it offers, made when first opened.
     assistant: Option<assistant::Assistant>,
+    /// The agent workspace in the PDF's place, made when first opened (session 6e).
+    agent: Option<agent::Agent>,
+    agent_model: Option<std::sync::Arc<dyn spectrum_ai::agent::Model>>,
     assistant_source: Option<crate::assistant::Source>,
     /// The Project instructions sheet, while open (session 6g).
     instructions_sheet: Option<(
@@ -429,6 +433,8 @@ impl WorkspaceView {
             composers: composer::Composers::default(),
             package_task: Task::ready(()),
             assistant: None,
+            agent: None,
+            agent_model: None,
             assistant_source: None,
             instructions_sheet: None,
             refs: references::Refs::default(),

@@ -24,6 +24,8 @@ use std::collections::{BTreeMap, HashSet};
 pub enum TodosEvent {
     /// Open what a to-do links to (`id`: the to-do, for its live highlight; none for a source mark).
     Open { id: Option<String>, link: TodoLink },
+    /// The row menu's Send to agent (TD14).
+    SendToAgent(String),
 }
 
 /// A to-do being edited in place: its text, and its note when it has one or one was asked for.

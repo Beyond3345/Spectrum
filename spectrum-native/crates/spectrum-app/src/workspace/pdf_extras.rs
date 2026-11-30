@@ -387,6 +387,9 @@ impl WorkspaceView {
             }
             PdfPanelEvent::DocumentLink => self.open_linked_document(window, cx),
             PdfPanelEvent::ZoomChanged(_) | PdfPanelEvent::LayoutChanged => self.remember_view(cx),
+            PdfPanelEvent::SendToAgent { page, x, y } => {
+                self.page_to_agent(*page, *x, *y, window, cx);
+            }
             other => self.on_pdf_todo_event(other, window, cx),
         }
     }

@@ -34,6 +34,7 @@ gpui_kit::actions!(
         ShowPdfOnly,
         ToggleTools,
         ToggleAssistant,
+        ToggleAgent,
         InsertFigure,
         AddTodoHere,
         InsertTable,

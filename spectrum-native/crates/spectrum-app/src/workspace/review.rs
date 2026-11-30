@@ -2,7 +2,7 @@
 //! groups. A run saves, reads the source off the UI thread and shows the source half at once; the groups that
 //! read the PDF compile first when the last compile isn't this document's or the source is newer than its PDF
 //! (never a false all-clear: what couldn't be checked says why), then read the PDF with PDFium. Verify citations
-//! and the AI review run in the panel beside them. Fix with AI and Send to agent hand off to the Assistant.
+//! and the AI review run in the panel beside them. Fix with AI hands off to the Assistant, Send to agent to the agent workspace.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -281,13 +281,7 @@ impl WorkspaceView {
                 }
                 self.hand_to_assistant(prompt.clone(), file.clone(), window, cx);
             }
-            // the agent workspace (6e) isn't in this build: the Assistant takes the thread
-            ReviewEvent::SendToAgent(text) => {
-                let prompt = format!(
-                    "{text}\n\nWork through this with me: look at the source, say what you would change and why, and propose patches that can be applied."
-                );
-                self.hand_to_assistant(prompt, None, window, cx);
-            }
+            ReviewEvent::SendToAgent(text) => self.review_to_agent(text, window, cx),
         }
     }
 
