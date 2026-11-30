@@ -112,3 +112,30 @@ the crate; the ledger links here.
   hash)])`. `read_by(rel)`, `INSTRUCTIONS_FILE`, `MAX_INSTRUCTIONS`, `starter_instructions(main, language)`,
   `project_notes(root, cache_dir, data_dir, id)` (approved AGENTS.md, then memory).
 - `StoreError::{Refused(user copy), Io, Core}` (`.notice()`).
+
+## spectrum-ai local agents and adapters (session 6f; listing and saves block, call off the UI thread; Test and sessions on Tokio)
+
+- `agents::LocalAgents::new(data_dir, Arc<dyn VariableStore>)` (`.with_places(Places)` for fake install trees): `list() ->
+  Vec<AgentEntry>` (picker order; moves 2.8's plain `apiKey` into the key store, held as `agent:<id>`), `entry(id)`, `save(id,
+  &Setup { command, args, runtime_paths, key_env, api_key (Some("") forgets), network_mode ("hosts"|"any"), network_hosts,
+  loopback, sign_in_with ("key"|"login") })`, `allow_host(id, host)`, `import_login(id)` (on the user's click only: regular files
+  under 1 MB, never a link), `install_adapter(id)` / `remove_adapter(id)` (pinned lock, `npm ci --ignore-scripts`, checked against
+  the lock; up to 10 min), `home(id)`, `isolated()`, `run_dir(id)`; async `test(id) -> TestResult` and `start(Start { agent_id,
+  root, run_dir, mode, persona, preset, skills, withheld }) -> LocalSession` (runs `sync_agent_skills` and leaves out what
+  `Instructions::withheld` says).
+- `LocalSession`: `take_events() -> UnboundedReceiver<AcpEvent>`, `prompt(Prompt { task, context, persona, earlier }) ->
+  TurnEnd { outcome: Outcome::{Completed, Interrupted, Failed, SignIn}, words, changes, usage }`, `set_option(config_id | "__mode",
+  value) -> { configOptions, modes }` (remembered for the next session), `menus()`, `control() -> Control` (`stop()`, `answer(id,
+  &Value)` from another task while a turn runs), `stop()`. A persona goes in the agent's system prompt where it takes one, else
+  the new session's first message (`session::persona_in_message`).
+- `AgentEntry { profile, state: State, set_up, command, args, runtime_paths, key_env, key_envs, has_key, can_import, supported,
+  found: Option<Found>, app, needs, login_found, login_copied, configured, sign_in_with, adapter_installed, adapter_folder, test,
+  options, network: Network, unconfined }`; `State::chip() -> (words, Tone)`, `Group::{ORDER, of, title}`, `shown_agents(&[..],
+  session_agent)` (the workspace row). `words::{status_line, next_step -> Step { text, code, action: Action }, test_sentence,
+  source_text, UNCONFINED}`: the cards' copy.
+- `PROFILES` / `profile(id)`, `discover::{Places, find_program, windows_shim}`, `adapter::{adapter_found, verify_install,
+  node_runtime}` (Node: `SPECTRUM_NODE`, `node/` beside the app or `Resources/node`, else the system's), `signin::{sign_in_needed,
+  test_result, turn_outcome}`, `launch::{launch_options, runs_unconfined}`.
+- Windows: a Node-based agent (an npm shim, or an adapter Spectrum installed) runs with `sandbox::WindowsTier::Unconfined`, a
+  direct child with no console window, ended with `taskkill /T`; native ones stay in the AppContainer (DECISIONS 306). Never
+  used for Spectrum's own agent, its tools, MCP servers or the compilers.

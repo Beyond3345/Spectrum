@@ -134,8 +134,11 @@ the crate; the ledger links here.
   the palette's appearance commands save them too.
 - Keys typed into Settings go to the keystore (`settings::rows::store_key`); settings keep `spectrum-key:` references.
   `WorkspaceView::use_settings(settings, window, cx)` applies a change to an open workspace (PDF paper, compile reads, checks re-run).
-- Hooks for other sessions: Agents' cards (6f), Opening files (10a) and This computer's name
-  (8b) are `Section::{LocalAgents, NotYet}` rows reading "Not in this build yet" (`SettingsView::section`).
+- Settings › Agents' cards (6f, `settings/agents.rs`): `Section::LocalAgents`, grouped by `Group`, each opening to its next
+  step, program, adapter, login, key, network and Advanced; `SettingsView::set_agent_places(Places, open, cx)` for snapshots.
+  `Section::NotYet` rows still read "Not in this build yet".
+- The Local agents tab (6f, `agent/local.rs`): `AgentPanel::set_local_places(Places, cx)` (shows the tab over fake install
+  trees) and `show_local_events(task, Vec<AcpEvent>, cx)` (snapshots); Apply all goes out as `AgentPanelEvent::Apply`.
 - Snapshots: `SPECTRUM_SNAPSHOT=settings cargo test -p spectrum-app --test snapshot` renders `settings-*` alone (also in the full run),
   including `settings-narrow-*` at the window's smallest size.
 
