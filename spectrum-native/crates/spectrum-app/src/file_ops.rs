@@ -110,6 +110,42 @@ pub fn create_folder(root: &Path, rel: &Path) -> Result<PathBuf, UserNotice> {
     Ok(abs)
 }
 
+/// What a new bibliography starts with: a comment saying what it is, so it isn't a blank file.
+const BIB_STARTER: &str = "% References for this project. Add BibTeX entries below, e.g.
+% @article{key,
+%   author = {Author, A.},
+%   title  = {A title},
+%   year   = {2025},
+% }
+";
+
+/// A free name for a new bibliography in `folder`: `references.bib`, else `references-2.bib`,
+/// `references-3.bib`… A folder of the name counts as taken, as the file couldn't be made there.
+fn bib_name(folder: &Path) -> String {
+    let taken = |name: &str| fs::symlink_metadata(folder.join(name)).is_ok();
+    if !taken("references.bib") {
+        return "references.bib".to_owned();
+    }
+    let mut n = 2u64;
+    loop {
+        let name = format!("references-{n}.bib");
+        if !taken(&name) {
+            return name;
+        }
+        n += 1;
+    }
+}
+
+/// Makes a new bibliography in `folder` (project-relative; empty is the project's top) with a
+/// starter comment, never replacing one already there. Blocking. Returns its project-relative path.
+pub fn create_bib(root: &Path, folder: &Path) -> Result<PathBuf, UserNotice> {
+    let rel = folder.join(bib_name(&root.join(folder)));
+    let abs = create_file(root, &rel)?;
+    let title = || format!("Couldn't write “{}”", shown(&rel));
+    fs::write(&abs, BIB_STARTER).map_err(|e| io_notice(title(), &e))?;
+    Ok(rel)
+}
+
 /// Renames or moves `from` to `to`, never over another file. A change of letter case only is a
 /// rename of the same file, which case-insensitive disks allow.
 pub fn rename(root: &Path, from: &Path, to: &Path) -> Result<PathBuf, UserNotice> {
@@ -248,6 +284,38 @@ mod tests {
         create_folder(root, Path::new("figures")).unwrap();
         assert!(create_folder(root, Path::new("figures")).is_err());
         assert!(create_file(root, Path::new("bad:name.tex")).is_err());
+    }
+
+    #[test]
+    fn a_new_bibliography_never_replaces_one_already_there() {
+        let dir = project();
+        let root = dir.path();
+        fs::write(root.join("references.bib"), "mine").unwrap();
+
+        let second = create_bib(root, Path::new("")).unwrap();
+        assert_eq!(second, PathBuf::from("references-2.bib"));
+        assert_eq!(
+            fs::read_to_string(root.join("references.bib")).unwrap(),
+            "mine",
+            "the bibliography already there is untouched"
+        );
+        let body = fs::read_to_string(root.join("references-2.bib")).unwrap();
+        assert!(body.starts_with("% References"), "{body}");
+
+        assert_eq!(
+            create_bib(root, Path::new("")).unwrap(),
+            PathBuf::from("references-3.bib")
+        );
+
+        // in a folder of its own it starts at references.bib again
+        create_folder(root, Path::new("bib")).unwrap();
+        let nested = create_bib(root, Path::new("bib")).unwrap();
+        assert_eq!(nested, PathBuf::from("bib/references.bib"));
+        assert!(root.join("bib/references.bib").is_file());
+        assert_eq!(
+            create_bib(root, Path::new("bib")).unwrap(),
+            PathBuf::from("bib/references-2.bib")
+        );
     }
 
     #[test]
