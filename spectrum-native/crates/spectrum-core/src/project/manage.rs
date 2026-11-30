@@ -357,3 +357,209 @@ mod tests {
         assert!(thumbnail_file(&paths, &moved, &meta.id).is_none());
     }
 }
+
+/// Resolve and validate Home's Open Existing Folder selection, before recording any metadata.
+pub fn check_open_folder(
+    paths: &AppPaths,
+    folder: &Path,
+    refused: &[PathBuf],
+    home: &Path,
+    sync_roots: &[crate::paths::SyncRoot],
+) -> Result<PathBuf, CoreError> {
+    let root = fs::canonicalize(folder).map_err(|e| CoreError::io("couldn’t find", folder, e))?;
+    let reject = |detail: String| CoreError::refused("Couldn’t open the folder", detail);
+    if !root.is_dir()
+        || root.parent().is_none()
+        || refused.iter().any(|p| real_or_original(p) == root)
+    {
+        return Err(reject(
+            "That folder can’t be used as a project. Choose a folder inside it.".into(),
+        ));
+    }
+    let registry = load_registry(&paths.registry_file())?;
+    for entry in &registry.projects {
+        let other = real_or_original(&entry.path);
+        let id = &entry.id;
+        if !id.is_empty()
+            && id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+            && other.is_dir()
+            && let Some(cloud) = legacy_cloud_folder(&paths.data_dir, id)
+            && root.starts_with(&cloud)
+            && !other.starts_with(&cloud)
+        {
+            let name = if entry.name.is_empty() {
+                "a project"
+            } else {
+                &entry.name
+            };
+            return Err(reject(format!(
+                "This is the cloud copy of “{name}” that Spectrum 1.10 kept in step with the project on this computer. Open “{name}” from the projects list instead."
+            )));
+        }
+    }
+    let sync_roots: Vec<_> = sync_roots
+        .iter()
+        .map(|sync| crate::paths::SyncRoot {
+            path: real_or_original(&sync.path),
+            provider: sync.provider,
+        })
+        .collect();
+    if crate::paths::place_of(&root, &real_or_original(home), &sync_roots).is_some()
+        && holds_project(
+            &root,
+            3,
+            std::time::Instant::now() + std::time::Duration::from_secs(5),
+        )
+    {
+        return Err(reject(
+            "That folder holds other projects. Open one of them instead.".into(),
+        ));
+    }
+    for entry in &registry.projects {
+        let other = real_or_original(&entry.path);
+        if other == root {
+            continue;
+        }
+        let relation = if root.starts_with(&other) {
+            "is inside"
+        } else if other.starts_with(&root) {
+            "contains"
+        } else {
+            continue;
+        };
+        return Err(reject(format!(
+            "That folder {relation} “{}”, which is already in the project list.",
+            entry.name
+        )));
+    }
+    Ok(root)
+}
+
+fn real_or_original(path: &Path) -> PathBuf {
+    fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
+fn legacy_cloud_folder(data: &Path, id: &str) -> Option<PathBuf> {
+    let file = data.join("mirror").join(format!("{id}.json"));
+    let record = crate::json::read_object(&file).ok()??;
+    let location = Path::new(record.get("location")?.as_str()?);
+    let rel = Path::new(record.get("rel")?.as_str()?);
+    if !location.is_absolute() || (!rel.as_os_str().is_empty() && !super::refs::plain_relative(rel))
+    {
+        return None;
+    }
+    Some(real_or_original(&location.join(rel)))
+}
+
+fn holds_project(root: &Path, depth: u8, deadline: std::time::Instant) -> bool {
+    fs::read_dir(root).is_ok_and(|entries| {
+        entries
+            .flatten()
+            .take_while(|_| std::time::Instant::now() < deadline)
+            .any(|entry| {
+                let name = entry.file_name();
+                let name = name.to_string_lossy();
+                if !entry.file_type().is_ok_and(|kind| kind.is_dir())
+                    || name.starts_with('.')
+                    || super::tree::hidden_name(&name, super::EntryKind::Dir)
+                {
+                    return false;
+                }
+                let path = entry.path();
+                read_meta(&path)
+                    .ok()
+                    .flatten()
+                    .is_some_and(|m| m.has_valid_id())
+                    || (depth > 1 && holds_project(&path, depth - 1, deadline))
+            })
+    })
+}
+
+#[cfg(test)]
+mod open_existing_tests {
+    use super::*;
+    use crate::paths::{SyncProvider, SyncRoot};
+
+    #[test]
+    fn refuses_subfolders_and_parents_but_allows_siblings_and_reopening() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path();
+        let paths = AppPaths::new(home.join("data"), home.join("logs"), home.join("projects"));
+        let parent = home.join("work");
+        let project = parent.join("paper");
+        let child = project.join("figures");
+        let sibling = parent.join("paper-copy");
+        fs::create_dir_all(&child).unwrap();
+        fs::create_dir_all(&sibling).unwrap();
+        register(
+            &paths.registry_file(),
+            &project,
+            &ProjectMeta {
+                id: "one".into(),
+                name: "Paper".into(),
+                ..ProjectMeta::default()
+            },
+        )
+        .unwrap();
+        for (path, detail) in [(&child, "is inside"), (&parent, "contains")] {
+            let result = check_open_folder(&paths, path, &[], home, &[])
+                .unwrap_err()
+                .notice();
+            assert!(result.detail.contains(detail));
+            assert!(result.detail.contains("Paper"));
+        }
+        for path in [project, sibling] {
+            assert_eq!(
+                check_open_folder(&paths, &path, &[], home, &[]).unwrap(),
+                fs::canonicalize(path).unwrap()
+            );
+        }
+    }
+
+    #[test]
+    fn cloud_project_holders_and_active_legacy_copies_are_refused() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path();
+        let paths = AppPaths::new(home.join("data"), home.join("logs"), home.join("projects"));
+        let sync = home.join("Dropbox");
+        let holder = sync.join("work");
+        let cloud_copy = holder.join("cloud-paper");
+        let local = home.join("local-paper");
+        let roots = [SyncRoot {
+            provider: SyncProvider::Dropbox,
+            path: sync.clone(),
+        }];
+        fs::create_dir_all(&local).unwrap();
+        let meta = ProjectMeta {
+            id: "paper".into(),
+            name: "Paper".into(),
+            ..ProjectMeta::default()
+        };
+        write_meta(&cloud_copy, &meta).unwrap();
+        assert!(
+            check_open_folder(&paths, &holder, &[], home, &roots)
+                .unwrap_err()
+                .notice()
+                .detail
+                .contains("holds other projects")
+        );
+        assert!(check_open_folder(&paths, &cloud_copy, &[], home, &roots).is_ok());
+        register(&paths.registry_file(), &local, &meta).unwrap();
+        crate::json::write_pretty(
+            &paths.data_dir.join("mirror/paper.json"),
+            &serde_json::json!({"location": sync, "rel": "work/cloud-paper"}),
+        )
+        .unwrap();
+        assert!(
+            check_open_folder(&paths, &cloud_copy, &[], home, &roots)
+                .unwrap_err()
+                .notice()
+                .detail
+                .contains("cloud copy of “Paper”")
+        );
+        fs::remove_dir(local).unwrap();
+        assert!(check_open_folder(&paths, &cloud_copy, &[], home, &roots).is_ok());
+    }
+}

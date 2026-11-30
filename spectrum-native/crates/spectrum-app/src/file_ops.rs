@@ -2,7 +2,9 @@
 //! call from the background executor. Errors come back as the toast shows them. Ported from 2.8's
 //! `routes/projects.js` (`editablePath`, `unfit`, rename's same-file check, `moveToBin`).
 
-use spectrum_core::UserNotice;
+use spectrum_core::project::{migrate_21, refs};
+use spectrum_core::{CoreError, UserNotice};
+use spectrum_git::history::{self, Reason};
 use std::fs;
 use std::io;
 use std::path::{Component, Path, PathBuf};
@@ -156,7 +158,7 @@ pub fn rename(root: &Path, from: &Path, to: &Path) -> Result<PathBuf, UserNotice
         checked_name(to)?;
     }
     let title = || format!("Couldn't rename “{}”", shown(from));
-    fs::symlink_metadata(&abs_from).map_err(|e| io_notice(title(), &e))?;
+    let source = fs::symlink_metadata(&abs_from).map_err(|e| io_notice(title(), &e))?;
     if fs::symlink_metadata(&abs_to).is_ok() {
         let same = matches!(
             (fs::canonicalize(&abs_from), fs::canonicalize(&abs_to)),
@@ -169,11 +171,53 @@ pub fn rename(root: &Path, from: &Path, to: &Path) -> Result<PathBuf, UserNotice
             ));
         }
     }
+    let updates = if source.is_symlink() || from == to {
+        Vec::new()
+    } else {
+        refs::plan_rewrite(root, from, to).map_err(|err| err.notice())?
+    };
+    if !updates.is_empty() {
+        checkpoint(root, "Before updating references").map_err(|err| err.notice())?;
+    }
     if let Some(parent) = abs_to.parent() {
         fs::create_dir_all(parent).map_err(|e| io_notice(title(), &e))?;
     }
     fs::rename(&abs_from, &abs_to).map_err(|e| io_notice(title(), &e))?;
+    if !updates.is_empty()
+        && let Err(error) = refs::apply_rewrite(root, &updates)
+    {
+        let can_restore = matches!(
+            fs::symlink_metadata(&abs_from),
+            Err(err) if err.kind() == io::ErrorKind::NotFound
+        ) || matches!(
+            (fs::canonicalize(&abs_from), fs::canonicalize(&abs_to)),
+            (Ok(a), Ok(b)) if a == b
+        );
+        if can_restore && fs::rename(&abs_to, &abs_from).is_ok() {
+            return Err(error.notice());
+        }
+        return Err(UserNotice::new(
+            "The file moved, but its references couldn’t be updated",
+            format!(
+                "{} Restore “Before updating references” to undo the move.",
+                error.notice().detail
+            ),
+        ));
+    }
     Ok(abs_to)
+}
+
+fn checkpoint(root: &Path, label: &str) -> Result<(), CoreError> {
+    history::create(root, label, Reason::Manual)
+        .map(|_| ())
+        .map_err(|err| CoreError::Refused {
+            title: format!("Couldn’t save “{label}”"),
+            detail: err.to_string(),
+        })
+}
+
+pub(crate) fn migrate_project_layout(root: &Path) -> Result<(), CoreError> {
+    migrate_21::migrate(root, || checkpoint(root, migrate_21::CHECKPOINT)).map(|_| ())
 }
 
 /// Moves a file or folder to the system Bin. A link goes for good (only the link is lost).
@@ -336,6 +380,60 @@ mod tests {
             .collect();
         assert!(names.contains(&"Main.tex".to_owned()), "{names:?}");
         assert!(rename(root, Path::new("gone.tex"), Path::new("x.tex")).is_err());
+    }
+
+    #[test]
+    fn a_reference_checkpoint_keeps_the_original_files_and_text() {
+        let dir = project();
+        let root = dir.path();
+        let before = r"\input{intro}";
+        fs::write(root.join("main.tex"), before).unwrap();
+        fs::write(root.join("intro.tex"), "introduction").unwrap();
+        rename(root, Path::new("intro.tex"), Path::new("chapter.tex")).unwrap();
+        let versions = history::list(root).unwrap();
+        let checkpoint = versions
+            .iter()
+            .find(|v| v.label == "Before updating references")
+            .unwrap();
+        assert_eq!(
+            history::read_file(root, checkpoint.id, "intro.tex").unwrap(),
+            b"introduction"
+        );
+        assert_eq!(
+            history::read_file(root, checkpoint.id, "main.tex").unwrap(),
+            before.as_bytes()
+        );
+        assert_eq!(
+            fs::read_to_string(root.join("main.tex")).unwrap(),
+            r"\input{chapter}"
+        );
+    }
+
+    #[test]
+    fn migration_creates_the_diagram_checkpoint_before_moving() {
+        let dir = project();
+        let root = dir.path();
+        spectrum_core::project::write_meta(
+            root,
+            &spectrum_core::project::ProjectMeta {
+                id: "legacy".into(),
+                ..spectrum_core::project::ProjectMeta::default()
+            },
+        )
+        .unwrap();
+        fs::create_dir(root.join("figures")).unwrap();
+        fs::write(root.join("figures/old.mmd"), "graph TD").unwrap();
+        migrate_project_layout(root).unwrap();
+        let versions = history::list(root).unwrap();
+        let checkpoint = versions
+            .iter()
+            .find(|v| v.label == migrate_21::CHECKPOINT)
+            .unwrap();
+        assert_eq!(
+            history::read_file(root, checkpoint.id, "figures/old.mmd").unwrap(),
+            b"graph TD"
+        );
+        assert!(root.join("diagrams/old.mmd").is_file());
     }
 
     #[test]
