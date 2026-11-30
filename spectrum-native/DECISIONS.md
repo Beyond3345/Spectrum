@@ -804,3 +804,107 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
      (coloured dots, mono place tags, calm pastels); a clamped note ends in an ellipsis.
 278. **Deferred**: Send to agent on a to-do (TD14) and saving open steps as to-dos (AG26) are 6e's; the
      research and chats parts of DK7.
+
+## Diagram Composer window and studio frame (session 9b)
+
+279. **Each diagram opens in a Composer window of its own**, found again by its file (a second open
+     focuses it), from Insert › Draw a diagram…, the toolbar's Diagram, the palette and the file
+     tree's Edit diagram (files ending with a drawing, and `.mmd`). 2.8 diagram files round-trip byte
+     for byte; hand-edited ones open in Code; nothing is saved unless it changed. (`view/saving.rs`)
+280. **Studios plug in through the `Studio` trait**, with Text fields for figure names and letters
+     (editable, defaults from the course notes) and siunitx Value fields; a studio not built yet opens
+     its diagrams as code, keeping the last line. (`spectrum-diagram/API.md`, `session.rs`)
+281. **The preview compiles with the project's engine, trust and Typst as they were when the window
+     opened**; latexmk becomes auto there. (`workspace/composer.rs`)
+282. **Plan deviations**: the header adds Undo/Redo and a More menu, and Compile/Save fold into it below
+     1060 px; the preview opens unfolded; the gallery, banners and Code tab are designed in the plan's
+     language; the canvas stays white in dark theme unless Dark canvas is on. 2.8's composer had no
+     rename (DC10), so 3.0.0 has none either.
+283. **Deferred**: Mermaid preview, export and insert wait for 9e's renderer; `forPhysics` on insert is
+     ported but not wired; Fix with AI in the preview.
+
+## OS integration and the update notice (session 10a)
+
+284. **The update check follows the plan's "Update notifier" rules** (`spectrum-core::update`): a HEAD
+     request to releases/latest without following the redirect, an answer kept 6 h, a failure
+     retried after 30 min and never read as "no update", semver with betas told only of betas.
+285. **The pill opens a small menu** (Open the release page / Not now); Not now hides that version;
+     the Home banner's Later hides it for 24 h. Until 10e the banner says "Release page ↗" rather than
+     "Update" and leaves out "Verified release (42 MB)", which needs 10e's signed manifest.
+     (`spectrum-app/src/update.rs`)
+286. **Single instance**: a socket in the data folder on macOS; on Windows a named pipe whose first
+     instance is the lock. Files from Finder, Explorer or the command line open in their project.
+     Window state is kept per display.
+287. **Quit and window close write every dirty editor, Composer windows included**, and say "Changes
+     weren't saved" if one fails; leaving a project writes changed files first and stays if a write
+     fails. (`shell/os.rs`)
+288. **P37 (stale window guard) isn't needed without a local server; the splash (OS9) is replaced by
+     the window opening in theme colours.** On Windows, Settings › Opening files shows each kind's
+     state with 2.8's steps, and Spectrum registers under Open with in HKCU. (`default_apps.rs`)
+289. **Deferred**: the Update sheet, verified download and "Update" button (10e); no headless test of
+     the quit flush.
+
+## Agent workspace (session 6e)
+
+290. **The agent panel opens in the PDF pane's place** from the Agent button, whose dot shows running,
+     waiting or changes to review; threads live in 2.8's chat files, so old Edit chats carry on.
+     (`spectrum-app/src/agent.rs`, `workspace/agent.rs`)
+291. **The Spectrum agent works on drafts, not an isolated copy**, so `Instructions::withheld` and
+     `sync_agent_skills` apply to local agents (6f) only.
+292. **Applying a review saves one "Before AI changes" checkpoint per sitting**, changes open files in
+     the editor, sends deletions to the Bin, and closes its changes only after the write succeeds.
+     Overlaps offer Keep mine / Use the agent's / Take both / Edit; line endings are their own row.
+293. **Costs show in US dollars only; Review's Fix with AI still goes to the Assistant.** spectrum-pdf
+     gains a "Send page to agent" page-menu item (`PdfPanelEvent::SendToAgent`).
+294. **Plan deviations**: the header puts status and controls on a second row when narrow; the chip
+     rows above the message box aren't in Blueprint 5; the Local agents tab is a frame until 6f.
+295. **Deferred** (to the parity sweep, 11g): PDF before/after on copies (AG24), pasting pictures
+     (AG10), the model list with keys 1–9 (AG3), Send to agent from the PDF Notes list (AG29), the
+     steer queue surviving a reload (AG15), the import-refine offer (IM11).
+
+## Windows sandbox fixes (CI, 30 Nov)
+
+296. **An AppContainer program always gets a `LOCALAPPDATA` (and `TEMP`) in the container's per-run
+     folder**; without it process creation failed with error 203. (`spectrum-win-sandbox`)
+297. **Capability SIDs (`S-1-15-…`) go in the restricting list under the null authority**, same numbers
+     and same grants, because Windows refuses them there as they are (error 87).
+298. **The restricted token's default access list includes the user, as Chromium's does**, so a
+     program can open what it creates itself (under an administrator it crashed with 0xC0000142).
+     It covers only objects the program creates.
+299. **After a run, write grants have their low integrity labels removed in both tiers**; writing
+     "medium" labels instead broke the next AppContainer run (error 1314).
+300. **Open: Node's `spawn` with pipes fails (EPERM) in the restricted tier**, which Node-based local
+     agents use. Putting the user in the restricting list mends it but would open all the user's
+     files to reading, so it was not done. Follow-up: make the program's own pipes accessible through
+     the token's default access list (a per-run restricting SID), keeping files closed.
+
+## GitHub sync (session 8b)
+
+301. **Research sessions merge by search through a hook** (`ProjectSync.research_merge`, which the app
+     fills with spectrum-references' `merge_results`): spectrum-git can't depend on references
+     without a dependency cycle through spectrum-ai.
+302. **Case-only renames are found by listing folders at commit**: libgit2 honours `core.ignorecase`,
+     which 2.8's isomorphic-git didn't. A conflicted copy with GitHub's exact bytes already beside
+     the file isn't made again, so an interrupted pull never doubles them.
+303. **Settings follow by key, compared as this build stores them** (17 and 17.0 are the same);
+     `editorKeymap` now follows, which 2.8's secret check had dropped. To-dos and PDF notes reload
+     after a pull. A 1.10.4 mirror record is Link's base and is put aside on Get from GitHub.
+304. **One sync task per project** (pull on open, back up after typing rests and on leaving, commit on
+     quit and push next start, retry after 2 minutes); the computer name lives in
+     `DATA_DIR/computer.json`. (`spectrum-app/src/github.rs`, `spectrum-git/src/computer.rs`)
+305. **Deferred**: the user's own templates in the settings repository (entry 178; template code is
+     1d's).
+
+## Node-based local agents on Windows (user's decision, 30 Nov)
+
+306. **On Windows, external Node-based local CLIs (Claude Code, Codex, Gemini CLI …) run without the
+     sandbox, with a clear notice saying why; Spectrum's own agent and the compilers stay fully
+     sandboxed.** Confirmed cause: `CreateNamedPipe` with no security attributes builds its own
+     access list (ntdll `RtlDefaultNpAcl`: SYSTEM, Administrators and the token owner full) and never
+     reads the token's default DACL, and libuv opens the client end for writing, so only a
+     full-control entry serves; every such identity is on all of a profile's files. No token-only fix
+     exists without opening the user's files, so the token is not weakened. A patched
+     `CreateNamedPipe` inside Node (a shipped native addon) or a dedicated local account were the
+     alternatives; the user chose this option. The hardened escape tests now model a real profile
+     folder (user, SYSTEM, Administrators), so any token that could read it fails.
+     (`spectrum-win-sandbox/API.md`, `src/win/token.rs`, `tests/escape.rs`)

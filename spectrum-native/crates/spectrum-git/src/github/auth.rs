@@ -110,7 +110,9 @@ impl<'a, S: SecretStore> GitHubAuth<'a, S> {
     pub fn status(&self) -> AuthStatus {
         let account = self.account();
         AuthStatus {
-            signed_in: self.token().is_ok(),
+            // github.json names the account once signed in: without it nobody is, and the keystore
+            // isn't asked (a test or a snapshot must never bring up the system's keychain prompt)
+            signed_in: account.is_some() && self.token().is_ok(),
             login: account
                 .as_ref()
                 .map(|a| a.login.clone())

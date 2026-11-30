@@ -199,6 +199,14 @@ impl SettingsView {
         cx.notify();
     }
 
+    /// Another computer's settings were taken in (the settings repository): shown here at once. They
+    /// are saved already, so nothing is written or told to the shell.
+    pub fn take_settings(&mut self, settings: AppSettings, cx: &mut Context<Self>) {
+        self.settings = settings;
+        self.refresh_fields();
+        cx.notify();
+    }
+
     /// Settings were replaced as a whole (restore defaults): the fields read them afresh.
     pub(crate) fn refresh_fields(&mut self) {
         self.inputs.clear();
@@ -301,6 +309,7 @@ impl SettingsView {
                 self.load_languages(cx);
             }
             Pane::GitHub => self.load_github(cx),
+            Pane::Projects => self.load_computer(cx),
             Pane::Zotero => self.load_zotero(cx),
             Pane::Agents => {
                 self.load_mcp(cx);
@@ -535,6 +544,7 @@ impl SettingsView {
             Section::Snippets => self.snippets_section(theme, window, cx),
             Section::ClearCheckpoints => self.checkpoints_section(field, found, theme, cx),
             Section::GitHub => self.github_section(field, found, theme, window, cx),
+            Section::ComputerName => self.computer_section(field, found, theme, window, cx),
             Section::Providers => self.providers_section(theme, window, cx),
             Section::Models => self.models_section(theme, cx),
             Section::Prices => self.prices_section(field, found, theme, window, cx),

@@ -15,7 +15,7 @@ mod sheet;
 
 pub use buttons::{IconButton, SplitButton, prism_bar};
 pub use controls::{FileRow, PalettePill, Segmented, card, key_tag, pane_bar, panel, sidebar_tabs};
-pub use notice::{Tone, confirm, notice_message, show_notice, show_undo};
+pub use notice::{Tone, ask, confirm, notice_message, show_notice, show_undo};
 pub use palette::{PaletteEvent, PaletteItem, PaletteText, PaletteView};
 pub use rows::{
     choice_menu, field_box, pick_menu, setting_heading, setting_row, status_chip, toggle,

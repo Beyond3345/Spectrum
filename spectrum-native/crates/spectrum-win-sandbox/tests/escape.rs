@@ -17,6 +17,13 @@ use spectrum_win_sandbox::{
 const WORKER: &str = env!("CARGO_BIN_EXE_spectrum-win-sandbox");
 const PROBE: &str = env!("CARGO_BIN_EXE_spectrum-win-sandbox-probe");
 const TIERS: [Tier; 2] = [Tier::AppContainer, Tier::RestrictedLowIntegrity];
+/// How a run's own identifier starts, tier by tier. No account has one, so icacls prints it raw.
+const OWN: [&str; 2] = ["S-1-15-2-", "S-1-0-2-"];
+
+/// Whether an icacls listing still holds an entry for some run's own identifier.
+fn names_a_run(security: &str) -> bool {
+    OWN.iter().any(|own| security.contains(own))
+}
 
 fn system(program: &str) -> PathBuf {
     Path::new(&std::env::var_os("SystemRoot").unwrap())
@@ -35,7 +42,8 @@ fn icacls(arguments: &[&OsStr]) -> String {
 }
 
 /// A scratch folder with `work` (granted for writing), `bin` (the probe, granted for reading)
-/// and `outside` (never granted, and open to this user alone, whatever the temp folder inherits).
+/// and `outside` (never granted; whatever the temp folder inherits, it is the user's own as a
+/// folder of the profile is: owned by the user, open to the user, SYSTEM and Administrators).
 struct Bed {
     _dir: tempfile::TempDir,
     root: PathBuf,
@@ -70,8 +78,17 @@ impl Bed {
             user.as_ref(),
             "/grant:r".as_ref(),
             "*S-1-5-18:(OI)(CI)F".as_ref(),
+            "/grant:r".as_ref(),
+            "*S-1-5-32-544:(OI)(CI)F".as_ref(),
         ]);
         std::fs::write(bed.private(), "private").unwrap();
+        // what an administrator makes is the Administrators' by default: make it the user's
+        icacls(&[
+            bed.outside.as_os_str(),
+            "/setowner".as_ref(),
+            std::env::var_os("USERNAME").unwrap().as_ref(),
+            "/T".as_ref(),
+        ]);
         bed
     }
 
@@ -151,11 +168,28 @@ fn the_program_runs_in_its_grants_and_they_are_gone_afterwards() {
             "written by the probe"
         );
 
-        // no entry of the run's own identifier (an S-1-15-2-… nobody can name) and no low
-        // label is left, on the folder or on what the program made in it
+        // no entry of a run's own identifier and no low label is left, on the folder or on
+        // what the program made in it
         let security = bed.work_security();
-        assert!(!security.contains("S-1-15-2-"), "{tier:?}: {security}");
+        assert!(!names_a_run(&security), "{tier:?}: {security}");
         assert!(!security.contains("Low Mandatory"), "{tier:?}: {security}");
+    }
+}
+
+/// An agent's run and then a compile, or the other way round: what one tier's run leaves on a
+/// folder (its label above all) must not close it to the other.
+#[test]
+fn a_folder_serves_one_tier_after_the_other() {
+    for order in [TIERS, [TIERS[1], TIERS[0]]] {
+        let bed = Bed::new();
+        for (at, tier) in order.into_iter().enumerate() {
+            let made = bed.work.join(format!("made-{at}.txt"));
+            let output = bed.run(tier, &["write", text(&made)]);
+            assert_said(&output, tier, &format!("write {} ok", text(&made)));
+        }
+        let security = bed.work_security();
+        assert!(!names_a_run(&security), "{security}");
+        assert!(!security.contains("Low Mandatory"), "{security}");
     }
 }
 
@@ -225,6 +259,17 @@ fn what_the_program_starts_is_as_confined() {
     }
 }
 
+/// Pipes without a name, as `CreatePipe` and Rust's `Command` make them (cmd's and
+/// PowerShell's pipelines too): Windows gives those the token's default access list, which
+/// names this run's identifier (`token::open_to_itself`).
+#[test]
+fn a_restricted_program_reads_its_child_through_a_pipe() {
+    let bed = Bed::new();
+    let tier = Tier::RestrictedLowIntegrity;
+    let output = bed.run(tier, &["piped", "SystemRoot"]);
+    assert_said(&output, tier, "piped SystemRoot ok env SystemRoot ok ");
+}
+
 fn refused_as_unsafe(bed: &Bed, tier: Tier) {
     let made = bed.work.join("made.txt");
     let request = bed.request(tier, &["write", text(&made)]);
@@ -261,7 +306,7 @@ fn a_junction_or_a_hardlink_in_a_granted_folder_refuses_the_launch() {
         std::fs::remove_file(&hardlink).unwrap();
 
         // nothing the refused launches began is left, and the folder still works
-        assert!(!bed.work_security().contains("S-1-15-2-"));
+        assert!(!names_a_run(&bed.work_security()));
         let ok = bed.work.join("ok.txt");
         assert_said(
             &bed.run(tier, &["write", text(&ok)]),
@@ -288,6 +333,31 @@ fn an_app_container_has_no_network_and_never_this_computers_ports() {
     request.network = Network::Open;
     let open = start(&request).wait().unwrap();
     assert_said(&open, tier, &format!("connect {local} denied"));
+}
+
+/// Windows points an `AppContainer`'s `LOCALAPPDATA`, `TEMP` and `TMP` at the container's own
+/// folder, whatever the request says. The worker's part is that the folder is there, and gone
+/// with the run.
+#[test]
+fn an_app_container_has_a_temporary_folder_of_its_own() {
+    let bed = Bed::new();
+    let tier = Tier::AppContainer;
+    let mut request = bed.request(tier, &["temp", "-"]);
+    for name in ["LOCALAPPDATA", "TEMP", "TMP"] {
+        request
+            .env
+            .insert(name.to_owned(), text(&bed.work).to_owned());
+    }
+    let output = start(&request).wait().unwrap();
+    assert_said(&output, tier, "temp - ok ");
+    let printed = String::from_utf8_lossy(&output.stdout);
+    let made = printed
+        .lines()
+        .find_map(|line| line.strip_prefix("temp - ok "))
+        .map(Path::new)
+        .unwrap();
+    assert!(!made.starts_with(&bed.root), "{made:?}");
+    assert!(!made.exists(), "{made:?} outlived its run");
 }
 
 #[test]
@@ -335,7 +405,7 @@ fn no_process_breaks_away_from_the_job() {
 
 #[test]
 fn a_kill_ends_the_program_and_what_it_started() {
-    for tier in TIERS {
+    for (tier, own) in TIERS.into_iter().zip(OWN) {
         let bed = Bed::new();
         let began = Instant::now();
         let mut session = start(&bed.request(tier, &["child", "sleep", "300"]));
@@ -348,6 +418,10 @@ fn a_kill_ends_the_program_and_what_it_started() {
             matches!(started, Some(Event::Started { .. })),
             "{tier:?}: {started:?}"
         );
+        // while it runs the folder names this run's identifier, as its tier spells one: what
+        // the other tests find gone afterwards
+        let security = bed.work_security();
+        assert!(security.contains(own), "{tier:?}: {security}");
         session.control.kill().unwrap();
         // the events end only when every process holding the program's pipes is gone: the
         // sleeping child too
@@ -392,6 +466,13 @@ fn a_runtime_grant_stays_for_the_next_run() {
 }
 
 /// The reason the second tier exists: libuv names its pipes where an `AppContainer` may not.
+///
+/// It fails today (Windows CI run 46323122393, Node 22): `spawnSync … EPERM`. libuv makes its
+/// pipes with `CreateNamedPipe` and no security, and for those Windows ignores the token's
+/// default access list and writes a list of its own: SYSTEM, Administrators and the owner in
+/// full, everyone else to read. The owner is the user. So Node may open the writing end of
+/// its own pipe only if the restricting list holds the user, SYSTEM or Administrators, and
+/// each of those is on every file of the user's too: no token opens the one and not the other.
 #[test]
 #[ignore = "needs Node on the PATH: a Windows hand test"]
 fn node_in_the_restricted_tier_starts_a_child_with_new_pipes() {

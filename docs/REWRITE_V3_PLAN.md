@@ -292,6 +292,9 @@ they can run in parallel sessions, each in its own worktree, because they don't 
 | 11c | To-dos and PDF sticky notes | `spectrum-app`, `spectrum-pdf` | 2b, 4b | |
 | 11d | Document insights panel | `spectrum-app` | 2b, 3a | |
 | 11e | Accessibility and copy pass (screen reader, keyboard, reduce transparency, AU English) | all UI | all UI | |
+| 11g-1 | Parity sweep: editor and compile (rows still partial/not started from 2b–2f, 3a–3e, 4b–4c, 5a–5c): verify each against the code, mark built with evidence, build the real gaps | `spectrum-editor`, `spectrum-compile`, `spectrum-pdf`, `spectrum-lsp`, `spectrum-checkers`, `spectrum-app` | those sessions | No row left partial/not started without a user-approved reason |
+| 11g-2 | Parity sweep: AI and research (6a–6e, 6g, 7, 7b, 7c) | `spectrum-ai`, `spectrum-references`, `spectrum-app` | those sessions, 6f | as 11g-1 |
+| 11g-3 | Parity sweep: shell, Home, core, git, convert (0b, 1a–1f, 8, 9a, 11a, 11c) | `spectrum-core`, `spectrum-ui`, `spectrum-git`, `spectrum-convert`, `spectrum-app` | those sessions, 8b | as 11g-1 |
 | 11f | Plan conformance audit of the screens merged before the audit rule: workspace (BP1), Home (BP4), Assistant (BP5), Tools/Logs (BP7), palette (BP10), first run (BP11), editor popovers; plus a no-clipping sweep at narrowest widths | `spectrum-app`, `spectrum-ui`, `spectrum-editor` | 7b, 11a, 2f | Every listed screen matches its mockup or has a logged deviation |
 | 10a | Single instance, menus, quit flush, update notice (U1–U7) | `spectrum-app` | all UI | |
 | 10e | Verified self-updater (Blueprint 14): signed manifest, download, macOS bundle swap helper, Windows setup hand-off, Update sheet, pill and Home banner | `spectrum-core`, `spectrum-app` | 10a | 3.0.0-beta → newer beta updates itself on macOS; tampered manifest refused |

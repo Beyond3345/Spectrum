@@ -31,6 +31,9 @@ pub enum GitError {
     /// A file changed while a pull wrote; nothing was left half done and it can be tried again.
     #[error("A file changed while it was being pulled. Spectrum tries again shortly.")]
     Changed,
+    /// A compile or an agent is changing the project's files; the pull waits for it.
+    #[error("Waiting for a compile or an agent to finish before pulling from GitHub.")]
+    Busy,
     /// The project is on GitHub already (from this or the other computer): link to that repository.
     #[error("This project is on GitHub as {owner}/{repo}. Link it here first.")]
     LinkFirst { owner: String, repo: String },
@@ -69,7 +72,7 @@ impl GitError {
     /// Whether it only waits for the connection (or GitHub's own trouble), and is worth trying again later.
     pub fn is_waiting(&self) -> bool {
         match self {
-            Self::Offline | Self::Changed => true,
+            Self::Offline | Self::Changed | Self::Busy => true,
             Self::GitHub { status, .. } => *status >= 500,
             Self::Git(err) => matches!(err.class(), git2::ErrorClass::Net),
             _ => false,

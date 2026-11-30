@@ -3,6 +3,7 @@
 
 use super::SettingsView;
 use super::catalogue::Field;
+use super::system::SettingsSync;
 use crate::runtime::spawn_tokio;
 use gpui_kit::{
     AnyElement, App, Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, Window,
@@ -50,6 +51,16 @@ impl SettingsView {
         .detach();
     }
 
+    /// Shows `status` as the GitHub account without asking the keystore (snapshots).
+    pub fn set_github_status(
+        &mut self,
+        status: spectrum_git::github::AuthStatus,
+        cx: &mut Context<Self>,
+    ) {
+        self.state.github = Some(status);
+        cx.notify();
+    }
+
     fn github_token(&mut self, token: String, window: &mut Window, cx: &mut Context<Self>) {
         let paths = self.paths.clone();
         cx.spawn_in(window, async move |this, cx| {
@@ -62,7 +73,12 @@ impl SettingsView {
             .await;
             let _ = this.update_in(cx, |this, window, cx| {
                 match signed {
-                    Ok(Ok(status)) => this.state.github = Some(status),
+                    Ok(Ok(status)) => {
+                        this.state.github = Some(status);
+                        // this computer's settings and personas join the settings repository now,
+                        // before another computer's first share wins over them
+                        this.sync_settings_now(window, cx);
+                    }
                     Ok(Err(err)) => Self::say(window, cx, &err.notice(), Tone::Error),
                     Err(err) => tracing::error!(%err, "the sign-in didn't run"),
                 }
@@ -156,6 +172,110 @@ impl SettingsView {
         .detach();
     }
 
+    /// Sync settings now: the settings repository brought up to date both ways, then what it says.
+    pub(super) fn sync_settings_now(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.state.settings_sync == SettingsSync::Running {
+            return;
+        }
+        self.state.settings_sync = SettingsSync::Running;
+        let paths = self.paths.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            let done = spawn_tokio(crate::github::follow::follow(paths, false)).await;
+            let _ = this.update(cx, |this, cx| {
+                this.state.settings_sync = SettingsSync::Said(match done {
+                    Ok(Ok(followed)) => {
+                        if let Some(settings) = followed.settings {
+                            this.settings = settings;
+                            this.refresh_fields();
+                            cx.emit(super::SettingsEvent::Changed(Box::new(
+                                this.settings.clone(),
+                            )));
+                        }
+                        followed.note
+                    }
+                    Ok(Err(err)) => format!("Couldn’t sync: {err}"),
+                    Err(err) => format!("Couldn’t sync: {err}"),
+                });
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub(super) fn load_computer(&mut self, cx: &mut Context<Self>) {
+        let data_dir = self.paths.data_dir.clone();
+        cx.spawn(async move |this, cx| {
+            let name = cx
+                .background_spawn(
+                    async move { spectrum_git::read_computer(&data_dir).map(|m| m.name) },
+                )
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.state.computer = name.ok();
+                this.inputs.remove("computer-name");
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// This computer's name, as commits and the settings repository say it; cleared, the system's name.
+    pub(super) fn computer_section(
+        &mut self,
+        field: &Field,
+        found: bool,
+        theme: &SpectrumTheme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let Some(name) = self.state.computer.clone() else {
+            return setting_row(theme, field.label, field.help, found, div()).into_any_element();
+        };
+        let commit = Rc::new(
+            |v: &mut SettingsView, text: String, _: &mut Window, cx: &mut Context<Self>| {
+                if v.state.computer.as_deref() == Some(text.trim()) {
+                    return;
+                }
+                let data_dir = v.paths.data_dir.clone();
+                cx.spawn(async move |this, cx| {
+                    let named = cx
+                        .background_spawn(async move {
+                            spectrum_git::set_machine_name(&data_dir, &text).map(|m| m.name)
+                        })
+                        .await;
+                    let _ = this.update(cx, |this, cx| {
+                        match named {
+                            Ok(name) => this.state.computer = Some(name),
+                            Err(err) => tracing::warn!(%err, "can't keep this computer's name"),
+                        }
+                        // cleared, the field shows the system's name again
+                        this.inputs.remove("computer-name");
+                        cx.notify();
+                    });
+                })
+                .detach();
+            },
+        );
+        let input = self.input(
+            "computer-name",
+            &name,
+            "This computer",
+            false,
+            commit,
+            window,
+            cx,
+        );
+        setting_row(
+            theme,
+            field.label,
+            "How your other computers name this one, and what its backups to GitHub are called. Clear it to use the system’s name.",
+            found,
+            field_box(theme, 220.).child(Input::new(&input).appearance(false)),
+        )
+        .into_any_element()
+    }
+
     pub(super) fn github_section(
         &mut self,
         field: &Field,
@@ -187,7 +307,7 @@ impl SettingsView {
                 .child(setting_row(
                     theme,
                     "Keep my settings in a private repository",
-                    "Your settings, personas and skills in spectrum-settings on GitHub, for your other computers",
+                    "Appearance, editor, spelling, shortcuts, personas, your own skills, the folders on Home and tag colours follow you in spectrum-settings on GitHub. API keys, tokens and folders on disk stay on each computer.",
                     false,
                     toggle("github-repo", status.settings_repo, "Keep my settings in a private repository", {
                         let this = cx.entity().downgrade();
@@ -197,6 +317,27 @@ impl SettingsView {
                         }
                     }),
                 ))
+                .when(status.settings_repo, |d| {
+                    let syncing = self.state.settings_sync == SettingsSync::Running;
+                    let note = match &self.state.settings_sync {
+                        SettingsSync::Running => "Syncing…".to_owned(),
+                        SettingsSync::Said(said) => said.clone(),
+                        SettingsSync::Idle => {
+                            "Spectrum also syncs them at start and after each change".into()
+                        }
+                    };
+                    d.child(setting_row(
+                        theme,
+                        "Sync settings now",
+                        note,
+                        false,
+                        PillButton::secondary("github-sync-settings", "Sync now")
+                            .disabled(syncing)
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.sync_settings_now(window, cx);
+                            })),
+                    ))
+                })
                 .into_any_element();
         }
         let commit = Rc::new(

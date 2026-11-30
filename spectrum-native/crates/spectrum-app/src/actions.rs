@@ -40,6 +40,7 @@ gpui_kit::actions!(
         InsertTable,
         ToggleReferences,
         ToggleInsights,
+        SyncWithGitHub,
         CheckGrammar,
         UseLightAppearance,
         UseDarkAppearance,

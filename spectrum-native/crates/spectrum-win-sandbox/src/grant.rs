@@ -168,14 +168,26 @@ fn check(object: &Object, path: &str, root: &str, runtime: bool) -> Result<(), F
 /// Takes a per-run grant back, from everything in the folder now (what the program made too).
 /// Never follows a link and never leaves the folder. Returns what could not be undone.
 pub(crate) fn revoke<F: Objects>(fs: &F, root: &str, reset_label: bool) -> Option<String> {
-    let stamp = Stamp::Revoke { reset_label };
+    let labelled = Stamp::Revoke { reset_label };
+    let plain = Stamp::Revoke { reset_label: false };
     let mut failures = 0_usize;
     let mut first = None;
     let mut pending = vec![root.to_owned()];
     while let Some(path) = pending.pop() {
-        // gone since, or made unreachable by the program: nothing of ours can be on it
-        let Ok((node, object)) = fs.open(&path, Some(stamp)) else {
-            continue;
+        let (node, object, stamp) = match fs.open(&path, Some(labelled)) {
+            Ok((node, object)) => (node, object, labelled),
+            // what this user may not label (only an owner gives that right) still loses its
+            // entry, and is counted
+            Err(message) if reset_label => match fs.open(&path, Some(plain)) {
+                Ok((node, object)) => {
+                    failures += 1;
+                    first.get_or_insert(message);
+                    (node, object, plain)
+                }
+                Err(_) => continue,
+            },
+            // gone since, or made unreachable by the program: nothing of ours can be on it
+            Err(_) => continue,
         };
         if !paths::within(&object.real_path, root) {
             continue;
@@ -189,7 +201,9 @@ pub(crate) fn revoke<F: Objects>(fs: &F, root: &str, reset_label: bool) -> Optio
         }
     }
     first.map(|message| {
-        format!("{failures} access entries under “{root}” could not be removed: {message}")
+        format!(
+            "{failures} files or folders under “{root}” were not put back as they were: {message}"
+        )
     })
 }
 
@@ -233,6 +247,8 @@ mod tests {
     struct FakeFs {
         objects: BTreeMap<String, Fake>,
         runtime_held: Vec<String>,
+        /// Cannot be opened for a change of label.
+        not_owned: Vec<String>,
         stamps: RefCell<Vec<(String, Stamp)>>,
     }
 
@@ -261,7 +277,17 @@ mod tests {
 
         fn open(&self, path: &str, change: Option<Stamp>) -> Result<(String, Object), String> {
             let fake = self.objects.get(path).ok_or("not found")?;
-            if fake.locked && change.is_some() {
+            let labels = matches!(
+                change,
+                Some(
+                    Stamp::Grant {
+                        low_label: true,
+                        ..
+                    } | Stamp::Revoke { reset_label: true }
+                )
+            );
+            if fake.locked && change.is_some() || labels && self.not_owned.iter().any(|p| p == path)
+            {
                 return Err("access denied".into());
             }
             let object = Object {
@@ -528,5 +554,21 @@ mod tests {
                 .iter()
                 .all(|(_, s)| *s == Stamp::Revoke { reset_label: true })
         );
+    }
+
+    #[test]
+    fn revoking_takes_the_entry_off_what_it_may_not_label() {
+        let mut fs = FakeFs::new(&[(r"C:\w", dir()), (r"C:\w\theirs.txt", file())]);
+        fs.not_owned.push(r"C:\w\theirs.txt".to_owned());
+        let warning = revoke(&fs, r"C:\w", true).unwrap_or_default();
+        assert!(warning.starts_with("1 files or folders"), "{warning}");
+        let plain = Stamp::Revoke { reset_label: false };
+        assert!(
+            fs.stamps
+                .borrow()
+                .contains(&(r"C:\w\theirs.txt".to_owned(), plain))
+        );
+        // nothing to label, nothing to say
+        assert_eq!(revoke(&fs, r"C:\w", false), None);
     }
 }

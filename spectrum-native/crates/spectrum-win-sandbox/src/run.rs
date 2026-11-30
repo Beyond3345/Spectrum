@@ -31,7 +31,7 @@ const RUNTIME_CAPABILITY: &str = "spectrumSandboxRuntime";
 /// What a run must undo, whatever happened.
 struct Cleanup {
     fs: Option<WinFs>,
-    /// The per-run grants made or begun, with whether their low label is to be reset.
+    /// The per-run grants made or begun, with whether low labels in them are to be reset.
     granted: Vec<(String, bool)>,
     profile: Option<Profile>,
 }
@@ -92,21 +92,26 @@ fn isolate(
     let name = format!("Spectrum.Sandbox.{:x}.{nanos:x}", std::process::id());
 
     // this run's own identifier: an AppContainer's, or (second tier) the one such a container
-    // would have, used only as a name no other run shares
-    let unique = if low_integrity {
-        Sid::of_container_name(&name)?
+    // would have, used only as a name no other run shares. The second tier's two identifiers
+    // go in its token's restricting list, which takes neither as Windows derives them
+    let runtime = Sid::capability(RUNTIME_CAPABILITY)?;
+    let (unique, runtime) = if low_integrity {
+        (
+            Sid::of_container_name(&name)?.restricting(),
+            runtime.restricting(),
+        )
     } else {
         let profile = cleanup.profile.insert(Profile::create(&name)?);
-        profile.sid().clone()
+        (profile.sid().clone(), runtime)
     };
-    let runtime = Sid::capability(RUNTIME_CAPABILITY)?;
     let fs = cleanup
         .fs
         .insert(WinFs::new(unique.clone(), runtime.clone())?);
 
     for granted in &launch.grants {
         if granted.access != Access::Runtime {
-            let labelled = low_integrity && granted.access == Access::Write;
+            // in either tier: Windows labels low whatever a sandboxed program makes
+            let labelled = granted.access == Access::Write;
             cleanup.granted.push((granted.path.clone(), labelled));
         }
         for message in grant::grant(fs, granted, low_integrity)? {
@@ -125,7 +130,23 @@ fn isolate(
         Network::Gate { port } => Some(port),
         Network::None | Network::Open => None,
     };
-    let variables = cmdline::environment(&request.env, |name| std::env::var(name).ok(), gate);
+    let variables = cmdline::environment(
+        &request.env,
+        |name| std::env::var(name).ok(),
+        gate,
+        !low_integrity,
+    );
+    if !low_integrity
+        && !variables
+            .iter()
+            .any(|(name, _)| name.eq_ignore_ascii_case(cmdline::LOCAL_APP_DATA))
+    {
+        // Windows would refuse the launch with error 203, which names no variable
+        return Err(Failure::os(
+            "An AppContainer cannot start without LOCALAPPDATA, and Spectrum's own environment \
+             has none.",
+        ));
+    }
     let environment = cmdline::environment_block(&variables);
     let command_line = cmdline::command_line(&launch.command, &request.args);
 

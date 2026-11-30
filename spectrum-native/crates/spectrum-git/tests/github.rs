@@ -188,6 +188,11 @@ async fn a_token_signs_in_into_the_keystore_and_2_8s_github_json_moves_there() {
             0o600
         );
     }
+    // github.json names the account: without it nobody is signed in, whatever the keystore holds
+    // (so the status of a data folder that never signed in doesn't ask the system's keychain)
+    assert!(auth.status().signed_in);
+    fs::remove_file(paths.data_dir.join("github.json")).unwrap();
+    assert!(!auth.status().signed_in);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -269,6 +274,8 @@ async fn back_up_makes_a_private_repository_and_the_other_computer_gets_and_sync
         machine_name: name.into(),
         home: tmp.join("home"),
         sync_roots: Vec::new(),
+        data_dir: None,
+        research_merge: None,
     };
     let (mac, win) = (engine("Mac"), engine("Windows"));
 
@@ -447,6 +454,8 @@ async fn the_https_transport_fetches_over_reqwest_with_the_token_as_a_header() {
         machine_name: "Mac".into(),
         home: dir.path().join("home"),
         sync_roots: Vec::new(),
+        data_dir: None,
+        research_merge: None,
     };
     // the served repository has no project.json, so registering fails after the clone and the folder goes;
     // what matters here is that the clone came through the transport with the header

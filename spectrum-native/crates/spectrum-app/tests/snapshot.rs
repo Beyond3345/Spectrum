@@ -38,9 +38,14 @@ mod mac {
         include!("snapshot/review.rs");
     }
 
-    /// Session 6f's Settings › Agents.
+    /// Session 6f's Settings › Agents and Local agents tab.
     mod local_agents {
         include!("snapshot/local_agents.rs");
+    }
+
+    /// Session 8b's GitHub screens.
+    mod github {
+        include!("snapshot/github.rs");
     }
 
     /// Session 10a's update pill and Home banner.
@@ -496,6 +501,12 @@ def f(x):
             review::screens(&mut cx, &paths, temp.path());
             return;
         }
+        // SPECTRUM_SNAPSHOT_ONLY=github: Tools › GitHub, the sync banner and Home's GitHub view (8b)
+        if std::env::var("SPECTRUM_SNAPSHOT_ONLY").as_deref() == Ok("github") {
+            cx.update(spectrum_editor::init);
+            github::screens(&mut cx, &paths, temp.path());
+            return;
+        }
         // SPECTRUM_SNAPSHOT_ONLY=insert: just the Insert figure and table pictures
         if std::env::var("SPECTRUM_SNAPSHOT_ONLY").as_deref() == Ok("insert") {
             cx.update(spectrum_editor::init);
@@ -597,6 +608,7 @@ def f(x):
         agent::screens(&mut cx, &paths, temp.path());
         local_agents::screens(&mut cx, &paths, temp.path());
         review::screens(&mut cx, &paths, temp.path());
+        github::screens(&mut cx, &paths, temp.path());
         update::screens(&mut cx, &paths, temp.path());
         pdf_extras(&mut cx, &paths, temp.path());
         grammar::grammar(&mut cx, temp.path());
