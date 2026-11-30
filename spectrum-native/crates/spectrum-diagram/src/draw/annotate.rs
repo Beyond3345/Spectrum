@@ -17,6 +17,7 @@ use serde_json::{Map, Value};
 use std::fmt::Write as _;
 
 pub use canvas::item;
+pub(crate) use geometry::anchor_for;
 pub use code::{code, text_keys};
 pub use edit::{flipped, moved, reshape, turned};
 pub use inspect::{fields, set_field, title};
