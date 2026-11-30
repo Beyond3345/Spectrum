@@ -16,10 +16,12 @@ the crate; the ledger links here.
   computer's ports, so no gate) and `Tier::RestrictedLowIntegrity` (Node agents: writes only its grants, reads them
   and what every user of the PC may read; `Gate` or `Open`; the gate is proxy variables only: `network_enforced`
   is false). Both: a job object (kill on close, process limit, no breakaway) and no window.
-  Known gap in the restricted tier (Windows CI run 46323122393): a program cannot open the writing end of a named
-  pipe it makes with Windows' default security, as libuv does, so Node's `spawn`/`execFile` with pipes and `net`
-  pipes fail with EPERM (`stdio: 'inherit'` works). Only the user in the token's restricting list mends it, which
-  would open all the user's files to reading: undecided.
+  Known gap in the restricted tier (Windows CI run 46323122393): Node's `spawn`/`execFile` with pipes and `net`
+  pipes fail with EPERM (`stdio: 'inherit'` works, and so do pipes without a name: `CreatePipe`, cmd, Rust).
+  libuv makes its pipes with `CreateNamedPipe` and no security; Windows then ignores the token's default access
+  list and lets only SYSTEM, Administrators and the owner (the user) write. A restricting list with any of the
+  three opens every file of the user's to reading, so no token mends it. What would: `CreateNamedPipe` patched
+  inside each Node process, or an account of the sandbox's own. Undecided.
 - The caller's part: a native `.exe` (an npm shim becomes `node.exe` + script, with `--preserve-symlinks
   --preserve-symlinks-main`); real paths (`std::fs::canonicalize`); no grant on a drive, the profile or Windows'
   folder, none overlapping; `cwd` in a grant; `TEMP`, `USERPROFILE` and the like in `env`, set to a `Write` grant.

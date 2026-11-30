@@ -80,7 +80,8 @@ impl World {
 /// Two computers' copies of "Paper", both linked to octocat/Paper on a stand-in GitHub.
 fn world() -> World {
     let dir = tempfile::tempdir().unwrap();
-    let base = std::fs::canonicalize(dir.path()).unwrap();
+    // without Windows' \\?\ prefix, which no file:// URL can carry
+    let base = spectrum_core::paths::real_path(dir.path()).unwrap();
     let web = base.join("gh");
     let remote = web.join("octocat").join("Paper.git");
     git2::Repository::init_bare(&remote).unwrap();
