@@ -23,15 +23,28 @@ pub(super) const SHAPES: [(&str, &str); 10] = [
     ("maths", "Maths"),
 ];
 
-/// A new shape's size in grid units, and its text (2.8's `NEW`). Every size even, so each box's
-/// centre is on the grid as its corner is, and an arrow between two boxes in line is straight.
+/// A new shape's size in grid units, and its text (2.8's `NEW`, `modes/tikz/code.ts`). Every size
+/// even, so each box's centre is on the grid as its corner is, and an arrow between two boxes in line
+/// is straight.
 pub(super) fn new_shape(shape: &str) -> (f64, f64, &'static str) {
     match shape {
         "circle" => (6., 6., ""),
         "ellipse" | "diamond" => (8., 6., "Text"),
         "text" => (6., 2., "Text"),
         "maths" => (6., 2., "x^2"),
+        "state" => (6., 6., "q_0"),
+        "accepting" => (6., 6., "q_1"),
+        "cylinder" => (6., 6., "Data"),
+        "document" => (8., 6., "Report"),
+        "operator" => (4., 4., "+"),
+        "stack" => (4., 8., ""),
+        "container" => (20., 14., "Block"),
         "terminal" => (8., 4., "Start"),
+        "manualInput" => (8., 4., "Input"),
+        "offPage" => (4., 4., "A"),
+        "gain" => (6., 6., "K"),
+        "takeoff" => (2., 2., ""),
+        "swimlane" => (16., 24., "Lane"),
         _ => (8., 4., "Text"),
     }
 }
@@ -58,16 +71,20 @@ pub(super) struct FlowBox {
     #[serde(default)]
     pub wrap: bool,
     /// What only 2.8's other shapes use: a state's start arrow, a stack's cells, a container's ×N,
-    /// a gain's or swimlane's side.
-    pub initial: Option<Value>,
-    pub cells: Option<Value>,
-    pub repeat: Option<Value>,
-    pub dir: Option<Value>,
+    /// a gain's tip or a swimlane's band side.
+    pub initial: Option<Side>,
+    pub cells: Option<f64>,
+    pub repeat: Option<String>,
+    pub dir: Option<Side>,
 }
 
 impl FlowBox {
-    /// Where a side's anchor is, in grid units.
+    /// Where a side's anchor is, in grid units; a takeoff point's are all its centre, as the dot is
+    /// that small (2.8's `anchorOf`).
     pub fn anchor(&self, side: Side) -> (f64, f64) {
+        if self.shape == "takeoff" {
+            return (self.x + self.w / 2., self.y + self.h / 2.);
+        }
         let (dx, dy) = side.direction();
         (
             self.x + self.w * (1. + dx) / 2.,
