@@ -256,7 +256,6 @@ impl ComposerView {
             .w(px(PALETTE_WIDTH))
             .flex_none()
             .h_full()
-            .overflow_y_scroll()
             .flex()
             .flex_col()
             .gap(px(8.))
@@ -278,7 +277,8 @@ impl ComposerView {
 
         let groups = studio.palette(drawing, editor.studio_tab);
         let query = editor.find.read(cx).value().trim().to_lowercase();
-        let mut panel = panel.child(switch).child(
+        // the switch and the search stay put; the parts scroll between them and Symbol sets…
+        let panel = panel.child(switch).child(
             div()
                 .rounded(px(6.))
                 .border_1()
@@ -287,6 +287,14 @@ impl ComposerView {
                 .text_size(px(11.5))
                 .child(Input::new(&editor.find).appearance(false)),
         );
+        let mut parts = div()
+            .id("composer-palette-parts")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .flex()
+            .flex_col()
+            .gap(px(8.));
         for group in groups {
             let shown: Vec<&Part> = group
                 .parts
@@ -312,7 +320,7 @@ impl ComposerView {
                     )
                 })
                 .collect();
-            panel = panel.child(heading(hue, group.label.clone())).child(
+            parts = parts.child(heading(hue, group.label.clone())).child(
                 div()
                     .grid()
                     .grid_cols(2)
@@ -322,7 +330,7 @@ impl ComposerView {
             );
         }
         if !editable {
-            panel = panel.child(
+            parts = parts.child(
                 div()
                     .text_size(px(10.5))
                     .text_color(theme.text_tertiary)
@@ -334,14 +342,19 @@ impl ComposerView {
             .style_fields(drawing)
             .iter()
             .any(|f| f.fold == Some(SETS_FOLD));
+        let panel = panel.child(parts);
         if editable && has_sets {
-            panel = panel.child(div().flex().child(tag_button(
-                theme,
-                "symbol-sets",
-                "Symbol sets…",
-                false,
-                cx.listener(|this, _, _, cx| this.show_fold(SETS_FOLD, cx)),
-            )));
+            return panel.child(
+                tag_button(
+                    theme,
+                    "symbol-sets",
+                    "Symbol sets…",
+                    false,
+                    cx.listener(|this, _, _, cx| this.show_fold(SETS_FOLD, cx)),
+                )
+                .w_full()
+                .text_center(),
+            );
         }
         panel
     }
