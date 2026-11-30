@@ -12,6 +12,7 @@ mod folds;
 mod highlight;
 mod language;
 mod outline;
+mod problems;
 
 use std::ops::ControlFlow;
 use std::time::{Duration, Instant};
@@ -25,6 +26,7 @@ pub use folds::FoldRange;
 pub use highlight::{HIGHLIGHT_OVERSCAN, HighlightRole, HighlightSpan};
 pub use language::Language;
 pub use outline::{OutlineItem, OutlineKind};
+pub use problems::{ProblemKind, SyntaxProblem, code_environments, latex_problems};
 
 /// Files at least this big should get their first parse on a background task (about 10 ms of
 /// parsing on an M-series Mac); smaller ones can call [`Syntax::parse`] directly.

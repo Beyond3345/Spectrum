@@ -277,6 +277,9 @@ pub struct Hub {
     /// What each project's last commit left out (a key-like file, one over 100 MB).
     left: HashMap<PathBuf, Vec<String>>,
     running: HashMap<PathBuf, &'static str>,
+    /// How many pulls, syncs and links of each project wait or run: they may bring the other
+    /// computer's Zotero collection, which Zotero then waits for (Z7).
+    pulls: HashMap<PathBuf, usize>,
     /// The backups waiting for a minute without a save.
     idle: HashMap<PathBuf, Task<()>>,
     /// The projects open in a workspace: a pull waits for their compile.
@@ -336,6 +339,7 @@ impl Hub {
             problems: HashMap::new(),
             left: HashMap::new(),
             running: HashMap::new(),
+            pulls: HashMap::new(),
             idle: HashMap::new(),
             open: HashMap::new(),
             idle_after,
@@ -383,6 +387,11 @@ impl Hub {
         self.running.get(root).copied()
     }
 
+    /// Whether a pull, sync or link of the project waits or runs (2.8's `gitHubPulling`).
+    pub fn pulling(&self, root: &Path) -> bool {
+        self.pulls.contains_key(root)
+    }
+
     /// Whether a backup is waiting for its minute.
     pub fn backup_waiting(&self, root: &Path) -> bool {
         self.idle.contains_key(root)
@@ -411,6 +420,9 @@ impl Hub {
         if job != Job::Status {
             self.running.insert(root.clone(), job.name());
             cx.emit(HubEvent::Changed(root.clone()));
+        }
+        if job.pulls() {
+            *self.pulls.entry(root.clone()).or_default() += 1;
         }
         cx.spawn(async move |this, cx| {
             let mut ready = Ok(());
@@ -453,6 +465,14 @@ impl Hub {
     ) {
         if *job != Job::Status {
             self.running.remove(root);
+        }
+        if job.pulls()
+            && let Some(n) = self.pulls.get_mut(root)
+        {
+            *n -= 1;
+            if *n == 0 {
+                self.pulls.remove(root);
+            }
         }
         if let Some(retry) = job.retry() {
             match done {

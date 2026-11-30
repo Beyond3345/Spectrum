@@ -132,3 +132,10 @@ the crate; the ledger links here.
   end of `\begin{name}` adds the matching `\end` at the same indent unless the document already closes it.
   `typst_string_at(text, offset) -> Option<&str>` (the quoted path under a click, for `resolve_include`);
   `link_external_labels(&mut scans)` (a linked `\externaldocument[prefix]`'s labels under its prefix).
+- fin-c: `CompletionItem::library` (a reference library's item key: ranked under the rest, drawn with the Zotero mark; a filter
+  starting with the label still bolds the label's matches), `library_query(text, cursor) -> Option<(from, typed)>` (a cite
+  command's key with `LIBRARY_LETTERS` = 3 letters), `EditorView::add_library_completions(offset, items)` (each answer replaces
+  the last), `LanguageEvent::LibraryPicked { item_key, key, at }`. Syntax check: `latex_problems(text, code_envs) ->
+  Vec<SyntaxProblem { kind: ProblemKind::{MissingBrace, UnexpectedBrace, MismatchedEnvironment}, offset, line, message }>`
+  (the tree skips comments, `\iffalse` and code environments; braces and `\begin`/`\end` paired by depth, nothing after
+  `\end{document}`), `code_environments(text)` (the project's `\lstnewenvironment`, tcolorbox, fancyvrb and minted ones).

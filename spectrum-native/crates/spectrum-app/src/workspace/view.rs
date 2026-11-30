@@ -16,12 +16,11 @@ use gpui_kit::{
 };
 use spectrum_core::UserNotice;
 use spectrum_theme::{ColourStyle, SIDEBAR_WIDTH, SpectrumTheme, ToolbarSlot};
-use spectrum_ui::input::Input;
 use spectrum_ui::menu::ContextMenuExt;
 use spectrum_ui::resizable::{h_resizable, resizable_panel};
 use spectrum_ui::{
     IconButton, PalettePill, PillButton, Segmented, SpectrumIcon, SplitButton, TITLE_BAR_HEIGHT,
-    TitleBar, Tone, icon, pane_bar, panel, sheet, sheet_actions, shortcut_label, show_notice,
+    TitleBar, Tone, icon, pane_bar, panel, shortcut_label, show_notice,
 };
 use std::sync::Arc;
 
@@ -331,58 +330,6 @@ impl WorkspaceView {
         )
     }
 
-    /// The "Save as new template" name sheet over the workspace: a name, prefilled with this
-    /// working copy's own plus " copy".
-    fn template_name_sheet(
-        &self,
-        theme: &SpectrumTheme,
-        cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
-        let prompt = self.template_prompt.as_ref()?;
-        let entity = cx.entity().downgrade();
-        let dismiss = move |_: &mut Window, cx: &mut gpui_kit::App| {
-            let _ = entity.update(cx, Self::cancel_save_as_template);
-        };
-        let body = div()
-            .child(
-                div()
-                    .px(px(20.))
-                    .flex()
-                    .flex_col()
-                    .gap(px(10.))
-                    .child(
-                        div()
-                            .text_size(px(12.))
-                            .text_color(theme.text_secondary)
-                            .child(
-                                "A template of your own, from this working copy. The template you are editing stays as it is.",
-                            ),
-                    )
-                    .child(Input::new(&prompt.input)),
-            )
-            .child(sheet_actions([
-                PillButton::secondary("template-name-cancel", "Cancel")
-                    .on_click(cx.listener(|this, _, _, cx| this.cancel_save_as_template(cx)))
-                    .into_any_element(),
-                PillButton::primary("template-name-ok", "Save as new template")
-                    .on_click(
-                        cx.listener(|this, _, window, cx| this.finish_save_as_template(window, cx)),
-                    )
-                    .into_any_element(),
-            ]));
-        Some(
-            sheet(
-                "template-name-sheet",
-                theme,
-                420.,
-                "Save as new template",
-                dismiss,
-                body,
-            )
-            .into_any_element(),
-        )
-    }
-
     /// The project's name, opening the project switcher (Home's folders and projects).
     fn switcher_button(
         &self,
@@ -402,6 +349,7 @@ impl WorkspaceView {
         let data = self.switcher.clone();
         let entity = cx.entity().downgrade();
         let convert = self.convert_offer();
+        let draft = self.template_draft.is_some();
         let me = entity.clone();
         let pick: crate::switcher::OnPick = std::rc::Rc::new(move |to, _, cx| {
             let _ = entity.update(cx, |_, cx| cx.emit(WorkspaceEvent::Switch(to)));
@@ -421,6 +369,19 @@ impl WorkspaceView {
                 ),
             };
             // the project's own items under the projects (2.8's project menu)
+            let menu = if draft {
+                menu
+            } else {
+                let me = me.clone();
+                menu.separator().item(
+                    spectrum_ui::menu::PopupMenuItem::new("Save as template…").on_click(
+                        move |_, window, cx| {
+                            let _ =
+                                me.update(cx, |this, cx| this.begin_save_as_template(window, cx));
+                        },
+                    ),
+                )
+            };
             match convert {
                 Some(label) => {
                     let me = me.clone();
@@ -1036,8 +997,12 @@ impl Render for WorkspaceView {
             .children(self.rename_sheet(&theme, cx))
             .children(self.github_sheet(&theme, cx))
             .children(self.disk_sheet(&theme, cx))
+            .children(self.syntax_sheet(&theme, cx))
             .children(self.todo_prompt(&theme, cx))
-            .children(self.template_name_sheet(&theme, cx))
+            .children(
+                self.save_template_view()
+                    .map(|v| v.clone().into_any_element()),
+            )
             .children(self.floats().cloned())
             .children(self.review_reader(cx))
             .children(self.checkpoint_sheet(window, cx))

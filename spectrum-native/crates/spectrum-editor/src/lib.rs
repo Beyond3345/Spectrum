@@ -28,9 +28,9 @@ mod vim;
 
 pub use buffer::{Bias, Buffer, Change, LineEnding, Point, PointUtf16};
 pub use completion::{
-    BibKey, CompletionInsert, CompletionItem, CompletionKind, CompletionRequest, ProjectWords,
-    RankedItem, TexScan, complete, link_external_labels, merge, rank, scan_tex, shared_start,
-    typst_definitions, typst_labels,
+    BibKey, CompletionInsert, CompletionItem, CompletionKind, CompletionRequest, LIBRARY_LETTERS,
+    ProjectWords, RankedItem, TexScan, complete, library_query, link_external_labels, merge, rank,
+    scan_tex, shared_start, typst_definitions, typst_labels,
 };
 pub use document::{Applied, Document, Edit, Transaction};
 pub use history::{EditKind, GROUP_INTERVAL};
@@ -48,7 +48,8 @@ pub use snippets::{
 };
 pub use syntax::{
     BACKGROUND_PARSE_BYTES, FOREGROUND_BUDGET, FoldRange, HIGHLIGHT_OVERSCAN, HighlightRole,
-    HighlightSpan, Language, OutlineItem, OutlineKind, ParsedTree, Syntax,
+    HighlightSpan, Language, OutlineItem, OutlineKind, ParsedTree, ProblemKind, Syntax,
+    SyntaxProblem, code_environments, latex_problems,
 };
 pub use todos::{Todo, todos};
 pub use view::{

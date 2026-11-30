@@ -93,13 +93,15 @@ fn menu(
         let entity = entity.clone();
         let folder = folder.clone();
         PopupMenuItem::new("Upload files…").on_click(move |_, window, cx| {
-            let _ = entity.update(cx, |this, cx| this.upload(&folder, false, window, cx));
+            let _ = entity.update(cx, |_, cx| {
+                WorkspaceView::upload(&folder, false, window, cx);
+            });
         })
     };
     let upload_folder = {
         let entity = entity.clone();
         PopupMenuItem::new("Upload folder…").on_click(move |_, window, cx| {
-            let _ = entity.update(cx, |this, cx| this.upload(&folder, true, window, cx));
+            let _ = entity.update(cx, |_, cx| WorkspaceView::upload(&folder, true, window, cx));
         })
     };
     let menu = menu
@@ -189,31 +191,43 @@ impl WorkspaceView {
 
     /// Upload files… / Upload folder…: the system's picker, then a copy into `folder` (the
     /// project's top when empty) under fresh names, then the tree again.
-    fn upload(
-        &mut self,
-        folder: &Path,
-        directories: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn upload(folder: &Path, directories: bool, window: &mut Window, cx: &mut Context<Self>) {
         let answer = cx.prompt_for_paths(PathPromptOptions {
             files: !directories,
             directories,
             multiple: !directories,
             prompt: None,
         });
-        let root = self.root.clone();
         let folder = folder.to_path_buf();
         let task = cx.spawn_in(window, async move |this, cx| {
             let Ok(Ok(Some(mut picked))) = answer.await else {
                 return;
             };
-            if picked.is_empty() {
-                return;
-            }
             if directories {
                 picked.truncate(1);
             }
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.copy_in(&folder, picked, window, cx);
+            });
+        });
+        task.detach();
+    }
+
+    /// Copies files or folders (picked, or dropped from Finder or Explorer) into `folder`
+    /// (the project's top when empty) under fresh names, then the tree again.
+    pub(super) fn copy_in(
+        &mut self,
+        folder: &Path,
+        picked: Vec<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if picked.is_empty() {
+            return;
+        }
+        let root = self.root.clone();
+        let folder = folder.to_path_buf();
+        let task = cx.spawn_in(window, async move |this, cx| {
             let (job_root, job_folder) = (root.clone(), folder.clone());
             let made = cx
                 .background_executor()
@@ -336,18 +350,19 @@ impl WorkspaceView {
                         this.open(&rel, window, cx);
                     }
                 }));
+            let wrapper = div()
+                .id(("file-menu", ix))
+                .on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(move |this, _, window, cx| {
+                        this.tree_focus.focus(window, cx);
+                        this.selected = Some(pick.clone());
+                        cx.notify();
+                    }),
+                )
+                .child(row);
             rows.push(
-                div()
-                    .id(("file-menu", ix))
-                    .on_mouse_down(
-                        MouseButton::Right,
-                        cx.listener(move |this, _, window, cx| {
-                            this.tree_focus.focus(window, cx);
-                            this.selected = Some(pick.clone());
-                            cx.notify();
-                        }),
-                    )
-                    .child(row)
+                self.drag_row(wrapper, item, !filtering, theme, cx)
                     .context_menu(move |m, _, _| {
                         menu(
                             m,
@@ -383,7 +398,7 @@ impl WorkspaceView {
         } else {
             None
         };
-        div()
+        let list = div()
             .id("file-list")
             .track_focus(&self.tree_focus)
             .key_context("FileTree")
@@ -397,7 +412,8 @@ impl WorkspaceView {
             .gap(px(2.))
             .children(rows)
             .children(empty)
-            .children(self.text_search_section(theme, cx))
+            .children(self.text_search_section(theme, cx));
+        Self::drop_on_list(list, cx)
             .context_menu(move |m, _, _| menu(m, false, false, &entity, PathBuf::new(), None, None))
     }
 
@@ -451,15 +467,15 @@ impl WorkspaceView {
                         let upload_folder = entity.clone();
                         menu.item(PopupMenuItem::new("Upload files…").on_click(
                             move |_, window, cx| {
-                                let _ = upload_files.update(cx, |this, cx| {
-                                    this.upload(Path::new(""), false, window, cx);
+                                let _ = upload_files.update(cx, |_, cx| {
+                                    Self::upload(Path::new(""), false, window, cx);
                                 });
                             },
                         ))
                         .item(PopupMenuItem::new("Upload folder…").on_click(
                             move |_, window, cx| {
-                                let _ = upload_folder.update(cx, |this, cx| {
-                                    this.upload(Path::new(""), true, window, cx);
+                                let _ = upload_folder.update(cx, |_, cx| {
+                                    Self::upload(Path::new(""), true, window, cx);
                                 });
                             },
                         ))

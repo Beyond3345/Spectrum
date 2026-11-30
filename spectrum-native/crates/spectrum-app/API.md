@@ -387,7 +387,8 @@ the crate; the ledger links here.
   Personal(bool), Status}`; `Done::{BackedUp, Pulled, Status(Standing), Ok}`. `opened(root, workspace)` pulls then pushes,
   `backup_soon(root)` backs up a minute after the last save (`set_idle_after`, `SPECTRUM_GITHUB_IDLE_MS`), `left(root)` backs up
   at once, quitting commits (`commit_now`), `resume(registry)` pushes that at the next start, what waited is retried every 2 min.
-  `problem(root)`, `left_out(root)`, `running(root)`, `repos(registry)`, `get(owner, repo, parent, registry)`. Emits
+  `problem(root)`, `left_out(root)`, `running(root)`, `pulling(root)` (a pull, sync or link waits or runs: Zotero's sync
+  waits for the other computer's collection, Z7), `repos(registry)`, `get(owner, repo, parent, registry)`. Emits
   `HubEvent::{Pulled { root, result }, Changed(root)}`. `set_engine(EngineFn, cx)` points it at a stand-in (tests);
   `engine_for(&AppPaths) -> Engine { sync: ProjectSync, signed_in }` is the real one (token from the keystore, never logged).
 - `github::flow::{run(Project, Job, After, window, cx), move_here, sync_from_menu}`: a task with its questions (Link's preview,
@@ -450,3 +451,25 @@ the crate; the ledger links here.
 - `HomeView::select_click(&folders::Item, Modifiers) -> bool` (whether to open: a plain click), `selection()`; Escape and ⌘A on Home;
   Move to folder… and drags take the selection when they start in it. `projects::Item::key()` names a tile as a `folders::Item`.
   Snapshots `home-selected-*` (`SPECTRUM_SNAPSHOT_ONLY=home`).
+
+## Files drag and drop, Save as template (fin-a; `workspace/{tree_drag,file_order}.rs`, `save_template.rs`)
+
+- Files rows drag (`DraggedFile`): onto a folder moves into it, onto a file goes before it; the folder's order is kept in
+  `project.json`'s `fileOrder` (2.8's shape; `file_order::{from_meta, after_move, record_move, read}`), saved-order names
+  first, then files, then folders. Moves and the name field's renames go through `move_path` (save_all, `file_ops::rename`
+  with its reference rewriting and checkpoint, then the order). `ExternalPaths` dropped on a row or the list are copied in
+  with `file_ops::copy_into` (never replacing a name; nested unfit names refused). `WorkspaceView::copy_in`.
+- `save_template::{SaveTemplateView::new(paths, root, name, from_template, ..), save, close, set_category,
+  SaveTemplateEvent::{Saved, Closed}}`: the one Save as template sheet (Home's project menu, the editor's project menu, a
+  working copy's Save as new template…; `WorkspaceView::{begin_save_as_template, save_template_view}`). It seeds the template
+  store before listing sections. Snapshots `files-drag-*`, `files-dropped-*`, `save-template-*` (`SPECTRUM_SNAPSHOT_ONLY=fin-a`).
+
+## Zotero completion and the syntax check (fin-c; `workspace/library.rs`, `workspace/syntax_check.rs`)
+
+- `\cite{` completion from the Zotero library (Z4): on `LanguageEvent::Complete` in LaTeX with `zoteroCompletion` on and three
+  letters typed, the library is searched 250 ms later (20 items, the project's keys left out) and handed to
+  `add_library_completions`; `LibraryPicked` imports the item (`import_refs`) and swaps in the `.bib`'s key where it differs.
+- Syntax check before compiling (LS7): a non-automatic LaTeX compile reads the document and the `.tex` files it pulls in (open
+  ones as typed) off the UI thread with `document_problems(doc, files, read) -> Vec<SyntaxFinding { file, line, message }>`;
+  mistakes open a sheet. `syntax_question() -> Option<(&Path, &[SyntaxFinding])>`, `syntax_go(ix)` (Cancel is `0`),
+  `syntax_compile_anyway()`. Snapshots `editor-zotero-completion-*`, `syntax-check-*` (`SPECTRUM_SNAPSHOT_ONLY=fin-c`).

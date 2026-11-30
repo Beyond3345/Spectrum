@@ -401,7 +401,7 @@ impl WorkspaceView {
     }
 
     /// Compiles as `ask` says: the compile target or another document, from scratch, the whole
-    /// document. A non-automatic LaTeX compile asks first when TexLab found syntax errors.
+    /// document. A non-automatic LaTeX compile is checked for syntax errors first (`syntax_check.rs`).
     #[allow(
         clippy::needless_pass_by_value,
         reason = "callers build the ask in place"

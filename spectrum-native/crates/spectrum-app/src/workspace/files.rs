@@ -1,7 +1,9 @@
 //! The sidebar's Files tree (Blueprint 1): real folders that open and close with a chevron, never
-//! flattened paths. Each folder lists its files first, then its subfolders, each by name, so
-//! `main.tex` stays at the top as in the mockup. Also the arrow-key moves on the tree's rows.
+//! flattened paths. Each folder lists the names dragged into an order first (`file_order`), then
+//! its files, then its subfolders, each by name, so `main.tex` stays at the top as in the mockup.
+//! Also the arrow-key moves on the tree's rows.
 
+use super::file_order::{self, FileOrder};
 use spectrum_core::project::{EntryKind, TreeEntry};
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -79,7 +81,7 @@ fn name_of(rel: &Path) -> String {
 
 /// Every file and folder in tree order (depth first). `entries` is `scan_tree`'s list, which
 /// names each folder before what is in it.
-pub fn file_items(entries: &[TreeEntry]) -> Vec<FileItem> {
+pub fn file_items(entries: &[TreeEntry], order: &FileOrder) -> Vec<FileItem> {
     let mut by_parent: BTreeMap<&Path, Vec<&TreeEntry>> = BTreeMap::new();
     for e in entries {
         by_parent
@@ -88,7 +90,7 @@ pub fn file_items(entries: &[TreeEntry]) -> Vec<FileItem> {
             .push(e);
     }
     let mut out = Vec::with_capacity(entries.len());
-    walk(Path::new(""), 0, &by_parent, &mut out);
+    walk(Path::new(""), 0, &by_parent, order, &mut out);
     out
 }
 
@@ -96,13 +98,21 @@ fn walk(
     dir: &Path,
     depth: usize,
     by_parent: &BTreeMap<&Path, Vec<&TreeEntry>>,
+    order: &FileOrder,
     out: &mut Vec<FileItem>,
 ) {
     let Some(kids) = by_parent.get(dir) else {
         return;
     };
     let mut kids = kids.clone();
-    kids.sort_by_cached_key(|e| (e.kind == EntryKind::Dir, name_of(&e.rel).to_lowercase()));
+    kids.sort_by_cached_key(|e| {
+        let name = name_of(&e.rel);
+        (
+            file_order::rank(order, dir, &name).unwrap_or(usize::MAX),
+            e.kind == EntryKind::Dir,
+            name.to_lowercase(),
+        )
+    });
     for e in kids {
         let is_dir = e.kind == EntryKind::Dir;
         out.push(FileItem {
@@ -117,7 +127,7 @@ fn walk(
             children: by_parent.get(e.rel.as_path()).map_or(0, Vec::len),
         });
         if is_dir {
-            walk(&e.rel, depth + 1, by_parent, out);
+            walk(&e.rel, depth + 1, by_parent, order, out);
         }
     }
 }
@@ -279,19 +289,60 @@ mod tests {
 
     /// The mockup's project, in `scan_tree`'s order.
     fn mockup() -> Vec<FileItem> {
+        mockup_in(&FileOrder::new())
+    }
+
+    fn mockup_in(order: &FileOrder) -> Vec<FileItem> {
         use EntryKind::{Dir, File};
-        file_items(&[
-            entry("diagrams", Dir),
-            entry("diagrams/circuit.tex", File),
-            entry("diagrams/parts", Dir),
-            entry("diagrams/parts/r.tex", File),
-            entry("figures", Dir),
-            entry("figures/a.png", File),
-            entry("figures/b.pdf", File),
-            entry("figures/C.jpg", File),
-            entry("main.tex", File),
-            entry("refs.bib", File),
-        ])
+        file_items(
+            &[
+                entry("diagrams", Dir),
+                entry("diagrams/circuit.tex", File),
+                entry("diagrams/parts", Dir),
+                entry("diagrams/parts/r.tex", File),
+                entry("figures", Dir),
+                entry("figures/a.png", File),
+                entry("figures/b.pdf", File),
+                entry("figures/C.jpg", File),
+                entry("main.tex", File),
+                entry("refs.bib", File),
+            ],
+            order,
+        )
+    }
+
+    #[test]
+    fn a_saved_order_comes_first_and_the_rest_follow_as_before() {
+        let order: FileOrder = [
+            (
+                String::new(),
+                vec![
+                    "figures".to_owned(),
+                    "refs.bib".to_owned(),
+                    "gone.tex".to_owned(),
+                ],
+            ),
+            ("figures".to_owned(), vec!["C.jpg".to_owned()]),
+        ]
+        .into_iter()
+        .collect();
+        let items = mockup_in(&order);
+        let labels: Vec<_> = items.iter().map(|i| i.label.as_str()).collect();
+        assert_eq!(
+            labels,
+            [
+                "figures",
+                "C.jpg",
+                "a.png",
+                "b.pdf",
+                "refs.bib",
+                "main.tex",
+                "diagrams",
+                "circuit.tex",
+                "parts",
+                "r.tex",
+            ]
+        );
     }
 
     fn set(paths: &[&str]) -> HashSet<PathBuf> {

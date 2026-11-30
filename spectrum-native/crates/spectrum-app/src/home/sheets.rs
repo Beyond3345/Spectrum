@@ -14,7 +14,7 @@ use gpui_kit::{
 };
 use spectrum_core::folders::Item;
 use spectrum_core::project::{self, ProjectMeta};
-use spectrum_core::template::{Category, Templates};
+use spectrum_core::template::Templates;
 use spectrum_core::universe::UniverseTemplate;
 use spectrum_core::{AppPaths, CoreError, UserNotice};
 use spectrum_theme::{RADIUS_CONTROL, SpectrumTheme};
@@ -40,21 +40,17 @@ pub(crate) struct NewSheet {
     pub parent: PathBuf,
 }
 
-pub(crate) struct SaveSheet {
-    pub(super) root: PathBuf,
-    pub(super) name: Entity<InputState>,
-    pub(super) description: Entity<InputState>,
-    pub(super) categories: Vec<Category>,
-    pub(super) category: usize,
-}
-
 pub(crate) enum Sheet {
     Prompt(PromptFor, Entity<InputState>),
     Tags(ProjectCard, Entity<InputState>),
     Move(Vec<Item>),
     New(NewSheet),
     Arxiv(Entity<InputState>, Option<String>, Option<Task<()>>),
-    Save(SaveSheet),
+    /// Save as template… (`crate::save_template`, shared with the editor).
+    Save {
+        view: Entity<crate::save_template::SaveTemplateView>,
+        _subscription: gpui_kit::Subscription,
+    },
     Customise(Entity<CustomiseView>),
     Gallery(Entity<GalleryView>),
     Universe(Entity<UniverseView>),
@@ -496,50 +492,21 @@ impl HomeView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let name = self.text_input("Template name", &p.name, window, cx, Self::finish_save);
-        let description =
-            cx.new(|cx| InputState::new(window, cx).placeholder("One line on what it’s for"));
-        let categories: Vec<Category> = templates(&self.paths)
-            .list()
-            .categories
-            .into_iter()
-            .filter(|c| c.id != "all")
-            .collect();
-        self.sheet = Some(Sheet::Save(SaveSheet {
-            root: p.path.clone(),
-            name,
-            description,
-            categories,
-            category: 0,
-        }));
-        cx.notify();
-    }
-
-    pub(super) fn finish_save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(Sheet::Save(s)) = &self.sheet else {
-            return;
-        };
-        let (root, label, description) = (
-            s.root.clone(),
-            s.name.read(cx).value().trim().to_owned(),
-            s.description.read(cx).value().trim().to_owned(),
-        );
-        let category = s
-            .categories
-            .get(s.category)
-            .map(|c| c.id.clone())
-            .unwrap_or_default();
-        let paths = self.paths.clone();
-        self.close_sheet(window, cx);
-        self.background(
+        use crate::save_template::{SaveTemplateEvent, SaveTemplateView};
+        let (paths, root) = (self.paths.clone(), p.path.clone());
+        let view = cx.new(|cx| SaveTemplateView::new(paths, root, &p.name, None, window, cx));
+        let sub = cx.subscribe_in(
+            &view,
             window,
-            cx,
-            move || templates(&paths).save_as(&root, &label, &category, &description),
-            |_, t, window, cx| {
-                let line = format!("Saved “{}” as a template.", t.label);
-                show_notice(window, cx, &UserNotice::new(line, ""), Tone::Success);
+            |this, _, _: &SaveTemplateEvent, window, cx| {
+                this.close_sheet(window, cx);
             },
         );
+        self.sheet = Some(Sheet::Save {
+            view,
+            _subscription: sub,
+        });
+        cx.notify();
     }
 }
 
