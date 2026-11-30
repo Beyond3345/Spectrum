@@ -239,7 +239,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | LS4 | Go to definition `F12` / `⌘`-click on `\ref`, `\cite`, `\input` | fe/editor/lsp/texlab.ts | 5c | built (F12 and ⌘/Ctrl-click) |
 | LS5 | Find references `⇧F12` in a panel under the editor | fe/editor/lsp/texlab.ts | 5c | built (5c + 11g-1: ⇧F12 asks TexLab or Tinymist, `workspace/usages.rs`, a list under the editor of file:line and the line, a row goes there, Done closes, a rename clears it; `keys_ask_for_definition_references_rename_and_fixes`, `each_place_takes_its_lines_text_and_each_file_is_read_once`, `a_found_reference_opens_its_file_at_its_line`, TexLab in `texlab_completion_hover_definition_and_rename`; snapshots `find-references-*`) |
 | LS6 | Rename `F2` across the project incl. `.bib`, listing files and counts, Before rename checkpoint, rollback if a save fails | fe/editor/lsp/rename.ts | 5c | built (F2 sheet, every file incl. .bib, counts, put back if a write fails; 11g-1: a "Before rename of … to …" checkpoint first, `rename.rs::apply_rename`; `a_failed_write_puts_back_what_was_written`) |
-| LS7 | Syntax check before compiling: lists missing braces / mismatched environments, asks, Cancel goes to the first | fe/app/EditorPage.tsx | 5c | not started |
+| LS7 | Syntax check before compiling: lists missing braces / mismatched environments, asks, Cancel goes to the first | fe/app/EditorPage.tsx | 5c | built (spectrum-editor `syntax/problems.rs` + spectrum-app `workspace/syntax_check.rs`: the document and its `\input`s off the UI thread, sheet with each item going to its line, Cancel to the first, Compile anyway; tests `syntax::problems::tests`, writing_loop `the_syntax_check_lists_mistakes_and_goes_to_one`, snapshot `syntax-check-*`) |
 | LS8 | TexLab completion on (3.0.0 change, decision 43) | — | 5c | built (TexLab items merged into Spectrum's own list) |
 | LS9 | Tinymist 0.15.10 download (31 MB, SHA-256) from Settings › Engines › Typst | be/routes/engines.js | 3e engine downloads | built (11a Settings › Engines › Typst Tinymist Download/Remove → `downloads.rs::install`, SHA-256; `a_new_tinymist_drops_older_versions`, `a_tampered_download_installs_nothing`) |
 | LS10 | Tinymist completion, hovers, definition, references, rename, errors as you type, linter warnings | fe/editor/lsp/tinymist.ts | 5c | built (5c + 11g-1: completion, hover, definition, rename, errors as you type through Tinymist; linter warnings on type (`tinymist_settings` lint, `spectrum-lsp/src/settings.rs`); find references through the same ⇧F12 list as LS5) |
@@ -283,7 +283,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | I29 | Chinese support added (xeCJK or luatexja-fontspec) with the chosen font; changing font/engine edits existing lines | be/services/jyutpingService.js | 9a | built (9a: spectrum-convert jyutping/preamble.rs; the sheet that drives it is I25) |
 | I30 | Six bundled Chinese fonts (Noto Serif/Sans TC/SC, LXGW WenKai TC/SC) or any installed font | be/data/fonts.json | 9a + 3d | built (11g-3: the sheet's Chinese font menu lists the bundled fonts found in the app's `fonts/cjk` (`bundled_fonts`) and Other font installed on this computer…; snapshot `jyutping-*`) |
 | I31 | Auto/pdfLaTeX switches to XeLaTeX while Jyutping is on, logged | be/services/compileService.js | 3d | built (3d) |
-| I32 | Completion lists xjyutping commands; right-click wraps | fe/app/EditorPage.tsx | 9a | partial (right-click wrap built: `jyutping_wrap_selection`, 11g-1; completion of xjyutping commands not wired into the editor yet) |
+| I32 | Completion lists xjyutping commands; right-click wraps | fe/app/EditorPage.tsx | 9a | built (`latex.json` lists xjyutping's commands and `jyutpingscope` once the package is loaded, as 2.8; right-click wrap `jyutping_wrap_selection`; test `xjyutping_commands_once_the_package_is_loaded`) |
 
 ## Compile & engines
 
@@ -498,10 +498,10 @@ into the docked bottom-left panel the plan now draws (row L4).
 | Z1 | Status: Zotero open, version, local API on, Better BibTeX | fe/editor/ZoteroCite.tsx, be/services/zoteroService.js | 7 + 7b | built |
 | Z2 | Cite from Zotero (right-click in `.tex`, References card): BBT picker, Answer in Zotero / Cancel; otherwise a library search in Spectrum | fe/editor/ZoteroCite.tsx | 7b | built (Cite from Zotero picker, library search; the right-click entry waits for the editor menu) |
 | Z3 | Entries added under Zotero's key, BBT key or author-year; `file` field dropped; duplicate check | be/services/zoteroService.js | 7 | built |
-| Z4 | `\cite` completion lists Zotero items after 3 letters (setting) | fe/editor/zotero.ts | 7b | not started (needs the editor's completion source; setting kept) |
+| Z4 | `\cite` completion lists Zotero items after 3 letters (setting) | fe/editor/zotero.ts | 7b | built (spectrum-app `workspace/library.rs`: 3 letters in a cite command's braces, 250 ms quiet, Settings › Zotero's switch, under the project's keys with the Zotero mark, pick adds the entry and swaps in the .bib's key; editor `library_query`, `add_library_completions`, `LanguageEvent::LibraryPicked`; tests `the_library_is_asked_after_three_letters_and_listed_last`, `a_library_item_lists_last_and_its_pick_is_told`, `items_say_who_and_when_and_leave_the_projects_own_out`, snapshot `editor-zotero-completion-*`) |
 | Z5 | Project collections (Zotero 10): Allow Spectrum in Zotero… once, `zotero.json`; Spectrum › name collection synced after adds, `.bib` saves, open, focus | be/services/zoteroService.js | 7 | built (7: sync after adds, on Allow and by Sync collection; 11g-2: also on opening the project, on coming back to the window (with the settings follow, at most every 30 s) and after a `.bib` is saved, `WorkspaceView::zotero_follow`; never-allowed Zotero is not asked, `zotero/sync.rs`; tests `spectrum-references/tests/zotero.rs`) |
 | Z6 | Items matched by key/DOI/arXiv/title+year; never deletes Zotero items | be/services/zoteroService.js | 7 | built |
-| Z7 | Collection recorded with the project id; "Waiting for Zotero to sync" on the other computer; Zotero 7–9 read-only | be/services/zoteroService.js | 7 | partial (the app doesn't pass a pull under way yet) |
+| Z7 | Collection recorded with the project id; "Waiting for Zotero to sync" on the other computer; Zotero 7–9 read-only | be/services/zoteroService.js | 7 | built (`github::Hub::pulling` counts pulls, syncs and links; both syncs pass `SyncOptions.pulling`; a merged pull syncs again; tests `a_pull_under_way_is_known_until_it_ends`, references `tests/zotero.rs` Waiting) |
 | Z8 | Disconnect | fe/editor/ZoteroCite.tsx | 7b | built |
 
 ## Import, convert & template transfer
@@ -802,7 +802,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | **Search & Web** | | | | |
 | S-SW1 | Default search, connections with keys, SerpApi engine, research keys and emails (OpenAlex, NCBI, Unpaywall), search model | fe/app/SettingsSheet.tsx | 7b + 11a | built (11a + DeepSeek decea1d9: a key row per search provider in `searchProviderKeys`; `settings/tests.rs`) |
 | **Zotero** | | | | |
-| S-ZO1 | Status, Allow in Zotero…, collections, citing, completion switch | fe/editor/ZoteroCite.tsx | 7b | partial (status, Allow, citing in Research › Zotero; the completion switch's pane is 11a; 11a: status, Allow in Zotero…, forget, Check again, completion switch; collections and citing are 7b's) |
+| S-ZO1 | Status, Allow in Zotero…, collections, citing, completion switch | fe/editor/ZoteroCite.tsx | 7b | built (status, Allow, forget, Check again in Settings › Zotero (11a); collections and citing in Research › Zotero (7b); the completion switch `zoteroCompletion` now drives `\cite` completion, fin-c `workspace/library.rs`) |
 | **Document parsers** | | | | |
 | S-DP1 | Parser choice and per-parser endpoint/key/app ID, Other protocol | fe/app/parsers.ts | 11b | removed (user, 29 Nov) |
 
