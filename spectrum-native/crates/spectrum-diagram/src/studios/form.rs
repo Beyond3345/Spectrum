@@ -177,7 +177,7 @@ const CONVENTIONS: [Convention; 2] = [
         "moments",
         "Bending moment diagrams",
         [
-            ("tension", "Tension side (sagging below)"),
+            ("tension", "Tension side"),
             ("positive", "Positive up"),
             ("", ""),
         ],
@@ -187,7 +187,7 @@ const CONVENTIONS: [Convention; 2] = [
         "Shear axis",
         [
             ("down", "τ positive downward"),
-            ("clockwise-above", "Clockwise shear plotted above"),
+            ("clockwise-above", "Clockwise above"),
             ("up", "τ positive upward"),
         ],
     ),

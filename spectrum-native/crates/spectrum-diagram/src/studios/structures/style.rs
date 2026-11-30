@@ -157,11 +157,8 @@ pub(super) fn style_fields(drawing: &Drawing) -> Vec<Field> {
     ));
     out.push(choice(
         "moments",
-        "Bending moments",
-        pairs(&[
-            ("tension", "Tension side (sagging below)"),
-            ("positive", "Positive up"),
-        ]),
+        "Moments drawn",
+        pairs(&[("tension", "Tension side"), ("positive", "Positive up")]),
         if style.tension { "tension" } else { "positive" },
         Some(DIAGRAMS),
     ));
