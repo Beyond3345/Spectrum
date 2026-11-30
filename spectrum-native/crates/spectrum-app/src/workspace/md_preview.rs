@@ -63,6 +63,8 @@ pub struct MarkdownPreview {
     scroll: ScrollHandle,
     top_line: usize,
     maths: HashMap<String, Maths>,
+    /// Mermaid blocks being drawn (`None`) or that Mermaid couldn't draw (why), by their code.
+    mermaid: HashMap<String, Option<String>>,
     typst: Option<PathBuf>,
     read_task: Task<()>,
     _subscriptions: Vec<Subscription>,
@@ -84,6 +86,47 @@ fn mermaid_picture(root: &Path, code: &str) -> PathBuf {
     root.join(".spectrum")
         .join("mermaid")
         .join(format!("{hex}.png"))
+}
+
+/// Draws, with `draw`, the Mermaid blocks of `doc` (project-relative) and of the files its front
+/// matter includes that have no kept picture yet; a warning at the block for each it couldn't draw
+/// (2.8's `drawMarkdownMermaid` before a compile). Blocking.
+pub(crate) fn draw_mermaid(
+    root: &Path,
+    doc: &Path,
+    draw: &dyn Fn(&str) -> Result<Vec<u8>, String>,
+) -> Vec<spectrum_compile::Diagnostic> {
+    let main = std::fs::read_to_string(root.join(doc)).unwrap_or_default();
+    let mut files = vec![(doc.to_path_buf(), main.clone())];
+    for rel in crate::insights::markdown_includes(&main, doc) {
+        if let Ok(text) = std::fs::read_to_string(root.join(&rel)) {
+            files.push((rel, text));
+        }
+    }
+    let mut problems = Vec::new();
+    for (rel, text) in files {
+        for (code, line) in md_text::mermaid_blocks(&text) {
+            let picture = mermaid_picture(root, &code);
+            if picture.is_file() {
+                continue;
+            }
+            let drawn = draw(&code).and_then(|png| {
+                spectrum_core::write_atomic(&picture, &png).map_err(|e| e.to_string())
+            });
+            if let Err(why) = drawn {
+                problems.push(spectrum_compile::Diagnostic {
+                    path: Some(rel.clone()),
+                    line: Some(line),
+                    column: None,
+                    severity: spectrum_compile::Severity::Warning,
+                    message: format!("Mermaid couldn’t draw this diagram: {why}"),
+                    kind: spectrum_compile::DiagnosticKind::General,
+                    context: None,
+                });
+            }
+        }
+    }
+    problems
 }
 
 /// A picture's file in the project, from the document's folder; `None` for one outside it or on
@@ -225,6 +268,7 @@ impl MarkdownPreview {
             scroll: ScrollHandle::new(),
             top_line: 0,
             maths: HashMap::new(),
+            mermaid: HashMap::new(),
             typst,
             read_task: Task::ready(()),
             _subscriptions: vec![follow],
@@ -346,6 +390,43 @@ impl MarkdownPreview {
     }
 }
 
+impl MarkdownPreview {
+    /// Draws a Mermaid block without a kept picture once, into the picture a compile keeps.
+    fn draw_mermaid_block(&mut self, code: &str, cx: &mut Context<Self>) {
+        if self.mermaid.contains_key(code) {
+            return;
+        }
+        self.mermaid.insert(code.to_owned(), None);
+        let picture = mermaid_picture(&self.root, code);
+        let (source, keep) = (code.to_owned(), picture.clone());
+        let drawing = cx.background_executor().spawn(async move {
+            spectrum_diagram::studios::graphs::mermaid::draw_png(&source)
+                .and_then(|png| spectrum_core::write_atomic(&keep, &png).map_err(|e| e.to_string()))
+        });
+        let code = code.to_owned();
+        cx.spawn(async move |this, cx| {
+            let drawn = drawing.await;
+            let _ = this.update(cx, |this, cx| {
+                match drawn {
+                    Ok(()) => {
+                        this.mermaid.remove(&code);
+                        for block in &mut this.blocks {
+                            if matches!(&block.piece, Piece::Mermaid(None, c) if *c == code) {
+                                block.piece = Piece::Mermaid(Some(picture.clone()), code.clone());
+                            }
+                        }
+                    }
+                    Err(why) => {
+                        this.mermaid.insert(code, Some(why));
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+}
+
 impl Render for MarkdownPreview {
     #[allow(clippy::too_many_lines, reason = "each kind of block, in one place")]
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -376,6 +457,17 @@ impl Render for MarkdownPreview {
             .collect();
         for tex in &wanted {
             self.draw_maths(tex, &colour, cx);
+        }
+        let undrawn: Vec<String> = self
+            .blocks
+            .iter()
+            .filter_map(|b| match &b.piece {
+                Piece::Mermaid(None, code) => Some(code.clone()),
+                _ => None,
+            })
+            .collect();
+        for code in &undrawn {
+            self.draw_mermaid_block(code, cx);
         }
         let maths = |tex: &str| match self.maths.get(&format!("{colour}{tex}")) {
             Some(Maths::Ready(image, size)) => MathsView::Image(image.clone(), *size),
@@ -436,7 +528,12 @@ impl Render for MarkdownPreview {
                     .flex()
                     .flex_col()
                     .gap(px(6.))
-                    .children(markdown::render(&format!("md-{ix}"), &blocks, &theme, &maths))
+                    .children(markdown::render(
+                        &format!("md-{ix}"),
+                        &blocks,
+                        &theme,
+                        &maths,
+                    ))
                     .into_any_element(),
                 (Piece::Picture(Some(path), _) | Piece::Mermaid(Some(path), _), _) => div()
                     .flex()
@@ -454,7 +551,11 @@ impl Render for MarkdownPreview {
                     .border_1()
                     .border_color(theme.border)
                     .text_color(theme.text_tertiary)
-                    .child(if alt.is_empty() { "Picture".to_owned() } else { alt.clone() })
+                    .child(if alt.is_empty() {
+                        "Picture".to_owned()
+                    } else {
+                        alt.clone()
+                    })
                     .into_any_element(),
                 (Piece::Mermaid(None, code), _) => div()
                     .flex()
@@ -473,7 +574,12 @@ impl Render for MarkdownPreview {
                         div()
                             .text_size(px(11.))
                             .text_color(theme.text_tertiary)
-                            .child("Mermaid diagrams show as their code until Spectrum has drawn them."),
+                            .child(match self.mermaid.get(code) {
+                                Some(Some(why)) => {
+                                    format!("Mermaid couldn’t draw this diagram: {why}")
+                                }
+                                _ => "Drawing this diagram with Mermaid…".to_owned(),
+                            }),
                     )
                     .into_any_element(),
                 (Piece::Equation(tex, number), _) => div()
@@ -585,5 +691,45 @@ mod tests {
         );
         let mermaid = mermaid_picture(dir.path(), "graph TD;\n  A-->B");
         assert_eq!(mermaid, mermaid_picture(dir.path(), "graph TD; A-->B"));
+    }
+
+    #[test]
+    fn a_compile_draws_the_mermaid_blocks_of_the_document_and_its_includes_once() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("notes")).unwrap();
+        std::fs::write(
+            dir.path().join("notes/main.md"),
+            "---\ninclude: part.md\n---\n\n```mermaid\ngraph TD; A-->B\n```\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join("notes/part.md"),
+            "Text.\n\n```{.mermaid caption=\"Bad\"}\nnot a diagram\n```\n",
+        )
+        .unwrap();
+        let calls = std::cell::Cell::new(0);
+        let draw = |code: &str| {
+            calls.set(calls.get() + 1);
+            if code.starts_with("graph") {
+                Ok(b"png".to_vec())
+            } else {
+                Err("Parse error".to_owned())
+            }
+        };
+        let warnings = draw_mermaid(dir.path(), Path::new("notes/main.md"), &draw);
+        assert_eq!(warnings.len(), 1);
+        assert_eq!(
+            warnings[0].path.as_deref(),
+            Some(Path::new("notes/part.md"))
+        );
+        assert_eq!(warnings[0].line, Some(3));
+        assert!(warnings[0].message.ends_with("Parse error"));
+        assert_eq!(
+            std::fs::read(mermaid_picture(dir.path(), "graph TD; A-->B")).unwrap(),
+            b"png"
+        );
+        // a kept picture isn't drawn again
+        draw_mermaid(dir.path(), Path::new("notes/main.md"), &draw);
+        assert_eq!(calls.get(), 3);
     }
 }

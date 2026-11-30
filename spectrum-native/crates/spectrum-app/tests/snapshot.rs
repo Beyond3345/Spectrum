@@ -648,8 +648,16 @@ def f(x):
             let slides = dir.join(format!("typ-{suffix}")).join("slides");
             std::fs::create_dir_all(&slides).unwrap();
             std::fs::write(slides.join("main.typ"), "= Slides\nHello.\n").unwrap();
+            // a Mermaid block at the top: drawn by the Mermaid CLI, or why it can't be
+            let flow = dir.join(format!("flow-{suffix}")).join("flow");
+            std::fs::create_dir_all(&flow).unwrap();
+            std::fs::write(
+                flow.join("main.md"),
+                "# Flow\n\n```mermaid\ngraph TD; A-->B\n```\n",
+            )
+            .unwrap();
             for (width, name) in [(1280., "default"), (860., "narrow")] {
-                for (root, kind) in [(&notes, "md"), (&slides, "live")] {
+                for (root, kind) in [(&notes, "md"), (&slides, "live"), (&flow, "mermaid")] {
                     let mut shell = None;
                     let window = cx
                         .open_offscreen_window(size(px(width), px(760.)), |window, cx| {
@@ -667,7 +675,7 @@ def f(x):
                     let workspace = cx.read(|cx| shell.read(cx).workspace()).unwrap();
                     cx.update_window(window.into(), |_, window, cx| {
                         workspace.update(cx, |w, cx| {
-                            if kind == "md" {
+                            if kind != "live" {
                                 w.toggle_preview(window, cx);
                             } else {
                                 w.toggle_live(window, cx);
@@ -685,7 +693,7 @@ def f(x):
                     for _ in 0..20 {
                         settle(cx);
                     }
-                    if kind == "md" {
+                    if kind != "live" {
                         assert!(cx.read(|cx| workspace.read(cx).preview_shown()));
                     } else {
                         assert!(cx.read(|cx| workspace.read(cx).live_shown().is_some()));

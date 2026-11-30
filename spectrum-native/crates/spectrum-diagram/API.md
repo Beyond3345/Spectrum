@@ -122,3 +122,5 @@ the crate; the ledger links here.
   any depth by `applied(dark, code)`), `svg_size(svg)`, `image_svg(svg)` (the SVG at its own width and height and
   with no container style, before it is rasterised), `RASTER_SCALE`, `png_size(png)` and `png_to_pdf(png, scale)`
   (one PDF page at the picture's CSS size, the PNG's pixels embedded as a Flate-compressed image).
+  `draw_png(code) -> Result<Vec<u8>, String>` (11g-1: a Markdown ```mermaid block as the compile keeps it, light,
+  by the Mermaid CLI; blocking).

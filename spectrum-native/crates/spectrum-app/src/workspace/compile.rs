@@ -277,6 +277,24 @@ pub(super) fn is_document(rel: &Path) -> bool {
     )
 }
 
+/// A Markdown document's Mermaid blocks are drawn before its compile, so pandoc puts in their
+/// pictures; a warning for each Mermaid couldn't draw.
+async fn draw_markdown_mermaid(request: &CompileRequest) -> Vec<Diagnostic> {
+    if !is_markdown(&request.main_file) {
+        return Vec::new();
+    }
+    let (root, main) = (request.project_root.clone(), request.main_file.clone());
+    tokio::task::spawn_blocking(move || {
+        super::md_preview::draw_mermaid(
+            &root,
+            &main,
+            &spectrum_diagram::studios::graphs::mermaid::draw_png,
+        )
+    })
+    .await
+    .unwrap_or_default()
+}
+
 fn is_markdown(rel: &Path) -> bool {
     matches!(
         rel.extension()
@@ -480,7 +498,9 @@ impl WorkspaceView {
                         return CompileOutcome::refused(request.engine.name(), error);
                     }
                 };
+                let mermaid = draw_markdown_mermaid(&request).await;
                 let mut outcome = runner.compile(&tools, &request, Some(tx)).await;
+                outcome.diagnostics.extend(mermaid);
                 // SyncTeX's file is kept before any jump can ask for it
                 if let (Some(store), Some(built)) = (&store, &outcome.synctex) {
                     let main = request.project_root.join(&request.main_file);

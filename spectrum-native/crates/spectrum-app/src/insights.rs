@@ -15,6 +15,7 @@ mod tests;
 
 pub(crate) use counts::typst_compiled;
 pub use counts::{Compiled, Texcount, parse_headings, parse_labels, parse_texcount};
+pub(crate) use markdown::includes as markdown_includes;
 pub use scan::{
     Citation, Flag, Insights, Metadata, Place, Problems, Row, Section, Words, heading_numbers,
     metadata_text, read_minutes, scan, with_numbers,
