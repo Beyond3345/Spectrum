@@ -139,3 +139,50 @@ fn tab_takes_ghost_text_and_escape_drops_it(cx: &mut TestAppContext) {
     cx.dispatch_action(Tab);
     assert_eq!(text(&view, cx), "one  more\ntwo\nthree\n");
 }
+
+#[gpui::test]
+fn review_keys_step_between_blocks_and_find_the_one_at_the_caret(cx: &mut TestAppContext) {
+    let (view, cx) = editor("a\nb\nc\nd\ne\n", cx);
+    cx.update(|_, cx| {
+        view.update(cx, |v, cx| {
+            // "b" replaced (hangs under line 1) and two lines put in before "e" (under line 3)
+            let blocks = vec![
+                HunkBlock {
+                    id: 2,
+                    range: 8..8,
+                    text: "x\ny\n".into(),
+                },
+                HunkBlock {
+                    id: 1,
+                    range: 2..4,
+                    text: "B\n".into(),
+                },
+            ];
+            v.set_hunk_blocks(blocks, cx);
+            v.go_to_line(0, cx);
+        });
+    });
+    let at = |cx: &mut VisualTestContext| cx.read(|cx| view.read(cx).hunk_at_cursor(cx));
+    let line = |cx: &mut VisualTestContext| {
+        cx.read(|cx| {
+            let v = view.read(cx);
+            v.document()
+                .read(cx)
+                .buffer()
+                .offset_to_point(v.selections().primary().head)
+                .line
+        })
+    };
+    assert_eq!(at(cx), Some(1), "before any block: the next one");
+    let step = |forward, cx: &mut VisualTestContext| {
+        cx.update(|_, cx| view.update(cx, |v, cx| v.step_hunk(forward, cx)))
+    };
+    assert!(!step(false, cx), "nothing before the first");
+    assert!(step(true, cx));
+    assert_eq!((line(cx), at(cx)), (1, Some(1)));
+    assert!(step(true, cx));
+    assert_eq!((line(cx), at(cx)), (3, Some(2)));
+    assert!(!step(true, cx), "nothing after the last");
+    assert!(step(false, cx));
+    assert_eq!((line(cx), at(cx)), (1, Some(1)));
+}
