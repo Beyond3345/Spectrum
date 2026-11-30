@@ -4,7 +4,7 @@ Each phase ends with a **runnable, testable milestone**. Never start Phase N+1 u
 `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test --workspace`.
 Check off milestones as Opus 5.5 completes them (progress is saved automatically in your browser).
 
-**Build sessions: 45 of 53 merged** (ticked by the build as each session lands; the
+**Build sessions: 48 of 53 merged** (ticked by the build as each session lands; the
 phase checkboxes below tick when a phase's Definition of Done is fully met on macOS and Windows)
 `0a` Workspace, standard, ledger, dependency audit
 `0b` Theme + smoke window
