@@ -27,7 +27,7 @@ mod style;
 mod tools;
 mod vectors;
 
-use super::form;
+use super::{form, tikzcd::studio as tikzcd};
 use crate::format::{DiagramCode, DiagramLanguage, Drawing};
 use crate::scene::{Gesture, GridSpec, Scene};
 use crate::studio::{
@@ -38,7 +38,7 @@ use serde_json::{Map, Value};
 
 pub struct Maths;
 
-/// A conic or a linear transformation: one of this studio's forms.
+/// A conic, linear transformation, or Venn diagram: one of this studio's forms.
 fn is_form(drawing: &Drawing) -> bool {
     form::preset_id(drawing).is_some_and(|id| form::MATHS.contains(&id))
 }
@@ -49,23 +49,37 @@ impl Studio for Maths {
     }
 
     fn tabs(&self) -> &'static [&'static str] {
-        &["2D / 3D Vectors", "Conics & Warp"]
+        &["2D / 3D Vectors", "Conics & Warp", "Commutative"]
     }
 
     fn tab_of(&self, drawing: &Drawing) -> usize {
-        usize::from(!vectors::is_vectors(drawing))
+        if tikzcd::is_tikzcd(drawing) {
+            2
+        } else {
+            usize::from(!vectors::is_vectors(drawing))
+        }
     }
 
-    fn output(&self, _: &Drawing) -> &'static str {
-        "TikZ"
+    fn output(&self, drawing: &Drawing) -> &'static str {
+        if tikzcd::is_tikzcd(drawing) {
+            "tikz-cd"
+        } else {
+            "TikZ"
+        }
     }
 
     fn draws(&self, drawing: &Drawing) -> bool {
-        vectors::draws(drawing) || (is_form(drawing) && form::draws(drawing))
+        tikzcd::draws(drawing)
+            || vectors::draws(drawing)
+            || (is_form(drawing) && form::draws(drawing))
     }
 
     fn empty_model(&self, mode: &str) -> Option<Value> {
-        (mode == "vectors").then(model::empty)
+        match mode {
+            "vectors" => Some(model::empty()),
+            "tikz-cd" => Some(tikzcd::empty_model()),
+            _ => None,
+        }
     }
 
     fn new_style(
@@ -77,12 +91,15 @@ impl Studio for Maths {
         match mode {
             "vectors" => vectors::new_style(defaults),
             "form" => form::new_style(defaults, model),
+            "tikz-cd" => tikzcd::new_style(),
             _ => Map::new(),
         }
     }
 
     fn version(&self, drawing: &Drawing) -> u8 {
-        if is_form(drawing) {
+        if tikzcd::is_tikzcd(drawing) {
+            tikzcd::version(drawing)
+        } else if is_form(drawing) {
             form::version(drawing)
         } else {
             vectors::version(drawing)
@@ -95,6 +112,9 @@ impl Studio for Maths {
         raw: &[RawBlock],
         _: &CodeContext,
     ) -> Result<DiagramCode, StudioError> {
+        if tikzcd::is_tikzcd(drawing) {
+            return tikzcd::to_code(drawing, raw);
+        }
         if is_form(drawing) {
             return form::to_code(drawing, raw);
         }
@@ -115,6 +135,9 @@ impl Studio for Maths {
         if language != DiagramLanguage::Tikz {
             return Err(ParseError::new("Vector diagrams are written as TikZ."));
         }
+        if current.is_some_and(tikzcd::is_tikzcd) || picture.contains("\\begin{tikzcd}") {
+            return tikzcd::parse_picture(picture);
+        }
         if current.is_some_and(is_form) {
             return form::parse(picture, current);
         }
@@ -122,7 +145,9 @@ impl Studio for Maths {
     }
 
     fn grid(&self, drawing: &Drawing) -> GridSpec {
-        if vectors::is_vectors(drawing) {
+        if tikzcd::is_tikzcd(drawing) {
+            tikzcd::grid()
+        } else if vectors::is_vectors(drawing) {
             canvas::grid(drawing)
         } else {
             form::grid(drawing)
@@ -130,6 +155,9 @@ impl Studio for Maths {
     }
 
     fn scene(&self, drawing: &Drawing) -> Scene {
+        if tikzcd::is_tikzcd(drawing) {
+            return tikzcd::scene(drawing);
+        }
         if is_form(drawing) {
             return form::scene(drawing);
         }
@@ -139,23 +167,31 @@ impl Studio for Maths {
     }
 
     fn tools(&self, tab: usize) -> Vec<Tool> {
-        if tab == 0 { tools::tools() } else { Vec::new() }
+        match tab {
+            0 => tools::tools(),
+            2 => tikzcd::tools(),
+            _ => Vec::new(),
+        }
     }
 
     fn palette(&self, drawing: &Drawing, tab: usize) -> Vec<PaletteGroup> {
         if tab == 0 && vectors::is_vectors(drawing) {
             tools::palette()
+        } else if tab == 2 && tikzcd::is_tikzcd(drawing) {
+            tikzcd::palette()
         } else {
             Vec::new()
         }
     }
 
     fn tool_kind(&self, tool: &str) -> Option<ToolKind> {
-        tools::tool_kind(tool)
+        tools::tool_kind(tool).or_else(|| tikzcd::tool_kind(tool))
     }
 
     fn commands(&self, drawing: &Drawing, selection: &[String]) -> Vec<Command> {
-        if vectors::is_vectors(drawing) {
+        if tikzcd::is_tikzcd(drawing) {
+            tikzcd::commands(drawing, selection)
+        } else if vectors::is_vectors(drawing) {
             gesture::commands(drawing, selection)
         } else {
             Vec::new()
@@ -168,18 +204,33 @@ impl Studio for Maths {
         selection: &[String],
         command: &str,
     ) -> Option<Vec<String>> {
+        if tikzcd::is_tikzcd(drawing) {
+            return tikzcd::run(drawing, selection, command);
+        }
         vectors::is_vectors(drawing)
             .then(|| gesture::run(drawing, selection, command))
             .flatten()
     }
 
     fn gesture(&self, drawing: &mut Drawing, gesture: &Gesture) -> Option<Vec<String>> {
+        if tikzcd::is_tikzcd(drawing) {
+            return tikzcd::gesture(drawing, gesture);
+        }
+        if let Gesture::Place { at, .. } = gesture
+            && is_form(drawing)
+            && form::toggle_venn(drawing, *at)
+        {
+            return Some(Vec::new());
+        }
         vectors::is_vectors(drawing)
             .then(|| gesture::gesture(drawing, gesture))
             .flatten()
     }
 
     fn inspector(&self, drawing: &Drawing, selection: &[String]) -> Option<Inspector> {
+        if tikzcd::is_tikzcd(drawing) {
+            return tikzcd::inspector(drawing, selection);
+        }
         vectors::is_vectors(drawing)
             .then(|| inspect::inspector(drawing, selection))
             .flatten()
@@ -192,6 +243,9 @@ impl Studio for Maths {
         field: &str,
         value: &FieldValue,
     ) -> bool {
+        if tikzcd::is_tikzcd(drawing) {
+            return tikzcd::set_field(drawing, selection, field, value);
+        }
         vectors::is_vectors(drawing) && fields::set_field(drawing, selection, field, value)
     }
 
@@ -213,12 +267,18 @@ impl Studio for Maths {
     }
 
     fn copy(&self, drawing: &Drawing, ids: &[String]) -> Option<Value> {
+        if tikzcd::is_tikzcd(drawing) {
+            return tikzcd::copy_items(drawing, ids);
+        }
         vectors::is_vectors(drawing)
             .then(|| vectors::copy(drawing, ids))
             .flatten()
     }
 
     fn paste(&self, drawing: &mut Drawing, clip: &Value) -> Vec<String> {
+        if tikzcd::is_tikzcd(drawing) {
+            return tikzcd::paste_items(drawing, clip);
+        }
         if vectors::is_vectors(drawing) {
             vectors::paste(drawing, clip)
         } else {
@@ -227,6 +287,9 @@ impl Studio for Maths {
     }
 
     fn remove(&self, drawing: &mut Drawing, ids: &[String]) -> bool {
+        if tikzcd::is_tikzcd(drawing) {
+            return tikzcd::remove_items(drawing, ids);
+        }
         vectors::is_vectors(drawing) && vectors::remove(drawing, ids)
     }
 }

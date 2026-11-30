@@ -55,7 +55,7 @@ fn round_trips(name: &str, file: &str) {
     assert_eq!(session.opened(), Opened::Drawn, "{name}");
     assert_eq!(session.file_text(), file, "{name}: saved untouched");
     assert!(
-        !session.scene().items.is_empty() || name == "vectors",
+        !session.scene().items.is_empty() || matches!(name, "vectors" | "commutative"),
         "{name}: nothing drawn"
     );
 }
@@ -141,4 +141,86 @@ fn body(model: &Value, style: &Value) -> Vec<String> {
         .lines()
         .map(|line| line.trim_start().to_owned())
         .collect()
+}
+
+#[test]
+fn venn_opens_on_conics_tab_renders_and_toggles_region_on_click() {
+    let starter = catalogue::starter("venn").unwrap();
+    let file = starter.file_text().unwrap();
+    round_trips("venn", file);
+
+    let mut session = Session::open(
+        file,
+        DiagramLanguage::Tikz,
+        &studios(),
+        CodeContext::default(),
+    );
+    let drawing = session.drawing().unwrap().clone();
+    assert_eq!(Maths.tab_of(&drawing), 1);
+    assert_ne!(session.scene().items.len(), 0);
+
+    // Clicking inside set A only (around (-1.4, 0.0)) toggles shade1 from false -> true
+    let toggled = session.gesture(&crate::scene::Gesture::Place {
+        tool: "shade".into(),
+        at: crate::scene::Pt::new(-1.4, 0.0),
+    });
+    assert!(toggled.is_some());
+    assert_eq!(session.drawing().unwrap().model()["values"]["shade1"], true);
+}
+
+#[test]
+fn tikzcd_starters_open_render_connect_edit_and_round_trip() {
+    for id in [
+        "commutative",
+        "commutative-square",
+        "pullback",
+        "exact-sequence",
+    ] {
+        let starter = catalogue::starter(id).unwrap();
+        let file = starter.file_text().unwrap();
+        round_trips(id, file);
+        let session = Session::open(
+            file,
+            DiagramLanguage::Tikz,
+            &studios(),
+            CodeContext::default(),
+        );
+        let drawing = session.drawing().unwrap().clone();
+        assert_eq!(Maths.tab_of(&drawing), 2, "{id}");
+        if id != "commutative" {
+            assert!(!session.scene().items.is_empty(), "{id}");
+        }
+    }
+
+    let square = catalogue::starter("commutative-square")
+        .unwrap()
+        .file_text()
+        .unwrap();
+    let mut session = Session::open(
+        square,
+        DiagramLanguage::Tikz,
+        &studios(),
+        CodeContext::default(),
+    );
+    // Add object at empty grid coordinate (col=2, row=0 -> x=4.0, y=0.0) and connect it from c2
+    let added = session
+        .gesture(&crate::scene::Gesture::Place {
+            tool: "cell".into(),
+            at: crate::scene::Pt::new(4.0, 0.0),
+        })
+        .unwrap();
+    let new_arrow = session
+        .gesture(&crate::scene::Gesture::Connect {
+            from: "c2".into(),
+            to: added[0].clone(),
+            from_port: None,
+            to_port: None,
+        })
+        .unwrap();
+    assert!(session.set_field(
+        &new_arrow,
+        "label",
+        &crate::studio::FieldValue::Text("u".into())
+    ));
+    assert!(session.code().contains('u'));
 }

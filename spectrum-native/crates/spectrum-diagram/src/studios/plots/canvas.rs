@@ -1,0 +1,633 @@
+//! Canvas rendering (`Scene`) for Plots & Data (`studios/plots`).
+
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    clippy::similar_names,
+    reason = "plot axis bounds and grid coordinates live cleanly in f32/f64"
+)]
+
+use super::code::fallback;
+use super::eval::{Expression, Variables, number};
+use super::model::{Annotation, AnnotationKind, PlotModel, Series, Source};
+use super::series::{fit_points, least_squares, waveform_points};
+use super::typst_data::sample_series;
+use crate::draw::text::plain;
+use crate::scene::{Dash, GridSpec, Item, Paint, Pt, Rect, Scene, Shape, Stroke};
+
+pub(crate) const PANEL_W: f32 = 8.0;
+pub(crate) const PANEL_H: f32 = 5.4;
+
+const SERIES_PALETTE: [(u8, u8, u8); 6] = [
+    (31, 78, 156),
+    (184, 52, 46),
+    (36, 134, 86),
+    (168, 102, 24),
+    (112, 68, 168),
+    (20, 128, 144),
+];
+
+pub(crate) fn grid() -> GridSpec {
+    GridSpec {
+        unit: 40.,
+        snap: 0.25,
+        dots: 0.5,
+        major: Some(1.),
+        origin: false,
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Bounds {
+    pub x0: f64,
+    pub x1: f64,
+    pub y0: f64,
+    pub y1: f64,
+    pub xlog: bool,
+    pub ylog: bool,
+    pub xrev: bool,
+}
+
+impl Bounds {
+    fn map_x(self, raw: f64) -> Option<f64> {
+        if !raw.is_finite() {
+            return None;
+        }
+        if self.xlog {
+            (raw > 0.).then(|| raw.log10())
+        } else {
+            Some(raw)
+        }
+    }
+
+    fn map_y(self, raw: f64) -> Option<f64> {
+        if !raw.is_finite() {
+            return None;
+        }
+        if self.ylog {
+            (raw > 0.).then(|| raw.log10())
+        } else {
+            Some(raw)
+        }
+    }
+
+    fn to_scene(self, rect: Rect, raw_x: f64, raw_y: f64) -> Option<Pt> {
+        let mx = self.map_x(raw_x)?;
+        let my = self.map_y(raw_y)?;
+        let dx = (self.x1 - self.x0).abs().max(1e-9);
+        let dy = (self.y1 - self.y0).abs().max(1e-9);
+        let mut nx = ((mx - self.x0) / dx).clamp(-0.05, 1.05);
+        if self.xrev {
+            nx = 1.0 - nx;
+        }
+        let ny = ((my - self.y0) / dy).clamp(-0.05, 1.05);
+        Some(Pt::new(
+            rect.x + nx as f32 * rect.w,
+            rect.y + rect.h - ny as f32 * rect.h,
+        ))
+    }
+
+    pub(crate) fn x_from_scene(self, rect: Rect, pt: Pt) -> f64 {
+        let mut nx = f64::from((pt.x - rect.x) / rect.w.max(1e-4)).clamp(0.0, 1.0);
+        if self.xrev {
+            nx = 1.0 - nx;
+        }
+        let mx = self.x0 + nx * (self.x1 - self.x0);
+        if self.xlog { 10_f64.powf(mx) } else { mx }
+    }
+}
+
+fn series_points(s: &Series, model: &PlotModel) -> Vec<(f64, Option<f64>, Option<f64>)> {
+    if s.source == Source::Signal && !matches!(s.signal.as_str(), "sine" | "rectified") {
+        let pts = waveform_points(s);
+        return pts.into_iter().map(|[x, y]| (x, Some(y), None)).collect();
+    }
+    if s.source == Source::Surface {
+        let mut out = Vec::new();
+        let (x0, x1) = (fallback(&s.from, -2.), fallback(&s.to, 2.));
+        let (y0, y1) = (fallback(&s.y_from, x0), fallback(&s.y_to, x1));
+        if let Some(expr) = Expression::parse(&s.expr) {
+            for r in 0..=4 {
+                let y = y0 + (y1 - y0) * f64::from(r) / 4.;
+                for c in 0..=16 {
+                    let x = x0 + (x1 - x0) * f64::from(c) / 16.;
+                    let z = expr.evaluate(Variables { x, y, t: x });
+                    let px = x + (y - f64::midpoint(y0, y1)) * 0.25;
+                    let py = z.map(|zv| zv + (y - f64::midpoint(y0, y1)) * 0.25);
+                    out.push((px, py, None));
+                }
+                out.push((f64::NAN, None, None));
+            }
+        }
+        return out;
+    }
+    sample_series(s, model)
+        .into_iter()
+        .map(|sm| (sm.x, sm.y, sm.error))
+        .collect()
+}
+
+pub(crate) fn compute_bounds(model: &PlotModel) -> Bounds {
+    let xlog = model.xmode == "log";
+    let ylog = model.ymode == "log";
+    let xrev = model.x_reverse;
+    let map_x = |v: f64| {
+        if xlog {
+            (v > 0.).then(|| v.log10())
+        } else {
+            v.is_finite().then_some(v)
+        }
+    };
+    let map_y = |v: f64| {
+        if ylog {
+            (v > 0.).then(|| v.log10())
+        } else {
+            v.is_finite().then_some(v)
+        }
+    };
+
+    let mut min_x = f64::INFINITY;
+    let mut max_x = f64::NEG_INFINITY;
+    let mut min_y = f64::INFINITY;
+    let mut max_y = f64::NEG_INFINITY;
+
+    for s in &model.series {
+        for (x, y, _) in series_points(s, model) {
+            if let (Some(mx), Some(my)) = (map_x(x), y.and_then(map_y)) {
+                min_x = min_x.min(mx);
+                max_x = max_x.max(mx);
+                min_y = min_y.min(my);
+                max_y = max_y.max(my);
+            }
+        }
+    }
+    if !min_x.is_finite() || !max_x.is_finite() {
+        (min_x, max_x) = if xlog { (0., 2.) } else { (-2., 2.) };
+    }
+    if !min_y.is_finite() || !max_y.is_finite() {
+        (min_y, max_y) = if ylog { (0., 2.) } else { (0., 4.) };
+    }
+    if (max_x - min_x).abs() < 1e-6 {
+        min_x -= 1.;
+        max_x += 1.;
+    }
+    if (max_y - min_y).abs() < 1e-6 {
+        min_y -= 1.;
+        max_y += 1.;
+    }
+    let x0 = number(&model.xmin).and_then(map_x).unwrap_or(min_x);
+    let x1 = number(&model.xmax).and_then(map_x).unwrap_or(max_x);
+    let y0 = number(&model.ymin).and_then(map_y).unwrap_or(min_y);
+    let y1 = number(&model.ymax).and_then(map_y).unwrap_or(max_y);
+    Bounds {
+        x0: x0.min(x1),
+        x1: x0.max(x1),
+        y0: y0.min(y1),
+        y1: y0.max(y1),
+        xlog,
+        ylog,
+        xrev,
+    }
+}
+
+fn series_paint(s: &Series, index: usize) -> Paint {
+    if !s.colour.is_empty()
+        && let Some(paint) = Paint::hex(&s.colour)
+    {
+        return paint;
+    }
+    let (r, g, b) = SERIES_PALETTE[index % SERIES_PALETTE.len()];
+    Paint::Rgb(r, g, b)
+}
+
+fn axis_item(id: &str, model: &PlotModel, rect: Rect, bounds: Bounds) -> Item {
+    let mut shapes = vec![Shape::Rect {
+        rect,
+        radius: 0.,
+        fill: Some(Paint::Paper),
+        stroke: Some(Stroke {
+            paint: Paint::Ink,
+            width: 1.2,
+            dash: Dash::Solid,
+        }),
+    }];
+    if model.grid != "none" {
+        let grid_stroke = Stroke {
+            paint: Paint::Muted,
+            width: 0.7,
+            dash: Dash::Dashed,
+        };
+        for i in 1_u8..4 {
+            let f = f32::from(i) / 4.;
+            let x = rect.x + rect.w * f;
+            let y = rect.y + rect.h * f;
+            shapes.push(Shape::Line {
+                points: vec![Pt::new(x, rect.y), Pt::new(x, rect.y + rect.h)],
+                stroke: grid_stroke,
+                heads: (false, false),
+            });
+            shapes.push(Shape::Line {
+                points: vec![Pt::new(rect.x, y), Pt::new(rect.x + rect.w, y)],
+                stroke: grid_stroke,
+                heads: (false, false),
+            });
+        }
+    }
+    let title = plain(&model.title);
+    if !title.trim().is_empty() {
+        shapes.push(Shape::Text {
+            at: Pt::new(rect.x + rect.w / 2., rect.y - 0.35),
+            text: title,
+            size: 12.5,
+            paint: Paint::Ink,
+            backed: false,
+        });
+    }
+    let xlabel = plain(&model.xlabel);
+    if !xlabel.trim().is_empty() {
+        shapes.push(Shape::Text {
+            at: Pt::new(rect.x + rect.w / 2., rect.y + rect.h + 0.45),
+            text: xlabel,
+            size: 11.,
+            paint: Paint::Ink,
+            backed: false,
+        });
+    }
+    let ylabel = plain(&model.ylabel);
+    if !ylabel.trim().is_empty() {
+        shapes.push(Shape::Text {
+            at: Pt::new(rect.x - 0.65, rect.y + rect.h / 2.),
+            text: ylabel,
+            size: 11.,
+            paint: Paint::Ink,
+            backed: false,
+        });
+    }
+    // Corner tick values
+    let fmt_tick = |v: f64, log: bool| {
+        let val = if log { 10_f64.powf(v) } else { v };
+        crate::format::js_number((val * 100.).round() / 100.)
+    };
+    shapes.push(Shape::Text {
+        at: Pt::new(rect.x, rect.y + rect.h + 0.22),
+        text: fmt_tick(if bounds.xrev { bounds.x1 } else { bounds.x0 }, bounds.xlog),
+        size: 9.5,
+        paint: Paint::Muted,
+        backed: false,
+    });
+    shapes.push(Shape::Text {
+        at: Pt::new(rect.x + rect.w, rect.y + rect.h + 0.22),
+        text: fmt_tick(if bounds.xrev { bounds.x0 } else { bounds.x1 }, bounds.xlog),
+        size: 9.5,
+        paint: Paint::Muted,
+        backed: false,
+    });
+    shapes.push(Shape::Text {
+        at: Pt::new(rect.x - 0.3, rect.y + rect.h),
+        text: fmt_tick(bounds.y0, bounds.ylog),
+        size: 9.5,
+        paint: Paint::Muted,
+        backed: false,
+    });
+    shapes.push(Shape::Text {
+        at: Pt::new(rect.x - 0.3, rect.y),
+        text: fmt_tick(bounds.y1, bounds.ylog),
+        size: 9.5,
+        paint: Paint::Muted,
+        backed: false,
+    });
+    Item {
+        id: id.to_owned(),
+        bounds: rect.grown(0.55),
+        shapes,
+        ports: Vec::new(),
+        handles: Vec::new(),
+        line: false,
+    }
+}
+
+fn series_item(
+    s: &Series,
+    index: usize,
+    model: &PlotModel,
+    rect: Rect,
+    bounds: Bounds,
+) -> Option<Item> {
+    let paint = series_paint(s, index);
+    let dash = match s.line.as_str() {
+        "dashed" => Dash::Dashed,
+        "dotted" | "dashdotted" => Dash::Dotted,
+        _ => Dash::Solid,
+    };
+    let stroke = Stroke {
+        paint,
+        width: 1.6,
+        dash,
+    };
+    let mut shapes = Vec::new();
+    let mut seen = Vec::new();
+    let raw = series_points(s, model);
+    if s.bars || s.source == Source::Histogram {
+        let n = raw.len().max(1) as f32;
+        let bar_w = (rect.w / (n * 1.6)).clamp(0.12, 0.45);
+        for (rx, ry, _) in &raw {
+            if let Some(y) = ry
+                && let (Some(top), Some(base)) = (
+                    bounds.to_scene(rect, *rx, *y),
+                    bounds.to_scene(rect, *rx, 0.),
+                )
+            {
+                let y0 = top.y.min(base.y);
+                let h = (top.y - base.y).abs().max(0.04);
+                seen.push(top);
+                shapes.push(Shape::Rect {
+                    rect: Rect::new(top.x - bar_w / 2., y0, bar_w, h),
+                    radius: 0.,
+                    fill: Some(paint),
+                    stroke: Some(stroke),
+                });
+            }
+        }
+    } else {
+        let mut run = Vec::new();
+        for (rx, ry, err) in &raw {
+            if let Some(y) = ry
+                && let Some(p) = bounds.to_scene(rect, *rx, *y)
+            {
+                seen.push(p);
+                run.push(p);
+                if s.stem
+                    && let Some(base) = bounds.to_scene(rect, *rx, 0.)
+                {
+                    shapes.push(Shape::Line {
+                        points: vec![base, p],
+                        stroke,
+                        heads: (false, false),
+                    });
+                }
+                if let Some(e) = err
+                    && *e > 0.
+                    && let (Some(hi), Some(lo)) = (
+                        bounds.to_scene(rect, *rx, *y + *e),
+                        bounds.to_scene(rect, *rx, *y - *e),
+                    )
+                {
+                    shapes.push(Shape::Line {
+                        points: vec![lo, hi],
+                        stroke: Stroke {
+                            paint,
+                            width: 1.0,
+                            dash: Dash::Solid,
+                        },
+                        heads: (false, false),
+                    });
+                }
+                if s.marks || s.source == Source::Points {
+                    shapes.push(Shape::Ellipse {
+                        rect: Rect::new(p.x - 0.06, p.y - 0.06, 0.12, 0.12),
+                        fill: Some(paint),
+                        stroke: None,
+                    });
+                }
+            } else if run.len() >= 2 && s.line != "none" {
+                shapes.push(Shape::Line {
+                    points: std::mem::take(&mut run),
+                    stroke,
+                    heads: (false, false),
+                });
+            } else {
+                run.clear();
+            }
+        }
+        if run.len() >= 2 && s.line != "none" {
+            shapes.push(Shape::Line {
+                points: run,
+                stroke,
+                heads: (false, false),
+            });
+        }
+    }
+    if shapes.is_empty() {
+        return None;
+    }
+    Some(Item {
+        id: s.id.clone(),
+        bounds: Rect::around(&seen)?.grown(0.1),
+        shapes,
+        ports: Vec::new(),
+        handles: Vec::new(),
+        line: true,
+    })
+}
+
+fn eval_series_at(model: &PlotModel, series_id: &str, x: f64) -> Option<f64> {
+    let s = model
+        .series
+        .iter()
+        .find(|s| s.id == series_id)
+        .or_else(|| model.series.first())?;
+    match s.source {
+        Source::Function => Expression::parse(&s.expr)?.evaluate(Variables { x, y: 0., t: x }),
+        Source::Fit => {
+            let pts = fit_points(s, model);
+            let (b0, b1) = least_squares(&pts, s.origin)?;
+            Some(b0 + b1 * x)
+        }
+        _ => None,
+    }
+}
+
+fn area_shape(
+    ann: &Annotation,
+    model: &PlotModel,
+    rect: Rect,
+    bounds: Bounds,
+    at_val: f64,
+    paint: Paint,
+) -> Option<(Shape, Vec<Pt>)> {
+    let to_val = number(&ann.to).or_else(|| Expression::constant(&ann.to))?;
+    let (a, b) = (at_val.min(to_val), at_val.max(to_val));
+    let mut poly = Vec::new();
+    for i in 0..=20 {
+        let x = a + (b - a) * f64::from(i) / 20.;
+        let y = eval_series_at(model, &ann.series, x)?;
+        if let Some(p) = bounds.to_scene(rect, x, y) {
+            poly.push(p);
+        }
+    }
+    for i in (0..=20).rev() {
+        let x = a + (b - a) * f64::from(i) / 20.;
+        let y = if ann.series2.is_empty() {
+            0.
+        } else {
+            eval_series_at(model, &ann.series2, x).unwrap_or(0.)
+        };
+        if let Some(p) = bounds.to_scene(rect, x, y) {
+            poly.push(p);
+        }
+    }
+    (poly.len() >= 3).then(|| {
+        let pts = poly.clone();
+        (
+            Shape::Polygon {
+                points: poly,
+                fill: Some(paint),
+                stroke: None,
+            },
+            pts,
+        )
+    })
+}
+
+fn secant_or_tangent(
+    ann: &Annotation,
+    model: &PlotModel,
+    rect: Rect,
+    bounds: Bounds,
+    at_val: f64,
+    paint: Paint,
+) -> Option<(Shape, [Pt; 2])> {
+    let y1 = eval_series_at(model, &ann.series, at_val)?;
+    let (x2, y2) = if ann.kind == AnnotationKind::Secant {
+        let to_val = number(&ann.to).or_else(|| Expression::constant(&ann.to))?;
+        (to_val, eval_series_at(model, &ann.series, to_val)?)
+    } else {
+        let eps = ((bounds.x1 - bounds.x0).abs() * 1e-4).max(1e-5);
+        let ym = eval_series_at(model, &ann.series, at_val - eps)?;
+        let yp = eval_series_at(model, &ann.series, at_val + eps)?;
+        let slope = (yp - ym) / (2. * eps);
+        let dx = (bounds.x1 - bounds.x0).abs() * 0.25;
+        (at_val + dx, y1 + slope * dx)
+    };
+    let p1 = bounds.to_scene(rect, at_val, y1)?;
+    let p2 = bounds.to_scene(rect, x2, y2)?;
+    Some((
+        Shape::Line {
+            points: vec![p1, p2],
+            stroke: Stroke {
+                paint,
+                width: 1.5,
+                dash: Dash::Solid,
+            },
+            heads: (false, false),
+        },
+        [p1, p2],
+    ))
+}
+
+fn annotation_item(
+    ann: &Annotation,
+    model: &PlotModel,
+    rect: Rect,
+    bounds: Bounds,
+) -> Option<Item> {
+    let paint = if ann.colour.is_empty() {
+        Paint::Hue
+    } else {
+        Paint::hex(&ann.colour).unwrap_or(Paint::Hue)
+    };
+    let at_val = number(&ann.at).or_else(|| Expression::constant(&ann.at))?;
+    let mut shapes = Vec::new();
+    let mut seen = Vec::new();
+    match ann.kind {
+        AnnotationKind::Line => {
+            let (p1, p2) = if ann.axis == "y" {
+                (
+                    bounds.to_scene(rect, bounds.x0, at_val)?,
+                    bounds.to_scene(rect, bounds.x1, at_val)?,
+                )
+            } else {
+                (
+                    bounds.to_scene(rect, at_val, bounds.y0)?,
+                    bounds.to_scene(rect, at_val, bounds.y1)?,
+                )
+            };
+            seen.extend([p1, p2]);
+            shapes.push(Shape::Line {
+                points: vec![p1, p2],
+                stroke: Stroke {
+                    paint,
+                    width: 1.2,
+                    dash: Dash::Dashed,
+                },
+                heads: (false, false),
+            });
+        }
+        AnnotationKind::Area => {
+            let (shape, pts) = area_shape(ann, model, rect, bounds, at_val, paint)?;
+            seen.extend(pts);
+            shapes.push(shape);
+        }
+        AnnotationKind::Tangent | AnnotationKind::Secant => {
+            let (shape, pts) = secant_or_tangent(ann, model, rect, bounds, at_val, paint)?;
+            seen.extend(pts);
+            shapes.push(shape);
+        }
+        AnnotationKind::Point | AnnotationKind::Label => {
+            let y = eval_series_at(model, &ann.series, at_val).unwrap_or(0.);
+            let p = bounds.to_scene(rect, at_val, y)?;
+            seen.push(p);
+            shapes.push(Shape::Ellipse {
+                rect: Rect::new(p.x - 0.09, p.y - 0.09, 0.18, 0.18),
+                fill: Some(paint),
+                stroke: None,
+            });
+            if !ann.text.trim().is_empty() {
+                shapes.push(Shape::Text {
+                    at: Pt::new(p.x + 0.25, p.y - 0.22),
+                    text: plain(&ann.text),
+                    size: 10.5,
+                    paint,
+                    backed: true,
+                });
+            }
+        }
+    }
+    if shapes.is_empty() {
+        return None;
+    }
+    Some(Item {
+        id: ann.id.clone(),
+        bounds: Rect::around(&seen)?.grown(0.15),
+        shapes,
+        ports: Vec::new(),
+        handles: Vec::new(),
+        line: matches!(
+            ann.kind,
+            AnnotationKind::Line | AnnotationKind::Tangent | AnnotationKind::Secant
+        ),
+    })
+}
+
+fn render_panel(prefix: &str, model: &PlotModel, rect: Rect, items: &mut Vec<Item>) {
+    let bounds = compute_bounds(model);
+    items.push(axis_item(&format!("{prefix}axis"), model, rect, bounds));
+    for (ix, s) in model.series.iter().enumerate() {
+        if let Some(item) = series_item(s, ix, model, rect, bounds) {
+            items.push(item);
+        }
+    }
+    for ann in &model.annotations {
+        if let Some(item) = annotation_item(ann, model, rect, bounds) {
+            items.push(item);
+        }
+    }
+}
+
+pub(crate) fn scene(model: &PlotModel) -> Scene {
+    let mut items = Vec::new();
+    if model.panels.is_empty() {
+        let rect = Rect::new(-PANEL_W / 2., -PANEL_H / 2., PANEL_W, PANEL_H);
+        render_panel("", model, rect, &mut items);
+    } else {
+        let cols = model.group_width();
+        let (pw, ph, gap) = (5.2_f32, 3.6_f32, 1.1_f32);
+        for (idx, panel) in model.panels.iter().enumerate() {
+            let r = idx / cols;
+            let c = idx % cols;
+            let rect = Rect::new(c as f32 * (pw + gap), r as f32 * (ph + gap), pw, ph);
+            render_panel(&format!("p{idx}-"), panel, rect, &mut items);
+        }
+    }
+    Scene { items }
+}

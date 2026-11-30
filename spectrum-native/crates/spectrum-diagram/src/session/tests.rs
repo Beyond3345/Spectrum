@@ -87,6 +87,16 @@ fn every_2_8_file_round_trips_byte_for_byte_when_nothing_changed() {
                     .all(|(a, _)| a.trim_start().starts_with("\\node")),
                 "{path}"
             );
+        } else if path == "figures/plot-1.tex" {
+            // older 2.8 fixture wrote \addlegendentry{}\n...\addlegendentry{Run}; 2.8.1's code.ts
+            // writes mixed legends with \legend{,{Run}}
+            assert!(session.is_changed(), "{path}: saved once more");
+            assert!(!session.edited_by_hand(), "{path}");
+            let was = read_diagram_file(&text).code;
+            let expected = was
+                .replace("\\addlegendentry{}\n", "")
+                .replace("\\addlegendentry{Run}", "\\legend{,{Run}}");
+            assert_eq!(session.code(), expected, "{path}");
         } else {
             assert!(!session.is_changed(), "{path}: opening changes nothing");
             assert_eq!(session.file_text(), text, "{path}");

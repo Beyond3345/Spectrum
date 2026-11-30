@@ -32,10 +32,11 @@ mod transformation;
 mod writer;
 
 use crate::format::{DiagramCode, DiagramLanguage, Drawing};
-use crate::scene::{GridSpec, Scene};
+use crate::scene::{GridSpec, Pt, Scene};
 use crate::studio::{
     ComposerDefaults, Field, FieldKind, FieldValue, ParseError, Parsed, RawBlock, StudioError,
 };
+use crate::studios::kit::P;
 use crate::studios::kit::handwork::{hand_edits, picture_of, with_hand_edits};
 use presets::{Kind, Preset, preset_for};
 use serde_json::{Map, Value, json};
@@ -43,7 +44,7 @@ use serde_json::{Map, Value, json};
 /// The presets on Structures & Mechanics' Mohr's Circle and Fluid Statics sub-tabs.
 pub(crate) const STRUCTURES: [&str; 5] = ["mohr", "gate", "manometer", "tank", "floating"];
 /// The presets on Maths & Geometry's Conics & Warp sub-tab.
-pub(crate) const MATHS: [&str; 2] = ["conic", "transformation"];
+pub(crate) const MATHS: [&str; 3] = ["conic", "transformation", "venn"];
 
 fn preset_of(drawing: &Drawing) -> Option<&'static Preset> {
     if drawing.mode() != "form" {
@@ -130,20 +131,44 @@ pub(crate) fn to_code(drawing: &Drawing, raw: &[RawBlock]) -> Result<DiagramCode
     Ok(code)
 }
 
-/// Code typed over a form: its fields stay as they are, and what was typed is kept as the
-/// difference from the form's own picture.
+/// Code typed over a form: Venn reads circles/regions back into `values`; every other form keeps
+/// its fields and saves what was typed as the difference from its own picture.
 pub(crate) fn parse(picture: &str, current: Option<&Drawing>) -> Result<Parsed, ParseError> {
     let current = current.ok_or_else(|| {
         ParseError::new(
             "A form's figure is worked out from its fields; start one from the gallery.",
         )
     })?;
+    if preset_id(current) == Some(crate::studios::venn::PRESET) {
+        let typed = picture_of(picture);
+        let parsed = crate::studios::venn::parse(&typed);
+        let own = crate::studios::venn::code(&parsed.values);
+        return Ok(Parsed {
+            model: parsed.values.model(),
+            style: None,
+            raw: hand_edits(&picture_of(&own.body), &typed),
+        });
+    }
     let own = own_code(current).map_err(|error| ParseError::new(error.to_string()))?;
     Ok(Parsed {
         model: current.model().clone(),
         style: None,
         raw: hand_edits(&picture_of(&own.body), picture),
     })
+}
+
+/// Click on a Venn drawing toggles the region at `at` (y down in the scene, y up in Venn's geometry).
+pub(crate) fn toggle_venn(drawing: &mut Drawing, at: Pt) -> bool {
+    if preset_id(drawing) != Some(crate::studios::venn::PRESET) {
+        return false;
+    }
+    let mut values = crate::studios::venn::Values::of_model(drawing.model());
+    let point = P::new(f64::from(at.x), -f64::from(at.y));
+    if crate::studios::venn::toggle_region_at(&mut values, point).is_none() {
+        return false;
+    }
+    drawing.set_model(values.model());
+    true
 }
 
 /// The figure as the canvas shows it: read back from the TikZ its preset writes.

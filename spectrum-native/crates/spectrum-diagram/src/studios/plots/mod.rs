@@ -1,6 +1,7 @@
 //! Pure model, import and code conversion for the Plots & Data studio.
 
 mod annotations;
+mod canvas;
 pub mod code;
 pub mod eval;
 pub mod import;
@@ -8,8 +9,11 @@ pub mod model;
 pub mod parse;
 mod series;
 pub mod starters;
+mod studio;
 mod typst;
 mod typst_data;
+
+pub use studio::Plots;
 
 #[cfg(test)]
 mod tests;

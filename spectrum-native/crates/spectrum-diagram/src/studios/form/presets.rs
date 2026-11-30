@@ -235,8 +235,57 @@ static PRESETS: LazyLock<Vec<Preset>> = LazyLock::new(|| {
         // maths (2.5)
         super::conic_drawing::preset(),
         super::transformation::preset(),
+        venn_preset(),
     ]
 });
+
+fn venn_draw(values: &Values, _style: &Map<String, Value>) -> Drawn {
+    let model = serde_json::json!({ "preset": crate::studios::venn::PRESET, "values": values.0 });
+    let venn = crate::studios::venn::Values::of_model(&model);
+    Drawn {
+        code: crate::studios::venn::code(&venn),
+        labels: Vec::new(),
+        shapes: Vec::new(),
+    }
+}
+
+fn venn_preset() -> Preset {
+    use crate::studios::venn::{LABEL, PRESET, REGIONS, SHADES, Values as VennValues};
+    let mut fields = vec![
+        FormField::choice("sets", "Sets", &[("2", "Two"), ("3", "Three")]),
+        FormField::text("a", "First set’s name (A)"),
+        FormField::text("b", "Second set’s name (B)"),
+        FormField::text("c", "Third set’s name (C)").shown(|v| v.is("sets", "3")),
+        FormField::switch("universe", "Draw the universal set"),
+        FormField::text("u", "Its name").shown(|v| v.on("universe")),
+        FormField::choice("shade", "Shading", &SHADES),
+    ];
+    for (mask, name) in REGIONS {
+        let has = move |v: &Values| {
+            if mask == 0 {
+                v.on("universe")
+            } else {
+                v.is("sets", "3") || mask < 4
+            }
+        };
+        fields
+            .push(FormField::switch(&format!("shade{mask}"), &format!("Shade {name}")).shown(has));
+        fields.push(
+            FormField::text(&format!("text{mask}"), &format!("Count or text in {name}")).shown(has),
+        );
+    }
+    let defaults = VennValues::default().model();
+    let values = own(defaults.get("values").cloned().unwrap_or(Value::Null));
+    Preset {
+        id: PRESET,
+        label: LABEL,
+        fields,
+        values,
+        conventions: &[],
+        version5: false,
+        draw: venn_draw,
+    }
+}
 
 pub(crate) fn preset_for(id: &str) -> Option<&'static Preset> {
     PRESETS.iter().find(|preset| preset.id == id)

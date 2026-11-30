@@ -572,3 +572,62 @@ fn starters_and_complex_models_emit_pgfplots_and_typst() {
         assert_ne!(typst.body.trim(), "");
     }
 }
+
+#[test]
+fn plots_studio_opens_renders_edits_and_round_trips_starters() {
+    use crate::catalogue;
+    use crate::format::DiagramLanguage;
+    use crate::scene::{Gesture, Pt};
+    use crate::session::{Opened, Session};
+    use crate::studio::{CodeContext, FieldValue, Studio, Studios};
+    use std::sync::Arc;
+
+    let studios = Studios::new(vec![Arc::new(super::Plots)]);
+    for id in [
+        "plot",
+        "signal-sketch",
+        "slope-field",
+        "stress-strain",
+        "grading-curve",
+        "normal-curve",
+        "bode-magnitude",
+        "damped-oscillation",
+        "polar-rose",
+        "lissajous",
+        "conic-sections",
+        "phase-portrait",
+    ] {
+        let file = catalogue::starter(id).unwrap().file_text().unwrap();
+        let session = Session::open(
+            file,
+            DiagramLanguage::Tikz,
+            &studios,
+            CodeContext::default(),
+        );
+        assert_eq!(session.opened(), Opened::Drawn, "{id}");
+        assert!(!session.is_changed(), "{id}: untouched on open");
+        assert_eq!(session.file_text(), file, "{id}: exact byte round-trip");
+        assert!(!session.scene().items.is_empty(), "{id}: non-empty scene");
+        let drawing = session.drawing().unwrap();
+        let expected_tab = usize::from(matches!(id, "bode-magnitude" | "grading-curve"));
+        assert_eq!(super::Plots.tab_of(drawing), expected_tab, "{id}");
+    }
+
+    let file = catalogue::starter("plot").unwrap().file_text().unwrap();
+    let mut session = Session::open(
+        file,
+        DiagramLanguage::Tikz,
+        &studios,
+        CodeContext::default(),
+    );
+    assert!(session.set_style("title", &FieldValue::Text("Test curve".into())));
+    let added = session
+        .gesture(&Gesture::Place {
+            tool: "tangent".into(),
+            at: Pt::new(1.0, 0.0),
+        })
+        .unwrap();
+    assert_eq!(added.len(), 1);
+    assert!(session.code().contains("Test curve"));
+    assert!(session.code().contains("declare function"));
+}
