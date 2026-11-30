@@ -3,7 +3,7 @@
 use super::canvas::{PANEL_H, PANEL_W, compute_bounds, grid as plot_grid, scene as plot_scene};
 use super::code::{fallback, to_pgfplots};
 use super::eval::number;
-use super::model::{Annotation, AnnotationKind, PlotModel, Source};
+use super::model::{Annotation, AnnotationKind, PlotModel, Series, Source};
 use super::parse::{pgfplots as parse_pgfplots, typst as parse_typst};
 use super::typst::to_typst;
 use crate::format::{DiagramCode, DiagramLanguage, Drawing, js_number};
@@ -12,6 +12,7 @@ use crate::studio::{
     CodeContext, Command, ComposerDefaults, Field, FieldKind, FieldValue, Inspector, PaletteGroup,
     ParseError, Parsed, RawBlock, Studio, StudioError, StudioId, Tool, ToolKind,
 };
+use crate::studios::kit::is_colour;
 use serde_json::{Map, Value};
 
 pub struct Plots;
@@ -56,6 +57,247 @@ fn choice(options: &[(&str, &str)]) -> FieldKind {
             .map(|(v, l)| ((*v).to_owned(), (*l).to_owned()))
             .collect(),
     )
+}
+
+const KINDS: [(&str, &str); 6] = [
+    ("point", "Point with drop lines"),
+    ("tangent", "Tangent"),
+    ("secant", "Secant"),
+    ("line", "Reference line"),
+    ("area", "Shaded area"),
+    ("label", "Label on the curve"),
+];
+
+const PLACES: [(&str, &str); 5] = [
+    ("above right", "Above right"),
+    ("above", "Above"),
+    ("below", "Below"),
+    ("left", "Left"),
+    ("right", "Right"),
+];
+
+fn series_label(index: usize, series: &Series) -> String {
+    if series.source == Source::Function {
+        let expr = if series.expr.trim().is_empty() {
+            "x"
+        } else {
+            series.expr.trim()
+        };
+        format!("Series {}: y = {expr}", index + 1)
+    } else {
+        format!("Series {}", index + 1)
+    }
+}
+
+fn curve_choice(model: &PlotModel, functions_only: bool) -> FieldKind {
+    FieldKind::Choice(
+        model
+            .series
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| !functions_only || s.source == Source::Function)
+            .map(|(index, s)| (s.id.clone(), series_label(index, s)))
+            .collect(),
+    )
+}
+
+fn first_curve(model: &PlotModel, functions_only: bool) -> String {
+    model
+        .series
+        .iter()
+        .find(|s| !functions_only || s.source == Source::Function)
+        .map_or_else(String::new, |s| s.id.clone())
+}
+
+fn annotation_field(id: &str, label: &str, kind: FieldKind, value: &str) -> Field {
+    Field {
+        id: id.into(),
+        label: label.into(),
+        kind,
+        value: FieldValue::Text(value.to_owned()),
+        fold: None,
+    }
+}
+
+struct CurveIndex {
+    ids: Vec<String>,
+    functions: Vec<String>,
+    any: String,
+    function: String,
+}
+
+impl CurveIndex {
+    fn of(model: &PlotModel) -> Self {
+        Self {
+            ids: model.series.iter().map(|s| s.id.clone()).collect(),
+            functions: model
+                .series
+                .iter()
+                .filter(|s| s.source == Source::Function)
+                .map(|s| s.id.clone())
+                .collect(),
+            any: first_curve(model, false),
+            function: first_curve(model, true),
+        }
+    }
+}
+
+/// An inspector edit on an annotation. A kind that needs a formula on the curve picks the first
+/// function when its series cannot give one; a new area takes the unit range after its start.
+fn edit_annotation(
+    ann: &mut Annotation,
+    field: &str,
+    value: &FieldValue,
+    curves: &CurveIndex,
+) -> bool {
+    let FieldValue::Text(v) = value else {
+        return false;
+    };
+    match field {
+        "kind" => {
+            let Some(kind) = AnnotationKind::from_key(v) else {
+                return false;
+            };
+            ann.kind = kind;
+            if matches!(kind, AnnotationKind::Area | AnnotationKind::Secant) && ann.to.is_empty() {
+                ann.to = js_number(fallback(&ann.at, 0.) + 1.);
+            }
+            if kind == AnnotationKind::Area {
+                if !curves.ids.contains(&ann.series) {
+                    ann.series.clone_from(&curves.any);
+                }
+            } else if matches!(
+                kind,
+                AnnotationKind::Point
+                    | AnnotationKind::Tangent
+                    | AnnotationKind::Secant
+                    | AnnotationKind::Label
+            ) && !curves.functions.contains(&ann.series)
+            {
+                ann.series.clone_from(&curves.function);
+            }
+            true
+        }
+        "series" if curves.ids.contains(v) => {
+            ann.series.clone_from(v);
+            true
+        }
+        "series2" if v.is_empty() || curves.ids.contains(v) => {
+            ann.series2.clone_from(v);
+            true
+        }
+        "axis" if matches!(v.as_str(), "x" | "y") => {
+            ann.axis.clone_from(v);
+            true
+        }
+        "at" => {
+            ann.at.clone_from(v);
+            true
+        }
+        "to" => {
+            ann.to.clone_from(v);
+            true
+        }
+        "text" => {
+            ann.text.clone_from(v);
+            true
+        }
+        "place"
+            if matches!(
+                v.as_str(),
+                "above" | "below" | "left" | "right" | "above right" | "above left"
+            ) =>
+        {
+            ann.place.clone_from(v);
+            true
+        }
+        "colour" if v.is_empty() || is_colour(v) => {
+            ann.colour.clone_from(v);
+            true
+        }
+        _ => false,
+    }
+}
+
+fn annotation_fields(model: &PlotModel, ann: &Annotation) -> Vec<Field> {
+    let mut fields = vec![annotation_field(
+        "kind",
+        "Kind",
+        choice(&KINDS),
+        ann.kind.key(),
+    )];
+    if ann.kind != AnnotationKind::Line {
+        fields.push(annotation_field(
+            "series",
+            "On",
+            curve_choice(model, ann.kind != AnnotationKind::Area),
+            &ann.series,
+        ));
+    }
+    if ann.kind == AnnotationKind::Area {
+        let mut options = vec![(String::new(), "The x axis (y = 0)".to_owned())];
+        if let FieldKind::Choice(curves) = curve_choice(model, false) {
+            options.extend(curves);
+        }
+        fields.push(annotation_field(
+            "series2",
+            "Down to",
+            FieldKind::Choice(options),
+            &ann.series2,
+        ));
+    }
+    if ann.kind == AnnotationKind::Line {
+        fields.push(annotation_field(
+            "axis",
+            "Line",
+            choice(&[("x", "Up and down, at x ="), ("y", "Across, at y =")]),
+            if ann.axis == "y" { "y" } else { "x" },
+        ));
+    }
+    let at = if ann.kind == AnnotationKind::Line && ann.axis == "y" {
+        "y ="
+    } else {
+        "x ="
+    };
+    fields.push(annotation_field("at", at, FieldKind::Text, &ann.at));
+    if matches!(ann.kind, AnnotationKind::Secant | AnnotationKind::Area) {
+        fields.push(annotation_field("to", "To", FieldKind::Text, &ann.to));
+    }
+    if matches!(
+        ann.kind,
+        AnnotationKind::Point | AnnotationKind::Label | AnnotationKind::Line
+    ) {
+        fields.push(annotation_field(
+            "text",
+            "Label (LaTeX)",
+            FieldKind::Text,
+            &ann.text,
+        ));
+    }
+    if matches!(ann.kind, AnnotationKind::Point | AnnotationKind::Label) {
+        let place = if ann.place.is_empty() {
+            if ann.kind == AnnotationKind::Point {
+                "above right"
+            } else {
+                "above"
+            }
+        } else {
+            ann.place.as_str()
+        };
+        fields.push(annotation_field(
+            "place",
+            "Label goes",
+            choice(&PLACES),
+            place,
+        ));
+    }
+    fields.push(annotation_field(
+        "colour",
+        "Colour",
+        FieldKind::Text,
+        &ann.colour,
+    ));
+    fields
 }
 
 impl Studio for Plots {
@@ -192,6 +434,12 @@ impl Studio for Plots {
                 kind: ToolKind::Place,
             },
             Tool {
+                id: "secant".into(),
+                label: "Secant".into(),
+                key: None,
+                kind: ToolKind::Draw,
+            },
+            Tool {
                 id: "area".into(),
                 label: "Area".into(),
                 key: None,
@@ -229,23 +477,19 @@ impl Studio for Plots {
 
     fn gesture(&self, drawing: &mut Drawing, gesture: &Gesture) -> Option<Vec<String>> {
         let mut model = read(drawing)?;
-        let series_id = model
-            .series
-            .first()
-            .map(|s| s.id.clone())
-            .unwrap_or_default();
         let ann = match gesture {
             Gesture::Place { tool, at } => {
                 let kind = match tool.as_str() {
                     "line" => AnnotationKind::Line,
                     "tangent" => AnnotationKind::Tangent,
+                    "secant" => AnnotationKind::Secant,
                     "point" => AnnotationKind::Point,
                     "label" => AnnotationKind::Label,
                     "area" => AnnotationKind::Area,
                     _ => return None,
                 };
                 let x = domain_x(&model, *at);
-                let to = if kind == AnnotationKind::Area {
+                let to = if matches!(kind, AnnotationKind::Area | AnnotationKind::Secant) {
                     js_number(fallback(&x, 0.) + 1.)
                 } else {
                     String::new()
@@ -253,7 +497,10 @@ impl Studio for Plots {
                 Annotation {
                     id: next_annotation_id(&model),
                     kind,
-                    series: series_id,
+                    series: first_curve(
+                        &model,
+                        !matches!(kind, AnnotationKind::Area | AnnotationKind::Line),
+                    ),
                     at: x,
                     to,
                     text: if kind == AnnotationKind::Label {
@@ -273,7 +520,7 @@ impl Studio for Plots {
                 Annotation {
                     id: next_annotation_id(&model),
                     kind,
-                    series: series_id,
+                    series: first_curve(&model, kind != AnnotationKind::Area),
                     at: domain_x(&model, points[0]),
                     to: domain_x(&model, points[points.len() - 1]),
                     ..Annotation::default()
@@ -350,29 +597,7 @@ impl Studio for Plots {
         let ann = model.annotations.iter().find(|a| &a.id == id)?;
         Some(Inspector {
             title: "Annotation".into(),
-            fields: vec![
-                Field {
-                    id: "at".into(),
-                    label: "At".into(),
-                    kind: FieldKind::Text,
-                    value: FieldValue::Text(ann.at.clone()),
-                    fold: None,
-                },
-                Field {
-                    id: "to".into(),
-                    label: "To".into(),
-                    kind: FieldKind::Text,
-                    value: FieldValue::Text(ann.to.clone()),
-                    fold: None,
-                },
-                Field {
-                    id: "text".into(),
-                    label: "Label".into(),
-                    kind: FieldKind::Text,
-                    value: FieldValue::Text(ann.text.clone()),
-                    fold: None,
-                },
-            ],
+            fields: annotation_fields(&model, ann),
         })
     }
 
@@ -389,6 +614,7 @@ impl Studio for Plots {
         let [id] = selection else {
             return false;
         };
+        let curves = CurveIndex::of(&model);
         let mut changed = false;
         if let Some(series) = model.series.iter_mut().find(|s| &s.id == id) {
             match (field, value) {
@@ -419,21 +645,7 @@ impl Studio for Plots {
                 _ => {}
             }
         } else if let Some(ann) = model.annotations.iter_mut().find(|a| &a.id == id) {
-            match (field, value) {
-                ("at", FieldValue::Text(v)) => {
-                    ann.at.clone_from(v);
-                    changed = true;
-                }
-                ("to", FieldValue::Text(v)) => {
-                    ann.to.clone_from(v);
-                    changed = true;
-                }
-                ("text", FieldValue::Text(v)) => {
-                    ann.text.clone_from(v);
-                    changed = true;
-                }
-                _ => {}
-            }
+            changed = edit_annotation(ann, field, value, &curves);
         }
         if changed {
             save(drawing, &model);

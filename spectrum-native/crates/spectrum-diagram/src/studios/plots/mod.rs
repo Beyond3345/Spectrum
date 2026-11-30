@@ -10,6 +10,7 @@ pub mod parse;
 mod series;
 pub mod starters;
 mod studio;
+pub mod table_import;
 mod typst;
 mod typst_data;
 
