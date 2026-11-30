@@ -1,0 +1,196 @@
+//! The composer's view with a stub compiler (no engine): a 2.8 file opens and previews without
+//! being written, typing in Code saves and compiles once it rests, a preview that failed says so,
+//! a hand-edited file opens in Code, and the gallery makes a new diagram's file.
+#![allow(clippy::unwrap_used, reason = "test helpers")]
+
+use super::{ComposerEvent, ComposerOptions, ComposerView};
+use crate::format::tests::fixtures;
+use crate::preview::{PreviewCompiler, PreviewError, PreviewJob, PreviewOutcome};
+use crate::session::Tab;
+use futures::future::BoxFuture;
+use gpui_kit::{Entity, TestAppContext, VisualTestContext};
+use spectrum_theme::{ColourStyle, SpectrumTheme, ThemeMode};
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+/// Answers every compile with what the test set, and keeps the jobs it was given.
+#[derive(Default)]
+struct Stub {
+    jobs: Mutex<Vec<PreviewJob>>,
+    answer: Mutex<PreviewOutcome>,
+}
+
+impl PreviewCompiler for Stub {
+    fn compile(&self, job: PreviewJob) -> BoxFuture<'static, PreviewOutcome> {
+        self.jobs.lock().unwrap().push(job);
+        let answer = self.answer.lock().unwrap().clone();
+        Box::pin(async move { answer })
+    }
+}
+
+fn flowchart() -> String {
+    fixtures()
+        .into_iter()
+        .find(|(p, _)| p == "figures/diagram-1.tex")
+        .map(|(_, text)| text)
+        .unwrap()
+}
+
+fn composer<'a>(
+    cx: &'a mut TestAppContext,
+    root: &Path,
+    file: Option<&str>,
+) -> (Entity<ComposerView>, Arc<Stub>, &'a mut VisualTestContext) {
+    cx.update(|cx| {
+        spectrum_theme::init(cx);
+        SpectrumTheme::apply(ThemeMode::Light, ColourStyle::Spectrum, cx);
+        spectrum_editor::init(cx);
+        super::bind_keys(cx);
+    });
+    let stub = Arc::new(Stub::default());
+    let options = ComposerOptions {
+        root: root.to_path_buf(),
+        settings_file: None,
+        studios: crate::studios::built_in(),
+        compiler: stub.clone(),
+        typst_version: String::new(),
+        typst_document: false,
+        typst_built_in: true,
+    };
+    let file = file.map(str::to_owned);
+    let (view, cx) = cx.add_window_view(|window, cx| ComposerView::new(options, file, window, cx));
+    cx.run_until_parked();
+    (view, stub, cx)
+}
+
+#[gpui_kit::test]
+fn a_2_8_file_opens_on_the_canvas_and_previews_without_being_written(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let text = flowchart();
+    std::fs::create_dir_all(dir.path().join("diagrams")).unwrap();
+    let file = dir.path().join("diagrams/flow.tex");
+    std::fs::write(&file, &text).unwrap();
+    let written = std::fs::metadata(&file).unwrap().modified().unwrap();
+
+    let (view, stub, cx) = composer(cx, dir.path(), Some("diagrams/flow.tex"));
+    cx.update(|_, cx| {
+        let view = view.read(cx);
+        assert_eq!(view.tab(), Some(Tab::Draw));
+        assert_eq!(view.title(), "flow.tex");
+        assert!(!view.session().unwrap().is_changed());
+        // the stub made no PDF
+        assert_eq!(
+            view.preview_state(),
+            Some((Some("Couldn’t compile".into()), false))
+        );
+    });
+    // compiled once, as the file is; nothing saved, so not a byte of it changed
+    let jobs = stub.jobs.lock().unwrap().clone();
+    assert_eq!(jobs.len(), 1);
+    assert_eq!(jobs[0].rel, "diagrams/flow.tex");
+    assert_eq!(jobs[0].root, dir.path());
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
+    assert_eq!(
+        std::fs::metadata(&file).unwrap().modified().unwrap(),
+        written
+    );
+}
+
+#[gpui_kit::test]
+fn typing_in_code_saves_and_compiles_once_it_rests(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join("diagrams")).unwrap();
+    let file = dir.path().join("diagrams/flow.tex");
+    std::fs::write(&file, flowchart()).unwrap();
+    let (view, stub, cx) = composer(cx, dir.path(), Some("diagrams/flow.tex"));
+    *stub.answer.lock().unwrap() = PreviewOutcome {
+        pdf: Some(dir.path().join("diagrams/flow.pdf")),
+        errors: vec![PreviewError {
+            line: Some(3),
+            message: "Undefined control sequence".into(),
+        }],
+        ..PreviewOutcome::default()
+    };
+
+    let saved = Arc::new(Mutex::new(Vec::new()));
+    let _heard = cx.update(|_, cx| {
+        let saved = saved.clone();
+        cx.subscribe(&view, move |_, event: &ComposerEvent, _| {
+            if let ComposerEvent::Saved(rel) = event {
+                saved.lock().unwrap().push(rel.clone());
+            }
+        })
+    });
+    cx.update(|window, cx| {
+        view.update(cx, |v, cx| v.set_tab(Tab::Code, window, cx));
+        let code = view.read(cx).editor().unwrap().code_view.clone();
+        code.update(cx, |c, cx| c.type_text("% a note\n", cx));
+    });
+    cx.run_until_parked();
+    cx.update(|_, cx| {
+        let view = view.read(cx);
+        let session = view.session().unwrap();
+        assert!(session.is_changed() && session.edited_by_hand());
+        assert!(session.code().starts_with("% a note\n"));
+    });
+    assert_eq!(stub.jobs.lock().unwrap().len(), 1, "not until typing rests");
+
+    cx.executor().advance_clock(Duration::from_millis(800));
+    cx.run_until_parked();
+    assert_eq!(stub.jobs.lock().unwrap().len(), 2);
+    assert_eq!(*saved.lock().unwrap(), ["diagrams/flow.tex"]);
+    let on_disk = std::fs::read_to_string(&file).unwrap();
+    cx.update(|_, cx| {
+        let view = view.read(cx);
+        let session = view.session().unwrap();
+        assert!(!session.is_changed());
+        assert_eq!(session.file_text(), on_disk);
+        assert!(on_disk.starts_with("% a note\n"));
+        // TeX carried on past an error: a PDF, and the error said
+        assert_eq!(
+            view.preview_state(),
+            Some((Some("Compiled with an error".into()), true))
+        );
+    });
+}
+
+#[gpui_kit::test]
+fn a_hand_edited_file_opens_in_code_with_the_note(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join("diagrams")).unwrap();
+    // the body changed outside the composer: the last line's hash no longer matches it
+    let text = flowchart().replacen("\\begin{tikzpicture}", "\\begin{tikzpicture}% mine", 1);
+    assert_ne!(text, flowchart());
+    std::fs::write(dir.path().join("diagrams/flow.tex"), &text).unwrap();
+    let (view, _, cx) = composer(cx, dir.path(), Some("diagrams/flow.tex"));
+    cx.update(|_, cx| {
+        let view = view.read(cx);
+        assert_eq!(view.tab(), Some(Tab::Code));
+        assert!(view.editor().unwrap().edited_note);
+        assert_eq!(view.session().unwrap().file_text(), text);
+    });
+}
+
+#[gpui_kit::test]
+fn the_gallery_makes_the_chosen_starters_file_and_opens_it(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let (view, stub, cx) = composer(cx, dir.path(), None);
+    cx.update(|_, cx| {
+        assert_eq!(view.read(cx).title(), "Draw a diagram");
+        assert_eq!(view.read(cx).file(), None);
+    });
+    // Enter makes the starter the gallery opens on, under the free name it offers
+    cx.update(|window, cx| view.update(cx, |v, cx| v.create(window, cx)));
+    cx.run_until_parked();
+    let rel = cx
+        .update(|_, cx| view.read(cx).file().map(str::to_owned))
+        .unwrap();
+    assert!(rel.starts_with("diagrams/"), "{rel}");
+    let text = std::fs::read_to_string(dir.path().join(&rel)).unwrap();
+    assert!(crate::has_drawing(&text));
+    cx.update(|_, cx| {
+        assert_eq!(view.read(cx).session().unwrap().file_text(), text);
+    });
+    assert!(stub.jobs.lock().unwrap().len() <= 1);
+}

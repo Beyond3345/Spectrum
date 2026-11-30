@@ -1,6 +1,6 @@
 [package]
 name = "spectrum-diagram"
-description = "Diagram composer: starters, code editor and live preview."
+description = "Diagram composer: gallery, studios' frame, code editor and live preview."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,12 +8,39 @@ license.workspace = true
 publish = false
 
 [dependencies]
+base64.workspace = true
+# the date in a conflicted copy's name, in local time
+chrono.workspace = true
+futures.workspace = true
+gpui-kit.workspace = true
+# the preview's page as a RenderImage frame (the version GPUI renders into), and Export PNG
+image.workspace = true
+regex.workspace = true
+serde = { workspace = true, features = ["derive"] }
+# a drawing's JSON keeps its keys in the order 2.8 wrote them
+serde_json = { workspace = true, features = ["preserve_order"] }
+sha2.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+# Delete this diagram moves its files to the Bin
+trash.workspace = true
+unicode-normalization.workspace = true
 spectrum-core.workspace = true
 spectrum-compile.workspace = true
 spectrum-theme.workspace = true
 spectrum-ui.workspace = true
 spectrum-editor.workspace = true
 spectrum-pdf.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+# real offscreen rendering for the snapshot test (tests/snapshot.rs)
+gpui-kit = { workspace = true, features = ["test-support"] }
+
+# the Mac platform must start on the main thread, which libtest doesn't give tests
+[[test]]
+name = "snapshot"
+harness = false
 
 [lints]
 workspace = true

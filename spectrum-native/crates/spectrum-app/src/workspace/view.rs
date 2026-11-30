@@ -225,7 +225,8 @@ impl WorkspaceView {
                 };
                 window.dispatch_action(action, cx);
             });
-        // session 10a puts the update pill before Compile
+        // a newer Spectrum: the pill before Compile (session 10a)
+        let update_pill = crate::update::pill(theme, cx);
         let right = div()
             .flex_none()
             .flex()
@@ -234,6 +235,7 @@ impl WorkspaceView {
             .pl(px(8.))
             .pr(px(10.))
             .child(views)
+            .children(update_pill)
             .child(
                 // while it runs, Compile is Stop
                 SplitButton::primary(
@@ -259,7 +261,7 @@ impl WorkspaceView {
             .bg(theme.bg_app)
             .border_color(theme.border)
             .child(
-                spectrum_ui::title_bar_row()
+                crate::window_state::title_row(window)
                     .child(left)
                     .child(pill)
                     .child(right),
@@ -553,6 +555,8 @@ impl WorkspaceView {
         let assistant_open = self.assistant_open();
         let insights_open = self.insights_open();
         let grammar_open = self.grammar_open();
+        let agent_open = self.agent_open();
+        let agent_dot = self.agent_dot_colour(theme, cx);
         let insert = self.insert_button(theme, cx);
         let button = |(slot, glyph, name, comes_with): (
             ToolbarSlot,
@@ -561,7 +565,11 @@ impl WorkspaceView {
             &'static str,
         )| {
             let button = IconButton::pastel(name, glyph, slot, theme).tooltip(name);
-            if slot == ToolbarSlot::Tools {
+            let button = if slot == ToolbarSlot::Agent {
+                button.active(agent_open).on_click(|_, window, cx| {
+                    window.dispatch_action(Box::new(crate::actions::ToggleAgent), cx);
+                })
+            } else if slot == ToolbarSlot::Tools {
                 button
                     .active(tools_open)
                     .on_click(|_, window, cx| window.dispatch_action(Box::new(ToggleTools), cx))
@@ -586,9 +594,18 @@ impl WorkspaceView {
                 button.on_click(
                     cx.listener(move |this, _, window, cx| this.open_floats(tab, window, cx)),
                 )
+            } else if slot == ToolbarSlot::Diagram {
+                button.on_click(|_, window, cx| {
+                    window.dispatch_action(Box::new(crate::actions::DrawDiagram), cx);
+                })
             } else {
                 button.on_click(move |_, window, cx| not_built(window, cx, name, comes_with))
-            }
+            };
+            super::agent::with_dot(
+                button,
+                (slot == ToolbarSlot::Agent).then_some(agent_dot).flatten(),
+                theme,
+            )
         };
         let (warm, cool) = TOOLBAR.split_at(5);
         let body = if let Some(preview) = &self.preview {
@@ -672,6 +689,11 @@ impl WorkspaceView {
             // Document insights in the PDF's place (session 11d)
             _ if self.insights_open() => match self.insights() {
                 Some(panel) => return div().size_full().child(panel.clone()).into_any_element(),
+                None => self.pdf.clone().into_any_element(),
+            },
+            // the agent workspace in the PDF's place (session 6e)
+            _ if self.agent_open() => match self.agent() {
+                Some(panel) => return div().size_full().child(panel).into_any_element(),
                 None => self.pdf.clone().into_any_element(),
             },
             Some(lines) => {
@@ -793,6 +815,16 @@ impl Render for WorkspaceView {
             .on_action(cx.listener(Self::on_new_file))
             .on_action(cx.listener(Self::on_new_folder))
             .on_action(cx.listener(Self::on_rename))
+            .on_action(
+                cx.listener(|this, _: &crate::actions::EditDiagram, window, cx| {
+                    this.edit_selected_diagram(window, cx);
+                }),
+            )
+            .on_action(
+                cx.listener(|this, _: &crate::actions::DrawDiagram, window, cx| {
+                    this.open_composer(None, window, cx);
+                }),
+            )
             .on_action(cx.listener(Self::on_bin))
             .on_action(cx.listener(Self::on_refresh))
             .on_action(cx.listener(|this, _: &CompileProject, window, cx| {
@@ -851,6 +883,7 @@ impl Render for WorkspaceView {
                 this.set_view_mode(ViewMode::Pdf, window, cx);
             }))
             .on_action(cx.listener(Self::on_toggle_assistant))
+            .on_action(cx.listener(Self::on_toggle_agent))
             .on_action(cx.listener(Self::on_toggle_references))
             .on_action(cx.listener(Self::on_toggle_insights))
             .on_action(

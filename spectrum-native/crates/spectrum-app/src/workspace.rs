@@ -4,11 +4,13 @@
 //! (`documents`), Compile (`compile`), the jumps between source and PDF (`jump`) and the checks
 //! (`checks`). File IO runs on the background executor; the folder is watched for outside changes.
 
+mod agent;
 mod assistant;
 mod checks;
 mod compile;
 mod compile_menu;
 mod compile_settings;
+mod composer;
 mod documents;
 mod files;
 mod github;
@@ -220,10 +222,15 @@ pub struct WorkspaceView {
     template_draft: Option<String>,
     /// Insert figure / Insert table, while open, and its subscription (session 2f).
     floats: Option<(Entity<crate::insert::FloatsPanel>, Subscription)>,
+    /// The Diagram Composer's windows, and the files Edit diagram is offered for.
+    composers: composer::Composers,
     /// Packages being added after an insert.
     package_task: Task<()>,
     /// The Assistant panel and the edits it offers, made when first opened.
     assistant: Option<assistant::Assistant>,
+    /// The agent workspace in the PDF's place, made when first opened (session 6e).
+    agent: Option<agent::Agent>,
+    agent_model: Option<std::sync::Arc<dyn spectrum_ai::agent::Model>>,
     assistant_source: Option<crate::assistant::Source>,
     /// The Project instructions sheet, while open (session 6g).
     instructions_sheet: Option<(
@@ -426,8 +433,11 @@ impl WorkspaceView {
             switcher: None,
             template_draft: None,
             floats: None,
+            composers: composer::Composers::default(),
             package_task: Task::ready(()),
             assistant: None,
+            agent: None,
+            agent_model: None,
             assistant_source: None,
             instructions_sheet: None,
             refs: references::Refs::default(),
@@ -497,6 +507,7 @@ impl WorkspaceView {
         };
         let recheck = checks(&self.settings) != checks(&settings);
         self.settings = settings;
+        self.composers_use_settings(cx);
         self.todo_settings(cx);
         self.colour_pages(cx);
         if recheck {
@@ -728,6 +739,7 @@ impl WorkspaceView {
                 self.note_conflicts();
                 self.scan_todos(cx);
                 self.read_documents(window, cx);
+                self.find_diagrams(cx);
                 let exists = |p: &Option<PathBuf>| {
                     p.as_ref()
                         .is_none_or(|p| self.items.iter().any(|i| &i.rel == p))

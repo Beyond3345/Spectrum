@@ -87,6 +87,7 @@ Dates are the crates.io last-update dates.
 | keyring | — | 4.2.0 | new? | 4.x moves to a pluggable keyring-core store, so the API differs from 3.x. The blueprint reads the 2.8 blobs with security-framework and DPAPI directly, so this may not be needed. |
 | security-framework | — | 3.7.0 | new | |
 | windows-sys | — | 0.61.2 | new | gpui-pre uses `windows` 0.62, a different crate. That's fine. |
+| objc2, objc2-foundation, block2 | 0.6.5, 0.3.2, 0.6.2 (as 2.8) | same | new (10a) | spectrum-app on macOS only, for LaunchServices (Opening files). The versions gpui-pre already builds, so nothing new is compiled. |
 | directories | — | 6.0.0 | new | Its paths differ from `com.beyond3345.spectrum`, so build the paths by hand. |
 | git2 | — | 0.21.0 (libgit2-sys 0.18.4) | new | Use `vendored-libgit2`. |
 | similar | — | 3.2.1 | new | 3.x API differs from 2.x. |

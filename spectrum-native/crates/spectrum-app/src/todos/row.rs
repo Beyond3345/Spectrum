@@ -136,6 +136,9 @@ impl TodosPanel {
                             },
                         ))))
                     })
+                    .item(PopupMenuItem::new("Send to agent").on_click(act(Box::new(
+                        |_, id, _, cx| cx.emit(super::TodosEvent::SendToAgent(id.to_owned())),
+                    ))))
                     .separator()
                     .item(
                         PopupMenuItem::new("Move up")

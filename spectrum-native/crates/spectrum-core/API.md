@@ -77,3 +77,17 @@ the crate; the ledger links here.
   `HUE_NAMES`, `PICKER_HUES` (no blue), `AUTO_HUES` (five), `STARTER_GROUPS`, `starter_hue`, `hue_distance` (wheel steps),
   `NEAR`, `pick_hue`, `group_hues`, `todo_hues`, `loose_hues`, `hue_of`. Links: `snippet_of`, `find_line`, `find_range`,
   `range_link`, `line_link`, `place_of` (UTF-16 columns, as 2.8 kept them), `quote_of`, `range_label`, `find_key`.
+
+## Update notice and opening files (session 10a; `update.rs`, `project/open_file.rs`)
+
+- `update`: `Version` (semver: `parse` (optional `v`, `-pre`, `+build` ignored), `Ord` by precedence, `is_beta`,
+  `notifies(current)` (later; a beta only tells betas), `release_page()` → `…/releases/tag/vX.Y.Z`), `tag_version(location)`,
+  `RELEASES`, `latest_url()`, `KEEP` (6 h), `RETRY` (30 min), `LATER` (24 h), `now_ms()`. `UpdateCheck { checked_at, version,
+  failed_at, hidden, later_version, later_at }` in `check_file(&paths)` (`DATA_DIR/update-check.json`; 2.8's empty-version failure
+  reads as no answer): `latest`, `due(now)` (a time from the future doesn't count), `notice(current)`, `banner(current, now)`;
+  `load_check`, `update_check(file, f)` (locked read-modify-write), `hide`, `later`. Async (Tokio): `ask_latest(url)` (HEAD, no
+  redirect, UA `Spectrum`, 10 s) → `Result<Version, UpdateError::{Unreachable, Answer(status), NoTag}>` (Display: user copy);
+  `check(file, url, now, force) -> Outcome { check, error, asked }`. Session 10e adds the signed manifest beside it.
+- `project::{OPENABLE, openable(path), open_file(registry, file, refused) -> (root, rel)}`: 2.8's `openFile` (deepest listed project;
+  a carried `.spectrum/project.json` above; a chapter's document folder up to three up; `main.typ`/`main.md`; else its own folder;
+  a lone Typst/Markdown file becomes the main file). Blocking.

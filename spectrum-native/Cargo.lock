@@ -9515,12 +9515,15 @@ name = "spectrum-app"
 version = "3.0.0"
 dependencies = [
  "base64 0.22.1",
+ "block2 0.6.2",
  "chrono",
  "directories",
  "futures",
  "git2",
  "gpui-kit",
  "image",
+ "objc2 0.6.5",
+ "objc2-foundation 0.3.2",
  "pulldown-cmark",
  "regex",
  "resvg 0.46.0",
@@ -9548,6 +9551,8 @@ dependencies = [
  "trash",
  "tree-sitter",
  "unicode-normalization",
+ "url",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -9645,12 +9650,26 @@ dependencies = [
 name = "spectrum-diagram"
 version = "3.0.0"
 dependencies = [
+ "base64 0.22.1",
+ "chrono",
+ "futures",
+ "gpui-kit",
+ "image",
+ "regex",
+ "serde",
+ "serde_json",
+ "sha2 0.11.2",
  "spectrum-compile",
  "spectrum-core",
  "spectrum-editor",
  "spectrum-pdf",
  "spectrum-theme",
  "spectrum-ui",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+ "trash",
+ "unicode-normalization",
 ]
 
 [[package]]

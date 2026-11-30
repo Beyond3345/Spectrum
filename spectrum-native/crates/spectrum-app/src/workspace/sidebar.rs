@@ -3,7 +3,7 @@
 
 use super::files::{FileItem, visible};
 use super::{FileKind, NameFor, WorkspaceView};
-use crate::actions::{MoveFileToBin, NewFile, NewFolder, RefreshFiles, RenameFile};
+use crate::actions::{EditDiagram, MoveFileToBin, NewFile, NewFolder, RefreshFiles, RenameFile};
 use crate::file_ops::BIN;
 use gpui_kit::{
     AnyElement, Context, Focusable, FontWeight, Hsla, IntoElement, MouseButton, ParentElement,
@@ -53,7 +53,12 @@ pub(super) fn glyph(theme: &SpectrumTheme, item: &FileItem, open: bool) -> (Icon
     }
 }
 
-fn menu(menu: PopupMenu, on_file: bool) -> PopupMenu {
+fn menu(menu: PopupMenu, on_file: bool, diagram: bool) -> PopupMenu {
+    let menu = if diagram {
+        menu.menu("Edit diagram", Box::new(EditDiagram)).separator()
+    } else {
+        menu
+    };
     let menu = menu
         .menu("New file…", Box::new(NewFile))
         .menu("New folder…", Box::new(NewFolder));
@@ -118,6 +123,7 @@ impl WorkspaceView {
             let open = item.is_dir() && self.expanded.contains(&item.rel);
             let (glyph, tint) = glyph(theme, item, open);
             let is_dir = item.is_dir();
+            let diagram = self.is_diagram(&item.rel);
             let row = FileRow::new(("file", ix), item.label.clone(), glyph, tint)
                 .depth(item.depth)
                 .when(is_dir, |r| r.folder(open))
@@ -159,7 +165,7 @@ impl WorkspaceView {
                         }),
                     )
                     .child(row)
-                    .context_menu(|m, _, _| menu(m, true))
+                    .context_menu(move |m, _, _| menu(m, true, diagram))
                     .into_any_element(),
             );
         }
@@ -189,7 +195,7 @@ impl WorkspaceView {
             .gap(px(2.))
             .children(rows)
             .children(empty)
-            .context_menu(|m, _, _| menu(m, false))
+            .context_menu(|m, _, _| menu(m, false, false))
     }
 
     fn header(&self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> impl IntoElement + use<> {

@@ -46,6 +46,21 @@ impl Sid {
         unsafe { EqualSid(self.as_ptr(), other) != 0 }
     }
 
+    /// This identifier for a token's restricting list: the same numbers under the null
+    /// authority (`S-1-0-…` for `S-1-15-…`), where Chromium's sandbox puts the identifiers it
+    /// makes up. Windows refuses an `AppContainer`'s or a capability's own SID in a restricting
+    /// list (error 87) and takes any other. No account or group has such a SID, so only a token
+    /// restricted with it holds it.
+    pub(crate) fn restricting(mut self) -> Self {
+        // a SID starts with its revision, its count of numbers and six bytes of authority
+        if let Some(head) = self.0.first_mut() {
+            let mut bytes = head.to_ne_bytes();
+            bytes[2..].fill(0);
+            *head = u64::from_ne_bytes(bytes);
+        }
+        self
+    }
+
     pub(crate) fn well_known(kind: WELL_KNOWN_SID_TYPE) -> Result<Self, Failure> {
         let mut buffer = aligned(MAX_SID_BYTES as usize);
         let mut bytes = MAX_SID_BYTES;

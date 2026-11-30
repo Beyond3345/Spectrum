@@ -5,6 +5,7 @@ mod aux_sweep;
 mod import;
 mod main_file;
 mod manage;
+mod open_file;
 mod tree;
 
 use std::collections::BTreeMap;
@@ -23,6 +24,7 @@ pub use manage::{
     duplicate_project, is_present, relocate_project, remove_project, rename_project, set_archived,
     set_tags, thumbnail_file, thumbnail_target, update_meta,
 };
+pub use open_file::{OPENABLE, open_file, openable};
 pub use tree::{EntryKind, TreeEntry, is_hidden_path, scan_tree};
 
 use crate::{CoreError, json, random};

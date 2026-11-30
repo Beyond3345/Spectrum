@@ -34,6 +34,9 @@ pub(crate) fn command_line(command: &str, arguments: &[String]) -> String {
     line
 }
 
+/// The variable an `AppContainer` cannot start without.
+pub(crate) const LOCAL_APP_DATA: &str = "LOCALAPPDATA";
+
 /// The variables that point a program at the gate (2.8's `proxyEnv`).
 fn gate_variables(port: u16) -> [(&'static str, String); 4] {
     let url = format!("http://127.0.0.1:{port}");
@@ -49,10 +52,17 @@ fn gate_variables(port: u16) -> [(&'static str, String); 4] {
 /// request's, `SystemRoot` and `windir` from the worker's own when the request has none (Winsock
 /// and the loader need them), and with a gate its proxy variables in place of any the request
 /// carries (`ALL_PROXY` too: the user's own proxy is the gate's business).
+///
+/// A `container` (the `AppContainer` tier) gets the worker's `LOCALAPPDATA`, whatever the
+/// request says. Windows takes that variable of the new environment for where the container's
+/// own folder is: without it the program is not started (error 203, which names nothing), and
+/// the program's `LOCALAPPDATA`, `TEMP` and `TMP` become `…\Packages\<container>\AC` and its
+/// `Temp` under it. Only under the worker's own is that the folder made with the profile.
 pub(crate) fn environment(
     requested: &BTreeMap<String, String>,
     own: impl Fn(&str) -> Option<String>,
     gate: Option<u16>,
+    container: bool,
 ) -> Vec<(String, String)> {
     // Windows reads names without case
     let mut variables: BTreeMap<String, (String, String)> = requested
@@ -65,6 +75,12 @@ pub(crate) fn environment(
                 .entry(name.to_uppercase())
                 .or_insert((name.to_owned(), value));
         }
+    }
+    if container && let Some(value) = own(LOCAL_APP_DATA) {
+        variables.insert(
+            LOCAL_APP_DATA.to_owned(),
+            (LOCAL_APP_DATA.to_owned(), value),
+        );
     }
     if let Some(port) = gate {
         variables.remove("ALL_PROXY");
@@ -139,12 +155,40 @@ mod tests {
             &requested(&[("b", "2"), ("A", "1"), ("PATH", "x")]),
             own,
             None,
+            false,
         );
         let names: Vec<&str> = variables.iter().map(|(n, _)| n.as_str()).collect();
         assert_eq!(names, ["A", "b", "PATH", "SystemRoot"]);
         // the request's own wins, whatever its case
-        let kept = environment(&requested(&[("SYSTEMROOT", r"D:\W")]), own, None);
+        let kept = environment(&requested(&[("SYSTEMROOT", r"D:\W")]), own, None, false);
         assert_eq!(kept, [("SYSTEMROOT".to_owned(), r"D:\W".to_owned())]);
+    }
+
+    /// Windows refuses to start an `AppContainer` whose environment has no `LOCALAPPDATA`
+    /// (error 203), and sends its temporary files to a folder that is not there when the
+    /// variable is not the worker's own.
+    #[test]
+    fn a_container_gets_the_workers_local_app_data_whatever_the_request_says() {
+        let own = |name: &str| Some(format!(r"C:\own\{name}"));
+        let local = |variables: Vec<(String, String)>| -> Vec<(String, String)> {
+            variables
+                .into_iter()
+                .filter(|(name, _)| name.eq_ignore_ascii_case(LOCAL_APP_DATA))
+                .collect()
+        };
+        let workers = [(LOCAL_APP_DATA.to_owned(), r"C:\own\LOCALAPPDATA".to_owned())];
+        assert_eq!(
+            local(environment(&requested(&[]), own, None, true)),
+            workers
+        );
+        let asked = requested(&[("LocalAppData", r"D:\L")]);
+        assert_eq!(local(environment(&asked, own, None, true)), workers);
+        // the other tier keeps the request's, and gets none it did not ask for
+        assert_eq!(
+            local(environment(&asked, own, None, false)),
+            [("LocalAppData".to_owned(), r"D:\L".to_owned())]
+        );
+        assert_eq!(local(environment(&requested(&[]), own, None, false)), []);
     }
 
     #[test]
@@ -156,6 +200,7 @@ mod tests {
             ]),
             |_| None,
             Some(4100),
+            false,
         );
         assert_eq!(
             variables,

@@ -813,7 +813,8 @@ impl HomeView {
             .flex()
             .flex_col()
             .child(self.toolbar(theme, count, cx))
-            // session 10a adds the update notice card here
+            // a newer Spectrum (session 10a)
+            .children(crate::update::banner(theme, cx))
             .child(body)
     }
 }

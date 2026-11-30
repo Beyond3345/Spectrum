@@ -461,21 +461,7 @@ impl HomeView {
     /// The folders that can't be a project: the drive, home, Desktop, Documents, Downloads, the data and
     /// projects folders and sync apps' own folders (2.8's `resolveExistingFolder`).
     fn refused_folders(&self) -> Vec<PathBuf> {
-        let mut refused = vec![self.paths.data_dir.clone(), self.paths.projects_dir.clone()];
-        if let Some(home) = std::env::home_dir() {
-            for name in ["Desktop", "Downloads", "Documents"] {
-                refused.push(home.join(name));
-            }
-            refused.push(home);
-        }
-        if let Some(home) = std::env::home_dir() {
-            refused.extend(
-                spectrum_core::paths::detect_sync_roots(&home)
-                    .into_iter()
-                    .map(|r| r.path),
-            );
-        }
-        refused
+        super::refused_folders(&self.paths)
     }
 
     fn locate(&mut self, p: &ProjectCard, window: &mut Window, cx: &mut Context<Self>) {

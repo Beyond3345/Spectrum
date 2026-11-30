@@ -1,0 +1,364 @@
+//! The update notice (U1–U7; Blueprint 14's entry points): asks GitHub at start and then every few
+//! minutes whether the kept answer is due (`spectrum_core::update`: kept 6 h, a failure retried after
+//! 30 min), and shows a newer version as a calm sage pill before Compile and a slim banner above Home's
+//! projects. The pill's menu opens the release page or hides that version ("Not now"); the banner's
+//! "Later" hides it from Home for a day. Session 10e turns "Release page" into the verified update.
+
+use std::path::PathBuf;
+use std::time::Duration;
+
+use gpui_kit::{
+    AnyElement, App, AppContext as _, FontWeight, Global, InteractiveElement as _, IntoElement,
+    ParentElement as _, StatefulInteractiveElement as _, Styled as _, Window, div, px,
+};
+use spectrum_core::UserNotice;
+use spectrum_core::update::{self, UpdateCheck, Version};
+use spectrum_theme::{SpectrumTheme, ToolbarSlot};
+use spectrum_ui::menu::PopupMenuItem;
+use spectrum_ui::{IconName, Tone, icon, menu_button, show_notice, tip};
+
+/// How often the kept answer is looked at; the network is asked only when it is due.
+const TICK: Duration = Duration::from_mins(5);
+
+/// What the app knows of the newest release, for the pill and the banner.
+pub struct Updates {
+    check: UpdateCheck,
+    file: PathBuf,
+    url: String,
+    settings_file: PathBuf,
+}
+
+impl Global for Updates {}
+
+/// This copy's version.
+pub fn current() -> Version {
+    Version::parse(crate::VERSION).unwrap_or(Version {
+        major: 0,
+        minor: 0,
+        patch: 0,
+        pre: Vec::new(),
+    })
+}
+
+/// The address asked: `$SPECTRUM_UPDATE_URL` (a stand-in server), else GitHub's `releases/latest`.
+fn latest_url() -> String {
+    std::env::var("SPECTRUM_UPDATE_URL").unwrap_or_else(|_| update::latest_url())
+}
+
+/// Starts the checks: one now, then whenever the kept answer is due, while Settings › System &
+/// Network › "Tell me when a newer Spectrum is out" is on (off: nothing is asked).
+pub fn start(paths: &spectrum_core::AppPaths, cx: &mut App) {
+    let file = update::check_file(paths);
+    cx.set_global(Updates {
+        check: update::load_check(&file),
+        file,
+        url: latest_url(),
+        settings_file: paths.settings_file(),
+    });
+    cx.spawn(async move |cx| {
+        loop {
+            let (file, url, settings_file) = cx.update(|cx| {
+                let u = cx.global::<Updates>();
+                (u.file.clone(), u.url.clone(), u.settings_file.clone())
+            });
+            let on = cx
+                .background_spawn(async move {
+                    spectrum_core::settings::load_app_settings(&settings_file)
+                        .map_or(true, |s| s.update_check)
+                })
+                .await;
+            if on {
+                let asked = crate::runtime::spawn_tokio(async move {
+                    update::check(&file, &url, update::now_ms(), false).await
+                })
+                .await;
+                match asked {
+                    Ok(outcome) => {
+                        if let Some(err) = &outcome.error {
+                            tracing::info!(%err, "update check failed");
+                        }
+                        cx.update(|cx| set(outcome.check, cx));
+                    }
+                    Err(err) => tracing::warn!(%err, "update check didn't run"),
+                }
+            }
+            cx.background_executor().timer(TICK).await;
+        }
+    })
+    .detach();
+}
+
+fn set(check: UpdateCheck, cx: &mut App) {
+    match cx.try_global::<Updates>() {
+        Some(u) if u.check != check => cx.global_mut::<Updates>().check = check,
+        _ => return,
+    }
+    cx.refresh_windows();
+}
+
+/// The version the pill offers, if any.
+pub fn notice(cx: &App) -> Option<Version> {
+    cx.try_global::<Updates>()?.check.notice(&current())
+}
+
+/// The version Home's banner offers now, if any.
+pub fn banner_version(cx: &App) -> Option<Version> {
+    cx.try_global::<Updates>()?
+        .check
+        .banner(&current(), update::now_ms())
+}
+
+/// Opens `version`'s release page in the default browser (2.8.1's link didn't open).
+pub fn open_release_page(version: &Version, cx: &mut App) {
+    cx.open_url(&version.release_page());
+}
+
+/// "Not now": that version is hidden everywhere until a later one is out.
+pub fn not_now(version: &Version, cx: &mut App) {
+    keep(cx, {
+        let version = version.clone();
+        move |file| update::hide(file, &version)
+    });
+}
+
+/// Home's "Later": the banner hides for a day; the pill stays.
+pub fn later(version: &Version, cx: &mut App) {
+    keep(cx, {
+        let version = version.clone();
+        move |file| update::later(file, &version, update::now_ms())
+    });
+}
+
+fn keep(cx: &mut App, f: impl FnOnce(&std::path::Path) -> UpdateCheck + Send + 'static) {
+    let Some(file) = cx.try_global::<Updates>().map(|u| u.file.clone()) else {
+        return;
+    };
+    let task = cx.background_spawn(async move { f(&file) });
+    cx.spawn(async move |cx| {
+        let check = task.await;
+        cx.update(|cx| set(check, cx));
+    })
+    .detach();
+}
+
+/// "Check for updates" (palette, About, the app menu): asks now, whatever the setting, and says what
+/// it found.
+pub fn check_now(window: &mut Window, cx: &mut App) {
+    let Some((file, url)) = cx
+        .try_global::<Updates>()
+        .map(|u| (u.file.clone(), u.url.clone()))
+    else {
+        return;
+    };
+    let handle = window.window_handle();
+    cx.spawn(async move |cx| {
+        let asked = crate::runtime::spawn_tokio(async move {
+            update::check(&file, &url, update::now_ms(), true).await
+        })
+        .await;
+        cx.update(|cx| {
+            let (notice, tone) = match asked {
+                Ok(mut outcome) => {
+                    let newer = outcome.check.latest().filter(|v| v.notifies(&current()));
+                    // asked for: a hidden version shows again
+                    if newer.is_some() && outcome.check.hidden.take().is_some() {
+                        keep(cx, |file| update::update_check(file, |c| c.hidden = None));
+                    }
+                    set(outcome.check, cx);
+                    match (newer, outcome.error) {
+                        (Some(v), _) => (
+                            UserNotice::new(
+                                format!("Spectrum {v} is out"),
+                                format!(
+                                    "You have {}. The ↑ v{v} button opens its release page.",
+                                    current()
+                                ),
+                            ),
+                            Tone::Success,
+                        ),
+                        (None, Some(err)) => (
+                            UserNotice::new("Couldn’t check for updates", err.to_string()),
+                            Tone::Error,
+                        ),
+                        (None, None) => (
+                            UserNotice::new(
+                                "You’re up to date",
+                                format!("Spectrum {} is the newest version.", current()),
+                            ),
+                            Tone::Info,
+                        ),
+                    }
+                }
+                Err(err) => (
+                    UserNotice::new("Couldn’t check for updates", err.to_string()),
+                    Tone::Error,
+                ),
+            };
+            let _ = handle.update(cx, |_, window, cx| show_notice(window, cx, &notice, tone));
+        });
+    })
+    .detach();
+}
+
+/// The title bar's sage `↑ v3.1.0` pill (before Compile), with its menu.
+pub fn pill(theme: &SpectrumTheme, cx: &App) -> Option<AnyElement> {
+    let version = notice(cx)?;
+    let calm = theme.toolbar(ToolbarSlot::Diagram);
+    let label = div()
+        .flex()
+        .items_center()
+        .gap(px(4.))
+        .h(px(22.))
+        .px(px(9.))
+        .rounded_full()
+        .bg(calm.fg.opacity(0.16))
+        .border_1()
+        .border_color(calm.fg.opacity(0.35))
+        .text_color(calm.text)
+        .text_size(px(12.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .whitespace_nowrap()
+        .child(icon(IconName::ArrowUp, 12., calm.text))
+        .child(format!("v{version}"));
+    let menu = menu_button("update-pill", label, move |menu, _, _| {
+        let (open, hide) = (version.clone(), version.clone());
+        menu.item(PopupMenuItem::new(format!("Spectrum {version} is out")).disabled(true))
+            .item(
+                PopupMenuItem::new("Open the release page")
+                    .icon(spectrum_ui::menu::menu_icon(IconName::ExternalLink))
+                    .on_click(move |_, _, cx| open_release_page(&open, cx)),
+            )
+            .item(
+                PopupMenuItem::new(format!("Not now (hide {hide})"))
+                    .on_click(move |_, _, cx| not_now(&hide, cx)),
+            )
+    });
+    Some(
+        div()
+            .id("update-pill-slot")
+            .flex_none()
+            .tooltip(tip("A newer Spectrum is out"))
+            .child(menu)
+            .into_any_element(),
+    )
+}
+
+/// Home's slim banner above the projects: "Spectrum 3.1.0 is ready", Later and Release page.
+pub fn banner(theme: &SpectrumTheme, cx: &App) -> Option<AnyElement> {
+    let version = banner_version(cx)?;
+    let calm = theme.toolbar(ToolbarSlot::Diagram);
+    let (later_v, open_v) = (version.clone(), version.clone());
+    Some(
+        div()
+            .id("update-banner")
+            .mx(px(16.))
+            .mt(px(12.))
+            .px(px(13.))
+            .py(px(10.))
+            .flex()
+            .items_center()
+            .gap(px(10.))
+            .rounded(px(12.))
+            .bg(theme.bg_panel)
+            .border_1()
+            .border_color(theme.border)
+            .child(
+                div()
+                    .flex_none()
+                    .size(px(28.))
+                    .rounded(px(8.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .bg(calm.fg.opacity(0.14))
+                    .child(icon(IconName::ArrowUp, 15., calm.fg)),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap(px(1.))
+                    .child(
+                        div()
+                            .text_size(px(13.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(theme.text)
+                            .child(format!("Spectrum {version} is ready")),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(theme.text_secondary)
+                            .child(format!(
+                                "You have {} • The release page has the installers and what’s new",
+                                current()
+                            )),
+                    ),
+            )
+            .child(
+                crate::tags::tag("update-later", "Later", crate::tags::Look::Plain, theme)
+                    .tooltip(tip("Hide this here for a day"))
+                    .on_click(move |_, _, cx| later(&later_v, cx)),
+            )
+            .child(
+                spectrum_ui::PillButton::primary("update-open", "Release page ↗")
+                    .on_click(move |_, _, cx| open_release_page(&open_v, cx)),
+            )
+            .into_any_element(),
+    )
+}
+
+/// For tests and snapshots: what the app knows, as if a check had answered.
+pub fn set_for_test(check: UpdateCheck, cx: &mut App) {
+    if cx.try_global::<Updates>().is_none() {
+        cx.set_global(Updates {
+            check: UpdateCheck::default(),
+            file: std::env::temp_dir().join("spectrum-test-update-check.json"),
+            url: String::new(),
+            settings_file: PathBuf::new(),
+        });
+    }
+    set(check, cx);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[gpui_kit::test]
+    fn the_release_page_opens_at_the_exact_tag(cx: &mut gpui_kit::TestAppContext) {
+        cx.update(|cx| open_release_page(&Version::parse("3.1.0").unwrap(), cx));
+        assert_eq!(
+            cx.opened_url().as_deref(),
+            Some("https://github.com/Beyond3345/Spectrum/releases/tag/v3.1.0")
+        );
+    }
+
+    #[gpui_kit::test]
+    fn the_pill_shows_a_newer_version_until_hidden(cx: &mut gpui_kit::TestAppContext) {
+        let newer = Version {
+            minor: current().minor + 1,
+            pre: Vec::new(),
+            ..current()
+        };
+        cx.update(|cx| {
+            assert_eq!(notice(cx), None);
+            set_for_test(
+                UpdateCheck {
+                    checked_at: Some(update::now_ms()),
+                    version: newer.to_string(),
+                    ..UpdateCheck::default()
+                },
+                cx,
+            );
+            assert_eq!(notice(cx), Some(newer.clone()));
+            assert_eq!(banner_version(cx), Some(newer.clone()));
+            let mut hidden = cx.global::<Updates>().check.clone();
+            hidden.hidden = Some(newer.to_string());
+            set(hidden, cx);
+            assert_eq!(notice(cx), None);
+        });
+    }
+}

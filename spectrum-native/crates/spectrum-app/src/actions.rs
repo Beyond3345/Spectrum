@@ -18,6 +18,8 @@ gpui_kit::actions!(
         NewFile,
         NewFolder,
         RenameFile,
+        EditDiagram,
+        DrawDiagram,
         MoveFileToBin,
         RefreshFiles,
         CompileProject,
@@ -32,6 +34,7 @@ gpui_kit::actions!(
         ShowPdfOnly,
         ToggleTools,
         ToggleAssistant,
+        ToggleAgent,
         InsertFigure,
         AddTodoHere,
         InsertTable,
@@ -44,6 +47,15 @@ gpui_kit::actions!(
         UseSystemAppearance,
         UseSpectrumColours,
         UseSimpleColours,
+        QuitSpectrum,
+        ShowAbout,
+        CheckForUpdates,
+        HideSpectrum,
+        HideOtherApps,
+        ShowAllApps,
+        MinimizeWindow,
+        ZoomWindow,
+        ToggleFullScreen,
     ]
 );
 
@@ -95,5 +107,18 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-backspace", MoveFileToBin, Some("FileTree")),
         #[cfg(not(target_os = "macos"))]
         KeyBinding::new("delete", MoveFileToBin, Some("FileTree")),
+        // the app menu's keys (Windows closes with Alt+F4 and the title bar's buttons)
+        #[cfg(target_os = "macos")]
+        KeyBinding::new("cmd-q", QuitSpectrum, None),
+        #[cfg(target_os = "macos")]
+        KeyBinding::new("cmd-h", HideSpectrum, None),
+        #[cfg(target_os = "macos")]
+        KeyBinding::new("alt-cmd-h", HideOtherApps, None),
+        #[cfg(target_os = "macos")]
+        KeyBinding::new("cmd-m", MinimizeWindow, None),
+        #[cfg(target_os = "macos")]
+        KeyBinding::new("ctrl-cmd-f", ToggleFullScreen, None),
+        #[cfg(not(target_os = "macos"))]
+        KeyBinding::new("f11", ToggleFullScreen, None),
     ]);
 }
