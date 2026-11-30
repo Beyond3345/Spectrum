@@ -377,6 +377,68 @@ const SEARCHES: &[(&str, &str)] = &[
     ("ddgs", "DDGS"),
 ];
 
+/// The search providers 2.8 keeps a key for, in its order: every connection but the model's own web
+/// search and DDGS, which needs none. OpenAlex's and Semantic Scholar's keys are optional.
+pub const SEARCH_KEY_PROVIDERS: [&str; 6] = [
+    "openalex",
+    "semanticscholar",
+    "serpapi",
+    "exa",
+    "tavily",
+    "brave",
+];
+
+/// What a per-provider search key row edits: its own entry in `searchProviderKeys` (and the older
+/// single `searchProviderKey` while it is the default), and its connection, which a key turns on.
+const SEARCH_KEY_KEYS: &[&str] = &[
+    "searchProviderKey",
+    "searchProviderKeys",
+    "searchConnections",
+];
+
+/// A connection's key as its row shows it: its own entry, else the default's older single key (2.8's
+/// `providerKey`).
+fn search_key(settings: &AppSettings, provider: &str) -> String {
+    let chosen = settings
+        .search_provider_keys
+        .get(provider)
+        .filter(|key| !key.is_empty())
+        .cloned()
+        .unwrap_or_default();
+    if !chosen.is_empty() || stored(&settings.search_provider) != provider {
+        return chosen;
+    }
+    settings.search_provider_key.clone()
+}
+
+/// Sets a connection's key where its row and 2.8 read it, keeping the default's older single key in
+/// step, and turns the connection on so the key is used (2.8's `providerKeyPatch`).
+fn set_search_key(settings: &mut AppSettings, provider: &str, key: String) {
+    if stored(&settings.search_provider) == provider {
+        settings.search_provider_key.clone_from(&key);
+    }
+    settings
+        .search_provider_keys
+        .insert(provider.to_owned(), key);
+    if !settings.search_connections.iter().any(|p| p == provider) {
+        settings.search_connections.push(provider.to_owned());
+    }
+}
+
+macro_rules! search_key_row {
+    ($label:literal, $help:literal, $provider:literal) => {
+        Field {
+            label: $label,
+            help: $help,
+            keys: SEARCH_KEY_KEYS,
+            kind: Kind::Secret(
+                |s| search_key(s, $provider),
+                |s, v| set_search_key(s, $provider, v),
+            ),
+        }
+    };
+}
+
 fn accents() -> Vec<(String, String)> {
     spectrum_theme::ACCENTS
         .iter()
@@ -1255,26 +1317,37 @@ pub fn fields(pane: Pane) -> Vec<Field> {
                 SEARCHES,
                 search_provider
             ),
-            Field {
-                label: "Search connection key",
-                help: "The key for the default search, when it needs one",
-                keys: &[
-                    "searchProviderKey",
-                    "searchProviderKeys",
-                    "searchConnections",
-                ],
-                kind: Kind::Secret(
-                    |s| s.search_provider_key.clone(),
-                    |s, v| {
-                        let provider = stored(&s.search_provider);
-                        s.search_provider_keys.insert(provider.clone(), v.clone());
-                        if !s.search_connections.contains(&provider) {
-                            s.search_connections.push(provider);
-                        }
-                        s.search_provider_key = v;
-                    },
-                ),
-            },
+            heading("Search connections"),
+            search_key_row!(
+                "OpenAlex API key (optional)",
+                "Raises the daily limit; the Research panel uses it too",
+                "openalex"
+            ),
+            search_key_row!(
+                "Semantic Scholar API key (optional)",
+                "Avoids the queue when Semantic Scholar is busy",
+                "semanticscholar"
+            ),
+            search_key_row!(
+                "SerpApi API key",
+                "For Google Scholar, Google and Baidu results",
+                "serpapi"
+            ),
+            search_key_row!(
+                "Exa API key",
+                "Publication details for references, the whole web for chat",
+                "exa"
+            ),
+            search_key_row!(
+                "Tavily API key",
+                "Citable sources first for references, ordinary web search for chat",
+                "tavily"
+            ),
+            search_key_row!(
+                "Brave Search API key",
+                "Citable sources first for references, ordinary web results for chat",
+                "brave"
+            ),
             choice!(
                 "SerpApi engine",
                 "",
