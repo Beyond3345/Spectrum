@@ -64,6 +64,26 @@ fn every_tools_tab_has_a_palette_row() {
 }
 
 #[test]
+fn save_checkpoint_is_a_workspace_command() {
+    let workspace = commands_for(ScreenKind::Workspace);
+    assert!(
+        workspace
+            .iter()
+            .any(|c| c.label.as_ref() == "Save checkpoint"),
+        "the workspace lists Save checkpoint"
+    );
+    assert!(
+        commands_for(ScreenKind::Home)
+            .iter()
+            .all(|c| c.label.as_ref() != "Save checkpoint"),
+        "Home has no project to checkpoint"
+    );
+    let labels: Vec<_> = workspace.iter().map(|c| c.label.as_ref()).collect();
+    let found = spectrum_ui::fuzzy::rank("save checkpoint", &labels, false);
+    assert_eq!(labels[found[0].index], "Save checkpoint");
+}
+
+#[test]
 fn searching_a_settings_pane_or_tools_tab_ranks_it_first() {
     let commands = commands_for(ScreenKind::Workspace);
     let labels: Vec<_> = commands.iter().map(|c| c.label.as_ref()).collect();

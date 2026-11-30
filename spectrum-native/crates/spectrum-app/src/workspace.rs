@@ -865,6 +865,46 @@ impl WorkspaceView {
         task.detach();
     }
 
+    /// Save checkpoint: writes the open files, then saves a manual checkpoint of the project (2.8's
+    /// Save checkpoint, also ⇧⌘S). Nothing changed returns the latest checkpoint rather than a new
+    /// one, and a file too big to capture is said in the notice's detail.
+    pub fn save_checkpoint(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let saved = self.save_all(window, cx);
+        let root = self.root.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            saved.await;
+            let made = cx
+                .background_executor()
+                .spawn(async move {
+                    spectrum_git::history::create(&root, "", spectrum_git::history::Reason::Manual)
+                })
+                .await;
+            let _ = this.update_in(cx, |_, window, cx| match made {
+                Ok(created) if created.unchanged => show_notice(
+                    window,
+                    cx,
+                    &UserNotice::new("Nothing changed since the last checkpoint.", ""),
+                    Tone::Info,
+                ),
+                Ok(created) => {
+                    let detail = match created.skipped.len() {
+                        0 => String::new(),
+                        1 => "1 file over 50 MB was skipped.".to_owned(),
+                        n => format!("{n} files over 50 MB were skipped."),
+                    };
+                    show_notice(
+                        window,
+                        cx,
+                        &UserNotice::new("Checkpoint saved", detail),
+                        Tone::Success,
+                    );
+                }
+                Err(err) => show_notice(window, cx, &err.notice(), Tone::Error),
+            });
+        })
+        .detach();
+    }
+
     /// Opens the folders holding `rel`.
     fn reveal(&mut self, rel: &Path, cx: &mut Context<Self>) {
         let before = self.expanded.len();

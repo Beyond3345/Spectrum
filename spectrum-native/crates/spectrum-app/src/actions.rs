@@ -29,6 +29,7 @@ gpui_kit::actions!(
         RecompileAll,
         StopCompile,
         SaveFile,
+        SaveCheckpoint,
         CloseTab,
         ShowEditorOnly,
         ShowEditorAndPdf,
@@ -108,6 +109,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new(keys!("shift-enter"), CompileOpenDocument, Some("Workspace")),
         // 2.8's Save and view keys
         KeyBinding::new(keys!("s"), SaveFile, Some("Workspace")),
+        // 2.8's Save checkpoint (the shortcut table's saveVersion)
+        KeyBinding::new(keys!("shift-s"), SaveCheckpoint, Some("Workspace")),
         KeyBinding::new(keys!("1"), ShowEditorOnly, Some("Workspace")),
         KeyBinding::new(keys!("2"), ShowEditorAndPdf, Some("Workspace")),
         KeyBinding::new(keys!("3"), ShowPdfOnly, Some("Workspace")),

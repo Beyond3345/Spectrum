@@ -5,9 +5,9 @@ use super::documents::Preview;
 use super::tools::TOOLS_HEIGHT;
 use super::{ViewMode, WorkspaceEvent, WorkspaceView};
 use crate::actions::{
-    CloseTab, CompileOpenDocument, CompileProject, RecompileAll, RecompileFromScratch, SaveFile,
-    ShowCommandPalette, ShowEditorAndPdf, ShowEditorOnly, ShowPdfOnly, StopCompile,
-    ToggleAssistant, ToggleSidebar, ToggleTools,
+    CloseTab, CompileOpenDocument, CompileProject, RecompileAll, RecompileFromScratch,
+    SaveCheckpoint, SaveFile, ShowCommandPalette, ShowEditorAndPdf, ShowEditorOnly, ShowPdfOnly,
+    StopCompile, ToggleAssistant, ToggleSidebar, ToggleTools,
 };
 use gpui_kit::{
     AnyElement, App, Context, FontWeight, Image, ImageFormat, IntoElement, MouseButton,
@@ -227,6 +227,10 @@ impl WorkspaceView {
             });
         // a newer Spectrum: the pill before Compile (session 10a)
         let update_pill = crate::update::pill(theme, cx);
+        let checkpoint_tip = shortcut_label(&SaveCheckpoint, &["Workspace"], window).map_or_else(
+            || "Save checkpoint".to_owned(),
+            |keys| format!("Save checkpoint ({keys})"),
+        );
         let right = div()
             .flex_none()
             .flex()
@@ -236,6 +240,13 @@ impl WorkspaceView {
             .pr(px(10.))
             .child(views)
             .children(update_pill)
+            .child(
+                IconButton::plain("save-checkpoint", SpectrumIcon::Checkpoint, theme)
+                    .tooltip(checkpoint_tip)
+                    .on_click(|_, window, cx| {
+                        window.dispatch_action(Box::new(SaveCheckpoint), cx);
+                    }),
+            )
             .child(
                 // while it runs, Compile is Stop
                 SplitButton::primary(
@@ -868,6 +879,9 @@ impl Render for WorkspaceView {
                 }
             }))
             .on_action(cx.listener(|this, _: &SaveFile, window, cx| this.save_active(window, cx)))
+            .on_action(cx.listener(|this, _: &SaveCheckpoint, window, cx| {
+                this.save_checkpoint(window, cx);
+            }))
             .on_action(cx.listener(|this, _: &CloseTab, window, cx| {
                 if let Some(rel) = this.open_file.clone() {
                     this.close_tab(&rel, window, cx);
