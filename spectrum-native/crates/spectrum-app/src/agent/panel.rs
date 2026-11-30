@@ -62,6 +62,8 @@ pub enum Dot {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ApplyRequest {
     pub writes: Vec<(String, Option<String>)>,
+    /// Files written whole as they are (a local agent's binary files), never open in an editor.
+    pub bytes: Vec<(String, Vec<u8>)>,
     /// Save a "Before AI changes" checkpoint first (one per review sitting, or each time).
     pub checkpoint: bool,
 }

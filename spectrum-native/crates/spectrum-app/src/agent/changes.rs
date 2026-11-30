@@ -93,6 +93,7 @@ impl AgentPanel {
         self.applying = Some((vec![path.clone()], left));
         cx.emit(AgentPanelEvent::Apply(ApplyRequest {
             writes: vec![(path, content)],
+            bytes: Vec::new(),
             checkpoint,
         }));
     }
@@ -192,7 +193,11 @@ impl AgentPanel {
         self.applying = Some((paths, None));
         let checkpoint = self.sitting.due(every);
         self.review = None;
-        cx.emit(AgentPanelEvent::Apply(ApplyRequest { writes, checkpoint }));
+        cx.emit(AgentPanelEvent::Apply(ApplyRequest {
+            writes,
+            bytes: Vec::new(),
+            checkpoint,
+        }));
     }
 
     pub(super) fn every_apply(cx: &App) -> bool {

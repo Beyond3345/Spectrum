@@ -15,11 +15,11 @@ use spectrum_ai::acp::{AcpEvent, Persona};
 use spectrum_ai::agents::{
     AgentEntry, Control, LocalSession, Places, Prompt, Start, TurnEnd, shown_agents,
 };
-use spectrum_ai::workspace::{Change, ChangeKind, Mode};
+use spectrum_ai::workspace::{Change, Mode};
 use spectrum_theme::{RADIUS_CARD, SpectrumTheme};
 use spectrum_ui::{IconName, SpectrumIcon, icon, pick_menu, tip};
 
-use super::panel::{AgentPanel, AgentPanelEvent, ApplyRequest};
+use super::panel::{AgentPanel, AgentPanelEvent};
 use super::transcript::{Card, CardBody, CardStatus, Item};
 use super::view::{Tone, button, card_box, muted};
 use crate::settings::agents::{agent_mark, agent_slot, local_agents, unconfined_notice};
@@ -64,6 +64,8 @@ pub(super) struct LocalState {
     /// The changes under review, hunk by hunk, and whether this review wrote anything yet.
     pub(super) review: Option<Vec<super::local_review::LocalFile>>,
     pub(super) review_written: bool,
+    /// Applies this project's sessions left unfinished (AG32).
+    pub(super) leftovers: Vec<super::local_recover::Leftover>,
     /// The keep-alive: stops the agent after [`IDLE`] without a turn.
     idle: Option<Task<()>>,
     /// This project's past sessions (AG31), this one's start, and a reopened session's transcript.
@@ -358,6 +360,7 @@ impl AgentPanel {
                 this.local_menus_from_saved();
                 if this.local.sessions.is_empty() {
                     this.local_list_sessions(cx);
+                    this.local_find_leftovers(cx);
                 }
                 cx.notify();
             });
@@ -712,48 +715,6 @@ impl AgentPanel {
         .detach();
     }
 
-    /// Applies the turn's changes through the workspace, which saves a checkpoint first.
-    fn local_apply(&mut self, cx: &mut Context<Self>) {
-        let changes = std::mem::take(&mut self.local.changes);
-        let mut writes = Vec::new();
-        let mut binary = 0;
-        for c in changes {
-            match (c.kind, c.proposed) {
-                (ChangeKind::Deleted, _) => writes.push((c.path, None)),
-                (_, Some(text)) if !c.binary => writes.push((c.path, Some(text))),
-                _ => binary += 1,
-            }
-        }
-        if binary > 0 {
-            self.local.items.push(Item::Notice {
-                text: format!(
-                    "{binary} binary file{} not applied: copy them from the agent’s copy yourself.",
-                    if binary == 1 { " was" } else { "s were" }
-                ),
-                error: false,
-            });
-        }
-        if !writes.is_empty() {
-            // what was applied becomes the base of the agent's copy (AG34)
-            if let Some(session) = self.local_session() {
-                let settled = writes.clone();
-                cx.background_spawn(crate::runtime::spawn_tokio(async move {
-                    let s = session.lock().await;
-                    for (path, text) in settled {
-                        let _ = s.settle(&path, text.map(String::into_bytes)).await;
-                    }
-                }))
-                .detach();
-            }
-            cx.emit(AgentPanelEvent::Apply(ApplyRequest {
-                writes,
-                checkpoint: true,
-            }));
-        }
-        self.local.review = None;
-        cx.notify();
-    }
-
     // ── drawing ──
 
     /// The tab's body: the agents row, the transcript, what the agent waits on and its changes.
@@ -794,6 +755,7 @@ impl AgentPanel {
             let _ = e;
             items.push(unconfined_notice(theme).into_any_element());
         }
+        items.extend(self.local_leftovers_view(theme, cx));
         if self.local.items.is_empty() && self.local.session.is_none() {
             let name = self
                 .picked_entry()
