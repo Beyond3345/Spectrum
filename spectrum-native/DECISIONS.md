@@ -908,3 +908,23 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
      alternatives; the user chose this option. The hardened escape tests now model a real profile
      folder (user, SYSTEM, Administrators), so any token that could read it fails.
      (`spectrum-win-sandbox/API.md`, `src/win/token.rs`, `tests/escape.rs`)
+
+## Local agents and adapters (session 6f)
+
+307. **On Windows, Node-based agents (npm shims and adapters Spectrum installed) run as
+     `WindowsTier::Unconfined`**: a direct child with no console window, ended with `taskkill /T`,
+     and a notice on the card, in the Local agents tab and at first start (decision 306). Native
+     agents stay in the AppContainer; the sandbox token is unchanged; macOS confines all of them.
+     Codex, Claude, Pi and ZCode are offered on Windows again. (`sandbox.rs`, `sandbox/windows.rs`,
+     `agents/launch.rs`)
+308. **Adapters install with the bundled npm (`npm ci --ignore-scripts`) from the pinned lockfiles**
+     and are checked against them; "Update needed" names both versions. Node is the bundled one when
+     present, else the system's. (`agents/adapter.rs`)
+309. **Agent keys live in the key store as `agent:<id>`**; 2.8's plain keys move there the first time
+     agents are listed. Personas go in the agent's system prompt, or the first message when it takes
+     none; 6g's `withheld` and `sync_agent_skills` run before each session.
+310. **Plan deviations**: the sandbox status is a Settings row, not a header pill; the card subtitle
+     reads "ACP adapter / Native ACP · support" with 2.8's status line beneath.
+311. **Deferred** (to the 11g-2 sweep): local sessions history (AG31), hunk-by-hunk review of a local
+     agent's changes (Apply all only for now), form questions with fields (Decline/Cancel only), the
+     5-minute keep-alive between turns (AG34).

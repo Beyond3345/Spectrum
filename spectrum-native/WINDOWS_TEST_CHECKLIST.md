@@ -372,3 +372,10 @@ GitHub signed in), so the upgrade path is real. Tick each box; note anything odd
 - [ ] A project in a OneDrive folder is warned about, and Move to this computer… copies and checks every file.
 - [ ] Renaming a file by case only (main.tex → Main.tex) syncs.
 - [ ] Quitting commits; the next start pushes.
+
+## Local agents
+
+- [ ] Gemini CLI (npm) starts, and the "runs with your normal access" notice shows on its card, in the Local agents tab and at its first start.
+- [ ] Antigravity (agy.exe) runs isolated.
+- [ ] A Codex adapter installs and later updates.
+- [ ] Stop ends the agent's whole process tree.
