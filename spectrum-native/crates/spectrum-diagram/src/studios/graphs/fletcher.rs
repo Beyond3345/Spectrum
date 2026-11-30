@@ -13,6 +13,10 @@ mod text;
 #[cfg(test)]
 mod tests;
 
+use super::geometry::{
+    BEND, MATHS_SHAPES, ROUND_SHAPES, SIGN_AT, band_of, drawing_order, holds, polygon_of,
+    state_shape,
+};
 use super::model::{CM_PER_UNIT, FlowBox, FlowModel, Link, Side, along, path_points, plain};
 use crate::format::DiagramCode;
 use crate::studio::{Anchor, RawBlock, StudioError};
@@ -57,21 +61,6 @@ fn at_least(version: &str, minimum: &str) -> bool {
     true
 }
 
-/// Shapes whose text is maths, written without `$`.
-pub(super) const MATHS_SHAPES: [&str; 5] = ["maths", "state", "accepting", "operator", "gain"];
-/// Shapes as wide as they are tall.
-const ROUND_SHAPES: [&str; 4] = ["circle", "state", "accepting", "operator"];
-
-/// Shapes that can have a start arrow.
-pub(super) fn state_shape(shape: &str) -> bool {
-    shape == "state" || shape == "accepting"
-}
-
-/// Shapes that hold the boxes in them: drawn first, under them.
-pub(super) fn holds(shape: &str) -> bool {
-    shape == "container" || shape == "swimlane"
-}
-
 /// Shapes fletcher draws as its own: the document and the stack a plain box, as it has neither.
 const FLETCHER_SHAPE: [(&str, &str); 19] = [
     ("rectangle", "rect"),
@@ -103,13 +92,6 @@ const FLETCHER_SHAPE: [(&str, &str); 19] = [
 /// box's less those ends (in [`node_lines`]). At least a grid unit, as fletcher divides by it.
 const CYLINDER: &str = "fletcher.shapes.cylinder.with(tilt: 14.48deg, fit: 0)";
 
-/// How far a bent arrow turns from the straight line, in degrees.
-pub(super) const BEND: i32 = 20;
-/// How far along its arrow a summing junction's sign sits, near the end it goes into.
-pub(super) const SIGN_AT: f64 = 0.85;
-/// How deep a swimlane's title band is, in grid units.
-pub(super) const BAND: f64 = 3.;
-
 /// Which way a loop on each side sticks out (fletcher's lengths go up, as TikZ's do).
 fn loop_angle(side: Side) -> i32 {
     match side {
@@ -128,14 +110,6 @@ fn outward(side: Side) -> (f64, f64) {
         Side::Bottom => (0., -1.),
         Side::Left => (-1., 0.),
     }
-}
-
-/// 2.8's `drawingOrder`: containers and swimlanes first, so the boxes in them are drawn over them.
-pub(super) fn drawing_order(boxes: &[FlowBox]) -> Vec<&FlowBox> {
-    let held: Vec<&FlowBox> = boxes.iter().filter(|b| holds(&b.shape)).collect();
-    held.into_iter()
-        .chain(boxes.iter().filter(|b| !holds(&b.shape)))
-        .collect()
 }
 
 /// A length in centimetres, as fletcher takes it.
@@ -182,33 +156,6 @@ fn stroke_of_parts(stroke: Option<&str>, width: Option<f64>, dash: Option<&str>)
 
 // ─── shapes ───
 
-/// The corners of the shapes drawn as a polygon, in grid units, y down (2.8's `polygonOf`).
-pub(super) fn polygon_of(b: &FlowBox) -> Option<Vec<(f64, f64)>> {
-    const MANUAL_INPUT: [(f64, f64); 4] = [(0., 0.25), (1., 0.), (1., 1.), (0., 1.)];
-    const OFF_PAGE: [(f64, f64); 5] = [(0., 0.), (1., 0.), (1., 0.6), (0.5, 1.), (0., 0.6)];
-    const GAIN_RIGHT: [(f64, f64); 3] = [(0., 0.), (1., 0.5), (0., 1.)];
-    const GAIN_LEFT: [(f64, f64); 3] = [(1., 0.), (0., 0.5), (1., 1.)];
-    const GAIN_BOTTOM: [(f64, f64); 3] = [(0., 0.), (1., 0.), (0.5, 1.)];
-    const GAIN_TOP: [(f64, f64); 3] = [(0.5, 0.), (1., 1.), (0., 1.)];
-    let corners: &[(f64, f64)] = match b.shape.as_str() {
-        "gain" => match b.dir.unwrap_or(Side::Right) {
-            Side::Right => &GAIN_RIGHT,
-            Side::Left => &GAIN_LEFT,
-            Side::Bottom => &GAIN_BOTTOM,
-            Side::Top => &GAIN_TOP,
-        },
-        "manualInput" => &MANUAL_INPUT,
-        "offPage" => &OFF_PAGE,
-        _ => return None,
-    };
-    Some(
-        corners
-            .iter()
-            .map(|(fx, fy)| (b.x + fx * b.w, b.y + fy * b.h))
-            .collect(),
-    )
-}
-
 /// A polygon shape as a fletcher shape: a CeTZ line through its corners, about the node's centre,
 /// y up.
 fn polygon_shape(b: &FlowBox, corners: &[(f64, f64)]) -> String {
@@ -221,40 +168,6 @@ fn polygon_shape(b: &FlowBox, corners: &[(f64, f64)]) -> String {
         "(node, extrude) => fletcher.cetz.draw.group(fletcher.cetz.draw.line({}, close: true))",
         points.join(", ")
     )
-}
-
-/// A swimlane's title band: the line that closes it off and where its title goes, in grid units,
-/// and how the title turns (degrees anticlockwise) to read along the band (2.8's `bandOf`).
-pub(super) struct Band {
-    pub line: [(f64, f64); 2],
-    pub title: (f64, f64),
-    pub rotate: i32,
-}
-
-pub(super) fn band_of(b: &FlowBox) -> Band {
-    let (cx, cy) = (b.x + b.w / 2., b.y + b.h / 2.);
-    match b.dir.unwrap_or(Side::Top) {
-        Side::Top => Band {
-            line: [(b.x, b.y + BAND), (b.x + b.w, b.y + BAND)],
-            title: (cx, b.y + BAND / 2.),
-            rotate: 0,
-        },
-        Side::Bottom => Band {
-            line: [(b.x, b.y + b.h - BAND), (b.x + b.w, b.y + b.h - BAND)],
-            title: (cx, b.y + b.h - BAND / 2.),
-            rotate: 0,
-        },
-        Side::Left => Band {
-            line: [(b.x + BAND, b.y), (b.x + BAND, b.y + b.h)],
-            title: (b.x + BAND / 2., cy),
-            rotate: 90,
-        },
-        Side::Right => Band {
-            line: [(b.x + b.w - BAND, b.y), (b.x + b.w - BAND, b.y + b.h)],
-            title: (b.x + b.w - BAND / 2., cy),
-            rotate: -90,
-        },
-    }
 }
 
 // ─── the writer ───
