@@ -110,6 +110,11 @@ enum Job {
         u32,
         oneshot::Sender<Result<crate::select::Letters, PdfError>>,
     ),
+    Vectors(
+        DocId,
+        u32,
+        oneshot::Sender<Result<crate::vectors::PageVectors, PdfError>>,
+    ),
     Close(DocId),
 }
 
@@ -251,6 +256,18 @@ impl PdfEngine {
         async move { answer.await.map_err(|_| PdfError::Closed)? }
     }
 
+    /// A page's paths and text objects (page 0-based), for drawing the page itself: every point
+    /// from the page's top left with y down, each object's matrix applied.
+    pub fn vectors(
+        &self,
+        doc: DocId,
+        page: u32,
+    ) -> impl Future<Output = Result<crate::vectors::PageVectors, PdfError>> + Send + 'static {
+        let (reply, answer) = oneshot::channel();
+        let _ = self.jobs.send(Job::Vectors(doc, page, reply));
+        async move { answer.await.map_err(|_| PdfError::Closed)? }
+    }
+
     /// Frees a document. Renders of it still queued answer [`PdfError::Closed`].
     pub fn close(&self, doc: DocId) {
         let _ = self.jobs.send(Job::Close(doc));
@@ -348,6 +365,19 @@ fn actor(library: &Path, queue: &Receiver<Job>, ready: oneshot::Sender<Result<()
                         detail: d,
                     })?;
                     crate::nav::page_letters(&loaded, page as usize)
+                });
+                let _ = reply.send(result);
+            }
+            Job::Vectors(id, page, reply) => {
+                if reply.is_canceled() {
+                    continue;
+                }
+                let result = docs.get(&id).ok_or(PdfError::Closed).and_then(|doc| {
+                    let loaded = load_page(doc, page, |d| PdfError::Text {
+                        page: page + 1,
+                        detail: d,
+                    })?;
+                    crate::vectors::read(&loaded, page)
                 });
                 let _ = reply.send(result);
             }

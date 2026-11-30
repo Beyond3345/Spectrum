@@ -141,6 +141,7 @@ fn box_item(b: &FlowBox) -> Item {
                 at: pt(b.anchor(side)),
             })
             .collect(),
+        handles: Vec::new(),
         line: false,
     }
 }
@@ -216,6 +217,7 @@ fn link_item(link: &Link, model: &FlowModel) -> Option<Item> {
         bounds: Rect::around(&spine)?,
         shapes,
         ports: Vec::new(),
+        handles: Vec::new(),
         line: true,
     })
 }

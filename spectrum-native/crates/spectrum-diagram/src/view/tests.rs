@@ -5,10 +5,19 @@
 
 use super::{ComposerEvent, ComposerOptions, ComposerView};
 use crate::format::tests::fixtures;
-use crate::preview::{PreviewCompiler, PreviewError, PreviewJob, PreviewOutcome, PreviewStatus};
+use crate::format::{DiagramCode, DiagramLanguage, Drawing};
+use crate::preview::{
+    PreviewCompiler, PreviewError, PreviewJob, PreviewOutcome, PreviewStatus, SheetOutcome,
+};
+use crate::scene::{Gesture, Scene};
 use crate::session::Tab;
+use crate::studio::{
+    CodeContext, DrawnSheet, FieldValue, Inspector, PaletteGroup, ParseError, Parsed, RawBlock,
+    Sheet, Studio, StudioError, StudioId, Studios, Tool,
+};
 use futures::future::BoxFuture;
 use gpui_kit::{Entity, TestAppContext, VisualTestContext};
+use serde_json::Value;
 use spectrum_theme::{ColourStyle, SpectrumTheme, ThemeMode};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -27,6 +36,15 @@ impl PreviewCompiler for Stub {
         let answer = self.answer.lock().unwrap().clone();
         Box::pin(async move { answer })
     }
+
+    fn draw_sheet(&self, _: Sheet) -> BoxFuture<'static, SheetOutcome> {
+        Box::pin(async {
+            SheetOutcome {
+                failure: Some("No TeX in this test.".into()),
+                ..SheetOutcome::default()
+            }
+        })
+    }
 }
 
 fn flowchart() -> String {
@@ -42,6 +60,15 @@ fn composer<'a>(
     root: &Path,
     file: Option<&str>,
 ) -> (Entity<ComposerView>, Arc<Stub>, &'a mut VisualTestContext) {
+    composer_with(cx, root, file, crate::studios::built_in())
+}
+
+fn composer_with<'a>(
+    cx: &'a mut TestAppContext,
+    root: &Path,
+    file: Option<&str>,
+    studios: Studios,
+) -> (Entity<ComposerView>, Arc<Stub>, &'a mut VisualTestContext) {
     cx.update(|cx| {
         spectrum_theme::init(cx);
         SpectrumTheme::apply(ThemeMode::Light, ColourStyle::Spectrum, cx);
@@ -52,7 +79,7 @@ fn composer<'a>(
     let options = ComposerOptions {
         root: root.to_path_buf(),
         settings_file: None,
-        studios: crate::studios::built_in(),
+        studios,
         compiler: stub.clone(),
         typst_version: String::new(),
         typst_document: false,
@@ -215,4 +242,201 @@ fn the_gallery_makes_the_chosen_starters_file_and_opens_it(cx: &mut TestAppConte
         assert_eq!(view.read(cx).session().unwrap().file_text(), text);
     });
     assert!(stub.jobs.lock().unwrap().len() <= 1);
+}
+
+/// Each sheet heard back: its key, and its pages or why not.
+type Heard = Vec<(String, Result<usize, String>)>;
+
+/// A built-in studio that asks for one sheet, once, and keeps what it hears back.
+struct Asking {
+    studio: Arc<dyn Studio>,
+    asked: Mutex<bool>,
+    heard: Arc<Mutex<Heard>>,
+}
+
+impl Studio for Asking {
+    fn id(&self) -> StudioId {
+        self.studio.id()
+    }
+    fn output(&self, drawing: &Drawing) -> &'static str {
+        self.studio.output(drawing)
+    }
+    fn draws(&self, drawing: &Drawing) -> bool {
+        self.studio.draws(drawing)
+    }
+    fn empty_model(&self, mode: &str) -> Option<Value> {
+        self.studio.empty_model(mode)
+    }
+    fn to_code(
+        &self,
+        drawing: &Drawing,
+        raw: &[RawBlock],
+        context: &CodeContext,
+    ) -> Result<DiagramCode, StudioError> {
+        self.studio.to_code(drawing, raw, context)
+    }
+    fn parse(
+        &self,
+        picture: &str,
+        language: DiagramLanguage,
+        current: Option<&Drawing>,
+    ) -> Result<Parsed, ParseError> {
+        self.studio.parse(picture, language, current)
+    }
+    fn sheets(&self, _: &Drawing) -> Vec<Sheet> {
+        if std::mem::replace(&mut *self.asked.lock().unwrap(), true) {
+            return Vec::new();
+        }
+        vec![Sheet {
+            key: "sheet".into(),
+            tex: "\\documentclass{standalone}".into(),
+        }]
+    }
+    fn sheet_drawn(&self, key: &str, sheet: Result<&DrawnSheet, &str>) {
+        let sheet = sheet.map(|s| s.pages.len()).map_err(str::to_owned);
+        self.heard.lock().unwrap().push((key.to_owned(), sheet));
+    }
+    fn scene(&self, drawing: &Drawing) -> Scene {
+        self.studio.scene(drawing)
+    }
+    fn tools(&self, tab: usize) -> Vec<Tool> {
+        self.studio.tools(tab)
+    }
+    fn palette(&self, drawing: &Drawing, tab: usize) -> Vec<PaletteGroup> {
+        self.studio.palette(drawing, tab)
+    }
+    fn gesture(&self, drawing: &mut Drawing, gesture: &Gesture) -> Option<Vec<String>> {
+        self.studio.gesture(drawing, gesture)
+    }
+    fn inspector(&self, drawing: &Drawing, selection: &[String]) -> Option<Inspector> {
+        self.studio.inspector(drawing, selection)
+    }
+    fn set_field(
+        &self,
+        drawing: &mut Drawing,
+        selection: &[String],
+        field: &str,
+        value: &FieldValue,
+    ) -> bool {
+        self.studio.set_field(drawing, selection, field, value)
+    }
+}
+
+#[gpui_kit::test]
+fn a_sheet_the_studio_asks_for_comes_back_once_with_the_compilers_reason(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join("diagrams")).unwrap();
+    std::fs::write(dir.path().join("diagrams/flow.tex"), flowchart()).unwrap();
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    let built_in = crate::studios::built_in();
+    let studios = Studios::new(
+        StudioId::ALL
+            .iter()
+            .filter_map(|&id| built_in.get(id))
+            .map(|studio| {
+                Arc::new(Asking {
+                    studio,
+                    asked: Mutex::new(false),
+                    heard: heard.clone(),
+                }) as Arc<dyn Studio>
+            })
+            .collect(),
+    );
+    let (view, _, cx) = composer_with(cx, dir.path(), Some("diagrams/flow.tex"), studios);
+    // the drawing changes: nothing new asked for, nothing more heard
+    cx.update(|window, cx| view.update(cx, |v, cx| v.changed(window, cx)));
+    cx.run_until_parked();
+    assert_eq!(
+        *heard.lock().unwrap(),
+        [("sheet".to_owned(), Err("No TeX in this test.".to_owned()))]
+    );
+}
+
+#[gpui_kit::test]
+fn a_circuit_opens_on_the_canvas_with_its_folds_commands_and_symbol_sets(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join("diagrams")).unwrap();
+    let text = crate::catalogue::starter("common-emitter")
+        .and_then(crate::catalogue::Starter::file_text)
+        .unwrap();
+    let file = dir.path().join("diagrams/amplifier.tex");
+    std::fs::write(&file, text).unwrap();
+    let (view, _, cx) = composer(cx, dir.path(), Some("diagrams/amplifier.tex"));
+    let resistor = cx.update(|_, cx| {
+        let view = view.read(cx);
+        assert_eq!(view.tab(), Some(Tab::Draw));
+        let editor = view.editor().unwrap();
+        let (studio, drawing) = (
+            editor.session.studio().unwrap(),
+            editor.session.drawing().unwrap(),
+        );
+        assert_eq!(studio.id(), StudioId::Circuits);
+        editor
+            .scene
+            .items
+            .iter()
+            .map(|item| vec![item.id.clone()])
+            .find(|id| {
+                studio
+                    .inspector(drawing, id)
+                    .is_some_and(|i| i.title == "Resistor")
+            })
+            .unwrap()
+    });
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.select(&resistor, cx);
+            let editor = view.editor().unwrap();
+            let fields = editor.inspected().unwrap().fields;
+            let fold = "Voltage, current and more";
+            // closed until something in it is set, or the user opens it
+            assert!(!super::panels::fold_open(editor, fold, &fields));
+            view.set_field("voltage", &FieldValue::Text("v_C".into()), window, cx);
+            let editor = view.editor().unwrap();
+            let fields = editor.inspected().unwrap().fields;
+            assert!(super::panels::fold_open(editor, fold, &fields));
+            // Turn, by its button or its key
+            let before = editor.session.code().to_owned();
+            view.run_command("turn", window, cx);
+            let editor = view.editor().unwrap();
+            assert_ne!(editor.session.code(), before);
+            assert_eq!(editor.selection, resistor);
+            // a drag's end with nothing to settle changes nothing
+            let before = editor.session.code().to_owned();
+            view.run_command("settle", window, cx);
+            assert_eq!(view.editor().unwrap().session.code(), before);
+            // Symbol sets… shows the drawing's Style with the sets open
+            view.show_fold(crate::studio::SETS_FOLD, cx);
+            let editor = view.editor().unwrap();
+            assert_eq!(editor.selection.len(), 0);
+            let fields = editor.inspected().unwrap().fields;
+            assert!(super::panels::fold_open(
+                editor,
+                crate::studio::SETS_FOLD,
+                &fields
+            ));
+            assert!(fields.iter().any(|f| f.id == "set:circuitikz-logic"));
+        });
+    });
+    // the wire tool stays for the next wire; the file is saved with what changed
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.pick_tool("wire", cx);
+            let editor = view.editor_mut().unwrap();
+            editor.trace = vec![
+                crate::scene::Pt::new(60., 0.),
+                crate::scene::Pt::new(68., 0.),
+            ];
+            view.finish_trace(window, cx);
+            assert_eq!(view.editor().unwrap().tool, "wire");
+        });
+    });
+    cx.executor().advance_clock(Duration::from_secs(3));
+    cx.run_until_parked();
+    let saved = std::fs::read_to_string(&file).unwrap();
+    assert!(saved.contains("\\draw (15,0) -- (17,0);"), "{saved}");
+    assert!(
+        saved.contains("v={$v_C$}") || saved.contains("v_={$v_C$}"),
+        "{saved}"
+    );
 }

@@ -230,3 +230,76 @@ fn reads_bookmarks_links_and_finds_words() {
     );
     engine.close(doc.id);
 }
+
+#[test]
+fn reads_a_tikz_figures_paths_and_text_y_down() {
+    use spectrum_pdf::{PageMark, PathStep};
+    let Some(engine) = engine() else { return };
+    let doc = block_on(engine.open(fixture())).unwrap();
+    let page = block_on(engine.vectors(doc.id, 1)).unwrap();
+    engine.close(doc.id);
+    assert!((page.height - 595.28).abs() < 0.1);
+    let paths: Vec<_> = page
+        .marks
+        .iter()
+        .filter_map(|m| match m {
+            PageMark::Path(p) => Some(p),
+            PageMark::Text(_) => None,
+        })
+        .collect();
+    // the blue!20 rectangle, filled only, 4.4 cm wide
+    let rectangle = paths
+        .iter()
+        .find(|p| p.fill == Some([204, 204, 255, 255]))
+        .unwrap();
+    assert!(rectangle.stroke.is_none());
+    let xs: Vec<f32> = rectangle
+        .steps
+        .iter()
+        .filter_map(|s| match *s {
+            PathStep::Move { x, .. } | PathStep::Line { x, .. } => Some(x),
+            _ => None,
+        })
+        .collect();
+    let width =
+        xs.iter().copied().fold(f32::MIN, f32::max) - xs.iter().copied().fold(f32::MAX, f32::min);
+    assert!((width - 4.4 / 2.54 * 72.).abs() < 0.5, "{width}");
+    // the very thick red plot: 1.2 TeX points
+    let red = paths
+        .iter()
+        .find_map(|p| p.stroke.as_ref().filter(|s| s.colour == [255, 0, 0, 255]))
+        .unwrap();
+    assert!(
+        (red.width - 1.2 * 72. / 72.27).abs() < 0.01,
+        "{}",
+        red.width
+    );
+    // nine orange dots, each four curves; the third is highest, so nearest the page's top
+    let dots: Vec<_> = paths
+        .iter()
+        .filter(|p| p.fill == Some([255, 128, 0, 255]))
+        .collect();
+    assert_eq!(dots.len(), 9);
+    assert_eq!(
+        dots[0]
+            .steps
+            .iter()
+            .filter(|s| matches!(s, PathStep::Curve { .. }))
+            .count(),
+        4
+    );
+    let top = |p: &spectrum_pdf::PagePath| match p.steps[0] {
+        PathStep::Move { y, .. } => y,
+        _ => f32::NAN,
+    };
+    assert!(top(dots[2]) < top(dots[0]) && top(dots[2]) < top(dots[6]));
+    // the axis labels, above the x axis's line and beside the y axis's
+    let word = |text: &str| {
+        page.marks.iter().find_map(|m| match m {
+            PageMark::Text(w) if w.text == text => Some(w.clone()),
+            _ => None,
+        })
+    };
+    let (x, y) = (word("x").unwrap(), word("y").unwrap());
+    assert!(y.y < x.y && (x.size - 10.9091).abs() < 0.01);
+}

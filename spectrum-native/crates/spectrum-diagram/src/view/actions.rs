@@ -143,6 +143,8 @@ impl ComposerView {
             pane: gpui_kit::Bounds::default(),
             fitted: false,
             drag: None,
+            trace: Vec::new(),
+            trace_to: crate::scene::Pt::default(),
             hover: false,
             canvas_focus: cx.focus_handle(),
             code,
@@ -151,6 +153,7 @@ impl ComposerView {
             fields: Vec::new(),
             fields_for: String::new(),
             field_subscriptions: Vec::new(),
+            folds: std::collections::BTreeMap::new(),
             clipboard: None,
             preview: Preview::default(),
             preview_open: true,
@@ -170,6 +173,7 @@ impl ComposerView {
             rel,
         };
         self.screen = Screen::Editor(Box::new(editor));
+        self.ask_sheets(cx);
         // the first picture, of the file as it is
         self.compile(window, cx);
     }
@@ -199,6 +203,7 @@ impl ComposerView {
         }));
         set_text(&document, &code, cx);
         self.schedule_refresh(window, cx);
+        self.ask_sheets(cx);
         cx.notify();
     }
 
@@ -244,6 +249,7 @@ impl ComposerView {
                 {
                     editor.scene = editor.session.scene();
                     editor.fields_for.clear();
+                    this.ask_sheets(cx);
                 }
                 cx.notify();
             });
@@ -270,6 +276,7 @@ impl ComposerView {
         if let Some(editor) = self.editor_mut() {
             tool.clone_into(&mut editor.tool);
             editor.drag = None;
+            editor.trace.clear();
         }
         cx.notify();
     }
@@ -387,6 +394,7 @@ impl ComposerView {
             editor.tool = "select".into();
             editor.selection.clear();
             editor.drag = None;
+            editor.trace.clear();
             editor.fields_for.clear();
         }
         cx.notify();
