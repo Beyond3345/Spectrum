@@ -97,6 +97,27 @@ fn every_2_8_file_round_trips_byte_for_byte_when_nothing_changed() {
                 .replace("\\addlegendentry{}\n", "")
                 .replace("\\addlegendentry{Run}", "\\legend{,{Run}}");
             assert_eq!(session.code(), expected, "{path}");
+        } else if path == "figures/flow-1.typ" || path == "figures/flow-old.typ" {
+            // 2.0's fletcher writer, before 2.8.1 wrote `diamond.with(fit: 0)`, a box's dash and
+            // an angled arrow's corner point: the picture is written once more on opening (2.8's
+            // needsSave), as circuits from before every style key were. The drawing is unchanged.
+            assert!(session.is_changed(), "{path}: saved once more");
+            assert!(!session.edited_by_hand(), "{path}");
+            let drawing = read_diagram_file(&text).drawing.unwrap();
+            let saved = session.file_text();
+            assert_eq!(
+                read_diagram_file(&saved).drawing.unwrap(),
+                drawing,
+                "{path}: the drawing is kept"
+            );
+            assert!(
+                session.code().contains("diamond.with(fit: 0)"),
+                "{path}: 2.8.1's writing"
+            );
+            // and what it writes is stable: opening that again changes nothing
+            let again = open(&saved, &path);
+            assert!(!again.is_changed(), "{path}: stable once written");
+            assert_eq!(again.file_text(), saved, "{path}");
         } else {
             assert!(!session.is_changed(), "{path}: opening changes nothing");
             assert_eq!(session.file_text(), text, "{path}");

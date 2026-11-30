@@ -4,6 +4,7 @@
 use super::*;
 use crate::format::{drawn_text, read_diagram_file, with_last_line};
 use crate::scene::Pt;
+use crate::session::{Opened, Session, Tab};
 use crate::studio::Anchor;
 
 fn fixture(path: &str) -> String {
@@ -56,26 +57,396 @@ fn the_flowchart_starters_are_written_as_2_8_writes_them() {
     }
 }
 
+/// A starter's file and the drawing on its last line.
+fn starter_text(id: &str) -> String {
+    crate::catalogue::starter(id)
+        .unwrap()
+        .file_text()
+        .unwrap()
+        .to_owned()
+}
+
+fn starter_drawing(id: &str) -> Drawing {
+    crate::catalogue::starter(id).unwrap().drawing().unwrap()
+}
+
+fn starter_code(id: &str) -> String {
+    read_diagram_file(&starter_text(id)).code
+}
+
+fn open_session(text: &str, language: DiagramLanguage) -> Session {
+    Session::open(
+        text,
+        language,
+        &crate::studios::built_in(),
+        CodeContext::default(),
+    )
+}
+
+const FLETCHER: [&str; 3] = [
+    "flowchart-typst",
+    "state-machine-typst",
+    "model-architecture-typst",
+];
+
+const MERMAID: [&str; 9] = [
+    "mermaid",
+    "sequence",
+    "gantt",
+    "mermaid-er",
+    "mermaid-pie",
+    "mermaid-xychart",
+    "mermaid-mindmap",
+    "mermaid-timeline",
+    "mermaid-gitgraph",
+];
+
 #[test]
-fn what_9e_adds_opens_as_code_until_then() {
+fn tikz_2_5_shapes_still_open_as_code() {
+    // 9e's TikZ pass writes states, block-diagram parts, containers and swimlanes; until it lands
+    // they open as code, as the fletcher and Mermaid drawings did before this wiring.
     for id in [
         "state-machine",
         "feedback-loop",
         "swimlane",
         "model-architecture",
     ] {
-        let drawing = crate::catalogue::starter(id).unwrap().drawing().unwrap();
+        let drawing = starter_drawing(id);
         assert!(!Graphs.draws(&drawing), "{id}");
         assert!(matches!(
             Graphs.to_code(&drawing, &[], &CodeContext::default()),
             Err(StudioError::Unsupported(_))
         ));
     }
-    let typst = crate::catalogue::starter("flowchart-typst")
-        .unwrap()
-        .drawing()
+}
+
+#[test]
+fn fletcher_and_mermaid_are_named_and_drawn() {
+    for id in FLETCHER {
+        let drawing = starter_drawing(id);
+        assert!(Graphs.draws(&drawing), "{id}");
+        assert_eq!(Graphs.output(&drawing), "Typst (Fletcher)", "{id}");
+    }
+    for id in MERMAID {
+        let drawing = starter_drawing(id);
+        assert!(Graphs.draws(&drawing), "{id}");
+        assert_eq!(Graphs.output(&drawing), "Mermaid", "{id}");
+    }
+    assert_eq!(Graphs.output(&starter_drawing("flowchart")), "TikZ");
+}
+
+#[test]
+fn each_mode_has_its_own_empty_model() {
+    assert_eq!(Graphs.empty_model("tikz"), Some(model::empty()));
+    assert_eq!(Graphs.empty_model("fletcher"), Some(model::empty()));
+    assert_eq!(Graphs.empty_model("mermaid"), Some(mermaid::empty_model()));
+    assert_eq!(Graphs.empty_model("circuitikz"), None);
+}
+
+#[test]
+fn fletcher_and_mermaid_write_their_own_code() {
+    for id in FLETCHER {
+        let drawing = starter_drawing(id);
+        let code = Graphs
+            .to_code(&drawing, &[], &CodeContext::default())
+            .unwrap();
+        assert_eq!(
+            drawn_text(DiagramLanguage::Typst, &code),
+            starter_code(id),
+            "{id}"
+        );
+    }
+    for id in MERMAID {
+        let drawing = starter_drawing(id);
+        let code = Graphs
+            .to_code(&drawing, &[], &CodeContext::default())
+            .unwrap();
+        assert_eq!(
+            drawn_text(DiagramLanguage::Mermaid, &code),
+            starter_code(id),
+            "{id}"
+        );
+    }
+}
+
+#[test]
+fn the_projects_typst_version_picks_the_fletcher_import() {
+    let drawing = starter_drawing("state-machine-typst");
+    let code = Graphs
+        .to_code(
+            &drawing,
+            &[],
+            &CodeContext {
+                typst_version: "0.12.0".into(),
+            },
+        )
         .unwrap();
-    assert!(!Graphs.draws(&typst), "fletcher is 9e's");
+    assert!(
+        code.body.contains("@preview/fletcher:0.5.5"),
+        "an older Typst gets the fletcher it can load"
+    );
+    let code = Graphs
+        .to_code(&drawing, &[], &CodeContext::default())
+        .unwrap();
+    assert!(code.body.contains("@preview/fletcher:0.5.8"));
+}
+
+#[test]
+fn a_tikz_box_only_becomes_a_shape_tikz_writes() {
+    let mut drawing = empty();
+    Graphs
+        .gesture(
+            &mut drawing,
+            &Gesture::Place {
+                tool: "shape:rectangle".into(),
+                at: Pt::new(4., 2.),
+            },
+        )
+        .unwrap();
+    let selection = ["n1".to_owned()];
+    let inspector = Graphs.inspector(&drawing, &selection).unwrap();
+    let shape = inspector
+        .fields
+        .iter()
+        .find(|field| field.id == "shape")
+        .unwrap();
+    let FieldKind::Choice(options) = &shape.kind else {
+        panic!("Shape is a choice");
+    };
+    assert!(
+        options
+            .iter()
+            .all(|(value, _)| model::TIKZ_SHAPES.contains(&value.as_str()))
+    );
+    assert!(!Graphs.set_field(
+        &mut drawing,
+        &selection,
+        "shape",
+        &FieldValue::Text("state".into())
+    ));
+
+    // fletcher writes the whole set
+    let mut fletcher = starter_drawing("state-machine-typst");
+    assert!(Graphs.set_field(
+        &mut fletcher,
+        &["n1".to_owned()],
+        "shape",
+        &FieldValue::Text("accepting".into())
+    ));
+}
+
+#[test]
+fn fletcher_and_mermaid_code_reads_back_onto_the_canvas() {
+    for id in FLETCHER {
+        let drawing = starter_drawing(id);
+        let parsed = Graphs
+            .parse(&starter_code(id), DiagramLanguage::Typst, Some(&drawing))
+            .unwrap();
+        assert!(parsed.raw.is_empty(), "{id}: {:?}", parsed.raw);
+        assert_eq!(
+            crate::format::js_json(&parsed.model),
+            crate::format::js_json(drawing.model()),
+            "{id}"
+        );
+    }
+    for id in MERMAID {
+        let code = starter_code(id);
+        let parsed = Graphs.parse(&code, DiagramLanguage::Mermaid, None).unwrap();
+        assert_eq!(parsed.model["code"], code, "{id}");
+        assert!(parsed.raw.is_empty(), "{id}");
+    }
+}
+
+#[test]
+fn the_three_languages_are_recognised_without_a_drawing() {
+    let read = read_diagram_file(&fixture("figures/diagram-1.tex"));
+    assert_eq!(
+        Graphs.recognises(picture(&read.code), DiagramLanguage::Tikz),
+        Some("tikz")
+    );
+    assert_eq!(
+        Graphs.recognises(&starter_code("state-machine-typst"), DiagramLanguage::Typst),
+        Some("fletcher")
+    );
+    assert_eq!(
+        Graphs.recognises("This is prose, not a diagram.", DiagramLanguage::Typst),
+        None
+    );
+    assert_eq!(
+        Graphs.recognises(&starter_code("mermaid"), DiagramLanguage::Mermaid),
+        Some("mermaid")
+    );
+    assert_eq!(
+        Graphs.recognises(
+            "---\ntitle: A plan\n---\nflowchart TD\n  a --> b\n",
+            DiagramLanguage::Mermaid
+        ),
+        Some("mermaid"),
+        "front matter before the diagram"
+    );
+    assert_eq!(
+        Graphs.recognises(
+            "%%{init: {\"theme\": \"dark\"}}%%\nsequenceDiagram\n  a->>b: hi\n",
+            DiagramLanguage::Mermaid
+        ),
+        Some("mermaid"),
+        "a directive before the diagram"
+    );
+    assert_eq!(
+        Graphs.recognises("not a diagram", DiagramLanguage::Mermaid),
+        None
+    );
+}
+
+#[test]
+fn fletcher_and_mermaid_code_from_elsewhere_is_adopted() {
+    for id in FLETCHER {
+        let code = starter_code(id);
+        let session = open_session(&code, DiagramLanguage::Typst);
+        assert!(session.drawable(), "{id}");
+        assert_eq!(session.first_tab(), Tab::Draw, "{id}");
+        assert_eq!(session.file_text(), code, "{id}: no drawing line added");
+    }
+    for id in MERMAID {
+        let code = starter_code(id);
+        let session = open_session(&code, DiagramLanguage::Mermaid);
+        assert!(session.drawable(), "{id}");
+        assert_eq!(session.first_tab(), Tab::Draw, "{id}");
+        assert_eq!(session.file_text(), code, "{id}: no drawing line added");
+    }
+}
+
+#[test]
+fn fletcher_drawings_open_edit_and_round_trip_through_a_session() {
+    let text = starter_text("state-machine-typst");
+    let mut session = open_session(&text, DiagramLanguage::Typst);
+    assert_eq!(
+        (session.opened(), session.first_tab()),
+        (Opened::Drawn, Tab::Draw)
+    );
+    assert_eq!(session.file_text(), text, "opening changes nothing");
+    assert_eq!(session.studio().unwrap().id(), StudioId::Graphs);
+
+    // a canvas edit writes the code again, the drawing's line under it
+    session
+        .gesture(&Gesture::Move {
+            ids: vec!["n1".into()],
+            dx: 4.,
+            dy: 0.,
+        })
+        .unwrap();
+    assert!(session.is_changed());
+    assert!(!read_diagram_file(&session.file_text()).edited);
+
+    // a comment typed into the code is kept, and survives the next canvas edit
+    let edited = session.code().replace(
+        "  edge(<n1>, <n2>, \"->\", bend: 20deg, label: [a]),\n",
+        "  edge(<n1>, <n2>, \"->\", bend: 20deg, label: [a]),\n  // my note\n",
+    );
+    session.type_code(&edited);
+    assert!(session.reparse());
+    assert!(session.can_draw());
+    assert_eq!(session.raw_lines(), 1);
+    session
+        .gesture(&Gesture::Move {
+            ids: vec!["n2".into()],
+            dx: 2.,
+            dy: 0.,
+        })
+        .unwrap();
+    assert!(session.code().contains("  // my note\n"));
+
+    // the file it saves opens again with the line still raw and the drawing as it was
+    let saved = session.file_text();
+    assert!(saved.contains("  // my note\n"));
+    let reopened = open_session(&saved, DiagramLanguage::Typst);
+    assert_eq!(reopened.raw_lines(), 1);
+    assert_eq!(reopened.file_text(), saved);
+    assert!(reopened.drawing().is_some());
+}
+
+#[test]
+fn mermaid_drawings_open_edit_and_round_trip_through_a_session() {
+    let text = starter_text("mermaid");
+    let mut session = open_session(&text, DiagramLanguage::Mermaid);
+    assert_eq!(
+        (session.opened(), session.first_tab()),
+        (Opened::Drawn, Tab::Draw)
+    );
+    assert_eq!(session.file_text(), text, "opening changes nothing");
+    assert_eq!(session.drawing().unwrap().model()["code"], session.code());
+
+    // the code is the drawing: what is typed is read back, and written as it stands
+    let edited = session.code().replace("Write up", "Write it up");
+    session.type_code(&edited);
+    assert!(session.reparse());
+    assert_eq!(session.drawing().unwrap().model()["code"], edited);
+    assert_eq!(session.raw_lines(), 0);
+    let saved = session.file_text();
+    assert!(saved.starts_with(&edited));
+
+    let reopened = open_session(&saved, DiagramLanguage::Mermaid);
+    assert_eq!(reopened.drawing().unwrap().model()["code"], edited);
+    assert_eq!(reopened.file_text(), saved);
+}
+
+#[test]
+fn the_palette_follows_the_mode_and_the_tab() {
+    assert_eq!(Graphs.tabs(), ["Flowchart", "Automata", "Control Blocks"]);
+    assert_eq!(Graphs.tab_of(&starter_drawing("flowchart")), 0);
+    assert_eq!(Graphs.tab_of(&starter_drawing("state-machine-typst")), 1);
+    assert_eq!(
+        Graphs.tab_of(&starter_drawing("model-architecture-typst")),
+        2
+    );
+
+    // Mermaid is code-only
+    for tab in 0..Graphs.tabs().len() {
+        assert_eq!(Graphs.palette(&starter_drawing("mermaid"), tab), Vec::new());
+    }
+
+    let tools = |drawing: &Drawing, tab: usize| -> Vec<String> {
+        Graphs
+            .palette(drawing, tab)
+            .iter()
+            .flat_map(|group| &group.parts)
+            .map(|part| part.tool.clone())
+            .collect()
+    };
+    let tikz = starter_drawing("flowchart");
+    let flow = tools(&tikz, 0);
+    assert!(flow.contains(&"shape:rectangle".to_owned()));
+    assert!(flow.contains(&"shape:diamond".to_owned()));
+    assert!(flow.contains(&"shape:text".to_owned()));
+    assert!(!flow.contains(&"shape:state".to_owned()));
+    // TikZ's palette never offers a shape its writer can't write
+    for tab in 0..Graphs.tabs().len() {
+        for tool in tools(&tikz, tab) {
+            let shape = tool.strip_prefix("shape:").unwrap();
+            assert!(model::TIKZ_SHAPES.contains(&shape), "{shape}");
+        }
+    }
+
+    let fletcher = starter_drawing("state-machine-typst");
+    let automata = tools(&fletcher, 1);
+    assert!(automata.contains(&"shape:state".to_owned()));
+    assert!(automata.contains(&"shape:accepting".to_owned()));
+    let control = tools(&fletcher, 2);
+    for shape in ["gain", "operator", "takeoff", "container", "swimlane"] {
+        assert!(control.contains(&format!("shape:{shape}")), "{shape}");
+    }
+    // fletcher has no document or stack of its own
+    assert!(!control.contains(&"shape:document".to_owned()));
+    assert!(!control.contains(&"shape:stack".to_owned()));
+    let groups = |tab: usize| -> Vec<String> {
+        Graphs
+            .palette(&fletcher, tab)
+            .into_iter()
+            .map(|group| group.label)
+            .collect()
+    };
+    assert_eq!(groups(1), ["Automata", "Labels"]);
+    assert_eq!(groups(2), ["Control Blocks", "Data & I/O", "Labels"]);
 }
 
 /// Code → canvas: the code 2.8 wrote reads back to the model it came from.

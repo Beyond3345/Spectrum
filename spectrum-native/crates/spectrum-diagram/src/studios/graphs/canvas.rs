@@ -1,8 +1,10 @@
 //! A flowchart on the canvas: each box and arrow as shapes, the palette's parts and their small
 //! drawings.
 
+use super::fletcher::band_of;
 use super::model::{
-    FlowBox, FlowModel, Link, SHAPES, Side, along, curve_controls, path_points, plain,
+    FLETCHER_SHAPES, FlowBox, FlowModel, Link, SHAPES, Side, TIKZ_SHAPES, along, curve_controls,
+    path_points, plain,
 };
 use crate::scene::{Dash, Item, Paint, Port, Pt, Rect, Scene, Shape, Stroke};
 use crate::studio::{PaletteGroup, Part};
@@ -38,8 +40,15 @@ fn lean(h: f32) -> f32 {
     h / 70f32.to_radians().tan()
 }
 
-/// A box's outline in `rect`.
-fn outline(shape: &str, rect: Rect, fill: Option<Paint>, stroke: Stroke) -> Option<Shape> {
+/// A box's outline in `rect`; `dir` is the side a gain points to.
+#[allow(clippy::too_many_lines, reason = "one arm per 2.8 shape")]
+fn outline(
+    shape: &str,
+    rect: Rect,
+    fill: Option<Paint>,
+    stroke: Stroke,
+    dir: Option<Side>,
+) -> Option<Shape> {
     let Rect { x, y, w, h } = rect;
     let stroke = Some(stroke);
     let polygon = |points: Vec<Pt>| Shape::Polygon {
@@ -48,13 +57,13 @@ fn outline(shape: &str, rect: Rect, fill: Option<Paint>, stroke: Stroke) -> Opti
         stroke,
     };
     Some(match shape {
-        "rectangle" => Shape::Rect {
+        "rectangle" | "cylinder" | "stack" | "swimlane" => Shape::Rect {
             rect,
             radius: 0.,
             fill,
             stroke,
         },
-        "rounded" => Shape::Rect {
+        "rounded" | "container" => Shape::Rect {
             rect,
             radius: (w.min(h) / 2.).min(0.56),
             fill,
@@ -66,13 +75,23 @@ fn outline(shape: &str, rect: Rect, fill: Option<Paint>, stroke: Stroke) -> Opti
             fill,
             stroke,
         },
-        "circle" => {
+        "circle" | "state" | "operator" | "accepting" => {
             let d = w.min(h);
             let c = rect.centre();
             Shape::Ellipse {
                 rect: Rect::new(c.x - d / 2., c.y - d / 2., d, d),
                 fill,
                 stroke,
+            }
+        }
+        "takeoff" => {
+            // a dot a fraction of the box, filled in its line's colour, as 2.8 draws it
+            let d = (w.min(h) * 0.3).max(0.6);
+            let c = rect.centre();
+            Shape::Ellipse {
+                rect: Rect::new(c.x - d / 2., c.y - d / 2., d, d),
+                fill: Some(stroke.map_or(Paint::Ink, |s| s.paint)),
+                stroke: None,
             }
         }
         "ellipse" => Shape::Ellipse { rect, fill, stroke },
@@ -100,8 +119,109 @@ fn outline(shape: &str, rect: Rect, fill: Option<Paint>, stroke: Stroke) -> Opti
                 Pt::new(x, y + h),
             ])
         }
+        "document" => {
+            let wave = h / 10.;
+            polygon(vec![
+                Pt::new(x, y),
+                Pt::new(x + w, y),
+                Pt::new(x + w, y + h - wave),
+                Pt::new(x + 0.75 * w, y + h - 3. * wave),
+                Pt::new(x + 0.6 * w, y + h - 2. * wave),
+                Pt::new(x + w / 2., y + h - wave),
+                Pt::new(x + 0.25 * w, y + h + wave),
+                Pt::new(x, y + h - wave),
+            ])
+        }
+        "manualInput" => polygon(vec![
+            Pt::new(x, y + h / 4.),
+            Pt::new(x + w, y),
+            Pt::new(x + w, y + h),
+            Pt::new(x, y + h),
+        ]),
+        "offPage" => polygon(vec![
+            Pt::new(x, y),
+            Pt::new(x + w, y),
+            Pt::new(x + w, y + 0.6 * h),
+            Pt::new(x + w / 2., y + h),
+            Pt::new(x, y + 0.6 * h),
+        ]),
+        "gain" => {
+            let points = match dir.unwrap_or(Side::Right) {
+                Side::Right => vec![(0., 0.), (1., 0.5), (0., 1.)],
+                Side::Left => vec![(1., 0.), (0., 0.5), (1., 1.)],
+                Side::Bottom => vec![(0., 0.), (1., 0.), (0.5, 1.)],
+                Side::Top => vec![(0.5, 0.), (1., 1.), (0., 1.)],
+            };
+            polygon(
+                points
+                    .into_iter()
+                    .map(|(fx, fy)| Pt::new(x + fx * w, y + fy * h))
+                    .collect(),
+            )
+        }
         _ => return None,
     })
+}
+
+/// A state's start arrow: a short line coming into its circle from the side 2.8 records.
+fn start_arrow(b: &FlowBox, rect: Rect, stroke: Stroke) -> Option<Shape> {
+    let side = b.initial?;
+    let c = rect.centre();
+    let d = f(b.w.min(b.h)) / 2.;
+    let (dx, dy) = side.direction();
+    let (dx, dy) = (f(dx), f(dy));
+    Some(Shape::Line {
+        points: vec![
+            Pt::new(c.x + dx * (d + 3.), c.y + dy * (d + 3.)),
+            Pt::new(c.x + dx * d, c.y + dy * d),
+        ],
+        stroke,
+        heads: (false, true),
+    })
+}
+
+/// What a shape has besides its outline: an accepting state's inner circle, a stack's dividers, a
+/// swimlane's band and a state's start arrow.
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss,
+    reason = "a box's cell count, 1 to 20"
+)]
+fn shape_extras(b: &FlowBox, rect: Rect, stroke: Stroke) -> Vec<Shape> {
+    let line = |a: Pt, b: Pt| Shape::Line {
+        points: vec![a, b],
+        stroke,
+        heads: (false, false),
+    };
+    match b.shape.as_str() {
+        "accepting" => {
+            let d = f(b.w.min(b.h)) * 0.55;
+            let c = rect.centre();
+            let mut shapes = vec![Shape::Ellipse {
+                rect: Rect::new(c.x - d / 2., c.y - d / 2., d, d),
+                fill: None,
+                stroke: Some(stroke),
+            }];
+            shapes.extend(start_arrow(b, rect, stroke));
+            shapes
+        }
+        "stack" => {
+            let cells = b.cells.unwrap_or(4.).round().clamp(1., 20.) as usize;
+            (1..cells)
+                .map(|cell| {
+                    let y = rect.y + rect.h * (cell as f32 / cells as f32);
+                    line(Pt::new(rect.x, y), Pt::new(rect.x + rect.w, y))
+                })
+                .collect()
+        }
+        "swimlane" => {
+            let band = band_of(b);
+            vec![line(pt(band.line[0]), pt(band.line[1]))]
+        }
+        "state" => start_arrow(b, rect, stroke).into_iter().collect(),
+        _ => Vec::new(),
+    }
 }
 
 fn box_item(b: &FlowBox) -> Item {
@@ -114,12 +234,9 @@ fn box_item(b: &FlowBox) -> Item {
         .unwrap_or(Paint::Ink);
     if !plain(&b.shape) {
         let fill = b.fill.as_deref().and_then(Paint::hex);
-        shapes.extend(outline(
-            &b.shape,
-            rect,
-            fill,
-            stroke_of(b.stroke.as_deref(), b.dash.as_deref(), b.width),
-        ));
+        let stroke = stroke_of(b.stroke.as_deref(), b.dash.as_deref(), b.width);
+        shapes.extend(outline(&b.shape, rect, fill, stroke, b.dir));
+        shapes.extend(shape_extras(b, rect, stroke));
     }
     if !b.text.trim().is_empty() {
         shapes.push(Shape::Text {
@@ -240,7 +357,8 @@ fn glyph(shape: &str) -> Vec<Shape> {
         width: 1.6,
         dash: Dash::Solid,
     };
-    let rect = if shape == "circle" {
+    let round = matches!(shape, "circle" | "state" | "operator" | "accepting");
+    let rect = if round {
         Rect::new(13., 1., 14., 14.)
     } else {
         Rect::new(8., 2., 24., 12.)
@@ -254,35 +372,145 @@ fn glyph(shape: &str) -> Vec<Shape> {
             backed: false,
         }];
     }
-    let rounded = |radius: f32| Shape::Rect {
+    let rounded = |rect: Rect, radius: f32| Shape::Rect {
         rect,
         radius,
         fill: None,
         stroke: Some(stroke),
     };
+    let ellipse = |rect: Rect| Shape::Ellipse {
+        rect,
+        fill: None,
+        stroke: Some(stroke),
+    };
+    let line = |a: Pt, b: Pt| Shape::Line {
+        points: vec![a, b],
+        stroke,
+        heads: (false, false),
+    };
     match shape {
-        "rounded" => vec![rounded(3.)],
-        "terminal" => vec![rounded(6.)],
-        _ => outline(shape, rect, None, stroke).into_iter().collect(),
+        "rounded" => vec![rounded(rect, 3.)],
+        "terminal" => vec![rounded(rect, 6.)],
+        "container" => vec![rounded(Rect::new(6., 1., 28., 14.), 3.)],
+        "accepting" => vec![ellipse(rect), ellipse(Rect::new(16., 4., 8., 8.))],
+        "operator" => vec![
+            ellipse(rect),
+            Shape::Text {
+                at: Pt::new(20., 8.),
+                text: "+".into(),
+                size: 11.,
+                paint: Paint::Ink,
+                backed: false,
+            },
+        ],
+        "cylinder" => vec![
+            Shape::Rect {
+                rect: Rect::new(8., 4., 24., 10.),
+                radius: 0.,
+                fill: None,
+                stroke: Some(stroke),
+            },
+            ellipse(Rect::new(8., 2., 24., 5.)),
+        ],
+        "stack" => {
+            let rect = Rect::new(13., 2., 14., 12.);
+            let mut shapes = vec![Shape::Rect {
+                rect,
+                radius: 0.,
+                fill: None,
+                stroke: Some(stroke),
+            }];
+            shapes.extend([
+                line(Pt::new(13., 5.), Pt::new(27., 5.)),
+                line(Pt::new(13., 8.), Pt::new(27., 8.)),
+                line(Pt::new(13., 11.), Pt::new(27., 11.)),
+            ]);
+            shapes
+        }
+        "takeoff" => vec![Shape::Ellipse {
+            rect: Rect::new(17., 5., 6., 6.),
+            fill: Some(Paint::Ink),
+            stroke: None,
+        }],
+        "swimlane" => vec![
+            Shape::Rect {
+                rect: Rect::new(6., 1., 28., 14.),
+                radius: 0.,
+                fill: None,
+                stroke: Some(stroke),
+            },
+            line(Pt::new(6., 5.), Pt::new(34., 5.)),
+        ],
+        _ => outline(shape, rect, None, stroke, None)
+            .into_iter()
+            .collect(),
     }
 }
 
-pub(super) fn palette() -> Vec<PaletteGroup> {
-    let part = |(shape, label): &(&str, &str)| Part {
-        tool: format!("shape:{shape}"),
-        label: (*label).to_owned(),
-        glyph: glyph(shape),
-        aliases: Vec::new(),
+const FLOWCHART: [&str; 8] = [
+    "rectangle",
+    "rounded",
+    "diamond",
+    "terminal",
+    "parallelogram",
+    "trapezium",
+    "circle",
+    "ellipse",
+];
+const AUTOMATA: [&str; 3] = ["state", "accepting", "circle"];
+const BLOCKS: [&str; 6] = [
+    "gain",
+    "operator",
+    "takeoff",
+    "container",
+    "swimlane",
+    "terminal",
+];
+const DATA: [&str; 5] = ["cylinder", "document", "manualInput", "offPage", "stack"];
+const LABELS: [&str; 2] = ["text", "maths"];
+
+/// The shapes each sub-tab offers, filtered to what the mode writes: fletcher has 2.8's full set,
+/// TikZ only the shapes its writer draws yet, and Mermaid none (it is written as code).
+pub(super) fn palette(fletcher: bool, tab: usize) -> Vec<PaletteGroup> {
+    let supported = |shape: &str| {
+        if fletcher {
+            FLETCHER_SHAPES.contains(&shape)
+        } else {
+            TIKZ_SHAPES.contains(&shape)
+        }
     };
-    let (boxes, labels) = SHAPES.split_at(8);
-    vec![
-        PaletteGroup {
-            label: "Nodes & blocks".into(),
-            parts: boxes.iter().map(part).collect(),
-        },
-        PaletteGroup {
-            label: "Labels".into(),
-            parts: labels.iter().map(part).collect(),
-        },
-    ]
+    let part = |shape: &str| {
+        let label = SHAPES
+            .iter()
+            .find(|(s, _)| *s == shape)
+            .map_or(shape, |(_, label)| *label);
+        Part {
+            tool: format!("shape:{shape}"),
+            label: label.to_owned(),
+            glyph: glyph(shape),
+            aliases: Vec::new(),
+        }
+    };
+    let group = |label: &str, shapes: &[&str]| -> Option<PaletteGroup> {
+        let parts: Vec<Part> = shapes
+            .iter()
+            .copied()
+            .filter(|shape| supported(shape))
+            .map(part)
+            .collect();
+        (!parts.is_empty()).then(|| PaletteGroup {
+            label: label.to_owned(),
+            parts,
+        })
+    };
+    let groups = match tab {
+        1 => vec![group("Automata", &AUTOMATA), group("Labels", &LABELS)],
+        2 => vec![
+            group("Control Blocks", &BLOCKS),
+            group("Data & I/O", &DATA),
+            group("Labels", &LABELS),
+        ],
+        _ => vec![group("Flowchart", &FLOWCHART), group("Labels", &LABELS)],
+    };
+    groups.into_iter().flatten().collect()
 }
