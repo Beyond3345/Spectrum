@@ -22,7 +22,7 @@ const MAC: bool = cfg!(target_os = "macos");
 impl Editor {
     /// What the inspector shows: the selection's fields, or with nothing selected the drawing's
     /// own style.
-    fn inspected(&self) -> Option<Inspector> {
+    pub(super) fn inspected(&self) -> Option<Inspector> {
         let (studio, drawing) = (self.session.studio()?, self.session.drawing()?);
         if self.selection.is_empty() {
             let fields = studio.style_fields(drawing);
@@ -36,7 +36,7 @@ impl Editor {
 }
 
 /// A fold is as the user left it, else open when something in it is set.
-fn fold_open(editor: &Editor, fold: &str, fields: &[Field]) -> bool {
+pub(super) fn fold_open(editor: &Editor, fold: &str, fields: &[Field]) -> bool {
     editor.folds.get(fold).copied().unwrap_or_else(|| {
         fields.iter().filter(|f| f.fold == Some(fold)).any(|f| {
             matches!((&f.kind, &f.value), (FieldKind::Text | FieldKind::Value | FieldKind::Choice(_), FieldValue::Text(t)) if !t.is_empty())
@@ -347,7 +347,7 @@ impl ComposerView {
     }
 
     /// Shows the drawing's Style with one of its folds open.
-    fn show_fold(&mut self, fold: &str, cx: &mut Context<Self>) {
+    pub(super) fn show_fold(&mut self, fold: &str, cx: &mut Context<Self>) {
         if let Some(editor) = self.editor_mut() {
             editor.selection.clear();
             editor.folds.insert(fold.to_owned(), true);
@@ -396,7 +396,11 @@ impl ComposerView {
             .map(|(studio, drawing)| studio.commands(drawing, &editor.selection))
             .unwrap_or_default();
         let buttons = commands.into_iter().map(|command| {
+            // an upper-case key is with Shift
             let label = match command.key {
+                Some(key) if key.chars().any(char::is_uppercase) => {
+                    format!("{} (⇧{key})", command.label)
+                }
                 Some(key) => format!("{} ({})", command.label, key.to_uppercase()),
                 None => command.label.clone(),
             };

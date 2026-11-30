@@ -19,7 +19,7 @@ mod view;
 pub use format::{
     DIAGRAM_FOLDER, DiagramCode, DiagramLanguage, Drawing, has_drawing, read_diagram_file,
 };
-pub use preview::{PreviewCompiler, PreviewError, PreviewJob, PreviewOutcome};
+pub use preview::{PreviewCompiler, PreviewError, PreviewJob, PreviewOutcome, SheetOutcome};
 pub use session::{Opened, Session, Tab};
 pub use studio::{ComposerDefaults, Studio, StudioId, Studios};
 pub use view::{ComposerEvent, ComposerOptions, ComposerView, KEY_CONTEXT, bind_keys};

@@ -16,9 +16,10 @@ mod mac {
         AppContext, AssetSource, Entity, SharedString, VisualTestAppContext, WindowHandle,
         base::Root, px, size,
     };
+    use spectrum_diagram::studio::Sheet;
     use spectrum_diagram::{
         ComposerOptions, ComposerView, PreviewCompiler, PreviewError, PreviewJob, PreviewOutcome,
-        Tab,
+        SheetOutcome, Tab,
     };
     use spectrum_theme::{ColourStyle, SpectrumTheme, ThemeMode};
     use std::borrow::Cow;
@@ -70,6 +71,55 @@ mod mac {
             };
             Box::pin(async move { outcome })
         }
+
+        /// A circuit's symbols drawn by the TeX on this Mac, when it has one: the canvas then
+        /// shows them as the app does.
+        fn draw_sheet(&self, sheet: Sheet) -> BoxFuture<'static, SheetOutcome> {
+            Box::pin(async move {
+                let failed = |why: &str| SheetOutcome {
+                    failure: Some(why.to_owned()),
+                    ..SheetOutcome::default()
+                };
+                let tex = Path::new("/Library/TeX/texbin/pdflatex");
+                if !tex.exists() {
+                    return failed("The symbols need TeX, which isn’t on this Mac.");
+                }
+                let dir = std::env::temp_dir().join(format!("spectrum-sheet-{}", sheet.key));
+                let log = |dir: &Path| {
+                    std::fs::read(dir.join("sheet.log"))
+                        .map(|log| String::from_utf8_lossy(&log).into_owned())
+                        .unwrap_or_default()
+                };
+                // drawn by a window before this one
+                if std::fs::read_to_string(dir.join("sheet.tex")).is_ok_and(|t| t == sheet.tex)
+                    && dir.join("sheet.pdf").exists()
+                {
+                    return SheetOutcome {
+                        pdf: Some(dir.join("sheet.pdf")),
+                        log: log(&dir),
+                        failure: None,
+                    };
+                }
+                if std::fs::create_dir_all(&dir).is_err()
+                    || std::fs::write(dir.join("sheet.tex"), &sheet.tex).is_err()
+                {
+                    return failed("The sheet couldn’t be written.");
+                }
+                let ran = std::process::Command::new(tex)
+                    .args(["-interaction=nonstopmode", "sheet.tex"])
+                    .current_dir(&dir)
+                    .output();
+                let pdf = dir.join("sheet.pdf");
+                match (ran, pdf.exists()) {
+                    (Ok(_), true) => SheetOutcome {
+                        pdf: Some(pdf),
+                        log: log(&dir),
+                        failure: None,
+                    },
+                    _ => failed("TeX couldn’t draw the symbols."),
+                }
+            })
+        }
     }
 
     fn out_dir() -> PathBuf {
@@ -88,6 +138,27 @@ mod mac {
             std::thread::sleep(Duration::from_millis(15));
         }
         cx.run_until_parked();
+    }
+
+    /// Lets TeX draw a circuit's symbols (some seconds a sheet, the first time): until a part of
+    /// the drawing is its outlines, or a minute has gone (no TeX or no PDFium here).
+    fn sheets(cx: &mut VisualTestAppContext, view: &Entity<ComposerView>) {
+        for _ in 0..2400 {
+            cx.run_until_parked();
+            let drawn = cx.read(|cx| {
+                let scene = view.read(cx).session().unwrap().scene();
+                scene.items.iter().any(|item| {
+                    item.shapes
+                        .iter()
+                        .any(|shape| matches!(shape, spectrum_diagram::scene::Shape::Path { .. }))
+                })
+            });
+            if drawn {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        settle(cx);
     }
 
     fn save(cx: &mut VisualTestAppContext, window: WindowHandle<Root>, name: &str) {
@@ -154,11 +225,15 @@ mod mac {
         std::fs::create_dir_all(root.join("diagrams")).unwrap();
         for (name, from) in [
             ("flow.tex", "figures/diagram-1.tex"),
-            ("circuit.tex", "figures/circuit-1.tex"),
+            ("beam.tex", "figures/structure-1.tex"),
             ("chart.mmd", "figures/mermaid-1.mmd"),
         ] {
             std::fs::write(root.join("diagrams").join(name), fixture(from)).unwrap();
         }
+        let amplifier = spectrum_diagram::catalogue::starter("common-emitter")
+            .and_then(|s| s.file_text())
+            .unwrap();
+        std::fs::write(root.join("diagrams/amplifier.tex"), amplifier).unwrap();
         // a picture for the preview, when PDFium is here to draw it
         let pdf = spectrum_pdf::PdfEngine::shared().ok().map(|_| {
             PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -203,9 +278,38 @@ mod mac {
                 .unwrap();
                 save(&mut cx, window, &format!("composer-code{width}-{look}"));
 
+                // a circuit: its parts drawn by this Mac's TeX, one of them selected with its
+                // folds, and its drawing's style with the symbol sets
+                let circuit = Some("diagrams/amplifier.tex");
+                let (window, view) = open(&mut cx, root, circuit, pdf.clone(), size);
+                sheets(&mut cx, &view);
+                assert_eq!(cx.read(|cx| view.read(cx).tab()), Some(Tab::Draw));
+                save(&mut cx, window, &format!("composer-circuit{width}-{look}"));
+                let resistor = cx.read(|cx| {
+                    let session = view.read(cx).session().unwrap();
+                    let (studio, drawing) = (session.studio().unwrap(), session.drawing().unwrap());
+                    session
+                        .scene()
+                        .items
+                        .iter()
+                        .map(|item| vec![item.id.clone()])
+                        .find(|id| {
+                            studio
+                                .inspector(drawing, id)
+                                .is_some_and(|i| i.title == "Resistor")
+                        })
+                        .unwrap()
+                });
+                cx.update(|cx| view.update(cx, |v, cx| v.select(&resistor, cx)));
+                save(
+                    &mut cx,
+                    window,
+                    &format!("composer-circuit-part{width}-{look}"),
+                );
+
                 // a studio that isn't built yet opens as code; Mermaid has no compiled preview
-                let circuit = Some("diagrams/circuit.tex");
-                let (window, _) = open(&mut cx, root, circuit, pdf.clone(), size);
+                let unbuilt = Some("diagrams/beam.tex");
+                let (window, _) = open(&mut cx, root, unbuilt, pdf.clone(), size);
                 save(&mut cx, window, &format!("composer-unbuilt{width}-{look}"));
             }
             let (window, _) = open(

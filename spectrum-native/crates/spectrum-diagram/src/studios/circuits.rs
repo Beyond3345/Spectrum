@@ -415,19 +415,23 @@ impl Studio for Circuits {
         let Ok(model) = read(drawing) else {
             return rows;
         };
-        // the drawing's symbol sets: the ones it has parts from stay on
-        let chosen = drawing.sets();
+        // the drawing's symbol sets, the ones it has parts from staying on: circuitikz's kinds
+        // for every drawing, the other packages' when Settings allows them or it has one already
         let mixing = self.prefs.read().is_ok_and(|p| p.mix_sets);
-        if mixing || chosen.len() > 1 {
-            let listed = listed_sets(drawing, &model);
-            rows.extend(SET_LABELS.iter().map(|(id, label)| Field {
-                id: format!("set:{id}"),
-                label: (*label).to_owned(),
-                kind: FieldKind::Toggle,
-                value: FieldValue::On(listed.iter().any(|s| s == id)),
-                fold: Some(SETS_FOLD),
-            }));
-        }
+        let listed = listed_sets(drawing, &model);
+        let others = mixing || listed.iter().any(|set| set.starts_with("spx-"));
+        rows.extend(
+            SET_LABELS
+                .iter()
+                .filter(|(id, _)| others || !id.starts_with("spx-"))
+                .map(|(id, label)| Field {
+                    id: format!("set:{id}"),
+                    label: (*label).to_owned(),
+                    kind: FieldKind::Toggle,
+                    value: FieldValue::On(listed.iter().any(|s| s == id)),
+                    fold: Some(SETS_FOLD),
+                }),
+        );
         rows
     }
 
@@ -437,7 +441,9 @@ impl Studio for Circuits {
                 return false;
             };
             let mut sets = drawing.sets();
-            let known = SET_LABELS.iter().any(|(id, _)| *id == set);
+            let mixing = self.prefs.read().is_ok_and(|p| p.mix_sets);
+            let known = SET_LABELS.iter().any(|(id, _)| *id == set)
+                && (mixing || !set.starts_with("spx-") || !on);
             // a set the drawing has parts from can't be taken away
             let in_use = model.sets_in_use(&sets).iter().any(|s| s == set);
             if !known || (!on && in_use) || sets.iter().any(|s| s == set) == *on {

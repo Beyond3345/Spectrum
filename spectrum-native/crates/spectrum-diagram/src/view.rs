@@ -365,6 +365,19 @@ impl ComposerView {
         }
     }
 
+    /// Selects these items of the open drawing (the ones it has), as a click on each would.
+    pub fn select(&mut self, ids: &[String], cx: &mut Context<Self>) {
+        if let Some(editor) = self.editor_mut() {
+            editor.selection = ids
+                .iter()
+                .filter(|id| editor.scene.item(id).is_some())
+                .cloned()
+                .collect();
+            editor.fields_for.clear();
+        }
+        cx.notify();
+    }
+
     /// The open diagram's session, for tests and the app.
     pub fn session(&self) -> Option<&Session> {
         self.editor().map(|e| &e.session)

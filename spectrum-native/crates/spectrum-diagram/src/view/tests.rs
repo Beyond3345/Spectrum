@@ -351,3 +351,92 @@ fn a_sheet_the_studio_asks_for_comes_back_once_with_the_compilers_reason(cx: &mu
         [("sheet".to_owned(), Err("No TeX in this test.".to_owned()))]
     );
 }
+
+#[gpui_kit::test]
+fn a_circuit_opens_on_the_canvas_with_its_folds_commands_and_symbol_sets(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join("diagrams")).unwrap();
+    let text = crate::catalogue::starter("common-emitter")
+        .and_then(|s| s.file_text())
+        .unwrap();
+    let file = dir.path().join("diagrams/amplifier.tex");
+    std::fs::write(&file, text).unwrap();
+    let (view, _, cx) = composer(cx, dir.path(), Some("diagrams/amplifier.tex"));
+    let resistor = cx.update(|_, cx| {
+        let view = view.read(cx);
+        assert_eq!(view.tab(), Some(Tab::Draw));
+        let editor = view.editor().unwrap();
+        let (studio, drawing) = (
+            editor.session.studio().unwrap(),
+            editor.session.drawing().unwrap(),
+        );
+        assert_eq!(studio.id(), StudioId::Circuits);
+        editor
+            .scene
+            .items
+            .iter()
+            .map(|item| vec![item.id.clone()])
+            .find(|id| {
+                studio
+                    .inspector(drawing, id)
+                    .is_some_and(|i| i.title == "Resistor")
+            })
+            .unwrap()
+    });
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.select(&resistor, cx);
+            let editor = view.editor().unwrap();
+            let fields = editor.inspected().unwrap().fields;
+            let fold = "Voltage, current and more";
+            // closed until something in it is set, or the user opens it
+            assert!(!super::panels::fold_open(editor, fold, &fields));
+            view.set_field("voltage", &FieldValue::Text("v_C".into()), window, cx);
+            let editor = view.editor().unwrap();
+            let fields = editor.inspected().unwrap().fields;
+            assert!(super::panels::fold_open(editor, fold, &fields));
+            // Turn, by its button or its key
+            let before = editor.session.code().to_owned();
+            view.run_command("turn", window, cx);
+            let editor = view.editor().unwrap();
+            assert_ne!(editor.session.code(), before);
+            assert_eq!(editor.selection, resistor);
+            // a drag's end with nothing to settle changes nothing
+            let before = editor.session.code().to_owned();
+            view.run_command("settle", window, cx);
+            assert_eq!(view.editor().unwrap().session.code(), before);
+            // Symbol sets… shows the drawing's Style with the sets open
+            view.show_fold(crate::studio::SETS_FOLD, cx);
+            let editor = view.editor().unwrap();
+            assert_eq!(editor.selection.len(), 0);
+            let fields = editor.inspected().unwrap().fields;
+            assert!(super::panels::fold_open(
+                editor,
+                crate::studio::SETS_FOLD,
+                &fields
+            ));
+            assert!(fields.iter().any(|f| f.id == "set:circuitikz-logic"));
+        });
+    });
+    // the wire tool stays for the next wire; the file is saved with what changed
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.pick_tool("wire", cx);
+            let editor = view.editor_mut().unwrap();
+            editor.trace = vec![
+                crate::scene::Pt::new(60., 0.),
+                crate::scene::Pt::new(68., 0.),
+            ];
+            view.finish_trace(window, cx);
+            assert_eq!(view.editor().unwrap().tool, "wire");
+        });
+    });
+    cx.executor().advance_clock(Duration::from_secs(3));
+    cx.run_until_parked();
+    let saved = std::fs::read_to_string(&file).unwrap();
+    assert!(saved.contains("\\draw (15,0) -- (17,0);"), "{saved}");
+    assert!(
+        saved.contains("v={$v_C$}") || saved.contains("v_={$v_C$}"),
+        "{saved}"
+    );
+}

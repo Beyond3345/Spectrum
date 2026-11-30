@@ -355,7 +355,15 @@ impl ComposerView {
         };
         if let Some(made) = editor.session.gesture(&gesture) {
             editor.selection = made;
-            editor.tool = "select".into();
+            // the switch's own tools stay (wire after wire); a palette part goes back to Select
+            let stays = editor.session.studio().is_some_and(|s| {
+                s.tools(editor.studio_tab)
+                    .iter()
+                    .any(|t| t.id == editor.tool)
+            });
+            if !stays {
+                editor.tool = "select".into();
+            }
             self.changed(window, cx);
         }
         cx.notify();

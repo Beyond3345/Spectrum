@@ -500,24 +500,23 @@ fn the_style_and_the_symbol_sets_are_the_drawing_s() {
         3,
         "logic styles are the release candidate's"
     );
-    // other packages' symbols only when Settings allows them
-    assert!(
-        !studio
-            .style_fields(&drawing)
-            .iter()
-            .any(|f| f.fold == Some(SETS_FOLD))
-    );
+    // circuitikz's kinds for every drawing; other packages' symbols only when Settings allows
+    let sets = |studio: &Circuits, drawing: &Drawing| -> Vec<Field> {
+        studio
+            .style_fields(drawing)
+            .into_iter()
+            .filter(|f| f.fold == Some(SETS_FOLD))
+            .collect()
+    };
+    assert_eq!(sets(&studio, &drawing).len(), 3);
+    assert!(!studio.set_style(&mut drawing, "set:spx-fluid", &FieldValue::On(true)));
     let settings = AppSettings {
         composer_mix_sets: true,
         composer_styles_off: vec!["mu".into()],
         ..AppSettings::default()
     };
     studio.use_settings(&settings);
-    let sets: Vec<Field> = studio
-        .style_fields(&drawing)
-        .into_iter()
-        .filter(|f| f.fold == Some(SETS_FOLD))
-        .collect();
+    let sets = sets(&studio, &drawing);
     assert_eq!(sets.len(), 8);
     assert_eq!(sets[0].value, FieldValue::On(true), "a circuit's own kind");
     let groups = |drawing: &Drawing| -> Vec<String> {

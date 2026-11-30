@@ -55,7 +55,7 @@ Each crate's API is in `crates/<crate>/API.md`; read only the ones your session 
 - `spectrum-ai` — [API.md](crates/spectrum-ai/API.md) — session 6a: providers only
 - `spectrum-editor` — [API.md](crates/spectrum-editor/API.md) — document core, language layer and the view; the decision and what 2d–4b do: `crates/spectrum-editor/DESIGN.md`
 - `spectrum-pdf` — [API.md](crates/spectrum-pdf/API.md) — 4a: engine, cache, colours, panel; 4b: page text, double-click, SyncTeX pulse; 4c: bookmarks, links, Find, sidebar, two-page view, presentation window
-- `spectrum-diagram` — [API.md](crates/spectrum-diagram/API.md) — 9b: the composer's frame (2.8's file format, `Studio` trait, code ↔ canvas `Session`, canvas, gallery, preview, `ComposerView`); 9c–9e implement `Studio` per studio and register it in `studios::built_in()`
+- `spectrum-diagram` — [API.md](crates/spectrum-diagram/API.md) — 9b: the composer's frame (2.8's file format, `Studio` trait, code ↔ canvas `Session`, canvas, gallery, preview, `ComposerView`); 9c: shared drawing (`draw`: grid points, Annotate, TeX-drawn symbols, label text) and the Circuits studio; 9d–9e implement `Studio` per studio and register it in `studios::built_in()`
 - `spectrum-win-sandbox` — [API.md](crates/spectrum-win-sandbox/API.md) — lib: Spectrum's side, every platform; bin `spectrum-win-sandbox.exe`: the worker
 - `spectrum-git` — [API.md](crates/spectrum-git/API.md) — session 8; blocking calls go off the UI thread, async ones on the Tokio runtime
 - `spectrum-references` — [API.md](crates/spectrum-references/API.md) — session 7 logic, 7b key sources, citation standards, claims; UI in spectrum-app (`research`, `references`). Async network on Tokio; file IO blocking
