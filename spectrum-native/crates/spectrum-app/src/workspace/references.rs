@@ -184,15 +184,69 @@ impl WorkspaceView {
                 self.jump_to(Path::new(file), Jump::Line(line), window, cx);
             }
             ResearchEvent::Open(rel) => self.open(rel, window, cx),
-            // session 6e: the agent workspace runs these with the session
-            ResearchEvent::Task(task) => {
-                let notice = UserNotice::new(
-                    format!("{} needs the agent", task.title),
-                    "The agent workspace isn't in this build yet; it arrives with the agent session.",
-                );
-                show_notice(window, cx, &notice, Tone::Info);
+            ResearchEvent::Task(task) => self.research_task(task.clone(), window, cx),
+            ResearchEvent::AddTodo { text, file, line } => {
+                let link = spectrum_core::todos::TodoLink::Line(spectrum_core::todos::LineLink {
+                    file: file.clone(),
+                    line: *line,
+                    ..spectrum_core::todos::LineLink::default()
+                });
+                let added = self.todos.store.update(cx, |s, cx| {
+                    s.add(
+                        text,
+                        Some(link),
+                        None,
+                        spectrum_core::todos::Placement::Added,
+                        cx,
+                    )
+                });
+                if added.is_some() {
+                    let notice = UserNotice::new("Added a to-do", "");
+                    show_notice(window, cx, &notice, Tone::Success);
+                }
             }
         }
+    }
+
+    /// Research's agent task (RS9): the agent workspace opens with it in the message box, its skill, persona
+    /// and Plan picked, and the research session read to go with it.
+    fn research_task(
+        &mut self,
+        task: spectrum_references::research::ResearchTask,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let root = self.root.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            let research = match task.research.clone() {
+                Some(id) => {
+                    cx.background_spawn(async move {
+                        spectrum_references::research::get_session(&root, &id)
+                            .ok()
+                            .map(|s| spectrum_references::research::session_context(&s))
+                    })
+                    .await
+                }
+                None => None,
+            };
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.set_agent_open(true, window, cx);
+                if let Some(agent) = &this.agent {
+                    agent.panel.update(cx, |p, cx| {
+                        p.take_task(
+                            &task.prompt,
+                            task.skill,
+                            task.persona,
+                            task.plan,
+                            research,
+                            window,
+                            cx,
+                        );
+                    });
+                }
+            });
+        })
+        .detach();
     }
 
     fn on_references_event(
@@ -230,6 +284,12 @@ impl WorkspaceView {
                 cx.notify();
             }
         }
+    }
+
+    /// The project's Zotero collection brought up to the `.bib` (adding only): on opening, on coming back to the
+    /// window, and after a `.bib` is saved (Z5). Without a Zotero key it does nothing.
+    pub fn zotero_follow(&mut self, cx: &mut Context<Self>) {
+        self.bib_written(Vec::new(), cx);
     }
 
     /// The project's Zotero collection follows the entries just written.

@@ -134,6 +134,26 @@ fn keep(kind: DocKind) -> &'static str {
     }
 }
 
+/// Translate's Whole project scope, a task for the Spectrum agent (2.8's `translatePrompt('project', …)`), in
+/// the words of the open file's language.
+pub fn translate_project_prompt(path: &str, to: &str, note: &str) -> String {
+    let kind = DocKind::of(path).unwrap_or(DocKind::Latex);
+    let files = match kind {
+        DocKind::Latex => ".tex files",
+        DocKind::Typst => ".typ files",
+        DocKind::Markdown => ".md files",
+    };
+    let mut out = format!(
+        "Translate all {files} in the project to {to}. Preserve {}.",
+        keep(kind)
+    );
+    if !note.trim().is_empty() {
+        out.push_str("\nUser note: ");
+        out.push_str(note.trim());
+    }
+    out
+}
+
 /// What autocomplete may write besides paragraphs (2.8's `block`).
 fn block(kind: DocKind) -> &'static str {
     match kind {
@@ -344,6 +364,18 @@ pub fn clean_completion(answer: &str, before_cursor: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_whole_project_translation_reads_as_2_8s() {
+        assert_eq!(
+            translate_project_prompt("main.tex", "German", ""),
+            "Translate all .tex files in the project to German. Preserve LaTeX commands, environments, labels and citation keys."
+        );
+        assert!(
+            translate_project_prompt("a.typ", "French", "formal")
+                .ends_with("@references.\nUser note: formal")
+        );
+    }
     use crate::Part;
 
     fn user_text(request: &Request) -> String {

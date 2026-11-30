@@ -341,6 +341,36 @@ pub fn persona_in_message(
 /// The instruction files an isolated copy leaves out, from the project's files.
 pub type Withheld = Arc<dyn Fn(&workspace::Files) -> Vec<String> + Send + Sync>;
 
+/// The ACP `mcpServers` entry for Spectrum's tools server.
+fn tools_entry(
+    tools: &Path,
+    workspace: &Path,
+    state: &Path,
+    home: &Path,
+    data_dir: &Path,
+    gate: Vec<(String, String)>,
+) -> Vec<Value> {
+    let mut env = vec![
+        ("HOME".to_owned(), home.display().to_string()),
+        ("TMPDIR".to_owned(), home.join("tmp").display().to_string()),
+        (
+            "PATH".to_owned(),
+            std::env::var("PATH").unwrap_or_else(|_| "/usr/bin:/bin".into()),
+        ),
+        (
+            "SPECTRUM_DATA_DIR".to_owned(),
+            data_dir.display().to_string(),
+        ),
+    ];
+    env.extend(gate);
+    vec![json!({
+        "name": "spectrum",
+        "command": tools,
+        "args": ["--root", workspace, "--state", state],
+        "env": env.into_iter().map(|(name, value)| json!({ "name": name, "value": value })).collect::<Vec<_>>(),
+    })]
+}
+
 /// What a session starts with.
 pub struct Start {
     pub agent_id: String,
@@ -512,9 +542,40 @@ impl LocalSession {
         }
     }
 
-    /// Ends the session's agent.
+    /// Ends the session's agent; the session stays, and its next turn starts the agent again and goes on
+    /// with the same session where the agent can (the keep-alive's end, AG34).
     pub fn stop(&mut self) {
         self.disconnect();
+    }
+
+    /// Whether the agent is connected now.
+    pub fn is_connected(&self) -> bool {
+        self.live
+            .as_ref()
+            .is_some_and(|l| !l.connection.is_closed())
+    }
+
+    /// A change the user applied (`bytes`: the file as written) or rejected (`bytes`: the project's file as it
+    /// is; `None`: no file) becomes the copy's base, so the agent goes on from there and the change shows no more
+    /// (AG34).
+    pub async fn settle(&self, rel: &str, bytes: Option<Vec<u8>>) -> Result<(), String> {
+        if self.run.mode != Mode::Isolated {
+            return Ok(());
+        }
+        let (run, rel) = (self.run.clone(), rel.to_owned());
+        tokio::task::spawn_blocking(move || {
+            let ws = run.workspace.clone();
+            workspace::rebase_change(
+                &run,
+                &rel,
+                bytes.as_deref(),
+                &mut |r, b| write_draft(&ws, r, b),
+                None,
+            )
+        })
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
     }
 
     fn sign_in(&self, refused: Option<SignIn>, program: &str) -> String {
@@ -565,6 +626,40 @@ impl LocalSession {
             self.told_unconfined = true;
             self.notes_notice(super::words::UNCONFINED);
         }
+    }
+
+    /// Spectrum's tools server (`spectrum-tools`, AG38), which the agent starts inside its own isolation:
+    /// macOS only, as 2.8 had it. Its state folder is in the agent's private home; its environment names the
+    /// home, Spectrum's data folder and the agent's gate.
+    fn tools_server(&self, child: &AgentChild) -> Vec<Value> {
+        let Some(tools) = self
+            .agents
+            .tools
+            .clone()
+            .filter(|_| cfg!(target_os = "macos"))
+        else {
+            return Vec::new();
+        };
+        let run = self
+            .run
+            .dir
+            .file_name()
+            .map_or_else(|| "run".into(), |n| n.to_string_lossy().into_owned());
+        let state = self.home.join("spectrum-tools").join(run);
+        if let Err(e) = std::fs::create_dir_all(&state)
+            .and_then(|()| std::fs::create_dir_all(self.home.join("tmp")))
+        {
+            let _ = self.events.send(AcpEvent::Notice(json!({ "message": format!("Spectrum’s tools aren’t available to the agent this turn: {e}") })));
+            return Vec::new();
+        }
+        tools_entry(
+            &tools,
+            &self.run.workspace,
+            &state,
+            &self.home,
+            &self.agents.data_dir,
+            child.gate_env(),
+        )
     }
 
     async fn connect(&mut self, force_new: bool) -> Result<(), String> {
@@ -630,7 +725,7 @@ impl LocalSession {
         let connection = Connection::open(stdout, stdin, Arc::new(client.clone()));
         let options = SessionOptions {
             cwd: self.run.workspace.clone(),
-            mcp_servers: Vec::new(),
+            mcp_servers: self.tools_server(&child),
             auth_method: launch.auth_method.clone(),
             remote_id: self.remote_id.clone(),
             force_new,
@@ -883,5 +978,46 @@ impl LocalSession {
 impl Drop for LocalSession {
     fn drop(&mut self) {
         self.disconnect();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_tools_server_is_named_with_its_copy_state_home_and_gate() {
+        let entry = tools_entry(
+            Path::new("/app/spectrum-tools"),
+            Path::new("/runs/r1/work"),
+            Path::new("/home/a/spectrum-tools/r1"),
+            Path::new("/home/a"),
+            Path::new("/data"),
+            vec![("HTTPS_PROXY".into(), "http://127.0.0.1:9".into())],
+        );
+        let e = &entry[0];
+        assert_eq!(e["name"], "spectrum");
+        assert_eq!(e["command"], "/app/spectrum-tools");
+        assert_eq!(
+            e["args"],
+            json!([
+                "--root",
+                "/runs/r1/work",
+                "--state",
+                "/home/a/spectrum-tools/r1"
+            ])
+        );
+        let env = e["env"].as_array().cloned().unwrap_or_default();
+        for (name, value) in [
+            ("HOME", "/home/a"),
+            ("TMPDIR", "/home/a/tmp"),
+            ("SPECTRUM_DATA_DIR", "/data"),
+            ("HTTPS_PROXY", "http://127.0.0.1:9"),
+        ] {
+            assert!(
+                env.contains(&json!({ "name": name, "value": value })),
+                "{name}"
+            );
+        }
     }
 }

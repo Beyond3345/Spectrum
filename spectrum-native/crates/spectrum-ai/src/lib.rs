@@ -17,6 +17,7 @@ pub mod agent;
 pub mod agents;
 pub mod assistant;
 mod client;
+mod connection_test;
 mod endpoint;
 mod error;
 pub mod instructions;
@@ -37,6 +38,7 @@ mod types;
 pub mod workspace;
 
 pub use client::{EventStream, LlmClient, LlmConfig};
+pub use connection_test::{ConnectionTest, test_connection};
 pub use endpoint::normalize_chat_endpoint;
 pub use error::LlmError;
 pub use ollama::LiveModels;
@@ -49,7 +51,7 @@ pub use provider::{
     AnthropicMessages, BodyParts, ChatCompletions, LlmProvider, OpenAiResponses, StreamParser,
     provider,
 };
-pub use roles::{ModelRole, role_config, role_config_refs};
+pub use roles::{ModelRole, model_choices, role_config, role_config_refs};
 pub use store::StoreError;
 pub use tokio_util::sync::CancellationToken;
 pub use tools_main::tools_main;

@@ -231,7 +231,10 @@ impl ResearchPanel {
             .and_then(|s| s.results.iter().position(|x| x.id == r.id))
             .unwrap_or(0);
         let citing = self.busy.as_deref() == Some(&format!("{}:cite", r.id));
-        let (keep_id, drop_id, cite_id) = (id.clone(), id.clone(), id);
+        let (keep_id, drop_id, note_id, pdf_id) = (id.clone(), id.clone(), id.clone(), id.clone());
+        let cite_id = id;
+        let doing = |what: &str| self.busy.as_deref() == Some(&format!("{}:{what}", r.id));
+        let reason = self.reasons.get(&r.id).map(|(_, input, _)| input.clone());
         let cite_label = match (citing, r.in_bib.is_empty()) {
             (true, _) => "Citing…",
             (false, true) => "+ Cite",
@@ -305,6 +308,7 @@ impl ResearchPanel {
                         .child(format!("{lead}{}{theme_note}", r.why)),
                 )
             })
+            .when_some(reason, |d, input| d.child(field(&input, theme)))
             .child(
                 div()
                     .flex()
@@ -319,6 +323,37 @@ impl ResearchPanel {
                     .child(
                         chip(("drop", ix), "Drop", r.decision == "drop", theme).on_click(
                             cx.listener(move |this, _, _, cx| this.decide(&drop_id, "drop", cx)),
+                        ),
+                    )
+                    .child(div().flex_1())
+                    .child(
+                        tag(
+                            ("note", ix),
+                            if doing("note") {
+                                "Opening…"
+                            } else {
+                                "Open note"
+                            },
+                            Look::Plain,
+                            theme,
+                        )
+                        .on_click(
+                            cx.listener(move |this, _, _, cx| this.keep_file(&note_id, false, cx)),
+                        ),
+                    )
+                    .child(
+                        tag(
+                            ("pdf", ix),
+                            if doing("pdf") {
+                                "Getting PDF…"
+                            } else {
+                                "Get PDF"
+                            },
+                            Look::Plain,
+                            theme,
+                        )
+                        .on_click(
+                            cx.listener(move |this, _, _, cx| this.keep_file(&pdf_id, true, cx)),
                         ),
                     ),
             )
@@ -774,6 +809,7 @@ impl ResearchPanel {
             .enumerate()
             .map(|(ix, c)| {
                 let (file, line, id) = (c.file.clone(), c.line, c.id.clone());
+                let (todo, todo_file) = (spectrum_references::claim_todo(&c), c.file.clone());
                 let read = c.read.clone();
                 card(theme)
                     .p(px(9.))
@@ -853,6 +889,18 @@ impl ResearchPanel {
                             })
                             .child(div().flex_1())
                             .child(
+                                IconButton::plain(("claim-todo", ix), SpectrumIcon::Todo, theme)
+                                    .size(18.)
+                                    .tooltip("Add to-do")
+                                    .on_click(cx.listener(move |_, _, _, cx| {
+                                        cx.emit(ResearchEvent::AddTodo {
+                                            text: todo.clone(),
+                                            file: todo_file.clone(),
+                                            line,
+                                        });
+                                    })),
+                            )
+                            .child(
                                 IconButton::plain(("claim-delete", ix), SpectrumIcon::Trash, theme)
                                     .size(18.)
                                     .tooltip("Delete")
@@ -921,7 +969,8 @@ impl ResearchPanel {
 }
 
 impl Render for ResearchPanel {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.sync_reasons(window, cx);
         let theme = cx.global::<SpectrumTheme>().clone();
         let tab = self.tab;
         let calm = theme.sidebar_tab(SidebarTab::Research);

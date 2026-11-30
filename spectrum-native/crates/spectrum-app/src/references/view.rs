@@ -83,6 +83,22 @@ fn prose(parts: &[(&str, bool)], theme: &SpectrumTheme) -> gpui_kit::Div {
 }
 
 /// The standard's name: APA 7 says it's the default.
+/// The inputs the References tab can be tried with (2.8's `SAMPLES`); `None` starts a blank `@manual` entry.
+const SAMPLES: [(&str, Option<&str>); 4] = [
+    ("ISBN book", Some("ISBN 978-0-262-04630-5")),
+    (
+        "Formatted APA citation",
+        Some("Goodfellow, I., Bengio, Y., & Courville, A. (2016). Deep learning. MIT Press."),
+    ),
+    ("Hardware manual (@manual)", None),
+    (
+        "Pasted BibTeX",
+        Some(
+            "@inbook{Knuth1997,\n  author    = {Knuth, Donald E.},\n  title     = {Fundamental Algorithms},\n  booktitle = {The Art of Computer Programming},\n  chapter   = {2},\n  publisher = {Addison-Wesley},\n  year      = {1997}\n}",
+        ),
+    ),
+];
+
 pub(crate) fn standard_name(s: CitationStandard) -> String {
     if s == CitationStandard::default() {
         format!("{} (Default)", s.label())
@@ -440,6 +456,9 @@ impl ReferenceHelper {
                         ),
                     ),
             )
+            .when(self.cards.is_empty() && self.others.is_empty(), |d| {
+                d.child(self.try_input(theme, cx))
+            })
             .child(prose(
                 &[
                     (
@@ -473,6 +492,41 @@ impl ReferenceHelper {
             .children(change)
             .children(others)
             .into_any_element()
+    }
+
+    /// Try input (A3): samples that fill the box, and a blank `@manual` entry.
+    fn try_input(&self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let typed = self.input.read(cx).value().to_string();
+        let mut row = div().flex().flex_wrap().items_center().gap(px(6.)).child(
+            div()
+                .text_size(px(11.))
+                .text_color(theme.text_tertiary)
+                .child("Try input:"),
+        );
+        for (ix, (label, sample)) in SAMPLES.iter().enumerate() {
+            let on = sample.is_some_and(|s| s == typed);
+            row = row.child(
+                tag(
+                    ("try-input", ix),
+                    *label,
+                    if on {
+                        Look::Tint(hue(theme, ToolbarSlot::Table))
+                    } else {
+                        Look::Plain
+                    },
+                    theme,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| match sample {
+                    Some(text) => {
+                        this.input
+                            .update(cx, |i, cx| i.set_value((*text).to_owned(), window, cx));
+                        cx.notify();
+                    }
+                    None => this.new_of_kind("manual", window, cx),
+                })),
+            );
+        }
+        row
     }
 
     fn other_line(
@@ -616,6 +670,39 @@ impl ReferenceHelper {
                 })
             },
         );
+        let edition_menu = (!c.editions.is_empty()).then(|| {
+            let (editions, this) = (c.editions.clone(), cx.entity().downgrade());
+            menu_button(
+                ("edition-menu", ix),
+                div()
+                    .px(px(7.))
+                    .py(px(3.))
+                    .rounded(px(6.))
+                    .border_1()
+                    .border_color(theme.border)
+                    .bg(theme.bg_panel)
+                    .text_size(px(11.))
+                    .text_color(theme.text_secondary)
+                    .child(format!("Edition ({}) ▾", c.editions.len())),
+                move |menu, _, _| {
+                    editions.iter().fold(menu, |menu, e| {
+                        let (e2, this) = (e.clone(), this.clone());
+                        menu.item(
+                            PopupMenuItem::new(spectrum_references::edition_label(e)).on_click(
+                                move |_, window, cx| {
+                                    let _ = this.update(cx, |h, cx| {
+                                        if let Some(card) = h.cards.get_mut(ix) {
+                                            card.use_edition(&e2, window, cx);
+                                        }
+                                        cx.notify();
+                                    });
+                                },
+                            ),
+                        )
+                    })
+                },
+            )
+        });
         let status = if problems.any() {
             tags::badge(
                 problems.first().unwrap_or_default(),
@@ -637,6 +724,7 @@ impl ReferenceHelper {
             .border_b_1()
             .border_color(theme.border)
             .child(type_menu)
+            .children(edition_menu)
             .child(
                 div()
                     .w(px(130.))

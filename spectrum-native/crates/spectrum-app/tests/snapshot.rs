@@ -488,7 +488,7 @@ def f(x):
         let temp = tempfile::tempdir().unwrap();
         let paths = app_paths(temp.path());
         // SPECTRUM_SNAPSHOT_ONLY=pdf: the PDF pane's extras (4c); =insights: Document insights (11d); =todos (11c);
-        // =agent: the agent workspace (6e); =agents: Settings › Agents (6f)
+        // =agent: the agent workspace (6e); =agents: Settings › Agents (6f); =references: Research and References
         let only: Option<fn(&mut VisualTestAppContext, &AppPaths, &Path)> =
             match std::env::var("SPECTRUM_SNAPSHOT_ONLY").as_deref() {
                 Ok("pdf") => Some(pdf_extras),
@@ -497,6 +497,7 @@ def f(x):
                 Ok("update") => Some(update::screens),
                 Ok("agent") => Some(agent::screens),
                 Ok("agents") => Some(local_agents::screens),
+                Ok("references") => Some(references),
                 Ok("checkpoints") => Some(checkpoints::screens),
                 Ok("parity3") => Some(parity3::screens),
                 _ => None,
@@ -1036,6 +1037,23 @@ Below threshold the drain current depends exponentially on the gate voltage \cit
                 .unwrap();
                 save(cx, window, &format!("settings-{name}-{suffix}"));
             }
+            // Test connection's answer under an open connection (S-PV2)
+            cx.update_window(window.into(), |_, window, cx| {
+                view.update(cx, |v, cx| {
+                    v.show(Pane::Providers, window, cx);
+                    v.show_connection_test(
+                        "main",
+                        spectrum_ai::ConnectionTest {
+                            ok: true,
+                            message: "Connected to api.openai.com. It accepted the key, and OpenAI offers 87 models.".into(),
+                            models: Vec::new(),
+                        },
+                        cx,
+                    );
+                });
+            })
+            .unwrap();
+            save(cx, window, &format!("settings-providers-test-{suffix}"));
             cx.update_window(window.into(), |_, window, cx| {
                 view.update(cx, |v, cx| v.search_for("spell", window, cx));
             })

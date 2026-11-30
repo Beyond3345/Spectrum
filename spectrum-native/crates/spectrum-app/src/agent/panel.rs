@@ -147,12 +147,18 @@ pub struct AgentPanel {
     pub(super) effort: Effort,
     pub(super) chips: Chips,
     pub(super) pictures: Vec<Picture>,
+    /// A research session sent with the next message (Research's tasks, RS9), as the agent reads it.
+    pub(super) research: Option<String>,
+    /// Messages sent while it works (AG15), kept in the thread's file.
+    pub(super) queue: Vec<super::queue::Queued>,
     pub(super) plan: PlanDraft,
     /// The open changes, each against the file as it is now.
     pub(super) tray: Vec<TrayChange>,
     pub(super) tray_task: Task<()>,
     pub(super) open_task: Task<()>,
     pub(super) review: Option<super::review::ReviewState>,
+    /// The review's PDF before and after (AG24).
+    pub(super) compare: Option<super::compare::Compare>,
     pub(super) sitting: Sitting,
     /// An apply the workspace is making: (paths, what is left of a single file's change once written).
     pub(super) applying: Option<(Vec<String>, Left)>,
@@ -161,6 +167,9 @@ pub struct AgentPanel {
     pub(super) open_thoughts: BTreeSet<usize>,
     pub(super) prices: Option<spectrum_ai::PriceList>,
     pub(super) model: Option<Arc<dyn Model>>,
+    /// The main provider's models for the model menu (AG3), and the one Settings names.
+    pub(super) models: Vec<(String, String)>,
+    pub(super) settings_model: String,
     pub(super) toolchain: Option<spectrum_ai::agent::SharedToolchain>,
     pub(super) scroll: ScrollHandle,
     /// The Local agents tab (session 6f).
@@ -282,26 +291,28 @@ impl AgentPanel {
             effort: Effort::Default,
             chips: Chips::default(),
             pictures: Vec::new(),
+            research: None,
+            queue: Vec::new(),
             plan: PlanDraft::default(),
             tray: Vec::new(),
             tray_task: Task::ready(()),
             open_task: Task::ready(()),
             review: None,
+            compare: None,
             sitting: Sitting::default(),
             applying: None,
             fix_offer: false,
             open_thoughts: BTreeSet::new(),
             prices: None,
             model: None,
+            models: Vec::new(),
+            settings_model: String::new(),
             toolchain: None,
             scroll: ScrollHandle::new(),
             local: super::local::LocalState::default(),
             _subscriptions: subscriptions,
         };
-        panel.effort = cx
-            .try_global::<crate::shell::Paths>()
-            .and_then(|p| spectrum_core::settings::load_app_settings(&p.0.settings_file()).ok())
-            .map_or(Effort::Default, |s| spectrum_ai::ModelRole::Main.effort(&s));
+        panel.read_models(cx);
         panel.load_threads(true, cx);
         Self::load_prices(cx);
         panel
@@ -314,6 +325,7 @@ impl AgentPanel {
     }
 
     pub fn refresh_told(&mut self, cx: &mut Context<Self>) {
+        self.read_models(cx);
         told::refresh(cx);
     }
 
@@ -370,6 +382,38 @@ impl AgentPanel {
         cx.notify();
     }
 
+    /// A task from elsewhere (Research's Deep research, Draft related work, Verify claims; RS9): a new thread
+    /// unless one is running, its persona and skill picked, Plan on when it plans first, the research session
+    /// to go with it; the words wait in the box for the user to read and send.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "a task's parts, as Research gives them"
+    )]
+    pub fn take_task(
+        &mut self,
+        prompt: &str,
+        skill: &str,
+        persona: Option<&str>,
+        plan: bool,
+        research: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.running.is_none() {
+            self.new_thread(cx);
+            if let Some(id) = persona {
+                self.told.persona = told::saved_personas(cx).0.into_iter().find(|p| p.id == id);
+                self.thread.persona = self.told.persona.as_ref().map(|p| p.id.clone());
+            }
+        }
+        if self.told.skills.iter().any(|s| s.id == skill) {
+            told::pick_skill(self, skill.to_owned(), window, cx);
+        }
+        self.plan_first = plan;
+        self.research = research;
+        self.set_message(prompt, window, cx);
+    }
+
     /// Sends `text` to the thread as the user's message (tests, a task from elsewhere).
     pub fn send_message(&mut self, text: &str, cx: &mut Context<Self>) {
         self.send(text.to_owned(), &Next::default(), cx);
@@ -402,14 +446,20 @@ impl AgentPanel {
     }
 
     fn load_prices(cx: &mut Context<Self>) {
-        let Some(data) = cx
-            .try_global::<crate::shell::Paths>()
-            .map(|p| p.0.data_dir.clone())
-        else {
+        let Some(paths) = cx.try_global::<crate::shell::Paths>().map(|p| p.0.clone()) else {
             return;
         };
+        // with auto prices off, only what Update now fetched (S-MO4)
+        let auto = spectrum_core::settings::load_app_settings(&paths.settings_file())
+            .map_or(true, |s| s.auto_prices);
+        let data = paths.data_dir;
         let prices = crate::runtime::spawn_tokio(async move {
-            spectrum_ai::PriceCache::new(&data).prices(false).await
+            let cache = spectrum_ai::PriceCache::new(&data);
+            if auto {
+                cache.prices(false).await
+            } else {
+                cache.cached().await
+            }
         });
         cx.spawn(async move |this, cx| {
             if let Ok(prices) = prices.await {
@@ -487,8 +537,13 @@ impl AgentPanel {
     }
 
     pub(super) fn after_switch(&mut self, cx: &mut Context<Self>) {
+        if let Some(effort) = self.thread.effort.as_deref().and_then(effort_of) {
+            self.effort = effort;
+        }
+        self.queue = super::queue::read(&self.thread, self.running.is_some());
         self.kept = Kept::default();
         self.review = None;
+        self.compare = None;
         self.sitting = Sitting::default();
         self.plan = PlanDraft::default();
         self.open_thoughts.clear();
@@ -558,24 +613,78 @@ impl AgentPanel {
                                 _ => return None,
                             };
                             let bytes = std::fs::read(&f).ok()?;
-                            Some(Picture {
-                                media_type: media.into(),
-                                data: base64::engine::general_purpose::STANDARD.encode(bytes),
-                                name: f.file_name().map(|n| n.to_string_lossy().into_owned()),
-                            })
+                            Some(picture(
+                                media,
+                                &bytes,
+                                f.file_name().map(|n| n.to_string_lossy().into_owned()),
+                            ))
                         })
                         .collect::<Vec<_>>()
                 })
                 .await;
-            let _ = this.update(cx, |this, cx| {
-                let mut all = std::mem::take(&mut this.pictures);
-                all.extend(read);
-                all.truncate(spectrum_ai::agent::MAX_ATTACHED);
-                this.pictures = spectrum_ai::agent::checked_images(all).unwrap_or_default();
-                cx.notify();
-            });
+            let _ = this.update(cx, |this, cx| this.take_pictures(read, cx));
         })
         .detach();
+    }
+
+    /// Adds pictures up to the limit, leaving out any that isn't a picture the agent can read.
+    pub(super) fn take_pictures(&mut self, new: Vec<Picture>, cx: &mut Context<Self>) {
+        self.pictures.extend(
+            new.into_iter()
+                .filter(|p| spectrum_ai::agent::checked_images(vec![p.clone()]).is_ok()),
+        );
+        self.pictures.truncate(spectrum_ai::agent::MAX_ATTACHED);
+        cx.notify();
+    }
+
+    /// A paste into the message box (AG10): pictures and copied picture files become the message's
+    /// pictures; `false` lets text through to the box.
+    pub(super) fn paste(item: &gpui_kit::ClipboardItem, cx: &mut Context<Self>) -> bool {
+        let (pictures, files) = pasted(item);
+        if pictures.is_empty() && files.is_empty() {
+            return false;
+        }
+        if !files.is_empty() {
+            Self::add_pictures(files, cx);
+        }
+        if !pictures.is_empty() {
+            let weak = cx.entity().downgrade();
+            cx.defer(move |cx| {
+                let _ = weak.update(cx, |this, cx| this.take_pictures(pictures, cx));
+            });
+        }
+        true
+    }
+
+    /// The model menu's list and the effort Settings gives, read again from Settings.
+    pub(super) fn read_models(&mut self, cx: &mut Context<Self>) {
+        let Some(settings) = cx
+            .try_global::<crate::shell::Paths>()
+            .and_then(|p| spectrum_core::settings::load_app_settings(&p.0.settings_file()).ok())
+        else {
+            return;
+        };
+        self.models = spectrum_ai::model_choices(&settings);
+        self.settings_model.clone_from(&settings.llm_model);
+        if self.thread.effort.is_none() {
+            self.effort = spectrum_ai::ModelRole::Main.effort(&settings);
+        }
+        cx.notify();
+    }
+
+    /// The thread's model when its provider still offers it, else Settings' (AG3).
+    pub(super) fn model_now(&self) -> &str {
+        self.thread
+            .model
+            .as_deref()
+            .filter(|m| self.models.iter().any(|(id, _)| id == m))
+            .unwrap_or(&self.settings_model)
+    }
+
+    pub(super) fn set_model_choice(&mut self, model: String, cx: &mut Context<Self>) {
+        self.thread.model = Some(model);
+        self.save_thread(cx);
+        cx.notify();
     }
 
     pub(super) fn set_effort(&mut self, effort: Effort, cx: &mut Context<Self>) {
@@ -617,7 +726,19 @@ impl AgentPanel {
 }
 
 /// The level shown for an effort, and its colour slot.
-pub(super) fn effort_word(effort: Effort) -> (&'static str, usize) {
+/// A thread's saved effort (`"default"`, `"fast"` or a level).
+pub(crate) fn effort_of(word: &str) -> Option<Effort> {
+    match word {
+        "default" => Some(Effort::Default),
+        "fast" => Some(Effort::Fast),
+        _ => EffortLevel::ALL
+            .into_iter()
+            .find(|l| l.as_str() == word)
+            .map(Effort::Level),
+    }
+}
+
+pub(crate) fn effort_word(effort: Effort) -> (&'static str, usize) {
     match effort {
         Effort::Default => ("Recommended", 2),
         Effort::Fast => ("Fast", 1),
@@ -633,5 +754,74 @@ pub(super) fn effort_word(effort: Effort) -> (&'static str, usize) {
             },
             l.colour_slot(),
         ),
+    }
+}
+
+fn picture(media: &str, bytes: &[u8], name: Option<String>) -> Picture {
+    Picture {
+        media_type: media.into(),
+        data: base64::engine::general_purpose::STANDARD.encode(bytes),
+        name,
+    }
+}
+
+/// What a paste brings: pictures (PNG, JPEG, WebP, GIF) and copied picture files.
+pub(super) fn pasted(item: &gpui_kit::ClipboardItem) -> (Vec<Picture>, Vec<PathBuf>) {
+    use gpui_kit::{ClipboardEntry, ImageFormat};
+    let mut pictures = Vec::new();
+    let mut files = Vec::new();
+    for entry in item.entries() {
+        match entry {
+            ClipboardEntry::Image(image) => {
+                let media = match image.format {
+                    ImageFormat::Png => "image/png",
+                    ImageFormat::Jpeg => "image/jpeg",
+                    ImageFormat::Webp => "image/webp",
+                    ImageFormat::Gif => "image/gif",
+                    _ => continue,
+                };
+                pictures.push(picture(media, &image.bytes, Some("Pasted picture".into())));
+            }
+            ClipboardEntry::ExternalPaths(paths) => files.extend(
+                paths
+                    .paths()
+                    .iter()
+                    .filter(|p| {
+                        p.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+                            matches!(
+                                e.to_lowercase().as_str(),
+                                "png" | "jpg" | "jpeg" | "webp" | "gif"
+                            )
+                        })
+                    })
+                    .cloned(),
+            ),
+            ClipboardEntry::String(_) => {}
+        }
+    }
+    (pictures, files)
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::{ClipboardItem, Image, ImageFormat};
+
+    #[test]
+    fn a_pasted_picture_is_kept_and_text_is_left_to_the_box() {
+        let item = ClipboardItem::new_image(&Image::from_bytes(ImageFormat::Png, vec![1, 2, 3]));
+        let (pictures, files) = super::pasted(&item);
+        assert_eq!(files.len(), 0);
+        assert_eq!(pictures.len(), 1);
+        assert_eq!(pictures[0].media_type, "image/png");
+        assert_eq!(pictures[0].data, "AQID");
+        let svg = ClipboardItem::new_image(&Image::from_bytes(ImageFormat::Svg, vec![1]));
+        assert_eq!(super::pasted(&svg).0, Vec::new());
+        assert_eq!(
+            super::effort_of("high"),
+            Some(spectrum_ai::Effort::Level(spectrum_ai::EffortLevel::High))
+        );
+        assert_eq!(super::effort_of("fast"), Some(spectrum_ai::Effort::Fast));
+        let text = ClipboardItem::new_string("words".into());
+        assert_eq!(super::pasted(&text), (Vec::new(), Vec::new()));
     }
 }

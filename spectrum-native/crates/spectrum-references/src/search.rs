@@ -461,15 +461,99 @@ async fn records(
                 })
                 .collect())
         }
-        // ponytail: the model's native search (decision 53) and DDGS (Python, session 3e) aren't built yet
+        // ponytail: the model's native search (decision 53) isn't built yet
         "llm" => Err(RefError::Lookup(
             "Search with the model isn’t available in this version yet.".into(),
         )),
-        "ddgs" => Err(RefError::Lookup(
-            "DDGS isn’t available in this version yet.".into(),
-        )),
+        "ddgs" => search_ddgs(q, limit).await,
         other => Err(RefError::Lookup(format!(
             "Unknown search provider \"{other}\""
+        ))),
+    }
+}
+
+// ddgs runs in Python: the options go in as one JSON argument, the answer comes back as one JSON line. -c puts the
+// working folder first on the path, so nothing gets imported from there.
+const DDGS_SCRIPT: &str = r#"
+import sys
+if sys.path and sys.path[0] == "":
+    sys.path.pop(0)
+import json, logging
+logging.disable(logging.CRITICAL)
+args = json.loads(sys.argv[1])
+try:
+    from ddgs import DDGS
+except ImportError:
+    print(json.dumps({"error": "missing"}))
+    sys.exit()
+try:
+    print(json.dumps({"results": DDGS(timeout=10).text(args["query"], max_results=args["max"], backend=args["backend"])}))
+except Exception as err:
+    print(json.dumps({"error": type(err).__name__, "message": str(err)}))
+"#;
+
+// the general engines: auto would put Wikipedia and Grokipedia first, and neither is a source to cite
+const DDGS_BACKENDS: &str = "google,bing,brave,duckduckgo,mojeek,yahoo";
+
+/// DDGS (2.8's `searchDdgs`): the Python Spectrum runs, with the `ddgs` package, 30 s at most.
+async fn search_ddgs(q: &str, limit: usize) -> Result<Vec<WebHit>, RefError> {
+    let python = spectrum_compile::python_program(&spectrum_compile::system_search_path());
+    let shown = python.display().to_string();
+    let args =
+        serde_json::json!({ "query": q, "max": limit, "backend": DDGS_BACKENDS }).to_string();
+    let mut command = tokio::process::Command::new(&python);
+    command
+        .args(["-c", DDGS_SCRIPT, &args])
+        .current_dir(std::env::temp_dir())
+        .stdin(std::process::Stdio::null())
+        .kill_on_drop(true);
+    spectrum_compile::no_window(&mut command);
+    let run = tokio::time::timeout(std::time::Duration::from_secs(30), command.output()).await;
+    let output = match run {
+        Err(_) => {
+            return Err(RefError::Lookup(
+                "DDGS took too long to answer. Try again.".into(),
+            ));
+        }
+        Ok(Err(e)) if e.kind() == std::io::ErrorKind::NotFound => {
+            return Err(RefError::Lookup(format!(
+                "Python wasn’t found ({shown}). Install Python 3, then: {shown} -m pip install ddgs"
+            )));
+        }
+        Ok(Err(e)) => return Err(RefError::Lookup(format!("Couldn’t run {shown}: {e}"))),
+        Ok(Ok(out)) => out,
+    };
+    ddgs_answer(&String::from_utf8_lossy(&output.stdout), &shown)
+}
+
+/// The script's last line as hits, or what went wrong in 2.8's words.
+fn ddgs_answer(out: &str, python: &str) -> Result<Vec<WebHit>, RefError> {
+    let last = out.trim().lines().last().unwrap_or_default();
+    let Ok(answer) = serde_json::from_str::<Value>(last) else {
+        let said: String = out.trim().chars().take(300).collect();
+        return Err(RefError::Lookup(format!(
+            "DDGS failed: {}",
+            if said.is_empty() {
+                format!("{python} gave no answer")
+            } else {
+                said
+            }
+        )));
+    };
+    match (s(&answer, "/error").as_str(), s(&answer, "/message").as_str()) {
+        ("", _) => Ok(arr(&answer, "/results")
+            .into_iter()
+            .map(|i| page(&s(i, "/title"), &s(i, "/href"), &s(i, "/body"), ""))
+            .collect()),
+        ("missing", _) => Err(RefError::Lookup(format!(
+            "DDGS isn’t installed for {python}. Install it with: {python} -m pip install ddgs"
+        ))),
+        ("DDGSException", "No results found.") => Err(RefError::Lookup(
+            "DDGS found nothing. The search engines behind it may be limiting requests: try again in a minute, or reword the search.".into(),
+        )),
+        (error, message) => Err(RefError::Lookup(format!(
+            "DDGS failed: {}",
+            if message.is_empty() { error } else { message }
         ))),
     }
 }
@@ -640,4 +724,33 @@ pub async fn web_search(
         }
     });
     Ok(futures::future::join_all(upgraded).await)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ddgs_answers_read_as_2_8_read_them() {
+        let hits = ddgs_answer(
+            "noise\n{\"results\":[{\"title\":\"Transformers\",\"href\":\"https://example.org/t\",\"body\":\"About them\"}]}\n",
+            "python3",
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(hits[0].rec.title, "Transformers");
+        assert_eq!(hits[0].rec.url, "https://example.org/t");
+        assert_eq!(hits[0].summary, "About them");
+        let said = |out: &str| {
+            ddgs_answer(out, "python3")
+                .err()
+                .map(|e| e.to_string())
+                .unwrap_or_default()
+        };
+        assert!(said("{\"error\":\"missing\"}").contains("python3 -m pip install ddgs"));
+        assert!(
+            said("{\"error\":\"DDGSException\",\"message\":\"No results found.\"}")
+                .contains("DDGS found nothing")
+        );
+        assert!(said("Traceback").contains("DDGS failed: Traceback"));
+    }
 }

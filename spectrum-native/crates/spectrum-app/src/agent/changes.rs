@@ -72,6 +72,7 @@ impl AgentPanel {
 
     pub(super) fn close_review(&mut self, cx: &mut Context<Self>) {
         self.review = None;
+        self.compare = None;
         cx.notify();
     }
 

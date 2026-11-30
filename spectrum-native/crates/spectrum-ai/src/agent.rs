@@ -12,6 +12,7 @@ mod context;
 mod drafts;
 mod edit;
 pub(crate) mod outside;
+mod preview;
 mod project;
 mod registry;
 mod search;
@@ -38,6 +39,7 @@ pub use context::project_context;
 pub use drafts::{OpenDraft, ToolError};
 pub use edit::{Replaced, apply_patch, path_from_patch, replace_exact};
 pub use outside::{DATA_RULE, SKILL_RULE, skill_text, untrusted};
+pub use preview::{Side, review_pdf, write_copy};
 pub use project::{DocKind, main_file, project_map};
 pub use registry::{
     ENGINES, Field, HOST_TOOLS, JOB_TOOLS, Kind, MAX_MEMORY_CHARS, MAX_PLAN_STEP, MAX_PLAN_STEPS,

@@ -1,6 +1,7 @@
 //! Tools › Logs (2.8's `LogsTab.tsx`, Blueprint 7): what the compile is doing while it runs, the last
 //! compile's errors, warnings and bad boxes in groups with a filter, each row going to its line, Biber's
-//! download when Tectonic needs it, and the whole log. Fix with AI arrives with the assistant (session 6).
+//! download when Tectonic needs it, and the whole log. Fix with AI (one finding, or all) is a task for the
+//! Spectrum agent, which compiles its fix on its copy before offering it (D5).
 
 use super::{Jump, WorkspaceView};
 use gpui_kit::{
@@ -27,6 +28,52 @@ pub(super) enum Group {
     Error,
     Warning,
     BadBox,
+}
+
+/// 2.8's words for Fix with AI: one finding in its file's language and place, else all errors (or, with none,
+/// the warnings).
+pub(super) fn fix_prompt(
+    finding: Option<&Diagnostic>,
+    errors: bool,
+    main: Option<&std::path::Path>,
+) -> String {
+    let Some(d) = finding else {
+        return if errors {
+            "Diagnose the errors in the compile log and fix them. Ignore warnings. Propose patches that can be applied.".into()
+        } else {
+            "Fix the warnings in the compile log (overfull/underfull boxes, undefined references and citations). Propose patches that can be applied.".into()
+        };
+    };
+    let file = d
+        .path
+        .as_deref()
+        .or(main)
+        .map(super::compile::slashed)
+        .unwrap_or_default();
+    let language = spectrum_ai::agent::DocKind::of(&file)
+        .unwrap_or(spectrum_ai::agent::DocKind::Latex)
+        .name();
+    let place: Vec<String> = [
+        d.path.as_deref().map(super::compile::slashed),
+        d.line.map(|l| format!("line {l}")),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    let severity = if d.severity == Severity::Error {
+        "error"
+    } else {
+        "warning"
+    };
+    let place = if place.is_empty() {
+        String::new()
+    } else {
+        format!(" ({})", place.join(", "))
+    };
+    format!(
+        "Fix this {language} {severity}: {}{place}. Propose a patch that can be applied.",
+        d.message
+    )
 }
 
 pub(super) fn group_of(d: &Diagnostic) -> Group {
@@ -189,11 +236,46 @@ impl WorkspaceView {
                     .text_color(theme.text_tertiary)
                     .child(place),
             )
+            .when(group != Group::BadBox, |d| {
+                let finding = diagnostic.clone();
+                d.child(
+                    div()
+                        .id(("log-fix", ix))
+                        .flex_none()
+                        .text_color(theme.text_secondary)
+                        .hover(gpui_kit::Styled::underline)
+                        .child("Fix with AI")
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            cx.stop_propagation();
+                            this.fix_with_ai(Some(&finding), window, cx);
+                        })),
+                )
+            })
             .on_click(cx.listener(move |this, _, window, cx| {
                 if let Some((path, line)) = &target {
                     this.jump_to(path, Jump::Line(*line), window, cx);
                 }
             }))
+    }
+
+    /// Fix with AI: one finding (“Fix this LaTeX error: …”) or all of them, as a task for the Spectrum agent.
+    pub(super) fn fix_with_ai(
+        &mut self,
+        finding: Option<&Diagnostic>,
+        window: &mut gpui_kit::Window,
+        cx: &mut Context<Self>,
+    ) {
+        let prompt = fix_prompt(
+            finding,
+            counts(&self.diagnostics)[0] > 0,
+            self.main_file.as_deref(),
+        );
+        self.set_agent_open(true, window, cx);
+        if let Some(agent) = &self.agent {
+            agent.panel.update(cx, |p, cx| {
+                p.take_task(&prompt, "", None, false, None, window, cx);
+            });
+        }
     }
 
     fn pill(
@@ -260,6 +342,13 @@ impl WorkspaceView {
                 )
             }))
             .child(div().flex_1())
+            .when(errors + warnings > 0, |d| {
+                d.child(
+                    Self::pill("log-fix-all", "Fix all with AI".to_owned(), false, theme).on_click(
+                        cx.listener(|this, _, window, cx| this.fix_with_ai(None, window, cx)),
+                    ),
+                )
+            })
             .child(
                 Self::pill("log-raw", "Full log".to_owned(), self.raw_log, theme).on_click(
                     cx.listener(|this, _, _, cx| {
@@ -479,5 +568,18 @@ mod tests {
         assert!(Group::BadBox.shown_by(LogFilter::All));
         assert!(Group::BadBox.shown_by(LogFilter::Boxes));
         assert!(!Group::Warning.shown_by(LogFilter::Boxes));
+    }
+
+    #[test]
+    fn fix_with_ai_reads_as_2_8s() {
+        let mut d = finding(Severity::Error, DiagnosticKind::General);
+        d.message = "Undefined control sequence".into();
+        d.path = Some("ch/intro.tex".into());
+        d.line = Some(12);
+        assert_eq!(
+            fix_prompt(Some(&d), true, None),
+            "Fix this LaTeX error: Undefined control sequence (ch/intro.tex, line 12). Propose a patch that can be applied."
+        );
+        assert!(fix_prompt(None, false, None).starts_with("Fix the warnings"));
     }
 }

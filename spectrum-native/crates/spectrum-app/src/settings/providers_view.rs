@@ -458,7 +458,8 @@ impl SettingsView {
         out.into_any_element()
     }
 
-    /// The key, address and region of a connection.
+    /// The key, address and region of a connection, and Test connection.
+    #[allow(clippy::too_many_lines)]
     fn creds_form(
         &mut self,
         ix: usize,
@@ -568,6 +569,10 @@ impl SettingsView {
             window,
             cx,
         );
+        let test = self.state.tests.get(&conn.at).cloned();
+        let testing = matches!(test, Some(None));
+        let said = test.flatten();
+        let target = conn.clone();
         out.child(setting_row(
             theme,
             "Endpoint",
@@ -579,7 +584,146 @@ impl SettingsView {
             false,
             field_box(theme, 260.).child(Input::new(&endpoint).appearance(false)),
         ))
+        .child(setting_row(
+            theme,
+            "Test connection",
+            "Asks for the provider’s model list; no message is sent",
+            false,
+            PillButton::secondary(
+                SharedString::from(format!("provider-test-{ix}")),
+                if testing {
+                    "Testing…"
+                } else {
+                    "Test connection"
+                },
+            )
+            .disabled(testing)
+            .on_click(cx.listener(move |this, _, _, cx| this.test_connection(&target, cx))),
+        ))
+        .when_some(said, |d, t| {
+            d.child(
+                div()
+                    .px(px(8.))
+                    .pb(px(6.))
+                    .text_size(px(11.))
+                    .text_color(if t.ok { theme.green } else { theme.red })
+                    .child(t.message),
+            )
+        })
         .into_any_element()
+    }
+
+    /// Test connection: the provider's model list asked for with the saved key; nothing is sent to a model.
+    fn test_connection(&mut self, conn: &Connection, cx: &mut Context<Self>) {
+        let at = conn.at.clone();
+        if matches!(self.state.tests.get(&at), Some(None)) {
+            return;
+        }
+        self.state.tests.insert(at.clone(), None);
+        cx.notify();
+        let (paths, provider, endpoint, key) = (
+            self.paths.clone(),
+            conn.id.clone(),
+            conn.endpoint.clone(),
+            conn.key.clone(),
+        );
+        cx.spawn(async move |this, cx| {
+            let key = cx
+                .background_spawn(async move {
+                    let keys = spectrum_core::keystore::KeyStore::new(
+                        spectrum_core::keystore::SystemSecretStore::new(&paths),
+                    );
+                    match keys.with_keys(Value::String(key)) {
+                        Ok(Value::String(k)) => k,
+                        _ => String::new(),
+                    }
+                })
+                .await;
+            let provider = if provider == CUSTOM {
+                String::new()
+            } else {
+                provider
+            };
+            let result = spawn_tokio(async move {
+                spectrum_ai::test_connection(&provider, &endpoint, &key).await
+            })
+            .await
+            .unwrap_or_else(|e| spectrum_ai::ConnectionTest {
+                message: e.to_string(),
+                ..spectrum_ai::ConnectionTest::default()
+            });
+            let _ = this.update(cx, |v, cx| {
+                v.state.tests.insert(at, Some(result));
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Opens a connection's form with a Test connection answer (snapshots).
+    pub fn show_connection_test(
+        &mut self,
+        at: &str,
+        result: spectrum_ai::ConnectionTest,
+        cx: &mut Context<Self>,
+    ) {
+        self.state.connecting = Some(at.to_owned());
+        self.state.tests.insert(at.to_owned(), Some(result));
+        cx.notify();
+    }
+
+    /// Asks a live provider (Ollama) for the models it has now.
+    fn refresh_live(&mut self, conn: &Connection, cx: &mut Context<Self>) {
+        let Some(preset) = conn.preset().filter(|p| p.live) else {
+            return;
+        };
+        let (at, endpoint) = (conn.at.clone(), conn.endpoint.clone());
+        self.state
+            .live
+            .insert(at.clone(), Err("Asking for its models…".into()));
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let found = spawn_tokio(async move {
+                spectrum_ai::LlmClient::new()
+                    .list_live_models(preset, &endpoint)
+                    .await
+                    .map(|l| l.models)
+                    .map_err(|e| e.to_string())
+            })
+            .await
+            .map_err(|e| e.to_string())
+            .and_then(|r| r);
+            let _ = this.update(cx, |v, cx| {
+                v.state.live.insert(at, found);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// A connection's models: a live server's own list once it answered, else the preset's; then the ids Test
+    /// connection found that neither has, plainly by id.
+    fn models_of(&self, c: &Connection) -> Vec<spectrum_ai::Model> {
+        let mut out = match (self.state.live.get(&c.at), c.preset()) {
+            (Some(Ok(live)), _) => live.clone(),
+            (_, Some(p)) => p.models.clone(),
+            (_, None) => Vec::new(),
+        };
+        if let Some(Some(test)) = self.state.tests.get(&c.at) {
+            for id in &test.models {
+                if !out.iter().any(|m| m.id == *id) {
+                    out.push(spectrum_ai::Model {
+                        id: id.clone(),
+                        label: id.clone(),
+                        note: String::new(),
+                        vision: false,
+                        levels: Vec::new(),
+                        effort: spectrum_ai::EffortLevel::Medium,
+                    });
+                }
+            }
+        }
+        out
     }
 
     pub(super) fn providers_section(
@@ -707,21 +851,20 @@ impl SettingsView {
         let mut options: Vec<(usize, String, String)> = Vec::new();
         for (ix, c) in conns.iter().enumerate() {
             let name = connection_name(c);
-            if let Some(p) = c.preset() {
-                options.extend(
-                    p.models
-                        .iter()
-                        .map(|m| (ix, m.id.clone(), format!("{name} · {}", m.label))),
-                );
-            } else {
-                let model = if c.uses.contains(&Use::Main) {
-                    self.settings.llm_model.clone()
-                } else {
-                    String::new()
-                };
-                if !model.is_empty() {
-                    options.push((ix, model.clone(), format!("{name} · {model}")));
-                }
+            let models = self.models_of(c);
+            options.extend(
+                models
+                    .iter()
+                    .map(|m| (ix, m.id.clone(), format!("{name} · {}", m.label))),
+            );
+            // a model typed for a server Spectrum has no list of stays in the menu
+            let typed = &self.settings.llm_model;
+            if c.preset().is_none()
+                && c.uses.contains(&Use::Main)
+                && !typed.is_empty()
+                && !models.iter().any(|m| m.id == *typed)
+            {
+                options.push((ix, typed.clone(), format!("{name} · {typed}")));
             }
         }
         let mut out = div();
@@ -860,9 +1003,30 @@ impl SettingsView {
             })
             .collect();
         for c in &conns {
-            let Some(p) = c.preset() else { continue };
             let provider_name = connection_name(c);
-            for m in &p.models {
+            if c.preset().is_some_and(|p| p.live) {
+                if !self.state.live.contains_key(&c.at) {
+                    self.refresh_live(c, cx);
+                }
+                let said = match self.state.live.get(&c.at) {
+                    Some(Err(why)) => why.clone(),
+                    Some(Ok(list)) => format!("{} models on the server", list.len()),
+                    None => String::new(),
+                };
+                let target = c.clone();
+                out = out.child(setting_row(
+                    theme,
+                    provider_name.clone(),
+                    said,
+                    false,
+                    PillButton::secondary(
+                        SharedString::from(format!("live-refresh-{}", c.at)),
+                        "Refresh",
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| this.refresh_live(&target, cx))),
+                ));
+            }
+            for m in &self.models_of(c) {
                 if !matches_model_filter(&query, &provider_name, &m.label, &m.id, &m.note) {
                     continue;
                 }

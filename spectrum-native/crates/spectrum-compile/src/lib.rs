@@ -50,7 +50,9 @@ pub use synctex::{
     EditHit, SyncBox, SyncHit, Synctex, SynctexError, SynctexStore, decode_synctex,
     windows_code_page_label,
 };
-pub use system_check::{Check, CheckStatus, SystemChecker, SystemReport, parse_version, tex_name};
+pub use system_check::{
+    Check, CheckStatus, SystemChecker, SystemReport, parse_version, python_program, tex_name,
+};
 pub use trust::{is_trusted, set_trusted};
 pub use warm_up::{WarmUpState, tectonic_online, warm_up_state, warm_up_tectonic};
 

@@ -4,6 +4,7 @@
 //! log. Edits come back as SEARCH/REPLACE blocks, which the workspace shows in the editor as hunks to
 //! accept or reject. The words of every request are `spectrum_ai::assistant`'s.
 
+mod chats;
 pub(crate) mod markdown;
 pub(crate) mod maths;
 #[cfg(test)]
@@ -35,6 +36,8 @@ use spectrum_ui::input::{InputEvent, TextareaState};
 
 use markdown::Block;
 
+use crate::agent::thread as agent_thread;
+
 /// Where a request's answer comes from: the provider the settings name for `role` (see
 /// [`provider_source`]), or a scripted model in a test.
 pub type Source = Rc<dyn Fn(ModelRole, Request) -> EventStream>;
@@ -62,6 +65,10 @@ pub enum AssistantEvent {
     ShowInstructions,
     /// The header's References Helper tab.
     ShowReferences,
+    /// A task for the Spectrum agent (Translate's Whole project, A2).
+    AgentTask(String),
+    /// This chat goes on in the Spectrum agent, as a thread there (A5).
+    ContinueInAgent(String),
 }
 
 /// One message of the chat.
@@ -132,6 +139,10 @@ pub struct AssistantPanel {
     scroll: ScrollHandle,
     /// The persona, a `/` skill and the project's notes (session 6g).
     told: told::Told,
+    /// The chat as kept with the project, the others, and the model menu (A7, A9, A15).
+    chats: chats::Chats,
+    /// Translate's scope: the whole project (the agent's) rather than the selection or file.
+    pub(crate) translate_project: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -183,6 +194,8 @@ impl AssistantPanel {
             spent: 0.,
             scroll: ScrollHandle::new(),
             told: told::Told::default(),
+            chats: chats::Chats::default(),
+            translate_project: false,
             _subscriptions: subscriptions,
         }
     }
@@ -233,6 +246,14 @@ impl AssistantPanel {
         let note = self.input.read(cx).value().trim().to_owned();
         self.input
             .update(cx, |input, cx| input.set_value("", window, cx));
+        // the whole project is the agent's work: it reads and edits every file
+        if let (true, assistant::QuickAction::Translate(to)) = (self.translate_project, &action) {
+            let path = (self.context)(cx).map(|c| c.path).unwrap_or_default();
+            cx.emit(AssistantEvent::AgentTask(
+                assistant::translate_project_prompt(&path, to, &note),
+            ));
+            return;
+        }
         self.send(Ask::Quick { action, note }, cx);
     }
 
@@ -270,14 +291,18 @@ impl AssistantPanel {
         let settings = cx
             .try_global::<crate::shell::Paths>()
             .and_then(|p| spectrum_core::settings::load_app_settings(&p.0.settings_file()).ok());
-        let effort = settings
-            .as_ref()
-            .map_or(spectrum_ai::Effort::Default, |s| ModelRole::Main.effort(s));
+        self.read_models(cx);
+        let effort = if settings.is_some() {
+            self.chat_effort()
+        } else {
+            spectrum_ai::Effort::Default
+        };
         self.effort = Some(effort);
         context.instructions = self.told_instructions(settings.as_ref());
         // a `/` skill goes with this request only
         self.told.skill = None;
-        let request = assistant::request(&ask, &context, &history, effort);
+        let mut request = assistant::request(&ask, &context, &history, effort);
+        request.model = self.chat_model();
         let cancel = request.cancel.clone();
         self.entries
             .push(Entry::user(ask.label(selection.is_some())));
@@ -329,6 +354,15 @@ impl AssistantPanel {
         self.entries.clear();
         self.fix_offer = false;
         self.spent = 0.;
+        let model = self.chats.thread.model.take();
+        let effort = self.chats.thread.effort.take();
+        // a new chat keeps the model and effort chosen last
+        self.chats.thread = agent_thread::Thread {
+            model,
+            effort,
+            ..agent_thread::Thread::default()
+        };
+        self.chats.reset_base();
         cx.notify();
     }
 
@@ -404,6 +438,10 @@ impl AssistantPanel {
             cx.notify();
             return;
         }
+        self.save_chat(cx);
+        let Some(e) = self.entries.get_mut(entry) else {
+            return;
+        };
         self.scroll.scroll_to_bottom();
         let answer = assistant::parse_answer(&e.text);
         if answer.blocks.is_empty() {
@@ -567,6 +605,10 @@ pub fn provider_source(paths: Option<AppPaths>) -> Source {
                 }
                 Err(_) => return,
             };
+            let mut config = config;
+            if let Some(model) = request.model.clone().filter(|m| !m.trim().is_empty()) {
+                config.model = model;
+            }
             let mut stream = spectrum_ai::LlmClient::new().stream(config, request);
             while let Some(event) = stream.next().await {
                 if tx.unbounded_send(event).is_err() {

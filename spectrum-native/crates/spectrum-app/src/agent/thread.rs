@@ -321,6 +321,23 @@ fn chat_file(root: &Path, id: &str) -> Result<PathBuf, String> {
 
 /// The agent's threads and the Edit chats, newest first (a sync app's conflict copy isn't listed twice).
 pub fn list(root: &Path) -> Vec<Summary> {
+    summaries(root, true)
+}
+
+/// The Assistant's chats (2.8's Assistant and References chats), newest first (A7).
+pub fn list_chats(root: &Path) -> Vec<Summary> {
+    summaries(root, false)
+}
+
+/// Deletes a chat's file.
+pub fn delete(root: &Path, id: &str) -> Result<(), String> {
+    match std::fs::remove_file(chat_file(root, id)?) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+        _ => Ok(()),
+    }
+}
+
+fn summaries(root: &Path, agent: bool) -> Vec<Summary> {
     let mut out: Vec<Summary> = std::fs::read_dir(chats_dir(root))
         .into_iter()
         .flatten()
@@ -333,9 +350,19 @@ pub fn list(root: &Path) -> Vec<Summary> {
                 return None;
             }
             let edit_chat = !thread.agent && is_edit_chat(&thread.messages);
-            (thread.agent || edit_chat).then(|| Summary {
+            let theirs = if agent {
+                thread.agent || edit_chat
+            } else {
+                !thread.agent && !edit_chat && !thread.messages.is_empty()
+            };
+            theirs.then(|| Summary {
                 title: if thread.title.is_empty() {
-                    "Untitled thread".into()
+                    if agent {
+                        "Untitled thread"
+                    } else {
+                        "Untitled chat"
+                    }
+                    .into()
                 } else {
                     thread.title
                 },

@@ -25,7 +25,9 @@ the crate; the ledger links here.
   `mark_in_bib`, `get/list/update/delete_session`, `add_results`. `ResearchKeys::from_settings(&AppSettings, &KeyStore)`
   (`source_keys`, `source_key(id)`); `set_source_key(settings_file, &KeyStore, id, key)` (key in the keystore, reference in
   settings' `researchSourceKeys`). Agent tasks: `deep_research`, `related_work`, `verify_claims` → `ResearchTask { title, skill,
-  persona, plan, prompt, research }`.
+  persona, plan, prompt, research }`. A result's files (RS7): `open_note(root, id, rid)` (`research/notes/<stem>.md`, made
+  once) and `fetch_pdf(&Http, root, id, rid, unpaywall_email)` (arXiv, Unpaywall, the open copy → `research/papers/`) →
+  `KeptFile { path, existing }`; `note_text(&ResearchResult, &ResearchSession)`. Web search's `ddgs` runs Python's `ddgs`.
 - `suggest_citations(&Resolver, Option<&SearchConfig>, Option<&Model>, passage, max)` → `Suggested { queries, papers: Vec<Suggestion>,
   note }` (Find citations for selection). Claims ledger (`.spectrum/research/claims/<id>.json`, 2.8's): `list_claims`, `delete_claim`,
   `ordered_claims(&rows, worst)`, `ledger_counts`, `ledger_markdown`, `claim_todo`; `ClaimRow`, `Rating`, `ReadIn`.

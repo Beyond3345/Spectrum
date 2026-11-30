@@ -48,7 +48,7 @@ pub struct Services<'a> {
 }
 
 // ponytail: one lock for every session's read-merge-write (searches run outside it); per file if it bites
-static LOCK: Mutex<()> = Mutex::const_new(());
+pub(super) static LOCK: Mutex<()> = Mutex::const_new(());
 
 fn valid_id(id: &str) -> bool {
     (1..=64).contains(&id.len())
@@ -75,7 +75,7 @@ fn read_session(root: &Path, id: &str) -> Result<ResearchSession, RefError> {
         .map_err(|_| RefError::NotFound("That research session wasn’t found.".into()))
 }
 
-fn write_session(root: &Path, session: &ResearchSession) -> Result<(), RefError> {
+pub(super) fn write_session(root: &Path, session: &ResearchSession) -> Result<(), RefError> {
     let file = session_file(root, &session.id)?;
     let dir = file.parent().unwrap_or(root);
     std::fs::create_dir_all(dir).map_err(|e| RefError::io("create", dir, e))?;

@@ -26,15 +26,9 @@ impl AgentPanel {
         }
         let text = self.input.read(cx).value().trim().to_owned();
         if self.running.is_some() {
-            // steer: read by the model between its steps (AG15)
-            if !text.is_empty()
-                && let Some(running) = &self.running
-            {
-                running
-                    .steer
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .push(text);
+            // it waits in the queue, for Steer now or the next turn (AG15)
+            if !text.is_empty() {
+                self.queue_message(text, cx);
                 self.input.update(cx, |i, cx| i.set_value("", window, cx));
             }
             return;
@@ -120,11 +114,16 @@ impl AgentPanel {
             .find(|m| !m.user())
             .map(|m| thread::resume_note(&m.meta()))
             .unwrap_or_default();
-        let prompt = if next.resume && conversation.is_none() && !resume_note.is_empty() {
+        let mut prompt = if next.resume && conversation.is_none() && !resume_note.is_empty() {
             resume_note
         } else {
             text
         };
+        // a research session's papers are text from outside, marked as such
+        if let Some(session) = self.research.take() {
+            prompt.push_str("\n\n[Research session]\n");
+            prompt.push_str(&spectrum_ai::agent::untrusted("research session", &session));
+        }
         let plan: Vec<PlanEntry> = next
             .plan
             .clone()
@@ -195,6 +194,7 @@ impl AgentPanel {
         let (mut events, ended) = run::start(run::Start {
             turn,
             model: self.model.clone(),
+            model_id: Some(self.model_now().to_owned()).filter(|m| *m != self.settings_model),
             paths,
             link,
             conversation,
@@ -230,6 +230,14 @@ impl AgentPanel {
     }
 
     fn heard(&mut self, event: AgentEvent, cx: &mut Context<Self>) {
+        if let AgentEvent::User {
+            text,
+            steered: true,
+        } = &event
+            && super::queue::heard(&mut self.queue, text)
+        {
+            self.save_queue(cx);
+        }
         if let Some(running) = &mut self.running {
             running.live.add(event);
             self.scroll.scroll_to_bottom();
@@ -266,18 +274,25 @@ impl AgentPanel {
         let Some(mut running) = self.running.take() else {
             return;
         };
+        let mut next = None;
         running.live.end();
         let ms = u64::try_from(running.began.elapsed().as_millis()).unwrap_or(u64::MAX);
         let message = match ended {
-            Err(err) => ChatMessage::new(
-                false,
-                format!("Request failed: {err}"),
-                Some(Meta {
-                    error: true,
-                    ms: Some(ms),
-                    ..Meta::default()
-                }),
-            ),
+            Err(err) => {
+                // a failed request: what was handed over waits again
+                for q in &mut self.queue {
+                    q.steering = false;
+                }
+                ChatMessage::new(
+                    false,
+                    format!("Request failed: {err}"),
+                    Some(Meta {
+                        error: true,
+                        ms: Some(ms),
+                        ..Meta::default()
+                    }),
+                )
+            }
             Ok(run::Ended {
                 result,
                 conversation,
@@ -291,13 +306,12 @@ impl AgentPanel {
                     stopped,
                     !result.changes.is_empty(),
                 );
-                // messages that came too late for the turn go back in the box
-                if !result.unsent.is_empty() {
-                    let late = result.unsent.join("\n\n");
-                    self.thread
-                        .messages
-                        .push(ChatMessage::new(true, late, None));
-                }
+                // messages steered too late wait again; after a turn that ended as it should, the next goes
+                next = super::queue::after_turn(
+                    &mut self.queue,
+                    &result.unsent,
+                    result.ok && result.incomplete.is_none() && result.ask.is_none() && !stopped,
+                );
                 let meta = Meta {
                     changes: result
                         .changes
@@ -362,11 +376,15 @@ impl AgentPanel {
             }
         };
         self.thread.messages.push(message);
+        super::queue::write(&mut self.thread, &self.queue);
         self.save_thread(cx);
         self.refresh_tray(cx);
         self.scroll.scroll_to_bottom();
         cx.emit(AgentPanelEvent::Changed);
         cx.notify();
+        if let Some(text) = next {
+            self.send(text, &Next::default(), cx);
+        }
     }
 
     // ── plans and questions ──

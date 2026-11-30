@@ -449,6 +449,9 @@ impl WorkspaceView {
         // its labels, commands and keys, for the other files' completions
         self.reload_language_words(cx);
         self.github_saved(cx);
+        if self.docs[ix].rel.extension().is_some_and(|e| e == "bib") {
+            self.zotero_follow(cx);
+        }
     }
 
     pub(super) fn doc_closed(&mut self, ix: usize) {

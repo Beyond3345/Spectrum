@@ -175,6 +175,7 @@ pub struct MenuItem {
     checked: Option<bool>,
     disabled: bool,
     destructive: bool,
+    key: Option<char>,
     on_click: Option<Click>,
 }
 
@@ -187,8 +188,15 @@ impl MenuItem {
             checked: None,
             disabled: false,
             destructive: false,
+            key: None,
             on_click: None,
         }
+    }
+
+    /// A key that chooses this item while the menu is open (the model menu's 1 to 9), shown at its right.
+    pub fn key(mut self, key: char) -> Self {
+        self.key = Some(key);
+        self
     }
 
     /// A tick in the leading column, and announced as a checked menu item.
@@ -375,6 +383,11 @@ impl Menu {
     }
 
     fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(ix) = keyed(&self.entries, &event.keystroke) {
+            cx.stop_propagation();
+            self.choose(ix, window, cx);
+            return;
+        }
         let Some(key) = MenuKey::from_keystroke(&event.keystroke) else {
             return;
         };
@@ -498,6 +511,13 @@ impl Menu {
                     .truncate()
                     .child(item.label.clone()),
             )
+            .children(item.key.map(|key| {
+                div()
+                    .flex_none()
+                    .text_size(px(11.))
+                    .text_color(theme.text_tertiary)
+                    .child(key.to_string())
+            }))
             .into_any_element()
     }
 }
@@ -557,6 +577,20 @@ impl Render for Menu {
     }
 }
 
+/// The item an unmodified keystroke chooses by its own key, if one has it.
+fn keyed(entries: &[MenuEntry], keystroke: &Keystroke) -> Option<usize> {
+    if keystroke.modifiers.modified() {
+        return None;
+    }
+    let mut chars = keystroke.key.chars();
+    let (Some(typed), None) = (chars.next(), chars.next()) else {
+        return None;
+    };
+    entries.iter().position(
+        |entry| matches!(entry, MenuEntry::Item(item) if item.key == Some(typed) && !item.disabled),
+    )
+}
+
 /// The keyboard's view of a menu's entries.
 fn rows_of(entries: &[MenuEntry]) -> Vec<MenuRow> {
     entries
@@ -586,6 +620,20 @@ mod tests {
             MenuRow::Item { enabled: true },
         ]
         .to_vec()
+    }
+
+    #[test]
+    fn an_items_own_key_chooses_it() {
+        let entries = vec![
+            MenuEntry::Heading("Model".into()),
+            MenuItem::new("A").key('1').into(),
+            MenuItem::new("B").key('2').disabled(true).into(),
+        ];
+        let stroke = |s: &'static str| Keystroke::parse(s).unwrap();
+        assert_eq!(keyed(&entries, &stroke("1")), Some(1));
+        assert_eq!(keyed(&entries, &stroke("2")), None);
+        assert_eq!(keyed(&entries, &stroke("cmd-1")), None);
+        assert_eq!(keyed(&entries, &stroke("down")), None);
     }
 
     fn selected(nav: &mut MenuNav, rows: &[MenuRow], key: MenuKey) -> Option<usize> {

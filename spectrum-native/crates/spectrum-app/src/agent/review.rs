@@ -452,6 +452,19 @@ impl AgentPanel {
                     ),
             )
             .child(
+                button(
+                    "agent-compare-pdf",
+                    if self.compare.is_some() {
+                        "Changes"
+                    } else {
+                        "PDF before and after"
+                    },
+                    Tone::Plain,
+                    theme,
+                )
+                .on_click(cx.listener(|this, _, _, cx| this.toggle_compare(cx))),
+            )
+            .child(
                 button("agent-apply-all", "Apply all", Tone::Apply, theme)
                     .on_click(cx.listener(|this, _, _, cx| this.settle_all(true, cx))),
             )
@@ -476,7 +489,10 @@ impl AgentPanel {
                 .flex()
                 .flex_col()
                 .child(header)
-                .child(list)
+                .child(match self.compare_view(theme) {
+                    Some(compare) => compare,
+                    None => list.into_any_element(),
+                })
                 .child(keys)
                 .into_any_element(),
         )

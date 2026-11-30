@@ -500,6 +500,9 @@ impl ShellView {
                 crate::settings::apply::refresh_transparency(cx);
                 if !recent {
                     this.follow_settings(false, std::time::Duration::ZERO, window, cx);
+                    if let Screen::Workspace(w) = &this.screen {
+                        w.update(cx, WorkspaceView::zotero_follow);
+                    }
                 }
             }
         });
@@ -665,6 +668,7 @@ impl ShellView {
             return;
         }
         let workspace = cx.new(|cx| WorkspaceView::new(root, window, cx));
+        workspace.update(cx, WorkspaceView::zotero_follow);
         self.screen_sub = Some(cx.subscribe_in(
             &workspace,
             window,
