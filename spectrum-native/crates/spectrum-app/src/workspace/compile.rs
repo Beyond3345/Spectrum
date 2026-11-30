@@ -62,7 +62,36 @@ fn find_toolchain(paths: Option<AppPaths>) -> Option<Arc<Toolchain>> {
     tools
         .typst_fonts
         .extend(super::jyutping_compile::bundled_cjk_fonts());
+    #[cfg(target_os = "macos")]
+    if let Some(sandbox) = &tools.sandbox {
+        sandbox.set_tectonic_gate(spectrum_compile::TectonicGate(Box::new(|| {
+            Box::pin(tectonic_gate())
+        })));
+    }
     Some(Arc::new(tools))
+}
+
+/// Behind the user's proxy: the port of the one gate every confined Tectonic downloads through, to its hosts
+/// and on through the proxy, opened the first time one needs it (2.8's `tectonicGate`); `None` without a proxy.
+#[cfg(target_os = "macos")]
+async fn tectonic_gate() -> Option<u16> {
+    use spectrum_ai::network::{Gate, GateOptions, open_gate};
+    static GATE: tokio::sync::OnceCell<Gate> = tokio::sync::OnceCell::const_new();
+    spectrum_core::net::current_proxy()?;
+    let gate = GATE
+        .get_or_try_init(|| {
+            open_gate(GateOptions {
+                hosts: Some(Arc::new(|| {
+                    spectrum_compile::TECTONIC_HOSTS.map(str::to_owned).to_vec()
+                })),
+                proxy: Some(Arc::new(spectrum_core::net::current_proxy)),
+                ..GateOptions::default()
+            })
+        })
+        .await
+        .inspect_err(|err| tracing::warn!(%err, "couldn't open Tectonic's gate"))
+        .ok()?;
+    Some(gate.port())
 }
 
 /// Finds the engines again at the next compile (after a download).
