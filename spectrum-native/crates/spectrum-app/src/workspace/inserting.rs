@@ -39,6 +39,37 @@ fn slash(path: &Path) -> String {
 }
 
 impl WorkspaceView {
+    /// The right-click menu's Jyutping wraps (2.8's `jyutpingWrapNow`): the selection in a
+    /// `jyutpingscope` or in `\xjyutping*{…}`, as one undo step, the cursor where 2.8 put it.
+    pub(super) fn jyutping_wrap(
+        &mut self,
+        kind: spectrum_convert::jyutping::WrapKind,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(doc) = self.active() else {
+            return;
+        };
+        let editor = doc.editor.clone();
+        editor.update(cx, |editor, cx| {
+            let range = editor.selections().primary().range();
+            if range.is_empty() {
+                return;
+            }
+            let text = editor.document().read(cx).buffer().text();
+            let wrap =
+                spectrum_convert::jyutping::jyutping_wrap(&text, range.start, range.end, kind);
+            editor.edit(
+                spectrum_editor::Transaction::new(vec![spectrum_editor::Edit::new(
+                    wrap.from..wrap.to,
+                    &wrap.insert,
+                )])
+                .with_selections(spectrum_editor::SelectionSet::cursor(wrap.cursor))
+                .with_kind(spectrum_editor::EditKind::Other),
+                cx,
+            );
+        });
+    }
+
     /// The open document's language, when one is open.
     #[allow(
         clippy::option_option,
@@ -68,6 +99,7 @@ impl WorkspaceView {
                 .map(|i| slash(&i.rel))
                 .collect(),
             main_dir: main.parent().map(slash).unwrap_or_default(),
+            typst_version: self.options.typst_version.clone(),
         }
     }
 

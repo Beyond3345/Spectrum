@@ -51,6 +51,7 @@ pub mod slider {
 
 /// Resizable pane groups (the workspace's sidebar | editor | PDF split).
 pub mod resizable {
+    pub use gpui_kit::base::ResizablePanelEvent;
     use gpui_kit::base::{ResizablePanelGroup, ResizeHandleState};
     pub use gpui_kit::component::{ResizableState, resizable_panel};
     use gpui_kit::{ElementId, IntoElement, ParentElement, Styled, div, px};

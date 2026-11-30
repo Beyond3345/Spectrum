@@ -35,6 +35,30 @@ pub fn flush_all(cx: &mut App) -> Vec<(PathBuf, String)> {
     failed
 }
 
+/// Runs `f` on the workspace of every main window that has a project open.
+pub fn each_workspace(
+    cx: &mut App,
+    mut f: impl FnMut(
+        &mut crate::workspace::WorkspaceView,
+        &mut gpui_kit::Window,
+        &mut gpui_kit::Context<crate::workspace::WorkspaceView>,
+    ),
+) {
+    for handle in cx.windows() {
+        let _ = handle.update(cx, |root, window, cx| {
+            let Some(workspace) = root
+                .downcast::<Root>()
+                .ok()
+                .and_then(|root| root.read(cx).view().clone().downcast::<ShellView>().ok())
+                .and_then(|shell| shell.read(cx).workspace())
+            else {
+                return;
+            };
+            workspace.update(cx, |workspace, cx| f(workspace, window, cx));
+        });
+    }
+}
+
 /// What the dialog says about `failed`.
 pub fn failure_text(failed: &[(PathBuf, String)]) -> String {
     let files: Vec<String> = failed
@@ -79,6 +103,7 @@ pub fn on_app_quit(cx: &mut App) -> impl Future<Output = ()> + use<> {
     if !failed.is_empty() {
         tracing::error!(?failed, "quitting: changes weren't saved");
     }
+    spectrum_compile::stop_typst_watch(None);
     std::future::ready(())
 }
 

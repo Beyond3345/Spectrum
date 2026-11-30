@@ -68,7 +68,7 @@ fn extension(rel: &Path) -> String {
 
 /// Replaces a document's text with a file's, changing only what differs so the cursor and the
 /// scroll stay where they can, and marks it saved.
-fn replace_text(document: &Entity<SharedDocument>, new: &str, cx: &mut gpui_kit::App) {
+pub(super) fn replace_text(document: &Entity<SharedDocument>, new: &str, cx: &mut gpui_kit::App) {
     let new = new.replace("\r\n", "\n").replace('\r', "\n");
     let old = document.read(cx).buffer().text();
     let mut prefix = old
@@ -312,6 +312,10 @@ impl WorkspaceView {
         if !state.document().is_dirty() && !doc.deleted {
             return Task::ready(true);
         }
+        // held until the user says which text to keep
+        if self.disk_ask.as_ref().is_some_and(|a| a.rel == doc.rel) {
+            return Task::ready(false);
+        }
         let (text, version) = (state.buffer().file_text(), state.document().version());
         let (abs, hash) = (self.root.join(&doc.rel), text_hash(&text));
         // an instruction file saved as typed here is the user's own: approved (session 6g)
@@ -506,7 +510,7 @@ impl WorkspaceView {
         &mut self,
         rel: &Path,
         read: std::io::Result<Vec<u8>>,
-        window: &mut Window,
+        _: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let Some(ix) = self.doc_index(rel) else {
@@ -535,17 +539,7 @@ impl WorkspaceView {
             replace_text(&document, &text, cx);
             return;
         }
-        // ponytail: keep mine or use theirs; 2.8 also offered a comparison and kept the unused
-        // text in a checkpoint, which arrive with the Versions panel (session 8b)
-        let name = name_of(rel);
-        spectrum_ui::confirm(
-            window,
-            cx,
-            format!("“{name}” changed outside Spectrum"),
-            "It also has changes here that aren’t saved. Cancel keeps yours.".to_owned(),
-            "Use the file on disk".to_owned(),
-            move |_, cx| replace_text(&document, &text, cx),
-        );
+        self.ask_disk_change(rel.to_path_buf(), text, cx);
     }
 }
 

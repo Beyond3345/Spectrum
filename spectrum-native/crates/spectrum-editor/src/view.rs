@@ -10,6 +10,7 @@ mod edit;
 mod find;
 mod find_bar;
 mod frame;
+mod go_to_line;
 mod hunks;
 mod input;
 mod language;
@@ -178,6 +179,8 @@ impl Highlights {
     }
 }
 
+// independent flags of the view's state, not a state machine
+#[allow(clippy::struct_excessive_bools)]
 pub struct EditorView {
     document: Entity<SharedDocument>,
     selections: SelectionSet,
@@ -211,6 +214,9 @@ pub struct EditorView {
     closed_brackets: Vec<usize>,
     snippet: Option<typing::SnippetSession>,
     find: find::Find,
+    go_to_line: Option<(Entity<go_to_line::GoToLineBar>, Subscription)>,
+    /// Escape was the last key: Tab now leaves the editor.
+    escaped: bool,
     todos: todo_marks::TodoState,
     maths: preview::MathsPreview,
     completion: completion::CompletionState,
@@ -289,6 +295,8 @@ impl EditorView {
             closed_brackets: Vec::new(),
             snippet: None,
             find: find::Find::default(),
+            go_to_line: None,
+            escaped: false,
             todos: todo_marks::TodoState::default(),
             maths: preview::MathsPreview::default(),
             completion: completion::CompletionState::default(),
@@ -765,6 +773,16 @@ impl Render for EditorView {
                 self.mode_indicator(cx)
                     .map(|pill| div().absolute().bottom(px(8.)).right(px(20.)).child(pill)),
             )
+            .children(self.go_to_line.as_ref().map(|(bar, _)| {
+                div()
+                    .absolute()
+                    .top(px(8.))
+                    .left(px(8.))
+                    .right(px(20.))
+                    .flex()
+                    .justify_end()
+                    .child(bar.clone())
+            }))
             .children(
                 self.find
                     .bar

@@ -84,6 +84,8 @@ actions!(
         ShowFixes,
         /// Formats a Typst document (typstyle, through Tinymist).
         FormatDocument,
+        /// Asks for a line (`42`, `42:7`, `+5`, `50%`) and goes there.
+        GoToLine,
     ]
 );
 
@@ -217,6 +219,9 @@ pub(super) fn bind(mut root: Div, cx: &mut Context<EditorView>) -> Div {
         GoToMatchingBracket => |this, cx| this.go_to_matching_bracket(cx),
     }
     root.on_action(cx.listener(|this, _: &Find, window, cx| this.deploy_find(window, cx)))
+        .on_action(cx.listener(|this, _: &GoToLine, window, cx| {
+            this.ask_for_line(window, cx);
+        }))
         .on_action(cx.listener(|this, _: &AddCursorAbove, window, cx| {
             this.add_cursors(false, window, cx);
         }))

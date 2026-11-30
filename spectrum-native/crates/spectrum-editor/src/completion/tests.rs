@@ -93,6 +93,22 @@ fn environments_keep_the_indent_and_the_open_one_closes() {
     let req = request(&format!("{DOC}\\itemiz|"), Language::Latex);
     let items = complete(&req, &ProjectWords::default());
     assert_eq!(labels(&items), ["\\begin{itemize}"]);
+    // maths-only environments in maths, never in text
+    let req = request(&format!("{DOC}$$\\begin{{alig|}}$$"), Language::Latex);
+    let found = labels(&complete(&req, &ProjectWords::default())).join(" ");
+    assert!(found.contains("{aligned}") && !found.contains("{align}"));
+    let req = request(&format!("{DOC}\\begin{{alig|"), Language::Latex);
+    let found = labels(&complete(&req, &ProjectWords::default())).join(" ");
+    assert!(found.contains("{align}") && !found.contains("{aligned}"));
+}
+
+#[test]
+fn a_slash_in_prose_lists_commands() {
+    let req = request(&format!("{DOC}Some /sectio|"), Language::Latex);
+    assert!(labels(&complete(&req, &ProjectWords::default())).contains(&"\\section{}"));
+    // a path's slash lists nothing
+    let req = request(&format!("{DOC}see a/sectio|"), Language::Latex);
+    assert_eq!(complete(&req, &ProjectWords::default()).len(), 0);
 }
 
 #[test]
@@ -126,6 +142,8 @@ fn labels_citations_and_files_in_braces() {
     assert_eq!(labels(&complete(&req, &project)), ["chapters/one"]);
     let req = request(&format!("{DOC}\\includegraphics{{|}}"), Language::Latex);
     assert_eq!(labels(&complete(&req, &project)), ["fig/plot.png"]);
+    let req = request(&format!("{DOC}\\usepackage{{amssy|}}"), Language::Latex);
+    assert!(labels(&complete(&req, &project)).contains(&"amssymb"));
 }
 
 #[test]
@@ -133,7 +151,7 @@ fn the_projects_own_commands_and_packages() {
     let project = ProjectWords {
         scans: vec![scan_tex(
             "macros.sty",
-            "\\newcommand{\\R}{\\mathbb{R}}\\newcommand\\pair[2]{(#1,#2)}\\usepackage{siunitx}",
+            "\\newcommand{\\R}{\\mathbb{R}}\\newcommand\\pair[2]{(#1,#2)}\\DeclareMathOperator{\\trace}{tr}\\usepackage{siunitx}",
         )],
         ..ProjectWords::default()
     };
@@ -141,6 +159,8 @@ fn the_projects_own_commands_and_packages() {
     let items = complete(&req, &project);
     assert_eq!(labels(&items), ["\\pair{}{}"]);
     assert_eq!(items[0].detail.as_deref(), Some("this project"));
+    let req = request(&format!("{DOC}$\\trac|$"), Language::Latex);
+    assert!(labels(&complete(&req, &project)).contains(&"\\trace"));
     // siunitx's units in a unit argument
     let req = request(&format!("{DOC}\\qty{{3}}{{\\kilo|}}"), Language::Latex);
     let items = complete(&req, &project);

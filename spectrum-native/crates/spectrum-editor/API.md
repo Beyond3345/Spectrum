@@ -78,7 +78,7 @@ the crate; the ledger links here.
   contexts }]` is 2.8's table (ids, labels, groups, per-platform defaults in 2.8's notation); each row names its GPUI action
   and key contexts, so `bind_shortcuts(&settings.shortcuts, cx)` binds editor, PDF and app keys alike, replacing whatever was
   bound to those actions (call after the other bindings; `init` binds the defaults). Rows whose action isn't registered yet
-  wait for it: `editor::GoToLine`, `editor::SuggestCompletion`, `spectrum::SaveCheckpoint`, `spectrum::CompileOpenDocument`,
+  wait for it: `editor::SuggestCompletion`, `spectrum::SaveCheckpoint`, `spectrum::CompileOpenDocument`,
   `spectrum::ToggleAssistant`, `spectrum::CheckGrammar` (name a new action so and its key binds). Settings helpers (11a):
   `shortcut(id)`, `shortcut_key(overrides, id, mac)`, `canonical`, `format_shortcut` (⇧⌘K / Ctrl+Shift+K), `to_keystrokes`
   (GPUI), `from_keystroke` (recording), `shortcut_problem(binding, id, overrides, mac)` (2.8's messages), `fixed_shortcuts(mac)`.
@@ -127,3 +127,8 @@ the crate; the ledger links here.
   each file once; items from other files carry `OutlineItem::file`), `number_floats(&mut items, language)` ("Figure 2: …",
   "3.1" per chapter in LaTeX). Sub-figure environments aren't outline items. `Syntax::highlight` highlights fenced Markdown
   code and Typst raw blocks that name `latex`/`tex`, `typst`/`typ`, `markdown`/`md` or `bibtex`/`bib` in that language.
+- 11g-1: `GoToLine` (⌃G) opens a go-to-line bar where the find bar sits (`EditorView::ask_for_line`; `42`, `42:7`, `+5`,
+  `-5`, `50%` as `CodeMirror`'s). Escape then Tab / Shift-Tab moves the focus out of the editor (2.8's way out). Return at the
+  end of `\begin{name}` adds the matching `\end` at the same indent unless the document already closes it.
+  `typst_string_at(text, offset) -> Option<&str>` (the quoted path under a click, for `resolve_include`);
+  `link_external_labels(&mut scans)` (a linked `\externaldocument[prefix]`'s labels under its prefix).

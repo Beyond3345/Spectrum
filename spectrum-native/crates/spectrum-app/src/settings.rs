@@ -534,6 +534,7 @@ impl SettingsView {
             Section::EditorColours => self.colours_section(field, found, theme, window, cx),
             Section::Typst => self.typst_section(field, found, theme, cx),
             Section::Pandoc => self.pandoc_section(field, found, theme, cx),
+            Section::Biber => self.biber_section(field, found, theme, cx),
             Section::Languages => self.languages_section(field, found, theme, window, cx),
             Section::LanguageTool => self.languagetool_section(field, found, theme, cx),
             Section::Dictionary => self.dictionary_section(field, found, theme, window, cx),

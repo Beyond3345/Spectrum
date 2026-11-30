@@ -546,6 +546,65 @@ impl WorkspaceView {
         }
     }
 
+    /// The editor's right-click menu: 2.8's items for the file's kind, the selection and Tinymist.
+    fn editor_menu(
+        &self,
+        doc: &super::documents::OpenDoc,
+        cx: &App,
+    ) -> impl Fn(
+        spectrum_ui::menu::PopupMenu,
+        &mut Window,
+        &mut Context<spectrum_ui::menu::PopupMenu>,
+    ) -> spectrum_ui::menu::PopupMenu
+    + 'static {
+        let language = spectrum_editor::Language::from_path(&doc.rel);
+        let latex = language == Some(spectrum_editor::Language::Latex);
+        let typst = language == Some(spectrum_editor::Language::Typst);
+        let formats = typst && self.server(spectrum_lsp::ServerKind::Tinymist).is_some();
+        let selected = !doc
+            .editor
+            .read(cx)
+            .selections()
+            .primary()
+            .range()
+            .is_empty();
+        move |menu, _, cx| {
+            // the editor's own actions, by name: it keeps the types to itself
+            let editor = |menu: spectrum_ui::menu::PopupMenu, label, name| match cx
+                .build_action(name, None)
+            {
+                Ok(action) => menu.menu(label, action),
+                Err(_) => menu,
+            };
+            let mut menu = editor(menu, "Cut", "editor::Cut");
+            menu = editor(menu, "Copy", "editor::Copy");
+            menu = editor(menu, "Paste", "editor::Paste").separator();
+            if latex {
+                menu = menu
+                    .menu_with_disabled(
+                        "Wrap in Jyutping scope",
+                        Box::new(crate::actions::WrapInJyutpingScope),
+                        !selected,
+                    )
+                    .menu_with_disabled(
+                        "Add Jyutping to selection (\\xjyutping*)",
+                        Box::new(crate::actions::AddJyutpingToSelection),
+                        !selected,
+                    )
+                    .separator();
+                menu = editor(menu, "Preview this figure", "editor::PreviewFigure");
+            }
+            menu = menu.menu(
+                "Cite from Zotero…",
+                Box::new(crate::actions::CiteFromZotero),
+            );
+            if formats {
+                menu = editor(menu, "Format document", "editor::FormatDocument");
+            }
+            menu.menu("Add to-do here", Box::new(crate::actions::AddTodoHere))
+        }
+    }
+
     pub(super) fn editor_pane(
         &self,
         theme: &SpectrumTheme,
@@ -625,23 +684,7 @@ impl WorkspaceView {
                     }),
                 )
                 .child(doc.editor.clone())
-                .context_menu(|menu, _, cx| {
-                    // the editor's own actions, by name: it keeps the types to itself
-                    [
-                        ("Cut", "editor::Cut"),
-                        ("Copy", "editor::Copy"),
-                        ("Paste", "editor::Paste"),
-                    ]
-                    .into_iter()
-                    .fold(menu, |menu, (label, name)| {
-                        match cx.build_action(name, None) {
-                            Ok(action) => menu.menu(label, action),
-                            Err(_) => menu,
-                        }
-                    })
-                    .separator()
-                    .menu("Add to-do here", Box::new(crate::actions::AddTodoHere))
-                })
+                .context_menu(self.editor_menu(doc, cx))
                 .into_any_element()
         } else {
             let title = self.open_file.as_ref().map_or_else(
@@ -778,7 +821,9 @@ impl Render for WorkspaceView {
             self.mark = mark_image(theme.text, cx).map(|image| (theme.text, image));
         }
         let sidebar = self.sidebar(&theme, cx);
+        self.restore_split(window, cx);
         let panes = h_resizable("editor-pdf")
+            .with_state(&self.split)
             .child(
                 resizable_panel()
                     .size(px(560.))
@@ -893,6 +938,22 @@ impl Render for WorkspaceView {
             )
             .on_action(cx.listener(Self::on_check_grammar))
             .on_action(cx.listener(Self::on_add_todo_here))
+            .on_action(
+                cx.listener(|this, _: &crate::actions::WrapInJyutpingScope, _, cx| {
+                    this.jyutping_wrap(spectrum_convert::jyutping::WrapKind::Scope, cx);
+                }),
+            )
+            .on_action(
+                cx.listener(|this, _: &crate::actions::AddJyutpingToSelection, _, cx| {
+                    this.jyutping_wrap(spectrum_convert::jyutping::WrapKind::Star, cx);
+                }),
+            )
+            .on_action(
+                cx.listener(|this, _: &crate::actions::CiteFromZotero, window, cx| {
+                    let research = this.research(window, cx);
+                    research.update(cx, crate::research::ResearchPanel::zotero_pick);
+                }),
+            )
             .on_action(cx.listener(Self::on_suggest))
             .on_action(
                 cx.listener(|this, _: &crate::actions::InsertFigure, window, cx| {
@@ -933,6 +994,7 @@ impl Render for WorkspaceView {
             )
             .children(self.rename_sheet(&theme, cx))
             .children(self.github_sheet(&theme, cx))
+            .children(self.disk_sheet(&theme, cx))
             .children(self.todo_prompt(&theme, cx))
             .children(self.floats().cloned())
             .children(self.review_reader(cx))

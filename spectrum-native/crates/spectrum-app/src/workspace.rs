@@ -11,6 +11,7 @@ mod compile;
 mod compile_menu;
 mod compile_settings;
 mod composer;
+mod disk_change;
 mod documents;
 mod files;
 mod github;
@@ -131,6 +132,8 @@ pub struct WorkspaceView {
     sidebar_open: bool,
     /// The sidebar | editor-and-PDF split, so the sidebar's width can be set (tests, the narrow sweep).
     panes: Entity<spectrum_ui::resizable::ResizableState>,
+    /// The editor | PDF split, its width kept per project (2.8's layout `split`).
+    split: Entity<spectrum_ui::resizable::ResizableState>,
     /// The Outline docked at the sidebar's foot is expanded.
     outline_open: bool,
     /// A compile is running (Compile shows its progress ring).
@@ -245,6 +248,8 @@ pub struct WorkspaceView {
     insights: Option<insights::Insights>,
     /// Tools › GitHub, the sync banners and their sheets (session 8b).
     github: github::GitHubGlue,
+    /// An open file changed on disk while it had unsaved changes here: which to keep.
+    disk_ask: Option<disk_change::DiskAsk>,
     /// Check grammar in the PDF's place, and the project's own language list (session 5d).
     grammar: Option<grammar::Grammar>,
     project_languages: Option<Vec<String>>,
@@ -332,6 +337,26 @@ fn open_project(root: &Path, settings_file: Option<&Path>) -> Opened {
 }
 
 impl WorkspaceView {
+    /// The split kept as it's dragged, and a closed project's kept Typst stopped with it.
+    fn layout_subscriptions(
+        split: &Entity<spectrum_ui::resizable::ResizableState>,
+        cx: &mut Context<Self>,
+    ) -> [Subscription; 2] {
+        [
+            cx.subscribe(
+                split,
+                |this, _, _: &spectrum_ui::resizable::ResizablePanelEvent, cx| {
+                    this.remember_view(cx);
+                },
+            ),
+            cx.on_release(|this: &mut Self, _| {
+                spectrum_compile::stop_typst_watch(Some(&this.root));
+            }),
+        ]
+    }
+
+    // one field a line: the workspace's whole state starts here
+    #[allow(clippy::too_many_lines)]
     pub fn new(root: PathBuf, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus_handle = cx.focus_handle();
         focus_handle.focus(window, cx);
@@ -344,7 +369,11 @@ impl WorkspaceView {
             .and_then(|m| m.0.get(&root).cloned())
             .unwrap_or_default();
         let pdf = cx.new(|cx| PdfPanel::new(window, cx));
+        let split = cx.new(|_| spectrum_ui::resizable::ResizableState::default());
+        let [kept_split, released] = Self::layout_subscriptions(&split, cx);
         let subscriptions = vec![
+            kept_split,
+            released,
             cx.subscribe_in(
                 &pdf,
                 window,
@@ -425,6 +454,7 @@ impl WorkspaceView {
             tab: SidebarTab::Files,
             sidebar_open: true,
             panes: cx.new(|_| spectrum_ui::resizable::ResizableState::default()),
+            split,
             outline_open: true,
             compiling: false,
             naming: None,
@@ -444,6 +474,7 @@ impl WorkspaceView {
             extras: pdf_extras::PdfExtras::default(),
             insights: None,
             github: github::GitHubGlue::default(),
+            disk_ask: None,
             grammar: None,
             project_languages: None,
             todos,
@@ -864,35 +895,71 @@ impl WorkspaceView {
     }
 
     /// Quick Open's list: every file, by its `/`-separated path, with its line icon.
-    pub fn quick_open_items(&self, theme: &SpectrumTheme) -> (Vec<PathBuf>, Vec<PaletteItem>) {
-        self.items
+    /// Quick Open's places: the project's files, then the open document's outline headings
+    /// (2.8's Go to a file or heading). A heading's place is its file and line.
+    pub fn quick_open_items(
+        &self,
+        theme: &SpectrumTheme,
+    ) -> (Vec<(PathBuf, Option<usize>)>, Vec<PaletteItem>) {
+        let files = self.items.iter().filter(|i| !i.is_dir()).map(|i| {
+            let detail = match i.kind {
+                FileKind::Source => "Source",
+                FileKind::Bibliography => "Bibliography",
+                FileKind::Diagram => "Diagram",
+                FileKind::Image => "Image",
+                FileKind::Other | FileKind::Folder => "File",
+            };
+            let path = i
+                .rel
+                .components()
+                .map(|c| c.as_os_str().to_string_lossy())
+                .collect::<Vec<_>>()
+                .join("/");
+            (
+                (i.rel.clone(), None),
+                PaletteItem {
+                    label: path.into(),
+                    detail: detail.into(),
+                    shortcut: None,
+                    icon: Some(sidebar::glyph(theme, i, false)),
+                },
+            )
+        });
+        let open = self.active().map(|d| d.rel.clone());
+        let headings = self
+            .outline
             .iter()
-            .filter(|i| !i.is_dir())
-            .map(|i| {
-                let detail = match i.kind {
-                    FileKind::Source => "Source",
-                    FileKind::Bibliography => "Bibliography",
-                    FileKind::Diagram => "Diagram",
-                    FileKind::Image => "Image",
-                    FileKind::Other | FileKind::Folder => "File",
-                };
-                let path = i
-                    .rel
-                    .components()
-                    .map(|c| c.as_os_str().to_string_lossy())
-                    .collect::<Vec<_>>()
-                    .join("/");
-                (
-                    i.rel.clone(),
+            .filter(|o| o.kind == spectrum_editor::OutlineKind::Heading)
+            .filter_map(|o| {
+                let file = o.file.clone().or_else(|| open.clone())?;
+                let name = file.file_name()?.to_string_lossy().into_owned();
+                Some((
+                    (file, Some(o.line)),
                     PaletteItem {
-                        label: path.into(),
-                        detail: detail.into(),
+                        label: o.title.clone().into(),
+                        detail: format!("{name}, line {}", o.line + 1).into(),
                         shortcut: None,
-                        icon: Some(sidebar::glyph(theme, i, false)),
+                        icon: Some((
+                            spectrum_ui::SpectrumIcon::Outline.into(),
+                            theme.text_tertiary,
+                        )),
                     },
-                )
-            })
-            .unzip()
+                ))
+            });
+        files.chain(headings).unzip()
+    }
+
+    /// Opens a Quick Open place: a file, or a heading's line in its file.
+    pub fn go_to_place(
+        &mut self,
+        (rel, line): &(PathBuf, Option<usize>),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match line {
+            Some(line) => self.jump_to(rel, jump::Jump::Line(*line), window, cx),
+            None => self.open(rel, window, cx),
+        }
     }
 
     fn selected_item(&self) -> Option<&FileItem> {

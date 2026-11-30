@@ -23,8 +23,21 @@ pub(super) struct Mark {
     pub note: Note,
 }
 
+/// Whose diagnostics a file shows. Tinymist compiles what the last compile did, live and with
+/// exact places, but only when the project is on the Typst inside it: then its marks replace the
+/// compile's; on another Typst its own never show (2.8's `markFilter`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Owner {
+    /// Both, a compile mark the server also made shown once (TexLab, or no server).
+    #[default]
+    Both,
+    Server,
+    Compile,
+}
+
 #[derive(Default)]
 pub(super) struct Marks {
+    pub owner: Owner,
     pub compile: Vec<Squiggle>,
     pub lsp: Vec<Mark>,
     pub spelling: Vec<Mark>,
@@ -49,12 +62,30 @@ impl Marks {
 
     /// The server's and the checks' marks that touch `offset`.
     pub fn notes_at(&self, offset: usize) -> impl Iterator<Item = &Mark> {
-        self.lsp
+        self.lsp()
             .iter()
             .chain(&self.spelling)
             .chain(&self.grammar)
             .chain(&self.panel)
             .filter(move |m| m.squiggle.range.start <= offset && offset <= m.squiggle.range.end)
+    }
+
+    /// The server's marks, unless the compile owns this file's.
+    fn lsp(&self) -> &[Mark] {
+        if self.owner == Owner::Compile {
+            &[]
+        } else {
+            &self.lsp
+        }
+    }
+
+    /// The compile's marks, unless the server owns this file's.
+    pub fn compile(&self) -> &[Squiggle] {
+        if self.owner == Owner::Server {
+            &[]
+        } else {
+            &self.compile
+        }
     }
 
     /// Moves every mark through an edit, as the editor moves the ones it shows.
@@ -84,16 +115,16 @@ impl Marks {
     /// same problem, found twice) is left out: the server's follows the text as it changes.
     pub fn merged(&self) -> Vec<Squiggle> {
         let overlaps = |a: &Range<usize>, b: &Range<usize>| a.start < b.end && b.start < a.end;
-        let compile = self.compile.iter().filter(|c| {
+        let compile = self.compile().iter().filter(|c| {
             !self
-                .lsp
+                .lsp()
                 .iter()
                 .any(|l| overlaps(&c.range, &l.squiggle.range))
         });
         let mut all: Vec<Squiggle> = compile
             .cloned()
             .chain(
-                [&self.lsp, &self.spelling, &self.grammar, &self.panel]
+                [self.lsp(), &self.spelling, &self.grammar, &self.panel]
                     .into_iter()
                     .flatten()
                     .map(|m| m.squiggle.clone()),
@@ -111,9 +142,9 @@ impl Marks {
             MarkerKind::Info | MarkerKind::Todo => 2,
         };
         let mut markers: Vec<LineMarker> = self
-            .compile
+            .compile()
             .iter()
-            .chain(self.lsp.iter().map(|m| &m.squiggle))
+            .chain(self.lsp().iter().map(|m| &m.squiggle))
             .map(|s| LineMarker {
                 line: buffer.offset_to_point(s.range.start).line,
                 kind: match s.kind {
@@ -285,6 +316,17 @@ mod tests {
         let markers = marks.markers(document.buffer());
         assert_eq!(markers.len(), 1, "spelling has no gutter dot");
         assert_eq!((markers[0].line, markers[0].kind), (2, MarkerKind::Error));
+        // Tinymist on the project's Typst: its marks only, the compile's all gone
+        marks.lsp[0].squiggle.range = 0..3;
+        assert_eq!(marks.merged().len(), 3);
+        marks.owner = Owner::Server;
+        assert_eq!(marks.merged().len(), 2);
+        assert!(marks.merged().iter().all(|s| s.range != (10..20)));
+        // on another Typst its own never show
+        marks.owner = Owner::Compile;
+        assert_eq!(marks.merged().len(), 2);
+        assert!(marks.merged().iter().all(|s| s.range != (0..3)));
+        assert_eq!(marks.notes_at(1).count(), 0);
         // other files' diagnostics aren't this file's
         assert_eq!(
             compile_squiggles(document.buffer(), &diagnostics, Path::new("b.tex"), true),

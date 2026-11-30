@@ -134,3 +134,14 @@ fn return_after_begin_adds_the_end(cx: &mut TestAppContext) {
         "  \\begin{proof}\n      Done.\n  \\end{proof}"
     );
 }
+
+#[gpui::test]
+fn escape_then_tab_leaves_the_editor_instead_of_indenting(cx: &mut TestAppContext) {
+    let (view, cx) = editor("a", cx);
+    cx.simulate_keystrokes("escape tab");
+    assert_eq!(text(&view, cx), "a", "no indent");
+    // one Tab only: back in the editor Tab indents again
+    cx.update(|window, cx| window.focus(&view.read(cx).focus_handle.clone(), cx));
+    cx.simulate_keystrokes("tab");
+    assert_ne!(text(&view, cx), "a");
+}

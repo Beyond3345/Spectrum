@@ -43,7 +43,12 @@ struct Layout {
     /// "contents" or "pages".
     pdf_sidebar_tab: String,
     two_page: bool,
+    /// The editor's share of the editor | PDF split.
+    split: f32,
 }
+
+/// 2.8's `DEFAULT_LAYOUT.split`.
+const SPLIT: f32 = 0.46;
 
 impl Default for Layout {
     fn default() -> Self {
@@ -55,6 +60,7 @@ impl Default for Layout {
             pdf_sidebar_open: false,
             pdf_sidebar_tab: "contents".into(),
             two_page: false,
+            split: SPLIT,
         }
     }
 }
@@ -75,6 +81,12 @@ fn zoom_value(zoom: Zoom) -> Value {
         Zoom::FitPage => "fit".into(),
         Zoom::Scale(s) => Value::from((f64::from(s) * 100.).round() / 100.),
     }
+}
+
+/// The editor's share of the split, kept between a tenth and nine tenths.
+fn share(editor: f32, pdf: f32) -> Option<f32> {
+    let total = editor + pdf;
+    (total > 0.).then(|| (editor / total).clamp(0.1, 0.9))
 }
 
 fn zoom_of(value: &Value) -> Zoom {
@@ -115,6 +127,8 @@ pub(super) struct PdfExtras {
     preview: Option<(Entity<MarkdownPreview>, Subscription)>,
     live: Option<Live>,
     accessory_set: bool,
+    /// A kept split to put back once the panes have their width.
+    pending_split: Option<f32>,
 }
 
 /// The PDF a document's compile left: beside it, else in its build folder. Blocking.
@@ -269,6 +283,7 @@ impl WorkspaceView {
             _ => ViewMode::Split,
         };
         self.set_view_mode(view, window, cx);
+        self.extras.pending_split = Some(l.split);
         let (zoom, spread) = (zoom_of(&l.pdf_zoom), l.two_page);
         let tab = match l.pdf_sidebar_tab.as_str() {
             "pages" => SidebarTab::Pages,
@@ -295,6 +310,27 @@ impl WorkspaceView {
         cx.notify();
     }
 
+    /// Puts a kept split back once the editor and the PDF both show and have been laid out.
+    pub(super) fn restore_split(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(split) = self.extras.pending_split else {
+            return;
+        };
+        if self.view != ViewMode::Split {
+            return;
+        }
+        let width = f32::from(self.split.read(cx).container_size());
+        if width <= 0. {
+            return;
+        }
+        self.extras.pending_split = None;
+        let state = self.split.clone();
+        window.defer(cx, move |window, cx| {
+            state.update(cx, |s, cx| {
+                s.resize_panel(0, gpui_kit::px(width * split.clamp(0.1, 0.9)), window, cx);
+            });
+        });
+    }
+
     /// Keeps the layout as it is now; written a moment after it last changed.
     pub(super) fn remember_view(&mut self, cx: &mut Context<Self>) {
         if !self.extras.memory_read {
@@ -302,6 +338,15 @@ impl WorkspaceView {
         }
         let pdf = self.pdf.read(cx);
         let (open, tab) = pdf.sidebar();
+        // the split as dragged, while both sides show and a kept one isn't waiting to go back
+        let sizes = self.split.read(cx).sizes();
+        let split = match (self.view, sizes.as_slice()) {
+            (ViewMode::Split, [editor, pdf]) if self.extras.pending_split.is_none() => {
+                share(f32::from(*editor), f32::from(*pdf))
+            }
+            _ => None,
+        }
+        .unwrap_or(self.extras.memory.layout.split);
         self.extras.memory.layout = Layout {
             sidebar_collapsed: !self.sidebar_open,
             view: match self.view {
@@ -320,6 +365,7 @@ impl WorkspaceView {
             }
             .into(),
             two_page: pdf.spread(),
+            split,
         };
         if self.extras.saved.as_ref() == Some(&self.extras.memory) {
             return;
@@ -1024,6 +1070,15 @@ mod tests {
         );
         let memory: Memory = serde_json::from_str(r#"{"layout":{"view":"pdf"}}"#).unwrap();
         assert_eq!(memory.layout.view, "pdf");
+        assert!(
+            (memory.layout.split - SPLIT).abs() < f32::EPSILON,
+            "2.8's default split"
+        );
+        let memory: Memory = serde_json::from_str(r#"{"layout":{"split":0.7}}"#).unwrap();
+        assert!((memory.layout.split - 0.7).abs() < f32::EPSILON);
+        assert_eq!(share(600., 400.), Some(0.6));
+        assert_eq!(share(990., 10.), Some(0.9));
+        assert_eq!(share(0., 0.), None);
         assert!(
             memory.layout.outline_open,
             "unknown keys keep their defaults"

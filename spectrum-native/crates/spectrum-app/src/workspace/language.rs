@@ -168,6 +168,33 @@ pub(super) fn word_at(buffer: &Buffer, offset: usize) -> String {
     buffer.slice(word_range(buffer, offset)).to_string()
 }
 
+/// The last compile's messages for the place under the pointer in `rel`, with what each underlines.
+fn compile_sections(
+    buffer: &Buffer,
+    diagnostics: &[spectrum_compile::Diagnostic],
+    rel: &Path,
+    offset: usize,
+) -> Vec<(Range<usize>, HoverSection)> {
+    diagnostics
+        .iter()
+        .filter(|d| d.path.as_deref() == Some(rel))
+        .filter_map(|d| {
+            let r = diagnostic_range(buffer, d).filter(|r| r.start <= offset && offset <= r.end)?;
+            let kind = match d.severity {
+                spectrum_compile::Severity::Error => HoverKind::Error,
+                spectrum_compile::Severity::Warning => HoverKind::Warning,
+            };
+            Some((
+                r,
+                HoverSection {
+                    kind,
+                    text: d.message.clone(),
+                },
+            ))
+        })
+        .collect()
+}
+
 fn hover_kind(kind: SquiggleKind) -> HoverKind {
     match kind {
         SquiggleKind::Error => HoverKind::Error,
@@ -334,29 +361,16 @@ impl WorkspaceView {
             widen(&mark.squiggle.range, &mut range);
         }
         // the last compile's message, unless the server said it already
-        if !doc
-            .marks
-            .lsp
-            .iter()
-            .any(|m| m.squiggle.range.contains(&offset))
-        {
-            for d in self
-                .diagnostics
+        if doc.marks.owner != super::marks::Owner::Server
+            && !doc
+                .marks
+                .lsp
                 .iter()
-                .filter(|d| d.path.as_deref() == Some(doc.rel.as_path()))
-            {
-                if let Some(r) =
-                    diagnostic_range(buffer, d).filter(|r| r.start <= offset && offset <= r.end)
-                {
-                    sections.push(HoverSection {
-                        kind: match d.severity {
-                            spectrum_compile::Severity::Error => HoverKind::Error,
-                            spectrum_compile::Severity::Warning => HoverKind::Warning,
-                        },
-                        text: d.message.clone(),
-                    });
-                    widen(&r, &mut range);
-                }
+                .any(|m| m.squiggle.range.contains(&offset))
+        {
+            for (r, section) in compile_sections(buffer, &self.diagnostics, &doc.rel, offset) {
+                sections.push(section);
+                widen(&r, &mut range);
             }
         }
         let word = word_range(buffer, offset);
@@ -748,6 +762,34 @@ mod tests {
         );
         assert_eq!(words.typst_labels, [("notes.typ".into(), "intro".into())]);
         assert_eq!(words.typst_defs, [("notes.typ".into(), "f".into(), true)]);
+    }
+
+    #[test]
+    fn hovering_a_compile_underline_shows_its_message() {
+        let buffer = Buffer::from_text("one\n  Some \\badcommand here\n");
+        let diagnostic = spectrum_compile::Diagnostic {
+            path: Some(PathBuf::from("main.tex")),
+            line: Some(2),
+            column: None,
+            severity: spectrum_compile::Severity::Error,
+            message: "Undefined control sequence".into(),
+            kind: spectrum_compile::DiagnosticKind::General,
+            context: Some("l.2   Some \\badcommand".into()),
+        };
+        let at = buffer.text().find("bad").unwrap();
+        let one = std::slice::from_ref(&diagnostic);
+        let found = compile_sections(&buffer, one, Path::new("main.tex"), at);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].1.text, "Undefined control sequence");
+        assert_eq!(found[0].1.kind, HoverKind::Error);
+        assert_eq!(
+            compile_sections(&buffer, one, Path::new("main.tex"), 1).len(),
+            0
+        );
+        assert_eq!(
+            compile_sections(&buffer, one, Path::new("b.tex"), at).len(),
+            0
+        );
     }
 
     #[test]

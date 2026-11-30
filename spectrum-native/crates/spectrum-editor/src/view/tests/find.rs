@@ -133,3 +133,17 @@ fn whole_words_patterns_and_replacing(cx: &mut TestAppContext) {
     );
     assert_eq!(matches(&view, cx).0, 0);
 }
+
+#[gpui::test]
+fn go_to_line_asks_then_lands_on_the_line_and_column(cx: &mut TestAppContext) {
+    let (view, cx) = finder(cx);
+    cx.dispatch_action(crate::view::actions::GoToLine);
+    cx.run_until_parked();
+    cx.simulate_input("2:5");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(spans(&view, cx), [(28, 28)]);
+    // the bar has gone and the text has the focus again
+    cx.simulate_input("x");
+    assert!(text(&view, cx).starts_with("A domain, its co-domain\nand x"));
+}

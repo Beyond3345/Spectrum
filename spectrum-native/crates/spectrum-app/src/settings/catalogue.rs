@@ -170,6 +170,8 @@ pub enum Section {
     EditorColours,
     Typst,
     Pandoc,
+    /// Biber for the built-in Tectonic, downloaded on request.
+    Biber,
     Languages,
     LanguageTool,
     Dictionary,
@@ -884,6 +886,12 @@ pub fn fields(pane: Pane) -> Vec<Field> {
                 "Built in",
                 xjyutping_folder
             ),
+            section(
+                "Biber for Tectonic",
+                "The built-in Tectonic runs it for biblatex with Biber",
+                &[],
+                Section::Biber,
+            ),
             heading("Typst"),
             section(
                 "Typst version",
@@ -1403,6 +1411,7 @@ pub fn section_labels(section: Section) -> Vec<String> {
             .collect(),
         Section::Typst => owned(&["Typst", "Download", "Remove", "Tinymist", "Built in"]),
         Section::Pandoc => owned(&["Pandoc", "Download"]),
+        Section::Biber => owned(&["Biber", "Tectonic", "biblatex", "Download", "Remove"]),
         Section::Languages => owned(&[
             "Add a language",
             "Spelling",

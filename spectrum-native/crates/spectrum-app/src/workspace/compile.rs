@@ -3,7 +3,7 @@
 //! running; its output streams into the PDF's place when Settings ask for it; the PDF reloads
 //! in the pane and the log's diagnostics go to the editors and the Logs list.
 
-use super::marks::compile_squiggles;
+use super::marks::{Owner, compile_squiggles};
 use super::{ViewMode, WorkspaceView};
 use crate::runtime::spawn_tokio;
 use crate::shell::Paths;
@@ -55,7 +55,8 @@ fn find_toolchain(paths: Option<AppPaths>) -> Option<Arc<Toolchain>> {
         }
     };
     let engines = Engines::new(&paths, engines_dir(), system_search_path(), &manifest);
-    let mut tools = Toolchain::new(engines, &paths.data_dir);
+    let mut tools =
+        Toolchain::new(engines, &paths.data_dir).with_pandoc_data(&paths.data_dir.join("pandoc"));
     // Biber is downloaded when a Tectonic compile needs it; Typst finds the bundled CJK fonts
     tools.manifest = Some(Arc::new(manifest));
     tools
@@ -615,8 +616,33 @@ impl WorkspaceView {
             .unwrap_or_default()
     }
 
+    /// Whose diagnostics a Typst file shows: Tinymist's when the project is on the Typst inside
+    /// it, else the compile's; both elsewhere.
+    pub(super) fn marks_owner(&self, ix: usize) -> Owner {
+        static TYPST: std::sync::LazyLock<(String, String)> = std::sync::LazyLock::new(|| {
+            spectrum_compile::EngineManifest::bundled()
+                .map(|m| (m.typst.built_in, m.tinymist.typst))
+                .unwrap_or_default()
+        });
+        let typst = spectrum_editor::Language::from_path(&self.docs[ix].rel)
+            == Some(spectrum_editor::Language::Typst);
+        if !typst || self.server(spectrum_lsp::ServerKind::Tinymist).is_none() {
+            return Owner::Both;
+        }
+        let (built_in, inside) = &*TYPST;
+        let project = Some(self.options.typst_version.as_str())
+            .filter(|v| !v.is_empty())
+            .unwrap_or(built_in);
+        if project == inside {
+            Owner::Server
+        } else {
+            Owner::Compile
+        }
+    }
+
     /// Hands a file's merged underlines and gutter dots to its editor.
     pub(super) fn show_marks(&mut self, ix: usize, cx: &mut Context<Self>) {
+        self.docs[ix].marks.owner = self.marks_owner(ix);
         let doc = &self.docs[ix];
         let (squiggles, markers) = (
             doc.marks.merged(),

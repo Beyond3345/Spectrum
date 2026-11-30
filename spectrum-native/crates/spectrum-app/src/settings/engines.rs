@@ -87,9 +87,24 @@ impl SettingsView {
         })
         .detach();
         let installing = matches!(job, Job::Install(_));
+        // what runs the engine stops first: Windows can't replace or delete a running program
+        let mut stopping = Vec::new();
+        match &engine {
+            EngineDownload::Typst(_) => spectrum_compile::stop_typst_watch(None),
+            EngineDownload::Tinymist => crate::quit::each_workspace(cx, |w, _, _| {
+                stopping.extend(w.take_server(spectrum_lsp::ServerKind::Tinymist));
+            }),
+            _ => {}
+        }
+        let restart = matches!(engine, EngineDownload::Tinymist);
         cx.spawn_in(window, async move |this, cx| {
             let result = match tools.await {
                 Some(tools) => spawn_tokio(async move {
+                    for server in stopping {
+                        if let Ok(server) = std::sync::Arc::try_unwrap(server) {
+                            server.shutdown().await;
+                        }
+                    }
                     let manifest = match tools.manifest.clone() {
                         Some(m) => (*m).clone(),
                         None => EngineManifest::bundled().map_err(|e| e.to_string())?,
@@ -121,6 +136,9 @@ impl SettingsView {
                 Self::say(window, cx, &UserNotice::new(title, detail), tone);
                 crate::workspace::forget_toolchain(cx);
                 this.load_engines(cx);
+                if restart {
+                    crate::quit::each_workspace(cx, crate::workspace::WorkspaceView::start_servers);
+                }
             });
         })
         .detach();
@@ -254,6 +272,71 @@ impl SettingsView {
                 .child(tinymist_button),
         ));
         out.into_any_element()
+    }
+
+    /// Biber for the built-in Tectonic (2.8's "Biber for Tectonic"): its biblatex needs this
+    /// version, so another Biber won't do; TeX Live and MiKTeX use their own.
+    pub(super) fn biber_section(
+        &mut self,
+        field: &Field,
+        found: bool,
+        theme: &SpectrumTheme,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let Some(list) = self.state.engines.clone() else {
+            return setting_row(theme, field.label, "Looking for the engines…", found, div())
+                .into_any_element();
+        };
+        let b = &list.biber;
+        let busy = self.state.downloading.is_some();
+        let (help, button) = match &b.installed {
+            Some(v) => (
+                format!(
+                    "Biber {v}, downloaded by Spectrum. The built-in Tectonic runs it for biblatex with Biber; TeX Live and MiKTeX use their own."
+                ),
+                PillButton::secondary("biber-remove", "Remove")
+                    .disabled(busy)
+                    .on_click(cx.listener(|_, _, window, cx| {
+                        let view = cx.entity().downgrade();
+                        spectrum_ui::confirm(
+                            window,
+                            cx,
+                            "Remove Biber?".to_owned(),
+                            "Documents that use biblatex with Biber won’t compile with the built-in Tectonic until it’s downloaded again.".to_owned(),
+                            "Remove".to_owned(),
+                            move |window, cx| {
+                                let _ = view.update(cx, |this, cx| {
+                                    this.engine_job(Job::Remove(EngineDownload::Biber), window, cx);
+                                });
+                            },
+                        );
+                    })),
+            ),
+            None => (
+                format!(
+                    "The built-in Tectonic runs it for biblatex with Biber; its biblatex needs this version · {}{}",
+                    b.downloadable,
+                    size(b.size)
+                ),
+                PillButton::secondary("biber-download", "Download")
+                    .disabled(busy || b.size.is_none())
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.engine_job(Job::Install(EngineDownload::Biber), window, cx);
+                    })),
+            ),
+        };
+        setting_row(
+            theme,
+            field.label,
+            help,
+            found,
+            div()
+                .flex()
+                .gap(px(6.))
+                .children(self.busy_chip(theme))
+                .child(button),
+        )
+        .into_any_element()
     }
 
     pub(super) fn pandoc_section(
