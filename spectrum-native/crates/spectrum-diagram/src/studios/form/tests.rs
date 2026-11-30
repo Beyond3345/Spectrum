@@ -3,6 +3,7 @@
 //! files, and `tests/fixtures/form.json`, written by 2.8's code through
 //! `tests/fixtures/dump/form.ts`).
 
+mod conics;
 mod fluids;
 mod frame;
 mod maths;
