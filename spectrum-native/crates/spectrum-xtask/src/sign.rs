@@ -11,9 +11,13 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, bail};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use ed25519_dalek::{Signer as _, SigningKey, Verifier as _, VerifyingKey};
+use ed25519_dalek::{Signer as _, SigningKey, VerifyingKey};
 
 const ENV: &str = "SPECTRUM_UPDATE_KEY";
+
+pub(crate) fn key_is_set() -> bool {
+    std::env::var_os(ENV).is_some()
+}
 
 fn key_from(seed_b64: &str) -> anyhow::Result<SigningKey> {
     let seed: [u8; 32] = STANDARD
@@ -43,18 +47,22 @@ fn committed() -> anyhow::Result<VerifyingKey> {
     Ok(VerifyingKey::from_bytes(&bytes)?)
 }
 
-fn sign_bytes(key: &SigningKey, expected: &VerifyingKey, bytes: &[u8]) -> anyhow::Result<String> {
+pub(crate) fn sign_bytes(
+    key: &SigningKey,
+    expected: &VerifyingKey,
+    bytes: &[u8],
+) -> anyhow::Result<String> {
     if key.verifying_key() != *expected {
         bail!("{ENV} doesn't match assets/update-key.pub");
     }
     let signature = key.sign(bytes);
-    expected.verify(bytes, &signature)?;
+    expected.verify_strict(bytes, &signature)?;
     Ok(STANDARD.encode(signature.to_bytes()))
 }
 
 /// The app's side, kept here so the test proves a signature written by `sign-manifest` verifies.
 #[cfg(test)]
-fn verify(expected: &VerifyingKey, bytes: &[u8], sig_b64: &str) -> bool {
+pub(crate) fn verify(expected: &VerifyingKey, bytes: &[u8], sig_b64: &str) -> bool {
     STANDARD
         .decode(sig_b64.trim())
         .ok()
@@ -65,7 +73,9 @@ fn verify(expected: &VerifyingKey, bytes: &[u8], sig_b64: &str) -> bool {
 pub fn sign_manifest(file: &Path) -> anyhow::Result<PathBuf> {
     let bytes = std::fs::read(file).with_context(|| file.display().to_string())?;
     let signature = sign_bytes(&key()?, &committed()?, &bytes)?;
-    let out = PathBuf::from(format!("{}.sig", file.display()));
+    let mut out = file.as_os_str().to_owned();
+    out.push(".sig");
+    let out = PathBuf::from(out);
     std::fs::write(&out, signature + "\n")?;
     Ok(out)
 }

@@ -74,6 +74,8 @@ fn windows(root: &Path) -> Places {
 
 const GEMINI_SHIM: &str = "@ECHO off\r\nSET dp0=%~dp0\r\n\"%_prog%\"  \"%dp0%\\node_modules\\@google\\gemini-cli\\dist\\index.js\" %*\r\n";
 
+/// macOS layouts only: on a Windows runner a real install (Copilot) is found besides the fake tree.
+#[cfg(target_os = "macos")]
 #[test]
 fn a_mac_finds_agents_in_homebrew_the_users_folders_and_the_one_chosen() {
     let dir = tempfile::tempdir().unwrap();

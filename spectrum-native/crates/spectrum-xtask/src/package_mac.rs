@@ -1,6 +1,6 @@
 //! `package-mac`: the Apple silicon `Spectrum.app` in `target/bundle`, signed (Developer ID when
-//! the keychain has one, else ad hoc), in a DMG beside 2.8's in `OpenPrism/builds`, then checked
-//! from the DMG itself (`verify.rs`). Never notarises.
+//! the keychain has one, else ad hoc), in a DMG and updater archive beside 2.8's in
+//! `OpenPrism/builds`. Both artifacts are checked by `verify.rs`.
 
 mod plan;
 mod verify;
@@ -37,19 +37,19 @@ pub fn run_cli(args: &[String]) -> Result<()> {
     let app = assemble(&version)?;
     let identity = developer_id();
     sign(&app, identity.as_deref())?;
+    std::fs::create_dir_all(&out)?;
+    let archive = make_archive(&app, &version, &out)?;
     let dmg = make_dmg(&app, &version, &out)?;
-    let sha = sha256_file(&dmg)?;
-    let name = plan::dmg_name(&version);
-    std::fs::write(
-        dmg.with_file_name(format!("{name}.sha256")),
-        format!("{sha}  {name}\n"),
-    )?;
+    verify::verify(&dmg, &archive, &version)?;
+    write_checksum(&dmg)?;
+    write_checksum(&archive)?;
+    let manifest = crate::manifest::write_mac(&version, &archive)?;
+    eprintln!("Manifest fragment: {}", manifest.display());
     match &identity {
         Some(id) => eprintln!("signed with Developer ID {id} (hardened runtime; not notarised)"),
         None => eprintln!("no Developer ID Application identity: signed ad hoc (hardened runtime)"),
     }
-    eprintln!("DMG: {}\nSHA-256: {sha}", dmg.display());
-    verify::verify(&dmg, &version)
+    Ok(())
 }
 
 /// The main checkout (the parent of the shared `.git`), so a worktree finds 2.8's ignored build
@@ -291,6 +291,39 @@ fn sign(app: &Path, identity: Option<&str>) -> Result<()> {
         codesign(&contents.join("MacOS").join(name), false)?;
     }
     codesign(app, true)
+}
+
+/// Use BSD tar without the macOS metadata that would otherwise create `AppleDouble` entries.
+fn make_archive(app: &Path, version: &str, out: &Path) -> Result<PathBuf> {
+    let archive = out.join(format!("Spectrum_{version}_aarch64.app.tar.gz"));
+    run(Command::new("/usr/bin/tar")
+        .env("COPYFILE_DISABLE", "1")
+        .args([
+            "--no-mac-metadata",
+            "--no-xattrs",
+            "--no-acls",
+            "--no-fflags",
+            "-czf",
+        ])
+        .arg(&archive)
+        .arg("-C")
+        .arg(app.parent().context("missing bundle parent directory")?)
+        .arg("Spectrum.app"))?;
+    Ok(archive)
+}
+
+fn write_checksum(path: &Path) -> Result<()> {
+    let sha = sha256_file(path)?;
+    let name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .context("asset filename")?;
+    std::fs::write(
+        path.with_file_name(format!("{name}.sha256")),
+        format!("{sha}  {name}\n"),
+    )?;
+    eprintln!("{}\nSHA-256: {sha}", path.display());
+    Ok(())
 }
 
 /// The DMG: the app and an Applications link, compressed, replacing an earlier one.
