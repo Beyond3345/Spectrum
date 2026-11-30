@@ -82,6 +82,7 @@ pub struct SpectrumTheme {
     /// The label on `accent_muted`: white in light, `#f4f7fb` in dark.
     pub accent_muted_label: Hsla,
     dark: bool,
+    reduce_transparency: bool,
     colours: Colours,
     editor_prefs: EditorPrefs,
     accent: Accent,
@@ -132,6 +133,7 @@ impl SpectrumTheme {
                 COMPILE_LABEL.0
             }),
             dark,
+            reduce_transparency: false,
             colours: tokens.into(),
             editor_prefs: EditorPrefs::default(),
             accent: Accent::CalmSlate,
@@ -145,10 +147,49 @@ impl SpectrumTheme {
         let mut theme = Self::new(mode, style, cx.window_appearance());
         if let Some(old) = cx.try_global::<Self>() {
             theme.editor_prefs = old.editor_prefs.clone();
+            theme = theme.with_reduce_transparency(old.reduce_transparency);
             theme.recolour(old.accent);
         }
         kit::sync(&theme, cx);
         cx.set_global(theme);
+    }
+
+    /// Resolves translucent chrome against the plan’s opaque backgrounds.
+    #[must_use]
+    pub fn with_reduce_transparency(mut self, reduce: bool) -> Self {
+        if self.reduce_transparency != reduce {
+            self.reduce_transparency = reduce;
+            let tokens = if self.dark {
+                &Tokens::DARK
+            } else {
+                &Tokens::LIGHT
+            };
+            self.colours = tokens.into();
+            self.recolour(self.accent);
+            if reduce {
+                self.colours.make_opaque();
+            }
+        }
+        self
+    }
+
+    /// Applies the platform preference while keeping the theme, style and editor choices.
+    pub fn set_reduce_transparency(reduce: bool, cx: &mut App) {
+        let theme = cx.global::<Self>();
+        if theme.reduce_transparency != reduce {
+            let theme = theme.clone().with_reduce_transparency(reduce);
+            kit::sync(&theme, cx);
+            cx.set_global(theme);
+            cx.refresh_windows();
+        }
+    }
+
+    fn surface_fill(&self, colour: Hsla) -> Hsla {
+        if self.reduce_transparency {
+            self.bg_panel.blend(colour)
+        } else {
+            colour
+        }
     }
 
     pub fn is_dark(&self) -> bool {
@@ -169,7 +210,7 @@ impl SpectrumTheme {
         AreaColour {
             text,
             band: hex(c.band),
-            soft: tint(hue, 0.16),
+            soft: self.surface_fill(tint(hue, 0.16)),
         }
     }
 
@@ -185,8 +226,8 @@ impl SpectrumTheme {
                     } else {
                         fg.blend(tint(self.text, 0.25))
                     },
-                    hover: tint(fg, CALM_HOVER),
-                    active: tint(fg, CALM_ACTIVE),
+                    hover: self.surface_fill(tint(fg, CALM_HOVER)),
+                    active: self.surface_fill(tint(fg, CALM_ACTIVE)),
                 }
             }
             ColourStyle::Simple => Calm {
@@ -258,6 +299,76 @@ pub(crate) mod tests {
             )
             .is_dark()
         );
+    }
+
+    #[test]
+    fn reduced_transparency_resolves_every_surface_and_calm_state() {
+        for mode in [ThemeMode::Light, ThemeMode::Dark] {
+            for style in [ColourStyle::Spectrum, ColourStyle::Simple] {
+                let original = SpectrumTheme::new(mode, style, WindowAppearance::Light);
+                let solid = original.clone().with_reduce_transparency(true);
+                for fill in [
+                    solid.bg_canvas,
+                    solid.bg_app,
+                    solid.bg_panel,
+                    solid.bg_subtle,
+                    solid.bg_code,
+                ] {
+                    assert_eq!(fill.a, 1.0);
+                }
+                for (base, tint, fill) in [
+                    (original.bg_panel, original.bg_hover, solid.bg_hover),
+                    (original.bg_panel, original.bg_selected, solid.bg_selected),
+                    (
+                        original.bg_panel,
+                        original.bg_code_border,
+                        solid.bg_code_border,
+                    ),
+                    (original.bg_app, original.border, solid.border),
+                    (original.bg_app, original.border_strong, solid.border_strong),
+                    (original.bg_panel, original.accent_soft, solid.accent_soft),
+                    (original.bg_panel, original.red_soft, solid.red_soft),
+                    (original.bg_panel, original.orange_soft, solid.orange_soft),
+                    (original.bg_panel, original.amber_soft, solid.amber_soft),
+                    (original.bg_panel, original.green_soft, solid.green_soft),
+                    (original.bg_panel, original.teal_soft, solid.teal_soft),
+                    (original.bg_panel, original.purple_soft, solid.purple_soft),
+                    (original.bg_panel, original.magenta_soft, solid.magenta_soft),
+                ] {
+                    assert_eq!(fill.a, 1.0);
+                    assert_eq!(fill, base.blend(tint));
+                    assert!(contrast(base, fill, base) > 1.01);
+                }
+                assert_ne!(solid.border, solid.border_strong);
+                let calms = ToolbarSlot::ALL
+                    .map(|slot| solid.toolbar(slot))
+                    .into_iter()
+                    .chain(SidebarTab::ALL.map(|tab| solid.sidebar_tab(tab)))
+                    .chain(ToolsTab::ALL.map(|tab| solid.tools_tab(tab)));
+                for calm in calms {
+                    for fill in [calm.hover, calm.active] {
+                        assert_eq!(fill.a, 1.0);
+                        assert!(contrast(solid.bg_panel, fill, solid.bg_panel) > 1.01);
+                    }
+                    assert_ne!(calm.hover, calm.active);
+                }
+                assert_eq!(*solid.with_reduce_transparency(false), *original);
+            }
+        }
+    }
+
+    #[test]
+    fn changing_accent_keeps_its_soft_fill_opaque() {
+        for mut theme in both().map(|theme| theme.with_reduce_transparency(true)) {
+            let original = theme.accent_soft;
+            let accent = Accent::from_setting("yellow", "");
+            theme.recolour(accent);
+            assert_eq!(theme.accent_soft.a, 1.0);
+            assert_ne!(theme.accent_soft, original);
+            theme = theme.with_reduce_transparency(false);
+            assert!(theme.accent_soft.a < 1.0);
+            assert_eq!(theme.accent_choice(), accent);
+        }
     }
 
     /// WCAG relative luminance of an opaque colour.

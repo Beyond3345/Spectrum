@@ -485,8 +485,11 @@ impl ShellView {
             let recent = this
                 .followed_at
                 .is_some_and(|at| at.elapsed() < std::time::Duration::from_secs(30));
-            if window.is_window_active() && !recent {
-                this.follow_settings(false, std::time::Duration::ZERO, window, cx);
+            if window.is_window_active() {
+                crate::settings::apply::refresh_transparency(cx);
+                if !recent {
+                    this.follow_settings(false, std::time::Duration::ZERO, window, cx);
+                }
             }
         });
         let bounds = cx.observe_window_bounds(window, Self::bounds_changed);

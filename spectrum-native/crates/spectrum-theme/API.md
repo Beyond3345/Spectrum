@@ -7,6 +7,8 @@ the crate; the ledger links here.
 
 - `init(cx)` — call instead of `gpui_kit::init`; sets fonts first (skips a 120 ms font scan).
 - `SpectrumTheme::apply(ThemeMode, ColourStyle, cx)` — installs the global and syncs the kit theme.
+- `SpectrumTheme::with_reduce_transparency(bool)` resolves translucent chrome against the theme backgrounds.
+  `SpectrumTheme::set_reduce_transparency(bool, cx)` updates the global and kit. Appearance changes carry it over.
 - `SpectrumTheme` derefs to `Colours` (plan tokens: `bg_canvas`, `bg_app`, `bg_panel`, `bg_subtle`,
   `bg_hover`, `bg_selected`, `bg_code`, `bg_code_border`, `text`, `text_secondary`, `text_tertiary`,
   `border`, `border_strong`, `accent`, `accent_soft`, `red/orange/amber/green/teal/purple/magenta`

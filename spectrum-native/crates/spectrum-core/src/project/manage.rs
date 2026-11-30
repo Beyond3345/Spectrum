@@ -377,28 +377,7 @@ pub fn check_open_folder(
         ));
     }
     let registry = load_registry(&paths.registry_file())?;
-    for entry in &registry.projects {
-        let other = real_or_original(&entry.path);
-        let id = &entry.id;
-        if !id.is_empty()
-            && id
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
-            && other.is_dir()
-            && let Some(cloud) = legacy_cloud_folder(&paths.data_dir, id)
-            && root.starts_with(&cloud)
-            && !other.starts_with(&cloud)
-        {
-            let name = if entry.name.is_empty() {
-                "a project"
-            } else {
-                &entry.name
-            };
-            return Err(reject(format!(
-                "This is the cloud copy of “{name}” that Spectrum 1.10 kept in step with the project on this computer. Open “{name}” from the projects list instead."
-            )));
-        }
-    }
+    super::mirror::check_cloud_copy(&paths.data_dir, &root, &registry)?;
     let sync_roots: Vec<_> = sync_roots
         .iter()
         .map(|sync| crate::paths::SyncRoot {
@@ -437,20 +416,8 @@ pub fn check_open_folder(
     Ok(root)
 }
 
-fn real_or_original(path: &Path) -> PathBuf {
+pub(super) fn real_or_original(path: &Path) -> PathBuf {
     fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
-}
-
-fn legacy_cloud_folder(data: &Path, id: &str) -> Option<PathBuf> {
-    let file = data.join("mirror").join(format!("{id}.json"));
-    let record = crate::json::read_object(&file).ok()??;
-    let location = Path::new(record.get("location")?.as_str()?);
-    let rel = Path::new(record.get("rel")?.as_str()?);
-    if !location.is_absolute() || (!rel.as_os_str().is_empty() && !super::refs::plain_relative(rel))
-    {
-        return None;
-    }
-    Some(real_or_original(&location.join(rel)))
 }
 
 fn holds_project(root: &Path, depth: u8, deadline: std::time::Instant) -> bool {
@@ -531,13 +498,13 @@ mod open_existing_tests {
             provider: SyncProvider::Dropbox,
             path: sync.clone(),
         }];
-        fs::create_dir_all(&local).unwrap();
         let meta = ProjectMeta {
             id: "paper".into(),
             name: "Paper".into(),
             ..ProjectMeta::default()
         };
         write_meta(&cloud_copy, &meta).unwrap();
+        write_meta(&local, &meta).unwrap();
         assert!(
             check_open_folder(&paths, &holder, &[], home, &roots)
                 .unwrap_err()
@@ -559,7 +526,7 @@ mod open_existing_tests {
                 .detail
                 .contains("cloud copy of “Paper”")
         );
-        fs::remove_dir(local).unwrap();
+        fs::remove_file(meta_file(&local)).unwrap();
         assert!(check_open_folder(&paths, &cloud_copy, &[], home, &roots).is_ok());
     }
 }

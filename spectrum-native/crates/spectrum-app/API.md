@@ -131,7 +131,8 @@ the crate; the ledger links here.
   here is searchable; `settings/tests.rs` fails when a 2.8 `settings.ts` key has no row.
 - `settings::apply::{apply, apply_rest, theme_mode, colour_style, accent, LookPrefs}`: live apply (theme, accent, the see-through window
   through the `LookPrefs` global the shell's canvas reads, editor look/typing/keys). main.rs gives `init` the saved theme and colour style;
-  the palette's appearance commands save them too.
+  the palette's appearance commands save them too. The OS Reduce Transparency preference is read during settings
+  application and on window activation, and forces an opaque canvas and theme surfaces.
 - Keys typed into Settings go to the keystore (`settings::rows::store_key`); settings keep `spectrum-key:` references.
   `WorkspaceView::use_settings(settings, window, cx)` applies a change to an open workspace (PDF paper, compile reads, checks re-run).
 - Settings › Agents' cards (6f, `settings/agents.rs`): `Section::LocalAgents`, grouped by `Group`, each opening to its next

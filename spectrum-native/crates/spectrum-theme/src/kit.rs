@@ -76,8 +76,8 @@ pub(crate) fn sync(theme: &SpectrumTheme, cx: &mut App) {
         k.colors.secondary_active = c.bg_selected;
         k.colors.secondary_foreground = c.text;
         k.colors.primary = c.accent;
-        k.colors.primary_hover = c.accent.opacity(0.9);
-        k.colors.primary_active = c.accent.opacity(0.8);
+        k.colors.primary_hover = theme.surface_fill(c.accent.opacity(0.9));
+        k.colors.primary_active = theme.surface_fill(c.accent.opacity(0.8));
         k.colors.primary_foreground = if theme.is_dark() {
             c.bg_canvas
         } else {
@@ -120,25 +120,25 @@ pub(crate) fn sync(theme: &SpectrumTheme, cx: &mut App) {
         k.colors.tab_active_foreground = c.text;
 
         k.colors.link = c.accent;
-        k.colors.link_hover = c.accent.opacity(0.85);
+        k.colors.link_hover = theme.surface_fill(c.accent.opacity(0.85));
         k.colors.link_active = c.accent;
         k.colors.danger = c.red;
-        k.colors.danger_hover = c.red.opacity(0.9);
-        k.colors.danger_active = c.red.opacity(0.8);
+        k.colors.danger_hover = theme.surface_fill(c.red.opacity(0.9));
+        k.colors.danger_active = theme.surface_fill(c.red.opacity(0.8));
         k.colors.success = c.green;
-        k.colors.success_hover = c.green.opacity(0.9);
-        k.colors.success_active = c.green.opacity(0.8);
+        k.colors.success_hover = theme.surface_fill(c.green.opacity(0.9));
+        k.colors.success_active = theme.surface_fill(c.green.opacity(0.8));
         k.colors.warning = c.amber;
-        k.colors.warning_hover = c.amber.opacity(0.9);
-        k.colors.warning_active = c.amber.opacity(0.8);
+        k.colors.warning_hover = theme.surface_fill(c.amber.opacity(0.9));
+        k.colors.warning_active = theme.surface_fill(c.amber.opacity(0.8));
         k.colors.info = c.teal;
-        k.colors.info_hover = c.teal.opacity(0.9);
-        k.colors.info_active = c.teal.opacity(0.8);
+        k.colors.info_hover = theme.surface_fill(c.teal.opacity(0.9));
+        k.colors.info_active = theme.surface_fill(c.teal.opacity(0.8));
         k.colors.progress_bar = c.accent;
         k.colors.switch = c.border_strong;
         k.colors.slider_bar = c.accent;
         k.colors.skeleton = c.bg_subtle;
-        k.colors.scrollbar_thumb = c.text_tertiary.opacity(0.5);
+        k.colors.scrollbar_thumb = theme.surface_fill(c.text_tertiary.opacity(0.5));
         k.colors.scrollbar_thumb_hover = c.text_tertiary;
         k.colors.drag_border = c.accent;
         k.colors.drop_target = c.accent_soft;

@@ -9622,6 +9622,7 @@ version = "3.0.0"
 dependencies = [
  "base64 0.22.1",
  "directories",
+ "fancy-regex",
  "flate2",
  "hmac 0.13.0",
  "notify",

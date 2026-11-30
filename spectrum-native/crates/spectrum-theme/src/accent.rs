@@ -90,6 +90,7 @@ impl SpectrumTheme {
                 hex(0xff_ffff)
             };
         }
+        self.colours.accent_soft = self.surface_fill(self.colours.accent_soft);
     }
 }
 
