@@ -395,3 +395,17 @@ the crate; the ledger links here.
 - Tests: `tests/github.rs` (a local repository stands in for GitHub); snapshots `github-{tab,compare}-*`, `home-github-*`,
   `settings-{projects,github}-8b-*` (`SPECTRUM_SNAPSHOT_ONLY=github`; `SettingsView::set_github_status` shows an account
   without the keystore: a snapshot must never open Settings › GitHub for a data folder that has a github.json).
+
+## Checkpoints (11g-3; `checkpoints.rs`, `checkpoints/{view,sheet}.rs`, `workspace/checkpoints.rs`)
+
+- `CheckpointsPanel` (Tools › Versions): `new(root, window, cx)`, `checkpoints()`, `reload`, `set_busy`, `save`, `rename(&Checkpoint)` /
+  `begin_rename(id)` / `finish_rename(keep)`, `delete(id)`, `delete_older(days, age)` (`AGES`), `restore(id)`, `show_diff(CompareKind::{Current,
+  Changes}, id)`, `select_file(path)`, `reload_diff`, `close_diff`, `restore_file`, `diff()` → `Diff { files, selected, view: FileView }`,
+  `diff_sheet(window, cx)` (drawn by the workspace). Emits `CheckpointsEvent::{Save(label), Restore { id, number, file }}` once the
+  user has said yes; the workspace saves the open files, then runs it. Helpers: `summary_title`, `summary_counts`, `reason_label`,
+  `day_label`, `by_day`, `kept_aside_note`, `can_restore`.
+- Workspace: `checkpoints_panel()`, `save_checkpoint_as(label)` (nothing changed + a label: "Label checkpoint N instead?"; an
+  unnamed one's toast offers Name it → `name_checkpoint(&Checkpoint)`), the compile's `Reason::Compile` checkpoint after a success
+  (`checkpointOnCompile`, not at As you type's pauses; `checkpointNotice` warns once per left-out file), and the pre-2.1 layout move
+  before each compile (`file_ops::migrate_project_layout` now returns how many moved). Snapshots `checkpoints-*`
+  (`SPECTRUM_SNAPSHOT_ONLY=checkpoints`).

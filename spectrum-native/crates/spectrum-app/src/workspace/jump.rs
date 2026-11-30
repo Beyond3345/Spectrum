@@ -23,6 +23,8 @@ pub enum Jump {
     Line(usize),
     /// Text to select (bytes).
     Range(Range<usize>),
+    /// Text to select in a line (from 0), its bytes counted from the line's start: Search's In text.
+    InLine { line: usize, range: Range<usize> },
 }
 
 /// Which files a PDF's words are looked for in: the ones written in its document's markup.
@@ -202,6 +204,20 @@ impl WorkspaceView {
                     .len_lines()
                     .saturating_sub(1);
                 editor.go_to_line(line.min(last), cx);
+            }
+            Jump::InLine { line, range } => {
+                let (start, end) = {
+                    let buffer = editor.document().read(cx).buffer();
+                    let at = buffer.line_range(line);
+                    (
+                        buffer.clip(at.start + range.start),
+                        buffer.clip((at.start + range.end).min(at.end)),
+                    )
+                };
+                editor.set_selections(
+                    SelectionSet::new(vec![Selection::new(start, end.max(start))], 0),
+                    cx,
+                );
             }
             Jump::Range(range) => {
                 editor.set_selections(

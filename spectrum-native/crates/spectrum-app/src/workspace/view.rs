@@ -460,13 +460,13 @@ impl WorkspaceView {
             .child(icon(SpectrumIcon::ChevronDown, 11., theme.text_tertiary));
         let data = self.switcher.clone();
         let entity = cx.entity().downgrade();
+        let convert = self.convert_offer();
+        let me = entity.clone();
         let pick: crate::switcher::OnPick = std::rc::Rc::new(move |to, _, cx| {
             let _ = entity.update(cx, |_, cx| cx.emit(WorkspaceEvent::Switch(to)));
         });
-        spectrum_ui::menu_button(
-            "project-switcher",
-            label,
-            move |menu, window, cx| match &data {
+        spectrum_ui::menu_button("project-switcher", label, move |menu, window, cx| {
+            let menu = match &data {
                 Some(data) => crate::switcher::menu(
                     data,
                     crate::switcher::start(data).as_deref(),
@@ -478,8 +478,21 @@ impl WorkspaceView {
                 None => menu.item(
                     spectrum_ui::menu::PopupMenuItem::new("Reading the projects…").disabled(true),
                 ),
-            },
-        )
+            };
+            // the project's own items under the projects (2.8's project menu)
+            match convert {
+                Some(label) => {
+                    let me = me.clone();
+                    menu.separator()
+                        .item(spectrum_ui::menu::PopupMenuItem::new(label).on_click(
+                            move |_, window, cx| {
+                                let _ = me.update(cx, |this, cx| this.begin_convert(window, cx));
+                            },
+                        ))
+                }
+                None => menu,
+            }
+        })
     }
 
     /// The open files as tabs: a dot for unsaved changes, "deleted" for a file that went.
@@ -1007,6 +1020,8 @@ impl Render for WorkspaceView {
             .children(self.template_name_sheet(&theme, cx))
             .children(self.floats().cloned())
             .children(self.review_reader(cx))
+            .children(self.checkpoint_sheet(window, cx))
+            .children(self.convert_sheet())
             .children(self.instructions_sheet.as_ref().map(|(s, _)| s.clone()))
             .when(self.compile_menu, |d| {
                 // a click anywhere else (the chevron too) closes the menu

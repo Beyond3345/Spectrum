@@ -6,11 +6,13 @@
 
 mod agent;
 mod assistant;
+mod checkpoints;
 mod checks;
 mod compile;
 mod compile_menu;
 mod compile_settings;
 mod composer;
+mod convert;
 mod documents;
 mod files;
 mod github;
@@ -33,6 +35,7 @@ mod rename;
 mod review;
 mod sidebar;
 mod suggest;
+mod text_search;
 mod todos;
 mod told;
 mod tools;
@@ -66,13 +69,14 @@ use std::time::Duration;
 
 pub(crate) use checks::dictionaries_dir;
 pub use compile::{CompileAsk, LastCompile, set_toolchain};
-pub(crate) use compile::{engines_dir, forget_toolchain, toolchain};
+pub(crate) use compile::{engines_dir, forget_toolchain, latex_engine, toolchain};
 pub use compile_settings::MenuInfo;
 pub use documents::Preview;
 pub use files::FileKind;
 pub(crate) use grammar::{project_languages, set_project_languages};
 pub use jump::Jump;
 pub use logs::LogFilter;
+pub use text_search::SearchSwitch;
 pub(crate) use words::{add_word, read_words, remove_word, user_dictionary};
 
 /// What the workspace shows beside the sidebar (2.8's Editor / Split / PDF, Cmd/Ctrl+1 2 3).
@@ -256,6 +260,12 @@ pub struct WorkspaceView {
     insights: Option<insights::Insights>,
     /// Tools › GitHub, the sync banners and their sheets (session 8b).
     github: github::GitHubGlue,
+    /// Tools › Versions and the compile's checkpoint (11g-3).
+    checkpoints: checkpoints::CheckpointsGlue,
+    /// Search's In text under the Files tree (F17/F18).
+    text_search: text_search::TextSearch,
+    /// Convert to Typst / LaTeX project…'s sheet (P29).
+    convert: Option<(Entity<crate::convert::ConvertView>, Subscription)>,
     /// Check grammar in the PDF's place, and the project's own language list (session 5d).
     grammar: Option<grammar::Grammar>,
     project_languages: Option<Vec<String>>,
@@ -353,15 +363,17 @@ impl WorkspaceView {
         (filter, sub)
     }
 
-    /// A change of the Files pane's filter text: the rows are filtered as it is typed.
+    /// A change of the Files pane's filter text: the rows are filtered as it is typed, and the text is
+    /// searched at a pause in the typing (F17).
     fn filter_changed(
-        _: &mut Self,
+        this: &mut Self,
         _: &Entity<InputState>,
         event: &InputEvent,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if let InputEvent::Change = event {
+            this.search_text(std::time::Duration::from_millis(250), window, cx);
             cx.notify();
         }
     }
@@ -486,6 +498,9 @@ impl WorkspaceView {
             extras: pdf_extras::PdfExtras::default(),
             insights: None,
             github: github::GitHubGlue::default(),
+            checkpoints: checkpoints::CheckpointsGlue::default(),
+            text_search: text_search::TextSearch::default(),
+            convert: None,
             grammar: None,
             project_languages: None,
             todos,
@@ -880,43 +895,9 @@ impl WorkspaceView {
     }
 
     /// Save checkpoint: writes the open files, then saves a manual checkpoint of the project (2.8's
-    /// Save checkpoint, also ⇧⌘S). Nothing changed returns the latest checkpoint rather than a new
-    /// one, and a file too big to capture is said in the notice's detail.
+    /// Save checkpoint, also ⇧⌘S), unlabelled; see `save_checkpoint_as`.
     pub fn save_checkpoint(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let saved = self.save_all(window, cx);
-        let root = self.root.clone();
-        cx.spawn_in(window, async move |this, cx| {
-            saved.await;
-            let made = cx
-                .background_executor()
-                .spawn(async move {
-                    spectrum_git::history::create(&root, "", spectrum_git::history::Reason::Manual)
-                })
-                .await;
-            let _ = this.update_in(cx, |_, window, cx| match made {
-                Ok(created) if created.unchanged => show_notice(
-                    window,
-                    cx,
-                    &UserNotice::new("Nothing changed since the last checkpoint.", ""),
-                    Tone::Info,
-                ),
-                Ok(created) => {
-                    let detail = match created.skipped.len() {
-                        0 => String::new(),
-                        1 => "1 file over 50 MB was skipped.".to_owned(),
-                        n => format!("{n} files over 50 MB were skipped."),
-                    };
-                    show_notice(
-                        window,
-                        cx,
-                        &UserNotice::new("Checkpoint saved", detail),
-                        Tone::Success,
-                    );
-                }
-                Err(err) => show_notice(window, cx, &err.notice(), Tone::Error),
-            });
-        })
-        .detach();
+        self.save_checkpoint_as(String::new(), window, cx);
     }
 
     /// Save as new template…: saves the open files, then asks for the new template's name, prefilled

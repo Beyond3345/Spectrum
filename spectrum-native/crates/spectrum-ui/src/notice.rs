@@ -45,6 +45,17 @@ pub fn show_undo(
     message: impl Into<gpui_kit::SharedString>,
     on_undo: impl Fn(&mut Window, &mut App) + 'static,
 ) {
+    show_action(window, cx, message, "Undo", on_undo);
+}
+
+/// A toast with one action button (Undo, Name it), which runs `on_action` and closes it; it hides itself.
+pub fn show_action(
+    window: &mut Window,
+    cx: &mut App,
+    message: impl Into<gpui_kit::SharedString>,
+    label: &'static str,
+    on_undo: impl Fn(&mut Window, &mut App) + 'static,
+) {
     use gpui_kit::component::button::{Button, ButtonVariants as _};
     let on_undo = std::rc::Rc::new(on_undo);
     let note = Notification::new()
@@ -53,7 +64,7 @@ pub fn show_undo(
         .action(move |_, _, cx| {
             let on_undo = on_undo.clone();
             Button::new("undo")
-                .label("Undo")
+                .label(label)
                 .ghost()
                 .on_click(cx.listener(move |note, _, window, cx| {
                     on_undo(window, cx);

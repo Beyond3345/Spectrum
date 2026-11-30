@@ -69,7 +69,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | L8 | Toggleable Assistant panel (`⌘L`) | fe/editor/Composer.tsx | 6b | built (docked under the editor, 2.8's place; toolbar Assistant and ⌘L) |
 | L9 | Editor top bar with Insert, Figure, Table, Diagram, Jyutping, Assistant, Grammar, Insights, Tools, Agent | fe/app/EditorPage.tsx | 1c | partial (buttons say "isn't in this build yet") |
 | L10 | Open-file tabs in the top bar | fe/app/EditorPage.tsx | 4b (was 2c: needs the editor in the workspace) | built (4b: tabs in the editor pane with an unsaved dot and close; no cap of six) |
-| L11 | Compile split button and Save checkpoint in the header | fe/app/EditorPage.tsx | 3d compile extras / 8 | partial (3d: the split menu, Compile is Stop while running; Save checkpoint: 8) |
+| L11 | Compile split button and Save checkpoint in the header | fe/app/EditorPage.tsx | 3d compile extras / 8 | built (3d + 11g-3: split menu, Stop while running; Save checkpoint button in `workspace/view.rs` title bar; `save_checkpoint_is_a_workspace_command`) |
 | L12 | Project switcher in the header (folders in place, TeX/Typ/MD marks) | fe/app/ProjectSwitcher.tsx | 1d projects page & templates | built (engine line icons for TeX/Typ/MD, folders as submenus) |
 | L13 | Per-project layout memory (sidebar collapsed, view, split, outline open, PDF zoom, PDF sidebar tab) | fe/app/EditorPage.tsx (DEFAULT_LAYOUT) | 4c PDF extras | partial (4c: sidebar collapsed, view, Outline open, PDF zoom, PDF sidebar and tab, two-page view per project in `<cache>/view.json`; the split width isn't kept) |
 | L14 | Header keeps one height whether the sidebar shows or not | fe/app/EditorPage.tsx | 1c | built |
@@ -99,7 +99,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | P18 | Move project to the Bin / Recycle Bin, asking first | fe/app/ProjectPage.tsx | 1d | built |
 | P19 | Show in Finder / Show in File Explorer | fe/app/ProjectPage.tsx | 1d | built |
 | P20 | Missing project marked; Locate… points it at the moved folder | fe/app/ProjectPage.tsx (relocate) | 1d | built |
-| P21 | Open existing folder… as a project in place, without copying | fe/app/ProjectPage.tsx | 1d | partial (in place, refused folders checked; 2.8's cloud-copy and nested-project checks not yet) |
+| P21 | Open existing folder… as a project in place, without copying | fe/app/ProjectPage.tsx | 1d | built (codex 11g3-backend: `check_open_folder` refuses registered, nested, sync-holding and live 1.10 mirror folders; `cloud_project_holders_and_active_legacy_copies_are_refused`, `refuses_subfolders_and_parents_but_allows_siblings_and_reopening`) |
 | P22 | New project: choose LaTeX, Typst or Markdown first, then a template or Blank project | fe/app/ProjectPage.tsx | 1d | built |
 | P23 | Blank project here… inside the open folder | fe/app/ProjectPage.tsx | 1d | built (New lands in the open Home folder and its place on disk) |
 | P24 | Choose where to create the project (folder picker) | fe/app/ProjectPage.tsx | 1d | built |
@@ -116,7 +116,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | P35 | 1.10 migration notice: mirrored projects named, files the cloud copy has listed, Show in Finder, Dismiss | be/services/mirrorService.js, be/routes/sync.js | 1d | removed (user, 29 Nov) |
 | P36 | Project list follows outside changes (folder moved, file added in Finder) | be/services/projectService.js | 1a | built |
 | P37 | "Spectrum needs to be opened again" guard for a stale window | tauri/src/main.rs | 10a | built (not needed: 3.0.0 has no local server for a window to lose) |
-| P38 | Pre-2.1 project: diagrams and images moved into `diagrams/` and `figures/` with a checkpoint first | be/services/projectService.js | 1d | not started |
+| P38 | Pre-2.1 project: diagrams and images moved into `diagrams/` and `figures/` with a checkpoint first | be/services/projectService.js | 1d | built (codex 11g3-backend: `project/migrate_21.rs` on Open existing folder; 11g-3: also on compile (CE52); `migrates_composer_sources_previews_and_images_after_checkpoint`, `migration_creates_the_diagram_checkpoint_before_moving`) |
 | P39 | Get started block on Home was removed in 2.6.4; first-run page replaces it | CHANGELOG 2.6.4 | 1e first-run & migration | n/a (not a target) |
 
 ### Templates
@@ -126,7 +126,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | T1 | Template gallery: general templates first, Academic (ACL, CVPR, NeurIPS, ICML, arXiv) | fe/app/ProjectPage.tsx, templates/manifest.json | 1d | built |
 | T2 | All 24 bundled templates (8 LaTeX general, 5 conference, 7 Typst, 4 Markdown) ship and compile | templates/ | 1d | built (all 24 compile offline in tests/templates.rs) |
 | T3 | Search templates | fe/app/ProjectPage.tsx | 1d | built |
-| T4 | Edit template: a working copy with Save template / Save as new template / Done bar | fe/app/ProjectPage.tsx, be/services/templateService.js | 1d | partial (Edit template opens the working copy with Save template and Done; Save as new template from the bar not yet) |
+| T4 | Edit template: a working copy with Save template / Save as new template / Done bar | fe/app/ProjectPage.tsx, be/services/templateService.js | 1d | built (deepseek t4-smo5: Save as new template… on the template bar, `TemplateStore::save_as`; UI, no test) |
 | T5 | Continue editing a template copy kept until Done | fe/app/ProjectPage.tsx | 1d | built |
 | T6 | Save as new template asks name, section and one-line description | fe/app/ProjectPage.tsx | 1d | built (Save as template… sheet) |
 | T7 | Your templates marked Yours and deletable; edited built-ins marked Edited | fe/app/ProjectPage.tsx | 1d | built |
@@ -139,21 +139,21 @@ into the docked bottom-left panel the plan now draws (row L4).
 | # | Feature | 2.8.1 source | 3.0.0 session | Status |
 |---|---|---|---|---|
 | F1 | File tree of the project, folders expandable | fe/editor/FileTree.tsx | 1c, 1f | built (1f: collapsible folders, arrow keys; open folders remembered in memory only, saved with L13) |
-| F2 | Expand all / Collapse all | fe/editor/FileTree.tsx | 1c follow-up | not started |
-| F3 | New file… / New folder… / New .bib | fe/editor/FileTree.tsx | 1c | partial (no New .bib) |
+| F2 | Expand all / Collapse all | fe/editor/FileTree.tsx | 1c follow-up | built (deepseek filetree: Files actions › Expand all / Collapse all, `files::expand_all`; `expand_all_opens_every_folder_and_collapse_all_closes_them`) |
+| F3 | New file… / New folder… / New .bib | fe/editor/FileTree.tsx | 1c | built (deepseek filetree: New .bib… `file_ops::create_bib`; `a_new_bibliography_never_replaces_one_already_there`) |
 | F4 | Rename… (inline in 3.0.0) | fe/editor/FileTree.tsx | 1c | built |
-| F5 | Move to Bin… with Undo on macOS 15+; delete for good asks where a drive has no Bin | fe/editor/FileTree.tsx | 1c | partial (no Undo, no no-Bin path) |
-| F6 | Upload files… / Upload folder… | fe/editor/FileTree.tsx | 1c follow-up | not started |
+| F5 | Move to Bin… with Undo on macOS 15+; delete for good asks where a drive has no Bin | fe/editor/FileTree.tsx | 1c | built (deepseek f5-f6: `move_to_bin_with_undo` + Undo toast, Delete permanently where there's no Bin; `undo_restores_a_file_and_refuses_to_replace_one_that_took_its_name`, `deleting_permanently_removes_files_and_folders`) |
+| F6 | Upload files… / Upload folder… | fe/editor/FileTree.tsx | 1c follow-up | built (deepseek f5-f6: Upload files… / Upload folder…, `file_ops::copy_into`; `uploads_copy_files_and_never_replace_a_name` and 4 more) |
 | F7 | Drag files to move them between folders and reorder; order kept per folder | fe/editor/FileTree.tsx, be/routes/projects.js (file-order) | 1c follow-up | not started |
 | F8 | Drop files from Finder into the tree | fe/editor/FileTree.tsx | 1c follow-up | not started |
-| F9 | Set as main file (marked in the tree) | fe/editor/FileTree.tsx | 1c follow-up | not started |
+| F9 | Set as main file (marked in the tree) | fe/editor/FileTree.tsx | 1c follow-up | built (deepseek f9-f16: Set as main file, `WorkspaceView::set_main_file`, Main badge; `only_documents_can_be_the_main_file`) |
 | F10 | Edit diagram on a file under `diagrams/` | fe/editor/FileTree.tsx | 9b | built (9b: for files that end with a drawing and `.mmd`, found after each folder scan) |
-| F11 | Show in Finder / File Explorer for a file | fe/editor/FileTree.tsx | 1c follow-up | not started |
+| F11 | Show in Finder / File Explorer for a file | fe/editor/FileTree.tsx | 1c follow-up | built (deepseek filetree: Show in Finder / File Explorer on every row, `workspace/sidebar.rs`; UI, no test) |
 | F12 | Refresh | fe/editor/FileTree.tsx | 1c | built |
 | F13 | Tree follows outside changes (watcher) | be/routes/projects.js (events) | 1a/1c | built |
 | F14 | Main file detected on open (`% !TEX root`, documents list) | be/services/projectService.js | 1a | built (1a: detected on open and opened, spectrum-core/main_file.rs) |
-| F15 | Rename/move offers to update `\include`, `\input`, `\includegraphics`, `\bibliography`, `#include`, `image()`, Markdown links, after a Before updating references checkpoint | fe/editor/references.ts | 1c follow-up + 8 | not started |
-| F16 | Search box filters file names | fe/editor/FileTree.tsx | 1c follow-up | not started |
+| F15 | Rename/move offers to update `\include`, `\input`, `\includegraphics`, `\bibliography`, `#include`, `image()`, Markdown links, after a Before updating references checkpoint | fe/editor/references.ts | 1c follow-up + 8 | built (codex 11g3-backend: `spectrum-core/project/refs.rs` + rename after a "Before updating references" checkpoint; `latex_rename_preserves_omissions_comments_and_spacing`, `folder_move_updates_incoming_and_outgoing_typst_and_markdown_paths`) |
+| F16 | Search box filters file names | fe/editor/FileTree.tsx | 1c follow-up | built (deepseek f9-f16: Filter files… `files::filter_visible`; `filtering_finds_names_case_insensitively_and_keeps_their_folders`) |
 | F17 | Search "In text": lines matching across the project, by file, first 100 | fe/editor/TextSearch.tsx, be/routes/projects.js (search) | 1c follow-up | not started |
 | F18 | Search options Aa (case), ab (whole words), .* (regex); click opens the line with the match selected | fe/editor/textMatches.ts | 1c follow-up | not started |
 | F19 | Quick Open `⌘P` to a file | fe/app/CommandPalette.tsx | 1c | built |
@@ -324,7 +324,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | CE33 | Biber for Tectonic: downloaded on need; notice over the PDF with one-click download and recompile when offline | fe/editor/BiberNotice.tsx, be/routes/engines.js | 3e | partial (download logic; download-on-need in the runner and the PDF notice not started) |
 | CE34 | Live output while compiling: engine output in the PDF's place, with a status line (file downloading/reading, counts); per engine setting | fe/editor/LiveCompile.tsx | 3d | built (3d) |
 | CE35 | Open Logs when a compile fails (setting) | fe/app/settings.ts | 3d | partial (honoured, and Logs opens on errors; its switch: 11a) |
-| CE36 | Checkpoint after a successful compile | be/services/versionService.js | 8 | not started |
+| CE36 | Checkpoint after a successful compile | be/services/versionService.js | 8 | built (11g-3: `checkpoint_after_compile` when `checkpointOnCompile`, not at As you type's pauses; `workspace/compile.rs`) |
 | CE37 | MiKTeX installs missing packages without asking (hidden window) | be/services/compileService.js | 3a | partial |
 | CE38 | TeX folder for a second TeX installation, searched before PATH | fe/app/settings.ts (texFolder) | 3a + 11a | built (3a + 11a: Settings row and with_tex_folder in the runner) |
 | CE39 | Login-shell PATH plus texbin/Homebrew/MiKTeX found | tauri/src/main.rs | 3a | partial |
@@ -340,7 +340,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | CE49 | Failed Typst export lists each place in Logs and marks the editor | fe/app/EditorPage.tsx | 3d | built (3d) |
 | CE50 | Older pinned Typst handled (fletcher version, PDF include from 0.14) | be/services/typstService.js | 3a + 9b | partial |
 | CE51 | Compile writes only the PDF into the project; SyncTeX and kept files in the data folder | be/services/compileService.js | 3a | partial (decision 63) |
-| CE52 | Pre-2.1 projects: diagrams/images moved on first compile | be/services/compileService.js | 1d | not started |
+| CE52 | Pre-2.1 projects: diagrams/images moved on first compile | be/services/compileService.js | 1d | built (11g-3: `migrate_before_compile` before each compile unless the document is under figures/ or diagrams/, then the 2.8 notice; `the_layout_move_skips_a_figure_compiled_on_its_own`, core `migrates_composer_sources_previews_and_images_after_checkpoint`) |
 | CE53 | xjyutping folder setting overrides Spectrum's copy | fe/app/settings.ts | 3d | built (3d; its field: 11a) |
 
 ### Engine downloads & system check
@@ -654,7 +654,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | AG44 | Sign-in needed / Ended without changes / refused key named with the way back | be/services/agentSessionService.js | 6f | built (6f: `signin`, tests from recorded ACP exchanges) |
 | AG45 | Persona to local agents via system prompt or first message; persona change starts a new session told the history | be/services/agentSessionService.js | 6f + 6g | built (6f: `acp::open_session` system prompt, else `session::persona_in_message`; a changed persona opens a new session told the history) |
 | AG46 | Skills copied into the agent's private home before each session, marked as Spectrum's | be/services/skillService.js | 6g | partial (6g: `sync_agent_skills` copies the project’s skills into the agent’s home marked `.spectrum-managed`; 6f calls it before each session) |
-| AG47 | MCP servers for the Spectrum agent: add by command, Check lists tools, switch on; run isolated; non-read-only tools ask first | fe/app/McpServers.tsx, be/services/mcpServers.js | 6c + 11a | partial (6c engine: add, Check, pinned tools, on, isolated, ask first; stdio and Streamable HTTP; Settings UI 11a) |
+| AG47 | MCP servers for the Spectrum agent: add by command, Check lists tools, switch on; run isolated; non-read-only tools ask first | fe/app/McpServers.tsx, be/services/mcpServers.js | 6c + 11a | built (6c engine + deepseek ag47: Check lists a stdio server's tools, `settings/mcp_check.rs`, 11 tests; Streamable HTTP rows have no Check button yet) |
 | AG48 | MCP env variables in keychain/DPAPI, shown as dots, redacted; isolation names refused; change switches off | fe/app/McpServers.tsx | 6c | partial (6c engine: values in the key store or a 0600 file, hidden from output, reserved names refused; UI 11a) |
 | AG49 | MCP local ports (e.g. 23119) on macOS, never Spectrum's | fe/app/McpServers.tsx | 6c | partial (6c engine; UI 11a) |
 | AG50 | MCP host lists: npx/uvx registry hosts offered; Allow and check again; Details shows the program's error; Any host | fe/app/McpServers.tsx | 6c | partial (6c engine: per-server hosts, refused hosts kept and named first in a failure; UI 11a) |
@@ -685,13 +685,13 @@ into the docked bottom-left panel the plan now draws (row L4).
 | # | Feature | 2.8.1 source | 3.0.0 session | Status |
 |---|---|---|---|---|
 | V1 | Checkpoints in `.spectrum`, compressed, stored once; readable by 1.10.4 as versions | be/services/versionService.js | 8 | built (8: spectrum-git history.rs, 2.8-format store) |
-| V2 | Save checkpoint button and `⇧⌘S`; notice offers to name it | fe/app/EditorPage.tsx | 8 | not started |
-| V3 | Tools › Checkpoints: list, save with label, Rename, Delete, What changed, Compare with current, Restore this checkpoint…, restore one file | fe/editor/tools/VersionsTab.tsx | 8 | not started |
-| V4 | Automatic checkpoints before AI changes, restore, template change, pull, rename, reference update | be/services/versionService.js | 8 | not started |
-| V5 | Compile checkpoints at most one per 10 minutes, replacing the earlier; manual/named/Before kept | be/services/versionService.js | 8 | not started |
-| V6 | Warn when a checkpoint fails or a file >50 MB is skipped | fe/app/settings.ts | 8 | not started |
-| V7 | Delete automatic checkpoints older than… (Settings and Tools) | fe/editor/tools/VersionsTab.tsx | 8 | not started |
-| V8 | Binary files: "no preview" in compare | fe/editor/tools/VersionsTab.tsx | 8 | not started |
+| V2 | Save checkpoint button and `⇧⌘S`; notice offers to name it | fe/app/EditorPage.tsx | 8 | built (11g-3: `SaveCheckpoint` ⇧⌘S, header button, palette; the toast's Name it opens the name in Tools › Versions, `workspace/checkpoints.rs`; `save_checkpoint_is_a_workspace_command`) |
+| V3 | Tools › Checkpoints: list, save with label, Rename, Delete, What changed, Compare with current, Restore this checkpoint…, restore one file | fe/editor/tools/VersionsTab.tsx | 8 | built (11g-3: `checkpoints.rs` CheckpointsPanel in Tools › Versions: list by day, save with label, Rename, Delete, What changed, Compare with current, Restore…, Restore this file in the sheet; `the_sheet_reads_both_sides_and_says_when_it_cannot`, snapshots `checkpoints-*`) |
+| V4 | Automatic checkpoints before AI changes, restore, template change, pull, rename, reference update | be/services/versionService.js | 8 | built (before AI `workspace/assistant.rs`/`agent.rs`; before restore `history::restore`; before pull `spectrum-git/pull.rs` (`pull/tests.rs`); rename/reference update `file_ops` F15 (`a_reference_checkpoint_keeps_the_original_files_and_text`); template change went with IM4, removed by the user) |
+| V5 | Compile checkpoints at most one per 10 minutes, replacing the earlier; manual/named/Before kept | be/services/versionService.js | 8 | built (11g-3: the compile's `Reason::Compile` in `workspace/checkpoints.rs`, 10-minute rule `compiles_leave_one_checkpoint_per_ten_minutes_unless_named`) |
+| V6 | Warn when a checkpoint fails or a file >50 MB is skipped | fe/app/settings.ts | 8 | built (11g-3: `compile_problem` after a compile when Settings' warning is on, each left-out file once; Save checkpoint names skipped files; `a_compile_checkpoint_warns_once_per_left_out_file`) |
+| V7 | Delete automatic checkpoints older than… (Settings and Tools) | fe/editor/tools/VersionsTab.tsx | 8 | built (11a Settings + 11g-3 Tools › Versions foot menu, `history::delete_automatic`) |
+| V8 | Binary files: "no preview" in compare | fe/editor/tools/VersionsTab.tsx | 8 | built (11g-3: `FileView::Binary` "Binary file — no preview."; `the_sheet_reads_both_sides_and_says_when_it_cannot`, snapshot `checkpoints-binary-*`) |
 
 ## GitHub & sync
 
@@ -729,7 +729,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | S-AP2 | Accent colour: follow macOS, Spectrum (wheel), Blue, Purple, Pink, Red, Orange, Yellow, Green, Graphite, custom | fe/app/appearance.ts | 0b + 11a | built (11a: 2.8's colours; 2.8's "system" is Calm Slate, the plan's tokens; Custom #rrggbb) |
 | S-AP3 | Colour style Spectrum/Simple | fe/app/appearance.ts | 0b + 11a | built (11a) |
 | S-AP4 | Logos: line marks or full logos | fe/app/settings.ts | 11a | built (11a: Full draws the line marks in the AI band's colour, since 3.0 ships no full logos) |
-| S-AP5 | See-through window (Liquid Glass/frosted) with Clarity; solid under Reduce transparency | tauri/src/main.rs (follow_glass) | 0b + 11a | partial (11a: switch and Clarity tint the window's canvas over the blur; Reduce transparency is 11e's) |
+| S-AP5 | See-through window (Liquid Glass/frosted) with Clarity; solid under Reduce transparency | tauri/src/main.rs (follow_glass) | 0b + 11a | built (11a glass + Clarity; codex ax4: solid under Reduce transparency, `LookPrefs::canvas_alpha`) |
 | S-AP6 | PDF page colour for light and dark | fe/app/settings.ts | 4a + 11a | built (11a rows; 4a colours) |
 | **Shortcuts** | | | | |
 | S-SH1 | Every shortcut listed by group; click and press keys; Delete removes; Escape cancels | fe/app/shortcuts.ts | 2e + 11a | built (11a: record by click, Escape cancels, Delete/Backspace removes) |
@@ -785,7 +785,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | S-MO2 | Reasoning effort Off–Max, only the model's levels; Recommended | fe/app/ModelsPane.tsx | 6a | built (11a: the main model's own levels, Recommended) |
 | S-MO3 | Models in the menus switch (model in use can't be switched off); search across providers | fe/app/ModelsPane.tsx | 11a | partial (11a: switches per model, in-use ones locked; search across providers not yet) |
 | S-MO4 | Prices per model in 14 currencies; models.dev auto prices every 6 h, Update now, off switch; local models never priced | fe/app/ModelsPane.tsx, be/services/modelsDev.js | 6a + 11a | partial (11a: auto prices switch, Update now, US dollar prices for the models in use; other models and currencies not yet) |
-| S-MO5 | Context length shown | fe/app/ModelsPane.tsx | 11a | not started |
+| S-MO5 | Context length shown | fe/app/ModelsPane.tsx | 11a | built (deepseek t4-smo5: models.dev `limit.context` on each model row, `providers_view.rs`) |
 | **Agents** | | | | |
 | S-AG1 | Agent cards: logo, status chip (Supported/In progress/Untested), program found, Test, sign-in command, key, adapter, next step | fe/app/AgentSettings.tsx | 6f | built (6f: `settings/agents.rs`) |
 | S-AG2 | Advanced: program, launcher arguments, runtime folders; import login files; Codex key vs ChatGPT login | fe/app/AgentSettings.tsx | 6f | built (6f) |
@@ -849,9 +849,9 @@ into the docked bottom-left panel the plan now draws (row L4).
 
 | # | Feature | 2.8.1 source | 3.0.0 session | Status |
 |---|---|---|---|---|
-| CP1 | Command palette `⇧⌘P` lists every shortcut command and menu item, Tools tabs and Settings panes, with shortcuts and checks | fe/app/CommandPalette.tsx, fe/app/commands.ts | 1c (+ every session adds its commands) | partial (shell commands only) |
+| CP1 | Command palette `⇧⌘P` lists every shortcut command and menu item, Tools tabs and Settings panes, with shortcuts and checks | fe/app/CommandPalette.tsx, fe/app/commands.ts | 1c (+ every session adds its commands) | built (deepseek palette: `Settings: <pane>` ×18 and `Tools: <tab>` rows; `every_settings_pane_has_a_palette_row`, `every_tools_tab_has_a_palette_row`) |
 | CP2 | Fuzzy match favouring word starts | fe/app/commands.ts | 1c | built (nucleo) |
-| CP3 | Toasts with an action (Undo, Name it) | fe/app/Toast.tsx | 1c | partial (show_notice) |
+| CP3 | Toasts with an action (Undo, Name it) | fe/app/Toast.tsx | 1c | built (11c `show_undo`; 11g-3 `spectrum_ui::show_action` for Save checkpoint's Name it) |
 | CP4 | Confirm dialogs with destructive red OK | fe/app/Dialogs.tsx | 1c | built |
 
 ## First-run, migration & network
@@ -861,7 +861,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | FR1 | Setup page on a computer's first start: TeX used, model (optional), first project from template or folder; Set up ticks; Skip/Continue | fe/app/FirstRunPage.tsx, fe/app/firstRun.ts | 1e first-run & migration | built (1e: first_run.rs steps, Skip/Continue, Templates→gallery; no test yet) |
 | FR2 | Never shown to someone updating; reopens if quit while open | fe/app/firstRun.ts | 1e | built |
 | FR3 | Proxy used for everything Spectrum reaches on the internet | be/services/networkProxy.js | 1e | partial (net::http_client in core, git, checkers; ai, references, convert to switch; PAC not read, as 2.8) |
-| FR4 | 1.10 → 2.0 mirror stop (still read as the merge base; the notice is removed) | be/services/mirrorService.js | 1d / 8b | not started |
+| FR4 | 1.10 → 2.0 mirror stop (still read as the merge base; the notice is removed) | be/services/mirrorService.js | 1d / 8b | built (codex ax4: live 1.10 mirror refused with 2.8's notice, `project/mirror.rs`; `detects_a_live_mirror_without_touching_its_record_or_base`) |
 
 ## Accessibility & language
 
@@ -870,7 +870,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | AX1 | Australian English UI copy ("Bin", "colour") | all | every session; checked in 11e | partial |
 | AX2 | Every icon button labelled for screen readers (2.8 used aria-label throughout) | fe/** | 11e accessibility & copy pass | not started |
 | AX3 | Full keyboard operation: menus, palette, review keys, to-do moves without a mouse | fe/editor/TodosList.tsx, fe/editor/HunkReview.tsx | 11e | not started |
-| AX4 | Reduce transparency gives solid surfaces | fe/styles | 0b + 11e | not started |
+| AX4 | Reduce transparency gives solid surfaces | fe/styles | 0b + 11e | built (codex ax4: macOS/Windows Reduce transparency read in `settings/apply/transparency.rs`, opaque tokens; `reduced_transparency_resolves_every_surface_and_calm_state`) |
 | AX5 | Windows shortcut table (`Ctrl`, `Alt`, F3, `Ctrl+Y`) | fe/app/shortcuts.ts | 2e | built (2e: Ctrl for Mod, Alt alternatives, F3 / Shift+F3, Ctrl+Y, ⇧⌥P preview) |
 | AX6 | Typst templates export as PDF/UA-1 with `alt-text.typ` for equations | templates/typst-* | 1d + 3d | built (1d + 3d: templates ship alt-text.typ; PDF/UA-1 in the export menu) |
 

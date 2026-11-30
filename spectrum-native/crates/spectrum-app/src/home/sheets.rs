@@ -58,6 +58,11 @@ pub(crate) enum Sheet {
     Customise(Entity<CustomiseView>),
     Gallery(Entity<GalleryView>),
     Universe(Entity<UniverseView>),
+    /// Convert to Typst / LaTeX project… (P29).
+    Convert {
+        view: Entity<crate::convert::ConvertView>,
+        _subscription: gpui_kit::Subscription,
+    },
 }
 
 /// The templates Spectrum ships.

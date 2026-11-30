@@ -48,6 +48,11 @@ mod mac {
         include!("snapshot/github.rs");
     }
 
+    /// Session 11g-3's Tools › Versions.
+    mod checkpoints {
+        include!("snapshot/checkpoints.rs");
+    }
+
     /// Session 10a's update pill and Home banner.
     mod update {
         include!("snapshot/update.rs");
@@ -487,6 +492,7 @@ def f(x):
                 Ok("update") => Some(update::screens),
                 Ok("agent") => Some(agent::screens),
                 Ok("agents") => Some(local_agents::screens),
+                Ok("checkpoints") => Some(checkpoints::screens),
                 _ => None,
             };
         if let Some(only) = only {
@@ -609,6 +615,7 @@ def f(x):
         local_agents::screens(&mut cx, &paths, temp.path());
         review::screens(&mut cx, &paths, temp.path());
         github::screens(&mut cx, &paths, temp.path());
+        checkpoints::screens(&mut cx, &paths, temp.path());
         update::screens(&mut cx, &paths, temp.path());
         pdf_extras(&mut cx, &paths, temp.path());
         grammar::grammar(&mut cx, temp.path());
