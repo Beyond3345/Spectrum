@@ -69,7 +69,9 @@ the crate; the ledger links here.
   `path`, `dir`, `new_project(id, parent, name)`, `edit(id) -> Draft { root, meta, existing }`, `save_draft(root)`,
   `save_as(root, label, category, description)`, `close_draft(root, discard)` (`UnsavedTemplate` until discarded),
   `restore(id)`, `delete(id)`, `upload(zip)`; `folder_hash`, `USER`. 2.8's `DATA_DIR/templates` and `template-drafts`.
-  Lists must leave out projects whose `template_draft` is set.
+  Lists must leave out projects whose `template_draft` is set. `sync_shared(machine_name)`: the user's own and edited
+  templates followed through `DATA_DIR/settings-repo/templates/<id>/` (2.8's `syncTemplates`; call between
+  `SettingsRepo::sync`'s pull and push); `delete`/`restore` leave a tombstone there when the repository is here.
 - `universe` (async, Tokio): `universe_index(&paths) -> UniverseIndex { fetched_at, packages, offline }` (`.templates(typst)`),
   `create_universe_project(&paths, parent, name, template, version)`; `universe_templates`, `mit_compatible`, `LICENCE_NOTE`.
 - `import`: `import_zip(&paths, parent, zip, name)` (blocks), `arxiv_id(input)`, async `import_arxiv(&paths, parent,

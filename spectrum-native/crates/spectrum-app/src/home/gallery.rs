@@ -3,7 +3,7 @@
 //! cards (Yours and Edited marked). Each card's menu edits the template in a working copy, restores an
 //! edited built-in, or deletes one of the user's own.
 
-use super::sheets::{Sheet, templates};
+use super::sheets::{Sheet, shared, templates};
 use super::{HomeEvent, HomeView, Kind};
 use gpui_kit::{
     AnyElement, AppContext, Context, Entity, FontWeight, IntoElement, ParentElement, Render,
@@ -192,7 +192,7 @@ impl GalleryView {
             move |window, cx| {
                 let id = id.clone();
                 entity.update(cx, |this, cx| {
-                    this.run(window, cx, move |p| templates(p).restore(&id), |this, t, window, cx| {
+                    this.run(window, cx, move |p| shared(p, templates(p).restore(&id)), |this, t, window, cx| {
                         let line = format!("Restored the original “{}” template.", t.label);
                         show_notice(window, cx, &spectrum_core::UserNotice::new(line, ""), Tone::Success);
                         this.reload(cx);
@@ -216,7 +216,7 @@ impl GalleryView {
                     this.run(
                         window,
                         cx,
-                        move |p| templates(p).delete(&id),
+                        move |p| shared(p, templates(p).delete(&id)),
                         |this, (), _, cx| {
                             this.reload(cx);
                         },
@@ -242,7 +242,7 @@ impl GalleryView {
                 this.run(
                     window,
                     cx,
-                    move |p| templates(p).upload(&zip),
+                    move |p| shared(p, templates(p).upload(&zip)),
                     |this, t, window, cx| {
                         let line = format!("Added the “{}” template.", t.label);
                         show_notice(

@@ -19,7 +19,7 @@ pub(super) fn str_of<'a>(entry: &'a Entry, key: &str) -> &'a str {
 }
 
 /// Shipped and not edited: an unedited built-in, which follows the app's updates.
-fn follows_app(entry: &Entry) -> bool {
+pub(super) fn follows_app(entry: &Entry) -> bool {
     str_of(entry, "author") != USER
         && !entry
             .get("edited")
@@ -27,7 +27,7 @@ fn follows_app(entry: &Entry) -> bool {
             .unwrap_or(false)
 }
 
-fn objects(value: Option<&Value>) -> Vec<Entry> {
+pub(super) fn objects(value: Option<&Value>) -> Vec<Entry> {
     value
         .and_then(Value::as_array)
         .map(|items| {
