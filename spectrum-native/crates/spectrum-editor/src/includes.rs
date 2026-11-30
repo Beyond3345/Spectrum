@@ -290,6 +290,11 @@ pub fn number_floats(items: &mut [OutlineItem], language: Language) {
                 let Some((kind, caption)) = item.title.split_once(": ") else {
                     continue;
                 };
+                // already numbered by the last compile (TexLab's "Figure 2: …"): counted, kept
+                if let Some((name, _)) = kind.split_once(' ') {
+                    *counts.entry(name.to_owned()).or_default() += 1;
+                    continue;
+                }
                 let n = counts.entry(kind.to_owned()).or_default();
                 *n += 1;
                 let number = if chapters {
@@ -451,5 +456,11 @@ mod tests {
             titles,
             ["A", "Figure 1: x", "Table 1: t", "B", "Figure 2: y"]
         );
+        // numbered already (TexLab's after a compile): kept, and counted for the ones after
+        let mut items = outline(Language::Typst, text);
+        items[1].title = "Figure 1: x".into();
+        number_floats(&mut items, Language::Typst);
+        assert_eq!(items[1].title, "Figure 1: x");
+        assert_eq!(items[4].title, "Figure 2: y");
     }
 }

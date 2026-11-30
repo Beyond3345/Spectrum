@@ -543,6 +543,7 @@ impl WorkspaceView {
         if let Some(pdf) = &outcome.pdf {
             self.pdf_doc = Some(main.to_path_buf());
             self.pdf.update(cx, |panel, cx| panel.open(pdf.clone(), cx));
+            self.read_typst_numbers(main.to_path_buf(), cx);
         }
         // a failed compile with errors opens Logs (D4), as does one Settings ask to open it for
         let has_errors = errors > 0 || outcome.biber_missing;

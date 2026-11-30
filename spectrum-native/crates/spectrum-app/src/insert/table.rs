@@ -430,6 +430,23 @@ impl TableTool {
         }
     }
 
+    /// The current cell's line above or below (`vertical`: before or after), as 2.8's buttons.
+    fn flip_at(&mut self, vertical: bool, after: bool) {
+        let edges = table_edges(self.cells.len(), self.cols(), self.header);
+        let (r, c) = (
+            self.at.0.min(self.cells.len() - 1),
+            self.at.1.min(self.cols() - 1),
+        );
+        let (list, i) = if vertical {
+            (&edges.v, c)
+        } else {
+            (&edges.h, r)
+        };
+        if let Some(edge) = list.get(i + usize::from(after)).cloned() {
+            self.flip(&edge);
+        }
+    }
+
     fn flip(&mut self, edge: &str) {
         if let Some(i) = self.toggled.iter().position(|e| e == edge) {
             self.toggled.remove(i);
@@ -451,6 +468,7 @@ impl TableTool {
         let (rows, cols) = (self.cells.len(), self.cols());
         let edges = table_edges(rows, cols, self.header);
         let rules = table_rules(&model, Some(cols));
+        let at = (self.at.0.min(rows - 1), self.at.1.min(cols - 1));
         let merges = model.merges.clone();
         let hover = tint.opacity(0.35);
         let action = |id: &'static str,
@@ -703,6 +721,37 @@ impl TableTool {
                             |t, _, _| t.toggle_short_rule(),
                             cx,
                         ))
+                        // the current cell's lines from the keyboard (2.8's Above/Below/Before/After)
+                        .child(action(
+                            "line-above",
+                            "Line above",
+                            rules.h.get(at.0).is_some_and(|l| *l > 0),
+                            |t, _, _| t.flip_at(false, false),
+                            cx,
+                        ))
+                        .child(action(
+                            "line-below",
+                            "Line below",
+                            rules.h.get(at.0 + 1).is_some_and(|l| *l > 0),
+                            |t, _, _| t.flip_at(false, true),
+                            cx,
+                        ))
+                        .when(self.lines != TableLines::Booktabs, |d| {
+                            d.child(action(
+                                "line-before",
+                                "Line before",
+                                rules.v.get(at.1).is_some_and(|l| *l > 0),
+                                |t, _, _| t.flip_at(true, false),
+                                cx,
+                            ))
+                            .child(action(
+                                "line-after",
+                                "Line after",
+                                rules.v.get(at.1 + 1).is_some_and(|l| *l > 0),
+                                |t, _, _| t.flip_at(true, true),
+                                cx,
+                            ))
+                        })
                         .child(action(
                             "breaks",
                             "Line break (makecell)",

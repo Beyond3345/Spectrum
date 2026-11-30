@@ -13,6 +13,7 @@ mod view;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use counts::typst_compiled;
 pub use counts::{Compiled, Texcount, parse_headings, parse_labels, parse_texcount};
 pub use scan::{
     Citation, Flag, Insights, Metadata, Place, Problems, Row, Section, Words, heading_numbers,

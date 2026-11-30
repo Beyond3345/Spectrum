@@ -491,3 +491,30 @@ fn compile_extras_chapters_scratch_and_previews(cx: &mut TestAppContext) {
     t.wait("the figure preview", |w, _| w.figure_drawn());
     t.cx.read(|cx| assert_eq!(t.workspace.read(cx).figure_preview(), Some("equation")));
 }
+
+#[gpui_kit::test]
+fn a_typst_chapters_outline_is_its_whole_documents(cx: &mut TestAppContext) {
+    let main = "= Introduction\n#include \"chapters/one.typ\"\n= Conclusion\n";
+    let one = "= A worked example\n#figure(image(\"a.png\"), caption: [x])\n";
+    let mut t = open(&[("main.typ", main), ("chapters/one.typ", one)], cx);
+    t.open_file("chapters/one.typ");
+    t.wait("the whole document's outline", |w, _| {
+        w.outline().len() == 4
+    });
+    t.cx.read(|cx| {
+        let outline = t.workspace.read(cx).outline();
+        let titles: Vec<_> = outline.iter().map(|i| i.title.as_str()).collect();
+        assert_eq!(
+            titles,
+            [
+                "Introduction",
+                "A worked example",
+                "Figure 1: x",
+                "Conclusion"
+            ]
+        );
+        // the main file's headings open it; the open chapter's are in the editor showing it
+        assert_eq!(outline[0].file.as_deref(), Some(Path::new("main.typ")));
+        assert_eq!(outline[1].file, None);
+    });
+}

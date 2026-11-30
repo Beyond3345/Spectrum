@@ -151,6 +151,8 @@ pub struct WorkspaceView {
     preview: Option<Preview>,
     /// A jump waiting for its file to be read.
     pending_jump: Option<(PathBuf, Jump)>,
+    /// The pending jump came from the PDF: its line is lit when it lands.
+    flash_landing: bool,
     /// The last "couldn't find it" a jump showed, so it isn't said twice running.
     jump_notice: Option<String>,
     /// The open file's headings, for the Outline.
@@ -158,6 +160,9 @@ pub struct WorkspaceView {
     outline_task: Task<()>,
     /// The files the open file pulls in, read for the Outline.
     outline_includes: Task<()>,
+    /// A Typst document's heading numbers from its last compile, in order (2.8's `numberTypstOutline`).
+    typst_numbers: Option<(PathBuf, Vec<String>)>,
+    typst_numbers_task: Task<()>,
 
     view: ViewMode,
     tools_open: bool,
@@ -399,10 +404,13 @@ impl WorkspaceView {
             docs: Vec::new(),
             preview: None,
             pending_jump: None,
+            flash_landing: false,
             jump_notice: None,
             outline: Vec::new(),
             outline_task: Task::ready(()),
             outline_includes: Task::ready(()),
+            typst_numbers: None,
+            typst_numbers_task: Task::ready(()),
             view: ViewMode::default(),
             tools_open: false,
             tools_tab: spectrum_theme::ToolsTab::Logs,

@@ -594,8 +594,16 @@ impl WorkspaceView {
                         .filter(|i| i.kind == OutlineKind::Heading)
                         .count()
                 };
-                if !outline.is_empty() && headings(&outline) >= headings(&this.outline) {
+                // the open file's own items: the included files' are spliced in again below
+                let own: Vec<_> = this
+                    .outline
+                    .iter()
+                    .filter(|i| i.file.is_none())
+                    .cloned()
+                    .collect();
+                if !outline.is_empty() && headings(&outline) >= headings(&own) {
                     this.outline = outline;
+                    this.whole_outline(cx);
                     cx.notify();
                 }
             });

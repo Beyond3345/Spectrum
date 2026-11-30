@@ -135,6 +135,31 @@ pub(crate) struct Decorations {
     pub markers: Vec<LineMarker>,
     pub ghost: Option<GhostText>,
     pub hunks: Vec<HunkBlock>,
+    pub flash: Option<LineFlash>,
+}
+
+/// A line lit after a jump to it, held then faded (2.8's landed-line highlight).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct LineFlash {
+    pub line: usize,
+    pub colour: gpui::Hsla,
+    pub started: std::time::Instant,
+    pub hold: std::time::Duration,
+}
+
+/// How long a flash takes to fade after its hold.
+const FLASH_FADE: std::time::Duration = std::time::Duration::from_millis(600);
+
+impl LineFlash {
+    /// How much of its colour shows at `now`: whole while held, then fading; `None` once gone.
+    pub(crate) fn strength(&self, now: std::time::Instant) -> Option<f32> {
+        let since = now.saturating_duration_since(self.started);
+        let fading = since.saturating_sub(self.hold);
+        if fading.is_zero() {
+            return Some(1.);
+        }
+        (fading < FLASH_FADE).then(|| 1. - fading.as_secs_f32() / FLASH_FADE.as_secs_f32())
+    }
 }
 
 /// The line at the top of the view and how far it is scrolled past, so text above that is
@@ -433,6 +458,23 @@ impl EditorView {
     pub fn caret_bounds(&self, offset: usize, cx: &App) -> Option<gpui::Bounds<Pixels>> {
         let point = self.document.read(cx).buffer().offset_to_point(offset);
         self.frame.as_ref()?.caret(point.line, point.column)
+    }
+
+    /// Lights `line` in `colour` for `hold`, then fades it: where a jump from the PDF landed.
+    pub fn flash_line(
+        &mut self,
+        line: usize,
+        colour: gpui::Hsla,
+        hold: std::time::Duration,
+        cx: &mut Context<Self>,
+    ) {
+        self.decorations.flash = Some(LineFlash {
+            line,
+            colour,
+            started: std::time::Instant::now(),
+            hold,
+        });
+        cx.notify();
     }
 
     pub fn set_diff_hunks(&mut self, hunks: Vec<DiffHunk>, cx: &mut Context<Self>) {

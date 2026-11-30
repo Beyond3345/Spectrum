@@ -798,7 +798,27 @@ impl WorkspaceView {
             .flex_col()
             .children(bar)
             .children(live_bar)
-            .child(div().flex_1().min_h_0().child(body))
+            .child(
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .child(body)
+                    // Biber couldn't be fetched: the way to get it, over the PDF (2.8's notice)
+                    .children(
+                        self.biber_card("pdf-download-biber", theme, cx)
+                            .filter(|_| self.live_output().is_none())
+                            .map(|card| {
+                                div()
+                                    .absolute()
+                                    .top(px(8.))
+                                    .left(px(8.))
+                                    .right(px(8.))
+                                    .shadow_md()
+                                    .child(card)
+                            }),
+                    ),
+            )
             .into_any_element()
     }
 }
