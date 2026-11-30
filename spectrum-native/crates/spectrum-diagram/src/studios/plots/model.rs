@@ -250,6 +250,34 @@ pub enum AnnotationKind {
     Label,
 }
 
+impl AnnotationKind {
+    /// The key the 2.8.1 JSON and the inspector's Kind menu use.
+    #[must_use]
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Point => "point",
+            Self::Tangent => "tangent",
+            Self::Secant => "secant",
+            Self::Line => "line",
+            Self::Area => "area",
+            Self::Label => "label",
+        }
+    }
+
+    #[must_use]
+    pub fn from_key(key: &str) -> Option<Self> {
+        match key {
+            "point" => Some(Self::Point),
+            "tangent" => Some(Self::Tangent),
+            "secant" => Some(Self::Secant),
+            "line" => Some(Self::Line),
+            "area" => Some(Self::Area),
+            "label" => Some(Self::Label),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Annotation {

@@ -437,6 +437,68 @@ fn eval_series_at(model: &PlotModel, series_id: &str, x: f64) -> Option<f64> {
     }
 }
 
+/// Points of a series between two x values (or all of them), sampled for a formula and taken
+/// as drawn for points, a data table or a fit. A missing point ends the shading rather than
+/// closing a wrong shape across it.
+fn curve_samples(
+    model: &PlotModel,
+    id: &str,
+    range: Option<(f64, f64)>,
+    count: usize,
+) -> Option<Vec<(f64, f64)>> {
+    let series = model.series.iter().find(|s| s.id == id)?;
+    if matches!(series.source, Source::Function | Source::Fit) {
+        let (from, to) = (fallback(&series.from, -2.), fallback(&series.to, 2.));
+        let (a, b) = range.unwrap_or_else(|| (from.min(to), from.max(to)));
+        let count = count.max(1);
+        let mut points = Vec::with_capacity(count + 1);
+        for i in 0..=count {
+            let x = a + (b - a) * i as f64 / count as f64;
+            points.push((x, eval_series_at(model, id, x)?));
+        }
+        return Some(points);
+    }
+    let points: Vec<(f64, f64)> = series_points(series, model)
+        .into_iter()
+        .filter_map(|(x, y, _)| {
+            let y = y?;
+            range
+                .is_none_or(|(a, b)| x >= a && x <= b)
+                .then_some((x, y))
+        })
+        .collect();
+    (points.len() >= 2).then_some(points)
+}
+
+fn polygon(
+    top: &[(f64, f64)],
+    bottom: &[(f64, f64)],
+    bounds: Bounds,
+    rect: Rect,
+    paint: Paint,
+) -> Option<(Shape, Vec<Pt>)> {
+    let mut points: Vec<Pt> = top
+        .iter()
+        .filter_map(|(x, y)| bounds.to_scene(rect, *x, *y))
+        .collect();
+    points.extend(
+        bottom
+            .iter()
+            .rev()
+            .filter_map(|(x, y)| bounds.to_scene(rect, *x, *y)),
+    );
+    (points.len() >= 3).then(|| {
+        (
+            Shape::Polygon {
+                points: points.clone(),
+                fill: Some(paint),
+                stroke: None,
+            },
+            points,
+        )
+    })
+}
+
 fn area_shape(
     ann: &Annotation,
     model: &PlotModel,
@@ -447,36 +509,31 @@ fn area_shape(
 ) -> Option<(Shape, Vec<Pt>)> {
     let to_val = number(&ann.to).or_else(|| Expression::constant(&ann.to))?;
     let (a, b) = (at_val.min(to_val), at_val.max(to_val));
-    let mut poly = Vec::new();
-    for i in 0..=20 {
-        let x = a + (b - a) * f64::from(i) / 20.;
-        let y = eval_series_at(model, &ann.series, x)?;
-        if let Some(p) = bounds.to_scene(rect, x, y) {
-            poly.push(p);
-        }
-    }
-    for i in (0..=20).rev() {
-        let x = a + (b - a) * f64::from(i) / 20.;
-        let y = if ann.series2.is_empty() {
-            0.
-        } else {
-            eval_series_at(model, &ann.series2, x).unwrap_or(0.)
-        };
-        if let Some(p) = bounds.to_scene(rect, x, y) {
-            poly.push(p);
-        }
-    }
-    (poly.len() >= 3).then(|| {
-        let pts = poly.clone();
-        (
-            Shape::Polygon {
-                points: poly,
-                fill: Some(paint),
-                stroke: None,
-            },
-            pts,
-        )
-    })
+    let top = curve_samples(model, &ann.series, Some((a, b)), 20)?;
+    let bottom = if ann.series2.is_empty() {
+        vec![(a, 0.), (b, 0.)]
+    } else {
+        curve_samples(model, &ann.series2, Some((a, b)), 20)?
+    };
+    polygon(&top, &bottom, bounds, rect, paint)
+}
+
+/// A shaded band between two series with no [a, b]: it fills the whole run both share.
+fn area_band(
+    ann: &Annotation,
+    model: &PlotModel,
+    rect: Rect,
+    bounds: Bounds,
+    paint: Paint,
+) -> Option<(Shape, Vec<Pt>)> {
+    let top = curve_samples(model, &ann.series, None, 50)?;
+    let bottom = if ann.series2.is_empty() {
+        let (a, b) = (top.first()?.0, top.last()?.0);
+        vec![(a, 0.), (b, 0.)]
+    } else {
+        curve_samples(model, &ann.series2, None, 50)?
+    };
+    polygon(&top, &bottom, bounds, rect, paint)
 }
 
 fn secant_or_tangent(
@@ -515,6 +572,19 @@ fn secant_or_tangent(
     ))
 }
 
+/// Where a label sits from its point: the inspector's above, below, left, right and the point's
+/// own above right.
+fn text_offset(place: &str) -> (f32, f32) {
+    match place {
+        "below" => (0., 0.38),
+        "left" => (-0.42, 0.),
+        "right" => (0.42, 0.),
+        "above" => (0., -0.32),
+        "above left" => (-0.32, -0.22),
+        _ => (0.25, -0.22),
+    }
+}
+
 fn annotation_item(
     ann: &Annotation,
     model: &PlotModel,
@@ -526,60 +596,79 @@ fn annotation_item(
     } else {
         Paint::hex(&ann.colour).unwrap_or(Paint::Hue)
     };
-    let at_val = number(&ann.at).or_else(|| Expression::constant(&ann.at))?;
+    let at_val = number(&ann.at).or_else(|| Expression::constant(&ann.at));
     let mut shapes = Vec::new();
     let mut seen = Vec::new();
-    match ann.kind {
-        AnnotationKind::Line => {
-            let (p1, p2) = if ann.axis == "y" {
-                (
-                    bounds.to_scene(rect, bounds.x0, at_val)?,
-                    bounds.to_scene(rect, bounds.x1, at_val)?,
-                )
-            } else {
-                (
-                    bounds.to_scene(rect, at_val, bounds.y0)?,
-                    bounds.to_scene(rect, at_val, bounds.y1)?,
-                )
-            };
-            seen.extend([p1, p2]);
-            shapes.push(Shape::Line {
-                points: vec![p1, p2],
-                stroke: Stroke {
-                    paint,
-                    width: 1.2,
-                    dash: Dash::Dashed,
-                },
-                heads: (false, false),
-            });
-        }
-        AnnotationKind::Area => {
-            let (shape, pts) = area_shape(ann, model, rect, bounds, at_val, paint)?;
-            seen.extend(pts);
-            shapes.push(shape);
-        }
-        AnnotationKind::Tangent | AnnotationKind::Secant => {
-            let (shape, pts) = secant_or_tangent(ann, model, rect, bounds, at_val, paint)?;
-            seen.extend(pts);
-            shapes.push(shape);
-        }
-        AnnotationKind::Point | AnnotationKind::Label => {
-            let y = eval_series_at(model, &ann.series, at_val).unwrap_or(0.);
-            let p = bounds.to_scene(rect, at_val, y)?;
-            seen.push(p);
-            shapes.push(Shape::Ellipse {
-                rect: Rect::new(p.x - 0.09, p.y - 0.09, 0.18, 0.18),
-                fill: Some(paint),
-                stroke: None,
-            });
-            if !ann.text.trim().is_empty() {
-                shapes.push(Shape::Text {
-                    at: Pt::new(p.x + 0.25, p.y - 0.22),
-                    text: plain(&ann.text),
-                    size: 10.5,
-                    paint,
-                    backed: true,
+    if ann.kind == AnnotationKind::Area {
+        // [a, b] shades that range; with neither, the whole band between the two series.
+        let band = at_val.is_none() && ann.to.trim().is_empty();
+        let (shape, pts) = if band {
+            area_band(ann, model, rect, bounds, paint)?
+        } else {
+            area_shape(ann, model, rect, bounds, at_val?, paint)?
+        };
+        seen.extend(pts);
+        shapes.push(shape);
+    } else {
+        let at_val = at_val?;
+        match ann.kind {
+            AnnotationKind::Area => {}
+            AnnotationKind::Line => {
+                let (p1, p2) = if ann.axis == "y" {
+                    (
+                        bounds.to_scene(rect, bounds.x0, at_val)?,
+                        bounds.to_scene(rect, bounds.x1, at_val)?,
+                    )
+                } else {
+                    (
+                        bounds.to_scene(rect, at_val, bounds.y0)?,
+                        bounds.to_scene(rect, at_val, bounds.y1)?,
+                    )
+                };
+                seen.extend([p1, p2]);
+                shapes.push(Shape::Line {
+                    points: vec![p1, p2],
+                    stroke: Stroke {
+                        paint,
+                        width: 1.2,
+                        dash: Dash::Dashed,
+                    },
+                    heads: (false, false),
                 });
+            }
+            AnnotationKind::Tangent | AnnotationKind::Secant => {
+                let (shape, pts) = secant_or_tangent(ann, model, rect, bounds, at_val, paint)?;
+                seen.extend(pts);
+                shapes.push(shape);
+            }
+            AnnotationKind::Point | AnnotationKind::Label => {
+                let y = eval_series_at(model, &ann.series, at_val).unwrap_or(0.);
+                let p = bounds.to_scene(rect, at_val, y)?;
+                seen.push(p);
+                shapes.push(Shape::Ellipse {
+                    rect: Rect::new(p.x - 0.09, p.y - 0.09, 0.18, 0.18),
+                    fill: Some(paint),
+                    stroke: None,
+                });
+                if !ann.text.trim().is_empty() {
+                    let place = if ann.place.is_empty() {
+                        if ann.kind == AnnotationKind::Point {
+                            "above right"
+                        } else {
+                            "above"
+                        }
+                    } else {
+                        ann.place.as_str()
+                    };
+                    let (dx, dy) = text_offset(place);
+                    shapes.push(Shape::Text {
+                        at: Pt::new(p.x + dx, p.y + dy),
+                        text: plain(&ann.text),
+                        size: 10.5,
+                        paint,
+                        backed: true,
+                    });
+                }
             }
         }
     }

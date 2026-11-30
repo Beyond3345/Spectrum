@@ -17,6 +17,23 @@ use super::import::{
 use super::model::{Annotation, AnnotationKind, MAX_SERIES, PlotModel, Series, Source};
 use super::{parse, starters};
 
+fn plot_studios() -> crate::studio::Studios {
+    crate::studio::Studios::new(vec![std::sync::Arc::new(super::Plots)])
+}
+
+fn plot_model(session: &crate::session::Session) -> PlotModel {
+    serde_json::from_value(session.drawing().unwrap().model().clone()).unwrap()
+}
+
+fn annotation(model: &PlotModel, id: &str) -> Annotation {
+    model
+        .annotations
+        .iter()
+        .find(|a| a.id == id)
+        .unwrap()
+        .clone()
+}
+
 #[derive(Deserialize)]
 struct Oracle {
     model: PlotModel,
@@ -630,4 +647,317 @@ fn plots_studio_opens_renders_edits_and_round_trips_starters() {
     assert_eq!(added.len(), 1);
     assert!(session.code().contains("Test curve"));
     assert!(session.code().contains("declare function"));
+}
+#[test]
+fn annotation_tools_place_tangents_secants_areas_and_labels() {
+    use crate::catalogue;
+    use crate::format::DiagramLanguage;
+    use crate::scene::{Gesture, Pt};
+    use crate::session::Session;
+    use crate::studio::{CodeContext, Studio, ToolKind};
+
+    let studios = plot_studios();
+    let file = catalogue::starter("plot").unwrap().file_text().unwrap();
+    let mut session = Session::open(
+        file,
+        DiagramLanguage::Tikz,
+        &studios,
+        CodeContext::default(),
+    );
+
+    let tools = super::Plots.tools(0);
+    for (id, kind) in [
+        ("tangent", ToolKind::Place),
+        ("secant", ToolKind::Draw),
+        ("area", ToolKind::Draw),
+        ("label", ToolKind::Place),
+    ] {
+        assert!(
+            tools.iter().any(|tool| tool.id == id && tool.kind == kind),
+            "{id}"
+        );
+    }
+
+    let tangent_id = session
+        .gesture(&Gesture::Place {
+            tool: "tangent".into(),
+            at: Pt::new(0.8, 0.5),
+        })
+        .unwrap()
+        .remove(0);
+    let tangent = annotation(&plot_model(&session), &tangent_id);
+    assert_eq!(tangent.kind, AnnotationKind::Tangent);
+    assert_eq!(tangent.series, "s1");
+    assert!(
+        session
+            .scene()
+            .items
+            .iter()
+            .any(|item| item.id == tangent_id)
+    );
+    assert!(session.code().contains("samples=2"));
+
+    let secant_id = session
+        .gesture(&Gesture::Draw {
+            tool: "secant".into(),
+            points: vec![Pt::new(-1.5, 0.2), Pt::new(1.2, 0.4)],
+        })
+        .unwrap()
+        .remove(0);
+    let secant = annotation(&plot_model(&session), &secant_id);
+    assert_eq!(secant.kind, AnnotationKind::Secant);
+    assert_ne!(secant.at, secant.to);
+    assert!(
+        session
+            .scene()
+            .items
+            .iter()
+            .any(|item| item.id == secant_id)
+    );
+
+    let clicked_id = session
+        .gesture(&Gesture::Place {
+            tool: "secant".into(),
+            at: Pt::new(0.2, 0.2),
+        })
+        .unwrap()
+        .remove(0);
+    let clicked = annotation(&plot_model(&session), &clicked_id);
+    assert_eq!(clicked.kind, AnnotationKind::Secant);
+    assert_ne!(clicked.to, "");
+
+    let area_id = session
+        .gesture(&Gesture::Place {
+            tool: "area".into(),
+            at: Pt::new(0.4, 0.2),
+        })
+        .unwrap()
+        .remove(0);
+    let area = annotation(&plot_model(&session), &area_id);
+    assert_eq!(area.kind, AnnotationKind::Area);
+    assert_ne!(area.to, "");
+    assert!(session.code().contains("\\closedcycle"));
+    assert!(session.scene().items.iter().any(|item| item.id == area_id));
+
+    let label_id = session
+        .gesture(&Gesture::Place {
+            tool: "label".into(),
+            at: Pt::new(0.3, 0.2),
+        })
+        .unwrap()
+        .remove(0);
+    let label = annotation(&plot_model(&session), &label_id);
+    assert_eq!(label.kind, AnnotationKind::Label);
+    assert_eq!(label.text, "Note");
+    assert!(
+        session
+            .code()
+            .contains(&format!("node[above] at (spx-{label_id}) {{Note}}"))
+    );
+}
+
+#[test]
+fn annotation_inspector_edits_fields_and_code_round_trips() {
+    use crate::catalogue;
+    use crate::format::DiagramLanguage;
+    use crate::scene::{Gesture, Pt};
+    use crate::session::Session;
+    use crate::studio::{CodeContext, FieldKind, FieldValue, Studio};
+
+    let studios = plot_studios();
+    let file = catalogue::starter("plot").unwrap().file_text().unwrap();
+    let mut session = Session::open(
+        file,
+        DiagramLanguage::Tikz,
+        &studios,
+        CodeContext::default(),
+    );
+
+    let label_id = session
+        .gesture(&Gesture::Place {
+            tool: "label".into(),
+            at: Pt::new(0.3, 0.2),
+        })
+        .unwrap()
+        .remove(0);
+    let inspector = super::Plots
+        .inspector(session.drawing().unwrap(), std::slice::from_ref(&label_id))
+        .unwrap();
+    let fields: Vec<&str> = inspector.fields.iter().map(|f| f.id.as_str()).collect();
+    for wanted in ["kind", "series", "at", "text", "place", "colour"] {
+        assert!(fields.contains(&wanted), "{wanted}");
+    }
+    let FieldKind::Choice(kinds) = &inspector
+        .fields
+        .iter()
+        .find(|f| f.id == "kind")
+        .unwrap()
+        .kind
+    else {
+        panic!("kind is a choice");
+    };
+    assert_eq!(kinds.len(), 6);
+
+    assert!(session.set_field(
+        std::slice::from_ref(&label_id),
+        "place",
+        &FieldValue::Text("below".into())
+    ));
+    assert_eq!(annotation(&plot_model(&session), &label_id).place, "below");
+    assert!(
+        session
+            .code()
+            .contains(&format!("node[below] at (spx-{label_id}) {{Note}}"))
+    );
+
+    assert!(session.set_field(
+        std::slice::from_ref(&label_id),
+        "colour",
+        &FieldValue::Text("#1f4e9c".into())
+    ));
+    assert_eq!(
+        annotation(&plot_model(&session), &label_id).colour,
+        "#1f4e9c"
+    );
+    assert!(session.code().contains("rgb,255:red,31;green,78;blue,156"));
+    assert!(!session.set_field(
+        std::slice::from_ref(&label_id),
+        "colour",
+        &FieldValue::Text("not a colour!".into())
+    ));
+
+    let tangent_id = session
+        .gesture(&Gesture::Place {
+            tool: "tangent".into(),
+            at: Pt::new(0.5, 0.4),
+        })
+        .unwrap()
+        .remove(0);
+    assert!(session.set_field(
+        std::slice::from_ref(&tangent_id),
+        "kind",
+        &FieldValue::Text("secant".into())
+    ));
+    let changed = annotation(&plot_model(&session), &tangent_id);
+    assert_eq!(changed.kind, AnnotationKind::Secant);
+    assert_ne!(changed.to, "");
+    assert!(!session.set_field(
+        std::slice::from_ref(&tangent_id),
+        "kind",
+        &FieldValue::Text("spline".into())
+    ));
+
+    let line_id = session
+        .gesture(&Gesture::Place {
+            tool: "line".into(),
+            at: Pt::new(0.1, 0.2),
+        })
+        .unwrap()
+        .remove(0);
+    assert_eq!(
+        annotation(&plot_model(&session), &line_id).kind,
+        AnnotationKind::Line
+    );
+    assert!(session.set_field(
+        std::slice::from_ref(&line_id),
+        "axis",
+        &FieldValue::Text("y".into())
+    ));
+    assert_eq!(annotation(&plot_model(&session), &line_id).axis, "y");
+    assert!(!session.set_field(
+        std::slice::from_ref(&line_id),
+        "axis",
+        &FieldValue::Text("z".into())
+    ));
+
+    let model = plot_model(&session);
+    let tex = to_pgfplots(&model, false, &[]);
+    let read = parse::pgfplots(&tex.body, Some(&model)).unwrap();
+    assert_eq!(read.model.annotations, model.annotations);
+    assert_eq!(read.raw, Vec::new());
+    assert_eq!(to_pgfplots(&read.model, false, &read.raw).body, tex.body);
+}
+
+#[test]
+fn annotation_curves_prefer_functions_over_data() {
+    use crate::format::DiagramLanguage;
+    use crate::scene::{Gesture, Pt};
+    use crate::studio::Studio;
+
+    let mixed = PlotModel {
+        series: vec![
+            Series {
+                source: Source::Points,
+                points: "0, 1\n1, 2".into(),
+                ..Series::new("s1")
+            },
+            Series {
+                expr: "sin(x)".into(),
+                ..Series::new("s2")
+            },
+        ],
+        ..PlotModel::default()
+    };
+    let mut drawing = crate::format::Drawing::new(
+        DiagramLanguage::Tikz,
+        Some("pgfplots"),
+        serde_json::Map::new(),
+        serde_json::to_value(&mixed).unwrap(),
+        &[],
+    );
+    super::Plots
+        .gesture(
+            &mut drawing,
+            &Gesture::Place {
+                tool: "tangent".into(),
+                at: Pt::new(0.5, 0.2),
+            },
+        )
+        .unwrap();
+    let annotated: PlotModel = serde_json::from_value(drawing.model().clone()).unwrap();
+    assert_eq!(annotated.annotations[0].series, "s2");
+}
+
+#[test]
+fn shaded_areas_render_for_curves_data_and_bands() {
+    let grading = starters::grading_curve();
+    let scene = super::canvas::scene(&grading);
+    assert!(scene.items.iter().any(|item| item.id == "a1"));
+
+    let data = PlotModel {
+        series: vec![
+            Series {
+                source: Source::Points,
+                points: "1, 2\n2, 3\n3, 5".into(),
+                ..Series::new("s1")
+            },
+            Series {
+                source: Source::Points,
+                points: "1, 1\n2, 2\n3, 4".into(),
+                ..Series::new("s2")
+            },
+        ],
+        annotations: vec![
+            Annotation {
+                id: "range".into(),
+                kind: AnnotationKind::Area,
+                series: "s1".into(),
+                at: "1".into(),
+                to: "3".into(),
+                ..Annotation::default()
+            },
+            Annotation {
+                id: "band".into(),
+                kind: AnnotationKind::Area,
+                series: "s1".into(),
+                series2: "s2".into(),
+                ..Annotation::default()
+            },
+        ],
+        ..PlotModel::default()
+    };
+    let scene = super::canvas::scene(&data);
+    for id in ["range", "band"] {
+        assert!(scene.items.iter().any(|item| item.id == id), "{id}");
+    }
 }

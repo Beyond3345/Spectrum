@@ -436,7 +436,30 @@ fn latex_label(cell: &str) -> String {
     LATEX_LABEL.replace_all(cell, "$1").trim().into()
 }
 
-fn plain(cell: &str) -> String {
+/// A row cell wrapped in \multirow[..]{n}[..]{width}[..]{text}: its text, as 2.8 read it.
+fn multirow_text(cell: &str) -> Option<String> {
+    let rest = cell.strip_prefix(r"\multirow")?;
+    let rest = if rest.trim_start().starts_with('[') {
+        group(rest, '[')?.1
+    } else {
+        rest
+    };
+    let (_, rest) = group(rest, '{')?;
+    let rest = if rest.trim_start().starts_with('[') {
+        group(rest, '[')?.1
+    } else {
+        rest
+    };
+    let (_, rest) = group(rest, '{')?;
+    let rest = if rest.trim_start().starts_with('[') {
+        group(rest, '[')?.1
+    } else {
+        rest
+    };
+    group(rest, '{').map(|(text, _)| text.trim().to_owned())
+}
+
+pub(crate) fn plain(cell: &str) -> String {
     let cell = units_as_text(cell);
     let mut text = SCIENTIFIC.replace_all(&cell, "e$1").into_owned();
     while let std::borrow::Cow::Owned(next) = COMMAND.replace_all(&text, "$1") {
@@ -535,7 +558,8 @@ fn latex_rows(text: &str) -> Vec<Vec<Vec<String>>> {
                     return None;
                 }
             }
-            let rows = split_top(body, r"\\", false)
+            let body = body.replace(r"\tabularnewline", r"\\");
+            let rows = split_top(&body, r"\\", false)
                 .into_iter()
                 .filter_map(|row| {
                     let mut row = row.trim_start().trim_start_matches('*').trim_start();
@@ -545,7 +569,11 @@ fn latex_rows(text: &str) -> Vec<Vec<Vec<String>>> {
                     while let Some(rule) = RULE.find(row) {
                         row = &row[rule.end()..];
                     }
-                    if row.trim().is_empty() {
+                    let start = row.trim_start();
+                    if row.trim().is_empty()
+                        || start.starts_with(r"\caption")
+                        || start.starts_with(r"\label")
+                    {
                         return None;
                     }
                     let mut cells = Vec::new();
@@ -559,6 +587,8 @@ fn latex_rows(text: &str) -> Vec<Vec<Vec<String>>> {
                             cells.push(value.trim().into());
                             let n = span.trim().parse::<usize>().unwrap_or(1).clamp(1, 256);
                             cells.extend(std::iter::repeat_n(String::new(), n - 1));
+                        } else if let Some(text) = multirow_text(cell) {
+                            cells.push(text);
                         } else {
                             cells.push(cell.into());
                         }
@@ -660,7 +690,7 @@ fn typst_cell(cell: &str, cells: &mut Vec<String>, depth: u8) {
     }
 }
 
-fn typst_text(text: &str) -> String {
+pub(crate) fn typst_text(text: &str) -> String {
     let text = text.trim();
     if let Ok(value) = serde_json::from_str::<String>(text) {
         return value;
