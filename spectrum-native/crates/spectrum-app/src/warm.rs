@@ -4,20 +4,30 @@
 
 use std::sync::Arc;
 
-/// Lists the GPUs on a spare thread (about 5 ms on Apple silicon). The list is made once per process,
-/// so GPUI's renderer then finds it ready when the window opens. Call first thing in `main`.
-pub fn gpu() {
+/// Connects to the window server and lists the GPUs on a spare thread. Both are made once per
+/// process: the connection (about 35 ms) is what GPUI's platform start-up spends most of its time
+/// waiting for, and the GPU list (about 5 ms) is what its renderer starts with. Call first thing
+/// in `main`.
+pub fn display_and_gpu() {
     #[cfg(target_os = "macos")]
-    spawn("spectrum-warm-gpu", || {
+    spawn("spectrum-warm-display", || {
         use objc2::{rc::Retained, runtime::AnyObject};
 
+        #[link(name = "CoreGraphics", kind = "framework")]
+        unsafe extern "C" {
+            fn CGMainDisplayID() -> u32;
+        }
         #[link(name = "Metal", kind = "framework")]
         unsafe extern "C" {
             fn MTLCopyAllDevices() -> *mut AnyObject;
         }
-        // SAFETY: MTLCopyAllDevices is thread-safe and returns a +1 NSArray (or nil), which
-        // Retained takes over and releases.
-        drop(unsafe { Retained::from_raw(MTLCopyAllDevices()) });
+        // SAFETY: Quartz Display Services and MTLCopyAllDevices are thread-safe. CGMainDisplayID
+        // takes nothing and returns an ID; MTLCopyAllDevices returns a +1 NSArray (or nil),
+        // which Retained takes over and releases.
+        unsafe {
+            CGMainDisplayID();
+            drop(Retained::from_raw(MTLCopyAllDevices()));
+        }
     });
 }
 

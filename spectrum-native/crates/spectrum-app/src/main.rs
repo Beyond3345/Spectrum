@@ -48,8 +48,8 @@ fn main() -> ExitCode {
             Err(_) => ExitCode::FAILURE,
         };
     }
-    // the GPU list, made on a spare thread while the platform starts
-    spectrum_app::warm::gpu();
+    // the window server connection and the GPU list, made on a spare thread while the platform starts
+    spectrum_app::warm::display_and_gpu();
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
@@ -117,7 +117,6 @@ fn main() -> ExitCode {
     let platform = gpui_kit::platform::current_platform(false);
     startup_phase(started, "GPUI platform created");
     let app = gpui_kit::Application::with_platform(platform).with_assets(spectrum_ui::Assets);
-    spectrum_app::warm::fonts(app.text_system());
     spectrum_app::warm::skip_window_restoration();
     startup_phase(started, "GPUI application created");
     app.on_open_urls(move |urls| {
@@ -135,6 +134,9 @@ fn main() -> ExitCode {
             cx,
         );
         startup_phase(started, "kit, bundled fonts, theme and bindings ready");
+        // Home's font families, loaded on a spare thread while the window is made (after the
+        // bundled fonts: both take the text system's lock)
+        spectrum_app::warm::fonts(cx.text_system().clone());
         // the Dock's Quit and logging out: write what can be written
         cx.on_app_quit(quit::on_app_quit).detach();
 
