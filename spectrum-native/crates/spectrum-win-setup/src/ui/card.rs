@@ -10,9 +10,9 @@ use windows::Win32::Graphics::Dwm::{
 use windows::Win32::Graphics::Gdi::{
     ANTIALIASED_QUALITY, BeginPaint, CLIP_DEFAULT_PRECIS, CreateFontW, CreatePen,
     CreateRoundRectRgn, CreateSolidBrush, DEFAULT_CHARSET, DT_CENTER, DT_SINGLELINE, DT_VCENTER,
-    DeleteObject, DrawFocusRect, DrawTextW, EndPaint, FW_NORMAL, FW_SEMIBOLD, FillRect,
-    GetStockObject, HBRUSH, HDC, HFONT, NULL_PEN, OUT_DEFAULT_PRECIS, PAINTSTRUCT, PS_SOLID,
-    RoundRect, SelectObject, SetBkColor, SetBkMode, SetTextColor, SetWindowRgn, TRANSPARENT,
+    DeleteObject, DrawTextW, EndPaint, FW_NORMAL, FW_SEMIBOLD, FillRect, GetStockObject, HBRUSH,
+    HDC, HFONT, NULL_PEN, OUT_DEFAULT_PRECIS, PAINTSTRUCT, PS_SOLID, RoundRect, SelectObject,
+    SetBkColor, SetBkMode, SetTextColor, SetWindowRgn, TRANSPARENT,
 };
 use windows::Win32::UI::Controls::{DRAWITEMSTRUCT, ODS_DISABLED, ODS_FOCUS, SetWindowTheme};
 use windows::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
@@ -152,7 +152,7 @@ impl Card {
     }
 
     pub unsafe fn attach(&mut self, window: HWND, setup: &Setup) -> io::Result<()> {
-        let title = self.control(window, w!("STATIC"), "Spectrum", 0, 0, [78, 22, 92, 26])?;
+        let title = self.control(window, w!("STATIC"), "Spectrum", 0, 0, [78, 22, 112, 26])?;
         // SAFETY: both font and control outlive this call and subsequent rendering.
         unsafe {
             SendMessageW(
@@ -178,7 +178,7 @@ impl Card {
             &format!("v{}", setup.version),
             0,
             SS_CENTER | SS_CENTERIMAGE,
-            [176, 25, 62, 20],
+            [196, 25, 62, 20],
         )?;
         self.subtitle = self.control(window, w!("STATIC"), "", 0, 0, [78, 50, 404, 22])?;
         self.close = self.button(window, "×", CLOSE, [488, 18, 28, 28])?;
@@ -385,7 +385,7 @@ impl Card {
             );
             self.rounded_bordered(
                 dc,
-                self.rect(172, 23, 242, 47),
+                self.rect(192, 23, 262, 47),
                 self.palette.subtle,
                 self.palette.border,
                 11,
@@ -464,7 +464,33 @@ impl Card {
             );
             SelectObject(item.hDC, old_font);
             if (item.itemState.0 & ODS_FOCUS.0) != 0 {
-                let _ = DrawFocusRect(item.hDC, &raw const area);
+                let inset = self.scale(2).max(1);
+                let focus_rect = RECT {
+                    left: area.left + inset,
+                    top: area.top + inset,
+                    right: area.right - inset,
+                    bottom: area.bottom - inset,
+                };
+                self.rounded_bordered(
+                    item.hDC,
+                    focus_rect,
+                    if disabled {
+                        self.palette.track
+                    } else {
+                        self.palette.primary
+                    },
+                    self.palette.primary_text,
+                    16,
+                );
+                let old_font = SelectObject(item.hDC, self.font.into());
+                let mut text_area = item.rcItem;
+                DrawTextW(
+                    item.hDC,
+                    &mut label[..count],
+                    &raw mut text_area,
+                    DT_CENTER | DT_SINGLELINE | DT_VCENTER,
+                );
+                SelectObject(item.hDC, old_font);
             }
         }
     }

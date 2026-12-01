@@ -117,6 +117,12 @@ impl Setup {
     ) -> Result<Self, Error> {
         let installed = registry::detect(&registry);
         let default = folders.local.join("Programs/Spectrum");
+        // Tauri 2.8.x NSIS installs per-user into %LOCALAPPDATA%\Spectrum by default.
+        let legacy_default = folders.local.join("Spectrum");
+        let legacy_installed = legacy_default
+            .join(PROGRAM)
+            .is_file()
+            .then_some(legacy_default.as_path());
         let offline = exe.parent().filter(|path| path.join(INVENTORY).is_file());
         let directory = std::path::absolute(
             options
@@ -124,6 +130,7 @@ impl Setup {
                 .as_deref()
                 .or(offline)
                 .or_else(|| installed.as_ref().map(|reg| reg.directory.as_path()))
+                .or(legacy_installed)
                 .unwrap_or(&default),
         )?;
         let current_version = installed

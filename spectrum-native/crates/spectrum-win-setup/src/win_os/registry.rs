@@ -39,40 +39,79 @@ pub(super) fn user_key() -> RegKey {
 }
 
 pub(super) fn detect(user: &RegKey) -> Option<Registration> {
-    let key = user.open_subkey(UNINSTALL).ok().or_else(|| {
-        // NSIS uses the product name in most builds. Only consider other entries
-        // that identify themselves as Spectrum and point to its executable.
-        let uninstall = user.open_subkey(Path::new(UNINSTALL).parent()?).ok()?;
-        uninstall
-            .enum_keys()
-            .filter_map(Result::ok)
-            .filter_map(|name| uninstall.open_subkey(name).ok())
-            .find(|key| {
-                key.get_value::<String, _>("DisplayName")
-                    .is_ok_and(|name| name == "Spectrum")
-                    && location(key).is_some_and(|dir| dir.join(PROGRAM).is_file())
-            })
-    })?;
+    let key = user
+        .open_subkey(UNINSTALL)
+        .ok()
+        .filter(|key| location(key).is_some_and(|dir| dir.join(PROGRAM).is_file()))
+        .or_else(|| {
+            // NSIS uses the product name in most builds. Only consider other entries
+            // that identify themselves as Spectrum and point to its executable.
+            let uninstall = user.open_subkey(Path::new(UNINSTALL).parent()?).ok()?;
+            uninstall
+                .enum_keys()
+                .filter_map(Result::ok)
+                .filter_map(|name| uninstall.open_subkey(name).ok())
+                .find(|key| {
+                    key.get_value::<String, _>("DisplayName")
+                        .is_ok_and(|name| name == "Spectrum")
+                        && location(key).is_some_and(|dir| dir.join(PROGRAM).is_file())
+                })
+        })?;
     Some(Registration {
         directory: location(&key)?,
         version: key.get_value("DisplayVersion").ok(),
     })
 }
 
+fn absolute_dir(path: PathBuf) -> Option<PathBuf> {
+    (!path.as_os_str().is_empty() && path.is_absolute()).then_some(path)
+}
+
+fn exe_dir_from_command(raw: &str) -> Option<PathBuf> {
+    let trimmed = raw.trim();
+    let exe = if let Some(rest) = trimmed.strip_prefix('"') {
+        rest.split('"').next()?
+    } else if let Some(idx) = trimmed.to_ascii_lowercase().find(".exe") {
+        &trimmed[..idx + 4]
+    } else {
+        trimmed.split_whitespace().next()?
+    };
+    let parent = Path::new(exe).parent()?.to_path_buf();
+    absolute_dir(parent)
+}
+
 fn location(key: &RegKey) -> Option<PathBuf> {
     if let Ok(value) = key.get_value::<OsString, _>("InstallLocation")
-        && !value.is_empty()
+        && let Some(dir) = absolute_dir(PathBuf::from(
+            value.to_string_lossy().trim().trim_matches('"'),
+        ))
     {
-        return Some(value.into());
+        return Some(dir);
     }
-    let display_icon: OsString = key.get_value("DisplayIcon").ok()?;
-    let icon = display_icon
-        .to_string_lossy()
-        .split(',')
-        .next()?
-        .trim_matches('"')
-        .to_owned();
-    Path::new(&icon).parent().map(Path::to_path_buf)
+    if let Ok(display_icon) = key.get_value::<OsString, _>("DisplayIcon") {
+        let icon = display_icon
+            .to_string_lossy()
+            .split(',')
+            .next()
+            .unwrap_or_default()
+            .trim()
+            .trim_matches('"')
+            .to_owned();
+        if let Some(dir) = Path::new(&icon)
+            .parent()
+            .and_then(|parent| absolute_dir(parent.to_path_buf()))
+        {
+            return Some(dir);
+        }
+    }
+    for value_name in ["UninstallString", "QuietUninstallString"] {
+        if let Ok(cmd) = key.get_value::<OsString, _>(value_name)
+            && let Some(dir) = exe_dir_from_command(&cmd.to_string_lossy())
+        {
+            return Some(dir);
+        }
+    }
+    None
 }
 
 pub(super) fn preferences(user: &RegKey) -> Option<Integration> {
