@@ -981,6 +981,7 @@ impl Render for WorkspaceView {
             .child(self.title_bar(&theme, window, cx))
             .children(self.template_bar(&theme, cx))
             .children(self.copy_banner(&theme, cx))
+            .children(self.import_banner(&theme, cx))
             .child(
                 div().flex_1().min_h_0().p(px(4.)).child(
                     h_resizable("workspace-panes")

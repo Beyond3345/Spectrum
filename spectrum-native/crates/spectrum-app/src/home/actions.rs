@@ -62,6 +62,7 @@ impl HomeView {
             |this, _, event: &ConvertEvent, window, cx| {
                 this.close_sheet(window, cx);
                 if let ConvertEvent::Open(root) = event {
+                    crate::workspace::offer_import_tidy(root, cx);
                     cx.emit(HomeEvent::Open(root.clone()));
                 }
             },
@@ -603,7 +604,10 @@ impl HomeView {
                 window,
                 cx,
                 move || spectrum_core::import::import_zip(&paths, &parent, &zip, ""),
-                |this, (root, meta), window, cx| this.made(root, &meta.id, window, cx),
+                |this, (root, meta), window, cx| {
+                    crate::workspace::offer_import_tidy(&root, cx);
+                    this.made(root, &meta.id, window, cx);
+                },
             );
         });
     }

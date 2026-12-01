@@ -479,7 +479,10 @@ impl HomeView {
             let _ = this.update_in(cx, |this, window, cx| {
                 this.close_sheet(window, cx);
                 match made {
-                    Ok(Ok((root, meta))) => this.made(root, &meta.id, window, cx),
+                    Ok(Ok((root, meta))) => {
+                        crate::workspace::offer_import_tidy(&root, cx);
+                        this.made(root, &meta.id, window, cx);
+                    }
                     Ok(Err(err)) => show_notice(window, cx, &err.notice(), Tone::Error),
                     Err(err) => {
                         let n = UserNotice::new("Couldn’t import from arXiv", err.to_string());

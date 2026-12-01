@@ -425,6 +425,16 @@ impl AgentPanel {
         self.set_message(prompt, window, cx);
     }
 
+    /// The `/` skill going with the next message.
+    pub fn picked_skill(&self) -> Option<&str> {
+        self.told.skill.as_ref().map(|(id, _)| id.as_str())
+    }
+
+    /// What the message box holds.
+    pub fn message(&self, cx: &gpui_kit::App) -> String {
+        self.input.read(cx).value().to_string()
+    }
+
     /// Sends `text` to the thread as the user's message (tests, a task from elsewhere).
     pub fn send_message(&mut self, text: &str, cx: &mut Context<Self>) {
         self.send(text.to_owned(), &Next::default(), cx);

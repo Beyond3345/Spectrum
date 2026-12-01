@@ -227,13 +227,15 @@ pub(crate) fn pick_skill<T: Telling>(
     this.told_input()
         .clone()
         .update(cx, |i, cx| i.set_value("", window, cx));
-    let (Some(paths), root) = (
-        cx.try_global::<crate::shell::Paths>().map(|p| p.0.clone()),
-        link(this, cx).map(|l| l.root),
-    ) else {
+    let Some(paths) = cx.try_global::<crate::shell::Paths>().map(|p| p.0.clone()) else {
         return;
     };
     cx.spawn_in(window, async move |this, cx| {
+        // the project is read from the workspace, which may be the one asking (a task from Research,
+        // the import offer): read it once that update is over
+        let Ok(root) = this.update(cx, |this, cx| link(this, cx).map(|l| l.root)) else {
+            return;
+        };
         let picked = cx
             .background_spawn(async move { skill_store(&paths).picked(&id, root.as_deref()) })
             .await;

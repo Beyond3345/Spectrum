@@ -111,6 +111,12 @@
       "version": "1.0",
       "source": "spectrum"
     },
+    "spectrum-import-refine": {
+      "licence": "MIT",
+      "author": "Spectrum",
+      "version": "1.0",
+      "source": "spectrum"
+    },
     "spectrum-template-transfer": {
       "licence": "MIT",
       "author": "Spectrum",

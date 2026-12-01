@@ -19,6 +19,7 @@ mod file_order;
 mod files;
 mod github;
 mod grammar;
+mod import_offer;
 mod inserting;
 mod insights;
 mod jump;
@@ -81,6 +82,7 @@ pub use compile_settings::MenuInfo;
 pub use documents::Preview;
 pub use files::FileKind;
 pub(crate) use grammar::{project_languages, set_project_languages};
+pub use import_offer::{IMPORT_SKILL, offer_import_tidy};
 pub use jump::Jump;
 pub use logs::LogFilter;
 pub(crate) use preview::draw_pdf_page;
@@ -285,6 +287,8 @@ pub struct WorkspaceView {
     text_search: text_search::TextSearch,
     /// Convert to Typst / LaTeX project…'s sheet (P29).
     convert: Option<(Entity<crate::convert::ConvertView>, Subscription)>,
+    /// The project was just imported: offer to tidy it with the agent (IM11).
+    import_offer: bool,
     jyutping: jyutping::Open,
     /// An open file changed on disk while it had unsaved changes here: which to keep.
     disk_ask: Option<disk_change::DiskAsk>,
@@ -558,12 +562,14 @@ impl WorkspaceView {
             checkpoints: checkpoints::CheckpointsGlue::default(),
             text_search: text_search::TextSearch::default(),
             convert: None,
+            import_offer: false,
             jyutping: None,
             disk_ask: None,
             grammar: None,
             project_languages: None,
             todos,
         };
+        this.import_offer = import_offer::take(&this.root, cx);
         this.load(window, cx);
         this.load_switcher(cx);
         this

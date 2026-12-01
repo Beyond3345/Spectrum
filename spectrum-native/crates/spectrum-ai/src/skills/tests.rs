@@ -36,11 +36,11 @@ fn ids_are_agent_skills_names_every_computer_can_make() {
 }
 
 #[test]
-fn seeds_the_19_bundled_skills_with_their_licences() {
+fn seeds_the_20_bundled_skills_with_their_licences() {
     let dir = tempfile::tempdir().expect("temp");
     let store = store(dir.path());
     let skills = store.list(None).expect("list");
-    assert_eq!(skills.len(), 19);
+    assert_eq!(skills.len(), 20);
     let bundled = dir.path().join("data/skills/bundled");
     for licence in [
         "Apache-2.0.txt",
