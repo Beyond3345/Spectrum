@@ -2,7 +2,7 @@
 // trimmed to the maths, at the default size and the narrowest, light and dark.
 
 use super::{
-    AppPaths, ColourStyle, LOOP_TEX, Path, SelectionSet, ThemeMode, VisualTestAppContext,
+    AppPaths, ColourStyle, Duration, LOOP_TEX, Path, SelectionSet, ThemeMode, VisualTestAppContext,
     maths_preview_on, open_shell_sized, save, set_theme, settle,
 };
 
@@ -30,6 +30,8 @@ pub(super) fn screens(cx: &mut VisualTestAppContext, paths: &AppPaths, dir: &Pat
                     e.set_selections(SelectionSet::cursor(at), cx);
                 });
             });
+            // the preview waits for the cursor to rest (250 ms, on the test's clock)
+            cx.advance_clock(Duration::from_millis(300));
             for _ in 0..400 {
                 settle(cx);
                 if cx.read(|cx| workspace.read(cx).maths_rendered() > 0) {

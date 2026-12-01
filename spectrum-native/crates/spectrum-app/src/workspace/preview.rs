@@ -68,11 +68,8 @@ const TRIM_PAD: u32 = 14;
 /// nothing but background comes back as it was.
 fn trim(image: image::RgbaImage) -> image::RgbaImage {
     let background = *image.get_pixel(0, 0);
-    let differs = |p: &image::Rgba<u8>| {
-        p.0.iter()
-            .zip(background.0)
-            .any(|(a, b)| a.abs_diff(b) > 8)
-    };
+    let differs =
+        |p: &image::Rgba<u8>| p.0.iter().zip(background.0).any(|(a, b)| a.abs_diff(b) > 8);
     let mut bounds: Option<(u32, u32, u32, u32)> = None;
     for (x, y, p) in image.enumerate_pixels() {
         if differs(p) {
@@ -86,7 +83,12 @@ fn trim(image: image::RgbaImage) -> image::RgbaImage {
     let (w, h) = (x1 - x0 + 1, y1 - y0 + 1);
     let mut out = image::RgbaImage::from_pixel(w + 2 * TRIM_PAD, h + 2 * TRIM_PAD, background);
     let content = image::imageops::crop_imm(&image, x0, y0, w, h);
-    image::imageops::replace(&mut out, &*content, i64::from(TRIM_PAD), i64::from(TRIM_PAD));
+    image::imageops::replace(
+        &mut out,
+        &*content,
+        i64::from(TRIM_PAD),
+        i64::from(TRIM_PAD),
+    );
     out
 }
 
@@ -571,7 +573,10 @@ mod tests {
             }
         }
         let trimmed = trim(wide);
-        assert_eq!(trimmed.dimensions(), (100 + 2 * TRIM_PAD, 20 + 2 * TRIM_PAD));
+        assert_eq!(
+            trimmed.dimensions(),
+            (100 + 2 * TRIM_PAD, 20 + 2 * TRIM_PAD)
+        );
         assert_eq!(*trimmed.get_pixel(0, 0), page);
         assert_eq!(*trimmed.get_pixel(TRIM_PAD, TRIM_PAD), ink);
         assert_eq!(*trimmed.get_pixel(TRIM_PAD + 99, TRIM_PAD + 19), ink);
