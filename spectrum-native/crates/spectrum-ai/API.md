@@ -26,6 +26,13 @@ the crate; the ledger links here.
   `StopReason::{EndTurn, ToolUse, MaxTokens, Refusal}`, `LlmError` (Display = user copy, `.notice()`).
 - `LlmProvider` (one per format: `ChatCompletions`, `AnthropicMessages`, `OpenAiResponses`; `provider(Api)`)
   with `body(BodyParts)`, `parser() -> Box<dyn StreamParser>`.
+- The model's own web search (WS1/WS3, 2.8's `nativeWebSearch`): `web_search::request(&LlmConfig, prompt) ->
+  WebSearchRequest { api, url, headers, body }` — the Responses API's `web_search_preview` tool (with `tool_choice:
+  "required"` and `include: ["web_search_call.action.sources"]`) or the Messages API's `web_search_20250305`
+  (`max_uses: 3`); a format with no search of its own is `LlmError::NoAnswer`. `web_search::reply(api, &Value) ->
+  WebSearchReply { text, sources: Vec<WebSource { url, title }> }` reads the message's text and the pages the provider
+  reported (`action.sources` + `url_citation` annotations, `web_search_tool_result` + citations), each http(s) page
+  once; a cut-off, failed or page-less reply is an error. `spectrum-references` sends it, through the proxy-aware `Http`.
 - Presets: `presets()`, `preset(id)`, `preset_for_endpoint`, `Preset { models, regions, recommended, .. }`,
   `Model { levels, effort, vision }`, `EffortLevel` (7 wire levels; `colour_slot()` → eff_off..eff_max),
   `Effort::{Default, Fast, Level}` (`From<ReasoningEffort>`), `effort_for`, `ollama_model`.

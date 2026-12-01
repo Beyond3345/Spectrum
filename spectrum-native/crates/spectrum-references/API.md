@@ -21,7 +21,8 @@ the crate; the ledger links here.
   Vec<BibBrief>` (blocking), `search_bib(entries, query)`, `literature_search(&Resolver, query, limit) -> Vec<LiteraturePaper>`
   (OpenAlex, then Semantic Scholar, then arXiv), `fetch_bibtex(&Resolver, id, author, year) -> FetchedBibtex { bibtex, level:
   MatchLevel, found, note }` (a weak title match is `RefError::NotFound` listing the nearest five).
-- `SearchConfig::from_settings(&AppSettings, &KeyStore)`, `reference_records`, `web_search`. `Model { client, config }` for the
+- `SearchConfig::from_settings(&AppSettings, &KeyStore)` (`.provider`, `.connections`, `.model: LlmConfig` — the main
+  model the `llm` connection searches with), `reference_records`, `web_search`. `Model { client, config }` for the
   model calls (split, triage).
 - `research`: `sources::{Source (.needs_key), all_sources, source, available(source, &keys), Preset, pinned_sources, DEFAULT_PINNED}`
   (21 adapters; NASA ADS, CORE v3, IEEE Xplore, Springer Nature, Scopus need a key), `search_research(root,
@@ -31,7 +32,9 @@ the crate; the ledger links here.
   settings' `researchSourceKeys`). Agent tasks: `deep_research`, `related_work`, `verify_claims` → `ResearchTask { title, skill,
   persona, plan, prompt, research }`. A result's files (RS7): `open_note(root, id, rid)` (`research/notes/<stem>.md`, made
   once) and `fetch_pdf(&Http, root, id, rid, unpaywall_email)` (arXiv, Unpaywall, the open copy → `research/papers/`) →
-  `KeptFile { path, existing }`; `note_text(&ResearchResult, &ResearchSession)`. Web search's `ddgs` runs Python's `ddgs`.
+  `KeptFile { path, existing }`; `note_text(&ResearchResult, &ResearchSession)`. Web search's `ddgs` runs Python's `ddgs`;
+  the `llm` connection is the model's own search (WS1/WS3, `search/native.rs`), the main model's provider asked for
+  `spectrum_ai::web_search`'s request and only the pages it reports kept.
 - `suggest_citations(&Resolver, Option<&SearchConfig>, Option<&Model>, passage, max)` → `Suggested { queries, papers: Vec<Suggestion>,
   note }` (Find citations for selection). Claims ledger (`.spectrum/research/claims/<id>.json`, 2.8's): `list_claims`, `delete_claim`,
   `ordered_claims(&rows, worst)`, `ledger_counts`, `ledger_markdown`, `claim_todo`; `ClaimRow`, `Rating`, `ReadIn`.

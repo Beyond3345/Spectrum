@@ -333,6 +333,29 @@ impl Http {
         headers: &[(&str, &str)],
         body: Option<&Value>,
     ) -> Result<Value, RefError> {
+        self.json_call(url, headers, body, SEARCH_TIMEOUT).await
+    }
+
+    /// The same answer for a model's own web search, which takes longer than a search API: it runs a search and
+    /// writes about what it read before it can say. Sent by the client every crate shares
+    /// (`spectrum_core::net::http_client`), so the proxy in use is honoured.
+    pub(crate) async fn post_json(
+        &self,
+        url: &str,
+        headers: &[(&str, &str)],
+        body: &Value,
+        timeout: Duration,
+    ) -> Result<Value, RefError> {
+        self.json_call(url, headers, Some(body), timeout).await
+    }
+
+    async fn json_call(
+        &self,
+        url: &str,
+        headers: &[(&str, &str)],
+        body: Option<&Value>,
+        timeout: Duration,
+    ) -> Result<Value, RefError> {
         let host = Url::parse(url).map(|u| host_port(&u)).unwrap_or_default();
         let mut req = match body {
             Some(b) => self.manual.get().post(url).json(b),
@@ -368,7 +391,7 @@ impl Http {
                 RefError::Lookup(format!("{host} sent an answer that couldn’t be read."))
             })
         };
-        tokio::time::timeout(SEARCH_TIMEOUT, run)
+        tokio::time::timeout(timeout, run)
             .await
             .unwrap_or_else(|_| {
                 Err(RefError::Lookup(format!(

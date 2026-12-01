@@ -75,6 +75,7 @@ async fn one_search_runs_every_source_merges_marks_and_logs() {
             api_key: "brave-secret-key".into(),
             engine: String::new(),
         }],
+        ..SearchConfig::default()
     };
     let services = Services {
         resolver: &resolver,
