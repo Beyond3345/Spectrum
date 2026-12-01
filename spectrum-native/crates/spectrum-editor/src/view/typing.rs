@@ -16,7 +16,7 @@ use crate::typing::{
 use crate::{Bias, Change, Edit, EditKind, Language, Selection, SelectionSet, Transaction};
 
 /// Settings › Editor › Typing and Settings › Snippets, as the editor reads them. Set it as a
-/// global whenever settings change; until then everything is on with the starter snippets.
+/// global whenever settings change; until then everything but the maths preview is on, with the starter snippets.
 #[derive(Clone, Debug)]
 pub struct TypingSettings {
     pub continue_lists: bool,
@@ -32,7 +32,7 @@ impl Default for TypingSettings {
         Self {
             continue_lists: true,
             close_maths: true,
-            maths_preview: true,
+            maths_preview: false,
             snippets: default_snippets().into(),
         }
     }

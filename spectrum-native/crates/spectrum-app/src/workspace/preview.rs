@@ -60,6 +60,38 @@ pub(super) struct Previews {
     figure_wait: Option<Task<()>>,
 }
 
+/// Bitmap pixels of background kept round the content when [`trim`] crops a preview (7 logical pixels).
+const TRIM_PAD: u32 = 14;
+
+/// `image` cropped to what differs from its top-left pixel (the page colour), with an even [`TRIM_PAD`] of that
+/// colour round it: a display environment is `\textwidth` wide in the preview package, mostly blank. An image of
+/// nothing but background comes back as it was.
+fn trim(image: image::RgbaImage) -> image::RgbaImage {
+    let background = *image.get_pixel(0, 0);
+    let differs =
+        |p: &image::Rgba<u8>| p.0.iter().zip(background.0).any(|(a, b)| a.abs_diff(b) > 8);
+    let mut bounds: Option<(u32, u32, u32, u32)> = None;
+    for (x, y, p) in image.enumerate_pixels() {
+        if differs(p) {
+            let b = bounds.get_or_insert((x, y, x, y));
+            *b = (b.0.min(x), b.1.min(y), b.2.max(x), b.3.max(y));
+        }
+    }
+    let Some((x0, y0, x1, y1)) = bounds else {
+        return image;
+    };
+    let (w, h) = (x1 - x0 + 1, y1 - y0 + 1);
+    let mut out = image::RgbaImage::from_pixel(w + 2 * TRIM_PAD, h + 2 * TRIM_PAD, background);
+    let content = image::imageops::crop_imm(&image, x0, y0, w, h);
+    image::imageops::replace(
+        &mut out,
+        &*content,
+        i64::from(TRIM_PAD),
+        i64::from(TRIM_PAD),
+    );
+    out
+}
+
 /// An image GPUI draws crisp on a 2× display: the bitmap (`width`×`height` pixels, twice the logical size) as a
 /// PNG inside an SVG of the logical size.
 fn crisp(width: u32, height: u32, rgba: Vec<u8>) -> Option<Arc<Image>> {
@@ -112,7 +144,9 @@ async fn draw(pdf: &Path, scale: f32, colour: PageColour) -> Result<Arc<Image>, 
     for px in rgba.as_chunks_mut::<4>().0 {
         px.swap(0, 2);
     }
-    crisp(bitmap.rect.width, bitmap.rect.height, rgba)
+    image::RgbaImage::from_raw(bitmap.rect.width, bitmap.rect.height, rgba)
+        .map(trim)
+        .and_then(|t| crisp(t.width(), t.height(), t.into_raw()))
         .ok_or_else(|| "The preview couldn’t be drawn.".to_owned())
 }
 
@@ -525,5 +559,40 @@ mod tests {
         assert!(svg.contains(r#"width="2" height="1""#));
         assert!(svg.contains("data:image/png;base64,"));
         assert!(crisp(4, 2, vec![0; 3]).is_none());
+    }
+
+    #[test]
+    fn a_preview_is_trimmed_to_its_content_with_an_even_pad() {
+        let page = image::Rgba([30, 30, 34, 255]);
+        let ink = image::Rgba([230, 230, 230, 255]);
+        // an align* row: blank \textwidth either side of the maths, a little above and below
+        let mut wide = image::RgbaImage::from_pixel(900, 60, page);
+        for x in 600..700 {
+            for y in 20..40 {
+                wide.put_pixel(x, y, ink);
+            }
+        }
+        let trimmed = trim(wide);
+        assert_eq!(
+            trimmed.dimensions(),
+            (100 + 2 * TRIM_PAD, 20 + 2 * TRIM_PAD)
+        );
+        assert_eq!(*trimmed.get_pixel(0, 0), page);
+        assert_eq!(*trimmed.get_pixel(TRIM_PAD, TRIM_PAD), ink);
+        assert_eq!(*trimmed.get_pixel(TRIM_PAD + 99, TRIM_PAD + 19), ink);
+        assert_eq!(*trimmed.get_pixel(TRIM_PAD + 100, TRIM_PAD + 20), page);
+        // nothing but page: left as it was
+        let blank = image::RgbaImage::from_pixel(40, 10, page);
+        assert_eq!(trim(blank.clone()), blank);
+        // one pixel of content, at the very edge: padded evenly all round
+        let mut dot = image::RgbaImage::from_pixel(50, 50, page);
+        dot.put_pixel(49, 0, ink);
+        let trimmed = trim(dot);
+        assert_eq!(trimmed.dimensions(), (1 + 2 * TRIM_PAD, 1 + 2 * TRIM_PAD));
+        assert_eq!(*trimmed.get_pixel(TRIM_PAD, TRIM_PAD), ink);
+        // anti-aliasing a shade off the page isn't content
+        let mut faint = image::RgbaImage::from_pixel(20, 20, page);
+        faint.put_pixel(5, 5, image::Rgba([34, 34, 38, 255]));
+        assert_eq!(trim(faint).dimensions(), (20, 20));
     }
 }

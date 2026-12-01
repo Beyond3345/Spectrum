@@ -57,7 +57,7 @@ the crate; the ledger links here.
   (`bounds_for_range`, window coordinates). The keyboard path pairs maths and brackets; `type_text` stays plain.
 - `TypingSettings { continue_lists, close_maths, maths_preview, snippets: Rc<[UserSnippet]> }` is a GPUI global:
   `TypingSettings::from_settings(&AppSettings)` then `cx.set_global(..)` whenever settings change; `TypingSettings::get(cx)`
-  falls back to everything on with the starters. Snippets: `UserSnippet { id, name, trigger, kinds: Vec<Language>, body }`,
+  falls back to everything but `maths_preview` on, with the starters. Snippets: `UserSnippet { id, name, trigger, kinds: Vec<Language>, body }`,
   `clean_snippets(&Value)` (2.8's rules; not a list = `default_snippets()`), `expand(body, indent) -> Result<Expansion
   { text, fields }, SnippetError>`, `trigger_before(line_before, language, &snippets)`; `EditorView::insert_snippet(&snippet,
   range, cx)` for the Insert menu (Tab / Shift-Tab walk its fields, `${0}` last).

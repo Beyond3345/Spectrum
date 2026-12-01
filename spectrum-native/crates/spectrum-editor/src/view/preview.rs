@@ -181,7 +181,14 @@ impl EditorView {
         let left = (caret.left() - frame.bounds.left())
             .min(width - px(240.))
             .max(px(8.));
+        let height = frame.bounds.size.height;
         let top = caret.bottom() - frame.bounds.top() + px(6.);
+        // too little room under the maths: above the cursor's line instead, as 2.8's tooltip flipped
+        let above = (height - top < px(120.))
+            .then(|| self.caret_bounds(self.selections.primary().head, cx))
+            .flatten()
+            .map(|head| head.top() - frame.bounds.top() - px(6.));
+        let room = above.unwrap_or(height - top - px(8.)).max(px(40.));
         let body = match shown {
             Shown::Waiting => div()
                 .text_size(px(12.))
@@ -193,18 +200,22 @@ impl EditorView {
                 .text_color(theme.text_secondary)
                 .child(note)
                 .into_any_element(),
+            // a wide equation scales down inside the card, never past its rounded edge
             Shown::Image(source) => img(source)
-                .max_w(px(560.))
-                .max_h(px(280.))
+                .max_w_full()
+                .max_h((room - px(18.)).min(px(280.)))
                 .object_fit(ObjectFit::ScaleDown)
                 .into_any_element(),
         };
+        let card = div().absolute().left(left);
+        let card = match above {
+            Some(bottom_of) => card.bottom(height - bottom_of),
+            None => card.top(top),
+        };
         Some(
-            div()
-                .absolute()
-                .left(left)
-                .top(top)
-                .max_w(width - left - px(8.))
+            card.max_w((width - left - px(8.)).min(px(584.)))
+                .max_h(room)
+                .overflow_hidden()
                 .px(px(12.))
                 .py(px(8.))
                 .bg(theme.bg_panel)

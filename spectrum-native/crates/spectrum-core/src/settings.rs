@@ -307,7 +307,8 @@ impl Default for AppSettings {
             continue_lists: true,
             todo_placement: TodoPlacement::Added,
             close_maths: true,
-            math_preview: true,
+            // off until asked for in Settings › Editor (3.0.0); a 2.8 file that set it keeps its value
+            math_preview: false,
             snippets: Value::Null,
             zotero_completion: true,
             compile_defaults: CompileDefaults::default(),
@@ -523,6 +524,26 @@ mod tests {
         assert_eq!(settings, AppSettings::default());
         assert_eq!(settings.languages, ["en-AU"]);
         assert_eq!(settings.serp_engine, SerpEngine::GoogleScholar);
+    }
+
+    #[test]
+    fn the_maths_preview_is_off_unless_a_file_turned_it_on() {
+        assert!(!AppSettings::default().math_preview);
+        assert!(
+            AppSettings::from_value(json!({ "mathPreview": true }))
+                .unwrap()
+                .math_preview
+        );
+        assert!(
+            !AppSettings::from_value(json!({ "mathPreview": false }))
+                .unwrap()
+                .math_preview
+        );
+        assert!(
+            !AppSettings::from_value(json!({ "closeMaths": true }))
+                .unwrap()
+                .math_preview
+        );
     }
 
     #[test]
