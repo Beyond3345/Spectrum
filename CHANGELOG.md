@@ -2,6 +2,28 @@
 
 This file records the changes in Spectrum. Version 1.0.0 is the first release of the fork, so its entries are given relative to the last state of [OpenPrism](https://github.com/OpenDCAI/OpenPrism) in February 2026.
 
+## 3.0.0 (1 December 2026)
+
+Spectrum 3.0.0 is a rewrite of the whole app in Rust and GPUI. It opens your 2.8 projects, settings, keys, personas, skills, to-dos, notes and checkpoints as they are, and keeps every 2.8.1 feature.
+
+### Added
+
+- Native and fast: no web view and no Node backend. Typing stays smooth in long documents, and the PDF viewer draws with PDFium
+- A new, calmer look with new Spectrum Light and Dark themes; 2.8's colours stay available as Spectrum Light Classic and Dark Classic in Settings
+- The Diagram Composer has five studios: Circuits, Structures & Mechanics, Maths & Geometry, Plots & Data, and Graphs & Flow, with code and canvas kept in step
+- The Spectrum agent and local agents (Claude Code, Codex, Gemini CLI and others) in one workspace, with a changes tray, hunk review and a checkpoint before every applied change
+- Research, the Reference Helper and a citation standard switcher; Zotero completion in `\cite`
+- GitHub sync with conflicted copies instead of lost work; checkpoints you can compare and restore
+- Spectrum updates itself: it checks for a newer release every 6 hours, verifies the download's signature and swaps itself in place
+- Full keyboard operation and screen-reader names on every icon button
+
+### Notes
+
+- This release is for the Mac (Apple silicon). The Windows x64 installer will be attached here shortly, after it has been checked on Windows.
+- The app is signed ad hoc, not notarised: the first time, open it with right-click › Open.
+- The maths preview at the cursor is now off by default; turn it on in Settings › Editor.
+- Removed in 3.0.0: the 1.10 migration notice, Change template, the PDF parsers (MinerU and others) and Export to Word.
+
 ## 2.8.1 (28 November 2026)
 
 ### Fixed

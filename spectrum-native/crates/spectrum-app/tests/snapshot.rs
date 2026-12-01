@@ -688,6 +688,7 @@ def f(x):
         assistant_review::screens(&mut cx, &paths, temp.path());
         fin_e::screens(&mut cx, &paths, temp.path());
         fin_h::screens(&mut cx, &paths, temp.path());
+        fin_g::screens(&mut cx, &paths, temp.path());
         pdf_extras(&mut cx, &paths, temp.path());
         grammar::grammar(&mut cx, temp.path());
     }

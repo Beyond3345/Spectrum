@@ -1208,3 +1208,19 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
 374. **Unlike 2.8.1, Codex, Claude Agent, Pi and ZCode stay available on Windows**, unconfined with the
      "normal access" notice (decisions 306–307, confirmed by the user on 1 Dec). Native agents stay in
      the AppContainer; OpenCode 2 is listed as unavailable on Windows.
+
+## Maths preview (fin-g), web search and circuits (DeepSeek)
+
+375. **The maths preview hugs the maths and stays inside its card**: each PDFium bitmap is cropped to
+     its content with an even 7 px pad (so `align*`/`equation` no longer carry a `\textwidth` of blank
+     margin), the popover clips its content and scales wide equations down, and with under 120 px
+     below the maths it opens above the line. Trimming is in the shared `draw`, so figure previews and
+     the Jyutping sample are trimmed too. (`workspace/preview.rs`, `spectrum-editor/src/view/preview.rs`)
+376. **The maths preview is off by default in 3.0.0** (user, 1 Dec): `AppSettings::default().math_preview`
+     and `TypingSettings::default()` are false; a settings file that set `mathPreview` keeps its value;
+     the Settings › Editor switch is unchanged. The user guide and handbook still describe 2.8 (on).
+377. **WS1/WS3: the model's own web search is built** on the OpenAI Responses and Claude Messages APIs
+     (DeepSeek, f8dbc7ec), superseding entry 53's deferral.
+378. **N13: reusable sub-circuits and Typst Zap output in the Circuits studio** (DeepSeek, d066651c).
+379. **Known**: in one snapshot run the first maths render in dark mode came back in light colours; later
+     renders were right (`render_maths`/`maths_document`).

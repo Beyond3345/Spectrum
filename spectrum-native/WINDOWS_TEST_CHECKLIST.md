@@ -474,3 +474,9 @@ GitHub signed in), so the upgrade path is real. Tick each box; note anything odd
 - [ ] A native agent (Antigravity) shows no notice and runs in the AppContainer.
 - [ ] OpenCode 2 is listed under "Unavailable on Windows".
 - [ ] A local agent session offers no `spectrum` tools server.
+
+## Maths preview
+
+- [ ] On a fresh install, Settings › Editor › Show the maths at the cursor is off; turned on, an `align*` preview hugs the maths with no left gap.
+- [ ] A very wide equation scales down inside the card.
+- [ ] Near the bottom of the window, the popover shows above the line.
