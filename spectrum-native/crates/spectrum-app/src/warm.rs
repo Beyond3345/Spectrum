@@ -6,8 +6,10 @@ use std::sync::Arc;
 
 /// Connects to the window server and lists the GPUs on a spare thread. Both are made once per
 /// process: the connection (about 35 ms) is what GPUI's platform start-up spends most of its time
-/// waiting for, and the GPU list (about 5 ms) is what its renderer starts with. Call first thing
-/// in `main`.
+/// waiting for, and the GPU list (about 5 ms) is what its renderer starts with. A second thread
+/// loads the two system frameworks `AppKit` opens on the main thread during start-up (`LinkServices`
+/// for `NSApplication`, and `WritingToolsUI`, about 400 libraries, for `NSTextInputContext`), so the
+/// main thread finds them loaded (about 5 ms off the first frame). Call first thing in `main`.
 pub fn display_and_gpu() {
     #[cfg(target_os = "macos")]
     spawn("spectrum-warm-display", || {
@@ -27,6 +29,21 @@ pub fn display_and_gpu() {
         unsafe {
             CGMainDisplayID();
             drop(Retained::from_raw(MTLCopyAllDevices()));
+        }
+    });
+    #[cfg(target_os = "macos")]
+    spawn("spectrum-warm-frameworks", || {
+        unsafe extern "C" {
+            fn dlopen(path: *const std::ffi::c_char, mode: i32) -> *mut std::ffi::c_void;
+        }
+        const RTLD_LAZY: i32 = 1;
+        for path in [
+            c"/System/Library/PrivateFrameworks/LinkServices.framework/LinkServices",
+            c"/System/Library/PrivateFrameworks/WritingToolsUI.framework/WritingToolsUI",
+        ] {
+            // SAFETY: dlopen is thread-safe and takes a NUL-terminated path; the handle stays open
+            // for the process's life (AppKit opens the same frameworks itself)
+            unsafe { dlopen(path.as_ptr(), RTLD_LAZY) };
         }
     });
 }

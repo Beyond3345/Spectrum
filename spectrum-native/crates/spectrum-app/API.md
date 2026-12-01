@@ -336,7 +336,7 @@ the crate; the ledger links here.
   thread. The shell flushes before leaving a project (Home, another project, the setup page, the theme preview) and stays when a
   write fails ("Changes weren’t saved").
 - `warm::{display_and_gpu, fonts, skip_window_restoration}`: start-up work off the first frame's path (`main` only): the window
-  server connection and GPU list, Home's font families on spare threads; no AppKit window restoration (registration domain).
+  server connection and GPU list, the frameworks AppKit opens at launch (`LinkServices`, `WritingToolsUI`), Home's font families on spare threads; no AppKit window restoration (registration domain).
 - `menus::init(cx)` (from `init`) and `menus::show(cx)` (`main`, after the first frame): the macOS menu bar (Spectrum, File, Edit (the editor's actions by name), View, Window) and the
   global actions `QuitSpectrum` (Cmd-Q), `ShowAbout` (Settings › System & Network), `CheckForUpdates`, `HideSpectrum`,
   `HideOtherApps`, `ShowAllApps`, `MinimizeWindow`, `ZoomWindow`, `ToggleFullScreen` (Ctrl-Cmd-F / F11).
