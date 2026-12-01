@@ -11,7 +11,8 @@ use super::geometry::{
 };
 use super::labels::{Marks, TextSize, mark_layout, node_name_at, pin_texts};
 use super::model::{
-    CataloguePart, CircuitModel, Element, End, NodePart, PartKind, Wire, variant_key,
+    CataloguePart, CircuitModel, Element, End, NodePart, PartKind, SubCircuit, SubCircuitPart,
+    Wire, variant_key,
 };
 use super::style::CircuitStyle;
 use crate::draw::annotate;
@@ -435,6 +436,104 @@ impl Canvas<'_> {
         }
     }
 
+    /// The points a block's box goes round: its pins, or its parts when it has none.
+    fn block_points(def: &SubCircuit) -> Vec<P> {
+        let mut points: Vec<P> = def.pins.iter().map(|pin| pin.at).collect();
+        if points.is_empty() {
+            for el in &def.elements {
+                match el {
+                    Element::Node(node) => points.push(node.at),
+                    Element::Path(path) => {
+                        points.extend([path.a.point(), path.b.point()].into_iter().flatten());
+                    }
+                    Element::Wire(wire) => {
+                        points.extend(wire.points.iter().filter_map(End::point));
+                    }
+                    Element::SubCircuit(sub) => points.push(sub.at),
+                    Element::Annotation(_) => {}
+                }
+            }
+        }
+        if points.is_empty() {
+            points.push(P::default());
+        }
+        points
+    }
+
+    /// A block's box corners, its point and turns applied.
+    fn block_corners(def: &SubCircuit, sub: &SubCircuitPart) -> Vec<P> {
+        let points = Self::block_points(def);
+        let (lo, hi) = self::span(&points);
+        let margin = 0.5;
+        let (lo, hi) = (
+            P::new(lo.x - margin, lo.y - margin),
+            P::new(hi.x + margin, hi.y + margin),
+        );
+        let turn = Turn::from(sub);
+        [lo, P::new(hi.x, lo.y), hi, P::new(lo.x, hi.y)]
+            .map(|corner| {
+                let offset = place_node_offset(turn, corner);
+                P::new(sub.at.x + offset.x, sub.at.y + offset.y)
+            })
+            .to_vec()
+    }
+
+    /// A reusable block on the canvas: a box round its pins, its name above and its definition's
+    /// within, every pin a port so wires hold on to it.
+    fn subcircuit(&mut self, el: &Element, sub: &SubCircuitPart) -> Item {
+        let Some(def) = self.locator.definition(sub) else {
+            return Item {
+                id: sub.id.clone(),
+                bounds: Rect::new(0., 0., 0., 0.),
+                shapes: Vec::new(),
+                ports: self.ports(el),
+                handles: Vec::new(),
+                line: false,
+            };
+        };
+        let corners = Self::block_corners(def, sub);
+        let mut sketch = Sketch::new();
+        sketch.polygon(&corners, None, Some(GHOST));
+        let (lo, hi) = self::span(&corners);
+        let middle = P::new(f64::midpoint(lo.x, hi.x), f64::midpoint(lo.y, hi.y));
+        sketch.text(middle, def.title(), FONT_PX, Paint::Muted);
+        if let Some(name) = sub.name.as_deref().filter(|n| !n.is_empty()) {
+            sketch.label(
+                &mut self.taken,
+                P::new(middle.x, hi.y + 1.),
+                name,
+                FONT_PX,
+                P::new(0., 1.),
+            );
+        }
+        for pin in &def.pins {
+            let offset = place_node_offset(Turn::from(sub), pin.at);
+            let at = P::new(sub.at.x + offset.x, sub.at.y + offset.y);
+            let (dx, dy) = (at.x - middle.x, at.y - middle.y);
+            let length = dx.hypot(dy);
+            let away = if length < 1e-9 {
+                P::new(0., 1.)
+            } else {
+                P::new(dx / length, dy / length)
+            };
+            sketch.text(
+                P::new(at.x + away.x * 1.1, at.y + away.y * 1.1),
+                &pin.name,
+                FONT_PX * PIN_SCALE,
+                Paint::Ink,
+            );
+        }
+        let bounds = sketch.bounds(&corners);
+        Item {
+            id: sub.id.clone(),
+            bounds,
+            shapes: sketch.shapes,
+            ports: self.ports(el),
+            handles: Vec::new(),
+            line: false,
+        }
+    }
+
     fn wire(&mut self, wire: &Wire) -> Item {
         let mut sketch = Sketch::new();
         let ends: Vec<P> = wire.points.iter().map(|p| self.locator.pos(p)).collect();
@@ -521,6 +620,13 @@ fn block_symbols(canvas: &mut Canvas, model: &CircuitModel) {
             _ => {}
         }
     }
+    for el in &model.elements {
+        if let Element::SubCircuit(sub) = el
+            && let Some(def) = model.subcircuit(&sub.kind)
+        {
+            canvas.taken.block(span(&Canvas::block_corners(def, sub)));
+        }
+    }
 }
 
 /// The circuit as the canvas draws it: fills behind, wires, parts, dots, then annotations over.
@@ -557,6 +663,7 @@ pub fn drawn(model: &CircuitModel, style: &CircuitStyle, shapes: &Shapes) -> (Sc
         match (el, el.catalogue()) {
             (Element::Path(p), Some(part)) => items.push(path::item(&mut canvas, el, p, part)),
             (Element::Node(n), Some(part)) => items.push(canvas.node(el, n, part)),
+            (Element::SubCircuit(sub), _) => items.push(canvas.subcircuit(el, sub)),
             _ => {}
         }
     }
@@ -654,6 +761,21 @@ pub fn glyph(shapes: &Shapes, part: &CataloguePart) -> Vec<Shape> {
             other => other,
         })
         .collect()
+}
+
+/// A box round a segment, a little across it: where a part Zap hasn't is drawn as a block.
+pub fn block_box(a: P, b: P) -> (P, P) {
+    let frame = super::geometry::path_frame(a, b);
+    let across = P::new(-frame.u.y * 0.6, frame.u.x * 0.6);
+    let along = P::new(frame.u.x * 0.5, frame.u.y * 0.5);
+    let (a, b) = (a.minus(along), b.plus(along));
+    let corners = [
+        a.plus(across),
+        a.minus(across),
+        b.plus(across),
+        b.minus(across),
+    ];
+    span(&corners)
 }
 
 #[cfg(test)]

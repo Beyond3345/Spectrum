@@ -7,7 +7,9 @@ mod lines;
 
 use super::code::{AFTER_JUNCTIONS, Writer, has_signs, maths, style_code};
 use super::labels::pin_texts;
-use super::model::{CircuitModel, Element, End, Mark, NodePart, PathPart, Wire};
+use super::model::{
+    CircuitModel, Element, End, Mark, NodePart, PathPart, SubCircuit, SubCircuitPin, Wire,
+};
 use super::style::{CircuitStyle, DEFAULT_LENGTH};
 use crate::draw::annotate::{self, anchor_for};
 use crate::draw::{P, sets};
@@ -173,6 +175,8 @@ struct Reader<'a> {
     /// What the drawing writes now, by its text: an unchanged line keeps its element's id and
     /// what the code doesn't say of it.
     known: HashMap<String, Vec<&'a Element>>,
+    /// The reusable blocks the picture defines, for the instances it places.
+    definitions: Vec<SubCircuit>,
     style: CircuitStyle,
     model: CircuitModel,
     read: Vec<Read>,
@@ -285,6 +289,34 @@ impl<'a> Reader<'a> {
         Some(count)
     }
 
+    /// A reusable block placed on the canvas: `\pic (S1) at (1,1) {spectrum/subcircuit/sub1};`.
+    fn subcircuit(&mut self, i: usize) -> Option<usize> {
+        let line = self.lines[i];
+        let mut part = lines::subcircuit(line)?;
+        if !self.definitions.iter().any(|def| def.name == part.kind) {
+            return None;
+        }
+        let was = self.known(line);
+        let code_name = part.name.take();
+        let id = self.id_for(was, code_name.as_deref());
+        if let Some(Element::SubCircuit(was)) = was {
+            part = was.clone();
+        } else {
+            part.name = code_name.clone().filter(|name| !self.only_an_id(name, &id));
+        }
+        part.id.clone_from(&id);
+        if let Some(name) = code_name {
+            self.names.insert(name, id);
+        }
+        self.read.push(Read {
+            element: Element::SubCircuit(part),
+            first: i,
+            count: 1,
+            alt: None,
+        });
+        Some(1)
+    }
+
     fn annotation(&mut self, i: usize) -> Option<usize> {
         let (mut annotation, count) = annotate::parse(&self.lines[i..])?;
         let text = self.lines[i..i + count].join("\n");
@@ -322,7 +354,9 @@ impl<'a> Reader<'a> {
             } else if was_annotation {
                 self.annotation(i)
             } else if line.starts_with("\\node") || line.starts_with("\\pic") {
-                self.node(i).or_else(|| self.annotation(i))
+                self.subcircuit(i)
+                    .or_else(|| self.node(i))
+                    .or_else(|| self.annotation(i))
             } else if let Some(read) = lines::path(line, self.hint(line)) {
                 paths.push((i, read));
                 Some(1)
@@ -529,6 +563,7 @@ impl<'a> Reader<'a> {
                     Element::Node(node) => writer.node_line(node) == source,
                     Element::Path(path) => path_agrees(&mut writer, path, &source),
                     Element::Wire(wire) => wire_agrees(&mut writer, wire, &source),
+                    Element::SubCircuit(sub) => writer.subcircuit_line(sub) == source,
                     Element::Annotation(a) => annotate::code(a) == source,
                 };
                 if !agrees {
@@ -735,6 +770,79 @@ fn wire_agrees(writer: &mut Writer, wire: &mut Wire, source: &str) -> bool {
     writer.wire_line(wire) == source
 }
 
+/// The name of a reusable block's definition line, `\tikzset{spectrum/subcircuit/sub1/.pic={`.
+fn definition_name(line: &str) -> Option<&str> {
+    line.strip_prefix("\\tikzset{spectrum/subcircuit/")?
+        .strip_suffix("/.pic={")
+}
+
+/// The reusable blocks the picture defines, read first so its instances can be read, and the
+/// body with their lines blanked: they are written again from what is read here.
+fn read_blocks<'a>(lines: &[&'a str], style: &CircuitStyle) -> (Vec<SubCircuit>, Vec<&'a str>) {
+    let mut body = lines.to_vec();
+    let mut definitions: Vec<SubCircuit> = Vec::new();
+    let mut i = 0;
+    while i < body.len() {
+        let Some(name) = definition_name(body[i]).map(str::to_owned) else {
+            i += 1;
+            continue;
+        };
+        let Some(end) = (i + 1..body.len()).find(|&j| body[j] == "}}") else {
+            // not closed: keep it as code the canvas doesn't draw
+            i += 1;
+            continue;
+        };
+        let mut inner: Vec<&str> = body[i + 1..end].to_vec();
+        // the label the canvas gave it, then its pins, are not elements
+        let label = inner
+            .first()
+            .and_then(|line| line.strip_prefix("% "))
+            .map(str::to_owned);
+        if label.is_some() {
+            inner[0] = "";
+        }
+        let mut pins: Vec<SubCircuitPin> = Vec::new();
+        for line in &mut inner {
+            if let Some((pin, at)) = lines::pin_coordinate(line) {
+                pins.push(SubCircuitPin {
+                    name: pin.to_owned(),
+                    at,
+                });
+                *line = "";
+            }
+        }
+        let mut reader = Reader {
+            lines: inner,
+            known: HashMap::new(),
+            definitions: definitions.clone(),
+            style: style.clone(),
+            model: CircuitModel::default(),
+            read: Vec::new(),
+            raw: Vec::new(),
+            names: HashMap::new(),
+            junctions: Vec::new(),
+        };
+        let (paths, wires) = reader.read_lines();
+        reader.join(paths, wires);
+        reader.hold();
+        reader.check();
+        let model = reader.model;
+        definitions.push(SubCircuit {
+            name,
+            label,
+            pins,
+            elements: model.elements,
+            junctions: model.junctions,
+            other: Map::new(),
+        });
+        for line in &mut body[i..=end] {
+            *line = "";
+        }
+        i = end + 1;
+    }
+    (definitions, body)
+}
+
 /// The picture looks like one this studio writes.
 pub fn looks_like_a_circuit(picture: &str) -> bool {
     picture
@@ -786,14 +894,18 @@ pub fn parse(
                 Element::Path(path) => writer.path_line(path),
                 Element::Wire(wire) if wire.points.len() > 1 => writer.wire_line(wire),
                 Element::Wire(_) => continue,
+                Element::SubCircuit(sub) => writer.subcircuit_line(sub),
                 Element::Annotation(a) => annotate::code(a),
             };
             known.entry(text).or_default().push(el);
         }
     }
+    // a block's definition is read before the instances that place it, and left out of the body
+    let (definitions, body) = read_blocks(&all[first..end], &style);
     let mut reader = Reader {
-        lines: all[first..end].to_vec(),
+        lines: body,
         known,
+        definitions,
         style: style.clone(),
         model: CircuitModel::default(),
         read: Vec::new(),
@@ -825,8 +937,10 @@ pub fn parse(
         .at(begin + 2));
     }
     let raw = reader.raw_blocks();
+    let mut model = reader.model;
+    model.subcircuits = reader.definitions;
     Ok(Parsed {
-        model: reader.model.to_value(),
+        model: model.to_value(),
         style: (style != was || current.is_none()).then(|| style.to_map()),
         raw,
     })

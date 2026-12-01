@@ -1,0 +1,384 @@
+//! Reusable sub-circuits: picking parts and wires into a named block with pins on its edge,
+//! placing instances of it, and taking an instance apart again. The model keeps a block's
+//! elements in its own frame, so writing it as a CircuiTikZ pic or expanding it for Zap is only a
+//! matter of translating its points.
+
+use super::edit::{self, Ids};
+use super::geometry::{Locator, ShapeOf, Turn, find_junctions, place_node_offset, wire_path};
+use super::model::{CircuitModel, Element, End, SubCircuit, SubCircuitPart, SubCircuitPin};
+use crate::draw::P;
+use crate::format::js_round;
+use std::collections::{HashMap, HashSet};
+
+/// The next free definition name: `sub1`, `sub2`, …
+pub fn next_name(model: &CircuitModel) -> String {
+    (1..=u32::MAX)
+        .map(|n| format!("sub{n}"))
+        .find(|name| model.subcircuit(name).is_none())
+        .unwrap_or_else(|| "sub".to_owned())
+}
+
+fn same(a: P, b: P) -> bool {
+    (a.x - b.x).abs() < 1e-3 && (a.y - b.y).abs() < 1e-3
+}
+
+/// A point where the block meets the rest of the drawing.
+struct Edge {
+    at: P,
+}
+
+/// The picked elements, the blocks and annotations left out.
+fn picked<'a>(model: &'a CircuitModel, ids: &Ids) -> Vec<&'a Element> {
+    model
+        .elements
+        .iter()
+        .filter(|el| ids.contains(el.id()) && !matches!(el, Element::Annotation(_)))
+        .collect()
+}
+
+/// Every point a selected element touches, once per element: a pin, an end or a wire's end.
+fn touches(locator: &Locator, el: &Element) -> Vec<P> {
+    match el {
+        Element::Node(node) => locator
+            .pins(el)
+            .into_iter()
+            .map(|pin| pin.at)
+            .chain(std::iter::once(node.at))
+            .collect(),
+        Element::Path(path) => vec![locator.pos(&path.a), locator.pos(&path.b)],
+        Element::Wire(wire) => wire
+            .points
+            .len()
+            .checked_sub(1)
+            .and_then(|last| {
+                let first = wire.points.first()?;
+                let last = wire.points.get(last)?;
+                Some(vec![locator.pos(first), locator.pos(last)])
+            })
+            .unwrap_or_default(),
+        Element::SubCircuit(sub) => locator
+            .pins(el)
+            .into_iter()
+            .map(|pin| pin.at)
+            .chain(std::iter::once(sub.at))
+            .collect(),
+        Element::Annotation(_) => Vec::new(),
+    }
+}
+
+/// The points the block exposes: where exactly one selected element ends, so a point two of them
+/// share is a joint inside it.
+fn edges(locator: &Locator, selection: &[&Element]) -> Vec<P> {
+    #[allow(clippy::cast_possible_truncation, reason = "grid steps in thousandths")]
+    let key = |p: P| (js_round(p.x * 1000.) as i64, js_round(p.y * 1000.) as i64);
+    let mut seen: Vec<((i64, i64), P, usize)> = Vec::new();
+    for el in selection {
+        let mut own: Vec<((i64, i64), P)> = Vec::new();
+        for at in touches(locator, el) {
+            let k = key(at);
+            if !own.iter().any(|(have, _)| *have == k) {
+                own.push((k, at));
+            }
+        }
+        for (k, at) in own {
+            match seen.iter_mut().find(|(have, _, _)| *have == k) {
+                Some((_, _, count)) => *count += 1,
+                None => seen.push((k, at, 1)),
+            }
+        }
+    }
+    let mut edge: Vec<Edge> = seen
+        .into_iter()
+        .filter(|(_, _, count)| *count == 1)
+        .map(|(_, at, _)| Edge {
+            at: P::new(js_round(at.x), js_round(at.y)),
+        })
+        .collect();
+    // top to bottom, then left to right: p1 is the top pin, as the code writes them
+    edge.sort_by(|a, b| b.at.y.total_cmp(&a.at.y).then(a.at.x.total_cmp(&b.at.x)));
+    edge.dedup_by(|a, b| same(a.at, b.at));
+    edge.into_iter().map(|edge| edge.at).collect()
+}
+
+/// The point a model point has in the block's frame.
+fn local(p: P, origin: P) -> P {
+    P::new(js_round(p.x - origin.x), js_round(p.y - origin.y))
+}
+
+fn local_end(end: &End, origin: P, selection: &Ids, locator: &Locator) -> End {
+    match end {
+        End::Point(p) => End::Point(local(*p, origin)),
+        End::Pin { part, .. } if selection.contains(part.as_str()) => end.clone(),
+        End::Pin { .. } => End::Point(local(locator.pos(end), origin)),
+    }
+}
+
+/// Groups the picked parts and wires into a new reusable block with a pin wherever the selection
+/// ended open, replaces them with an instance of it, and returns that instance's id.
+pub fn group(model: &mut CircuitModel, ids: &Ids, shape_of: ShapeOf) -> Option<String> {
+    let selection = picked(model, ids);
+    if selection.is_empty() {
+        return None;
+    }
+    let locator = Locator::new(model, shape_of);
+    let edges = edges(&locator, &selection);
+    // the block's frame: the low corner of everything it holds, so its points are positive
+    let mut lo = P::new(f64::INFINITY, f64::INFINITY);
+    for el in &selection {
+        for at in touches(&locator, el) {
+            lo = P::new(lo.x.min(at.x), lo.y.min(at.y));
+        }
+    }
+    let origin = P::new(js_round(lo.x), js_round(lo.y));
+    let name = next_name(model);
+    let pins: Vec<SubCircuitPin> = edges
+        .iter()
+        .enumerate()
+        .map(|(i, at)| SubCircuitPin {
+            name: format!("p{}", i + 1),
+            at: local(*at, origin),
+        })
+        .collect();
+    let mut elements: Vec<Element> = Vec::new();
+    for el in &selection {
+        let mut moved = (*el).clone();
+        match &mut moved {
+            Element::Node(node) => node.at = local(node.at, origin),
+            Element::Path(path) => {
+                path.a = local_end(&path.a, origin, ids, &locator);
+                path.b = local_end(&path.b, origin, ids, &locator);
+            }
+            Element::Wire(wire) => {
+                for point in &mut wire.points {
+                    *point = local_end(point, origin, ids, &locator);
+                }
+            }
+            Element::SubCircuit(sub) => sub.at = local(sub.at, origin),
+            Element::Annotation(_) => {}
+        }
+        elements.push(moved);
+    }
+    let mut inner = CircuitModel {
+        elements,
+        junctions: Vec::new(),
+        subcircuits: Vec::new(),
+    };
+    // ends that landed on a pin inside the block take hold of it, as they did outside
+    edit::tidy(&mut inner, shape_of);
+    let junctions = find_junctions(&inner, shape_of);
+    let number = name.strip_prefix("sub").unwrap_or(&name);
+    let definition = SubCircuit {
+        name: name.clone(),
+        label: Some(format!("Sub-circuit {number}")),
+        pins,
+        elements: inner.elements,
+        junctions,
+        other: serde_json::Map::new(),
+    };
+    // the picked ones leave the drawing, what held them left where they were
+    edit::remove(model, ids, shape_of);
+    model.subcircuits.push(definition);
+    let id = model.new_id();
+    let mut part = SubCircuitPart::new(id.clone(), &name, origin);
+    part.name = Some(model.next_name("S"));
+    model.elements.push(Element::SubCircuit(part));
+    edit::tidy(model, shape_of);
+    Some(id)
+}
+
+/// Where a definition point lands for an instance, its turns applied.
+fn placed(turn: Turn, at: P, p: P) -> P {
+    let offset = place_node_offset(turn, p);
+    P::new(js_round(at.x + offset.x), js_round(at.y + offset.y))
+}
+
+/// The elements a definition has for an instance, their ids kept: `paste` gives them new ones.
+fn instance_items(
+    definition: &SubCircuit,
+    sub: &SubCircuitPart,
+    shape_of: ShapeOf,
+) -> Vec<Element> {
+    let turn = Turn::from(sub);
+    let inner_model = inner_junctions_cleared(definition);
+    let locator = Locator::new(&inner_model, shape_of);
+    let mut items: Vec<Element> = Vec::new();
+    for el in &definition.elements {
+        let mut placed_el = el.clone();
+        match &mut placed_el {
+            Element::Node(node) => {
+                node.at = placed(turn, sub.at, node.at);
+                node.rotate = Some((node.rotate.unwrap_or(0.) + turn.rotate).rem_euclid(360.));
+                if turn.flip_x {
+                    node.flip_x = !node.flip_x;
+                }
+                if turn.flip_y {
+                    node.flip_y = !node.flip_y;
+                }
+            }
+            Element::Path(path) => {
+                path.a = placed_end(&path.a, turn, sub.at);
+                path.b = placed_end(&path.b, turn, sub.at);
+            }
+            Element::Wire(wire) => {
+                if wire.routes.iter().any(|route| route != "--") {
+                    // a bend becomes the corners it passes through, so no turn has to translate it
+                    let points: Vec<P> = wire.points.iter().map(|end| locator.pos(end)).collect();
+                    let corners = wire_path(&points, &wire.routes);
+                    let (first, last) = (wire.points.first().cloned(), wire.points.last().cloned());
+                    wire.points = corners
+                        .into_iter()
+                        .map(|p| End::Point(placed(turn, sub.at, p)))
+                        .collect();
+                    if let (Some(first), Some(last)) = (first, last) {
+                        let last_index = wire.points.len().saturating_sub(1);
+                        wire.points[0] = placed_end(&first, turn, sub.at);
+                        wire.points[last_index] = placed_end(&last, turn, sub.at);
+                    }
+                    wire.routes = vec!["--".to_owned(); wire.points.len().saturating_sub(1)];
+                } else {
+                    for point in &mut wire.points {
+                        *point = placed_end(point, turn, sub.at);
+                    }
+                }
+            }
+            Element::SubCircuit(inner) => {
+                inner.at = placed(turn, sub.at, inner.at);
+                inner.rotate = Some((inner.rotate.unwrap_or(0.) + turn.rotate).rem_euclid(360.));
+                if turn.flip_x {
+                    inner.flip_x = !inner.flip_x;
+                }
+                if turn.flip_y {
+                    inner.flip_y = !inner.flip_y;
+                }
+            }
+            Element::Annotation(_) => {}
+        }
+        items.push(placed_el);
+    }
+    items
+}
+
+/// The definition's elements alone, for a locator: its junctions want no resolving here.
+fn inner_junctions_cleared(definition: &SubCircuit) -> CircuitModel {
+    CircuitModel {
+        elements: definition.elements.clone(),
+        junctions: Vec::new(),
+        subcircuits: Vec::new(),
+    }
+}
+
+/// A definition point of an element end: pins stay pins, a plain point turns with the block.
+fn placed_end(end: &End, turn: Turn, at: P) -> End {
+    match end {
+        End::Point(p) => End::Point(placed(turn, at, *p)),
+        End::Pin { .. } => end.clone(),
+    }
+}
+
+/// Takes a block instance apart: its definition's parts and wires take its place, whatever held
+/// its pins takes hold of what is there now. Returns the new elements' ids.
+pub fn expand(model: &mut CircuitModel, ids: &Ids, shape_of: ShapeOf) -> Option<Vec<String>> {
+    let mut inserted: Vec<String> = Vec::new();
+    let instances: Vec<String> = model
+        .elements
+        .iter()
+        .filter(|el| ids.contains(el.id()))
+        .filter(|el| el.sub_circuit().is_some())
+        .map(|el| el.id().to_owned())
+        .collect();
+    for id in instances {
+        inserted.extend(expand_one(model, &id, shape_of)?);
+    }
+    (!inserted.is_empty()).then_some(inserted)
+}
+
+/// One instance, taken apart.
+fn expand_one(model: &mut CircuitModel, id: &str, shape_of: ShapeOf) -> Option<Vec<String>> {
+    let sub = model.find(id).and_then(Element::sub_circuit).cloned()?;
+    let definition = model.subcircuit(&sub.kind).cloned()?;
+    let locator = Locator::new(model, shape_of);
+    let pin_points: HashMap<String, P> = definition
+        .pins
+        .iter()
+        .map(|pin| (pin.name.clone(), locator.pos(&End::pin(id, &pin.name))))
+        .collect();
+    let items = instance_items(&definition, &sub, shape_of);
+    let inserted = edit::paste(model, &items, P::default());
+    // where each of the instance's pins landed: on a path's end, else on the point itself
+    let mut holds: HashMap<String, End> = HashMap::new();
+    for (pin, at) in &pin_points {
+        let mut held = End::Point(*at);
+        for el in model
+            .elements
+            .iter()
+            .filter(|el| inserted.iter().any(|new| new == el.id()))
+        {
+            if let Element::Path(path) = el {
+                for (name, end) in [("a", &path.a), ("b", &path.b)] {
+                    if end.point().is_some_and(|p| same(p, *at)) {
+                        held = End::pin(&path.id, name);
+                        break;
+                    }
+                }
+            }
+        }
+        holds.insert(pin.clone(), held);
+    }
+    // whatever held the instance's pins holds what is at that point now
+    let remap = |end: &End| -> End {
+        let End::Pin { part, pin } = end else {
+            return end.clone();
+        };
+        if part != id {
+            return end.clone();
+        }
+        holds.get(pin).cloned().unwrap_or_else(|| {
+            pin_points
+                .get(pin)
+                .map_or_else(|| end.clone(), |at| End::Point(*at))
+        })
+    };
+    for el in &mut model.elements {
+        if inserted.iter().any(|new| new == el.id()) {
+            continue;
+        }
+        match el {
+            Element::Path(path) => {
+                path.a = remap(&path.a);
+                path.b = remap(&path.b);
+            }
+            Element::Wire(wire) => {
+                for point in &mut wire.points {
+                    *point = remap(point);
+                }
+            }
+            _ => {}
+        }
+    }
+    model.junctions = model.junctions.iter().map(remap).collect();
+    edit::remove(model, &HashSet::from([id]), shape_of);
+    edit::tidy(model, shape_of);
+    Some(inserted)
+}
+
+/// The drawing with every block instance taken apart, for a target that has no blocks (Zap):
+/// nested blocks too, depth first. `None` when a block has nested itself.
+pub fn flattened(model: &CircuitModel, shape_of: ShapeOf) -> Option<CircuitModel> {
+    let mut flat = model.clone();
+    for _ in 0..64 {
+        let Some(id) = flat
+            .elements
+            .iter()
+            .find(|el| el.sub_circuit().is_some())
+            .map(|el| el.id().to_owned())
+        else {
+            flat.subcircuits.clear();
+            return Some(flat);
+        };
+        expand_one(&mut flat, &id, shape_of)?;
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests;

@@ -4,7 +4,7 @@
 
 use super::edit::{self, Ids};
 use super::geometry::{Locator, ShapeOf, SnapPin, find_junctions, pin_axis, snap_delta};
-use super::model::{CircuitModel, Element, End, NodePart, PartKind, Wire, part};
+use super::model::{CircuitModel, Element, End, NodePart, PartKind, SubCircuitPart, Wire, part};
 use crate::draw::P;
 use crate::draw::annotate::{self, PresetItem};
 use crate::scene::Gesture;
@@ -102,6 +102,39 @@ fn along_parts(model: &CircuitModel, shape_of: ShapeOf, mut taken: Vec<P>) -> Ve
         }
     }
     taken
+}
+
+/// A reusable block placed from the parts list: its pins take the nearest pin or grid point.
+fn place_subcircuit(
+    model: &mut CircuitModel,
+    shape_of: ShapeOf,
+    name: &str,
+    at: P,
+) -> Option<Vec<String>> {
+    let definition = model.subcircuit(name)?;
+    let fixed = pins(model, shape_of, &|_| false);
+    let offsets: Vec<(String, P)> = definition
+        .pins
+        .iter()
+        .map(|pin| (pin.name.clone(), pin.at))
+        .collect();
+    let moving: Vec<SnapPin> = if offsets.is_empty() {
+        vec![SnapPin { at, axis: None }]
+    } else {
+        offsets
+            .iter()
+            .map(|(_, offset)| SnapPin {
+                at: at.plus(*offset),
+                axis: None,
+            })
+            .collect()
+    };
+    let at = at.plus(snap_delta(&moving, P::default(), &fixed, SNAP));
+    let id = model.new_id();
+    let mut part = SubCircuitPart::new(id.clone(), name, at);
+    part.name = Some(model.next_name("S"));
+    model.elements.push(Element::SubCircuit(part));
+    Some(vec![id])
 }
 
 fn place_path(
@@ -264,7 +297,7 @@ fn reshape(
         Element::Annotation(a) => {
             annotate::reshape(a, handle, to).then_some(())?;
         }
-        Element::Node(_) => return None,
+        Element::Node(_) | Element::SubCircuit(_) => return None,
     }
     edit::attach(model, &Ids::from([id]), shape_of);
     model.junctions = find_junctions(model, shape_of);
@@ -281,6 +314,11 @@ pub fn apply(
     let placed = match gesture {
         Gesture::Place { tool, at } => {
             let at = P::from_canvas(*at);
+            if let Some(name) = tool.strip_prefix("part:subcircuit:") {
+                let made = place_subcircuit(model, shape_of, name, at)?;
+                edit::tidy(model, shape_of);
+                return Some(made);
+            }
             match kind_of(tool) {
                 Some(part) if part.kind == PartKind::Node => {
                     place_node(model, shape_of, &part.id, at)
@@ -292,6 +330,11 @@ pub fn apply(
         Gesture::Draw { tool, points } => {
             let points: Vec<P> = points.iter().map(|p| P::from_canvas(*p)).collect();
             let (first, last) = (*points.first()?, *points.last()?);
+            if let Some(name) = tool.strip_prefix("part:subcircuit:") {
+                let made = place_subcircuit(model, shape_of, name, first)?;
+                edit::tidy(model, shape_of);
+                return Some(made);
+            }
             match kind_of(tool) {
                 Some(part) if part.kind == PartKind::Path => {
                     place_path(model, shape_of, &part.id, (first, last))

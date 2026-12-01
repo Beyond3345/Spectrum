@@ -95,14 +95,33 @@ the crate; the ledger links here.
   - `draw::sets` (the symbol sets' TeX: `set(id)`, `pic_definition`, `shape_definitions(keys)`, `fluid_levels`, …),
     `draw::colour` (`tikz_colour`, `from_tikz`, `paint`, `tint`, `is_colour`).
 - **`studios::circuits::Circuits`** (`Circuits::new()`, in `studios::built_in()`): 2.8's `circuitikz` mode. Its model
-  is 2.8's JSON (`{ elements, junctions }`); the writer is byte for byte 2.8.1's on its 1188 dumped cases and 23
-  starters (`tests/fixtures/circuits.json`, from `tools/composer_dump`). Tools `select`, `wire` (Trace),
-  `part:<catalogue id>` (a two-terminal part is dragged out, a placed one clicked), `annotate:<shape>`,
-  `preset:<name>`. Commands `turn`, `turn45`, `flipx`, `flipy`. N22 keeps a part's package pin numbers in
-  `pinNumbers` with `pinShow: "numbers" | "both"`. Code is read back a line at a time and kept only where writing it
-  again gives the same line; the rest are raw blocks after the element they follow.
-- Tests: `cargo test -p spectrum-diagram circuits` (writer, reader, edits, label layout, no overlapping labels, the
-  studio through `Session`); the snapshot test adds `composer-circuit*` (its symbols drawn by this Mac's pdflatex).
+  is 2.8's JSON (`{ elements, junctions, subcircuits }`; `subcircuits` is left out when there are none, so a drawing
+  without blocks is saved exactly as before); the CircuiTikZ writer is byte for byte 2.8.1's on its 1188 dumped cases
+  and 23 starters (`tests/fixtures/circuits.json`, from `tools/composer_dump`). Tools `select`, `wire` (Trace),
+  `part:<catalogue id>` (a two-terminal part is dragged out, a placed one clicked), `part:subcircuit:<name>`
+  (a reusable block, also listed in the palette's `Sub-circuits` group), `annotate:<shape>`, `preset:<name>`.
+  Commands `group` (the selection becomes `sub1`, `sub2`, … with a pin where it ended open), `expand`
+  (an instance's parts and wires take its place), `turn`, `turn45`, `flipx`, `flipy`. N22 keeps a part's package
+  pin numbers in `pinNumbers` with `pinShow: "numbers" | "both"`. Code is read back a line at a time and kept only
+  where writing it again gives the same line; the rest are raw blocks after the element they follow.
+  - `studios::circuits::subcircuits`: `group(model, ids, shape_of) -> Option<String>` (a `SubCircuit { name, label,
+    pins, elements, junctions }` in the block's own frame, plus a `SubCircuitPart` instance), `expand(model, ids,
+    shape_of) -> Option<Vec<String>>`, `flattened(model, shape_of) -> Option<CircuitModel>` (blocks taken apart,
+    depth first), `next_name(model)`. CircuiTikZ writes a block as `\tikzset{spectrum/subcircuit/<name>/.pic={`
+    with `\coordinate (-pin)` for each pin, and an instance as `\pic (S1) at (x,y) {spectrum/subcircuit/<name>};`;
+    its pins are `(S1-pin)`.
+  - `studios::circuits::typst`: the drawing as Zap (`@preview/zap`) + CeTZ Typst code, and its reader.
+    `zap_for(typst_version) -> "0.6.0" | "0.4.0"` (from each release's `typst.toml` compiler; 0.6 needs Typst 0.14,
+    0.4 Typst 0.13), `code(model, raw, typst_version) -> Result<DiagramCode, StudioError>` (the whole Typst picture,
+    its import line, `i`/`u`/`f` decorations, `siunitx`-style values as Typst maths, blocks flattened), `parse(
+    picture, current) -> Result<Parsed, ParseError>`, `looks_like_zap(picture)`. Wires, resistors, capacitors,
+    inductors, sources, diodes, transistors, op-amps, gates, ground and supplies, nodes and text map to Zap symbols;
+    a part Zap hasn't is a labelled CeTZ box; an annotation is left out. A line the reader doesn't know is kept as a
+    raw block (`Anchor::In("")` inside the picture, `"<"` before it, `">"` after) and put back where it was.
+    `Circuits::to_code`/`parse`/`output` ("Typst (Zap)")/`draws` follow `DiagramLanguage::Typst`.
+- Tests: `cargo test -p spectrum-diagram circuits` (writer, reader, edits, label layout, no overlapping labels,
+  blocks grouped/placed/expanded and read back, Zap codegen and round trip, the studio through `Session`); the
+  snapshot test adds `composer-circuit*` (its symbols drawn by this Mac's pdflatex).
 
 ## Session 9e: the Graphs & Flow backends (fletcher and Mermaid)
 
