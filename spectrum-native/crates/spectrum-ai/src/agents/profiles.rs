@@ -480,7 +480,7 @@ impl Profile {
 
     /// Why it cannot be started on this computer: planned, or off on this platform.
     pub fn unavailable(&self) -> Option<&'static str> {
-        self.planned.or(self.windows.filter(|_| cfg!(windows)))
+        policy(Platform::current()).unavailable(self)
     }
 
     /// The variable a key goes in by default.
@@ -497,6 +497,65 @@ impl Profile {
         } else {
             "API key"
         }
+    }
+}
+
+/// The platform a [`policy`] is for: a parameter, so its tests run on any computer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Platform {
+    Mac,
+    Windows,
+}
+
+impl Platform {
+    /// This computer's.
+    pub const fn current() -> Self {
+        if cfg!(windows) {
+            Self::Windows
+        } else {
+            Self::Mac
+        }
+    }
+}
+
+/// What a platform offers a local agent (AG53): the one place launch, the session, Settings › Agents and the
+/// Local agents tab ask.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Policy {
+    windows: bool,
+    /// Direct editing is offered; on Windows a session always works on a copy.
+    pub direct: bool,
+    /// Spectrum's tools server is offered to local agents (macOS only, as 2.8 had it).
+    pub tools: bool,
+}
+
+impl Policy {
+    /// Why `profile` can't start here: planned, or a reason it is off on Windows (`OpenCode` 2). Codex, Claude
+    /// Agent, Pi and `ZCode` have none, so they stay available on Windows, unconfined (decisions 306–307).
+    pub const fn unavailable(&self, profile: &Profile) -> Option<&'static str> {
+        match (profile.planned, profile.windows) {
+            (Some(why), _) => Some(why),
+            (None, Some(why)) if self.windows => Some(why),
+            _ => None,
+        }
+    }
+
+    /// Whether a program runs with the user's normal access: on Windows, a Node-based one (Codex, Claude
+    /// Agent, Pi and `ZCode` adapters, an npm shim), as Windows' sandbox can't give Node its own pipes
+    /// (decision 306). A native program stays in the AppContainer; the sandbox token is never weakened.
+    pub const fn unconfined(&self, on_node: bool) -> bool {
+        self.windows && on_node
+    }
+}
+
+/// What `platform` offers local agents. On Windows: no Direct, no Spectrum tools, Node-based programs
+/// unconfined with a notice.
+pub fn policy(platform: Platform) -> Policy {
+    let windows = platform == Platform::Windows;
+    Policy {
+        windows,
+        direct: !windows,
+        tools: !windows,
     }
 }
 

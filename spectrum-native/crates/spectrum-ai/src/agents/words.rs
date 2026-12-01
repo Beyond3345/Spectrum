@@ -42,6 +42,12 @@ fn step(text: impl Into<String>, code: Option<String>, action: Option<Action>) -
 /// Shown on a Node-based agent's card, in the Local agents tab and at its first start, on Windows only.
 pub const UNCONFINED: &str = "On Windows this agent runs with your normal access, because Windows’ sandbox can’t give Node programs their own pipes without opening your files. Spectrum’s own agent and the compilers stay isolated.";
 
+/// What local agents don't get on Windows, said where Isolated / Direct would be chosen and in Settings › Agents.
+pub const WINDOWS_LIMITS: &str = "On Windows, local agents work on a copy of the project and you apply the changes you want: Direct editing and Spectrum’s tools (compile, outline, bibliography) are Mac-only.";
+
+/// A session started with Direct where it isn't offered (Windows).
+pub const DIRECT_FELL_BACK: &str = "Direct editing isn’t offered on Windows, so this session works on a copy. You apply the changes you want.";
+
 const TERMINAL: &str = if cfg!(windows) {
     "PowerShell"
 } else {

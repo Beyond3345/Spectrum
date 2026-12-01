@@ -15,7 +15,7 @@ use tokio::sync::mpsc;
 use super::LocalAgents;
 use super::config::{TestResult, record_test, remember_options};
 use super::launch::{Launch, SignIn, Where, launch_options};
-use super::profiles::Profile;
+use super::profiles::{Profile, policy};
 use super::signin::{Outcome, TestEnd, Turn, sign_in_needed, test_result, turn_outcome};
 use crate::acp::{
     self, AcpClient, AcpError, AcpEvent, Connection, Context, Opened, Persona, RpcError,
@@ -253,15 +253,20 @@ impl LocalAgents {
     /// a session opened with the persona and the choices made before it started.
     pub async fn start(&self, start: Start) -> Result<LocalSession, String> {
         let profile = super::profiles::profile(&start.agent_id).ok_or("Unknown agent.")?;
-        if let Some(why) = profile.unavailable() {
+        let policy = policy(self.places.platform());
+        if let Some(why) = policy.unavailable(profile) {
             return Err(why.into());
         }
         if !self.isolated() {
             return Err(refused(ISOLATION));
         }
-        if start.mode == Mode::Direct && cfg!(windows) {
-            return Err(NO_DIRECT.into());
-        }
+        // a Direct choice where Direct isn't offered (Windows) works on a copy instead, with a quiet note
+        let fell_back = start.mode == Mode::Direct && !policy.direct;
+        let mode = if fell_back {
+            Mode::Isolated
+        } else {
+            start.mode
+        };
         // they share the private home: a session waits for that agent's Test, which is short
         drop(TESTS.lock().await);
         if super::adapter::changing(profile.id) {
@@ -270,10 +275,9 @@ impl LocalAgents {
                 profile.name
             ));
         }
-        let (root, dir, mode, withheld) = (
+        let (root, dir, withheld) = (
             start.root.clone(),
             start.run_dir.clone(),
-            start.mode,
             start.withheld.clone(),
         );
         let initialised = tokio::task::spawn_blocking(move || {
@@ -286,7 +290,7 @@ impl LocalAgents {
         let run = Run {
             root: start.root.clone(),
             dir: start.run_dir.clone(),
-            mode: start.mode,
+            mode,
             workspace: initialised.workspace,
             withheld: initialised.withheld,
             busy: false,
@@ -316,13 +320,15 @@ impl LocalAgents {
             inbox: Some(inbox),
             control: Control::default(),
         };
+        if fell_back {
+            session.notes_notice(super::words::DIRECT_FELL_BACK);
+        }
         session.connect(false).await?;
         Ok(session)
     }
 }
 
 const ISOLATION: &str = "Native agent isolation is unavailable. Install or repair the Windows isolation worker before starting an agent.";
-const NO_DIRECT: &str = "Direct editing isn’t available on Windows yet. Choose Isolated: the agent works on a copy and you apply the changes you want.";
 
 /// The persona as the first message of a new agent session says it, for an agent that takes no system prompt
 /// of its own (one that does was told it as the session opened); `None` otherwise (AG45).
@@ -514,6 +520,11 @@ impl LocalSession {
         self.inbox.take()
     }
 
+    /// How it works on the project: Isolated where Direct was chosen but isn't offered (AG53).
+    pub const fn mode(&self) -> Mode {
+        self.run.mode
+    }
+
     /// The session's menus: `{ configOptions, modes }`.
     pub fn menus(&self) -> &Value {
         &self.last
@@ -636,7 +647,7 @@ impl LocalSession {
             .agents
             .tools
             .clone()
-            .filter(|_| cfg!(target_os = "macos"))
+            .filter(|_| policy(self.agents.places.platform()).tools)
         else {
             return Vec::new();
         };

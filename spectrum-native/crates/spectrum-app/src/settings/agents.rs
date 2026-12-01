@@ -10,7 +10,9 @@ use gpui_kit::{
     div, prelude::*, px,
 };
 use spectrum_ai::agents::words::{self, Action};
-use spectrum_ai::agents::{AgentEntry, Group, LocalAgents, Places, Setup, Tone as AgentTone};
+use spectrum_ai::agents::{
+    AgentEntry, Group, LocalAgents, Places, Platform, Setup, Tone as AgentTone,
+};
 use spectrum_core::AppPaths;
 use spectrum_core::keystore::{KeyStore, SystemSecretStore};
 use spectrum_theme::{RADIUS_CARD, SpectrumTheme, ToolbarSlot};
@@ -360,17 +362,27 @@ impl SettingsView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let isolated = self.agents().isolated();
+        let agents = self.agents();
+        let isolated = agents.isolated();
+        // AG53: on Windows the row also says what local agents don't get there
+        let sandbox = if agents.places().platform() == Platform::Windows {
+            format!(
+                "Agents run in Windows isolation (AppContainer or a low-integrity token), each in a home of its own. {}",
+                words::WINDOWS_LIMITS
+            )
+        } else {
+            "Agents run in macOS isolation (Seatbelt), each in a home of its own".to_owned()
+        };
         let mut out = div().flex().flex_col().child(setting_row(
             theme,
             "Sandbox",
-            if cfg!(windows) {
-                "Agents run in Windows isolation (AppContainer or a low-integrity token), each in a home of its own"
-            } else {
-                "Agents run in macOS isolation (Seatbelt), each in a home of its own"
-            },
+            sandbox,
             found,
-            spectrum_ui::status_chip(theme, isolated, if isolated { "Active" } else { "Unavailable" }),
+            spectrum_ui::status_chip(
+                theme,
+                isolated,
+                if isolated { "Active" } else { "Unavailable" },
+            ),
         ));
         let Some(list) = self.state.agents.list.clone() else {
             return out

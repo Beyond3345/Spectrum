@@ -13,7 +13,8 @@ use gpui_kit::{
 use serde_json::{Value, json};
 use spectrum_ai::acp::{AcpEvent, Persona};
 use spectrum_ai::agents::{
-    AgentEntry, Control, LocalSession, Places, Prompt, Start, TurnEnd, shown_agents,
+    AgentEntry, Control, LocalSession, Places, Platform, Prompt, Start, TurnEnd, policy,
+    shown_agents, words,
 };
 use spectrum_ai::workspace::{Change, Mode};
 use spectrum_theme::{RADIUS_CARD, SpectrumTheme};
@@ -414,6 +415,51 @@ impl AgentPanel {
         }));
     }
 
+    /// Whether this platform offers Direct (AG53: not on Windows); the snapshots' places say which platform.
+    fn local_offers_direct(&self) -> bool {
+        let platform = self
+            .local
+            .places
+            .as_ref()
+            .map_or(Platform::current(), Places::platform);
+        policy(platform).direct
+    }
+
+    /// Isolated or Direct: chips before a session, then said; where Direct isn't offered (Windows), Isolated
+    /// alone, its tooltip saying why.
+    fn local_mode(&self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let offers_direct = self.local_offers_direct();
+        let direct = self.local.direct && offers_direct;
+        if self.local.session.is_some() || !offers_direct {
+            return vec![
+                div()
+                    .id("agent-local-mode")
+                    .text_size(px(11.))
+                    .text_color(theme.text_tertiary)
+                    .when(!offers_direct, |d| d.tooltip(tip(words::WINDOWS_LIMITS)))
+                    .child(if direct { "Direct" } else { "Isolated" })
+                    .into_any_element(),
+            ];
+        }
+        let tip_text = "Isolated: the agent works on a copy and you review its changes; instruction files you haven’t allowed (AGENTS.md, CLAUDE.md and the like) are left out of it. Direct: it edits your project, with a checkpoint saved before each task, and reads them there.";
+        [
+            ("agent-local-isolated", "Isolated", false),
+            ("agent-local-direct", "Direct", true),
+        ]
+        .into_iter()
+        .map(|(id, label, on)| {
+            super::composer::chip(id, direct == on, theme)
+                .tooltip(tip(tip_text))
+                .child(label)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.local.direct = on;
+                    cx.notify();
+                }))
+                .into_any_element()
+        })
+        .collect()
+    }
+
     fn picked_entry(&self) -> Option<&AgentEntry> {
         let id = self.local.picked?;
         self.local.agents.as_ref()?.iter().find(|a| a.id() == id)
@@ -565,9 +611,12 @@ impl AgentPanel {
                             let events = s.take_events();
                             let control = s.control();
                             let menus = s.menus().clone();
+                            let direct = s.mode() == Mode::Direct;
                             let shared: Shared = Arc::new(tokio::sync::Mutex::new(s));
                             let _ = this.update(cx, |this, cx| {
                                 this.local_listen(events, cx);
+                                // Isolated where Direct isn't offered (Windows)
+                                this.local.direct = direct;
                                 this.local.session = Some(shared.clone());
                                 this.local.session_agent = Some(id);
                                 this.local.control = Some(control);
@@ -1086,33 +1135,13 @@ impl AgentPanel {
         } else {
             self.local.shown_menus()
         };
-        let mut tuning = div().flex().flex_wrap().items_center().gap(px(8.));
-        // Isolated or Direct: chosen before a session, then said (Direct isn't offered on Windows yet)
-        let direct = self.local.direct;
-        if self.local.session.is_some() {
-            tuning = tuning.child(
-                div()
-                    .text_size(px(11.))
-                    .text_color(theme.text_tertiary)
-                    .child(if direct { "Direct" } else { "Isolated" }),
-            );
-        } else if !cfg!(windows) {
-            let tip_text = "Isolated: the agent works on a copy and you review its changes; instruction files you haven’t allowed (AGENTS.md, CLAUDE.md and the like) are left out of it. Direct: it edits your project, with a checkpoint saved before each task, and reads them there.";
-            for (id, label, on) in [
-                ("agent-local-isolated", "Isolated", false),
-                ("agent-local-direct", "Direct", true),
-            ] {
-                tuning = tuning.child(
-                    super::composer::chip(id, direct == on, theme)
-                        .tooltip(tip(tip_text))
-                        .child(label)
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.local.direct = on;
-                            cx.notify();
-                        })),
-                );
-            }
-        }
+        let direct = self.local.direct && self.local_offers_direct();
+        let mut tuning = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(8.))
+            .children(self.local_mode(theme, cx));
         for (n, option) in menus["configOptions"]
             .as_array()
             .into_iter()

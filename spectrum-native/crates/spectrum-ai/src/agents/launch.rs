@@ -7,7 +7,7 @@ use std::sync::Arc;
 use super::adapter;
 use super::config::{self, Saved, chosen_command, network_of, setup_of};
 use super::discover::{Places, agent_app, find_program, windows_shim};
-use super::profiles::Profile;
+use super::profiles::{Profile, policy};
 use crate::network::{GateOptions, HostList, RefusedHook};
 use crate::sandbox::{SpawnOptions, WindowsTier};
 use crate::store::{StoreError, refused};
@@ -116,11 +116,12 @@ pub fn launch_options(
     saved: &Saved,
     at: Where<'_>,
 ) -> Result<Launch, StoreError> {
-    if let Some(why) = profile.unavailable() {
+    let places = at.places;
+    let policy = policy(places.platform());
+    if let Some(why) = policy.unavailable(profile) {
         return refused(why);
     }
     let agent_dir = config::agent_dir(at.data_dir);
-    let places = at.places;
     let Some(found) = find_program(places, profile, saved, &agent_dir) else {
         return refused(not_found(places, profile, saved, &agent_dir));
     };
@@ -261,8 +262,7 @@ pub fn launch_options(
     if gate.is_some() {
         tier = WindowsTier::Restricted;
     }
-    // Windows can't give Node its own pipes inside isolation without opening the user's files (DECISIONS 306)
-    let unconfined = places.windows && is_node(&command);
+    let unconfined = policy.unconfined(is_node(&command));
     if unconfined {
         tier = WindowsTier::Unconfined;
     }
@@ -310,5 +310,6 @@ pub fn is_node(program: &Path) -> bool {
 /// Whether the agent found would run with the user's normal access: on Windows, a Node-based one (an npm
 /// shim, or an adapter Spectrum installed, which runs on Node).
 pub fn runs_unconfined(places: &Places, found: &super::discover::Found) -> bool {
-    places.windows && (is_node(&found.command) || windows_shim(places, &found.command).is_some())
+    policy(places.platform())
+        .unconfined(is_node(&found.command) || windows_shim(places, &found.command).is_some())
 }
