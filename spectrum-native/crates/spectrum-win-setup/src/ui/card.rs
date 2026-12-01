@@ -169,7 +169,7 @@ impl Card {
     }
 
     pub unsafe fn attach(&mut self, window: HWND, setup: &Setup) -> io::Result<()> {
-        let title = self.control(window, w!("STATIC"), "Spectrum", 0, 0, [78, 22, 112, 26])?;
+        let title = self.control(window, w!("STATIC"), "Spectrum", 0, 0, [78, 19, 112, 32])?;
         // SAFETY: both font and control outlive this call and subsequent rendering.
         unsafe {
             SendMessageW(
@@ -197,7 +197,7 @@ impl Card {
             SS_CENTER | SS_CENTERIMAGE,
             [196, 25, 62, 20],
         )?;
-        self.subtitle = self.control(window, w!("STATIC"), "", 0, 0, [78, 50, 404, 22])?;
+        self.subtitle = self.control(window, w!("STATIC"), "", 0, 0, [78, 52, 404, 24])?;
         self.close = self.button(window, "×", CLOSE, [488, 18, 28, 28])?;
         self.folder_label = self.control(
             window,
