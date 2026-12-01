@@ -2,6 +2,15 @@
 
 This file records the changes in Spectrum. Version 1.0.0 is the first release of the fork, so its entries are given relative to the last state of [OpenPrism](https://github.com/OpenDCAI/OpenPrism) in February 2026.
 
+## 3.0.1 (2 December 2026)
+
+### Fixed
+
+- Windows: title-bar buttons (Compile, Compile options, Home, Code/Split/PDF, Search bar and Diagram Composer header controls) now respond to clicks instead of being treated as window drags
+- Windows: embedded the Spectrum icon in `spectrum.exe`, loaded the HiDPI icon in the installer, stopped progress-bar flicker during installation and fixed the installer's header title height and focus ring
+- Windows: the installer now strips quotes from 2.8.x `InstallLocation` registry entries, falls back to `UninstallString` and `%LOCALAPPDATA%\Spectrum`, and offers Update instead of installing into the current folder
+- Windows packaging: pass ordinary absolute paths to Cargo during native Windows builds
+
 ## 3.0.0 (1 December 2026)
 
 Spectrum 3.0.0 is a rewrite of the whole app in Rust and GPUI. It opens your 2.8 projects, settings, keys, personas, skills, to-dos, notes and checkpoints as they are, and keeps every 2.8.1 feature.
