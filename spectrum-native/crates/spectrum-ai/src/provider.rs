@@ -140,7 +140,7 @@ fn put(body: &mut Map<String, Value>, key: &str, value: Option<Value>) {
 }
 
 /// An error a stream reports, as text: `{ message }` or a plain string.
-fn error_text(error: &Value) -> Option<String> {
+pub(crate) fn error_text(error: &Value) -> Option<String> {
     match error {
         Value::Null | Value::Bool(false) => None,
         Value::String(s) => Some(s.clone()),

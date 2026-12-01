@@ -1,11 +1,14 @@
 //! The user's web search connections (Settings › Search & Web): OpenAlex, Semantic Scholar, `SerpApi`, Exa,
 //! Tavily and Brave, the default tried first and the others in order, never one connection's key sent to
-//! another (2.8's `searchService.js`). The model's own search and DDGS are not here yet (see `FEATURE_PARITY.md`).
+//! another (2.8's `searchService.js`). The model's own search is `native`; DDGS runs Python.
+
+mod native;
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{Value, json};
+use spectrum_ai::{LlmConfig, ModelRole};
 use spectrum_core::AppSettings;
 use spectrum_core::keystore::{KeyStore, SecretStore};
 use tokio::sync::Semaphore;
@@ -66,11 +69,14 @@ pub struct Connection {
     pub engine: String,
 }
 
-/// The default connection and the enabled ones.
+/// The default connection and the enabled ones, and the model the `llm` connection searches with.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SearchConfig {
     pub provider: String,
     pub connections: Vec<Connection>,
+    /// The main model: its provider (which decides the API), its key and its base address. A `llm` connection
+    /// has no key of its own (2.8 sent the main model's config beside the connections).
+    pub model: LlmConfig,
 }
 
 fn name_of<T: serde::Serialize>(v: &T) -> String {
@@ -119,9 +125,14 @@ impl SearchConfig {
                 engine: engine.clone(),
             });
         }
+        // the model's own search goes to the provider the user set up, through the proxy in use
+        let model = spectrum_ai::role_config(settings, ModelRole::Main, keys)
+            .inspect_err(|err| tracing::warn!(%err, "can't read the search model's key"))
+            .unwrap_or_default();
         Ok(Self {
             provider,
             connections,
+            model,
         })
     }
 
@@ -141,12 +152,19 @@ impl SearchConfig {
     }
 
     fn redact(&self, message: &str) -> String {
-        self.connections
+        let redacted = self
+            .connections
             .iter()
             .filter(|c| c.api_key.len() >= 6)
             .fold(message.to_owned(), |m, c| {
                 m.replace(&c.api_key, "[redacted]")
-            })
+            });
+        // a provider that repeats the model's key in its message
+        if self.model.api_key.len() >= 6 {
+            redacted.replace(&self.model.api_key, "[redacted]")
+        } else {
+            redacted
+        }
     }
 }
 
@@ -239,6 +257,7 @@ fn scholar_hit(item: &Value) -> WebHit {
 async fn records(
     http: &Http,
     c: &Connection,
+    model: &LlmConfig,
     q: &str,
     limit: usize,
     references: bool,
@@ -468,10 +487,7 @@ async fn records(
                 })
                 .collect())
         }
-        // ponytail: the model's native search (decision 53) isn't built yet
-        "llm" => Err(RefError::Lookup(
-            "Search with the model isn’t available in this version yet.".into(),
-        )),
+        "llm" => native::search(http, model, q, limit, references).await,
         "ddgs" => search_ddgs(q, limit).await,
         other => Err(RefError::Lookup(format!(
             "Unknown search provider \"{other}\""
@@ -625,7 +641,7 @@ pub async fn reference_records(
                     .collect()
             } else {
                 let asked = if target_url.is_empty() { q.to_owned() } else { format!("Citation metadata: title, author, original publication date, publisher and DOI for {target_url}") };
-                records(http, &c, &asked, 5, true).await?
+                records(http, &c, &config.model, &asked, 5, true).await?
             };
             let found: Vec<Record> = hits.into_iter().map(|h| h.rec).filter(|r| !r.title.is_empty() && (target_url.is_empty() || canonical(&r.url) == canonical(target_url))).collect();
             if target_url.is_empty() {
@@ -677,16 +693,18 @@ pub async fn web_search(
             std::sync::atomic::Ordering::Relaxed,
         );
         async move {
-            Ok(records(http, &c, q, limit.clamp(1, 10), true)
-                .await?
-                .into_iter()
-                .filter(|h| {
-                    !h.rec.title.is_empty()
-                        && (!h.rec.doi.is_empty()
-                            || h.rec.url.starts_with("http://")
-                            || h.rec.url.starts_with("https://"))
-                })
-                .collect())
+            Ok(
+                records(http, &c, &config.model, q, limit.clamp(1, 10), true)
+                    .await?
+                    .into_iter()
+                    .filter(|h| {
+                        !h.rec.title.is_empty()
+                            && (!h.rec.doi.is_empty()
+                                || h.rec.url.starts_with("http://")
+                                || h.rec.url.starts_with("https://"))
+                    })
+                    .collect(),
+            )
         }
     })
     .await?;
@@ -759,5 +777,45 @@ mod tests {
                 .contains("DDGS found nothing")
         );
         assert!(said("Traceback").contains("DDGS failed: Traceback"));
+    }
+
+    #[test]
+    fn the_search_config_carries_the_main_model_for_its_own_search() {
+        use parking_lot::Mutex;
+        use spectrum_core::keystore::KeyStore;
+
+        #[derive(Default)]
+        struct Fake(Mutex<Option<String>>);
+        impl SecretStore for Fake {
+            fn read(&self) -> Result<Option<String>, spectrum_core::CoreError> {
+                Ok(self.0.lock().clone())
+            }
+            fn write(&self, text: &str) -> Result<(), spectrum_core::CoreError> {
+                *self.0.lock() = Some(text.to_owned());
+                Ok(())
+            }
+        }
+
+        let settings = AppSettings {
+            llm_provider: "openai".into(),
+            llm_endpoint: "https://api.openai.com/v1/chat/completions".into(),
+            llm_api_key: "sk-main-123456".into(),
+            llm_model: "gpt-5".into(),
+            ..AppSettings::default()
+        };
+        let config =
+            SearchConfig::from_settings(&settings, &KeyStore::new(Fake::default())).unwrap();
+        // the model's own search is the default connection, and the model is the main one
+        assert_eq!(config.provider, "llm");
+        assert_eq!(config.ordered()[0].provider, "llm");
+        assert_eq!(config.model.endpoint, settings.llm_endpoint);
+        assert_eq!(config.model.api_key, "sk-main-123456");
+        assert_eq!(config.model.model, "gpt-5");
+        assert_eq!(config.model.provider.as_deref(), Some("openai"));
+        assert!(
+            config
+                .redact("the key sk-main-123456 was refused")
+                .contains("[redacted]")
+        );
     }
 }

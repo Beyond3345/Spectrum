@@ -1,5 +1,6 @@
 //! FR3: every source goes through the proxy in use (`spectrum_core::net`): DOI and Crossref, arXiv, a web
-//! page, Zotero. A stand-in proxy on this computer sees each request. One test, as the proxy is global.
+//! page, Zotero, and the model's own web search. A stand-in proxy on this computer sees each request. One test,
+//! as the proxy is global.
 
 #![allow(clippy::unwrap_used, reason = "test helpers outside #[test] functions")]
 
@@ -7,8 +8,11 @@ use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
 use std::sync::mpsc;
 
+use spectrum_ai::LlmConfig;
 use spectrum_core::net::{Proxy, ProxySource, parse_proxy, use_proxy};
-use spectrum_references::{Endpoints, Http, Resolver, Zotero, search_arxiv};
+use spectrum_references::{
+    Connection, Endpoints, Http, Resolver, SearchConfig, Zotero, search_arxiv, web_search,
+};
 
 /// A stand-in HTTP proxy answering every request with an empty page; each request line comes back.
 fn stand_in_proxy() -> (u16, mpsc::Receiver<String>) {
@@ -54,6 +58,22 @@ async fn every_source_goes_through_the_proxy_in_use() {
     let _ = resolver.record_from_url("http://page.test/a").await;
     let _ = search_arxiv(&http, "rooftop solar", 1, None, None).await;
     let _ = Zotero::new(http.clone(), dir.path()).status().await;
+    // the model's own search asks its provider, through the same client
+    let search = SearchConfig {
+        provider: "llm".into(),
+        connections: vec![Connection {
+            provider: "llm".into(),
+            api_key: String::new(),
+            engine: String::new(),
+        }],
+        model: LlmConfig {
+            endpoint: "http://model.test/v1/chat/completions".into(),
+            api_key: "sk-test-123456".into(),
+            model: "gpt-5".into(),
+            provider: Some("openai".into()),
+        },
+    };
+    let _ = web_search(&resolver, &search, "attention", 3).await;
     use_proxy(None);
 
     let lines: Vec<String> = seen.try_iter().collect();
@@ -62,6 +82,7 @@ async fn every_source_goes_through_the_proxy_in_use() {
         "GET http://page.test/a",
         "GET http://refs.test/arxiv",
         "http://refs.test/zotero",
+        "POST http://model.test/v1/responses",
     ] {
         assert!(
             lines.iter().any(|l| l.contains(asked)),
