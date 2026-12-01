@@ -1177,3 +1177,20 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
 367. **Known**: the ignored `cache_soak` PDF test steps up once (+9–20 MB) then stays flat in 3 of 4 runs
      on this Mac; its code is unchanged from the earlier pass that reported it flat. Typing p99 1.84 ms
      (target < 4 ms).
+
+## Import offer (fin-h, IM11)
+
+368. **After a .zip import, an arXiv import or Convert's "Open new project", the project opens with a
+     one-time banner, "Imported. Tidy it with the agent?" (Not now / Tidy with the agent)**: taking it
+     opens the agent on a new thread with the skill attached and the message in the box, not sent. No
+     banner after a failed import or an ordinary open; opening a file from Finder (IM3) isn't an import.
+     The banner follows the workspace's sync-copy banner in the Agent button's calm colours.
+     (`workspace/import_offer.rs`)
+369. **The offer uses a new skill, `spectrum-import-refine`**, not `spectrum-convert-tidy`: that one makes
+     the model answer one region at a time with `<<<REPLACE rN>>>` blocks or `SKIP`, which an agent can't
+     use. Shipped in `skills/spectrum-import-refine/` and the manifest (20 bundled skills).
+370. **Fixed**: picking a skill read the project while the workspace was still updating and panicked
+     (Research's `take_task` could hit the same); it now reads the project inside its task.
+     (`assistant/told.rs`)
+371. **Seen, not fixed**: at 860 px with a long message in the box, the agent's start cards are cut off
+     at the foot of their scrolling area (6e's screen).

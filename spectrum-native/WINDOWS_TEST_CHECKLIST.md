@@ -458,3 +458,10 @@ GitHub signed in), so the upgrade path is real. Tick each box; note anything odd
 - [ ] A local agent's binary figure applies from its review.
 - [ ] A 2.8 interrupted apply recovers from its recovery row.
 - [ ] A Search & Web switch turns a connection on and off.
+
+## Import offer
+
+- [ ] Importing a .zip shows the banner; "Tidy with the agent" opens the agent with /spectrum-import-refine attached and the message unsent.
+- [ ] Importing from arXiv does the same.
+- [ ] Convert, then Open new project, does the same.
+- [ ] Not now hides the banner, and reopening the project doesn't bring it back.
