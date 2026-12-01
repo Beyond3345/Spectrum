@@ -6,7 +6,7 @@ use crate::draw::P;
 use crate::draw::annotate::parse::read::{Cursor, grid, split};
 use crate::draw::colour::from_tikz;
 use crate::studios::circuits::model::{
-    CataloguePart, Mark, NodePart, PartKind, PathPart, Wire, catalogue,
+    CataloguePart, Mark, NodePart, PartKind, PathPart, SubCircuitPart, Wire, catalogue,
 };
 use serde_json::Map;
 
@@ -63,24 +63,31 @@ fn parts_for<'k>(
         .collect()
 }
 
-/// A part's turns, read off the end of its keys: what's left are its options.
-fn turns(keys: &mut Vec<&str>, node: &mut NodePart) {
+/// A part's turns, read off the end of its keys: `(rotate, flip x, flip y)`.
+fn turns(keys: &mut Vec<&str>) -> (Option<f64>, bool, bool) {
+    let mut turn = (None, false, false);
     if keys.last() == Some(&"yscale=-1") {
         keys.pop();
-        node.flip_y = true;
+        turn.2 = true;
     }
     if keys.last() == Some(&"xscale=-1") {
         keys.pop();
-        node.flip_x = true;
+        turn.1 = true;
     }
-    if let Some(turn) = keys
+    if let Some(degrees) = keys
         .last()
         .and_then(|k| k.strip_prefix("rotate="))
         .and_then(|t| t.parse::<f64>().ok())
     {
         keys.pop();
-        node.rotate = Some(turn);
+        turn.0 = Some(degrees);
     }
+    turn
+}
+
+fn apply_turns(node: &mut NodePart, turn: (Option<f64>, bool, bool)) {
+    node.rotate = turn.0;
+    (node.flip_x, node.flip_y) = (turn.1, turn.2);
 }
 
 /// Text's look, read off the front of its keys: `text=<colour>`, then
@@ -150,12 +157,12 @@ pub(super) fn node(line: &str, hint: Option<&str>) -> Option<NodePart> {
             node.text = Some(text.to_owned());
             keys.pop();
         }
-        turns(&mut keys, &mut node);
+        apply_turns(&mut node, turns(&mut keys));
         node.kind.clone_from(&part.id);
         node.options = keys.into_iter().map(str::to_owned).collect();
         return Some(node);
     }
-    turns(&mut keys, &mut node);
+    apply_turns(&mut node, turns(&mut keys));
     let found = parts_for(&keys, PartKind::Node, hint).into_iter().next();
     let (part, options) = if let Some(found) = found {
         found
@@ -172,6 +179,52 @@ pub(super) fn node(line: &str, hint: Option<&str>) -> Option<NodePart> {
         return None;
     }
     Some(node)
+}
+
+/// A reusable block's line, `\pic[rotate=90] (S1) at (x,y) {spectrum/subcircuit/sub1};`.
+/// Any keys left after its turns are options this build doesn't know: `None`.
+pub(super) fn subcircuit(line: &str) -> Option<SubCircuitPart> {
+    let mut c = Cursor(line.strip_prefix("\\pic")?);
+    let mut keys = if c.0.starts_with('[') {
+        split(c.group('[', ']')?)
+    } else {
+        Vec::new()
+    };
+    let name = if c.0.starts_with(" (") {
+        c.eat(" ");
+        Some(c.group('(', ')')?.to_owned())
+    } else {
+        None
+    };
+    if !c.eat(" at ") {
+        return None;
+    }
+    let at = point(&mut c)?;
+    if !c.eat(" ") {
+        return None;
+    }
+    let content = c.group('{', '}')?;
+    if c.0 != ";" {
+        return None;
+    }
+    let definition = content.strip_prefix("spectrum/subcircuit/")?;
+    let mut part = SubCircuitPart::new(String::new(), definition, at);
+    part.name = name;
+    let turn = turns(&mut keys);
+    if !keys.is_empty() {
+        return None;
+    }
+    (part.rotate, part.flip_x, part.flip_y) = turn;
+    Some(part)
+}
+
+/// One of a reusable block's pins, `\coordinate (-p1) at (0.5,0.25);`, as its name and point.
+pub(super) fn pin_coordinate(line: &str) -> Option<(&str, P)> {
+    let rest = line.strip_prefix("\\coordinate (-")?.strip_suffix(");")?;
+    let (name, at) = rest.split_once(") at (")?;
+    let (x, y) = at.split_once(',')?;
+    let (x, y) = (x.parse::<f64>().ok()?, y.parse::<f64>().ok()?);
+    Some((name, P::new(grid(x), grid(y))))
 }
 
 /// A letter or number beside a pin: `\node[font=\scriptsize, anchor=south east] at (M1.G) {G};`

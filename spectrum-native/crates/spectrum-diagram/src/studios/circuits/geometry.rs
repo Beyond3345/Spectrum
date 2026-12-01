@@ -3,7 +3,10 @@
 //! through, snapping to pins and the grid, and the junction dots. Grid steps, y up.
 
 use super::model::SETS_OF_2_5;
-use super::model::{CircuitModel, Element, End, NodePart, PartKind, PathPart, PinSide, part};
+use super::model::{
+    CircuitModel, Element, End, NodePart, PartKind, PathPart, PinSide, SubCircuit, SubCircuitPart,
+    part,
+};
 use crate::draw::{Outline, P, PT_PER_GRID};
 use crate::format::js_round;
 use std::collections::HashMap;
@@ -193,6 +196,16 @@ impl From<&NodePart> for Turn {
     }
 }
 
+impl From<&SubCircuitPart> for Turn {
+    fn from(part: &SubCircuitPart) -> Self {
+        Self {
+            rotate: part.rotate.unwrap_or(0.),
+            flip_x: part.flip_x,
+            flip_y: part.flip_y,
+        }
+    }
+}
+
 /// A node part's pin offset turned the way TikZ turns it for `rotate=…, xscale=-1, yscale=-1`:
 /// flip first, then rotate.
 pub fn place_node_offset(turn: Turn, offset: P) -> P {
@@ -241,6 +254,7 @@ pub fn place_path_offset(part: &PathPart, frame: &PathFrame, offset: P) -> P {
 /// or a loop of path parts on each other's ends, resolves to the origin.
 pub struct Locator<'a> {
     by_id: HashMap<&'a str, &'a Element>,
+    subcircuits: &'a [SubCircuit],
     shape_of: ShapeOf<'a>,
 }
 
@@ -248,8 +262,14 @@ impl<'a> Locator<'a> {
     pub fn new(model: &'a CircuitModel, shape_of: ShapeOf<'a>) -> Self {
         Self {
             by_id: model.elements.iter().map(|el| (el.id(), el)).collect(),
+            subcircuits: &model.subcircuits,
             shape_of,
         }
+    }
+
+    /// The definition an instance stands for.
+    pub fn definition(&self, sub: &SubCircuitPart) -> Option<&'a SubCircuit> {
+        self.subcircuits.iter().find(|def| def.name == sub.kind)
     }
 
     pub fn element(&self, id: &str) -> Option<&'a Element> {
@@ -257,6 +277,19 @@ impl<'a> Locator<'a> {
     }
 
     pub fn shape(&self, el: &Element) -> PartShape {
+        if let Some(sub) = el.sub_circuit() {
+            let Some(def) = self.definition(sub) else {
+                return PartShape::default();
+            };
+            return PartShape {
+                pins: def
+                    .pins
+                    .iter()
+                    .map(|pin| (pin.name.clone(), pin.at))
+                    .collect(),
+                length: None,
+            };
+        }
         el.part_kind()
             .map(|kind| (self.shape_of)(kind, el.options()))
             .unwrap_or_default()
@@ -275,6 +308,10 @@ impl<'a> Locator<'a> {
             return P::default();
         }
         match self.element(id) {
+            Some(el @ Element::SubCircuit(sub)) => {
+                let offset = self.shape(el).pin(pin).unwrap_or_default();
+                sub.at.plus(place_node_offset(sub.into(), offset))
+            }
             Some(el @ Element::Node(node)) => {
                 let offset = self.shape(el).pin(pin).unwrap_or_default();
                 node.at.plus(place_node_offset(node.into(), offset))
@@ -306,7 +343,7 @@ impl<'a> Locator<'a> {
                 .map(str::to_owned)
                 .chain(own)
                 .collect(),
-            Element::Node(_) => own.collect(),
+            Element::Node(_) | Element::SubCircuit(_) => own.collect(),
             _ => return Vec::new(),
         };
         names
@@ -499,6 +536,12 @@ pub fn find_junctions(model: &CircuitModel, shape_of: ShapeOf) -> Vec<End> {
                     add(locator.pos(end), 1, end.part().map(|_| end.clone()));
                 }
             }
+            // a reusable block's pins are joints where other things meet it
+            Element::SubCircuit(sub) => {
+                for pin in locator.pins(el) {
+                    add(pin.at, 1, Some(End::pin(&sub.id, &pin.pin)));
+                }
+            }
             // a pipe, tank or specimen conducts nothing: where its pins meet others is a joint
             Element::Node(node)
                 if !part(&node.kind)
@@ -600,6 +643,7 @@ mod tests {
                 wire("e3", &[(8., 0.), (8., 4.)], &["--"]),
             ],
             junctions: Vec::new(),
+            subcircuits: Vec::new(),
         };
         assert_eq!(
             find_junctions(&model, &placeholder_shape),

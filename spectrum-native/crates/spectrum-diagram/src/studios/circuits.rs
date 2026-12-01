@@ -12,6 +12,8 @@ mod labels;
 mod model;
 mod parse;
 mod style;
+mod subcircuits;
+mod typst;
 
 use crate::draw::annotate;
 use crate::draw::symbols::{SymbolKind, SymbolRequest, SymbolStore};
@@ -130,14 +132,24 @@ impl Studio for Circuits {
         StudioId::Circuits
     }
 
-    fn output(&self, _: &Drawing) -> &'static str {
-        "CircuiTikZ"
+    fn output(&self, drawing: &Drawing) -> &'static str {
+        if drawing.language() == DiagramLanguage::Typst {
+            "Typst (Zap)"
+        } else {
+            "CircuiTikZ"
+        }
     }
 
     fn draws(&self, drawing: &Drawing) -> bool {
-        drawing.language() == DiagramLanguage::Tikz
-            && drawing.pkg() == Some("circuitikz")
-            && read(drawing).is_ok()
+        read(drawing).is_ok()
+            && match drawing.language() {
+                DiagramLanguage::Tikz => drawing.pkg() == Some("circuitikz"),
+                // a Typst drawing is a circuit's when its model is one, not a flowchart's
+                DiagramLanguage::Typst => {
+                    drawing.model().get("elements").is_some_and(Value::is_array)
+                }
+                DiagramLanguage::Mermaid => false,
+            }
     }
 
     fn empty_model(&self, mode: &str) -> Option<Value> {
@@ -173,7 +185,7 @@ impl Studio for Circuits {
             Element::Node(node) => {
                 node.bold || node.italic || node.colour.is_some() || node.font.is_some()
             }
-            Element::Path(_) => false,
+            Element::Path(_) | Element::SubCircuit(_) => false,
         });
         if model.uses_sets_of_2_5() || model.annotations().any(annotate::uses_2_5) {
             5
@@ -192,8 +204,11 @@ impl Studio for Circuits {
         &self,
         drawing: &Drawing,
         raw: &[RawBlock],
-        _: &CodeContext,
+        context: &CodeContext,
     ) -> Result<DiagramCode, StudioError> {
+        if drawing.language() == DiagramLanguage::Typst {
+            return typst::code(&read(drawing)?, raw, &context.typst_version);
+        }
         Ok(code::circuit_code(&read(drawing)?, style_of(drawing), raw))
     }
 
@@ -203,24 +218,39 @@ impl Studio for Circuits {
         language: DiagramLanguage,
         current: Option<&Drawing>,
     ) -> Result<Parsed, ParseError> {
-        if language != DiagramLanguage::Tikz {
-            return Err(ParseError::new("A circuit is drawn with circuitikz."));
+        match language {
+            DiagramLanguage::Tikz => {
+                let current = current.and_then(|d| Some((read(d).ok()?, style_of(d))));
+                parse::parse(
+                    picture,
+                    current.as_ref().map(|(model, style)| (model, style)),
+                )
+            }
+            DiagramLanguage::Typst => {
+                let model = current.and_then(|d| read(d).ok());
+                typst::parse(picture, model.as_ref())
+            }
+            DiagramLanguage::Mermaid => Err(ParseError::new(
+                "A circuit is drawn with circuitikz or Typst.",
+            )),
         }
-        let current = current.and_then(|d| Some((read(d).ok()?, style_of(d))));
-        parse::parse(
-            picture,
-            current.as_ref().map(|(model, style)| (model, style)),
-        )
     }
 
     fn recognises(&self, picture: &str, language: DiagramLanguage) -> Option<&'static str> {
-        (language == DiagramLanguage::Tikz && parse::looks_like_a_circuit(picture))
-            .then_some("circuitikz")
+        match language {
+            DiagramLanguage::Tikz => parse::looks_like_a_circuit(picture).then_some("circuitikz"),
+            DiagramLanguage::Typst => typst::looks_like_zap(picture).then_some("zap"),
+            DiagramLanguage::Mermaid => None,
+        }
     }
 
     /// The symbols for the drawing's style: each of its sets' whole catalogue first (the parts
-    /// list shows them), then any option variants the drawing uses.
+    /// list shows them), then any option variants the drawing uses. A Typst drawing is drawn by
+    /// Zap, not circuitikz, so it asks TeX for none.
     fn sheets(&self, drawing: &Drawing) -> Vec<Sheet> {
+        if drawing.language() == DiagramLanguage::Typst {
+            return Vec::new();
+        }
         let Ok(model) = read(drawing) else {
             return Vec::new();
         };
@@ -302,6 +332,23 @@ impl Studio for Circuits {
             .map(|p| p.styles_off.clone())
             .unwrap_or_default();
         let mut groups: Vec<PaletteGroup> = Vec::new();
+        // the drawing's own reusable blocks, the pieces a circuit is built from
+        let blocks: Vec<Part> = model
+            .subcircuits
+            .iter()
+            .map(|def| Part {
+                tool: format!("part:subcircuit:{}", def.name),
+                label: def.title().to_owned(),
+                glyph: Vec::new(),
+                aliases: vec![def.name.clone()],
+            })
+            .collect();
+        if !blocks.is_empty() {
+            groups.push(PaletteGroup {
+                label: "Sub-circuits".into(),
+                parts: blocks,
+            });
+        }
         for part in model::rail_parts("", &sets, &styles_off) {
             let tile = Part {
                 tool: format!("part:{}", part.id),
@@ -324,6 +371,9 @@ impl Studio for Circuits {
     }
 
     fn tool_kind(&self, tool: &str) -> Option<ToolKind> {
+        if tool.starts_with("part:subcircuit:") {
+            return Some(ToolKind::Place);
+        }
         match part(tool.strip_prefix("part:").unwrap_or_default()) {
             // dragged to set its length; a click puts one 2 cm long down
             Some(part) if part.kind == PartKind::Path => Some(ToolKind::Draw),
@@ -336,26 +386,46 @@ impl Studio for Circuits {
         let Ok(model) = read(drawing) else {
             return Vec::new();
         };
-        let turns = selection
-            .iter()
-            .filter_map(|id| model.find(id))
-            .any(|el| !matches!(el, Element::Wire(_)));
-        if !turns {
-            return Vec::new();
+        let picked: Vec<&Element> = selection.iter().filter_map(|id| model.find(id)).collect();
+        let mut commands: Vec<Command> = Vec::new();
+        // a block of parts and wires the drawing can name and place again
+        if picked.iter().any(|el| {
+            matches!(
+                el,
+                Element::Path(_) | Element::Node(_) | Element::Wire(_) | Element::SubCircuit(_)
+            )
+        }) {
+            commands.push(Command {
+                id: "group".into(),
+                label: "Make sub-circuit".into(),
+                key: Some("g"),
+            });
         }
-        [
-            ("turn", "Turn", "r"),
-            ("turn45", "Turn 45°", "R"),
-            ("flipx", "Flip", "x"),
-            ("flipy", "Flip up-down", "y"),
-        ]
-        .into_iter()
-        .map(|(id, label, key)| Command {
-            id: id.into(),
-            label: label.into(),
-            key: Some(key),
-        })
-        .collect()
+        if picked.iter().any(|el| el.sub_circuit().is_some()) {
+            commands.push(Command {
+                id: "expand".into(),
+                label: "Expand sub-circuit".into(),
+                key: None,
+            });
+        }
+        let turns = picked.iter().any(|el| !matches!(el, Element::Wire(_)));
+        if turns {
+            commands.extend(
+                [
+                    ("turn", "Turn", "r"),
+                    ("turn45", "Turn 45°", "R"),
+                    ("flipx", "Flip", "x"),
+                    ("flipy", "Flip up-down", "y"),
+                ]
+                .into_iter()
+                .map(|(id, label, key)| Command {
+                    id: id.into(),
+                    label: label.into(),
+                    key: Some(key),
+                }),
+            );
+        }
+        commands
     }
 
     fn run(
@@ -371,6 +441,10 @@ impl Studio for Circuits {
                 "turn45" => edit::rotate(model, &ids, 45., shape_of),
                 "flipx" => edit::flip(model, &ids, true),
                 "flipy" => edit::flip(model, &ids, false),
+                "group" => {
+                    return subcircuits::group(model, &ids, shape_of).map(|id| vec![id]);
+                }
+                "expand" => return subcircuits::expand(model, &ids, shape_of),
                 // a drag has ended: what it dropped on a pin takes hold of it
                 "settle" => {}
                 _ => return None,
@@ -417,6 +491,10 @@ impl Studio for Circuits {
     }
 
     fn style_fields(&self, drawing: &Drawing) -> Vec<Field> {
+        // Zap's look isn't circuitikz's: a Typst drawing has none of these choices
+        if drawing.language() == DiagramLanguage::Typst {
+            return Vec::new();
+        }
         let mut rows = style::style_fields(&style_of(drawing));
         let Ok(model) = read(drawing) else {
             return rows;
@@ -442,6 +520,9 @@ impl Studio for Circuits {
     }
 
     fn set_style(&self, drawing: &mut Drawing, field: &str, value: &FieldValue) -> bool {
+        if drawing.language() == DiagramLanguage::Typst {
+            return false;
+        }
         if let (Some(set), FieldValue::On(on)) = (field.strip_prefix("set:"), value) {
             let Ok(model) = read(drawing) else {
                 return false;

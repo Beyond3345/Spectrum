@@ -286,7 +286,11 @@ fn turns_flips_handles_copies_and_deletes() {
         .into_iter()
         .map(|c| c.id)
         .collect();
-    assert_eq!(commands, ["turn", "turn45", "flipx", "flipy"]);
+    assert_eq!(
+        commands,
+        ["group", "turn", "turn45", "flipx", "flipy"],
+        "a part can be grouped with others, turned or flipped"
+    );
     assert!(studio.run(&mut drawing, &picked, "turn").is_some());
     assert!(studio.run(&mut drawing, &picked, "flipx").is_some());
     let model = read(&drawing).unwrap_or_default();
@@ -315,9 +319,14 @@ fn turns_flips_handles_copies_and_deletes() {
         panic!("no copy")
     };
     assert_eq!(copy.b.point(), Some(P::new(6., 10.)));
-    // a wire alone has nothing to turn
+    // a wire alone has nothing to turn, but can be grouped into a block
     let wire = draw(&studio, &mut drawing, "wire", &[(20., 0.), (28., 0.)]);
-    assert_eq!(studio.commands(&drawing, &[wire]).len(), 0);
+    let commands: Vec<String> = studio
+        .commands(&drawing, &[wire])
+        .into_iter()
+        .map(|c| c.id)
+        .collect();
+    assert_eq!(commands, ["group"]);
 }
 
 #[test]
@@ -482,6 +491,82 @@ fn pins_take_their_package_s_numbers() {
         .to_code(&drawing, &[], &CodeContext::default())
         .unwrap_or_default();
     assert!(code.body.contains("at (M1.G) {G};"), "{}", code.body);
+}
+
+#[test]
+fn a_block_is_made_from_the_selection_and_placed_from_the_parts_list() {
+    let studio = Circuits::new();
+    let mut drawing = empty();
+    let resistor = draw(
+        &studio,
+        &mut drawing,
+        "part:resistor",
+        &[(0., 0.), (8., 0.)],
+    );
+    let made = studio
+        .run(&mut drawing, std::slice::from_ref(&resistor), "group")
+        .unwrap_or_default();
+    assert_eq!(made.len(), 1);
+    let model = read(&drawing).unwrap_or_default();
+    assert_eq!(model.subcircuits.len(), 1);
+    assert_eq!(model.subcircuits[0].name, "sub1");
+    assert!(
+        model
+            .find(&made[0])
+            .and_then(Element::sub_circuit)
+            .is_some()
+    );
+    // the parts list has the block, and a click places a second instance
+    let block = studio
+        .palette(&drawing, 0)
+        .into_iter()
+        .find(|group| group.label == "Sub-circuits")
+        .and_then(|group| group.parts.into_iter().next())
+        .unwrap_or_else(|| panic!("the block isn't listed"));
+    assert_eq!(block.tool, "part:subcircuit:sub1");
+    assert_eq!(studio.tool_kind(&block.tool), Some(ToolKind::Place));
+    let placed = studio
+        .gesture(
+            &mut drawing,
+            &Gesture::Place {
+                tool: block.tool.clone(),
+                at: Pt::new(80., -40.),
+            },
+        )
+        .unwrap_or_default();
+    let model = read(&drawing).unwrap_or_default();
+    assert_eq!(
+        model
+            .elements
+            .iter()
+            .filter(|el| el.sub_circuit().is_some())
+            .count(),
+        2
+    );
+    // and the block it made is a pic in the code, with the new instance next to it
+    let code = studio
+        .to_code(&drawing, &[], &CodeContext::default())
+        .unwrap_or_default();
+    assert!(
+        code.body.contains("spectrum/subcircuit/sub1"),
+        "{}",
+        code.body
+    );
+    assert!(code.body.contains("\\pic (S2) at (20,10)"), "{}", code.body);
+    // expanding the placed one puts its part back
+    let expanded = studio
+        .run(&mut drawing, &placed, "expand")
+        .unwrap_or_default();
+    assert_eq!(expanded.len(), 1);
+    let model = read(&drawing).unwrap_or_default();
+    assert_eq!(
+        model
+            .elements
+            .iter()
+            .filter(|el| el.sub_circuit().is_some())
+            .count(),
+        1
+    );
 }
 
 #[test]

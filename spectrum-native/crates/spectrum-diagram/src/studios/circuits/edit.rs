@@ -171,6 +171,7 @@ pub fn move_by(model: &mut CircuitModel, ids: &Ids, delta: P) {
         match el {
             Element::Node(node) => node.at = node.at.plus(delta),
             Element::Annotation(a) => annotate::moved(a, delta),
+            Element::SubCircuit(sub) => sub.at = sub.at.plus(delta),
             _ => {
                 for end in ends_mut(el) {
                     if let End::Point(p) = end {
@@ -198,7 +199,7 @@ pub fn attach(model: &mut CircuitModel, ids: &Ids, shape_of: ShapeOf) {
             .elements
             .iter()
             .flat_map(|el| {
-                let node = matches!(el, Element::Node(_));
+                let node = matches!(el, Element::Node(_) | Element::SubCircuit(_));
                 locator.pins(el).into_iter().map(move |pin| Hold {
                     owner: el.id().to_owned(),
                     node,
@@ -321,6 +322,7 @@ pub fn rotate(model: &mut CircuitModel, ids: &Ids, step: f64, shape_of: ShapeOf)
                 .filter_map(|e| e.point())
                 .collect(),
             Element::Wire(wire) => wire.points.iter().filter_map(End::point).collect(),
+            Element::SubCircuit(sub) => vec![sub.at],
             Element::Annotation(a) => a.points.clone(),
         })
         .collect();
@@ -355,6 +357,14 @@ pub fn rotate(model: &mut CircuitModel, ids: &Ids, step: f64, shape_of: ShapeOf)
                             *p = turn(*p, c);
                         }
                     }
+                }
+            }
+            Element::SubCircuit(sub) => {
+                if let Some(c) = centre {
+                    sub.at = turn(sub.at, c);
+                }
+                if centre.is_none() {
+                    sub.rotate = Some((sub.rotate.unwrap_or(0.) + step).rem_euclid(360.));
                 }
             }
             Element::Wire(wire) => {
@@ -420,6 +430,12 @@ pub fn flip(model: &mut CircuitModel, ids: &Ids, axis_x: bool) {
             },
             Element::Path(path) if axis_x => path.invert = !path.invert,
             Element::Path(path) => path.mirror = !path.mirror,
+            Element::SubCircuit(sub) => match group {
+                Some(c) if axis_x => sub.at.x = 2. * c.x - sub.at.x,
+                Some(c) => sub.at.y = 2. * c.y - sub.at.y,
+                None if axis_x => sub.flip_x = !sub.flip_x,
+                None => sub.flip_y = !sub.flip_y,
+            },
             Element::Wire(_) => {}
         }
     }
@@ -452,6 +468,7 @@ pub fn paste(model: &mut CircuitModel, items: &[Element], offset: P) -> Vec<Stri
         match (&mut new, name) {
             (Element::Path(path), Some(name)) => path.name = Some(name),
             (Element::Node(node), Some(name)) => node.name = Some(name),
+            (Element::SubCircuit(sub), Some(name)) => sub.name = Some(name),
             _ => {}
         }
         // in the model already, so the next id and name skip this one
@@ -460,6 +477,7 @@ pub fn paste(model: &mut CircuitModel, items: &[Element], offset: P) -> Vec<Stri
     for el in &mut model.elements[first..] {
         match el {
             Element::Node(node) => node.at = node.at.plus(offset),
+            Element::SubCircuit(sub) => sub.at = sub.at.plus(offset),
             Element::Annotation(a) => annotate::moved(a, offset),
             _ => {
                 for end in ends_mut(el) {

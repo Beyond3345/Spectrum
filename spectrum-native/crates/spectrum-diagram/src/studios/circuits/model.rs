@@ -464,6 +464,81 @@ impl Wire {
     }
 }
 
+/// A pin a reusable sub-circuit exposes: a point on its block, in grid steps from its origin.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SubCircuitPin {
+    pub name: String,
+    pub at: P,
+}
+
+/// A named, reusable block of parts and wires (see `super::subcircuits`): the definition an
+/// instance on the canvas stands for. Its elements are kept in the block's own frame, its origin
+/// at (0, 0), so the same block can be placed anywhere.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SubCircuit {
+    /// The name it is defined by in the code and its instances refer to.
+    pub name: String,
+    /// What the canvas calls it, when that isn't its name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    #[serde(default)]
+    pub pins: Vec<SubCircuitPin>,
+    pub elements: Vec<Element>,
+    #[serde(default)]
+    pub junctions: Vec<End>,
+    /// Anything a later build keeps here.
+    #[serde(flatten)]
+    pub other: Map<String, Value>,
+}
+
+impl SubCircuit {
+    /// What the canvas and inspector call it.
+    pub fn title(&self) -> &str {
+        self.label
+            .as_deref()
+            .filter(|l| !l.trim().is_empty())
+            .unwrap_or(&self.name)
+    }
+}
+
+/// An instance of a reusable sub-circuit, a block placed on the canvas; its pins are its
+/// definition's, at the block's point.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SubCircuitPart {
+    pub id: String,
+    /// The definition's name.
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub at: P,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rotate: Option<f64>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub flip_x: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub flip_y: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(flatten)]
+    pub other: Map<String, Value>,
+}
+
+impl SubCircuitPart {
+    pub fn new(id: String, kind: &str, at: P) -> Self {
+        Self {
+            id,
+            kind: kind.to_owned(),
+            at,
+            rotate: None,
+            flip_x: false,
+            flip_y: false,
+            name: None,
+            other: Map::new(),
+        }
+    }
+}
+
 /// One thing in a circuit drawing.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
@@ -471,6 +546,8 @@ pub enum Element {
     Path(PathPart),
     Node(NodePart),
     Wire(Wire),
+    /// A reusable block placed on the canvas.
+    SubCircuit(SubCircuitPart),
     /// A drawing over the circuit that never connects ([`crate::draw::annotate`]).
     Annotation(Annotation),
 }
@@ -481,6 +558,7 @@ impl Element {
             Self::Path(el) => &el.id,
             Self::Node(el) => &el.id,
             Self::Wire(el) => &el.id,
+            Self::SubCircuit(el) => &el.id,
             Self::Annotation(el) => &el.id,
         }
     }
@@ -490,20 +568,29 @@ impl Element {
             Self::Path(el) => el.id = id,
             Self::Node(el) => el.id = id,
             Self::Wire(el) => el.id = id,
+            Self::SubCircuit(el) => el.id = id,
             Self::Annotation(el) => el.id = id,
         }
     }
 
-    /// A path part or a placed one.
+    /// A path part, a placed one or a reusable block.
     pub fn is_part(&self) -> bool {
-        matches!(self, Self::Path(_) | Self::Node(_))
+        matches!(self, Self::Path(_) | Self::Node(_) | Self::SubCircuit(_))
     }
 
-    /// A part's catalogue id.
+    /// A catalogue part's id: a reusable block's isn't one.
     pub fn part_kind(&self) -> Option<&str> {
         match self {
             Self::Path(el) => Some(&el.kind),
             Self::Node(el) => Some(&el.kind),
+            _ => None,
+        }
+    }
+
+    /// A reusable block's instance, when it is one.
+    pub fn sub_circuit(&self) -> Option<&SubCircuitPart> {
+        match self {
+            Self::SubCircuit(el) => Some(el),
             _ => None,
         }
     }
@@ -527,6 +614,7 @@ impl Element {
         match self {
             Self::Path(el) => el.name.as_deref(),
             Self::Node(el) => el.name.as_deref(),
+            Self::SubCircuit(el) => el.name.as_deref(),
             _ => None,
         }
     }
@@ -539,6 +627,10 @@ pub struct CircuitModel {
     /// Where three or more ends meet, worked out after each edit.
     #[serde(default)]
     pub junctions: Vec<End>,
+    /// The reusable blocks its instances stand for; written last, and not at all when there are
+    /// none, so a drawing without any is saved exactly as before.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub subcircuits: Vec<SubCircuit>,
 }
 
 impl CircuitModel {
@@ -565,6 +657,19 @@ impl CircuitModel {
 
     pub fn find(&self, id: &str) -> Option<&Element> {
         self.elements.iter().find(|el| el.id() == id)
+    }
+
+    /// The reusable block's definition with this name.
+    pub fn subcircuit(&self, name: &str) -> Option<&SubCircuit> {
+        self.subcircuits.iter().find(|def| def.name == name)
+    }
+
+    /// Every element, the reusable blocks' definitions' too: what the code needs to know of the
+    /// drawing (a set, a symbol, a junction).
+    pub fn all_elements(&self) -> impl Iterator<Item = &Element> {
+        self.elements
+            .iter()
+            .chain(self.subcircuits.iter().flat_map(|def| def.elements.iter()))
     }
 
     pub fn find_mut(&mut self, id: &str) -> Option<&mut Element> {
@@ -652,7 +757,7 @@ impl CircuitModel {
             "transformer-core",
         ];
         const FIRST_MECHANICAL: [&str; 2] = ["mech-ground", "mech-pin"];
-        self.elements.iter().any(|el| match el.part_kind() {
+        self.all_elements().any(|el| match el.part_kind() {
             Some(kind) => !FIRST.contains(&kind) && !FIRST_MECHANICAL.contains(&kind),
             None => matches!(el, Element::Annotation(_)),
         })
@@ -660,7 +765,7 @@ impl CircuitModel {
 
     /// A part of the sets 2.5 added, which builds up to 2.4 would write as a dot.
     pub fn uses_sets_of_2_5(&self) -> bool {
-        self.elements.iter().any(|el| {
+        self.all_elements().any(|el| {
             el.catalogue()
                 .and_then(|part| part.set.as_deref())
                 .is_some_and(|set| SETS_OF_2_5.contains(&set))
@@ -672,11 +777,8 @@ impl CircuitModel {
     /// ground, keeps the first unless the drawing has the other), and Circuit for a drawing that
     /// has no kind of circuit among its sets or parts.
     pub fn sets_in_use(&self, sets: &[String]) -> Vec<String> {
-        let parts: Vec<&CataloguePart> = self
-            .elements
-            .iter()
-            .filter_map(Element::catalogue)
-            .collect();
+        let parts: Vec<&CataloguePart> =
+            self.all_elements().filter_map(Element::catalogue).collect();
         let mut used: Vec<String> = Vec::new();
         let add = |used: &mut Vec<String>, set: &str| {
             if !used.iter().any(|u| u == set) {
@@ -808,6 +910,7 @@ mod tests {
                 .map(|(i, kind)| Element::Node(NodePart::new(format!("e{i}"), kind, P::default())))
                 .collect(),
             junctions: Vec::new(),
+            subcircuits: Vec::new(),
         };
         assert_eq!(model(&[]).sets_in_use(&[]), ["circuitikz"]);
         assert_eq!(

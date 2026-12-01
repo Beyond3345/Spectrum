@@ -478,6 +478,18 @@ pub fn inspector(
                 fields: node_rows(node, part),
             }
         }
+        Element::SubCircuit(sub) => Inspector {
+            title: model
+                .subcircuit(&sub.kind)
+                .map_or_else(|| "Sub-circuit".to_owned(), |def| def.title().to_owned()),
+            fields: vec![Field {
+                id: "name".into(),
+                label: "Name".into(),
+                kind: FieldKind::Text,
+                value: FieldValue::Text(sub.name.clone().unwrap_or_default()),
+                fold: None,
+            }],
+        },
     })
 }
 
@@ -741,6 +753,13 @@ pub fn set_field(
             Some(Element::Node(node)) => {
                 part(&node.kind).is_some_and(|p| set_node(node, p, field, value))
             }
+            Some(Element::SubCircuit(sub)) => match (field, value) {
+                ("name", FieldValue::Text(name)) => {
+                    sub.name = (!name.trim().is_empty()).then(|| name.clone());
+                    true
+                }
+                _ => false,
+            },
             None => false,
         };
     }

@@ -6,7 +6,10 @@
 
 use super::geometry::{Locator, placeholder_shape};
 use super::labels::{MarkAt, Marks, mark_layout, pin_texts};
-use super::model::{CircuitModel, Element, End, Mark, NodePart, PathPart, Wire, catalogue, part};
+use super::model::{
+    CircuitModel, Element, End, Mark, NodePart, PathPart, SubCircuit, SubCircuitPart, Wire,
+    catalogue, part,
+};
 use super::style::{CircuitStyle, DEFAULT_LENGTH, VOLTAGE_SHIFT};
 use crate::draw::annotate::{self, Annotation, anchor_for};
 use crate::draw::{coordinate, num, sets};
@@ -135,6 +138,10 @@ impl<'a> Writer<'a> {
                         named.insert(&path.id);
                         break;
                     }
+                    Some(Element::SubCircuit(_)) => {
+                        named.insert(part.as_str());
+                        break;
+                    }
                     _ => break,
                 }
             }
@@ -195,8 +202,14 @@ impl<'a> Writer<'a> {
                 self.at_depth(&path.b, depth + 1)
             }
             Some(el) if depth <= 4 && el.is_part() => {
-                // a pic names its pins' coordinates <pic>-<pin>
-                let pic = el.catalogue().is_some_and(|p| p.set.is_some());
+                // a pic and a reusable block name their pins' coordinates <pic>-<pin>
+                let pic =
+                    el.catalogue().is_some_and(|p| p.set.is_some()) || el.sub_circuit().is_some();
+                let pin = if el.sub_circuit().is_some() {
+                    clean_name(pin)
+                } else {
+                    pin.to_owned()
+                };
                 format!("({}{}{pin})", self.name_of(id), if pic { '-' } else { '.' })
             }
             _ => "(0,0)".to_owned(),
@@ -423,6 +436,88 @@ impl<'a> Writer<'a> {
         line
     }
 
+    /// A reusable block's line: its pic, named when something holds one of its pins, so a wire can
+    /// end on `(name-pin)`.
+    pub fn subcircuit_line(&self, el: &SubCircuitPart) -> String {
+        let mut keys: Vec<String> = Vec::new();
+        let rotate = el.rotate.unwrap_or(0.).rem_euclid(360.);
+        if rotate != 0. {
+            keys.push(format!("rotate={}", js_number(rotate)));
+        }
+        if el.flip_x {
+            keys.push("xscale=-1".into());
+        }
+        if el.flip_y {
+            keys.push("yscale=-1".into());
+        }
+        let has_name = el.name.as_deref().is_some_and(|n| !n.is_empty());
+        let name = if has_name || self.named.contains(el.id.as_str()) {
+            format!(" ({})", self.name_of(&el.id))
+        } else {
+            String::new()
+        };
+        let options = if keys.is_empty() {
+            String::new()
+        } else {
+            format!("[{}]", keys.join(", "))
+        };
+        format!(
+            "\\pic{options}{name} at {} {{spectrum/subcircuit/{}}};",
+            coordinate(el.at),
+            clean_name(&el.kind)
+        )
+    }
+
+    /// A reusable block as a TikZ pic: its pins as coordinates named `-pin`, then its parts and
+    /// wires in the block's own frame. The pic's scope keeps their names to itself.
+    pub fn subcircuit_definition(&self, def: &SubCircuit) -> Vec<String> {
+        let inner = CircuitModel {
+            elements: def.elements.clone(),
+            junctions: def.junctions.clone(),
+            subcircuits: Vec::new(),
+        };
+        let mut writer = Writer::new(&inner, self.style.clone());
+        let mut body = vec![format!(
+            "\\tikzset{{spectrum/subcircuit/{}/.pic={{",
+            clean_name(&def.name)
+        )];
+        body.push(format!("% {}", def.title()));
+        for pin in &def.pins {
+            body.push(format!(
+                "\\coordinate (-{}) at {};",
+                clean_name(&pin.name),
+                coordinate(pin.at)
+            ));
+        }
+        for el in &inner.elements {
+            if let Element::Node(node) = el {
+                body.push(writer.node_line(node));
+            }
+        }
+        for el in &inner.elements {
+            match el {
+                Element::Path(path) => body.push(writer.path_line(path)),
+                Element::SubCircuit(sub) => body.push(writer.subcircuit_line(sub)),
+                _ => {}
+            }
+        }
+        for el in &inner.elements {
+            if let Element::Wire(wire) = el
+                && wire.points.len() > 1
+            {
+                body.push(writer.wire_line(wire));
+            }
+        }
+        for junction in &inner.junctions {
+            body.push(writer.junction_line(junction));
+        }
+        for a in inner.annotations().filter(|a| !a.points.is_empty()) {
+            body.push(annotate::code(a));
+        }
+        body.push("}}".to_owned());
+        body
+    }
+
     /// A segment with a current or flow arrow is a short with `i=` or `f=`; a bent one has it on
     /// its first leg.
     // ponytail: the second leg of a bent segment can't carry it; split the segment with a point
@@ -479,8 +574,7 @@ impl<'a> Writer<'a> {
     fn definitions(&self) -> (Vec<String>, Vec<sets::SetTex>) {
         let model = self.model;
         let used: HashSet<&str> = model
-            .elements
-            .iter()
+            .all_elements()
             .filter_map(|el| match el {
                 Element::Node(node) => Some(node.kind.as_str()),
                 _ => None,
@@ -488,8 +582,7 @@ impl<'a> Writer<'a> {
             .collect();
         // a part that sets a liquid or a level brings the keys and its keyed body
         let keyed: HashSet<&str> = model
-            .elements
-            .iter()
+            .all_elements()
             .filter_map(|el| match el {
                 Element::Node(node) if !node.options.is_empty() => {
                     let tikz = part(&node.kind)?.tikz.as_str();
@@ -513,8 +606,7 @@ impl<'a> Writer<'a> {
             }
         }
         let shape_keys: Vec<String> = model
-            .elements
-            .iter()
+            .all_elements()
             .filter_map(|el| {
                 let part = el.catalogue();
                 if !el.is_part() || part.is_some_and(|p| p.set.is_some()) {
@@ -546,6 +638,10 @@ impl<'a> Writer<'a> {
                 .into_iter()
                 .map(annotate::pattern_definition),
         );
+        // the reusable blocks, after what their parts are drawn with
+        for def in &model.subcircuits {
+            definitions.extend(self.subcircuit_definition(def));
+        }
         (definitions, used_sets)
     }
 }
@@ -585,6 +681,15 @@ pub fn circuit_code(model: &CircuitModel, style: CircuitStyle, raw: &[RawBlock])
             lines.push(Line {
                 after: &node.id,
                 text: writer.node_line(node),
+            });
+        }
+    }
+    // blocks before the parts and wires that may end on their pins
+    for el in &model.elements {
+        if let Element::SubCircuit(sub) = el {
+            lines.push(Line {
+                after: &sub.id,
+                text: writer.subcircuit_line(sub),
             });
         }
     }
