@@ -15,7 +15,12 @@ const TEXLAB_VERSION: &str = "5.26.0";
 const TEXLAB_SOURCE_SHA: &str = "47af7e71247fe186ddbaa62373ce5fbebc802ab8df9924958ac62788a644f84e";
 
 pub(crate) fn run_cli(args: &[String]) -> Result<()> {
-    let root = workspace().canonicalize()?;
+    let root = if cfg!(windows) {
+        // The Windows SDK shader compiler needs ordinary absolute paths in Cargo's OUT_DIR.
+        std::path::absolute(workspace())?
+    } else {
+        workspace().canonicalize()?
+    };
     let target_dir = std::env::var_os("CARGO_TARGET_DIR")
         .map(PathBuf::from)
         .map_or_else(|| Ok(root.join("target")), std::path::absolute)?;
