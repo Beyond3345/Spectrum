@@ -6,6 +6,7 @@ the crate; the ledger links here.
 ## spectrum-theme
 
 - `init(cx)` — call instead of `gpui_kit::init`; sets fonts first (skips a 120 ms font scan).
+- `first_frame_fonts()` — Projects Home's UI and mono families, for `TextSystem::prewarm_fonts` on a spare thread.
 - `SpectrumTheme::apply(ThemeMode, ColourStyle, cx)` — installs the global and syncs the kit theme.
 - `SpectrumTheme::with_reduce_transparency(bool)` resolves translucent chrome against the theme backgrounds.
   `SpectrumTheme::set_reduce_transparency(bool, cx)` updates the global and kit. Appearance changes carry it over.

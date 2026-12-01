@@ -35,7 +35,7 @@ the crate; the ledger links here.
   open_line, close_line }>`. `todos(lang, &buffer) -> Vec<Todo { line, offset, kind, text }>`.
 - `Syntax::edit` gives the tree up after `FOREGROUND_BUDGET` (3 ms); `.tree()` is then `None` until a background
   parse is accepted (`SharedDocument` does this). `ScopeMap::max_depth`, `.opens(line, level)`, `.closes(line, level)`.
-- View (2c): `init(cx)` (default keys under `KEY_CONTEXT` "Editor"; warms the highlight queries). `SharedDocument::new(text,
+- View (2c): `init(cx)` (default keys under `KEY_CONTEXT` "Editor"; the first `EditorView` warms the highlight queries). `SharedDocument::new(text,
   Option<Language>, cx)` is one open file shared by its views: `document()`, `buffer()`, `syntax()`, `scopes()`, `folds()`,
   `apply(tx, &selections, origin, cx)`, `undo`, `redo`, `break_undo_group`, `begin_undo_group` / `end_undo_group`,
   `mark_saved`; emits `DocumentEvent::{Edited { changes, origin }, Parsed, FoldsChanged}`.
