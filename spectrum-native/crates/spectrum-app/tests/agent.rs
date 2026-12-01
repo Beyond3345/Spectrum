@@ -378,9 +378,15 @@ fn an_import_offers_to_tidy_it_with_the_agent(cx: &mut TestAppContext) {
         let p = s.panel.read(cx);
         (p.message(cx), p.thread().messages.len())
     });
-    assert!(message.starts_with("Tidy this imported project"), "{message}");
+    assert!(
+        message.starts_with("Tidy this imported project"),
+        "{message}"
+    );
     assert_eq!(messages, 0, "a new thread, nothing sent");
-    assert!(!s.cx.read(|cx| workspace.read(cx).import_offered()), "offered once");
+    assert!(
+        !s.cx.read(|cx| workspace.read(cx).import_offered()),
+        "offered once"
+    );
 
     // opened again, it isn't offered again
     s.cx.update(|window, cx| shell.update(cx, |sh, cx| sh.open_project(root.clone(), window, cx)));
