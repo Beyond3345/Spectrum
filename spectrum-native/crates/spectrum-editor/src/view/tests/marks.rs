@@ -32,6 +32,17 @@ fn the_maths_at_the_cursor_is_asked_for_once_it_rests(cx: &mut TestAppContext) {
     let text = "Let $x^2 + 1$ be positive.\n\nThen \\[ y \\] too.";
     let (view, cx) = editor(text, cx);
     let events = listen(&view, cx);
+    // off until Settings › Editor turns it on
+    set_cursor(&view, cx, 7);
+    rest(cx);
+    assert!(events.borrow().is_empty(), "off by default");
+    cx.update(|_, cx| {
+        cx.set_global(TypingSettings {
+            maths_preview: true,
+            ..TypingSettings::default()
+        });
+    });
+    set_cursor(&view, cx, 0);
     set_cursor(&view, cx, 7);
     assert!(events.borrow().is_empty(), "not before the cursor rests");
     rest(cx);

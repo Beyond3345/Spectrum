@@ -86,6 +86,11 @@ mod mac {
         include!("snapshot/fin_e.rs");
     }
 
+    /// Session fin-g's maths preview of an align* block, trimmed to the maths.
+    mod fin_g {
+        include!("snapshot/fin_g.rs");
+    }
+
     use gpui_kit::{
         AppContext, Entity, Focusable, VisualTestAppContext, WindowHandle, base::Root, px, size,
     };
@@ -527,6 +532,7 @@ def f(x):
                 Ok("fin-c") => Some(fin_c::screens),
                 Ok("assistant-review") => Some(assistant_review::screens),
                 Ok("fin-e") => Some(fin_e::screens),
+                Ok("fin-g") => Some(fin_g::screens),
                 _ => None,
             };
         if let Some(only) = only {
@@ -1248,6 +1254,7 @@ The measurements agree with the model to within two per cent.
             .unwrap();
             settle(cx);
             let workspace = cx.read(|cx| shell.read(cx).workspace()).unwrap();
+            maths_preview_on(cx);
             let update = |cx: &mut VisualTestAppContext,
                           f: &dyn Fn(
                 &mut Workspace,
@@ -1354,6 +1361,16 @@ The measurements agree with the model to within two per cent.
         }
     }
 
+    /// Settings › Editor's Show the maths at the cursor, which is off until turned on.
+    fn maths_preview_on(cx: &mut VisualTestAppContext) {
+        cx.update(|cx| {
+            cx.set_global(spectrum_editor::TypingSettings {
+                maths_preview: true,
+                ..spectrum_editor::TypingSettings::get(cx)
+            });
+        });
+    }
+
     /// Session 2d: an input-method composition, the find bar, a snippet being filled in and the
     /// maths preview (rendered here by latex and dvisvgm when they are installed).
     fn editor_input_snapshots(cx: &mut VisualTestAppContext, suffix: &str) {
@@ -1389,7 +1406,8 @@ The measurements agree with the model to within two per cent.
         cx.simulate_keystrokes(window.into(), "tab");
         save(cx, window, &format!("editor-snippet-{suffix}"));
 
-        // the maths at the cursor, under it
+        // the maths at the cursor, under it (turned on in Settings › Editor)
+        maths_preview_on(cx);
         let (window, editor) = open_editor(cx, LATEX, Language::Latex, "x^2$. The");
         // the preview waits for the cursor to rest (250 ms, on the test's clock)
         cx.advance_clock(Duration::from_millis(300));

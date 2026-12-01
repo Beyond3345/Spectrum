@@ -193,8 +193,9 @@ impl EditorView {
                 .text_color(theme.text_secondary)
                 .child(note)
                 .into_any_element(),
+            // a wide equation scales down inside the card, never past its rounded edge
             Shown::Image(source) => img(source)
-                .max_w(px(560.))
+                .max_w_full()
                 .max_h(px(280.))
                 .object_fit(ObjectFit::ScaleDown)
                 .into_any_element(),
@@ -204,7 +205,8 @@ impl EditorView {
                 .absolute()
                 .left(left)
                 .top(top)
-                .max_w(width - left - px(8.))
+                .max_w((width - left - px(8.)).min(px(584.)))
+                .overflow_hidden()
                 .px(px(12.))
                 .py(px(8.))
                 .bg(theme.bg_panel)

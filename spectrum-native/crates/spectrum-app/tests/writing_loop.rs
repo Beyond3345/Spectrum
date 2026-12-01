@@ -471,7 +471,13 @@ fn compile_extras_chapters_scratch_and_previews(cx: &mut TestAppContext) {
     t.update(|w, _, cx| w.set_log_filter(LogFilter::Errors, cx));
     t.cx.read(|cx| assert_eq!(t.workspace.read(cx).log_filter(), LogFilter::Errors));
 
-    // the maths at the cursor, with the thesis's preamble, and Preview this figure
+    // the maths at the cursor (turned on in Settings › Editor), with the thesis's preamble, and Preview this figure
+    t.cx.update(|_, cx| {
+        cx.set_global(spectrum_editor::TypingSettings {
+            maths_preview: true,
+            ..spectrum_editor::TypingSettings::get(cx)
+        });
+    });
     t.open_file("chapters/one.tex");
     t.put_cursor("^2 + 1");
     t.wait("the maths preview", |w, _| w.maths_rendered() > 0);
