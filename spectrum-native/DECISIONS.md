@@ -1156,3 +1156,24 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
 363. **Left partial**: N13's reusable sub-circuits and Typst CeTZ/Zap output are plan additions beyond
      2.8.1, and Zap isn't in the offline Typst cache to preview or test; WS1's model-own web search is
      WS3's feature (kept out by the user).
+
+## Performance audit on a real Mac (10d)
+
+364. **Start-up work the first frame doesn't need moves off the main thread or after the first frame**:
+     the window-server connection, the GPU list and Home's fonts warm on spare threads from `main`, as do
+     the ~500 system libraries AppKit itself loads at launch (mostly Writing Tools); window restoration is
+     skipped; the menu bar, the syntax-highlight warm-up and PDFium start after the first frame.
+     Median cold start (10 runs, release build, quiet Mac) 177.5 → ~127 ms; idle RSS 112.5 → ~103 MB.
+     Phases from `main` (ms): platform created 65 → 54, ready 95 → 72, kit and fonts 108 → 75, window
+     created 164 → 116, first draw ~10. (`spectrum-app/src/warm.rs`, `main.rs`)
+365. **The plan's targets (< 120 ms, < 90 MB) are below this Mac's platform floor and aren't met**: a plain
+     Swift AppKit window (no Metal, no text) shows in 136–160 ms and idles at 79 MB on macOS 27.2;
+     Spectrum starts faster than that. Spectrum's own footprint is ~43–51 MB (flat at 43 MB over a
+     30-minute idle soak); the rest of RSS is system frameworks and the Metal layer's two full-size
+     IOSurface drawables (~32 MB). Creating the macOS title bar costs ~20 ms of main-thread time.
+366. **Upstream gpui-pre changes that would help** (not made: gpui isn't forked): delay
+     `TISCopyCurrentKeyboardLayoutInputSource` in `MacPlatform::new` (~13 ms) until the first key or
+     frame, and let the Metal layer release or cap its drawables when idle.
+367. **Known**: the ignored `cache_soak` PDF test steps up once (+9–20 MB) then stays flat in 3 of 4 runs
+     on this Mac; its code is unchanged from the earlier pass that reported it flat. Typing p99 1.84 ms
+     (target < 4 ms).
