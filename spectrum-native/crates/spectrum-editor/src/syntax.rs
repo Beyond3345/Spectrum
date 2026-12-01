@@ -37,8 +37,8 @@ pub const BACKGROUND_PARSE_BYTES: usize = 100_000;
 /// of budget still lands near the plan's 4 ms.
 pub const FOREGROUND_BUDGET: Duration = Duration::from_millis(3);
 
-/// Compiles every language's highlight query (about 30 ms each, once per run). Call from a
-/// background thread at startup, so the first file of a language does not pay it on the UI thread.
+/// Compiles every language's highlight query (about 30 ms each, once per run). The first editor
+/// starts it on a background thread, so the first file of a language does not pay it on the UI thread.
 pub fn warm_up() {
     for language in [
         Language::Latex,

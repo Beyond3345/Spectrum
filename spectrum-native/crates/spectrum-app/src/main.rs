@@ -48,6 +48,8 @@ fn main() -> ExitCode {
             Err(_) => ExitCode::FAILURE,
         };
     }
+    // the window server connection and the GPU list, made on a spare thread while the platform starts
+    spectrum_app::warm::display_and_gpu();
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
@@ -112,7 +114,10 @@ fn main() -> ExitCode {
     if !named.is_empty() {
         let _ = opened_tx.unbounded_send(named.clone());
     }
-    let app = gpui_kit::application().with_assets(spectrum_ui::Assets);
+    let platform = gpui_kit::platform::current_platform(false);
+    startup_phase(started, "GPUI platform created");
+    let app = gpui_kit::Application::with_platform(platform).with_assets(spectrum_ui::Assets);
+    spectrum_app::warm::skip_window_restoration();
     startup_phase(started, "GPUI application created");
     app.on_open_urls(move |urls| {
         let _ = opened_tx.unbounded_send(urls.iter().filter_map(|u| file_path(u)).collect());
@@ -129,6 +134,9 @@ fn main() -> ExitCode {
             cx,
         );
         startup_phase(started, "kit, bundled fonts, theme and bindings ready");
+        // Home's font families, loaded on a spare thread while the window is made (after the
+        // bundled fonts: both take the text system's lock)
+        spectrum_app::warm::fonts(cx.text_system().clone());
         // the Dock's Quit and logging out: write what can be written
         cx.on_app_quit(quit::on_app_quit).detach();
 
@@ -162,7 +170,9 @@ fn main() -> ExitCode {
         };
         let waiting = !named.is_empty();
         let services = paths.clone();
+        startup_phase(started, "window options ready");
         let opened = gpui_kit::open_window(options, cx, |window, cx| {
+            startup_phase(started, "native window created");
             // the close button quits, writing changed files first
             window.on_window_should_close(cx, |_, cx| {
                 cx.defer(quit::quit);
@@ -181,6 +191,8 @@ fn main() -> ExitCode {
             Ok((handle, shell)) => {
                 // GPUI draws the initial frame before open_window returns.
                 tracing::info!(elapsed_us = started.elapsed().as_micros(), "window open");
+                // the menu bar, once Home is on screen
+                spectrum_app::menus::show(cx);
                 cx.defer(move |cx| {
                     let found = services.clone();
                     std::thread::spawn(move || {

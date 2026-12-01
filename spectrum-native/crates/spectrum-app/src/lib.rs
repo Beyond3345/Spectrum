@@ -35,6 +35,7 @@ mod tags;
 pub mod theme_preview;
 pub mod todos;
 pub mod update;
+pub mod warm;
 #[cfg(windows)]
 mod win32;
 pub mod window_state;

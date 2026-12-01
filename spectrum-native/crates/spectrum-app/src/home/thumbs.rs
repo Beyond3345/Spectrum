@@ -76,7 +76,8 @@ pub async fn load_thumbnails(
     paths: AppPaths,
     projects: Vec<ProjectCard>,
 ) -> Vec<(String, Arc<RenderImage>)> {
-    let engine = PdfEngine::shared().ok();
+    // PDFium starts only when a PDF needs drawing, not for every Projects Home
+    let mut engine = None;
     let mut out = Vec::new();
     for p in projects.iter().filter(|p| !p.missing) {
         let png = thumbnail_file(&paths, &p.path, &p.id);
@@ -86,11 +87,12 @@ pub async fn load_thumbnails(
             (None, Some(_)) => true,
             _ => false,
         };
-        let image = match (&engine, pdf.filter(|_| stale)) {
-            (Some(engine), Some(pdf)) => {
-                from_pdf(engine, &pdf, &thumbnail_target(&paths, &p.id)).await
-            }
-            _ => None,
+        let image = match pdf.filter(|_| stale) {
+            Some(pdf) => match engine.get_or_insert_with(|| PdfEngine::shared().ok()) {
+                Some(engine) => from_pdf(engine, &pdf, &thumbnail_target(&paths, &p.id)).await,
+                None => None,
+            },
+            None => None,
         }
         .or_else(|| png.as_deref().and_then(from_png));
         if let Some(image) = image {
