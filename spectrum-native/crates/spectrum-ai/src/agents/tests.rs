@@ -212,6 +212,31 @@ fn windows_finds_npm_shims_native_programs_and_program_files_apps() {
     );
 }
 
+/// AG53, decisions 306–307: one Windows policy, tested on any computer.
+#[test]
+fn windows_offers_no_direct_and_no_tools_and_runs_node_agents_unconfined_while_a_mac_is_unchanged()
+{
+    use super::{PROFILES, Platform, policy};
+    let (win, mac) = (policy(Platform::Windows), policy(Platform::Mac));
+    assert!(!win.direct, "Direct is hidden on Windows");
+    assert!(!win.tools, "no Spectrum tools for local agents on Windows");
+    assert!(!win.unconfined(false), "a native program stays isolated");
+    assert!(win.unconfined(true), "a Node program runs unconfined");
+    assert!(mac.direct && mac.tools && !mac.unconfined(true) && !mac.unconfined(false));
+    for p in PROFILES {
+        assert_eq!(mac.unavailable(p), p.planned, "{}", p.id);
+    }
+    // the four Node-based agents stay available on Windows (unlike 2.8.1), unconfined with the notice
+    for id in ["codex", "claude", "pi", "zcode"] {
+        let p = profile(id).unwrap();
+        assert!(p.adapter.is_some(), "{id} runs a Node adapter");
+        assert_eq!(win.unavailable(p), None, "{id}");
+    }
+    // OpenCode 2's own server port is still unavailable on Windows; WorkBuddy is planned everywhere
+    assert!(win.unavailable(profile("opencode").unwrap()).is_some());
+    assert!(win.unavailable(profile("workbuddy").unwrap()).is_some());
+}
+
 fn launch_at<'a>(places: &'a Places, data: &'a Path, work: &Path) -> Where<'a> {
     Where {
         places,

@@ -38,6 +38,15 @@ const VARS: [&str; 9] = [
 ];
 
 impl Places {
+    /// Which platform's layout this is, for [`super::profiles::policy`].
+    pub const fn platform(&self) -> super::profiles::Platform {
+        if self.windows {
+            super::profiles::Platform::Windows
+        } else {
+            super::profiles::Platform::Mac
+        }
+    }
+
     /// This computer's.
     pub fn system() -> Self {
         let home = std::env::var_os("HOME")
