@@ -87,6 +87,7 @@ const NOTES: &str = "First line.\nA sentense with a typo.\nLast line.\n";
 
 struct Setup<'a> {
     cx: &'a mut VisualTestContext,
+    shell: Entity<ShellView>,
     workspace: Entity<WorkspaceView>,
     panel: Entity<AgentPanel>,
     root: PathBuf,
@@ -121,6 +122,7 @@ fn open(cx: &mut TestAppContext, replies: Vec<Reply>) -> Setup<'_> {
     let cx = VisualTestContext::from_window(window.into(), cx).into_mut();
     cx.simulate_resize(size(px(1280.), px(800.)));
     let project = root.clone();
+    let shell_view = shell.clone();
     cx.update(|window, cx| shell.update(cx, |s, cx| s.open_project(project, window, cx)));
     let workspace = cx.read(|cx| shell.read(cx).workspace()).unwrap();
     let model: Arc<dyn Model> = Arc::new(Script(Mutex::new(replies.into())));
@@ -133,6 +135,7 @@ fn open(cx: &mut TestAppContext, replies: Vec<Reply>) -> Setup<'_> {
     let panel = cx.read(|cx| workspace.read(cx).agent()).unwrap();
     Setup {
         cx,
+        shell: shell_view,
         workspace,
         panel,
         root,
@@ -345,4 +348,48 @@ fn the_review_keys_work_without_a_mouse(cx: &mut TestAppContext) {
         read(&s.root, "notes.txt"),
         "First line.\nA sentence with a typo.\nLast line.\n"
     );
+}
+
+/// IM11: a project opened as it is shows no offer; one just imported does, once. Tidy with the agent
+/// opens the agent on a new thread with the import-refine skill picked and the message in its box, unsent.
+#[gpui_kit::test]
+fn an_import_offers_to_tidy_it_with_the_agent(cx: &mut TestAppContext) {
+    let mut s = open(cx, vec![]);
+    assert!(!s.cx.read(|cx| s.workspace.read(cx).import_offered()));
+
+    // what Home's .zip and arXiv imports and Convert's Open new project do once the project is made
+    let (shell, root) = (s.shell.clone(), s.root.clone());
+    s.cx.update(|window, cx| {
+        spectrum_app::workspace::offer_import_tidy(&root, cx);
+        shell.update(cx, |sh, cx| sh.open_project(root.clone(), window, cx));
+    });
+    let workspace = s.cx.read(|cx| shell.read(cx).workspace()).unwrap();
+    assert!(s.cx.read(|cx| workspace.read(cx).import_offered()));
+
+    s.cx.update(|window, cx| workspace.update(cx, |w, cx| w.take_import_offer(window, cx)));
+    let w = s.cx.read(|cx| workspace.read(cx).agent_open());
+    assert!(w, "the agent opens in the PDF's place");
+    s.panel = s.cx.read(|cx| workspace.read(cx).agent()).unwrap();
+    s.workspace = workspace.clone();
+    s.wait("the skill", |p, _| {
+        p.picked_skill() == Some(spectrum_app::workspace::IMPORT_SKILL)
+    });
+    let (message, messages) = s.cx.read(|cx| {
+        let p = s.panel.read(cx);
+        (p.message(cx), p.thread().messages.len())
+    });
+    assert!(
+        message.starts_with("Tidy this imported project"),
+        "{message}"
+    );
+    assert_eq!(messages, 0, "a new thread, nothing sent");
+    assert!(
+        !s.cx.read(|cx| workspace.read(cx).import_offered()),
+        "offered once"
+    );
+
+    // opened again, it isn't offered again
+    s.cx.update(|window, cx| shell.update(cx, |sh, cx| sh.open_project(root.clone(), window, cx)));
+    let again = s.cx.read(|cx| shell.read(cx).workspace()).unwrap();
+    assert!(!s.cx.read(|cx| again.read(cx).import_offered()));
 }

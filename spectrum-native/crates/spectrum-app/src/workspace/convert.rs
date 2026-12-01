@@ -41,6 +41,7 @@ impl WorkspaceView {
                 let sub = cx.subscribe_in(&view, window, |this, _, event: &ConvertEvent, _, cx| {
                     this.convert = None;
                     if let ConvertEvent::Open(root) = event {
+                        super::offer_import_tidy(root, cx);
                         cx.emit(WorkspaceEvent::Switch(SwitchTo::Project(root.clone())));
                     }
                     cx.notify();

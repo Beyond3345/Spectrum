@@ -475,3 +475,10 @@ the crate; the ledger links here.
   ones as typed) off the UI thread with `document_problems(doc, files, read) -> Vec<SyntaxFinding { file, line, message }>`;
   mistakes open a sheet. `syntax_question() -> Option<(&Path, &[SyntaxFinding])>`, `syntax_go(ix)` (Cancel is `0`),
   `syntax_compile_anyway()`. Snapshots `editor-zotero-completion-*`, `syntax-check-*` (`SPECTRUM_SNAPSHOT_ONLY=fin-c`).
+
+## Import offer (fin-h, IM11; `workspace/import_offer.rs`)
+
+- `workspace::offer_import_tidy(root, cx)`: call after a successful import (Home's .zip and arXiv, Convert's Open new project);
+  the workspace that opens `root` next shows the banner once. `WorkspaceView::{import_offered, take_import_offer,
+  dismiss_import_offer}`; `workspace::IMPORT_SKILL` (`spectrum-import-refine`). `AgentPanel::{picked_skill, message(cx)}`.
+  `told::pick_skill` now reads the project inside its task, so a workspace update may call it (Research's tasks, the offer).

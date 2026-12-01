@@ -86,6 +86,11 @@ mod mac {
         include!("snapshot/fin_e.rs");
     }
 
+    /// Session fin-h's offer to tidy an import with the agent (IM11).
+    mod fin_h {
+        include!("snapshot/fin_h.rs");
+    }
+
     use gpui_kit::{
         AppContext, Entity, Focusable, VisualTestAppContext, WindowHandle, base::Root, px, size,
     };
@@ -527,6 +532,7 @@ def f(x):
                 Ok("fin-c") => Some(fin_c::screens),
                 Ok("assistant-review") => Some(assistant_review::screens),
                 Ok("fin-e") => Some(fin_e::screens),
+                Ok("fin-h") => Some(fin_h::screens),
                 _ => None,
             };
         if let Some(only) = only {
@@ -676,6 +682,7 @@ def f(x):
         fin_d::screens(&mut cx, &paths, temp.path());
         assistant_review::screens(&mut cx, &paths, temp.path());
         fin_e::screens(&mut cx, &paths, temp.path());
+        fin_h::screens(&mut cx, &paths, temp.path());
         pdf_extras(&mut cx, &paths, temp.path());
         grammar::grammar(&mut cx, temp.path());
     }

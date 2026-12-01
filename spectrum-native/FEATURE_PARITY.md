@@ -518,7 +518,7 @@ into the docked bottom-left panel the plan now draws (row L4).
 | IM8 | PDF parsers: MinerU (default), Mathpix, Mistral OCR, Datalab, LlamaParse (US/EU), PaddleOCR-VL, Docling, Other; each with own address and key | be/services/parsers, fe/app/parsers.ts | 11b | removed (user, 29 Nov) |
 | IM9 | Parser output and PDF kept in the new project's `.spectrum` | be/routes/transfer.js | 11b | removed (user, 29 Nov) |
 | IM10 | Export to Word (.docx) | be/routes/projects.js | 11b | removed (user, 29 Nov) |
-| IM11 | import-refine skill offered after an import | skills/spectrum-convert-tidy | 6g | not started (deferred: the offer needs the agent panel, 6e, and the document import, 11b; the skill ships and loads, 6g) |
+| IM11 | import-refine skill offered after an import | skills/spectrum-convert-tidy | 6g | built (fin-h: after a .zip or arXiv import and Convert's Open new project, the workspace that opens shows "Imported. Tidy it with the agent?" once (Not now / Tidy with the agent); taking it opens the agent on a new thread with the new `skills/spectrum-import-refine` picked and the message unsent (`workspace/import_offer.rs`; `tests/agent.rs` `an_import_offers_to_tidy_it_with_the_agent`; snapshots `import-offer-{,taken-}{default,narrow}-{light,dark}`, `SPECTRUM_SNAPSHOT_ONLY=fin-h`)) |
 
 ## LaTeX ↔ Typst
 
