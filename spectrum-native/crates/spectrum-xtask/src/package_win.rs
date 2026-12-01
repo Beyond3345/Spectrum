@@ -33,11 +33,26 @@ pub(crate) fn run_cli(args: &[String]) -> Result<()> {
     let scratch = Stage::new(&config.out)?;
     let contents = scratch.0.join("payload");
     fs::create_dir(&contents)?;
-    for name in ["spectrum.exe", "spectrum-win-sandbox.exe"] {
+    for name in [
+        "spectrum.exe",
+        "spectrum-tools.exe",
+        "spectrum-win-sandbox.exe",
+    ] {
         copy_file(&release.join(name), &contents.join(name))?;
     }
     copy_file(&pdfium, &contents.join("pdfium.dll"))?;
     copy_file(&runtime, &contents.join("vcruntime140.dll"))?;
+    if let Some(redist_dir) = runtime.parent() {
+        for dll in ["vcruntime140_1.dll", "msvcp140.dll"] {
+            let sibling = redist_dir.join(dll);
+            ensure!(
+                sibling.is_file(),
+                "{dll} is missing beside {} (required by the Windows release bundle)",
+                runtime.display()
+            );
+            copy_file(&sibling, &contents.join(dll))?;
+        }
+    }
     fs::write(contents.join("spectrum-version.txt"), &config.version)?;
     let manifest: Value = read_json(&root.join("assets/engines.json"))?;
     let cache = target_dir.join("engines").join(TARGET);
@@ -154,7 +169,14 @@ fn build(root: &Path, target_dir: &Path, version: &str, native: bool) -> Result<
             .current_dir(root);
         Ok(cargo)
     };
-    run(cargo_build()?.args(["-p", "spectrum-app", "-p", "spectrum-win-sandbox"]))?;
+    run(cargo_build()?.args([
+        "-p",
+        "spectrum-app",
+        "-p",
+        "spectrum-tools",
+        "-p",
+        "spectrum-win-sandbox",
+    ]))?;
     // This executable runs before the bundled Visual C++ runtime is installed.
     let mut setup = cargo_build()?;
     let inherited = std::env::var("CARGO_ENCODED_RUSTFLAGS")

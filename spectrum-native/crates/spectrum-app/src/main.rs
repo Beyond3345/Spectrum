@@ -2,6 +2,8 @@
 //! `spectrum <folder>` opens that project and `spectrum <file>` the file with its project, in the
 //! copy already running if there is one.
 
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 use futures::StreamExt as _;
 use gpui_kit::{
     AppContext, Bounds, WindowBackgroundAppearance, WindowBounds, WindowOptions, px, size,
