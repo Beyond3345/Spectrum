@@ -35,6 +35,7 @@ pub mod skills;
 mod store;
 mod tools_main;
 mod types;
+pub mod web_search;
 pub mod workspace;
 
 pub use client::{EventStream, LlmClient, LlmConfig};

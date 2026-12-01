@@ -434,7 +434,7 @@ fn explicit_effort(api: Api, effort: Effort) -> Value {
     }
 }
 
-fn api_for_url(url: &str) -> Api {
+pub(crate) fn api_for_url(url: &str) -> Api {
     let lower = url.to_ascii_lowercase();
     if lower.ends_with("/messages") {
         Api::Anthropic
