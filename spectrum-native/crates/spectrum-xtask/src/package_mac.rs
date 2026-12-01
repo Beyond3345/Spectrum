@@ -226,7 +226,7 @@ fn find_file(dir: &Path, name: &str) -> Option<PathBuf> {
 /// `target/fonts`, 2.8's build cache, or downloaded; with each font's licence.
 fn cjk_fonts(repo: &Path, dest: &Path) -> Result<()> {
     let fonts: serde_json::Value = serde_json::from_slice(&std::fs::read(
-        repo.join("apps/backend/src/data/fonts.json"),
+        repo.join("spectrum-native/assets/fonts.json"),
     )?)?;
     let kept = workspace().join("target/fonts");
     let old_cache = std::env::var_os("HOME")
@@ -261,7 +261,7 @@ fn cjk_fonts(repo: &Path, dest: &Path) -> Result<()> {
         }
         let licence = font["licence"].as_str().context("licence")?;
         std::fs::copy(
-            repo.join("apps/frontend/public/licences").join(licence),
+            repo.join("spectrum-native/assets/licences").join(licence),
             dest.join(licence),
         )?;
     }

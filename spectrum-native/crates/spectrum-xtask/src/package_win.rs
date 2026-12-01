@@ -281,7 +281,7 @@ fn resources(root: &Path, repo: &Path, cache: &Path, contents: &Path) -> Result<
 }
 
 fn fonts(repo: &Path, cache: &Path, dest: &Path) -> Result<()> {
-    let fonts = read_json(&repo.join("apps/backend/src/data/fonts.json"))?;
+    let fonts = read_json(&repo.join("spectrum-native/assets/fonts.json"))?;
     fs::create_dir_all(cache)?;
     fs::create_dir_all(dest)?;
     for font in fonts["cjk"].as_array().context("CJK font manifest")? {
@@ -304,7 +304,7 @@ fn fonts(repo: &Path, cache: &Path, dest: &Path) -> Result<()> {
         }
         let license = font["licence"].as_str().context("font licence")?;
         copy_file(
-            &repo.join("apps/frontend/public/licences").join(license),
+            &repo.join("spectrum-native/assets/licences").join(license),
             &dest.join(license),
         )?;
     }

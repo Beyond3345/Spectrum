@@ -75,7 +75,7 @@ pub fn layout() -> Vec<Item> {
         ),
         item(
             "Resources/licences/texlab-GPL-3.0.txt",
-            Source::Repo("apps/frontend/public/licences/texlab-GPL-3.0.txt"),
+            Source::Repo("spectrum-native/assets/licences/texlab-GPL-3.0.txt"),
         ),
         item("Resources/dictionaries", Source::Repo("dictionaries")),
         item("Resources/templates", Source::Repo("templates")),

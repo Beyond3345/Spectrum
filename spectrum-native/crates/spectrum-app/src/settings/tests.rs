@@ -2,32 +2,110 @@ use super::catalogue::{self, Kind, NOT_ROWS, Pane, fields, index, search};
 use spectrum_core::settings::{load_app_settings, update_app_settings};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// The keys of 2.8.1's `AppSettings` type in `apps/frontend/src/app/settings.ts`.
+/// The 97 keys of 2.8.1's `AppSettings` type (snapshotted from Spectrum 2.8.1's `settings.ts`
+/// before the pre-3.0.0 Tauri/React tree was archived to `Spectrum-v2-archive`).
+const KEYS_OF_2_8: &[&str] = &[
+    "theme",
+    "accent",
+    "colourStyle",
+    "logos",
+    "accentCustom",
+    "glass",
+    "glassClarity",
+    "pdfPageLight",
+    "pdfPageDark",
+    "editorFont",
+    "editorFontCustom",
+    "editorThemeLight",
+    "editorThemeDark",
+    "editorColours",
+    "parser",
+    "parserSaved",
+    "parserProtocol",
+    "llmProvider",
+    "providerSaved",
+    "llmEndpoint",
+    "llmApiKey",
+    "llmModel",
+    "reasoningEffort",
+    "modelPrices",
+    "autoPrices",
+    "hiddenModels",
+    "searchEndpoint",
+    "searchApiKey",
+    "searchModel",
+    "visionProvider",
+    "visionEndpoint",
+    "visionApiKey",
+    "visionModel",
+    "referencesProvider",
+    "referencesEndpoint",
+    "referencesApiKey",
+    "referencesModel",
+    "autoInsertCite",
+    "continueLists",
+    "todoPlacement",
+    "closeMaths",
+    "mathPreview",
+    "snippets",
+    "zoteroCompletion",
+    "compileDefaults",
+    "texFolder",
+    "xjyutpingFolder",
+    "openLogsOnFail",
+    "underlineBoxWarnings",
+    "liveOutput",
+    "checkpointOnCompile",
+    "checkpointNotice",
+    "checkpointEveryApply",
+    "compileAfterApply",
+    "offerFixAfterApply",
+    "pdfFollowsFile",
+    "editorFontSize",
+    "editorKeymap",
+    "updateCheck",
+    "projectsDir",
+    "searchProvider",
+    "searchProviderKey",
+    "searchProviderKeys",
+    "searchConnections",
+    "serpEngine",
+    "openalexEmail",
+    "ncbiKey",
+    "unpaywallEmail",
+    "shortcuts",
+    "spellCheck",
+    "languages",
+    "englishGrammar",
+    "grammarStyle",
+    "oxfordComma",
+    "syncDoubleClick",
+    "syncHighlightColour",
+    "syncHighlightCustom",
+    "syncHighlightSeconds",
+    "syncSettings",
+    "projectFolders",
+    "openOn",
+    "switcherOpensAt",
+    "tagColours",
+    "personas",
+    "defaultInstructions",
+    "composerMixSets",
+    "composerStylesOff",
+    "composerMoments",
+    "composerMohrShear",
+    "composerVectorNotation",
+    "composerSiUnits",
+    "composerGrid",
+    "composerGridEvery",
+    "composerDark",
+    "composerMinimap",
+    "composerDiagrams",
+    "composerRecent",
+];
+
 fn keys_of_2_8() -> Vec<String> {
-    let file = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../apps/frontend/src/app/settings.ts"
-    );
-    let text = std::fs::read_to_string(file).unwrap_or_default();
-    let start = text
-        .find("export type AppSettings = {")
-        .expect("2.8's settings.ts");
-    let body = &text[start..];
-    let end = body.find("\n};").expect("the type's end");
-    body[..end]
-        .lines()
-        .skip(1)
-        .filter_map(|line| {
-            let line = line.trim();
-            if line.starts_with("/*") || line.starts_with('*') || line.starts_with("//") {
-                return None;
-            }
-            let (key, _) = line.split_once(':')?;
-            key.chars()
-                .all(|c| c.is_ascii_alphanumeric())
-                .then(|| key.to_owned())
-        })
-        .collect()
+    KEYS_OF_2_8.iter().map(|k| (*k).to_owned()).collect()
 }
 
 #[test]
