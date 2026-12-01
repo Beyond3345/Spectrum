@@ -1,7 +1,7 @@
 //! The editor's actions and their fixed keys. The customisable ones (2.8's shortcut table) are
 //! bound from [`crate::keymap`]; Vim and Emacs translate keys into the same commands.
 
-use gpui::{App, AppContext as _, Context, Div, KeyBinding, actions, prelude::*};
+use gpui::{App, Context, Div, KeyBinding, actions, prelude::*};
 
 use super::{EditorView, KEY_CONTEXT, Motion};
 
@@ -94,8 +94,6 @@ actions!(
 /// Binds the editor's fixed keys and the shortcut table's defaults, and compiles the highlight
 /// queries in the background. Call once at startup, after the theme and the app's own keys.
 pub fn init(cx: &mut App) {
-    cx.background_spawn(async { crate::syntax::warm_up() })
-        .detach();
     let mut bindings = Vec::new();
     macro_rules! bind {
         ($($keys:literal => $action:ident,)*) => {

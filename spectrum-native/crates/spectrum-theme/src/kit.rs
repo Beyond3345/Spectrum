@@ -13,6 +13,13 @@ pub(crate) const FONTS: (&str, &str) = (".AppleSystemUIFont", "SF Mono");
 #[cfg(not(target_os = "macos"))]
 pub(crate) const FONTS: (&str, &str) = ("Segoe UI", "Consolas");
 
+/// The families Projects Home draws in, for `TextSystem::prewarm_fonts` on a spare thread while the
+/// window is made: loading a family opens each of its font files (SF Mono's sixteen take about
+/// 15 ms), which the first frame would otherwise wait for.
+pub fn first_frame_fonts() -> [gpui_kit::Font; 2] {
+    [gpui_kit::font(FONTS.0), gpui_kit::font(FONTS.1)]
+}
+
 /// Initialises the component kit with Spectrum's fonts already set. Call instead of
 /// `gpui_kit::init`, before [`SpectrumTheme::apply`].
 pub fn init(cx: &mut App) {

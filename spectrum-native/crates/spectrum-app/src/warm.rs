@@ -1,0 +1,58 @@
+//! Start-up work taken off the first frame's path: one-time system set-up started on a spare thread
+//! while the main thread builds the platform and the window, so the window finds it done.
+#![allow(unsafe_code)]
+
+use std::sync::Arc;
+
+/// Lists the GPUs on a spare thread (about 5 ms on Apple silicon). The list is made once per process,
+/// so GPUI's renderer then finds it ready when the window opens. Call first thing in `main`.
+pub fn gpu() {
+    #[cfg(target_os = "macos")]
+    spawn("spectrum-warm-gpu", || {
+        use objc2::{rc::Retained, runtime::AnyObject};
+
+        #[link(name = "Metal", kind = "framework")]
+        unsafe extern "C" {
+            fn MTLCopyAllDevices() -> *mut AnyObject;
+        }
+        // SAFETY: MTLCopyAllDevices is thread-safe and returns a +1 NSArray (or nil), which
+        // Retained takes over and releases.
+        drop(unsafe { Retained::from_raw(MTLCopyAllDevices()) });
+    });
+}
+
+/// Loads the font families Projects Home draws in on a spare thread (`TextSystem::prewarm_fonts`,
+/// which GPUI makes for this), while the main thread builds the window.
+pub fn fonts(text_system: Arc<gpui_kit::TextSystem>) {
+    spawn("spectrum-warm-fonts", move || {
+        text_system.prewarm_fonts(&spectrum_theme::first_frame_fonts());
+    });
+}
+
+/// Tells `AppKit` not to look for windows to restore when it finishes launching (several ms of file
+/// reads and checks). Spectrum puts its window back itself (`window_state`) and GPUI's windows have
+/// no restorable state. The setting lives in this run's registration domain only; nothing is saved.
+pub fn skip_window_restoration() {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2::{class, msg_send, rc::Retained, runtime::AnyObject};
+        use objc2_foundation::NSString;
+
+        let key = NSString::from_str("ApplePersistenceIgnoreState");
+        // SAFETY: Foundation class methods with their documented argument types: an NSNumber
+        // from a BOOL, a one-entry NSDictionary, and -[NSUserDefaults registerDefaults:].
+        unsafe {
+            let yes: Retained<AnyObject> = msg_send![class!(NSNumber), numberWithBool: true];
+            let defaults: Retained<AnyObject> =
+                msg_send![class!(NSDictionary), dictionaryWithObject: &*yes, forKey: &*key];
+            let user: Retained<AnyObject> = msg_send![class!(NSUserDefaults), standardUserDefaults];
+            let () = msg_send![&user, registerDefaults: &*defaults];
+        }
+    }
+}
+
+fn spawn(name: &str, work: impl FnOnce() + Send + 'static) {
+    if let Err(err) = std::thread::Builder::new().name(name.into()).spawn(work) {
+        tracing::debug!(%err, name, "start-up warm-up thread didn't start");
+    }
+}

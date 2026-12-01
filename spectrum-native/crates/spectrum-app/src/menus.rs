@@ -11,7 +11,7 @@ use crate::actions::{
     ToggleTools, ZoomWindow,
 };
 
-/// The global actions and the menu bar.
+/// The global actions behind the menu bar; [`show`] puts the menus up.
 pub fn init(cx: &mut App) {
     // deferred: a menu's action arrives inside the window's update, and quitting updates every window
     cx.on_action(|_: &QuitSpectrum, cx| cx.defer(crate::quit::quit));
@@ -41,6 +41,10 @@ pub fn init(cx: &mut App) {
             }
         });
     });
+}
+
+/// Puts the menu bar up (about 10 ms of `AppKit` menus). `main` calls it once the first frame is drawn.
+pub fn show(cx: &mut App) {
     cx.set_menus(menus(cx));
 }
 

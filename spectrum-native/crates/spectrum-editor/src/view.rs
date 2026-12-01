@@ -273,6 +273,12 @@ impl EditorView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        // the highlight queries, compiled once a project is open rather than behind Projects Home
+        static WARM_UP: std::sync::Once = std::sync::Once::new();
+        WARM_UP.call_once(|| {
+            cx.background_spawn(async { crate::syntax::warm_up() })
+                .detach();
+        });
         let focus_handle = cx.focus_handle();
         let view = cx.entity().downgrade();
         let subscriptions = vec![
