@@ -49,6 +49,7 @@ pub(crate) fn tag_button(
     let hover = theme.bg_hover;
     tag(theme, label, on)
         .id(id)
+        .occlude()
         .cursor_pointer()
         .hover(move |s| s.bg(hover))
         .on_click(f)

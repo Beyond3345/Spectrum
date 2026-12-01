@@ -306,6 +306,7 @@ pub fn pill(theme: &SpectrumTheme, cx: &App) -> Option<AnyElement> {
     Some(
         div()
             .id("update-pill-slot")
+            .occlude()
             .flex_none()
             .cursor_pointer()
             .tooltip(tip("A newer Spectrum is out"))

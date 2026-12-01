@@ -163,6 +163,7 @@ impl RenderOnce for Segmented {
         let on_select = self.on_select;
         div()
             .id(self.id)
+            .occlude()
             .flex()
             .flex_none()
             .p(px(3.))
@@ -415,6 +416,7 @@ impl RenderOnce for PalettePill {
         let strong = theme.border_strong;
         div()
             .id(self.id)
+            .occlude()
             // 300 px, giving way first (down to 120) in a narrow window; the label truncates
             .flex_shrink(4.)
             .w(px(300.))

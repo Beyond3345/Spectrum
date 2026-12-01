@@ -446,7 +446,8 @@ impl HomeView {
                         .when(ix == last, |d| d.text_color(theme.text_secondary))
                         .when(ix != last, |d| d.text_color(theme.text_tertiary))
                         .when_some(to.filter(|_| ix != last), |d, to| {
-                            d.cursor_pointer()
+                            d.occlude()
+                                .cursor_pointer()
                                 .hover(move |s| s.text_color(hover))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.go(to.clone(), cx);

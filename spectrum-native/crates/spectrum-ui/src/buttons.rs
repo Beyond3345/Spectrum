@@ -109,6 +109,7 @@ impl RenderOnce for IconButton {
         let hover = self.hover;
         div()
             .id(self.id)
+            .occlude()
             .size(px(self.size))
             .flex_none()
             .flex()
@@ -236,6 +237,7 @@ impl RenderOnce for SplitButton {
         let press = |d: gpui_kit::Stateful<gpui_kit::Div>| d.hover(|s| s.bg(ink.opacity(0.1)));
         div()
             .id(self.id)
+            .occlude()
             .flex_none()
             .h(px(26.))
             .flex()

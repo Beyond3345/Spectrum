@@ -206,6 +206,7 @@ impl RenderOnce for PillButton {
         };
         div()
             .id(self.id)
+            .occlude()
             .flex_none()
             .h(px(28.))
             .px(px(12.))
