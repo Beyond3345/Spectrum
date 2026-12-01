@@ -1194,3 +1194,17 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
      (`assistant/told.rs`)
 371. **Seen, not fixed**: at 860 px with a long message in the box, the agent's start cards are cut off
      at the foot of their scrolling area (6e's screen).
+
+## Local agents on Windows (fin-i, AG53)
+
+372. **One policy in one place: `spectrum_ai::agents::policy(Platform) -> Policy`** decides Direct mode,
+     the tools server, which agents are available and which run unconfined; launch, the session,
+     Settings › Agents and `runs_unconfined` all use it (`agents/profiles.rs`; `Places::platform()` lets
+     tests pick the platform).
+373. **On Windows there's no Direct mode and no `spectrum` tools server for local agents.** A saved Direct
+     choice starts the session Isolated with a quiet note instead of failing; the Local agents tab shows
+     "Isolated" alone with the reason as its tooltip, and Settings › Agents' Sandbox row says Direct and
+     Spectrum's tools are Mac-only (`words::WINDOWS_LIMITS`, `words::DIRECT_FELL_BACK`).
+374. **Unlike 2.8.1, Codex, Claude Agent, Pi and ZCode stay available on Windows**, unconfined with the
+     "normal access" notice (decisions 306–307, confirmed by the user on 1 Dec). Native agents stay in
+     the AppContainer; OpenCode 2 is listed as unavailable on Windows.

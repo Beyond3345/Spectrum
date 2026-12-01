@@ -346,6 +346,9 @@ impl AgentPanel {
         let name = self.context_now(cx).project_name;
         let calm = theme.toolbar(ToolbarSlot::Agent);
         div()
+            // keeps its height in the scrolling thread: squeezed, its task cards were cut off at the foot
+            // when a long message grew the box (860 × 520)
+            .flex_shrink_0()
             .pt(px(16.))
             .flex()
             .flex_col()

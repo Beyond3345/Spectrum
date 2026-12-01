@@ -465,3 +465,12 @@ GitHub signed in), so the upgrade path is real. Tick each box; note anything odd
 - [ ] Importing from arXiv does the same.
 - [ ] Convert, then Open new project, does the same.
 - [ ] Not now hides the banner, and reopening the project doesn't bring it back.
+
+## Local agents on Windows (AG53)
+
+- [ ] The Local agents tab shows only "Isolated" (no Direct chips), and its tooltip says why.
+- [ ] Settings › Agents › Sandbox includes the sentence saying Direct and Spectrum's tools are Mac-only.
+- [ ] Codex, Claude Agent, Pi and ZCode are listed and start, each with the "normal access" notice.
+- [ ] A native agent (Antigravity) shows no notice and runs in the AppContainer.
+- [ ] OpenCode 2 is listed under "Unavailable on Windows".
+- [ ] A local agent session offers no `spectrum` tools server.
