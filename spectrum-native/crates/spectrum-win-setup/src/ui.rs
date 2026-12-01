@@ -25,8 +25,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     MB_ICONERROR, MB_OK, MSG, MessageBoxW, PostQuitMessage, RegisterClassW, SM_CXSCREEN,
     SM_CYSCREEN, SW_SHOW, SendMessageW, SetTimer, SetWindowLongPtrW, SetWindowTextW, ShowWindow,
     TranslateMessage, WM_CLOSE, WM_COMMAND, WM_CTLCOLORBTN, WM_CTLCOLOREDIT, WM_CTLCOLORSTATIC,
-    WM_DESTROY, WM_DRAWITEM, WM_NCCREATE, WM_NCHITTEST, WM_PAINT, WM_TIMER, WNDCLASSW,
-    WS_CLIPCHILDREN, WS_EX_APPWINDOW, WS_POPUP, WS_SYSMENU,
+    WM_DESTROY, WM_DRAWITEM, WM_ERASEBKGND, WM_NCCREATE, WM_NCHITTEST, WM_PAINT, WM_TIMER,
+    WNDCLASSW, WS_CLIPCHILDREN, WS_EX_APPWINDOW, WS_POPUP, WS_SYSMENU,
 };
 use windows::core::{PCWSTR, w};
 
@@ -179,6 +179,7 @@ impl State {
                 }
                 WM_TIMER if wparam.0 == TIMER => self.tick(window),
                 WM_CLOSE if self.operation.is_some() => {}
+                WM_ERASEBKGND => return Some(LRESULT(1)),
                 WM_PAINT => self.card.paint(window, self.last_progress),
                 WM_CTLCOLOREDIT | WM_CTLCOLORSTATIC | WM_CTLCOLORBTN => {
                     return Some(
@@ -293,8 +294,9 @@ impl State {
         let percent = self.progress.load(Ordering::Relaxed);
         if self.last_progress != percent {
             self.last_progress = percent;
-            // SAFETY: this HWND belongs to the current window.
-            let _ = unsafe { InvalidateRect(Some(window), None, false) };
+            let bar = self.card.progress_rect();
+            // SAFETY: this HWND belongs to the current window and `bar` stays alive for the call.
+            let _ = unsafe { InvalidateRect(Some(window), Some(&raw const bar), false) };
         }
         let result = match operation.try_recv() {
             Ok((setup, result)) => {

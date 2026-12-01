@@ -18,8 +18,9 @@ use windows::Win32::UI::Controls::{DRAWITEMSTRUCT, ODS_DISABLED, ODS_FOCUS, SetW
 use windows::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
 use windows::Win32::UI::WindowsAndMessaging::{
     BS_AUTOCHECKBOX, BS_OWNERDRAW, CreateWindowExW, DI_NORMAL, DrawIconEx, ES_AUTOHSCROLL,
-    ES_READONLY, GetWindowTextW, HICON, HMENU, LoadIconW, SW_HIDE, SW_SHOW, SendMessageW,
-    ShowWindow, WINDOW_EX_STYLE, WINDOW_STYLE, WM_SETFONT, WS_CHILD, WS_TABSTOP, WS_VISIBLE,
+    ES_READONLY, GetWindowTextW, HICON, HMENU, IMAGE_ICON, LR_DEFAULTCOLOR, LR_SHARED, LoadImageW,
+    SW_HIDE, SW_SHOW, SendMessageW, ShowWindow, WINDOW_EX_STYLE, WINDOW_STYLE, WM_SETFONT,
+    WS_CHILD, WS_TABSTOP, WS_VISIBLE,
 };
 use windows::core::{PCWSTR, w};
 use winreg::{RegKey, enums::HKEY_CURRENT_USER};
@@ -110,8 +111,20 @@ impl Card {
             .is_ok_and(|theme| theme == 0);
         let palette = if dark { &DARK } else { &LIGHT };
         let dpi = i32::try_from(dpi).unwrap_or(96).max(96);
-        // SAFETY: resource 1 is present in setup.rc and belongs to this module.
-        let icon = unsafe { LoadIconW(Some(instance), PCWSTR(std::ptr::without_provenance(1)))? };
+        let icon_px = 44 * dpi / 96;
+        // SAFETY: resource 1 is present in setup.rc and belongs to this module; LR_SHARED reuses
+        // the module resource at the exact HiDPI pixel size without needing manual DestroyIcon.
+        let icon_handle = unsafe {
+            LoadImageW(
+                Some(instance),
+                PCWSTR(std::ptr::without_provenance(1)),
+                IMAGE_ICON,
+                icon_px,
+                icon_px,
+                LR_DEFAULTCOLOR | LR_SHARED,
+            )?
+        };
+        let icon = HICON(icon_handle.0);
         // SAFETY: brush colours and font arguments are initialized values.
         unsafe {
             Ok(Self {
@@ -149,6 +162,10 @@ impl Card {
 
     pub fn size(&self) -> (i32, i32) {
         (self.scale(WIDTH), self.scale(HEIGHT))
+    }
+
+    pub fn progress_rect(&self) -> RECT {
+        self.rect(22, 206, WIDTH - 22, 213)
     }
 
     pub unsafe fn attach(&mut self, window: HWND, setup: &Setup) -> io::Result<()> {
