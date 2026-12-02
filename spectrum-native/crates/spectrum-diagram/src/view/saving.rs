@@ -1,6 +1,8 @@
 //! Saving as you go, the preview's compiles, and Insert, Export and Delete (2.8's `ComposerApp.tsx`).
 //! File IO and compiles run off the UI thread.
 
+use crate::i18n::{t, tf};
+use spectrum_ui::i18n::diagram::Key;
 use super::{CompileDiagram, ComposerEvent, ComposerView, Disk, Editor, SaveDiagram};
 use crate::files::{self, Saved};
 use crate::format::DiagramLanguage;
@@ -90,7 +92,7 @@ impl ComposerView {
                     }
                     Err(why) => {
                         let notice =
-                            UserNotice::new(format!("Couldn’t save {}", files::name_of(&rel)), why);
+                            UserNotice::new(tf(Key::CouldntSave, &[("name", &files::name_of(&rel))]), why);
                         show_notice(window, cx, &notice, Tone::Error);
                         false
                     }
@@ -143,7 +145,7 @@ impl ComposerView {
                         if mermaid {
                             editor.preview.status = PreviewStatus::Failed;
                             editor.preview.failure =
-                                Some("Save the current Mermaid source before rendering.".into());
+                                Some(t(Key::SaveMermaidFirst).into());
                         } else {
                             // nothing new to compile: the last picture stands
                             editor.preview.status = if editor.preview.pdf.is_some() {
@@ -271,7 +273,7 @@ impl ComposerView {
             return;
         };
         let Some(picture) = current_mermaid(editor) else {
-            show_notice(window, cx, &render_notice(editor, "inserting"), Tone::Info);
+            show_notice(window, cx, &render_notice(editor, false), Tone::Info);
             return;
         };
         let root = self.options.root.clone();
@@ -286,9 +288,7 @@ impl ComposerView {
             let (figure, rel, source) = (figure.clone(), rel.clone(), source.clone());
             cx.background_spawn(async move {
                 if files::read(&root, &rel)? != source {
-                    return Err(
-                        "The Mermaid source changed on disk. Reload it and render again.".into(),
-                    );
+                    return Err(t(Key::MermaidChangedOnDisk).into());
                 }
                 write_atomic(&root.join(&figure), figure_bytes(&picture).1)
                     .map_err(|e| e.to_string())
@@ -310,7 +310,7 @@ impl ComposerView {
                 Err(why) => show_notice(
                     window,
                     cx,
-                    &UserNotice::new("Couldn’t write the Mermaid figure", why),
+                    &UserNotice::new(t(Key::CouldntWriteMermaid), why),
                     Tone::Error,
                 ),
             });
@@ -331,12 +331,9 @@ impl ComposerView {
             });
         if picture.is_none() && pdf.is_none() {
             let notice = if mermaid {
-                render_notice(editor, "exporting")
+                render_notice(editor, true)
             } else {
-                UserNotice::new(
-                    "Compile the current diagram successfully before exporting.",
-                    "",
-                )
+                UserNotice::new(t(Key::CompileBeforeExport), "")
             };
             show_notice(window, cx, &notice, Tone::Info);
             return;
@@ -384,11 +381,11 @@ impl ComposerView {
             let _ = this.update_in(cx, |_, window, cx| {
                 let (notice, tone) = match written {
                     Ok(()) => (
-                        UserNotice::new(format!("Exported {name}."), ""),
+                        UserNotice::new(tf(Key::Exported, &[("name", &name)]), ""),
                         Tone::Success,
                     ),
                     Err(why) => (
-                        UserNotice::new(format!("Couldn’t export {name}"), why),
+                        UserNotice::new(tf(Key::CouldntExport, &[("name", &name)]), why),
                         Tone::Error,
                     ),
                 };
@@ -409,7 +406,11 @@ impl ComposerView {
             let (root, rel) = (root.clone(), rel.clone());
             cx.background_spawn(async move { files::delete_plan(&root, &rel) })
         };
-        let bin = if cfg!(windows) { "Recycle Bin" } else { "Bin" };
+        let bin = t(if cfg!(windows) {
+            Key::RecycleBin
+        } else {
+            Key::Bin
+        });
         cx.spawn_in(window, async move |this, cx| {
             let plan = planning.await;
             let view = this.clone();
@@ -418,9 +419,9 @@ impl ComposerView {
                 spectrum_ui::confirm(
                     window,
                     cx,
-                    format!("Delete “{name}”?"),
+                    tf(Key::DeleteQuestion, &[("name", &name)]),
                     files::delete_message(&plan, bin),
-                    "Delete".into(),
+                    t(Key::Delete).into(),
                     move |window, cx| {
                         let _ = view.update(cx, |this, cx| {
                             this.delete_now(plan.clone(), window, cx);
@@ -450,7 +451,7 @@ impl ComposerView {
                     show_notice(
                         window,
                         cx,
-                        &UserNotice::new(format!("Deleted {name}."), ""),
+                        &UserNotice::new(tf(Key::Deleted, &[("name", &name)]), ""),
                         Tone::Success,
                     );
                     this.show_gallery(window, cx);
@@ -459,7 +460,7 @@ impl ComposerView {
                     if let Some(editor) = this.editor_mut() {
                         editor.gone = false;
                     }
-                    let notice = UserNotice::new(format!("Couldn’t delete {name}"), why);
+                    let notice = UserNotice::new(tf(Key::CouldntDelete, &[("name", &name)]), why);
                     show_notice(window, cx, &notice, Tone::Error);
                 }
             });
@@ -486,18 +487,23 @@ fn figure_bytes(picture: &Picture) -> (&'static str, &[u8]) {
     }
 }
 
-pub(super) fn render_notice(editor: &Editor, action: &str) -> UserNotice {
+/// Why a Mermaid diagram can't be inserted, or exported (`exporting`), yet.
+pub(super) fn render_notice(editor: &Editor, exporting: bool) -> UserNotice {
     let detail = match editor.preview.status {
-        PreviewStatus::Compiling => "Wait for the Mermaid preview to finish.",
+        PreviewStatus::Compiling => t(Key::WaitMermaid),
         PreviewStatus::Failed => editor
             .preview
             .failure
             .as_deref()
-            .unwrap_or("Mermaid couldn’t render this diagram."),
-        _ => "Save the current Mermaid source and wait for its preview.",
+            .unwrap_or(t(Key::MermaidCouldntRender)),
+        _ => t(Key::SaveAndWaitMermaid),
     };
     UserNotice::new(
-        format!("Render the current Mermaid diagram before {action}."),
+        t(if exporting {
+            Key::RenderBeforeExporting
+        } else {
+            Key::RenderBeforeInserting
+        }),
         detail,
     )
 }
@@ -509,7 +515,7 @@ fn emit_insert(
     cx: &mut Context<ComposerView>,
 ) {
     cx.emit(ComposerEvent::Insert { rel, language });
-    let notice = UserNotice::new("The figure is ready in Insert figure.", "");
+    let notice = UserNotice::new(t(Key::FigureReady), "");
     show_notice(window, cx, &notice, Tone::Success);
 }
 

@@ -14,6 +14,7 @@ use gpui_kit::{
     Stateful, Styled, Window, div, prelude::*, px,
 };
 use spectrum_theme::{RADIUS_CONTROL, SpectrumTheme, editor_font_family};
+use spectrum_ui::i18n::diagram::Key;
 use spectrum_ui::{
     PillButton, SpectrumIcon, choice_menu, field_box, icon, sheet, sheet_actions, toggle,
 };
@@ -21,6 +22,7 @@ use spectrum_ui::{
 use super::ComposerView;
 use super::widgets::{alpha, tag};
 use crate::format::drawn_text;
+use crate::i18n::{t, tf};
 use crate::session::Session;
 use crate::studio::{CodeContext, StudioId};
 use crate::studios::plots::import::plain;
@@ -74,7 +76,7 @@ impl ProjectTable {
                 .collect()
         });
         if first.is_empty() {
-            "No caption".to_owned()
+            t(Key::NoCaption).to_owned()
         } else {
             first.join(", ")
         }
@@ -88,7 +90,7 @@ impl ProjectTable {
             .enumerate()
             .map(|(index, column)| {
                 if column.label.trim().is_empty() {
-                    SharedString::from(format!("Column {}", index + 1))
+                    SharedString::from(tf(Key::ColumnN, &[("n", &(index + 1))]))
                 } else {
                     SharedString::from(column.label)
                 }
@@ -291,34 +293,31 @@ impl ImportSheet {
     /// because rewriting its code would drop them.
     fn apply(&self, session: &mut Session) -> Result<(), String> {
         let Some(chosen) = self.chosen_table() else {
-            return Err("Choose a table first.".to_owned());
+            return Err(t(Key::ChooseTable).to_owned());
         };
         if !session.can_draw() {
-            return Err("This plot can’t take changes until its code reads back.".to_owned());
+            return Err(t(Key::PlotWaitsForCode).to_owned());
         }
         if session.raw_lines() > 0 {
-            return Err(
-                "This plot keeps hand-written lines. Run Redraw from the canvas before importing, or they would be lost."
-                    .to_owned(),
-            );
+            return Err(t(Key::PlotHandLines).to_owned());
         }
         if self.ys.is_empty() {
-            return Err("Choose at least one series column.".to_owned());
+            return Err(t(Key::ChooseSeries).to_owned());
         }
         let (Some(mut drawing), Some(studio)) =
             (session.drawing().cloned(), session.studio().cloned())
         else {
-            return Err("This plot can’t take changes here.".to_owned());
+            return Err(t(Key::PlotNoChangesHere).to_owned());
         };
         let mut model: PlotModel = serde_json::from_value(drawing.model().clone())
-            .map_err(|error| format!("This plot’s data can’t be read: {error}"))?;
+            .map_err(|error| tf(Key::PlotDataUnreadable, &[("error", &error)]))?;
         chosen
             .table
             .import_into(&mut model, self.header, self.x, &self.ys)
             .map_err(|error| error.to_string())?;
         drawing.set_model(
             serde_json::to_value(&model)
-                .map_err(|error| format!("This plot’s data can’t be written: {error}"))?,
+                .map_err(|error| tf(Key::PlotDataUnwritable, &[("error", &error)]))?,
         );
         // a plot's writer ignores the context: it is the frame's Typst version for other studios
         let code = studio
@@ -339,7 +338,7 @@ impl ImportSheet {
         if !session.reparse() {
             session.type_code(&was);
             let _ = session.reparse();
-            return Err("The imported table’s code didn’t read back onto the canvas.".to_owned());
+            return Err(t(Key::ImportDidntReadBack).to_owned());
         }
         session.commit();
         Ok(())
@@ -401,7 +400,7 @@ impl ComposerView {
         };
         let applied = match self.editor_mut() {
             Some(editor) => sheet.apply(&mut editor.session),
-            None => Err("The plot is no longer open.".to_owned()),
+            None => Err(t(Key::PlotClosed).to_owned()),
         };
         match applied {
             Ok(()) => {
@@ -440,7 +439,7 @@ impl ComposerView {
             .min_h_0()
             .child(body_content(sheet_state, theme, hue, session, cx))
             .child(import_actions(sheet_state, session, cx));
-        Some(sheet("import-table", theme, 560., "Import a table", dismiss, body).into_any_element())
+        Some(sheet("import-table", theme, 560., t(Key::ImportATable), dismiss, body).into_any_element())
     }
 }
 
@@ -467,7 +466,7 @@ fn body_content(
                 .py(px(18.))
                 .text_size(px(12.))
                 .text_color(theme.text_secondary)
-                .child("Looking for tables…"),
+                .child(t(Key::LookingForTables)),
         );
     }
     if sheet.tables.is_empty() {
@@ -476,15 +475,13 @@ fn body_content(
                 div()
                     .text_size(px(12.))
                     .text_color(theme.text_secondary)
-                    .child("No tables in the project’s documents."),
+                    .child(t(Key::NoTables)),
             )
             .child(
                 div()
                     .text_size(px(10.5))
                     .text_color(theme.text_tertiary)
-                    .child(
-                        "Tables in its TeX, Typst, Markdown, CSV and TSV files are listed here.",
-                    ),
+                    .child(t(Key::TablesListed)),
             );
     }
     body = body.child(table_choices(sheet, theme, hue, cx));
@@ -499,7 +496,7 @@ fn body_content(
                 div()
                     .text_size(px(10.5))
                     .text_color(theme.text_tertiary)
-                    .child("Each becomes a series of points you can change like any other. An x column of words is plotted at 1, 2, 3 with the words as its ticks, as bars for one series. The plot doesn’t follow later changes to the table."),
+                    .child(t(Key::EachBecomesSeries)),
             );
     }
     if !sheet.error.is_empty() {
@@ -515,7 +512,7 @@ fn body_content(
             div()
                 .text_size(px(10.5))
                 .text_color(theme.amber)
-                .child("This plot keeps hand-written lines: run Redraw from the canvas first, or importing would lose them."),
+                .child(t(Key::HandLinesFirst)),
         );
     }
     body
@@ -541,7 +538,7 @@ fn table_choices(
             .text_color(theme.text)
             .child(div().min_w_0().truncate().child(table.file.clone()));
         if table.open {
-            name = name.child(tag(theme, "open", false));
+            name = name.child(tag(theme, t(Key::OpenTag), false));
         }
         list = list.child(
             div()
@@ -589,8 +586,8 @@ fn table_choices(
                         .text_color(theme.text_tertiary)
                         .child(format!(
                             "{} · {}",
-                            counted(rows, "row"),
-                            counted(columns, "column")
+                            counted(rows, Key::OneRow, Key::Rows),
+                            counted(columns, Key::OneColumn, Key::Columns)
                         )),
                 )
                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -604,8 +601,12 @@ fn table_choices(
     list
 }
 
-fn counted(number: usize, noun: &str) -> String {
-    format!("{number} {noun}{}", if number == 1 { "" } else { "s" })
+fn counted(number: usize, one: Key, many: Key) -> String {
+    if number == 1 {
+        t(one).to_owned()
+    } else {
+        tf(many, &[("n", &number)])
+    }
 }
 
 /// The first rows of the chosen table, as plain text.
@@ -647,7 +648,7 @@ fn table_preview(chosen: &ProjectTable, header: bool, theme: &SpectrumTheme) -> 
             div()
                 .text_size(px(10.5))
                 .text_color(theme.text_tertiary)
-                .child(format!("and {} more rows", rows.len() - 5)),
+                .child(tf(Key::MoreRows, &[("n", &(rows.len() - 5))])),
         );
     }
     out
@@ -664,12 +665,12 @@ fn header_row(sheet: &ImportSheet, cx: &mut Context<ComposerView>) -> Div {
         .child(
             div()
                 .text_size(px(12.))
-                .child("The first row names the columns"),
+                .child(t(Key::FirstRowNames)),
         )
         .child(toggle(
             "import-header",
             on,
-            "The first row names the columns",
+            t(Key::FirstRowNames),
             move |&on, _, cx| {
                 let _ = view.update(cx, |this, cx| {
                     if let Some(sheet) = this.import.as_mut() {
@@ -693,7 +694,7 @@ fn x_row(sheet: &ImportSheet, theme: &SpectrumTheme, cx: &mut Context<ComposerVi
                 .flex_none()
                 .text_size(px(12.))
                 .text_color(theme.text_secondary)
-                .child("x from"),
+                .child(t(Key::XFrom)),
         )
         .child(field_box(theme, 280.).child(choice_menu(
             "import-x",
@@ -771,7 +772,7 @@ fn series_rows(
             div()
                 .text_size(px(12.))
                 .text_color(theme.text_secondary)
-                .child("A series for each of"),
+                .child(t(Key::SeriesForEach)),
         )
         .child(choices)
 }
@@ -785,7 +786,11 @@ fn symbolic_row(sheet: &ImportSheet, theme: &SpectrumTheme) -> Div {
         .gap(px(6.))
         .child(tag(
             theme,
-            if symbolic { "x: words" } else { "x: numbers" },
+            if symbolic {
+                t(Key::XWords)
+            } else {
+                t(Key::XNumbers)
+            },
             symbolic,
         ))
         .child(
@@ -793,9 +798,9 @@ fn symbolic_row(sheet: &ImportSheet, theme: &SpectrumTheme) -> Div {
                 .text_size(px(10.5))
                 .text_color(theme.text_secondary)
                 .child(if symbolic {
-                    "Plotted at 1, 2, 3, the words as its ticks; a single series draws bars."
+                    t(Key::PlottedAtTicks)
                 } else {
-                    "Each row is plotted at the x value beside it."
+                    t(Key::EachRowAtX)
                 }),
         )
 }
@@ -806,10 +811,10 @@ fn import_actions(sheet: &ImportSheet, session: &Session, cx: &mut Context<Compo
         && !sheet.ys.is_empty()
         && session.can_draw()
         && session.raw_lines() == 0;
-    let cancel = PillButton::secondary("import-cancel", "Cancel")
+    let cancel = PillButton::secondary("import-cancel", t(Key::Cancel))
         .on_click(cx.listener(|this, _, _, cx| this.close_import_table(cx)))
         .into_any_element();
-    let import = PillButton::primary("import-go", "Import")
+    let import = PillButton::primary("import-go", t(Key::Import))
         .disabled(!ready)
         .on_click(cx.listener(|this, _, window, cx| this.apply_import(window, cx)))
         .into_any_element();

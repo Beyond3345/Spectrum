@@ -14,8 +14,10 @@ use gpui_kit::{
     AnyElement, Context, FontWeight, IntoElement, MouseButton, ParentElement, Styled, Window,
     canvas, div, prelude::*, px,
 };
+use crate::i18n::{t, tf};
 use spectrum_core::settings::ComposerGrid;
 use spectrum_theme::SpectrumTheme;
+use spectrum_ui::i18n::diagram::Key;
 use spectrum_ui::menu::PopupMenuItem;
 use spectrum_ui::{
     IconButton, IconLabel as _, IconName, PillButton, SpectrumIcon, TITLE_BAR_HEIGHT, TitleBar,
@@ -37,11 +39,11 @@ impl Editor {
 
     fn status(&self) -> &'static str {
         if self.disk != Disk::InStep {
-            "Not saved"
+            t(Key::NotSaved)
         } else if self.session.is_changed() || self.saving {
-            "Saving…"
+            t(Key::Saving)
         } else {
-            "Saved"
+            t(Key::Saved)
         }
     }
 }
@@ -117,10 +119,13 @@ impl ComposerView {
             }
         }
         if editor.session.drawable() {
-            for (tab, name) in [(Tab::Draw, "Draw"), (Tab::Code, "Code")] {
+            for (tab, id, name) in [
+                (Tab::Draw, "draw", t(Key::Draw)),
+                (Tab::Code, "code", t(Key::Code)),
+            ] {
                 left = left.child(tag_button(
                     theme,
-                    name,
+                    id,
                     name,
                     editor.tab == tab,
                     cx.listener(move |this, _, window, cx| this.set_tab(tab, window, cx)),
@@ -147,7 +152,7 @@ impl ComposerView {
                     div().opacity(dim(editor.session.can_undo())).child(
                         IconButton::plain("undo", IconName::Undo2, theme)
                             .size(24.)
-                            .tooltip("Undo")
+                            .tooltip(t(Key::Undo))
                             .on_click(
                                 cx.listener(|this, _, window, cx| this.step(true, window, cx)),
                             ),
@@ -157,7 +162,7 @@ impl ComposerView {
                     div().opacity(dim(editor.session.can_redo())).child(
                         IconButton::plain("redo", IconName::Redo2, theme)
                             .size(24.)
-                            .tooltip("Redo")
+                            .tooltip(t(Key::Redo))
                             .on_click(
                                 cx.listener(|this, _, window, cx| this.step(false, window, cx)),
                             ),
@@ -176,7 +181,7 @@ impl ComposerView {
             right = right.child(tag_button(
                 theme,
                 "style",
-                "Style",
+                t(Key::Style),
                 false,
                 cx.listener(|this, _, window, cx| {
                     if let Some(editor) = this.editor_mut() {
@@ -193,24 +198,24 @@ impl ComposerView {
                     tag_button(
                         theme,
                         "compile",
-                        "▶ Compile",
+                        t(Key::CompileNow),
                         false,
                         cx.listener(|this, _, window, cx| this.compile(window, cx)),
                     )
-                    .tooltip(tip("Compile the preview now")),
+                    .tooltip(tip(t(Key::CompileTip))),
                 );
             }
             right = right.child(tag_button(
                 theme,
                 "save",
-                "Save",
+                t(Key::Save),
                 false,
                 cx.listener(|this, _, window, cx| this.refresh(window, cx)),
             ));
         }
         right
             .child(
-                PillButton::primary("insert", "Insert")
+                PillButton::primary("insert", t(Key::Insert))
                     .on_click(cx.listener(|this, _, window, cx| this.insert(window, cx))),
             )
             .child(Self::more_menu(editor, roomy, compiles, theme, cx))
@@ -239,7 +244,7 @@ impl ComposerView {
         let importable = plots && editor.session.can_draw();
         spectrum_ui::icon_menu_button(
             "composer-more",
-            "More diagram actions",
+            t(Key::MoreActions),
             icon(IconName::Ellipsis, 15., theme.text_secondary),
             move |mut menu, _, _| {
                 let item =
@@ -255,50 +260,50 @@ impl ComposerView {
                     };
                 if !roomy {
                     if compiles {
-                        menu = menu.item(item("Compile", true, super::ComposerView::compile));
+                        menu = menu.item(item(t(Key::Compile), true, super::ComposerView::compile));
                     }
                     menu = menu
-                        .item(item("Save", true, super::ComposerView::refresh))
+                        .item(item(t(Key::Save), true, super::ComposerView::refresh))
                         .separator();
                 }
                 if plots {
                     menu = menu
-                        .item(item("Import table…", importable, |t, _, cx| {
+                        .item(item(t(Key::ImportTable), importable, |t, _, cx| {
                             t.open_import_table(cx);
                         }))
                         .separator();
                 }
-                menu.item(item("Copy", selected, |t, _, cx| {
+                menu.item(item(t(Key::Copy), selected, |t, _, cx| {
                     t.copy(cx);
                 }))
-                .item(item("Paste", can_paste, |t, w, cx| {
+                .item(item(t(Key::Paste), can_paste, |t, w, cx| {
                     let clip = t.editor().and_then(|e| e.clipboard.clone());
                     t.paste(clip, w, cx);
                 }))
-                .item(item("Duplicate", selected, |t, w, cx| {
+                .item(item(t(Key::Duplicate), selected, |t, w, cx| {
                     let clip = t.editor().and_then(|e| e.session.copy(&e.selection));
                     t.paste(clip, w, cx);
                 }))
-                .item(item("Delete the selection", selected, |t, w, cx| {
+                .item(item(t(Key::DeleteSelection), selected, |t, w, cx| {
                     t.remove(w, cx);
                 }))
                 .separator()
-                .item(item("Export as PDF…", exportable, |t, w, cx| {
+                .item(item(t(Key::ExportPdf), exportable, |t, w, cx| {
                     t.export(false, w, cx);
                 }))
-                .item(item("Export as PNG image…", exportable, |t, w, cx| {
+                .item(item(t(Key::ExportPng), exportable, |t, w, cx| {
                     t.export(true, w, cx);
                 }))
                 .separator()
-                .item(item("Diagram composer settings…", true, |_, _, cx| {
+                .item(item(t(Key::ComposerSettings), true, |_, _, cx| {
                     cx.emit(ComposerEvent::OpenSettings);
                 }))
-                .item(item("New diagram…", true, |t, w, cx| {
+                .item(item(t(Key::NewDiagram), true, |t, w, cx| {
                     t.flush();
                     t.show_gallery(w, cx);
                 }))
                 .separator()
-                .item(item("Delete this diagram…", true, |t, w, cx| {
+                .item(item(t(Key::DeleteDiagram), true, |t, w, cx| {
                     t.delete(w, cx);
                 }))
             },
@@ -331,16 +336,16 @@ impl ComposerView {
             Disk::DeletedOutside => out.push(banner(
                 theme,
                 true,
-                format!("{name} was deleted outside the composer."),
-                vec![button("keep", "Save it again", Self::keep_mine, cx)],
+                tf(Key::DeletedOutside, &[("name", &name)]),
+                vec![button("keep", t(Key::SaveAgain), Self::keep_mine, cx)],
             )),
             Disk::ChangedOutside => out.push(banner(
                 theme,
                 true,
-                format!("{name} was changed outside the composer."),
+                tf(Key::ChangedOutside, &[("name", &name)]),
                 vec![
-                    button("keep", "Keep this version", Self::keep_mine, cx),
-                    button("reload", "Open the changed file", Self::reload, cx),
+                    button("keep", t(Key::KeepThisVersion), Self::keep_mine, cx),
+                    button("reload", t(Key::OpenChanged), Self::reload, cx),
                 ],
             )),
         }
@@ -348,30 +353,31 @@ impl ComposerView {
         let redraw = |cx: &mut Context<Self>| {
             button(
                 "redraw",
-                "Redraw from the canvas (replaces your edits)",
+                t(Key::Redraw),
                 Self::redraw,
                 cx,
             )
         };
         if let Some(error) = session.paused() {
-            let line = error
-                .line
-                .map(|l| format!(" (line {l})"))
-                .unwrap_or_default();
+            let message = &error.message;
+            let waiting = match error.line {
+                Some(line) => tf(
+                    Key::PausedAtLine,
+                    &[("message", message), ("line", &line)],
+                ),
+                None => tf(Key::Paused, &[("message", message)]),
+            };
             out.push(banner(
                 theme,
                 false,
-                format!(
-                    "The canvas is waiting for the code: {}{line}",
-                    error.message
-                ),
+                waiting,
                 vec![redraw(cx)],
             ));
         } else if session.drawable() && session.edited_by_hand() && editor.edited_note {
             let kept = match session.raw_lines() {
-                0 => "Edited by hand: the canvas follows the code.".to_owned(),
-                1 => "Edited by hand: + 1 raw line preserved, as it is.".to_owned(),
-                n => format!("Edited by hand: + {n} raw lines preserved, as they are."),
+                0 => t(Key::EditedByHand).to_owned(),
+                1 => t(Key::EditedOneRawLine).to_owned(),
+                n => tf(Key::EditedRawLines, &[("n", &n)]),
             };
             out.push(banner(
                 theme,
@@ -381,7 +387,7 @@ impl ComposerView {
                     redraw(cx),
                     button(
                         "keep-code",
-                        "Keep as code",
+                        t(Key::KeepAsCode),
                         |this, _, cx| {
                             if let Some(editor) = this.editor_mut() {
                                 editor.edited_note = false;
@@ -396,21 +402,17 @@ impl ComposerView {
         if !session.drawable() {
             let why = match (session.opened(), editor.parent_studio(), session.language()) {
                 (_, _, DiagramLanguage::Mermaid) => {
-                    "Mermaid diagrams are written as text and rendered to the preview.".to_owned()
+                    t(Key::MermaidAsText).to_owned()
                 }
                 (Opened::NoStudio, Some(studio), _)
                     if self.options.studios.get(studio).is_some() =>
                 {
-                    format!(
-                        "{} doesn’t draw everything in this drawing yet, so it opens as code. The drawing is kept as it is.",
-                        studio.name()
-                    )
+                    tf(Key::StudioPartial, &[("studio", &studio.name())])
                 }
-                (Opened::NoStudio, Some(studio), _) => format!(
-                    "{} isn’t in this build yet, so this drawing opens as code. The drawing is kept as it is.",
-                    studio.name()
-                ),
-                _ => "This file has no drawing Spectrum can open, so it opens as code.".to_owned(),
+                (Opened::NoStudio, Some(studio), _) => {
+                    tf(Key::StudioMissing, &[("studio", &studio.name())])
+                }
+                _ => t(Key::NoDrawing).to_owned(),
             };
             out.push(banner(theme, false, why, Vec::new()));
         }
@@ -545,13 +547,13 @@ impl ComposerView {
             div()
                 .text_size(px(11.))
                 .text_color(theme.text_secondary)
-                .child("Grid"),
+                .child(t(Key::Grid)),
             move |menu, _, _| {
                 let kinds = [
-                    (ComposerGrid::MajorDots, "Dots, a larger dot every few"),
-                    (ComposerGrid::MajorLines, "Dots, a line every few"),
-                    (ComposerGrid::Lines, "Grid lines"),
-                    (ComposerGrid::Dots, "Dots only"),
+                    (ComposerGrid::MajorDots, t(Key::GridMajorDots)),
+                    (ComposerGrid::MajorLines, t(Key::GridMajorLines)),
+                    (ComposerGrid::Lines, t(Key::GridLines)),
+                    (ComposerGrid::Dots, t(Key::GridDots)),
                 ];
                 let mut menu = menu;
                 for (kind, label) in kinds {
@@ -569,7 +571,7 @@ impl ComposerView {
                 let (minimap, dark) = (view.clone(), view.clone());
                 menu.separator()
                     .item(
-                        PopupMenuItem::new("Minimap")
+                        PopupMenuItem::new(t(Key::Minimap))
                             .checked(prefs.minimap)
                             .on_click(move |_, _, cx| {
                                 let _ = minimap.update(cx, |this, cx| {
@@ -578,7 +580,7 @@ impl ComposerView {
                             }),
                     )
                     .item(
-                        PopupMenuItem::new("Dark canvas")
+                        PopupMenuItem::new(t(Key::DarkCanvas))
                             .checked(prefs.dark)
                             .on_click(move |_, _, cx| {
                                 let _ = dark.update(cx, |this, cx| {
@@ -607,16 +609,16 @@ impl ComposerView {
             .text_size(px(11.))
             .text_color(theme.text_secondary)
             .child(
-                step("zoom-out", "−".into(), "Zoom out")
+                step("zoom-out", "−".into(), t(Key::ZoomOut))
                     .on_click(cx.listener(|this, _, _, cx| this.zoom_by(1. / 1.2, cx))),
             )
             .child(div().min_w(px(34.)).text_center().child(zoom))
             .child(
-                step("zoom-in", "+".into(), "Zoom in")
+                step("zoom-in", "+".into(), t(Key::ZoomIn))
                     .on_click(cx.listener(|this, _, _, cx| this.zoom_by(1.2, cx))),
             )
             .child(
-                step("zoom-fit", "Fit".into(), "Fit to the window")
+                step("zoom-fit", t(Key::Fit).into(), t(Key::FitHint))
                     .on_click(cx.listener(|this, _, _, cx| this.fit(cx))),
             )
             .child(grid_menu)
@@ -692,11 +694,11 @@ impl ComposerView {
                 div()
                     .text_size(px(15.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(format!("Couldn’t open {rel}")),
+                    .child(tf(Key::CouldntOpen, &[("rel", &rel)])),
             )
             .child(div().text_color(theme.text_secondary).child(why.to_owned()))
             .child(
-                PillButton::primary("new-diagram", "Draw a new diagram")
+                PillButton::primary("new-diagram", t(Key::DrawNewDiagram))
                     .on_click(cx.listener(|this, _, window, cx| this.show_gallery(window, cx))),
             )
     }

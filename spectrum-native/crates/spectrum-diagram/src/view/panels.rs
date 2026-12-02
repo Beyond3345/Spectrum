@@ -2,6 +2,8 @@
 //! switch, Find a part…, the parts by group) and the inspector on the right (`SELECTED: …` and its
 //! rows, or the drawing's own style when nothing is selected).
 
+use crate::i18n::{t, tf};
+use spectrum_ui::i18n::diagram::Key;
 use super::canvas::{CanvasColours, paint_glyph};
 use super::widgets::{alpha, heading, tag, tag_button};
 use super::{ComposerView, Editor, FieldInput};
@@ -335,7 +337,7 @@ impl ComposerView {
                 div()
                     .text_size(px(10.5))
                     .text_color(theme.text_tertiary)
-                    .child("The canvas takes changes again once the code reads back."),
+                    .child(t(Key::CodeReadsBack)),
             );
         }
         // the drawing's symbol sets are in its Style: the plan's "Symbol sets…" opens them
@@ -349,7 +351,7 @@ impl ComposerView {
                 tag_button(
                     theme,
                     "symbol-sets",
-                    "Symbol sets…",
+                    t(Key::SymbolSetsButton),
                     false,
                     cx.listener(|this, _, _, cx| this.show_fold(SETS_FOLD, cx)),
                 )
@@ -390,7 +392,11 @@ impl ComposerView {
             .text_color(theme.text_secondary)
             .cursor_pointer()
             .child(if open { "▾" } else { "▸" })
-            .child(div().flex_1().min_w_0().child(fold))
+            .child(div().flex_1().min_w_0().child(if fold == SETS_FOLD {
+                t(Key::SymbolSetsFold)
+            } else {
+                fold
+            }))
             .on_click(cx.listener(move |this, _, _, cx| {
                 if let Some(editor) = this.editor_mut() {
                     editor.folds.insert(fold.to_owned(), !open);
@@ -435,7 +441,7 @@ impl ComposerView {
             .child(tag_button(
                 theme,
                 "command-delete",
-                "Delete",
+                t(Key::Delete),
                 false,
                 cx.listener(|this, _, window, cx| this.remove(window, cx)),
             ))
@@ -455,7 +461,7 @@ impl ComposerView {
             .items_center()
             .gap(px(4.))
             .text_color(theme.text_tertiary)
-            .child(format!("{}:", field.label))
+            .child(tf(Key::FieldLabel, &[("label", &field.label)]))
             // the plan's "Value (siunitx)": what's typed goes in as \qty
             .when(field.kind == FieldKind::Value, |d| {
                 d.child(tag(theme, "siunitx", false))
@@ -626,7 +632,7 @@ impl ComposerView {
             .is_some_and(|s| s.id() == StudioId::Plots)
         {
             panel = panel.child(
-                PillButton::secondary("import-table", "Import table…")
+                PillButton::secondary("import-table", t(Key::ImportTable))
                     .icon(SpectrumIcon::Table)
                     .disabled(!editor.session.can_draw())
                     .on_click(cx.listener(|this, _, _, cx| this.open_import_table(cx))),
@@ -635,9 +641,12 @@ impl ComposerView {
         match editor.inspected() {
             Some(inspector) => {
                 let title = if editor.selection.is_empty() {
-                    "DRAWING STYLE".to_owned()
+                    t(Key::DrawingStyle).to_owned()
                 } else {
-                    format!("SELECTED: {}", inspector.title.to_uppercase())
+                    tf(
+                        Key::SelectedHeading,
+                        &[("name", &inspector.title.to_uppercase())],
+                    )
                 };
                 panel = panel.child(heading(hue, title));
                 if editor.session.can_draw() {
@@ -660,11 +669,11 @@ impl ComposerView {
                 }
             }
             None => {
-                panel = panel.child(heading(hue, "NOTHING SELECTED")).child(
+                panel = panel.child(heading(hue, t(Key::NothingSelected))).child(
                     div()
                         .text_size(px(11.5))
                         .text_color(theme.text_tertiary)
-                        .child("Click a part to change it, or pick one on the left and click the canvas to place it."),
+                        .child(t(Key::ClickAPart)),
                 );
             }
         }
@@ -673,10 +682,11 @@ impl ComposerView {
         if raw > 0 {
             panel = panel.child(div().flex().child(tag(
                 theme,
-                format!(
-                    "+ {raw} raw line{} preserved",
-                    if raw == 1 { "" } else { "s" }
-                ),
+                if raw == 1 {
+                    t(Key::RawLinePreserved).to_owned()
+                } else {
+                    tf(Key::RawLinesPreserved, &[("n", &raw)])
+                },
                 false,
             )));
         }
@@ -698,7 +708,7 @@ impl ComposerView {
                 .border_color(theme.border)
                 .text_size(px(10.5))
                 .text_color(theme.text_tertiary)
-                .child(format!("Output: {output}")),
+                .child(tf(Key::Output, &[("output", &output)])),
         )
     }
 }

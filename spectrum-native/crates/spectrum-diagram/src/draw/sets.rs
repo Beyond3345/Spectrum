@@ -3,7 +3,9 @@
 //! circuitikz shapes (MU Style). No package's drawing ships with Spectrum: these are the sets
 //! Spectrum itself defines, written into the figure that uses them.
 
+use crate::i18n::{t, tf};
 use serde_json::{Map, Value};
+use spectrum_ui::i18n::diagram::Key;
 use std::sync::LazyLock;
 
 static DATA: LazyLock<Value> = LazyLock::new(|| {
@@ -183,16 +185,20 @@ pub fn shape_definitions<S: AsRef<str>>(keys: &[S]) -> Vec<String> {
 pub fn set_loads(id: &str) -> String {
     let Some(set) = set(id).or_else(|| id.starts_with("circuitikz-").then(|| set("circuitikz"))?)
     else {
-        return "TikZ only".to_owned();
+        return t(Key::TikzOnly).to_owned();
     };
     let words: Vec<String> = set
         .packages()
         .into_iter()
         .map(str::to_owned)
-        .chain(set.libraries().into_iter().map(|l| format!("{l} library")))
+        .chain(
+            set.libraries()
+                .into_iter()
+                .map(|l| tf(Key::LibraryLoads, &[("name", &l)])),
+        )
         .collect();
     if words.is_empty() {
-        "TikZ only".to_owned()
+        t(Key::TikzOnly).to_owned()
     } else {
         words.join(", ")
     }
@@ -213,47 +219,47 @@ pub struct Clash {
 
 /// `(the project loads, a library, the figure writes, message, fixed)`: only the pairs that come out
 /// wrong, usually silently (checked in TeX Live 2026 by 2.8).
-const CLASHES: [(&str, bool, &str, &str, bool); 6] = [
+const CLASHES: [(&str, bool, &str, Key, bool); 6] = [
     (
         "stanli",
         false,
         "circuitikz",
-        "Springs draw wrongly when stanli is loaded.",
+        Key::ClashStanli,
         false,
     ),
     (
         "kinematikz",
         false,
         "circuitikz",
-        "kinematikz changes circuitikz’s ground symbol.",
+        Key::ClashKinematikz,
         false,
     ),
     (
         "circuits.ee.IEC",
         true,
         "circuitikz",
-        "The circuits.ee.IEC library changes circuitikz’s parts. Load it before circuitikz, or insert the figure as an image.",
+        Key::ClashIec,
         false,
     ),
     (
         "quantikz",
         false,
         "tikz-cd",
-        "quantikz restyles every tikz-cd diagram, this one included.",
+        Key::ClashQuantikz,
         false,
     ),
     (
         "chronology",
         false,
         "siunitx",
-        "chronology and siunitx cannot load together. Write the value without a unit, or insert the figure as an image.",
+        Key::ClashChronology,
         false,
     ),
     (
         "physics",
         false,
         "siunitx",
-        "physics has its own \\qty, so Insert writes the figure’s values with siunitx’s \\SI instead.",
+        Key::ClashPhysics,
         true,
     ),
 ];
@@ -272,11 +278,11 @@ pub fn clashes_with(writes: &[&str], packages: &Names, libraries: &Names) -> Vec
         })
         .map(|(loads, library, _, message, fixed)| Clash {
             with: if *library {
-                format!("the {loads} library")
+                tf(Key::TheLibrary, &[("name", loads)])
             } else {
                 (*loads).to_owned()
             },
-            message,
+            message: t(*message),
             fixed: *fixed,
         })
         .collect()
@@ -295,13 +301,13 @@ pub fn set_status(
         .unwrap_or_default();
     let clash = project.and_then(|(p, l)| clashes_with(&packages, p, l).into_iter().next());
     let status = if in_use {
-        "In use in this drawing".to_owned()
+        t(Key::SetInUse).to_owned()
     } else if project.is_none() {
-        "Checking your preamble…".to_owned()
+        t(Key::CheckingPreamble).to_owned()
     } else if let Some(c) = &clash {
-        format!("Clashes with {} in your preamble", c.with)
+        tf(Key::ClashesWith, &[("with", &c.with)])
     } else {
-        "Ready".to_owned()
+        t(Key::SetReady).to_owned()
     };
     (format!("{} · {status}", set_loads(id)), clash)
 }

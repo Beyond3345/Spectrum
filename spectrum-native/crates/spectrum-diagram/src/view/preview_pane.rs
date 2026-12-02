@@ -3,6 +3,8 @@
 //! with each error's line a button into the code. The last good picture stays while a new compile
 //! runs. The bar folds the pane away.
 
+use crate::i18n::{t, tf};
+use spectrum_ui::i18n::diagram::Key;
 use super::widgets::tag_button;
 use super::{ComposerView, Editor};
 use crate::format::DiagramLanguage;
@@ -46,9 +48,9 @@ impl ComposerView {
         let troubled = preview.troubled();
         let status = preview.status_line(stale);
         let hint = match editor.session.language() {
-            DiagramLanguage::Typst => "live, through Typst",
-            DiagramLanguage::Mermaid => "live, through Mermaid",
-            DiagramLanguage::Tikz => "live, through your document’s TeX",
+            DiagramLanguage::Typst => t(Key::LiveTypst),
+            DiagramLanguage::Mermaid => t(Key::LiveMermaid),
+            DiagramLanguage::Tikz => t(Key::LiveTex),
         };
         let chevron = if editor.preview_open {
             IconName::ChevronDown
@@ -87,7 +89,7 @@ impl ComposerView {
                         div()
                             .flex_none()
                             .font_weight(FontWeight::BOLD)
-                            .child("Compiled Preview"),
+                            .child(t(Key::CompiledPreview)),
                     )
                     .child(match &status {
                         Some(status) => div()
@@ -109,7 +111,7 @@ impl ComposerView {
                             .min_w_0()
                             .truncate()
                             .text_color(theme.text_tertiary)
-                            .child(format!("({hint})")),
+                            .child(tf(Key::Hint, &[("hint", &hint)])),
                     }),
             );
         if !preview.log.is_empty() {
@@ -121,9 +123,9 @@ impl ComposerView {
                     .text_color(theme.text_tertiary)
                     .hover(|s| s.text_color(theme.text))
                     .child(if editor.log_open {
-                        "Hide the log ▴"
+                        t(Key::HideLog)
                     } else {
-                        "Show the log ▾"
+                        t(Key::ShowLog)
                     })
                     .on_click(cx.listener(|this, _, _, cx| {
                         if let Some(editor) = this.editor_mut() {
@@ -155,7 +157,7 @@ impl ComposerView {
                         preview
                             .failure
                             .clone()
-                            .unwrap_or_else(|| "No PDF was produced.".to_owned()),
+                            .unwrap_or_else(|| t(Key::NoPdf).to_owned()),
                     )
                     .into_any_element(),
             );
@@ -176,7 +178,7 @@ impl ComposerView {
                     card = card.child(tag_button(
                         theme,
                         ("error-line", ix),
-                        format!("line {line}"),
+                        tf(Key::ErrorLine, &[("line", &line)]),
                         false,
                         cx.listener(move |this, _, window, cx| this.jump_to(line, window, cx)),
                     ));
@@ -232,7 +234,7 @@ impl ComposerView {
             None if preview.status == PreviewStatus::Idle => div()
                 .text_size(px(11.5))
                 .text_color(theme.text_tertiary)
-                .child("The compiled diagram shows here.")
+                .child(t(Key::PreviewEmpty))
                 .into_any_element(),
             None => div().into_any_element(),
         };
