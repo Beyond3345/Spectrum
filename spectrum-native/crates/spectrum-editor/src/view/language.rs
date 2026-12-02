@@ -445,7 +445,10 @@ impl EditorView {
                             .pb(px(6.))
                             .text_size(px(12.))
                             .text_color(theme.text_secondary)
-                            .child("No suggestions"),
+                            .child(spectrum_ui::tr(
+                                cx,
+                                spectrum_ui::i18n::editor::Key::NoSuggestions,
+                            )),
                     )
                 })
                 .children(rows)

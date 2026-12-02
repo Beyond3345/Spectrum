@@ -24,6 +24,7 @@ codebook-tree-sitter-latex.workspace = true
 codebook-tree-sitter-typst.workspace = true
 tree-sitter-md.workspace = true
 spectrum-core.workspace = true
+spectrum-i18n.workspace = true
 spectrum-theme.workspace = true
 spectrum-ui.workspace = true
 

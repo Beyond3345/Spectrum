@@ -19,8 +19,10 @@ use spectrum_lsp::lsp_types::{ExecuteCommandParams, request::ExecuteCommand};
 use spectrum_pdf::{PdfPanelEvent, SidebarTab, Zoom};
 use spectrum_theme::SpectrumTheme;
 use spectrum_ui::IconLabel as _;
+use spectrum_ui::i18n::pdf::Key as T;
 use spectrum_ui::menu::PopupMenuItem;
 use spectrum_ui::{Tone, menu_button, show_notice};
+use spectrum_ui::{tr, tr_fill};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -470,17 +472,16 @@ impl WorkspaceView {
                         .find(|rel| docs.contains(rel))
                 })
                 .await;
-            let _ = this.update_in(cx, |this, window, cx| match linked {
-                Some(rel) => this.show_pdf_of(rel, window, cx),
-                None => show_notice(
-                    window,
-                    cx,
-                    &spectrum_core::UserNotice::new(
-                        "That link goes to another document",
-                        "Its PDF isn’t one of this project’s; open it from the page bar.",
-                    ),
-                    Tone::Info,
-                ),
+            let _ = this.update_in(cx, |this, window, cx| {
+                if let Some(rel) = linked {
+                    this.show_pdf_of(rel, window, cx);
+                } else {
+                    let notice = spectrum_core::UserNotice::new(
+                        tr(cx, T::LinkElsewhere),
+                        tr(cx, T::LinkElsewhereDetail),
+                    );
+                    show_notice(window, cx, &notice, Tone::Info);
+                }
             });
         })
         .detach();
@@ -589,24 +590,23 @@ impl WorkspaceView {
             self.pdf_doc.as_deref(),
             self.main_file.as_deref(),
         );
+        let (no_folder, not_copied) = (tr(cx, T::NoDownloadsFolder), tr(cx, T::CopyFailed));
         cx.spawn_in(window, async move |_, cx| {
             let copied = cx
                 .background_executor()
                 .spawn(async move {
-                    let dir = downloads_dir().ok_or("There’s no Downloads folder.")?;
+                    let dir = downloads_dir().ok_or(no_folder)?;
                     let to = download_path(&dir, &format!("{stem}.pdf"));
-                    std::fs::copy(&from, &to).map_err(|_| "The PDF couldn’t be copied there.")?;
+                    std::fs::copy(&from, &to).map_err(|_| not_copied)?;
                     Ok::<_, &str>(to)
                 })
                 .await;
             let _ = cx.update(|window, cx| match copied {
                 Ok(to) => cx.reveal_path(&to),
-                Err(why) => show_notice(
-                    window,
-                    cx,
-                    &spectrum_core::UserNotice::new("Couldn’t download the PDF", why),
-                    Tone::Error,
-                ),
+                Err(why) => {
+                    let notice = spectrum_core::UserNotice::new(tr(cx, T::DownloadFailed), why);
+                    show_notice(window, cx, &notice, Tone::Error);
+                }
             });
         })
         .detach();
@@ -643,12 +643,17 @@ impl WorkspaceView {
             return;
         };
         let why = if self.server(ServerKind::Tinymist).is_none() {
-            Some(if toolchain_has_tinymist() {
-                "Tinymist is starting or has stopped; Live shows once it answers.".to_owned()
-            } else {
-                "Live needs Tinymist, which isn’t on this computer yet. Download it in Settings › Engines."
-                    .to_owned()
-            })
+            Some(
+                tr(
+                    cx,
+                    if toolchain_has_tinymist() {
+                        T::LiveStarting
+                    } else {
+                        T::LiveNeedsTinymist
+                    },
+                )
+                .to_owned(),
+            )
         } else {
             None
         };
@@ -706,12 +711,10 @@ impl WorkspaceView {
                         }
                     }
                     Ok(Ok(_)) => {
-                        live.why = Some(
-                            "Tinymist couldn’t lay the document out; the last layout shows.".into(),
-                        );
+                        live.why = Some(tr(cx, T::LiveLayoutFailed).into());
                     }
                     Ok(Err(err)) => {
-                        live.why = Some(format!("Tinymist couldn’t lay the document out: {err}"));
+                        live.why = Some(tr_fill(cx, T::LiveLayoutError, &[("error", &err)]));
                     }
                     Err(err) => live.why = Some(err.to_string()),
                 }
@@ -778,20 +781,18 @@ impl WorkspaceView {
                 .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
         };
         let (text, why, back) = if let Some(live) = &self.extras.live {
-            let text = live.why.clone().unwrap_or_else(|| {
-                format!(
-                    "Live: {} as you type, laid out by Tinymist",
-                    name(&live.doc)
-                )
-            });
-            (text, live.why.is_some(), "Back to the PDF")
+            let text = live
+                .why
+                .clone()
+                .unwrap_or_else(|| tr_fill(cx, T::LiveShowing, &[("doc", &name(&live.doc))]));
+            (text, live.why.is_some(), tr(cx, T::BackToPdf))
         } else {
             let (preview, _) = self.extras.preview.as_ref()?;
             let doc = name(preview.read(cx).doc());
             (
-                format!("Preview of {doc} as you type"),
+                tr_fill(cx, T::MarkdownPreviewing, &[("doc", &doc)]),
                 false,
-                "Show the PDF",
+                tr(cx, T::ShowPdf),
             )
         };
         let hover = theme.bg_hover;
@@ -992,7 +993,8 @@ fn accessory(weak: &WeakEntity<WorkspaceView>, has_pdf: bool, cx: &mut App) -> A
                 .when(!live, |d| d.text_color(theme.text_secondary))
                 .hover(|s| s.bg(theme.bg_hover))
                 .cursor_pointer()
-                .child("Live")
+                .whitespace_nowrap()
+                .child(tr(cx, T::Live))
                 .on_click(on(WorkspaceView::toggle_live)),
         );
     }
@@ -1004,11 +1006,14 @@ fn accessory(weak: &WeakEntity<WorkspaceView>, has_pdf: bool, cx: &mut App) -> A
             } else {
                 "icons/eye.svg"
             },
-            if preview {
-                "Hide the preview"
-            } else {
-                "Show the preview"
-            },
+            tr(
+                cx,
+                if preview {
+                    T::HidePreview
+                } else {
+                    T::ShowPreview
+                },
+            ),
             preview,
             &theme,
             on(WorkspaceView::toggle_preview),
@@ -1018,7 +1023,7 @@ fn accessory(weak: &WeakEntity<WorkspaceView>, has_pdf: bool, cx: &mut App) -> A
         row = row.child(icon_button(
             "pdf-download",
             "icons/ui/download.svg",
-            "Download PDF",
+            tr(cx, T::DownloadPdf),
             false,
             &theme,
             on(WorkspaceView::download_pdf),

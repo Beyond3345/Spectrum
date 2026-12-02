@@ -10,6 +10,8 @@ use gpui::{
 use spectrum_core::AppSettings;
 use spectrum_core::settings::EditorKeymap;
 use spectrum_theme::{RADIUS_CONTROL, SpectrumTheme};
+use spectrum_ui::i18n::editor::Key as T;
+use spectrum_ui::{tr, tr_fill};
 
 use super::EditorView;
 use super::movement::{Motion, word_after};
@@ -444,12 +446,15 @@ impl EditorView {
                 VimMode::Insert => Some((theme.accent_soft, theme.accent)),
                 VimMode::Visual | VimMode::VisualLine => Some((theme.purple_soft, theme.purple)),
             };
-            let detail = vim.message.clone().unwrap_or_else(|| vim.pending());
-            (vim.mode().label(), detail, tint)
+            let detail = vim.message.as_ref().map_or_else(
+                || vim.pending(),
+                |(key, named)| tr_fill(cx, *key, &[("command", named), ("pattern", named)]),
+            );
+            (tr(cx, vim.mode().label()), detail, tint)
         } else if KeyMode::get(cx) == KeyMode::Emacs {
             let detail = match (self.emacs.prefix, self.emacs.mark) {
                 (Some(p), _) => format!("{}-", p.replace("ctrl-", "C-").replace("alt-", "M-")),
-                (None, true) => "Mark set".into(),
+                (None, true) => tr(cx, T::EmacsMarkSet).into(),
                 (None, false) => return None,
             };
             ("Emacs", detail, None)
@@ -469,7 +474,7 @@ impl EditorView {
                 .border_1()
                 .border_color(theme.border)
                 .text_size(px(11.))
-                .child(div().text_color(fg).child(label))
+                .child(div().whitespace_nowrap().text_color(fg).child(label))
                 .when(!detail.is_empty(), |d| {
                     d.child(
                         div()

@@ -37,6 +37,30 @@ pub enum PdfError {
     Closed,
 }
 
+impl PdfError {
+    /// What the pane says, in the UI's language (`Display` stays English, for the logs).
+    pub fn message(&self, locale: spectrum_ui::i18n::Locale) -> String {
+        use spectrum_ui::i18n::Message as _;
+        use spectrum_ui::i18n::pdf::Key as T;
+        match self {
+            Self::NoLibrary(path) => T::ErrorNoLibrary.fill(locale, &[("path", path)]),
+            Self::Library { path, detail } => {
+                T::ErrorLibrary.fill(locale, &[("path", &path.display()), ("detail", detail)])
+            }
+            Self::Open { path, detail } => {
+                T::ErrorOpen.fill(locale, &[("path", &path.display()), ("detail", detail)])
+            }
+            Self::Render { page, detail } => {
+                T::ErrorRender.fill(locale, &[("page", page), ("detail", detail)])
+            }
+            Self::Text { page, detail } => {
+                T::ErrorText.fill(locale, &[("page", page), ("detail", detail)])
+            }
+            Self::Closed => T::ErrorClosed.text(locale).to_owned(),
+        }
+    }
+}
+
 /// One open document. A reload is a new one, so it doubles as the document's version.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct DocId(u64);

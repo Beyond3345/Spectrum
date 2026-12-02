@@ -13,6 +13,7 @@ pub(crate) use latex::{re, without_comments};
 pub use typst::{definitions_in as typst_definitions, own_labels as typst_labels};
 
 use crate::{Language, UserSnippet};
+use spectrum_i18n::Locale;
 
 /// What an item is, for its icon.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -140,6 +141,8 @@ pub struct CompletionRequest {
     /// Asked for (Ctrl-Space) rather than opened by typing: user snippets join the list.
     pub explicit: bool,
     pub snippets: Vec<UserSnippet>,
+    /// The UI's language, for the items' notes.
+    pub locale: Locale,
 }
 
 /// Spectrum's own completions at the cursor; empty where it has none.
@@ -152,19 +155,23 @@ pub fn complete(request: &CompletionRequest, project: &ProjectWords) -> Vec<Comp
         return Vec::new();
     }
     let mut items = match request.language {
-        Some(Language::Latex) => latex::complete(text, cursor, project, &request.file, true),
-        Some(Language::Bibtex) => latex::complete(text, cursor, project, &request.file, false),
+        Some(Language::Latex) => {
+            latex::complete(text, cursor, project, &request.file, true, request.locale)
+        }
+        Some(Language::Bibtex) => {
+            latex::complete(text, cursor, project, &request.file, false, request.locale)
+        }
         Some(Language::Markdown) => {
             let mut items = typst::references(text, cursor, project, &request.file, true);
             if items.is_empty() {
-                items = latex::complete_markdown(text, cursor, project);
+                items = latex::complete_markdown(text, cursor, project, request.locale);
             }
             items
         }
         Some(Language::Typst) => {
             let mut items = typst::references(text, cursor, project, &request.file, false);
             if items.is_empty() {
-                items = typst::definitions(text, cursor, project, &request.file);
+                items = typst::definitions(text, cursor, project, &request.file, request.locale);
             }
             items
         }
