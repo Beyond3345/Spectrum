@@ -6,8 +6,9 @@ use gpui_kit::{
     prelude::*, px,
 };
 use spectrum_theme::{RADIUS_CONTROL, SpectrumTheme};
+use spectrum_ui::i18n::agents::Key as T;
 use spectrum_ui::input::Textarea;
-use spectrum_ui::{Icon, IconName, SpectrumIcon, icon};
+use spectrum_ui::{Icon, IconName, SpectrumIcon, icon, tr, tr_fill};
 
 use super::panel::AgentPanel;
 use super::thread::StoredAsk;
@@ -117,7 +118,7 @@ impl AgentPanel {
                 let mut card = card_box(theme).child(
                     div()
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child("Review the agent’s plan"),
+                        .child(tr(cx, T::ReviewPlan)),
                 );
                 if let Some(editing) = &self.plan.editing {
                     card = card.child(Textarea::new(editing));
@@ -172,15 +173,18 @@ impl AgentPanel {
                         .flex_wrap()
                         .gap(px(6.))
                         .child(
-                            button("agent-plan-run", "Approve and run", Tone::Apply, theme)
-                                .on_click(
-                                    cx.listener(|this, _, _, cx| this.approve_plan(false, cx)),
-                                ),
+                            button(
+                                "agent-plan-run",
+                                tr(cx, T::ApproveAndRun),
+                                Tone::Apply,
+                                theme,
+                            )
+                            .on_click(cx.listener(|this, _, _, cx| this.approve_plan(false, cx))),
                         )
                         .child(
                             button(
                                 "agent-plan-each",
-                                "Approve, ask before each file",
+                                tr(cx, T::ApproveEachFile),
                                 Tone::Plain,
                                 theme,
                             )
@@ -188,19 +192,33 @@ impl AgentPanel {
                         )
                         .when(!editing, |d| {
                             d.child(
-                                button("agent-plan-edit", "Edit as text", Tone::Plain, theme)
-                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                button(
+                                    "agent-plan-edit",
+                                    tr(cx, T::EditAsText),
+                                    Tone::Plain,
+                                    theme,
+                                )
+                                .on_click(cx.listener(
+                                    move |this, _, window, cx| {
                                         this.edit_plan(&steps, window, cx);
-                                    })),
+                                    },
+                                )),
                             )
                         })
                         .child(
-                            button("agent-plan-more", "Keep planning", Tone::Plain, theme)
-                                .on_click(cx.listener(|this, _, window, cx| {
+                            button(
+                                "agent-plan-more",
+                                tr(cx, T::KeepPlanning),
+                                Tone::Plain,
+                                theme,
+                            )
+                            .on_click(cx.listener(
+                                |this, _, window, cx| {
                                     this.plan_first = true;
                                     this.dismiss_ask(cx);
                                     this.focus_input(window, cx);
-                                })),
+                                },
+                            )),
                         ),
                 )
                 .into_any_element()
@@ -241,7 +259,7 @@ impl AgentPanel {
                         .gap(px(6.))
                         .child(div().flex_1().min_w_0().child(Textarea::new(&self.answer)))
                         .child(
-                            button("agent-answer", "Answer", Tone::Apply, theme).on_click(
+                            button("agent-answer", tr(cx, T::Answer), Tone::Apply, theme).on_click(
                                 cx.listener(|this, _, window, cx| {
                                     let text = this.answer.read(cx).value().to_string();
                                     this.answer_ask(&text, window, cx);
@@ -249,25 +267,25 @@ impl AgentPanel {
                             ),
                         )
                         .child(
-                            button("agent-dismiss", "Cancel", Tone::Plain, theme)
+                            button("agent-dismiss", tr(cx, T::Cancel), Tone::Plain, theme)
                                 .on_click(cx.listener(|this, _, _, cx| this.dismiss_ask(cx))),
                         ),
                 )
                 .into_any_element(),
             StoredAsk::Next { path, .. } => card_box(theme)
-                .child(format!(
-                    "The changes to {path} are ready. Review them, then go on to the next file."
-                ))
+                .child(tr_fill(cx, T::NextFileReady, &[("path", path)]))
                 .child(
                     div()
                         .flex()
                         .flex_wrap()
                         .gap(px(6.))
-                        .child(button("agent-next", "Go on", Tone::Apply, theme).on_click(
-                            cx.listener(|this, _, window, cx| this.answer_ask("", window, cx)),
-                        ))
                         .child(
-                            button("agent-next-stop", "Stop here", Tone::Plain, theme)
+                            button("agent-next", tr(cx, T::GoOn), Tone::Apply, theme).on_click(
+                                cx.listener(|this, _, window, cx| this.answer_ask("", window, cx)),
+                            ),
+                        )
+                        .child(
+                            button("agent-next-stop", tr(cx, T::StopHere), Tone::Plain, theme)
                                 .on_click(cx.listener(|this, _, _, cx| this.dismiss_ask(cx))),
                         ),
                 )

@@ -1,4 +1,5 @@
 use super::*;
+use spectrum_ui::Locale;
 
 fn change(path: &str, original: &str, proposed: &str) -> StoredChange {
     StoredChange {
@@ -180,13 +181,13 @@ fn plan_resume_and_replies() {
     assert!(note.starts_with("The user stopped your last run"));
     assert!(note.contains("read_file main.tex"));
     assert_eq!(
-        turn_reply(true, "", false, true).0,
+        turn_reply(true, "", false, true, Locale::EnAu).0,
         "The changes are ready to review."
     );
     assert_eq!(
-        turn_reply(false, "busy", false, false),
+        turn_reply(false, "busy", false, false, Locale::EnAu),
         ("Request failed: busy".into(), true)
     );
-    assert!(turn_reply(false, "", true, false).1);
+    assert!(turn_reply(false, "", true, false, Locale::EnAu).1);
     assert!(new_id().contains('-'));
 }

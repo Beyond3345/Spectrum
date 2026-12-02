@@ -2,7 +2,7 @@
 
 use super::Key;
 
-#[allow(clippy::match_same_arms)] // different strings that read the same
+#[allow(clippy::match_same_arms, clippy::too_many_lines)] // a table; different strings read the same
 pub(super) fn text(key: Key) -> &'static str {
     match key {
         // The panels and words they share
@@ -189,6 +189,78 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::ContextNote => {
             "At the last turn’s last model call, of the window models.dev gives for the model."
         }
+        // The Spectrum agent's transcript and cards
+        Key::StepReadFile => "Read a file",
+        Key::StepRead => "Read “{about}”",
+        Key::StepListFiles => "List the project’s files",
+        Key::StepListFilesIn => "List the files in “{about}”",
+        Key::StepEditFile => "Edit a file",
+        Key::StepEdit => "Edit “{about}”",
+        Key::StepProposeChange => "Propose a change",
+        Key::StepProposeChangeTo => "Propose a change to “{about}”",
+        Key::StepProposeDeleteFile => "Propose deleting a file",
+        Key::StepProposeDelete => "Propose deleting “{about}”",
+        Key::StepCompile => "Compile the draft",
+        Key::StepCompiled => "Compiled the draft: {line}",
+        Key::StepReadLog => "Read the compile log",
+        Key::StepSearchProject => "Search the project",
+        Key::StepSearchProjectFor => "Search the project for “{about}”",
+        Key::StepProjectMap => "Read the project’s map",
+        Key::StepBibEntries => "List the bibliography",
+        Key::StepSearchBib => "Search the bibliography",
+        Key::StepSearchBibFor => "Search the bibliography for “{about}”",
+        Key::StepSearchWeb => "Search the web",
+        Key::StepSearchWebFor => "Search the web for “{about}”",
+        Key::StepSearchLiterature => "Search the literature",
+        Key::StepSearchLiteratureFor => "Search the literature for “{about}”",
+        Key::StepGetBibtex => "Get BibTeX",
+        Key::StepGetBibtexFor => "Get BibTeX for “{about}”",
+        Key::StepCheckReferences => "Check the references against their sources",
+        Key::StepReadPaper => "Read a paper",
+        Key::StepRecordClaim => "Record a checked claim",
+        Key::StepRecordClaimAt => "Record the claim at “{about}”",
+        Key::StepLoadSkill => "Load a skill",
+        Key::StepLoadSkillNamed => "Load the skill “{about}”",
+        Key::StepReadSkillFile => "Read a skill’s file",
+        Key::StepReadSkillFileNamed => "Read the skill file “{about}”",
+        Key::StepListTodos => "List the to-dos",
+        Key::StepSuggestTodo => "Suggest a to-do",
+        Key::StepSuggestTodoNamed => "Suggest the to-do “{about}”",
+        Key::StepLookAtPage => "Look at a page",
+        Key::StepLookAtFigure => "Look at a figure",
+        Key::StepLookAt => "Look at “{about}”",
+        Key::YouStoppedHere => "You stopped the agent here.",
+        Key::RetryIn => "The provider is busy. Retrying in {s} s, {attempt} of {of}…",
+        Key::RetryNow => "The provider is busy. Trying again, {attempt} of {of}…",
+        Key::StoppedBeforeFinished => "Stopped before the agent finished.",
+        Key::RequestFailed => "Request failed: {error}",
+        Key::AiRequestFailed => "The AI request failed.",
+        Key::NoSettings => "Spectrum couldn’t find its settings.",
+        Key::ChooseModel => "Choose a model for the agent in Settings › AI Providers.",
+        Key::ReviewPlan => "Review the agent’s plan",
+        Key::ApproveAndRun => "Approve and run",
+        Key::ApproveEachFile => "Approve, ask before each file",
+        Key::EditAsText => "Edit as text",
+        Key::KeepPlanning => "Keep planning",
+        Key::Answer => "Answer",
+        Key::Cancel => "Cancel",
+        Key::NextFileReady => {
+            "The changes to {path} are ready. Review them, then go on to the next file."
+        }
+        Key::GoOn => "Go on",
+        Key::StopHere => "Stop here",
+        Key::DidNotCompile => "It didn’t compile.",
+        Key::NoCompilersYet => "The compilers aren’t found yet.",
+        Key::Before => "Before",
+        Key::After => "After",
+        Key::CompilingAsIs => "Compiling the project as it is…",
+        Key::AsIsFailed => "The project as it is didn’t compile.",
+        Key::CompilingWithChanges => "Compiling it with the changes…",
+        Key::WithChangesFailed => "The project with the changes didn’t compile.",
+        Key::SteerNow => "Steer now",
+        Key::Steering => "Steering",
+        Key::Queued => "Queued",
+        Key::Remove => "Remove",
         // Assistant chats
         Key::ChatNotDeleted => "The chat couldn’t be deleted: {error}",
         Key::History => "History",

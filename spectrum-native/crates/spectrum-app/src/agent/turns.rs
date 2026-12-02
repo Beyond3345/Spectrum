@@ -8,7 +8,9 @@ use spectrum_ai::CancellationToken;
 use spectrum_ai::agent::{
     AgentEvent, HistoryMessage, OpenDraft, PlanEntry, ProposedKind, ToolContext, Turn,
 };
+use spectrum_ui::i18n::agents::Key as T;
 use spectrum_ui::input::TextareaState;
+use spectrum_ui::tr_fill;
 
 use super::panel::{AgentPanel, AgentPanelEvent, Next, PlanDraft, Running};
 use super::run::{self, SteerQueue};
@@ -200,6 +202,7 @@ impl AgentPanel {
             conversation,
             cancel: cancel.clone(),
             steer: steer.clone(),
+            locale: spectrum_ui::locale(cx),
         });
         let task = cx.spawn(async move |this, cx| {
             // the turn starts when its future is first polled: both go at once
@@ -216,7 +219,7 @@ impl AgentPanel {
         self.fix_offer = false;
         self.plan = PlanDraft::default();
         self.running = Some(Running {
-            live: LiveRun::default(),
+            live: LiveRun::new(spectrum_ui::locale(cx)),
             cancel,
             steer,
             began: Instant::now(),
@@ -285,7 +288,7 @@ impl AgentPanel {
                 }
                 ChatMessage::new(
                     false,
-                    format!("Request failed: {err}"),
+                    tr_fill(cx, T::RequestFailed, &[("error", &err)]),
                     Some(Meta {
                         error: true,
                         ms: Some(ms),
@@ -305,6 +308,7 @@ impl AgentPanel {
                     &result.reply,
                     stopped,
                     !result.changes.is_empty(),
+                    spectrum_ui::locale(cx),
                 );
                 // messages steered too late wait again; after a turn that ended as it should, the next goes
                 next = super::queue::after_turn(

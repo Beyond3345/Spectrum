@@ -620,7 +620,8 @@ impl AgentPanel {
     }
 
     fn transcript(&self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let mut items = super::transcript::thread_items(&self.thread.messages);
+        let mut items =
+            super::transcript::thread_items(&self.thread.messages, spectrum_ui::locale(cx));
         if let Some(running) = &self.running {
             items.extend(running.live.items.iter().cloned());
         }

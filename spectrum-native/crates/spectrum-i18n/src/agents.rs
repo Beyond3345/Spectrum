@@ -321,6 +321,145 @@ crate::area! {
         ContextNearlyFull,
         /// The context chip's tooltip note.
         ContextNote,
+        // The Spectrum agent's transcript and cards
+        /// A tool card's title.
+        StepReadFile,
+        /// A tool card's title: what it read.
+        StepRead,
+        /// A tool card's title.
+        StepListFiles,
+        /// A tool card's title: a folder.
+        StepListFilesIn,
+        /// A tool card's title.
+        StepEditFile,
+        /// A tool card's title: a file.
+        StepEdit,
+        /// A tool card's title.
+        StepProposeChange,
+        /// A tool card's title: a file.
+        StepProposeChangeTo,
+        /// A tool card's title.
+        StepProposeDeleteFile,
+        /// A tool card's title: a file.
+        StepProposeDelete,
+        /// A tool card's title.
+        StepCompile,
+        /// A tool card's title: the compile's first line.
+        StepCompiled,
+        /// A tool card's title.
+        StepReadLog,
+        /// A tool card's title.
+        StepSearchProject,
+        /// A tool card's title: the words.
+        StepSearchProjectFor,
+        /// A tool card's title.
+        StepProjectMap,
+        /// A tool card's title.
+        StepBibEntries,
+        /// A tool card's title.
+        StepSearchBib,
+        /// A tool card's title: the words.
+        StepSearchBibFor,
+        /// A tool card's title.
+        StepSearchWeb,
+        /// A tool card's title: the words.
+        StepSearchWebFor,
+        /// A tool card's title.
+        StepSearchLiterature,
+        /// A tool card's title: the words.
+        StepSearchLiteratureFor,
+        /// A tool card's title.
+        StepGetBibtex,
+        /// A tool card's title: the work.
+        StepGetBibtexFor,
+        /// A tool card's title.
+        StepCheckReferences,
+        /// A tool card's title.
+        StepReadPaper,
+        /// A tool card's title.
+        StepRecordClaim,
+        /// A tool card's title: where.
+        StepRecordClaimAt,
+        /// A tool card's title.
+        StepLoadSkill,
+        /// A tool card's title: the skill.
+        StepLoadSkillNamed,
+        /// A tool card's title.
+        StepReadSkillFile,
+        /// A tool card's title: the file.
+        StepReadSkillFileNamed,
+        /// A tool card's title.
+        StepListTodos,
+        /// A tool card's title.
+        StepSuggestTodo,
+        /// A tool card's title: the to-do.
+        StepSuggestTodoNamed,
+        /// A tool card's title.
+        StepLookAtPage,
+        /// A tool card's title.
+        StepLookAtFigure,
+        /// A tool card's title: a page or figure.
+        StepLookAt,
+        /// A notice where the user stopped a turn.
+        YouStoppedHere,
+        /// While the agent waits to try a busy provider again.
+        RetryIn,
+        /// While the agent tries a busy provider again.
+        RetryNow,
+        /// A turn stopped with nothing said.
+        StoppedBeforeFinished,
+        /// A turn that failed: the error follows.
+        RequestFailed,
+        /// A failed turn's error with no words.
+        AiRequestFailed,
+        /// A turn couldn't start.
+        NoSettings,
+        /// A turn couldn't start.
+        ChooseModel,
+        /// The plan card's heading.
+        ReviewPlan,
+        /// The plan card's button.
+        ApproveAndRun,
+        /// The plan card's button.
+        ApproveEachFile,
+        /// The plan card's button.
+        EditAsText,
+        /// The plan card's button.
+        KeepPlanning,
+        /// The question card's button.
+        Answer,
+        /// A button that closes a card unanswered.
+        Cancel,
+        /// The card before the next file.
+        NextFileReady,
+        /// The card's button: on to the next file.
+        GoOn,
+        /// The card's button.
+        StopHere,
+        /// Why a side of the comparison has no pages.
+        DidNotCompile,
+        /// Why the comparison has no pages.
+        NoCompilersYet,
+        /// The comparison's column.
+        Before,
+        /// The comparison's column.
+        After,
+        /// The comparison's column while it compiles.
+        CompilingAsIs,
+        /// The comparison's column.
+        AsIsFailed,
+        /// The comparison's column while it compiles.
+        CompilingWithChanges,
+        /// The comparison's column.
+        WithChangesFailed,
+        /// A queued message's button.
+        SteerNow,
+        /// A queued message's state.
+        Steering,
+        /// A queued message's state.
+        Queued,
+        /// A queued message's button.
+        Remove,
         // Assistant chats
         /// A chat that couldn't be deleted.
         ChatNotDeleted,

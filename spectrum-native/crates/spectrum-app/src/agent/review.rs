@@ -570,7 +570,7 @@ impl AgentPanel {
                 .flex()
                 .flex_col()
                 .child(header)
-                .child(match self.compare_view(theme) {
+                .child(match self.compare_view(theme, cx) {
                     Some(compare) => compare,
                     None => list.into_any_element(),
                 })
@@ -649,7 +649,7 @@ impl AgentPanel {
                 .child(
                     button(id("both"), tr(cx, T::TakeBoth), Tone::Plain, theme).on_click(
                         cx.listener(move |this, _, _, cx| {
-                            this.apply_hunk(fi, hi, Some(both.clone()), cx)
+                            this.apply_hunk(fi, hi, Some(both.clone()), cx);
                         }),
                     ),
                 )

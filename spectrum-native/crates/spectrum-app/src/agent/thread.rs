@@ -615,10 +615,18 @@ pub fn resume_note(meta: &Meta) -> String {
 }
 
 /// A turn's outcome as the thread keeps its reply: the words, and whether it shows as a failure.
-pub fn turn_reply(ok: bool, reply: &str, stopped: bool, changed: bool) -> (String, bool) {
+pub fn turn_reply(
+    ok: bool,
+    reply: &str,
+    stopped: bool,
+    changed: bool,
+    locale: spectrum_ui::Locale,
+) -> (String, bool) {
+    use spectrum_ui::Message as _;
+    use spectrum_ui::i18n::agents::Key as T;
     if stopped {
         return if reply.trim().is_empty() {
-            ("Stopped before the agent finished.".into(), true)
+            (T::StoppedBeforeFinished.text(locale).to_owned(), true)
         } else {
             (reply.to_owned(), false)
         };
@@ -634,11 +642,11 @@ pub fn turn_reply(ok: bool, reply: &str, stopped: bool, changed: bool) -> (Strin
         return (text, false);
     }
     let reply = if reply.is_empty() {
-        "The AI request failed."
+        T::AiRequestFailed.text(locale)
     } else {
         reply
     };
-    (format!("Request failed: {reply}"), true)
+    (T::RequestFailed.fill(locale, &[("error", &reply)]), true)
 }
 
 /// The waiting question or plan: the thread's last message's, while not dismissed.
