@@ -127,11 +127,17 @@ fn threads_save_list_and_merge() {
         .push(ChatMessage::new(false, "From this one", None));
     let merged = save(root, &thread, Some(&base)).expect("merged");
     assert_eq!(merged.messages.len(), 3);
-    let listed = list(root);
+    let listed = list(root, Locale::EnAu);
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].title, "Fix the undefined citation on line 89");
-    assert_eq!(load(root, &thread.id).expect("loads").messages.len(), 3);
-    assert!(load(root, "../x").is_err());
+    assert_eq!(
+        load(root, &thread.id, Locale::EnAu)
+            .expect("loads")
+            .messages
+            .len(),
+        3
+    );
+    assert!(load(root, "../x", Locale::EnAu).is_err());
 }
 
 #[test]

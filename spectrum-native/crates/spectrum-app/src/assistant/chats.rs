@@ -10,10 +10,12 @@ use gpui_kit::{
 };
 use spectrum_ai::{Effort, EffortLevel};
 use spectrum_theme::SpectrumTheme;
+use spectrum_ui::i18n::agents::Key as T;
 use spectrum_ui::input::Input;
 use spectrum_ui::menu::{MenuButton, MenuItem};
 use spectrum_ui::{
-    IconButton, IconName, PillButton, SpectrumIcon, confirm, field_box, icon, popover_button,
+    IconButton, IconName, PillButton, SpectrumIcon, confirm, field_box, icon, popover_button, tr,
+    tr_fill,
 };
 
 use super::{AssistantPanel, Entry};
@@ -92,9 +94,10 @@ impl AssistantPanel {
         let Some(root) = self.chats.root.clone() else {
             return;
         };
+        let locale = spectrum_ui::locale(cx);
         cx.spawn(async move |this, cx| {
             let list = cx
-                .background_spawn(async move { thread::list_chats(&root) })
+                .background_spawn(async move { thread::list_chats(&root, locale) })
                 .await;
             let _ = this.update(cx, |this, cx| {
                 this.chats.list = list;
@@ -165,10 +168,10 @@ impl AssistantPanel {
         let Some(root) = self.chats.root.clone() else {
             return;
         };
-        let id = id.to_owned();
+        let (id, locale) = (id.to_owned(), spectrum_ui::locale(cx));
         cx.spawn(async move |this, cx| {
             let loaded = cx
-                .background_spawn(async move { thread::load(&root, &id) })
+                .background_spawn(async move { thread::load(&root, &id, locale) })
                 .await;
             let _ = this.update(cx, |this, cx| match loaded {
                 Ok(t) => this.show_chat(t, cx),
@@ -213,13 +216,14 @@ impl AssistantPanel {
         if id.is_empty() {
             return;
         }
+        let locale = spectrum_ui::locale(cx);
         cx.spawn(async move |this, cx| {
             let gone = cx
-                .background_spawn(async move { thread::delete(&root, &id) })
+                .background_spawn(async move { thread::delete(&root, &id, locale) })
                 .await;
             let _ = this.update(cx, |this, cx| {
                 if let Err(e) = gone {
-                    this.say_error(&format!("The chat couldn’t be deleted: {e}"), cx);
+                    this.say_error(&tr_fill(cx, T::ChatNotDeleted, &[("error", &e)]), cx);
                 }
                 this.list_chats(cx);
             });
@@ -257,12 +261,12 @@ impl AssistantPanel {
             .text_size(px(11.))
             .text_color(theme.text_secondary)
             .child(icon(IconName::Clock, 11., theme.text_tertiary))
-            .child("History");
+            .child(tr(cx, T::History));
         let (shut, card) = (cx.entity().downgrade(), cx.entity().downgrade());
         let focus = self.history_search.focus_handle(cx);
         popover_button(
             "assistant-history",
-            "History",
+            tr(cx, T::History),
             trigger,
             self.chats.history_open,
             Some(&focus),
@@ -299,19 +303,21 @@ impl AssistantPanel {
                 .gap(px(8.))
                 .text_size(px(12.))
                 .text_color(theme.text_tertiary)
-                .child(if searching {
-                    "No matching chats"
-                } else {
-                    "No chats yet"
-                })
+                .child(tr(
+                    cx,
+                    if searching {
+                        T::NoMatchingChats
+                    } else {
+                        T::NoChatsYet
+                    },
+                ))
                 .when(!searching, |d| {
                     d.child(
-                        PillButton::secondary("assistant-history-new", "New chat").on_click(
-                            cx.listener(|this, _, window, cx| {
+                        PillButton::secondary("assistant-history-new", tr(cx, T::NewChat))
+                            .on_click(cx.listener(|this, _, window, cx| {
                                 this.set_history_open(false, window, cx);
                                 this.new_chat(cx);
-                            }),
-                        ),
+                            })),
                     )
                 })
         });
@@ -397,16 +403,18 @@ impl AssistantPanel {
             }));
         let delete = IconButton::plain(("assistant-history-delete", ix), IconName::Close, theme)
             .size(22.)
-            .tooltip("Delete chat")
+            .tooltip(tr(cx, T::DeleteChat))
             .on_click(cx.listener(move |_, _, window, cx| {
                 let this = cx.entity().downgrade();
                 let gone = gone.clone();
+                let ask = tr_fill(cx, T::DeleteChatAsk, &[("title", &title)]);
+                let (detail, delete) = (tr(cx, T::DeleteChatDetail), tr(cx, T::Delete));
                 confirm(
                     window,
                     cx,
-                    format!("Delete “{title}”?"),
-                    "The conversation is removed from this project. When the project is on GitHub, its history there keeps the earlier copies.".into(),
-                    "Delete".into(),
+                    ask,
+                    detail.into(),
+                    delete.into(),
                     move |_, cx| {
                         let gone = gone.clone();
                         let _ = this.update(cx, |this, cx| this.remove_chat(gone, cx));
@@ -460,13 +468,13 @@ impl AssistantPanel {
                     d.child(div().min_w_0().truncate().child(label))
                         .child(div().text_color(theme.text_tertiary).child("·"))
                 })
-                .child(div().flex_none().child(word))
+                .child(div().flex_none().child(tr(cx, word)))
                 .child(icon(SpectrumIcon::ChevronDown, 10., theme.text_tertiary)),
         )
-        .label("Model and effort")
+        .label(tr(cx, T::ModelAndEffort))
         .max_height(420.);
         if self.chats.models.len() > 1 {
-            menu = menu.heading("Model");
+            menu = menu.heading(tr(cx, T::ModelHeading));
             for (i, (id, label)) in self.chats.models.iter().enumerate() {
                 let weak = cx.entity().downgrade();
                 let id = id.clone();
@@ -486,14 +494,14 @@ impl AssistantPanel {
             }
             menu = menu.separator();
         }
-        menu = menu.heading("Effort");
+        menu = menu.heading(tr(cx, T::EffortHeading));
         let levels =
             std::iter::once(Effort::Default).chain(EffortLevel::ALL.into_iter().map(Effort::Level));
         for e in levels {
             let (word, slot) = effort_word(e);
             let weak = cx.entity().downgrade();
             menu = menu.item(
-                MenuItem::new(word)
+                MenuItem::new(tr(cx, word))
                     .swatch(colours[slot.min(5)])
                     .checked(e == effort_now)
                     .on_click(move |_, cx| {
@@ -509,12 +517,14 @@ impl AssistantPanel {
             );
         }
         menu.separator()
-            .item(MenuItem::new("Manage models…").on_click(|window, cx| {
-                cx.set_global(crate::settings::OpenAt(
-                    crate::settings::catalogue::Pane::Models,
-                ));
-                window.dispatch_action(Box::new(crate::actions::ShowSettings), cx);
-            }))
+            .item(
+                MenuItem::new(tr(cx, T::ManageModels)).on_click(|window, cx| {
+                    cx.set_global(crate::settings::OpenAt(
+                        crate::settings::catalogue::Pane::Models,
+                    ));
+                    window.dispatch_action(Box::new(crate::actions::ShowSettings), cx);
+                }),
+            )
             .into_any_element()
     }
 }
