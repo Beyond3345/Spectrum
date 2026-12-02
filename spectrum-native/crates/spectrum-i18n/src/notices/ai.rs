@@ -121,15 +121,15 @@ crate::area! {
         RegionChinaBeijing,
         /// Region of a provider.
         RegionHongKong,
-        /// OpenAI preset's note.
+        /// `OpenAI` preset's note.
         NoteOpenai,
         /// Anthropic preset's note.
         NoteAnthropic,
         /// Gemini preset's note.
         NoteGemini,
-        /// OpenRouter preset's note.
+        /// `OpenRouter` preset's note.
         NoteOpenrouter,
-        /// DeepSeek preset's note.
+        /// `DeepSeek` preset's note.
         NoteDeepseek,
         /// Moonshot preset's note.
         NoteMoonshot,

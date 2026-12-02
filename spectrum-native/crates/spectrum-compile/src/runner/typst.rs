@@ -168,13 +168,9 @@ pub(super) async fn compile(
     let code = match watched(job, main, source.as_deref(), &executable, &env, &common).await {
         Some(watch::Watched::Stopped) => return CompileOutcome::stopped("typst", job.take_log()),
         Some(watch::Watched::TimedOut) => {
-            job.note(&format!(
-                "\n[spectrum] {}",
-                notice_fill(
-                    K::TypstStoppedAfter,
-                    &[("seconds", &DEFAULT_LIMIT.as_secs())]
-                )
-            ));
+            let seconds = DEFAULT_LIMIT.as_secs();
+            let note = notice_fill(K::TypstStoppedAfter, &[("seconds", &seconds)]);
+            job.note(&format!("\n[spectrum] {note}"));
             return CompileOutcome::timed_out("typst", job.take_log());
         }
         Some(watch::Watched::Done { code, log, pdf }) => {
@@ -184,10 +180,8 @@ pub(super) async fn compile(
             if let Some(pdf) = pdf
                 && let Err(e) = std::fs::write(&built, pdf)
             {
-                job.note(&format!(
-                    "[spectrum warning] {}",
-                    notice_fill(K::PdfNotWritten, &[("error", &e)])
-                ));
+                let warning = notice_fill(K::PdfNotWritten, &[("error", &e)]);
+                job.note(&format!("[spectrum warning] {warning}"));
             }
             Some(code)
         }

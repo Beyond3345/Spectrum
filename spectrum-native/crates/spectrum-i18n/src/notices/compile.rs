@@ -49,7 +49,7 @@ crate::area! {
         TooLongToPreview,
         /// A compile that made no PDF.
         NoPdf,
-        /// Auto found no LaTeX engine; {tex} is MiKTeX or MacTeX.
+        /// Auto found no LaTeX engine; `{tex}` is `MiKTeX` or `MacTeX`.
         NoLatexEngine,
         /// A project carrying a tectonic-biber program.
         TectonicBiberFile,

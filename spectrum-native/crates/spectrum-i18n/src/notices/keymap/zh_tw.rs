@@ -3,7 +3,11 @@
 use super::Key;
 
 // `None`: a key not translated here yet, shown in en-AU's words
-#[allow(clippy::match_same_arms, clippy::unnecessary_wraps)]
+#[allow(
+    clippy::match_same_arms,
+    clippy::too_many_lines,
+    clippy::unnecessary_wraps
+)]
 pub(super) fn text(key: Key) -> Option<&'static str> {
     Some(match key {
         Key::KeptByCanvas => "{shortcut} 已由畫布保留。",
