@@ -383,7 +383,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::RepoNotHere => "{path} · 不在這部電腦上",
         Key::RepoStanding => "{path} · {standing}",
         Key::UpToDateWhenChecked => "上次檢查時已是最新",
-        Key::RepoActions => "儲存庫動作",
+        Key::RepoActions => "存放庫動作",
         Key::BadgePublic => "公開",
         Key::SignInGithub => "登入 GitHub",
         Key::SignInGithubDetail => {
@@ -395,7 +395,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::AskingGithub => "正在詢問 GitHub⋯",
         Key::NoGithubProjects => "GitHub 上還沒有專案",
         Key::NoGithubProjectsDetail => {
-            "從專案的 ··· 選單選擇「與 GitHub 同步」，即可將它備份到私人儲存庫，讓你的其他電腦找到它。"
+            "從專案的 ··· 選單選擇「與 GitHub 同步」，即可將它備份到私人存放庫，讓你的其他電腦找到它。"
         }
         Key::NoResultsFor => "找不到「{query}」的結果",
         Key::RenameFolder => "重新命名資料夾",

@@ -99,16 +99,16 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::NoPython => "找不到 Python。",
         Key::InstallPython => "請安裝 Python 3，然後執行：python3 -m pip install ddgs",
         Key::SandboxUsing => {
-            "Spectrum 的沙盒已阻止這次編譯使用 {things}。編譯只能寫入自己的建置檔案、只能執行 TeX 本身的程式，而且不能使用網路。"
+            "Spectrum 的沙箱已阻止這次編譯使用 {things}。編譯只能寫入自己的建置檔案、只能執行 TeX 本身的程式，而且不能使用網路。"
         }
         Key::SandboxNetwork => {
-            "Spectrum 的沙盒已阻止這次編譯使用網路。編譯只能寫入自己的建置檔案、只能執行 TeX 本身的程式，而且不能使用網路。"
+            "Spectrum 的沙箱已阻止這次編譯使用網路。編譯只能寫入自己的建置檔案、只能執行 TeX 本身的程式，而且不能使用網路。"
         }
         Key::SandboxBoth => {
-            "Spectrum 的沙盒已阻止這次編譯使用 {things} 及網路。編譯只能寫入自己的建置檔案、只能執行 TeX 本身的程式，而且不能使用網路。"
+            "Spectrum 的沙箱已阻止這次編譯使用 {things} 及網路。編譯只能寫入自己的建置檔案、只能執行 TeX 本身的程式，而且不能使用網路。"
         }
         Key::SandboxSomething => {
-            "Spectrum 的沙盒已阻止這次編譯嘗試的某項操作。編譯只能寫入自己的建置檔案、只能執行 TeX 本身的程式，而且不能使用網路。"
+            "Spectrum 的沙箱已阻止這次編譯嘗試的某項操作。編譯只能寫入自己的建置檔案、只能執行 TeX 本身的程式，而且不能使用網路。"
         }
         Key::ShellEscape => {
             "這份文件需要完整的 shell escape。Spectrum 以 TeX 的受限 shell escape 編譯，只會執行 TeX 本身少數幾個程式；信任這個專案即可開啟完整的 shell escape。"

@@ -339,7 +339,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::YouChangedToo => "代理程式讀取這幾行之後，你也修改過它們。",
         // Local agents' cards (spectrum-ai's agents::words, shown in Settings › Agents and the Local agents tab)
         Key::Unconfined => {
-            "在 Windows 上，這個代理程式會以你平常的存取權限執行，因為 Windows 的沙盒無法在不開放你的檔案的情況下，為 Node 程式提供專屬的管道。Spectrum 自己的代理程式和編譯器仍維持隔離。"
+            "在 Windows 上，這個代理程式會以你平常的存取權限執行，因為 Windows 的沙箱無法在不開放你的檔案的情況下，為 Node 程式提供專屬的管道。Spectrum 自己的代理程式和編譯器仍維持隔離。"
         }
         Key::DirectFellBack => {
             "Windows 不提供直接編輯，所以這個工作階段會在副本上工作。再由你套用想要的變更。"
