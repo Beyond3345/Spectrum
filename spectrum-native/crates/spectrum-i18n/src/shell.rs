@@ -585,5 +585,101 @@ crate::area! {
         BrowseAllFolders,
         /// The project switcher: an empty folder.
         NoProjectsHere,
+        // Projects Home: the grid and list
+        /// Home's count of what a place holds, and a drag's label: one.
+        ItemsOne,
+        /// Home's count of what a place holds, and a drag's label: several.
+        ItemsMany,
+        /// A folder tile's count: one.
+        ProjectsOne,
+        /// A folder tile's count: several.
+        ProjectsMany,
+        /// Home's sort button.
+        SortBy,
+        /// Home's sort menu.
+        SortName,
+        /// Home's sort menu (a folder).
+        SortDateChanged,
+        /// Home's sort menu (a folder).
+        SortDateCreated,
+        /// Home's sort menu (All Projects, a tag, Archived).
+        SortModified,
+        /// Home's sort menu (All Projects, a tag, Archived).
+        SortCreated,
+        /// Home's sort menu.
+        NewestFirst,
+        /// Home's sort menu.
+        OldestFirst,
+        /// Home's layout switch, named for screen readers.
+        LayoutGrid,
+        /// Home's layout switch, named for screen readers.
+        LayoutList,
+        /// Home's button when its sidebar is hidden.
+        ShowTheSidebar,
+        /// A project tile: when it was made ({when} is "3 days ago").
+        CreatedWhen,
+        /// A project tile: when it last changed.
+        UpdatedWhen,
+        /// A project tile whose folder went.
+        FolderMissing,
+        /// A project tile while searching: its date, then its folder.
+        MetaIn,
+        /// A folder tile while searching: the folder it is in.
+        InPlace,
+        /// A folder tile's line.
+        Folder,
+        /// A project tile's ⋯ menu, named for screen readers.
+        ProjectActions,
+        /// A folder tile's ⋯ menu, named for screen readers.
+        FolderActions,
+        /// Home's search when nothing matches.
+        NothingHasName,
+        /// Home's search when nothing matches.
+        NothingHasNameHint,
+        /// Home with no projects.
+        NoProjectsYet,
+        /// Home with no projects.
+        NoProjectsYetHint,
+        /// All Projects with none.
+        NoProjectsYetShort,
+        /// An empty Home folder.
+        FolderEmpty,
+        /// An empty Home folder.
+        FolderEmptyHint,
+        /// Archived with none.
+        NothingArchived,
+        /// Archived with none.
+        NothingArchivedHint,
+        /// A tag with no projects.
+        NoTaggedProject,
+        /// A tag with no projects.
+        NoTaggedProjectHint,
+        // How long ago (Home, Research, Versions and others)
+        /// Under a minute ago.
+        JustNow,
+        /// One minute ago.
+        MinuteAgo,
+        /// Minutes ago.
+        MinutesAgo,
+        /// One hour ago.
+        HourAgo,
+        /// Hours ago.
+        HoursAgo,
+        /// One day ago.
+        DayAgo,
+        /// Days ago.
+        DaysAgo,
+        /// One week ago.
+        WeekAgo,
+        /// Weeks ago.
+        WeeksAgo,
+        /// One month ago.
+        MonthAgo,
+        /// Months ago.
+        MonthsAgo,
+        /// One year ago.
+        YearAgo,
+        /// Years ago.
+        YearsAgo,
     }
 }

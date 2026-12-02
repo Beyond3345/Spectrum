@@ -11,7 +11,9 @@ use gpui_kit::{
     ParentElement, Render, SharedString, Styled, Window, div, img, prelude::*, px,
 };
 use spectrum_core::folders::{self, DateField, HomeSort, Layout, ProjectFolder, SortDir, SortKey};
+use spectrum_i18n::shell::Key as K;
 use spectrum_theme::{RADIUS_CARD, RADIUS_CONTROL, SpectrumTheme, ToolbarSlot};
+use spectrum_ui::{tr, tr_fill};
 use spectrum_ui::input::Input;
 use spectrum_ui::menu::{ContextMenuExt, PopupMenuItem};
 use spectrum_ui::slider::Slider;
@@ -74,8 +76,18 @@ pub(crate) fn kind_tag(theme: &SpectrumTheme, kind: Kind) -> impl IntoElement {
         .child(kind.mark())
 }
 
-fn plural(n: usize, one: &str) -> String {
-    format!("{n} {one}{}", if n == 1 { "" } else { "s" })
+/// `n` things in the UI's language, a whole template for one and for more.
+fn count_of(cx: &App, n: usize, one: K, many: K) -> String {
+    tr_fill(cx, if n == 1 { one } else { many }, &[("n", &n)])
+}
+
+/// A Home folder's sort, as its menu names it.
+fn home_sort(sort: HomeSort) -> K {
+    match sort {
+        HomeSort::Name => K::SortName,
+        HomeSort::Updated => K::SortDateChanged,
+        HomeSort::Created => K::SortDateCreated,
+    }
 }
 
 impl HomeView {
@@ -141,7 +153,7 @@ impl HomeView {
     fn dragged(&self, key: &folders::Item, name: &str, cx: &App) -> Dragged {
         let items = self.taking(key, cx);
         let label = if items.len() > 1 {
-            format!("{} items", items.len())
+            count_of(cx, items.len(), K::ItemsOne, K::ItemsMany)
         } else {
             name.to_owned()
         };
@@ -151,35 +163,35 @@ impl HomeView {
         }
     }
 
-    fn place_title(&self) -> String {
+    fn place_title(&self, cx: &App) -> String {
         match &self.place {
-            Place::Home(None) => "Home".into(),
+            Place::Home(None) => tr(cx, K::PlaceHome).into(),
             Place::Home(Some(id)) => self
                 .tree
                 .folder(id)
-                .map_or_else(|| "Home".into(), |f| f.name.clone()),
-            Place::All => "All Projects".into(),
-            Place::Archived => "Archived".into(),
+                .map_or_else(|| tr(cx, K::PlaceHome).into(), |f| f.name.clone()),
+            Place::All => tr(cx, K::PlaceAll).into(),
+            Place::Archived => tr(cx, K::PlaceArchived).into(),
             Place::Tag(tag) => tag.clone(),
-            Place::GitHub => "GitHub Sync".into(),
+            Place::GitHub => tr(cx, K::PlaceGithub).into(),
         }
     }
 
     /// Home's path to a folder while searching: `Home › Y2T1 › Notes`.
-    fn where_is(&self, folder: Option<&str>) -> String {
-        std::iter::once("Home".to_owned())
+    fn where_is(&self, folder: Option<&str>, cx: &App) -> String {
+        std::iter::once(tr(cx, K::PlaceHome).to_owned())
             .chain(self.tree.path(folder).into_iter().map(|f| f.name.clone()))
             .collect::<Vec<_>>()
             .join(" › ")
     }
 
-    fn sort_label(&self) -> &'static str {
+    fn sort_label(&self) -> K {
         match &self.place {
-            Place::Home(at) => self.prefs.home_view(at.as_deref()).1.label(),
+            Place::Home(at) => home_sort(self.prefs.home_view(at.as_deref()).1),
             _ => match (self.prefs.sort_key, self.prefs.date_field) {
-                (SortKey::Name, _) => "Name",
-                (SortKey::Date, DateField::Updated) => "Modified",
-                (SortKey::Date, DateField::Created) => "Created",
+                (SortKey::Name, _) => K::SortName,
+                (SortKey::Date, DateField::Updated) => K::SortModified,
+                (SortKey::Date, DateField::Created) => K::SortCreated,
             },
         }
     }
@@ -236,16 +248,20 @@ impl HomeView {
                 .gap(px(4.))
                 .text_size(px(12.))
                 .text_color(theme.text_secondary)
-                .child(format!("Sort: {}", self.sort_label()))
+                .child(tr_fill(
+                    cx,
+                    K::SortBy,
+                    &[("sort", &tr(cx, self.sort_label()))],
+                ))
                 .child(icon(SpectrumIcon::ChevronDown, 11., theme.text_tertiary)),
-            move |menu, _, _| {
+            move |menu, _, cx| {
                 let mut menu = menu.min_w(px(170.));
                 if let Place::Home(at) = &place {
                     let (layout, current) = prefs.home_view(at.as_deref());
                     for sort in HomeSort::ALL {
                         let (entity, at) = (entity.clone(), at.clone());
                         menu = menu.item(
-                            PopupMenuItem::new(sort.label())
+                            PopupMenuItem::new(tr(cx, home_sort(sort)))
                                 .checked(sort == current)
                                 .on_click(move |_, _, cx| {
                                     entity.update(cx, |this, cx| {
@@ -258,20 +274,25 @@ impl HomeView {
                     }
                 } else {
                     let choices = [
-                        ("Name", SortKey::Name, prefs.date_field, SortDir::Asc),
+                        (K::SortName, SortKey::Name, prefs.date_field, SortDir::Asc),
                         (
-                            "Modified",
+                            K::SortModified,
                             SortKey::Date,
                             DateField::Updated,
                             prefs.sort_dir,
                         ),
-                        ("Created", SortKey::Date, DateField::Created, prefs.sort_dir),
+                        (
+                            K::SortCreated,
+                            SortKey::Date,
+                            DateField::Created,
+                            prefs.sort_dir,
+                        ),
                     ];
                     for (label, key, field, dir) in choices {
                         let entity = entity.clone();
                         let checked = prefs.sort_key == key
                             && (key == SortKey::Name || prefs.date_field == field);
-                        menu = menu.item(PopupMenuItem::new(label).checked(checked).on_click(
+                        menu = menu.item(PopupMenuItem::new(tr(cx, label)).checked(checked).on_click(
                             move |_, _, cx| {
                                 entity.update(cx, |this, cx| {
                                     this.prefs.sort_key = key;
@@ -285,12 +306,12 @@ impl HomeView {
                     }
                     menu = menu.separator();
                     for (label, dir) in [
-                        ("Newest first", SortDir::Desc),
-                        ("Oldest first", SortDir::Asc),
+                        (K::NewestFirst, SortDir::Desc),
+                        (K::OldestFirst, SortDir::Asc),
                     ] {
                         let entity = entity.clone();
                         let checked = prefs.sort_key == SortKey::Date && prefs.sort_dir == dir;
-                        menu = menu.item(PopupMenuItem::new(label).checked(checked).on_click(
+                        menu = menu.item(PopupMenuItem::new(tr(cx, label)).checked(checked).on_click(
                             move |_, _, cx| {
                                 entity.update(cx, |this, cx| {
                                     this.prefs.sort_key = SortKey::Date;
@@ -306,8 +327,8 @@ impl HomeView {
             },
         );
         let layout = Segmented::new("home-layout")
-            .icon_item(SpectrumIcon::ViewGrid, "Grid")
-            .icon_item(SpectrumIcon::ViewList, "List")
+            .icon_item(SpectrumIcon::ViewGrid, tr(cx, K::LayoutGrid))
+            .icon_item(SpectrumIcon::ViewList, tr(cx, K::LayoutList))
             .selected(usize::from(!grid))
             .on_select(cx.listener(|this, ix: &usize, _, cx| {
                 this.set_layout(if *ix == 0 { Layout::Grid } else { Layout::List }, cx);
@@ -325,7 +346,7 @@ impl HomeView {
             .when(collapsed, |d| {
                 d.child(
                     spectrum_ui::IconButton::plain("show-sidebar", SpectrumIcon::Sidebar, theme)
-                        .tooltip("Show the sidebar")
+                        .tooltip(tr(cx, K::ShowTheSidebar))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.prefs.sidebar_collapsed = false;
                             this.save_prefs(cx);
@@ -346,14 +367,14 @@ impl HomeView {
                             .text_size(px(16.))
                             .font_weight(FontWeight::BOLD)
                             .truncate()
-                            .child(self.place_title()),
+                            .child(self.place_title(cx)),
                     )
                     .child(
                         div()
                             .flex_none()
                             .text_size(px(12.))
                             .text_color(theme.text_tertiary)
-                            .child(plural(count, "item")),
+                            .child(count_of(cx, count, K::ItemsOne, K::ItemsMany)),
                     ),
             )
             .when(self.place != Place::GitHub, |d| {
@@ -372,7 +393,7 @@ impl HomeView {
             })
     }
 
-    fn date_of(&self, p: &ProjectCard) -> String {
+    fn date_of(&self, p: &ProjectCard, cx: &App) -> String {
         let created = match &self.place {
             Place::Home(at) => self.prefs.home_view(at.as_deref()).1 == HomeSort::Created,
             _ => {
@@ -389,18 +410,19 @@ impl HomeView {
         );
         match (created, when.is_empty()) {
             (_, true) => String::new(),
-            (true, false) => format!("Created {}", when.to_lowercase()),
-            (false, false) => format!("Updated {}", when.to_lowercase()),
+            (true, false) => tr_fill(cx, K::CreatedWhen, &[("when", &when.to_lowercase())]),
+            (false, false) => tr_fill(cx, K::UpdatedWhen, &[("when", &when.to_lowercase())]),
         }
     }
 
-    fn project_meta(&self, p: &ProjectCard, searching: bool) -> (String, bool) {
+    fn project_meta(&self, p: &ProjectCard, searching: bool, cx: &App) -> (String, bool) {
         if p.missing {
-            return ("Folder missing".into(), true);
+            return (tr(cx, K::FolderMissing).into(), true);
         }
-        let mut meta = self.date_of(p);
+        let mut meta = self.date_of(p, cx);
         if searching {
-            meta = format!("{meta} · in {}", self.where_is(self.tree.place_of(&p.id)));
+            let place = self.where_is(self.tree.place_of(&p.id), cx);
+            meta = tr_fill(cx, K::MetaIn, &[("meta", &meta), ("place", &place)]);
         }
         (meta, false)
     }
@@ -414,7 +436,7 @@ impl HomeView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let grid = self.layout() == Layout::Grid;
-        let (meta, missing) = self.project_meta(p, searching);
+        let (meta, missing) = self.project_meta(p, searching, cx);
         let meta_colour = if missing {
             theme.red
         } else {
@@ -464,7 +486,7 @@ impl HomeView {
         let menu_card = p.clone();
         let more = icon_menu_button(
             SharedString::from(format!("more-{}", p.id)),
-            "Project actions",
+            tr(cx, K::ProjectActions),
             div()
                 .px(px(4.))
                 .py(px(6.))
@@ -599,9 +621,10 @@ impl HomeView {
         let over = theme.accent_soft;
         let drop_id = f.id.clone();
         let sub = if searching {
-            format!("in {}", self.where_is(f.parent.as_deref()))
+            let place = self.where_is(f.parent.as_deref(), cx);
+            tr_fill(cx, K::InPlace, &[("place", &place)])
         } else {
-            "Folder".to_owned()
+            tr(cx, K::Folder).to_owned()
         };
         let base = div()
             .id(("folder", ix))
@@ -626,7 +649,7 @@ impl HomeView {
             .bg(tint.opacity(0.14))
             .text_color(tint)
             .text_size(px(11.))
-            .child(plural(count, "project"));
+            .child(count_of(cx, count, K::ProjectsOne, K::ProjectsMany));
         let name = div()
             .min_w_0()
             .truncate()
@@ -641,7 +664,7 @@ impl HomeView {
             let (menu_entity, more_folder) = (entity.clone(), f.clone());
             let more = icon_menu_button(
                 SharedString::from(format!("folder-more-{}", f.id)),
-                "Folder actions",
+                tr(cx, K::FolderActions),
                 div()
                     .px(px(4.))
                     .py(px(6.))
@@ -760,31 +783,26 @@ impl HomeView {
         }
     }
 
-    fn empty(&self, theme: &SpectrumTheme, searching: bool) -> AnyElement {
+    fn empty(&self, theme: &SpectrumTheme, searching: bool, cx: &App) -> AnyElement {
         let (title, line) = if searching {
-            (
-                "Nothing has that name",
-                "Try fewer letters, or clear the search.",
-            )
+            (K::NothingHasName, K::NothingHasNameHint)
         } else {
             match &self.place {
-                Place::Home(None) if self.projects.is_empty() => (
-                    "No projects yet",
-                    "+ New makes one from a template, a .zip or arXiv, or opens a folder.",
-                ),
-                Place::Home(_) => (
-                    "This folder is empty",
-                    "Drag projects here, or make one with + New.",
-                ),
-                Place::Archived => (
-                    "Nothing archived",
-                    "Archive a project from its menu to keep it out of the way.",
-                ),
-                Place::Tag(_) => ("No project has this tag", "Tag projects from their menu."),
+                Place::Home(None) if self.projects.is_empty() => {
+                    (K::NoProjectsYet, K::NoProjectsYetHint)
+                }
+                Place::Home(_) => (K::FolderEmpty, K::FolderEmptyHint),
+                Place::Archived => (K::NothingArchived, K::NothingArchivedHint),
+                Place::Tag(_) => (K::NoTaggedProject, K::NoTaggedProjectHint),
                 // the GitHub view draws its own notes (`github.rs`)
-                Place::GitHub => ("", ""),
-                Place::All => ("No projects yet", "+ New makes one."),
+                Place::GitHub => (K::PlaceGithub, K::PlaceGithub),
+                Place::All => (K::NoProjectsYet, K::NoProjectsYetShort),
             }
+        };
+        let (title, line) = if self.place == Place::GitHub && !searching {
+            ("", "")
+        } else {
+            (tr(cx, title), tr(cx, line))
         };
         div()
             .flex_1()
@@ -856,7 +874,7 @@ impl HomeView {
         } else if !self.loaded {
             div().flex_1().into_any_element()
         } else if tiles.is_empty() {
-            self.empty(theme, searching)
+            self.empty(theme, searching, cx)
         } else {
             div()
                 .id("home-items")
