@@ -760,7 +760,7 @@ impl ShellView {
         };
         let (paths, items) = workspace
             .read(cx)
-            .quick_open_items(cx.global::<SpectrumTheme>());
+            .quick_open_items(cx.global::<SpectrumTheme>(), spectrum_ui::locale(cx));
         let text = PaletteText {
             placeholder: tr(cx, K::QuickOpenPlaceholder),
             empty: tr(cx, K::QuickOpenEmpty),

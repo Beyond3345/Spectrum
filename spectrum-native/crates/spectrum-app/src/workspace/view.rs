@@ -15,6 +15,9 @@ use gpui_kit::{
     prelude::*, px,
 };
 use spectrum_core::UserNotice;
+use spectrum_i18n::Message as _;
+use spectrum_i18n::shell::Key as K;
+use spectrum_ui::{tr, tr_fill};
 use spectrum_theme::{ColourStyle, SIDEBAR_WIDTH, SpectrumTheme, ToolbarSlot};
 use spectrum_ui::IconLabel as _;
 use spectrum_ui::menu::ContextMenuExt;
@@ -26,18 +29,18 @@ use spectrum_ui::{
 use std::sync::Arc;
 
 /// The editor toolbar, left to right along the calm pastel spectrum: warm authoring, then cool
-/// inspection and AI (plan Section 3).
-const TOOLBAR: [(ToolbarSlot, SpectrumIcon, &str); 10] = [
-    (ToolbarSlot::Insert, SpectrumIcon::Insert, "Insert"),
-    (ToolbarSlot::Figure, SpectrumIcon::Figure, "Figure"),
-    (ToolbarSlot::Table, SpectrumIcon::Table, "Table"),
-    (ToolbarSlot::Diagram, SpectrumIcon::Diagram, "Diagram"),
-    (ToolbarSlot::Jyutping, SpectrumIcon::Jyutping, "Jyutping"),
-    (ToolbarSlot::Insights, SpectrumIcon::Insights, "Insights"),
-    (ToolbarSlot::Grammar, SpectrumIcon::Grammar, "Grammar"),
-    (ToolbarSlot::Tools, SpectrumIcon::Tools, "Tools"),
-    (ToolbarSlot::Assistant, SpectrumIcon::Assistant, "Assistant"),
-    (ToolbarSlot::Agent, SpectrumIcon::Agent, "Agent"),
+/// inspection and AI (plan Section 3). The id, then the tooltip in the UI's language.
+const TOOLBAR: [(ToolbarSlot, SpectrumIcon, &str, K); 10] = [
+    (ToolbarSlot::Insert, SpectrumIcon::Insert, "Insert", K::ToolbarInsert),
+    (ToolbarSlot::Figure, SpectrumIcon::Figure, "Figure", K::ToolbarFigure),
+    (ToolbarSlot::Table, SpectrumIcon::Table, "Table", K::ToolbarTable),
+    (ToolbarSlot::Diagram, SpectrumIcon::Diagram, "Diagram", K::ToolbarDiagram),
+    (ToolbarSlot::Jyutping, SpectrumIcon::Jyutping, "Jyutping", K::ToolbarJyutping),
+    (ToolbarSlot::Insights, SpectrumIcon::Insights, "Insights", K::ToolbarInsights),
+    (ToolbarSlot::Grammar, SpectrumIcon::Grammar, "Grammar", K::ToolbarGrammar),
+    (ToolbarSlot::Tools, SpectrumIcon::Tools, "Tools", K::ToolbarTools),
+    (ToolbarSlot::Assistant, SpectrumIcon::Assistant, "Assistant", K::ToolbarAssistant),
+    (ToolbarSlot::Agent, SpectrumIcon::Agent, "Agent", K::ToolbarAgent),
 ];
 
 /// A clearly labelled empty slot that another part of the rewrite fills.
@@ -123,13 +126,13 @@ impl WorkspaceView {
             .text_color(theme.text_secondary)
             .child(
                 IconButton::plain("projects", SpectrumIcon::Home, theme)
-                    .tooltip("Projects")
+                    .tooltip(tr(cx, K::TipProjects))
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(WorkspaceEvent::ShowProjects))),
             )
             .child(
                 IconButton::plain("sidebar", SpectrumIcon::Sidebar, theme)
                     .active(self.sidebar_open)
-                    .tooltip("Show or hide the sidebar")
+                    .tooltip(tr(cx, K::CmdToggleSidebar))
                     .on_click(|_, window, cx| window.dispatch_action(Box::new(ToggleSidebar), cx)),
             )
             // no version here: it is in the sidebar's Settings row
@@ -143,7 +146,7 @@ impl WorkspaceView {
             .child("—")
             .child(self.switcher_button(theme, cx))
             .child(div().min_w_0().truncate().child(file));
-        let pill = PalettePill::new("palette-pill", "Search commands & files…")
+        let pill = PalettePill::new("palette-pill", tr(cx, K::SearchPill))
             .keys(shortcut_label(
                 &ShowCommandPalette,
                 &["Spectrum Workspace"],
@@ -151,9 +154,9 @@ impl WorkspaceView {
             ))
             .on_click(|_, window, cx| window.dispatch_action(Box::new(ShowCommandPalette), cx));
         let views = Segmented::new("view-mode")
-            .icon_item(SpectrumIcon::LayoutEditor, "Editor only")
-            .icon_item(SpectrumIcon::LayoutSplit, "Editor and PDF")
-            .icon_item(SpectrumIcon::LayoutPdf, "PDF only")
+            .icon_item(SpectrumIcon::LayoutEditor, tr(cx, K::ViewEditorOnly))
+            .icon_item(SpectrumIcon::LayoutSplit, tr(cx, K::ViewEditorAndPdf))
+            .icon_item(SpectrumIcon::LayoutPdf, tr(cx, K::ViewPdfOnly))
             .selected(match self.view {
                 ViewMode::Editor => 0,
                 ViewMode::Split => 1,
@@ -170,8 +173,8 @@ impl WorkspaceView {
         // a newer Spectrum: the pill before Compile (session 10a)
         let update_pill = crate::update::pill(theme, cx);
         let checkpoint_tip = shortcut_label(&SaveCheckpoint, &["Workspace"], window).map_or_else(
-            || "Save checkpoint".to_owned(),
-            |keys| format!("Save checkpoint ({keys})"),
+            || tr(cx, K::CmdSaveCheckpoint).to_owned(),
+            |keys| tr_fill(cx, K::TipSaveCheckpointKeys, &[("keys", &keys)]),
         );
         let right = div()
             .flex_none()
@@ -193,7 +196,14 @@ impl WorkspaceView {
                 // while it runs, Compile is Stop
                 SplitButton::primary(
                     "compile",
-                    if self.compiling { "Stop" } else { "Compile" },
+                    tr(
+                        cx,
+                        if self.compiling {
+                            K::CompileStop
+                        } else {
+                            K::CmdCompile
+                        },
+                    ),
                     theme,
                 )
                 .compiling(self.compiling)
@@ -231,7 +241,8 @@ impl WorkspaceView {
         let id = self.template_draft.clone()?;
         let paths = cx.try_global::<crate::shell::Paths>()?.0.clone();
         let (root, save_paths) = (self.root.clone(), paths.clone());
-        let save = spectrum_ui::PillButton::secondary("template-save", "Save template").on_click(
+        let save = spectrum_ui::PillButton::secondary("template-save", tr(cx, K::SaveTemplate))
+            .on_click(
             move |_, window, cx| {
                 let (root, paths) = (root.clone(), save_paths.clone());
                 let task = cx.background_executor().spawn(async move {
@@ -243,7 +254,7 @@ impl WorkspaceView {
                         let _ = cx.update(|window, cx| match saved {
                             Ok(t) => {
                                 let n = UserNotice::new(
-                                    format!("Saved the “{}” template.", t.label),
+                                    tr_fill(cx, K::SavedTemplate, &[("name", &t.label)]),
                                     "",
                                 );
                                 show_notice(window, cx, &n, Tone::Success);
@@ -254,11 +265,11 @@ impl WorkspaceView {
                     .detach();
             },
         );
-        let as_new = PillButton::secondary("template-save-as", "Save as new template…")
+        let as_new = PillButton::secondary("template-save-as", tr(cx, K::SaveAsNewTemplate))
             .on_click(cx.listener(|this, _, window, cx| this.begin_save_as_template(window, cx)));
         let root = self.root.clone();
         let entity = cx.entity().downgrade();
-        let done = spectrum_ui::PillButton::primary("template-done", "Done").on_click(
+        let done = spectrum_ui::PillButton::primary("template-done", tr(cx, K::Done)).on_click(
             move |_, window, cx| {
                 let close = |discard: bool, window: &mut Window, cx: &mut App| {
                     let (root, paths, entity) = (root.clone(), paths.clone(), entity.clone());
@@ -280,10 +291,9 @@ impl WorkspaceView {
                                     spectrum_ui::confirm(
                                         window,
                                         cx,
-                                        "Close without saving the template?".into(),
-                                        "Your changes since the last Save template are lost."
-                                            .into(),
-                                        "Close".into(),
+                                        tr(cx, K::CloseTemplateUnsaved).into(),
+                                        tr(cx, K::CloseTemplateUnsavedDetail).into(),
+                                        tr(cx, K::Close).into(),
                                         move |_, cx| {
                                             let (root, paths, entity) =
                                                 (root.clone(), paths.clone(), entity.clone());
@@ -321,8 +331,10 @@ impl WorkspaceView {
                 .text_size(px(13.))
                 .child(icon(SpectrumIcon::Editor, 15., theme.accent))
                 .child(
-                    div().flex_1().min_w_0().truncate().child(format!(
-                        "You’re editing a copy of the “{id}” template. Save template keeps your changes in it."
+                    div().flex_1().min_w_0().truncate().child(tr_fill(
+                        cx,
+                        K::EditingTemplateCopy,
+                        &[("id", &id)],
                     )),
                 )
                 .child(save)
@@ -366,7 +378,8 @@ impl WorkspaceView {
                     cx,
                 ),
                 None => menu.item(
-                    spectrum_ui::menu::PopupMenuItem::new("Reading the projects…").disabled(true),
+                    spectrum_ui::menu::PopupMenuItem::new(tr(cx, K::ReadingProjects))
+                        .disabled(true),
                 ),
             };
             // the project's own items under the projects (2.8's project menu)
@@ -375,7 +388,7 @@ impl WorkspaceView {
             } else {
                 let me = me.clone();
                 menu.separator().item(
-                    spectrum_ui::menu::PopupMenuItem::new("Save as template…").on_click(
+                    spectrum_ui::menu::PopupMenuItem::new(tr(cx, K::SaveAsTemplate)).on_click(
                         move |_, window, cx| {
                             let _ =
                                 me.update(cx, |this, cx| this.begin_save_as_template(window, cx));
@@ -438,7 +451,7 @@ impl WorkspaceView {
                         div()
                             .text_size(px(11.))
                             .text_color(theme.text_tertiary)
-                            .child("deleted"),
+                            .child(tr(cx, K::TabDeleted)),
                     )
                 })
                 .when(dirty, |d| {
@@ -456,7 +469,7 @@ impl WorkspaceView {
                         .text_color(theme.text_tertiary)
                         .hover(move |s| s.bg(hover))
                         .child("×")
-                        .icon_label("Close tab")
+                        .icon_label(tr(cx, K::CmdCloseTab))
                         .on_click(cx.listener(move |this, _, window, cx| {
                             cx.stop_propagation();
                             this.close_tab(&close, window, cx);
@@ -479,7 +492,7 @@ impl WorkspaceView {
     }
 
     /// An image, or a card for a file that isn't text, in the editor's place.
-    fn preview_pane(&self, preview: &Preview, theme: &SpectrumTheme) -> AnyElement {
+    fn preview_pane(&self, preview: &Preview, theme: &SpectrumTheme, cx: &App) -> AnyElement {
         let name = self
             .open_file
             .as_ref()
@@ -517,7 +530,7 @@ impl WorkspaceView {
                     theme,
                     SpectrumIcon::FileImage,
                     name,
-                    "This file isn’t text, so there’s nothing to edit.",
+                    tr(cx, K::NotText),
                 )
                 .child(
                     div()
@@ -560,32 +573,32 @@ impl WorkspaceView {
                 Ok(action) => menu.menu(label, action),
                 Err(_) => menu,
             };
-            let mut menu = editor(menu, "Cut", "editor::Cut");
-            menu = editor(menu, "Copy", "editor::Copy");
-            menu = editor(menu, "Paste", "editor::Paste").separator();
+            let mut menu = editor(menu, tr(cx, K::Cut), "editor::Cut");
+            menu = editor(menu, tr(cx, K::Copy), "editor::Copy");
+            menu = editor(menu, tr(cx, K::Paste), "editor::Paste").separator();
             if latex {
                 menu = menu
                     .menu_with_disabled(
-                        "Wrap in Jyutping scope",
+                        tr(cx, K::WrapJyutping),
                         Box::new(crate::actions::WrapInJyutpingScope),
                         !selected,
                     )
                     .menu_with_disabled(
-                        "Add Jyutping to selection (\\xjyutping*)",
+                        tr(cx, K::AddJyutping),
                         Box::new(crate::actions::AddJyutpingToSelection),
                         !selected,
                     )
                     .separator();
-                menu = editor(menu, "Preview this figure", "editor::PreviewFigure");
+                menu = editor(menu, tr(cx, K::PreviewFigure), "editor::PreviewFigure");
             }
             menu = menu.menu(
-                "Cite from Zotero…",
+                tr(cx, K::CiteFromZotero),
                 Box::new(crate::actions::CiteFromZotero),
             );
             if formats {
-                menu = editor(menu, "Format document", "editor::FormatDocument");
+                menu = editor(menu, tr(cx, K::FormatDocument), "editor::FormatDocument");
             }
-            menu.menu("Add to-do here", Box::new(crate::actions::AddTodoHere))
+            menu.menu(tr(cx, K::AddTodoHere), Box::new(crate::actions::AddTodoHere))
         }
     }
 
@@ -601,8 +614,9 @@ impl WorkspaceView {
         let agent_open = self.agent_open();
         let agent_dot = self.agent_dot_colour(theme, cx);
         let insert = self.insert_button(theme, cx);
-        let button = |(slot, glyph, name): (ToolbarSlot, SpectrumIcon, &'static str)| {
-            let button = IconButton::pastel(name, glyph, slot, theme).tooltip(name);
+        let locale = spectrum_ui::locale(cx);
+        let button = |(slot, glyph, name, tip): (ToolbarSlot, SpectrumIcon, &'static str, K)| {
+            let button = IconButton::pastel(name, glyph, slot, theme).tooltip(tip.text(locale));
             let button = if slot == ToolbarSlot::Agent {
                 button.active(agent_open).on_click(|_, window, cx| {
                     window.dispatch_action(Box::new(crate::actions::ToggleAgent), cx);
@@ -648,7 +662,7 @@ impl WorkspaceView {
         };
         let (warm, cool) = TOOLBAR.split_at(5);
         let body = if let Some(preview) = &self.preview {
-            self.preview_pane(preview, theme)
+            self.preview_pane(preview, theme, cx)
         } else if let Some(doc) = self.active() {
             div()
                 .id("editor-area")
@@ -668,14 +682,17 @@ impl WorkspaceView {
                 .into_any_element()
         } else {
             let title = self.open_file.as_ref().map_or_else(
-                || "No file open".to_owned(),
+                || tr(cx, K::NoFileOpen).to_owned(),
                 |f| f.to_string_lossy().replace('\\', "/"),
             );
-            let line = if self.open_file.is_some() {
-                "Opening…"
-            } else {
-                "Choose a file in the sidebar, or press Cmd/Ctrl+P."
-            };
+            let line = tr(
+                cx,
+                if self.open_file.is_some() {
+                    K::Opening
+                } else {
+                    K::ChooseAFile
+                },
+            );
             slot(theme, SpectrumIcon::FileText, title, line).into_any_element()
         };
         panel(theme)

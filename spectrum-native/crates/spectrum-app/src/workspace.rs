@@ -51,7 +51,11 @@ mod view;
 mod words;
 
 use crate::actions::{MoveFileToBin, NewFile, NewFolder, RefreshFiles, RenameFile, ToggleSidebar};
-use crate::file_ops::{self, BIN};
+use crate::file_ops;
+use crate::locale::per_os;
+use spectrum_i18n::Message as _;
+use spectrum_i18n::shell::Key as K;
+use spectrum_ui::{tr, tr_fill};
 use documents::OpenDoc;
 use files::{FileItem, TreeKey, TreeMove, ancestors, file_items, tree_key, visible};
 use gpui_kit::{
@@ -407,7 +411,8 @@ impl WorkspaceView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> (Entity<InputState>, Subscription) {
-        let filter = cx.new(|cx| InputState::new(window, cx).placeholder("Filter files…"));
+        let placeholder = tr(cx, K::FilterFiles);
+        let filter = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder));
         let sub = cx.subscribe_in(&filter, window, Self::filter_changed);
         (filter, sub)
     }
@@ -980,7 +985,7 @@ impl WorkspaceView {
         let saved = self.save_all(window, cx);
         let draft = self.template_draft.clone();
         let name = match draft {
-            Some(_) => format!("{} copy", self.name),
+            Some(_) => tr_fill(cx, K::NameCopy, &[("name", &self.name)]),
             None => self.name.clone(),
         };
         let root = self.root.clone();
@@ -1083,15 +1088,17 @@ impl WorkspaceView {
     pub fn quick_open_items(
         &self,
         theme: &SpectrumTheme,
+        locale: spectrum_i18n::Locale,
     ) -> (Vec<(PathBuf, Option<usize>)>, Vec<PaletteItem>) {
         let files = self.items.iter().filter(|i| !i.is_dir()).map(|i| {
             let detail = match i.kind {
-                FileKind::Source => "Source",
-                FileKind::Bibliography => "Bibliography",
-                FileKind::Diagram => "Diagram",
-                FileKind::Image => "Image",
-                FileKind::Other | FileKind::Folder => "File",
-            };
+                FileKind::Source => K::KindSource,
+                FileKind::Bibliography => K::KindBibliography,
+                FileKind::Diagram => K::KindDiagram,
+                FileKind::Image => K::KindImage,
+                FileKind::Other | FileKind::Folder => K::KindFile,
+            }
+            .text(locale);
             let path = i
                 .rel
                 .components()
@@ -1120,7 +1127,9 @@ impl WorkspaceView {
                     (file, Some(o.line)),
                     PaletteItem {
                         label: o.title.clone().into(),
-                        detail: format!("{name}, line {}", o.line + 1).into(),
+                        detail: K::HeadingAt
+                            .fill(locale, &[("file", &name), ("line", &(o.line + 1))])
+                            .into(),
                         shortcut: None,
                         icon: Some((
                             spectrum_ui::SpectrumIcon::Outline.into(),
@@ -1154,13 +1163,13 @@ impl WorkspaceView {
         self.sidebar_open = true;
         self.tab = SidebarTab::Files;
         let (text, placeholder) = match &what {
-            NameFor::NewFile => (String::new(), "File name, e.g. intro.tex"),
-            NameFor::NewFolder => (String::new(), "Folder name"),
+            NameFor::NewFile => (String::new(), tr(cx, K::FileNamePlaceholder)),
+            NameFor::NewFolder => (String::new(), tr(cx, K::FolderNamePlaceholder)),
             NameFor::Rename(rel) => (
                 rel.file_name()
                     .map(|n| n.to_string_lossy().into_owned())
                     .unwrap_or_default(),
-                "New name",
+                tr(cx, K::NewNamePlaceholder),
             ),
         };
         let input = cx.new(|cx| {
@@ -1254,17 +1263,26 @@ impl WorkspaceView {
         };
         let entity = cx.entity().downgrade();
         let name = item.label.clone();
-        let message = if item.is_dir() {
-            format!("The folder and everything in it will be moved to the {BIN}.")
-        } else {
-            format!("You can put it back from the {BIN}.")
-        };
+        let message = tr(
+            cx,
+            if item.is_dir() {
+                per_os(K::FolderToBin, K::FolderToRecycleBin)
+            } else {
+                per_os(K::PutBackFromBinLater, K::PutBackFromRecycleBinLater)
+            },
+        );
+        let title = tr_fill(
+            cx,
+            per_os(K::MoveToBinAsk, K::MoveToRecycleBinAsk),
+            &[("name", &name)],
+        );
+        let button = tr(cx, per_os(K::MoveToBinButton, K::MoveToRecycleBinButton));
         spectrum_ui::confirm(
             window,
             cx,
-            format!("Move “{name}” to the {BIN}?"),
-            message,
-            format!("Move to {BIN}"),
+            title,
+            message.into(),
+            button.into(),
             move |window, cx| {
                 let _ = entity.update(cx, |this, cx| this.bin(item.rel.clone(), window, cx));
             },
@@ -1296,7 +1314,11 @@ impl WorkspaceView {
                             let entity = cx.entity().downgrade();
                             // Undo is a Fn: the copy is taken out of here on its one click
                             let binned = RefCell::new(Some(binned));
-                            let message = format!("Moved “{shown}” to the {BIN}");
+                            let message = tr_fill(
+                                cx,
+                                per_os(K::MovedToBin, K::MovedToRecycleBin),
+                                &[("name", &shown)],
+                            );
                             show_undo(window, cx, message, move |window, cx| {
                                 let Some(binned) = binned.borrow_mut().take() else {
                                     return;
@@ -1307,12 +1329,18 @@ impl WorkspaceView {
                             });
                         } else if binned.moved_to_bin() {
                             // the disk wouldn't hold a copy for Undo, but the item is in the Bin
-                            let notice =
-                                UserNotice::new(format!("Moved “{shown}” to the {BIN}"), "");
+                            let notice = UserNotice::new(
+                                tr_fill(
+                                    cx,
+                                    per_os(K::MovedToBin, K::MovedToRecycleBin),
+                                    &[("name", &shown)],
+                                ),
+                                "",
+                            );
                             show_notice(window, cx, &notice, Tone::Success);
                         } else {
                             // a link goes for good: only the link is lost
-                            let notice = UserNotice::new(format!("Deleted “{shown}”"), "");
+                            let notice = UserNotice::new(tr_fill(cx, K::Deleted, &[("name", &shown)]), "");
                             show_notice(window, cx, &notice, Tone::Success);
                         }
                     }
@@ -1344,15 +1372,14 @@ impl WorkspaceView {
     ) {
         let entity = cx.entity().downgrade();
         let root = self.root.clone();
-        confirm(
-            window,
+        let title = tr_fill(cx, K::DeletePermanentlyAsk, &[("name", &shown)]);
+        let detail = tr_fill(
             cx,
-            format!("Delete “{shown}” permanently?"),
-            format!(
-                "It couldn't be moved to the {BIN}: {}\nDeleting it can't be undone.",
-                failure.detail
-            ),
-            "Delete permanently".into(),
+            per_os(K::CantBinDeleteDetail, K::CantRecycleDeleteDetail),
+            &[("reason", &failure.detail)],
+        );
+        let button = tr(cx, K::DeletePermanently);
+        confirm(window, cx, title, detail, button.into(),
             move |window, cx| {
                 let _ = entity.update(cx, |_, cx| {
                     Self::delete_for_good(rel.clone(), shown.clone(), root.clone(), window, cx);
@@ -1380,7 +1407,7 @@ impl WorkspaceView {
                         this.drop_doc(ix, window, cx);
                     }
                     this.refresh(window, cx);
-                    let notice = UserNotice::new(format!("Deleted “{shown}”"), "");
+                    let notice = UserNotice::new(tr_fill(cx, K::Deleted, &[("name", &shown)]), "");
                     show_notice(window, cx, &notice, Tone::Success);
                 }
                 Err(notice) => show_notice(window, cx, &notice, Tone::Error),
@@ -1405,7 +1432,7 @@ impl WorkspaceView {
                     this.selected = Some(rel.clone());
                     this.reveal(&rel, cx);
                     this.refresh(window, cx);
-                    let notice = UserNotice::new(format!("Put “{shown}” back"), "");
+                    let notice = UserNotice::new(tr_fill(cx, K::PutBack, &[("name", &shown)]), "");
                     show_notice(window, cx, &notice, Tone::Success);
                 }
                 Err(notice) => show_notice(window, cx, &notice, Tone::Error),

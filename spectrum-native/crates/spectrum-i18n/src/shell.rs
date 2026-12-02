@@ -320,5 +320,137 @@ crate::area! {
         AlreadyInFolder,
         /// Notice detail.
         RenameOneFirst,
+        // The workspace: title bar, toolbar, tabs, template bar, editor menu
+        /// The editor toolbar's button tooltip.
+        ToolbarInsert,
+        /// The editor toolbar's button tooltip.
+        ToolbarFigure,
+        /// The editor toolbar's button tooltip.
+        ToolbarTable,
+        /// The editor toolbar's button tooltip.
+        ToolbarDiagram,
+        /// The editor toolbar's button tooltip.
+        ToolbarJyutping,
+        /// The editor toolbar's button tooltip.
+        ToolbarInsights,
+        /// The editor toolbar's button tooltip.
+        ToolbarGrammar,
+        /// The editor toolbar's button tooltip.
+        ToolbarTools,
+        /// The editor toolbar's button tooltip.
+        ToolbarAssistant,
+        /// The editor toolbar's button tooltip.
+        ToolbarAgent,
+        /// The title bar's Home button tooltip.
+        TipProjects,
+        /// The title bar's search pill.
+        SearchPill,
+        /// The title bar's view switcher, named for screen readers.
+        ViewEditorOnly,
+        /// The title bar's view switcher, named for screen readers.
+        ViewEditorAndPdf,
+        /// The title bar's view switcher, named for screen readers.
+        ViewPdfOnly,
+        /// The title bar's checkpoint button tooltip with its shortcut.
+        TipSaveCheckpointKeys,
+        /// The title bar's Compile button while a build runs.
+        CompileStop,
+        /// The template bar's button: keep the changes in the template.
+        SaveTemplate,
+        /// Toast: a template saved.
+        SavedTemplate,
+        /// The template bar's button.
+        SaveAsNewTemplate,
+        /// The template bar's button: close the copy.
+        Done,
+        /// Dialog: closing a template copy with unsaved changes.
+        CloseTemplateUnsaved,
+        /// Dialog detail.
+        CloseTemplateUnsavedDetail,
+        /// A dialog's button.
+        Close,
+        /// The template bar's line.
+        EditingTemplateCopy,
+        /// The project switcher while it loads.
+        ReadingProjects,
+        /// The project switcher's item.
+        SaveAsTemplate,
+        /// A tab's mark for a file that was deleted.
+        TabDeleted,
+        /// The editor's place for a file that isn't text.
+        NotText,
+        /// The editor's right-click menu (LaTeX).
+        WrapJyutping,
+        /// The editor's right-click menu (LaTeX).
+        AddJyutping,
+        /// The editor's right-click menu (LaTeX).
+        PreviewFigure,
+        /// The editor's right-click menu.
+        CiteFromZotero,
+        /// The editor's right-click menu (Typst).
+        FormatDocument,
+        /// The editor's right-click menu.
+        AddTodoHere,
+        /// The editor's place with no file open.
+        NoFileOpen,
+        /// The editor's place while a file opens.
+        Opening,
+        /// The editor's place with no file open.
+        ChooseAFile,
+        // The workspace: naming, Quick Open's rows, the Bin
+        /// The Files tree's filter field.
+        FilterFiles,
+        /// Save as template: the suggested name for a template copy's template.
+        NameCopy,
+        /// Quick Open: a row's kind.
+        KindSource,
+        /// Quick Open: a row's kind.
+        KindBibliography,
+        /// Quick Open: a row's kind.
+        KindDiagram,
+        /// Quick Open: a row's kind.
+        KindImage,
+        /// Quick Open: a row's kind.
+        KindFile,
+        /// Quick Open: where a heading is.
+        HeadingAt,
+        /// The Files tree's name field for a new file.
+        FileNamePlaceholder,
+        /// The Files tree's name field for a new folder.
+        FolderNamePlaceholder,
+        /// The Files tree's name field when renaming.
+        NewNamePlaceholder,
+        /// Dialog detail (macOS).
+        FolderToBin,
+        /// Dialog detail (Windows).
+        FolderToRecycleBin,
+        /// Dialog detail (macOS).
+        PutBackFromBinLater,
+        /// Dialog detail (Windows).
+        PutBackFromRecycleBinLater,
+        /// Dialog (macOS).
+        MoveToBinAsk,
+        /// Dialog (Windows).
+        MoveToRecycleBinAsk,
+        /// Dialog button (macOS).
+        MoveToBinButton,
+        /// Dialog button (Windows).
+        MoveToRecycleBinButton,
+        /// Toast (macOS).
+        MovedToBin,
+        /// Toast (Windows).
+        MovedToRecycleBin,
+        /// Toast: an item deleted for good.
+        Deleted,
+        /// Dialog: the Bin refused an item.
+        DeletePermanentlyAsk,
+        /// Dialog detail (macOS).
+        CantBinDeleteDetail,
+        /// Dialog detail (Windows).
+        CantRecycleDeleteDetail,
+        /// Dialog button.
+        DeletePermanently,
+        /// Toast: Undo put an item back.
+        PutBack,
     }
 }
