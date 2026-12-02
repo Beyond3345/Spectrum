@@ -11,6 +11,8 @@ use spectrum_checkers::catalogue::language_name;
 use spectrum_checkers::{Fix, Lint};
 use spectrum_core::settings::OxfordComma;
 use spectrum_editor::{Bias, Change, SharedDocument};
+use spectrum_i18n::research::Key;
+use spectrum_i18n::{Locale, Message};
 use std::ops::Range;
 
 /// Who checked an issue's language.
@@ -89,12 +91,16 @@ pub struct Note {
     pub details: Option<String>,
 }
 
-fn paragraphs(n: usize) -> String {
-    format!("{n} {}", if n == 1 { "paragraph" } else { "paragraphs" })
+fn paragraphs(n: usize, locale: Locale) -> String {
+    if n == 1 {
+        Key::GrammarParagraphsOne.text(locale).to_owned()
+    } else {
+        Key::GrammarParagraphsMany.fill(locale, &[("count", &n)])
+    }
 }
 
 /// What wasn't checked and why, as 2.8's panel says it.
-pub fn coverage_notes(coverage: &[Coverage]) -> Vec<Note> {
+pub fn coverage_notes(coverage: &[Coverage], locale: Locale) -> Vec<Note> {
     let mut notes: Vec<Note> = Vec::new();
     let mut download = false;
     for c in coverage {
@@ -106,47 +112,55 @@ pub fn coverage_notes(coverage: &[Coverage]) -> Vec<Note> {
         };
         match c.state {
             CoverageState::NoChecker => notes.push(note(
-                format!(
-                    "Not checked: {} of {name}, which has no grammar checker.",
-                    paragraphs(c.pieces)
+                Key::GrammarNoChecker.fill(
+                    locale,
+                    &[
+                        ("paragraphs", &paragraphs(c.pieces, locale)),
+                        ("language", &name),
+                    ],
                 ),
                 None,
             )),
             CoverageState::Off => notes.push(note(
-                format!("{name} needs LanguageTool. Turn it on in Settings › Spelling & grammar."),
+                Key::GrammarNeedsLanguageTool.fill(locale, &[("language", &name)]),
                 Some(NoteAction::OpenSettings),
             )),
             CoverageState::NotDownloaded if !download => {
                 download = true;
                 notes.push(note(
-                    "LanguageTool is not downloaded yet.".into(),
+                    Key::GrammarNotDownloaded.text(locale).into(),
                     Some(NoteAction::DownloadLanguageTool),
                 ));
             }
             CoverageState::Failed | CoverageState::Cancelled => {
-                let mut text = format!(
-                    "{name}: {}",
-                    if c.message.is_empty() {
-                        "LanguageTool stopped before it finished."
-                    } else {
-                        &c.message
-                    }
-                );
+                let message = if !c.message.is_empty() {
+                    c.message.clone()
+                } else if c.state == CoverageState::Cancelled {
+                    Key::GrammarCancelledParts
+                        .fill(locale, &[("done", &c.done), ("parts", &c.parts)])
+                } else {
+                    Key::GrammarStoppedEarly.text(locale).to_owned()
+                };
+                let mut text = Key::GrammarLanguageMessage
+                    .fill(locale, &[("language", &name), ("message", &message)]);
                 if c.parts > 1 && c.state == CoverageState::Failed {
-                    text = format!("{text} {} of {} parts checked.", c.done, c.parts);
+                    text = Key::GrammarPartsChecked.fill(
+                        locale,
+                        &[("message", &text), ("done", &c.done), ("parts", &c.parts)],
+                    );
                 }
                 notes.push(note(text, None));
             }
             _ => {}
         }
         if let Some((state, message)) = &c.fallback {
-            let why = match state {
-                CoverageState::Off => " (LanguageTool is off)",
-                CoverageState::NotDownloaded => " (LanguageTool is not downloaded yet)",
-                _ => "",
+            let key = match state {
+                CoverageState::Off => Key::GrammarFallbackOff,
+                CoverageState::NotDownloaded => Key::GrammarFallbackNotDownloaded,
+                _ => Key::GrammarFallback,
             };
             notes.push(Note {
-                text: format!("LanguageTool couldn’t check {name}, so Harper did{why}."),
+                text: key.fill(locale, &[("language", &name)]),
                 action: None,
                 details: Some(message.clone()).filter(|m| !m.is_empty()),
             });
@@ -156,17 +170,29 @@ pub fn coverage_notes(coverage: &[Coverage]) -> Vec<Note> {
 }
 
 /// Harper's kinds (and LanguageTool's, given Harper's names) in the panel's words.
-pub fn kind_label(kind: &str) -> &str {
-    match kind {
-        "BoundaryError" => "Word boundary",
-        "Capitalization" => "Capitalisation",
-        "Eggcorn" | "Malapropism" | "WordChoice" => "Word choice",
-        "Enhancement" => "Clarity",
-        "Miscellaneous" => "Grammar",
-        "Regionalism" => "Regional word",
-        "WordOrder" => "Word order",
-        other => other,
-    }
+pub fn kind_label(kind: &str, locale: Locale) -> &str {
+    let key = match kind {
+        "Agreement" => Key::GrammarKindAgreement,
+        "BoundaryError" => Key::GrammarKindWordBoundary,
+        "Capitalization" => Key::GrammarKindCapitalisation,
+        "Eggcorn" | "Malapropism" | "WordChoice" => Key::GrammarKindWordChoice,
+        "Enhancement" => Key::GrammarKindClarity,
+        "Formatting" => Key::GrammarKindFormatting,
+        "Grammar" | "Miscellaneous" => Key::GrammarKindGrammar,
+        "Nonstandard" => Key::GrammarKindNonstandard,
+        "Punctuation" => Key::GrammarKindPunctuation,
+        "Readability" => Key::GrammarKindReadability,
+        "Redundancy" => Key::GrammarKindRedundancy,
+        "Regionalism" => Key::GrammarKindRegionalWord,
+        "Repetition" => Key::GrammarKindRepetition,
+        "Spelling" => Key::GrammarKindSpelling,
+        "Style" => Key::GrammarKindStyle,
+        "Typo" => Key::GrammarKindTypo,
+        "Usage" => Key::GrammarKindUsage,
+        "WordOrder" => Key::GrammarKindWordOrder,
+        other => return other,
+    };
+    key.text(locale)
 }
 
 /// Harper's CamelCase rule names for display: `NoOxfordComma` reads "No Oxford comma".
@@ -204,12 +230,12 @@ pub fn rule_label(rule: &str) -> String {
 }
 
 /// A fix as its button reads.
-pub fn fix_label(fix: &Fix) -> String {
+pub fn fix_label(fix: &Fix, locale: Locale) -> String {
     match fix {
-        Fix::Remove => "Remove".into(),
-        Fix::InsertAfter(text) => format!("Add “{text}”"),
-        Fix::Replace(text) if text.trim().is_empty() => "Remove".into(),
-        Fix::Replace(text) => format!("“{text}”"),
+        Fix::Remove => Key::GrammarFixRemove.text(locale).into(),
+        Fix::InsertAfter(text) => Key::GrammarFixAdd.fill(locale, &[("text", text)]),
+        Fix::Replace(text) if text.trim().is_empty() => Key::GrammarFixRemove.text(locale).into(),
+        Fix::Replace(text) => Key::GrammarFixReplace.fill(locale, &[("text", text)]),
     }
 }
 

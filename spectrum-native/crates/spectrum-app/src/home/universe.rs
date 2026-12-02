@@ -10,10 +10,12 @@ use gpui_kit::{
     Styled, WeakEntity, Window, div, prelude::*, px,
 };
 use spectrum_core::AppPaths;
-use spectrum_core::universe::{LICENCE_NOTE, UniverseTemplate, universe_index};
+use spectrum_core::universe::{UniverseTemplate, universe_index};
+use spectrum_i18n::shell::Key as K;
 use spectrum_theme::{RADIUS_CARD, RADIUS_CONTROL, SpectrumTheme};
 use spectrum_ui::input::{Input, InputEvent, InputState};
 use spectrum_ui::{PillButton, SpectrumIcon, icon, sheet, sheet_actions};
+use spectrum_ui::{tr, tr_fill};
 
 enum Index {
     Loading,
@@ -53,7 +55,8 @@ impl UniverseView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search Typst Universe"));
+        let placeholder = tr(cx, K::SearchUniverse);
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder));
         search.update(cx, |i, cx| i.focus(window, cx));
         let sub = cx.subscribe(&search, |_, _, event: &InputEvent, cx| {
             if let InputEvent::Change = event {
@@ -103,7 +106,7 @@ impl UniverseView {
         let licence = if t.mit_compatible {
             t.license.clone()
         } else {
-            format!("{} · {LICENCE_NOTE}", t.license)
+            tr_fill(cx, K::LicenceNote, &[("licence", &t.license)])
         };
         div()
             .id(("universe", ix))
@@ -180,8 +183,11 @@ impl Render for UniverseView {
                 .into_any_element()
         };
         let (body, offline) = match &self.index {
-            Index::Loading => (note("Loading Typst Universe…".into()), false),
-            Index::Failed(why) => (note(format!("Couldn’t load Typst Universe: {why}")), false),
+            Index::Loading => (note(tr(cx, K::LoadingUniverse).into()), false),
+            Index::Failed(why) => (
+                note(tr_fill(cx, K::CouldntLoadUniverse, &[("reason", why)])),
+                false,
+            ),
             Index::Loaded { templates, offline } => {
                 let shown: Vec<UniverseTemplate> = templates
                     .iter()
@@ -194,7 +200,7 @@ impl Render for UniverseView {
                     .map(|(ix, t)| self.row(ix, t, &theme, cx))
                     .collect();
                 if rows.is_empty() {
-                    (note("No template has that name.".into()), *offline)
+                    (note(tr(cx, K::NoTemplateNamed).into()), *offline)
                 } else {
                     (
                         div()
@@ -251,7 +257,7 @@ impl Render for UniverseView {
                                 div()
                                     .text_size(px(12.))
                                     .text_color(theme.text_tertiary)
-                                    .child("Offline: showing the list as it was last fetched."),
+                                    .child(tr(cx, K::UniverseOffline)),
                             )
                         })
                         .child(
@@ -264,7 +270,7 @@ impl Render for UniverseView {
                 )
                 .child(sheet_actions([PillButton::secondary(
                     "universe-close",
-                    "Close",
+                    tr(cx, K::Close),
                 )
                 .on_click(cx.listener(|this, _, window, cx| {
                     if let Some(home) = this.home.upgrade() {

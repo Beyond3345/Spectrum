@@ -16,7 +16,20 @@ pub enum Texcount {
     /// texcount isn't installed.
     Missing,
     /// It ran and failed: its own last words, or what stopped it.
-    Failed(String),
+    Failed(Why),
+}
+
+/// Why texcount failed: its own last words, or what Spectrum saw.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Why {
+    /// texcount's (or the system's) own words, as they were.
+    Said(String),
+    /// It ran longer than 20 seconds and was stopped.
+    TimedOut,
+    /// It couldn't read this file.
+    Unread(String),
+    /// It failed and said nothing.
+    Failed,
 }
 
 const TEXCOUNT_FIELDS: [&str; 5] = [
@@ -50,7 +63,7 @@ pub fn parse_texcount(output: &str) -> Words {
 
 enum Run {
     Done(String),
-    Failed(String),
+    Failed(Why),
     /// It couldn't open a file by name (a non-ASCII path Perl can't spell on Windows).
     Unread(String),
 }
@@ -71,7 +84,7 @@ fn run_texcount(texcount: &Path, root: &Path, args: &[&str], input: Option<&str>
     }
     let mut child = match command.spawn() {
         Ok(child) => child,
-        Err(err) => return Run::Failed(err.to_string()),
+        Err(err) => return Run::Failed(Why::Said(err.to_string())),
     };
     if let Some(mut stdin) = child.stdin.take() {
         let input = input.unwrap_or_default().to_owned();
@@ -96,9 +109,9 @@ fn run_texcount(texcount: &Path, root: &Path, args: &[&str], input: Option<&str>
             Ok(None) => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Run::Failed("It took longer than 20 seconds and was stopped.".to_owned());
+                return Run::Failed(Why::TimedOut);
             }
-            Err(e) => return Run::Failed(e.to_string()),
+            Err(e) => return Run::Failed(Why::Said(e.to_string())),
         }
     };
     let stdout = out.join().unwrap_or_default();
@@ -110,16 +123,12 @@ fn run_texcount(texcount: &Path, root: &Path, args: &[&str], input: Option<&str>
             .next()
             .unwrap_or_default()
             .trim();
-        return Run::Unread(format!("It could not read {name}."));
+        return Run::Unread(name.to_owned());
     }
     if !status.success() {
         let said = format!("{stderr}\n{stdout}");
-        let last = said
-            .lines()
-            .map(str::trim)
-            .rfind(|l| !l.is_empty())
-            .unwrap_or("It failed.");
-        return Run::Failed(last.chars().take(300).collect());
+        let last = said.lines().map(str::trim).rfind(|l| !l.is_empty());
+        return Run::Failed(last.map_or(Why::Failed, |l| Why::Said(l.chars().take(300).collect())));
     }
     Run::Done(stdout)
 }
@@ -142,7 +151,7 @@ pub fn texcount(texcount: Option<&Path>, root: &Path, doc: &Path, inlined: &str)
         // the Windows launcher can turn an unspellable name into a glob that matches nothing:
         // without the per-file report, nothing was read
         Run::Done(out) if cfg!(windows) && !out.lines().any(|l| l.starts_with("File: ")) => {
-            Run::Unread(format!("It could not read {}.", doc.display()))
+            Run::Unread(doc.display().to_string())
         }
         other => other,
     };
@@ -152,7 +161,8 @@ pub fn texcount(texcount: Option<&Path>, root: &Path, doc: &Path, inlined: &str)
         Run::Unread(_) => {
             match run_texcount(texcount, root, &["-total", "-utf8", "-"], Some(inlined)) {
                 Run::Done(out) => Texcount::Counted(parse_texcount(&out)),
-                Run::Failed(why) | Run::Unread(why) => Texcount::Failed(why),
+                Run::Failed(why) => Texcount::Failed(why),
+                Run::Unread(name) => Texcount::Failed(Why::Unread(name)),
             }
         }
     }

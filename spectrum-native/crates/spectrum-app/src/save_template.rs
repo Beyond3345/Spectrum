@@ -9,9 +9,11 @@ use gpui_kit::{
 };
 use spectrum_core::template::{Category, Template};
 use spectrum_core::{AppPaths, UserNotice};
+use spectrum_i18n::shell::Key as K;
 use spectrum_theme::{RADIUS_CONTROL, SpectrumTheme};
 use spectrum_ui::input::{Input, InputEvent, InputState};
 use spectrum_ui::{PillButton, Segmented, Tone, sheet, sheet_actions, show_notice};
+use spectrum_ui::{tr, tr_fill};
 use std::path::PathBuf;
 
 pub enum SaveTemplateEvent {
@@ -45,14 +47,14 @@ impl SaveTemplateView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        let (name_hint, line_hint) = (tr(cx, K::TemplateName), tr(cx, K::TemplateLine));
         let name = cx.new(|cx| {
             InputState::new(window, cx)
-                .placeholder("Template name")
+                .placeholder(name_hint)
                 .default_value(name.to_owned())
         });
         name.update(cx, |i, cx| i.focus(window, cx));
-        let description =
-            cx.new(|cx| InputState::new(window, cx).placeholder("One line on what it’s for"));
+        let description = cx.new(|cx| InputState::new(window, cx).placeholder(line_hint));
         let on_enter = |this: &mut Self,
                         _: &Entity<InputState>,
                         e: &InputEvent,
@@ -151,13 +153,14 @@ impl SaveTemplateView {
                 .await;
             let _ = this.update_in(cx, |this, window, cx| match saved {
                 Ok(t) => {
-                    let line = format!("Saved the “{}” template.", t.label);
+                    let line = tr_fill(cx, K::SavedTemplate, &[("name", &t.label)]);
                     show_notice(window, cx, &UserNotice::new(line, ""), Tone::Success);
                     cx.emit(SaveTemplateEvent::Saved(t));
                 }
                 Err(err) => {
                     this.saving = false;
-                    let notice = UserNotice::new("Couldn’t save the template", err.notice().detail);
+                    let notice =
+                        UserNotice::new(tr(cx, K::CouldntSaveTemplate), err.notice().detail);
                     show_notice(window, cx, &notice, Tone::Error);
                     cx.notify();
                 }
@@ -198,17 +201,23 @@ impl Render for SaveTemplateView {
             .selected(self.category)
             .on_select(cx.listener(|this, ix: &usize, _, cx| this.set_category(*ix, cx)));
         for c in &self.categories {
-            sections = sections.item(c.label.clone());
+            sections = sections.item(
+                spectrum_i18n::shell::category_label(spectrum_ui::locale(cx), &c.id, &c.label)
+                    .to_owned(),
+            );
         }
         let entity = cx.entity().downgrade();
         let dismiss = move |_: &mut Window, cx: &mut gpui_kit::App| {
             let _ = entity.update(cx, Self::close);
         };
-        let title = if self.as_new {
-            "Save as new template"
-        } else {
-            "Save as template"
-        };
+        let title = tr(
+            cx,
+            if self.as_new {
+                K::SaveAsNewTemplateTitle
+            } else {
+                K::SaveAsTemplateTitle
+            },
+        );
         sheet(
             "save-sheet",
             &theme,
@@ -223,32 +232,35 @@ impl Render for SaveTemplateView {
                         .flex()
                         .flex_col()
                         .gap(px(10.))
-                        .child(Self::label(&theme, "Name"))
+                        .child(Self::label(&theme, tr(cx, K::FieldName)))
                         .child(Self::field(&theme, &self.name))
-                        .child(Self::label(&theme, "Section"))
+                        .child(Self::label(&theme, tr(cx, K::FieldSection)))
                         .child(if self.categories.is_empty() {
                             div()
                                 .text_size(px(12.))
                                 .text_color(theme.text_tertiary)
-                                .child("Reading the sections…")
+                                .child(tr(cx, K::ReadingSections))
                                 .into_any_element()
                         } else {
                             sections.into_any_element()
                         })
-                        .child(Self::label(&theme, "Description"))
+                        .child(Self::label(&theme, tr(cx, K::FieldDescription)))
                         .child(Self::field(&theme, &self.description)),
                 )
                 .child(sheet_actions([
-                    PillButton::secondary("save-cancel", "Cancel")
+                    PillButton::secondary("save-cancel", tr(cx, spectrum_i18n::ui::Key::Cancel))
                         .on_click(cx.listener(|this, _, _, cx| this.close(cx)))
                         .into_any_element(),
                     PillButton::primary(
                         "save-ok",
-                        if self.saving {
-                            "Saving…"
-                        } else {
-                            "Save template"
-                        },
+                        tr(
+                            cx,
+                            if self.saving {
+                                K::Saving
+                            } else {
+                                K::SaveTemplate
+                            },
+                        ),
                     )
                     .disabled(self.saving)
                     .on_click(cx.listener(|this, _, window, cx| this.save(window, cx)))

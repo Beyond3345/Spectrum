@@ -168,6 +168,14 @@ fn a_zh_tw_search_finds_rows_in_both_languages() {
     assert!(panes("language").contains(&Pane::Appearance));
     assert!(panes("繁體中文").contains(&Pane::Appearance));
     assert!(panes("vim").contains(&Pane::Editor));
+    // rows, choices and the sections' own labels in zh-TW
+    assert!(panes("醒目提示").contains(&Pane::Editor));
+    assert!(panes("牛津逗號").contains(&Pane::Language));
+    assert!(panes("註解或取消註解").contains(&Pane::Shortcuts));
+    assert!(panes("推理強度").contains(&Pane::Models));
+    assert!(panes("共用技能").contains(&Pane::Skills));
+    assert!(panes("行號").contains(&Pane::Editor));
+    assert!(panes("代理伺服器").contains(&Pane::System));
 }
 
 #[test]
@@ -369,7 +377,10 @@ fn shortcuts_record_refuse_and_clash() {
     let other = spectrum_editor::keymap::SHORTCUTS[1];
     let mut overrides = BTreeMap::new();
     overrides.insert(other.id.to_owned(), toggle.mac.to_owned());
-    assert_eq!(clash(&overrides, toggle.id, true), Some(other.label));
+    assert_eq!(
+        clash(&overrides, toggle.id, true).map(|s| s.label),
+        Some(other.label)
+    );
 }
 
 #[test]
@@ -427,4 +438,51 @@ fn each_search_connection_switches_on_and_off_but_the_default_stays() {
     assert_eq!(settings.search_connections, ["ddgs", "brave"]);
     ddgs_set(&mut settings, false);
     assert_eq!(settings.search_connections, ["brave"]);
+}
+
+/// Settings' words for the editor's shortcuts and the opening kinds are the libraries' own in en-AU,
+/// so a label changed there is noticed here.
+#[test]
+fn shortcut_and_kind_words_match_their_labels() {
+    use spectrum_i18n::Message as _;
+    for s in spectrum_editor::keymap::SHORTCUTS {
+        let words = super::shortcuts::shortcut_words(s.id).expect(s.id);
+        assert_eq!(words.text(Locale::EnAu), s.label);
+    }
+    for ((label, _), words) in spectrum_editor::keymap::fixed_shortcuts(true)
+        .into_iter()
+        .zip(super::shortcuts::FIXED_WORDS)
+    {
+        assert_eq!(words.text(Locale::EnAu), label);
+    }
+    for ((_, label), words) in spectrum_theme::EditorTheme::ROLES
+        .iter()
+        .zip(super::lists::ROLE_WORDS)
+    {
+        assert_eq!(words.text(Locale::EnAu), *label);
+    }
+    assert_eq!(
+        spectrum_theme::EditorTheme::ROLES.len(),
+        super::lists::ROLE_WORDS.len()
+    );
+    for (kind, (switch, _, _)) in crate::default_apps::KINDS
+        .iter()
+        .zip(super::opening::KIND_WORDS)
+    {
+        assert_eq!(
+            switch.text(Locale::EnAu),
+            format!("Open {} with Spectrum", kind.name)
+        );
+    }
+    let dotted = super::opening::dotted;
+    assert_eq!(dotted(&["bib"], Locale::EnAu), ".bib");
+    assert_eq!(dotted(&["tex", "ltx"], Locale::EnAu), ".tex and .ltx");
+    assert_eq!(
+        dotted(&["sty", "cls", "clo"], Locale::EnAu),
+        ".sty, .cls and .clo"
+    );
+    assert_eq!(
+        dotted(&["sty", "cls", "clo"], Locale::ZhTw),
+        ".sty、.cls 與 .clo"
+    );
 }

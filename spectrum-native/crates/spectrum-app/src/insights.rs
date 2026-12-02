@@ -14,7 +14,7 @@ mod view;
 mod tests;
 
 pub(crate) use counts::typst_compiled;
-pub use counts::{Compiled, Texcount, parse_headings, parse_labels, parse_texcount};
+pub use counts::{Compiled, Texcount, Why, parse_headings, parse_labels, parse_texcount};
 pub(crate) use markdown::includes as markdown_includes;
 pub use scan::{
     Citation, Flag, Insights, Metadata, Place, Problems, Row, Section, Words, heading_numbers,
@@ -26,6 +26,8 @@ use gpui_kit::{
 };
 use spectrum_compile::Toolchain;
 use spectrum_editor::Language;
+use spectrum_i18n::research::Key as K;
+use spectrum_i18n::{Locale, Message};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -69,17 +71,31 @@ impl Tab {
         }
     }
 
-    fn empty(self) -> &'static str {
+    /// The tab's name as the panel shows it.
+    pub fn title(self) -> K {
         match self {
-            Tab::Overview => "",
-            Tab::Headings => "No headings yet",
-            Tab::Figures => "No captioned figures yet",
-            Tab::Tables => "No captioned tables yet",
-            Tab::Equations => "No numbered equations yet",
-            Tab::Labels => "No labels yet",
-            Tab::Citations => "Nothing cited yet",
-            Tab::Todos => "No to-dos in the source",
+            Tab::Overview => K::InsightsTabOverview,
+            Tab::Headings => K::InsightsTabHeadings,
+            Tab::Figures => K::InsightsTabFigures,
+            Tab::Tables => K::InsightsTabTables,
+            Tab::Equations => K::InsightsTabEquations,
+            Tab::Labels => K::InsightsTabLabels,
+            Tab::Citations => K::InsightsTabCitations,
+            Tab::Todos => K::Todos,
         }
+    }
+
+    fn empty(self) -> Option<K> {
+        Some(match self {
+            Tab::Overview => return None,
+            Tab::Headings => K::InsightsNoHeadings,
+            Tab::Figures => K::InsightsNoFigures,
+            Tab::Tables => K::InsightsNoTables,
+            Tab::Equations => K::InsightsNoEquations,
+            Tab::Labels => K::InsightsNoLabels,
+            Tab::Citations => K::InsightsNothingCited,
+            Tab::Todos => K::InsightsNoTodos,
+        })
     }
 }
 
@@ -327,46 +343,71 @@ fn gather(root: &Path, cache: &Path, request: Request) -> Report {
 }
 
 /// "1 reference to no label, 2 citations not in the .bib and 3 labels never referred to".
-pub fn problems_sentence(problems: Problems) -> Option<String> {
-    let plural = |n: usize, word: &str| {
-        if n == 1 {
-            format!("1 {word}")
-        } else {
-            format!("{n} {word}s")
-        }
-    };
+pub fn problems_sentence(problems: Problems, locale: Locale) -> Option<String> {
     let parts: Vec<String> = [
-        (problems.unresolved, "reference", "to no label"),
-        (problems.missing, "citation", "not in the .bib"),
-        (problems.twice, "label", "defined more than once"),
-        (problems.unused, "label", "never referred to"),
+        (
+            problems.unresolved,
+            K::InsightsProblemUnresolvedOne,
+            K::InsightsProblemUnresolvedMany,
+        ),
+        (
+            problems.missing,
+            K::InsightsProblemMissingOne,
+            K::InsightsProblemMissingMany,
+        ),
+        (
+            problems.twice,
+            K::InsightsProblemTwiceOne,
+            K::InsightsProblemTwiceMany,
+        ),
+        (
+            problems.unused,
+            K::InsightsProblemUnusedOne,
+            K::InsightsProblemUnusedMany,
+        ),
     ]
     .into_iter()
     .filter(|(n, ..)| *n > 0)
-    .map(|(n, word, what)| format!("{} {what}", plural(n, word)))
+    .map(|(n, one, many)| {
+        if n == 1 {
+            one.text(locale).to_owned()
+        } else {
+            many.fill(locale, &[("n", &n)])
+        }
+    })
     .collect();
     match parts.as_slice() {
         [] => None,
         [one] => Some(one.clone()),
-        [rest @ .., last] => Some(format!("{} and {last}", rest.join(", "))),
+        [rest @ .., last] => Some(K::InsightsListLast.fill(
+            locale,
+            &[
+                ("rest", &rest.join(K::InsightsListJoin.text(locale))),
+                ("last", last),
+            ],
+        )),
     }
 }
 
 /// Why a LaTeX count is an estimate: texcount is missing, or what it said when it failed.
-pub fn estimate_note(texcount: &Texcount) -> String {
+pub fn estimate_note(texcount: &Texcount, locale: Locale) -> String {
     match texcount {
         Texcount::Counted(_) => String::new(),
-        Texcount::Missing if cfg!(windows) => {
-            "Estimated: install TeX Live or MiKTeX for exact counts with texcount.".to_owned()
-        }
-        Texcount::Missing => "Estimated: install MacTeX for exact counts with texcount.".to_owned(),
+        Texcount::Missing if cfg!(windows) => K::InsightsEstimateWindows.text(locale).to_owned(),
+        Texcount::Missing => K::InsightsEstimateMac.text(locale).to_owned(),
         Texcount::Failed(why) => {
-            let perl = if cfg!(windows) {
-                " texcount needs Perl: TeX Live brings its own, and MiKTeX needs Strawberry Perl and the texcount package."
-            } else {
-                ""
+            let why = match why {
+                Why::Said(said) => said.clone(),
+                Why::TimedOut => K::InsightsTexcountTimedOut.text(locale).to_owned(),
+                Why::Unread(name) => K::InsightsTexcountUnread.fill(locale, &[("name", name)]),
+                Why::Failed => K::InsightsTexcountFailed.text(locale).to_owned(),
             };
-            format!("Estimated: texcount failed ({why}).{perl}")
+            let note = if cfg!(windows) {
+                K::InsightsEstimateFailedWindows
+            } else {
+                K::InsightsEstimateFailed
+            };
+            note.fill(locale, &[("why", &why)])
         }
     }
 }

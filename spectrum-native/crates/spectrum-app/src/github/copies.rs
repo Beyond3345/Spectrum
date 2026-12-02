@@ -38,10 +38,14 @@ impl CopyBanner {
         })
     }
 
-    pub fn line(&self) -> String {
+    pub fn line(&self, locale: spectrum_i18n::Locale) -> String {
+        use spectrum_i18n::Message as _;
+        use spectrum_i18n::research::Key;
         match self.more {
-            0 => format!("Conflict copy of {}", self.original),
-            n => format!("Conflict copy of {} (and {n} more)", self.original),
+            0 => Key::GitConflictCopyOf.fill(locale, &[("file", &self.original)]),
+            n => {
+                Key::GitConflictCopyOfMore.fill(locale, &[("file", &self.original), ("count", &n)])
+            }
         }
     }
 }
@@ -51,15 +55,15 @@ pub(crate) fn name_of(rel: &str) -> &str {
 }
 
 /// Use this copy: after a checkpoint ("Before using …"), the copy takes its original's place and is gone.
-/// Blocking.
-pub fn use_copy(root: &Path, copy: &str, original: &str) -> Result<(), UserNotice> {
+/// Blocking. `failed`: the notice's title when the copy can't take its place.
+pub fn use_copy(root: &Path, copy: &str, original: &str, failed: &str) -> Result<(), UserNotice> {
     let label: String = format!("Before using {}", name_of(copy))
         .chars()
         .take(120)
         .collect();
     history::create(root, &label, history::Reason::Manual).map_err(|e| e.notice())?;
     let (from, to) = (root.join(copy), root.join(original));
-    std::fs::rename(&from, &to).map_err(|e| UserNotice::new("Couldn’t use the copy", e.to_string()))
+    std::fs::rename(&from, &to).map_err(|e| UserNotice::new(failed, e.to_string()))
 }
 
 /// One line of the comparison.
@@ -152,7 +156,7 @@ mod tests {
         assert_eq!(banner.original, "figures/plot.png");
         assert!(!banner.comparable, "a picture has no side by side");
         assert_eq!(
-            banner.line(),
+            banner.line(spectrum_i18n::Locale::EnAu),
             "Conflict copy of figures/plot.png (and 1 more)"
         );
         assert_eq!(
@@ -174,7 +178,7 @@ mod tests {
         let copy = "main (GitHub’s conflicted copy 2026-10-18 104233).tex";
         std::fs::write(root.join("main.tex"), "mine\n").unwrap();
         std::fs::write(root.join(copy), "GitHub's\n").unwrap();
-        use_copy(root, copy, "main.tex").unwrap();
+        use_copy(root, copy, "main.tex", "Couldn’t use the copy").unwrap();
         assert_eq!(
             std::fs::read_to_string(root.join("main.tex")).unwrap(),
             "GitHub's\n"

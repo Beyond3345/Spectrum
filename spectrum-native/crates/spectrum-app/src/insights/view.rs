@@ -7,13 +7,17 @@ use super::{
 };
 use crate::tags::badge;
 use gpui_kit::{
-    AnyElement, ClipboardItem, Context, FontWeight, Hsla, IntoElement, ParentElement, Render,
+    AnyElement, App, ClipboardItem, Context, FontWeight, Hsla, IntoElement, ParentElement, Render,
     SharedString, Styled, Window, div, linear_color_stop, linear_gradient, prelude::*, px,
 };
 use spectrum_core::UserNotice;
 use spectrum_editor::Language;
+use spectrum_i18n::Message;
+use spectrum_i18n::research::Key as K;
 use spectrum_theme::{SidebarTab, SpectrumTheme, ToolbarSlot, editor_font_family};
-use spectrum_ui::{IconName, SpectrumIcon, Tone, icon, pane_bar, panel, show_notice};
+use spectrum_ui::{
+    IconName, SpectrumIcon, Tone, icon, locale, pane_bar, panel, show_notice, tr, tr_fill,
+};
 use std::collections::HashMap;
 
 fn label_text(text: impl Into<SharedString>, size: f32, colour: Hsla) -> gpui_kit::Div {
@@ -82,7 +86,7 @@ impl InsightsPanel {
         }
     }
 
-    fn header(&self, theme: &SpectrumTheme) -> impl IntoElement {
+    fn header(&self, theme: &SpectrumTheme, cx: &App) -> impl IntoElement {
         let calm = theme.toolbar(ToolbarSlot::Insights);
         let todos = self
             .todos
@@ -100,7 +104,7 @@ impl InsightsPanel {
                     .text_size(px(11.5))
                     .font_weight(FontWeight::BOLD)
                     .text_color(calm.text)
-                    .child("Document Insights"),
+                    .child(tr(cx, K::InsightsTitle)),
             )
             .children(todos.map(|n| {
                 let tint = theme.sidebar_tab(SidebarTab::Todos);
@@ -118,7 +122,7 @@ impl InsightsPanel {
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_size(px(10.5))
                     .child(icon(SpectrumIcon::Todo, 11., tint.fg))
-                    .child(format!("{n} open"))
+                    .child(tr_fill(cx, K::InsightsOpenCount, &[("n", &n)]))
             }))
     }
 
@@ -146,7 +150,8 @@ impl InsightsPanel {
                 .when(on, |d| d.bg(calm.active))
                 .hover(move |s| s.bg(calm.hover))
                 .cursor_pointer()
-                .child(tab.name())
+                .whitespace_nowrap()
+                .child(tr(cx, tab.title()))
                 .children(count.map(|n| {
                     div()
                         .text_size(px(10.5))
@@ -225,47 +230,47 @@ impl InsightsPanel {
     }
 
     /// The words of the document: texcount's, Tinymist's, Markdown's own, or the source estimate.
-    fn word_count(&self, report: &Report) -> (super::Words, String) {
+    fn word_count(&self, report: &Report, cx: &App) -> (super::Words, String) {
         let words = report.insights.words.clone();
         let doc = report.doc.to_string_lossy().replace('\\', "/");
         match (report.insights.language, &report.texcount) {
             (Some(Language::Latex), Some(Texcount::Counted(counted))) => (
                 counted.clone(),
-                format!("Counted with texcount from {doc}."),
+                tr_fill(cx, K::InsightsCountedTexcount, &[("doc", &doc)]),
             ),
-            (Some(Language::Latex), Some(other)) => (words, estimate_note(other)),
-            (Some(Language::Typst), _) => match self
-                .typst_words
-                .as_ref()
-                .filter(|w| w.doc == report.doc)
-            {
-                Some(t) => (
-                    super::Words {
-                        words: t.words,
-                        in_text: t.words,
-                        ..words
-                    },
-                    format!(
-                        "Counted by Tinymist in the PDF of {doc}: {} characters{}.",
-                        grouped(t.chars),
+            (Some(Language::Latex), Some(other)) => (words, estimate_note(other, locale(cx))),
+            (Some(Language::Typst), _) => {
+                match self.typst_words.as_ref().filter(|w| w.doc == report.doc) {
+                    Some(t) => (
+                        super::Words {
+                            words: t.words,
+                            in_text: t.words,
+                            ..words
+                        },
                         if t.cjk_chars > 0 {
-                            format!(", {} CJK", grouped(t.cjk_chars))
+                            tr_fill(
+                                cx,
+                                K::InsightsCountedTinymistCjk,
+                                &[
+                                    ("doc", &doc),
+                                    ("chars", &grouped(t.chars)),
+                                    ("cjk", &grouped(t.cjk_chars)),
+                                ],
+                            )
                         } else {
-                            String::new()
-                        }
+                            tr_fill(
+                                cx,
+                                K::InsightsCountedTinymist,
+                                &[("doc", &doc), ("chars", &grouped(t.chars))],
+                            )
+                        },
                     ),
-                ),
-                None => (
-                    words,
-                    "Estimated from the source; Tinymist counts the PDF once it has compiled it."
-                        .to_owned(),
-                ),
-            },
+                    None => (words, tr(cx, K::InsightsEstimatedTypst).to_owned()),
+                }
+            }
             _ => (
                 words,
-                format!(
-                    "Counted in {doc}: the prose alone, without the front matter, code, maths and citations."
-                ),
+                tr_fill(cx, K::InsightsCountedProse, &[("doc", &doc)]),
             ),
         }
     }
@@ -277,13 +282,20 @@ impl InsightsPanel {
     fn overview(&self, report: &Report, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.global::<SpectrumTheme>().clone();
         let i = &report.insights;
-        let (words, note) = self.word_count(report);
+        let (words, note) = self.word_count(report, cx);
         let mut body = div().flex().flex_col().gap(px(10.)).child(Self::tiles(
             vec![
-                (grouped(words.words), "Words"),
-                (grouped(i.citations.len()), "Citations"),
-                (grouped(i.equations.len()), "Equations"),
-                (format!("{} min", read_minutes(words.words)), "Read time"),
+                (grouped(words.words), tr(cx, K::InsightsWords)),
+                (grouped(i.citations.len()), tr(cx, K::InsightsTabCitations)),
+                (grouped(i.equations.len()), tr(cx, K::InsightsTabEquations)),
+                (
+                    tr_fill(
+                        cx,
+                        K::InsightsReadMinutes,
+                        &[("n", &read_minutes(words.words))],
+                    ),
+                    tr(cx, K::InsightsReadTime),
+                ),
             ],
             &theme,
         ));
@@ -359,14 +371,14 @@ impl InsightsPanel {
         });
         body = body.child(Self::tiles(
             vec![
-                (grouped(i.headings.len()), "Headings"),
-                (grouped(i.figures.len()), "Figures"),
-                (grouped(i.tables.len()), "Tables"),
-                (grouped(i.labels.len()), "Labels"),
+                (grouped(i.headings.len()), tr(cx, K::InsightsTabHeadings)),
+                (grouped(i.figures.len()), tr(cx, K::InsightsTabFigures)),
+                (grouped(i.tables.len()), tr(cx, K::InsightsTabTables)),
+                (grouped(i.labels.len()), tr(cx, K::InsightsTabLabels)),
             ],
             &theme,
         ));
-        if let Some(problems) = problems_sentence(i.problems) {
+        if let Some(problems) = problems_sentence(i.problems, locale(cx)) {
             body = body.child(
                 div()
                     .flex()
@@ -377,22 +389,26 @@ impl InsightsPanel {
                         theme.toolbar(ToolbarSlot::Figure).fg,
                     ))
                     .child(
-                        label_text(format!("Found {problems}."), 11., theme.text_secondary)
-                            .flex_1()
-                            .min_w_0(),
+                        label_text(
+                            tr_fill(cx, K::InsightsFound, &[("problems", &problems)]),
+                            11.,
+                            theme.text_secondary,
+                        )
+                        .flex_1()
+                        .min_w_0(),
                     ),
             );
         }
         // the word counts in detail
         let detail: Vec<(&str, Option<usize>)> = vec![
-            ("Words in text", Some(words.in_text)),
-            ("Words in headings", Some(words.in_headers)),
-            ("Words outside text", words.outside_text),
-            ("Inline maths", Some(words.maths_inline)),
-            ("Displayed maths", Some(words.maths_display)),
+            (tr(cx, K::InsightsWordsInText), Some(words.in_text)),
+            (tr(cx, K::InsightsWordsInHeadings), Some(words.in_headers)),
+            (tr(cx, K::InsightsWordsOutsideText), words.outside_text),
+            (tr(cx, K::InsightsInlineMaths), Some(words.maths_inline)),
+            (tr(cx, K::InsightsDisplayedMaths), Some(words.maths_display)),
         ];
         body = body
-            .child(section_title("Words", &theme))
+            .child(section_title(tr(cx, K::InsightsWords), &theme))
             .child(Self::kv(
                 detail
                     .into_iter()
@@ -401,7 +417,7 @@ impl InsightsPanel {
                 &theme,
             ))
             .child(label_text(note, 10.5, theme.text_tertiary));
-        body = body.child(Self::metadata(report, &theme));
+        body = body.child(Self::metadata(report, &theme, cx));
         // Blueprint 8's foot: the first to-dos
         let todos: Vec<AnyElement> = match &self.todos {
             Some(list) => list
@@ -459,7 +475,7 @@ impl InsightsPanel {
             }))
     }
 
-    fn metadata(report: &Report, theme: &SpectrumTheme) -> impl IntoElement {
+    fn metadata(report: &Report, theme: &SpectrumTheme, cx: &App) -> impl IntoElement {
         let meta = &report.insights.metadata;
         let labels = &report.compiled.labels;
         let shown = |s: &str| {
@@ -467,6 +483,7 @@ impl InsightsPanel {
             if s.is_empty() { "—".to_owned() } else { s }
         };
         let copied = metadata_text(meta, labels);
+        let copied_note = tr(cx, K::InsightsCopiedMetadata);
         let abstract_text = with_numbers(&meta.abstract_text, labels);
         div()
             .flex()
@@ -479,27 +496,33 @@ impl InsightsPanel {
                     .items_center()
                     .justify_between()
                     .gap(px(6.))
-                    .child(section_title("Submission metadata", theme))
+                    .child(section_title(tr(cx, K::InsightsSubmissionMetadata), theme))
                     .child(
                         pill(
                             "insights-copy",
                             icon(IconName::Copy, 12., theme.text_secondary).into_any_element(),
-                            "Copy",
+                            tr(cx, K::InsightsCopy),
                             theme,
                         )
                         .on_click(move |_, window, cx| {
                             cx.write_to_clipboard(ClipboardItem::new_string(copied.clone()));
-                            let notice = UserNotice::new("Copied the submission metadata", "");
+                            let notice = UserNotice::new(copied_note, "");
                             show_notice(window, cx, &notice, Tone::Success);
                         }),
                     ),
             )
             .child(Self::kv(
                 vec![
-                    ("Title", shown(&meta.title)),
-                    ("Authors", shown(&meta.authors.join("; "))),
-                    ("Keywords", shown(&meta.keywords.join("; "))),
-                    ("Date", shown(&meta.date)),
+                    (tr(cx, K::InsightsMetaTitle), shown(&meta.title)),
+                    (
+                        tr(cx, K::InsightsMetaAuthors),
+                        shown(&meta.authors.join("; ")),
+                    ),
+                    (
+                        tr(cx, K::InsightsMetaKeywords),
+                        shown(&meta.keywords.join("; ")),
+                    ),
+                    (tr(cx, K::InsightsMetaDate), shown(&meta.date)),
                 ],
                 theme,
             ))
@@ -515,7 +538,7 @@ impl InsightsPanel {
                         theme.text_secondary
                     })
                     .child(if abstract_text.is_empty() {
-                        "No abstract yet".to_owned()
+                        tr(cx, K::InsightsNoAbstract).to_owned()
                     } else {
                         abstract_text
                     }),
@@ -640,15 +663,25 @@ impl InsightsPanel {
         let theme = cx.global::<SpectrumTheme>().clone();
         let tab = self.tab;
         if self.tab_count(report, tab) == 0 {
-            return label_text(tab.empty(), 12., theme.text_tertiary)
-                .py(px(24.))
-                .w_full()
-                .flex()
-                .justify_center()
-                .into_any_element();
+            return label_text(
+                tab.empty().map_or("", |k| tr(cx, k)),
+                12.,
+                theme.text_tertiary,
+            )
+            .py(px(24.))
+            .w_full()
+            .flex()
+            .justify_center()
+            .into_any_element();
         }
         let i = &report.insights;
         let hover = theme.bg_hover;
+        let (not_in_bib, once, no_caption) = (
+            tr(cx, K::InsightsNotInBib),
+            tr(cx, K::InsightsCitedOnce),
+            tr(cx, K::InsightsNoCaption),
+        );
+        let loc = locale(cx);
         let row_base = move |id: (&'static str, usize)| {
             div()
                 .id(id)
@@ -683,13 +716,13 @@ impl InsightsPanel {
                                 .min_w_0(),
                         )
                         .when(c.missing, |d| {
-                            d.child(badge("Not in the .bib", theme.toolbar(ToolbarSlot::Insert)))
+                            d.child(badge(not_in_bib, theme.toolbar(ToolbarSlot::Insert)))
                         })
                         .child(mono(
                             if c.count == 1 {
-                                "once".to_owned()
+                                once.to_owned()
                             } else {
-                                format!("{} times", c.count)
+                                K::InsightsCitedTimes.fill(loc, &[("n", &c.count)])
                             },
                             theme.text_tertiary,
                         ))
@@ -756,7 +789,7 @@ impl InsightsPanel {
                                     .flex_col()
                                     .gap(px(1.))
                                     .child(if text.is_empty() {
-                                        label_text("No caption", 12., theme.text_tertiary)
+                                        label_text(no_caption, 12., theme.text_tertiary)
                                     } else {
                                         label_text(text, 12., theme.text)
                                     })
@@ -767,13 +800,14 @@ impl InsightsPanel {
                                             .map(|l| mono(l, theme.text_tertiary)),
                                     ),
                             )
-                            .children(
-                                row.flag
-                                    .filter(|_| tab == Tab::Labels)
-                                    .map(|f| badge(f.name(), theme.toolbar(ToolbarSlot::Figure))),
-                            )
+                            .children(row.flag.filter(|_| tab == Tab::Labels).map(|f| {
+                                badge(f.title().text(loc), theme.toolbar(ToolbarSlot::Figure))
+                            }))
                             .when(!at.page.is_empty(), |d| {
-                                d.child(mono(format!("p. {}", at.page), theme.text_tertiary))
+                                d.child(mono(
+                                    K::InsightsPage.fill(loc, &[("page", &at.page)]),
+                                    theme.text_tertiary,
+                                ))
                             })
                             .on_click(cx.listener(move |_, _, _, cx| Self::jump(&file, line, cx)))
                             .into_any_element()
@@ -786,8 +820,8 @@ impl InsightsPanel {
 
     fn footer(&self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> impl IntoElement {
         let (line, stale) = match self.report.as_deref() {
-            Some(r) if r.compiled.at.is_none() => ("Compile to see numbers and pages.", false),
-            Some(r) => ("Numbers and pages come from the last compile.", r.stale),
+            Some(r) if r.compiled.at.is_none() => (tr(cx, K::InsightsCompileForNumbers), false),
+            Some(r) => (tr(cx, K::InsightsNumbersFromCompile), r.stale),
             None => ("", false),
         };
         let amber = theme.toolbar(ToolbarSlot::Table);
@@ -822,7 +856,7 @@ impl InsightsPanel {
                                 .gap(px(4.))
                                 .child(icon(IconName::Clock, 11., amber.fg))
                                 .child(label_text(
-                                    "The source has changed since.",
+                                    tr(cx, K::InsightsSourceChanged),
                                     10.5,
                                     amber.text,
                                 )),
@@ -833,7 +867,14 @@ impl InsightsPanel {
                 pill(
                     "insights-refresh",
                     glyph,
-                    if self.busy { "Counting…" } else { "Refresh" },
+                    tr(
+                        cx,
+                        if self.busy {
+                            K::InsightsCounting
+                        } else {
+                            K::InsightsRefresh
+                        },
+                    ),
                     theme,
                 )
                 .on_click(cx.listener(|this, _, _, cx| {
@@ -852,11 +893,14 @@ impl Render for InsightsPanel {
             Some(report) if self.tab == Tab::Overview => self.overview(&report, cx),
             Some(report) => self.list(&report, cx),
             None => label_text(
-                if self.no_document {
-                    "Set a main file, or open a LaTeX, Typst or Markdown document, to see its insights."
-                } else {
-                    "Reading the document…"
-                },
+                tr(
+                    cx,
+                    if self.no_document {
+                        K::InsightsNoDocument
+                    } else {
+                        K::InsightsReading
+                    },
+                ),
                 12.,
                 theme.text_tertiary,
             )
@@ -869,7 +913,7 @@ impl Render for InsightsPanel {
             .flex_col()
             .track_focus(&self.focus_handle)
             .key_context("Insights")
-            .child(self.header(&theme))
+            .child(self.header(&theme, cx))
             .child(self.tabs(&theme, cx))
             .child(
                 div()

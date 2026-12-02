@@ -8,13 +8,14 @@ use gpui_kit::{
     ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window, div, px,
 };
 use spectrum_core::todos::{
-    self as core, HUE_NAMES, PICKER_HUES, STARTER_GROUPS, Show, Todo, TodoLink, group_of,
+    self as core, LineLink, PICKER_HUES, STARTER_GROUPS, Show, Todo, TodoLink, group_of,
     ordered_groups,
 };
+use spectrum_i18n::research::Key as K;
 use spectrum_theme::{SidebarTab, SpectrumTheme, editor_font_family};
 use spectrum_ui::input::{Input, InputState};
 use spectrum_ui::menu::{MenuButton, MenuEntry, MenuItem};
-use spectrum_ui::{Icon, IconButton, Segmented, SpectrumIcon, dot, icon, more_dots};
+use spectrum_ui::{Icon, IconButton, Segmented, SpectrumIcon, dot, icon, more_dots, tr, tr_fill};
 
 /// A quiet rounded field holding an input (the plan's control: 10 px radius, hairline).
 pub(super) fn field(theme: &SpectrumTheme, input: &gpui_kit::Entity<InputState>) -> gpui_kit::Div {
@@ -44,6 +45,71 @@ fn name_of(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
 }
 
+/// The group colours' names, in `HUE_NAMES`' order.
+const HUE_KEYS: [K; 11] = [
+    K::TodoHueRed,
+    K::TodoHueOrange,
+    K::TodoHueAmber,
+    K::TodoHueYellow,
+    K::TodoHueGreen,
+    K::TodoHueMint,
+    K::TodoHueTeal,
+    K::TodoHueCyan,
+    K::TodoHueBlue,
+    K::TodoHueIndigo,
+    K::TodoHuePurple,
+];
+
+/// What a row says a line link points at (core's `range_label`, in the UI's words): `main.tex:33`, or for a
+/// range its line or lines and its words, or that they were removed (here) or changed (elsewhere) since.
+fn range_label(
+    name: &str,
+    link: &LineLink,
+    start: u32,
+    end_line: Option<u32>,
+    found: bool,
+    cx: &gpui_kit::App,
+) -> String {
+    let Some(range) = &link.range else {
+        return format!("{name}:{start}");
+    };
+    let end = end_line.unwrap_or(start);
+    let quoted = core::quote_of(&range.text);
+    let words = quoted.trim_start_matches('“').trim_end_matches('”');
+    let key = match (end > start, found, link.removed) {
+        (false, true, _) => K::TodoLinkLine,
+        (true, true, _) => K::TodoLinkLines,
+        (false, false, true) => K::TodoLinkLineRemoved,
+        (true, false, true) => K::TodoLinkLinesRemoved,
+        (false, false, false) => K::TodoLinkLineChanged,
+        (true, false, false) => K::TodoLinkLinesChanged,
+    };
+    tr_fill(
+        cx,
+        key,
+        &[
+            ("name", &name),
+            ("line", &start),
+            ("start", &start),
+            ("end", &end),
+            ("words", &words),
+        ],
+    )
+}
+
+/// The list's line when it shows nothing (core's `empty_text`, in the UI's words).
+fn empty_text(total: usize, show: Show, search: &str, cx: &gpui_kit::App) -> String {
+    if total == 0 {
+        tr(cx, K::TodoEmptyNone).to_owned()
+    } else if !search.is_empty() {
+        tr_fill(cx, K::TodoEmptySearch, &[("search", &search)])
+    } else if show == Show::Done {
+        tr(cx, K::TodoEmptyDone).to_owned()
+    } else {
+        tr(cx, K::TodoEmptyAllDone).to_owned()
+    }
+}
+
 impl TodosPanel {
     /// What a row says its link points at, and what the search finds it by.
     pub(super) fn link_label(&self, todo: &Todo, cx: &gpui_kit::App) -> Option<String> {
@@ -51,15 +117,15 @@ impl TodosPanel {
         Some(match todo.link.as_ref()? {
             TodoLink::Line(l) => {
                 let (line, end, found) = store.where_is(l);
-                core::range_label(name_of(&l.file), l, line, end, found)
+                range_label(name_of(&l.file), l, line, end, found, cx)
             }
             TodoLink::Page { doc, page, .. } => {
                 if self.main_file.as_deref() == Some(doc.as_str()) {
-                    format!("Page {page}")
+                    tr_fill(cx, K::TodoPage, &[("page", page)])
                 } else {
                     let name = name_of(doc);
                     let stem = name.strip_suffix(".tex").unwrap_or(name);
-                    format!("{stem}, page {page}")
+                    tr_fill(cx, K::TodoFilePage, &[("name", &stem), ("page", page)])
                 }
             }
             TodoLink::Key { key, .. } => key.clone(),
@@ -85,20 +151,21 @@ impl TodosPanel {
                 .into_iter()
                 .map(|(id, g)| (id.clone(), g.name.clone()))
                 .collect();
-            let entries: Vec<MenuEntry> = std::iter::once((String::new(), "No group".to_owned()))
-                .chain(list)
-                .map(|(id, name)| {
-                    let me = me.clone();
-                    let on = chosen.as_deref().unwrap_or("") == id;
-                    MenuEntry::Item(MenuItem::new(name).checked(on).on_click(move |_, cx| {
-                        let id = id.clone();
-                        let _ = me.update(cx, |this, cx| {
-                            this.add_to = id;
-                            cx.notify();
-                        });
-                    }))
-                })
-                .collect();
+            let entries: Vec<MenuEntry> =
+                std::iter::once((String::new(), tr(cx, K::TodoNoGroup).to_owned()))
+                    .chain(list)
+                    .map(|(id, name)| {
+                        let me = me.clone();
+                        let on = chosen.as_deref().unwrap_or("") == id;
+                        MenuEntry::Item(MenuItem::new(name).checked(on).on_click(move |_, cx| {
+                            let id = id.clone();
+                            let _ = me.update(cx, |this, cx| {
+                                this.add_to = id;
+                                cx.notify();
+                            });
+                        }))
+                    })
+                    .collect();
             MenuButton::new(
                 "todo-add-to",
                 icon(
@@ -111,13 +178,13 @@ impl TodosPanel {
                     },
                 ),
             )
-            .label("Choose a group to add to")
-            .heading("Add to")
+            .label(tr(cx, K::TodoChooseGroup))
+            .heading(tr(cx, K::TodoAddTo))
             .items(entries)
         });
         let placeholder = target.as_ref().map_or_else(
-            || "Add a to-do…".to_owned(),
-            |g| format!("Add to {}…", groups[g].name),
+            || tr(cx, K::TodoAddPlaceholder).to_owned(),
+            |g| tr_fill(cx, K::TodoAddToGroup, &[("group", &groups[g].name)]),
         );
         if placeholder != self.add_placeholder {
             self.add_placeholder.clone_from(&placeholder);
@@ -143,7 +210,7 @@ impl TodosPanel {
                     .children(group_menu)
                     .child(
                         IconButton::plain("todo-add", SpectrumIcon::Insert, theme)
-                            .tooltip("Add to-do (Return)")
+                            .tooltip(tr(cx, K::TodoAddTip))
                             .on_click(cx.listener(|this, _, window, cx| this.submit(window, cx))),
                     ),
             )
@@ -169,9 +236,9 @@ impl TodosPanel {
             .child(
                 Segmented::new("todo-show")
                     .fill()
-                    .item("Open")
-                    .item("Done")
-                    .item("All")
+                    .item(tr(cx, K::TodoShowOpen))
+                    .item(tr(cx, K::TodoShowDone))
+                    .item(tr(cx, K::TodoShowAll))
                     .count(0, counts.open)
                     .count(1, counts.done)
                     .count(2, counts.all)
@@ -275,26 +342,26 @@ impl TodosPanel {
             SharedString::from(format!("todo-group-menu-{id}")),
             more_dots(theme.text_tertiary),
         )
-        .label("Group actions")
+        .label(tr(cx, K::TodoGroupActions))
         .heading(name)
-        .item(MenuItem::new("Rename…").on_click(act(TodosPanel::begin_naming)))
+        .item(MenuItem::new(tr(cx, K::TodoRename)).on_click(act(TodosPanel::begin_naming)))
         .item(
-            MenuItem::new("Move up")
+            MenuItem::new(tr(cx, K::TodoMoveUp))
                 .disabled(first)
                 .on_click(act(|t, id, _, cx| t.move_group(id, -1, cx))),
         )
         .item(
-            MenuItem::new("Move down")
+            MenuItem::new(tr(cx, K::TodoMoveDown))
                 .disabled(last)
                 .on_click(act(|t, id, _, cx| t.move_group(id, 1, cx))),
         )
         .separator()
-        .heading("Colour");
+        .heading(tr(cx, K::TodoColour));
         for &(h, colour) in &colours {
             let me = me.clone();
             let id = id.clone();
             menu = menu.item(
-                MenuItem::new(HUE_NAMES[h])
+                MenuItem::new(tr(cx, HUE_KEYS[h]))
                     .swatch(colour)
                     .checked(hue == Some(h))
                     .on_click(move |_, cx| {
@@ -303,7 +370,7 @@ impl TodosPanel {
             );
         }
         menu.separator().item(
-            MenuItem::new("Delete group")
+            MenuItem::new(tr(cx, K::TodoDeleteGroup))
                 .destructive()
                 .on_click(act(TodosPanel::delete_group)),
         )
@@ -381,7 +448,7 @@ impl TodosPanel {
         let dragging_grouped = cx.has_active_drag();
         let search = self.search.read(cx).value().trim().to_owned();
         let empty = (loaded && shown.is_empty() && shown_source.is_empty())
-            .then(|| core::empty_text(counts.all, self.show, &search));
+            .then(|| empty_text(counts.all, self.show, &search, cx));
         let starters: Vec<&str> = STARTER_GROUPS
             .iter()
             .copied()
@@ -409,7 +476,7 @@ impl TodosPanel {
                 .map(|t| self.row(t, hues.get(&t.id).copied(), theme, cx))
                 .collect();
             let hint = ungrouped.is_empty().then(|| {
-                small("Drop here for no group", theme.text_tertiary)
+                small(tr(cx, K::TodoDropNoGroup), theme.text_tertiary)
                     .px(px(4.))
                     .py(px(6.))
             });
@@ -453,11 +520,14 @@ impl TodosPanel {
                     let any = mine.iter().any(|t| group_of(t, &groups) == id);
                     zone = zone.child(
                         small(
-                            if any {
-                                "Nothing open here."
-                            } else {
-                                "Nothing here yet. Drag a to-do here to move it."
-                            },
+                            tr(
+                                cx,
+                                if any {
+                                    K::TodoNothingOpen
+                                } else {
+                                    K::TodoNothingYet
+                                },
+                            ),
                             theme.text_tertiary,
                         )
                         .px(px(4.))
@@ -473,7 +543,7 @@ impl TodosPanel {
         }
         if !done_ids.is_empty() {
             body.push(
-                pill("todo-clear-done", "Clear done", theme)
+                pill("todo-clear-done", tr(cx, K::TodoClearDone), theme)
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.delete(&done_ids, window, cx);
                     }))
@@ -515,7 +585,7 @@ impl TodosPanel {
                                 .map(|t| small(t, theme.text_secondary)),
                         )
                         .child(
-                            small("Starter groups", theme.text_tertiary)
+                            small(tr(cx, K::TodoStarterGroups), theme.text_tertiary)
                                 .font_weight(FontWeight::SEMIBOLD),
                         )
                         .child(div().flex().flex_wrap().gap(px(4.)).children(chips)),
@@ -524,7 +594,7 @@ impl TodosPanel {
             new_group = match self.naming.as_ref().filter(|n| n.id.is_empty()) {
                 Some(_) => new_group.children(self.name_field(theme)),
                 None => new_group.child(
-                    pill("todo-new-group", "New group", theme)
+                    pill("todo-new-group", tr(cx, K::TodoNewGroup), theme)
                         .child(icon(SpectrumIcon::FolderPlus, 13., theme.text_secondary))
                         .on_click(
                             cx.listener(|this, _, window, cx| this.begin_naming("", window, cx)),
@@ -543,7 +613,7 @@ impl TodosPanel {
                 .border_color(theme.border)
                 .child(div().flex().child(self.fold_title(
                     SOURCE,
-                    "From comments in your files".into(),
+                    tr(cx, K::TodoFromComments).into(),
                     shown_source.len(),
                     None,
                     theme,
@@ -551,12 +621,9 @@ impl TodosPanel {
                 )));
             if !self.folded.contains(SOURCE) {
                 section = section.child(
-                    small(
-                        "From % TODO and \\todo in LaTeX, // TODO in Typst and <!-- TODO --> in Markdown. Delete the comment to tick it off.",
-                        theme.text_tertiary,
-                    )
-                    .px(px(4.))
-                    .pb(px(4.)),
+                    small(tr(cx, K::TodoFromCommentsHelp), theme.text_tertiary)
+                        .px(px(4.))
+                        .pb(px(4.)),
                 );
                 for (ix, s) in shown_source.into_iter().enumerate() {
                     section = section.child(Self::source_row(ix, &s, theme, cx));

@@ -22,6 +22,8 @@ use spectrum_checkers::{
 };
 use spectrum_core::settings::{self, EnglishGrammar};
 use spectrum_editor::{Change, Edit, SharedDocument, Squiggle, SquiggleKind, Transaction};
+use spectrum_i18n::research::Key;
+use spectrum_ui::tr;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -218,8 +220,8 @@ async fn check(
                             coverage.message = message;
                             CoverageState::Failed
                         } else if cancelled {
-                            coverage.message =
-                                format!("Cancelled: {done} of {parts} parts checked.");
+                            // the note says it, in the UI's words, from `done` and `parts`
+                            coverage.message.clear();
                             CoverageState::Cancelled
                         } else {
                             CoverageState::Checked
@@ -261,7 +263,7 @@ async fn check(
             coverage.engine = Some(Engine::Harper);
             (coverage.parts, coverage.done) = (parts, done);
             coverage.state = if done < parts {
-                coverage.message = format!("Cancelled: {done} of {parts} parts checked.");
+                coverage.message.clear();
                 CoverageState::Cancelled
             } else {
                 CoverageState::Checked
@@ -671,8 +673,8 @@ impl WorkspaceView {
             GrammarEvent::DownloadLanguageTool => {
                 crate::languages::download_languagetool(cx);
                 let notice = spectrum_core::UserNotice::new(
-                    "Downloading LanguageTool",
-                    "Settings › Spelling & grammar shows how far it has got.",
+                    tr(cx, Key::GrammarDownloadingLanguageTool),
+                    tr(cx, Key::GrammarDownloadingWhere),
                 );
                 spectrum_ui::show_notice(window, cx, &notice, spectrum_ui::Tone::Info);
             }
@@ -747,8 +749,10 @@ impl WorkspaceView {
             let _ = this.update_in(cx, |this, window, cx| match done {
                 Ok(()) => this.recheck_with_new_words(window, cx),
                 Err(err) => {
-                    let notice =
-                        spectrum_core::UserNotice::new("Couldn’t save that", err.to_string());
+                    let notice = spectrum_core::UserNotice::new(
+                        tr(cx, Key::GrammarCouldntSave),
+                        err.to_string(),
+                    );
                     spectrum_ui::show_notice(window, cx, &notice, spectrum_ui::Tone::Error);
                 }
             });

@@ -14,6 +14,7 @@ use spectrum_references::review::{Finding, Group, GroupResult, Severity};
 use spectrum_theme::{ColourStyle, ThemeMode};
 
 use super::{Check, ReviewPanel, Tone, checks_for};
+use spectrum_i18n::Locale;
 
 type Calls = Rc<RefCell<Vec<UnboundedSender<StreamEvent>>>>;
 
@@ -79,16 +80,16 @@ fn typst_and_markdown_show_their_subsets() {
     assert!(typst.contains(&Check::Verify) && typst.contains(&Check::Ai));
     assert_eq!(checks_for("notes.md"), typst);
     assert_eq!(
-        Check::Group(Group::References).tags("paper.typ", false)[0],
+        Check::Group(Group::References).tags("paper.typ", false, Locale::EnAu)[0],
         "@ref and #cite"
     );
     assert_eq!(
-        Check::Group(Group::Privacy).tags("notes.md", false)[1],
+        Check::Group(Group::Privacy).tags("notes.md", false, Locale::EnAu)[1],
         "TODO notes"
     );
     assert!(
         Check::Group(Group::Accessibility)
-            .tags("main.tex", true)
+            .tags("main.tex", true, Locale::EnAu)
             .contains(&"PDF tags and alt text")
     );
 }
@@ -125,16 +126,16 @@ fn statuses_count_what_isnt_dismissed_and_gaps_arent_a_pass(cx: &mut TestAppCont
             );
             assert!(!p.is_running());
             assert_eq!(
-                p.group_status(Group::References),
+                p.group_status(Group::References, Locale::EnAu),
                 Some(("1 error · 1 warning".into(), Tone::Fail))
             );
             assert_eq!(
-                p.group_status(Group::Accessibility),
+                p.group_status(Group::Accessibility, Locale::EnAu),
                 Some(("Not checked".into(), Tone::Quiet))
             );
             p.dismiss(error.id(), cx);
             assert_eq!(
-                p.group_status(Group::References),
+                p.group_status(Group::References, Locale::EnAu),
                 Some(("1 warning".into(), Tone::Warn))
             );
             p.ran("main.tex".into(), cx);
@@ -227,6 +228,9 @@ fn an_answer_that_isnt_a_review_says_so(cx: &mut TestAppContext) {
         let p = panel.read(cx);
         let error = p.results().ai.as_ref().unwrap().as_ref().unwrap_err();
         assert!(error.starts_with("The model’s answer couldn’t be read as a review"));
-        assert_eq!(p.status(Check::Ai), Some(("Failed".into(), Tone::Fail)));
+        assert_eq!(
+            p.status(Check::Ai, Locale::EnAu),
+            Some(("Failed".into(), Tone::Fail))
+        );
     });
 }

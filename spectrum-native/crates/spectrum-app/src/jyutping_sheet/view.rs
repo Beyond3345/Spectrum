@@ -6,9 +6,12 @@ use gpui_kit::{
     Window, div, img, prelude::*, px,
 };
 use spectrum_convert::jyutping::{JyutpingMode, Lazy, jyutping_engine_line};
+use spectrum_i18n::research::Key;
 use spectrum_theme::{SpectrumTheme, editor_font_family};
 use spectrum_ui::input::{Input, InputState};
-use spectrum_ui::{PillButton, Segmented, field_box, pick_menu, sheet, sheet_actions, toggle};
+use spectrum_ui::{
+    PillButton, Segmented, field_box, pick_menu, sheet, sheet_actions, toggle, tr, tr_fill,
+};
 
 use super::{JyutpingSheet, PreviewState, TextKey, WrapAsk, bundled, preview_engine};
 
@@ -54,18 +57,19 @@ impl JyutpingSheet {
     fn text_row(
         &self,
         key: TextKey,
-        label: &str,
+        label: Key,
         name: &str,
-        help: &str,
+        help: Key,
         theme: &SpectrumTheme,
+        cx: &App,
     ) -> AnyElement {
         div()
             .flex()
             .flex_col()
             .gap(px(4.))
-            .child(named(label, name, theme))
+            .child(named(tr(cx, label), name, theme))
             .children(self.input(key).map(|i| field(i, theme)))
-            .child(hint(help.to_owned(), theme))
+            .child(hint(tr(cx, help), theme))
             .into_any_element()
     }
 
@@ -75,11 +79,11 @@ impl JyutpingSheet {
     )]
     fn choice_row(
         id: &'static str,
-        label: &str,
+        label: Key,
         name: &str,
-        choices: &[&'static str],
+        choices: &[Key],
         selected: usize,
-        help: &str,
+        help: Key,
         theme: &SpectrumTheme,
         on: impl Fn(usize, &mut Self, &mut Context<Self>) + 'static,
         cx: &mut Context<Self>,
@@ -87,19 +91,19 @@ impl JyutpingSheet {
         let me = cx.entity().downgrade();
         let mut seg = Segmented::new(id).fill().selected(selected);
         for c in choices {
-            seg = seg.item(*c);
+            seg = seg.item(tr(cx, *c));
         }
         let on = std::rc::Rc::new(on);
         div()
             .flex()
             .flex_col()
             .gap(px(4.))
-            .child(named(label, name, theme))
+            .child(named(tr(cx, label), name, theme))
             .child(seg.on_select(move |&ix, _, cx: &mut App| {
                 let on = on.clone();
                 let _ = me.update(cx, |this, cx| on(ix, this, cx));
             }))
-            .child(hint(help.to_owned(), theme))
+            .child(hint(tr(cx, help), theme))
     }
 
     fn mode_part(&self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> gpui_kit::Div {
@@ -111,9 +115,9 @@ impl JyutpingSheet {
         };
         let modes = Segmented::new("jyut-mode")
             .fill()
-            .item("Off")
-            .item("Apply when compiling")
-            .item("In the .tex file")
+            .item(tr(cx, Key::JyutpingModeOff))
+            .item(tr(cx, Key::JyutpingModeAuto))
+            .item(tr(cx, Key::JyutpingModeManual))
             .selected(selected)
             .on_select(move |&ix, _, cx: &mut App| {
                 let mode = [JyutpingMode::Off, JyutpingMode::Auto, JyutpingMode::Manual][ix];
@@ -121,22 +125,22 @@ impl JyutpingSheet {
             });
         let mut part = div().flex().flex_col().gap(px(8.)).child(modes);
         part = match self.mode {
-            JyutpingMode::Off => part.child(hint("Spectrum doesn’t add Jyutping to this project.", theme)),
-            JyutpingMode::Auto => part.child(hint(
-                "Spectrum adds Jyutping to the Chinese text each time it compiles. Your .tex files don’t change.",
-                theme,
-            )),
+            JyutpingMode::Off => part.child(hint(tr(cx, Key::JyutpingOffHelp), theme)),
+            JyutpingMode::Auto => part.child(hint(tr(cx, Key::JyutpingAutoHelp), theme)),
             JyutpingMode::Manual => {
                 let ready = !self.busy && matches!(self.info, Some(Ok(_)));
                 let (wrap, sel) = (self.cx_.can_wrap, self.cx_.has_selection);
                 let mut buttons = vec![
                     PillButton::secondary(
                         "jyut-add",
-                        if self.loaded {
-                            "Update preamble"
-                        } else {
-                            "Add to preamble"
-                        },
+                        tr(
+                            cx,
+                            if self.loaded {
+                                Key::JyutpingUpdatePreamble
+                            } else {
+                                Key::JyutpingAddPreamble
+                            },
+                        ),
                     )
                     .disabled(!ready)
                     .on_click(cx.listener(|this, _, _, cx| this.preamble(false, cx)))
@@ -144,29 +148,41 @@ impl JyutpingSheet {
                 ];
                 if self.loaded {
                     buttons.push(
-                        PillButton::secondary("jyut-remove", "Remove from preamble")
+                        PillButton::secondary("jyut-remove", tr(cx, Key::JyutpingRemovePreamble))
                             .disabled(self.busy)
                             .on_click(cx.listener(|this, _, _, cx| this.preamble(true, cx)))
                             .into_any_element(),
                     );
                 }
                 for (id, label, ask, enabled) in [
-                    ("jyut-wrap-scope", "Wrap selection in scope", WrapAsk::Scope, wrap && sel),
-                    ("jyut-wrap-star", "Wrap selection in \\xjyutping*", WrapAsk::Star, wrap && sel),
-                    ("jyut-insert", "Insert scope at cursor", WrapAsk::Insert, wrap),
+                    (
+                        "jyut-wrap-scope",
+                        Key::JyutpingWrapScope,
+                        WrapAsk::Scope,
+                        wrap && sel,
+                    ),
+                    (
+                        "jyut-wrap-star",
+                        Key::JyutpingWrapStar,
+                        WrapAsk::Star,
+                        wrap && sel,
+                    ),
+                    (
+                        "jyut-insert",
+                        Key::JyutpingInsertScope,
+                        WrapAsk::Insert,
+                        wrap,
+                    ),
                 ] {
                     buttons.push(
-                        PillButton::secondary(id, label)
+                        PillButton::secondary(id, tr(cx, label))
                             .disabled(!enabled)
                             .on_click(cx.listener(move |this, _, _, cx| this.wrap(ask, cx)))
                             .into_any_element(),
                     );
                 }
-                part.child(hint(
-                    "The package goes in your preamble with these options and font. Put the Chinese text in a jyutpingscope or \\xjyutping*{…}.",
-                    theme,
-                ))
-                .child(div().flex().flex_wrap().gap(px(6.)).children(buttons))
+                part.child(hint(tr(cx, Key::JyutpingManualHelp), theme))
+                    .child(div().flex().flex_wrap().gap(px(6.)).children(buttons))
             }
         };
         part
@@ -181,15 +197,18 @@ impl JyutpingSheet {
         let mut labels: Vec<SharedString> = fonts
             .iter()
             .map(|f| {
-                let script = if f.script == "tc" {
-                    "Traditional"
-                } else {
-                    "Simplified"
-                };
+                let script = tr(
+                    cx,
+                    if f.script == "tc" {
+                        Key::JyutpingFontTraditional
+                    } else {
+                        Key::JyutpingFontSimplified
+                    },
+                );
                 format!("{} {} · {script}", f.name, f.name_zh).into()
             })
             .collect();
-        labels.push("Other font installed on this computer…".into());
+        labels.push(tr(cx, Key::JyutpingOtherFont).into());
         let selected = if self.other {
             Some(fonts.len())
         } else {
@@ -197,8 +216,8 @@ impl JyutpingSheet {
         };
         let shown = selected.map_or_else(
             || match &self.info {
-                Some(Err(_)) => "Couldn’t list the fonts".into(),
-                _ => "Loading…".into(),
+                Some(Err(_)) => tr(cx, Key::JyutpingFontsFailed).into(),
+                _ => tr(cx, Key::JyutpingLoading).into(),
             },
             |ix| labels[ix].clone(),
         );
@@ -219,16 +238,13 @@ impl JyutpingSheet {
             .flex()
             .flex_col()
             .gap(px(4.))
-            .child(named("Chinese font", "", theme))
+            .child(named(tr(cx, Key::JyutpingChineseFont), "", theme))
             .child(field_box(theme, 0.).w_full().child(menu))
             .when(self.other, |d| d.child(field(&self.other_font, theme)))
-            .child(hint(
-                "Spectrum’s fonts are open source and load by themselves. CJK support turns on as the document needs it.",
-                theme,
-            ))
+            .child(hint(tr(cx, Key::JyutpingFontHelp), theme))
     }
 
-    fn preview_part(&self, theme: &SpectrumTheme) -> gpui_kit::Div {
+    fn preview_part(&self, theme: &SpectrumTheme, cx: &App) -> gpui_kit::Div {
         let surface = div()
             .min_h(px(72.))
             .p(px(10.))
@@ -245,14 +261,16 @@ impl JyutpingSheet {
                         .max_w_full()
                         .when(*state == PreviewState::Compiling, |i| i.opacity(0.5)),
                 ),
-                (None, PreviewState::Compiling) => d.child(hint("Compiling…", theme)),
-                (None, _) => d.child(hint("The line shows here with its Jyutping.", theme)),
+                (None, PreviewState::Compiling) => {
+                    d.child(hint(tr(cx, Key::JyutpingCompiling), theme))
+                }
+                (None, _) => d.child(hint(tr(cx, Key::JyutpingPreviewEmpty), theme)),
             });
         div()
             .flex()
             .flex_col()
             .gap(px(4.))
-            .child(named("Preview", "", theme))
+            .child(named(tr(cx, Key::JyutpingPreview), "", theme))
             .child(field(&self.sample, theme))
             .child(surface)
             .when_some(
@@ -265,7 +283,7 @@ impl JyutpingSheet {
                         div()
                             .text_size(px(11.5))
                             .text_color(theme.red)
-                            .child(format!("Couldn’t compile the preview: {why}")),
+                            .child(tr_fill(cx, Key::JyutpingPreviewFailed, &[("why", &why)])),
                     )
                 },
             )
@@ -283,45 +301,51 @@ impl JyutpingSheet {
             .gap(px(10.))
             .child(self.text_row(
                 TextKey::Ratio,
-                "Size",
+                Key::JyutpingSize,
                 "ratio",
-                "Size of the Jyutping next to the text.",
+                Key::JyutpingSizeHelp,
                 theme,
+                cx,
             ))
             .child(self.text_row(
                 TextKey::Vsep,
-                "Height",
+                Key::JyutpingHeight,
                 "vsep",
-                "Height of the Jyutping above the character.",
+                Key::JyutpingHeightHelp,
                 theme,
+                cx,
             ))
             .child(self.text_row(
                 TextKey::Hsep,
-                "Spacing",
+                Key::JyutpingSpacing,
                 "hsep",
-                "Space between characters. The stretch lets lines justify.",
+                Key::JyutpingSpacingHelp,
                 theme,
+                cx,
             ))
             .child(self.text_row(
                 TextKey::Font,
-                "Jyutping font",
+                Key::JyutpingFont,
                 "font",
-                "Font of the Jyutping.",
+                Key::JyutpingFontOptionHelp,
                 theme,
+                cx,
             ))
             .child(self.text_row(
                 TextKey::Format,
-                "Format",
+                Key::JyutpingFormat,
                 "format",
-                "Extra formatting, such as \\color{gray}.",
+                Key::JyutpingFormatHelp,
                 theme,
+                cx,
             ))
             .child(self.text_row(
                 TextKey::Multiple,
-                "Guessed readings",
+                Key::JyutpingGuessed,
                 "multiple",
-                "Formatting for guessed readings, to proofread them.",
+                Key::JyutpingGuessedHelp,
                 theme,
+                cx,
             ));
         let width = match o.width.as_deref() {
             None | Some("auto") => 0,
@@ -345,6 +369,16 @@ impl JyutpingSheet {
             _ => 0,
         };
         let me = cx.entity().downgrade();
+        // read before the rows below borrow `cx` mutably
+        let [fancy, fancy_help, breaks, breaks_help, debug, debug_help] = [
+            Key::JyutpingFancy,
+            Key::JyutpingFancyHelp,
+            Key::JyutpingLineBreaks,
+            Key::JyutpingLineBreaksHelp,
+            Key::JyutpingDebug,
+            Key::JyutpingDebugHelp,
+        ]
+        .map(|key| tr(cx, key));
         let switch =
             |id: &'static str,
              label: &str,
@@ -380,16 +414,16 @@ impl JyutpingSheet {
                     .text_size(px(10.5))
                     .font_weight(FontWeight::BOLD)
                     .text_color(theme.text_tertiary)
-                    .child("OPTIONS"),
+                    .child(tr(cx, Key::JyutpingOptions)),
             )
             .child(grid)
             .child(Self::choice_row(
                 "jyut-width",
-                "Cell width",
+                Key::JyutpingCellWidth,
                 "width",
-                &["Auto", "Natural", "Fixed"],
+                &[Key::JyutpingAuto, Key::JyutpingNatural, Key::JyutpingFixed],
                 width,
-                "Auto fits the longest Jyutping in the block, Natural makes each cell as wide as it needs and Fixed gives a grid.",
+                Key::JyutpingCellWidthHelp,
                 theme,
                 |ix, this, cx| {
                     this.set_choice(
@@ -414,11 +448,15 @@ impl JyutpingSheet {
             })
             .child(Self::choice_row(
                 "jyut-script",
-                "Script",
+                Key::JyutpingScript,
                 "script",
-                &["Auto", "Simplified", "Traditional"],
+                &[
+                    Key::JyutpingAuto,
+                    Key::JyutpingScriptSimplified,
+                    Key::JyutpingScriptTraditional,
+                ],
                 script,
-                "Auto judges each paragraph. Simplified suits a document in simplified characters throughout.",
+                Key::JyutpingScriptHelp,
                 theme,
                 |ix, this, cx| {
                     let v = ["auto", "simplified", "traditional"][ix].to_owned();
@@ -428,22 +466,27 @@ impl JyutpingSheet {
             ))
             .child(Self::choice_row(
                 "jyut-lazy",
-                "Lazy sounds (懶音)",
+                Key::JyutpingLazy,
                 "lazy",
-                &["Off", "On", "All"],
+                &[Key::JyutpingOff, Key::JyutpingOn, Key::JyutpingAll],
                 lazy,
-                "On turns n- into l- and drops ng- (你 lei5, 我 o5). All also turns -ng into -n and -k into -t.",
+                Key::JyutpingLazyHelp,
                 theme,
                 |ix, this, cx| this.set_lazy([Lazy::Off, Lazy::On, Lazy::All][ix], cx),
                 cx,
             ))
             .child(Self::choice_row(
                 "jyut-align",
-                "Alignment",
+                Key::JyutpingAlignment,
                 "align",
-                &["Justify", "Left", "Centre", "Right"],
+                &[
+                    Key::JyutpingJustify,
+                    Key::JyutpingLeft,
+                    Key::JyutpingCentre,
+                    Key::JyutpingRight,
+                ],
                 align,
-                "How the lines of a scope are set.",
+                Key::JyutpingAlignmentHelp,
                 theme,
                 |ix, this, cx| {
                     let v = ["justify", "left", "centre", "right"][ix].to_owned();
@@ -451,30 +494,61 @@ impl JyutpingSheet {
                 },
                 cx,
             ))
-            .child(switch("jyut-fancy", "Fancy tones", "fancy", "Tones drawn as pitch strokes, as in Visual Jyutping.", o.fancy == Some(true), |o, on| o.fancy = Some(on)))
-            .child(switch("jyut-linebreak", "Keep line breaks", "linebreak", "Keeps the lines of the source, for verse and lyrics.", o.linebreak == Some(true), |o, on| o.linebreak = Some(on)))
-            .child(switch("jyut-debug", "Debug", "debug", "Logs how each run of text was read.", o.debug == Some(true), |o, on| o.debug = Some(on)))
+            .child(switch(
+                "jyut-fancy",
+                fancy,
+                "fancy",
+                fancy_help,
+                o.fancy == Some(true),
+                |o, on| o.fancy = Some(on),
+            ))
+            .child(switch(
+                "jyut-linebreak",
+                breaks,
+                "linebreak",
+                breaks_help,
+                o.linebreak == Some(true),
+                |o, on| o.linebreak = Some(on),
+            ))
+            .child(switch(
+                "jyut-debug",
+                debug,
+                "debug",
+                debug_help,
+                o.debug == Some(true),
+                |o, on| o.debug = Some(on),
+            ))
     }
 
-    fn info_line(&self, theme: &SpectrumTheme) -> gpui_kit::Div {
+    fn info_line(&self, theme: &SpectrumTheme, cx: &App) -> gpui_kit::Div {
         let (latex, _) = preview_engine(self.cx_.engine);
         let engine = jyutping_engine_line(latex.name());
         let (line, problem) = match &self.info {
             Some(Ok(info)) => (
-                format!(
-                    "xjyutping {}, {}. {engine}.",
-                    info.version.as_deref().unwrap_or("?"),
-                    if info.from_folder {
-                        "from your folder"
-                    } else {
-                        "built in"
-                    }
+                tr_fill(
+                    cx,
+                    Key::JyutpingInfo,
+                    &[
+                        ("version", &info.version.as_deref().unwrap_or("?")),
+                        (
+                            "source",
+                            &tr(
+                                cx,
+                                if info.from_folder {
+                                    Key::JyutpingFromFolder
+                                } else {
+                                    Key::JyutpingBuiltIn
+                                },
+                            ),
+                        ),
+                        ("engine", &engine),
+                    ],
                 ),
                 info.folder_problem.clone(),
             ),
             Some(Err(err)) => (
                 format!("{engine}."),
-                Some(format!("Couldn’t find the xjyutping package: {err}")),
+                Some(tr_fill(cx, Key::JyutpingPackageMissing, &[("error", err)])),
             ),
             None => (format!("{engine}."), None),
         };
@@ -503,16 +577,16 @@ impl Render for JyutpingSheet {
             .gap(px(14.))
             .child(self.mode_part(&theme, cx))
             .child(self.font_part(&theme, cx))
-            .child(self.preview_part(&theme))
+            .child(self.preview_part(&theme, cx))
             .child(self.options_part(&theme, cx))
-            .child(self.info_line(&theme));
+            .child(self.info_line(&theme, cx));
         let actions = sheet_actions([
-            PillButton::secondary("jyut-reset", "Reset to defaults")
+            PillButton::secondary("jyut-reset", tr(cx, Key::JyutpingReset))
                 .disabled(!can_reset)
                 .on_click(cx.listener(|this, _, window, cx| this.reset(window, cx)))
                 .into_any_element(),
             div().flex_1().into_any_element(),
-            PillButton::primary("jyut-done", "Done")
+            PillButton::primary("jyut-done", tr(cx, Key::JyutpingDone))
                 .on_click(cx.listener(|this, _, _, cx| this.close(cx)))
                 .into_any_element(),
         ]);
@@ -521,7 +595,7 @@ impl Render for JyutpingSheet {
             "jyutping-sheet",
             &theme,
             580.,
-            "Jyutping",
+            tr(cx, Key::JyutpingTitle),
             move |_, cx| {
                 let _ = me.update(cx, Self::close);
             },

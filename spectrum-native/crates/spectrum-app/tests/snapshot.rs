@@ -554,7 +554,11 @@ def f(x):
                 Ok("update") => Some(update::screens),
                 Ok("agent") => Some(agent::screens),
                 Ok("agents") => Some(local_agents::screens),
-                Ok("references") => Some(references),
+                // and Research at the sidebar's widths (200 and 268 px)
+                Ok("references") => Some(|cx, paths, dir| {
+                    references(cx, paths, dir);
+                    widths(cx, dir);
+                }),
                 Ok("checkpoints") => Some(checkpoints::screens),
                 Ok("parity3") => Some(parity3::screens),
                 Ok("fin-a") => Some(fin_a::screens),
@@ -1118,13 +1122,9 @@ Below threshold the drain current depends exponentially on the gate voltage \cit
             settle(cx);
             let view = cx.read(|cx| shell.read(cx).settings()).unwrap();
             save(cx, window, &format!("settings-appearance-{suffix}"));
-            for (pane, name) in [
-                (Pane::Providers, "providers"),
-                (Pane::Models, "models"),
-                (Pane::Shortcuts, "shortcuts"),
-                (Pane::Engines, "engines"),
-                (Pane::System, "system"),
-            ] {
+            // every pane, each in the language the pictures are in
+            for pane in Pane::ALL.into_iter().skip(1) {
+                let name = format!("{pane:?}").to_lowercase();
                 cx.update_window(window.into(), |_, window, cx| {
                     view.update(cx, |v, cx| v.show(pane, window, cx));
                 })
@@ -1164,7 +1164,8 @@ Below threshold the drain current depends exponentially on the gate voltage \cit
                 })
                 .unwrap();
             let narrow = narrow.unwrap();
-            for (pane, name) in [(Pane::Editor, "editor"), (Pane::Providers, "providers")] {
+            for pane in Pane::ALL {
+                let name = format!("{pane:?}").to_lowercase();
                 cx.update_window(small.into(), |_, window, cx| {
                     narrow.update(cx, |s, cx| s.show_settings(Some(pane), window, cx));
                 })
@@ -1800,6 +1801,13 @@ The measurements agree with the model to within two per cent.
                 cx.update(|cx| home.update(cx, |h, cx| h.select_click(&key, cmd, cx)));
             }
             save(cx, small, &format!("home-selected-narrow-{suffix}"));
+            // the gallery at the narrowest window: its chips and cards in either language
+            cx.update_window(small.into(), |_, window, cx| {
+                home.update(cx, |h, cx| h.show_gallery(window, cx));
+            })
+            .unwrap();
+            settle(cx);
+            save(cx, small, &format!("template-gallery-narrow-{suffix}"));
         }
     }
     /// Research with a saved session (no network: the session is on disk), its Claims Ledger, the Reference

@@ -32,10 +32,12 @@ pub enum Flag {
 }
 
 impl Flag {
-    pub fn name(self) -> &'static str {
+    /// The flag's badge.
+    pub fn title(self) -> spectrum_i18n::research::Key {
+        use spectrum_i18n::research::Key as K;
         match self {
-            Flag::Unused => "Unused",
-            Flag::Duplicate => "Duplicate",
+            Flag::Unused => K::InsightsFlagUnused,
+            Flag::Duplicate => K::InsightsFlagDuplicate,
         }
     }
 }
