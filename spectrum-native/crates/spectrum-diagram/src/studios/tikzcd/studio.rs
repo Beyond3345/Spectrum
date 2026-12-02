@@ -7,6 +7,8 @@
     reason = "grid rows, columns, and small curve counts fit cleanly in f32"
 )]
 
+use crate::i18n::{t, words};
+use spectrum_ui::i18n::diagram::tikzcd::Key as K;
 use super::code::code_of;
 use super::model::{Arrow, Bend, Cell, Kind, Loop, Model, Shift, connect, copy, paste, remove};
 use super::parse::parse;
@@ -372,23 +374,40 @@ pub(crate) fn scene(drawing: &Drawing) -> Scene {
     Scene { items }
 }
 
+/// Rows with their labels, choices and folds in the UI's language.
+fn shown(fields: Vec<Field>) -> Vec<Field> {
+    fields
+        .into_iter()
+        .map(|mut field| {
+            field.label = words::<K>(&field.label).to_owned();
+            field.fold = field.fold.map(words::<K>);
+            if let FieldKind::Choice(options) = &mut field.kind {
+                for (_, label) in options {
+                    *label = words::<K>(label).to_owned();
+                }
+            }
+            field
+        })
+        .collect()
+}
+
 pub(crate) fn tools() -> Vec<Tool> {
     vec![
         Tool {
             id: "select".into(),
-            label: "Select".into(),
+            label: t(K::Select).into(),
             key: None,
             kind: ToolKind::Select,
         },
         Tool {
             id: "cell".into(),
-            label: "Object".into(),
+            label: t(K::Object).into(),
             key: None,
             kind: ToolKind::Place,
         },
         Tool {
             id: "arrow".into(),
-            label: "Arrow".into(),
+            label: t(K::Arrow).into(),
             key: Some("diagramWire"),
             kind: ToolKind::Connect,
         },
@@ -397,17 +416,17 @@ pub(crate) fn tools() -> Vec<Tool> {
 
 pub(crate) fn palette() -> Vec<PaletteGroup> {
     vec![PaletteGroup {
-        label: "Commutative".into(),
+        label: t(K::Commutative).into(),
         parts: vec![crate::studio::Part {
             tool: "cell".into(),
-            label: "Object".into(),
+            label: t(K::Object).into(),
             glyph: vec![Shape::Rect {
                 rect: Rect::new(8., 2., 24., 12.),
                 radius: 2.,
                 fill: None,
                 stroke: Some(Stroke::INK),
             }],
-            aliases: vec!["node".into(), "vertex".into(), "cell".into()],
+            aliases: vec!["node".into(), "vertex".into(), "cell".into(), "object".into()],
         }],
     }]
 }
@@ -434,12 +453,12 @@ pub(crate) fn commands(drawing: &Drawing, selection: &[String]) -> Vec<Command> 
     vec![
         Command {
             id: "swap".into(),
-            label: "Flip label side".into(),
+            label: t(K::FlipLabelSide).into(),
             key: Some("s"),
         },
         Command {
             id: "reverse".into(),
-            label: "Reverse arrow".into(),
+            label: t(K::ReverseArrow).into(),
             key: Some("r"),
         },
     ]
@@ -644,8 +663,8 @@ fn arrow_inspector(arrow: &Arrow) -> Inspector {
         });
     }
     Inspector {
-        title: "Arrow".into(),
-        fields,
+        title: t(K::Arrow).into(),
+        fields: shown(fields),
     }
 }
 
@@ -656,8 +675,8 @@ pub(crate) fn inspector(drawing: &Drawing, selection: &[String]) -> Option<Inspe
     };
     if let Some(cell) = model.cell(id) {
         return Some(Inspector {
-            title: "Object".into(),
-            fields: vec![
+            title: t(K::Object).into(),
+            fields: shown(vec![
                 Field {
                     id: "text".into(),
                     label: "Label".into(),
@@ -679,7 +698,7 @@ pub(crate) fn inspector(drawing: &Drawing, selection: &[String]) -> Option<Inspe
                     value: FieldValue::Number(cell.col as f64),
                     fold: None,
                 },
-            ],
+            ]),
         });
     }
     model

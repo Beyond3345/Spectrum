@@ -9,6 +9,8 @@
 mod options;
 mod syntax;
 
+use crate::i18n::{t, words};
+use spectrum_ui::i18n::diagram::tikzcd::Key as K;
 use self::options::{Spec, read_options};
 use self::syntax::{matching, split_rows, split_top, unbalanced, without_comments};
 use super::code::code;
@@ -57,7 +59,7 @@ pub fn parse(picture: &str) -> Result<Parsed, ParseError> {
 pub fn parse_model(picture: &str) -> Result<Model, ParseError> {
     let typed = picture_of(picture);
     if let Some((line, message)) = unbalanced(&typed) {
-        return Err(ParseError::new(message).at(line));
+        return Err(ParseError::new(words::<K>(message)).at(line));
     }
     let (start, end) = environment(&typed)?;
     Ok(grid(&typed[start..end]))
@@ -67,13 +69,13 @@ pub fn parse_model(picture: &str) -> Result<Model, ParseError> {
 fn environment(text: &str) -> Result<(usize, usize), ParseError> {
     let begin = text
         .find(BEGIN)
-        .ok_or_else(|| ParseError::new("The picture needs \\begin{tikzcd}."))?;
+        .ok_or_else(|| ParseError::new(t(K::NeedsBegin)))?;
     let mut start = begin + BEGIN.len();
     let rest = &text[start..];
     start += rest.len() - rest.trim_start_matches([' ', '\t']).len();
     if text[start..].starts_with('[') {
         let close = matching(&text[start..], '[', ']').ok_or_else(|| {
-            ParseError::new("The picture's options aren’t closed.").at(line_of(text, start))
+            ParseError::new(t(K::OptionsOpen)).at(line_of(text, start))
         })?;
         start += close + 1;
     }
@@ -81,7 +83,7 @@ fn environment(text: &str) -> Result<(usize, usize), ParseError> {
         .find(END)
         .map(|found| start + found)
         .ok_or_else(|| {
-            ParseError::new("The picture needs \\end{tikzcd}.").at(line_of(text, text.len()))
+            ParseError::new(t(K::NeedsEnd)).at(line_of(text, text.len()))
         })?;
     Ok((start, end))
 }
