@@ -452,5 +452,138 @@ crate::area! {
         DeletePermanently,
         /// Toast: Undo put an item back.
         PutBack,
+        // Projects Home: title bar, places, sidebar
+        /// Home's search field.
+        SearchProjects,
+        /// Notice: a project whose folder went.
+        CantOpenProject,
+        /// Notice detail.
+        FolderNotAt,
+        /// Notice action.
+        ChooseLocate,
+        /// Home's title bar trail, first part.
+        CrumbProjects,
+        /// Home's top folder: the sidebar and the trail.
+        PlaceHome,
+        /// Home's sidebar and trail.
+        PlaceAll,
+        /// Home's sidebar and trail.
+        PlaceArchived,
+        /// Home's sidebar and title.
+        PlaceGithub,
+        /// Home's title bar pill.
+        SearchCommandsPill,
+        /// Home's sidebar: a folder's arrow, named for screen readers.
+        CollapseFolder,
+        /// Home's sidebar: a folder's arrow, named for screen readers.
+        ExpandFolder,
+        /// Home's sidebar heading (small capitals).
+        HeadingTags,
+        /// Home's sidebar heading (small capitals).
+        HeadingSources,
+        /// Home's sidebar with no tags.
+        TagsHint,
+        /// Home's sidebar link to the template gallery.
+        Templates,
+        /// A tag colour (Finder's names).
+        TagGreen,
+        /// A tag colour.
+        TagOrange,
+        /// A tag colour.
+        TagRed,
+        /// A tag colour.
+        TagYellow,
+        /// A tag colour.
+        TagPurple,
+        /// A tag colour.
+        TagTeal,
+        /// A tag colour.
+        TagBlue,
+        // Projects Home: menus and what they do
+        /// A missing project's menu: point it at its folder.
+        Locate,
+        /// A project's menu.
+        RemoveFromList,
+        /// A project's or folder's menu.
+        Open,
+        /// A project's menu.
+        Duplicate,
+        /// A project's menu.
+        TagsMenu,
+        /// A project's or folder's menu.
+        MoveToFolderMenu,
+        /// A project's menu.
+        Archive,
+        /// An archived project's menu.
+        Unarchive,
+        /// A folder's menu.
+        CustomiseFolderMenu,
+        /// A folder's menu.
+        DeleteMenu,
+        /// A tag's menu: its colours' heading.
+        Colour,
+        /// A tag's menu: a colour from its name.
+        Automatic,
+        /// Home's + New button.
+        NewButton,
+        /// + New's menu.
+        BlankProject,
+        /// + New's menu.
+        FromTemplate,
+        /// + New's menu.
+        FromUniverse,
+        /// + New's menu.
+        UploadZip,
+        /// + New's menu.
+        FromArxiv,
+        /// + New's menu.
+        OpenExistingFolder,
+        /// Notice: a folder dropped into itself.
+        CantMoveFolder,
+        /// Notice detail.
+        CantMoveFolderDetail,
+        /// Dialog detail: deleting a folder inside another.
+        DeleteFolderInto,
+        /// Dialog detail: deleting a top folder.
+        DeleteFolderTop,
+        /// Dialog.
+        DeleteFolderAsk,
+        /// A dialog's button.
+        Delete,
+        /// Toast.
+        Archived,
+        /// Toast.
+        Unarchived,
+        /// Dialog.
+        RemoveAsk,
+        /// Dialog detail.
+        RemoveAskDetail,
+        /// A dialog's button.
+        Remove,
+        /// Dialog detail's last line: the project is in a sync folder (iCloud Drive, OneDrive…).
+        GoesFromOtherComputers,
+        /// Dialog detail (macOS): the path, then the sync line.
+        ProjectToBin,
+        /// Dialog detail (Windows): the path, then the sync line.
+        ProjectToRecycleBin,
+        /// Notice (macOS).
+        CouldntBinProject,
+        /// Notice (Windows).
+        CouldntRecycleProject,
+        /// Toast (macOS).
+        MovedProjectToBin,
+        /// Toast (Windows).
+        MovedProjectToRecycleBin,
+        /// Toast: a missing project located.
+        Found,
+        // The project switcher
+        /// The project switcher.
+        GoToHome,
+        /// The project switcher: the folder above, as a submenu.
+        UpTo,
+        /// The project switcher: every folder from the top, as a submenu.
+        BrowseAllFolders,
+        /// The project switcher: an empty folder.
+        NoProjectsHere,
     }
 }

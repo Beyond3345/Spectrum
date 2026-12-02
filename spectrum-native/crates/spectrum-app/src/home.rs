@@ -57,8 +57,10 @@ pub fn refused_folders(paths: &AppPaths) -> Vec<std::path::PathBuf> {
 use spectrum_core::folders::{self, HomePrefs, Layout, ProjectFolders};
 use spectrum_core::settings::{load_app_settings, update_app_settings};
 use spectrum_core::{AppPaths, CoreError, UserNotice};
+use spectrum_i18n::shell::Key as K;
 use spectrum_theme::SpectrumTheme;
 use spectrum_ui::input::{InputEvent, InputState};
+use spectrum_ui::{tr, tr_fill};
 use spectrum_ui::slider::{SliderEvent, SliderState, SliderValue};
 use spectrum_ui::{
     PalettePill, SpectrumIcon, TITLE_BAR_HEIGHT, TitleBar, Tone, fuzzy, shortcut_label,
@@ -129,7 +131,8 @@ impl HomeView {
     pub fn new(paths: AppPaths, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus_handle = cx.focus_handle();
         focus_handle.focus(window, cx);
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search projects"));
+        let placeholder = tr(cx, K::SearchProjects);
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder));
         let search_sub = cx.subscribe_in(
             &search,
             window,
@@ -285,10 +288,10 @@ impl HomeView {
     fn open_project(&mut self, project: &ProjectCard, window: &mut Window, cx: &mut Context<Self>) {
         if project.missing {
             let notice = UserNotice::new(
-                format!("Can’t open “{}”", project.name),
-                format!("Its folder isn’t at {} any more.", tilde(&project.path)),
+                tr_fill(cx, K::CantOpenProject, &[("name", &project.name)]),
+                tr_fill(cx, K::FolderNotAt, &[("path", &tilde(&project.path))]),
             )
-            .with_action("Choose Locate… in its menu to point it at the folder.");
+            .with_action(tr(cx, K::ChooseLocate));
             show_notice(window, cx, &notice, Tone::Error);
         } else {
             cx.emit(HomeEvent::Open(project.path.clone()));
@@ -415,16 +418,17 @@ impl HomeView {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> TitleBar {
-        let mut crumbs: Vec<(SharedString, Option<Place>)> = vec![("Projects".into(), None)];
+        let mut crumbs: Vec<(SharedString, Option<Place>)> =
+            vec![(tr(cx, K::CrumbProjects).into(), None)];
         match &self.place {
             Place::Home(at) => {
-                crumbs.push(("Home".into(), Some(Place::Home(None))));
+                crumbs.push((tr(cx, K::PlaceHome).into(), Some(Place::Home(None))));
                 for f in self.tree.path(at.as_deref()) {
                     crumbs.push((f.name.clone().into(), Some(Place::Home(Some(f.id.clone())))));
                 }
             }
-            Place::All => crumbs.push(("All Projects".into(), None)),
-            Place::Archived => crumbs.push(("Archived".into(), None)),
+            Place::All => crumbs.push((tr(cx, K::PlaceAll).into(), None)),
+            Place::Archived => crumbs.push((tr(cx, K::PlaceArchived).into(), None)),
             Place::Tag(tag) => crumbs.push((tag.clone().into(), None)),
             Place::GitHub => crumbs.push(("GitHub".into(), None)),
         }
@@ -491,7 +495,7 @@ impl HomeView {
                             .gap(px(8.))
                             // Home's palette holds commands only; Quick Open's files belong to a project
                             .child(
-                                PalettePill::new("palette-pill", "Search commands…")
+                                PalettePill::new("palette-pill", tr(cx, K::SearchCommandsPill))
                                     .keys(shortcut_label(
                                         &ShowCommandPalette,
                                         &["Spectrum Home"],

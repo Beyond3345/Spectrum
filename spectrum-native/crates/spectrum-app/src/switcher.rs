@@ -11,6 +11,7 @@ use gpui_kit::{App, Context, Window};
 use spectrum_core::AppPaths;
 use spectrum_core::folders::{self, DateField, HomePrefs, HomeSort, ProjectFolders};
 use spectrum_core::settings::{SwitcherOpensAt, load_app_settings};
+use spectrum_i18n::shell::Key as K;
 use spectrum_ui::SpectrumIcon;
 use spectrum_ui::menu::{PopupMenu, PopupMenuItem, menu_icon};
 use std::path::{Path, PathBuf};
@@ -159,25 +160,25 @@ pub fn menu(
         let (d, p) = (data.clone(), on_pick.clone());
         menu = match row {
             Top::Back { name, folder } => menu.item(
-                PopupMenuItem::new(format!("Back to {name}"))
+                PopupMenuItem::new(spectrum_ui::tr_fill(cx, K::BackTo, &[("name", &name)]))
                     .icon(menu_icon(SpectrumIcon::FolderOpen))
                     .on_click(move |_, w, cx| p(SwitchTo::Folder(Some(folder.clone())), w, cx)),
             ),
             Top::GoHome => menu.item(
-                PopupMenuItem::new("Go to Home")
+                PopupMenuItem::new(spectrum_ui::tr(cx, K::GoToHome))
                     .icon(menu_icon(SpectrumIcon::Home))
                     .on_click(move |_, w, cx| p(SwitchTo::Folder(None), w, cx)),
             ),
             Top::Up { name, folder } => menu.submenu_with_icon(
                 Some(menu_icon(SpectrumIcon::FolderOpen)),
-                format!("↑ Up to {name}"),
+                spectrum_ui::tr_fill(cx, K::UpTo, &[("name", &name)]),
                 window,
                 cx,
                 move |m, w, cx| menu_level(&d, Some(&folder), &p, m, w, cx),
             ),
             Top::BrowseHome => menu.submenu_with_icon(
                 Some(menu_icon(SpectrumIcon::Home)),
-                "Browse all folders (Home)",
+                spectrum_ui::tr(cx, K::BrowseAllFolders),
                 window,
                 cx,
                 move |m, w, cx| menu_level(&d, None, &p, m, w, cx),
@@ -198,7 +199,7 @@ fn menu_level(
 ) -> PopupMenu {
     let items = data.level(at);
     if items.is_empty() {
-        return menu.item(PopupMenuItem::new("No projects here").disabled(true));
+        return menu.item(PopupMenuItem::new(spectrum_ui::tr(cx, K::NoProjectsHere)).disabled(true));
     }
     for item in items {
         match item {
