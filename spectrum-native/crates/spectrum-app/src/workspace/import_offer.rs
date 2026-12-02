@@ -10,7 +10,8 @@ use gpui_kit::{
     prelude::*, px,
 };
 use spectrum_theme::{SpectrumTheme, ToolbarSlot};
-use spectrum_ui::{PillButton, SpectrumIcon, icon};
+use spectrum_i18n::shell::Key as K;
+use spectrum_ui::{PillButton, SpectrumIcon, icon, tr};
 
 use super::WorkspaceView;
 use crate::assistant::told;
@@ -100,24 +101,21 @@ impl WorkspaceView {
                             div()
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(theme.text)
-                                .child("Imported. Tidy it with the agent?"),
+                                .child(tr(cx, K::ImportedTidy)),
                         )
                         .child(
                             div()
                                 .text_size(px(12.))
                                 .text_color(theme.text_secondary)
-                                .child(
-                                    "It gets the project compiling and clears out what the \
-                                     import left behind. You review every change.",
-                                ),
+                                .child(tr(cx, K::ImportedTidyDetail)),
                         ),
                 )
                 .child(
-                    PillButton::secondary("import-offer-later", "Not now")
+                    PillButton::secondary("import-offer-later", tr(cx, K::NotNow))
                         .on_click(cx.listener(|this, _, _, cx| this.dismiss_import_offer(cx))),
                 )
                 .child(
-                    PillButton::primary("import-offer-tidy", "Tidy with the agent").on_click(
+                    PillButton::primary("import-offer-tidy", tr(cx, K::TidyWithAgent)).on_click(
                         cx.listener(|this, _, window, cx| this.take_import_offer(window, cx)),
                     ),
                 )

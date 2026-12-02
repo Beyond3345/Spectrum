@@ -11,7 +11,9 @@ use gpui_kit::{
     px, white,
 };
 use spectrum_core::{AppPaths, project};
+use spectrum_i18n::shell::Key as K;
 use spectrum_theme::{RADIUS_CARD, RADIUS_CONTROL, SpectrumTheme, ToolbarSlot};
+use spectrum_ui::{tr, tr_fill};
 use spectrum_ui::{Icon, SpectrumIcon, TITLE_BAR_HEIGHT, TitleBar, Tone, icon, panel, show_notice};
 use std::path::PathBuf;
 
@@ -75,7 +77,7 @@ impl FirstRunView {
             files: false,
             directories: true,
             multiple: false,
-            prompt: Some("Open".into()),
+            prompt: Some(tr(cx, K::Open).into()),
         });
         let registry = self.paths.registry_file();
         cx.spawn_in(window, async move |this, cx| {
@@ -134,9 +136,10 @@ fn link_tag(
     id: &'static str,
     theme: &SpectrumTheme,
     leading: Option<Icon>,
-    label: &'static str,
+    label: impl Into<SharedString>,
     on_click: impl Fn(&mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
+    let label = label.into();
     let hover = theme.bg_hover;
     tag_box(theme)
         .id(id)
@@ -253,48 +256,54 @@ impl FirstRunView {
             .into_any_element()
     }
 
-    fn engines(&self, theme: &SpectrumTheme) -> impl IntoElement + use<> {
+    fn engines(&self, theme: &SpectrumTheme, cx: &App) -> impl IntoElement + use<> {
+        let t = |key| tr(cx, key).to_owned();
         let looking = (false, "");
+        let (ready, built_in, not_found) = (
+            tr(cx, K::StateReady),
+            tr(cx, K::StateBuiltIn),
+            tr(cx, K::StateNotFound),
+        );
         let (latex, typst, markdown) = match &self.status {
             None => (
-                (looking, "Looking for TeX…".to_owned()),
-                (looking, "Looking for Typst…".to_owned()),
-                (looking, "Looking for Pandoc…".to_owned()),
+                (looking, t(K::LookingTex)),
+                (looking, t(K::LookingTypst)),
+                (looking, t(K::LookingPandoc)),
             ),
             Some(s) => (
                 match (&s.tex, s.tectonic) {
-                    (Some(name), _) => ((true, "Ready"), format!("Compiling with {name}, found on this computer.")),
-                    (None, true) => (
-                        (true, "Built-in"),
-                        "No TeX installed: the built-in Tectonic compiles, fetching each package the first time it’s needed.".to_owned(),
-                    ),
-                    (None, false) => (
-                        (false, "Not found"),
-                        "Install TeX Live or MiKTeX, or write in Typst, which needs none.".to_owned(),
-                    ),
+                    (Some(name), _) if name == status::UNNAMED_TEX => {
+                        ((true, ready), t(K::TexFoundUnnamed))
+                    }
+                    (Some(name), _) => ((true, ready), tr_fill(cx, K::TexFound, &[("name", name)])),
+                    (None, true) => ((true, built_in), t(K::TectonicBuiltIn)),
+                    (None, false) => ((false, not_found), t(K::InstallTex)),
                 },
                 match &s.typst {
-                    Some(v) => ((true, "Built-in"), format!("Typst {v} comes with Spectrum; nothing to install.")),
-                    None => ((false, "Not found"), "This build of Spectrum doesn’t carry Typst.".to_owned()),
+                    Some(v) => (
+                        (true, built_in),
+                        tr_fill(cx, K::TypstBuiltIn, &[("version", v)]),
+                    ),
+                    None => ((false, not_found), t(K::NoTypst)),
                 },
                 (
-                    (true, "Ready"),
-                    if s.pandoc {
-                        "Live preview built in; PDFs through Pandoc, LaTeX or Typst.".to_owned()
+                    (true, ready),
+                    t(if s.pandoc {
+                        K::MarkdownPandoc
                     } else {
-                        "Live preview built in; PDFs through LaTeX or Typst.".to_owned()
-                    },
+                        K::MarkdownNoPandoc
+                    }),
                 ),
             ),
         };
         step(
             theme,
-            "Document engines (LaTeX, Typst & Markdown)",
+            tr(cx, K::StepEngines),
             link_tag(
                 "engines-settings",
                 theme,
                 None,
-                "Settings › Engines",
+                tr(cx, K::SettingsEngines),
                 |w, cx| {
                     Self::settings("Engines", w, cx);
                 },
@@ -337,13 +346,17 @@ impl FirstRunView {
         text: &'static str,
         (id, pane): (&'static str, &'static str),
         done: bool,
+        cx: &App,
     ) -> AnyElement {
         let colour = theme.toolbar(slot);
-        let label = if pane == "Providers" {
-            "Settings › Providers"
-        } else {
-            "Settings › Agents"
-        };
+        let label = tr(
+            cx,
+            if pane == "Providers" {
+                K::SettingsProviders
+            } else {
+                K::SettingsAgents
+            },
+        );
         inner_card(theme)
             .gap(px(8.))
             .child(
@@ -365,7 +378,7 @@ impl FirstRunView {
                                     .child(name),
                             ),
                     )
-                    .when(done, |d| d.child(state(theme, true, "Set up"))),
+                    .when(done, |d| d.child(state(theme, true, tr(cx, K::StateSetUp)))),
             )
             .child(card_text(theme, text))
             .child(
@@ -378,25 +391,31 @@ impl FirstRunView {
             .into_any_element()
     }
 
-    fn ai(&self, theme: &SpectrumTheme) -> impl IntoElement + use<> {
+    fn ai(&self, theme: &SpectrumTheme, cx: &App) -> impl IntoElement + use<> {
         let model = self.status.as_ref().is_some_and(|s| s.model);
-        step(theme, "AI features (everything else works without them)", tag(theme, "Optional")).child(
+        step(theme, tr(cx, K::StepAi), tag(theme, tr(cx, K::TagOptional))).child(
             div()
                 .flex()
                 .gap(px(10.))
                 .child(Self::ai_card(
                     theme,
-                    (SpectrumIcon::Providers, "Models & Providers", ToolbarSlot::Assistant),
-                    "An API key (OpenAI, Claude, Gemini, DeepSeek…) or a local Ollama model for the Assistant, autocomplete and references.",
+                    (
+                        SpectrumIcon::Providers,
+                        tr(cx, K::ModelsProviders),
+                        ToolbarSlot::Assistant,
+                    ),
+                    tr(cx, K::ModelsProvidersText),
                     ("providers-settings", "Providers"),
                     model,
+                    cx,
                 ))
                 .child(Self::ai_card(
                     theme,
-                    (SpectrumIcon::Agent, "Local Agents & MCP", ToolbarSlot::Agent),
-                    "Connect Claude Code, Codex, OpenCode or MCP servers to edit and compile inside isolated workspaces.",
+                    (SpectrumIcon::Agent, tr(cx, K::LocalAgentsMcp), ToolbarSlot::Agent),
+                    tr(cx, K::LocalAgentsText),
                     ("agents-settings", "Agents"),
                     false,
+                    cx,
                 )),
         )
     }
@@ -433,11 +452,13 @@ impl FirstRunView {
                     .flex()
                     .flex_col()
                     .gap(px(4.))
-                    .child(div().text_size(px(14.)).font_weight(FontWeight::BOLD).child("A first project"))
-                    .child(card_text(
-                        theme,
-                        "Start from a paper, thesis, notes or slides template in LaTeX, Typst or Markdown, or open a folder that already holds your files.",
-                    ))
+                    .child(
+                        div()
+                            .text_size(px(14.))
+                            .font_weight(FontWeight::BOLD)
+                            .child(tr(cx, K::FirstProject)),
+                    )
+                    .child(card_text(theme, tr(cx, K::FirstProjectText)))
                     .child(
                         div()
                             .pt(px(6.))
@@ -447,14 +468,14 @@ impl FirstRunView {
                                 "first-templates",
                                 theme,
                                 Some(SpectrumIcon::AllProjects.into()),
-                                "Templates…",
+                                tr(cx, K::TemplatesLink),
                                 move |w, cx| templates(&(), w, cx),
                             ))
                             .child(link_tag(
                                 "first-open-folder",
                                 theme,
                                 Some(SpectrumIcon::Folder.into()),
-                                "Open a folder…",
+                                tr(cx, K::OpenAFolder),
                                 move |w, cx| open(&(), w, cx),
                             )),
                     ),
@@ -476,7 +497,7 @@ impl FirstRunView {
             .text_size(px(14.))
             .font_weight(FontWeight::SEMIBOLD)
             .cursor_pointer()
-            .child("Continue")
+            .child(tr(cx, K::Continue))
             .on_click(cx.listener(|_, _, _, cx| cx.emit(FirstRunEvent::Leave)))
     }
 }
@@ -510,7 +531,7 @@ impl Render for FirstRunView {
                             .text_color(theme.text_secondary)
                             .cursor_pointer()
                             .hover(move |s| s.bg(hover))
-                            .child("Skip")
+                            .child(tr(cx, K::Skip))
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(FirstRunEvent::Leave))),
                     ),
             );
@@ -528,16 +549,21 @@ impl Render for FirstRunView {
                     .flex_col()
                     .items_center()
                     .gap(px(5.))
-                    .child(div().text_size(px(24.)).font_weight(FontWeight::BOLD).child("Welcome to Spectrum"))
+                    .child(
+                        div()
+                            .text_size(px(24.))
+                            .font_weight(FontWeight::BOLD)
+                            .child(tr(cx, K::Welcome)),
+                    )
                     .child(
                         div()
                             .text_size(px(14.))
                             .text_color(theme.text_secondary)
-                            .child("Three things to set up for LaTeX, Typst and Markdown. Each can be changed later in Settings."),
+                            .child(tr(cx, K::WelcomeText)),
                     ),
             )
-            .child(self.engines(&theme))
-            .child(self.ai(&theme))
+            .child(self.engines(&theme, cx))
+            .child(self.ai(&theme, cx))
             .child(Self::first_project(&theme, cx))
             .child(div().pt(px(6.)).child(Self::primary(&theme, cx)));
         div()

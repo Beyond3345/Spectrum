@@ -926,5 +926,125 @@ crate::area! {
         ChangesNotSaved,
         /// A dialog's button.
         Ok,
+        // The setup page (first run)
+        /// The setup page's LaTeX card while it looks.
+        LookingTex,
+        /// The setup page's Typst card while it looks.
+        LookingTypst,
+        /// The setup page's Markdown card while it looks.
+        LookingPandoc,
+        /// A setup card's state.
+        StateReady,
+        /// A setup card's state.
+        StateBuiltIn,
+        /// A setup card's state.
+        StateNotFound,
+        /// A setup card's state: a model is chosen.
+        StateSetUp,
+        /// The setup page's AI step tag.
+        TagOptional,
+        /// The LaTeX card: the TeX found ("TeX Live 2026", "MiKTeX").
+        TexFound,
+        /// The LaTeX card: a TeX found that it can't name.
+        TexFoundUnnamed,
+        /// The LaTeX card with no TeX installed.
+        TectonicBuiltIn,
+        /// The LaTeX card with nothing to compile.
+        InstallTex,
+        /// The Typst card.
+        TypstBuiltIn,
+        /// The Typst card.
+        NoTypst,
+        /// The Markdown card with Pandoc.
+        MarkdownPandoc,
+        /// The Markdown card.
+        MarkdownNoPandoc,
+        /// The setup page's first step.
+        StepEngines,
+        /// The setup page's link.
+        SettingsEngines,
+        /// The setup page's link.
+        SettingsProviders,
+        /// The setup page's link.
+        SettingsAgents,
+        /// The setup page's second step.
+        StepAi,
+        /// The setup page's AI card.
+        ModelsProviders,
+        /// The setup page's AI card.
+        ModelsProvidersText,
+        /// The setup page's agents card.
+        LocalAgentsMcp,
+        /// The setup page's agents card.
+        LocalAgentsText,
+        /// The setup page's third step.
+        FirstProject,
+        /// The setup page's third step.
+        FirstProjectText,
+        /// The setup page's link to the gallery.
+        TemplatesLink,
+        /// The setup page's link.
+        OpenAFolder,
+        /// The setup page's button.
+        Continue,
+        /// The setup page's title bar button.
+        Skip,
+        /// The setup page's heading.
+        Welcome,
+        /// The setup page's line.
+        WelcomeText,
+        // Save as template
+        /// Save as template: the name field.
+        TemplateName,
+        /// Save as template: the description field.
+        TemplateLine,
+        /// Notice.
+        CouldntSaveTemplate,
+        /// Save as template sheet's title (from a template copy).
+        SaveAsNewTemplateTitle,
+        /// Save as template sheet's title.
+        SaveAsTemplateTitle,
+        /// Save as template: a field's label.
+        FieldName,
+        /// Save as template: a field's label.
+        FieldSection,
+        /// Save as template: a field's label.
+        FieldDescription,
+        /// Save as template while the sections load.
+        ReadingSections,
+        /// Save as template's button while it saves.
+        Saving,
+        // A file changed or deleted outside Spectrum; opening a file
+        /// The changed-on-disk sheet's line.
+        DiskChangedDetail,
+        /// The changed-on-disk comparison's legend: lines only here.
+        DiskYours,
+        /// The changed-on-disk comparison's legend: lines only on disk.
+        DiskOnDisk,
+        /// The changed-on-disk sheet's button.
+        Compare,
+        /// The changed-on-disk sheet's button.
+        UseTheirs,
+        /// The changed-on-disk sheet's button.
+        KeepMine,
+        /// The changed-on-disk sheet's title.
+        ChangedOnDisk,
+        /// Notice.
+        CouldntOpenFile,
+        /// Dialog: saving a file deleted outside Spectrum.
+        DeletedOutside,
+        /// Dialog detail.
+        DeletedOutsideDetail,
+        /// Dialog button.
+        SaveAnyway,
+        // The import offer
+        /// The banner after an import.
+        ImportedTidy,
+        /// The banner after an import.
+        ImportedTidyDetail,
+        /// A banner's button.
+        NotNow,
+        /// The import banner's button.
+        TidyWithAgent,
     }
 }

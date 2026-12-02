@@ -11,7 +11,8 @@ use gpui_kit::{
     div, px,
 };
 use spectrum_theme::SpectrumTheme;
-use spectrum_ui::{PillButton, Tone, sheet, sheet_actions, show_notice};
+use spectrum_i18n::shell::Key as K;
+use spectrum_ui::{PillButton, Tone, sheet, sheet_actions, show_notice, tr, tr_fill};
 use std::path::{Path, PathBuf};
 
 pub(super) struct DiskAsk {
@@ -123,10 +124,7 @@ impl WorkspaceView {
             .text_size(px(12.5))
             .line_height(px(18.))
             .text_color(theme.text_secondary)
-            .child(
-                "It has changes here that aren’t saved, so it isn’t saved until you choose. \
-                 Keep mine saves a checkpoint with the text on disk first; Use theirs can be undone.",
-            );
+            .child(tr(cx, K::DiskChangedDetail));
         let compared = ask.compare.as_ref().map(|lines| {
             let legend = div()
                 .px(px(20.))
@@ -141,7 +139,7 @@ impl WorkspaceView {
                         .gap(px(5.))
                         .text_color(theme.red)
                         .child(div().font_weight(FontWeight::BOLD).child("−"))
-                        .child("Yours"),
+                        .child(tr(cx, K::DiskYours)),
                 )
                 .child(
                     div()
@@ -149,7 +147,7 @@ impl WorkspaceView {
                         .gap(px(5.))
                         .text_color(theme.green)
                         .child(div().font_weight(FontWeight::BOLD).child("+"))
-                        .child("On disk"),
+                        .child(tr(cx, K::DiskOnDisk)),
                 );
             div().child(legend).child(Self::compare_body(lines, theme))
         });
@@ -157,14 +155,14 @@ impl WorkspaceView {
             .child(message)
             .children(compared)
             .child(sheet_actions([
-                PillButton::secondary("disk-compare", "Compare")
+                PillButton::secondary("disk-compare", tr(cx, K::Compare))
                     .disabled(ask.compare.is_some())
                     .on_click(cx.listener(|this, _, _, cx| this.disk_compare(cx)))
                     .into_any_element(),
-                PillButton::secondary("disk-theirs", "Use theirs")
+                PillButton::secondary("disk-theirs", tr(cx, K::UseTheirs))
                     .on_click(cx.listener(|this, _, _, cx| this.disk_use_theirs(cx)))
                     .into_any_element(),
-                PillButton::primary("disk-mine", "Keep mine")
+                PillButton::primary("disk-mine", tr(cx, K::KeepMine))
                     .on_click(cx.listener(|this, _, window, cx| this.disk_keep_mine(window, cx)))
                     .into_any_element(),
             ]));
@@ -174,7 +172,7 @@ impl WorkspaceView {
                 "disk-change-sheet",
                 theme,
                 width,
-                format!("“{name}” changed on disk"),
+                tr_fill(cx, K::ChangedOnDisk, &[("name", &name)]),
                 dismiss,
                 body,
             )
