@@ -871,6 +871,58 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::LauncherArgsHelp => "接在程式後面的 JSON 清單",
         Key::RuntimeFolders => "執行階段資料夾",
         Key::RuntimeFoldersHelp => "它可以讀取的其他資料夾，以 {separator} 分隔",
+        Key::SkOneFile => "1 個檔案",
+        Key::SkFiles => "{count} 個檔案",
+        Key::SkIncomplete => "技能需要名稱、說明與指示",
+        Key::SkAdd => "加入技能",
+        Key::SkSearch => "搜尋技能",
+        Key::SkIntro => {
+            "採用 Agent Skills 格式的指示：一個含有 SKILL.md 的資料夾。助理會看到每個技能的名稱與說明，在需要時才讀取其餘內容；輸入 /skill-id 時則會立即讀取。本機代理程式會在它們的私人主資料夾中取得已開啟的技能。"
+        }
+        Key::SkAddFolder => "加入資料夾⋯",
+        Key::SkCreate => "建立技能",
+        Key::SkScopeProject => "開關只會變更這個專案。它的選擇會隨專案一起移動。",
+        Key::SkScopeAll => "開關會變更所有尚未自行選擇的專案。",
+        Key::SkScopeNoProject => "開關會變更所有專案。從專案中開啟「設定」即可只變更單一專案。",
+        Key::SkReading => "正在讀取技能⋯",
+        Key::SkNoMatch => "沒有符合的技能。",
+        Key::SkVersion => "版本 {version}",
+        Key::SkUseHere => "在這個專案中使用 {name}",
+        Key::SkUseAll => "在所有專案中使用 {name}",
+        Key::SkEditFiles => "編輯檔案",
+        Key::SkFilesButton => "檔案",
+        Key::SkDuplicate => "製作副本",
+        Key::SkDeleteAsk => "要刪除「{name}」嗎？",
+        Key::SkDeleteDetail => "它的資料夾及其中所有檔案都會從這台電腦上刪除。此動作無法復原。",
+        Key::SkFollow => "跟隨設定",
+        Key::SkChangedHere => "已為這個專案變更",
+        Key::SkNeeds => "需要：{needs}",
+        Key::SkShareHeading => "與其他代理程式共用",
+        Key::SkShare => "與這台電腦上的其他代理程式共用技能",
+        Key::SkShareHelp => {
+            "你自己已開啟的技能，會連結到下列已存在的代理程式資料夾中。不會取代任何既有內容。從 Spectrum 啟動的代理程式不需要這項設定。"
+        }
+        Key::SkLinkedCount => "已連結 {linked} 個，共 {total} 個",
+        Key::SkShareSwitch => "共用技能",
+        Key::SkLinked => "已連結",
+        Key::SkNotLinked => "未連結",
+        Key::SkNotHere => "不在這台電腦上",
+        Key::SkNameHint => "實驗室風格指南",
+        Key::SkDescriptionHint => "它的用途，以及何時使用",
+        Key::SkBodyHint => "以 Markdown 撰寫，儲存為技能的 SKILL.md",
+        Key::SkNew => "新技能",
+        Key::SkFolderNamed => "它的資料夾會依此命名。",
+        Key::SkSavedAs => "儲存為 {id}/SKILL.md",
+        Key::SkDescription => "說明",
+        Key::SkDescriptionHelp => {
+            "在需要這個技能之前，助理只會讀取這段說明，所以請寫明它適用的工作。"
+        }
+        Key::SkDiscardAsk => "要捨棄你的變更嗎？",
+        Key::SkDiscardDetail => "檔案中未儲存的變更將會遺失。",
+        Key::SkDiscard => "捨棄",
+        Key::SkBuiltIn => "內建：製作副本後即可修改",
+        Key::SkCantShow => "無法顯示這個檔案：它不是文字檔，或大小超過 1 MB。",
+        Key::SkRevert => "還原",
         _ => return None,
     })
 }

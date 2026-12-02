@@ -1649,5 +1649,97 @@ crate::area! {
         RuntimeFolders,
         /// Agents › a local agent. Advanced › Runtime folders.
         RuntimeFoldersHelp,
+        /// Skills. A skill's card.
+        SkOneFile,
+        /// Skills. A skill's card.
+        SkFiles,
+        /// Skills. Creating one with something missing.
+        SkIncomplete,
+        /// Skills. Add folder's picker button.
+        SkAdd,
+        /// Skills. The search field.
+        SkSearch,
+        /// Skills.
+        SkIntro,
+        /// Skills. A button.
+        SkAddFolder,
+        /// Skills. A button.
+        SkCreate,
+        /// Skills. Switching for this project.
+        SkScopeProject,
+        /// Skills. Switching for every project.
+        SkScopeAll,
+        /// Skills. No project open.
+        SkScopeNoProject,
+        /// Skills. While the list is read.
+        SkReading,
+        /// Skills. The search found nothing.
+        SkNoMatch,
+        /// Skills. A skill's card.
+        SkVersion,
+        /// Skills. A skill's switch (its screen-reader name).
+        SkUseHere,
+        /// Skills. A skill's switch (its screen-reader name).
+        SkUseAll,
+        /// Skills. Your own skill's button.
+        SkEditFiles,
+        /// Skills. A built-in skill's button.
+        SkFilesButton,
+        /// Skills. A skill's button.
+        SkDuplicate,
+        /// Skills. Delete asks first.
+        SkDeleteAsk,
+        /// Skills. Delete asks first.
+        SkDeleteDetail,
+        /// Skills. A project's own choice: back to Settings'.
+        SkFollow,
+        /// Skills. A skill's chip.
+        SkChangedHere,
+        /// Skills. A skill's card: what it needs.
+        SkNeeds,
+        /// Skills. A heading (capitals in en-AU).
+        SkShareHeading,
+        /// Skills.
+        SkShare,
+        /// Skills. Sharing.
+        SkShareHelp,
+        /// Skills. Sharing's chip.
+        SkLinkedCount,
+        /// Skills. Sharing's switch (its screen-reader name).
+        SkShareSwitch,
+        /// Skills. Sharing: an agent's folder.
+        SkLinked,
+        /// Skills. Sharing: an agent's folder.
+        SkNotLinked,
+        /// Skills. Sharing: an agent's folder.
+        SkNotHere,
+        /// Skills. New skill's name field (an example).
+        SkNameHint,
+        /// Skills. New skill's description field.
+        SkDescriptionHint,
+        /// Skills. New skill's instructions field.
+        SkBodyHint,
+        /// Skills. New skill's title.
+        SkNew,
+        /// Skills. New skill's name.
+        SkFolderNamed,
+        /// Skills. New skill's name.
+        SkSavedAs,
+        /// Skills. New skill's description.
+        SkDescription,
+        /// Skills. New skill's description.
+        SkDescriptionHelp,
+        /// Skills. Leaving a file with changes asks first.
+        SkDiscardAsk,
+        /// Skills. Leaving a file with changes asks first.
+        SkDiscardDetail,
+        /// Skills. Leaving a file with changes: the button.
+        SkDiscard,
+        /// Skills. A built-in skill's files.
+        SkBuiltIn,
+        /// Skills. A skill's file.
+        SkCantShow,
+        /// Skills. A skill's file: back to the saved text.
+        SkRevert,
     }
 }

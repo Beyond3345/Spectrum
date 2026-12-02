@@ -11,11 +11,12 @@ use gpui_kit::{
 };
 use spectrum_ai::StoreError;
 use spectrum_ai::skills::{NewSkill, ShareStatus, Skill, SkillSource, group_skills, skill_id};
+use spectrum_i18n::settings::Key as S;
 use spectrum_theme::{RADIUS_CARD, SpectrumTheme, ToolbarSlot};
 use spectrum_ui::input::{Input, InputEvent, InputState, Textarea};
 use spectrum_ui::{
     PillButton, Segmented, SpectrumIcon, Tone, field_box, icon, setting_heading, setting_row,
-    status_chip, toggle,
+    status_chip, toggle, tr, tr_fill,
 };
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -76,14 +77,6 @@ fn card(theme: &SpectrumTheme) -> gpui_kit::Div {
         .bg(theme.bg_subtle)
         .border_1()
         .border_color(theme.border)
-}
-
-fn plural(n: usize, one: &str) -> String {
-    if n == 1 {
-        format!("1 {one}")
-    } else {
-        format!("{n} {one}s")
-    }
 }
 
 impl SettingsView {
@@ -276,15 +269,8 @@ impl SettingsView {
             body: self.typed("skill-new-body", cx),
         };
         if new.id.is_empty() || new.body.trim().is_empty() {
-            Self::say(
-                window,
-                cx,
-                &spectrum_core::UserNotice::new(
-                    "A skill needs a name, a description and instructions",
-                    "",
-                ),
-                Tone::Error,
-            );
+            let notice = spectrum_core::UserNotice::new(tr(cx, S::SkIncomplete), "");
+            Self::say(window, cx, &notice, Tone::Error);
             return;
         }
         self.skill_change(
@@ -304,7 +290,7 @@ impl SettingsView {
             files: false,
             directories: true,
             multiple: false,
-            prompt: Some("Add skill".into()),
+            prompt: Some(tr(cx, S::SkAdd).into()),
         });
         cx.spawn_in(window, async move |this, cx| {
             let Ok(Ok(Some(folders))) = picked.await else {
@@ -324,7 +310,8 @@ impl SettingsView {
         if let Some(search) = &self.state.skills.search {
             return search.clone();
         }
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search skills"));
+        let placeholder = tr(cx, S::SkSearch);
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder));
         let sub = cx.subscribe(&search, |this, input, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
                 this.state.skills.query = input.read(cx).value().to_string();
@@ -352,8 +339,8 @@ impl SettingsView {
         let in_project = self.state.skills.in_project && self.project.is_some();
         let mut out = div().flex().flex_col().child(setting_row(
             theme,
-            "Skills",
-            "Instructions in the Agent Skills format: a folder with a SKILL.md. The assistant sees each skill’s name and description and reads the rest when it needs it, or straight away when you type /skill-id. Local agents get the ones switched on in their private home.",
+            tr(cx, S::PaneSkills),
+            tr(cx, S::SkIntro),
             false,
             div()
                 .flex()
@@ -361,13 +348,15 @@ impl SettingsView {
                 .justify_end()
                 .gap(px(6.))
                 .child(
-                    PillButton::secondary("skills-add-folder", "Add folder…")
+                    PillButton::secondary("skills-add-folder", tr(cx, S::SkAddFolder))
                         .icon(SpectrumIcon::FolderPlus)
                         .disabled(busy)
-                        .on_click(cx.listener(|_, _, window, cx| Self::add_skill_folder(window, cx))),
+                        .on_click(
+                            cx.listener(|_, _, window, cx| Self::add_skill_folder(window, cx)),
+                        ),
                 )
                 .child(
-                    PillButton::primary("skills-create", "Create skill")
+                    PillButton::primary("skills-create", tr(cx, S::SkCreate))
                         .disabled(busy)
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.forget_fields("skill-new");
@@ -378,8 +367,8 @@ impl SettingsView {
         ));
         let scope = self.project.is_some().then(|| {
             Segmented::new("skills-scope")
-                .item("All projects")
-                .item("This project")
+                .item(tr(cx, S::PrAllProjects))
+                .item(tr(cx, S::ThisProject))
                 .selected(usize::from(in_project))
                 .on_select(cx.listener(|this, ix: &usize, _, cx| {
                     this.state.skills.in_project = *ix == 1;
@@ -412,13 +401,16 @@ impl SettingsView {
                 .pb(px(4.))
                 .text_size(px(11.))
                 .text_color(theme.text_tertiary)
-                .child(if in_project {
-                    "Switches change this project alone. Its choices travel with the project."
-                } else if self.project.is_some() {
-                    "Switches change every project that hasn’t made its own choice."
-                } else {
-                    "Switches change every project. Open Settings from a project to change one project alone."
-                }),
+                .child(tr(
+                    cx,
+                    if in_project {
+                        S::SkScopeProject
+                    } else if self.project.is_some() {
+                        S::SkScopeAll
+                    } else {
+                        S::SkScopeNoProject
+                    },
+                )),
         );
         match &self.state.skills.list {
             None => {
@@ -427,7 +419,7 @@ impl SettingsView {
                         .p(px(8.))
                         .text_size(px(12.))
                         .text_color(theme.text_tertiary)
-                        .child("Reading the skills…"),
+                        .child(tr(cx, S::SkReading)),
                 );
             }
             Some(list) => {
@@ -439,7 +431,7 @@ impl SettingsView {
                             .p(px(8.))
                             .text_size(px(12.))
                             .text_color(theme.text_tertiary)
-                            .child("No skills match."),
+                            .child(tr(cx, S::SkNoMatch)),
                     );
                 }
                 for (group, skills) in groups {
@@ -474,9 +466,13 @@ impl SettingsView {
             if skill.version.is_empty() {
                 String::new()
             } else {
-                format!("Version {}", skill.version)
+                tr_fill(cx, S::SkVersion, &[("version", &skill.version)])
             },
-            plural(skill.files, "file"),
+            if skill.files == 1 {
+                tr(cx, S::SkOneFile).to_owned()
+            } else {
+                tr_fill(cx, S::SkFiles, &[("count", &skill.files)])
+            },
         ]
         .into_iter()
         .filter(|s| !s.is_empty())
@@ -487,14 +483,14 @@ impl SettingsView {
         let switch = toggle(
             SharedString::from(format!("skill-on-{key}")),
             on,
-            format!(
-                "Use {} {}",
-                skill.name,
+            tr_fill(
+                cx,
                 if in_project {
-                    "in this project"
+                    S::SkUseHere
                 } else {
-                    "in every project"
-                }
+                    S::SkUseAll
+                },
+                &[("name", &skill.name)],
             ),
             move |on, window, cx| {
                 let skill = toggled.clone();
@@ -509,7 +505,14 @@ impl SettingsView {
             .child(
                 PillButton::secondary(
                     SharedString::from(format!("skill-files-{key}")),
-                    if own { "Edit files" } else { "Files" },
+                    tr(
+                        cx,
+                        if own {
+                            S::SkEditFiles
+                        } else {
+                            S::SkFilesButton
+                        },
+                    ),
                 )
                 .icon(SpectrumIcon::FileText)
                 .on_click(cx.listener(move |this, _, window, cx| {
@@ -518,35 +521,39 @@ impl SettingsView {
             )
             .child({
                 let id = skill.id.clone();
-                PillButton::secondary(SharedString::from(format!("skill-copy-{key}")), "Duplicate")
-                    .disabled(busy)
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        let id = id.clone();
-                        this.skill_change(window, cx, move |s| s.duplicate(&id), |_, _, _, _| {});
-                    }))
+                PillButton::secondary(
+                    SharedString::from(format!("skill-copy-{key}")),
+                    tr(cx, S::SkDuplicate),
+                )
+                .disabled(busy)
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    let id = id.clone();
+                    this.skill_change(window, cx, move |s| s.duplicate(&id), |_, _, _, _| {});
+                }))
             });
         if own {
             let (id, name) = (skill.id.clone(), skill.name.clone());
             buttons = buttons.child(
-                PillButton::danger(SharedString::from(format!("skill-delete-{key}")), "Delete")
-                    .disabled(busy)
-                    .on_click(cx.listener(move |_, _, window, cx| {
+                PillButton::danger(
+                    SharedString::from(format!("skill-delete-{key}")),
+                    tr(cx, S::Delete),
+                )
+                .disabled(busy)
+                .on_click(cx.listener(move |_, _, window, cx| {
+                    let id = id.clone();
+                    let this = cx.entity().downgrade();
+                    let (title, detail, ok) = (
+                        tr_fill(cx, S::SkDeleteAsk, &[("name", &name)]),
+                        tr(cx, S::SkDeleteDetail).into(),
+                        tr(cx, S::Delete).into(),
+                    );
+                    spectrum_ui::confirm(window, cx, title, detail, ok, move |window, cx| {
                         let id = id.clone();
-                        let this = cx.entity().downgrade();
-                        spectrum_ui::confirm(
-                            window,
-                            cx,
-                            format!("Delete “{name}”?"),
-                            "Its folder and every file in it are deleted from this computer. This can’t be undone.".into(),
-                            "Delete".into(),
-                            move |window, cx| {
-                                let id = id.clone();
-                                let _ = this.update(cx, |this, cx| {
-                                    this.skill_change(window, cx, move |s| s.delete(&id), |_, (), _, _| {});
-                                });
-                            },
-                        );
-                    })),
+                        let _ = this.update(cx, |this, cx| {
+                            this.skill_change(window, cx, move |s| s.delete(&id), |_, (), _, _| {});
+                        });
+                    });
+                })),
             );
         }
         let follow = (in_project && skill.project.is_some()).then(|| {
@@ -554,7 +561,7 @@ impl SettingsView {
             let root = self.project.clone();
             PillButton::secondary(
                 SharedString::from(format!("skill-follow-{key}")),
-                "Follow Settings",
+                tr(cx, S::SkFollow),
             )
             .disabled(busy)
             .on_click(cx.listener(move |this, _, window, cx| {
@@ -610,7 +617,7 @@ impl SettingsView {
                             ),
                     )
                     .when(skill.project.is_some() && in_project, |d| {
-                        d.child(status_chip(theme, false, "Changed for this project"))
+                        d.child(status_chip(theme, false, tr(cx, S::SkChangedHere)))
                     })
                     .child(switch),
             )
@@ -629,7 +636,7 @@ impl SettingsView {
                         .text_size(px(11.))
                         .text_color(theme.text_tertiary)
                         .line_clamp(2)
-                        .child(format!("Needs: {}", skill.compatibility)),
+                        .child(tr_fill(cx, S::SkNeeds, &[("needs", &skill.compatibility)])),
                 )
             })
             .child(buttons.children(follow))
@@ -646,11 +653,11 @@ impl SettingsView {
         let mut out = div()
             .flex()
             .flex_col()
-            .child(setting_heading(theme, "SHARE WITH OTHER AGENTS"))
+            .child(setting_heading(theme, tr(cx, S::SkShareHeading)))
             .child(setting_row(
                 theme,
-                "Share skills with other agents on this computer",
-                "Your own skills that are switched on, linked into the folders below where that agent’s folder already exists. Nothing already there is replaced. Agents started from Spectrum don’t need this.",
+                tr(cx, S::SkShare),
+                tr(cx, S::SkShareHelp),
                 false,
                 div()
                     .flex()
@@ -659,20 +666,34 @@ impl SettingsView {
                     .child(status_chip(
                         theme,
                         linked > 0,
-                        format!("{linked} of {} linked", share.targets.len()),
+                        tr_fill(
+                            cx,
+                            S::SkLinkedCount,
+                            &[("linked", &linked), ("total", &share.targets.len())],
+                        ),
                     ))
-                    .child(toggle("skills-share", share.enabled, "Share skills", move |on, window, cx| {
-                        let on = *on;
-                        if busy {
-                            return;
-                        }
-                        let _ = this.update(cx, |this, cx| {
-                            this.skill_change(window, cx, move |s| s.set_sharing(on), |this, status, _, cx| {
-                                this.state.skills.share = Some(status);
-                                cx.notify();
+                    .child(toggle(
+                        "skills-share",
+                        share.enabled,
+                        tr(cx, S::SkShareSwitch),
+                        move |on, window, cx| {
+                            let on = *on;
+                            if busy {
+                                return;
+                            }
+                            let _ = this.update(cx, |this, cx| {
+                                this.skill_change(
+                                    window,
+                                    cx,
+                                    move |s| s.set_sharing(on),
+                                    |this, status, _, cx| {
+                                        this.state.skills.share = Some(status);
+                                        cx.notify();
+                                    },
+                                );
                             });
-                        });
-                    })),
+                        },
+                    )),
             ));
         for (target, present, linked) in share.targets {
             let home = std::env::home_dir().unwrap_or_default();
@@ -680,13 +701,16 @@ impl SettingsView {
                 |_| target.dir.display().to_string(),
                 |rel| format!("~/{}", rel.display()),
             );
-            let state = if linked {
-                "Linked"
-            } else if present {
-                "Not linked"
-            } else {
-                "Not on this computer"
-            };
+            let state = tr(
+                cx,
+                if linked {
+                    S::SkLinked
+                } else if present {
+                    S::SkNotLinked
+                } else {
+                    S::SkNotHere
+                },
+            );
             out = out.child(
                 div()
                     .flex()
@@ -731,7 +755,7 @@ impl SettingsView {
         let name = self.input(
             "skill-new-name",
             "",
-            "Lab style guide",
+            tr(cx, S::SkNameHint),
             false,
             nothing.clone(),
             window,
@@ -740,7 +764,7 @@ impl SettingsView {
         let description = self.textarea(
             "skill-new-description",
             "",
-            "What it does and when to use it",
+            tr(cx, S::SkDescriptionHint),
             nothing.clone(),
             window,
             cx,
@@ -748,7 +772,7 @@ impl SettingsView {
         let body = self.textarea(
             "skill-new-body",
             "",
-            "In Markdown, saved as the skill’s SKILL.md",
+            tr(cx, S::SkBodyHint),
             nothing,
             window,
             cx,
@@ -769,20 +793,27 @@ impl SettingsView {
         };
         card(theme)
             .m(px(8.))
-            .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child("New skill"))
-            .child(label("Name"))
-            .child(field_box(theme, 0.).w_full().child(Input::new(&name).appearance(false)))
+            .child(
+                div()
+                    .text_size(px(13.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(tr(cx, S::SkNew)),
+            )
+            .child(label(tr(cx, S::Name)))
+            .child(
+                field_box(theme, 0.)
+                    .w_full()
+                    .child(Input::new(&name).appearance(false)),
+            )
             .child(hint(if id.is_empty() {
-                "Its folder is named from this.".into()
+                tr(cx, S::SkFolderNamed).into()
             } else {
-                format!("Saved as {id}/SKILL.md").into()
+                tr_fill(cx, S::SkSavedAs, &[("id", &id)]).into()
             }))
-            .child(label("Description"))
+            .child(label(tr(cx, S::SkDescription)))
             .child(Textarea::new(&description))
-            .child(hint(
-                "The assistant reads only this until it needs the skill, so name the tasks it’s for.".into(),
-            ))
-            .child(label("Instructions"))
+            .child(hint(tr(cx, S::SkDescriptionHelp).into()))
+            .child(label(tr(cx, S::Instructions)))
             .child(Textarea::new(&body))
             .child(
                 div()
@@ -790,16 +821,20 @@ impl SettingsView {
                     .flex()
                     .justify_end()
                     .gap(px(8.))
-                    .child(PillButton::secondary("skill-new-cancel", "Cancel").on_click(cx.listener(
-                        |this, _, _, cx| {
-                            this.state.skills.view = SkillView::List;
-                            cx.notify();
-                        },
-                    )))
                     .child(
-                        PillButton::primary("skill-new-save", "Create skill")
+                        PillButton::secondary("skill-new-cancel", tr(cx, S::Cancel)).on_click(
+                            cx.listener(|this, _, _, cx| {
+                                this.state.skills.view = SkillView::List;
+                                cx.notify();
+                            }),
+                        ),
+                    )
+                    .child(
+                        PillButton::primary("skill-new-save", tr(cx, S::SkCreate))
                             .disabled(self.state.skills.busy)
-                            .on_click(cx.listener(|this, _, window, cx| this.create_skill(window, cx))),
+                            .on_click(
+                                cx.listener(|this, _, window, cx| this.create_skill(window, cx)),
+                            ),
                     ),
             )
             .into_any_element()
@@ -838,16 +873,14 @@ impl SettingsView {
             };
             if changed {
                 let this = cx.entity().downgrade();
-                spectrum_ui::confirm(
-                    window,
-                    cx,
-                    "Discard your changes?".into(),
-                    "The file’s unsaved changes are lost.".into(),
-                    "Discard".into(),
-                    move |_, cx| {
-                        let _ = this.update(cx, |this, cx| leave(this, cx));
-                    },
+                let (title, detail, ok) = (
+                    tr(cx, S::SkDiscardAsk).into(),
+                    tr(cx, S::SkDiscardDetail).into(),
+                    tr(cx, S::SkDiscard).into(),
                 );
+                spectrum_ui::confirm(window, cx, title, detail, ok, move |_, cx| {
+                    let _ = this.update(cx, |this, cx| leave(this, cx));
+                });
             } else {
                 leave(this, cx);
             }
@@ -898,7 +931,10 @@ impl SettingsView {
                     .items_center()
                     .gap(px(8.))
                     .px(px(8.))
-                    .child(PillButton::secondary("skill-files-back", "Skills").on_click(back))
+                    .child(
+                        PillButton::secondary("skill-files-back", tr(cx, S::PaneSkills))
+                            .on_click(back),
+                    )
                     .child(
                         div()
                             .flex_1()
@@ -909,7 +945,7 @@ impl SettingsView {
                             .child(skill.name.clone()),
                     )
                     .when(!own, |d| {
-                        d.child(status_chip(theme, false, "Built in: duplicate it to make changes"))
+                        d.child(status_chip(theme, false, tr(cx, S::SkBuiltIn)))
                     }),
             )
             .child(
@@ -939,7 +975,7 @@ impl SettingsView {
                                 div()
                                     .text_size(px(12.))
                                     .text_color(theme.text_tertiary)
-                                    .child("This file can’t be shown: it isn’t text, or it’s over 1 MB.")
+                                    .child(tr(cx, S::SkCantShow))
                                     .into_any_element()
                             }),
                     ),
@@ -952,15 +988,16 @@ impl SettingsView {
                         .gap(px(8.))
                         .px(px(8.))
                         .child(
-                            PillButton::secondary("skill-file-revert", "Revert")
+                            PillButton::secondary("skill-file-revert", tr(cx, S::SkRevert))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.forget_fields("skill-file");
                                     cx.notify();
                                 })),
                         )
                         .child(
-                            PillButton::primary("skill-file-save", "Save")
-                                .on_click(cx.listener(|this, _, window, cx| this.save_skill_file(window, cx))),
+                            PillButton::primary("skill-file-save", tr(cx, S::Save)).on_click(
+                                cx.listener(|this, _, window, cx| this.save_skill_file(window, cx)),
+                            ),
                         ),
                 )
             })

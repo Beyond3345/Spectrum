@@ -932,5 +932,63 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::LauncherArgsHelp => "A JSON list, after the program",
         Key::RuntimeFolders => "Runtime folders",
         Key::RuntimeFoldersHelp => "More folders it may read, separated by {separator}",
+        Key::SkOneFile => "1 file",
+        Key::SkFiles => "{count} files",
+        Key::SkIncomplete => "A skill needs a name, a description and instructions",
+        Key::SkAdd => "Add skill",
+        Key::SkSearch => "Search skills",
+        Key::SkIntro => {
+            "Instructions in the Agent Skills format: a folder with a SKILL.md. The assistant sees each skill’s name and description and reads the rest when it needs it, or straight away when you type /skill-id. Local agents get the ones switched on in their private home."
+        }
+        Key::SkAddFolder => "Add folder…",
+        Key::SkCreate => "Create skill",
+        Key::SkScopeProject => {
+            "Switches change this project alone. Its choices travel with the project."
+        }
+        Key::SkScopeAll => "Switches change every project that hasn’t made its own choice.",
+        Key::SkScopeNoProject => {
+            "Switches change every project. Open Settings from a project to change one project alone."
+        }
+        Key::SkReading => "Reading the skills…",
+        Key::SkNoMatch => "No skills match.",
+        Key::SkVersion => "Version {version}",
+        Key::SkUseHere => "Use {name} in this project",
+        Key::SkUseAll => "Use {name} in every project",
+        Key::SkEditFiles => "Edit files",
+        Key::SkFilesButton => "Files",
+        Key::SkDuplicate => "Duplicate",
+        Key::SkDeleteAsk => "Delete “{name}”?",
+        Key::SkDeleteDetail => {
+            "Its folder and every file in it are deleted from this computer. This can’t be undone."
+        }
+        Key::SkFollow => "Follow Settings",
+        Key::SkChangedHere => "Changed for this project",
+        Key::SkNeeds => "Needs: {needs}",
+        Key::SkShareHeading => "SHARE WITH OTHER AGENTS",
+        Key::SkShare => "Share skills with other agents on this computer",
+        Key::SkShareHelp => {
+            "Your own skills that are switched on, linked into the folders below where that agent’s folder already exists. Nothing already there is replaced. Agents started from Spectrum don’t need this."
+        }
+        Key::SkLinkedCount => "{linked} of {total} linked",
+        Key::SkShareSwitch => "Share skills",
+        Key::SkLinked => "Linked",
+        Key::SkNotLinked => "Not linked",
+        Key::SkNotHere => "Not on this computer",
+        Key::SkNameHint => "Lab style guide",
+        Key::SkDescriptionHint => "What it does and when to use it",
+        Key::SkBodyHint => "In Markdown, saved as the skill’s SKILL.md",
+        Key::SkNew => "New skill",
+        Key::SkFolderNamed => "Its folder is named from this.",
+        Key::SkSavedAs => "Saved as {id}/SKILL.md",
+        Key::SkDescription => "Description",
+        Key::SkDescriptionHelp => {
+            "The assistant reads only this until it needs the skill, so name the tasks it’s for."
+        }
+        Key::SkDiscardAsk => "Discard your changes?",
+        Key::SkDiscardDetail => "The file’s unsaved changes are lost.",
+        Key::SkDiscard => "Discard",
+        Key::SkBuiltIn => "Built in: duplicate it to make changes",
+        Key::SkCantShow => "This file can’t be shown: it isn’t text, or it’s over 1 MB.",
+        Key::SkRevert => "Revert",
     }
 }
