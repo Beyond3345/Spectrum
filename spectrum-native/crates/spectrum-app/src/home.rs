@@ -60,12 +60,12 @@ use spectrum_core::{AppPaths, CoreError, UserNotice};
 use spectrum_i18n::shell::Key as K;
 use spectrum_theme::SpectrumTheme;
 use spectrum_ui::input::{InputEvent, InputState};
-use spectrum_ui::{tr, tr_fill};
 use spectrum_ui::slider::{SliderEvent, SliderState, SliderValue};
 use spectrum_ui::{
     PalettePill, SpectrumIcon, TITLE_BAR_HEIGHT, TitleBar, Tone, fuzzy, shortcut_label,
     show_notice, spectrum_mark,
 };
+use spectrum_ui::{tr, tr_fill};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

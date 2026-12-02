@@ -13,13 +13,13 @@ use gpui_kit::{
 use spectrum_core::folders::{self, DateField, HomeSort, Layout, ProjectFolder, SortDir, SortKey};
 use spectrum_i18n::shell::Key as K;
 use spectrum_theme::{RADIUS_CARD, RADIUS_CONTROL, SpectrumTheme, ToolbarSlot};
-use spectrum_ui::{tr, tr_fill};
 use spectrum_ui::input::Input;
 use spectrum_ui::menu::{ContextMenuExt, PopupMenuItem};
 use spectrum_ui::slider::Slider;
 use spectrum_ui::{
     Segmented, SpectrumIcon, dot, icon, icon_menu_button, menu_button, more_dots, panel, pastel,
 };
+use spectrum_ui::{tr, tr_fill};
 use std::time::SystemTime;
 
 /// What is being dragged: projects and folders on their way to a folder.
@@ -292,17 +292,18 @@ impl HomeView {
                         let entity = entity.clone();
                         let checked = prefs.sort_key == key
                             && (key == SortKey::Name || prefs.date_field == field);
-                        menu = menu.item(PopupMenuItem::new(tr(cx, label)).checked(checked).on_click(
-                            move |_, _, cx| {
-                                entity.update(cx, |this, cx| {
-                                    this.prefs.sort_key = key;
-                                    this.prefs.date_field = field;
-                                    this.prefs.sort_dir = dir;
-                                    this.save_prefs(cx);
-                                    cx.notify();
-                                });
-                            },
-                        ));
+                        menu =
+                            menu.item(PopupMenuItem::new(tr(cx, label)).checked(checked).on_click(
+                                move |_, _, cx| {
+                                    entity.update(cx, |this, cx| {
+                                        this.prefs.sort_key = key;
+                                        this.prefs.date_field = field;
+                                        this.prefs.sort_dir = dir;
+                                        this.save_prefs(cx);
+                                        cx.notify();
+                                    });
+                                },
+                            ));
                     }
                     menu = menu.separator();
                     for (label, dir) in [
@@ -311,16 +312,17 @@ impl HomeView {
                     ] {
                         let entity = entity.clone();
                         let checked = prefs.sort_key == SortKey::Date && prefs.sort_dir == dir;
-                        menu = menu.item(PopupMenuItem::new(tr(cx, label)).checked(checked).on_click(
-                            move |_, _, cx| {
-                                entity.update(cx, |this, cx| {
-                                    this.prefs.sort_key = SortKey::Date;
-                                    this.prefs.sort_dir = dir;
-                                    this.save_prefs(cx);
-                                    cx.notify();
-                                });
-                            },
-                        ));
+                        menu =
+                            menu.item(PopupMenuItem::new(tr(cx, label)).checked(checked).on_click(
+                                move |_, _, cx| {
+                                    entity.update(cx, |this, cx| {
+                                        this.prefs.sort_key = SortKey::Date;
+                                        this.prefs.sort_dir = dir;
+                                        this.save_prefs(cx);
+                                        cx.notify();
+                                    });
+                                },
+                            ));
                     }
                 }
                 menu

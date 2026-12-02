@@ -8,14 +8,14 @@ use super::sheets::{PromptFor, Sheet};
 use super::sidebar::tag_colour_name;
 use super::{HomeEvent, HomeView, Place, ProjectCard, tilde};
 use crate::locale::per_os;
-use spectrum_i18n::shell::Key as K;
-use spectrum_ui::{tr, tr_fill};
 use gpui_kit::{AppContext as _, Context, Entity, PathPromptOptions, Window, px};
 use spectrum_core::folders::{Item, ProjectFolder, TAG_COLOURS};
 use spectrum_core::project;
 use spectrum_core::{CoreError, UserNotice};
+use spectrum_i18n::shell::Key as K;
 use spectrum_ui::menu::{PopupMenu, PopupMenuItem};
 use spectrum_ui::{SpectrumIcon, Tone, confirm, icon, menu_button, show_notice};
+use spectrum_ui::{tr, tr_fill};
 use std::path::PathBuf;
 
 const FILE_MANAGER: K = per_os(K::ShowInFinder, K::ShowInFileExplorer);
@@ -100,9 +100,13 @@ impl HomeView {
                     this.locate(&a, w, cx);
                 }))
                 .separator()
-                .item(item(entity, tr(cx, K::RemoveFromList), move |this, w, cx| {
-                    this.remove(&b, w, cx);
-                }));
+                .item(item(
+                    entity,
+                    tr(cx, K::RemoveFromList),
+                    move |this, w, cx| {
+                        this.remove(&b, w, cx);
+                    },
+                ));
         }
         let convert = p
             .main_file
@@ -123,13 +127,21 @@ impl HomeView {
             .item(item(entity, tr(cx, K::TagsMenu), move |this, w, cx| {
                 this.open_tags(&d, w, cx);
             }))
-            .item(item(entity, tr(cx, K::MoveToFolderMenu), move |this, _, cx| {
-                this.sheet = Some(Sheet::Move(this.taking(&Item::Project(e.id.clone()), cx)));
-                cx.notify();
-            }))
-            .item(item(entity, tr(cx, K::SaveAsTemplate), move |this, w, cx| {
-                this.begin_save_template(&f, w, cx);
-            }));
+            .item(item(
+                entity,
+                tr(cx, K::MoveToFolderMenu),
+                move |this, _, cx| {
+                    this.sheet = Some(Sheet::Move(this.taking(&Item::Project(e.id.clone()), cx)));
+                    cx.notify();
+                },
+            ))
+            .item(item(
+                entity,
+                tr(cx, K::SaveAsTemplate),
+                move |this, w, cx| {
+                    this.begin_save_template(&f, w, cx);
+                },
+            ));
         // as the editor's project menu offers it: a new project in the other language from the main file
         let menu = match convert {
             Some(((to, label), doc)) => {
@@ -143,18 +155,26 @@ impl HomeView {
         menu.item(item(entity, tr(cx, FILE_MANAGER), move |_, _, cx| {
             cx.reveal_path(&g.path);
         }))
-        .item(item(entity, tr(cx, K::CmdSyncGithub), move |this, w, cx| {
-            this.sync_project(&sync, w, cx);
-        }))
+        .item(item(
+            entity,
+            tr(cx, K::CmdSyncGithub),
+            move |this, w, cx| {
+                this.sync_project(&sync, w, cx);
+            },
+        ))
         .separator()
         .item(item(
             entity,
             tr(cx, if p.archived { K::Unarchive } else { K::Archive }),
             move |this, w, cx| this.toggle_archive(&h, w, cx),
         ))
-        .item(item(entity, tr(cx, K::RemoveFromList), move |this, w, cx| {
-            this.remove(&i, w, cx);
-        }))
+        .item(item(
+            entity,
+            tr(cx, K::RemoveFromList),
+            move |this, w, cx| {
+                this.remove(&i, w, cx);
+            },
+        ))
         .item(item(
             entity,
             tr(cx, per_os(K::MoveToBinMenu, K::MoveToRecycleBinMenu)),
@@ -188,13 +208,21 @@ impl HomeView {
             .item(item(entity, tr(cx, K::RenameMenu), move |this, w, cx| {
                 this.prompt(PromptFor::RenameFolder(c.id.clone()), &c.name, w, cx);
             }))
-            .item(item(entity, tr(cx, K::CustomiseFolderMenu), move |this, w, cx| {
-                this.open_customise(d.clone(), w, cx);
-            }))
-            .item(item(entity, tr(cx, K::MoveToFolderMenu), move |this, _, cx| {
-                this.sheet = Some(Sheet::Move(this.taking(&Item::Folder(e.clone()), cx)));
-                cx.notify();
-            }))
+            .item(item(
+                entity,
+                tr(cx, K::CustomiseFolderMenu),
+                move |this, w, cx| {
+                    this.open_customise(d.clone(), w, cx);
+                },
+            ))
+            .item(item(
+                entity,
+                tr(cx, K::MoveToFolderMenu),
+                move |this, _, cx| {
+                    this.sheet = Some(Sheet::Move(this.taking(&Item::Folder(e.clone()), cx)));
+                    cx.notify();
+                },
+            ))
             .separator()
             .item(item(entity, tr(cx, K::DeleteMenu), move |this, w, cx| {
                 this.delete_folder(&g, w, cx);
@@ -221,12 +249,16 @@ impl HomeView {
         for colour in TAG_COLOURS {
             let t = tag.to_owned();
             menu = menu.item(
-                item(entity, tr(cx, tag_colour_name(colour)), move |this, w, cx| {
-                    let t = t.clone();
-                    this.change_tag_colours(w, cx, move |c| {
-                        c.insert(t, colour.to_owned());
-                    });
-                })
+                item(
+                    entity,
+                    tr(cx, tag_colour_name(colour)),
+                    move |this, w, cx| {
+                        let t = t.clone();
+                        this.change_tag_colours(w, cx, move |c| {
+                            c.insert(t, colour.to_owned());
+                        });
+                    },
+                )
                 .checked(chosen.as_deref() == Some(colour)),
             );
         }
@@ -292,9 +324,13 @@ impl HomeView {
                     .item(item(&entity, tr(cx, K::FromArxiv), |this, w, cx| {
                         this.begin_arxiv(w, cx);
                     }))
-                    .item(item(&entity, tr(cx, K::OpenExistingFolder), |this, w, cx| {
-                        this.open_existing(w, cx);
-                    }))
+                    .item(item(
+                        &entity,
+                        tr(cx, K::OpenExistingFolder),
+                        |this, w, cx| {
+                            this.open_existing(w, cx);
+                        },
+                    ))
             },
         )
     }
@@ -349,10 +385,8 @@ impl HomeView {
                 .iter()
                 .any(|i| matches!(i, Item::Folder(f) if self.tree.is_within(to, f)))
         {
-            let notice = UserNotice::new(
-                tr(cx, K::CantMoveFolder),
-                tr(cx, K::CantMoveFolderDetail),
-            );
+            let notice =
+                UserNotice::new(tr(cx, K::CantMoveFolder), tr(cx, K::CantMoveFolderDetail));
             show_notice(window, cx, &notice, Tone::Error);
         }
         self.clear_selection();
@@ -427,11 +461,7 @@ impl HomeView {
             move |this, _, window, cx| {
                 let line = tr_fill(
                     cx,
-                    if archived {
-                        K::Archived
-                    } else {
-                        K::Unarchived
-                    },
+                    if archived { K::Archived } else { K::Unarchived },
                     &[("name", &name)],
                 );
                 show_notice(window, cx, &UserNotice::new(line, ""), Tone::Success);

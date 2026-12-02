@@ -133,7 +133,9 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::CouldntWrite => "無法寫入「{name}」",
         Key::CouldntRename => "無法重新命名「{name}」",
         Key::RefsNotUpdated => "檔案已移動，但無法更新其他檔案中指向它的路徑",
-        Key::RefsNotUpdatedDetail => "{detail} 還原「Before updating references」檢查點即可復原這次移動。",
+        Key::RefsNotUpdatedDetail => {
+            "{detail} 還原「Before updating references」檢查點即可復原這次移動。"
+        }
         Key::CouldntSaveCheckpoint => "無法儲存「{label}」",
         Key::CouldntMoveToBin => "無法將「{name}」移到垃圾桶",
         Key::CouldntMoveToRecycleBin => "無法將「{name}」移到資源回收筒",
@@ -145,7 +147,9 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::PutBackFromBin => "請改從垃圾桶放回。",
         Key::PutBackFromRecycleBin => "請改從資源回收筒放回。",
         Key::CouldntDelete => "無法刪除「{name}」",
-        Key::UnfitInside => "其中的「{name}」：這個名稱無法在 Windows 或同步軟體中使用。請改用其他名稱。",
+        Key::UnfitInside => {
+            "其中的「{name}」：這個名稱無法在 Windows 或同步軟體中使用。請改用其他名稱。"
+        }
         Key::CouldntUpload => "無法上傳",
         Key::FolderReserved => "這個資料夾保留給應用程式或 Git 使用。",
         Key::NotAFolder => "這不是資料夾。",
@@ -181,7 +185,9 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::CloseTemplateUnsaved => "要關閉而不儲存範本嗎？",
         Key::CloseTemplateUnsavedDetail => "上次「儲存範本」之後的變更將會遺失。",
         Key::Close => "關閉",
-        Key::EditingTemplateCopy => "你正在編輯「{id}」範本的副本。按「儲存範本」即可將變更保留在範本中。",
+        Key::EditingTemplateCopy => {
+            "你正在編輯「{id}」範本的副本。按「儲存範本」即可將變更保留在範本中。"
+        }
         Key::ReadingProjects => "正在讀取專案⋯",
         Key::SaveAsTemplate => "另存為範本⋯",
         Key::TabDeleted => "已刪除",
@@ -267,13 +273,17 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::CantMoveFolder => "無法移動資料夾",
         Key::CantMoveFolderDetail => "資料夾不能移到它自己或其中的資料夾裡。",
         Key::DeleteFolderInto => "其中的內容會移到「{name}」。不會刪除任何專案。",
-        Key::DeleteFolderTop => "其中的資料夾會移到最上層，專案仍會留在「所有專案」中。不會刪除任何專案。",
+        Key::DeleteFolderTop => {
+            "其中的資料夾會移到最上層，專案仍會留在「所有專案」中。不會刪除任何專案。"
+        }
         Key::DeleteFolderAsk => "要刪除「{name}」資料夾嗎？",
         Key::Delete => "刪除",
         Key::Archived => "已封存「{name}」。",
         Key::Unarchived => "「{name}」已回到「所有專案」。",
         Key::RemoveAsk => "要從列表中移除「{name}」嗎？",
-        Key::RemoveAskDetail => "資料夾仍會留在磁碟上的原處。隨時可以用「+ 新增 › 開啟現有資料夾⋯」再加回來。",
+        Key::RemoveAskDetail => {
+            "資料夾仍會留在磁碟上的原處。隨時可以用「+ 新增 › 開啟現有資料夾⋯」再加回來。"
+        }
         Key::Remove => "移除",
         Key::GoesFromOtherComputers => "\n它位於 {provider}，所以也會從你的其他電腦上移除。",
         Key::ProjectToBin => "專案資料夾及其中所有內容都會移到垃圾桶：\n{path}{sync}",
@@ -346,7 +356,9 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::Emoji => "表情符號",
         Key::SearchTemplates => "搜尋範本",
         Key::RestoreTemplateAsk => "要還原原始的「{name}」範本嗎？",
-        Key::RestoreTemplateDetail => "你對它所做的變更會被 Spectrum 內附的原始範本取代。已用它建立的專案不會改變。",
+        Key::RestoreTemplateDetail => {
+            "你對它所做的變更會被 Spectrum 內附的原始範本取代。已用它建立的專案不會改變。"
+        }
         Key::Restore => "還原",
         Key::RestoredTemplate => "已還原原始的「{name}」範本。",
         Key::DeleteTemplateAsk => "要刪除「{name}」範本嗎？",
@@ -374,13 +386,17 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::RepoActions => "儲存庫動作",
         Key::BadgePublic => "公開",
         Key::SignInGithub => "登入 GitHub",
-        Key::SignInGithubDetail => "你的專案會透過 GitHub 在你的電腦之間同步。請先登入，再從專案的 ··· 選單或「工具 › GitHub」標籤頁備份專案。",
+        Key::SignInGithubDetail => {
+            "你的專案會透過 GitHub 在你的電腦之間同步。請先登入，再從專案的 ··· 選單或「工具 › GitHub」標籤頁備份專案。"
+        }
         Key::SettingsGithub => "設定 › GitHub⋯",
         Key::CouldntReachGithub => "無法連線到 GitHub",
         Key::TryAgain => "再試一次",
         Key::AskingGithub => "正在詢問 GitHub⋯",
         Key::NoGithubProjects => "GitHub 上還沒有專案",
-        Key::NoGithubProjectsDetail => "從專案的 ··· 選單選擇「與 GitHub 同步」，即可將它備份到私人儲存庫，讓你的其他電腦找到它。",
+        Key::NoGithubProjectsDetail => {
+            "從專案的 ··· 選單選擇「與 GitHub 同步」，即可將它備份到私人儲存庫，讓你的其他電腦找到它。"
+        }
         Key::NoResultsFor => "找不到「{query}」的結果",
         Key::RenameFolder => "重新命名資料夾",
         Key::RenameProject => "重新命名專案",
@@ -411,7 +427,9 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::Unpacking => "正在解壓縮⋯",
         Key::CouldntImportArxiv => "無法從 arXiv 匯入",
         Key::SearchUniverse => "搜尋 Typst Universe",
-        Key::LicenceNote => "{licence} · 這個授權與 MIT 不相容。分享或發布以此範本建立的專案前，請先閱讀其條款。",
+        Key::LicenceNote => {
+            "{licence} · 這個授權與 MIT 不相容。分享或發布以此範本建立的專案前，請先閱讀其條款。"
+        }
         Key::LoadingUniverse => "正在載入 Typst Universe⋯",
         Key::CouldntLoadUniverse => "無法載入 Typst Universe：{reason}",
         Key::NoTemplateNamed => "沒有符合這個名稱的範本。",
@@ -448,9 +466,15 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::SignedUpdateFor => "已簽署的更新是 {signed} 版，而不是 {version} 版。",
         Key::CouldntStartUpdate => "Spectrum 無法開始更新：{reason}。",
         Key::FailedFile => "「{name}」：{reason}",
-        Key::StillOpenQuitting => "{files}\n\n你的工作仍保持開啟。結束前請再儲存一次，或將它複製到安全的地方。",
-        Key::StillOpenUpdating => "{files}\n\n你的工作仍保持開啟。更新前請再儲存一次，或將它複製到安全的地方。",
-        Key::StillOpenLeaving => "{files}\n\n你的工作仍保持開啟。離開專案前請再儲存一次，或將它複製到安全的地方。",
+        Key::StillOpenQuitting => {
+            "{files}\n\n你的工作仍保持開啟。結束前請再儲存一次，或將它複製到安全的地方。"
+        }
+        Key::StillOpenUpdating => {
+            "{files}\n\n你的工作仍保持開啟。更新前請再儲存一次，或將它複製到安全的地方。"
+        }
+        Key::StillOpenLeaving => {
+            "{files}\n\n你的工作仍保持開啟。離開專案前請再儲存一次，或將它複製到安全的地方。"
+        }
         Key::ChangesNotSaved => "變更未儲存",
         Key::Ok => "好",
         Key::LookingTex => "正在尋找 TeX⋯",
@@ -463,7 +487,9 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::TagOptional => "選用",
         Key::TexFound => "使用這部電腦上找到的 {name} 編譯。",
         Key::TexFoundUnnamed => "使用這部電腦上找到的 TeX 編譯。",
-        Key::TectonicBuiltIn => "未安裝 TeX：由內建的 Tectonic 編譯，每個套件會在第一次需要時下載。",
+        Key::TectonicBuiltIn => {
+            "未安裝 TeX：由內建的 Tectonic 編譯，每個套件會在第一次需要時下載。"
+        }
         Key::InstallTex => "請安裝 TeX Live 或 MiKTeX，或改用不需要安裝的 Typst 撰寫。",
         Key::TypstBuiltIn => "Spectrum 內附 Typst {version}，無須安裝。",
         Key::NoTypst => "這個 Spectrum 版本沒有內附 Typst。",
@@ -475,11 +501,17 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::SettingsAgents => "設定 › 代理程式",
         Key::StepAi => "AI 功能（其他功能不需要它們也能使用）",
         Key::ModelsProviders => "模型與服務供應商",
-        Key::ModelsProvidersText => "供助理、自動完成與參考文獻使用的 API 金鑰（OpenAI、Claude、Gemini、DeepSeek⋯）或本機 Ollama 模型。",
+        Key::ModelsProvidersText => {
+            "供助理、自動完成與參考文獻使用的 API 金鑰（OpenAI、Claude、Gemini、DeepSeek⋯）或本機 Ollama 模型。"
+        }
         Key::LocalAgentsMcp => "本機代理程式與 MCP",
-        Key::LocalAgentsText => "連接 Claude Code、Codex、OpenCode 或 MCP 伺服器，在隔離的工作區中編輯與編譯。",
+        Key::LocalAgentsText => {
+            "連接 Claude Code、Codex、OpenCode 或 MCP 伺服器，在隔離的工作區中編輯與編譯。"
+        }
         Key::FirstProject => "第一個專案",
-        Key::FirstProjectText => "從 LaTeX、Typst 或 Markdown 的論文、學位論文、筆記或投影片範本開始，或開啟已經放有檔案的資料夾。",
+        Key::FirstProjectText => {
+            "從 LaTeX、Typst 或 Markdown 的論文、學位論文、筆記或投影片範本開始，或開啟已經放有檔案的資料夾。"
+        }
         Key::TemplatesLink => "範本⋯",
         Key::OpenAFolder => "開啟資料夾⋯",
         Key::Continue => "繼續",
@@ -496,7 +528,9 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::FieldDescription => "說明",
         Key::ReadingSections => "正在讀取分類⋯",
         Key::Saving => "正在儲存⋯",
-        Key::DiskChangedDetail => "這裡有尚未儲存的變更，因此在你選擇之前不會儲存。「保留我的」會先將磁碟上的內容存成檢查點；「使用他們的」可以復原。",
+        Key::DiskChangedDetail => {
+            "這裡有尚未儲存的變更，因此在你選擇之前不會儲存。「保留我的」會先將磁碟上的內容存成檢查點；「使用他們的」可以復原。"
+        }
         Key::DiskYours => "你的",
         Key::DiskOnDisk => "磁碟上的",
         Key::Compare => "比較",
@@ -508,9 +542,21 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::DeletedOutsideDetail => "儲存會以編輯器中的內容將它放回。",
         Key::SaveAnyway => "仍要儲存",
         Key::ImportedTidy => "已匯入。要用代理程式整理嗎？",
-        Key::ImportedTidyDetail => "它會讓專案可以編譯，並清除匯入時留下的內容。每項變更都由你審閱。",
+        Key::ImportedTidyDetail => {
+            "它會讓專案可以編譯，並清除匯入時留下的內容。每項變更都由你審閱。"
+        }
         Key::NotNow => "現在不要",
         Key::TidyWithAgent => "用代理程式整理",
-        _ => return None,
+        Key::MatchCase => "大小寫須相符",
+        Key::WholeWords => "全字拼寫須相符",
+        Key::RegularExpression => "規則運算式",
+        Key::SwitchOn => "{name}（開啟）",
+        Key::InText => "文字內容",
+        Key::InTextCount => "文字內容 · {count}",
+        Key::InTextCountMore => "文字內容 · {count}+",
+        Key::Searching => "正在搜尋⋯",
+        Key::NoTextMatches => "文字內容中沒有相符項目",
+        Key::First100Matches => "只列出前 100 個相符項目。請輸入更多文字以縮小搜尋範圍。",
+        Key::ToolsGithub => return None,
     })
 }

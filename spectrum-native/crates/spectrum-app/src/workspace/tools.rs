@@ -146,7 +146,7 @@ impl WorkspaceView {
                             .text_color(theme.text_tertiary)
                             .hover(move |s| s.bg(hover))
                             .cursor_pointer()
-                            .child("Close")
+                            .child(spectrum_ui::tr(cx, spectrum_i18n::shell::Key::Close))
                             .child(icon(IconName::Close, 11., theme.text_tertiary))
                             .on_click(cx.listener(|this, _, _, cx| this.set_tools_open(false, cx))),
                     ),

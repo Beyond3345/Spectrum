@@ -54,7 +54,10 @@ pub fn apply(settings: &AppSettings, cx: &mut App) {
 }
 
 /// The words this platform uses: Finder or File Explorer, the Bin or the Recycle Bin.
-pub const fn per_os(mac: spectrum_i18n::shell::Key, windows: spectrum_i18n::shell::Key) -> spectrum_i18n::shell::Key {
+pub const fn per_os(
+    mac: spectrum_i18n::shell::Key,
+    windows: spectrum_i18n::shell::Key,
+) -> spectrum_i18n::shell::Key {
     if cfg!(windows) { windows } else { mac }
 }
 

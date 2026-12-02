@@ -22,13 +22,13 @@ use gpui_kit::{
     ParentElement, Render, Styled, Subscription, Task, Window, div, prelude::*,
 };
 use spectrum_core::{AppPaths, AppSettings};
+use spectrum_i18n::shell::Key as K;
+use spectrum_i18n::{Locale, Message};
 use spectrum_theme::{ColourStyle, SidebarTab, SpectrumTheme, ThemeMode, ToolbarSlot, ToolsTab};
+use spectrum_ui::tr;
 use spectrum_ui::{
     Icon, PaletteEvent, PaletteItem, PaletteText, PaletteView, SpectrumIcon, shortcut_label,
 };
-use spectrum_i18n::shell::Key as K;
-use spectrum_i18n::{Locale, Message};
-use spectrum_ui::tr;
 use std::borrow::Cow;
 use std::path::PathBuf;
 

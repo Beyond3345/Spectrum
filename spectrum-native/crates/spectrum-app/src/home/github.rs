@@ -13,9 +13,9 @@ use gpui_kit::{
 use spectrum_git::GitError;
 use spectrum_i18n::shell::Key as K;
 use spectrum_theme::{RADIUS_CONTROL, SpectrumTheme, ToolbarSlot, editor_font_family};
-use spectrum_ui::{tr, tr_fill};
 use spectrum_ui::menu::{PopupMenu, PopupMenuItem};
 use spectrum_ui::{IconName, PillButton, SpectrumIcon, Tone, icon, icon_menu_button, more_dots};
+use spectrum_ui::{tr, tr_fill};
 
 use super::{HomeEvent, HomeView, Place, ProjectCard, time_ago};
 use crate::github::flow::{self, After, Outcome, Project, say};
@@ -256,7 +256,11 @@ impl HomeView {
         if row.linked {
             let standing = standing_line(row.ahead, row.behind)
                 .unwrap_or_else(|| tr(cx, K::UpToDateWhenChecked).into());
-            path = tr_fill(cx, K::RepoStanding, &[("path", &path), ("standing", &standing)]);
+            path = tr_fill(
+                cx,
+                K::RepoStanding,
+                &[("path", &path), ("standing", &standing)],
+            );
         }
         let (for_get, for_link) = (row.clone(), row.clone());
         let action: Option<AnyElement> = if busy {
@@ -281,11 +285,11 @@ impl HomeView {
                     SharedString::from(format!("repo-link-{ix}")),
                     tr(cx, K::Link),
                 )
-                    .disabled(any_busy)
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.link_repo(&for_link, window, cx);
-                    }))
-                    .into_any_element(),
+                .disabled(any_busy)
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.link_repo(&for_link, window, cx);
+                }))
+                .into_any_element(),
             )
         };
         let (entity, menu_row) = (cx.entity(), row.clone());
@@ -339,7 +343,10 @@ impl HomeView {
                                     .child(row.repo.name.clone()),
                             )
                             .when(!row.repo.private, |d| {
-                                d.child(badge(tr(cx, K::BadgePublic), hue(theme, ToolbarSlot::Figure)))
+                                d.child(badge(
+                                    tr(cx, K::BadgePublic),
+                                    hue(theme, ToolbarSlot::Figure),
+                                ))
                             }),
                     )
                     .child(

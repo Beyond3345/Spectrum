@@ -124,7 +124,9 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::OpenForHeadings => "Open a document to see its headings.",
         Key::SidebarSettings => "Settings",
         Key::OpeningResearch => "Opening Research…",
-        Key::FileUnfit => "That name can't be used on Windows or in a sync app. Choose another one.",
+        Key::FileUnfit => {
+            "That name can't be used on Windows or in a sync app. Choose another one."
+        }
         Key::PathCantChange => "That path can't be changed",
         Key::PathThroughLink => "It goes through a link to somewhere outside the project.",
         Key::CantUseName => "Can't use “{name}”",
@@ -133,7 +135,9 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::CouldntWrite => "Couldn't write “{name}”",
         Key::CouldntRename => "Couldn't rename “{name}”",
         Key::RefsNotUpdated => "The file moved, but its references couldn’t be updated",
-        Key::RefsNotUpdatedDetail => "{detail} Restore “Before updating references” to undo the move.",
+        Key::RefsNotUpdatedDetail => {
+            "{detail} Restore “Before updating references” to undo the move."
+        }
         Key::CouldntSaveCheckpoint => "Couldn’t save “{label}”",
         Key::CouldntMoveToBin => "Couldn't move “{name}” to the Bin",
         Key::CouldntMoveToRecycleBin => "Couldn't move “{name}” to the Recycle Bin",
@@ -145,7 +149,9 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::PutBackFromBin => "Put it back from the Bin instead.",
         Key::PutBackFromRecycleBin => "Put it back from the Recycle Bin instead.",
         Key::CouldntDelete => "Couldn't delete “{name}”",
-        Key::UnfitInside => "“{name}” inside it: That name can't be used on Windows or in a sync app. Choose another one.",
+        Key::UnfitInside => {
+            "“{name}” inside it: That name can't be used on Windows or in a sync app. Choose another one."
+        }
         Key::CouldntUpload => "Couldn't upload",
         Key::FolderReserved => "That folder is reserved for the app or Git.",
         Key::NotAFolder => "That isn't a folder.",
@@ -181,7 +187,9 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::CloseTemplateUnsaved => "Close without saving the template?",
         Key::CloseTemplateUnsavedDetail => "Your changes since the last Save template are lost.",
         Key::Close => "Close",
-        Key::EditingTemplateCopy => "You’re editing a copy of the “{id}” template. Save template keeps your changes in it.",
+        Key::EditingTemplateCopy => {
+            "You’re editing a copy of the “{id}” template. Save template keeps your changes in it."
+        }
         Key::ReadingProjects => "Reading the projects…",
         Key::SaveAsTemplate => "Save as template…",
         Key::TabDeleted => "deleted",
@@ -207,7 +215,9 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::FolderNamePlaceholder => "Folder name",
         Key::NewNamePlaceholder => "New name",
         Key::FolderToBin => "The folder and everything in it will be moved to the Bin.",
-        Key::FolderToRecycleBin => "The folder and everything in it will be moved to the Recycle Bin.",
+        Key::FolderToRecycleBin => {
+            "The folder and everything in it will be moved to the Recycle Bin."
+        }
         Key::PutBackFromBinLater => "You can put it back from the Bin.",
         Key::PutBackFromRecycleBinLater => "You can put it back from the Recycle Bin.",
         Key::MoveToBinAsk => "Move “{name}” to the Bin?",
@@ -218,8 +228,12 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::MovedToRecycleBin => "Moved “{name}” to the Recycle Bin",
         Key::Deleted => "Deleted “{name}”",
         Key::DeletePermanentlyAsk => "Delete “{name}” permanently?",
-        Key::CantBinDeleteDetail => "It couldn't be moved to the Bin: {reason}\nDeleting it can't be undone.",
-        Key::CantRecycleDeleteDetail => "It couldn't be moved to the Recycle Bin: {reason}\nDeleting it can't be undone.",
+        Key::CantBinDeleteDetail => {
+            "It couldn't be moved to the Bin: {reason}\nDeleting it can't be undone."
+        }
+        Key::CantRecycleDeleteDetail => {
+            "It couldn't be moved to the Recycle Bin: {reason}\nDeleting it can't be undone."
+        }
         Key::DeletePermanently => "Delete permanently",
         Key::PutBack => "Put “{name}” back",
         Key::SearchProjects => "Search projects",
@@ -267,17 +281,27 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::CantMoveFolder => "Can’t move the folder",
         Key::CantMoveFolderDetail => "A folder can’t go inside itself or a folder in it.",
         Key::DeleteFolderInto => "What’s in it moves into “{name}”. No project is deleted.",
-        Key::DeleteFolderTop => "Its folders move to the top, and its projects stay in All projects. No project is deleted.",
+        Key::DeleteFolderTop => {
+            "Its folders move to the top, and its projects stay in All projects. No project is deleted."
+        }
         Key::DeleteFolderAsk => "Delete the “{name}” folder?",
         Key::Delete => "Delete",
         Key::Archived => "Archived “{name}”.",
         Key::Unarchived => "“{name}” is back in All projects.",
         Key::RemoveAsk => "Remove “{name}” from the list?",
-        Key::RemoveAskDetail => "The folder stays where it is on disk. Add it again any time with + New › Open existing folder…",
+        Key::RemoveAskDetail => {
+            "The folder stays where it is on disk. Add it again any time with + New › Open existing folder…"
+        }
         Key::Remove => "Remove",
-        Key::GoesFromOtherComputers => "\nIt’s in {provider}, so it goes from your other computers too.",
-        Key::ProjectToBin => "The project folder and everything in it will be moved to the Bin:\n{path}{sync}",
-        Key::ProjectToRecycleBin => "The project folder and everything in it will be moved to the Recycle Bin:\n{path}{sync}",
+        Key::GoesFromOtherComputers => {
+            "\nIt’s in {provider}, so it goes from your other computers too."
+        }
+        Key::ProjectToBin => {
+            "The project folder and everything in it will be moved to the Bin:\n{path}{sync}"
+        }
+        Key::ProjectToRecycleBin => {
+            "The project folder and everything in it will be moved to the Recycle Bin:\n{path}{sync}"
+        }
         Key::CouldntBinProject => "Couldn’t move the project to the Bin",
         Key::CouldntRecycleProject => "Couldn’t move the project to the Recycle Bin",
         Key::MovedProjectToBin => "Moved “{name}” to the Bin.",
@@ -313,7 +337,9 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::NothingHasName => "Nothing has that name",
         Key::NothingHasNameHint => "Try fewer letters, or clear the search.",
         Key::NoProjectsYet => "No projects yet",
-        Key::NoProjectsYetHint => "+ New makes one from a template, a .zip or arXiv, or opens a folder.",
+        Key::NoProjectsYetHint => {
+            "+ New makes one from a template, a .zip or arXiv, or opens a folder."
+        }
         Key::NoProjectsYetShort => "+ New makes one.",
         Key::FolderEmpty => "This folder is empty",
         Key::FolderEmptyHint => "Drag projects here, or make one with + New.",
@@ -346,11 +372,15 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::Emoji => "Emoji",
         Key::SearchTemplates => "Search templates",
         Key::RestoreTemplateAsk => "Restore the original “{name}” template?",
-        Key::RestoreTemplateDetail => "Your changes to it are replaced by the template as it comes with Spectrum. Projects already made from it don’t change.",
+        Key::RestoreTemplateDetail => {
+            "Your changes to it are replaced by the template as it comes with Spectrum. Projects already made from it don’t change."
+        }
         Key::Restore => "Restore",
         Key::RestoredTemplate => "Restored the original “{name}” template.",
         Key::DeleteTemplateAsk => "Delete the “{name}” template?",
-        Key::DeleteTemplateDetail => "This can’t be undone. Projects already made from it don’t change.",
+        Key::DeleteTemplateDetail => {
+            "This can’t be undone. Projects already made from it don’t change."
+        }
         Key::AddedTemplate => "Added the “{name}” template.",
         Key::BadgeYours => "Yours",
         Key::BadgeEdited => "Edited",
@@ -374,13 +404,17 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::RepoActions => "Repository actions",
         Key::BadgePublic => "Public",
         Key::SignInGithub => "Sign in to GitHub",
-        Key::SignInGithubDetail => "Your projects go between your computers through GitHub. Sign in, then back a project up from its ··· menu or its Tools › GitHub tab.",
+        Key::SignInGithubDetail => {
+            "Your projects go between your computers through GitHub. Sign in, then back a project up from its ··· menu or its Tools › GitHub tab."
+        }
         Key::SettingsGithub => "Settings › GitHub…",
         Key::CouldntReachGithub => "Couldn’t reach GitHub",
         Key::TryAgain => "Try again",
         Key::AskingGithub => "Asking GitHub…",
         Key::NoGithubProjects => "No projects on GitHub yet",
-        Key::NoGithubProjectsDetail => "Choose Sync with GitHub from a project’s ··· menu to back it up to a private repository, where your other computers find it.",
+        Key::NoGithubProjectsDetail => {
+            "Choose Sync with GitHub from a project’s ··· menu to back it up to a private repository, where your other computers find it."
+        }
         Key::NoResultsFor => "No results for “{query}”",
         Key::RenameFolder => "Rename folder",
         Key::RenameProject => "Rename project",
@@ -411,7 +445,9 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::Unpacking => "Unpacking…",
         Key::CouldntImportArxiv => "Couldn’t import from arXiv",
         Key::SearchUniverse => "Search Typst Universe",
-        Key::LicenceNote => "{licence} · This licence isn’t MIT-compatible. Read its terms before you share or publish a project made from this template.",
+        Key::LicenceNote => {
+            "{licence} · This licence isn’t MIT-compatible. Read its terms before you share or publish a project made from this template."
+        }
         Key::LoadingUniverse => "Loading Typst Universe…",
         Key::CouldntLoadUniverse => "Couldn’t load Typst Universe: {reason}",
         Key::NoTemplateNamed => "No template has that name.",
@@ -423,7 +459,9 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::UpToDateDetail => "Spectrum {version} is the newest version.",
         Key::NewerSpectrumOut => "A newer Spectrum is out",
         Key::YouHaveVerified => "You have {current} • Verified release ({size})",
-        Key::YouHaveReleasePage => "You have {current} • The release page has the installers and what’s new",
+        Key::YouHaveReleasePage => {
+            "You have {current} • The release page has the installers and what’s new"
+        }
         Key::UpdateReady => "Spectrum {version} is ready",
         Key::Later => "Later",
         Key::HideForADay => "Hide this here for a day",
@@ -432,10 +470,14 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::VerifiedBadge => "✓ Ed25519 + SHA-256 Verified",
         Key::ReleasePageListsNew => "The release page lists what’s new.",
         Key::WhatsNewIn => "WHAT’S NEW IN {version}",
-        Key::SavedBeforeRestart => "All changed files are saved before restart • Projects & settings untouched",
+        Key::SavedBeforeRestart => {
+            "All changed files are saved before restart • Projects & settings untouched"
+        }
         Key::CheckingRelease => "Checking the signed release…",
         Key::ReadyToDownload => "Ready to download",
-        Key::VerifiedBySpectrum => "Downloaded and verified by Spectrum itself • Projects & settings untouched",
+        Key::VerifiedBySpectrum => {
+            "Downloaded and verified by Spectrum itself • Projects & settings untouched"
+        }
         Key::DownloadingUpdate => "Downloading & verifying update…",
         Key::ReadyToInstall => "Verified and ready to install",
         Key::UpdateDidntFinish => "The update didn’t finish",
@@ -448,9 +490,15 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::SignedUpdateFor => "The signed update is for {signed}, not {version}.",
         Key::CouldntStartUpdate => "Spectrum couldn’t start the update: {reason}.",
         Key::FailedFile => "“{name}”: {reason}",
-        Key::StillOpenQuitting => "{files}\n\nYour work is still open. Save it again, or copy it somewhere safe, before quitting.",
-        Key::StillOpenUpdating => "{files}\n\nYour work is still open. Save it again, or copy it somewhere safe, before updating.",
-        Key::StillOpenLeaving => "{files}\n\nYour work is still open. Save it again, or copy it somewhere safe, before leaving the project.",
+        Key::StillOpenQuitting => {
+            "{files}\n\nYour work is still open. Save it again, or copy it somewhere safe, before quitting."
+        }
+        Key::StillOpenUpdating => {
+            "{files}\n\nYour work is still open. Save it again, or copy it somewhere safe, before updating."
+        }
+        Key::StillOpenLeaving => {
+            "{files}\n\nYour work is still open. Save it again, or copy it somewhere safe, before leaving the project."
+        }
         Key::ChangesNotSaved => "Changes weren’t saved",
         Key::Ok => "OK",
         Key::LookingTex => "Looking for TeX…",
@@ -463,7 +511,9 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::TagOptional => "Optional",
         Key::TexFound => "Compiling with {name}, found on this computer.",
         Key::TexFoundUnnamed => "Compiling with the TeX on this computer, found on this computer.",
-        Key::TectonicBuiltIn => "No TeX installed: the built-in Tectonic compiles, fetching each package the first time it’s needed.",
+        Key::TectonicBuiltIn => {
+            "No TeX installed: the built-in Tectonic compiles, fetching each package the first time it’s needed."
+        }
         Key::InstallTex => "Install TeX Live or MiKTeX, or write in Typst, which needs none.",
         Key::TypstBuiltIn => "Typst {version} comes with Spectrum; nothing to install.",
         Key::NoTypst => "This build of Spectrum doesn’t carry Typst.",
@@ -475,17 +525,25 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::SettingsAgents => "Settings › Agents",
         Key::StepAi => "AI features (everything else works without them)",
         Key::ModelsProviders => "Models & Providers",
-        Key::ModelsProvidersText => "An API key (OpenAI, Claude, Gemini, DeepSeek…) or a local Ollama model for the Assistant, autocomplete and references.",
+        Key::ModelsProvidersText => {
+            "An API key (OpenAI, Claude, Gemini, DeepSeek…) or a local Ollama model for the Assistant, autocomplete and references."
+        }
         Key::LocalAgentsMcp => "Local Agents & MCP",
-        Key::LocalAgentsText => "Connect Claude Code, Codex, OpenCode or MCP servers to edit and compile inside isolated workspaces.",
+        Key::LocalAgentsText => {
+            "Connect Claude Code, Codex, OpenCode or MCP servers to edit and compile inside isolated workspaces."
+        }
         Key::FirstProject => "A first project",
-        Key::FirstProjectText => "Start from a paper, thesis, notes or slides template in LaTeX, Typst or Markdown, or open a folder that already holds your files.",
+        Key::FirstProjectText => {
+            "Start from a paper, thesis, notes or slides template in LaTeX, Typst or Markdown, or open a folder that already holds your files."
+        }
         Key::TemplatesLink => "Templates…",
         Key::OpenAFolder => "Open a folder…",
         Key::Continue => "Continue",
         Key::Skip => "Skip",
         Key::Welcome => "Welcome to Spectrum",
-        Key::WelcomeText => "Three things to set up for LaTeX, Typst and Markdown. Each can be changed later in Settings.",
+        Key::WelcomeText => {
+            "Three things to set up for LaTeX, Typst and Markdown. Each can be changed later in Settings."
+        }
         Key::TemplateName => "Template name",
         Key::TemplateLine => "One line on what it’s for",
         Key::CouldntSaveTemplate => "Couldn’t save the template",
@@ -496,7 +554,9 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::FieldDescription => "Description",
         Key::ReadingSections => "Reading the sections…",
         Key::Saving => "Saving…",
-        Key::DiskChangedDetail => "It has changes here that aren’t saved, so it isn’t saved until you choose. Keep mine saves a checkpoint with the text on disk first; Use theirs can be undone.",
+        Key::DiskChangedDetail => {
+            "It has changes here that aren’t saved, so it isn’t saved until you choose. Keep mine saves a checkpoint with the text on disk first; Use theirs can be undone."
+        }
         Key::DiskYours => "Yours",
         Key::DiskOnDisk => "On disk",
         Key::Compare => "Compare",
@@ -508,8 +568,22 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::DeletedOutsideDetail => "Saving puts it back with the text in the editor.",
         Key::SaveAnyway => "Save anyway",
         Key::ImportedTidy => "Imported. Tidy it with the agent?",
-        Key::ImportedTidyDetail => "It gets the project compiling and clears out what the import left behind. You review every change.",
+        Key::ImportedTidyDetail => {
+            "It gets the project compiling and clears out what the import left behind. You review every change."
+        }
         Key::NotNow => "Not now",
         Key::TidyWithAgent => "Tidy with the agent",
+        Key::MatchCase => "Match case",
+        Key::WholeWords => "Whole words",
+        Key::RegularExpression => "Regular expression",
+        Key::SwitchOn => "{name} (on)",
+        Key::InText => "In text",
+        Key::InTextCount => "In text · {count}",
+        Key::InTextCountMore => "In text · {count}+",
+        Key::Searching => "Searching…",
+        Key::NoTextMatches => "No matches in the text",
+        Key::First100Matches => {
+            "Only the first 100 matches are listed. Type more to narrow the search."
+        }
     }
 }

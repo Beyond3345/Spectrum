@@ -10,8 +10,8 @@ use gpui_kit::{
     AnyElement, App, Context, FontWeight, IntoElement, ParentElement as _, Styled as _, Window,
     div, px,
 };
-use spectrum_theme::SpectrumTheme;
 use spectrum_i18n::shell::Key as K;
+use spectrum_theme::SpectrumTheme;
 use spectrum_ui::{PillButton, Tone, sheet, sheet_actions, show_notice, tr, tr_fill};
 use std::path::{Path, PathBuf};
 

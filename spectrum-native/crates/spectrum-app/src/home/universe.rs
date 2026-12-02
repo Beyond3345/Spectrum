@@ -12,10 +12,10 @@ use gpui_kit::{
 use spectrum_core::AppPaths;
 use spectrum_core::universe::{UniverseTemplate, universe_index};
 use spectrum_i18n::shell::Key as K;
-use spectrum_ui::{tr, tr_fill};
 use spectrum_theme::{RADIUS_CARD, RADIUS_CONTROL, SpectrumTheme};
 use spectrum_ui::input::{Input, InputEvent, InputState};
 use spectrum_ui::{PillButton, SpectrumIcon, icon, sheet, sheet_actions};
+use spectrum_ui::{tr, tr_fill};
 
 enum Index {
     Loading,

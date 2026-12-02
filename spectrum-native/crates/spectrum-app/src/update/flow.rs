@@ -2,9 +2,9 @@
 //! (progress, Cancel), staging, and Restart to Update (flush, hand over, quit).
 
 use futures::StreamExt as _;
+use gpui_kit::App;
 #[cfg(target_os = "macos")]
 use gpui_kit::AppContext as _; // background_spawn for the staging
-use gpui_kit::App;
 use spectrum_core::update::{download, manifest};
 use tokio_util::sync::CancellationToken;
 

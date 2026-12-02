@@ -70,9 +70,7 @@ pub fn failure_text(
     use spectrum_i18n::shell::Key as K;
     let files: Vec<String> = failed
         .iter()
-        .map(|(rel, why)| {
-            K::FailedFile.fill(locale, &[("name", &rel.display()), ("reason", why)])
-        })
+        .map(|(rel, why)| K::FailedFile.fill(locale, &[("name", &rel.display()), ("reason", why)]))
         .collect();
     before.fill(locale, &[("files", &files.join("\n"))])
 }

@@ -9,8 +9,8 @@ use gpui_kit::{
     AnyElement, App, Context, FontWeight, Global, IntoElement, ParentElement, Styled, Window, div,
     prelude::*, px,
 };
-use spectrum_theme::{SpectrumTheme, ToolbarSlot};
 use spectrum_i18n::shell::Key as K;
+use spectrum_theme::{SpectrumTheme, ToolbarSlot};
 use spectrum_ui::{PillButton, SpectrumIcon, icon, tr};
 
 use super::WorkspaceView;

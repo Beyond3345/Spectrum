@@ -388,7 +388,7 @@ pub fn banner(theme: &SpectrumTheme, cx: &App) -> Option<AnyElement> {
                     theme,
                 )
                 .tooltip(tip(tr(cx, K::HideForADay)))
-                    .on_click(move |_, _, cx| later(&later_v, cx)),
+                .on_click(move |_, _, cx| later(&later_v, cx)),
             )
             .child(
                 spectrum_ui::PillButton::primary("update-open", tr(cx, K::UpdateButton))

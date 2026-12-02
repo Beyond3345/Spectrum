@@ -53,9 +53,6 @@ mod words;
 use crate::actions::{MoveFileToBin, NewFile, NewFolder, RefreshFiles, RenameFile, ToggleSidebar};
 use crate::file_ops;
 use crate::locale::per_os;
-use spectrum_i18n::Message as _;
-use spectrum_i18n::shell::Key as K;
-use spectrum_ui::{tr, tr_fill};
 use documents::OpenDoc;
 use files::{FileItem, TreeKey, TreeMove, ancestors, file_items, tree_key, visible};
 use gpui_kit::{
@@ -68,10 +65,13 @@ use spectrum_core::settings::CompileDefaults;
 use spectrum_core::watcher::{FsEvent, ProjectWatcher};
 use spectrum_core::{AppSettings, UserNotice};
 use spectrum_editor::OutlineItem;
+use spectrum_i18n::Message as _;
+use spectrum_i18n::shell::Key as K;
 use spectrum_pdf::{PageColour, PdfPanel, PdfPanelEvent};
 use spectrum_theme::{SidebarTab, SpectrumTheme};
 use spectrum_ui::input::{InputEvent, InputState};
 use spectrum_ui::{PaletteItem, Tone, confirm, show_notice, show_undo};
+use spectrum_ui::{tr, tr_fill};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
@@ -1340,7 +1340,8 @@ impl WorkspaceView {
                             show_notice(window, cx, &notice, Tone::Success);
                         } else {
                             // a link goes for good: only the link is lost
-                            let notice = UserNotice::new(tr_fill(cx, K::Deleted, &[("name", &shown)]), "");
+                            let notice =
+                                UserNotice::new(tr_fill(cx, K::Deleted, &[("name", &shown)]), "");
                             show_notice(window, cx, &notice, Tone::Success);
                         }
                     }
@@ -1379,7 +1380,12 @@ impl WorkspaceView {
             &[("reason", &failure.detail)],
         );
         let button = tr(cx, K::DeletePermanently);
-        confirm(window, cx, title, detail, button.into(),
+        confirm(
+            window,
+            cx,
+            title,
+            detail,
+            button.into(),
             move |window, cx| {
                 let _ = entity.update(cx, |_, cx| {
                     Self::delete_for_good(rel.clone(), shown.clone(), root.clone(), window, cx);

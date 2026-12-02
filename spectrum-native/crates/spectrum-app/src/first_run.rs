@@ -13,8 +13,8 @@ use gpui_kit::{
 use spectrum_core::{AppPaths, project};
 use spectrum_i18n::shell::Key as K;
 use spectrum_theme::{RADIUS_CARD, RADIUS_CONTROL, SpectrumTheme, ToolbarSlot};
-use spectrum_ui::{tr, tr_fill};
 use spectrum_ui::{Icon, SpectrumIcon, TITLE_BAR_HEIGHT, TitleBar, Tone, icon, panel, show_notice};
+use spectrum_ui::{tr, tr_fill};
 use std::path::PathBuf;
 
 pub use status::{EngineStatus, tex_name};
@@ -411,7 +411,11 @@ impl FirstRunView {
                 ))
                 .child(Self::ai_card(
                     theme,
-                    (SpectrumIcon::Agent, tr(cx, K::LocalAgentsMcp), ToolbarSlot::Agent),
+                    (
+                        SpectrumIcon::Agent,
+                        tr(cx, K::LocalAgentsMcp),
+                        ToolbarSlot::Agent,
+                    ),
                     tr(cx, K::LocalAgentsText),
                     ("agents-settings", "Agents"),
                     false,

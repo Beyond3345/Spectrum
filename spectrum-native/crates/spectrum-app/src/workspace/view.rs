@@ -17,7 +17,6 @@ use gpui_kit::{
 use spectrum_core::UserNotice;
 use spectrum_i18n::Message as _;
 use spectrum_i18n::shell::Key as K;
-use spectrum_ui::{tr, tr_fill};
 use spectrum_theme::{ColourStyle, SIDEBAR_WIDTH, SpectrumTheme, ToolbarSlot};
 use spectrum_ui::IconLabel as _;
 use spectrum_ui::menu::ContextMenuExt;
@@ -26,21 +25,72 @@ use spectrum_ui::{
     IconButton, PalettePill, PillButton, Segmented, SpectrumIcon, SplitButton, TITLE_BAR_HEIGHT,
     TitleBar, Tone, icon, pane_bar, panel, shortcut_label, show_notice,
 };
+use spectrum_ui::{tr, tr_fill};
 use std::sync::Arc;
 
 /// The editor toolbar, left to right along the calm pastel spectrum: warm authoring, then cool
 /// inspection and AI (plan Section 3). The id, then the tooltip in the UI's language.
 const TOOLBAR: [(ToolbarSlot, SpectrumIcon, &str, K); 10] = [
-    (ToolbarSlot::Insert, SpectrumIcon::Insert, "Insert", K::ToolbarInsert),
-    (ToolbarSlot::Figure, SpectrumIcon::Figure, "Figure", K::ToolbarFigure),
-    (ToolbarSlot::Table, SpectrumIcon::Table, "Table", K::ToolbarTable),
-    (ToolbarSlot::Diagram, SpectrumIcon::Diagram, "Diagram", K::ToolbarDiagram),
-    (ToolbarSlot::Jyutping, SpectrumIcon::Jyutping, "Jyutping", K::ToolbarJyutping),
-    (ToolbarSlot::Insights, SpectrumIcon::Insights, "Insights", K::ToolbarInsights),
-    (ToolbarSlot::Grammar, SpectrumIcon::Grammar, "Grammar", K::ToolbarGrammar),
-    (ToolbarSlot::Tools, SpectrumIcon::Tools, "Tools", K::ToolbarTools),
-    (ToolbarSlot::Assistant, SpectrumIcon::Assistant, "Assistant", K::ToolbarAssistant),
-    (ToolbarSlot::Agent, SpectrumIcon::Agent, "Agent", K::ToolbarAgent),
+    (
+        ToolbarSlot::Insert,
+        SpectrumIcon::Insert,
+        "Insert",
+        K::ToolbarInsert,
+    ),
+    (
+        ToolbarSlot::Figure,
+        SpectrumIcon::Figure,
+        "Figure",
+        K::ToolbarFigure,
+    ),
+    (
+        ToolbarSlot::Table,
+        SpectrumIcon::Table,
+        "Table",
+        K::ToolbarTable,
+    ),
+    (
+        ToolbarSlot::Diagram,
+        SpectrumIcon::Diagram,
+        "Diagram",
+        K::ToolbarDiagram,
+    ),
+    (
+        ToolbarSlot::Jyutping,
+        SpectrumIcon::Jyutping,
+        "Jyutping",
+        K::ToolbarJyutping,
+    ),
+    (
+        ToolbarSlot::Insights,
+        SpectrumIcon::Insights,
+        "Insights",
+        K::ToolbarInsights,
+    ),
+    (
+        ToolbarSlot::Grammar,
+        SpectrumIcon::Grammar,
+        "Grammar",
+        K::ToolbarGrammar,
+    ),
+    (
+        ToolbarSlot::Tools,
+        SpectrumIcon::Tools,
+        "Tools",
+        K::ToolbarTools,
+    ),
+    (
+        ToolbarSlot::Assistant,
+        SpectrumIcon::Assistant,
+        "Assistant",
+        K::ToolbarAssistant,
+    ),
+    (
+        ToolbarSlot::Agent,
+        SpectrumIcon::Agent,
+        "Agent",
+        K::ToolbarAgent,
+    ),
 ];
 
 /// A clearly labelled empty slot that another part of the rewrite fills.
@@ -242,8 +292,7 @@ impl WorkspaceView {
         let paths = cx.try_global::<crate::shell::Paths>()?.0.clone();
         let (root, save_paths) = (self.root.clone(), paths.clone());
         let save = spectrum_ui::PillButton::secondary("template-save", tr(cx, K::SaveTemplate))
-            .on_click(
-            move |_, window, cx| {
+            .on_click(move |_, window, cx| {
                 let (root, paths) = (root.clone(), save_paths.clone());
                 let task = cx.background_executor().spawn(async move {
                     crate::home::shared(&paths, crate::home::templates(&paths).save_draft(&root))
@@ -263,8 +312,7 @@ impl WorkspaceView {
                         });
                     })
                     .detach();
-            },
-        );
+            });
         let as_new = PillButton::secondary("template-save-as", tr(cx, K::SaveAsNewTemplate))
             .on_click(cx.listener(|this, _, window, cx| this.begin_save_as_template(window, cx)));
         let root = self.root.clone();
@@ -330,13 +378,11 @@ impl WorkspaceView {
                 .border_color(theme.border)
                 .text_size(px(13.))
                 .child(icon(SpectrumIcon::Editor, 15., theme.accent))
-                .child(
-                    div().flex_1().min_w_0().truncate().child(tr_fill(
-                        cx,
-                        K::EditingTemplateCopy,
-                        &[("id", &id)],
-                    )),
-                )
+                .child(div().flex_1().min_w_0().truncate().child(tr_fill(
+                    cx,
+                    K::EditingTemplateCopy,
+                    &[("id", &id)],
+                )))
                 .child(save)
                 .child(as_new)
                 .child(done),
@@ -526,19 +572,14 @@ impl WorkspaceView {
                 } else {
                     format!("{} kB", size.div_ceil(1024))
                 };
-                slot(
-                    theme,
-                    SpectrumIcon::FileImage,
-                    name,
-                    tr(cx, K::NotText),
-                )
-                .child(
-                    div()
-                        .text_size(px(12.))
-                        .text_color(theme.text_tertiary)
-                        .child(size),
-                )
-                .into_any_element()
+                slot(theme, SpectrumIcon::FileImage, name, tr(cx, K::NotText))
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(theme.text_tertiary)
+                            .child(size),
+                    )
+                    .into_any_element()
             }
         }
     }
@@ -598,7 +639,10 @@ impl WorkspaceView {
             if formats {
                 menu = editor(menu, tr(cx, K::FormatDocument), "editor::FormatDocument");
             }
-            menu.menu(tr(cx, K::AddTodoHere), Box::new(crate::actions::AddTodoHere))
+            menu.menu(
+                tr(cx, K::AddTodoHere),
+                Box::new(crate::actions::AddTodoHere),
+            )
         }
     }
 

@@ -375,7 +375,14 @@ impl Render for CustomiseView {
                         .into_any_element(),
                     PillButton::secondary(
                         "customise-switch",
-                        tr(cx, if self.emoji_open { K::Symbols } else { K::Emoji }),
+                        tr(
+                            cx,
+                            if self.emoji_open {
+                                K::Symbols
+                            } else {
+                                K::Emoji
+                            },
+                        ),
                     )
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.emoji_open = !this.emoji_open;

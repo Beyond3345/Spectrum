@@ -13,13 +13,13 @@ use spectrum_core::template::{Category, Template, TemplateList};
 use spectrum_core::{AppPaths, project};
 use spectrum_i18n::shell::Key as K;
 use spectrum_theme::{RADIUS_CARD, RADIUS_CONTROL, SpectrumTheme};
-use spectrum_ui::{tr, tr_fill};
 use spectrum_ui::input::{Input, InputEvent, InputState};
 use spectrum_ui::menu::PopupMenuItem;
 use spectrum_ui::{
     PillButton, Segmented, SpectrumIcon, Tone, confirm, icon, icon_menu_button, more_dots, sheet,
     show_notice,
 };
+use spectrum_ui::{tr, tr_fill};
 
 pub(crate) struct GalleryView {
     home: WeakEntity<HomeView>,
@@ -197,11 +197,21 @@ impl GalleryView {
             move |window, cx| {
                 let id = id.clone();
                 entity.update(cx, |this, cx| {
-                    this.run(window, cx, move |p| shared(p, templates(p).restore(&id)), |this, t, window, cx| {
-                        let line = tr_fill(cx, K::RestoredTemplate, &[("name", &t.label)]);
-                        show_notice(window, cx, &spectrum_core::UserNotice::new(line, ""), Tone::Success);
-                        this.reload(cx);
-                    });
+                    this.run(
+                        window,
+                        cx,
+                        move |p| shared(p, templates(p).restore(&id)),
+                        |this, t, window, cx| {
+                            let line = tr_fill(cx, K::RestoredTemplate, &[("name", &t.label)]);
+                            show_notice(
+                                window,
+                                cx,
+                                &spectrum_core::UserNotice::new(line, ""),
+                                Tone::Success,
+                            );
+                            this.reload(cx);
+                        },
+                    );
                 });
             },
         );
@@ -331,16 +341,17 @@ impl GalleryView {
                         .on_click(move |_, w, cx| e1.update(cx, |this, cx| this.edit(&a, w, cx))),
                     )
                     .when(menu_t.edited, |m| {
-                        m.item(
-                            PopupMenuItem::new(tr(cx, K::RestoreOriginal)).on_click(move |_, w, cx| {
+                        m.item(PopupMenuItem::new(tr(cx, K::RestoreOriginal)).on_click(
+                            move |_, w, cx| {
                                 e2.update(cx, |this, cx| this.restore(&b, w, cx));
-                            }),
-                        )
+                            },
+                        ))
                     })
                     .when(menu_t.is_users(), |m| {
-                        m.separator().item(PopupMenuItem::new(tr(cx, K::DeleteMenu)).on_click(
-                            move |_, w, cx| e3.update(cx, |this, cx| this.delete(&c, w, cx)),
-                        ))
+                        m.separator()
+                            .item(PopupMenuItem::new(tr(cx, K::DeleteMenu)).on_click(
+                                move |_, w, cx| e3.update(cx, |this, cx| this.delete(&c, w, cx)),
+                            ))
                     })
             },
         );
@@ -469,12 +480,15 @@ impl Render for GalleryView {
                 }))
             }))
             .child(
-                chip("chip-featured".into(), tr(cx, K::ChipFeatured).into(), self.featured).on_click(
-                    cx.listener(|this, _, _, cx| {
-                        this.featured = !this.featured;
-                        cx.notify();
-                    }),
-                ),
+                chip(
+                    "chip-featured".into(),
+                    tr(cx, K::ChipFeatured).into(),
+                    self.featured,
+                )
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.featured = !this.featured;
+                    cx.notify();
+                })),
             );
         let search = div()
             .flex_1()

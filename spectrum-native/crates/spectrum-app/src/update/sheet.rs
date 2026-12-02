@@ -141,53 +141,34 @@ fn card(
 ) -> impl IntoElement {
     let size = release.map(|r| megabytes(r.asset.size)).unwrap_or_default();
     let safe = tr(cx, K::SavedBeforeRestart);
-    let (title, figure, fill, note, problem): (K, String, Option<f32>, String, bool) =
-        match stage {
-            Stage::Checking => (
-                K::CheckingRelease,
-                String::new(),
-                None,
-                String::new(),
-                false,
-            ),
-            Stage::Ready => (
-                K::ReadyToDownload,
-                size,
-                Some(0.),
-                tr(cx, K::VerifiedBySpectrum).into(),
-                false,
-            ),
-            #[allow(clippy::cast_precision_loss)] // a fraction for the bar
-            Stage::Downloading { done, total } => (
-                K::DownloadingUpdate,
-                progress_text(*done, *total),
-                Some(*done as f32 / (*total).max(1) as f32),
-                safe.into(),
-                false,
-            ),
-            Stage::Restart(_) => (
-                K::ReadyToInstall,
-                size,
-                Some(1.),
-                safe.into(),
-                false,
-            ),
-            Stage::Failed(why) => (K::UpdateDidntFinish, size, None, why.clone(), true),
-            Stage::Ineligible(why) => (
-                K::CantUpdateInPlace,
-                String::new(),
-                None,
-                why.clone(),
-                true,
-            ),
-            Stage::PageOnly(why) => (
-                K::InstallFromPage,
-                String::new(),
-                None,
-                why.clone(),
-                true,
-            ),
-        };
+    let (title, figure, fill, note, problem): (K, String, Option<f32>, String, bool) = match stage {
+        Stage::Checking => (
+            K::CheckingRelease,
+            String::new(),
+            None,
+            String::new(),
+            false,
+        ),
+        Stage::Ready => (
+            K::ReadyToDownload,
+            size,
+            Some(0.),
+            tr(cx, K::VerifiedBySpectrum).into(),
+            false,
+        ),
+        #[allow(clippy::cast_precision_loss)] // a fraction for the bar
+        Stage::Downloading { done, total } => (
+            K::DownloadingUpdate,
+            progress_text(*done, *total),
+            Some(*done as f32 / (*total).max(1) as f32),
+            safe.into(),
+            false,
+        ),
+        Stage::Restart(_) => (K::ReadyToInstall, size, Some(1.), safe.into(), false),
+        Stage::Failed(why) => (K::UpdateDidntFinish, size, None, why.clone(), true),
+        Stage::Ineligible(why) => (K::CantUpdateInPlace, String::new(), None, why.clone(), true),
+        Stage::PageOnly(why) => (K::InstallFromPage, String::new(), None, why.clone(), true),
+    };
     let bar = fill.map(|fill| {
         div()
             .h(px(6.))
@@ -290,8 +271,13 @@ fn actions(theme: &SpectrumTheme, version: &Version, stage: &Stage, cx: &App) ->
         .items_center()
         .gap(px(6.))
         .child(
-            tag("update-skip", tr_fill(cx, K::SkipVersion, &[("version", version)]), Look::Plain, theme)
-                .on_click(|_, _, cx| super::skip(cx)),
+            tag(
+                "update-skip",
+                tr_fill(cx, K::SkipVersion, &[("version", version)]),
+                Look::Plain,
+                theme,
+            )
+            .on_click(|_, _, cx| super::skip(cx)),
         )
         .children((!page_only).then(|| {
             tag("update-page", tr(cx, K::ReleasePage), Look::Plain, theme)

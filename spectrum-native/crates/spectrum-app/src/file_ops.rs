@@ -5,10 +5,10 @@
 
 use crate::locale::per_os;
 use spectrum_core::project::{migrate_21, refs};
-use spectrum_i18n::Message as _;
-use spectrum_i18n::shell::Key as K;
 use spectrum_core::{CoreError, UserNotice};
 use spectrum_git::history::{self, Reason};
+use spectrum_i18n::Message as _;
+use spectrum_i18n::shell::Key as K;
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io;
@@ -43,7 +43,6 @@ pub fn unfit_name(name: &str) -> bool {
     spectrum_core::names::sync_safe(name).is_err()
 }
 
-
 /// `rel` inside `root`, as a path the user may change: relative, no `..`, not the project folder
 /// itself, not the app's `.spectrum` folder, and not through a link to somewhere outside.
 pub fn editable(root: &Path, rel: &Path) -> Result<PathBuf, UserNotice> {
@@ -67,10 +66,7 @@ pub fn editable(root: &Path, rel: &Path) -> Result<PathBuf, UserNotice> {
         if let Some(real) = existing.and_then(|p| fs::canonicalize(p).ok())
             && !real.starts_with(&real_root)
         {
-            return Err(UserNotice::new(
-                t(K::PathCantChange),
-                t(K::PathThroughLink),
-            ));
+            return Err(UserNotice::new(t(K::PathCantChange), t(K::PathThroughLink)));
         }
     }
     Ok(abs)
@@ -82,7 +78,10 @@ fn checked_name(rel: &Path) -> Result<(), UserNotice> {
         .map(|n| n.to_string_lossy())
         .unwrap_or_default();
     if unfit_name(&name) {
-        return Err(UserNotice::new(named(K::CantUseName, &name), t(K::FileUnfit)));
+        return Err(UserNotice::new(
+            named(K::CantUseName, &name),
+            t(K::FileUnfit),
+        ));
     }
     Ok(())
 }
@@ -105,10 +104,9 @@ pub fn create_file(root: &Path, rel: &Path) -> Result<PathBuf, UserNotice> {
         .open(&abs)
     {
         Ok(_) => Ok(abs),
-        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Err(UserNotice::new(
-            title(),
-            t(K::NameTaken),
-        )),
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+            Err(UserNotice::new(title(), t(K::NameTaken)))
+        }
         Err(e) => Err(io_notice(title(), &e)),
     }
 }
@@ -119,10 +117,7 @@ pub fn create_folder(root: &Path, rel: &Path) -> Result<PathBuf, UserNotice> {
     checked_name(rel)?;
     let title = || named(K::CouldntCreate, &shown(rel));
     if fs::symlink_metadata(&abs).is_ok() {
-        return Err(UserNotice::new(
-            title(),
-            t(K::NameTaken),
-        ));
+        return Err(UserNotice::new(title(), t(K::NameTaken)));
     }
     fs::create_dir_all(&abs).map_err(|e| io_notice(title(), &e))?;
     Ok(abs)
@@ -181,10 +176,7 @@ pub fn rename(root: &Path, from: &Path, to: &Path) -> Result<PathBuf, UserNotice
             (Ok(a), Ok(b)) if a == b
         );
         if !same {
-            return Err(UserNotice::new(
-                title(),
-                t(K::NameTaken),
-            ));
+            return Err(UserNotice::new(title(), t(K::NameTaken)));
         }
     }
     let updates = if source.is_symlink() || from == to {
@@ -240,7 +232,12 @@ pub(crate) fn migrate_project_layout(root: &Path) -> Result<usize, CoreError> {
 /// Moves a file or folder to the system Bin. A link goes for good (only the link is lost).
 pub fn move_to_bin(root: &Path, rel: &Path) -> Result<(), UserNotice> {
     let abs = editable(root, rel)?;
-    let title = || named(per_os(K::CouldntMoveToBin, K::CouldntMoveToRecycleBin), &shown(rel));
+    let title = || {
+        named(
+            per_os(K::CouldntMoveToBin, K::CouldntMoveToRecycleBin),
+            &shown(rel),
+        )
+    };
     let meta = fs::symlink_metadata(&abs).map_err(|e| match e.kind() {
         io::ErrorKind::NotFound => UserNotice::new(title(), t(K::NoLongerThere)),
         _ => io_notice(title(), &e),
@@ -408,10 +405,8 @@ impl Binned {
             fs::create_dir_all(parent).map_err(|e| io_notice(title(), &e))?;
         }
         backup.restore_to(&abs).map_err(|e| {
-            io_notice(title(), &e).with_action(t(per_os(
-                K::PutBackFromBin,
-                K::PutBackFromRecycleBin,
-            )))
+            io_notice(title(), &e)
+                .with_action(t(per_os(K::PutBackFromBin, K::PutBackFromRecycleBin)))
         })?;
         Ok(rel)
     }
@@ -421,7 +416,12 @@ impl Binned {
 /// Undo. Blocking.
 pub fn move_to_bin_with_undo(root: &Path, rel: &Path) -> Result<Binned, BinFailure> {
     let abs = editable(root, rel).map_err(BinFailure::failed)?;
-    let title = || named(per_os(K::CouldntMoveToBin, K::CouldntMoveToRecycleBin), &shown(rel));
+    let title = || {
+        named(
+            per_os(K::CouldntMoveToBin, K::CouldntMoveToRecycleBin),
+            &shown(rel),
+        )
+    };
     let meta = fs::symlink_metadata(&abs).map_err(|e| match e.kind() {
         io::ErrorKind::NotFound => {
             BinFailure::failed(UserNotice::new(title(), t(K::NoLongerThere)))

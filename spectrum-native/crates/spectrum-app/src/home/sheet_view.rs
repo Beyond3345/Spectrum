@@ -8,8 +8,8 @@ use gpui_kit::{
 use spectrum_core::folders::Item;
 use spectrum_i18n::shell::Key as K;
 use spectrum_theme::SpectrumTheme;
-use spectrum_ui::{tr, tr_fill};
 use spectrum_ui::{PillButton, Segmented, SpectrumIcon, dot, icon, sheet, sheet_actions};
+use spectrum_ui::{tr, tr_fill};
 
 impl HomeView {
     fn move_rows(
@@ -123,9 +123,12 @@ impl HomeView {
                     div()
                         .child(body(vec![field(theme, input).into_any_element()]))
                         .child(sheet_actions([
-                            PillButton::secondary("prompt-cancel", tr(cx, spectrum_i18n::ui::Key::Cancel))
-                                .on_click(cancel)
-                                .into_any_element(),
+                            PillButton::secondary(
+                                "prompt-cancel",
+                                tr(cx, spectrum_i18n::ui::Key::Cancel),
+                            )
+                            .on_click(cancel)
+                            .into_any_element(),
                             PillButton::primary("prompt-ok", ok)
                                 .on_click(cx.listener(|this, _, w, cx| this.finish_prompt(w, cx)))
                                 .into_any_element(),
@@ -192,9 +195,12 @@ impl HomeView {
                             field(theme, input).into_any_element(),
                             caption(theme, tr(cx, K::TypeNewTag)).into_any_element(),
                         ]))
-                        .child(sheet_actions([PillButton::primary("tags-done", tr(cx, K::Done))
-                            .on_click(cancel)
-                            .into_any_element()])),
+                        .child(sheet_actions([PillButton::primary(
+                            "tags-done",
+                            tr(cx, K::Done),
+                        )
+                        .on_click(cancel)
+                        .into_any_element()])),
                 )
                 .into_any_element()
             }
@@ -294,11 +300,12 @@ impl HomeView {
                             row(
                                 tr(cx, K::TemplateRow),
                                 template,
-                                PillButton::secondary("new-choose", tr(cx, spectrum_i18n::ui::Key::Choose))
-                                    .on_click(
-                                        cx.listener(|this, _, w, cx| this.open_gallery(w, cx)),
-                                    )
-                                    .into_any_element(),
+                                PillButton::secondary(
+                                    "new-choose",
+                                    tr(cx, spectrum_i18n::ui::Key::Choose),
+                                )
+                                .on_click(cx.listener(|this, _, w, cx| this.open_gallery(w, cx)))
+                                .into_any_element(),
                             ),
                             row(
                                 tr(cx, K::Where),
@@ -316,9 +323,12 @@ impl HomeView {
                             ),
                         ]))
                         .child(sheet_actions([
-                            PillButton::secondary("new-cancel", tr(cx, spectrum_i18n::ui::Key::Cancel))
-                                .on_click(cancel)
-                                .into_any_element(),
+                            PillButton::secondary(
+                                "new-cancel",
+                                tr(cx, spectrum_i18n::ui::Key::Cancel),
+                            )
+                            .on_click(cancel)
+                            .into_any_element(),
                             PillButton::primary("new-create", tr(cx, K::Create))
                                 .on_click(cx.listener(|this, _, w, cx| this.create_new(w, cx)))
                                 .into_any_element(),
@@ -344,9 +354,12 @@ impl HomeView {
                         .into_any_element(),
                     ]))
                     .child(sheet_actions([
-                        PillButton::secondary("arxiv-cancel", tr(cx, spectrum_i18n::ui::Key::Cancel))
-                            .on_click(cancel)
-                            .into_any_element(),
+                        PillButton::secondary(
+                            "arxiv-cancel",
+                            tr(cx, spectrum_i18n::ui::Key::Cancel),
+                        )
+                        .on_click(cancel)
+                        .into_any_element(),
                         PillButton::primary("arxiv-ok", tr(cx, K::Import))
                             .disabled(task.is_some())
                             .on_click(cx.listener(|this, _, w, cx| this.start_arxiv(w, cx)))

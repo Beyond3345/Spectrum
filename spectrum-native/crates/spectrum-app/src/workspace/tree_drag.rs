@@ -172,7 +172,10 @@ impl WorkspaceView {
                 spectrum_ui::tr_fill(
                     cx,
                     K::AlreadyInFolder,
-                    &[("name", &label), ("folder", &super::compile::slashed(folder))],
+                    &[
+                        ("name", &label),
+                        ("folder", &super::compile::slashed(folder)),
+                    ],
                 )
             };
             let notice = UserNotice::new(title, spectrum_ui::tr(cx, K::RenameOneFirst));

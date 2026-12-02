@@ -11,9 +11,9 @@ use spectrum_core::template::{Category, Template};
 use spectrum_core::{AppPaths, UserNotice};
 use spectrum_i18n::shell::Key as K;
 use spectrum_theme::{RADIUS_CONTROL, SpectrumTheme};
-use spectrum_ui::{tr, tr_fill};
 use spectrum_ui::input::{Input, InputEvent, InputState};
 use spectrum_ui::{PillButton, Segmented, Tone, sheet, sheet_actions, show_notice};
+use spectrum_ui::{tr, tr_fill};
 use std::path::PathBuf;
 
 pub enum SaveTemplateEvent {

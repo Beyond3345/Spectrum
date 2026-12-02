@@ -1046,5 +1046,26 @@ crate::area! {
         NotNow,
         /// The import banner's button.
         TidyWithAgent,
+        // The Files tree's In text search
+        /// In text's Aa switch, named for screen readers and its tooltip.
+        MatchCase,
+        /// In text's ab switch.
+        WholeWords,
+        /// In text's .* switch.
+        RegularExpression,
+        /// A switch's tooltip while it's on.
+        SwitchOn,
+        /// In text's heading before a search finishes.
+        InText,
+        /// In text's heading: how many lines match.
+        InTextCount,
+        /// In text's heading: more lines match than are listed.
+        InTextCountMore,
+        /// In text while it searches.
+        Searching,
+        /// In text with no matches.
+        NoTextMatches,
+        /// In text when the list is cut off.
+        First100Matches,
     }
 }

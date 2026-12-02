@@ -6,13 +6,12 @@ use super::{FileKind, NameFor, WorkspaceView};
 use crate::actions::{EditDiagram, MoveFileToBin, NewFile, NewFolder, RefreshFiles, RenameFile};
 use crate::file_ops;
 use crate::locale::per_os;
-use spectrum_i18n::shell::Key as K;
-use spectrum_ui::{tr, tr_fill};
 use gpui_kit::{
     AnyElement, Context, Focusable, FontWeight, Hsla, IntoElement, MouseButton, ParentElement,
     PathPromptOptions, Styled, WeakEntity, Window, div, prelude::*, px,
 };
 use spectrum_core::UserNotice;
+use spectrum_i18n::shell::Key as K;
 use spectrum_theme::{SidebarTab, SpectrumTheme, ToolbarSlot};
 use spectrum_ui::input::Input;
 use spectrum_ui::menu::{ContextMenuExt, PopupMenu, PopupMenuItem};
@@ -20,6 +19,7 @@ use spectrum_ui::{
     FileRow, Icon, IconButton, SpectrumIcon, Tone, icon, icon_menu_button, more_dots, panel,
     show_notice, sidebar_tabs,
 };
+use spectrum_ui::{tr, tr_fill};
 use std::path::{Path, PathBuf};
 
 /// What the platform calls the file manager (the label Home's project menu uses).
@@ -67,6 +67,10 @@ pub(super) fn glyph(theme: &SpectrumTheme, item: &FileItem, open: bool) -> (Icon
 /// The tree's right-click menu. `folder` is where a new bibliography or an upload goes (the row's
 /// own folder, or the project's top); `reveal` is the absolute path Show in Finder opens, for a
 /// row; `set_main` is the document the row can make the project's main file.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the row's facts, and `cx` for the menu's words"
+)]
 fn menu(
     menu: PopupMenu,
     on_file: bool,
@@ -133,12 +137,10 @@ fn menu(
         menu
     };
     let menu = match reveal {
-        Some(path) => menu
-            .separator()
-            .item(
-                PopupMenuItem::new(tr(cx, FILE_MANAGER))
-                    .on_click(move |_, _, cx| cx.reveal_path(&path)),
-            ),
+        Some(path) => menu.separator().item(
+            PopupMenuItem::new(tr(cx, FILE_MANAGER))
+                .on_click(move |_, _, cx| cx.reveal_path(&path)),
+        ),
         None => menu,
     };
     menu.separator()
@@ -425,10 +427,9 @@ impl WorkspaceView {
             .children(rows)
             .children(empty)
             .children(self.text_search_section(theme, cx));
-        Self::drop_on_list(list, cx)
-            .context_menu(move |m, _, cx| {
-                menu(m, false, false, &entity, PathBuf::new(), None, None, cx)
-            })
+        Self::drop_on_list(list, cx).context_menu(move |m, _, cx| {
+            menu(m, false, false, &entity, PathBuf::new(), None, None, cx)
+        })
     }
 
     fn header(&self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -494,9 +495,11 @@ impl WorkspaceView {
                             },
                         ))
                         .separator()
-                        .item(PopupMenuItem::new(tr(cx, K::ExpandAll)).on_click(move |_, _, cx| {
-                            let _ = expand.update(cx, Self::expand_all);
-                        }))
+                        .item(
+                            PopupMenuItem::new(tr(cx, K::ExpandAll)).on_click(move |_, _, cx| {
+                                let _ = expand.update(cx, Self::expand_all);
+                            }),
+                        )
                         .item(
                             PopupMenuItem::new(tr(cx, K::CollapseAll)).on_click(move |_, _, cx| {
                                 let _ = collapse.update(cx, Self::collapse_all);
@@ -566,13 +569,7 @@ impl WorkspaceView {
                     .text_color(theme.text_secondary)
                     .hover(move |s| s.bg(hover))
                     .cursor_pointer()
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .child(title),
-                    )
+                    .child(div().flex_1().min_w_0().truncate().child(title))
                     .child(icon(
                         if open {
                             SpectrumIcon::ChevronDown

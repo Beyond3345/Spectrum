@@ -199,7 +199,8 @@ fn menu_level(
 ) -> PopupMenu {
     let items = data.level(at);
     if items.is_empty() {
-        return menu.item(PopupMenuItem::new(spectrum_ui::tr(cx, K::NoProjectsHere)).disabled(true));
+        return menu
+            .item(PopupMenuItem::new(spectrum_ui::tr(cx, K::NoProjectsHere)).disabled(true));
     }
     for item in items {
         match item {
