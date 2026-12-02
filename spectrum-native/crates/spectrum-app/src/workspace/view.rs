@@ -805,7 +805,7 @@ impl WorkspaceView {
                         .min_w_0()
                         .truncate()
                         .text_color(theme.text_secondary)
-                        .child(format!("Only {chapter}")),
+                        .child(tr_fill(cx, K::CmOnlyChapter, &[("chapter", &chapter)])),
                 )
                 .child(
                     div()
@@ -820,7 +820,7 @@ impl WorkspaceView {
                         .text_color(theme.text)
                         .hover(move |s| s.bg(hover))
                         .cursor_pointer()
-                        .child("Whole document")
+                        .child(tr(cx, K::CmWholeDocument))
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.compile_with(
                                 super::CompileAsk {

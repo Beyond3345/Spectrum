@@ -17,7 +17,8 @@ use spectrum_compile::{
 };
 use spectrum_core::settings::{self, CompileDefaults, CompileEngine, LiveOutput};
 use spectrum_core::{AppPaths, UserNotice};
-use spectrum_ui::{Tone, show_notice};
+use spectrum_i18n::shell::Key as K;
+use spectrum_ui::{Tone, show_notice, tr, tr_fill};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -410,10 +411,8 @@ impl WorkspaceView {
         let auto = ask.auto;
         let Some(main) = ask.doc.clone().or_else(|| self.compile_target()) else {
             if !auto {
-                let notice = UserNotice::new(
-                    "There’s no document to compile",
-                    "Add a .tex, .typ or .md file, or open the one to compile.",
-                );
+                let notice =
+                    UserNotice::new(tr(cx, K::CmNoDocument), tr(cx, K::CmNoDocumentDetail));
                 show_notice(window, cx, &notice, Tone::Info);
             }
             return;
@@ -455,8 +454,8 @@ impl WorkspaceView {
                 let _ = this.update_in(cx, |this, window, cx| {
                     this.compiling = false;
                     let notice = UserNotice::new(
-                        "Couldn’t compile",
-                        "Spectrum couldn’t read its list of engines.",
+                        tr(cx, K::CmCouldntCompile),
+                        tr(cx, spectrum_i18n::settings::Key::EnginesUnreadable),
                     );
                     show_notice(window, cx, &notice, Tone::Error);
                     cx.notify();
@@ -606,12 +605,13 @@ impl WorkspaceView {
         );
         if failed && !auto {
             let detail = outcome.error.clone().unwrap_or_else(|| {
-                format!(
-                    "{errors} {} in the log.",
-                    if errors == 1 { "error" } else { "errors" }
-                )
+                if errors == 1 {
+                    tr(cx, K::CmOneErrorInLog).to_owned()
+                } else {
+                    tr_fill(cx, K::CmErrorsInLog, &[("n", &errors)])
+                }
             });
-            let notice = UserNotice::new("The compile didn’t finish cleanly", detail);
+            let notice = UserNotice::new(tr(cx, K::CmNotClean), detail);
             show_notice(window, cx, &notice, Tone::Error);
             if self.settings.open_logs_on_fail || has_errors {
                 self.tools_open = true;

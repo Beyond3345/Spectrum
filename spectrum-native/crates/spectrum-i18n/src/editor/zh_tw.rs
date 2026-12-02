@@ -156,5 +156,14 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::NoReferences => "找不到任何參考",
         Key::OneReference => "1 個參考",
         Key::References => "{count} 個參考",
+        Key::SyntaxBraceNeverClosed => "這個 { 一直沒有閉合",
+        Key::SyntaxBraceClosesNothing => "這個 } 沒有對應的 {",
+        Key::SyntaxNeverEnded => "{begin} 一直沒有結束",
+        Key::SyntaxEndHasNoBegin => "{end} 沒有對應的 {begin}",
+        Key::SyntaxEndMismatch => "{end} 與第 {line} 行的 {begin} 不相符",
+        Key::SyntaxNotEndedBefore => "{begin} 在第 {line} 行的 {end} 之前沒有結束",
+        Key::MdNothingYet => "目前沒有可預覽的內容。",
+        Key::MdMermaidFailed => "Mermaid 無法繪製這張圖表：{why}",
+        Key::MdMermaidDrawing => "正在以 Mermaid 繪製這張圖表⋯",
     })
 }

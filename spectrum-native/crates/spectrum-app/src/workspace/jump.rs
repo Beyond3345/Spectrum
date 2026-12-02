@@ -11,7 +11,7 @@ use spectrum_editor::{Selection, SelectionSet};
 use spectrum_pdf::PageBox;
 use spectrum_pdf::text::{find_words, line_at};
 use spectrum_theme::SpectrumTheme;
-use spectrum_ui::{Tone, show_notice};
+use spectrum_ui::{Tone, show_notice, tr};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -454,7 +454,7 @@ impl WorkspaceView {
             }
             let _ = this.update_in(cx, |this, window, cx| {
                 if found.is_empty() {
-                    let why = "Couldn’t find this line in the PDF.".to_owned();
+                    let why = tr(cx, spectrum_i18n::pdf::Key::LineNotInPdf).to_owned();
                     this.jump_missed(&file, why, window, cx);
                 } else {
                     this.jump_notice = None;

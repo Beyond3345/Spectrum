@@ -42,15 +42,16 @@ pub struct ConvertAsk {
     pub typst_version: String,
 }
 
-/// The convert menu item a project with this main file offers, if any: LaTeX to Typst, Typst to LaTeX.
-pub fn target_for(main_file: &str) -> Option<(Target, &'static str)> {
+/// What a project with this main file converts to, if anything: LaTeX to Typst, Typst to LaTeX
+/// ([`target_label`] words the menu item).
+pub fn target_for(main_file: &str) -> Option<Target> {
     let ext = std::path::Path::new(main_file)
         .extension()
         .map(|e| e.to_string_lossy().to_lowercase())
         .unwrap_or_default();
     match ext.as_str() {
-        "tex" | "ltx" => Some((Target::Typst, "Convert to Typst project…")),
-        "typ" => Some((Target::Latex, "Convert to LaTeX project…")),
+        "tex" | "ltx" => Some(Target::Typst),
+        "typ" => Some(Target::Latex),
         _ => None,
     }
 }
@@ -748,15 +749,9 @@ mod tests {
 
     #[test]
     fn the_menu_offers_the_other_language_and_steps_replace_their_counts() {
-        assert_eq!(target_for("main.tex").map(|t| t.0), Some(Target::Typst));
-        assert_eq!(
-            target_for("thesis/Main.LTX").map(|t| t.0),
-            Some(Target::Typst)
-        );
-        assert_eq!(
-            target_for("main.typ").map(|t| t.1),
-            Some("Convert to LaTeX project…")
-        );
+        assert_eq!(target_for("main.tex"), Some(Target::Typst));
+        assert_eq!(target_for("thesis/Main.LTX"), Some(Target::Typst));
+        assert_eq!(target_for("main.typ"), Some(Target::Latex));
         assert_eq!(target_for("notes.md"), None);
         let mut steps = Vec::new();
         for s in [

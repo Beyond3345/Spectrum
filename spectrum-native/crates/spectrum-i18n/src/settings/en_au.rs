@@ -666,6 +666,10 @@ pub(super) fn text(key: Key) -> &'static str {
         }
         Key::Syncing => "Syncing…",
         Key::AlsoSyncs => "Spectrum also syncs them at start and after each change",
+        Key::SyncedUpToDate => "Up to date.",
+        Key::SyncNotShared => {
+            "This computer’s settings aren’t in it: turn on Use the same settings on each computer in Settings › Projects."
+        }
         Key::SyncSettingsNow => "Sync settings now",
         Key::SyncNow => "Sync now",
         Key::PasteToken => "Paste a token",

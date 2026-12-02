@@ -438,7 +438,10 @@ impl GalleryView {
                     .h(px(32.))
                     .overflow_hidden()
                     .text_size(px(11.))
+                    .line_height(px(16.))
                     .text_color(theme.text_tertiary)
+                    .line_clamp(2)
+                    .text_ellipsis()
                     .child(t.description.clone()),
             )
             .into_any_element()

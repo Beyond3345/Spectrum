@@ -8,13 +8,14 @@ use super::md_text::{self, Meta};
 use crate::assistant::markdown::{self, MathsView};
 use gpui_kit::{
     AnyElement, Context, Entity, EventEmitter, FontWeight, InteractiveElement, IntoElement,
-    MouseButton, ObjectFit, ParentElement, Render, ScrollHandle, SharedString,
-    StatefulInteractiveElement, Styled, StyledImage, Subscription, Task, Window, div, img,
-    prelude::*, px,
+    MouseButton, ObjectFit, ParentElement, Render, ScrollHandle, StatefulInteractiveElement,
+    Styled, StyledImage, Subscription, Task, Window, div, img, prelude::*, px,
 };
 use pulldown_cmark::{Event, Options, Parser};
 use spectrum_editor::EditorView;
+use spectrum_i18n::editor::Key as T;
 use spectrum_theme::SpectrumTheme;
+use spectrum_ui::{tr, tr_fill};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -575,10 +576,8 @@ impl Render for MarkdownPreview {
                             .text_size(px(11.))
                             .text_color(theme.text_tertiary)
                             .child(match self.mermaid.get(code) {
-                                Some(Some(why)) => {
-                                    format!("Mermaid couldn’t draw this diagram: {why}")
-                                }
-                                _ => "Drawing this diagram with Mermaid…".to_owned(),
+                                Some(Some(why)) => tr_fill(cx, T::MdMermaidFailed, &[("why", why)]),
+                                _ => tr(cx, T::MdMermaidDrawing).to_owned(),
                             }),
                     )
                     .into_any_element(),
@@ -647,7 +646,7 @@ impl Render for MarkdownPreview {
                         d.child(
                             div()
                                 .text_color(theme.text_tertiary)
-                                .child(SharedString::from("Nothing to preview yet.")),
+                                .child(tr(cx, T::MdNothingYet)),
                         )
                     })
                     .children(children),

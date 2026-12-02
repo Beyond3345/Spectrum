@@ -400,8 +400,9 @@ pub fn follow_files(
 pub struct Followed {
     /// The settings, when another computer's were taken in (the window applies them).
     pub settings: Option<AppSettings>,
-    /// "Up to date.", or why this computer's settings aren't in the repository.
-    pub note: String,
+    /// Whether this computer's settings are in the repository (Settings › GitHub says "Up to date."
+    /// or why not); `None` when nothing was followed.
+    pub shared: Option<bool>,
 }
 
 /// One sync of the settings repository at a time: a follow and a template's share both pull and push.
@@ -468,7 +469,7 @@ pub fn share_templates(paths: AppPaths) {
 pub async fn follow(paths: AppPaths, theirs_first: bool) -> Result<Followed, GitError> {
     let quiet = Followed {
         settings: None,
-        note: String::new(),
+        shared: None,
     };
     let _one_at_a_time = SYNCING.lock().await;
     let Some((repo, machine)) = open_repo(&paths).await? else {
@@ -506,14 +507,9 @@ pub async fn follow(paths: AppPaths, theirs_first: bool) -> Result<Followed, Git
     let (settings, wanted, repo) = followed;
     // what the follow wrote (this computer's file, the personas, the templates) goes up now
     repo.sync(&own_skills).await?;
-    let note = if wanted {
-        "Up to date."
-    } else {
-        "This computer’s settings aren’t in it: turn on Use the same settings on each computer in Settings › Projects."
-    };
     Ok(Followed {
         settings,
-        note: note.into(),
+        shared: Some(wanted),
     })
 }
 

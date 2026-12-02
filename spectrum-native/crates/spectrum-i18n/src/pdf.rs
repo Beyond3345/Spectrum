@@ -130,5 +130,7 @@ crate::area! {
         HidePreview,
         /// The bar's eye button for a Markdown file.
         ShowPreview,
+        /// Source to PDF when the line isn't found in the PDF.
+        LineNotInPdf,
     }
 }

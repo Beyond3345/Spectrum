@@ -12,7 +12,9 @@ fn labels(language: Option<Language>) -> Vec<&'static str> {
     insert_entries(language)
         .into_iter()
         .map(|e| match e {
-            InsertEntry::Item(i) => i.label,
+            InsertEntry::Item(i) => {
+                spectrum_i18n::Message::text(i.label, spectrum_i18n::Locale::EnAu)
+            }
             InsertEntry::Figure => "Figure…",
             InsertEntry::Table => "Table…",
             InsertEntry::Diagram => "Draw a diagram…",
@@ -80,7 +82,7 @@ fn each_language_has_its_own_menu() {
     for language in [Language::Latex, Language::Typst, Language::Markdown] {
         for entry in insert_entries(Some(language)) {
             if let InsertEntry::Item(i) = entry {
-                assert!(i.text.contains(i.select), "{}", i.label);
+                assert!(i.text.contains(i.select), "{:?}", i.label);
             }
         }
     }
