@@ -493,7 +493,7 @@ impl SettingsView {
             let key = self.input(
                 format!("provider-key-{ix}"),
                 "",
-                key_placeholder(&conn.key),
+                key_placeholder(&conn.key, cx),
                 true,
                 commit,
                 window,

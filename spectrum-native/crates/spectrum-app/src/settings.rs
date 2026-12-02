@@ -562,7 +562,7 @@ impl SettingsView {
             Section::Zotero => self.zotero_section(field, found, theme, cx),
             Section::Skills => self.skills_section(theme, window, cx),
             Section::LocalAgents => self.local_agents_section(field, found, theme, window, cx),
-            Section::NotYet => rows::not_yet(field, found, theme),
+            Section::NotYet => rows::not_yet(field, found, theme, cx),
         }
     }
 }

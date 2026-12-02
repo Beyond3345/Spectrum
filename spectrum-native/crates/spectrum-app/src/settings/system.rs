@@ -10,11 +10,14 @@ use gpui_kit::{
 };
 use spectrum_compile::{CheckStatus, EngineList, SystemChecker, SystemReport};
 use spectrum_core::{UserNotice, net};
+use spectrum_i18n::Message as _;
+use spectrum_i18n::settings::Key as S;
 use spectrum_theme::SpectrumTheme;
 use spectrum_ui::input::{Input, InputState};
 use spectrum_ui::menu::PopupMenuItem;
 use spectrum_ui::{
     PillButton, SpectrumIcon, Tone, field_box, icon, menu_button, setting_row, sheet, status_chip,
+    tr, tr_fill,
 };
 use std::fmt::Write as _;
 use std::path::PathBuf;
@@ -158,14 +161,25 @@ impl SettingsView {
             cx,
         );
         let using = current.map_or_else(
-            || "No proxy: Spectrum connects as the system does".to_owned(),
-            |p| format!("{} · {}", p.server.text(), p.source.label()),
+            || tr(cx, S::ProxyNone).to_owned(),
+            |p| {
+                let source = match p.source {
+                    net::ProxySource::Typed => S::ProxyTyped,
+                    net::ProxySource::System => S::ProxySystem,
+                    net::ProxySource::Shell => S::ProxyShell,
+                };
+                format!("{} · {}", p.server.text(), tr(cx, source))
+            },
         );
         div()
             .child(setting_row(
                 theme,
-                "Proxy",
-                format!("{}. In use: {using}", field.help),
+                tr(cx, S::Proxy),
+                tr_fill(
+                    cx,
+                    S::ProxyHelp,
+                    &[("help", &field.help), ("using", &using)],
+                ),
                 found,
                 div()
                     .flex()
@@ -173,11 +187,13 @@ impl SettingsView {
                     .gap(px(6.))
                     .child(field_box(theme, 200.).child(Input::new(&input).appearance(false)))
                     .when(!typed.is_empty(), |d| {
-                        d.child(PillButton::secondary("proxy-clear", "Clear").on_click(
-                            cx.listener(|this, _, window, cx| {
-                                this.save_proxy(String::new(), window, cx);
-                            }),
-                        ))
+                        d.child(
+                            PillButton::secondary("proxy-clear", tr(cx, S::Clear)).on_click(
+                                cx.listener(|this, _, window, cx| {
+                                    this.save_proxy(String::new(), window, cx);
+                                }),
+                            ),
+                        )
                     }),
             ))
             .into_any_element()
@@ -233,9 +249,12 @@ impl SettingsView {
             {
                 let ok = check.status == CheckStatus::Ok;
                 let state = match check.status {
-                    CheckStatus::Ok => check.version.clone().unwrap_or_else(|| "Found".into()),
-                    CheckStatus::Missing => "Not found".into(),
-                    CheckStatus::Broken => "Doesn’t run".into(),
+                    CheckStatus::Ok => check
+                        .version
+                        .clone()
+                        .unwrap_or_else(|| tr(cx, S::ToolFound).into()),
+                    CheckStatus::Missing => tr(cx, S::ToolMissing).into(),
+                    CheckStatus::Broken => tr(cx, S::ToolBroken).into(),
                 };
                 let note = check
                     .path
@@ -263,10 +282,10 @@ impl SettingsView {
             }
         }
         let help = match (&self.state.tools, self.state.checking) {
-            (_, true) => "Checking…".to_owned(),
+            (_, true) => tr(cx, S::Checking).to_owned(),
             (Some(report), _) => report.tex_name.clone().map_or_else(
-                || "No TeX installation found; Tectonic compiles LaTeX".into(),
-                |t| format!("Compiles use {t}"),
+                || tr(cx, S::NoTex).into(),
+                |t| tr_fill(cx, S::CompilesUse, &[("tex", &t)]),
             ),
             (None, _) => field.help.to_owned(),
         };
@@ -276,7 +295,7 @@ impl SettingsView {
                 field.label,
                 help,
                 found,
-                PillButton::secondary("tools-again", "Check again")
+                PillButton::secondary("tools-again", tr(cx, S::CheckAgain))
                     .disabled(self.state.checking)
                     .on_click(cx.listener(|this, _, _, cx| this.check_tools(true, cx))),
             ))
@@ -296,15 +315,16 @@ impl SettingsView {
                 .background_spawn(async move {
                     let home = std::env::home_dir()?;
                     let roots = spectrum_core::paths::detect_sync_roots(&home);
-                    spectrum_core::paths::place_of(&folder, &home, &roots).map(|p| p.provider.label())
+                    spectrum_core::paths::place_of(&folder, &home, &roots)
+                        .map(|p| p.provider.label())
                 })
                 .await
                 .filter(|_| !typed.is_empty());
             let _ = this.update_in(cx, |this, window, cx| {
                 if let Some(app) = synced {
                     let notice = UserNotice::new(
-                        format!("That folder is in {app}"),
-                        "Sync apps can break a project while it compiles. Choose a folder outside it; a project can still be backed up to GitHub.",
+                        tr_fill(cx, S::FolderSynced, &[("app", &app)]),
+                        tr(cx, S::FolderSyncedDetail),
                     );
                     Self::say(window, cx, &notice, Tone::Error);
                 } else {
@@ -351,13 +371,13 @@ impl SettingsView {
                 .gap(px(6.))
                 .child(field_box(theme, 200.).child(Input::new(&input).appearance(false)))
                 .child(
-                    PillButton::secondary("projects-dir-choose", "Choose…").on_click(cx.listener(
-                        |_, _, window, cx| {
+                    PillButton::secondary("projects-dir-choose", tr(cx, S::ChooseMore)).on_click(
+                        cx.listener(|_, _, window, cx| {
                             let picked = cx.prompt_for_paths(gpui_kit::PathPromptOptions {
                                 files: false,
                                 directories: true,
                                 multiple: false,
-                                prompt: Some("Choose".into()),
+                                prompt: Some(tr(cx, S::Choose).into()),
                             });
                             cx.spawn_in(window, async move |this, cx| {
                                 let Ok(Ok(Some(folders))) = picked.await else {
@@ -375,8 +395,8 @@ impl SettingsView {
                                 });
                             })
                             .detach();
-                        },
-                    )),
+                        }),
+                    ),
                 ),
         )
         .into_any_element()
@@ -388,22 +408,14 @@ impl SettingsView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let p = &self.paths;
-        let rows: [(&str, &str, PathBuf); 3] = [
+        let rows: [(S, S, PathBuf); 3] = [
+            (S::AppData, S::AppDataHelp, p.data_dir.clone()),
             (
-                "App data",
-                "Settings, downloaded engines, templates",
-                p.data_dir.clone(),
-            ),
-            (
-                "Projects folder",
-                "Where new projects go unless Projects says otherwise",
+                S::ProjectsFolder,
+                S::ProjectsFolderHelp,
                 p.projects_dir.clone(),
             ),
-            (
-                "Logs",
-                "What Spectrum noted while it ran",
-                p.log_dir.clone(),
-            ),
+            (S::Logs, S::LogsHelp, p.log_dir.clone()),
         ];
         div()
             .children(
@@ -413,13 +425,17 @@ impl SettingsView {
                         let shown = path.display().to_string();
                         setting_row(
                             theme,
-                            label,
-                            format!("{help}: {shown}"),
+                            tr(cx, label),
+                            tr_fill(
+                                cx,
+                                S::FolderAt,
+                                &[("help", &tr(cx, help)), ("path", &shown)],
+                            ),
                             false,
                             div().flex().items_center().gap(px(6.)).child(
                                 PillButton::secondary(
                                     SharedString::from(format!("folder-{ix}")),
-                                    "Show",
+                                    tr(cx, S::Show),
                                 )
                                 .on_click(cx.listener(move |_, _, _, cx| cx.reveal_path(&path))),
                             ),
@@ -470,50 +486,48 @@ impl SettingsView {
             .child(setting_row(
                 theme,
                 field.label,
-                format!("Spectrum {} · MIT licence · © Beyond3345", crate::VERSION),
+                tr_fill(cx, S::AboutLine, &[("version", &crate::VERSION)]),
                 found,
                 div()
                     .flex()
                     .gap(px(6.))
                     .child(
-                        PillButton::secondary("about-licences", "Licences").on_click(cx.listener(
-                            |this, _, _, cx| {
+                        PillButton::secondary("about-licences", tr(cx, S::Licences)).on_click(
+                            cx.listener(|this, _, _, cx| {
                                 this.state.licences = true;
                                 cx.notify();
-                            },
-                        )),
+                            }),
+                        ),
                     )
                     .child(
-                        PillButton::secondary("about-copy", "Copy diagnostics").on_click(
+                        PillButton::secondary("about-copy", tr(cx, S::CopyDiagnostics)).on_click(
                             cx.listener(|this, _, window, cx| {
                                 cx.write_to_clipboard(ClipboardItem::new_string(
                                     this.diagnostics(),
                                 ));
-                                Self::say(
-                                    window,
-                                    cx,
-                                    &UserNotice::new("Copied the diagnostics", ""),
-                                    Tone::Success,
-                                );
+                                let notice = UserNotice::new(tr(cx, S::CopiedDiagnostics), "");
+                                Self::say(window, cx, &notice, Tone::Success);
                             }),
                         ),
                     ),
             ))
             .child(setting_row(
                 theme,
-                "Check for updates",
-                "Asks GitHub’s release page now and says what it found",
+                tr(cx, S::CheckUpdates),
+                tr(cx, S::CheckUpdatesHelp),
                 false,
-                PillButton::secondary("about-updates", "Check now").on_click(|_, window, cx| {
-                    crate::update::check_now(window, cx);
-                }),
+                PillButton::secondary("about-updates", tr(cx, S::CheckNow)).on_click(
+                    |_, window, cx| {
+                        crate::update::check_now(window, cx);
+                    },
+                ),
             ))
             .child(setting_row(
                 theme,
-                "Show the setup page again",
-                "Engines, models and agents, as on a first start",
+                tr(cx, S::SetupAgain),
+                tr(cx, S::SetupAgainHelp),
                 false,
-                PillButton::secondary("about-setup", "Show").on_click(
+                PillButton::secondary("about-setup", tr(cx, S::Show)).on_click(
                     cx.listener(|_, _, _, cx| cx.emit(super::SettingsEvent::ShowSetupPage)),
                 ),
             ))
@@ -535,7 +549,7 @@ impl SettingsView {
             "licences",
             theme,
             640.,
-            "Licences",
+            tr(cx, S::Licences),
             move |_, cx| {
                 let _ = this.update(cx, |v, cx| {
                     v.state.licences = false;
@@ -561,18 +575,23 @@ impl SettingsView {
     fn clear_checkpoints(
         &mut self,
         days: u32,
-        age: &'static str,
+        (confirm, none): (S, S),
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let file = self.paths.registry_file();
         let this = cx.entity().downgrade();
+        let (title, detail, ok) = (
+            tr(cx, confirm).into(),
+            tr(cx, S::CpClearConfirmDetail).into(),
+            tr(cx, S::Delete).into(),
+        );
         spectrum_ui::confirm(
             window,
             cx,
-            format!("Delete automatic checkpoints older than {age}?"),
-            "The checkpoints saved after compiling go. Ones you saved and the “Before …” ones stay, and your files are not changed.".into(),
-            "Delete".into(),
+            title,
+            detail,
+            ok,
             move |window, cx| {
                 let file = file.clone();
                 let _ = this.update(cx, |_, cx| {
@@ -595,15 +614,21 @@ impl SettingsView {
                             .await;
                         let _ = cx.update(|window, cx| {
                             let (notice, tone) = match failed {
-                                Some(err) => (UserNotice::new("Couldn’t delete some checkpoints", err), Tone::Error),
+                                Some(err) => {
+                                    (UserNotice::new(tr(cx, S::CpDeleteFailed), err), Tone::Error)
+                                }
                                 None if removed > 0 => (
                                     UserNotice::new(
-                                        format!("Deleted {removed} automatic {}", if removed == 1 { "checkpoint" } else { "checkpoints" }),
+                                        if removed == 1 {
+                                            tr(cx, S::CpDeletedOne).to_owned()
+                                        } else {
+                                            tr_fill(cx, S::CpDeletedMany, &[("count", &removed)])
+                                        },
                                         "",
                                     ),
                                     Tone::Success,
                                 ),
-                                None => (UserNotice::new(format!("No automatic checkpoints are older than {age}."), ""), Tone::Info),
+                                None => (UserNotice::new(tr(cx, none), ""), Tone::Info),
                             };
                             Self::say(window, cx, &notice, tone);
                         });
@@ -623,16 +648,20 @@ impl SettingsView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let this = cx.entity().downgrade();
-        let ages: [(u32, &'static str); 4] = [
-            (7, "a week"),
-            (30, "a month"),
-            (90, "three months"),
-            (365, "a year"),
+        let locale = spectrum_ui::locale(cx);
+        let ages: [(u32, [S; 3]); 4] = [
+            (7, [S::CpOlderWeek, S::CpConfirmWeek, S::CpNoneWeek]),
+            (30, [S::CpOlderMonth, S::CpConfirmMonth, S::CpNoneMonth]),
+            (
+                90,
+                [S::CpOlderMonths3, S::CpConfirmMonths3, S::CpNoneMonths3],
+            ),
+            (365, [S::CpOlderYear, S::CpConfirmYear, S::CpNoneYear]),
         ];
         setting_row(
             theme,
             field.label,
-            "In every project on this computer. Tools › Versions does the same for one project.",
+            tr(cx, S::CpClearHelp),
             found,
             menu_button(
                 "checkpoints-clear",
@@ -643,18 +672,20 @@ impl SettingsView {
                     .text_size(px(12.))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(theme.text)
-                    .child("Delete automatic checkpoints older than…")
+                    .child(tr(cx, S::CpClearMenu))
                     .child(icon(SpectrumIcon::ChevronDown, 11., theme.text_tertiary)),
                 move |menu, _, _| {
-                    ages.iter().fold(menu, |menu, (days, age)| {
-                        let (days, age, this) = (*days, *age, this.clone());
-                        menu.item(PopupMenuItem::new(format!("Older than {age}")).on_click(
-                            move |_, window, cx| {
-                                let _ = this
-                                    .update(cx, |v, cx| v.clear_checkpoints(days, age, window, cx));
-                            },
-                        ))
-                    })
+                    ages.iter()
+                        .fold(menu, |menu, (days, [older, confirm, none])| {
+                            let (days, ask, this) = (*days, (*confirm, *none), this.clone());
+                            menu.item(PopupMenuItem::new(older.text(locale)).on_click(
+                                move |_, window, cx| {
+                                    let _ = this.update(cx, |v, cx| {
+                                        v.clear_checkpoints(days, ask, window, cx)
+                                    });
+                                },
+                            ))
+                        })
                 },
             ),
         )

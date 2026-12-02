@@ -697,5 +697,123 @@ crate::area! {
         NameDdgs,
         /// Editor › Font: the choice that asks for a name.
         EdAnotherFontChoice,
+        /// A key field while no key is kept.
+        KeyNotSet,
+        /// A key field with a key kept (Windows).
+        KeyKeptWindows,
+        /// A key field with a key kept (macOS).
+        KeyInKeychain,
+        /// A key field's button that forgets the key.
+        Forget,
+        /// A row for something a later build brings.
+        NotYet,
+        /// System › Proxy: none in use.
+        ProxyNone,
+        /// System › Proxy: where the proxy in use came from.
+        ProxyTyped,
+        /// System › Proxy: where the proxy in use came from.
+        ProxySystem,
+        /// System › Proxy: where the proxy in use came from.
+        ProxyShell,
+        /// System › Proxy's row.
+        Proxy,
+        /// System › Proxy's help and the proxy in use.
+        ProxyHelp,
+        /// A button that empties a field.
+        Clear,
+        /// System › Tools: a tool found.
+        ToolFound,
+        /// System › Tools: a tool not found.
+        ToolMissing,
+        /// System › Tools: a tool that fails.
+        ToolBroken,
+        /// A check under way.
+        Checking,
+        /// System › Tools: no TeX.
+        NoTex,
+        /// System › Tools: the TeX found.
+        CompilesUse,
+        /// System › Tools' button.
+        CheckAgain,
+        /// Projects › Default folder: a folder in a sync app.
+        FolderSynced,
+        /// Projects › Default folder: a folder in a sync app.
+        FolderSyncedDetail,
+        /// A button that opens a folder picker.
+        ChooseMore,
+        /// A folder picker's button.
+        Choose,
+        /// System › Folders.
+        AppData,
+        /// System › Folders › App data.
+        AppDataHelp,
+        /// System › Folders.
+        ProjectsFolder,
+        /// System › Folders › Projects folder.
+        ProjectsFolderHelp,
+        /// System › Folders.
+        Logs,
+        /// System › Folders › Logs.
+        LogsHelp,
+        /// System › Folders: a folder's help and where it is.
+        FolderAt,
+        /// A button that shows a folder or a page.
+        Show,
+        /// System › About.
+        AboutLine,
+        /// System › About's button and the sheet it opens.
+        Licences,
+        /// System › About's button.
+        CopyDiagnostics,
+        /// System › About: after Copy diagnostics.
+        CopiedDiagnostics,
+        /// System › About.
+        CheckUpdates,
+        /// System › About › Check for updates.
+        CheckUpdatesHelp,
+        /// System › About › Check for updates' button.
+        CheckNow,
+        /// System › About.
+        SetupAgain,
+        /// System › About › Show the setup page again.
+        SetupAgainHelp,
+        /// Checkpoints › Clearing out: asks first.
+        CpClearConfirmDetail,
+        /// A button that deletes.
+        Delete,
+        /// Checkpoints › Clearing out: it failed.
+        CpDeleteFailed,
+        /// Checkpoints › Clearing out: done.
+        CpDeletedOne,
+        /// Checkpoints › Clearing out: done.
+        CpDeletedMany,
+        /// Checkpoints › Clearing out's menu: an age.
+        CpOlderWeek,
+        /// Checkpoints › Clearing out: asks first.
+        CpConfirmWeek,
+        /// Checkpoints › Clearing out: nothing to delete.
+        CpNoneWeek,
+        /// Checkpoints › Clearing out's menu: an age.
+        CpOlderMonth,
+        /// Checkpoints › Clearing out: asks first.
+        CpConfirmMonth,
+        /// Checkpoints › Clearing out: nothing to delete.
+        CpNoneMonth,
+        /// Checkpoints › Clearing out's menu: an age.
+        CpOlderMonths3,
+        /// Checkpoints › Clearing out: asks first.
+        CpConfirmMonths3,
+        /// Checkpoints › Clearing out: nothing to delete.
+        CpNoneMonths3,
+        /// Checkpoints › Clearing out's menu: an age.
+        CpOlderYear,
+        /// Checkpoints › Clearing out: asks first.
+        CpConfirmYear,
+        /// Checkpoints › Clearing out: nothing to delete.
+        CpNoneYear,
+        /// Checkpoints › Clearing out.
+        CpClearHelp,
+        /// Checkpoints › Clearing out's menu.
+        CpClearMenu,
     }
 }
