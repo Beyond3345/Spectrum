@@ -3,7 +3,10 @@
 //! from 2.8's `routes/projects.js` (`editablePath`, `unfit`, rename's same-file check, `moveToBin`,
 //! uploads' unique names and `.git`/`.spectrum` skipping).
 
+use crate::locale::per_os;
 use spectrum_core::project::{migrate_21, refs};
+use spectrum_i18n::Message as _;
+use spectrum_i18n::shell::Key as K;
 use spectrum_core::{CoreError, UserNotice};
 use spectrum_git::history::{self, Reason};
 use std::ffi::{OsStr, OsString};
@@ -15,6 +18,16 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 /// The Bin as the platform calls it.
 pub const BIN: &str = if cfg!(windows) { "Recycle Bin" } else { "Bin" };
+
+/// `key`'s words in the UI's language (file actions run off the main thread, with no `App`).
+fn t(key: K) -> &'static str {
+    key.text(crate::locale::current())
+}
+
+/// `key`'s template with its `{name}` filled.
+fn named(key: K, name: &str) -> String {
+    key.fill(crate::locale::current(), &[("name", &name)])
+}
 
 fn shown(rel: &Path) -> String {
     rel.file_name()
@@ -30,12 +43,11 @@ pub fn unfit_name(name: &str) -> bool {
     spectrum_core::names::sync_safe(name).is_err()
 }
 
-const UNFIT: &str = "That name can't be used on Windows or in a sync app. Choose another one.";
 
 /// `rel` inside `root`, as a path the user may change: relative, no `..`, not the project folder
 /// itself, not the app's `.spectrum` folder, and not through a link to somewhere outside.
 pub fn editable(root: &Path, rel: &Path) -> Result<PathBuf, UserNotice> {
-    let invalid = || UserNotice::new("That path can't be changed", rel.display().to_string());
+    let invalid = || UserNotice::new(t(K::PathCantChange), rel.display().to_string());
     let mut parts = rel.components().peekable();
     if parts.peek().is_none() || !parts.all(|c| matches!(c, Component::Normal(_))) {
         return Err(invalid());
@@ -56,8 +68,8 @@ pub fn editable(root: &Path, rel: &Path) -> Result<PathBuf, UserNotice> {
             && !real.starts_with(&real_root)
         {
             return Err(UserNotice::new(
-                "That path can't be changed",
-                "It goes through a link to somewhere outside the project.",
+                t(K::PathCantChange),
+                t(K::PathThroughLink),
             ));
         }
     }
@@ -70,7 +82,7 @@ fn checked_name(rel: &Path) -> Result<(), UserNotice> {
         .map(|n| n.to_string_lossy())
         .unwrap_or_default();
     if unfit_name(&name) {
-        return Err(UserNotice::new(format!("Can't use “{name}”"), UNFIT));
+        return Err(UserNotice::new(named(K::CantUseName, &name), t(K::FileUnfit)));
     }
     Ok(())
 }
@@ -83,7 +95,7 @@ fn io_notice(title: String, err: &io::Error) -> UserNotice {
 pub fn create_file(root: &Path, rel: &Path) -> Result<PathBuf, UserNotice> {
     let abs = editable(root, rel)?;
     checked_name(rel)?;
-    let title = || format!("Couldn't create “{}”", shown(rel));
+    let title = || named(K::CouldntCreate, &shown(rel));
     if let Some(parent) = abs.parent() {
         fs::create_dir_all(parent).map_err(|e| io_notice(title(), &e))?;
     }
@@ -95,7 +107,7 @@ pub fn create_file(root: &Path, rel: &Path) -> Result<PathBuf, UserNotice> {
         Ok(_) => Ok(abs),
         Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Err(UserNotice::new(
             title(),
-            "A file or folder with that name already exists.",
+            t(K::NameTaken),
         )),
         Err(e) => Err(io_notice(title(), &e)),
     }
@@ -105,11 +117,11 @@ pub fn create_file(root: &Path, rel: &Path) -> Result<PathBuf, UserNotice> {
 pub fn create_folder(root: &Path, rel: &Path) -> Result<PathBuf, UserNotice> {
     let abs = editable(root, rel)?;
     checked_name(rel)?;
-    let title = || format!("Couldn't create “{}”", shown(rel));
+    let title = || named(K::CouldntCreate, &shown(rel));
     if fs::symlink_metadata(&abs).is_ok() {
         return Err(UserNotice::new(
             title(),
-            "A file or folder with that name already exists.",
+            t(K::NameTaken),
         ));
     }
     fs::create_dir_all(&abs).map_err(|e| io_notice(title(), &e))?;
@@ -147,7 +159,7 @@ fn bib_name(folder: &Path) -> String {
 pub fn create_bib(root: &Path, folder: &Path) -> Result<PathBuf, UserNotice> {
     let rel = folder.join(bib_name(&root.join(folder)));
     let abs = create_file(root, &rel)?;
-    let title = || format!("Couldn't write “{}”", shown(&rel));
+    let title = || named(K::CouldntWrite, &shown(&rel));
     fs::write(&abs, BIB_STARTER).map_err(|e| io_notice(title(), &e))?;
     Ok(rel)
 }
@@ -161,7 +173,7 @@ pub fn rename(root: &Path, from: &Path, to: &Path) -> Result<PathBuf, UserNotice
     if from.file_name() != to.file_name() {
         checked_name(to)?;
     }
-    let title = || format!("Couldn't rename “{}”", shown(from));
+    let title = || named(K::CouldntRename, &shown(from));
     let source = fs::symlink_metadata(&abs_from).map_err(|e| io_notice(title(), &e))?;
     if fs::symlink_metadata(&abs_to).is_ok() {
         let same = matches!(
@@ -171,7 +183,7 @@ pub fn rename(root: &Path, from: &Path, to: &Path) -> Result<PathBuf, UserNotice
         if !same {
             return Err(UserNotice::new(
                 title(),
-                "A file or folder with that name already exists.",
+                t(K::NameTaken),
             ));
         }
     }
@@ -201,10 +213,10 @@ pub fn rename(root: &Path, from: &Path, to: &Path) -> Result<PathBuf, UserNotice
             return Err(error.notice());
         }
         return Err(UserNotice::new(
-            "The file moved, but its references couldn’t be updated",
-            format!(
-                "{} Restore “Before updating references” to undo the move.",
-                error.notice().detail
+            t(K::RefsNotUpdated),
+            K::RefsNotUpdatedDetail.fill(
+                crate::locale::current(),
+                &[("detail", &error.notice().detail)],
             ),
         ));
     }
@@ -215,7 +227,7 @@ fn checkpoint(root: &Path, label: &str) -> Result<(), CoreError> {
     history::create(root, label, Reason::Manual)
         .map(|_| ())
         .map_err(|err| CoreError::Refused {
-            title: format!("Couldn’t save “{label}”"),
+            title: K::CouldntSaveCheckpoint.fill(crate::locale::current(), &[("label", &label)]),
             detail: err.to_string(),
         })
 }
@@ -228,9 +240,9 @@ pub(crate) fn migrate_project_layout(root: &Path) -> Result<usize, CoreError> {
 /// Moves a file or folder to the system Bin. A link goes for good (only the link is lost).
 pub fn move_to_bin(root: &Path, rel: &Path) -> Result<(), UserNotice> {
     let abs = editable(root, rel)?;
-    let title = || format!("Couldn't move “{}” to the {BIN}", shown(rel));
+    let title = || named(per_os(K::CouldntMoveToBin, K::CouldntMoveToRecycleBin), &shown(rel));
     let meta = fs::symlink_metadata(&abs).map_err(|e| match e.kind() {
-        io::ErrorKind::NotFound => UserNotice::new(title(), "It's no longer there."),
+        io::ErrorKind::NotFound => UserNotice::new(title(), t(K::NoLongerThere)),
         _ => io_notice(title(), &e),
     })?;
     if meta.file_type().is_symlink() {
@@ -239,7 +251,7 @@ pub fn move_to_bin(root: &Path, rel: &Path) -> Result<(), UserNotice> {
     trash::delete(&abs).map_err(|e| UserNotice::new(title(), e.to_string()))?;
     // the Bin's tools can report success and leave it where it was
     if fs::symlink_metadata(&abs).is_ok() {
-        return Err(UserNotice::new(title(), "It is still in the project."));
+        return Err(UserNotice::new(title(), t(K::StillInProject)));
     }
     Ok(())
 }
@@ -381,22 +393,25 @@ impl Binned {
         let Self {
             root, rel, backup, ..
         } = self;
-        let title = || "Couldn't put it back".to_owned();
+        let title = || t(K::CouldntPutBack).to_owned();
         let Some(backup) = backup else {
-            return Err(UserNotice::new(title(), "There is no copy to put back."));
+            return Err(UserNotice::new(title(), t(K::NoCopyToPutBack)));
         };
         let abs = editable(&root, &rel)?;
         if fs::symlink_metadata(&abs).is_ok() {
             return Err(UserNotice::new(
                 title(),
-                format!("Something called “{}” is there now.", shown(&rel)),
+                named(K::SomethingThereNow, &shown(&rel)),
             ));
         }
         if let Some(parent) = abs.parent() {
             fs::create_dir_all(parent).map_err(|e| io_notice(title(), &e))?;
         }
         backup.restore_to(&abs).map_err(|e| {
-            io_notice(title(), &e).with_action(format!("Put it back from the {BIN} instead."))
+            io_notice(title(), &e).with_action(t(per_os(
+                K::PutBackFromBin,
+                K::PutBackFromRecycleBin,
+            )))
         })?;
         Ok(rel)
     }
@@ -406,10 +421,10 @@ impl Binned {
 /// Undo. Blocking.
 pub fn move_to_bin_with_undo(root: &Path, rel: &Path) -> Result<Binned, BinFailure> {
     let abs = editable(root, rel).map_err(BinFailure::failed)?;
-    let title = || format!("Couldn't move “{}” to the {BIN}", shown(rel));
+    let title = || named(per_os(K::CouldntMoveToBin, K::CouldntMoveToRecycleBin), &shown(rel));
     let meta = fs::symlink_metadata(&abs).map_err(|e| match e.kind() {
         io::ErrorKind::NotFound => {
-            BinFailure::failed(UserNotice::new(title(), "It's no longer there."))
+            BinFailure::failed(UserNotice::new(title(), t(K::NoLongerThere)))
         }
         _ => BinFailure::failed(io_notice(title(), &e)),
     })?;
@@ -441,7 +456,7 @@ pub fn move_to_bin_with_undo(root: &Path, rel: &Path) -> Result<Binned, BinFailu
     if fs::symlink_metadata(&abs).is_ok() {
         return Err(BinFailure::no_bin(UserNotice::new(
             title(),
-            "It is still in the project.",
+            t(K::StillInProject),
         )));
     }
     Ok(Binned {
@@ -455,9 +470,9 @@ pub fn move_to_bin_with_undo(root: &Path, rel: &Path) -> Result<Binned, BinFailu
 /// Deletes a file or folder for good, the fallback where there is no Bin. Blocking.
 pub fn delete_permanently(root: &Path, rel: &Path) -> Result<(), UserNotice> {
     let abs = editable(root, rel)?;
-    let title = || format!("Couldn't delete “{}”", shown(rel));
+    let title = || named(K::CouldntDelete, &shown(rel));
     let meta = fs::symlink_metadata(&abs).map_err(|e| match e.kind() {
-        io::ErrorKind::NotFound => UserNotice::new(title(), "It's no longer there."),
+        io::ErrorKind::NotFound => UserNotice::new(title(), t(K::NoLongerThere)),
         _ => io_notice(title(), &e),
     })?;
     if meta.is_dir() {
@@ -528,7 +543,7 @@ fn copy_dir_filtered(from: &Path, to: &Path) -> io::Result<()> {
         if unfit_name(&name.to_string_lossy()) {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                format!("“{}” inside it: {UNFIT}", name.to_string_lossy()),
+                named(K::UnfitInside, &name.to_string_lossy()),
             ));
         }
         let file_type = entry.file_type()?;
@@ -555,12 +570,9 @@ pub fn copy_into(
     folder: &Path,
     sources: &[PathBuf],
 ) -> Result<Vec<PathBuf>, UserNotice> {
-    let title = || "Couldn't upload".to_owned();
+    let title = || t(K::CouldntUpload).to_owned();
     if private_path(folder) {
-        return Err(UserNotice::new(
-            title(),
-            "That folder is reserved for the app or Git.",
-        ));
+        return Err(UserNotice::new(title(), t(K::FolderReserved)));
     }
     let dest = if folder.as_os_str().is_empty() {
         root.to_path_buf()
@@ -569,7 +581,7 @@ pub fn copy_into(
     };
     let real_dest = fs::canonicalize(&dest).map_err(|e| io_notice(title(), &e))?;
     if !real_dest.is_dir() {
-        return Err(UserNotice::new(title(), "That isn't a folder."));
+        return Err(UserNotice::new(title(), t(K::NotAFolder)));
     }
     let mut copied = Vec::new();
     for source in sources {
@@ -581,8 +593,8 @@ pub fn copy_into(
         };
         if unfit_name(&name.to_string_lossy()) {
             return Err(UserNotice::new(
-                format!("Can't upload “{}”", name.to_string_lossy()),
-                UNFIT,
+                named(K::CantUpload, &name.to_string_lossy()),
+                t(K::FileUnfit),
             ));
         }
         let meta = fs::symlink_metadata(source).map_err(|e| io_notice(title(), &e))?;
@@ -593,24 +605,21 @@ pub fn copy_into(
             let real_source = fs::canonicalize(source).map_err(|e| io_notice(title(), &e))?;
             if real_dest.starts_with(&real_source) {
                 return Err(UserNotice::new(
-                    "Can't upload a folder into itself",
-                    "Choose another folder, or upload its files instead.",
+                    t(K::CantUploadIntoItself),
+                    t(K::CantUploadIntoItselfDetail),
                 ));
             }
         }
         let name = free_name(&dest, name);
         let to = dest.join(&name);
         if to.parent() != Some(dest.as_path()) {
-            return Err(UserNotice::new(
-                title(),
-                "That path is outside the project.",
-            ));
+            return Err(UserNotice::new(title(), t(K::OutsideProject)));
         }
         if meta.is_dir() {
             if let Err(err) = copy_dir_filtered(source, &to) {
                 let _ = fs::remove_dir_all(&to);
                 return Err(io_notice(
-                    format!("Couldn't upload “{}”", name.to_string_lossy()),
+                    named(K::CouldntUploadName, &name.to_string_lossy()),
                     &err,
                 ));
             }
@@ -618,7 +627,7 @@ pub fn copy_into(
             if let Err(err) = copy_file_new(source, &to) {
                 let _ = fs::remove_file(&to);
                 return Err(io_notice(
-                    format!("Couldn't upload “{}”", name.to_string_lossy()),
+                    named(K::CouldntUploadName, &name.to_string_lossy()),
                     &err,
                 ));
             }

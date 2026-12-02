@@ -192,5 +192,133 @@ crate::area! {
         ToolsVersions,
         /// Tools panel tab (a brand name: not translated).
         ToolsGithub,
+        // The sidebar: the Files tree, its menus, the Outline dock
+        /// A file's or project's menu (macOS).
+        ShowInFinder,
+        /// A file's or project's menu (Windows).
+        ShowInFileExplorer,
+        /// The Files tree's menu on a diagram.
+        EditDiagram,
+        /// The Files tree's menu: a new bibliography file.
+        NewBib,
+        /// The Files tree's menus: copy files in.
+        UploadFiles,
+        /// The Files tree's menus: copy a folder in.
+        UploadFolder,
+        /// The Files tree's menu on a document.
+        SetAsMainFile,
+        /// The Files tree's menu on a file.
+        RenameMenu,
+        /// The Files tree's menu on a file (macOS).
+        MoveToBinMenu,
+        /// The Files tree's menu on a file (Windows).
+        MoveToRecycleBinMenu,
+        /// The Files tree's menu and its header button's tooltip.
+        Refresh,
+        /// Notice: an upload copied nothing.
+        NothingUploaded,
+        /// Notice: why an upload copied nothing.
+        NothingUploadedDetail,
+        /// Toast: one file uploaded.
+        UploadedOne,
+        /// Toast: several files uploaded.
+        UploadedMany,
+        /// The Files tree's badge on the main document.
+        BadgeMain,
+        /// The Files tree's badge on a conflicted copy.
+        BadgeCopy,
+        /// The Files tree when its filter matches nothing.
+        NoFileMatches,
+        /// The Files tree of an empty project.
+        NoFilesYet,
+        /// The Files header's button tooltip.
+        TipNewFile,
+        /// The Files header's button tooltip.
+        TipNewFolder,
+        /// The Files header's ⋯ menu, named for screen readers.
+        FilesActions,
+        /// The Files header's ⋯ menu.
+        ExpandAll,
+        /// The Files header's ⋯ menu.
+        CollapseAll,
+        /// The Outline dock's title with no file open.
+        Outline,
+        /// The Outline dock's title: the open file's name after it.
+        OutlineOf,
+        /// The Outline dock when the file has no headings.
+        NoHeadings,
+        /// The Outline dock with no document open.
+        OpenForHeadings,
+        /// The Settings row at the sidebar's foot.
+        SidebarSettings,
+        /// The Research tab while it loads.
+        OpeningResearch,
+        // File actions' notices (file_ops, the tree's drag and drop)
+        /// Notice detail: a name Windows or a sync app can't hold.
+        FileUnfit,
+        /// Notice: a path outside what may be changed.
+        PathCantChange,
+        /// Notice detail.
+        PathThroughLink,
+        /// Notice: a name that can't be used.
+        CantUseName,
+        /// Notice: a new file or folder failed.
+        CouldntCreate,
+        /// Notice detail.
+        NameTaken,
+        /// Notice: writing a new file failed.
+        CouldntWrite,
+        /// Notice: a rename or move failed.
+        CouldntRename,
+        /// Notice: a move whose paths in other files weren't rewritten.
+        RefsNotUpdated,
+        /// Notice detail: the reason, then how to undo (the checkpoint's name stays English: it is saved in the project).
+        RefsNotUpdatedDetail,
+        /// Notice: a checkpoint before a change failed.
+        CouldntSaveCheckpoint,
+        /// Notice (macOS).
+        CouldntMoveToBin,
+        /// Notice (Windows).
+        CouldntMoveToRecycleBin,
+        /// Notice detail.
+        NoLongerThere,
+        /// Notice detail: the Bin left it where it was.
+        StillInProject,
+        /// Notice: Undo of a move to the Bin failed.
+        CouldntPutBack,
+        /// Notice detail.
+        NoCopyToPutBack,
+        /// Notice detail.
+        SomethingThereNow,
+        /// Notice action (macOS).
+        PutBackFromBin,
+        /// Notice action (Windows).
+        PutBackFromRecycleBin,
+        /// Notice: a permanent delete failed.
+        CouldntDelete,
+        /// Upload notice detail: a name inside an uploaded folder.
+        UnfitInside,
+        /// Notice: an upload failed.
+        CouldntUpload,
+        /// Upload notice detail.
+        FolderReserved,
+        /// Upload notice detail.
+        NotAFolder,
+        /// Upload notice: a name that can't be used.
+        CantUpload,
+        /// Upload notice.
+        CantUploadIntoItself,
+        /// Upload notice detail.
+        CantUploadIntoItselfDetail,
+        /// Upload notice detail.
+        OutsideProject,
+        /// Upload notice: copying one item failed.
+        CouldntUploadName,
+        /// Notice: a drop onto a folder holding that name already (the project's top).
+        AlreadyInProjectFolder,
+        /// Notice: a drop onto a folder holding that name already.
+        AlreadyInFolder,
+        /// Notice detail.
+        RenameOneFirst,
     }
 }

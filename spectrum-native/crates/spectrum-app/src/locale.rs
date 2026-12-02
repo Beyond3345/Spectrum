@@ -7,13 +7,32 @@ use spectrum_core::AppSettings;
 use spectrum_core::settings::UiLanguage;
 use spectrum_i18n::Locale;
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 static PINNED: OnceLock<Locale> = OnceLock::new();
+/// Whether the locale last shown is zh-TW, for [`current`].
+static ZH_TW: AtomicBool = AtomicBool::new(false);
+
+/// The locale last shown, for words made where there is no `App` (file actions on the background
+/// executor). Views use `spectrum_ui::tr` instead.
+pub fn current() -> Locale {
+    if ZH_TW.load(Ordering::Relaxed) {
+        Locale::ZhTw
+    } else {
+        Locale::EnAu
+    }
+}
+
+fn remember(locale: Locale) {
+    ZH_TW.store(locale == Locale::ZhTw, Ordering::Relaxed);
+}
 
 /// Shows every window in `locale` whatever the setting says: the snapshot harness's
 /// `SPECTRUM_SNAPSHOT_LOCALE`. The first pin holds for the process.
 pub fn pin(locale: Locale) {
-    let _ = PINNED.set(locale);
+    if PINNED.set(locale).is_ok() {
+        remember(locale);
+    }
 }
 
 /// The locale `language` shows: Auto asks the system (its first language Spectrum has).
@@ -28,9 +47,15 @@ pub fn resolve(language: UiLanguage) -> Locale {
 /// new language.
 pub fn apply(settings: &AppSettings, cx: &mut App) {
     let locale = resolve(settings.ui_language);
+    remember(locale);
     if spectrum_ui::set_locale(locale, cx) && cx.get_menus().is_some_and(|m| !m.is_empty()) {
         crate::menus::show(cx);
     }
+}
+
+/// The words this platform uses: Finder or File Explorer, the Bin or the Recycle Bin.
+pub const fn per_os(mac: spectrum_i18n::shell::Key, windows: spectrum_i18n::shell::Key) -> spectrum_i18n::shell::Key {
+    if cfg!(windows) { windows } else { mac }
 }
 
 /// A Tools panel tab's name: its strip and the palette's "Tools: …" rows.

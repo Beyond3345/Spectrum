@@ -4,7 +4,10 @@
 use super::files::{self, FileItem};
 use super::{FileKind, NameFor, WorkspaceView};
 use crate::actions::{EditDiagram, MoveFileToBin, NewFile, NewFolder, RefreshFiles, RenameFile};
-use crate::file_ops::{self, BIN};
+use crate::file_ops;
+use crate::locale::per_os;
+use spectrum_i18n::shell::Key as K;
+use spectrum_ui::{tr, tr_fill};
 use gpui_kit::{
     AnyElement, Context, Focusable, FontWeight, Hsla, IntoElement, MouseButton, ParentElement,
     PathPromptOptions, Styled, WeakEntity, Window, div, prelude::*, px,
@@ -20,11 +23,7 @@ use spectrum_ui::{
 use std::path::{Path, PathBuf};
 
 /// What the platform calls the file manager (the label Home's project menu uses).
-const FILE_MANAGER: &str = if cfg!(windows) {
-    "Show in File Explorer"
-} else {
-    "Show in Finder"
-};
+const FILE_MANAGER: K = per_os(K::ShowInFinder, K::ShowInFileExplorer);
 
 /// A row's line icon in the calm pastels Blueprint 1 gives it: sources coral, `.bib` teal,
 /// diagrams and the `diagrams/` folder green, images apricot, other folders and files grey
@@ -76,23 +75,25 @@ fn menu(
     folder: PathBuf,
     reveal: Option<PathBuf>,
     set_main: Option<PathBuf>,
+    cx: &gpui_kit::App,
 ) -> PopupMenu {
     let menu = if diagram {
-        menu.menu("Edit diagram", Box::new(EditDiagram)).separator()
+        menu.menu(tr(cx, K::EditDiagram), Box::new(EditDiagram))
+            .separator()
     } else {
         menu
     };
     let new_bib = {
         let entity = entity.clone();
         let folder = folder.clone();
-        PopupMenuItem::new("New .bib…").on_click(move |_, window, cx| {
+        PopupMenuItem::new(tr(cx, K::NewBib)).on_click(move |_, window, cx| {
             let _ = entity.update(cx, |this, cx| this.new_bib(&folder, window, cx));
         })
     };
     let upload_files = {
         let entity = entity.clone();
         let folder = folder.clone();
-        PopupMenuItem::new("Upload files…").on_click(move |_, window, cx| {
+        PopupMenuItem::new(tr(cx, K::UploadFiles)).on_click(move |_, window, cx| {
             let _ = entity.update(cx, |_, cx| {
                 WorkspaceView::upload(&folder, false, window, cx);
             });
@@ -100,20 +101,20 @@ fn menu(
     };
     let upload_folder = {
         let entity = entity.clone();
-        PopupMenuItem::new("Upload folder…").on_click(move |_, window, cx| {
+        PopupMenuItem::new(tr(cx, K::UploadFolder)).on_click(move |_, window, cx| {
             let _ = entity.update(cx, |_, cx| WorkspaceView::upload(&folder, true, window, cx));
         })
     };
     let menu = menu
-        .menu("New file…", Box::new(NewFile))
-        .menu("New folder…", Box::new(NewFolder))
+        .menu(tr(cx, K::CmdNewFile), Box::new(NewFile))
+        .menu(tr(cx, K::CmdNewFolder), Box::new(NewFolder))
         .item(new_bib)
         .separator()
         .item(upload_files)
         .item(upload_folder);
     let set_main = set_main.map(|rel| {
         let entity = entity.clone();
-        PopupMenuItem::new("Set as main file").on_click(move |_, window, cx| {
+        PopupMenuItem::new(tr(cx, K::SetAsMainFile)).on_click(move |_, window, cx| {
             let _ = entity.update(cx, |this, cx| this.set_main_file(&rel, window, cx));
         })
     });
@@ -124,18 +125,24 @@ fn menu(
         } else {
             menu
         };
-        menu.menu("Rename…", Box::new(RenameFile))
-            .menu(format!("Move to {BIN}…"), Box::new(MoveFileToBin))
+        menu.menu(tr(cx, K::RenameMenu), Box::new(RenameFile)).menu(
+            tr(cx, per_os(K::MoveToBinMenu, K::MoveToRecycleBinMenu)),
+            Box::new(MoveFileToBin),
+        )
     } else {
         menu
     };
     let menu = match reveal {
         Some(path) => menu
             .separator()
-            .item(PopupMenuItem::new(FILE_MANAGER).on_click(move |_, _, cx| cx.reveal_path(&path))),
+            .item(
+                PopupMenuItem::new(tr(cx, FILE_MANAGER))
+                    .on_click(move |_, _, cx| cx.reveal_path(&path)),
+            ),
         None => menu,
     };
-    menu.separator().menu("Refresh", Box::new(RefreshFiles))
+    menu.separator()
+        .menu(tr(cx, K::Refresh), Box::new(RefreshFiles))
 }
 
 impl WorkspaceView {
@@ -236,8 +243,8 @@ impl WorkspaceView {
             let _ = this.update_in(cx, |this, window, cx| match made {
                 Ok(paths) if paths.is_empty() => {
                     let notice = UserNotice::new(
-                        "Nothing was uploaded",
-                        "Links, .git, .spectrum and .DS_Store are skipped.",
+                        tr(cx, K::NothingUploaded),
+                        tr(cx, K::NothingUploadedDetail),
                     );
                     show_notice(window, cx, &notice, Tone::Info);
                 }
@@ -247,11 +254,15 @@ impl WorkspaceView {
                         this.reveal(first, cx);
                     }
                     let line = match paths.as_slice() {
-                        [one] => format!(
-                            "Uploaded “{}”",
-                            one.file_name().unwrap_or(one.as_os_str()).to_string_lossy()
+                        [one] => tr_fill(
+                            cx,
+                            K::UploadedOne,
+                            &[(
+                                "name",
+                                &one.file_name().unwrap_or(one.as_os_str()).to_string_lossy(),
+                            )],
                         ),
-                        _ => format!("Uploaded {} items", paths.len()),
+                        _ => tr_fill(cx, K::UploadedMany, &[("count", &paths.len())]),
                     };
                     this.refresh(window, cx);
                     show_notice(window, cx, &UserNotice::new(line, ""), Tone::Success);
@@ -328,7 +339,7 @@ impl WorkspaceView {
                     r.count(item.children)
                 })
                 .when(self.main_file.as_ref() == Some(&item.rel), |r| {
-                    r.badge("Main")
+                    r.badge(tr(cx, K::BadgeMain))
                 })
                 // a conflicted copy (a pull's or a sync app's), which the banner offers
                 .when(
@@ -336,7 +347,7 @@ impl WorkspaceView {
                         && self
                             .conflict_copies()
                             .contains_key(&super::compile::slashed(&item.rel)),
-                    |r| r.badge("Copy"),
+                    |r| r.badge(tr(cx, K::BadgeCopy)),
                 )
                 .active(self.open_file.as_ref() == Some(&item.rel))
                 .selected(self.selected.as_ref() == Some(&item.rel))
@@ -363,7 +374,7 @@ impl WorkspaceView {
                 .child(row);
             rows.push(
                 self.drag_row(wrapper, item, !filtering, theme, cx)
-                    .context_menu(move |m, _, _| {
+                    .context_menu(move |m, _, cx| {
                         menu(
                             m,
                             true,
@@ -372,6 +383,7 @@ impl WorkspaceView {
                             folder.clone(),
                             Some(reveal.clone()),
                             set_main.clone(),
+                            cx,
                         )
                     })
                     .into_any_element(),
@@ -384,7 +396,7 @@ impl WorkspaceView {
                     .py(px(6.))
                     .text_size(px(12.))
                     .text_color(theme.text_tertiary)
-                    .child(format!("No file matches “{query}”.")),
+                    .child(tr_fill(cx, K::NoFileMatches, &[("query", &query)])),
             )
         } else if self.loaded && self.items.is_empty() && !creating {
             Some(
@@ -393,7 +405,7 @@ impl WorkspaceView {
                     .py(px(6.))
                     .text_size(px(12.))
                     .text_color(theme.text_tertiary)
-                    .child("No files yet. New file makes one."),
+                    .child(tr(cx, K::NoFilesYet)),
             )
         } else {
             None
@@ -414,7 +426,9 @@ impl WorkspaceView {
             .children(empty)
             .children(self.text_search_section(theme, cx));
         Self::drop_on_list(list, cx)
-            .context_menu(move |m, _, _| menu(m, false, false, &entity, PathBuf::new(), None, None))
+            .context_menu(move |m, _, cx| {
+                menu(m, false, false, &entity, PathBuf::new(), None, None, cx)
+            })
     }
 
     fn header(&self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -437,42 +451,42 @@ impl WorkspaceView {
             )
             .child(
                 IconButton::plain("new-file", SpectrumIcon::FilePlus, theme)
-                    .tooltip("New file")
+                    .tooltip(tr(cx, K::TipNewFile))
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.begin_naming(NameFor::NewFile, window, cx);
                     })),
             )
             .child(
                 IconButton::plain("new-folder", SpectrumIcon::FolderPlus, theme)
-                    .tooltip("New folder")
+                    .tooltip(tr(cx, K::TipNewFolder))
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.begin_naming(NameFor::NewFolder, window, cx);
                     })),
             )
             .child(
                 IconButton::plain("refresh", SpectrumIcon::Refresh, theme)
-                    .tooltip("Refresh")
+                    .tooltip(tr(cx, K::Refresh))
                     .on_click(cx.listener(|this, _, window, cx| this.refresh(window, cx))),
             )
             .child({
                 let entity = cx.entity().downgrade();
                 icon_menu_button(
                     "files-actions",
-                    "Files actions",
+                    tr(cx, K::FilesActions),
                     more_dots(theme.text_tertiary),
-                    move |menu, _, _| {
+                    move |menu, _, cx| {
                         let expand = entity.clone();
                         let collapse = entity.clone();
                         let upload_files = entity.clone();
                         let upload_folder = entity.clone();
-                        menu.item(PopupMenuItem::new("Upload files…").on_click(
+                        menu.item(PopupMenuItem::new(tr(cx, K::UploadFiles)).on_click(
                             move |_, window, cx| {
                                 let _ = upload_files.update(cx, |_, cx| {
                                     Self::upload(Path::new(""), false, window, cx);
                                 });
                             },
                         ))
-                        .item(PopupMenuItem::new("Upload folder…").on_click(
+                        .item(PopupMenuItem::new(tr(cx, K::UploadFolder)).on_click(
                             move |_, window, cx| {
                                 let _ = upload_folder.update(cx, |_, cx| {
                                     Self::upload(Path::new(""), true, window, cx);
@@ -480,11 +494,11 @@ impl WorkspaceView {
                             },
                         ))
                         .separator()
-                        .item(PopupMenuItem::new("Expand all").on_click(move |_, _, cx| {
+                        .item(PopupMenuItem::new(tr(cx, K::ExpandAll)).on_click(move |_, _, cx| {
                             let _ = expand.update(cx, Self::expand_all);
                         }))
                         .item(
-                            PopupMenuItem::new("Collapse all").on_click(move |_, _, cx| {
+                            PopupMenuItem::new(tr(cx, K::CollapseAll)).on_click(move |_, _, cx| {
                                 let _ = collapse.update(cx, Self::collapse_all);
                             }),
                         )
@@ -524,12 +538,10 @@ impl WorkspaceView {
         theme: &SpectrumTheme,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        let file = self
-            .open_file
-            .as_ref()
-            .and_then(|f| f.file_name())
-            .map(|n| format!(" · {}", n.to_string_lossy()))
-            .unwrap_or_default();
+        let title = match self.open_file.as_ref().and_then(|f| f.file_name()) {
+            Some(n) => tr_fill(cx, K::OutlineOf, &[("file", &n.to_string_lossy())]),
+            None => tr(cx, K::Outline).to_owned(),
+        };
         let open = self.outline_open;
         let hover = theme.bg_hover;
         div()
@@ -559,7 +571,7 @@ impl WorkspaceView {
                             .flex_1()
                             .min_w_0()
                             .truncate()
-                            .child(format!("Outline{file}")),
+                            .child(title),
                     )
                     .child(icon(
                         if open {
@@ -624,11 +636,14 @@ impl WorkspaceView {
                                     .pb(px(4.))
                                     .text_size(px(12.))
                                     .text_color(theme.text_tertiary)
-                                    .child(if self.editor().is_some() {
-                                        "No headings in this file."
-                                    } else {
-                                        "Open a document to see its headings."
-                                    }),
+                                    .child(tr(
+                                        cx,
+                                        if self.editor().is_some() {
+                                            K::NoHeadings
+                                        } else {
+                                            K::OpenForHeadings
+                                        },
+                                    )),
                             )
                         }),
                 )
@@ -636,7 +651,7 @@ impl WorkspaceView {
     }
 
     /// The Settings entry under the Outline.
-    fn settings_row(theme: &SpectrumTheme) -> impl IntoElement + use<> {
+    fn settings_row(theme: &SpectrumTheme, cx: &gpui_kit::App) -> impl IntoElement + use<> {
         let hover = theme.bg_hover;
         div()
             .flex_none()
@@ -657,7 +672,13 @@ impl WorkspaceView {
                     .hover(move |s| s.bg(hover))
                     .cursor_pointer()
                     .child(icon(SpectrumIcon::Settings, 14., theme.text_tertiary))
-                    .child(div().flex_1().child("Settings"))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .child(tr(cx, K::SidebarSettings)),
+                    )
                     // the app's version lives here, not in the title bar
                     .child(
                         div()
@@ -702,7 +723,7 @@ impl WorkspaceView {
                 .into_any_element(),
             SidebarTab::Todos => self.todos_tab().into_any_element(),
             tab @ SidebarTab::Research => {
-                let comes = "Opening Research…";
+                let comes = tr(cx, K::OpeningResearch);
                 div()
                     .flex_1()
                     .min_h_0()
@@ -736,6 +757,6 @@ impl WorkspaceView {
             .child(tabs)
             .child(body)
             .child(self.outline_dock(theme, cx))
-            .child(Self::settings_row(theme))
+            .child(Self::settings_row(theme, cx))
     }
 }
