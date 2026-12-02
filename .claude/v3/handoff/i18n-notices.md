@@ -31,4 +31,4 @@ notes and regions. Then merge main, scoped checks, report.
 ## Terms chosen beyond the glossary
 壓縮檔 (archive), 鑰匙圈 (keychain), 代理伺服器 (proxy), 範本 (template), 參照 (file references),
 總和檢查碼 (checksum), 發行頁面 (release page), 沙盒 (sandbox), 建置資料夾 (build folder),
-前置資料 (front matter), 第 N 遍 (TeX pass).
+前置資料 (front matter), 第 N 遍 (TeX pass); language names as macOS zh-TW (英文（澳洲）…).

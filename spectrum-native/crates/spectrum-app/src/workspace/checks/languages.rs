@@ -184,7 +184,10 @@ pub(super) fn spell_by_language(
             if checkers.accepts(&target, w) == Some(false) && !dotted {
                 out.push(spelling_lint(
                     range.start + word.start..range.start + word.end,
-                    format!("“{w}” isn’t in the {} dictionary.", language_name(&target)),
+                    spectrum_core::notice_fill(
+                        spectrum_core::notices::checkers::Key::NotInDictionary,
+                        &[("word", &w), ("dictionary", &language_name(&target))],
+                    ),
                     &target,
                     Vec::new(),
                 ));
