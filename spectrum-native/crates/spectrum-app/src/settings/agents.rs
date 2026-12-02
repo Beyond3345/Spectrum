@@ -15,11 +15,13 @@ use spectrum_ai::agents::{
 };
 use spectrum_core::AppPaths;
 use spectrum_core::keystore::{KeyStore, SystemSecretStore};
+use spectrum_i18n::Message as _;
+use spectrum_i18n::settings::Key as S;
 use spectrum_theme::{RADIUS_CARD, SpectrumTheme, ToolbarSlot};
 use spectrum_ui::input::Input;
 use spectrum_ui::{
     IconName, PillButton, SpectrumIcon, Tone, choice_menu, confirm, field_box, icon,
-    setting_heading, setting_row, toggle,
+    setting_heading, setting_row, toggle, tr, tr_fill,
 };
 use std::rc::Rc;
 use std::sync::Arc;
@@ -119,6 +121,15 @@ pub(crate) fn unconfined_notice(theme: &SpectrumTheme) -> gpui_kit::Div {
         .child(div().flex_1().min_w_0().child(words::UNCONFINED))
 }
 
+/// What an agent's key is called (`profile.key_word()`): in a menu, in its field, as its row.
+fn key_words(word: &str) -> (S, S, S) {
+    if word == "API key" {
+        (S::ApiKey, S::PasteApiKey, S::ApiKey)
+    } else {
+        (S::PersonalAccessToken, S::PasteAccessToken, S::AccessToken)
+    }
+}
+
 fn tilde(path: &std::path::Path) -> String {
     let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"));
     match home.and_then(|h| path.strip_prefix(h).ok().map(std::path::Path::to_path_buf)) {
@@ -128,6 +139,15 @@ fn tilde(path: &std::path::Path) -> String {
 }
 
 type Job = Box<dyn FnOnce(&LocalAgents) -> Result<Option<String>, String> + Send>;
+
+/// What Copy existing login says it copied.
+fn copied_logins(n: usize, locale: spectrum_i18n::Locale) -> String {
+    if n == 1 {
+        S::CopiedLogin.text(locale).to_owned()
+    } else {
+        S::CopiedLogins.fill(locale, &[("count", &n)])
+    }
+}
 
 impl SettingsView {
     fn agents(&self) -> LocalAgents {
@@ -182,19 +202,15 @@ impl SettingsView {
             let _ = this.update_in(cx, |this, window, cx| {
                 this.state.agents.busy = None;
                 match done {
-                    Ok(Some(said)) => Self::say(
-                        window,
-                        cx,
-                        &spectrum_core::UserNotice::new("Done", said),
-                        Tone::Success,
-                    ),
+                    Ok(Some(said)) => {
+                        let notice = spectrum_core::UserNotice::new(tr(cx, S::Done), said);
+                        Self::say(window, cx, &notice, Tone::Success);
+                    }
                     Ok(None) => {}
-                    Err(why) => Self::say(
-                        window,
-                        cx,
-                        &spectrum_core::UserNotice::new("That didn’t work", why),
-                        Tone::Error,
-                    ),
+                    Err(why) => {
+                        let notice = spectrum_core::UserNotice::new(tr(cx, S::DidntWork), why);
+                        Self::say(window, cx, &notice, Tone::Error);
+                    }
                 }
                 this.forget_fields("agent-");
                 this.load_agents(cx);
@@ -213,7 +229,7 @@ impl SettingsView {
     ) {
         self.agent_job(
             id,
-            "Saving…",
+            tr(cx, S::Saving),
             Box::new(move |a| a.save(id, &setup).map(|()| None).map_err(|e| e.to_string())),
             window,
             cx,
@@ -225,19 +241,15 @@ impl SettingsView {
         if self.state.agents.busy.is_some() {
             return;
         }
-        self.state.agents.busy = Some((id, "Testing…"));
+        self.state.agents.busy = Some((id, tr(cx, S::Testing)));
         let agents = self.agents();
         cx.spawn_in(window, async move |this, cx| {
             let done = spawn_tokio(async move { agents.test(id).await }).await;
             let _ = this.update_in(cx, |this, window, cx| {
                 this.state.agents.busy = None;
                 if let Ok(Err(why)) = done {
-                    Self::say(
-                        window,
-                        cx,
-                        &spectrum_core::UserNotice::new("That didn’t work", why),
-                        Tone::Error,
-                    );
+                    let notice = spectrum_core::UserNotice::new(tr(cx, S::DidntWork), why);
+                    Self::say(window, cx, &notice, Tone::Error);
                 }
                 this.load_agents(cx);
             });
@@ -253,46 +265,51 @@ impl SettingsView {
         let id = entry.id();
         let update = entry.adapter_installed.is_some();
         let message = match &entry.adapter_installed {
-            Some(old) => format!(
-                "Spectrum replaces {} {old} with {}, from npm with its install scripts off, checked against the versions it pins ({}).",
-                a.package, a.version, a.size
+            Some(old) => tr_fill(
+                cx,
+                S::AdapterReplaces,
+                &[
+                    ("package", &a.package),
+                    ("old", old),
+                    ("version", &a.version),
+                    ("size", &a.size),
+                ],
             ),
-            None => format!(
-                "Spectrum installs {} {} ({}) from npm with its install scripts off, checked against the versions it pins. It runs inside isolation like the agent.",
-                a.package, a.version, a.size
+            None => tr_fill(
+                cx,
+                S::AdapterInstalls,
+                &[
+                    ("package", &a.package),
+                    ("version", &a.version),
+                    ("size", &a.size),
+                ],
             ),
         };
         let view = cx.entity().downgrade();
-        confirm(
-            window,
-            cx,
-            format!(
-                "{} the {} adapter?",
-                if update { "Update" } else { "Install" },
-                entry.name()
-            ),
-            message,
-            if update { "Update" } else { "Install" }.into(),
-            move |window, cx| {
-                let _ = view.update(cx, |v, cx| {
-                    v.agent_job(
-                        id,
-                        if update {
-                            "Updating…"
-                        } else {
-                            "Installing…"
-                        },
-                        Box::new(move |a| {
-                            a.install_adapter(id)
-                                .map(|()| None)
-                                .map_err(|e| e.to_string())
-                        }),
-                        window,
-                        cx,
-                    );
-                });
-            },
+        let (title, ok) = if update {
+            (S::AdapterUpdateAsk, S::Update)
+        } else {
+            (S::AdapterInstallAsk, S::Install)
+        };
+        let (title, ok) = (
+            tr_fill(cx, title, &[("name", &entry.name())]),
+            tr(cx, ok).into(),
         );
+        confirm(window, cx, title, message, ok, move |window, cx| {
+            let _ = view.update(cx, |v, cx| {
+                v.agent_job(
+                    id,
+                    tr(cx, if update { S::Updating } else { S::Installing }),
+                    Box::new(move |a| {
+                        a.install_adapter(id)
+                            .map(|()| None)
+                            .map_err(|e| e.to_string())
+                    }),
+                    window,
+                    cx,
+                );
+            });
+        });
     }
 
     fn agent_choose(id: &'static str, window: &mut Window, cx: &mut Context<Self>) {
@@ -300,7 +317,7 @@ impl SettingsView {
             files: true,
             directories: cfg!(target_os = "macos"),
             multiple: false,
-            prompt: Some("Choose".into()),
+            prompt: Some(tr(cx, S::Choose).into()),
         });
         cx.spawn_in(window, async move |this, cx| {
             if let Ok(Ok(Some(files))) = picked.await
@@ -330,22 +347,20 @@ impl SettingsView {
             Action::Test => self.agent_test(id, window, cx),
             Action::Install | Action::Update => Self::agent_install(entry, window, cx),
             Action::Choose => Self::agent_choose(id, window, cx),
-            Action::Copy => self.agent_job(
-                id,
-                "Copying…",
-                Box::new(move |a| {
-                    a.import_login(id)
-                        .map(|n| {
-                            Some(format!(
-                                "Copied {n} login file{}. Press Test.",
-                                if n == 1 { "" } else { "s" }
-                            ))
-                        })
-                        .map_err(|e| e.to_string())
-                }),
-                window,
-                cx,
-            ),
+            Action::Copy => {
+                let (copying, locale) = (tr(cx, S::Copying), spectrum_ui::locale(cx));
+                self.agent_job(
+                    id,
+                    copying,
+                    Box::new(move |a| {
+                        a.import_login(id)
+                            .map(|n| Some(copied_logins(n, locale)))
+                            .map_err(|e| e.to_string())
+                    }),
+                    window,
+                    cx,
+                );
+            }
             Action::Key => {
                 self.state.agents.open = Some(id);
                 cx.notify();
@@ -366,22 +381,19 @@ impl SettingsView {
         let isolated = agents.isolated();
         // AG53: on Windows the row also says what local agents don't get there
         let sandbox = if agents.places().platform() == Platform::Windows {
-            format!(
-                "Agents run in Windows isolation (AppContainer or a low-integrity token), each in a home of its own. {}",
-                words::WINDOWS_LIMITS
-            )
+            tr_fill(cx, S::SandboxWindows, &[("limits", &words::WINDOWS_LIMITS)])
         } else {
-            "Agents run in macOS isolation (Seatbelt), each in a home of its own".to_owned()
+            tr(cx, S::SandboxMac).to_owned()
         };
         let mut out = div().flex().flex_col().child(setting_row(
             theme,
-            "Sandbox",
+            tr(cx, S::Sandbox),
             sandbox,
             found,
             spectrum_ui::status_chip(
                 theme,
                 isolated,
-                if isolated { "Active" } else { "Unavailable" },
+                tr(cx, if isolated { S::Active } else { S::Unavailable }),
             ),
         ));
         let Some(list) = self.state.agents.list.clone() else {
@@ -389,7 +401,7 @@ impl SettingsView {
                 .child(setting_row(
                     theme,
                     field.label,
-                    "Looking for agents on this computer…",
+                    tr(cx, S::LookingAgents),
                     false,
                     div(),
                 ))
@@ -408,7 +420,7 @@ impl SettingsView {
                         .pb(px(6.))
                         .text_size(px(11.))
                         .text_color(theme.text_secondary)
-                        .child("These appear in the agent workspace."),
+                        .child(tr(cx, S::AgentsAppear)),
                 );
             }
             for entry in members {
@@ -459,11 +471,14 @@ impl SettingsView {
                             .child(div().font_weight(FontWeight::SEMIBOLD).child(entry.name()))
                             .child(div().text_color(theme.text_tertiary).child(format!(
                                 "· {} · {}",
-                                if entry.profile.adapter.is_some() {
-                                    "ACP adapter"
-                                } else {
-                                    "Native ACP"
-                                },
+                                tr(
+                                    cx,
+                                    if entry.profile.adapter.is_some() {
+                                        S::AcpAdapter
+                                    } else {
+                                        S::NativeAcp
+                                    }
+                                ),
                                 entry.profile.support().label()
                             ))),
                     )
@@ -477,18 +492,21 @@ impl SettingsView {
             .child(state_chip(theme, entry))
             .when(can_test, |d| {
                 d.child(
-                    PillButton::secondary(SharedString::from(format!("agent-test-{id}")), "Test")
-                        .disabled(busy.is_some())
-                        .on_click(
-                            cx.listener(move |this, _, window, cx| this.agent_test(id, window, cx)),
-                        ),
+                    PillButton::secondary(
+                        SharedString::from(format!("agent-test-{id}")),
+                        tr(cx, S::Test),
+                    )
+                    .disabled(busy.is_some())
+                    .on_click(
+                        cx.listener(move |this, _, window, cx| this.agent_test(id, window, cx)),
+                    ),
                 )
             })
             .when(entry.profile.planned.is_none(), |d| {
                 d.child(
                     PillButton::secondary(
                         SharedString::from(format!("agent-open-{id}")),
-                        if open { "Done" } else { "Set up" },
+                        tr(cx, if open { S::Done } else { S::McpSetUp }),
                     )
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.state.agents.open = if this.state.agents.open == Some(id) {
@@ -535,7 +553,13 @@ impl SettingsView {
         let mut out = div().flex().flex_col();
         if let Some(why) = p.unavailable() {
             return out
-                .child(setting_row(theme, "Unavailable", why, false, div()))
+                .child(setting_row(
+                    theme,
+                    tr(cx, S::Unavailable),
+                    why,
+                    false,
+                    div(),
+                ))
                 .into_any_element();
         }
         // the one next step
@@ -545,7 +569,7 @@ impl SettingsView {
                 control = control.child(
                     PillButton::secondary(
                         SharedString::from(format!("agent-copy-{id}")),
-                        "Copy command",
+                        tr(cx, S::CopyCommand),
                     )
                     .on_click(move |_, _, cx: &mut App| {
                         cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(code.clone()));
@@ -554,11 +578,11 @@ impl SettingsView {
             }
             if let Some(action) = step.action.filter(|a| *a != Action::Key) {
                 let label = match action {
-                    Action::Test => "Test",
-                    Action::Install => "Install adapter",
-                    Action::Update => "Update adapter",
-                    Action::Copy => "Copy existing login",
-                    Action::Choose => "Choose the program…",
+                    Action::Test => tr(cx, S::Test),
+                    Action::Install => tr(cx, S::InstallAdapter),
+                    Action::Update => tr(cx, S::UpdateAdapter),
+                    Action::Copy => tr(cx, S::CopyLogin),
+                    Action::Choose => tr(cx, S::ChooseProgram),
                     Action::Key => "",
                 };
                 let e = entry.clone();
@@ -574,16 +598,22 @@ impl SettingsView {
                 Some(code) => format!("{} {code}", step.text),
                 None => step.text.clone(),
             };
-            out = out.child(setting_row(theme, "Next step", help, false, control));
+            out = out.child(setting_row(
+                theme,
+                tr(cx, S::NextStep),
+                help,
+                false,
+                control,
+            ));
         }
         // the program
         let program = entry.found.as_ref().map_or_else(
-            || "Not found".to_owned(),
+            || tr(cx, S::ToolMissing).to_owned(),
             |f| format!("{} · {}", words::source_text(entry), tilde(&f.program)),
         );
         out = out.child(setting_row(
             theme,
-            "Program",
+            tr(cx, S::Program),
             program,
             false,
             div()
@@ -592,7 +622,7 @@ impl SettingsView {
                 .child(
                     PillButton::secondary(
                         SharedString::from(format!("agent-choose-{id}")),
-                        "Choose…",
+                        tr(cx, S::ChooseMore),
                     )
                     .disabled(busy)
                     .on_click(
@@ -603,7 +633,7 @@ impl SettingsView {
                     d.child(
                         PillButton::secondary(
                             SharedString::from(format!("agent-found-{id}")),
-                            "Use the one found",
+                            tr(cx, S::UseFound),
                         )
                         .disabled(busy)
                         .on_click(cx.listener(
@@ -620,7 +650,7 @@ impl SettingsView {
         ));
         let test = words::test_sentence(entry);
         if !test.is_empty() {
-            out = out.child(setting_row(theme, "Last Test", test, false, div()));
+            out = out.child(setting_row(theme, tr(cx, S::LastTest), test, false, div()));
         }
         // the adapter Spectrum pins
         if let Some(a) = p.adapter {
@@ -628,19 +658,30 @@ impl SettingsView {
                 .and_then(|s| s.action)
                 .is_some_and(|a| matches!(a, Action::Install | Action::Update));
             let installed = match &entry.adapter_installed {
-                Some(v) if v == a.version => format!("Installed by Spectrum: {v}"),
-                Some(v) => format!("Installed {v}, needs {}", a.version),
-                None => "Not installed".to_owned(),
+                Some(v) if v == a.version => tr_fill(cx, S::InstalledBySpectrum, &[("version", v)]),
+                Some(v) => tr_fill(
+                    cx,
+                    S::InstalledNeeds,
+                    &[("version", v), ("needed", &a.version)],
+                ),
+                None => tr(cx, S::NotInstalled).to_owned(),
             };
             let e = entry.clone();
             out = out.child(setting_row(
                 theme,
-                "ACP adapter",
+                tr(cx, S::AcpAdapter),
                 format!(
                     "{} {} · {} · {} · {installed}",
                     a.package,
                     a.version,
-                    if a.official { "Official" } else { "Community" },
+                    tr(
+                        cx,
+                        if a.official {
+                            S::Official
+                        } else {
+                            S::Community
+                        }
+                    ),
                     a.size
                 ),
                 false,
@@ -654,11 +695,14 @@ impl SettingsView {
                             d.child(
                                 PillButton::secondary(
                                     SharedString::from(format!("agent-install-{id}")),
-                                    if entry.adapter_installed.is_some() {
-                                        "Update adapter"
-                                    } else {
-                                        "Install adapter"
-                                    },
+                                    tr(
+                                        cx,
+                                        if entry.adapter_installed.is_some() {
+                                            S::UpdateAdapter
+                                        } else {
+                                            S::InstallAdapter
+                                        },
+                                    ),
                                 )
                                 .disabled(busy)
                                 .on_click(cx.listener(
@@ -671,14 +715,14 @@ impl SettingsView {
                         d.child(
                             PillButton::danger(
                                 SharedString::from(format!("agent-remove-{id}")),
-                                "Remove",
+                                tr(cx, S::Remove),
                             )
                             .disabled(busy)
                             .on_click(cx.listener(
                                 move |this, _, window, cx| {
                                     this.agent_job(
                                         id,
-                                        "Removing…",
+                                        tr(cx, S::Removing),
                                         Box::new(move |a| {
                                             a.remove_adapter(id)
                                                 .map(|()| None)
@@ -695,39 +739,38 @@ impl SettingsView {
         }
         // sign-in: the agent's own command, the copied login, the key
         if entry.can_import {
-            let help = if entry.login_copied {
-                "A copied login is in Spectrum."
-            } else if entry.login_found {
-                "A login was found on this computer. Spectrum copies it into the agent’s own home only when you ask."
-            } else {
-                "No login was found on this computer."
-            };
+            let help = tr(
+                cx,
+                if entry.login_copied {
+                    S::LoginCopied
+                } else if entry.login_found {
+                    S::LoginFound
+                } else {
+                    S::LoginMissing
+                },
+            );
             let help = match p.sign_in {
-                Some(cmd) => format!("{help} Sign in with: {cmd}"),
+                Some(cmd) => tr_fill(cx, S::SignInCommand, &[("help", &help), ("command", &cmd)]),
                 None => help.to_owned(),
             };
             out = out.child(setting_row(
                 theme,
-                "Login",
+                tr(cx, S::Login),
                 help,
                 false,
                 PillButton::secondary(
                     SharedString::from(format!("agent-login-{id}")),
-                    "Copy existing login",
+                    tr(cx, S::CopyLogin),
                 )
                 .disabled(busy || !entry.login_found)
                 .on_click(cx.listener(move |this, _, window, cx| {
+                    let locale = spectrum_ui::locale(cx);
                     this.agent_job(
                         id,
-                        "Copying…",
+                        tr(cx, S::Copying),
                         Box::new(move |a| {
                             a.import_login(id)
-                                .map(|n| {
-                                    Some(format!(
-                                        "Copied {n} login file{}. Press Test.",
-                                        if n == 1 { "" } else { "s" }
-                                    ))
-                                })
+                                .map(|n| Some(copied_logins(n, locale)))
                                 .map_err(|e| e.to_string())
                         }),
                         window,
@@ -737,20 +780,24 @@ impl SettingsView {
             ));
         }
         if let Some(with) = entry.sign_in_with.as_deref() {
-            let login_word = if id == "codex" {
-                "ChatGPT login"
-            } else {
-                "Copied login"
-            };
+            let login_word = tr(
+                cx,
+                if id == "codex" {
+                    S::ChatGptLogin
+                } else {
+                    S::CopiedLoginChoice
+                },
+            );
+            let key_word = tr(cx, key_words(p.key_word()).0);
             out = out.child(setting_row(
                 theme,
-                "Sign in with",
-                "Both are in Spectrum: choose which the agent uses",
+                tr(cx, S::SignInWith),
+                tr(cx, S::SignInWithHelp),
                 false,
                 choice_menu(
                     SharedString::from(format!("agent-with-{id}")),
                     theme,
-                    vec![login_word.into(), p.key_word().to_owned().into()],
+                    vec![login_word.into(), key_word.into()],
                     Some(usize::from(with == "key")),
                     {
                         let view = cx.entity().downgrade();
@@ -780,15 +827,12 @@ impl SettingsView {
                     );
                 }
             });
-            let placeholder = if entry.has_key {
-                "Saved on this computer".to_owned()
-            } else {
-                format!("Paste your {}", p.key_word())
-            };
+            let (_, paste, row) = key_words(p.key_word());
+            let placeholder = tr(cx, if entry.has_key { S::SavedHere } else { paste });
             let key = self.input(
                 format!("agent-key-{id}"),
                 "",
-                &placeholder,
+                placeholder,
                 true,
                 commit,
                 window,
@@ -796,15 +840,8 @@ impl SettingsView {
             );
             out = out.child(setting_row(
                 theme,
-                if p.key_word() == "API key" {
-                    "API key"
-                } else {
-                    "Access token"
-                },
-                format!(
-                    "Kept in the key store, given to the agent as {}",
-                    entry.key_env
-                ),
+                tr(cx, row),
+                tr_fill(cx, S::KeptAsEnv, &[("env", &entry.key_env)]),
                 false,
                 div()
                     .flex()
@@ -815,7 +852,7 @@ impl SettingsView {
                         d.child(
                             PillButton::secondary(
                                 SharedString::from(format!("agent-forget-{id}")),
-                                "Remove",
+                                tr(cx, S::Remove),
                             )
                             .disabled(busy)
                             .on_click(cx.listener(
@@ -837,6 +874,7 @@ impl SettingsView {
     }
 
     /// Network access: held to its list or any host, the hosts the user added, its own server's port.
+    #[allow(clippy::too_many_lines)] // the rule, its hosts and its own server, as drawn
     fn agent_network(
         &mut self,
         entry: &AgentEntry,
@@ -851,22 +889,19 @@ impl SettingsView {
             let view = cx.entity().downgrade();
             out = out.child(setting_row(
                 theme,
-                "Network access",
+                tr(cx, S::NetworkAccess),
                 if net.listed {
-                    format!(
-                        "{} hosts: its provider’s, Spectrum’s tools’ and yours. If a task fails to connect, choose Any host again.",
-                        net.all_hosts().len()
-                    )
+                    tr_fill(cx, S::ListedHostsHelp, &[("count", &net.all_hosts().len())])
                 } else if net.sure {
-                    "Any public HTTPS host. Its documentation lists the hosts it needs, so it can be held to them.".to_owned()
+                    tr(cx, S::AnyHostSure).to_owned()
                 } else {
-                    "Any public HTTPS host.".to_owned()
+                    tr(cx, S::AnyHttpsHost).to_owned()
                 },
                 false,
                 choice_menu(
                     SharedString::from(format!("agent-net-{id}")),
                     theme,
-                    vec!["Listed hosts only".into(), "Any host".into()],
+                    vec![tr(cx, S::ListedHostsOnly).into(), tr(cx, S::AnyHost).into()],
                     Some(usize::from(!net.listed)),
                     move |ix, window, cx: &mut App| {
                         let setup = Setup {
@@ -884,7 +919,7 @@ impl SettingsView {
                     if !host.is_empty() {
                         v.agent_job(
                             id,
-                            "Saving…",
+                            tr(cx, S::Saving),
                             Box::new(move |a| {
                                 a.allow_host(id, &host)
                                     .map(|_| None)
@@ -898,7 +933,7 @@ impl SettingsView {
                 let add = self.input(
                     format!("agent-host-{id}"),
                     "",
-                    "Add a host, such as gateway.example.com",
+                    tr(cx, S::AddHostHint),
                     false,
                     commit,
                     window,
@@ -925,13 +960,19 @@ impl SettingsView {
                 }
                 control =
                     control.child(field_box(theme, 200.).child(Input::new(&add).appearance(false)));
-                out = out.child(setting_row(theme, "Hosts you added", "", false, control));
+                out = out.child(setting_row(
+                    theme,
+                    tr(cx, S::HostsYouAdded),
+                    "",
+                    false,
+                    control,
+                ));
             }
         } else {
             out = out.child(setting_row(
                 theme,
-                "Network access",
-                "Any public HTTPS host: Windows can’t hold an agent to a list of hosts.",
+                tr(cx, S::NetworkAccess),
+                tr(cx, S::WindowsAnyHost),
                 false,
                 div(),
             ));
@@ -940,16 +981,17 @@ impl SettingsView {
             let view = cx.entity().downgrade();
             out = out.child(setting_row(
                 theme,
-                "Its own server",
-                format!(
-                    "Let {}’s {server} use a port on this computer",
-                    entry.name()
+                tr(cx, S::OwnServer),
+                tr_fill(
+                    cx,
+                    S::OwnServerHelp,
+                    &[("name", &entry.name()), ("server", &server)],
                 ),
                 false,
                 toggle(
                     SharedString::from(format!("agent-loopback-{id}")),
                     on,
-                    "Its own server",
+                    tr(cx, S::OwnServer),
                     move |on, window, cx: &mut App| {
                         let setup = Setup {
                             loopback: Some(*on),
@@ -979,8 +1021,8 @@ impl SettingsView {
                 if text.trim() == now {
                     return;
                 }
-                match serde_json::from_str::<Vec<String>>(text.trim()) {
-                    Ok(args) => v.agent_save(
+                if let Ok(args) = serde_json::from_str::<Vec<String>>(text.trim()) {
+                    v.agent_save(
                         id,
                         Setup {
                             args: Some(args),
@@ -988,16 +1030,11 @@ impl SettingsView {
                         },
                         window,
                         cx,
-                    ),
-                    Err(_) => Self::say(
-                        window,
-                        cx,
-                        &spectrum_core::UserNotice::new(
-                            "Not saved",
-                            "Launcher arguments must be a JSON list of strings, such as [\"acp\"].",
-                        ),
-                        Tone::Error,
-                    ),
+                    );
+                } else {
+                    let notice =
+                        spectrum_core::UserNotice::new(tr(cx, S::NotSaved), tr(cx, S::ArgsNotJson));
+                    Self::say(window, cx, &notice, Tone::Error);
                 }
             }
         });
@@ -1037,7 +1074,7 @@ impl SettingsView {
         let folders = self.input(
             format!("agent-paths-{id}"),
             &paths_now,
-            "None",
+            tr(cx, S::None),
             false,
             commit,
             window,
@@ -1047,18 +1084,18 @@ impl SettingsView {
         div()
             .flex()
             .flex_col()
-            .child(setting_heading(theme, "Advanced"))
+            .child(setting_heading(theme, tr(cx, S::Advanced)))
             .child(setting_row(
                 theme,
-                "Launcher arguments",
-                "A JSON list, after the program",
+                tr(cx, S::LauncherArgs),
+                tr(cx, S::LauncherArgsHelp),
                 false,
                 field_box(theme, 200.).child(Input::new(&args).appearance(false)),
             ))
             .child(setting_row(
                 theme,
-                "Runtime folders",
-                format!("More folders it may read, separated by {separator}"),
+                tr(cx, S::RuntimeFolders),
+                tr_fill(cx, S::RuntimeFoldersHelp, &[("separator", &separator)]),
                 false,
                 field_box(theme, 200.).child(Input::new(&folders).appearance(false)),
             ))

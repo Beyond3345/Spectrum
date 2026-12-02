@@ -1122,13 +1122,9 @@ Below threshold the drain current depends exponentially on the gate voltage \cit
             settle(cx);
             let view = cx.read(|cx| shell.read(cx).settings()).unwrap();
             save(cx, window, &format!("settings-appearance-{suffix}"));
-            for (pane, name) in [
-                (Pane::Providers, "providers"),
-                (Pane::Models, "models"),
-                (Pane::Shortcuts, "shortcuts"),
-                (Pane::Engines, "engines"),
-                (Pane::System, "system"),
-            ] {
+            // every pane, each in the language the pictures are in
+            for pane in Pane::ALL.into_iter().skip(1) {
+                let name = format!("{pane:?}").to_lowercase();
                 cx.update_window(window.into(), |_, window, cx| {
                     view.update(cx, |v, cx| v.show(pane, window, cx));
                 })
@@ -1168,7 +1164,8 @@ Below threshold the drain current depends exponentially on the gate voltage \cit
                 })
                 .unwrap();
             let narrow = narrow.unwrap();
-            for (pane, name) in [(Pane::Editor, "editor"), (Pane::Providers, "providers")] {
+            for pane in Pane::ALL {
+                let name = format!("{pane:?}").to_lowercase();
                 cx.update_window(small.into(), |_, window, cx| {
                     narrow.update(cx, |s, cx| s.show_settings(Some(pane), window, cx));
                 })

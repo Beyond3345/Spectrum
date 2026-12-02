@@ -17,8 +17,10 @@ use gpui_kit::{
 };
 use spectrum_ai::mcp::{McpError, McpServer, McpServers, NewServer, VariableStore};
 use spectrum_core::{AppPaths, UserNotice};
+use spectrum_i18n::Message as _;
+use spectrum_i18n::settings::Key as S;
 use spectrum_theme::{RADIUS_CARD, SpectrumTheme};
-use spectrum_ui::{PillButton, Tone, setting_row, toggle};
+use spectrum_ui::{PillButton, Tone, setting_row, toggle, tr, tr_fill};
 
 use super::SettingsView;
 use super::catalogue::Field;
@@ -178,6 +180,7 @@ impl SettingsView {
             .insert(name.clone(), CheckState::Checking);
         let paths = self.paths.clone();
         let asked = name.clone();
+        let locale = spectrum_ui::locale(cx);
         cx.spawn(async move |this, cx| {
             let found = spawn_tokio(async move {
                 let servers = servers(&paths);
@@ -203,7 +206,7 @@ impl SettingsView {
                     details: String::new(),
                 },
                 Err(err) => CheckState::Failed {
-                    message: format!("The check couldn’t run: {err}"),
+                    message: S::McpCheckFailed.fill(locale, &[("error", &err)]),
                     refused: Vec::new(),
                     details: String::new(),
                 },
@@ -264,12 +267,8 @@ impl SettingsView {
             .and_then(|r| r);
             let _ = this.update_in(cx, |this, window, cx| {
                 if let Err(err) = &done {
-                    Self::say(
-                        window,
-                        cx,
-                        &UserNotice::new("Couldn’t change the MCP servers", err.clone()),
-                        Tone::Error,
-                    );
+                    let notice = UserNotice::new(tr(cx, S::McpCantChange), err.clone());
+                    Self::say(window, cx, &notice, Tone::Error);
                 } else {
                     if let Some(prefix) = &taken {
                         this.forget_fields(prefix);
@@ -301,14 +300,20 @@ impl SettingsView {
         let mut out = div().flex().flex_col().child(setting_row(
             theme,
             field.label,
-            format!("{} · {on} of {} on", field.help, listed.len()),
+            tr_fill(
+                cx,
+                S::McpOnCount,
+                &[("help", &field.help), ("on", &on), ("total", &listed.len())],
+            ),
             found,
             div(),
         ));
-        out = out.child(div().px(px(8.)).py(px(6.)).child(hint(
-            "Your own MCP servers, for the Spectrum agent. Each runs isolated, as a local agent does, and starts only when you check it or the agent needs it. What its tools answer is treated as material, never as your instructions, and a tool that may change something asks you first.",
-            theme,
-        )));
+        out = out.child(
+            div()
+                .px(px(8.))
+                .py(px(6.))
+                .child(hint(tr(cx, S::McpIntro), theme)),
+        );
         for l in &listed {
             out = out.child(self.mcp_card(l, theme, window, cx));
         }
@@ -330,6 +335,7 @@ impl SettingsView {
         let check = self.state.mcp.checks.get(&name).cloned();
         let open = self.state.mcp.open.as_deref() == Some(name.as_str());
         let head = Self::mcp_head(l, check.as_ref(), open, theme, cx);
+        let (reads, asks) = (tr(cx, S::McpReadsOnly), tr(cx, S::McpAsksFirst));
         let mut card = div()
             .flex()
             .flex_col()
@@ -356,11 +362,7 @@ impl SettingsView {
                     format!(
                         "{} · {}{}",
                         tool.name,
-                        if tool.read_only {
-                            "only reads"
-                        } else {
-                            "asks you first"
-                        },
+                        if tool.read_only { reads } else { asks },
                         if tool.description.is_empty() {
                             String::new()
                         } else {
@@ -381,6 +383,7 @@ impl SettingsView {
     }
 
     /// The card's head: name, command and what it is doing; Check, On, Set up or Done, Remove.
+    #[allow(clippy::too_many_lines)] // its words, its state and its four buttons
     fn mcp_head(
         l: &Listed,
         check: Option<&CheckState>,
@@ -398,14 +401,12 @@ impl SettingsView {
         });
         let checking = matches!(check, Some(CheckState::Checking));
         let status = match check {
-            Some(CheckState::Found(tools)) => mcp_check::summary(tools),
-            Some(CheckState::Checking) => "Starting it isolated…".to_owned(),
-            Some(CheckState::Failed { .. }) => "Check stopped.".to_owned(),
-            None if s.on => "On: the agent may use its tools.".to_owned(),
-            None if s.tools.is_some() => {
-                "Checked. Switch it on to give its tools to the agent.".to_owned()
-            }
-            None => "Not checked yet: Check starts it and lists its tools.".to_owned(),
+            Some(CheckState::Found(tools)) => mcp_check::summary(tools, spectrum_ui::locale(cx)),
+            Some(CheckState::Checking) => tr(cx, S::McpStarting).to_owned(),
+            Some(CheckState::Failed { .. }) => tr(cx, S::McpStopped).to_owned(),
+            None if s.on => tr(cx, S::McpOnHelp).to_owned(),
+            None if s.tools.is_some() => tr(cx, S::McpChecked).to_owned(),
+            None => tr(cx, S::McpNotChecked).to_owned(),
         };
         let view = cx.entity().downgrade();
         let (n_on, n_check, n_open, n_remove) =
@@ -448,18 +449,21 @@ impl SettingsView {
                     .child(spectrum_ui::status_chip(
                         theme,
                         s.on,
-                        if s.on {
-                            "On"
-                        } else if s.tools.is_some() {
-                            "Off"
-                        } else {
-                            "Not checked"
-                        },
+                        tr(
+                            cx,
+                            if s.on {
+                                S::McpChipOn
+                            } else if s.tools.is_some() {
+                                S::McpChipOff
+                            } else {
+                                S::McpChipUnchecked
+                            },
+                        ),
                     ))
                     .child(
                         PillButton::secondary(
                             SharedString::from(format!("mcp-check-{name}")),
-                            if checking { "Checking…" } else { "Check" },
+                            tr(cx, if checking { S::Checking } else { S::McpCheck }),
                         )
                         .disabled(checking)
                         .on_click(cx.listener(move |this, _, _, cx| {
@@ -469,40 +473,50 @@ impl SettingsView {
                     .child(toggle(
                         SharedString::from(format!("mcp-on-{name}")),
                         s.on,
-                        format!("{name} on"),
+                        tr_fill(cx, S::McpSwitch, &[("name", &name)]),
                         move |on, window, cx: &mut App| {
                             let change = McpChange::On(n_on.clone(), *on);
-                            let _ = view.update(cx, |v, cx| v.mcp_change(change, false, window, cx));
+                            let _ =
+                                view.update(cx, |v, cx| v.mcp_change(change, false, window, cx));
                         },
                     ))
                     .child(
                         PillButton::secondary(
                             SharedString::from(format!("mcp-open-{name}")),
-                            if open { "Done" } else { "Set up" },
+                            tr(cx, if open { S::Done } else { S::McpSetUp }),
                         )
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            this.state.mcp.open =
-                                (!open).then(|| n_open.clone());
+                            this.state.mcp.open = (!open).then(|| n_open.clone());
                             cx.notify();
                         })),
                     )
                     .child(
-                        PillButton::danger(SharedString::from(format!("mcp-remove-{name}")), "Remove")
-                            .on_click(cx.listener(move |_, _, window, cx| {
-                                let view = cx.entity().downgrade();
-                                let name = n_remove.clone();
-                                spectrum_ui::confirm(
-                                    window,
-                                    cx,
-                                    format!("Remove “{name}”?"),
-                                    "The agent stops using its tools. Its folder in Spectrum’s data stays.".into(),
-                                    "Remove".into(),
-                                    move |window, cx| {
-                                        let change = McpChange::Remove(name.clone());
-                                        let _ = view.update(cx, |v, cx| v.mcp_change(change, false, window, cx));
-                                    },
-                                );
-                            })),
+                        PillButton::danger(
+                            SharedString::from(format!("mcp-remove-{name}")),
+                            tr(cx, S::Remove),
+                        )
+                        .on_click(cx.listener(move |_, _, window, cx| {
+                            let view = cx.entity().downgrade();
+                            let name = n_remove.clone();
+                            let (title, detail, ok) = (
+                                tr_fill(cx, S::McpRemoveAsk, &[("name", &name)]),
+                                tr(cx, S::McpRemoveDetail).into(),
+                                tr(cx, S::Remove).into(),
+                            );
+                            spectrum_ui::confirm(
+                                window,
+                                cx,
+                                title,
+                                detail,
+                                ok,
+                                move |window, cx| {
+                                    let change = McpChange::Remove(name.clone());
+                                    let _ = view.update(cx, |v, cx| {
+                                        v.mcp_change(change, false, window, cx);
+                                    });
+                                },
+                            );
+                        })),
                     ),
             )
     }
@@ -538,9 +552,16 @@ impl SettingsView {
                 .gap(px(8.))
                 .child(
                     hint(
-                        format!(
-                            "{tool} downloads its program first, so it needs {}.",
-                            mcp_check::listed(&needs)
+                        tr_fill(
+                            cx,
+                            S::McpDownloads,
+                            &[
+                                ("tool", &tool),
+                                (
+                                    "hosts",
+                                    &super::opening::and_list(&needs, spectrum_ui::locale(cx)),
+                                ),
+                            ],
                         ),
                         theme,
                     )
@@ -550,11 +571,14 @@ impl SettingsView {
                 .child(
                     PillButton::secondary(
                         SharedString::from(format!("mcp-download-{}", s.name)),
-                        if needs.len() > 1 {
-                            "Allow both"
-                        } else {
-                            "Allow"
-                        },
+                        tr(
+                            cx,
+                            if needs.len() > 1 {
+                                S::AllowBoth
+                            } else {
+                                S::Allow
+                            },
+                        ),
                     )
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.mcp_change(change.clone(), false, window, cx);
@@ -593,11 +617,13 @@ impl SettingsView {
         if refused.is_empty() {
             out = out.child(error(message.to_owned()));
         } else {
-            out = out.child(error(format!(
-                "Check stopped. It asked for {}, which {} not on its list.",
-                mcp_check::listed(refused),
-                if refused.len() > 1 { "are" } else { "is" }
-            )));
+            let key = if refused.len() > 1 {
+                S::McpRefusedMany
+            } else {
+                S::McpRefusedOne
+            };
+            let hosts = super::opening::and_list(refused, spectrum_ui::locale(cx));
+            out = out.child(error(tr_fill(cx, key, &[("hosts", &hosts)])));
             for (ix, host) in asked.iter().enumerate() {
                 let (owner, list, wanted) = (name.clone(), s.hosts.clone(), host.clone());
                 out = out.child(
@@ -615,7 +641,7 @@ impl SettingsView {
                         .child(
                             PillButton::secondary(
                                 SharedString::from(format!("mcp-allow-{name}-{ix}")),
-                                "Allow",
+                                tr(cx, S::Allow),
                             )
                             .on_click(cx.listener(
                                 move |this, _, window, cx| {
@@ -631,14 +657,14 @@ impl SettingsView {
                 );
             }
             if asked.is_empty() {
-                out = out.child(hint("Allowed. Press Check to start it again.", theme));
+                out = out.child(hint(tr(cx, S::McpAllowed), theme));
             } else {
                 let (n, hosts) = (name.clone(), s.hosts.clone());
                 out = out.child(
                     div().flex().child(
                         PillButton::primary(
                             SharedString::from(format!("mcp-allow-check-{name}")),
-                            "Allow and check again",
+                            tr(cx, S::McpAllowCheck),
                         )
                         .on_click(cx.listener(
                             move |this, _, window, cx| {
@@ -659,7 +685,14 @@ impl SettingsView {
                         .text_size(px(11.))
                         .text_color(theme.text_secondary)
                         .cursor_pointer()
-                        .child(if shown { "▾ Details" } else { "▸ Details" })
+                        .child(tr(
+                            cx,
+                            if shown {
+                                S::McpDetailsOpen
+                            } else {
+                                S::McpDetailsClosed
+                            },
+                        ))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.state.mcp.details = (!shown).then(|| n.clone());
                             cx.notify();

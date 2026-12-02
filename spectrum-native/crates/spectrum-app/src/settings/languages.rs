@@ -16,9 +16,11 @@ use spectrum_checkers::catalogue::{
 use spectrum_checkers::install::{LanguageToolPins, installed_java};
 use spectrum_core::UserNotice;
 use spectrum_core::settings::EnglishGrammar;
+use spectrum_i18n::settings::Key as S;
+use spectrum_i18n::{Locale, Message as _};
 use spectrum_theme::SpectrumTheme;
 use spectrum_ui::input::{Input, InputEvent, InputState};
-use spectrum_ui::{PillButton, Segmented, Tone, field_box, setting_row, status_chip};
+use spectrum_ui::{PillButton, Segmented, Tone, field_box, setting_row, status_chip, tr, tr_fill};
 use std::collections::HashMap;
 use std::path::PathBuf;
 
@@ -41,7 +43,7 @@ pub(crate) struct LanguagesState {
     generation: u64,
     pub project_scope: bool,
     pub adding: bool,
-    search: Option<Entity<InputState>>,
+    pub search: Option<Entity<InputState>>,
 }
 
 fn read_disk(data: &std::path::Path, project: Option<&std::path::Path>, yours: &[String]) -> Disk {
@@ -71,35 +73,45 @@ fn read_disk(data: &std::path::Path, project: Option<&std::path::Path>, yours: &
 }
 
 /// "Spelling: …" for a language's row.
-fn spelling_label(entry: Option<&LanguageEntry>, state: Option<DictionaryState>) -> String {
-    match (state, entry) {
-        (Some(DictionaryState::Bundled), _) => "Spelling: built in".into(),
-        (Some(DictionaryState::Downloaded), _) => "Spelling: downloaded".into(),
+fn spelling_label(
+    entry: Option<&LanguageEntry>,
+    state: Option<DictionaryState>,
+    locale: Locale,
+) -> String {
+    let key = match (state, entry) {
+        (Some(DictionaryState::Bundled), _) => S::SpellBuiltIn,
+        (Some(DictionaryState::Downloaded), _) => S::SpellDownloaded,
         (Some(DictionaryState::Available), Some(e)) => {
-            format!("Spelling: {} download", size_text(e.download_bytes()))
+            return S::SpellDownload.fill(locale, &[("size", &size_text(e.download_bytes()))]);
         }
-        (Some(DictionaryState::Available), None) => "Spelling: not downloaded".into(),
-        (Some(DictionaryState::None) | None, _) => "No spelling dictionary".into(),
-    }
+        (Some(DictionaryState::Available), None) => S::SpellNotDownloaded,
+        (Some(DictionaryState::None) | None, _) => S::SpellNone,
+    };
+    key.text(locale).to_owned()
 }
 
 /// "Grammar: …" for a language's row.
-fn grammar_label(entry: Option<&LanguageEntry>, english: EnglishGrammar, on: bool) -> String {
+fn grammar_label(
+    entry: Option<&LanguageEntry>,
+    english: EnglishGrammar,
+    on: bool,
+    locale: Locale,
+) -> &'static str {
     let Some(entry) = entry else {
-        return "No grammar checker".into();
+        return S::GrammarNone.text(locale);
     };
     let lt = entry.language_tool.is_some()
         && (entry.harper.is_none() || english == EnglishGrammar::LanguageTool);
     if lt {
         if on {
-            "Grammar: LanguageTool".into()
+            S::GrammarLt.text(locale)
         } else {
-            "Grammar: LanguageTool (off)".into()
+            S::GrammarLtOff.text(locale)
         }
     } else if entry.harper.is_some() {
-        "Grammar: Harper".into()
+        S::GrammarHarper.text(locale)
     } else {
-        "No grammar checker".into()
+        S::GrammarNone.text(locale)
     }
 }
 
@@ -200,7 +212,8 @@ impl SettingsView {
         if let Some(input) = &self.state.languages.search {
             return input.clone();
         }
-        let input = cx.new(|cx| InputState::new(window, cx).placeholder("Search languages"));
+        let placeholder = tr(cx, S::SearchLanguages);
+        let input = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder));
         let subscription = cx.subscribe_in(&input, window, |_, _, event: &InputEvent, _, cx| {
             if matches!(event, InputEvent::Change) {
                 cx.notify();
@@ -228,21 +241,21 @@ impl SettingsView {
         let (list, own) = self.shown_list();
         let catalogue = Catalogue::bundled();
         let english = self.settings.english_grammar;
+        let locale = spectrum_ui::locale(cx);
         let mut out = div().child(setting_row(
             theme,
             field.label,
-            "Each paragraph is checked in one of these, worked out from its text; when it could be more than one, \
-             the one higher up wins",
+            tr(cx, S::LanguagesHelp),
             found,
             div(),
         ));
         if self.project.is_some() {
             let project_scope = self.state.languages.project_scope;
             out = out.child(
-                row(theme).child(hint("The list for", theme)).child(
+                row(theme).child(hint(tr(cx, S::ListFor), theme)).child(
                     Segmented::new("languages-scope")
-                        .item("You")
-                        .item("This project")
+                        .item(tr(cx, S::You))
+                        .item(tr(cx, S::ThisProject))
                         .selected(usize::from(project_scope))
                         .on_select(cx.listener(|this, ix: &usize, _, cx| {
                             this.state.languages.project_scope = *ix == 1;
@@ -257,17 +270,14 @@ impl SettingsView {
                             div()
                                 .flex_1()
                                 .min_w_0()
-                                .child(hint("This project uses your list.", theme)),
+                                .child(hint(tr(cx, S::UsesYourList), theme)),
                         )
                         .child(
-                            PillButton::secondary(
-                                "languages-own",
-                                "Give this project its own list",
-                            )
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                let list = this.settings.languages.clone();
-                                this.save_project_list(Some(list), cx);
-                            })),
+                            PillButton::secondary("languages-own", tr(cx, S::GiveOwnList))
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let list = this.settings.languages.clone();
+                                    this.save_project_list(Some(list), cx);
+                                })),
                         ),
                 );
                 return out.into_any_element();
@@ -285,8 +295,8 @@ impl SettingsView {
                 .cloned();
             let detail = format!(
                 "{} · {}",
-                spelling_label(entry, state),
-                grammar_label(entry, english, disk.languagetool_on)
+                spelling_label(entry, state, locale),
+                grammar_label(entry, english, disk.languagetool_on, locale)
             );
             let tag_owned = tag.clone();
             let download = (state == Some(DictionaryState::Available) && downloading.is_none())
@@ -294,11 +304,14 @@ impl SettingsView {
                     let tag = tag.clone();
                     PillButton::secondary(
                         SharedString::from(format!("language-download-{ix}")),
-                        if failed.is_some() {
-                            "Try again"
-                        } else {
-                            "Download"
-                        },
+                        tr(
+                            cx,
+                            if failed.is_some() {
+                                S::TryAgain
+                            } else {
+                                S::Download
+                            },
+                        ),
                     )
                     .on_click(move |_, _, cx: &mut App| shared::download_dictionary(&tag, cx))
                 });
@@ -314,7 +327,9 @@ impl SettingsView {
                             .child(div().truncate().child(language_name(tag)))
                             .child(
                                 hint(
-                                    downloading.map_or(detail, |p| format!("Downloading: {p}")),
+                                    downloading.map_or(detail, |p| {
+                                        tr_fill(cx, S::DownloadingProgress, &[("progress", &p)])
+                                    }),
                                     theme,
                                 )
                                 .truncate(),
@@ -328,7 +343,7 @@ impl SettingsView {
                         d.child(
                             PillButton::secondary(
                                 SharedString::from(format!("language-first-{ix}")),
-                                "Make first",
+                                tr(cx, S::MakeFirst),
                             )
                             .on_click(cx.listener(
                                 move |this, _, _, cx| {
@@ -344,7 +359,7 @@ impl SettingsView {
                         let list = list.clone();
                         PillButton::secondary(
                             SharedString::from(format!("language-remove-{ix}")),
-                            "Remove",
+                            tr(cx, S::Remove),
                         )
                         .disabled(list.len() == 1)
                         .on_click(cx.listener(move |this, _, _, cx| {
@@ -358,7 +373,7 @@ impl SettingsView {
         // Add a language…, a searchable picker of the catalogue
         let adding = self.state.languages.adding;
         let mut actions = row(theme).child(
-            PillButton::secondary("language-add", "Add a language…")
+            PillButton::secondary("language-add", tr(cx, S::AddLanguage))
                 .icon(spectrum_ui::SpectrumIcon::Insert)
                 .disabled(list.len() >= MAX_LANGUAGES)
                 .on_click(cx.listener(|this, _, _, cx| {
@@ -368,7 +383,7 @@ impl SettingsView {
         );
         if own {
             actions = actions.child(
-                PillButton::secondary("languages-yours", "Use my list")
+                PillButton::secondary("languages-yours", tr(cx, S::UseMyList))
                     .on_click(cx.listener(|this, _, _, cx| this.save_project_list(None, cx))),
             );
         }
@@ -390,7 +405,7 @@ impl SettingsView {
             actions = actions.child(div().flex_1()).child(
                 PillButton::secondary(
                     "languages-prune",
-                    format!("Remove unused dictionaries ({})", size_text(bytes)),
+                    tr_fill(cx, S::RemoveUnused, &[("size", &size_text(bytes))]),
                 )
                 .on_click(cx.listener(move |this, _, _, cx| {
                     let (data, keep) = (data.clone(), keep.clone());
@@ -429,10 +444,14 @@ impl SettingsView {
                 .flex()
                 .flex_col();
             if choices.is_empty() {
-                picker = picker.child(row(theme).child(hint("No language matches.", theme)));
+                picker = picker.child(row(theme).child(hint(tr(cx, S::NoLanguageMatches), theme)));
             }
             for (k, (tag, name)) in choices.into_iter().enumerate() {
-                let detail = spelling_label(catalogue.entry(&tag), disk.states.get(&tag).copied());
+                let detail = spelling_label(
+                    catalogue.entry(&tag),
+                    disk.states.get(&tag).copied(),
+                    locale,
+                );
                 let list = list.clone();
                 picker = picker.child(
                     row(theme)
@@ -458,11 +477,14 @@ impl SettingsView {
                 )
                 .child(picker);
         }
-        let note = if own {
-            "This project’s list travels with the project and replaces yours for it. Dictionaries download from GitHub when you ask; most are under 6 MB."
-        } else {
-            "Dictionaries download from GitHub when you ask; most are under 6 MB."
-        };
+        let note = tr(
+            cx,
+            if own {
+                S::ProjectListNote
+            } else {
+                S::DictionariesNote
+            },
+        );
         out.child(div().px(px(8.)).py(px(6.)).child(hint(note, theme)))
             .into_any_element()
     }
@@ -481,8 +503,8 @@ impl SettingsView {
         let mb = |b: u64| format!("{} MB", b.div_ceil(1_000_000));
         let data = self.paths.data_dir.clone();
         let switch = Segmented::new("languagetool-mode")
-            .item("Off")
-            .item("On this computer")
+            .item(tr(cx, S::Off))
+            .item(tr(cx, S::OnThisComputer))
             .selected(usize::from(on))
             .on_select(cx.listener(move |this, ix: &usize, window, cx| {
                 let (data, turn_on) = (data.clone(), *ix == 1);
@@ -495,12 +517,8 @@ impl SettingsView {
                     .detach();
                 }
                 if let Err(err) = spectrum_checkers::set_languagetool_on(&data, turn_on) {
-                    Self::say(
-                        window,
-                        cx,
-                        &UserNotice::new("Couldn’t change LanguageTool", err.to_string()),
-                        Tone::Error,
-                    );
+                    let notice = UserNotice::new(tr(cx, S::CantChangeLt), err.to_string());
+                    Self::say(window, cx, &notice, Tone::Error);
                 }
                 this.load_languages(cx);
                 cx.emit(super::SettingsEvent::Changed(Box::new(
@@ -508,14 +526,17 @@ impl SettingsView {
                 )));
             }));
         let help = if on {
-            format!(
-                "Spectrum downloads LanguageTool {} ({}) and a Java runtime ({}) when you ask, and runs them only while you check grammar. Nothing you check leaves this computer.",
-                pins.version,
-                mb(pins.bytes() - pins.java_bytes()),
-                mb(pins.java_bytes())
+            tr_fill(
+                cx,
+                S::LtOnHelp,
+                &[
+                    ("version", &pins.version),
+                    ("size", &mb(pins.bytes() - pins.java_bytes())),
+                    ("java", &mb(pins.java_bytes())),
+                ],
             )
         } else {
-            "Without LanguageTool, Spectrum checks grammar in English only.".to_owned()
+            tr(cx, S::LtOffHelp).to_owned()
         };
         let mut out = div().child(setting_row(theme, field.label, help, found, switch));
         if !on {
@@ -529,14 +550,12 @@ impl SettingsView {
         let server_running = downloads.is_some() && shared::server(cx).is_running();
         let line = row(theme);
         let line = if let Some(progress) = running {
-            line.child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .child(hint(format!("Downloading LanguageTool: {progress}"), theme)),
-            )
+            line.child(div().flex_1().min_w_0().child(hint(
+                tr_fill(cx, S::DownloadingLt, &[("progress", &progress)]),
+                theme,
+            )))
             .child(
-                PillButton::secondary("languagetool-cancel", "Cancel")
+                PillButton::secondary("languagetool-cancel", tr(cx, S::Cancel))
                     .on_click(|_, _, cx: &mut App| shared::cancel_languagetool(cx)),
             )
         } else if disk.languagetool_installed {
@@ -555,16 +574,19 @@ impl SettingsView {
                         format!("LanguageTool {} · Java {java}", pins.version),
                     ))
                     .child(hint(
-                        if server_running {
-                            "Running"
-                        } else {
-                            "Starts with the first check"
-                        },
+                        tr(
+                            cx,
+                            if server_running {
+                                S::Running
+                            } else {
+                                S::StartsWithFirstCheck
+                            },
+                        ),
                         theme,
                     )),
             )
             .child(
-                PillButton::secondary("languagetool-remove", "Remove")
+                PillButton::secondary("languagetool-remove", tr(cx, S::Remove))
                     .on_click(|_, _, cx: &mut App| shared::remove_languagetool(cx)),
             )
         } else {
@@ -572,12 +594,12 @@ impl SettingsView {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .child(hint("LanguageTool is not downloaded yet.", theme)),
+                    .child(hint(tr(cx, S::LtNotDownloaded), theme)),
             )
             .child(
                 PillButton::secondary(
                     "languagetool-download",
-                    format!("Download ({})", mb(pins.bytes())),
+                    tr_fill(cx, S::DownloadSize, &[("size", &mb(pins.bytes()))]),
                 )
                 .on_click(|_, _, cx: &mut App| shared::download_languagetool(cx)),
             )
@@ -603,31 +625,49 @@ mod tests {
     fn rows_say_what_spells_and_checks_each_language() {
         let c = Catalogue::bundled();
         assert_eq!(
-            spelling_label(c.entry("en-AU"), Some(DictionaryState::Bundled)),
+            spelling_label(
+                c.entry("en-AU"),
+                Some(DictionaryState::Bundled),
+                Locale::EnAu
+            ),
             "Spelling: built in"
         );
         assert_eq!(
-            spelling_label(c.entry("af"), Some(DictionaryState::Available)),
+            spelling_label(
+                c.entry("af"),
+                Some(DictionaryState::Available),
+                Locale::EnAu
+            ),
             "Spelling: 1.3 MB download"
         );
         assert_eq!(
-            spelling_label(c.entry("ja"), Some(DictionaryState::None)),
+            spelling_label(c.entry("ja"), Some(DictionaryState::None), Locale::EnAu),
             "No spelling dictionary"
         );
         assert_eq!(
-            grammar_label(c.entry("en-AU"), EnglishGrammar::Harper, false),
+            grammar_label(
+                c.entry("en-AU"),
+                EnglishGrammar::Harper,
+                false,
+                Locale::EnAu
+            ),
             "Grammar: Harper"
         );
         assert_eq!(
-            grammar_label(c.entry("en-AU"), EnglishGrammar::LanguageTool, true),
+            grammar_label(
+                c.entry("en-AU"),
+                EnglishGrammar::LanguageTool,
+                true,
+                Locale::EnAu
+            ),
             "Grammar: LanguageTool"
         );
         assert_eq!(
-            grammar_label(c.entry("de"), EnglishGrammar::Harper, false),
+            grammar_label(c.entry("de"), EnglishGrammar::Harper, false, Locale::EnAu),
             "Grammar: LanguageTool (off)"
         );
         assert_eq!(
-            grammar_label(c.entry("ko"), EnglishGrammar::Harper, true),
+            grammar_label(c.entry("ko"), EnglishGrammar::Harper, true, Locale::EnAu),
             "No grammar checker"
         );
     }

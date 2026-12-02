@@ -3,6 +3,9 @@
 //! the server isolated, behind the network gate, as the agent would (stdio or Streamable HTTP), lists its tools
 //! and pins them, which switching the server on needs.
 
+use spectrum_i18n::settings::Key as S;
+use spectrum_i18n::{Locale, Message as _};
+
 /// The most tools a row names before it says how many are left.
 const NAMED: usize = 4;
 
@@ -115,20 +118,11 @@ pub fn download_hosts(
     }
 }
 
-/// Hosts as a sentence: "a", "a and b", "a, b and c".
-pub fn listed(hosts: &[String]) -> String {
-    match hosts {
-        [] => String::new(),
-        [one] => one.clone(),
-        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
-    }
-}
-
 /// The row's words for what a server listed: how many tools, and the first few names.
-pub fn summary(tools: &[Tool]) -> String {
+pub fn summary(tools: &[Tool], locale: Locale) -> String {
     match tools.len() {
-        0 => "No tools.".to_owned(),
-        1 => format!("1 tool: {}", tools[0].name),
+        0 => S::McpNoTools.text(locale).to_owned(),
+        1 => S::McpOneTool.fill(locale, &[("name", &tools[0].name)]),
         count => {
             let shown: Vec<&str> = tools
                 .iter()
@@ -139,7 +133,7 @@ pub fn summary(tools: &[Tool]) -> String {
             if count > shown.len() {
                 text.push_str(", …");
             }
-            format!("{count} tools: {text}")
+            S::McpTools.fill(locale, &[("count", &count), ("names", &text)])
         }
     }
 }
@@ -161,14 +155,17 @@ mod tests {
 
     #[test]
     fn the_row_counts_and_names_the_tools() {
-        assert_eq!(summary(&[]), "No tools.");
-        assert_eq!(summary(&tools(&["read_file"])), "1 tool: read_file");
+        assert_eq!(summary(&[], Locale::EnAu), "No tools.");
         assert_eq!(
-            summary(&tools(&["read_file", "search", "write"])),
+            summary(&tools(&["read_file"]), Locale::EnAu),
+            "1 tool: read_file"
+        );
+        assert_eq!(
+            summary(&tools(&["read_file", "search", "write"]), Locale::EnAu),
             "3 tools: read_file, search, write"
         );
         assert_eq!(
-            summary(&tools(&["a", "b", "c", "d", "e", "f"])),
+            summary(&tools(&["a", "b", "c", "d", "e", "f"]), Locale::EnAu),
             "6 tools: a, b, c, d, …"
         );
     }
@@ -204,9 +201,5 @@ mod tests {
         );
         assert_eq!(download_hosts("pnpm", &["run".to_owned()]), None);
         assert_eq!(download_hosts("node", &none), None);
-        let hosts = |h: &[&str]| h.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
-        assert_eq!(listed(&hosts(&["a"])), "a");
-        assert_eq!(listed(&hosts(&["a", "b"])), "a and b");
-        assert_eq!(listed(&hosts(&["a", "b", "c"])), "a, b and c");
     }
 }

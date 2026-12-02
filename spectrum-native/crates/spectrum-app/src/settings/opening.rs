@@ -4,13 +4,46 @@
 
 use super::SettingsView;
 use super::catalogue::Field;
-use crate::default_apps::{self, KINDS, capitalised, dotted};
+use crate::default_apps::{self, KINDS};
 use gpui_kit::{
     AnyElement, Context, IntoElement, ParentElement as _, Styled as _, div, prelude::*,
 };
 use spectrum_core::UserNotice;
+use spectrum_i18n::settings::Key as S;
+use spectrum_i18n::{Locale, Message as _};
 use spectrum_theme::SpectrumTheme;
-use spectrum_ui::{Tone, setting_row, status_chip, toggle};
+use spectrum_ui::{Tone, setting_row, status_chip, toggle, tr, tr_fill};
+
+/// Each kind's words, in [`KINDS`] order: its switch, its name, and the notice when Spectrum gives
+/// its files back.
+pub(crate) const KIND_WORDS: [(S, S, S); 5] = [
+    (S::OpenLatexDocs, S::LatexDocs, S::LatexDocsBack),
+    (S::OpenBibs, S::Bibs, S::BibsBack),
+    (S::OpenOtherTex, S::OtherTex, S::OtherTexBack),
+    (S::OpenTypstDocs, S::TypstDocs, S::TypstDocsBack),
+    (S::OpenMarkdownDocs, S::MarkdownDocs, S::MarkdownDocsBack),
+];
+
+/// `.tex and .ltx`; `.sty, .cls and .clo`, in the UI's language.
+pub(crate) fn dotted(exts: &[&str], locale: Locale) -> String {
+    let names: Vec<String> = exts.iter().map(|e| format!(".{e}")).collect();
+    and_list(&names, locale)
+}
+
+/// `a`; `a and b`; `a, b and c`, in the UI's language.
+pub(crate) fn and_list(names: &[String], locale: Locale) -> String {
+    match names.split_last() {
+        Some((last, rest)) if !rest.is_empty() => S::ListAnd.fill(
+            locale,
+            &[
+                ("rest", &rest.join(S::ListComma.text(locale))),
+                ("last", last),
+            ],
+        ),
+        Some((last, _)) => last.clone(),
+        None => String::new(),
+    }
+}
 
 /// What the system says opens each kind (in [`KINDS`] order; `None`: it couldn't tell), and whether
 /// it is being asked or changed now.
@@ -31,18 +64,21 @@ impl SettingsView {
         if self.state.opening.kinds.is_none() && !self.state.opening.busy {
             self.read_opening(cx);
         }
-        let help = if default_apps::SWITCHES {
-            "Switch one on and Finder opens those files in Spectrum; off gives them back to the app that had them. Spectrum took LaTeX documents and bibliographies when it first opened. PDFs stay with your PDF viewer."
-        } else {
-            "Windows leaves the choice to you, for each kind of file. PDFs stay with your PDF viewer."
-        };
+        let help = tr(
+            cx,
+            if default_apps::SWITCHES {
+                S::OpeningHelpMac
+            } else {
+                S::OpeningHelpWindows
+            },
+        );
         let busy = self.state.opening.busy;
         let mut list =
             div()
                 .flex()
                 .flex_col()
                 .child(setting_row(theme, field.label, help, found, div()));
-        for (ix, kind) in KINDS.iter().enumerate() {
+        for (ix, (kind, (switch, name, _))) in KINDS.iter().zip(KIND_WORDS).enumerate() {
             let on = self
                 .state
                 .opening
@@ -50,36 +86,46 @@ impl SettingsView {
                 .as_ref()
                 .and_then(|o| o.get(ix).copied().flatten());
             let row = if default_apps::SWITCHES {
-                let label = format!("Open {} with Spectrum", kind.name);
+                let label = tr(cx, switch);
                 let control = div()
                     .when(busy || on.is_none(), |d| d.opacity(0.45))
                     .child(toggle(
                         ("opening", ix),
                         on == Some(true),
-                        label.clone(),
+                        label,
                         cx.listener(move |this, &open: &bool, window, cx| {
                             if !this.state.opening.busy {
                                 this.switch_opening(ix, open, window, cx);
                             }
                         }),
                     ));
-                setting_row(theme, label, dotted(kind.exts), found, control)
+                setting_row(
+                    theme,
+                    label,
+                    dotted(kind.exts, spectrum_ui::locale(cx)),
+                    found,
+                    control,
+                )
             } else {
                 let (first, rest) = kind.exts.split_first().unwrap_or((&"", &[]));
-                let also = if rest.is_empty() {
-                    String::new()
+                let how = if rest.is_empty() {
+                    tr_fill(cx, S::HowToOpen, &[("first", first)])
                 } else {
-                    format!(", then do the same for {} files", dotted(rest))
+                    tr_fill(
+                        cx,
+                        S::HowToOpenMore,
+                        &[
+                            ("first", first),
+                            ("rest", &dotted(rest, spectrum_ui::locale(cx))),
+                        ],
+                    )
                 };
-                let how = format!(
-                    "Right-click a .{first} file, choose Open with › Choose another app, pick Spectrum and select Always{also}."
-                );
                 let state = match on {
-                    Some(true) => status_chip(theme, true, "Spectrum opens these"),
-                    Some(false) => status_chip(theme, false, "Another app"),
+                    Some(true) => status_chip(theme, true, tr(cx, S::SpectrumOpensThese)),
+                    Some(false) => status_chip(theme, false, tr(cx, S::AnotherApp)),
                     None => div().into_any_element(),
                 };
-                setting_row(theme, capitalised(kind.name), how, found, state)
+                setting_row(theme, tr(cx, name), how, found, state)
             };
             list = list.child(row);
         }
@@ -114,7 +160,9 @@ impl SettingsView {
         window: &mut gpui_kit::Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(kind) = KINDS.get(ix).copied() else {
+        let (Some(kind), Some((_, _, back))) =
+            (KINDS.get(ix).copied(), KIND_WORDS.get(ix).copied())
+        else {
             return;
         };
         self.state.opening.busy = true;
@@ -132,29 +180,18 @@ impl SettingsView {
                 let (notice, tone) = match done {
                     Ok(()) if open => (
                         UserNotice::new(
-                            format!("Spectrum now opens {} files", dotted(kind.exts)),
-                            "",
-                        ),
-                        Tone::Success,
-                    ),
-                    Ok(()) => (
-                        UserNotice::new(
-                            format!(
-                                "{} open in the app that had them before",
-                                capitalised(kind.name)
+                            tr_fill(
+                                cx,
+                                S::NowOpens,
+                                &[("exts", &dotted(kind.exts, spectrum_ui::locale(cx)))],
                             ),
                             "",
                         ),
                         Tone::Success,
                     ),
-                    Err(err) if open => (
-                        UserNotice::new("Couldn’t make Spectrum the default", err),
-                        Tone::Error,
-                    ),
-                    Err(err) => (
-                        UserNotice::new("Couldn’t give the files back", err),
-                        Tone::Error,
-                    ),
+                    Ok(()) => (UserNotice::new(tr(cx, back), ""), Tone::Success),
+                    Err(err) if open => (UserNotice::new(tr(cx, S::CantTake), err), Tone::Error),
+                    Err(err) => (UserNotice::new(tr(cx, S::CantGiveBack), err), Tone::Error),
                 };
                 Self::say(window, cx, &notice, tone);
                 this.read_opening(cx);
