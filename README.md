@@ -1,4 +1,4 @@
-<p align="center"><img src="apps/frontend/public/app-icon.png" width="128" alt="Spectrum icon"></p>
+<p align="center"><img src="spectrum-native/assets/icons/app/256x256.png" width="128" alt="Spectrum icon"></p>
 
 # Spectrum
 
