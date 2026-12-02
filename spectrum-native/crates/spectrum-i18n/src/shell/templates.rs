@@ -204,6 +204,46 @@ const TEMPLATES: &[Words] = &[
             "簡潔的 arXiv 預印本樣式（arxiv.sty），方便在投稿前公開發布",
         ),
     ),
+    (
+        "zh-tw-document",
+        ("Chinese document (Traditional)", "中文文件"),
+        (
+            "An 11 pt A4 article in Traditional Chinese with Taiwan punctuation, Chinese fonts set up and APA 7 references",
+            "繁體中文 A4 文章，台灣標點、中文字型、APA 7 參考文獻",
+        ),
+    ),
+    (
+        "zh-tw-report-thesis",
+        ("Chinese report or thesis (Traditional)", "中文報告／論文"),
+        (
+            "Thesis or long report in Traditional Chinese with a title page, abstract, contents, chapters and a bibliography",
+            "繁體中文論文或報告，含封面、摘要、目錄、章節與參考文獻",
+        ),
+    ),
+    (
+        "zh-tw-slides",
+        ("Chinese slides (Traditional)", "中文簡報"),
+        (
+            "16:9 Beamer talk in Traditional Chinese with maths, a table and references",
+            "繁體中文 16:9 Beamer 簡報，含數學式、表格與參考文獻",
+        ),
+    ),
+    (
+        "typst-zh-tw-document",
+        ("Chinese Typst document (Traditional)", "Typst 中文文件"),
+        (
+            "An 11 pt A4 Typst article in Traditional Chinese with Taiwan punctuation, a table and APA 7 references",
+            "繁體中文 Typst A4 文章，台灣標點、表格、APA 7 參考文獻",
+        ),
+    ),
+    (
+        "typst-zh-tw-report",
+        ("Chinese Typst report (Traditional)", "Typst 中文報告／論文"),
+        (
+            "Thesis or long report in Typst and Traditional Chinese with a title page, abstract, contents, chapters and APA 7 references",
+            "Typst 繁體中文論文或報告，含封面、摘要、目錄、章節與參考文獻",
+        ),
+    ),
 ];
 
 /// The gallery's sections: id, en-AU, zh-TW.
@@ -248,6 +288,7 @@ const TAGS: &[(&str, &str)] = &[
     ("Computer Vision", "電腦視覺"),
     ("Machine Learning", "機器學習"),
     ("Preprint", "預印本"),
+    ("Chinese", "中文"),
 ];
 
 /// `(en, zh)`'s words in `locale` when `given` is still `en`; otherwise `given`.
