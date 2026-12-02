@@ -19,7 +19,7 @@ use spectrum_ui::i18n::diagram::plots::Key;
 
 /// `en`'s words in the UI's locale (`diagram::plots`).
 fn words(en: &str) -> &str {
-    crate::studios::form::words::<Key>(en)
+    crate::i18n::words::<Key>(en)
 }
 
 pub struct Plots;

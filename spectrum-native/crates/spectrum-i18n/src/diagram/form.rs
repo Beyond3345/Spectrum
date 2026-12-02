@@ -1,8 +1,8 @@
 //! spectrum-diagram: the Form presets (`studios/form*`: Mohr's circle, gate, manometer, tank, floating, conic, transformation, Venn).
 //!
 //! Add a string as `diagram.rs` says; a template names its values `{like_this}` in every locale.
-//! The presets' fields name their labels in en-AU words, and `studios::form::words` finds the key
-//! with those words, so every label a preset shows needs a key here with the same en-AU words.
+//! The presets' fields name their labels in en-AU words, and `studios::form` finds the key with
+//! those words here, or in `diagram::venn` for the Venn diagram's.
 
 mod en_au;
 mod zh_tw;
@@ -262,49 +262,5 @@ crate::area! {
         Eigenvectors,
         /// Transformation: the basis vectors' names.
         BasisVectors,
-        /// Venn: how many sets.
-        Sets,
-        /// Venn: two sets.
-        Two,
-        /// Venn: three sets.
-        Three,
-        /// Venn: the first set's name.
-        FirstSet,
-        /// Venn: the second set's name.
-        SecondSet,
-        /// Venn: the third set's name.
-        ThirdSet,
-        /// Venn: draw the universal set.
-        Universe,
-        /// Venn: the shading colour.
-        Shading,
-        /// Venn: grey shading.
-        Grey,
-        /// Venn: blue shading.
-        Blue,
-        /// Venn: red shading.
-        Red,
-        /// Venn: green shading.
-        Green,
-        /// Venn: shade a region ({region} is one below).
-        ShadeRegion,
-        /// Venn: a region's count or text.
-        RegionText,
-        /// Venn: a region.
-        OnlyA,
-        /// Venn: a region.
-        OnlyB,
-        /// Venn: a region.
-        OnlyC,
-        /// Venn: a region.
-        OnlyAB,
-        /// Venn: a region.
-        OnlyAC,
-        /// Venn: a region.
-        OnlyBC,
-        /// Venn: a region.
-        AllABC,
-        /// Venn: the region outside every set.
-        Outside,
     }
 }

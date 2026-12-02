@@ -14,6 +14,7 @@ use super::*;
 use crate::studios::kit::P;
 use crate::studios::kit::labels::clashes;
 use serde_json::{Map, Value, json};
+use spectrum_ui::i18n::{Locale, Message};
 
 /// A preset's picture for its own values with `more` over them, in a style.
 fn draw(preset: &str, more: &Value, style: &Value) -> Drawn {
@@ -147,6 +148,7 @@ fn every_preset_label_has_a_key() {
             || (en.starts_with('a') && en.chars().count() == 3)
             || en.parse::<f64>().is_ok()
             || Key::ALL.iter().any(|k| k.text(Locale::EnAu) == en)
+            || venn::Key::ALL.iter().any(|k| k.text(Locale::EnAu) == en)
     };
     let mut missing = Vec::new();
     for id in STRUCTURES.iter().chain(&MATHS) {

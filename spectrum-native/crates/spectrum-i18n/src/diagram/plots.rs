@@ -2,7 +2,7 @@
 //!
 //! Add a string as `diagram.rs` says; a template names its values `{like_this}` in every locale.
 //! The inspector's rows, the tools and the sub-tabs name their labels in en-AU words, and
-//! `studios::form::words` finds the key with those words.
+//! `crate::i18n::words` finds the key with those words.
 
 mod en_au;
 mod zh_tw;

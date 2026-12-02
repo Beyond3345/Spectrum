@@ -160,8 +160,7 @@ const CONSTRUCTIONS: [(&str, &str); 11] = [
 pub(super) fn commands(drawing: &Drawing, selection: &[String]) -> Vec<Command> {
     let command = |id: &str, label: &str, key| Command {
         id: id.to_owned(),
-        label: crate::studios::form::words::<spectrum_ui::i18n::diagram::maths::Key>(label)
-            .to_owned(),
+        label: crate::i18n::words::<spectrum_ui::i18n::diagram::maths::Key>(label).to_owned(),
         key,
     };
     let Ok(model) = VectorModel::read(drawing.model()) else {

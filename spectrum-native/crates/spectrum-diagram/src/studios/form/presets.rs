@@ -280,13 +280,13 @@ fn venn_preset() -> Preset {
             }
         };
         fields.push(
-            FormField::switch(&format!("shade{mask}"), "Shade {region}")
-                .with("region", name)
+            FormField::switch(&format!("shade{mask}"), "Shade {name}")
+                .with("name", name)
                 .shown(has),
         );
         fields.push(
-            FormField::text(&format!("text{mask}"), "Count or text in {region}")
-                .with("region", name)
+            FormField::text(&format!("text{mask}"), "Count or text in {name}")
+                .with("name", name)
                 .shown(has),
         );
     }

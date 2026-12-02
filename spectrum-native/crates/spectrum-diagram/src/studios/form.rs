@@ -41,17 +41,19 @@ use crate::studios::kit::P;
 use crate::studios::kit::handwork::{hand_edits, picture_of, with_hand_edits};
 use presets::{Kind, Preset, preset_for};
 use serde_json::{Map, Value, json};
-use spectrum_ui::i18n::{Locale, Message, diagram::form::Key, fill};
+use spectrum_ui::i18n::diagram::{form::Key, venn};
+use spectrum_ui::i18n::fill;
 use std::fmt::Display;
 
-/// `en`'s words in the UI's locale: the `K` key whose en-AU words they are; words with no key
-/// (a symbol, a unit) show as they are.
-pub(crate) fn words<K: Message>(en: &str) -> &str {
-    // ponytail: a scan of K::ALL per label; a map per area if it ever shows in a profile
-    K::ALL
-        .iter()
-        .find(|k| k.text(Locale::EnAu) == en)
-        .map_or(en, |k| crate::i18n::t(*k))
+/// A preset's words in the UI's locale: the form's keys, then Venn's (its fields are built here
+/// from `studios::venn`'s tables); a symbol or a unit shows as it is.
+fn words(en: &str) -> &str {
+    let form = crate::i18n::words::<Key>(en);
+    if std::ptr::eq(form, en) {
+        crate::i18n::words::<venn::Key>(en)
+    } else {
+        form
+    }
 }
 
 /// A preset field's label in the UI's locale, its `{name}`s filled.
@@ -59,13 +61,13 @@ fn label_of(field: &presets::FormField) -> String {
     let args: Vec<(&str, &str)> = field
         .args
         .iter()
-        .map(|(name, value)| (*name, words::<Key>(value)))
+        .map(|(name, value)| (*name, words(value)))
         .collect();
     let args: Vec<(&str, &dyn Display)> = args
         .iter()
         .map(|(name, value)| (*name, value as &dyn Display))
         .collect();
-    fill(words::<Key>(&field.label), &args)
+    fill(words(&field.label), &args)
 }
 
 /// The presets on Structures & Mechanics' Mohr's Circle and Fluid Statics sub-tabs.
@@ -245,7 +247,7 @@ fn options(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
     pairs
         .iter()
         .filter(|(value, _)| !value.is_empty())
-        .map(|(value, label)| ((*value).to_owned(), words::<Key>(label).to_owned()))
+        .map(|(value, label)| ((*value).to_owned(), words(label).to_owned()))
         .collect()
 }
 
@@ -281,7 +283,7 @@ pub(crate) fn fields(drawing: &Drawing) -> Vec<Field> {
                     FieldKind::Choice(
                         choices
                             .iter()
-                            .map(|(value, label)| (value.clone(), words::<Key>(label).to_owned()))
+                            .map(|(value, label)| (value.clone(), words(label).to_owned()))
                             .collect(),
                     ),
                     FieldValue::Text(values.text(&field.key)),
@@ -297,7 +299,7 @@ pub(crate) fn fields(drawing: &Drawing) -> Vec<Field> {
                 label,
                 kind,
                 value,
-                fold: field.group.map(words::<Key>),
+                fold: field.group.map(words),
             }
         })
         .collect();
@@ -306,7 +308,7 @@ pub(crate) fn fields(drawing: &Drawing) -> Vec<Field> {
         if let Some(value) = style.get(key) {
             out.push(Field {
                 id: format!("{STYLE}{key}"),
-                label: words::<Key>(label).to_owned(),
+                label: words(label).to_owned(),
                 kind: FieldKind::Choice(options(&choices)),
                 value: FieldValue::Text(value.as_str().unwrap_or_default().to_owned()),
                 fold: None,

@@ -3,9 +3,9 @@
 //! 2.8's small picture of it.
 
 use super::edit::picks;
+use crate::i18n::words;
 use crate::scene::{Dash, Paint, Pt, Rect, Shape, Stroke};
 use crate::studio::{PaletteGroup, Part, Tool, ToolKind};
-use crate::studios::form::words;
 use spectrum_ui::i18n::diagram::maths::Key;
 
 pub(super) fn tools() -> Vec<Tool> {

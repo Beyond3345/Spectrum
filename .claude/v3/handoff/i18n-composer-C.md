@@ -1,10 +1,11 @@
 # i18n-composer-C handoff (form, maths, plots in zh-TW)
 
-Branch worktree-agent-ae75129151677c349, from main c936e2c1 (contains a8b48c40). Done.
+Branch worktree-agent-ae75129151677c349; main 4e2e35c0 (part B) merged in. Done.
 
-- `studios::form::words::<K>(en)` finds the key with those en-AU words. Form presets live in a
+- Uses part B's `crate::i18n::words::<K>(en)` (key with those en-AU words); form's own
+  `words` tries `diagram::form` then `diagram::venn` (Venn fields come from venn's tables). Form presets live in a
   LazyLock, so labels are translated when `fields()` builds them; template labels carry
-  `FormField::args` (`Column {i}`, `Shade {region}`). Maths' `Rows::push`, tools, palette and
+  `FormField::args` (`Column {i}`, `Shade {name}`). Maths' `Rows::push`, tools, palette and
   commands, and the plots inspector go through it too; one-offs use `t`/`tf`.
 - Checks: `every_preset_label_has_a_key`, `every_vector_label_has_a_key`,
   `every_plot_label_has_a_key` fail when a label shows with no key.

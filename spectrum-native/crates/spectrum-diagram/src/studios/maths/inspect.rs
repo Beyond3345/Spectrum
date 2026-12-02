@@ -14,7 +14,7 @@ use spectrum_ui::i18n::diagram::maths::Key;
 
 /// `en`'s words in the UI's locale (`diagram::maths`).
 fn words(en: &str) -> &str {
-    crate::studios::form::words::<Key>(en)
+    crate::i18n::words::<Key>(en)
 }
 
 pub(super) fn capital(word: &str) -> String {
