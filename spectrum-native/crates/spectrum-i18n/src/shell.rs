@@ -8,11 +8,13 @@
 
 mod en_au;
 mod templates;
+mod zh_hk;
 mod zh_tw;
 
 pub use templates::{category_label, tag_label, template_description, template_label};
 
 crate::area! {
+    zh_hk;
     /// A string of this area.
     pub enum Key {
         // Menu bar

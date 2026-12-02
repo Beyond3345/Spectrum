@@ -244,6 +244,55 @@ const TEMPLATES: &[Words] = &[
             "Typst 繁體中文論文或報告，含封面、摘要、目錄、章節與參考文獻",
         ),
     ),
+    (
+        "zh-hk-document",
+        ("Chinese document (Hong Kong)", "中文文件（香港）"),
+        (
+            "An 11 pt A4 article in Hong Kong Traditional Chinese with Chinese fonts set up and APA 7 references",
+            "香港繁體中文 A4 文章，已設定中文字體與 APA 7 參考文獻",
+        ),
+    ),
+    (
+        "zh-hk-report-thesis",
+        (
+            "Chinese report or thesis (Hong Kong)",
+            "中文報告／論文（香港）",
+        ),
+        (
+            "Thesis or long report in Hong Kong Traditional Chinese with a title page, abstract, contents, chapters and a bibliography",
+            "香港繁體中文論文或報告，含封面、摘要、目錄、章節與參考文獻",
+        ),
+    ),
+    (
+        "zh-hk-slides",
+        ("Chinese slides (Hong Kong)", "中文簡報（香港）"),
+        (
+            "16:9 Beamer talk in Hong Kong Traditional Chinese with maths, a table and references",
+            "香港繁體中文 16:9 Beamer 簡報，含數學式、表格與參考文獻",
+        ),
+    ),
+    (
+        "typst-zh-hk-document",
+        (
+            "Chinese Typst document (Hong Kong)",
+            "Typst 中文文件（香港）",
+        ),
+        (
+            "An 11 pt A4 Typst article in Hong Kong Traditional Chinese with a table and APA 7 references",
+            "香港繁體中文 Typst A4 文章，含表格與 APA 7 參考文獻",
+        ),
+    ),
+    (
+        "typst-zh-hk-report",
+        (
+            "Chinese Typst report (Hong Kong)",
+            "Typst 中文報告／論文（香港）",
+        ),
+        (
+            "Thesis or long report in Typst and Hong Kong Traditional Chinese with a title page, abstract, contents, chapters and APA 7 references",
+            "Typst 香港繁體中文論文或報告，含封面、摘要、目錄、章節與參考文獻",
+        ),
+    ),
 ];
 
 /// The gallery's sections: id, en-AU, zh-TW.
@@ -294,7 +343,7 @@ const TAGS: &[(&str, &str)] = &[
 /// `(en, zh)`'s words in `locale` when `given` is still `en`; otherwise `given`.
 fn pick<'a>(locale: Locale, (en, zh): (&'static str, &'static str), given: &'a str) -> &'a str {
     match locale {
-        Locale::ZhTw if given == en => zh,
+        Locale::ZhTw | Locale::ZhHk if given == en => zh,
         _ => given,
     }
 }

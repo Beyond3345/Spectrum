@@ -5,9 +5,11 @@
 //! `crate::i18n::words` finds the key with those words.
 
 mod en_au;
+mod zh_hk;
 mod zh_tw;
 
 crate::area! {
+    zh_hk;
     /// A string of this part of the composer.
     pub enum Key {
         /// Header sub-tab.

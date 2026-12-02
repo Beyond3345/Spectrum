@@ -57,6 +57,16 @@
       "style": "kai",
       "licence": "lxgw-wenkai-OFL.txt",
       "regular": ["LXGWWenKai-Regular.ttf", "https://github.com/lxgw/LxgwWenKai/releases/download/v1.530/LXGWWenKai-Regular.ttf", "2d73eea94ad808999d90c0000c239a84a33b09d4bc6ab6c5b8bbf1eda8a7fc8b", 25928940]
+    },
+    {
+      "id": "chiron-hei-hk",
+      "name": "Chiron Hei HK",
+      "nameZh": "昭源黑體",
+      "script": "hk",
+      "style": "sans",
+      "licence": "chiron-hei-hk-OFL.txt",
+      "regular": ["ChironHeiHK-R.otf", "https://raw.githubusercontent.com/chiron-fonts/chiron-hei-hk/v2.609/STATIC_OTF/ChironHeiHK-R.otf", "72f68279a78a118b469bc683a1ab12364a5a3c244ee592da441d4a3cb0eda4b1", 16164592],
+      "bold": ["ChironHeiHK-B.otf", "https://raw.githubusercontent.com/chiron-fonts/chiron-hei-hk/v2.609/STATIC_OTF/ChironHeiHK-B.otf", "51a6c39f8dd0a4522a7c5d366d77e9e52aebe4280d9b16ed95f03288c802e821", 17083396]
     }
   ]
 }

@@ -7,6 +7,7 @@
 //! terms and style: `GLOSSARY.md`.
 
 mod en_au;
+mod zh_hk;
 mod zh_tw;
 
 pub mod annotate;
@@ -21,6 +22,7 @@ pub mod tikzcd;
 pub mod venn;
 
 crate::area! {
+    zh_hk;
     /// A string of this part of the composer.
     pub enum Key {
         /// The preview pane's title.

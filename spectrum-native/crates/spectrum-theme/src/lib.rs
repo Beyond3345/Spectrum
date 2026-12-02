@@ -14,7 +14,7 @@ pub use editor::{
     DEFAULT_FONT_SIZE, EDITOR_FONTS, EDITOR_THEMES, EditorColours, EditorFont, EditorPrefs,
     EditorTheme, cursor_blink_interval, editor_font_family, parse_hex,
 };
-pub use kit::{first_frame_fonts, init, ui_font_family};
+pub use kit::{first_frame_fonts, init, register_zh_hk_fonts, ui_font_family};
 
 use gpui_kit::{App, Global, Hsla, WindowAppearance, rgb, rgba};
 use std::ops::Deref;

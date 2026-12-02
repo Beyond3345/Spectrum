@@ -24,7 +24,7 @@ mod inserting;
 mod insights;
 mod jump;
 mod jyutping;
-mod jyutping_compile;
+pub(crate) mod jyutping_compile;
 mod language;
 mod library;
 mod logs;

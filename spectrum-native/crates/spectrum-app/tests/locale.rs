@@ -93,6 +93,29 @@ fn switching_the_language_redraws_every_window_without_a_restart(cx: &mut TestAp
     );
     assert_eq!(vibrancy_label(cx).as_deref(), Some("視窗透明效果"));
 
+    // Settings › Appearance › Language: 繁體中文（香港）
+    cx.update(|_, cx| {
+        settings.update(cx, |s, cx| {
+            s.change(|s| s.ui_language = UiLanguage::ZhHk, cx);
+        });
+    });
+    cx.run_until_parked();
+
+    assert_eq!(cx.update(|_, cx| spectrum_ui::locale(cx)), Locale::ZhHk);
+    let hk_words = menu_words(cx);
+    for word in ["檔案", "新增項目⋯", "最小化", "設定⋯"] {
+        assert!(
+            hk_words.iter().any(|w| w == word),
+            "{word} isn't in {hk_words:?}"
+        );
+    }
+    assert_eq!(
+        cx.update(|_, cx| gpui_kit::component::Theme::global(cx)
+            .font_family
+            .to_string()),
+        spectrum_theme::ui_font_family(Locale::ZhHk)
+    );
+
     // and back
     cx.update(|_, cx| {
         settings.update(cx, |s, cx| {

@@ -113,9 +113,10 @@ impl Template {
         VENUES.contains(&self.id.as_str())
     }
 
-    /// Written in Traditional Chinese for Taiwan: XeLaTeX with xeCJK, or Typst with `lang: "zh"`.
+    /// Written in Traditional Chinese (Taiwan or Hong Kong): XeLaTeX with xeCJK, or Typst with
+    /// `lang: "zh"`.
     fn is_zh_tw(&self) -> bool {
-        self.id.contains("zh-tw")
+        self.id.contains("zh-tw") || self.id.contains("zh-hk")
     }
 }
 
@@ -264,13 +265,18 @@ fn the_typst_and_markdown_starters_are_self_contained() {
             "typst-letter",
             "typst-cv",
             "typst-zh-tw-document",
-            "typst-zh-tw-report"
+            "typst-zh-tw-report",
+            "typst-zh-hk-document",
+            "typst-zh-hk-report"
         ]
     );
     let page = re(r#"#set page\(paper: "a4""#);
     let text = re(r#"#set text\(size: 1[01]pt, lang: "en", region: "AU"\)"#);
-    let text_zh = re(
+    let text_zh_tw = re(
         r#"#set text\(size: 11pt, lang: "zh", region: "TW", font: \("Libertinus Serif", "Noto Serif TC"\)\)"#,
+    );
+    let text_zh_hk = re(
+        r#"#set text\(size: 11pt, lang: "zh", region: "HK", font: \("Libertinus Serif", "Noto Serif TC"\)\)"#,
     );
     let document = re(r"(?m)^#set document\(");
     // a project file such as alt-text.typ may be imported: it is shipped with the template
@@ -284,7 +290,9 @@ fn the_typst_and_markdown_starters_are_self_contained() {
         let main = read(&dir.join("main.typ"));
         assert!(page.is_match(&main), "{id}: A4");
         if id.contains("zh-tw") {
-            assert!(text_zh.is_match(&main), "{id}: Taiwan Chinese");
+            assert!(text_zh_tw.is_match(&main), "{id}: Taiwan Chinese");
+        } else if id.contains("zh-hk") {
+            assert!(text_zh_hk.is_match(&main), "{id}: Hong Kong Chinese");
         } else {
             assert!(text.is_match(&main), "{id}: Australian English");
         }
@@ -422,6 +430,39 @@ fn columns(text: &str) -> usize {
         .sum()
 }
 
+fn check_zh_latex_style(id: &str, source: &str) {
+    let (fonts, lang): (&[&str], &str) = if id.contains("zh-hk") {
+        (
+            &[
+                "Chiron Hei HK",
+                "PingFang HK",
+                "Microsoft JhengHei",
+                "Noto Serif CJK HK",
+            ],
+            r"pdflang\s*=\s*\{zh-HK\}",
+        )
+    } else {
+        (
+            &["PingFang TC", "Microsoft JhengHei", "Noto Serif CJK TC"],
+            r"pdflang\s*=\s*\{zh-TW\}",
+        )
+    };
+    assert!(
+        source.contains("\\RequireXeTeX") && source.contains("\\usepackage{xeCJK}"),
+        "{id}: xeCJK"
+    );
+    for f in fonts {
+        assert!(
+            source.contains(&format!("\\IfFontExistsTF{{{f}}}")),
+            "{id}: {f}"
+        );
+    }
+    assert!(
+        !source.contains("{babel}") && re(lang).is_match(source),
+        "{id}: lang"
+    );
+}
+
 #[test]
 fn the_latex_templates_follow_the_house_style() {
     let all = templates();
@@ -463,21 +504,7 @@ fn the_latex_templates_follow_the_house_style() {
             );
         }
         if t.is_zh_tw() {
-            // XeLaTeX only, the first Chinese font the computer has: macOS, then Windows, then Linux
-            for needed in [
-                "\\RequireXeTeX",
-                "\\usepackage{xeCJK}",
-                "\\IfFontExistsTF{PingFang TC}",
-                "\\IfFontExistsTF{Microsoft JhengHei}",
-                "\\IfFontExistsTF{Noto Serif CJK TC}",
-            ] {
-                assert!(source.contains(needed), "{id}: {needed}");
-            }
-            assert!(!source.contains("{babel}"), "{id}: no babel");
-            assert!(
-                re(r"pdflang\s*=\s*\{zh-TW\}").is_match(&source),
-                "{id}: pdflang"
-            );
+            check_zh_latex_style(id, &source);
         } else {
             assert!(
                 source.contains("\\usepackage[australian]{babel}"),

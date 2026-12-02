@@ -1,0 +1,111 @@
+\documentclass[aspectratio=169,11pt]{beamer} % 16:9 的投影片，符合大多數屏幕與投影機
+% Beamer 自己會載入 hyperref，也會處理段落間距，所以這裡不載入 hyperref 和 parskip
+
+% References
+\usepackage{csquotes}                   % 引號隨文件語言調整
+\usepackage[backend=biber,style=apa,natbib=true]{biblatex} % APA 第 7 版；以 Biber 編譯
+\usepackage{xurl}                       % 參考文獻裡的長網址可以在頁內換行
+\addbibresource{references.bib}
+
+% Look
+\usetheme{Madrid}                       % 內置主題：彩色標題列，底部顯示作者、標題與頁碼
+% \usecolortheme{seahorse}              % 取消註解可換成較柔和的配色；也可以試試 dolphin 或 whale
+\setbeamertemplate{navigation symbols}{} % 隱藏角落的小導覽圖示
+\usepackage{iftex}                      % 判斷目前用的是哪一個 TeX 編譯引擎
+\RequireXeTeX                           % xeCJK 需要 XeLaTeX；Spectrum 內置的 Tectonic 就是
+\usepackage{xeCJK}                      % 中文排版：中文字體、任兩字之間可換行、中英文之間自動留空
+% 中文字體：用這台電腦上有的第一套，macOS、Windows 都不必另外安裝；英文與數字仍用 Latin Modern
+\newcommand{\cjkfont}[1]{%               一套字體用在內文、無襯線與等寬字；中文沒有斜體，斜體處也用正體
+  \setCJKmainfont[ItalicFont={#1}]{#1}\setCJKsansfont[ItalicFont={#1}]{#1}\setCJKmonofont{#1}}
+\IfFontExistsTF{Chiron Hei HK}{\cjkfont{Chiron Hei HK}}{%               昭源黑體（香港）
+  \IfFontExistsTF{PingFang HK}{\cjkfont{PingFang HK}}{%                 macOS：蘋方-港
+    \IfFontExistsTF{Microsoft JhengHei}{\cjkfont{Microsoft JhengHei}}{% Windows：微軟正黑體
+      \IfFontExistsTF{Noto Serif CJK HK}{\cjkfont{Noto Serif CJK HK}}{% Linux：思源宋體香港
+        \cjkfont{Noto Sans CJK HK}}}}}                                  % Linux：思源黑體香港
+
+% Maths
+\usepackage{amsmath}                    % 多行公式、矩陣，以及公式中的 \text
+
+% Figures and tables
+\usepackage{booktabs}                   % \toprule、\midrule、\bottomrule，畫出清爽的表格
+\renewcommand{\figurename}{圖}
+\renewcommand{\tablename}{表}
+
+% Links: Beamer 會自己把標題與作者寫進 PDF
+\hypersetup{                            % PDF 閱讀器「文件資訊」中顯示的主旨與語言
+  pdfsubject = {簡報主旨},
+  pdflang    = {zh-HK}
+}
+
+\title{簡報標題}
+\subtitle{一句話說明這場簡報}
+\author{你的名字}
+\institute[你的院校]{〇〇學系，你的院校} % [簡稱] 顯示在頁尾
+\date{\the\year 年 \the\month 月 \the\day 日}
+
+\begin{document}
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+\begin{frame}{大綱}
+  \tableofcontents
+\end{frame}
+
+\section{背景}
+
+\begin{frame}{為什麼要談這個題目}
+  \begin{itemize}
+    \item 每一頁只講一個重點，標題就是那個重點。
+    \pause
+    \item 條列寫短句，細節留到口頭說明。
+    \pause
+    \item 想強調的字可以\alert{用顏色標出來}。
+  \end{itemize}
+\end{frame}
+
+\section{方法}
+
+\begin{frame}{公式}
+  $n$ 項資料的平均數是
+  \begin{equation*}
+    \bar{x} = \frac{1}{n} \sum_{i=1}^{n} x_i .
+  \end{equation*}
+  \begin{block}{重點}
+    投影片上的公式不必編號，口頭說明時直接指著它就好。
+  \end{block}
+\end{frame}
+
+\begin{frame}{表格}
+  \centering
+  \begin{tabular}{l r r}
+    \toprule
+    組別   & 人數 & 平均分數 \\
+    \midrule
+    實驗組 & 30   & 82.5     \\
+    對照組 & 30   & 76.1     \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{1em}
+  換成你自己的資料；引用來源時寫 \texttt{\textbackslash parencite}，例如\parencite{EDB2007}。
+\end{frame}
+
+\section{結論}
+
+\begin{frame}{結論}
+  \begin{itemize}
+    \item 用一兩句話重述最重要的發現。
+    \item 說明研究的限制與下一步。
+  \end{itemize}
+  \vfill
+  \centering
+  \Large 多謝聆聽，歡迎提問
+\end{frame}
+
+\begin{frame}[allowframebreaks]{參考文獻}
+\printbibliography[heading=none]
+\end{frame}
+
+\end{document}

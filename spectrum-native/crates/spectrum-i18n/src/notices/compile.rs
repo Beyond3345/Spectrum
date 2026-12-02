@@ -3,8 +3,10 @@
 //! Add a string as `notices.rs` says.
 
 mod en_au;
+mod zh_hk;
 mod zh_tw;
 crate::area! {
+    zh_hk;
     /// A string of this area.
     pub enum Key {
         /// A compile that couldn't use a file: the title.

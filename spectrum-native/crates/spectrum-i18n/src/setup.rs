@@ -6,9 +6,11 @@
 //! terms and style: `GLOSSARY.md`.
 
 mod en_au;
+mod zh_hk;
 mod zh_tw;
 
 crate::area! {
+    zh_hk;
     /// A string of this area.
     pub enum Key {
         /// The installer window's title and its error boxes' caption.

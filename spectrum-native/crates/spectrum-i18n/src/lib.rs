@@ -1,22 +1,32 @@
-//! The UI's languages: English (Australia) and Traditional Chinese (Taiwan).
+//! The UI's languages: English (Australia), Traditional Chinese (Taiwan) and Traditional Chinese
+//! (Hong Kong).
 //!
 //! Every string the UI shows lives here, in one module per area of the app (`ui`, `shell`,
 //! `settings`, …). Each area has its own key enum and one table file per locale (`en_au.rs`,
-//! `zh_tw.rs`), so sessions translating different areas never edit the same file. Views never
-//! branch on the locale: they look a key up (`key.text(locale)`, or `spectrum_ui::tr(cx, key)`)
-//! and fill a template's `{name}` placeholders with [`Message::fill`].
+//! `zh_tw.rs`, and an optional `zh_hk.rs` for Hong Kong overrides), so sessions translating
+//! different areas never edit the same file. Views never branch on the locale: they look a key up
+//! (`key.text(locale)`, or `spectrum_ui::tr(cx, key)`) and fill a template's `{name}` placeholders
+//! with [`Message::fill`].
 //!
-//! `GLOSSARY.md` beside this crate holds the zh-TW terms and style rules every area follows.
+//! `GLOSSARY.md` beside this crate holds the Traditional Chinese terms and style rules every area
+//! follows.
 
 use serde::{Deserialize, Serialize};
 use std::fmt::{Display, Write as _};
 
-/// Declares an area's key enum and wires it to the area's `en_au` and `zh_tw` table modules
-/// (`en_au::text(key) -> &'static str`, exhaustive; `zh_tw::text(key) -> Option<&'static str>`,
-/// `None` falling back to en-AU). It also gives the area its coverage, placeholder and style
-/// tests, so a new area is checked without being listed anywhere.
+/// Declares an area's key enum and wires it to the area's `en_au`, `zh_tw` and optional `zh_hk`
+/// table modules (`en_au::text(key) -> &'static str`, exhaustive; `zh_tw::text(key)` and
+/// `zh_hk::text(key) -> Option<&'static str>`, `None` falling back via [`Locale::fallback`]). It
+/// also gives the area its coverage, placeholder and style tests, so a new area is checked without
+/// being listed anywhere.
 macro_rules! area {
+    (zh_hk; $(#[$meta:meta])* $vis:vis enum $name:ident { $($(#[$vmeta:meta])* $variant:ident),* $(,)? }) => {
+        area!(@impl Some(zh_hk::text), $(#[$meta])* $vis enum $name { $($(#[$vmeta])* $variant,)* });
+    };
     ($(#[$meta:meta])* $vis:vis enum $name:ident { $($(#[$vmeta:meta])* $variant:ident),* $(,)? }) => {
+        area!(@impl None, $(#[$meta])* $vis enum $name { $($(#[$vmeta])* $variant,)* });
+    };
+    (@impl Some($hk:path), $(#[$meta:meta])* $vis:vis enum $name:ident { $($(#[$vmeta:meta])* $variant:ident),* $(,)? }) => {
         $(#[$meta])*
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
         $vis enum $name { $($(#[$vmeta])* $variant,)* }
@@ -28,10 +38,33 @@ macro_rules! area {
                 match locale {
                     $crate::Locale::EnAu => Some(en_au::text(self)),
                     $crate::Locale::ZhTw => zh_tw::text(self),
+                    $crate::Locale::ZhHk => $hk(self),
                 }
             }
         }
 
+        area!(@tests $name);
+    };
+    (@impl None, $(#[$meta:meta])* $vis:vis enum $name:ident { $($(#[$vmeta:meta])* $variant:ident),* $(,)? }) => {
+        $(#[$meta])*
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        $vis enum $name { $($(#[$vmeta])* $variant,)* }
+
+        impl $crate::Message for $name {
+            const ALL: &'static [Self] = &[$(Self::$variant,)*];
+
+            fn entry(self, locale: $crate::Locale) -> Option<&'static str> {
+                match locale {
+                    $crate::Locale::EnAu => Some(en_au::text(self)),
+                    $crate::Locale::ZhTw => zh_tw::text(self),
+                    $crate::Locale::ZhHk => None,
+                }
+            }
+        }
+
+        area!(@tests $name);
+    };
+    (@tests $name:ident) => {
         #[cfg(test)]
         mod area_tests {
             #[test]
@@ -45,8 +78,8 @@ macro_rules! area {
             }
 
             #[test]
-            fn zh_tw_follows_the_glossary_style() {
-                $crate::checks::zh_tw_style(<super::$name as $crate::Message>::ALL);
+            fn zh_follows_the_glossary_style() {
+                $crate::checks::zh_style(<super::$name as $crate::Message>::ALL);
             }
         }
     };
@@ -79,10 +112,17 @@ pub enum UiLanguage {
     EnAu,
     #[serde(rename = "zh-TW")]
     ZhTw,
+    #[serde(rename = "zh-HK")]
+    ZhHk,
 }
 
 impl UiLanguage {
-    pub const ALL: [UiLanguage; 3] = [UiLanguage::Auto, UiLanguage::EnAu, UiLanguage::ZhTw];
+    pub const ALL: [UiLanguage; 4] = [
+        UiLanguage::Auto,
+        UiLanguage::EnAu,
+        UiLanguage::ZhTw,
+        UiLanguage::ZhHk,
+    ];
 
     /// The locale this choice shows: Auto asks `system` for the system's languages (BCP 47 tags,
     /// most preferred first; [`system_languages`] in the app) only when it is the choice.
@@ -91,6 +131,7 @@ impl UiLanguage {
             UiLanguage::Auto => Locale::from_system(&system()),
             UiLanguage::EnAu => Locale::EnAu,
             UiLanguage::ZhTw => Locale::ZhTw,
+            UiLanguage::ZhHk => Locale::ZhHk,
         }
     }
 }
@@ -101,25 +142,28 @@ pub enum Locale {
     #[default]
     EnAu,
     ZhTw,
+    ZhHk,
 }
 
 impl Locale {
-    pub const ALL: [Locale; 2] = [Locale::EnAu, Locale::ZhTw];
+    pub const ALL: [Locale; 3] = [Locale::EnAu, Locale::ZhTw, Locale::ZhHk];
 
-    /// Where a key this locale's table leaves out is looked up next. A regional variant (say
-    /// zh-HK over zh-TW) supplies only the strings that differ.
+    /// Where a key this locale's table leaves out is looked up next. A regional variant (zh-HK
+    /// over zh-TW) supplies only the strings that differ.
     pub fn fallback(self) -> Option<Locale> {
         match self {
             Locale::EnAu => None,
             Locale::ZhTw => Some(Locale::EnAu),
+            Locale::ZhHk => Some(Locale::ZhTw),
         }
     }
 
-    /// The BCP 47 tag: `en-AU`, `zh-TW`.
+    /// The BCP 47 tag: `en-AU`, `zh-TW`, `zh-HK`.
     pub fn tag(self) -> &'static str {
         match self {
             Locale::EnAu => "en-AU",
             Locale::ZhTw => "zh-TW",
+            Locale::ZhHk => "zh-HK",
         }
     }
 
@@ -129,15 +173,17 @@ impl Locale {
         match self {
             Locale::EnAu => "English (Australia)",
             Locale::ZhTw => "繁體中文（台灣）",
+            Locale::ZhHk => "繁體中文（香港）",
         }
     }
 
-    /// What a file name carries for this locale, as the zh-TW snapshots do: `""` for en-AU,
-    /// `"-zh-tw"`.
+    /// What a file name carries for this locale, as the snapshots do: `""` for en-AU, `"-zh-tw"`,
+    /// `"-zh-hk"`.
     pub fn file_suffix(self) -> &'static str {
         match self {
             Locale::EnAu => "",
             Locale::ZhTw => "-zh-tw",
+            Locale::ZhHk => "-zh-hk",
         }
     }
 
@@ -151,12 +197,11 @@ impl Locale {
         let has = |sub: &str| rest.contains(&sub);
         match language {
             "en" => Some(Locale::EnAu),
-            // Traditional script, or a region that writes it; plain `zh` is usually Simplified
-            "zh" if has("hant") || (!has("hans") && ["tw", "hk", "mo"].iter().any(|r| has(r))) => {
-                Some(Locale::ZhTw)
-            }
-            // Cantonese readers write Traditional unless the tag says otherwise
-            "yue" if !has("hans") => Some(Locale::ZhTw),
+            // Hong Kong / Macau Traditional Chinese and Cantonese
+            "zh" if !has("hans") && ["hk", "mo"].iter().any(|r| has(r)) => Some(Locale::ZhHk),
+            "yue" if !has("hans") => Some(Locale::ZhHk),
+            // Taiwan or generic Traditional script; plain `zh` is usually Simplified
+            "zh" if has("hant") || (!has("hans") && has("tw")) => Some(Locale::ZhTw),
             _ => None,
         }
     }
@@ -296,31 +341,36 @@ pub(crate) mod checks {
 
     /// GLOSSARY.md's rules a test can see: full-width punctuation next to Chinese, no space between
     /// two Chinese characters, one space between Chinese and Latin letters, digits or a placeholder.
-    pub(crate) fn zh_tw_style<K: Message>(keys: &[K]) {
+    pub(crate) fn zh_style<K: Message>(keys: &[K]) {
         for &key in keys {
-            let Some(text) = key.entry(Locale::ZhTw) else {
-                continue;
-            };
-            let chars: Vec<char> = text.chars().collect();
-            for (i, pair) in chars.windows(2).enumerate() {
-                let (a, b) = (pair[0], pair[1]);
-                let half_width = |c: char| ",;:!?()".contains(c);
-                let latin = |c: char| c.is_ascii_alphanumeric() || c == '{' || c == '}';
-                assert!(
-                    !((is_cjk(a) && half_width(b)) || (half_width(a) && is_cjk(b))),
-                    "{key:?}: use full-width punctuation next to Chinese in {text:?}"
-                );
-                assert!(
-                    !((is_cjk(a) && latin(b)) || (latin(a) && is_cjk(b))),
-                    "{key:?}: put a space between Chinese and Latin in {text:?}"
-                );
-                if b == ' '
-                    && let Some(&c) = chars.get(i + 2)
-                {
+            for locale in [Locale::ZhTw, Locale::ZhHk] {
+                let Some(text) = key.entry(locale) else {
+                    continue;
+                };
+                let chars: Vec<char> = text.chars().collect();
+                for (i, pair) in chars.windows(2).enumerate() {
+                    let (a, b) = (pair[0], pair[1]);
+                    let half_width = |c: char| ",;:!?()".contains(c);
+                    let latin = |c: char| c.is_ascii_alphanumeric() || c == '{' || c == '}';
                     assert!(
-                        !(is_cjk(a) && is_cjk(c)),
-                        "{key:?}: no space between Chinese characters in {text:?}"
+                        !((is_cjk(a) && half_width(b)) || (half_width(a) && is_cjk(b))),
+                        "{key:?} ({}): use full-width punctuation next to Chinese in {text:?}",
+                        locale.tag()
                     );
+                    assert!(
+                        !((is_cjk(a) && latin(b)) || (latin(a) && is_cjk(b))),
+                        "{key:?} ({}): put a space between Chinese and Latin in {text:?}",
+                        locale.tag()
+                    );
+                    if b == ' '
+                        && let Some(&c) = chars.get(i + 2)
+                    {
+                        assert!(
+                            !(is_cjk(a) && is_cjk(c)),
+                            "{key:?} ({}): no space between Chinese characters in {text:?}",
+                            locale.tag()
+                        );
+                    }
                 }
             }
         }
@@ -337,12 +387,14 @@ mod tests {
         for (list, want) in [
             (&["zh-Hant-TW", "en-AU"][..], Locale::ZhTw),
             (&["zh-TW"], Locale::ZhTw),
-            (&["zh-HK"], Locale::ZhTw),
-            (&["zh-Hant-MO"], Locale::ZhTw),
+            (&["zh-HK"], Locale::ZhHk),
+            (&["zh-Hant-HK"], Locale::ZhHk),
+            (&["zh-Hant-MO"], Locale::ZhHk),
             (&["zh_Hant"], Locale::ZhTw),
-            (&["yue-Hant-HK"], Locale::ZhTw),
+            (&["yue-Hant-HK"], Locale::ZhHk),
             (&["en-AU", "zh-Hant-TW"], Locale::EnAu),
             (&["fr-FR", "zh-Hant-TW"], Locale::ZhTw),
+            (&["fr-FR", "zh-Hant-HK"], Locale::ZhHk),
             (&["zh-Hans-CN", "en-GB"], Locale::EnAu),
             (&["zh-Hans-HK"], Locale::EnAu),
             (&["zh"], Locale::EnAu),
@@ -356,6 +408,7 @@ mod tests {
             Locale::EnAu
         );
         assert_eq!(UiLanguage::Auto.resolve(|| tags(&["zh-TW"])), Locale::ZhTw);
+        assert_eq!(UiLanguage::Auto.resolve(|| tags(&["zh-HK"])), Locale::ZhHk);
     }
 
     #[cfg(any(target_os = "macos", windows))]
@@ -374,6 +427,7 @@ mod tests {
             (UiLanguage::Auto, "\"auto\""),
             (UiLanguage::EnAu, "\"en-AU\""),
             (UiLanguage::ZhTw, "\"zh-TW\""),
+            (UiLanguage::ZhHk, "\"zh-HK\""),
         ] {
             assert_eq!(serde_json::to_string(&lang).unwrap(), json);
             assert_eq!(serde_json::from_str::<UiLanguage>(json).unwrap(), lang);
@@ -410,14 +464,15 @@ mod tests {
     impl Message for Bad {
         const ALL: &'static [Self] = &[];
         fn entry(self, locale: Locale) -> Option<&'static str> {
-            Some(match (self, locale) {
-                (Bad::Placeholder, Locale::EnAu) => "Back to {name}",
-                (Bad::Placeholder, Locale::ZhTw) => "回到「{folder}」",
-                (_, Locale::EnAu) => "Fine",
-                (Bad::HalfWidth, Locale::ZhTw) => "錯誤: 再試一次",
-                (Bad::NoSpace, Locale::ZhTw) => "結束Spectrum",
-                (Bad::SpaceInside, Locale::ZhTw) => "檔案 名稱",
-            })
+            match (self, locale) {
+                (Bad::Placeholder, Locale::EnAu) => Some("Back to {name}"),
+                (Bad::Placeholder, Locale::ZhTw) => Some("回到「{folder}」"),
+                (_, Locale::EnAu) => Some("Fine"),
+                (Bad::HalfWidth, Locale::ZhTw) => Some("錯誤: 再試一次"),
+                (Bad::NoSpace, Locale::ZhTw) => Some("結束Spectrum"),
+                (Bad::SpaceInside, Locale::ZhTw) => Some("檔案 名稱"),
+                (_, Locale::ZhHk) => None,
+            }
         }
     }
 
@@ -426,10 +481,10 @@ mod tests {
         let breaks =
             |key: Bad, check: fn(&[Bad])| std::panic::catch_unwind(move || check(&[key])).is_err();
         assert!(breaks(Bad::Placeholder, checks::placeholders));
-        assert!(breaks(Bad::HalfWidth, checks::zh_tw_style));
-        assert!(breaks(Bad::NoSpace, checks::zh_tw_style));
-        assert!(breaks(Bad::SpaceInside, checks::zh_tw_style));
-        assert!(!breaks(Bad::Placeholder, checks::zh_tw_style));
+        assert!(breaks(Bad::HalfWidth, checks::zh_style));
+        assert!(breaks(Bad::NoSpace, checks::zh_style));
+        assert!(breaks(Bad::SpaceInside, checks::zh_style));
+        assert!(!breaks(Bad::Placeholder, checks::zh_style));
         assert!(!breaks(Bad::NoSpace, checks::placeholders));
     }
 

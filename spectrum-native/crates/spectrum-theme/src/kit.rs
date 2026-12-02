@@ -5,6 +5,8 @@ use crate::{RADIUS_CARD, RADIUS_CONTROL, SpectrumTheme};
 use gpui_kit::component::{Theme, ThemeMode, ThemeRegistry};
 use gpui_kit::{App, px, white};
 use spectrum_i18n::Locale;
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// The plan's `--font-ui` and `--font-mono`, named as the platform knows them. Naming them up
 /// front stops the kit enumerating every installed font (about 120 ms at startup) to find a
@@ -14,20 +16,65 @@ pub(crate) const FONTS: (&str, &str) = (".AppleSystemUIFont", "SF Mono");
 #[cfg(not(target_os = "macos"))]
 pub(crate) const FONTS: (&str, &str) = ("Segoe UI", "Consolas");
 
-/// Traditional Chinese in the platform's own UI face for it: the system font would fall back to a
-/// Simplified Chinese face, whose glyphs differ.
+/// Traditional Chinese (Taiwan) in the platform's own UI face for it: the system font would fall
+/// back to a Simplified Chinese face, whose glyphs differ.
 #[cfg(target_os = "macos")]
 const ZH_TW_FONT: &str = "PingFang TC";
 #[cfg(not(target_os = "macos"))]
 const ZH_TW_FONT: &str = "Microsoft JhengHei UI";
 
+/// Traditional Chinese (Hong Kong): Chiron Hei HK when bundled beside the app (loaded lazily by
+/// [`register_zh_hk_fonts`]), else the platform's HK/TC UI face.
+const ZH_HK_FONT: &str = "Chiron Hei HK";
+#[cfg(target_os = "macos")]
+const ZH_HK_FALLBACK: &str = "PingFang HK";
+#[cfg(not(target_os = "macos"))]
+const ZH_HK_FALLBACK: &str = "Microsoft JhengHei UI";
+
+static CHIRON_HK_LOADED: AtomicBool = AtomicBool::new(false);
+
+/// Loads bundled `Chiron Hei HK` OTF weights from `fonts_dir` into GPUI's text system once.
+/// Returns `true` when `Chiron Hei HK` is registered and ready for [`ui_font_family`].
+pub fn register_zh_hk_fonts(fonts_dir: &Path, cx: &mut App) -> bool {
+    if CHIRON_HK_LOADED.load(Ordering::Relaxed) {
+        return true;
+    }
+    let mut loaded = Vec::new();
+    for file in ["ChironHeiHK-R.otf", "ChironHeiHK-B.otf"] {
+        if let Ok(bytes) = std::fs::read(fonts_dir.join(file)) {
+            loaded.push(std::borrow::Cow::Owned(bytes));
+        }
+    }
+    if loaded.is_empty() {
+        return false;
+    }
+    match cx.text_system().add_fonts(loaded) {
+        Ok(()) => {
+            CHIRON_HK_LOADED.store(true, Ordering::Relaxed);
+            true
+        }
+        Err(err) => {
+            tracing::warn!(%err, "can't load bundled Chiron Hei HK fonts");
+            false
+        }
+    }
+}
+
 /// The UI's family for `locale`, the one place a locale picks its face: en-AU keeps the plan's
-/// `--font-ui`; zh-TW draws in `PingFang TC` (macOS) or `Microsoft JhengHei UI` (Windows), whose Latin
-/// letters sit well beside the Chinese. [`SpectrumTheme::set_locale`] applies it to every window.
+/// `--font-ui`; zh-TW draws in `PingFang TC` (macOS) or `Microsoft JhengHei UI` (Windows); zh-HK
+/// draws in `Chiron Hei HK` when bundled (else `PingFang HK` / `Microsoft JhengHei UI`).
+/// [`SpectrumTheme::set_locale`] applies it to every window.
 pub fn ui_font_family(locale: Locale) -> &'static str {
     match locale {
         Locale::EnAu => FONTS.0,
         Locale::ZhTw => ZH_TW_FONT,
+        Locale::ZhHk => {
+            if CHIRON_HK_LOADED.load(Ordering::Relaxed) {
+                ZH_HK_FONT
+            } else {
+                ZH_HK_FALLBACK
+            }
+        }
     }
 }
 

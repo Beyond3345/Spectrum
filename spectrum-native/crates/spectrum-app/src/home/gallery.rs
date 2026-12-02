@@ -674,6 +674,16 @@ mod tests {
                     "{ids:?}"
                 );
 
+                let mut hk = listed.clone();
+                in_language_first(&mut hk, Locale::ZhHk);
+                let hk_ids: Vec<&str> = hk.iter().map(|t| t.id.as_str()).collect();
+                let hk_count = hk_ids.iter().filter(|id| id.contains("zh-hk")).count();
+                assert!(hk_count >= 2, "{hk_ids:?}");
+                assert!(
+                    hk_ids[..hk_count].iter().all(|id| id.contains("zh-hk")),
+                    "{hk_ids:?}"
+                );
+
                 let mut en = listed.clone();
                 in_language_first(&mut en, Locale::EnAu);
                 assert_eq!(en, listed, "en-AU keeps the list's order");

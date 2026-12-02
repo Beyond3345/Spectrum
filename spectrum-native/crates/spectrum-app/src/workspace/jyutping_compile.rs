@@ -49,7 +49,7 @@ pub(super) fn bundled_xjyutping() -> Option<PathBuf> {
 }
 
 /// The bundled CJK fonts.
-pub(super) fn bundled_cjk_fonts() -> Option<PathBuf> {
+pub(crate) fn bundled_cjk_fonts() -> Option<PathBuf> {
     resource(
         "SPECTRUM_FONTS_DIR",
         "fonts/cjk",

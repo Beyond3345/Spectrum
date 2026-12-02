@@ -9,6 +9,7 @@
 //! terms and style: `GLOSSARY.md`.
 
 mod en_au;
+mod zh_hk;
 mod zh_tw;
 
 // one table per library, so each can be translated on its own
@@ -19,6 +20,7 @@ pub mod git;
 pub mod keymap;
 pub mod references;
 crate::area! {
+    zh_hk;
     /// A string of this area.
     pub enum Key {
         /// A key the provider turned down: the title.

@@ -5,9 +5,11 @@
 //! those words here, or in `diagram::venn` for the Venn diagram's.
 
 mod en_au;
+mod zh_hk;
 mod zh_tw;
 
 crate::area! {
+    zh_hk;
     /// A string of this part of the composer.
     pub enum Key {
         /// The code tab's error for a form preset this build doesn't have.

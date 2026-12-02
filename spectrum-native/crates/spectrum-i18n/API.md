@@ -2,12 +2,14 @@
 
 The UI's languages; no GPUI. Terms, style and how to add a string: `GLOSSARY.md`.
 
-- `UiLanguage { Auto, EnAu, ZhTw }` (serde `"auto"`, `"en-AU"`, `"zh-TW"`; settings' `uiLanguage`), `ALL`,
-  `resolve(system: impl FnOnce() -> Vec<String>) -> Locale` (Auto asks `system` only then).
-- `Locale { EnAu, ZhTw }`: `ALL`, `fallback()` (ZhTw → EnAu; a regional variant supplies only its
-  overrides), `tag()`, `native_name()` (the language's own name), `file_suffix()` (`""`, `"-zh-tw"`),
-  `from_tag("zh-Hant-TW")` (`None` for one Spectrum hasn't), `from_system(&tags)` (the first tag
-  Spectrum has, else en-AU: zh-Hant / zh-TW / zh-HK / zh-MO / yue → ZhTw; zh-Hans and plain zh skipped).
+- `UiLanguage { Auto, EnAu, ZhTw, ZhHk }` (serde `"auto"`, `"en-AU"`, `"zh-TW"`, `"zh-HK"`; settings'
+  `uiLanguage`), `ALL`, `resolve(system: impl FnOnce() -> Vec<String>) -> Locale` (Auto asks
+  `system` only then).
+- `Locale { EnAu, ZhTw, ZhHk }`: `ALL`, `fallback()` (`ZhHk` → `ZhTw` → `EnAu`; a regional variant
+  supplies only its overrides), `tag()`, `native_name()` (the language's own name), `file_suffix()`
+  (`""`, `"-zh-tw"`, `"-zh-hk"`), `from_tag("zh-Hant-HK")` (`None` for one Spectrum hasn't),
+  `from_system(&tags)` (the first tag Spectrum has, else en-AU: `zh-HK` / `zh-MO` / `yue` → `ZhHk`,
+  `zh-TW` / `zh-Hant` → `ZhTw`; `zh-Hans` and plain `zh` skipped).
 - `system_languages() -> Vec<String>`: macOS `NSLocale.preferredLanguages`, Windows
   `GetUserPreferredUILanguages`, most preferred first.
 - `Message` (an area's key): `ALL`, `entry(locale) -> Option<&str>`, `text(locale) -> &'static str`

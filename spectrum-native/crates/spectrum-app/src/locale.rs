@@ -7,24 +7,29 @@ use spectrum_core::AppSettings;
 use spectrum_core::settings::UiLanguage;
 use spectrum_i18n::Locale;
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicU8, Ordering};
 
 static PINNED: OnceLock<Locale> = OnceLock::new();
-/// Whether the locale last shown is zh-TW, for [`current`].
-static ZH_TW: AtomicBool = AtomicBool::new(false);
+/// The locale last shown, for [`current`]: 0 = en-AU, 1 = zh-TW, 2 = zh-HK.
+static CURRENT: AtomicU8 = AtomicU8::new(0);
 
 /// The locale last shown, for words made where there is no `App` (file actions on the background
 /// executor). Views use `spectrum_ui::tr` instead.
 pub fn current() -> Locale {
-    if ZH_TW.load(Ordering::Relaxed) {
-        Locale::ZhTw
-    } else {
-        Locale::EnAu
+    match CURRENT.load(Ordering::Relaxed) {
+        1 => Locale::ZhTw,
+        2 => Locale::ZhHk,
+        _ => Locale::EnAu,
     }
 }
 
 fn remember(locale: Locale) {
-    ZH_TW.store(locale == Locale::ZhTw, Ordering::Relaxed);
+    let code = match locale {
+        Locale::EnAu => 0,
+        Locale::ZhTw => 1,
+        Locale::ZhHk => 2,
+    };
+    CURRENT.store(code, Ordering::Relaxed);
 }
 
 /// Shows every window in `locale` whatever the setting says: the snapshot harness's
@@ -48,6 +53,11 @@ pub fn resolve(language: UiLanguage) -> Locale {
 pub fn apply(settings: &AppSettings, cx: &mut App) {
     let locale = resolve(settings.ui_language);
     remember(locale);
+    if locale == Locale::ZhHk
+        && let Some(dir) = crate::workspace::jyutping_compile::bundled_cjk_fonts()
+    {
+        spectrum_theme::register_zh_hk_fonts(&dir, cx);
+    }
     if spectrum_ui::set_locale(locale, cx) && cx.get_menus().is_some_and(|m| !m.is_empty()) {
         crate::menus::show(cx);
     }

@@ -183,3 +183,27 @@ Each area of the app has its own module (`src/<area>.rs`) and tables (`src/<area
 
 A new area: copy an existing area's three files, add `pub mod <area>;` to `lib.rs`; `area!` gives it
 its tests.
+
+## Hong Kong (`zh-HK`) overrides
+
+`zh-HK` falls back to `zh-TW` (`Locale::ZhHk.fallback() == Some(Locale::ZhTw)`) and only overrides
+keys in `<area>/zh_hk.rs` where Hong Kong usage differs from Taiwan:
+
+| zh-TW | zh-HK |
+|-------|-------|
+| 專案 | 項目 |
+| 軟體 | 軟件 |
+| 網路 | 網絡 |
+| 字型 | 字體 |
+| 螢幕 | 屏幕 |
+| 內建 | 內置 |
+| 帳號 | 帳戶 |
+| 線上 | 網上 |
+| 相容 | 兼容 |
+| 快速鍵 | 快捷鍵 |
+| 規則運算式 | 正則表達式 |
+| 總和檢查碼 | 校驗碼 |
+| 垃圾桶 (macOS) | 廢紙簍 |
+| 縮到最小 | 最小化 |
+| 復原 | 還原 |
+| 本機 | 本地 |

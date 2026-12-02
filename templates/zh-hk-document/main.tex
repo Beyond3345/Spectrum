@@ -1,0 +1,86 @@
+\documentclass[11pt,a4paper]{article}   % A4 紙，內文 11 pt
+
+% References
+\usepackage{csquotes}                   % 引號隨文件語言調整
+\usepackage[backend=biber,style=apa,natbib=true]{biblatex} % APA 第 7 版；以 Biber 編譯
+\usepackage{xurl}                       % 參考文獻裡的長網址可以在頁內換行
+\addbibresource{references.bib}
+
+% Page
+\usepackage[margin=25mm]{geometry}      % 四邊各留 25 mm
+\usepackage{indentfirst}                % 標題後的第一段也縮排
+\setlength{\parindent}{2em}             % 每段首行縮排兩個字
+\usepackage{iftex}                      % 判斷目前用的是哪一個 TeX 編譯引擎
+\RequireXeTeX                           % xeCJK 需要 XeLaTeX；Spectrum 內置的 Tectonic 就是
+\usepackage{xeCJK}                      % 中文排版：中文字體、任兩字之間可換行、中英文之間自動留空
+% 中文字體：用這台電腦上有的第一套，macOS、Windows 都不必另外安裝；英文與數字仍用 Latin Modern
+\newcommand{\cjkfont}[1]{%               一套字體用在內文、無襯線與等寬字；中文沒有斜體，斜體處也用正體
+  \setCJKmainfont[ItalicFont={#1}]{#1}\setCJKsansfont[ItalicFont={#1}]{#1}\setCJKmonofont{#1}}
+\IfFontExistsTF{Chiron Hei HK}{\cjkfont{Chiron Hei HK}}{%               昭源黑體（香港）
+  \IfFontExistsTF{PingFang HK}{\cjkfont{PingFang HK}}{%                 macOS：蘋方-港
+    \IfFontExistsTF{Microsoft JhengHei}{\cjkfont{Microsoft JhengHei}}{% Windows：微軟正黑體
+      \IfFontExistsTF{Noto Serif CJK HK}{\cjkfont{Noto Serif CJK HK}}{% Linux：思源宋體香港
+        \cjkfont{Noto Sans CJK HK}}}}}                                  % Linux：思源黑體香港
+
+% Maths
+\usepackage{amsmath}                    % 多行公式、矩陣，以及公式中的 \text
+
+% Figures and tables
+\usepackage{booktabs}                   % \toprule、\midrule、\bottomrule，畫出清爽的表格
+\usepackage[labelsep=quad]{caption}     % 圖表標號與說明之間空一個字：「表 1　研究進度」
+\renewcommand{\figurename}{圖}
+\renewcommand{\tablename}{表}
+
+% Links
+\usepackage[hidelinks]{hyperref}        % 可點選的引用與連結，不加彩色外框
+\hypersetup{                            % PDF 閱讀器「文件資訊」中顯示的標題、作者與語言
+  pdftitle  = {文件標題},
+  pdfauthor = {你的名字},
+  pdflang   = {zh-HK}
+}
+\usepackage[capitalise,noabbrev]{cleveref} % \cref{tab:schedule} 會寫出「表 1」；要在 hyperref 之後載入
+\crefname{figure}{圖}{圖}
+\crefname{table}{表}{表}
+\crefname{equation}{式}{式}
+\crefformat{section}{#2第~#1~節#3}
+
+\title{文件標題}
+\author{你的名字}
+\date{\the\year 年 \the\month 月 \the\day 日}
+
+\begin{document}
+\maketitle
+
+\section{前言}\label{sec:intro}
+
+從這裡開始寫。這份文件用 A4 紙、四邊 25 mm 的邊界與單行間距，沒有獨立的封面和目錄。中文標點請用全形，例如逗號、句號和頓號；引號用「」，引號裡再用『』。中文和英文或數字之間，xeCJK 會自動留一點空隙，不必自己加空格，例如 Spectrum 與 2026 年。
+
+\section{引用與公式}\label{sec:cite}
+
+引用來源時，句中引用用 \verb|\textcite|，括號引用用 \verb|\parencite|。例如 \textcite{Knuth1984} 說明了 TeX 的排版方式，而香港標準中文字形可以參考教育局的字詞表\parencite{EDB2007}。在 Spectrum 的「參考文獻」分頁可以新增更多來源。
+
+公式會自動編號，例如\cref{eq:mean}是 $n$ 項資料的平均數：
+\begin{equation}\label{eq:mean}
+  \bar{x} = \frac{1}{n} \sum_{i=1}^{n} x_i .
+\end{equation}
+
+\section{表格}\label{sec:table}
+
+\cref{tab:schedule} 是一個表格範例，換成你自己的內容即可。\cref{sec:intro}說明了標點與空格的寫法。
+
+\begin{table}[ht]
+  \centering
+  \caption{研究進度}\label{tab:schedule}
+  \begin{tabular}{l l}
+    \toprule
+    階段     & 時間       \\
+    \midrule
+    搜集文獻 & 1 月至 2 月 \\
+    分析資料 & 3 月至 5 月 \\
+    撰寫報告 & 6 月        \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\printbibliography[title={參考文獻}]
+\end{document}

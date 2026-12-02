@@ -3,9 +3,11 @@
 //! Add a string as `diagram.rs` says; a template names its values `{like_this}` in every locale.
 
 mod en_au;
+mod zh_hk;
 mod zh_tw;
 
 crate::area! {
+    zh_hk;
     /// A string of this part of the composer.
     pub enum Key {
         /// The header's sub-tab.
