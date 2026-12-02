@@ -99,7 +99,7 @@ impl ComposerView {
                     .child(editor.status()),
             );
         // the studio's own sub-tabs, when it has more than one kind of drawing
-        let tabs = editor.session.studio().map_or(&[][..], |s| s.tabs());
+        let tabs = editor.session.studio().map_or_else(Vec::new, |s| s.tabs());
         if tabs.len() > 1 && editor.tab == Tab::Draw {
             for (ix, name) in tabs.iter().enumerate() {
                 left = left.child(tag_button(

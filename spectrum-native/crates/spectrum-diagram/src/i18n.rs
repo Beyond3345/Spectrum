@@ -42,12 +42,17 @@ pub(crate) fn tf<K: Message>(key: K, args: &[(&str, &dyn Display)]) -> String {
 /// Words from the catalogue's JSON (a starter's title, a part's label, a group) in the UI's
 /// locale: the `gallery` key whose en-AU words they are; words with no key show as they are.
 pub(crate) fn catalogue(en: &str) -> &str {
-    static BY_WORDS: OnceLock<HashMap<&'static str, gallery::Key>> = OnceLock::new();
+    // each en-AU text's place in `gallery::Key::ALL`
+    static BY_WORDS: OnceLock<HashMap<&'static str, usize>> = OnceLock::new();
+    let keys = gallery::Key::ALL;
     let by_words = BY_WORDS.get_or_init(|| {
-        gallery::Key::ALL
-            .iter()
-            .map(|&k| (k.text(Locale::EnAu), k))
+        keys.iter()
+            .enumerate()
+            .map(|(ix, k)| (k.text(Locale::EnAu), ix))
             .collect()
     });
-    by_words.get(en).map_or(en, |k| k.text(locale()))
+    by_words
+        .get(en)
+        .and_then(|&ix| keys.get(ix))
+        .map_or(en, |k| k.text(locale()))
 }

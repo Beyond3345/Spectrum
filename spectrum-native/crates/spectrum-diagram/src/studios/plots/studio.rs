@@ -305,8 +305,8 @@ impl Studio for Plots {
         StudioId::Plots
     }
 
-    fn tabs(&self) -> &'static [&'static str] {
-        &["2D / Curve", "Bode / Log", "Groupplot", "3D Surface"]
+    fn tabs(&self) -> Vec<&'static str> {
+        vec!["2D / Curve", "Bode / Log", "Groupplot", "3D Surface"]
     }
 
     fn tab_of(&self, drawing: &Drawing) -> usize {

@@ -48,8 +48,8 @@ impl Studio for Maths {
         StudioId::Maths
     }
 
-    fn tabs(&self) -> &'static [&'static str] {
-        &["2D / 3D Vectors", "Conics & Warp", "Commutative"]
+    fn tabs(&self) -> Vec<&'static str> {
+        vec!["2D / 3D Vectors", "Conics & Warp", "Commutative"]
     }
 
     fn tab_of(&self, drawing: &Drawing) -> usize {
