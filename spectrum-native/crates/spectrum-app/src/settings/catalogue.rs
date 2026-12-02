@@ -7,6 +7,9 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use spectrum_core::AppSettings;
+use spectrum_core::settings::UiLanguage;
+use spectrum_i18n::settings::Key as S;
+use spectrum_i18n::{Locale, Message};
 use spectrum_theme::ToolbarSlot;
 use spectrum_ui::SpectrumIcon;
 
@@ -29,14 +32,15 @@ impl Band {
         Band::Research,
     ];
 
-    pub fn name(self) -> &'static str {
+    pub fn name(self, locale: Locale) -> &'static str {
         match self {
-            Band::General => "General",
-            Band::Writing => "Writing & Editor",
-            Band::Workspace => "Workspace & Sync",
-            Band::Ai => "AI & Agents",
-            Band::Research => "Research & Search",
+            Band::General => S::BandGeneral,
+            Band::Writing => S::BandWriting,
+            Band::Workspace => S::BandWorkspace,
+            Band::Ai => S::BandAi,
+            Band::Research => S::BandResearch,
         }
+        .text(locale)
     }
 
     /// The pastel the plan gives the band (Dusty Coral, Soft Apricot, Sage, Slate Blue, Lavender).
@@ -96,27 +100,28 @@ impl Pane {
         Pane::Zotero,
     ];
 
-    pub fn name(self) -> &'static str {
+    pub fn name(self, locale: Locale) -> &'static str {
         match self {
-            Pane::Appearance => "Appearance",
-            Pane::Shortcuts => "Shortcuts",
-            Pane::System => "System & Network",
-            Pane::Editor => "Editor",
-            Pane::Engines => "Engines",
-            Pane::Language => "Spelling & grammar",
-            Pane::Snippets => "Snippets",
-            Pane::Composer => "Diagram composer",
-            Pane::Projects => "Projects",
-            Pane::Checkpoints => "Checkpoints",
-            Pane::GitHub => "GitHub",
-            Pane::Providers => "Providers",
-            Pane::Models => "Models",
-            Pane::Agents => "Agents",
-            Pane::Personas => "Personas",
-            Pane::Skills => "Skills",
-            Pane::Search => "Search & Web",
-            Pane::Zotero => "Zotero",
+            Pane::Appearance => S::PaneAppearance,
+            Pane::Shortcuts => S::PaneShortcuts,
+            Pane::System => S::PaneSystem,
+            Pane::Editor => S::PaneEditor,
+            Pane::Engines => S::PaneEngines,
+            Pane::Language => S::PaneLanguage,
+            Pane::Snippets => S::PaneSnippets,
+            Pane::Composer => S::PaneComposer,
+            Pane::Projects => S::PaneProjects,
+            Pane::Checkpoints => S::PaneCheckpoints,
+            Pane::GitHub => S::PaneGitHub,
+            Pane::Providers => S::PaneProviders,
+            Pane::Models => S::PaneModels,
+            Pane::Agents => S::PaneAgents,
+            Pane::Personas => S::PanePersonas,
+            Pane::Skills => S::PaneSkills,
+            Pane::Search => S::PaneSearch,
+            Pane::Zotero => S::PaneZotero,
         }
+        .text(locale)
     }
 
     pub fn band(self) -> Band {
@@ -195,7 +200,8 @@ pub enum Section {
     NotYet,
 }
 
-pub type Options = fn() -> Vec<(String, String)>;
+/// A choice's `(value, label)` options, the labels in the UI's locale.
+pub type Options = fn(Locale) -> Vec<(String, String)>;
 
 /// How a row edits its setting.
 #[derive(Clone, Copy)]
@@ -255,14 +261,31 @@ pub fn parsed<T: DeserializeOwned>(text: &str) -> Option<T> {
     serde_json::from_value(Value::String(text.to_owned())).ok()
 }
 
-fn fixed(list: &[(&str, &str)]) -> Vec<(String, String)> {
+/// A choice's label: words not yet in spectrum-i18n, or a key there.
+trait Label {
+    fn label(&self, locale: Locale) -> String;
+}
+
+impl Label for &str {
+    fn label(&self, _: Locale) -> String {
+        (*self).to_owned()
+    }
+}
+
+impl Label for S {
+    fn label(&self, locale: Locale) -> String {
+        self.text(locale).to_owned()
+    }
+}
+
+fn fixed<L: Label>(locale: Locale, list: &[(&str, L)]) -> Vec<(String, String)> {
     list.iter()
-        .map(|(v, l)| ((*v).to_owned(), (*l).to_owned()))
+        .map(|(v, l)| ((*v).to_owned(), l.label(locale)))
         .collect()
 }
 
 macro_rules! toggle {
-    ($label:literal, $help:literal, $key:literal, $($f:ident).+) => {
+    ($label:expr, $help:expr, $key:literal, $($f:ident).+) => {
         Field {
             label: $label,
             help: $help,
@@ -273,13 +296,13 @@ macro_rules! toggle {
 }
 
 macro_rules! choice {
-    ($label:literal, $help:literal, $key:literal, $options:expr, $($f:ident).+) => {
+    ($label:expr, $help:expr, $key:literal, $options:expr, $($f:ident).+) => {
         Field {
             label: $label,
             help: $help,
             keys: &[$key],
             kind: Kind::Choice(
-                || fixed($options),
+                |locale| fixed(locale, $options),
                 |s| stored(&s.$($f).+),
                 |s, v| {
                     if let Some(x) = parsed(v) {
@@ -292,7 +315,7 @@ macro_rules! choice {
 }
 
 macro_rules! text {
-    ($label:literal, $help:literal, $key:literal, $placeholder:literal, $($f:ident).+) => {
+    ($label:expr, $help:expr, $key:literal, $placeholder:literal, $($f:ident).+) => {
         Field {
             label: $label,
             help: $help,
@@ -307,7 +330,7 @@ macro_rules! text {
 }
 
 macro_rules! secret {
-    ($label:literal, $help:literal, $key:literal, $($f:ident).+) => {
+    ($label:expr, $help:expr, $key:literal, $($f:ident).+) => {
         Field {
             label: $label,
             help: $help,
@@ -340,17 +363,17 @@ const fn section(
     }
 }
 
-const PDF_LIGHT: &[(&str, &str)] = &[
-    ("white", "White"),
-    ("cream", "Cream"),
-    ("sepia", "Sepia"),
-    ("grey", "Grey"),
+const PDF_LIGHT: &[(&str, S)] = &[
+    ("white", S::PageWhite),
+    ("cream", S::PageCream),
+    ("sepia", S::PageSepia),
+    ("grey", S::PageGrey),
 ];
-const PDF_DARK: &[(&str, &str)] = &[
-    ("dark", "Dark"),
-    ("black", "Black"),
-    ("dimmed", "Dimmed"),
-    ("white", "White"),
+const PDF_DARK: &[(&str, S)] = &[
+    ("dark", S::PageDark),
+    ("black", S::PageBlack),
+    ("dimmed", S::PageDimmed),
+    ("white", S::PageWhite),
 ];
 const HIGHLIGHTS: &[(&str, &str)] = &[
     ("accent", "Accent colour"),
@@ -446,7 +469,7 @@ fn set_search_on(settings: &mut AppSettings, provider: &str, on: bool) {
 
 /// A connection's switch (WS2): several kept on at once, tried after the default in this order.
 macro_rules! search_switch {
-    ($label:literal, $help:literal, $provider:literal) => {
+    ($label:expr, $help:expr, $provider:literal) => {
         Field {
             label: $label,
             help: $help,
@@ -460,7 +483,7 @@ macro_rules! search_switch {
 }
 
 macro_rules! search_key_row {
-    ($label:literal, $help:literal, $provider:literal) => {
+    ($label:expr, $help:expr, $provider:literal) => {
         Field {
             label: $label,
             help: $help,
@@ -473,14 +496,46 @@ macro_rules! search_key_row {
     };
 }
 
-fn accents() -> Vec<(String, String)> {
+fn accents(locale: Locale) -> Vec<(String, String)> {
     spectrum_theme::ACCENTS
         .iter()
-        .map(|(v, l, _)| ((*v).to_owned(), (*l).to_owned()))
+        .map(|(v, l, _)| {
+            let key = match *v {
+                "system" => Some(S::AccentCalmSlate),
+                "spectrum" => Some(S::AccentSpectrum),
+                "blue" => Some(S::AccentBlue),
+                "purple" => Some(S::AccentPurple),
+                "pink" => Some(S::AccentPink),
+                "red" => Some(S::AccentRed),
+                "orange" => Some(S::AccentOrange),
+                "yellow" => Some(S::AccentYellow),
+                "green" => Some(S::AccentGreen),
+                "graphite" => Some(S::AccentGraphite),
+                "custom" => Some(S::AccentCustom),
+                _ => None,
+            };
+            let label = key.map_or(*l, |k| k.text(locale));
+            ((*v).to_owned(), label.to_owned())
+        })
         .collect()
 }
 
-fn fonts() -> Vec<(String, String)> {
+/// The UI's languages, each but Auto in its own words (what its reader looks for).
+fn ui_languages(locale: Locale) -> Vec<(String, String)> {
+    UiLanguage::ALL
+        .iter()
+        .map(|lang| {
+            let label = match lang {
+                UiLanguage::Auto => S::UiLanguageAuto.text(locale),
+                UiLanguage::EnAu => Locale::EnAu.native_name(),
+                UiLanguage::ZhTw => Locale::ZhTw.native_name(),
+            };
+            (stored(lang), label.to_owned())
+        })
+        .collect()
+}
+
+fn fonts(_: Locale) -> Vec<(String, String)> {
     spectrum_theme::EDITOR_FONTS
         .iter()
         .map(|(id, label, _)| ((*id).to_owned(), (*label).to_owned()))
@@ -497,7 +552,7 @@ fn editor_themes(dark: bool) -> Vec<(String, String)> {
 }
 
 /// Auto compile's pauses: 2.8's 0 (off), 0.3 (as you type) and whole seconds.
-fn auto_compile() -> Vec<(String, String)> {
+fn auto_compile(_: Locale) -> Vec<(String, String)> {
     [0.0, 0.3, 1.0, 2.0, 3.0, 5.0, 10.0]
         .into_iter()
         .map(|s: f64| {
@@ -590,26 +645,44 @@ macro_rules! diagram_look {
 }
 
 #[allow(clippy::too_many_lines)] // one row a setting, as the panes list them
-pub fn fields(pane: Pane) -> Vec<Field> {
+pub fn fields(pane: Pane, locale: Locale) -> Vec<Field> {
     match pane {
         Pane::Appearance => vec![
+            Field {
+                label: S::UiLanguage.text(locale),
+                help: S::UiLanguageHelp.text(locale),
+                keys: &["uiLanguage"],
+                kind: Kind::Choice(
+                    ui_languages,
+                    |s| stored(&s.ui_language),
+                    |s, v| {
+                        if let Some(x) = parsed(v) {
+                            s.ui_language = x;
+                        }
+                    },
+                ),
+            },
             choice!(
-                "Theme",
-                "Follow macOS or Windows appearance, or lock to Light or Dark",
+                S::Theme.text(locale),
+                S::ThemeHelp.text(locale),
                 "theme",
-                &[("system", "System"), ("light", "Light"), ("dark", "Dark")],
+                &[
+                    ("system", S::ThemeSystem),
+                    ("light", S::ThemeLight),
+                    ("dark", S::ThemeDark)
+                ],
                 theme
             ),
             choice!(
-                "Colour style",
-                "Calm pastel Spectrum hues across areas, or neutral Simple monochrome",
+                S::ColourStyle.text(locale),
+                S::ColourStyleHelp.text(locale),
                 "colourStyle",
-                &[("spectrum", "Spectrum"), ("simple", "Simple")],
+                &[("spectrum", S::StyleSpectrum), ("simple", S::StyleSimple)],
                 colour_style
             ),
             Field {
-                label: "Accent colour",
-                help: "Used for Compile, focus rings and active selections",
+                label: S::Accent.text(locale),
+                help: S::AccentHelp.text(locale),
                 keys: &["accent"],
                 kind: Kind::Choice(
                     accents,
@@ -622,28 +695,28 @@ pub fn fields(pane: Pane) -> Vec<Field> {
                 ),
             },
             text!(
-                "Custom accent colour",
-                "Used when Accent colour is Custom, as #rrggbb",
+                S::CustomAccent.text(locale),
+                S::CustomAccentHelp.text(locale),
                 "accentCustom",
                 "#0a84ff",
                 accent_custom
             ),
             choice!(
-                "Provider & agent marks",
-                "Uniform line marks in calm pastels, or each mark on a tile of its colour",
+                S::Marks.text(locale),
+                S::MarksHelp.text(locale),
                 "logos",
-                &[("line", "Line marks"), ("full", "Full")],
+                &[("line", S::MarksLine), ("full", S::MarksFull)],
                 logos
             ),
             toggle!(
-                "Window vibrancy",
-                "macOS blur / Windows 11 Mica: the desktop shows faintly through the window’s edges",
+                S::Vibrancy.text(locale),
+                S::VibrancyHelp.text(locale),
                 "glass",
                 glass
             ),
             Field {
-                label: "Clarity",
-                help: "How much shows through while Window vibrancy is on",
+                label: S::Clarity.text(locale),
+                help: S::ClarityHelp.text(locale),
                 keys: &["glassClarity"],
                 kind: Kind::Number {
                     get: |s| s.glass_clarity,
@@ -655,15 +728,15 @@ pub fn fields(pane: Pane) -> Vec<Field> {
                 },
             },
             choice!(
-                "PDF page colour (Light)",
-                "Paper tint behind compiled pages in Light mode",
+                S::PdfLight.text(locale),
+                S::PdfLightHelp.text(locale),
                 "pdfPageLight",
                 PDF_LIGHT,
                 pdf_page_light
             ),
             choice!(
-                "PDF page colour (Dark)",
-                "Smart luminance inversion preserving figure hues in Dark mode",
+                S::PdfDark.text(locale),
+                S::PdfDarkHelp.text(locale),
                 "pdfPageDark",
                 PDF_DARK,
                 pdf_page_dark
@@ -831,7 +904,7 @@ pub fn fields(pane: Pane) -> Vec<Field> {
                 help: "The editor’s colours in Light mode",
                 keys: &["editorThemeLight"],
                 kind: Kind::Choice(
-                    || editor_themes(false),
+                    |_| editor_themes(false),
                     |s| s.editor_theme_light.clone(),
                     |s, v| v.clone_into(&mut s.editor_theme_light),
                 ),
@@ -841,7 +914,7 @@ pub fn fields(pane: Pane) -> Vec<Field> {
                 help: "The editor’s colours in Dark mode",
                 keys: &["editorThemeDark"],
                 kind: Kind::Choice(
-                    || editor_themes(true),
+                    |_| editor_themes(true),
                     |s| s.editor_theme_dark.clone(),
                     |s, v| v.clone_into(&mut s.editor_theme_dark),
                 ),
@@ -893,11 +966,14 @@ pub fn fields(pane: Pane) -> Vec<Field> {
                 help: "",
                 keys: &["compileDefaults"],
                 kind: Kind::Choice(
-                    || {
-                        fixed(&[
-                            ("false", "Try to compile despite errors"),
-                            ("true", "Stop on first error"),
-                        ])
+                    |locale| {
+                        fixed(
+                            locale,
+                            &[
+                                ("false", "Try to compile despite errors"),
+                                ("true", "Stop on first error"),
+                            ],
+                        )
                     },
                     |s| s.compile_defaults.halt_on_error.to_string(),
                     |s, v| s.compile_defaults.halt_on_error = v == "true",
@@ -1631,13 +1707,13 @@ pub fn section_labels(section: Section) -> Vec<String> {
 
 /// Everything the search box looks through in a pane: each row's label and choices, and each
 /// section's labels. Paired with the row it belongs to (its index in [`fields`]).
-pub fn index(pane: Pane) -> Vec<(usize, String)> {
+pub fn index(pane: Pane, locale: Locale) -> Vec<(usize, String)> {
     let mut out = Vec::new();
-    for (ix, field) in fields(pane).iter().enumerate() {
+    for (ix, field) in fields(pane, locale).iter().enumerate() {
         out.push((ix, field.label.to_owned()));
         match field.kind {
             Kind::Choice(options, _, _) => {
-                out.extend(options().into_iter().map(|(_, label)| (ix, label)));
+                out.extend(options(locale).into_iter().map(|(_, label)| (ix, label)));
             }
             Kind::Section(section) => {
                 out.extend(section_labels(section).into_iter().map(|l| (ix, l)));
@@ -1653,13 +1729,18 @@ fn fold(text: &str) -> String {
 }
 
 /// What a search finds, as 2.8's `findSections`: every word typed is in the pane's name, its band's, or
-/// its labels. Each found pane with the rows that matched (empty when its name did). An empty search
-/// finds every pane.
-pub fn search(query: &str) -> Vec<(Pane, Vec<usize>)> {
+/// its labels, in `locale`'s words or en-AU's. Each found pane with the rows that matched (empty when its
+/// name did). An empty search finds every pane.
+pub fn search(query: &str, locale: Locale) -> Vec<(Pane, Vec<usize>)> {
     let words: Vec<String> = fold(query).split_whitespace().map(str::to_owned).collect();
+    let locales = [locale, Locale::EnAu];
     let mut found = Vec::new();
     for pane in Pane::ALL {
-        let title = fold(&format!("{} {}", pane.name(), pane.band().name()));
+        let title = fold(
+            &locales
+                .map(|l| format!("{} {}", pane.name(l), pane.band().name(l)))
+                .join(" "),
+        );
         if words.iter().all(|w| title.contains(w.as_str())) {
             found.push((pane, Vec::new()));
             continue;
@@ -1668,8 +1749,9 @@ pub fn search(query: &str) -> Vec<(Pane, Vec<usize>)> {
             .iter()
             .filter(|w| !title.contains(w.as_str()))
             .collect();
-        let labels: Vec<(usize, String)> = index(pane)
+        let labels: Vec<(usize, String)> = locales
             .into_iter()
+            .flat_map(|l| index(pane, l))
             .map(|(ix, l)| (ix, fold(&l)))
             .collect();
         // one label with every word left over, else the words spread over the pane's labels
@@ -1690,6 +1772,7 @@ pub fn search(query: &str) -> Vec<(Pane, Vec<usize>)> {
                 .collect();
         }
         if !rows.is_empty() {
+            rows.sort_unstable();
             rows.dedup();
             found.push((pane, rows));
         }

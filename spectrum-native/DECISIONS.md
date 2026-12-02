@@ -1224,3 +1224,26 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
 378. **N13: reusable sub-circuits and Typst Zap output in the Circuits studio** (DeepSeek, d066651c).
 379. **Known**: in one snapshot run the first maths render in dark mode came back in light colours; later
      renders were right (`render_maths`/`maths_document`).
+
+## UI languages (i18n-core)
+
+380. **Strings live in spectrum-i18n, one module per area** (`ui`, `shell`, `settings`, `editor`, `pdf`, `agents`, `research`,
+     `diagram`, `setup`, `notices`), each with its own `Key` and `en_au.rs` / `zh_tw.rs`, declared through the crate's `area!`
+     macro, which also generates the area's tests. Why: parallel translation sessions never touch a shared file, and a new
+     area is tested without being listed. en-AU's table is an exhaustive match (the compiler finds a missing string); zh-TW's
+     may end in `_ => return None` and fall back.
+381. **Auto takes the first of the system's languages Spectrum has** (en-* → en-AU; zh-Hant, zh-TW/HK/MO, yue → zh-TW;
+     zh-Hans and plain zh skipped), else en-AU. A system listing English before Chinese stays English.
+382. **zh-TW UI font is Microsoft JhengHei UI on Windows** (the brief said Microsoft JhengHei): it is the same family's UI
+     face, with the tighter line spacing made for controls. PingFang TC on macOS.
+383. **The Language row is first in Settings › Appearance**, labelled 介面語言 in zh-TW (Language in en-AU) so it isn't mixed
+     up with Spelling & grammar's languages; its choices are each language's own name. A zh-TW search finds rows by their
+     Chinese or English words.
+384. **zh-TW style**: one space between Chinese and Latin letters, digits or a placeholder (macOS zh-TW's habit), full-width
+     punctuation, 「」 quotes, ⋯ (U+22EF) on menu items that ask for more, 你 not 您. The tests check the mechanical parts.
+385. **The menu bar's Window menu is marked by place** (`menus::show`): GPUI marks it only when it is named "Window".
+386. **The kit's own words follow the locale** (`gpui_kit::component::set_locale`, which has zh-TW): its input menus and
+     dialog buttons.
+387. **Phase 1 leaves English in place elsewhere**: the shell, the other Settings panes' rows, the editor, PDF, agents,
+     research, diagram, setup and notices have skeleton areas with a few real entries; their sessions move the rest.
+     The palette's "Settings: …" rows keep en-AU pane names until the shell area is done.

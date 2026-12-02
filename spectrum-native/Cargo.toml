@@ -19,6 +19,7 @@ spectrum-core = { path = "crates/spectrum-core" }
 spectrum-diagram = { path = "crates/spectrum-diagram" }
 spectrum-editor = { path = "crates/spectrum-editor" }
 spectrum-git = { path = "crates/spectrum-git" }
+spectrum-i18n = { path = "crates/spectrum-i18n" }
 spectrum-lsp = { path = "crates/spectrum-lsp" }
 spectrum-pdf = { path = "crates/spectrum-pdf" }
 spectrum-references = { path = "crates/spectrum-references" }

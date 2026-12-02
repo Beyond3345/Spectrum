@@ -21,6 +21,7 @@ pub mod jyutping_sheet;
 pub mod languages;
 #[cfg(target_os = "macos")]
 mod launch_services;
+pub mod locale;
 pub mod menus;
 pub mod quit;
 pub mod references;

@@ -1,5 +1,6 @@
 use super::catalogue::{self, Kind, NOT_ROWS, Pane, fields, index, search};
 use spectrum_core::settings::{load_app_settings, update_app_settings};
+use spectrum_i18n::Locale;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The 97 keys of 2.8.1's `AppSettings` type (snapshotted from Spectrum 2.8.1's `settings.ts`
@@ -114,7 +115,7 @@ fn every_2_8_setting_has_a_row() {
     assert!(keys.len() > 90, "read {} keys", keys.len());
     let covered: BTreeSet<&str> = Pane::ALL
         .into_iter()
-        .flat_map(fields)
+        .flat_map(|p| fields(p, Locale::EnAu))
         .flat_map(|f| f.keys.iter().copied())
         .chain(NOT_ROWS.iter().copied())
         .collect();
@@ -124,7 +125,7 @@ fn every_2_8_setting_has_a_row() {
         .collect();
     assert!(missing.is_empty(), "no Settings row for {missing:?}");
     // and no row names a key 2.8 doesn't have, save 3.0's own
-    let own = ["autoTidyAuxFiles"];
+    let own = ["autoTidyAuxFiles", "uiLanguage"];
     let unknown: Vec<&&str> = covered
         .iter()
         .filter(|k| !keys.iter().any(|x| x == *k) && !own.contains(k))
@@ -135,26 +136,48 @@ fn every_2_8_setting_has_a_row() {
 #[test]
 fn the_search_finds_every_row_by_its_label() {
     for pane in Pane::ALL {
-        for (ix, field) in fields(pane).iter().enumerate() {
-            if matches!(field.kind, Kind::Heading) {
-                continue;
+        for locale in Locale::ALL {
+            for (ix, field) in fields(pane, locale).iter().enumerate() {
+                if matches!(field.kind, Kind::Heading) {
+                    continue;
+                }
+                let found = search(field.label, locale);
+                assert!(
+                    found
+                        .iter()
+                        .any(|(p, rows)| *p == pane && (rows.is_empty() || rows.contains(&ix))),
+                    "searching {:?} doesn't find {pane:?}",
+                    field.label
+                );
             }
-            let found = search(field.label);
-            assert!(
-                found
-                    .iter()
-                    .any(|(p, rows)| *p == pane && (rows.is_empty() || rows.contains(&ix))),
-                "searching {:?} doesn't find {pane:?}",
-                field.label
-            );
         }
-        assert_ne!(index(pane).len(), 0);
+        assert_ne!(index(pane, Locale::EnAu).len(), 0);
     }
 }
 
 #[test]
+fn a_zh_tw_search_finds_rows_in_both_languages() {
+    let panes = |q| {
+        search(q, Locale::ZhTw)
+            .into_iter()
+            .map(|(p, _)| p)
+            .collect::<Vec<_>>()
+    };
+    assert!(panes("介面語言").contains(&Pane::Appearance));
+    assert!(panes("外觀").contains(&Pane::Appearance));
+    assert!(panes("language").contains(&Pane::Appearance));
+    assert!(panes("繁體中文").contains(&Pane::Appearance));
+    assert!(panes("vim").contains(&Pane::Editor));
+}
+
+#[test]
 fn the_search_reads_choices_and_sections() {
-    let panes = |q| search(q).into_iter().map(|(p, _)| p).collect::<Vec<_>>();
+    let panes = |q| {
+        search(q, Locale::EnAu)
+            .into_iter()
+            .map(|(p, _)| p)
+            .collect::<Vec<_>>()
+    };
     assert!(panes("vim").contains(&Pane::Editor));
     assert!(panes("pdflatex").contains(&Pane::Engines));
     assert!(panes("anthropic").contains(&Pane::Providers));
@@ -164,12 +187,12 @@ fn the_search_reads_choices_and_sections() {
     assert!(panes("general").starts_with(&[Pane::Appearance, Pane::Shortcuts, Pane::System]));
     assert_eq!(panes("no such setting at all"), []);
     // an empty search finds every pane
-    assert_eq!(search("").len(), 18);
+    assert_eq!(search("", Locale::EnAu).len(), 18);
 }
 
 #[test]
 fn eighteen_panes_in_five_bands_in_the_plans_order() {
-    let names: Vec<&str> = Pane::ALL.iter().map(|p| p.name()).collect();
+    let names: Vec<&str> = Pane::ALL.iter().map(|p| p.name(Locale::EnAu)).collect();
     assert_eq!(names.len(), 18);
     assert_eq!(names[0], "Appearance");
     assert_eq!(names[17], "Zotero");
@@ -191,7 +214,7 @@ fn settings_round_trip_through_the_rows() {
     )
     .unwrap();
     for pane in Pane::ALL {
-        for field in fields(pane) {
+        for field in fields(pane, Locale::EnAu) {
             match field.kind {
                 Kind::Toggle(get, set) => {
                     let before = get(&load_app_settings(&file).unwrap());
@@ -209,7 +232,7 @@ fn settings_round_trip_through_the_rows() {
                     );
                 }
                 Kind::Choice(options, get, set) => {
-                    for (value, _) in options() {
+                    for (value, _) in options(Locale::EnAu) {
                         let after = update_app_settings(&file, |s| set(s, &value)).unwrap();
                         assert_eq!(get(&after), value, "{}", field.label);
                     }
@@ -238,7 +261,7 @@ fn settings_round_trip_through_the_rows() {
 /// mirrored into the older single `searchProviderKey` as 2.8.1's `providerKeyPatch` did.
 #[test]
 fn each_search_provider_key_row_keeps_its_own_entry() {
-    let rows: Vec<catalogue::Field> = fields(Pane::Search)
+    let rows: Vec<catalogue::Field> = fields(Pane::Search, Locale::EnAu)
         .into_iter()
         .filter(|field| {
             matches!(field.kind, Kind::Secret(..)) && field.keys.contains(&"searchProviderKeys")
@@ -377,7 +400,7 @@ fn stored_choices_read_back() {
 /// `searchConnections` in the order they're switched on.
 #[test]
 fn each_search_connection_switches_on_and_off_but_the_default_stays() {
-    let switches: Vec<catalogue::Field> = fields(Pane::Search)
+    let switches: Vec<catalogue::Field> = fields(Pane::Search, Locale::EnAu)
         .into_iter()
         .filter(|f| matches!(f.kind, Kind::Toggle(..)) && f.keys == ["searchConnections"])
         .collect();

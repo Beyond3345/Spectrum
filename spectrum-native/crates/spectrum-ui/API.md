@@ -45,3 +45,9 @@ the crate; the ledger links here.
   (a number after a choice's label: the To-dos tab's badge, Open/Done/All, the PDF's Notes).
 - fin-d: `popover_button(id, label, trigger, open, focus, on_open_change, content)`: a quiet button opening a card of
   any content below it, right-aligned (the kit's `Popover`, controlled; `focus` takes focus as it opens): History's search.
+- i18n-core, the UI's language: `locale(cx) -> Locale` (a GPUI global; en-AU until set), `tr(cx, key) -> &'static str`,
+  `tr_fill(cx, key, &[("name", &value)]) -> String`, `set_locale(locale, cx) -> bool` (the global, the kit's own words, the UI
+  font through spectrum-theme, every window redrawn; false when unchanged). Re-exports `i18n` (spectrum-i18n), `Locale`,
+  `Message`. The widgets' own words are `i18n::ui` (Cancel, Undo, Esc to close, Choose…, "{name} options"); `choice_menu`
+  draws its "Choose…" when rendered. One-line controls (`PillButton`, `SplitButton`, `Segmented`'s choices, `key_tag`,
+  `status_chip`) never wrap (Chinese breaks between any two characters); `PalettePill` never outgrows its parent.

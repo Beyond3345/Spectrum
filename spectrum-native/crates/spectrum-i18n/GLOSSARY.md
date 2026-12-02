@@ -1,0 +1,131 @@
+# Spectrum UI glossary: 繁體中文（台灣）
+
+Every session translating an area uses these words, so the app reads as one voice. The reference is
+Taiwan usage as macOS and Windows show it in zh-TW, not Hong Kong or mainland usage. Add a term here
+before using a new one in more than one place.
+
+## Common terms
+
+| en-AU | zh-TW | Not |
+|-------|-------|-----|
+| file | 檔案 | 文件 |
+| folder | 資料夾 | 文件夾、目錄 |
+| settings | 設定 | 設置 |
+| default | 預設 | 默認 |
+| save | 儲存 | 保存 |
+| compile | 編譯 | |
+| find / find and replace | 尋找／尋找與取代 | 查找、替換 |
+| clipboard | 剪貼簿 | 剪貼板 |
+| copy / cut / paste | 複製／剪下／貼上 | 拷貝、剪切、粘貼 |
+| undo / redo | 復原／重做 | 撤銷 |
+| select all | 全選 | |
+| window | 視窗 | 窗口 |
+| tab | 標籤頁 | 選項卡 |
+| sidebar | 側邊欄 | |
+| font | 字型 | 字體 |
+| software | 軟體 | 軟件 |
+| network / internet | 網路 | 網絡 |
+| project | 專案 | 項目 |
+| new (a project, a file) | 新增 | 新建 |
+| open / close | 開啟／關閉 | 打開 |
+| delete / move to the Bin | 刪除／移到垃圾桶 | 回收站 |
+| quit (the app) | 結束 | 退出 |
+| minimise / zoom | 縮到最小／縮放 | |
+| menu | 選單 | 菜單 |
+| button | 按鈕 | |
+| shortcut (keys) | 快速鍵 | 快捷鍵 |
+| command palette | 指令面板 | 命令面板 |
+| search | 搜尋 | 搜索 |
+| account / sign in | 帳號／登入 | 賬戶、登錄 |
+| download / install / update | 下載／安裝／更新 | |
+| error / warning | 錯誤／警告 | |
+| light / dark (appearance) | 淺色／深色 | |
+| system (follow the system) | 系統 | |
+| auto | 自動 | |
+| custom | 自訂 | 自定義 |
+| provider (AI) | 服務供應商 | 提供商 |
+| model | 模型 | |
+| key (API key) | 金鑰 | 密鑰 |
+| regular expression | 規則運算式 | 正則表達式 |
+| snippet | 程式碼片段 | |
+| colour | 顏色、色彩 | |
+
+## Spectrum's own nouns
+
+| en-AU | zh-TW |
+|-------|-------|
+| Outline | 大綱 |
+| Preview | 預覽 |
+| PDF | PDF |
+| References (the list) | 參考文獻 |
+| citation / cite | 引用 |
+| To-dos | 待辦事項 |
+| Checkpoints | 檢查點 |
+| Versions | 版本 |
+| Assistant | 助理 |
+| Agent | 代理程式 |
+| local agents | 本機代理程式 |
+| Research | 研究 |
+| Insights | 洞察 |
+| Logs | 記錄 |
+| Review | 審閱 |
+| Tools (panel) | 工具 |
+| Projects Home | 專案首頁 |
+| engine (compile) | 編譯引擎 |
+| spelling & grammar | 拼字與文法 |
+| Diagram composer | 圖表編輯器 |
+| persona | 角色 |
+| skill | 技能 |
+| Accent colour | 強調色 |
+| Window vibrancy | 視窗透明效果 |
+
+## Never translated
+
+- Product and brand names: Spectrum, GitHub, Zotero, Better BibTeX, Typst, LaTeX, Tectonic, PDFium,
+  Claude Code, Codex, OpenCode, OpenAlex, macOS, Windows, Mica.
+- LaTeX and Typst commands and environments (`\cite`, `\begin{figure}`, `#figure`), `.bib` field
+  names (`author`, `year`), file names and paths, file extensions, regular expression syntax,
+  keyboard shortcuts (`⇧⌘P`, `Ctrl+Shift+P`), project and file names the user chose, colour values
+  (`#rrggbb`), version numbers.
+- A key's en-AU words that are only one of the above (a pane called "GitHub") have no zh-TW entry:
+  leave the key out of `zh_tw.rs` and the en-AU words show.
+
+## Style
+
+- **Voice**: plain and direct, as macOS zh-TW writes. Address the user as 你 (not 您). Buttons and
+  menu items are short verbs (儲存, 新增專案⋯); help lines are full sentences.
+- **Punctuation**: full-width in Chinese text: ，。、；：？！「」『』（）. Quotes are 「」, with
+  『』 inside them. Names the user gave (a folder, a file) sit in 「」: 回到「{name}」.
+- **Ellipsis**: a menu item or button that asks for more ends in ⋯ (U+22EF), as macOS zh-TW does:
+  設定⋯. In running text a pause is ⋯⋯.
+- **Spacing**: no space between two Chinese characters, or between Chinese and full-width punctuation.
+  **One half-width space between Chinese and Latin letters, digits or a `{placeholder}`**
+  (結束 Spectrum, 第 {active} 個, 搜尋 18 個設定頁面⋯), as macOS zh-TW does; none where Latin text meets
+  full-width punctuation (Mica：桌面).
+- **Numbers**: Arabic digits, with a measure word: 3 個檔案.
+- Product names and commands keep their own spelling and case inside Chinese text.
+- The tests check the mechanical parts: full-width punctuation next to Chinese, no space between
+  Chinese characters, a space between Chinese and Latin, and the same placeholders as en-AU.
+
+## How to add a string
+
+Each area of the app has its own module (`src/<area>.rs`) and tables (`src/<area>/en_au.rs`,
+`src/<area>/zh_tw.rs`); a session edits only its own area's three files.
+
+1. Add a variant to the area's `Key` with a doc line saying where it shows.
+2. Add its words to `en_au.rs` (the compiler insists: that match is exhaustive).
+3. Add the zh-TW words to `zh_tw.rs`, or, until they are written, end that match with
+   `_ => return None,` and the en-AU words show.
+4. A string with values is a template: name each value `{like_this}` in both locales. Never build a
+   sentence from pieces; word order differs.
+5. Use it: `tr(cx, i18n::<area>::Key::Thing)` in a view (`spectrum_ui::tr`), or
+   `tr_fill(cx, Key::BackTo, &[("name", &folder)])`; outside GPUI, `Key::Thing.text(locale)` and
+   `.fill(locale, args)` (`spectrum_i18n::Message`). Never branch on the locale in UI code.
+6. `cargo test -p spectrum-i18n` checks every key in every locale, the placeholders and the style.
+   Then look at the screen: `SPECTRUM_SNAPSHOT_LOCALE=zh-TW SPECTRUM_SNAPSHOT=1 cargo test -p
+   spectrum-app --test snapshot` (files end in `-zh-tw`), at the default and narrowest widths, light
+   and dark, for anything clipped. Chinese breaks between any two characters, so a one-line control
+   needs `.whitespace_nowrap()` (or `.truncate()` with `.min_w_0()` in a row that can shrink).
+
+A new area: copy an existing area's three files, add `pub mod <area>;` to `lib.rs`; `area!` gives it
+its tests.

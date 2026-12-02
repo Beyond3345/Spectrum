@@ -1,8 +1,11 @@
 //! The macOS menu bar (Windows has none: its title bar holds the controls) and the app-wide actions
 //! behind it: About, Check for Updates, Settings, Hide, Quit (which saves first: [`crate::quit`]),
-//! the Edit commands of the focused editor, View and Window.
+//! the Edit commands of the focused editor, View and Window. Its words are the UI's language
+//! (`spectrum_i18n::shell`); [`crate::locale::apply`] puts it up again when that changes.
 
 use gpui_kit::{App, Menu, MenuItem, OsAction, SystemMenuType};
+use spectrum_i18n::shell::Key;
+use spectrum_ui::tr;
 
 use crate::actions::{
     CheckForUpdates, CloseTab, HideOtherApps, HideSpectrum, MinimizeWindow, NewFile, NewProject,
@@ -43,9 +46,16 @@ pub fn init(cx: &mut App) {
     });
 }
 
-/// Puts the menu bar up (about 10 ms of `AppKit` menus). `main` calls it once the first frame is drawn.
+/// Puts the menu bar up (about 10 ms of `AppKit` menus), in the UI's language. `main` calls it once the
+/// first frame is drawn, and a change of language again.
 pub fn show(cx: &mut App) {
-    cx.set_menus(menus(cx));
+    let menus = menus(cx);
+    let window_menu = menus.len() - 1;
+    cx.set_menus(menus);
+    #[cfg(target_os = "macos")]
+    mac::mark_window_menu(window_menu);
+    #[cfg(not(target_os = "macos"))]
+    let _ = window_menu;
 }
 
 fn on_window(cx: &mut App, f: impl FnOnce(&mut gpui_kit::Window) + 'static) {
@@ -57,10 +67,10 @@ fn on_window(cx: &mut App, f: impl FnOnce(&mut gpui_kit::Window) + 'static) {
 }
 
 /// An editor command by name (the editor's actions aren't exported; the menu only names them).
-fn editor_item(cx: &App, label: &'static str, name: &str, os: OsAction) -> Option<MenuItem> {
+fn editor_item(cx: &App, label: Key, name: &str, os: OsAction) -> Option<MenuItem> {
     let action = cx.build_action(name, None).ok()?;
     Some(MenuItem::Action {
-        name: label.into(),
+        name: tr(cx, label).into(),
         action,
         os_action: Some(os),
         checked: false,
@@ -70,12 +80,12 @@ fn editor_item(cx: &App, label: &'static str, name: &str, os: OsAction) -> Optio
 
 fn menus(cx: &App) -> Vec<Menu> {
     let edit = [
-        ("Undo", "editor::Undo", OsAction::Undo),
-        ("Redo", "editor::Redo", OsAction::Redo),
-        ("Cut", "editor::Cut", OsAction::Cut),
-        ("Copy", "editor::Copy", OsAction::Copy),
-        ("Paste", "editor::Paste", OsAction::Paste),
-        ("Select All", "editor::SelectAll", OsAction::SelectAll),
+        (Key::Undo, "editor::Undo", OsAction::Undo),
+        (Key::Redo, "editor::Redo", OsAction::Redo),
+        (Key::Cut, "editor::Cut", OsAction::Cut),
+        (Key::Copy, "editor::Copy", OsAction::Copy),
+        (Key::Paste, "editor::Paste", OsAction::Paste),
+        (Key::SelectAll, "editor::SelectAll", OsAction::SelectAll),
     ];
     let mut edit_items: Vec<MenuItem> = Vec::new();
     for (i, (label, name, os)) in edit.into_iter().enumerate() {
@@ -84,46 +94,94 @@ fn menus(cx: &App) -> Vec<Menu> {
         }
         edit_items.extend(editor_item(cx, label, name, os));
     }
+    let t = |key| tr(cx, key);
     vec![
+        // the app menu: macOS shows the app's name, whatever this says
         Menu::new("Spectrum").items([
-            MenuItem::action("About Spectrum", ShowAbout),
-            MenuItem::action("Check for Updates…", CheckForUpdates),
+            MenuItem::action(t(Key::AboutSpectrum), ShowAbout),
+            MenuItem::action(t(Key::CheckForUpdates), CheckForUpdates),
             MenuItem::separator(),
-            MenuItem::action("Settings…", ShowSettings),
+            MenuItem::action(t(Key::Settings), ShowSettings),
             MenuItem::separator(),
-            MenuItem::os_submenu("Services", SystemMenuType::Services),
+            MenuItem::os_submenu(t(Key::Services), SystemMenuType::Services),
             MenuItem::separator(),
-            MenuItem::action("Hide Spectrum", HideSpectrum),
-            MenuItem::action("Hide Others", HideOtherApps),
-            MenuItem::action("Show All", ShowAllApps),
+            MenuItem::action(t(Key::HideSpectrum), HideSpectrum),
+            MenuItem::action(t(Key::HideOthers), HideOtherApps),
+            MenuItem::action(t(Key::ShowAll), ShowAllApps),
             MenuItem::separator(),
-            MenuItem::action("Quit Spectrum", QuitSpectrum),
+            MenuItem::action(t(Key::QuitSpectrum), QuitSpectrum),
         ]),
-        Menu::new("File").items([
-            MenuItem::action("New Project…", NewProject),
-            MenuItem::action("New File…", NewFile),
+        Menu::new(t(Key::FileMenu)).items([
+            MenuItem::action(t(Key::NewProject), NewProject),
+            MenuItem::action(t(Key::NewFile), NewFile),
             MenuItem::separator(),
-            MenuItem::action("Save", SaveFile),
-            MenuItem::action("Close Tab", CloseTab),
+            MenuItem::action(t(Key::Save), SaveFile),
+            MenuItem::action(t(Key::CloseTab), CloseTab),
             MenuItem::separator(),
-            MenuItem::action("Show Projects", ShowProjects),
+            MenuItem::action(t(Key::ShowProjects), ShowProjects),
         ]),
-        Menu::new("Edit").items(edit_items),
-        Menu::new("View").items([
-            MenuItem::action("Command Palette…", ShowCommandPalette),
+        Menu::new(t(Key::EditMenu)).items(edit_items),
+        Menu::new(t(Key::ViewMenu)).items([
+            MenuItem::action(t(Key::CommandPalette), ShowCommandPalette),
             MenuItem::separator(),
-            MenuItem::action("Show Editor Only", ShowEditorOnly),
-            MenuItem::action("Show Editor and PDF", ShowEditorAndPdf),
-            MenuItem::action("Show PDF Only", ShowPdfOnly),
+            MenuItem::action(t(Key::ShowEditorOnly), ShowEditorOnly),
+            MenuItem::action(t(Key::ShowEditorAndPdf), ShowEditorAndPdf),
+            MenuItem::action(t(Key::ShowPdfOnly), ShowPdfOnly),
             MenuItem::separator(),
-            MenuItem::action("Show or Hide Sidebar", ToggleSidebar),
-            MenuItem::action("Show or Hide Tools", ToggleTools),
+            MenuItem::action(t(Key::ToggleSidebar), ToggleSidebar),
+            MenuItem::action(t(Key::ToggleTools), ToggleTools),
             MenuItem::separator(),
-            MenuItem::action("Enter or Leave Full Screen", ToggleFullScreen),
+            MenuItem::action(t(Key::ToggleFullScreen), ToggleFullScreen),
         ]),
-        Menu::new("Window").items([
-            MenuItem::action("Minimise", MinimizeWindow),
-            MenuItem::action("Zoom", ZoomWindow),
+        // last: `show` marks it as macOS's Window menu
+        Menu::new(t(Key::WindowMenu)).items([
+            MenuItem::action(t(Key::Minimise), MinimizeWindow),
+            MenuItem::action(t(Key::Zoom), ZoomWindow),
         ]),
     ]
+}
+
+/// GPUI marks the Window menu (where macOS lists the open windows) only when it is named "Window";
+/// any language's is marked here by its place.
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+mod mac {
+    use objc2::runtime::AnyObject;
+
+    #[link(name = "AppKit", kind = "framework")]
+    unsafe extern "C" {
+        static NSApp: *mut AnyObject;
+    }
+
+    pub(super) fn mark_window_menu(index: usize) {
+        let Ok(index) = isize::try_from(index) else {
+            return;
+        };
+        // SAFETY: `NSApp` is AppKit's application object (nil before one is made, as in tests); every
+        // object below is checked for nil, and the menu messages run on the main thread, where GPUI
+        // has just set the menu bar.
+        unsafe {
+            let app = NSApp;
+            if app.is_null() {
+                return;
+            }
+            let main: *mut AnyObject = objc2::msg_send![app, mainMenu];
+            if main.is_null() {
+                return;
+            }
+            let count: isize = objc2::msg_send![main, numberOfItems];
+            if index >= count {
+                return;
+            }
+            let item: *mut AnyObject = objc2::msg_send![main, itemAtIndex: index];
+            let menu: *mut AnyObject = if item.is_null() {
+                return;
+            } else {
+                objc2::msg_send![item, submenu]
+            };
+            if !menu.is_null() {
+                let () = objc2::msg_send![app, setWindowsMenu: menu];
+            }
+        }
+    }
 }

@@ -135,10 +135,15 @@ fn main() -> ExitCode {
             spectrum_app::settings::apply::colour_style(&settings),
             cx,
         );
-        startup_phase(started, "kit, bundled fonts, theme and bindings ready");
+        // the UI's language and its font, before the first frame
+        spectrum_app::locale::apply(&settings, cx);
+        startup_phase(
+            started,
+            "kit, bundled fonts, theme, bindings and language ready",
+        );
         // Home's font families, loaded on a spare thread while the window is made (after the
         // bundled fonts: both take the text system's lock)
-        spectrum_app::warm::fonts(cx.text_system().clone());
+        spectrum_app::warm::fonts(cx.text_system().clone(), spectrum_ui::locale(cx));
         // the Dock's Quit and logging out: write what can be written
         cx.on_app_quit(quit::on_app_quit).detach();
 

@@ -1,10 +1,12 @@
 //! Toasts from `UserNotice`, the error shape every crate shares.
 
+use crate::tr;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::button::ButtonVariant;
 use gpui_kit::component::notification::{Notification, NotificationType};
 use gpui_kit::{App, Window};
 use spectrum_core::UserNotice;
+use spectrum_i18n::ui::Key;
 
 /// How a notice reads: a problem, or news that something worked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,7 +47,8 @@ pub fn show_undo(
     message: impl Into<gpui_kit::SharedString>,
     on_undo: impl Fn(&mut Window, &mut App) + 'static,
 ) {
-    show_action(window, cx, message, "Undo", on_undo);
+    let undo = tr(cx, Key::Undo);
+    show_action(window, cx, message, undo, on_undo);
 }
 
 /// A toast with one action button (Undo, Name it), which runs `on_action` and closes it; it hides itself.
@@ -120,6 +123,7 @@ fn dialog(
     on_ok: impl Fn(&mut Window, &mut App) + 'static,
 ) {
     let on_ok = std::rc::Rc::new(on_ok);
+    let cancel = tr(cx, Key::Cancel);
     window.open_alert_dialog(cx, move |dialog, _, _| {
         let on_ok = on_ok.clone();
         dialog
@@ -128,7 +132,7 @@ fn dialog(
             .description(message.clone())
             .ok_text(ok.clone())
             .ok_variant(variant)
-            .cancel_text("Cancel")
+            .cancel_text(cancel)
             .on_ok(move |_, window, cx| {
                 on_ok(window, cx);
                 true

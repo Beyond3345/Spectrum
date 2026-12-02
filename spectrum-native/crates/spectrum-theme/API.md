@@ -42,3 +42,6 @@ the crate; the ledger links here.
   label, focus ring, selection; `apply` keeps it), `accent_choice()`.
 - To-dos (11c): `TODO_HUES` (11 calm `(light, dark)` pairs in 2.8's wheel order, Red … Purple), `SpectrumTheme::todo_hue(ix)`
   (the dot and group colour, the same in both colour styles), `todo_wash(ix)` (the editor's highlight).
+- i18n-core: `ui_font_family(Locale) -> &'static str`, the one place a locale picks the UI face (en-AU: the plan's
+  `--font-ui`; zh-TW: PingFang TC on macOS, Microsoft JhengHei UI on Windows). `SpectrumTheme::set_locale(locale, cx)`
+  puts it on the kit's `font_family` and redraws (appearance changes keep it); `ui_font()`. `first_frame_fonts(locale)`.

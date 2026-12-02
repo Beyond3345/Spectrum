@@ -149,7 +149,7 @@ pub(super) fn field_row(
         )
         .into_any_element(),
         Kind::Choice(options, get, set) => {
-            let options = options();
+            let options = options(spectrum_ui::locale(cx));
             let current = get(&view.settings);
             let selected = options.iter().position(|(v, _)| *v == current);
             let values: Rc<Vec<String>> = Rc::new(options.iter().map(|(v, _)| v.clone()).collect());
@@ -158,7 +158,13 @@ pub(super) fn field_row(
                     let _ = this.update(cx, |v, cx| v.change(move |s| set(s, &value), cx));
                 }
             };
-            let short = options.len() <= 4 && options.iter().all(|(_, l)| l.chars().count() <= 14);
+            // a CJK character is about two Latin letters wide
+            let width = |l: &str| {
+                l.chars()
+                    .map(|c| if c.is_ascii() { 1 } else { 2 })
+                    .sum::<usize>()
+            };
+            let short = options.len() <= 4 && options.iter().all(|(_, l)| width(l) <= 14);
             if field.keys == ["accent"] {
                 // Blueprint 3: the accent's own colour behind its name
                 let pick = Rc::new(pick);

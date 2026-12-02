@@ -83,6 +83,7 @@ pub fn apply_rest(settings: &AppSettings, cx: &mut App) {
         cx.refresh_windows();
     }
     crate::editor_settings::apply(settings, cx);
+    crate::locale::apply(settings, cx);
 }
 
 /// Re-read the system preference when the window comes forward.

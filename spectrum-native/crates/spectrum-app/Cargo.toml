@@ -19,6 +19,7 @@ thiserror.workspace = true
 tracing.workspace = true
 tracing-subscriber = { workspace = true, features = ["env-filter"] }
 spectrum-core.workspace = true
+spectrum-i18n.workspace = true
 spectrum-compile.workspace = true
 spectrum-lsp.workspace = true
 spectrum-checkers.workspace = true

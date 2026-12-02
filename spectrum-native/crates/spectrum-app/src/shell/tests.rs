@@ -30,7 +30,7 @@ fn every_settings_pane_has_a_palette_row() {
     ] {
         let commands = commands_for(screen);
         for pane in panes {
-            let label = format!("Settings: {}", pane.name());
+            let label = format!("Settings: {}", pane.name(spectrum_i18n::Locale::EnAu));
             assert!(
                 commands.iter().any(|c| c.label.as_ref() == label),
                 "{label} is missing on {screen:?}"
