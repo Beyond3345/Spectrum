@@ -21,7 +21,8 @@ What exists, so no session duplicates it. Update at the end of every session. Ke
 | spectrum-convert | pure lib | core, compile, checks (typst-syntax, fancy-regex) |
 | spectrum-lsp | pure lib | — (lsp-types, tokio, url) |
 | spectrum-checkers | pure lib | core (harper-core, Hunspell C++ via cc, reqwest) |
-| spectrum-theme | GPUI lib | — |
+| spectrum-i18n | pure lib | — (serde; objc2-foundation on macOS, windows-sys on Windows) |
+| spectrum-theme | GPUI lib | i18n |
 | spectrum-ui | GPUI lib | theme |
 | spectrum-editor | GPUI lib | core, theme, ui (ropey, gpui-pre as `gpui`; never gpui-kit, not even for tests) |
 
@@ -39,6 +40,8 @@ What exists, so no session duplicates it. Update at the end of every session. Ke
 - `cargo xtask check`: the gate (fmt, clippy `-D warnings`, test). `cargo xtask fetch-pdfium`: PDFium for tests and dev builds. `cargo xtask package-mac --version <v>`: the Apple silicon app and DMG, checked from the DMG ([API.md](crates/spectrum-xtask/API.md)).
 - `SPECTRUM_SNAPSHOT=1 cargo test -p spectrum-app --test snapshot`: renders views offscreen to
   `target/snapshots/*.png` (Mac only; cases live in its `mod mac`). Add a case there for every new view.
+  `SPECTRUM_SNAPSHOT_LOCALE=zh-TW` renders them in Traditional Chinese (`-zh-tw` file names); `SPECTRUM_SNAPSHOT=i18n`: the
+  primitives gallery and Settings › Appearance.
 - `cargo test --release -p spectrum-editor --test frames -- --ignored --nocapture`: the editor's frame times in an
   offscreen window (Mac only). A view's logic is tested headless with `#[gpui::test]` (see `spectrum-editor/src/view/tests.rs`).
 
@@ -46,6 +49,7 @@ What exists, so no session duplicates it. Update at the end of every session. Ke
 
 Each crate's API is in `crates/<crate>/API.md`; read only the ones your session uses.
 
+- `spectrum-i18n` — [API.md](crates/spectrum-i18n/API.md) — the UI's languages (en-AU, zh-TW): one module per area with its own key and table files; terms and how to add a string in `GLOSSARY.md`. core (settings), theme (font), ui (`tr`, the locale global) depend on it
 - `spectrum-theme` — [API.md](crates/spectrum-theme/API.md)
 - `spectrum-ui` — [API.md](crates/spectrum-ui/API.md) — the only crate besides theme that imports `gpui_kit::component`
 - `spectrum-app` — [API.md](crates/spectrum-app/API.md) — lib; the writing loop (open, save, compile, PDF, jumps, checks) is `workspace/`

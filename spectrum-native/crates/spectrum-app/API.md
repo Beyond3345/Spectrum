@@ -337,7 +337,14 @@ the crate; the ledger links here.
   write fails ("Changes weren’t saved").
 - `warm::{display_and_gpu, fonts, skip_window_restoration}`: start-up work off the first frame's path (`main` only): the window
   server connection and GPU list, the frameworks AppKit opens at launch (`LinkServices`, `WritingToolsUI`), Home's font families on spare threads; no AppKit window restoration (registration domain).
-- `menus::init(cx)` (from `init`) and `menus::show(cx)` (`main`, after the first frame): the macOS menu bar (Spectrum, File, Edit (the editor's actions by name), View, Window) and the
+- `locale::{apply(settings, cx), resolve(UiLanguage), pin(Locale)}` (i18n-core): the UI's language from `uiLanguage` (Auto: the
+  system's), applied in `main` before the first window and live from `settings::apply::apply_rest`: `spectrum_ui::set_locale`,
+  then `menus::show` again once the menu bar is up. `pin` is the snapshot harness's `SPECTRUM_SNAPSHOT_LOCALE`.
+  Settings › Appearance starts with Language (Auto, English (Australia), 繁體中文（台灣）); `catalogue::fields(pane, locale)`,
+  `Pane::name(locale)`, `Band::name(locale)`, `Options = fn(Locale) -> …`, `search(query, locale)` (the locale's words and en-AU's).
+  `tests/locale.rs`: switching changes the global, the menus, the kit font and a drawn label, no restart.
+- `menus::init(cx)` (from `init`) and `menus::show(cx)` (`main`, after the first frame; again on a change of language; its words
+  are `spectrum_i18n::shell`, the Window menu marked by place for macOS): the macOS menu bar (Spectrum, File, Edit (the editor's actions by name), View, Window) and the
   global actions `QuitSpectrum` (Cmd-Q), `ShowAbout` (Settings › System & Network), `CheckForUpdates`, `HideSpectrum`,
   `HideOtherApps`, `ShowAllApps`, `MinimizeWindow`, `ZoomWindow`, `ToggleFullScreen` (Ctrl-Cmd-F / F11).
 - `default_apps::{KINDS, Kind, dotted, capitalised, opens(exts), claim, release, on_start(data_dir), SWITCHES}`: macOS LaunchServices
