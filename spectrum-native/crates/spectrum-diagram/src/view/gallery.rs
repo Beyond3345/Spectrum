@@ -6,13 +6,15 @@ mod render;
 
 use super::{ComposerEvent, ComposerView, CreateDiagram, NextStarter, PreviousStarter, Screen};
 use crate::catalogue::{
-    self, Found, FoundSymbol, NAME_HELP, Section, Starter, View, categories, free_name, name_ok,
+    self, Found, FoundSymbol, Section, Starter, View, categories, free_name, name_ok,
     new_file_text, path_for, sections_for, standard, starter, used_now,
 };
 use crate::files;
 use crate::format::DiagramLanguage;
+use crate::i18n::{t, tf};
 use crate::studio::CodeContext;
 use gpui_kit::{AppContext as _, Context, Entity, Subscription, Task, Window};
+use spectrum_ui::i18n::diagram::gallery::Key;
 use spectrum_ui::input::{InputEvent, InputState};
 use std::collections::HashSet;
 
@@ -61,7 +63,7 @@ struct Listing {
 impl Gallery {
     pub fn new(view: &ComposerView, window: &mut Window, cx: &mut Context<ComposerView>) -> Self {
         let search =
-            cx.new(|cx| InputState::new(window, cx).placeholder("Search diagrams and symbols"));
+            cx.new(|cx| InputState::new(window, cx).placeholder(t(Key::SearchPlaceholder)));
         let name = cx.new(|cx| InputState::new(window, cx));
         let subscriptions = vec![
             cx.subscribe_in(
@@ -156,7 +158,7 @@ impl Gallery {
 impl ComposerView {
     fn unavailable(&self, starter: &Starter) -> Option<&'static str> {
         (starter.language() == DiagramLanguage::Typst && !self.options.typst_built_in)
-            .then_some("Needs Spectrum’s built-in Typst")
+            .then_some(t(Key::NeedsTypst))
     }
 
     fn listing(&self) -> Option<Listing> {
@@ -186,11 +188,13 @@ impl ComposerView {
             (Some(found), _) if found.starters.is_empty() => Vec::new(),
             (Some(found), _) => vec![section(
                 "found",
-                "Diagrams",
+                t(Key::Diagrams),
                 fit_first(found.starters.clone()),
             )],
-            (None, Shown::Recent) => vec![section("recent", "Recently used", recent)],
-            (None, Shown::Standard) => vec![section("standard", "Standard", fit_first(standard()))],
+            (None, Shown::Recent) => vec![section("recent", t(Key::RecentlyUsed), recent)],
+            (None, Shown::Standard) => {
+                vec![section("standard", t(Key::Standard), fit_first(standard()))]
+            }
             (None, shown) => {
                 let view = match shown {
                     Shown::Category(ix) => categories()
@@ -336,12 +340,12 @@ impl ComposerView {
         }
         let name = gallery.name.read(cx).value().trim().to_owned();
         if !name_ok(&name) {
-            NAME_HELP.clone_into(&mut gallery.error);
+            t(Key::NameHelp).clone_into(&mut gallery.error);
             cx.notify();
             return;
         }
         let Some(text) = text else {
-            "This starter’s drawing couldn’t be read.".clone_into(&mut gallery.error);
+            t(Key::StarterUnreadable).clone_into(&mut gallery.error);
             cx.notify();
             return;
         };
@@ -369,7 +373,7 @@ impl ComposerView {
                         this.open(rel, window, cx);
                     }
                     Ok(false) => {
-                        gallery.error = format!("There’s already a {rel}. Choose another name.");
+                        gallery.error = tf(Key::AlreadyExists, &[("rel", &rel)]);
                     }
                     Err(why) => gallery.error = why,
                 }

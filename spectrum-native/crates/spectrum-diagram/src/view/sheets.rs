@@ -3,11 +3,13 @@
 //! PDF, and the studio is handed them, then draws with them from then on.
 
 use super::ComposerView;
+use crate::i18n::{t, tf};
 use crate::preview::PreviewCompiler;
 use crate::scene::{Dash, Paint, Pt, Seg, Shape, Stroke};
 use crate::studio::{DrawnPage, DrawnSheet, Sheet};
 use gpui_kit::Context;
 use spectrum_pdf::{PageMark, PageVectors, PathStep, PathStroke, PdfEngine, PdfError, Rgba};
+use spectrum_ui::i18n::diagram::Key;
 use std::sync::Arc;
 
 /// Black is the canvas's ink, so a dark canvas turns it light; white is its paper.
@@ -87,9 +89,9 @@ async fn draw(compiler: Arc<dyn PreviewCompiler>, sheet: Sheet) -> Result<DrawnS
     let Some(pdf) = outcome.pdf else {
         return Err(outcome
             .failure
-            .unwrap_or_else(|| "TeX made no PDF of the symbols.".into()));
+            .unwrap_or_else(|| t(Key::NoSymbolsPdf).into()));
     };
-    let unreadable = |e: PdfError| format!("The symbols’ PDF couldn’t be read. {e}");
+    let unreadable = |e: PdfError| tf(Key::SymbolsPdfUnreadable, &[("error", &e)]);
     let engine = PdfEngine::shared().map_err(unreadable)?;
     let doc = engine.open(pdf).await.map_err(unreadable)?;
     let mut read = Vec::with_capacity(doc.pages.len());
