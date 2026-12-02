@@ -11,6 +11,7 @@ publish = false
 spectrum-core.workspace = true
 spectrum-compile.workspace = true
 spectrum-git.workspace = true
+spectrum-i18n.workspace = true
 spectrum-win-sandbox.workspace = true
 base64.workspace = true
 chrono.workspace = true

@@ -66,7 +66,7 @@ pub(super) fn ask(config: LlmConfig) -> Box<Ask> {
             while let Some(event) = stream.next().await {
                 match event {
                     StreamEvent::TextDelta(t) => text.push_str(&t),
-                    StreamEvent::Error(e) => return Err(e.to_string()),
+                    StreamEvent::Error(e) => return Err(e.words()),
                     StreamEvent::Stop { .. } => break,
                     _ => {}
                 }

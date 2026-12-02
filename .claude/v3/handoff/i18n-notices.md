@@ -8,8 +8,7 @@ Branch `i18n-notices`. Brief: `.claude/v3/briefs/brief_i18n-notices.md` (main ch
   for the logs; user copy comes from `notice()` or a `words()` method beside Display.
 - Keys: spectrum-core's in `spectrum-i18n/src/notices.rs`; one module per other library
   (`notices::{compile, checkers, references, git, keymap, ai}`).
-- Tables are generated from a spec (`Key | doc | en | zh`) by a throwaway script; edit the .rs files
-  directly from now on.
+- Tables were generated from specs in the scratchpad (`i18n-notices-own/`); edit the .rs files directly.
 
 ## Done
 - spectrum-core: `CoreError::notice()` + `words()`, every `Refused` (projects, open file, refs, to-dos,

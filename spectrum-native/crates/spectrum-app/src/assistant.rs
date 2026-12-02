@@ -421,7 +421,7 @@ impl AssistantPanel {
             }
             StreamEvent::Error(error) => {
                 if error != LlmError::Cancelled {
-                    e.text = format!("Request failed: {error}");
+                    e.text = format!("Request failed: {}", error.words());
                     e.error = true;
                     e.blocks = markdown::parse(&e.text);
                 }

@@ -1,5 +1,7 @@
 //! Ollama's live model list (`/api/tags`, then `/api/show` for each model's thinking levels and vision).
 
+use spectrum_core::notice_text;
+use spectrum_core::notices::ai::Key as K;
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -64,11 +66,14 @@ impl LlmClient {
             endpoint
         });
         let unreachable = || {
-            LlmError::Ollama(if preset.local {
-                "Couldn’t reach Ollama. Start Ollama, or install it from ollama.com.".into()
-            } else {
-                "Couldn’t reach ollama.com for its models.".into()
-            })
+            LlmError::Ollama(
+                notice_text(if preset.local {
+                    K::OllamaUnreachable
+                } else {
+                    K::OllamaComUnreachable
+                })
+                .into(),
+            )
         };
         let tags = self
             .ollama_json(&format!("{base}/api/tags"), None)
@@ -119,12 +124,14 @@ impl LlmClient {
             models.push(m);
         }
         let Some(first) = models.first() else {
-            return Err(LlmError::Ollama(if preset.local {
-                "Ollama has no models yet. Download one in the Ollama app, or with ollama pull."
-                    .into()
-            } else {
-                "ollama.com listed no models.".into()
-            }));
+            return Err(LlmError::Ollama(
+                notice_text(if preset.local {
+                    K::OllamaNoModels
+                } else {
+                    K::OllamaComNoModels
+                })
+                .into(),
+            ));
         };
         let listed = |id: &str| models.iter().any(|m| m.id == id).then(|| id.to_owned());
         let runs_here = |m: &&Model| here.iter().any(|(n, _)| *n == m.id);
