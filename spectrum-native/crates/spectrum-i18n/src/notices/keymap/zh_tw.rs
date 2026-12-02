@@ -6,6 +6,12 @@ use super::Key;
 #[allow(clippy::match_same_arms, clippy::unnecessary_wraps)]
 pub(super) fn text(key: Key) -> Option<&'static str> {
     Some(match key {
-        Key::NeedsModifier => "請加上 {keys}，這個按鍵才能照常輸入。",
+        Key::KeptByCanvas => "{shortcut} 已由畫布保留。",
+        Key::UsedOnCanvas => "{shortcut} 在同一個畫布上已用於 {what}。",
+        Key::KeptBySystem => "{shortcut} 已由 {system} 保留。",
+        Key::KeptFor => "{shortcut} 已保留給「{what}」。",
+        Key::NeedsModifierMac => "請加上 ⌘、⌃ 或 ⌥，讓這個按鍵仍可用來輸入文字。",
+        Key::NeedsModifierWindows => "請加上 Ctrl 或 Alt，讓這個按鍵仍可用來輸入文字。",
+        Key::Then => "，然後 ",
     })
 }
