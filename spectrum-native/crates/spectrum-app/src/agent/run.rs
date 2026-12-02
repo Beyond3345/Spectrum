@@ -32,6 +32,8 @@ pub struct Start {
     pub conversation: Option<Conversation>,
     pub cancel: CancellationToken,
     pub steer: SteerQueue,
+    /// The language its errors are in.
+    pub locale: spectrum_ui::Locale,
 }
 
 /// A turn's end: its result and the conversation to keep.
@@ -65,8 +67,11 @@ impl Kept {
 fn provider_model(
     paths: Option<&AppPaths>,
     model_id: Option<String>,
+    locale: spectrum_ui::Locale,
 ) -> Result<Arc<dyn Model>, String> {
-    let paths = paths.ok_or_else(|| "Spectrum couldn’t find its settings.".to_owned())?;
+    use spectrum_ui::Message as _;
+    use spectrum_ui::i18n::agents::Key as T;
+    let paths = paths.ok_or_else(|| T::NoSettings.text(locale).to_owned())?;
     let settings = spectrum_core::settings::load_app_settings(&paths.settings_file())
         .map_err(|e| e.notice().detail)?;
     let keys = spectrum_core::keystore::KeyStore::new(
@@ -78,7 +83,7 @@ fn provider_model(
         config.model = id;
     }
     if config.model.trim().is_empty() {
-        return Err("Choose a model for the agent in Settings › AI Providers.".into());
+        return Err(T::ChooseModel.text(locale).to_owned());
     }
     Ok(Arc::new(ClientModel {
         client: LlmClient::new(),
@@ -103,6 +108,7 @@ pub fn start(
         mut conversation,
         cancel,
         steer,
+        locale,
     } = start;
     let mut turn = turn;
     let ended = crate::runtime::spawn_tokio(async move {
@@ -112,7 +118,7 @@ pub fn start(
         let gathered = tokio::task::spawn_blocking(move || {
             let model = match model {
                 Some(model) => Ok(model),
-                None => provider_model(paths.as_ref(), model_id),
+                None => provider_model(paths.as_ref(), model_id, locale),
             };
             (
                 model,

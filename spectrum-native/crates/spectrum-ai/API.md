@@ -151,9 +151,11 @@ the crate; the ledger links here.
   the new session's first message (`session::persona_in_message`).
 - `AgentEntry { profile, state: State, set_up, command, args, runtime_paths, key_env, key_envs, has_key, can_import, supported,
   found: Option<Found>, app, needs, login_found, login_copied, configured, sign_in_with, adapter_installed, adapter_folder, test,
-  options, network: Network, unconfined }`; `State::chip() -> (words, Tone)`, `Group::{ORDER, of, title}`, `shown_agents(&[..],
-  session_agent)` (the workspace row). `words::{status_line, next_step -> Step { text, code, action: Action }, test_sentence,
-  source_text, UNCONFINED}`: the cards' copy.
+  options, network: Network, unconfined }`; `State::chip(locale) -> (words, Tone)`, `Group::{ORDER, of, title(locale)}`, `Support::{label,
+  meaning}(locale)`, `shown_agents(&[..], session_agent)` (the workspace row). `words::{status_line, next_step -> Step { text,
+  code, action: Action }, test_sentence, source_text, ago, key_word}(…, locale)`: the cards' copy in a `spectrum_i18n::Locale`
+  (agents area); `UNCONFINED`, `WINDOWS_LIMITS`, `DIRECT_FELL_BACK` stay English for the session's notices, `shown(text, locale)`
+  / `unconfined(locale)` / `windows_limits(locale)` give a view their words.
 - `PROFILES` / `profile(id)`, `discover::{Places, find_program, windows_shim}`, `adapter::{adapter_found, verify_install,
   node_runtime}` (Node: `SPECTRUM_NODE`, `node/` beside the app or `Resources/node`, else the system's), `signin::{sign_in_needed,
   test_result, turn_outcome}`, `launch::{launch_options, runs_unconfined}`.

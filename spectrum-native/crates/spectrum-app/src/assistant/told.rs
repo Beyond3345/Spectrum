@@ -15,9 +15,10 @@ use spectrum_ai::instructions::{INSTRUCTIONS_FILE, InstructionsStatus, starter_i
 use spectrum_ai::personas::{Persona, personas, resolve_instructions, user_instructions};
 use spectrum_core::settings::AppSettings;
 use spectrum_theme::{SpectrumTheme, ToolbarSlot};
+use spectrum_ui::i18n::agents::Key as Words;
 use spectrum_ui::input::TextareaState;
 use spectrum_ui::menu::PopupMenuItem;
-use spectrum_ui::{Icon, IconName, SpectrumIcon, icon, menu_button, show_notice, tip};
+use spectrum_ui::{Icon, IconName, SpectrumIcon, icon, menu_button, show_notice, tip, tr, tr_fill};
 
 use super::{AssistantEvent, AssistantPanel};
 use crate::instructions::{ProjectLink, skill_store};
@@ -57,7 +58,8 @@ pub(crate) trait Telling: Sized + 'static {
     /// The element ids' prefix ("assistant", "agent").
     fn told_prefix(&self) -> &'static str;
     /// What the chips say the file is given to ("the assistant", "the agent").
-    fn told_name(&self) -> &'static str;
+    /// The AGENTS.md chip's tooltips: in use, and not used yet.
+    fn told_tips(&self) -> [Words; 2];
     fn open_project_file(&mut self, rel: String, cx: &mut Context<Self>);
     fn show_instructions(&mut self, cx: &mut Context<Self>);
     /// The persona was picked in the chip's menu.
@@ -81,8 +83,11 @@ impl Telling for AssistantPanel {
         "assistant"
     }
 
-    fn told_name(&self) -> &'static str {
-        "the assistant"
+    fn told_tips(&self) -> [Words; 2] {
+        [
+            Words::AgentsMdInUseAssistant,
+            Words::AgentsMdUnusedAssistant,
+        ]
     }
 
     fn open_project_file(&mut self, rel: String, cx: &mut Context<Self>) {
@@ -258,12 +263,17 @@ fn open_agents_md<T: Telling>(this: &mut T, window: &mut Window, cx: &mut Contex
     }
     let Some(link) = link(this, cx) else { return };
     let weak = cx.entity().downgrade();
+    let (ask, detail, create) = (
+        tr_fill(cx, Words::CreateFileAsk, &[("file", &INSTRUCTIONS_FILE)]),
+        tr(cx, Words::CreateFileDetail),
+        tr(cx, Words::Create),
+    );
     spectrum_ui::confirm(
         window,
         cx,
-        format!("Create {INSTRUCTIONS_FILE}?"),
-        "A short file at the top of the project for your standing instructions to agents: spelling, style, what never to touch. The assistant and the Spectrum agent are given it with every request, and most local agents read it themselves. It’s yours to edit.".into(),
-        "Create".into(),
+        ask,
+        detail.into(),
+        create.into(),
         move |window, cx| {
             let link = link.clone();
             let _ = weak.update(cx, |_, cx| {
@@ -309,7 +319,7 @@ pub(crate) fn chips<T: Telling>(
     cx: &mut Context<T>,
 ) -> gpui_kit::Div {
     let prefix = this.told_prefix();
-    let name = this.told_name();
+    let [in_use, unused] = this.told_tips();
     let told = this.told();
     let calm = theme.toolbar(ToolbarSlot::Assistant);
     let id = |part: &str| SharedString::from(format!("{prefix}-{part}"));
@@ -348,11 +358,13 @@ pub(crate) fn chips<T: Telling>(
                 None => icon(SpectrumIcon::Personas, 11., calm.fg).into_any_element(),
             })
             .child(
-                div().min_w_0().truncate().child(
-                    persona
-                        .as_ref()
-                        .map_or_else(|| "Default instructions".to_owned(), |p| p.name.clone()),
-                ),
+                div()
+                    .min_w_0()
+                    .truncate()
+                    .child(persona.as_ref().map_or_else(
+                        || tr(cx, Words::DefaultInstructions).to_owned(),
+                        |p| p.name.clone(),
+                    )),
             )
             .child(icon(SpectrumIcon::ChevronDown, 10., theme.text_tertiary)),
         move |menu, _, cx| {
@@ -370,7 +382,7 @@ pub(crate) fn chips<T: Telling>(
                 }
             };
             let mut menu = menu.item(
-                PopupMenuItem::new("Default instructions")
+                PopupMenuItem::new(tr(cx, Words::DefaultInstructions))
                     .checked(chosen.is_none())
                     .on_click(set(None)),
             );
@@ -392,32 +404,25 @@ pub(crate) fn chips<T: Telling>(
                     .on_click(set(Some(p))),
                 );
             }
-            menu.separator().item(
-                PopupMenuItem::new("Edit personas…").on_click(|_, window, cx| {
-                    cx.set_global(crate::settings::OpenAt(
-                        crate::settings::catalogue::Pane::Personas,
-                    ));
-                    window.dispatch_action(Box::new(crate::actions::ShowSettings), cx);
-                }),
-            )
+            menu.separator()
+                .item(
+                    PopupMenuItem::new(tr(cx, Words::EditPersonas)).on_click(|_, window, cx| {
+                        cx.set_global(crate::settings::OpenAt(
+                            crate::settings::catalogue::Pane::Personas,
+                        ));
+                        window.dispatch_action(Box::new(crate::actions::ShowSettings), cx);
+                    }),
+                )
         },
     );
     let md = &told.agents_md;
     let (glyph, tooltip): (Icon, String) = match (md.exists, md.approved) {
         (false, _) => (
             SpectrumIcon::FilePlus.into(),
-            "Create AGENTS.md: your standing instructions to agents in this project".into(),
+            tr(cx, Words::CreateAgentsMdTip).into(),
         ),
-        (true, true) => (
-            SpectrumIcon::Check.into(),
-            format!("AGENTS.md is in use: {name} is given it with every request"),
-        ),
-        (true, false) => (
-            IconName::TriangleAlert.into(),
-            format!(
-                "AGENTS.md came with the project or changed outside Spectrum: it isn’t given to {name} until you use it"
-            ),
-        ),
+        (true, true) => (SpectrumIcon::Check.into(), tr(cx, in_use).into()),
+        (true, false) => (IconName::TriangleAlert.into(), tr(cx, unused).into()),
     };
     let unapproved = md.exists && !md.approved;
     let agents = chip("agents-md")
@@ -433,16 +438,14 @@ pub(crate) fn chips<T: Telling>(
         chip("agents-md-use")
             .bg(calm.active)
             .text_color(theme.text)
-            .child("Use it")
+            .child(tr(cx, Words::UseIt))
             .on_click(cx.listener(|this, _, _, cx| use_agents_md(this, cx)))
     });
     let skill = told.skill.as_ref().map(|(skill, _)| {
         chip("skill")
             .bg(calm.active)
             .text_color(theme.text)
-            .tooltip(tip(
-                "This skill goes with the next message; click to drop it",
-            ))
+            .tooltip(tip(tr(cx, Words::SkillChipTip)))
             .child(icon(SpectrumIcon::Skills, 11., calm.fg))
             .child(div().max_w(px(150.)).truncate().child(format!("/{skill}")))
             .child(icon(IconName::X, 10., theme.text_tertiary))
@@ -460,9 +463,9 @@ pub(crate) fn chips<T: Telling>(
         .when(told.project.is_some(), |d| {
             d.child(agents).children(use_it).child(
                 chip("memory")
-                    .tooltip(tip("Project instructions and memory: AGENTS.md, remembered lines, other agents’ files"))
+                    .tooltip(tip(tr(cx, Words::MemoryTip)))
                     .child(icon(IconName::BookMarked, 11., calm.fg))
-                    .child("Memory")
+                    .child(tr(cx, Words::Memory))
                     .on_click(cx.listener(|this, _, _, cx| this.show_instructions(cx))),
             )
         })
@@ -507,11 +510,14 @@ pub(crate) fn slash_menu<T: Telling>(
                 .py(px(5.))
                 .text_size(px(11.5))
                 .text_color(theme.text_tertiary)
-                .child(if told.skills.is_empty() {
-                    "No skills are on in this project. Switch them on in Settings › Skills."
-                } else {
-                    "No skill has that name."
-                }),
+                .child(tr(
+                    cx,
+                    if told.skills.is_empty() {
+                        Words::NoSkillsOn
+                    } else {
+                        Words::NoSkillNamed
+                    },
+                )),
         );
     }
     for (ix, skill) in matches.into_iter().enumerate() {

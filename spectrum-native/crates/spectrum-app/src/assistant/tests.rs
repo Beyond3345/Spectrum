@@ -10,6 +10,7 @@ use futures::channel::mpsc::UnboundedSender;
 use gpui_kit::{Entity, TestAppContext, VisualTestContext};
 use spectrum_ai::assistant::{Ask, Context as AskContext, QuickAction};
 use spectrum_ai::{AssistantMessage, ModelRole, Request, StopReason, StreamEvent};
+use spectrum_i18n::Locale;
 use spectrum_theme::{ColourStyle, ThemeMode};
 
 use super::markdown::Block;
@@ -255,10 +256,10 @@ fn a_chat_is_kept_with_its_model_and_opened_again(cx: &mut TestAppContext) {
     script.say(0, "It names **one** thing.");
     script.end(0, StopReason::EndTurn);
     cx.run_until_parked();
-    let listed = crate::agent::thread::list_chats(&root);
+    let listed = crate::agent::thread::list_chats(&root, Locale::EnAu);
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].title, "What does this section say?");
-    let saved = crate::agent::thread::load(&root, &listed[0].id).unwrap();
+    let saved = crate::agent::thread::load(&root, &listed[0].id, Locale::EnAu).unwrap();
     assert_eq!(saved.model.as_deref(), Some("m-2"));
     let persona = spectrum_ai::personas::personas(&serde_json::Value::Null)[1]
         .id
@@ -266,7 +267,7 @@ fn a_chat_is_kept_with_its_model_and_opened_again(cx: &mut TestAppContext) {
     assert_eq!(saved.persona.as_deref(), Some(persona.as_str()));
     assert_eq!(saved.messages.len(), 2);
     // not one of the agent's threads
-    assert_eq!(crate::agent::thread::list(&root).len(), 0);
+    assert_eq!(crate::agent::thread::list(&root, Locale::EnAu).len(), 0);
 
     cx.update(|_, cx| {
         panel.update(cx, |p, cx| {
@@ -287,7 +288,10 @@ fn a_chat_is_kept_with_its_model_and_opened_again(cx: &mut TestAppContext) {
     });
     cx.update(|_, cx| panel.update(cx, |p, cx| p.remove_chat(id.clone(), cx)));
     cx.run_until_parked();
-    assert_eq!(crate::agent::thread::list_chats(&root).len(), 0);
+    assert_eq!(
+        crate::agent::thread::list_chats(&root, Locale::EnAu).len(),
+        0
+    );
 }
 
 /// A7: History's search keeps the chats whose title holds the words, ignoring case; a chat other than the
@@ -330,9 +334,9 @@ fn history_finds_chats_by_title_and_deletes_one_from_its_row(cx: &mut TestAppCon
             }],
             ..Thread::default()
         };
-        thread::save(&root, &chat, None).unwrap();
+        thread::save(&root, &chat, None, spectrum_ui::Locale::EnAu).unwrap();
     }
-    let listed = thread::list_chats(&root);
+    let listed = thread::list_chats(&root, Locale::EnAu);
     assert!(listed.iter().any(|s| s.id == "c2" && s.references));
     cx.update(|_, cx| {
         panel.update(cx, |p, cx| {
@@ -342,7 +346,7 @@ fn history_finds_chats_by_title_and_deletes_one_from_its_row(cx: &mut TestAppCon
         });
     });
     cx.run_until_parked();
-    let left: Vec<String> = thread::list_chats(&root)
+    let left: Vec<String> = thread::list_chats(&root, Locale::EnAu)
         .into_iter()
         .map(|s| s.id)
         .collect();

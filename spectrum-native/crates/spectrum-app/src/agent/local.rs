@@ -14,11 +14,13 @@ use serde_json::{Value, json};
 use spectrum_ai::acp::{AcpEvent, Persona};
 use spectrum_ai::agents::{
     AgentEntry, Control, LocalSession, Places, Platform, Prompt, Start, TurnEnd, policy,
-    shown_agents, words,
+    shown_agents,
 };
 use spectrum_ai::workspace::{Change, Mode};
 use spectrum_theme::{RADIUS_CARD, SpectrumTheme};
-use spectrum_ui::{IconName, SpectrumIcon, icon, pick_menu, tip};
+use spectrum_ui::i18n::agents::Key as T;
+use spectrum_ui::i18n::{Locale, Message as _};
+use spectrum_ui::{IconName, SpectrumIcon, icon, pick_menu, tip, tr, tr_fill};
 
 use super::panel::{AgentPanel, AgentPanelEvent};
 use super::transcript::{Card, CardBody, CardStatus, Item};
@@ -120,9 +122,9 @@ fn plan_text(entries: &[Value]) -> String {
 
 impl LocalState {
     /// Folds one of the agent's events into the transcript, as it comes.
-    pub(super) fn fold(&mut self, event: AcpEvent) {
+    pub(super) fn fold(&mut self, event: AcpEvent, locale: Locale) {
         match event {
-            AcpEvent::Update(u) => self.update(&u),
+            AcpEvent::Update(u) => self.update(&u, locale),
             AcpEvent::Request {
                 request_id,
                 kind,
@@ -134,12 +136,15 @@ impl LocalState {
             }),
             AcpEvent::Answered { request_id } => self.waiting.retain(|w| w.id != request_id),
             AcpEvent::Terminal { command, args, .. } => self.items.push(Item::Notice {
-                text: format!(
-                    "Ran {}",
-                    std::iter::once(command)
-                        .chain(args)
-                        .collect::<Vec<_>>()
-                        .join(" ")
+                text: T::LocalRan.fill(
+                    locale,
+                    &[(
+                        "command",
+                        &std::iter::once(command)
+                            .chain(args)
+                            .collect::<Vec<_>>()
+                            .join(" "),
+                    )],
                 ),
                 error: false,
             }),
@@ -155,7 +160,7 @@ impl LocalState {
                     }
                 } else if let Some(text) = n["message"].as_str() {
                     self.items.push(Item::Notice {
-                        text: text.to_owned(),
+                        text: spectrum_ai::agents::words::shown(text, locale),
                         error: false,
                     });
                 }
@@ -164,7 +169,7 @@ impl LocalState {
         }
     }
 
-    fn update(&mut self, u: &Value) {
+    fn update(&mut self, u: &Value, locale: Locale) {
         let text = u["content"]["text"].as_str().unwrap_or_default();
         match u["sessionUpdate"].as_str().unwrap_or_default() {
             "agent_message_chunk" => {
@@ -184,7 +189,10 @@ impl LocalState {
                 self.tools.insert(id, self.items.len());
                 self.items.push(Item::Tool(Card {
                     kind: kind_of(u["kind"].as_str().unwrap_or_default()),
-                    title: u["title"].as_str().unwrap_or("A tool").to_owned(),
+                    title: u["title"]
+                        .as_str()
+                        .unwrap_or(T::ATool.text(locale))
+                        .to_owned(),
                     status: status_of(u["status"].as_str().unwrap_or_default()),
                     ms: None,
                     body: CardBody::default(),
@@ -383,8 +391,9 @@ impl AgentPanel {
             text: task.to_owned(),
             pictures: Vec::new(),
         });
+        let locale = spectrum_ui::locale(cx);
         for e in events {
-            self.local.fold(e);
+            self.local.fold(e, locale);
         }
         cx.notify();
     }
@@ -436,15 +445,15 @@ impl AgentPanel {
                     .id("agent-local-mode")
                     .text_size(px(11.))
                     .text_color(theme.text_tertiary)
-                    .when(!offers_direct, |d| d.tooltip(tip(words::WINDOWS_LIMITS)))
-                    .child(if direct { "Direct" } else { "Isolated" })
+                    .when(!offers_direct, |d| d.tooltip(tip(tr(cx, T::WindowsLimits))))
+                    .child(tr(cx, if direct { T::Direct } else { T::Isolated }))
                     .into_any_element(),
             ];
         }
-        let tip_text = "Isolated: the agent works on a copy and you review its changes; instruction files you haven’t allowed (AGENTS.md, CLAUDE.md and the like) are left out of it. Direct: it edits your project, with a checkpoint saved before each task, and reads them there.";
+        let tip_text = tr(cx, T::LocalModeTip);
         [
-            ("agent-local-isolated", "Isolated", false),
-            ("agent-local-direct", "Direct", true),
+            ("agent-local-isolated", tr(cx, T::Isolated), false),
+            ("agent-local-direct", tr(cx, T::Direct), true),
         ]
         .into_iter()
         .map(|(id, label, on)| {
@@ -516,7 +525,7 @@ impl AgentPanel {
     pub(super) fn local_stop(&mut self, cx: &mut Context<Self>) {
         if let Some(control) = &self.local.control {
             control.stop();
-            self.local.busy = Some("Stopping…");
+            self.local.busy = Some(tr(cx, T::Stopping));
             cx.notify();
         }
     }
@@ -585,11 +594,14 @@ impl AgentPanel {
         });
         let preset = std::mem::take(&mut self.local.preset);
         let direct = self.local.direct;
-        self.local.busy = Some(if existing.is_some() {
-            "Working…"
-        } else {
-            "Starting…"
-        });
+        self.local.busy = Some(tr(
+            cx,
+            if existing.is_some() {
+                T::Working
+            } else {
+                T::Starting
+            },
+        ));
         cx.notify();
         let turn = cx.spawn_in(window, async move |this, cx| {
             let session = match (existing, start) {
@@ -621,7 +633,7 @@ impl AgentPanel {
                                 this.local.session_agent = Some(id);
                                 this.local.control = Some(control);
                                 this.local.menus = menus;
-                                this.local.busy = Some("Working…");
+                                this.local.busy = Some(tr(cx, T::Working));
                                 cx.notify();
                             });
                             Ok(shared)
@@ -629,7 +641,7 @@ impl AgentPanel {
                         Err(e) => Err(e),
                     }
                 }
-                (None, None) => Err("The agent couldn’t be started.".to_owned()),
+                (None, None) => Err(String::new()),
             };
             let session = match session {
                 Ok(s) => s,
@@ -637,7 +649,12 @@ impl AgentPanel {
                     let _ = this.update(cx, |this, cx| {
                         this.local.busy = None;
                         this.local.items.push(Item::Notice {
-                            text: why,
+                            // empty: no session and nothing to start one with
+                            text: if why.is_empty() {
+                                tr(cx, T::CouldNotStart).to_owned()
+                            } else {
+                                why
+                            },
                             error: true,
                         });
                         this.local_load(cx);
@@ -687,7 +704,7 @@ impl AgentPanel {
             while let Some(event) = events.recv().await {
                 if this
                     .update(cx, |this, cx| {
-                        this.local.fold(event);
+                        this.local.fold(event, spectrum_ui::locale(cx));
                         cx.notify();
                     })
                     .is_err()
@@ -721,7 +738,7 @@ impl AgentPanel {
             })
             .detach();
             self.local.items.push(Item::Notice {
-                text: "Allowed. The agent can reach it from now on.".into(),
+                text: tr(cx, T::HostAllowed).into(),
                 error: false,
             });
         } else if let Some(control) = &self.local.control
@@ -802,7 +819,7 @@ impl AgentPanel {
                     )
                 })
                 .child(
-                    Self::local_empty(theme)
+                    Self::local_empty(theme, cx)
                         .when(stacked, gpui_kit::Styled::flex_none)
                         .child(self.outside_button(theme, cx)),
                 )
@@ -818,22 +835,16 @@ impl AgentPanel {
         }
         if let Some(e) = self.picked_entry().filter(|e| e.unconfined) {
             let _ = e;
-            items.push(unconfined_notice(theme).into_any_element());
+            items.push(unconfined_notice(theme, cx).into_any_element());
         }
         items.extend(self.local_leftovers_view(theme, cx));
         if self.local.items.is_empty() && self.local.session.is_none() {
-            let name = self
-                .picked_entry()
-                .map_or("the agent", AgentEntry::name)
-                .to_owned();
+            let ask = self.picked_entry().map_or_else(
+                || tr(cx, T::AskAgentForTask).to_owned(),
+                |e| tr_fill(cx, T::AskNamedForTask, &[("name", &e.name())]),
+            );
             items.push(
-                muted(
-                    SpectrumIcon::Agent,
-                    theme.text_tertiary,
-                    format!("Ask {name} for a task. It works on an isolated copy of the project; you apply the changes you want."),
-                    theme,
-                )
-                .into_any_element(),
+                muted(SpectrumIcon::Agent, theme.text_tertiary, ask, theme).into_any_element(),
             );
         }
         let local_items = self.local.items.clone();
@@ -856,7 +867,7 @@ impl AgentPanel {
                                 div().flex_1().min_w_0().child(
                                     w.params["message"]
                                         .as_str()
-                                        .unwrap_or("The agent needs your input.")
+                                        .unwrap_or(tr(cx, T::AgentNeedsInput))
                                         .to_owned(),
                                 ),
                             ),
@@ -894,7 +905,7 @@ impl AgentPanel {
             .into_any_element()
     }
 
-    fn local_empty(theme: &SpectrumTheme) -> gpui_kit::Div {
+    fn local_empty(theme: &SpectrumTheme, cx: &App) -> gpui_kit::Div {
         div()
             .flex_1()
             .min_h_0()
@@ -910,7 +921,7 @@ impl AgentPanel {
                     .text_size(px(14.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(theme.text_secondary)
-                    .child("No local agent is set up yet"),
+                    .child(tr(cx, T::NoLocalAgent)),
             )
             .child(
                 div()
@@ -918,11 +929,19 @@ impl AgentPanel {
                     .text_size(px(12.))
                     .text_color(theme.text_tertiary)
                     .text_center()
-                    .child("Claude Code, Codex, Gemini CLI and the other agents on this computer work here, in an isolated copy of the project. Set one up in Settings › Agents."),
+                    .child(tr(cx, T::NoLocalAgentHelp)),
             )
             .child(
-                button("agent-local-settings", "Set up agents…", Tone::Plain, theme).on_click(|_, window, cx| {
-                    cx.set_global(crate::settings::OpenAt(crate::settings::catalogue::Pane::Agents));
+                button(
+                    "agent-local-settings",
+                    tr(cx, T::SetUpAgents),
+                    Tone::Plain,
+                    theme,
+                )
+                .on_click(|_, window, cx| {
+                    cx.set_global(crate::settings::OpenAt(
+                        crate::settings::catalogue::Pane::Agents,
+                    ));
                     window.dispatch_action(Box::new(crate::actions::ShowSettings), cx);
                 }),
             )
@@ -941,7 +960,10 @@ impl AgentPanel {
             let on = self.local.picked == Some(id);
             row = row.child(
                 super::composer::chip(format!("agent-local-{id}"), on, theme)
-                    .tooltip(tip(spectrum_ai::agents::words::status_line(a)))
+                    .tooltip(tip(spectrum_ai::agents::words::status_line(
+                        a,
+                        spectrum_ui::locale(cx),
+                    )))
                     .child(icon(agent_mark(id), 12., theme.toolbar(agent_slot(id)).fg))
                     .child(a.name())
                     .on_click(cx.listener(move |this, _, _, cx| this.local_pick(id, cx))),
@@ -949,7 +971,7 @@ impl AgentPanel {
         }
         if self.local.session.is_some() || !self.local.earlier.is_empty() {
             row = row.child(
-                button("agent-local-new", "New session", Tone::Plain, theme)
+                button("agent-local-new", tr(cx, T::NewSession), Tone::Plain, theme)
                     .on_click(cx.listener(|this, _, _, cx| this.local_new_session(cx))),
             );
         }
@@ -963,7 +985,7 @@ impl AgentPanel {
                     .text_size(px(11.))
                     .text_color(theme.text_tertiary)
                     .cursor_pointer()
-                    .child("Settings › Agents")
+                    .child(tr(cx, T::SettingsAgents))
                     .on_click(|_, window, cx| {
                         cx.set_global(crate::settings::OpenAt(
                             crate::settings::catalogue::Pane::Agents,
@@ -978,9 +1000,9 @@ impl AgentPanel {
         let p = &w.params;
         let (title, answers): (String, Vec<(String, Value)>) = match w.kind {
             "permission" => (
-                format!(
-                    "Allow: {}?",
-                    p["toolCall"]["title"].as_str().unwrap_or("this step")
+                p["toolCall"]["title"].as_str().map_or_else(
+                    || tr(cx, T::AllowThisStep).to_owned(),
+                    |step| tr_fill(cx, T::AllowStep, &[("step", &step)]),
                 ),
                 p["options"]
                     .as_array()
@@ -988,42 +1010,52 @@ impl AgentPanel {
                     .flatten()
                     .map(|o| {
                         (
-                            o["name"].as_str().unwrap_or("Allow").to_owned(),
+                            o["name"].as_str().unwrap_or(tr(cx, T::Allow)).to_owned(),
                             json!({ "optionId": o["optionId"] }),
                         )
                     })
-                    .chain([("Cancel".to_owned(), json!({ "cancelled": true }))])
+                    .chain([(
+                        tr(cx, spectrum_ui::i18n::ui::Key::Cancel).to_owned(),
+                        json!({ "cancelled": true }),
+                    )])
                     .collect(),
             ),
             "plan" => (
-                "The agent asks you to approve its plan.".to_owned(),
+                tr(cx, T::ApprovePlanAsk).to_owned(),
                 vec![
-                    ("Approve".to_owned(), json!({ "approved": true })),
-                    ("Reject".to_owned(), json!({ "approved": false })),
+                    (tr(cx, T::Approve).to_owned(), json!({ "approved": true })),
+                    (tr(cx, T::Reject).to_owned(), json!({ "approved": false })),
                 ],
             ),
             "host" => (
-                format!(
-                    "The agent was refused {}: it isn’t on its list of hosts.",
-                    p["host"].as_str().unwrap_or_default()
+                tr_fill(
+                    cx,
+                    T::HostRefused,
+                    &[("host", &p["host"].as_str().unwrap_or_default())],
                 ),
-                vec![("Allow it".to_owned(), Value::Null)],
+                vec![(tr(cx, T::AllowIt).to_owned(), Value::Null)],
             ),
             "cursor-question" => (
                 p["title"]
                     .as_str()
-                    .unwrap_or("The agent asks a question.")
+                    .unwrap_or(tr(cx, T::AgentAsksQuestion))
                     .to_owned(),
-                vec![("Skip".to_owned(), json!({ "content": {} }))],
+                vec![(tr(cx, T::Skip).to_owned(), json!({ "content": {} }))],
             ),
             _ => (
                 p["message"]
                     .as_str()
-                    .unwrap_or("The agent asks for details.")
+                    .unwrap_or(tr(cx, T::AgentAsksDetails))
                     .to_owned(),
                 vec![
-                    ("Decline".to_owned(), json!({ "action": "decline" })),
-                    ("Cancel".to_owned(), json!({ "action": "cancel" })),
+                    (
+                        tr(cx, T::Decline).to_owned(),
+                        json!({ "action": "decline" }),
+                    ),
+                    (
+                        tr(cx, spectrum_ui::i18n::ui::Key::Cancel).to_owned(),
+                        json!({ "action": "cancel" }),
+                    ),
                 ],
             ),
         };
@@ -1076,17 +1108,23 @@ impl AgentPanel {
             .gap(px(8.))
             .text_size(px(12.))
             .child(icon(SpectrumIcon::FileText, 14., theme.text_secondary))
-            .child(div().flex_1().min_w(px(140.)).child(format!(
-                "{n} file{} changed{}: {}{}",
-                if n == 1 { "" } else { "s" },
+            .child(div().flex_1().min_w(px(140.)).child({
+                let mut list = names.join(tr(cx, T::ListSeparator));
+                if n > 4 {
+                    list.push_str(tr(cx, T::ListMore));
+                }
                 // Direct: already in the project, the checkpoint before the task holds what was there
-                if direct { " in your project" } else { "" },
-                names.join(", "),
-                if n > 4 { ", …" } else { "" }
-            )))
+                let key = match (n, direct) {
+                    (1, false) => T::OneFileChanged,
+                    (1, true) => T::OneFileChangedInProject,
+                    (_, false) => T::FilesChanged,
+                    (_, true) => T::FilesChangedInProject,
+                };
+                tr_fill(cx, key, &[("n", &n), ("files", &list)])
+            }))
             .when(!direct, |d| {
                 d.child(
-                    button("agent-local-review", "Review", Tone::Plain, theme).on_click(
+                    button("agent-local-review", tr(cx, T::Review), Tone::Plain, theme).on_click(
                         cx.listener(|this, _, window, cx| {
                             this.local_review_open(cx);
                             // the review's keys answer the panel
@@ -1095,14 +1133,14 @@ impl AgentPanel {
                     ),
                 )
                 .child(
-                    button("agent-local-apply", "Apply all", Tone::Apply, theme)
+                    button("agent-local-apply", tr(cx, T::ApplyAll), Tone::Apply, theme)
                         .on_click(cx.listener(|this, _, _, cx| this.local_apply(cx))),
                 )
             })
             .child(
                 button(
                     "agent-local-discard",
-                    if direct { "Done" } else { "Not now" },
+                    tr(cx, if direct { T::Done } else { T::NotNow }),
                     Tone::Plain,
                     theme,
                 )
@@ -1123,10 +1161,10 @@ impl AgentPanel {
         let busy = self.local.busy.is_some();
         let can_send = self.local.picked.is_some();
         let send = if busy {
-            spectrum_ui::PillButton::secondary("agent-local-send", "Stop")
+            spectrum_ui::PillButton::secondary("agent-local-send", tr(cx, T::Stop))
                 .on_click(cx.listener(|this, _, _, cx| this.local_stop(cx)))
         } else {
-            spectrum_ui::PillButton::primary("agent-local-send", "Send")
+            spectrum_ui::PillButton::primary("agent-local-send", tr(cx, T::Send))
                 .disabled(!can_send)
                 .on_click(cx.listener(|this, _, window, cx| this.local_send(window, cx)))
         };
@@ -1156,7 +1194,12 @@ impl AgentPanel {
             let current = option["currentValue"].as_str().unwrap_or_default();
             let at = list.iter().position(|(v, _)| v == current);
             let label = at.map_or_else(
-                || option["name"].as_str().unwrap_or("Choose").to_owned(),
+                || {
+                    option["name"]
+                        .as_str()
+                        .unwrap_or(tr(cx, T::ChooseShort))
+                        .to_owned()
+                },
                 |ix| list[ix].1.clone(),
             );
             tuning = tuning.child(Self::local_menu(
@@ -1177,7 +1220,7 @@ impl AgentPanel {
             let list: Vec<(String, String)> = modes.iter().map(pair).collect();
             let current = menus["modes"]["currentModeId"].as_str().unwrap_or_default();
             let at = list.iter().position(|(v, _)| v == current);
-            let label = at.map_or_else(|| "Mode".to_owned(), |ix| list[ix].1.clone());
+            let label = at.map_or_else(|| tr(cx, T::Mode).to_owned(), |ix| list[ix].1.clone());
             tuning = tuning.child(Self::local_menu(
                 "agent-local-mode".into(),
                 label,
@@ -1215,7 +1258,7 @@ impl AgentPanel {
                     div()
                         .text_size(px(11.))
                         .text_color(theme.text_tertiary)
-                        .child("The agent can change your project straight away. A checkpoint is saved before each task. It reads AGENTS.md and the other instruction files there, which Isolated leaves out."),
+                        .child(tr(cx, T::DirectHelp)),
                 )
             })
             .into_any_element()
@@ -1294,7 +1337,7 @@ mod tests {
                 request_id: "r1".into(),
             },
         ] {
-            s.fold(e);
+            s.fold(e, Locale::EnAu);
         }
         assert_eq!(s.items.len(), 4, "{:?}", s.items);
         assert_eq!(s.items[0], Item::Thought("Look at main.tex".into()));

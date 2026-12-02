@@ -1,7 +1,11 @@
 //! The agent cards' copy (2.8's `AgentSettings.tsx`): each card's one line, the last Test as a sentence, the
 //! one next step with at most one button, and where the program came from.
 
+use spectrum_i18n::agents::Key as T;
+use spectrum_i18n::{Locale, Message as _};
+
 use super::discover::Source;
+use super::profiles::Profile;
 use super::state::{AgentEntry, State};
 
 /// The button a next step offers.
@@ -39,6 +43,27 @@ fn step(text: impl Into<String>, code: Option<String>, action: Option<Action>) -
     })
 }
 
+/// The words a view shows for [`UNCONFINED`], [`WINDOWS_LIMITS`] or [`DIRECT_FELL_BACK`] in `locale`;
+/// other words as they are.
+pub fn shown(text: &str, locale: Locale) -> String {
+    match text {
+        UNCONFINED => T::Unconfined.text(locale).to_owned(),
+        WINDOWS_LIMITS => T::WindowsLimits.text(locale).to_owned(),
+        DIRECT_FELL_BACK => T::DirectFellBack.text(locale).to_owned(),
+        _ => text.to_owned(),
+    }
+}
+
+/// [`UNCONFINED`] in `locale`.
+pub fn unconfined(locale: Locale) -> &'static str {
+    T::Unconfined.text(locale)
+}
+
+/// [`WINDOWS_LIMITS`] in `locale`.
+pub fn windows_limits(locale: Locale) -> &'static str {
+    T::WindowsLimits.text(locale)
+}
+
 /// Shown on a Node-based agent's card, in the Local agents tab and at its first start, on Windows only.
 pub const UNCONFINED: &str = "On Windows this agent runs with your normal access, because Windows’ sandbox can’t give Node programs their own pipes without opening your files. Spectrum’s own agent and the compilers stay isolated.";
 
@@ -48,27 +73,40 @@ pub const WINDOWS_LIMITS: &str = "On Windows, local agents work on a copy of the
 /// A session started with Direct where it isn't offered (Windows).
 pub const DIRECT_FELL_BACK: &str = "Direct editing isn’t offered on Windows, so this session works on a copy. You apply the changes you want.";
 
-const TERMINAL: &str = if cfg!(windows) {
-    "PowerShell"
-} else {
-    "Terminal"
-};
+/// Where a sign-in command is run: PowerShell, or macOS's Terminal in `locale`'s words.
+fn terminal(locale: Locale) -> &'static str {
+    if cfg!(windows) {
+        "PowerShell"
+    } else {
+        T::TerminalApp.text(locale)
+    }
+}
 
 /// "just now", "5 minutes ago", "3 hours ago", "2 days ago" from an RFC 3339 time.
-pub fn ago(at: &str) -> String {
+pub fn ago(at: &str, locale: Locale) -> String {
     let Ok(then) = chrono::DateTime::parse_from_rfc3339(at) else {
-        return "some time ago".into();
+        return T::AgoSomeTime.text(locale).into();
     };
     let secs = (chrono::Utc::now() - then.with_timezone(&chrono::Utc))
         .num_seconds()
         .max(0);
-    let (n, unit) = match secs {
-        0..60 => return "just now".into(),
-        60..3600 => (secs / 60, "minute"),
-        3600..86_400 => (secs / 3600, "hour"),
-        _ => (secs / 86_400, "day"),
+    let (n, one, many) = match secs {
+        0..60 => return T::AgoJustNow.text(locale).into(),
+        60..3600 => (secs / 60, T::AgoMinute, T::AgoMinutes),
+        3600..86_400 => (secs / 3600, T::AgoHour, T::AgoHours),
+        _ => (secs / 86_400, T::AgoDay, T::AgoDays),
     };
-    format!("{n} {unit}{} ago", if n == 1 { "" } else { "s" })
+    if n == 1 { one } else { many }.fill(locale, &[("n", &n)])
+}
+
+/// "API key", or "personal access token" for an agent whose only variable is a token
+/// ([`Profile::key_word`]), in `locale`.
+pub fn key_word(p: &Profile, locale: Locale) -> &'static str {
+    if p.key_word() == "API key" {
+        T::KeyWordApiKey.text(locale)
+    } else {
+        T::KeyWordToken.text(locale)
+    }
 }
 
 fn capital(text: &str) -> String {
@@ -83,48 +121,55 @@ fn first_sentence(text: &str) -> String {
         .map_or_else(|| text.to_owned(), |at| text[..=at].to_owned())
 }
 
-fn refused_words(a: &AgentEntry) -> String {
-    if a.test.as_ref().and_then(|t| t.refused.as_deref()) == Some("key") {
-        format!("the saved {}", a.profile.key_word())
-    } else {
-        "the copied login".into()
-    }
+/// The login or key the agent refused, as the middle of a sentence ("the saved API key").
+fn refused_key(a: &AgentEntry) -> bool {
+    a.test.as_ref().and_then(|t| t.refused.as_deref()) == Some("key")
+}
+
+/// What the last Test found, as a clause ("it stopped before it answered."), lower case in English.
+fn test_found(a: &AgentEntry, locale: Locale) -> Option<String> {
+    let t = a.test.as_ref()?;
+    let key = key_word(a.profile, locale);
+    Some(match t.code.as_str() {
+        "ready" => T::FoundReady.text(locale).to_owned(),
+        "sign-in" if t.refused.is_some() && refused_key(a) => {
+            T::FoundRefusedKey.fill(locale, &[("key", &key)])
+        }
+        "sign-in" if t.refused.is_some() => T::FoundRefusedLogin.text(locale).to_owned(),
+        "sign-in" if !t.methods.is_empty() => T::FoundSignInMethods.fill(
+            locale,
+            &[("methods", &t.methods.join(T::ListSeparator.text(locale)))],
+        ),
+        "sign-in" => T::FoundSignIn.text(locale).to_owned(),
+        "error" => T::FoundError.text(locale).to_owned(),
+        "timeout" => T::FoundTimeout.text(locale).to_owned(),
+        "exited" => T::FoundExited.text(locale).to_owned(),
+        "not-acp" => T::FoundNotAcp.text(locale).to_owned(),
+        _ => T::FoundFailed.text(locale).to_owned(),
+    })
 }
 
 /// What the last Test (or session) found, as a sentence.
-pub fn test_sentence(a: &AgentEntry) -> String {
-    let Some(t) = &a.test else {
+pub fn test_sentence(a: &AgentEntry, locale: Locale) -> String {
+    let (Some(t), Some(found)) = (&a.test, test_found(a, locale)) else {
         return String::new();
     };
-    let found = match t.code.as_str() {
-        "ready" => "it started in isolation and opened a session.".to_owned(),
-        "sign-in" if t.refused.is_some() => format!("it refused {}.", refused_words(a)),
-        "sign-in" if !t.methods.is_empty() => {
-            format!(
-                "it started and asked for a sign-in ({}).",
-                t.methods.join(", ")
-            )
-        }
-        "sign-in" => "it started and asked for a sign-in.".to_owned(),
-        "error" => "it answered with an error.".to_owned(),
-        "timeout" => "it did not answer within 30 seconds.".to_owned(),
-        "exited" => "it stopped before it answered.".to_owned(),
-        "not-acp" => "it did not answer as an ACP agent.".to_owned(),
-        _ => "it failed.".to_owned(),
-    };
-    format!("Last Test, {}: {found}", ago(&t.at))
+    T::LastTest.fill(locale, &[("ago", &ago(&t.at, locale)), ("found", &found)])
 }
 
-fn app_without_agent(a: &AgentEntry) -> String {
-    format!(
-        "{} is installed, but its agent mode needs the {} CLI.",
-        a.profile.app.map_or(a.name(), |p| p.name),
-        a.name()
+fn app_without_agent(a: &AgentEntry, locale: Locale) -> String {
+    T::AppWithoutAgent.fill(
+        locale,
+        &[
+            ("app", &a.profile.app.map_or(a.name(), |p| p.name)),
+            ("name", &a.name()),
+        ],
     )
 }
 
 /// The closed card's one line.
-pub fn status_line(a: &AgentEntry) -> String {
+#[allow(clippy::too_many_lines)]
+pub fn status_line(a: &AgentEntry, locale: Locale) -> String {
     let p = a.profile;
     if let Some(planned) = p.planned {
         return first_sentence(planned.trim_start_matches("Planned. "));
@@ -132,59 +177,65 @@ pub fn status_line(a: &AgentEntry) -> String {
     if let Some(why) = p.unavailable() {
         return first_sentence(why);
     }
+    let t = |key: T| key.text(locale).to_owned();
     if !a.supported {
-        return "Agent isolation is not available on this computer.".into();
+        return t(T::NoIsolation);
     }
     if !a.command.is_empty() && a.found.is_none() {
-        return "The program you chose was not found.".into();
+        return t(T::ChosenNotFound);
     }
-    let tested = format!(
-        "tested {}",
-        a.test.as_ref().map(|t| ago(&t.at)).unwrap_or_default()
-    );
+    let ago_tested = a
+        .test
+        .as_ref()
+        .map(|t| ago(&t.at, locale))
+        .unwrap_or_default();
     match a.state {
         State::Missing => match &a.needs {
-            Some(n) if !n.found() => format!("Needs {}, which was not found.", n.name),
-            _ if a.app.is_some() && a.found.is_none() => app_without_agent(a),
-            _ => "Not found on this computer.".into(),
+            Some(n) if !n.found() => T::NeedsNotFound.fill(locale, &[("name", &n.name)]),
+            _ if a.app.is_some() && a.found.is_none() => app_without_agent(a, locale),
+            _ => t(T::NotFoundHere),
         },
-        State::Update => format!(
-            "Installed {}, needs {}.",
-            a.adapter_installed.clone().unwrap_or_default(),
-            p.adapter.map(|x| x.version).unwrap_or_default()
+        State::Update => T::InstalledNeeds.fill(
+            locale,
+            &[
+                (
+                    "installed",
+                    &a.adapter_installed.clone().unwrap_or_default(),
+                ),
+                ("needed", &p.adapter.map(|x| x.version).unwrap_or_default()),
+            ],
         ),
-        State::Adapter => format!("Install the ACP adapter to use {} here.", p.name),
+        State::Adapter => T::InstallAdapterLine.fill(locale, &[("name", &p.name)]),
         State::Ready => match a.test.as_ref().and_then(|t| t.version.as_deref()) {
-            Some(v) => format!("Version {v}, {tested}"),
-            None => capital(&tested),
+            Some(v) => T::VersionTested.fill(locale, &[("version", &v), ("ago", &ago_tested)]),
+            None => T::TestedAgo.fill(locale, &[("ago", &ago_tested)]),
         },
-        State::Opened => format!("A session opened, {tested}. No key or login yet."),
-        State::Failed => {
-            let s = test_sentence(a);
-            capital(s.split_once(": ").map_or(s.as_str(), |(_, rest)| rest))
-        }
-        State::Untested => "Set up, not tested yet.".into(),
+        State::Opened => T::SessionOpenedTested.fill(locale, &[("ago", &ago_tested)]),
+        State::Failed => capital(&test_found(a, locale).unwrap_or_default()),
+        State::Untested => t(T::SetUpNotTested),
         _ if a.test.as_ref().is_some_and(|t| t.refused.is_some()) => {
-            format!("It refused {}.", refused_words(a))
+            if refused_key(a) {
+                T::RefusedKey.fill(locale, &[("key", &key_word(p, locale))])
+            } else {
+                t(T::RefusedLogin)
+            }
         }
-        _ if a.test.is_some() => "It asked for a sign-in.".into(),
-        _ if a.can_import => "Found. Sign in, copy the login or add a key.".into(),
-        _ => format!("Found. Add its {}.", p.key_word()),
+        _ if a.test.is_some() => t(T::AskedSignIn),
+        _ if a.can_import => t(T::FoundSignInCopyOrKey),
+        _ => T::FoundAddKey.fill(locale, &[("key", &key_word(p, locale))]),
     }
 }
 
 /// The one next step a card suggests, with at most one button.
 #[allow(clippy::too_many_lines)]
-pub fn next_step(a: &AgentEntry) -> Option<Step> {
+pub fn next_step(a: &AgentEntry, locale: Locale) -> Option<Step> {
     let p = a.profile;
     let name = p.name;
-    let key = p.key_word();
+    let key = key_word(p, locale);
+    let terminal = terminal(locale);
+    let with = |k: T, args: &[(&str, &dyn std::fmt::Display)]| k.fill(locale, args);
     if p.planned.is_some() {
-        return step(
-            format!("{name} will connect through its official platform in a later release."),
-            None,
-            None,
-        );
+        return step(with(T::StepPlanned, &[("name", &name)]), None, None);
     }
     if p.unavailable().is_some() || !a.supported {
         return None;
@@ -200,11 +251,7 @@ pub fn next_step(a: &AgentEntry) -> Option<Step> {
         && super::discover::windows_shim(&super::discover::Places::system(), &found.program)
             .is_none()
     {
-        return step(
-            "Windows isolation starts only native .exe programs. Choose the agent’s .exe, or install it with its Windows installer.",
-            None,
-            Some(Action::Choose),
-        );
+        return step(T::StepNativeExe.text(locale), None, Some(Action::Choose));
     }
     let command = |text: Option<&str>| {
         text.filter(|t| {
@@ -217,9 +264,9 @@ pub fn next_step(a: &AgentEntry) -> Option<Step> {
     // an upgrade can move it; installing again wouldn't help
     if !a.command.is_empty() && a.found.is_none() {
         return step(
-            format!(
-                "{} was not found. Choose {name}’s program again, or press Find automatically.",
-                a.command
+            with(
+                T::StepChosenGone,
+                &[("command", &a.command), ("name", &name)],
             ),
             None,
             Some(Action::Choose),
@@ -230,52 +277,57 @@ pub fn next_step(a: &AgentEntry) -> Option<Step> {
         State::Missing => {
             if let Some(n) = a.needs.as_ref().filter(|n| !n.found()) {
                 let code = command(Some(n.install));
+                let first = with(
+                    if p.adapter.is_some() {
+                        T::StepInstallFirstThenAdapter
+                    } else {
+                        T::StepInstallFirst
+                    },
+                    &[("name", &n.name)],
+                );
                 return step(
-                    format!(
-                        "Install {} first{}.{}",
-                        n.name,
-                        if p.adapter.is_some() {
-                            ", then install the adapter"
-                        } else {
-                            ""
-                        },
-                        if code.is_some() {
-                            String::new()
-                        } else {
-                            format!(" {}", n.install)
-                        }
-                    ),
+                    if code.is_some() {
+                        first
+                    } else {
+                        format!("{first} {}", n.install)
+                    },
                     code,
                     None,
                 );
             }
             if a.app.is_some() && a.found.is_none() {
                 return step(
-                    format!(
-                        "{} Install it, then press Check again.",
-                        app_without_agent(a)
+                    with(
+                        T::StepAppInstallIt,
+                        &[("line", &app_without_agent(a, locale))],
                     ),
                     p.install.map(str::to_owned),
                     None,
                 );
             }
             step(
-                format!("Install {name}, then press Check again."),
+                with(T::StepInstallCheck, &[("name", &name)]),
                 p.install.map(str::to_owned),
                 None,
             )
         }
         State::Update => step(
-            format!(
-                "This version of Spectrum uses {name}’s adapter {}, and {} is installed. Update it to use {name} here. Spectrum tests it again afterwards.",
-                p.adapter.map(|x| x.version).unwrap_or_default(),
-                a.adapter_installed.clone().unwrap_or_default()
+            with(
+                T::StepUpdateAdapter,
+                &[
+                    ("name", &name),
+                    ("needed", &p.adapter.map(|x| x.version).unwrap_or_default()),
+                    (
+                        "installed",
+                        &a.adapter_installed.clone().unwrap_or_default(),
+                    ),
+                ],
             ),
             None,
             Some(Action::Update),
         ),
         State::Adapter => step(
-            format!("Install the ACP adapter to use {name} here."),
+            with(T::InstallAdapterLine, &[("name", &name)]),
             None,
             Some(Action::Install),
         ),
@@ -283,77 +335,67 @@ pub fn next_step(a: &AgentEntry) -> Option<Step> {
             let refused = test.and_then(|t| t.refused.as_deref());
             if refused == Some("key") {
                 return step(
-                    format!(
-                        "{name} refused the saved {key}. Paste a new one, then press Save key."
-                    ),
+                    with(T::StepRefusedKey, &[("name", &name), ("key", &key)]),
                     None,
                     Some(Action::Key),
                 );
             }
             if refused == Some("login") {
                 return step(
-                    format!(
-                        "{name} refused the copied login: it may have expired or been signed out. {}, then press Copy existing login.",
-                        if p.sign_in.is_some() {
-                            format!("Run the sign-in command in {TERMINAL} again")
-                        } else {
-                            "Sign in again".to_owned()
-                        }
-                    ),
+                    if p.sign_in.is_some() {
+                        with(
+                            T::StepRefusedLoginCommand,
+                            &[("name", &name), ("terminal", &terminal)],
+                        )
+                    } else {
+                        with(T::StepRefusedLogin, &[("name", &name)])
+                    },
                     None,
                     Some(Action::Copy),
                 );
             }
             if a.login_found && a.can_import && !a.login_copied {
                 return step(
-                    format!("A {name} login was found on this computer. Copy it into Spectrum."),
+                    with(T::StepLoginFound, &[("name", &name)]),
                     None,
                     Some(Action::Copy),
                 );
             }
             if test.is_none() && a.can_import {
-                return step(
-                    "Sign in, copy the login or add a key, then press Test. Some agents work without one.",
-                    None,
-                    Some(Action::Test),
-                );
+                return step(T::StepSignInThenTest.text(locale), None, Some(Action::Test));
             }
             if p.app_sign_in {
-                return step(
-                    format!("Sign in inside the {name} app, then press Copy existing login."),
-                    None,
-                    None,
-                );
+                return step(with(T::StepSignInApp, &[("name", &name)]), None, None);
             }
             let has_keys = !a.key_envs.is_empty();
             if p.sign_in.is_some() && a.can_import {
                 return step(
-                    format!(
-                        "Run the sign-in command in {TERMINAL}, then press Copy existing login{}.",
-                        if has_keys {
-                            format!(", or add your {key}")
-                        } else {
-                            String::new()
-                        }
-                    ),
+                    if has_keys {
+                        with(
+                            T::StepRunSignInOrKey,
+                            &[("terminal", &terminal), ("key", &key)],
+                        )
+                    } else {
+                        with(T::StepRunSignIn, &[("terminal", &terminal)])
+                    },
                     None,
                     has_keys.then_some(Action::Key),
                 );
             }
             step(
-                format!("Add your {name} {key}, then press Save key."),
+                with(T::StepAddKey, &[("name", &name), ("key", &key)]),
                 None,
                 has_keys.then_some(Action::Key),
             )
         }
         State::Opened => step(
-            format!(
-                "{name} started and opened a session, but Spectrum has no key or login for it, so a task may ask for a sign-in. Add your {key}{}.",
+            with(
                 if a.can_import {
-                    " or copy its login"
+                    T::StepOpenedKeyOrLogin
                 } else {
-                    ""
-                }
+                    T::StepOpenedKey
+                },
+                &[("name", &name), ("key", &key)],
             ),
             None,
             if !a.key_envs.is_empty() {
@@ -365,40 +407,32 @@ pub fn next_step(a: &AgentEntry) -> Option<Step> {
             },
         ),
         State::Untested => step(
-            format!("Press Test to check that {name} starts in isolation."),
+            with(T::StepPressTest, &[("name", &name)]),
             None,
             Some(Action::Test),
         ),
         State::Failed => match test.map(|t| t.code.as_str()) {
             Some("timeout") => step(
-                format!(
-                    "{name} did not answer within 30 seconds. Check that it starts in {TERMINAL}, then press Test again."
-                ),
+                with(T::StepTimeout, &[("name", &name), ("terminal", &terminal)]),
                 None,
                 Some(Action::Test),
             ),
-            Some("exited") => step(
-                format!(
-                    "{name} stopped before it answered. See Details. If it needs another folder, add it under Advanced."
-                ),
-                None,
-                None,
-            ),
+            Some("exited") => step(with(T::StepExited, &[("name", &name)]), None, None),
             Some("error") => {
                 let detail = test
                     .and_then(|t| t.detail.clone())
-                    .unwrap_or_else(|| "no message".into());
-                let mut said = format!("{name} answered with an error: {detail}");
-                if !said.ends_with('.') {
-                    said.push('.');
+                    .unwrap_or_else(|| T::NoMessage.text(locale).into());
+                let mut said = with(
+                    T::StepAnsweredError,
+                    &[("name", &name), ("detail", &detail)],
+                );
+                // the agent's own words, which may end without a stop
+                if !said.ends_with(['.', '。']) {
+                    said.push_str(T::FullStop.text(locale));
                 }
                 step(said, None, Some(Action::Test))
             }
-            _ => step(
-                "This program did not answer as an ACP agent. Choose the right program or check the launcher arguments.",
-                None,
-                Some(Action::Choose),
-            ),
+            _ => step(T::StepNotAcp.text(locale), None, Some(Action::Choose)),
         },
         State::Ready
             if p.id == "kimi"
@@ -406,31 +440,27 @@ pub fn next_step(a: &AgentEntry) -> Option<Step> {
                     .and_then(|t| t.version.as_deref())
                     .is_some_and(|v| v.starts_with("1.")) =>
         {
-            step(
-                "This is the archived Kimi CLI. Install Kimi Code, run kimi migrate, then press Test.",
-                None,
-                None,
-            )
+            step(T::StepKimiArchived.text(locale), None, None)
         }
         _ => None,
     }
 }
 
 /// Where the program came from, as the card says it.
-pub fn source_text(a: &AgentEntry) -> String {
+pub fn source_text(a: &AgentEntry, locale: Locale) -> String {
     let Some(found) = &a.found else {
-        return "Not found".into();
+        return T::SourceNotFound.text(locale).into();
     };
     match found.source {
-        Source::Chosen => "Chosen by you".into(),
-        Source::Spectrum => "Installed by Spectrum".into(),
-        Source::App => format!(
-            "Found in the {} app",
-            a.profile.app.map_or(a.name(), |p| p.name)
+        Source::Chosen => T::SourceChosen.text(locale).into(),
+        Source::Spectrum => T::SourceSpectrum.text(locale).into(),
+        Source::App => T::SourceApp.fill(
+            locale,
+            &[("app", &a.profile.app.map_or(a.name(), |p| p.name))],
         ),
         Source::Found => found.place.as_ref().map_or_else(
-            || "Found automatically".into(),
-            |d| format!("Found in {}", d.display()),
+            || T::SourceFoundAuto.text(locale).into(),
+            |d| T::SourceFoundIn.fill(locale, &[("place", &d.display())]),
         ),
     }
 }

@@ -9,6 +9,8 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use spectrum_ui::i18n::agents::Key as T;
+use spectrum_ui::i18n::{Locale, Message as _};
 
 /// 2.8's cap on one chat's file.
 pub const MAX_CHAT_BYTES: usize = 5 * 1024 * 1024;
@@ -313,33 +315,34 @@ fn chat_id_ok(id: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
-fn chat_file(root: &Path, id: &str) -> Result<PathBuf, String> {
+fn chat_file(root: &Path, id: &str, locale: Locale) -> Result<PathBuf, String> {
     if chat_id_ok(id) {
         Ok(chats_dir(root).join(format!("{id}.json")))
     } else {
-        Err("That thread’s name isn’t one Spectrum makes.".into())
+        Err(T::ThreadNameBad.text(locale).into())
     }
 }
 
-/// The agent's threads and the Edit chats, newest first (a sync app's conflict copy isn't listed twice).
-pub fn list(root: &Path) -> Vec<Summary> {
-    summaries(root, true)
+/// The agent's threads and the Edit chats, newest first (a sync app's conflict copy isn't listed twice);
+/// an untitled one named in `locale`.
+pub fn list(root: &Path, locale: Locale) -> Vec<Summary> {
+    summaries(root, true, locale)
 }
 
 /// The Assistant's chats (2.8's Assistant and References chats), newest first (A7).
-pub fn list_chats(root: &Path) -> Vec<Summary> {
-    summaries(root, false)
+pub fn list_chats(root: &Path, locale: Locale) -> Vec<Summary> {
+    summaries(root, false, locale)
 }
 
 /// Deletes a chat's file.
-pub fn delete(root: &Path, id: &str) -> Result<(), String> {
-    match std::fs::remove_file(chat_file(root, id)?) {
+pub fn delete(root: &Path, id: &str, locale: Locale) -> Result<(), String> {
+    match std::fs::remove_file(chat_file(root, id, locale)?) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
         _ => Ok(()),
     }
 }
 
-fn summaries(root: &Path, agent: bool) -> Vec<Summary> {
+fn summaries(root: &Path, agent: bool, locale: Locale) -> Vec<Summary> {
     let mut out: Vec<Summary> = std::fs::read_dir(chats_dir(root))
         .into_iter()
         .flatten()
@@ -360,10 +363,11 @@ fn summaries(root: &Path, agent: bool) -> Vec<Summary> {
             theirs.then(|| Summary {
                 title: if thread.title.is_empty() {
                     if agent {
-                        "Untitled thread"
+                        T::UntitledThread
                     } else {
-                        "Untitled chat"
+                        T::UntitledChat
                     }
+                    .text(locale)
                     .into()
                 } else {
                     thread.title
@@ -383,17 +387,22 @@ fn summaries(root: &Path, agent: bool) -> Vec<Summary> {
     out
 }
 
-pub fn load(root: &Path, id: &str) -> Result<Thread, String> {
-    let bytes = std::fs::read(chat_file(root, id)?)
-        .map_err(|_| "That thread isn’t there any more.".to_owned())?;
-    serde_json::from_slice(&bytes).map_err(|_| "That thread’s file can’t be read.".to_owned())
+pub fn load(root: &Path, id: &str, locale: Locale) -> Result<Thread, String> {
+    let bytes = std::fs::read(chat_file(root, id, locale)?)
+        .map_err(|_| T::ThreadGone.text(locale).to_owned())?;
+    serde_json::from_slice(&bytes).map_err(|_| T::ThreadUnreadable.text(locale).to_owned())
 }
 
 /// Saves a thread. Saved elsewhere since `base` (another computer, through a sync app), the messages
 /// there stay and this copy's new ones go after them, as chats only ever gain messages; the thread as
 /// saved is returned.
-pub fn save(root: &Path, thread: &Thread, base: Option<&str>) -> Result<Thread, String> {
-    let file = chat_file(root, &thread.id)?;
+pub fn save(
+    root: &Path,
+    thread: &Thread,
+    base: Option<&str>,
+    locale: Locale,
+) -> Result<Thread, String> {
+    let file = chat_file(root, &thread.id, locale)?;
     let mut thread = thread.clone();
     if let Ok(disk) = std::fs::read(&file).map(|b| serde_json::from_slice::<Thread>(&b))
         && let Ok(disk) = disk
@@ -404,7 +413,7 @@ pub fn save(root: &Path, thread: &Thread, base: Option<&str>) -> Result<Thread, 
     }
     let data = serde_json::to_vec(&thread).map_err(|e| e.to_string())?;
     if data.len() > MAX_CHAT_BYTES {
-        return Err("This thread is too large to save (over 5 MB). Start a new thread.".into());
+        return Err(T::ThreadTooLarge.text(locale).into());
     }
     if let Some(dir) = file.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
@@ -553,13 +562,13 @@ pub fn plan_prompt(left: &[String], changed: bool) -> String {
 }
 
 /// What the thread says under a run that ended before its answer, beside Continue.
-pub fn resume_hint(resume: &str) -> &'static str {
+pub fn resume_hint(resume: &str) -> T {
     match resume {
-        "steps" => "The agent stopped at its limit of 25 steps.",
-        "cut" => "The answer was cut off by the model’s output limit.",
-        "stopped" => "You stopped the agent. What it had done is kept.",
-        "budget" => "The agent stopped at the thread’s token budget. What it had done is kept.",
-        _ => "The run stopped at a failed request. What it had done is kept.",
+        "steps" => T::ResumeSteps,
+        "cut" => T::ResumeCut,
+        "stopped" => T::ResumeStopped,
+        "budget" => T::ResumeBudget,
+        _ => T::ResumeFailed,
     }
 }
 
@@ -611,10 +620,18 @@ pub fn resume_note(meta: &Meta) -> String {
 }
 
 /// A turn's outcome as the thread keeps its reply: the words, and whether it shows as a failure.
-pub fn turn_reply(ok: bool, reply: &str, stopped: bool, changed: bool) -> (String, bool) {
+pub fn turn_reply(
+    ok: bool,
+    reply: &str,
+    stopped: bool,
+    changed: bool,
+    locale: spectrum_ui::Locale,
+) -> (String, bool) {
+    use spectrum_ui::Message as _;
+    use spectrum_ui::i18n::agents::Key as T;
     if stopped {
         return if reply.trim().is_empty() {
-            ("Stopped before the agent finished.".into(), true)
+            (T::StoppedBeforeFinished.text(locale).to_owned(), true)
         } else {
             (reply.to_owned(), false)
         };
@@ -630,11 +647,11 @@ pub fn turn_reply(ok: bool, reply: &str, stopped: bool, changed: bool) -> (Strin
         return (text, false);
     }
     let reply = if reply.is_empty() {
-        "The AI request failed."
+        T::AiRequestFailed.text(locale)
     } else {
         reply
     };
-    (format!("Request failed: {reply}"), true)
+    (T::RequestFailed.fill(locale, &[("error", &reply)]), true)
 }
 
 /// The waiting question or plan: the thread's last message's, while not dismissed.

@@ -11,6 +11,9 @@ use spectrum_ai::CancellationToken;
 use spectrum_ai::agent::{Side, ToolContext, review_pdf};
 use spectrum_theme::{RADIUS_CARD, SpectrumTheme};
 
+use spectrum_ui::i18n::agents::Key as T;
+use spectrum_ui::tr;
+
 use super::panel::AgentPanel;
 
 /// Pages drawn of each side, at most.
@@ -45,6 +48,7 @@ async fn side(
     which: Side,
     context: ToolContext,
     cancel: CancellationToken,
+    failed: String,
 ) -> Result<Vec<Vec<u8>>, String> {
     let state = std::env::temp_dir()
         .join("spectrum-review")
@@ -54,9 +58,7 @@ async fn side(
         let _ = std::fs::remove_dir_all(&state);
         let error = built.answer["error"].as_str().map(str::to_owned);
         let errors = spectrum_ai::agent::build_errors(&built.answer);
-        return Err(error
-            .or_else(|| errors.first().cloned())
-            .unwrap_or_else(|| "It didn’t compile.".into()));
+        return Err(error.or_else(|| errors.first().cloned()).unwrap_or(failed));
     };
     let mut pages = Vec::new();
     for page in 1..=PAGES {
@@ -78,8 +80,8 @@ impl AgentPanel {
         }
         let Some(toolchain) = self.toolchain.clone() else {
             self.compare = Some(Compare {
-                before: Pages::Failed("The compilers aren’t found yet.".into()),
-                after: Pages::Failed("The compilers aren’t found yet.".into()),
+                before: Pages::Failed(tr(cx, T::NoCompilersYet).into()),
+                after: Pages::Failed(tr(cx, T::NoCompilersYet).into()),
                 cancel: CancellationToken::new(),
                 _tasks: Vec::new(),
             });
@@ -113,6 +115,7 @@ impl AgentPanel {
                     which,
                     context.clone(),
                     cancel.clone(),
+                    tr(cx, T::DidNotCompile).to_owned(),
                 );
                 let done = crate::runtime::spawn_tokio(job);
                 cx.spawn(async move |this, cx| {
@@ -147,7 +150,11 @@ impl AgentPanel {
     }
 
     /// The two columns, in the review's place.
-    pub(super) fn compare_view(&self, theme: &SpectrumTheme) -> Option<AnyElement> {
+    pub(super) fn compare_view(
+        &self,
+        theme: &SpectrumTheme,
+        cx: &gpui_kit::App,
+    ) -> Option<AnyElement> {
         let compare = self.compare.as_ref()?;
         let column =
             |label: &'static str, pages: &Pages, busy: &'static str, failed: &'static str| {
@@ -210,16 +217,16 @@ impl AgentPanel {
                         .flex()
                         .gap(px(10.))
                         .child(column(
-                            "Before",
+                            tr(cx, T::Before),
                             &compare.before,
-                            "Compiling the project as it is…",
-                            "The project as it is didn’t compile.",
+                            tr(cx, T::CompilingAsIs),
+                            tr(cx, T::AsIsFailed),
                         ))
                         .child(column(
-                            "After",
+                            tr(cx, T::After),
                             &compare.after,
-                            "Compiling it with the changes…",
-                            "The project with the changes didn’t compile.",
+                            tr(cx, T::CompilingWithChanges),
+                            tr(cx, T::WithChangesFailed),
                         )),
                 )
                 .into_any_element(),
