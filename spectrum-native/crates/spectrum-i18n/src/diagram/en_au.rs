@@ -8,5 +8,10 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::CompiledPreview => "Compiled Preview",
         Key::PreviewEmpty => "The compiled diagram shows here.",
         Key::Grid => "Grid",
+        Key::StudioCircuits => "Circuits",
+        Key::StudioStructures => "Structures & Mechanics",
+        Key::StudioMaths => "Maths & Geometry",
+        Key::StudioPlots => "Plots & Data",
+        Key::StudioGraphs => "Graphs & Flow",
     }
 }

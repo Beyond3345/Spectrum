@@ -19,7 +19,7 @@ pub mod plots;
 pub mod structures;
 
 crate::area! {
-    /// A string of this area.
+    /// A string of this part of the composer.
     pub enum Key {
         /// The preview pane's title.
         CompiledPreview,
@@ -27,5 +27,15 @@ crate::area! {
         PreviewEmpty,
         /// The header's grid menu.
         Grid,
+        /// A studio's name.
+        StudioCircuits,
+        /// A studio's name.
+        StudioStructures,
+        /// A studio's name.
+        StudioMaths,
+        /// A studio's name.
+        StudioPlots,
+        /// A studio's name.
+        StudioGraphs,
     }
 }
