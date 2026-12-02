@@ -52,17 +52,6 @@ pub(crate) enum Action {
     Uninstall,
 }
 
-impl Action {
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Install => "Install",
-            Self::Update => "Update",
-            Self::Repair => "Repair",
-            Self::Uninstall => "Uninstall",
-        }
-    }
-}
-
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum Error {
     #[error(transparent)]
@@ -85,6 +74,8 @@ pub(crate) enum Error {
     ProtectedData(PathBuf),
     #[error("Another Spectrum Setup operation is in progress.")]
     Busy,
+    #[error("Setup stopped unexpectedly")]
+    Stopped,
 }
 
 pub(crate) struct Setup {

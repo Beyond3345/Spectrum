@@ -17,9 +17,11 @@ use spectrum_core::project::{self, ProjectMeta};
 use spectrum_core::template::Templates;
 use spectrum_core::universe::UniverseTemplate;
 use spectrum_core::{AppPaths, CoreError, UserNotice};
+use spectrum_i18n::Message as _;
+use spectrum_i18n::shell::Key as K;
 use spectrum_theme::{RADIUS_CONTROL, SpectrumTheme};
 use spectrum_ui::input::{Input, InputEvent, InputState};
-use spectrum_ui::{Tone, show_notice};
+use spectrum_ui::{Tone, show_notice, tr};
 use std::path::{Path, PathBuf};
 
 /// What a name sheet names.
@@ -170,13 +172,14 @@ pub(super) fn caption(theme: &SpectrumTheme, text: impl Into<SharedString>) -> i
 impl HomeView {
     fn text_input(
         &mut self,
-        placeholder: &'static str,
+        placeholder: K,
         value: &str,
         window: &mut Window,
         cx: &mut Context<Self>,
         on_enter: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) -> Entity<InputState> {
         let value = value.to_owned();
+        let placeholder = tr(cx, placeholder);
         let input = cx.new(|cx| {
             InputState::new(window, cx)
                 .placeholder(placeholder)
@@ -211,9 +214,9 @@ impl HomeView {
         cx: &mut Context<Self>,
     ) {
         let placeholder = match what {
-            PromptFor::NewFolder(_) | PromptFor::RenameFolder(_) => "Folder name",
-            PromptFor::RenameProject(_) => "Project name",
-            PromptFor::RenameTag(_) => "Tag",
+            PromptFor::NewFolder(_) | PromptFor::RenameFolder(_) => K::FolderNamePlaceholder,
+            PromptFor::RenameProject(_) => K::ProjectNamePlaceholder,
+            PromptFor::RenameTag(_) => K::TagPlaceholder,
         };
         let input = self.text_input(placeholder, value, window, cx, Self::finish_prompt);
         self.sheet = Some(Sheet::Prompt(what, input));
@@ -307,7 +310,7 @@ impl HomeView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let input = self.text_input("New tag", "", window, cx, |this, window, cx| {
+        let input = self.text_input(K::NewTagPlaceholder, "", window, cx, |this, window, cx| {
             let Some(Sheet::Tags(p, input)) = &this.sheet else {
                 return;
             };
@@ -365,7 +368,13 @@ impl HomeView {
             .map(|(_, label)| label.clone())
             .or_else(|| universe.as_ref().map(|u| u.name.clone()))
             .unwrap_or_default();
-        let name = self.text_input("Project name", &suggested, window, cx, Self::create_new);
+        let name = self.text_input(
+            K::ProjectNamePlaceholder,
+            &suggested,
+            window,
+            cx,
+            Self::create_new,
+        );
         let kind = if universe.is_some() {
             Kind::Typst
         } else {
@@ -407,7 +416,7 @@ impl HomeView {
                     Ok(Ok((root, meta))) => this.made(root, &meta.id, window, cx),
                     Ok(Err(err)) => show_notice(window, cx, &err.notice(), Tone::Error),
                     Err(err) => {
-                        let n = UserNotice::new("Couldn’t make the project", err.to_string());
+                        let n = UserNotice::new(tr(cx, K::CouldntMakeProject), err.to_string());
                         show_notice(window, cx, &n, Tone::Error);
                     }
                 });
@@ -427,7 +436,7 @@ impl HomeView {
     }
 
     pub(super) fn begin_arxiv(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let input = self.text_input("arXiv ID or link", "", window, cx, Self::start_arxiv);
+        let input = self.text_input(K::ArxivPlaceholder, "", window, cx, Self::start_arxiv);
         self.sheet = Some(Sheet::Arxiv(input, None, None));
         cx.notify();
     }
@@ -440,20 +449,21 @@ impl HomeView {
             return;
         }
         let typed = input.read(cx).value().trim().to_owned();
+        let locale = spectrum_ui::locale(cx);
         if spectrum_core::import::arxiv_id(&typed).is_none() {
-            *status = Some("That isn’t an arXiv ID or link.".into());
+            *status = Some(K::NotArxiv.text(locale).into());
             cx.notify();
             return;
         }
-        *status = Some("Downloading…".into());
+        *status = Some(K::Downloading.text(locale).into());
         let (paths, parent) = (self.paths.clone(), self.new_location());
         let (tx, mut rx) = futures::channel::mpsc::unbounded::<String>();
         let job = cx.spawn_in(window, async move |this, cx| {
             let made = spawn_tokio(async move {
                 spectrum_core::import::import_arxiv(&paths, &parent, &typed, "", move |p| {
                     let line = match p.percent() {
-                        Some(pc) => format!("Downloading… {pc}%"),
-                        None => "Unpacking…".into(),
+                        Some(pc) => K::DownloadingPercent.fill(locale, &[("percent", &pc)]),
+                        None => K::Unpacking.text(locale).into(),
                     };
                     let _ = tx.unbounded_send(line);
                 })
@@ -485,7 +495,7 @@ impl HomeView {
                     }
                     Ok(Err(err)) => show_notice(window, cx, &err.notice(), Tone::Error),
                     Err(err) => {
-                        let n = UserNotice::new("Couldn’t import from arXiv", err.to_string());
+                        let n = UserNotice::new(tr(cx, K::CouldntImportArxiv), err.to_string());
                         show_notice(window, cx, &n, Tone::Error);
                     }
                 }

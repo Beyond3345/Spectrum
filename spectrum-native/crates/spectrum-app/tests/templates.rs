@@ -112,6 +112,11 @@ impl Template {
     fn is_venue(&self) -> bool {
         VENUES.contains(&self.id.as_str())
     }
+
+    /// Written in Traditional Chinese for Taiwan: XeLaTeX with xeCJK, or Typst with `lang: "zh"`.
+    fn is_zh_tw(&self) -> bool {
+        self.id.contains("zh-tw")
+    }
 }
 
 fn manifest() -> Value {
@@ -257,11 +262,16 @@ fn the_typst_and_markdown_starters_are_self_contained() {
             "typst-electronics-notes",
             "typst-coding-report",
             "typst-letter",
-            "typst-cv"
+            "typst-cv",
+            "typst-zh-tw-document",
+            "typst-zh-tw-report"
         ]
     );
     let page = re(r#"#set page\(paper: "a4""#);
     let text = re(r#"#set text\(size: 1[01]pt, lang: "en", region: "AU"\)"#);
+    let text_zh = re(
+        r#"#set text\(size: 11pt, lang: "zh", region: "TW", font: \("Libertinus Serif", "Noto Serif TC"\)\)"#,
+    );
     let document = re(r"(?m)^#set document\(");
     // a project file such as alt-text.typ may be imported: it is shipped with the template
     let import = re(r"(?m)^\s*#import (.*)$");
@@ -273,7 +283,11 @@ fn the_typst_and_markdown_starters_are_self_contained() {
         let dir = shipped().join(id);
         let main = read(&dir.join("main.typ"));
         assert!(page.is_match(&main), "{id}: A4");
-        assert!(text.is_match(&main), "{id}: Australian English");
+        if id.contains("zh-tw") {
+            assert!(text_zh.is_match(&main), "{id}: Taiwan Chinese");
+        } else {
+            assert!(text.is_match(&main), "{id}: Australian English");
+        }
         assert!(document.is_match(&main), "{id}: PDF title and author");
         // drawings in diagrams/ are plain Typst too, so every template compiles offline
         for (file, source) in
@@ -382,19 +396,30 @@ fn assert_comment_column(id: &str, line: &str, comment: &str, column: usize) {
     // the pattern may start with the space before the comment
     let at = at + comment.len() - comment.trim_start().len();
     let code = line[..at].trim_end();
-    if code.len() < column - 1 {
+    let (at, code) = (columns(&line[..at]), columns(code));
+    if code < column - 1 {
         assert_eq!(
             at,
             column - 1,
             "{id}: comment not in column {column}: {line:?}"
         );
     } else {
-        assert_eq!(
-            at,
-            code.len() + 1,
-            "{id}: one space before the comment: {line:?}"
-        );
+        assert_eq!(at, code + 1, "{id}: one space before the comment: {line:?}");
     }
+}
+
+/// How wide `text` shows in a monospaced editor: a CJK character takes two columns.
+fn columns(text: &str) -> usize {
+    text.chars()
+        .map(|c| match c {
+            '\u{1100}'..='\u{115F}'
+            | '\u{2E80}'..='\u{A4CF}'
+            | '\u{AC00}'..='\u{D7A3}'
+            | '\u{F900}'..='\u{FAFF}'
+            | '\u{FF00}'..='\u{FF60}' => 2,
+            _ => 1,
+        })
+        .sum()
 }
 
 #[test]
@@ -437,18 +462,36 @@ fn the_latex_templates_follow_the_house_style() {
                 "{id}: 25 mm margins"
             );
         }
-        assert!(
-            source.contains("\\usepackage[australian]{babel}"),
-            "{id}: babel"
-        );
-        assert!(
-            re(r"pdflang\s*=\s*\{en-AU\}").is_match(&source),
-            "{id}: pdflang"
-        );
-        assert!(
-            pdf_tex.is_match(&main),
-            "{id}: fontenc and lmodern for pdfLaTeX only"
-        );
+        if t.is_zh_tw() {
+            // XeLaTeX only, the first Chinese font the computer has: macOS, then Windows, then Linux
+            for needed in [
+                "\\RequireXeTeX",
+                "\\usepackage{xeCJK}",
+                "\\IfFontExistsTF{PingFang TC}",
+                "\\IfFontExistsTF{Microsoft JhengHei}",
+                "\\IfFontExistsTF{Noto Serif CJK TC}",
+            ] {
+                assert!(source.contains(needed), "{id}: {needed}");
+            }
+            assert!(!source.contains("{babel}"), "{id}: no babel");
+            assert!(
+                re(r"pdflang\s*=\s*\{zh-TW\}").is_match(&source),
+                "{id}: pdflang"
+            );
+        } else {
+            assert!(
+                source.contains("\\usepackage[australian]{babel}"),
+                "{id}: babel"
+            );
+            assert!(
+                re(r"pdflang\s*=\s*\{en-AU\}").is_match(&source),
+                "{id}: pdflang"
+            );
+            assert!(
+                pdf_tex.is_match(&main),
+                "{id}: fontenc and lmodern for pdfLaTeX only"
+            );
+        }
         for banned in [
             "setspace",
             "onehalfspacing",
@@ -679,6 +722,24 @@ fn bibliography_keys_are_spectrum_s_author_year_keys() {
 
 // ----- compiles
 
+/// The CJK fonts Spectrum ships: `SPECTRUM_FONTS_DIR`, or where `cargo xtask` downloads them, in this
+/// checkout or the one a worktree sits in.
+fn cjk_fonts() -> Option<PathBuf> {
+    let has = |d: &Path| d.join("NotoSerifTC-Regular.otf").is_file();
+    if let Some(dir) = std::env::var_os("SPECTRUM_FONTS_DIR").map(PathBuf::from) {
+        return has(&dir).then_some(dir);
+    }
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .flat_map(|a| {
+            [
+                a.join("target/fonts"),
+                a.join("spectrum-native/target/fonts"),
+            ]
+        })
+        .find(|d| has(d))
+}
+
 fn engines() -> Option<Engines> {
     let paths = AppPaths::system().ok()?;
     let manifest = EngineManifest::bundled().ok()?;
@@ -811,11 +872,19 @@ fn every_latex_template_compiles_offline_with_tectonic() {
             r"(?i)undefined references|Citation `[^']*' .*undefined|Reference `[^']*' .*undefined",
         )
         .find(&log);
+        // a character no loaded font has prints as nothing (TeX's nullfont misses are Beamer's own)
+        let missing = log
+            .lines()
+            .find(|l| l.starts_with("Missing character") && !l.contains("nullfont"));
         if !output.status.success()
             || !dir.path().join(stem.with_extension("pdf")).is_file()
             || undefined.is_some()
+            || missing.is_some()
         {
-            return Err(Outcome::Failed(text));
+            return Err(Outcome::Failed(format!(
+                "{text}{}",
+                missing.unwrap_or_default()
+            )));
         }
         Ok(())
     });
@@ -845,6 +914,17 @@ fn every_typst_template_compiles_offline_with_typst_0_15_1_as_pdf_ua_1() {
                 version.trim()
             )));
         }
+        // the Chinese starters use the CJK fonts Spectrum ships, which Spectrum hands Typst in every compile
+        let cjk: Vec<std::ffi::OsString> = if t.is_zh_tw() {
+            let Some(fonts) = cjk_fonts() else {
+                return Err(Outcome::Skipped(
+                    "no bundled CJK fonts (SPECTRUM_FONTS_DIR, or target/fonts)".into(),
+                ));
+            };
+            vec!["--font-path".into(), fonts.into_os_string()]
+        } else {
+            Vec::new()
+        };
         let dir = copy_of(t);
         // no packages (an empty package folder) and Typst's own fonts only, so it is the same on every computer
         let packages = tempfile::tempdir().unwrap();
@@ -861,6 +941,7 @@ fn every_typst_template_compiles_offline_with_typst_0_15_1_as_pdf_ua_1() {
             .arg(packages.path())
             .arg("--package-cache-path")
             .arg(packages.path())
+            .args(&cjk)
             .arg(dir.path().join(&t.main_file))
             .arg(dir.path().join("main.pdf"))
             .output()

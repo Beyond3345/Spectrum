@@ -9,8 +9,11 @@ use gpui_kit::{
 };
 use serde_json::Value;
 use spectrum_theme::{RADIUS_CARD, RADIUS_CONTROL, SpectrumTheme, ToolbarSlot};
+use spectrum_ui::i18n::agents::Key as T;
 use spectrum_ui::menu::PopupMenuItem;
-use spectrum_ui::{Icon, IconButton, IconName, SpectrumIcon, icon, icon_menu_button, panel, tip};
+use spectrum_ui::{
+    Icon, IconButton, IconName, SpectrumIcon, icon, icon_menu_button, panel, tip, tr, tr_fill,
+};
 
 use super::panel::{AgentPanel, AgentPanelEvent, Tab, effort_word};
 use super::thread::{self};
@@ -20,7 +23,7 @@ use crate::tags::{Look, tag};
 
 /// A start-screen task (2.8's `TASKS`): its skill is picked when the project has it on.
 pub(super) struct StartTask {
-    pub label: &'static str,
+    pub label: T,
     pub icon: SpectrumIcon,
     pub skill: &'static str,
     pub prompt: &'static str,
@@ -28,31 +31,31 @@ pub(super) struct StartTask {
 
 pub(super) const TASKS: [StartTask; 5] = [
     StartTask {
-        label: "Literature sweep",
+        label: T::TaskLiteratureSweep,
         icon: SpectrumIcon::Research,
         skill: "paper-lookup",
         prompt: "Search the literature on this project’s topic. List the most relevant papers with full references and a line on why each matters, and say which are already in the project’s bibliography.",
     },
     StartTask {
-        label: "Related work",
+        label: T::TaskRelatedWork,
         icon: SpectrumIcon::FileText,
         skill: "spectrum-related-work",
         prompt: "Draft or improve the related work section. Group prior work by theme, cite only keys that exist in the project’s bibliography (propose entries for anything missing) and show where this project’s contribution fits.",
     },
     StartTask {
-        label: "Citation audit",
+        label: T::TaskCitationAudit,
         icon: SpectrumIcon::Cite,
         skill: "citation-management",
         prompt: "Check every citation in the project: keys that are undefined, unused or duplicated, and entries with missing or wrong details such as DOIs, years and titles. Propose fixes to the bibliography.",
     },
     StartTask {
-        label: "Manuscript review",
+        label: T::TaskManuscriptReview,
         icon: SpectrumIcon::Review,
         skill: "peer-review",
         prompt: "Review this manuscript as a careful referee would. Summarise its contribution, then list major and minor concerns with the file and line of each. Don’t change any files.",
     },
     StartTask {
-        label: "Verify claims",
+        label: T::TaskVerifyClaims,
         icon: SpectrumIcon::Check,
         skill: "spectrum-verify-claims",
         prompt: "Check the claims in the open file against the sources they cite. Run check_references on the keys first, read each source with read_source, and record every claim with record_claim, with the source’s own words for a rating that says what it says. Don’t rewrite the text.",
@@ -141,23 +144,22 @@ impl AgentPanel {
     #[allow(clippy::too_many_lines, reason = "the header's tabs, status and menus")]
     fn header(&self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let agent = theme.toolbar(ToolbarSlot::Agent);
-        let tab =
-            |id: &'static str, glyph: SpectrumIcon, label: &'static str, on: bool, which: Tab| {
-                tag(
-                    id,
-                    "",
-                    if on { Look::Tint(agent) } else { Look::Plain },
-                    theme,
-                )
-                .cursor_pointer()
-                .child(icon(
-                    glyph,
-                    11.,
-                    if on { agent.text } else { theme.text_secondary },
-                ))
-                .child(label)
-                .on_click(cx.listener(move |this, _, _, cx| this.set_tab(which, cx)))
-            };
+        let tab = |id: &'static str, glyph: SpectrumIcon, label: T, on: bool, which: Tab| {
+            tag(
+                id,
+                "",
+                if on { Look::Tint(agent) } else { Look::Plain },
+                theme,
+            )
+            .cursor_pointer()
+            .child(icon(
+                glyph,
+                11.,
+                if on { agent.text } else { theme.text_secondary },
+            ))
+            .child(tr(cx, label))
+            .on_click(cx.listener(move |this, _, _, cx| this.set_tab(which, cx)))
+        };
         let (word, slot) = effort_word(self.effort);
         let effort_colour = [
             theme.eff_off,
@@ -190,21 +192,26 @@ impl AgentPanel {
                     },
                 ))
                 .child(div().min_w_0().truncate().child(if self.running.is_some() {
-                    "Working…".to_owned()
+                    tr(cx, T::Working).to_owned()
                 } else {
-                    format!("Effort: {word} • ${spent:.2}")
+                    tr_fill(
+                        cx,
+                        T::EffortStatus,
+                        &[("effort", &tr(cx, word)), ("cost", &format!("{spent:.2}"))],
+                    )
                 }));
         let weak = cx.entity().downgrade();
         let threads = self.threads.clone();
         let current = self.thread.id.clone();
+        let (new_thread, edit_chat) = (tr(cx, T::NewThread), tr(cx, T::EditChatTitle));
         let history = icon_menu_button(
             "agent-threads",
-            "Threads",
+            tr(cx, T::Threads),
             icon(IconName::Clock, 14., theme.text_secondary),
             move |menu, _, _| {
                 let new = weak.clone();
                 let mut menu =
-                    menu.item(PopupMenuItem::new("New thread").on_click(move |_, _, cx| {
+                    menu.item(PopupMenuItem::new(new_thread).on_click(move |_, _, cx| {
                         let _ = new.update(cx, super::panel::AgentPanel::new_thread);
                     }));
                 if !threads.is_empty() {
@@ -214,7 +221,7 @@ impl AgentPanel {
                     let weak = weak.clone();
                     let id = t.id.clone();
                     let title = if t.edit_chat {
-                        format!("{} (Edit chat)", t.title)
+                        spectrum_ui::i18n::fill(edit_chat, &[("title", &t.title)])
                     } else {
                         t.title.clone()
                     };
@@ -239,8 +246,20 @@ impl AgentPanel {
             .bg(theme.bg_subtle)
             .border_b_1()
             .border_color(theme.border)
-            .child(tab("agent-tab-spectrum", SpectrumIcon::AgentSpectrum, "Spectrum Agent", self.tab == Tab::Spectrum, Tab::Spectrum))
-            .child(tab("agent-tab-local", SpectrumIcon::Agent, "Local Agents", self.tab == Tab::Local, Tab::Local))
+            .child(tab(
+                "agent-tab-spectrum",
+                SpectrumIcon::AgentSpectrum,
+                T::SpectrumAgentTab,
+                self.tab == Tab::Spectrum,
+                Tab::Spectrum,
+            ))
+            .child(tab(
+                "agent-tab-local",
+                SpectrumIcon::Agent,
+                T::LocalAgentsTab,
+                self.tab == Tab::Local,
+                Tab::Local,
+            ))
             .child(
                 // the status and the thread's controls go together, the status shortened first
                 div()
@@ -256,25 +275,29 @@ impl AgentPanel {
                         div()
                             .id("agent-isolated")
                             .flex_none()
-                            .tooltip(tip("The Spectrum agent proposes changes: nothing is written until you apply it"))
+                            .tooltip(tip(tr(cx, T::ProposesChanges)))
                             .child(icon(IconName::Lock, 12., theme.text_tertiary)),
                     )
                     .child(div().flex_none().child(history))
                     .child(
                         IconButton::plain("agent-new", IconName::SquarePen, theme)
-                            .tooltip("New thread")
+                            .tooltip(tr(cx, T::NewThread))
                             .on_click(cx.listener(|this, _, _, cx| this.new_thread(cx))),
                     )
                     .child(
                         IconButton::plain("agent-pdf", SpectrumIcon::LayoutPdf, theme)
-                            .tooltip("Back to the PDF")
+                            .tooltip(tr(cx, T::BackToPdf))
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(AgentPanelEvent::ShowPdf))),
                     ),
             )
     }
 
     /// The usage row (AG4): turns and time, tokens and cost, context; each chip's figures in its tooltip.
-    fn usage_row(&self, theme: &SpectrumTheme) -> Option<impl IntoElement + use<>> {
+    fn usage_row(
+        &self,
+        theme: &SpectrumTheme,
+        locale: spectrum_ui::Locale,
+    ) -> Option<impl IntoElement + use<>> {
         let live =
             self.running
                 .as_ref()
@@ -304,7 +327,7 @@ impl AgentPanel {
                 None => dev.map(|p| (p, spectrum_core::settings::Currency::Usd)),
             }
         };
-        let chips = super::usage::stats(&self.thread.messages, live, &model, &price);
+        let chips = super::usage::stats(&self.thread.messages, live, &model, &price, locale);
         if chips.is_empty() {
             return None;
         }
@@ -331,6 +354,7 @@ impl AgentPanel {
                         .rounded_full()
                         .bg(theme.bg_subtle)
                         .text_size(px(10.5))
+                        .whitespace_nowrap()
                         .text_color(theme.text_secondary)
                         .tooltip(tip(format!("{}\n{}", c.title, figures.join("\n"))))
                         .child(c.text.join(" · "))
@@ -358,13 +382,13 @@ impl AgentPanel {
                 div()
                     .text_size(px(15.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child("What would you like to do today?"),
+                    .child(tr(cx, T::StartHeading)),
             )
             .child(
                 div()
                     .text_size(px(12.))
                     .text_color(theme.text_tertiary)
-                    .child(format!("Working on “{name}”")),
+                    .child(tr_fill(cx, T::WorkingOn, &[("name", &name)])),
             )
             .child(
                 div()
@@ -389,7 +413,7 @@ impl AgentPanel {
                             .cursor_pointer()
                             .hover(move |s| s.bg(calm.hover))
                             .child(icon(t.icon, 13., calm.fg))
-                            .child(t.label)
+                            .child(tr(cx, t.label))
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 this.start_task(ix, window, cx);
                             }))
@@ -406,37 +430,41 @@ impl AgentPanel {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         Some(match item {
-            Item::User { text, pictures } => div()
-                .px(px(10.))
-                .py(px(8.))
-                .rounded(px(RADIUS_CONTROL))
-                .bg(theme.bg_subtle)
-                .text_size(px(13.))
-                .child(StyledText::new(format!("You: {text}")).with_highlights([(
-                    0..4,
-                    HighlightStyle {
-                        font_weight: Some(FontWeight::BOLD),
-                        ..HighlightStyle::default()
-                    },
-                )]))
-                .when(!pictures.is_empty(), |d| {
-                    d.child(
-                        div()
-                            .pt(px(4.))
-                            .text_size(px(11.))
-                            .text_color(theme.text_tertiary)
-                            .child(format!(
-                                "{} {}",
-                                pictures.len(),
-                                if pictures.len() == 1 {
-                                    "picture"
+            Item::User { text, pictures } => {
+                // "You:" in bold, however long the locale's words for it are
+                let template = tr(cx, T::YouSaid);
+                let you = template
+                    .split_once("{text}")
+                    .map_or(0, |(head, _)| head.trim_end().len());
+                let you_said = tr_fill(cx, T::YouSaid, &[("text", text)]);
+                div()
+                    .px(px(10.))
+                    .py(px(8.))
+                    .rounded(px(RADIUS_CONTROL))
+                    .bg(theme.bg_subtle)
+                    .text_size(px(13.))
+                    .child(StyledText::new(you_said.clone()).with_highlights([(
+                        0..you,
+                        HighlightStyle {
+                            font_weight: Some(FontWeight::BOLD),
+                            ..HighlightStyle::default()
+                        },
+                    )]))
+                    .when(!pictures.is_empty(), |d| {
+                        d.child(
+                            div()
+                                .pt(px(4.))
+                                .text_size(px(11.))
+                                .text_color(theme.text_tertiary)
+                                .child(if pictures.len() == 1 {
+                                    tr(cx, T::OnePicture).to_owned()
                                 } else {
-                                    "pictures"
-                                }
-                            )),
-                    )
-                })
-                .into_any_element(),
+                                    tr_fill(cx, T::Pictures, &[("n", &pictures.len())])
+                                }),
+                        )
+                    })
+                    .into_any_element()
+            }
             Item::Assistant(text) => {
                 let blocks = markdown::parse(text);
                 div()
@@ -467,7 +495,7 @@ impl AgentPanel {
                             SpectrumIcon::ChevronRight
                         },
                         theme.text_tertiary,
-                        "Thinking",
+                        tr(cx, T::Thinking),
                         theme,
                     ))
                     .when(open, |d| {
@@ -499,18 +527,21 @@ impl AgentPanel {
                         13.,
                         theme.toolbar(ToolbarSlot::Agent).fg,
                     ))
+                    .child(div().flex_1().min_w_0().child(tr_fill(
+                        cx,
+                        T::SuggestedTodo,
+                        &[("text", &text)],
+                    )))
                     .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .child(format!("Suggested to-do: {text}")),
-                    )
-                    .child(
-                        button(format!("agent-todo-{ix}"), "Add", Tone::Plain, theme).on_click(
-                            cx.listener(move |_, _, _, cx| {
-                                cx.emit(AgentPanelEvent::AddTodos(vec![add.clone()]));
-                            }),
-                        ),
+                        button(
+                            format!("agent-todo-{ix}"),
+                            tr(cx, T::Add),
+                            Tone::Plain,
+                            theme,
+                        )
+                        .on_click(cx.listener(move |_, _, _, cx| {
+                            cx.emit(AgentPanelEvent::AddTodos(vec![add.clone()]));
+                        })),
                     )
                     .into_any_element()
             }
@@ -524,14 +555,19 @@ impl AgentPanel {
                         13.,
                         theme.toolbar(ToolbarSlot::Agent).fg,
                     ))
+                    .child(div().flex_1().min_w_0().child(tr_fill(
+                        cx,
+                        T::RememberLine,
+                        &[("line", line)],
+                    )))
                     .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .child(format!("Remember for this project: {line}")),
-                    )
-                    .child(
-                        button(format!("agent-remember-{ix}"), "Add", Tone::Plain, theme).on_click(
+                        button(
+                            format!("agent-remember-{ix}"),
+                            tr(cx, T::Add),
+                            Tone::Plain,
+                            theme,
+                        )
+                        .on_click(
                             cx.listener(move |this, _, _, cx| this.remember(add.clone(), cx)),
                         ),
                     )
@@ -562,18 +598,21 @@ impl AgentPanel {
                     .text_size(px(12.))
                     .text_color(theme.text_secondary)
                     .child(icon(SpectrumIcon::Checkpoint, 13., theme.text_tertiary))
+                    .child(div().flex_1().min_w_0().truncate().child(tr_fill(
+                        cx,
+                        T::CheckpointRow,
+                        &[("number", &mark.number), ("label", &mark.label)],
+                    )))
                     .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .child(format!("Checkpoint {} · {}", mark.number, mark.label)),
-                    )
-                    .child(
-                        button(format!("agent-restore-{ix}"), "Restore", Tone::Plain, theme)
-                            .on_click(cx.listener(move |_, _, _, cx| {
-                                cx.emit(AgentPanelEvent::Restore(id));
-                            })),
+                        button(
+                            format!("agent-restore-{ix}"),
+                            tr(cx, T::Restore),
+                            Tone::Plain,
+                            theme,
+                        )
+                        .on_click(cx.listener(move |_, _, _, cx| {
+                            cx.emit(AgentPanelEvent::Restore(id));
+                        })),
                     )
                     .into_any_element()
             }
@@ -581,7 +620,8 @@ impl AgentPanel {
     }
 
     fn transcript(&self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let mut items = super::transcript::thread_items(&self.thread.messages);
+        let mut items =
+            super::transcript::thread_items(&self.thread.messages, spectrum_ui::locale(cx));
         if let Some(running) = &self.running {
             items.extend(running.live.items.iter().cloned());
         }
@@ -592,9 +632,9 @@ impl AgentPanel {
             .collect();
         if let Some(running) = &self.running {
             let line = if running.stopping {
-                "Stopping…".to_owned()
+                tr(cx, T::Stopping).to_owned()
             } else if running.live.waiting.is_empty() {
-                "Working…".to_owned()
+                tr(cx, T::Working).to_owned()
             } else {
                 running.live.waiting.clone()
             };
@@ -617,9 +657,14 @@ impl AgentPanel {
                 card_box(theme)
                     .flex_row()
                     .items_center()
-                    .child(div().flex_1().min_w_0().child(thread::resume_hint(&resume)))
                     .child(
-                        button("agent-continue", "Continue", Tone::Apply, theme)
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .child(tr(cx, thread::resume_hint(&resume))),
+                    )
+                    .child(
+                        button("agent-continue", tr(cx, T::Continue), Tone::Apply, theme)
                             .on_click(cx.listener(|this, _, _, cx| this.continue_run(cx))),
                     )
                     .into_any_element(),
@@ -629,7 +674,11 @@ impl AgentPanel {
         if open {
             out.push(
                 card_box(theme)
-                    .child(div().font_weight(FontWeight::SEMIBOLD).child("Plan"))
+                    .child(
+                        div()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(tr(cx, T::Plan)),
+                    )
                     .children(plan.iter().map(|p| {
                         let done = p.status == "completed";
                         muted(
@@ -651,7 +700,7 @@ impl AgentPanel {
                         div().child(
                             button(
                                 "agent-plan-todos",
-                                "Save open steps as to-dos",
+                                tr(cx, T::PlanToTodos),
                                 Tone::Plain,
                                 theme,
                             )
@@ -675,14 +724,9 @@ impl AgentPanel {
                     .gap(px(8.))
                     .text_size(px(12.))
                     .child(icon(IconName::TriangleAlert, 14., theme.red))
+                    .child(div().flex_1().min_w(px(120.)).child(tr(cx, T::BuildBroken)))
                     .child(
-                        div()
-                            .flex_1()
-                            .min_w(px(120.))
-                            .child("The document doesn’t build after the applied changes."),
-                    )
-                    .child(
-                        button("agent-fix", "Fix with AI", Tone::Plain, theme)
+                        button("agent-fix", tr(cx, T::FixWithAi), Tone::Plain, theme)
                             .bg(theme.bg_panel)
                             .on_click(cx.listener(|this, _, _, cx| this.fix_with_ai(cx))),
                     )
@@ -720,7 +764,9 @@ impl Render for AgentPanel {
                 .children(items)
                 .into_any_element()
         };
-        let usage = (!local).then(|| self.usage_row(&theme)).flatten();
+        let usage = (!local)
+            .then(|| self.usage_row(&theme, spectrum_ui::locale(cx)))
+            .flatten();
         let tray = (!local && self.review.is_none())
             .then(|| self.tray_bar(&theme, cx))
             .flatten();

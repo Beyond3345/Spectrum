@@ -271,6 +271,79 @@
       "featured": true
     },
     {
+      "id": "zh-tw-document",
+      "label": "Chinese document (Traditional)",
+      "mainFile": "main.tex",
+      "category": "reports",
+      "description": "An 11 pt A4 article in Traditional Chinese with Taiwan punctuation, Chinese fonts set up and APA 7 references",
+      "tags": [
+        "Chinese",
+        "Article",
+        "APA 7"
+      ],
+      "author": "Spectrum",
+      "featured": true
+    },
+    {
+      "id": "zh-tw-report-thesis",
+      "label": "Chinese report or thesis (Traditional)",
+      "mainFile": "main.tex",
+      "category": "reports",
+      "description": "Thesis or long report in Traditional Chinese with a title page, abstract, contents, chapters and a bibliography",
+      "tags": [
+        "Chinese",
+        "Thesis",
+        "Report",
+        "Chapters"
+      ],
+      "author": "Spectrum",
+      "featured": true
+    },
+    {
+      "id": "zh-tw-slides",
+      "label": "Chinese slides (Traditional)",
+      "mainFile": "main.tex",
+      "category": "slides",
+      "description": "16:9 Beamer talk in Traditional Chinese with maths, a table and references",
+      "tags": [
+        "Chinese",
+        "Beamer",
+        "Presentation"
+      ],
+      "author": "Spectrum",
+      "featured": true
+    },
+    {
+      "id": "typst-zh-tw-document",
+      "label": "Chinese Typst document (Traditional)",
+      "mainFile": "main.typ",
+      "category": "reports",
+      "description": "An 11 pt A4 Typst article in Traditional Chinese with Taiwan punctuation, a table and APA 7 references",
+      "tags": [
+        "Chinese",
+        "Typst",
+        "Article",
+        "APA 7"
+      ],
+      "author": "Spectrum",
+      "featured": true
+    },
+    {
+      "id": "typst-zh-tw-report",
+      "label": "Chinese Typst report (Traditional)",
+      "mainFile": "main.typ",
+      "category": "reports",
+      "description": "Thesis or long report in Typst and Traditional Chinese with a title page, abstract, contents, chapters and APA 7 references",
+      "tags": [
+        "Chinese",
+        "Typst",
+        "Report",
+        "Thesis"
+      ],
+      "author": "Spectrum",
+      "featured": true
+    },
+    {
       "id": "acl",
       "label": "ACL",
       "mainFile": "main.tex",

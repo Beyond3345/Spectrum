@@ -10,8 +10,9 @@ use gpui_kit::{
     ParentElement, SharedString, Styled, Window, div, prelude::*, px,
 };
 use spectrum_theme::{RADIUS_CARD, SpectrumTheme};
-use spectrum_ui::IconName;
+use spectrum_ui::i18n::agents::Key as T;
 use spectrum_ui::input::{Textarea, TextareaState};
+use spectrum_ui::{IconName, tr, tr_fill};
 
 use super::hunks::{self, Choice, Hunk, Review};
 use super::panel::AgentPanel;
@@ -280,7 +281,7 @@ impl AgentPanel {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let review = self.review.as_ref()?;
-        let (label, added, removed) = super::tray::label(&self.tray);
+        let (label, added, removed) = super::tray::label(&self.tray, spectrum_ui::locale(cx));
         let renames = super::tray::renames(&self.tray);
         let mut list = div()
             .id("agent-review-list")
@@ -295,10 +296,10 @@ impl AgentPanel {
             let (a, r) = hunks::count(&f.review.hunks);
             let moved = renames.iter().find(|(new, _)| *new == f.path);
             let kind = match (f.kind, moved) {
-                (_, Some(_)) => "Moved",
-                (ChangeKind::Created, _) => "New",
-                (ChangeKind::Modified, _) => "Changed",
-                (ChangeKind::Deleted, _) => "Delete",
+                (_, Some(_)) => T::KindMoved,
+                (ChangeKind::Created, _) => T::KindNew,
+                (ChangeKind::Modified, _) => T::KindChanged,
+                (ChangeKind::Deleted, _) => T::KindDelete,
             };
             let open = f.path.clone();
             let mut card = div()
@@ -335,7 +336,8 @@ impl AgentPanel {
                                     ChangeKind::Modified => theme.accent_soft,
                                     ChangeKind::Deleted => theme.red_soft,
                                 })
-                                .child(kind),
+                                .whitespace_nowrap()
+                                .child(tr(cx, kind)),
                         )
                         .child(div().min_w_0().font_weight(FontWeight::SEMIBOLD).child(
                             match moved {
@@ -363,27 +365,47 @@ impl AgentPanel {
                                 .flex_1()
                                 .min_w(px(140.))
                                 .text_color(theme.text_secondary)
-                                .child(format!(
-                                    "The agent would delete this file. It goes to the {}, so you can get it back.",
-                                    crate::file_ops::BIN
+                                .child(tr(
+                                    cx,
+                                    if cfg!(windows) {
+                                        T::WouldDeleteRecycleBin
+                                    } else {
+                                        T::WouldDeleteBin
+                                    },
                                 )),
                         )
                         .child(
                             button(
                                 format!("agent-bin-{fi}"),
-                                format!("Move to the {}", crate::file_ops::BIN),
+                                tr(
+                                    cx,
+                                    if cfg!(windows) {
+                                        T::MoveToRecycleBin
+                                    } else {
+                                        T::MoveToBin
+                                    },
+                                ),
                                 Tone::Apply,
                                 theme,
                             )
-                                .on_click(cx.listener(move |this, _, _, cx| {
+                            .on_click(cx.listener(
+                                move |this, _, _, cx| {
                                     this.settle_deletion(fi, true, cx);
-                                })),
+                                },
+                            )),
                         )
                         .child(
-                            button(format!("agent-keep-{fi}"), "Keep the file", Tone::Reject, theme)
-                                .on_click(cx.listener(move |this, _, _, cx| {
+                            button(
+                                format!("agent-keep-{fi}"),
+                                tr(cx, T::KeepTheFile),
+                                Tone::Reject,
+                                theme,
+                            )
+                            .on_click(cx.listener(
+                                move |this, _, _, cx| {
                                     this.settle_deletion(fi, false, cx);
-                                })),
+                                },
+                            )),
                         ),
                 );
                 list = list.child(card);
@@ -406,19 +428,37 @@ impl AgentPanel {
                                 .flex_1()
                                 .min_w(px(140.))
                                 .text_color(theme.text_secondary)
-                                .child(format!("Line endings: {} → {}", from.name(), to.name())),
+                                .child(tr_fill(
+                                    cx,
+                                    T::LineEndings,
+                                    &[("from", &from.name()), ("to", &to.name())],
+                                )),
                         )
                         .child(
-                            button(format!("agent-eol-a-{fi}"), "Apply", Tone::Apply, theme)
-                                .on_click(cx.listener(move |this, _, _, cx| {
+                            button(
+                                format!("agent-eol-a-{fi}"),
+                                tr(cx, T::Apply),
+                                Tone::Apply,
+                                theme,
+                            )
+                            .on_click(cx.listener(
+                                move |this, _, _, cx| {
                                     this.eol_choice(fi, true, cx);
-                                })),
+                                },
+                            )),
                         )
                         .child(
-                            button(format!("agent-eol-r-{fi}"), "Reject", Tone::Reject, theme)
-                                .on_click(cx.listener(move |this, _, _, cx| {
+                            button(
+                                format!("agent-eol-r-{fi}"),
+                                tr(cx, T::Reject),
+                                Tone::Reject,
+                                theme,
+                            )
+                            .on_click(cx.listener(
+                                move |this, _, _, cx| {
                                     this.eol_choice(fi, false, cx);
-                                })),
+                                },
+                            )),
                         ),
                 );
             }
@@ -476,7 +516,7 @@ impl AgentPanel {
                     .child(
                         div()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child("Review changes"),
+                            .child(tr(cx, T::ReviewChanges)),
                     )
                     .child(
                         div()
@@ -487,26 +527,34 @@ impl AgentPanel {
             .child(
                 button(
                     "agent-compare-pdf",
-                    if self.compare.is_some() {
-                        "Changes"
-                    } else {
-                        "PDF before and after"
-                    },
+                    tr(
+                        cx,
+                        if self.compare.is_some() {
+                            T::Changes
+                        } else {
+                            T::PdfBeforeAfter
+                        },
+                    ),
                     Tone::Plain,
                     theme,
                 )
                 .on_click(cx.listener(|this, _, _, cx| this.toggle_compare(cx))),
             )
             .child(
-                button("agent-apply-all", "Apply all", Tone::Apply, theme)
+                button("agent-apply-all", tr(cx, T::ApplyAll), Tone::Apply, theme)
                     .on_click(cx.listener(|this, _, _, cx| this.settle_all(true, cx))),
             )
             .child(
-                button("agent-reject-all", "Reject all", Tone::Reject, theme)
-                    .on_click(cx.listener(|this, _, _, cx| this.settle_all(false, cx))),
+                button(
+                    "agent-reject-all",
+                    tr(cx, T::RejectAll),
+                    Tone::Reject,
+                    theme,
+                )
+                .on_click(cx.listener(|this, _, _, cx| this.settle_all(false, cx))),
             )
             .child(
-                button("agent-review-done", "Done", Tone::Plain, theme)
+                button("agent-review-done", tr(cx, T::Done), Tone::Plain, theme)
                     .on_click(cx.listener(|this, _, _, cx| this.close_review(cx))),
             );
         let keys = div()
@@ -515,14 +563,14 @@ impl AgentPanel {
             .py(px(4.))
             .text_size(px(11.))
             .text_color(theme.text_tertiary)
-            .child("J K to move · A apply · R reject · E edit · Esc close");
+            .child(tr(cx, T::ReviewKeys));
         Some(
             div()
                 .size_full()
                 .flex()
                 .flex_col()
                 .child(header)
-                .child(match self.compare_view(theme) {
+                .child(match self.compare_view(theme, cx) {
                     Some(compare) => compare,
                     None => list.into_any_element(),
                 })
@@ -562,59 +610,70 @@ impl AgentPanel {
         let id = |part: &str| SharedString::from(format!("agent-{part}-{fi}-{hi}"));
         let mut actions = div().flex().flex_wrap().gap(px(4.));
         if editing.is_some() {
-            actions =
-                actions
-                    .child(
-                        button(id("save"), "Apply edit", Tone::Apply, theme).on_click(cx.listener(
-                            |this, _, window, cx| {
-                                this.save_edit(cx);
-                                window.focus(&this.focus_handle, cx);
-                            },
-                        )),
-                    )
-                    .child(button(id("cancel"), "Cancel", Tone::Plain, theme).on_click(
+            actions = actions
+                .child(
+                    button(id("save"), tr(cx, T::ApplyEdit), Tone::Apply, theme).on_click(
                         cx.listener(|this, _, window, cx| {
-                            if let Some(r) = &mut this.review {
-                                r.editing = None;
-                            }
+                            this.save_edit(cx);
                             window.focus(&this.focus_handle, cx);
-                            cx.notify();
                         }),
-                    ));
+                    ),
+                )
+                .child(
+                    button(
+                        id("cancel"),
+                        tr(cx, spectrum_ui::i18n::ui::Key::Cancel),
+                        Tone::Plain,
+                        theme,
+                    )
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        if let Some(r) = &mut this.review {
+                            r.editing = None;
+                        }
+                        window.focus(&this.focus_handle, cx);
+                        cx.notify();
+                    })),
+                );
         } else if overlap {
             let both = hunks::both(&f.review, h);
             actions = actions
                 .child(
-                    button(id("mine"), "Keep mine", Tone::Plain, theme)
+                    button(id("mine"), tr(cx, T::KeepMine), Tone::Plain, theme)
                         .on_click(cx.listener(move |this, _, _, cx| this.reject_hunk(fi, hi, cx))),
                 )
                 .child(
-                    button(id("theirs"), "Use the agent’s", Tone::Apply, theme).on_click(
+                    button(id("theirs"), tr(cx, T::UseTheAgents), Tone::Apply, theme).on_click(
                         cx.listener(move |this, _, _, cx| this.apply_hunk(fi, hi, None, cx)),
                     ),
                 )
                 .child(
-                    button(id("both"), "Take both", Tone::Plain, theme).on_click(cx.listener(
-                        move |this, _, _, cx| this.apply_hunk(fi, hi, Some(both.clone()), cx),
-                    )),
+                    button(id("both"), tr(cx, T::TakeBoth), Tone::Plain, theme).on_click(
+                        cx.listener(move |this, _, _, cx| {
+                            this.apply_hunk(fi, hi, Some(both.clone()), cx);
+                        }),
+                    ),
                 )
-                .child(button(id("edit"), "Edit", Tone::Plain, theme).on_click(
-                    cx.listener(move |this, _, window, cx| this.begin_edit(fi, hi, window, cx)),
-                ));
+                .child(
+                    button(id("edit"), tr(cx, T::Edit), Tone::Plain, theme).on_click(
+                        cx.listener(move |this, _, window, cx| this.begin_edit(fi, hi, window, cx)),
+                    ),
+                );
         } else {
             actions = actions
                 .child(
-                    button(id("apply"), "Accept", Tone::Apply, theme).on_click(
+                    button(id("apply"), tr(cx, T::Accept), Tone::Apply, theme).on_click(
                         cx.listener(move |this, _, _, cx| this.apply_hunk(fi, hi, None, cx)),
                     ),
                 )
                 .child(
-                    button(id("reject"), "Reject", Tone::Reject, theme)
+                    button(id("reject"), tr(cx, T::Reject), Tone::Reject, theme)
                         .on_click(cx.listener(move |this, _, _, cx| this.reject_hunk(fi, hi, cx))),
                 )
-                .child(button(id("edit"), "Edit", Tone::Plain, theme).on_click(
-                    cx.listener(move |this, _, window, cx| this.begin_edit(fi, hi, window, cx)),
-                ));
+                .child(
+                    button(id("edit"), tr(cx, T::Edit), Tone::Plain, theme).on_click(
+                        cx.listener(move |this, _, window, cx| this.begin_edit(fi, hi, window, cx)),
+                    ),
+                );
         }
         let removed: Vec<_> = f.review.mine[h.start..h.end.min(f.review.mine.len())]
             .iter()
@@ -661,7 +720,11 @@ impl AgentPanel {
                             .flex_1()
                             .min_w(px(90.))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child(format!("{} · {}", name_of(&f.path), hunks::place(h))),
+                            .child(format!(
+                                "{} · {}",
+                                name_of(&f.path),
+                                hunks::place_in(h, spectrum_ui::locale(cx))
+                            )),
                     )
                     .child(actions),
             )
@@ -676,12 +739,7 @@ impl AgentPanel {
                         .text_size(px(11.))
                         .text_color(theme.text_secondary)
                         .child(spectrum_ui::icon(IconName::TriangleAlert, 11., theme.amber))
-                        .child(
-                            div()
-                                .min_w_0()
-                                .flex_1()
-                                .child("You changed these lines too since the agent read them."),
-                        ),
+                        .child(div().min_w_0().flex_1().child(tr(cx, T::YouChangedToo))),
                 )
             })
             .child(body)

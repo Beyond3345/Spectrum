@@ -74,7 +74,7 @@ the crate; the ledger links here.
   templates followed through `DATA_DIR/settings-repo/templates/<id>/` (2.8's `syncTemplates`; call between
   `SettingsRepo::sync`'s pull and push); `delete`/`restore` leave a tombstone there when the repository is here.
 - `universe` (async, Tokio): `universe_index(&paths) -> UniverseIndex { fetched_at, packages, offline }` (`.templates(typst)`),
-  `create_universe_project(&paths, parent, name, template, version)`; `universe_templates`, `mit_compatible`, `licence_note()` (in the UI's language).
+  `create_universe_project(&paths, parent, name, template, version)`; `universe_templates`, `mit_compatible`, `LICENCE_NOTE`.
 - `import`: `import_zip(&paths, parent, zip, name)` (blocks), `arxiv_id(input)`, async `import_arxiv(&paths, parent,
   input, name, FnMut(ArxivProgress::{Download { received, total }, Extract}))` (`.percent()`).
 

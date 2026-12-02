@@ -9,6 +9,8 @@ use gpui_kit::{
 };
 use spectrum_ai::workspace::{Change, ChangeKind};
 use spectrum_theme::{RADIUS_CARD, SpectrumTheme};
+use spectrum_ui::i18n::agents::Key as T;
+use spectrum_ui::{tr, tr_fill};
 
 use super::hunks::{self, Choice};
 use super::panel::{AgentPanel, AgentPanelEvent, ApplyRequest};
@@ -416,7 +418,7 @@ impl AgentPanel {
             div()
                 .text_size(px(11.))
                 .text_color(theme.text_tertiary)
-                .child("J K to move · A apply · R reject"),
+                .child(tr(cx, T::LocalReviewKeys)),
         );
         for (fi, f) in files.iter().enumerate() {
             let r = f.review();
@@ -443,15 +445,19 @@ impl AgentPanel {
                     div()
                         .text_color(theme.text_tertiary)
                         .child(match (f.deleted, f.binary) {
-                            (true, _) => "Delete".to_owned(),
-                            (false, Some(size)) => format!("Binary · {}", size_words(size)),
+                            (true, _) => tr(cx, T::KindDelete).to_owned(),
+                            (false, Some(size)) => tr_fill(
+                                cx,
+                                T::Binary,
+                                &[("size", &size_words(size, spectrum_ui::locale(cx)))],
+                            ),
                             (false, None) => format!("+{added} −{removed}"),
                         }),
                 )
                 .child(
                     button(
                         SharedString::from(format!("agent-local-file-apply-{fi}")),
-                        "Apply",
+                        tr(cx, T::Apply),
                         Tone::Apply,
                         theme,
                     )
@@ -460,7 +466,7 @@ impl AgentPanel {
                 .child(
                     button(
                         SharedString::from(format!("agent-local-file-reject-{fi}")),
-                        "Reject",
+                        tr(cx, T::Reject),
                         Tone::Reject,
                         theme,
                     )
@@ -509,14 +515,18 @@ impl AgentPanel {
                                     .gap(px(6.))
                                     .text_size(px(11.))
                                     .text_color(theme.text_tertiary)
-                                    .child(div().flex_1().child(hunks::place(h)))
-                                    .when(h.base.is_some(), |d| d.child("overlaps your edits"))
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .child(hunks::place_in(h, spectrum_ui::locale(cx))),
+                                    )
+                                    .when(h.base.is_some(), |d| d.child(tr(cx, T::OverlapsEdits)))
                                     .child(
                                         button(
                                             SharedString::from(format!(
                                                 "agent-local-hunk-apply-{fi}-{hi}"
                                             )),
-                                            "Apply",
+                                            tr(cx, T::Apply),
                                             Tone::Apply,
                                             theme,
                                         )
@@ -531,7 +541,7 @@ impl AgentPanel {
                                             SharedString::from(format!(
                                                 "agent-local-hunk-reject-{fi}-{hi}"
                                             )),
-                                            "Reject",
+                                            tr(cx, T::Reject),
                                             Tone::Reject,
                                             theme,
                                         )
@@ -559,9 +569,9 @@ impl AgentPanel {
 
 /// "12 KB", "3.4 MB".
 #[allow(clippy::cast_precision_loss, reason = "a size to read")]
-fn size_words(size: u64) -> String {
+fn size_words(size: u64, locale: spectrum_ui::i18n::Locale) -> String {
     match size {
-        0..1024 => format!("{size} bytes"),
+        0..1024 => spectrum_ui::i18n::Message::fill(T::Bytes, locale, &[("n", &size)]),
         1024..1_048_576 => format!("{} KB", size.div_ceil(1024)),
         _ => format!("{:.1} MB", size as f64 / 1_048_576.),
     }
@@ -638,7 +648,7 @@ mod tests {
         let files = files_of(&[change], |_| panic!("a binary file isn't read as text"));
         assert_eq!(files[0].binary, Some(2048));
         assert!(!files[0].done());
-        assert_eq!(size_words(2048), "2 KB");
+        assert_eq!(size_words(2048, spectrum_ui::i18n::Locale::EnAu), "2 KB");
     }
 
     #[test]

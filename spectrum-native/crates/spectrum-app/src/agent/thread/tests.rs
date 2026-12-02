@@ -1,4 +1,5 @@
 use super::*;
+use spectrum_ui::Locale;
 
 fn change(path: &str, original: &str, proposed: &str) -> StoredChange {
     StoredChange {
@@ -113,7 +114,7 @@ fn threads_save_list_and_merge() {
         messages: vec![ChatMessage::new(true, "Fix it", None)],
         ..Thread::default()
     };
-    let saved = save(root, &thread, None).expect("saved");
+    let saved = save(root, &thread, None, Locale::EnAu).expect("saved");
     let base = saved.updated_at.clone();
     // another computer adds a message meanwhile
     let mut other = saved.clone();
@@ -121,17 +122,23 @@ fn threads_save_list_and_merge() {
         .messages
         .push(ChatMessage::new(false, "From the other one", None));
     other.updated_at = "2099-01-01T00:00:00.000Z".into();
-    save(root, &other, Some(&base)).expect("other saved");
+    save(root, &other, Some(&base), Locale::EnAu).expect("other saved");
     thread
         .messages
         .push(ChatMessage::new(false, "From this one", None));
-    let merged = save(root, &thread, Some(&base)).expect("merged");
+    let merged = save(root, &thread, Some(&base), Locale::EnAu).expect("merged");
     assert_eq!(merged.messages.len(), 3);
-    let listed = list(root);
+    let listed = list(root, Locale::EnAu);
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].title, "Fix the undefined citation on line 89");
-    assert_eq!(load(root, &thread.id).expect("loads").messages.len(), 3);
-    assert!(load(root, "../x").is_err());
+    assert_eq!(
+        load(root, &thread.id, Locale::EnAu)
+            .expect("loads")
+            .messages
+            .len(),
+        3
+    );
+    assert!(load(root, "../x", Locale::EnAu).is_err());
 }
 
 #[test]
@@ -174,13 +181,13 @@ fn plan_resume_and_replies() {
     assert!(note.starts_with("The user stopped your last run"));
     assert!(note.contains("read_file main.tex"));
     assert_eq!(
-        turn_reply(true, "", false, true).0,
+        turn_reply(true, "", false, true, Locale::EnAu).0,
         "The changes are ready to review."
     );
     assert_eq!(
-        turn_reply(false, "busy", false, false),
+        turn_reply(false, "busy", false, false, Locale::EnAu),
         ("Request failed: busy".into(), true)
     );
-    assert!(turn_reply(false, "", true, false).1);
+    assert!(turn_reply(false, "", true, false, Locale::EnAu).1);
     assert!(new_id().contains('-'));
 }

@@ -333,8 +333,8 @@ fn an_older_adapter_says_update_needed_with_both_versions_and_the_pinned_one_is_
     assert!(!old.current);
     let e = entry(&places, &agents, p, &Saved::default(), false, true);
     assert_eq!(e.state, State::Update);
-    assert_eq!(e.state.chip().0, "Update needed");
-    let line = words::status_line(&e);
+    assert_eq!(e.state.chip(spectrum_i18n::Locale::EnAu).0, "Update needed");
+    let line = words::status_line(&e, spectrum_i18n::Locale::EnAu);
     assert!(line.contains("0.0.1") && line.contains(pinned), "{line}");
     let why = super::launch::not_found(&places, p, &Saved::default(), &agents);
     assert!(
@@ -342,7 +342,9 @@ fn an_older_adapter_says_update_needed_with_both_versions_and_the_pinned_one_is_
         "{why}"
     );
     assert_eq!(
-        words::next_step(&e).unwrap().action,
+        words::next_step(&e, spectrum_i18n::Locale::EnAu)
+            .unwrap()
+            .action,
         Some(words::Action::Update)
     );
     // the pinned one, run on the Node found

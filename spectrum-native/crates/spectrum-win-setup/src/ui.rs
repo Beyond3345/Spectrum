@@ -3,14 +3,17 @@
 mod card;
 
 use crate::cli::Mode;
+use crate::payload;
 use crate::win_os::{self, Action, Error, Setup, wide};
+use spectrum_i18n::{Locale, Message as _, UiLanguage, setup::Key};
 use std::cell::RefCell;
 use std::ffi::OsStr;
 use std::io;
+use std::path::Path;
 use std::process::ExitCode;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::sync::{Arc, OnceLock};
 use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Graphics::Gdi::{HDC, InvalidateRect, UpdateWindow};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -82,10 +85,11 @@ pub(super) fn run(setup: Setup) -> Result<ExitCode, Error> {
             failed: false,
         });
         let (width, height) = state.borrow().card.size();
+        let title = wide(OsStr::new(tr(Key::WindowTitle)));
         let hwnd = CreateWindowExW(
             WS_EX_APPWINDOW,
             class,
-            w!("Spectrum Setup"),
+            PCWSTR(title.as_ptr()),
             WS_POPUP | WS_SYSMENU | WS_CLIPCHILDREN,
             (GetSystemMetrics(SM_CXSCREEN) - width) / 2,
             (GetSystemMetrics(SM_CYSCREEN) - height) / 2,
@@ -223,7 +227,7 @@ impl State {
                     set_text(self.card.path, setup.directory.as_os_str());
                 }
                 Ok(None) => {}
-                Err(error) => show_error(&error.to_string()),
+                Err(error) => show_error(&error),
             },
             REPAIR | UNINSTALL | BACK => {
                 setup.action = match id {
@@ -268,20 +272,20 @@ impl State {
                 self.card.set_enabled(false);
                 set_text(
                     self.card.status,
-                    OsStr::new(match action {
-                        Action::Install => "Installing Spectrum…",
-                        Action::Update => "Updating Spectrum…",
-                        Action::Repair => "Repairing Spectrum…",
-                        Action::Uninstall => "Uninstalling Spectrum…",
-                    }),
+                    OsStr::new(tr(match action {
+                        Action::Install => Key::Installing,
+                        Action::Update => Key::Updating,
+                        Action::Repair => Key::Repairing,
+                        Action::Uninstall => Key::Uninstalling,
+                    })),
                 );
                 // SAFETY: the timer is associated with the current window.
                 unsafe { SetTimer(Some(window), TIMER, 75, None) };
             }
             Err(error) => {
                 win_os::log_error(&error);
-                set_text(self.card.status, OsStr::new("Setup could not start."));
-                show_error(&error.to_string());
+                set_text(self.card.status, OsStr::new(tr(Key::CouldNotStart)));
+                show_error(&error);
                 self.failed = true;
             }
         }
@@ -305,9 +309,7 @@ impl State {
                 result.map(|()| uninstall)
             }
             Err(TryRecvError::Empty) => return,
-            Err(TryRecvError::Disconnected) => {
-                Err(io::Error::other("Setup stopped unexpectedly").into())
-            }
+            Err(TryRecvError::Disconnected) => Err(Error::Stopped),
         };
         self.operation = None;
         // SAFETY: the timer and window are owned by this thread.
@@ -320,8 +322,8 @@ impl State {
                 self.last_progress = 100;
                 self.completed = true;
                 self.failed = false;
-                set_text(self.card.primary, OsStr::new("Close"));
-                set_text(self.card.status, OsStr::new("Spectrum is ready."));
+                set_text(self.card.primary, OsStr::new(tr(Key::Close)));
+                set_text(self.card.status, OsStr::new(tr(Key::Ready)));
                 // SAFETY: the child controls have not been destroyed.
                 unsafe {
                     let _ = EnableWindow(self.card.primary, true);
@@ -331,12 +333,12 @@ impl State {
             }
             Err(error) => {
                 win_os::log_error(&error);
-                set_text(self.card.status, OsStr::new("Setup could not finish."));
+                set_text(self.card.status, OsStr::new(tr(Key::CouldNotFinish)));
                 self.card.set_enabled(true);
                 if let Some(setup) = &self.setup {
                     self.card.refresh(setup, self.initial_action);
                 }
-                show_error(&error.to_string());
+                show_error(&error);
                 self.failed = true;
             }
         }
@@ -354,14 +356,63 @@ fn set_text(window: HWND, text: &OsStr) {
     let _ = unsafe { SetWindowTextW(window, PCWSTR(text.as_ptr())) };
 }
 
-pub(super) fn show_error(text: &str) {
-    let message = wide(OsStr::new(text));
+/// The installer's language: Auto from the system's, as Spectrum's own setting starts.
+fn locale() -> Locale {
+    static LOCALE: OnceLock<Locale> = OnceLock::new();
+    *LOCALE.get_or_init(|| UiLanguage::Auto.resolve(spectrum_i18n::system_languages))
+}
+
+fn tr(key: Key) -> &'static str {
+    key.text(locale())
+}
+
+/// An error in the installer's language; the log keeps the English `Display`.
+fn error_text(error: &(dyn std::error::Error + 'static)) -> String {
+    let locale = locale();
+    let path = |key: Key, path: &Path| key.fill(locale, &[("path", &path.display())]);
+    if let Some(error) = error.downcast_ref::<Error>() {
+        return match error {
+            Error::Io(error) => error_text(error),
+            Error::Payload(error) => error_text(error),
+            Error::Occupied(dir) => path(Key::Occupied, dir),
+            Error::WrongDirectory(dir) => path(Key::WrongDirectory, dir),
+            Error::Missing(dir) => path(Key::Missing, dir),
+            Error::ProtectedData(dir) => path(Key::ProtectedData, dir),
+            Error::Reserved(name) => Key::Reserved.fill(locale, &[("name", name)]),
+            Error::Incomplete => tr(Key::Incomplete).to_owned(),
+            Error::Busy => tr(Key::Busy).to_owned(),
+            Error::Stopped => tr(Key::StoppedUnexpectedly).to_owned(),
+        };
+    }
+    if let Some(error) = error.downcast_ref::<payload::Error>() {
+        return match error {
+            payload::Error::Io(error) => error_text(error),
+            payload::Error::Entry(entry) => Key::PayloadUnsafe.fill(locale, &[("entry", entry)]),
+            payload::Error::Header => tr(Key::PayloadHeader).to_owned(),
+            payload::Error::Version => tr(Key::PayloadFormat).to_owned(),
+            payload::Error::Bounds => tr(Key::PayloadBounds).to_owned(),
+            payload::Error::Checksum => tr(Key::PayloadChecksum).to_owned(),
+        };
+    }
+    // The OS's own io errors arrive in Windows' language; Setup's one timeout is its own.
+    if let Some(error) = error.downcast_ref::<io::Error>()
+        && error.kind() == io::ErrorKind::TimedOut
+        && error.get_ref().is_some()
+    {
+        return tr(Key::StillOpen).to_owned();
+    }
+    error.to_string()
+}
+
+pub(super) fn show_error(error: &(dyn std::error::Error + 'static)) {
+    let message = wide(OsStr::new(&error_text(error)));
+    let title = wide(OsStr::new(tr(Key::WindowTitle)));
     // SAFETY: both message strings have a terminal NUL and outlive MessageBoxW.
     unsafe {
         MessageBoxW(
             None,
             PCWSTR(message.as_ptr()),
-            w!("Spectrum Setup"),
+            PCWSTR(title.as_ptr()),
             MB_OK | MB_ICONERROR,
         )
     };

@@ -1,9 +1,11 @@
 use super::*;
 
+const EN: Locale = Locale::EnAu;
+
 #[test]
 fn each_screen_lists_only_its_commands() {
     let labels = |s| {
-        commands_for(s)
+        commands_for(s, EN)
             .into_iter()
             .map(|c| c.label.into_owned())
             .collect::<Vec<_>>()
@@ -14,7 +16,7 @@ fn each_screen_lists_only_its_commands() {
     assert!(!home.iter().any(|l| l == "New file…"));
     assert!(!home.iter().any(|l| l == "Show projects"));
     let workspace = labels(ScreenKind::Workspace);
-    assert!(workspace.iter().any(|l| l == BIN_LABEL));
+    assert!(workspace.iter().any(|l| l == BIN_LABEL.text(EN)));
     assert!(workspace.iter().any(|l| l == "Show projects"));
     assert!(!workspace.iter().any(|l| l == "New project…"));
 }
@@ -28,7 +30,7 @@ fn every_settings_pane_has_a_palette_row() {
         ScreenKind::Workspace,
         ScreenKind::ThemePreview,
     ] {
-        let commands = commands_for(screen);
+        let commands = commands_for(screen, EN);
         for pane in panes {
             let label = format!("Settings: {}", pane.name(spectrum_i18n::Locale::EnAu));
             assert!(
@@ -39,7 +41,7 @@ fn every_settings_pane_has_a_palette_row() {
     }
     // the setup page has its own way in; CP1 puts panes on the app's other screens
     assert!(
-        commands_for(ScreenKind::FirstRun)
+        commands_for(ScreenKind::FirstRun, EN)
             .iter()
             .all(|c| !c.label.starts_with("Settings: "))
     );
@@ -47,9 +49,9 @@ fn every_settings_pane_has_a_palette_row() {
 
 #[test]
 fn every_tools_tab_has_a_palette_row() {
-    let commands = commands_for(ScreenKind::Workspace);
+    let commands = commands_for(ScreenKind::Workspace, EN);
     for tab in ToolsTab::ALL {
-        let label = format!("Tools: {}", tab.name());
+        let label = format!("Tools: {}", crate::locale::tools_tab(tab).text(EN));
         assert!(
             commands.iter().any(|c| c.label.as_ref() == label),
             "{label} is missing"
@@ -57,7 +59,7 @@ fn every_tools_tab_has_a_palette_row() {
     }
     // the Tools panel lives in a project only
     assert!(
-        commands_for(ScreenKind::Home)
+        commands_for(ScreenKind::Home, EN)
             .iter()
             .all(|c| !c.label.starts_with("Tools: "))
     );
@@ -65,7 +67,7 @@ fn every_tools_tab_has_a_palette_row() {
 
 #[test]
 fn save_checkpoint_is_a_workspace_command() {
-    let workspace = commands_for(ScreenKind::Workspace);
+    let workspace = commands_for(ScreenKind::Workspace, EN);
     assert!(
         workspace
             .iter()
@@ -73,7 +75,7 @@ fn save_checkpoint_is_a_workspace_command() {
         "the workspace lists Save checkpoint"
     );
     assert!(
-        commands_for(ScreenKind::Home)
+        commands_for(ScreenKind::Home, EN)
             .iter()
             .all(|c| c.label.as_ref() != "Save checkpoint"),
         "Home has no project to checkpoint"
@@ -85,7 +87,7 @@ fn save_checkpoint_is_a_workspace_command() {
 
 #[test]
 fn searching_a_settings_pane_or_tools_tab_ranks_it_first() {
-    let commands = commands_for(ScreenKind::Workspace);
+    let commands = commands_for(ScreenKind::Workspace, EN);
     let labels: Vec<_> = commands.iter().map(|c| c.label.as_ref()).collect();
     for (query, first) in [
         ("zotero", "Settings: Zotero"),
@@ -100,12 +102,12 @@ fn searching_a_settings_pane_or_tools_tab_ranks_it_first() {
 
 #[test]
 fn the_palette_ranks_commands_by_name() {
-    let commands = commands_for(ScreenKind::Workspace);
+    let commands = commands_for(ScreenKind::Workspace, EN);
     let labels: Vec<_> = commands.iter().map(|c| c.label.as_ref()).collect();
     let found = spectrum_ui::fuzzy::rank("theme", &labels, false);
     assert_eq!(labels[found[0].index], "Show theme preview");
     let found = spectrum_ui::fuzzy::rank("bin", &labels, false);
-    assert_eq!(labels[found[0].index], BIN_LABEL);
+    assert_eq!(labels[found[0].index], BIN_LABEL.text(EN));
     let found = spectrum_ui::fuzzy::rank("nf", &labels, false);
     assert_eq!(labels[found[0].index], "New file…");
 }

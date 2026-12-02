@@ -200,8 +200,5 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::NameSync => "OneDrive and SharePoint won't sync that name. Choose another one.",
         Key::NameCharacter => "A name can't contain < > : \" / \\ | ? * or control characters.",
         Key::NameEdge => "A name can't start or end with a space, or end with a dot.",
-        Key::LicenceNote => {
-            "This licence isn’t MIT-compatible. Read its terms before you share or publish a project made from this template."
-        }
     }
 }

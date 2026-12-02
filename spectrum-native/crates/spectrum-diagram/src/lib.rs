@@ -8,6 +8,7 @@ pub mod catalogue;
 pub mod draw;
 mod files;
 pub mod format;
+mod i18n;
 pub mod preview;
 pub mod scene;
 pub mod session;

@@ -161,8 +161,5 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::NameSync => "OneDrive 和 SharePoint 不會同步這個名稱。請選擇其他名稱。",
         Key::NameCharacter => "名稱不能包含 < > : \" / \\ | ? * 或控制字元。",
         Key::NameEdge => "名稱的開頭或結尾不能是空格，結尾也不能是句點。",
-        Key::LicenceNote => {
-            "這個授權與 MIT 授權不相容。分享或發布以這個範本製作的專案前，請先閱讀它的條款。"
-        }
     })
 }

@@ -59,16 +59,32 @@ pub fn each_workspace(
     }
 }
 
-/// What the dialog says about `failed`.
-pub fn failure_text(failed: &[(PathBuf, String)]) -> String {
+/// What the dialog says about `failed`; `before` is the closing line's template (quitting,
+/// updating or leaving the project).
+pub fn failure_text(
+    failed: &[(PathBuf, String)],
+    before: spectrum_i18n::shell::Key,
+    locale: spectrum_i18n::Locale,
+) -> String {
+    use spectrum_i18n::Message as _;
+    use spectrum_i18n::shell::Key as K;
     let files: Vec<String> = failed
         .iter()
-        .map(|(rel, why)| format!("“{}”: {why}", rel.display()))
+        .map(|(rel, why)| K::FailedFile.fill(locale, &[("name", &rel.display()), ("reason", why)]))
         .collect();
-    format!(
-        "{}\n\nYour work is still open. Save it again, or copy it somewhere safe, before quitting.",
-        files.join("\n")
-    )
+    before.fill(locale, &[("files", &files.join("\n"))])
+}
+
+/// The "Changes weren't saved" dialog over `window`.
+pub fn not_saved_dialog(detail: &str, window: &mut gpui_kit::Window, cx: &mut App) {
+    use spectrum_i18n::shell::Key as K;
+    let _answer = window.prompt(
+        PromptLevel::Critical,
+        spectrum_ui::tr(cx, K::ChangesNotSaved),
+        Some(detail),
+        &[spectrum_ui::tr(cx, K::Ok)],
+        cx,
+    );
 }
 
 /// Quits once everything is written; otherwise says what wasn't and stays open. Call it deferred
@@ -80,20 +96,16 @@ pub fn quit(cx: &mut App) {
         return;
     }
     tracing::error!(?failed, "quit stopped: changes weren't saved");
-    let detail = failure_text(&failed);
+    let detail = failure_text(
+        &failed,
+        spectrum_i18n::shell::Key::StillOpenQuitting,
+        spectrum_ui::locale(cx),
+    );
     let window = cx
         .active_window()
         .or_else(|| cx.windows().into_iter().next());
     if let Some(window) = window {
-        let _ = window.update(cx, |_, window, cx| {
-            let _answer = window.prompt(
-                PromptLevel::Critical,
-                "Changes weren’t saved",
-                Some(&detail),
-                &["OK"],
-                cx,
-            );
-        });
+        let _ = window.update(cx, |_, window, cx| not_saved_dialog(&detail, window, cx));
     }
 }
 
@@ -113,7 +125,11 @@ mod tests {
 
     #[test]
     fn the_dialog_names_each_file() {
-        let text = failure_text(&[(PathBuf::from("chapters/intro.tex"), "disk full".into())]);
+        let text = failure_text(
+            &[(PathBuf::from("chapters/intro.tex"), "disk full".into())],
+            spectrum_i18n::shell::Key::StillOpenQuitting,
+            spectrum_i18n::Locale::EnAu,
+        );
         assert!(text.starts_with("“chapters/intro.tex”: disk full\n\nYour work is still open."));
     }
 }

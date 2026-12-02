@@ -165,15 +165,20 @@ impl WorkspaceView {
             return;
         }
         if to != from && self.items.iter().any(|i| i.rel == to) {
-            let place = if folder.as_os_str().is_empty() {
-                "the project folder".to_owned()
+            use spectrum_i18n::shell::Key as K;
+            let title = if folder.as_os_str().is_empty() {
+                spectrum_ui::tr_fill(cx, K::AlreadyInProjectFolder, &[("name", &label)])
             } else {
-                super::compile::slashed(folder)
+                spectrum_ui::tr_fill(
+                    cx,
+                    K::AlreadyInFolder,
+                    &[
+                        ("name", &label),
+                        ("folder", &super::compile::slashed(folder)),
+                    ],
+                )
             };
-            let notice = UserNotice::new(
-                format!("“{label}” is already in {place}"),
-                "Rename one of them first.",
-            );
+            let notice = UserNotice::new(title, spectrum_ui::tr(cx, K::RenameOneFirst));
             show_notice(window, cx, &notice, Tone::Error);
             return;
         }

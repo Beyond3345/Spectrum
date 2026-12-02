@@ -8,8 +8,9 @@ use std::path::{Path, PathBuf};
 use gpui_kit::{AnyElement, Context, IntoElement, ParentElement, Styled, div, prelude::*, px};
 use serde::{Deserialize, Serialize};
 use spectrum_theme::SpectrumTheme;
+use spectrum_ui::i18n::agents::Key as T;
 use spectrum_ui::menu::{MenuButton, MenuItem};
-use spectrum_ui::{IconName, icon};
+use spectrum_ui::{IconName, icon, tr};
 
 use super::panel::AgentPanel;
 use super::transcript::Item;
@@ -194,9 +195,9 @@ impl AgentPanel {
                 .text_size(px(11.))
                 .text_color(theme.text_secondary)
                 .child(icon(IconName::Clock, 11., theme.text_tertiary))
-                .child("Sessions"),
+                .child(tr(cx, T::Sessions)),
         )
-        .label("Sessions")
+        .label(tr(cx, T::Sessions))
         .max_height(360.);
         let names = self.local.agents.clone().unwrap_or_default();
         for h in &self.local.sessions {

@@ -1,5 +1,8 @@
-use super::{BACK, BROWSE, CLOSE, PRIMARY, REPAIR, UNINSTALL, alternate_modes, set_text};
+use super::{
+    BACK, BROWSE, CLOSE, PRIMARY, REPAIR, UNINSTALL, alternate_modes, locale, set_text, tr,
+};
 use crate::win_os::{Action, Setup, wide};
+use spectrum_i18n::{Message as _, setup::Key};
 use std::ffi::OsStr;
 use std::io;
 use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM};
@@ -30,6 +33,7 @@ const HEIGHT: i32 = 296;
 const BM_SETCHECK: u32 = 0x00f1;
 const SS_CENTER: u32 = 0x0001;
 const SS_CENTERIMAGE: u32 = 0x0200;
+const SS_ENDELLIPSIS: u32 = 0x4000;
 
 struct Palette {
     panel: COLORREF,
@@ -125,6 +129,7 @@ impl Card {
             )?
         };
         let icon = HICON(icon_handle.0);
+        let face = wide(OsStr::new(tr(Key::Font)));
         // SAFETY: brush colours and font arguments are initialized values.
         unsafe {
             Ok(Self {
@@ -135,8 +140,8 @@ impl Card {
                 icon,
                 background: CreateSolidBrush(palette.panel),
                 subtle: CreateSolidBrush(palette.subtle),
-                font: font(14 * dpi / 96, FW_NORMAL.0),
-                title_font: font(23 * dpi / 96, FW_SEMIBOLD.0),
+                font: font(14 * dpi / 96, FW_NORMAL.0, &face),
+                title_font: font(23 * dpi / 96, FW_SEMIBOLD.0, &face),
                 primary: HWND::default(),
                 status: HWND::default(),
                 path: HWND::default(),
@@ -197,12 +202,19 @@ impl Card {
             SS_CENTER | SS_CENTERIMAGE,
             [196, 25, 62, 20],
         )?;
-        self.subtitle = self.control(window, w!("STATIC"), "", 0, 0, [78, 52, 404, 24])?;
+        self.subtitle = self.control(
+            window,
+            w!("STATIC"),
+            "",
+            0,
+            SS_ENDELLIPSIS,
+            [78, 52, 404, 24],
+        )?;
         self.close = self.button(window, "×", CLOSE, [488, 18, 28, 28])?;
         self.folder_label = self.control(
             window,
             w!("STATIC"),
-            "Install folder",
+            tr(Key::InstallFolder),
             0,
             0,
             [34, 98, 370, 20],
@@ -216,34 +228,41 @@ impl Card {
             [34, 122, 370, 25],
         )?;
         set_text(self.path, setup.directory.as_os_str());
-        self.browse = self.button(window, "Browse…", BROWSE, [411, 118, 91, 30])?;
+        self.browse = self.button(window, tr(Key::Browse), BROWSE, [411, 118, 91, 30])?;
         self.desktop = self.checkbox(
             window,
-            "Desktop shortcut",
+            tr(Key::DesktopShortcut),
             setup.integration.desktop,
             [34, 158, 146, 28],
         )?;
         self.start_menu = self.checkbox(
             window,
-            "Start Menu",
+            tr(Key::StartMenu),
             setup.integration.start_menu,
             [181, 158, 116, 28],
         )?;
         self.associations = self.checkbox(
             window,
-            "Associate .tex / .typ",
+            tr(Key::Associations),
             setup.integration.associations,
             [295, 158, 207, 28],
         )?;
         self.remove_data = self.checkbox(
             window,
-            "Remove Spectrum settings and cache",
+            tr(Key::RemoveData),
             setup.options.remove_data,
             [34, 158, 468, 28],
         )?;
-        self.status = self.control(window, w!("STATIC"), "", 0, 0, [22, 221, 485, 20])?;
-        self.repair = self.button(window, "Repair", REPAIR, [22, 249, 74, 28])?;
-        self.uninstall = self.button(window, "Uninstall", UNINSTALL, [100, 249, 92, 28])?;
+        self.status = self.control(
+            window,
+            w!("STATIC"),
+            "",
+            0,
+            SS_ENDELLIPSIS,
+            [22, 221, 485, 20],
+        )?;
+        self.repair = self.button(window, tr(Key::Repair), REPAIR, [22, 249, 74, 28])?;
+        self.uninstall = self.button(window, tr(Key::Uninstall), UNINSTALL, [100, 249, 92, 28])?;
         self.primary = self.control(
             window,
             w!("BUTTON"),
@@ -252,34 +271,30 @@ impl Card {
             WS_TABSTOP.0 | BS_OWNERDRAW as u32,
             [348, 245, 166, 36],
         )?;
-        self.back = self.button(window, "Back", BACK, [196, 249, 74, 28])?;
+        self.back = self.button(window, tr(Key::Back), BACK, [196, 249, 74, 28])?;
         self.refresh(setup, setup.action);
         Ok(())
     }
 
     pub fn refresh(&self, setup: &Setup, initial: Action) {
         let uninstall = setup.action == Action::Uninstall;
-        let primary = if setup.action == Action::Update {
-            format!("Update to {}", setup.version)
-        } else {
-            setup.action.label().to_owned()
+        let locale = locale();
+        let version = [("version", &setup.version as &dyn std::fmt::Display)];
+        let primary = match setup.action {
+            Action::Install => tr(Key::Install).to_owned(),
+            Action::Update => Key::UpdateTo.fill(locale, &version),
+            Action::Repair => tr(Key::Repair).to_owned(),
+            Action::Uninstall => tr(Key::Uninstall).to_owned(),
         };
         set_text(self.primary, OsStr::new(&primary));
         let subtitle = match (setup.action, setup.current_version.as_deref()) {
             (Action::Update, Some(old)) => {
-                format!(
-                    "Update detected: v{old} → v{} (Native Rust + GPUI)",
-                    setup.version
-                )
+                Key::SubtitleUpdateFrom.fill(locale, &[("old", &old), ("new", &setup.version)])
             }
-            (Action::Update, None) => {
-                format!("Update Spectrum to v{} (Native Rust + GPUI)", setup.version)
-            }
-            (Action::Repair, _) => "Restore Spectrum’s installed files".to_owned(),
-            (Action::Uninstall, _) => "Remove Spectrum from this Windows account".to_owned(),
-            (Action::Install, _) => {
-                format!("Install Spectrum v{} (Native Rust + GPUI)", setup.version)
-            }
+            (Action::Update, None) => Key::SubtitleUpdate.fill(locale, &version),
+            (Action::Repair, _) => tr(Key::SubtitleRepair).to_owned(),
+            (Action::Uninstall, _) => tr(Key::SubtitleUninstall).to_owned(),
+            (Action::Install, _) => Key::SubtitleInstall.fill(locale, &version),
         };
         set_text(self.subtitle, OsStr::new(&subtitle));
         let alternatives = alternate_modes(setup);
@@ -647,8 +662,8 @@ fn blend(left: COLORREF, right: COLORREF, amount: u32, width: u32) -> COLORREF {
     COLORREF(channel(0) | channel(8) | channel(16))
 }
 
-unsafe fn font(size: i32, weight: u32) -> HFONT {
-    // SAFETY: Segoe UI is passed as a static NUL-terminated UTF-16 string.
+unsafe fn font(size: i32, weight: u32, face: &[u16]) -> HFONT {
+    // SAFETY: `face` is a NUL-terminated UTF-16 string that outlives the call.
     unsafe {
         CreateFontW(
             -size,
@@ -664,7 +679,7 @@ unsafe fn font(size: i32, weight: u32) -> HFONT {
             CLIP_DEFAULT_PRECIS,
             ANTIALIASED_QUALITY,
             0,
-            w!("Segoe UI"),
+            PCWSTR(face.as_ptr()),
         )
     }
 }

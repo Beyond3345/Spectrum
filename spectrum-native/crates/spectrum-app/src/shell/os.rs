@@ -3,7 +3,7 @@
 
 use super::{Screen, ShellView};
 use crate::window_state::{self, WindowState};
-use gpui_kit::{Context, PromptLevel, Task, Window};
+use gpui_kit::{Context, Task, Window};
 use spectrum_core::project;
 use spectrum_ui::{Tone, show_notice};
 use std::path::{Path, PathBuf};
@@ -79,15 +79,12 @@ impl ShellView {
         if failed.is_empty() {
             return true;
         }
-        let detail = crate::quit::failure_text(&failed)
-            .replace("before quitting", "before leaving the project");
-        let _answer = window.prompt(
-            PromptLevel::Critical,
-            "Changes weren’t saved",
-            Some(&detail),
-            &["OK"],
-            cx,
+        let detail = crate::quit::failure_text(
+            &failed,
+            spectrum_i18n::shell::Key::StillOpenLeaving,
+            spectrum_ui::locale(cx),
         );
+        crate::quit::not_saved_dialog(&detail, window, cx);
         false
     }
 

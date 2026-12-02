@@ -46,7 +46,10 @@ fn a_saved_reply_shows_its_steps_and_words_in_order() {
             ..Meta::default()
         }),
     );
-    let items = thread_items(&[ChatMessage::new(true, "Fix it", None), reply]);
+    let items = thread_items(
+        &[ChatMessage::new(true, "Fix it", None), reply],
+        Locale::EnAu,
+    );
     let titles: Vec<String> = items
         .iter()
         .map(|i| match i {
@@ -86,9 +89,18 @@ fn a_waiting_question_is_a_card_only_while_it_is_the_last_word() {
             }),
         )
     };
-    assert!(matches!(thread_items(&[ask(false)])[0], Item::Question(_)));
-    assert!(matches!(thread_items(&[ask(true)])[0], Item::Assistant(_)));
-    let later = thread_items(&[ask(false), ChatMessage::new(true, "APA", None)]);
+    assert!(matches!(
+        thread_items(&[ask(false)], Locale::EnAu)[0],
+        Item::Question(_)
+    ));
+    assert!(matches!(
+        thread_items(&[ask(true)], Locale::EnAu)[0],
+        Item::Assistant(_)
+    ));
+    let later = thread_items(
+        &[ask(false), ChatMessage::new(true, "APA", None)],
+        Locale::EnAu,
+    );
     assert!(matches!(later[0], Item::Assistant(_)));
     assert_eq!(
         ask_answer(

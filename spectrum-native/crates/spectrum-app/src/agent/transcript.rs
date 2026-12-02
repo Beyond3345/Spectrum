@@ -4,6 +4,8 @@
 
 use serde_json::Value;
 use spectrum_ai::agent::{AgentEvent, Ask, PlanEntry, Step, StepStatus, UsageTotal};
+use spectrum_ui::i18n::agents::Key as T;
+use spectrum_ui::i18n::{Locale, Message as _};
 
 use super::thread::{ChatMessage, CheckpointMark, PlanItem, StoredAsk, StoredStep};
 
@@ -61,59 +63,62 @@ pub enum Item {
     Checkpoint(CheckpointMark),
 }
 
-/// Each tool as a card says it: its kind, its title alone, and with what it was about.
-fn step_words(tool: &str) -> (&'static str, &str, Option<&'static str>) {
+/// Each tool as a card says it: its kind, its title alone (`None`: the tool's own name), and with what it
+/// was about.
+fn step_words(tool: &str) -> (&'static str, Option<T>, Option<T>) {
     match tool {
-        "read_file" => ("read", "Read a file", Some("Read")),
-        "list_files" => (
-            "search",
-            "List the project’s files",
-            Some("List the files in"),
+        "read_file" => ("read", Some(T::StepReadFile), Some(T::StepRead)),
+        "list_files" => ("search", Some(T::StepListFiles), Some(T::StepListFilesIn)),
+        "edit_file" => ("edit", Some(T::StepEditFile), Some(T::StepEdit)),
+        "propose_patch" | "apply_patch" => (
+            "edit",
+            Some(T::StepProposeChange),
+            Some(T::StepProposeChangeTo),
         ),
-        "edit_file" => ("edit", "Edit a file", Some("Edit")),
-        "propose_patch" | "apply_patch" => {
-            ("edit", "Propose a change", Some("Propose a change to"))
-        }
         "delete_file" => (
             "delete",
-            "Propose deleting a file",
-            Some("Propose deleting"),
+            Some(T::StepProposeDeleteFile),
+            Some(T::StepProposeDelete),
         ),
-        "compile" => ("execute", "Compile the draft", None),
-        "get_log" | "get_compile_log" => ("read", "Read the compile log", None),
+        "compile" => ("execute", Some(T::StepCompile), None),
+        "get_log" | "get_compile_log" => ("read", Some(T::StepReadLog), None),
         "search_text" => (
             "search",
-            "Search the project",
-            Some("Search the project for"),
+            Some(T::StepSearchProject),
+            Some(T::StepSearchProjectFor),
         ),
-        "project_map" => ("read", "Read the project’s map", None),
-        "bib_entries" => ("read", "List the bibliography", None),
-        "bib_search" => (
-            "search",
-            "Search the bibliography",
-            Some("Search the bibliography for"),
-        ),
-        "web_search" => ("search", "Search the web", Some("Search the web for")),
+        "project_map" => ("read", Some(T::StepProjectMap), None),
+        "bib_entries" => ("read", Some(T::StepBibEntries), None),
+        "bib_search" => ("search", Some(T::StepSearchBib), Some(T::StepSearchBibFor)),
+        "web_search" => ("search", Some(T::StepSearchWeb), Some(T::StepSearchWebFor)),
         "literature_search" => (
             "search",
-            "Search the literature",
-            Some("Search the literature for"),
+            Some(T::StepSearchLiterature),
+            Some(T::StepSearchLiteratureFor),
         ),
-        "fetch_bibtex" => ("fetch", "Get BibTeX", Some("Get BibTeX for")),
-        "check_references" => ("search", "Check the references against their sources", None),
-        "read_source" => ("read", "Read a paper", Some("Read")),
+        "fetch_bibtex" => ("fetch", Some(T::StepGetBibtex), Some(T::StepGetBibtexFor)),
+        "check_references" => ("search", Some(T::StepCheckReferences), None),
+        "read_source" => ("read", Some(T::StepReadPaper), Some(T::StepRead)),
         "record_claim" => (
             "other",
-            "Record a checked claim",
-            Some("Record the claim at"),
+            Some(T::StepRecordClaim),
+            Some(T::StepRecordClaimAt),
         ),
-        "load_skill" => ("read", "Load a skill", Some("Load the skill")),
-        "read_skill_file" => ("read", "Read a skill’s file", Some("Read the skill file")),
-        "list_todos" => ("read", "List the to-dos", None),
-        "suggest_todo" => ("other", "Suggest a to-do", Some("Suggest the to-do")),
-        "view_pdf_page" => ("read", "Look at a page", Some("Look at")),
-        "preview_figure" => ("read", "Look at a figure", Some("Look at")),
-        other => ("other", other, None),
+        "load_skill" => ("read", Some(T::StepLoadSkill), Some(T::StepLoadSkillNamed)),
+        "read_skill_file" => (
+            "read",
+            Some(T::StepReadSkillFile),
+            Some(T::StepReadSkillFileNamed),
+        ),
+        "list_todos" => ("read", Some(T::StepListTodos), None),
+        "suggest_todo" => (
+            "other",
+            Some(T::StepSuggestTodo),
+            Some(T::StepSuggestTodoNamed),
+        ),
+        "view_pdf_page" => ("read", Some(T::StepLookAtPage), Some(T::StepLookAt)),
+        "preview_figure" => ("read", Some(T::StepLookAtFigure), Some(T::StepLookAt)),
+        _ => ("other", None, None),
     }
 }
 
@@ -134,6 +139,7 @@ fn card(
     status: CardStatus,
     ms: Option<u64>,
     body: CardBody,
+    locale: Locale,
 ) -> Card {
     let (kind, alone, with) = step_words(tool);
     let built = (tool == "compile" && status == CardStatus::Done)
@@ -141,9 +147,11 @@ fn card(
         .flatten()
         .filter(|l| !l.is_empty());
     let title = match (built, with, about) {
-        (Some(line), _, _) => format!("Compiled the draft: {line}"),
-        (None, Some(with), Some(about)) if !about.is_empty() => format!("{with} “{about}”"),
-        _ => alone.to_owned(),
+        (Some(line), _, _) => T::StepCompiled.fill(locale, &[("line", &line)]),
+        (None, Some(with), Some(about)) if !about.is_empty() => {
+            with.fill(locale, &[("about", &about)])
+        }
+        _ => alone.map_or_else(|| tool.to_owned(), |t| t.text(locale).to_owned()),
     };
     Card {
         kind,
@@ -172,7 +180,7 @@ fn stored_body(show: Option<&Value>) -> CardBody {
     }
 }
 
-fn stored_card(step: &StoredStep) -> Card {
+fn stored_card(step: &StoredStep, locale: Locale) -> Card {
     card(
         &step.tool,
         step.about.as_deref(),
@@ -183,12 +191,13 @@ fn stored_card(step: &StoredStep) -> Card {
         },
         step.ms,
         stored_body(step.show.as_ref()),
+        locale,
     )
 }
 
 /// A thread's messages as the transcript's items: each reply with its steps and what was said between
 /// them, in their order.
-pub fn thread_items(messages: &[ChatMessage]) -> Vec<Item> {
+pub fn thread_items(messages: &[ChatMessage], locale: Locale) -> Vec<Item> {
     let mut items = Vec::new();
     let last = messages.len().saturating_sub(1);
     for (i, m) in messages.iter().enumerate() {
@@ -212,7 +221,7 @@ pub fn thread_items(messages: &[ChatMessage]) -> Vec<Item> {
         for (j, step) in meta.steps.iter().enumerate() {
             said(&mut items, j, false);
             if !quiet(&step.tool, step.ok, step.paused) {
-                items.push(Item::Tool(stored_card(step)));
+                items.push(Item::Tool(stored_card(step, locale)));
             }
         }
         said(&mut items, meta.steps.len(), true);
@@ -237,7 +246,7 @@ pub fn thread_items(messages: &[ChatMessage]) -> Vec<Item> {
         });
         if !m.user() && meta.resume.as_deref() == Some("stopped") && !meta.error && i < last {
             items.push(Item::Notice {
-                text: "You stopped the agent here.".into(),
+                text: T::YouStoppedHere.text(locale).to_owned(),
                 error: false,
             });
         }
@@ -249,14 +258,18 @@ pub fn thread_items(messages: &[ChatMessage]) -> Vec<Item> {
 }
 
 /// What the page says while the agent waits to try a busy provider again.
-pub fn retry_line(attempt: u32, of: u32, wait_ms: u64) -> String {
+pub fn retry_line(attempt: u32, of: u32, wait_ms: u64, locale: Locale) -> String {
     if wait_ms >= 500 {
-        format!(
-            "The provider is busy. Retrying in {} s, {attempt} of {of}…",
-            wait_ms.div_ceil(1000)
+        T::RetryIn.fill(
+            locale,
+            &[
+                ("s", &wait_ms.div_ceil(1000)),
+                ("attempt", &attempt),
+                ("of", &of),
+            ],
         )
     } else {
-        format!("The provider is busy. Trying again, {attempt} of {of}…")
+        T::RetryNow.fill(locale, &[("attempt", &attempt), ("of", &of)])
     }
 }
 
@@ -269,6 +282,8 @@ pub struct LiveRun {
     pub usage: Option<UsageTotal>,
     pub model: String,
     pub plan: Option<Vec<PlanItem>>,
+    /// The language its cards and lines are in.
+    pub locale: Locale,
     /// Each running step's place in `items`, by the engine's id.
     calls: Vec<(String, usize)>,
 }
@@ -294,6 +309,13 @@ pub fn plan_items(entries: &[PlanEntry]) -> Vec<PlanItem> {
 }
 
 impl LiveRun {
+    pub fn new(locale: Locale) -> Self {
+        Self {
+            locale,
+            ..Self::default()
+        }
+    }
+
     pub fn add(&mut self, event: AgentEvent) {
         match event {
             AgentEvent::Usage { total, model, .. } => {
@@ -314,7 +336,7 @@ impl LiveRun {
                 if matches!(self.items.last(), Some(Item::Assistant(_))) {
                     self.items.pop();
                 }
-                self.waiting = retry_line(attempt, of, wait_ms);
+                self.waiting = retry_line(attempt, of, wait_ms, self.locale);
                 return;
             }
             AgentEvent::Text(text) => match self.items.last_mut() {
@@ -376,6 +398,7 @@ impl LiveRun {
             status,
             step.ms,
             live_body(step),
+            self.locale,
         ));
         if let Some(pos) = held {
             self.items[self.calls[pos].1] = shown;

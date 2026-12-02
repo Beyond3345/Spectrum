@@ -291,7 +291,5 @@ crate::area! {
         NameCharacter,
         /// A name with a space at an end or a dot last.
         NameEdge,
-        /// Typst Universe: a licence that isn't MIT-compatible.
-        LicenceNote,
     }
 }

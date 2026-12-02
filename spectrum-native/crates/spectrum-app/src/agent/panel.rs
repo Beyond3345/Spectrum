@@ -16,7 +16,9 @@ use gpui_kit::{
 use serde_json::Value;
 use spectrum_ai::agent::{Model, Picture};
 use spectrum_ai::{CancellationToken, Effort, EffortLevel};
+use spectrum_ui::i18n::agents::Key as T;
 use spectrum_ui::input::{InputEvent, TextareaState};
+use spectrum_ui::tr;
 
 use super::hunks::Sitting;
 use super::run::{Kept, SteerQueue};
@@ -211,8 +213,8 @@ impl Telling for AgentPanel {
         "agent"
     }
 
-    fn told_name(&self) -> &'static str {
-        "the agent"
+    fn told_tips(&self) -> [T; 2] {
+        [T::AgentsMdInUseAgent, T::AgentsMdUnusedAgent]
     }
 
     fn open_project_file(&mut self, rel: String, cx: &mut Context<Self>) {
@@ -252,13 +254,13 @@ impl AgentPanel {
             TextareaState::new(window, cx)
                 .auto_grow(1, 8)
                 .submit_on_enter(true)
-                .placeholder("Ask the agent, or type /")
+                .placeholder(tr(cx, T::AskPlaceholder))
         });
         let answer = cx.new(|cx| {
             TextareaState::new(window, cx)
                 .auto_grow(1, 4)
                 .submit_on_enter(true)
-                .placeholder("Or answer in your own words")
+                .placeholder(tr(cx, T::AnswerPlaceholder))
         });
         let subscriptions =
             vec![
@@ -502,10 +504,10 @@ impl AgentPanel {
 
     /// Reads the threads menu; `open_latest` opens the newest at start.
     pub(super) fn load_threads(&mut self, open_latest: bool, cx: &mut Context<Self>) {
-        let root = self.root.clone();
+        let (root, locale) = (self.root.clone(), spectrum_ui::locale(cx));
         cx.spawn(async move |this, cx| {
             let list = cx
-                .background_spawn(async move { thread::list(&root) })
+                .background_spawn(async move { thread::list(&root, locale) })
                 .await;
             let _ = this.update(cx, |this, cx| {
                 let first = list.first().filter(|s| !s.edit_chat).map(|s| s.id.clone());
@@ -526,10 +528,10 @@ impl AgentPanel {
         if self.running.is_some() || id == self.thread.id {
             return;
         }
-        let root = self.root.clone();
+        let (root, locale) = (self.root.clone(), spectrum_ui::locale(cx));
         self.open_task = cx.spawn(async move |this, cx| {
             let loaded = cx
-                .background_spawn(async move { thread::load(&root, &id) })
+                .background_spawn(async move { thread::load(&root, &id, locale) })
                 .await;
             let _ = this.update(cx, |this, cx| {
                 if this.running.is_some() {
@@ -592,9 +594,12 @@ impl AgentPanel {
             self.thread.title = thread::title_of(&first.content);
         }
         let (root, copy, base) = (self.root.clone(), self.thread.clone(), self.base.clone());
+        let locale = spectrum_ui::locale(cx);
         cx.spawn(async move |this, cx| {
             let saved = cx
-                .background_spawn(async move { thread::save(&root, &copy, base.as_deref()) })
+                .background_spawn(
+                    async move { thread::save(&root, &copy, base.as_deref(), locale) },
+                )
                 .await;
             let _ = this.update(cx, |this, cx| match saved {
                 Ok(saved) => {
@@ -764,19 +769,19 @@ pub(crate) fn effort_of(word: &str) -> Option<Effort> {
     }
 }
 
-pub(crate) fn effort_word(effort: Effort) -> (&'static str, usize) {
+pub(crate) fn effort_word(effort: Effort) -> (T, usize) {
     match effort {
-        Effort::Default => ("Recommended", 2),
-        Effort::Fast => ("Fast", 1),
+        Effort::Default => (T::EffortRecommended, 2),
+        Effort::Fast => (T::EffortFast, 1),
         Effort::Level(l) => (
             match l {
-                EffortLevel::None => "None",
-                EffortLevel::Minimal => "Minimal",
-                EffortLevel::Low => "Low",
-                EffortLevel::Medium => "Medium",
-                EffortLevel::High => "High",
-                EffortLevel::Xhigh => "X-high",
-                EffortLevel::Max => "Max",
+                EffortLevel::None => T::EffortNone,
+                EffortLevel::Minimal => T::EffortMinimal,
+                EffortLevel::Low => T::EffortLow,
+                EffortLevel::Medium => T::EffortMedium,
+                EffortLevel::High => T::EffortHigh,
+                EffortLevel::Xhigh => T::EffortXhigh,
+                EffortLevel::Max => T::EffortMax,
             },
             l.colour_slot(),
         ),

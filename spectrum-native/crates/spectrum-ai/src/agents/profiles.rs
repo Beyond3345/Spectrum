@@ -452,20 +452,24 @@ pub enum Support {
 }
 
 impl Support {
-    pub fn label(self) -> &'static str {
+    pub fn label(self, locale: spectrum_i18n::Locale) -> &'static str {
+        use spectrum_i18n::Message as _;
+        use spectrum_i18n::agents::Key as T;
         match self {
-            Self::Supported => "Supported",
-            Self::Untested => "Untested",
+            Self::Supported => T::SupportSupported,
+            Self::Untested => T::SupportUntested,
         }
+        .text(locale)
     }
 
-    pub fn meaning(self) -> &'static str {
+    pub fn meaning(self, locale: spectrum_i18n::Locale) -> &'static str {
+        use spectrum_i18n::Message as _;
+        use spectrum_i18n::agents::Key as T;
         match self {
-            Self::Supported => "Used for real tasks inside Spectrum’s isolation.",
-            Self::Untested => {
-                "Spectrum can start it, but it has not been used for real tasks in isolation."
-            }
+            Self::Supported => T::SupportSupportedMeaning,
+            Self::Untested => T::SupportUntestedMeaning,
         }
+        .text(locale)
     }
 }
 
