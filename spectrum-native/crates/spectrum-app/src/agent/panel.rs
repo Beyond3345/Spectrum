@@ -213,8 +213,8 @@ impl Telling for AgentPanel {
         "agent"
     }
 
-    fn told_name(&self) -> &'static str {
-        "the agent"
+    fn told_tips(&self) -> [T; 2] {
+        [T::AgentsMdInUseAgent, T::AgentsMdUnusedAgent]
     }
 
     fn open_project_file(&mut self, rel: String, cx: &mut Context<Self>) {

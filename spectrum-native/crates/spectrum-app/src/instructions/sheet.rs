@@ -16,10 +16,11 @@ use spectrum_ai::instructions::{
 use spectrum_ai::memory::{MAX_MEMORY_CHARS, MAX_MEMORY_LINES, MemoryLine};
 use spectrum_core::AppPaths;
 use spectrum_theme::SpectrumTheme;
+use spectrum_ui::i18n::agents::Key as T;
 use spectrum_ui::input::{Input, InputEvent, InputState};
 use spectrum_ui::{
     PillButton, SpectrumIcon, Tone, field_box, icon, setting_heading, setting_row, sheet,
-    show_notice, status_chip,
+    show_notice, status_chip, tr, tr_fill,
 };
 
 pub enum InstructionsEvent {
@@ -31,9 +32,9 @@ pub enum InstructionsEvent {
 }
 
 /// The agents a file is read by, by name.
-pub fn agent_name(id: &str) -> &str {
+pub fn agent_name<'a>(id: &'a str, cx: &App) -> &'a str {
     match id {
-        "spectrum" => "the Spectrum agent",
+        "spectrum" => tr(cx, T::TheSpectrumAgent),
         "claude" => "Claude Code",
         "codex" => "Codex",
         "gemini" => "Gemini CLI",
@@ -51,12 +52,19 @@ pub fn agent_name(id: &str) -> &str {
     }
 }
 
-/// Names joined in plain English, no Oxford comma: "A, B and C".
-fn joined(names: &[&str]) -> String {
+/// Names joined, no Oxford comma: "A, B and C".
+fn joined(names: &[&str], cx: &App) -> String {
     match names {
         [] => String::new(),
         [one] => (*one).to_owned(),
-        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+        [rest @ .., last] => tr_fill(
+            cx,
+            T::ListAnd,
+            &[
+                ("rest", &rest.join(tr(cx, T::ListSeparator))),
+                ("last", last),
+            ],
+        ),
     }
 }
 
@@ -93,10 +101,8 @@ impl InstructionsSheet {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let adding = cx.new(|cx| {
-            InputState::new(window, cx)
-                .placeholder("A line for the assistant and the agent to remember")
-        });
+        let adding =
+            cx.new(|cx| InputState::new(window, cx).placeholder(tr(cx, T::MemoryPlaceholder)));
         let subscriptions = vec![cx.subscribe_in(
             &adding,
             window,
@@ -219,16 +225,16 @@ impl InstructionsSheet {
     ) -> AnyElement {
         let (chip, help) = match (status.exists, status.approved) {
             (false, _) => (
-                status_chip(theme, false, "None yet"),
-                "A short file at the top of the project for your standing instructions to agents: spelling, style, what never to touch.",
+                status_chip(theme, false, tr(cx, T::NoneYet)),
+                tr(cx, T::AgentsMdNoneHelp),
             ),
             (true, true) => (
-                status_chip(theme, true, "In use"),
-                "Given to the assistant and the Spectrum agent with every request; most local agents read it themselves.",
+                status_chip(theme, true, tr(cx, T::InUse)),
+                tr(cx, T::AgentsMdInUseHelp),
             ),
             (true, false) => (
-                status_chip(theme, false, "Not in use"),
-                "It came with the project or changed outside Spectrum, so it isn’t given to the assistant until you’ve read it and chosen Use it.",
+                status_chip(theme, false, tr(cx, T::NotInUse)),
+                tr(cx, T::AgentsMdUnusedHelp),
             ),
         };
         let hash = status.hash.clone();
@@ -241,7 +247,7 @@ impl InstructionsSheet {
             .child(chip);
         if status.exists {
             buttons = buttons.child(
-                PillButton::secondary("instructions-open", "Open")
+                PillButton::secondary("instructions-open", tr(cx, T::Open))
                     .icon(SpectrumIcon::FileText)
                     .on_click(cx.listener(|_, _, _, cx| {
                         cx.emit(InstructionsEvent::Open(INSTRUCTIONS_FILE.into()));
@@ -249,14 +255,16 @@ impl InstructionsSheet {
             );
         }
         if status.exists && !status.approved {
-            buttons = buttons.child(PillButton::primary("instructions-use", "Use it").on_click(
-                cx.listener(move |this, _, window, cx| {
-                    let hash = hash.clone();
-                    this.run(window, cx, move |link, _| {
-                        link.instructions().approve(&hash)
-                    });
-                }),
-            ));
+            buttons = buttons.child(
+                PillButton::primary("instructions-use", tr(cx, T::UseIt)).on_click(cx.listener(
+                    move |this, _, window, cx| {
+                        let hash = hash.clone();
+                        this.run(window, cx, move |link, _| {
+                            link.instructions().approve(&hash)
+                        });
+                    },
+                )),
+            );
         }
         let mut row = setting_row(theme, INSTRUCTIONS_FILE, help, false, buttons);
         if status.truncated {
@@ -264,9 +272,10 @@ impl InstructionsSheet {
                 div()
                     .text_size(px(11.))
                     .text_color(theme.amber)
-                    .child(format!(
-                        "Only its first {} characters are given.",
-                        spectrum_ai::instructions::MAX_INSTRUCTIONS
+                    .child(tr_fill(
+                        cx,
+                        T::OnlyFirstChars,
+                        &[("n", &spectrum_ai::instructions::MAX_INSTRUCTIONS)],
                     )),
             );
         }
@@ -282,9 +291,10 @@ impl InstructionsSheet {
     ) -> AnyElement {
         let mut out = div().flex().flex_col().child(setting_heading(
             theme,
-            format!(
-                "REMEMBERED FOR THIS PROJECT · {} OF {MAX_MEMORY_LINES}",
-                lines.len()
+            tr_fill(
+                cx,
+                T::RememberedHeading,
+                &[("n", &lines.len()), ("max", &MAX_MEMORY_LINES)],
             ),
         ));
         out = out.child(
@@ -293,9 +303,7 @@ impl InstructionsSheet {
                 .pb(px(4.))
                 .text_size(px(11.))
                 .text_color(theme.text_tertiary)
-                .child(format!(
-                    "Kept on this computer only, one line of up to {MAX_MEMORY_CHARS} characters each. A line the agent suggests is kept only when you add it."
-                )),
+                .child(tr_fill(cx, T::MemoryHelp, &[("max", &MAX_MEMORY_CHARS)])),
         );
         for (ix, line) in lines.iter().enumerate() {
             let editing = self
@@ -322,16 +330,19 @@ impl InstructionsSheet {
                     ),
                 )
                 .child(
-                    PillButton::primary(SharedString::from(format!("memory-save-{ix}")), "Save")
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            let Some((_, input)) = this.editing.take() else {
-                                return;
-                            };
-                            let (id, text) = (id.clone(), input.read(cx).value().to_string());
-                            this.run(window, cx, move |link, paths| {
-                                link.memory(paths).edit(&id, &text).map(|_| ())
-                            });
-                        })),
+                    PillButton::primary(
+                        SharedString::from(format!("memory-save-{ix}")),
+                        tr(cx, T::Save),
+                    )
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        let Some((_, input)) = this.editing.take() else {
+                            return;
+                        };
+                        let (id, text) = (id.clone(), input.read(cx).value().to_string());
+                        this.run(window, cx, move |link, paths| {
+                            link.memory(paths).edit(&id, &text).map(|_| ())
+                        });
+                    })),
                 )
             } else {
                 let (edit, delete) = (line.clone(), line.id.clone());
@@ -340,7 +351,7 @@ impl InstructionsSheet {
                     .child(
                         PillButton::secondary(
                             SharedString::from(format!("memory-edit-{ix}")),
-                            "Edit",
+                            tr(cx, T::Edit),
                         )
                         .on_click(cx.listener(
                             move |this, _, window, cx| {
@@ -351,7 +362,7 @@ impl InstructionsSheet {
                     .child(
                         PillButton::danger(
                             SharedString::from(format!("memory-delete-{ix}")),
-                            "Delete",
+                            tr(cx, T::Delete),
                         )
                         .on_click(cx.listener(
                             move |this, _, window, cx| {
@@ -381,7 +392,7 @@ impl InstructionsSheet {
                     ),
                 )
                 .child(
-                    PillButton::secondary("memory-add", "Add")
+                    PillButton::secondary("memory-add", tr(cx, T::Add))
                         .disabled(full)
                         .on_click(cx.listener(|this, _, window, cx| this.add_line(window, cx))),
                 ),
@@ -398,7 +409,7 @@ impl InstructionsSheet {
         let mut out = div()
             .flex()
             .flex_col()
-            .child(setting_heading(theme, "OTHER AGENTS’ INSTRUCTION FILES"));
+            .child(setting_heading(theme, tr(cx, T::OtherFilesHeading)));
         let waiting: Vec<(String, String)> = files
             .iter()
             .filter(|f| f.state != FileState::Allowed)
@@ -406,16 +417,11 @@ impl InstructionsSheet {
             .collect();
         let asking = files.iter().filter(|f| f.state == FileState::Ask).count();
         let note = if files.is_empty() {
-            "This project has none (CLAUDE.md, GEMINI.md, Copilot’s and Cursor’s rules, .agents, .pi, .qoder and the like).".to_owned()
+            tr(cx, T::NoOtherFiles).to_owned()
+        } else if asking > 0 {
+            tr_fill(cx, T::OtherFilesHelpWaiting, &[("n", &asking)])
         } else {
-            format!(
-                "Local agents read these files as instructions. They came with the project or changed outside Spectrum, so an Isolated session leaves them out of the agent’s copy until you allow them as they are; a change asks again.{}",
-                if asking > 0 {
-                    format!(" {asking} waiting for your choice.")
-                } else {
-                    String::new()
-                }
-            )
+            tr(cx, T::OtherFilesHelp).to_owned()
         };
         let (allow_all, leave_all) = (waiting.clone(), waiting.clone());
         out = out.child(
@@ -436,26 +442,30 @@ impl InstructionsSheet {
                 )
                 .when(!waiting.is_empty(), |d| {
                     d.child(
-                        PillButton::secondary("instruction-files-leave-all", "Leave all out")
-                            .on_click(cx.listener(move |this, _, window, cx| {
+                        PillButton::secondary(
+                            "instruction-files-leave-all",
+                            tr(cx, T::LeaveAllOut),
+                        )
+                        .on_click(cx.listener(
+                            move |this, _, window, cx| {
                                 this.choose(Choice::Leave, leave_all.clone(), window, cx);
-                            })),
+                            },
+                        )),
                     )
                     .child(
-                        PillButton::primary("instruction-files-allow-all", "Allow all").on_click(
-                            cx.listener(move |this, _, window, cx| {
+                        PillButton::primary("instruction-files-allow-all", tr(cx, T::AllowAll))
+                            .on_click(cx.listener(move |this, _, window, cx| {
                                 this.choose(Choice::Allow, allow_all.clone(), window, cx);
-                            }),
-                        ),
+                            })),
                     )
                 }),
         );
         for (ix, file) in files.iter().enumerate() {
-            let readers: Vec<&str> = file.read_by.iter().map(|id| agent_name(id)).collect();
+            let readers: Vec<&str> = file.read_by.iter().map(|id| agent_name(id, cx)).collect();
             let (ok, state) = match file.state {
-                FileState::Allowed => (true, "Allowed"),
-                FileState::Left => (false, "Left out"),
-                FileState::Ask => (false, "New"),
+                FileState::Allowed => (true, tr(cx, T::FileAllowed)),
+                FileState::Left => (false, tr(cx, T::FileLeftOut)),
+                FileState::Ask => (false, tr(cx, T::FileNew)),
             };
             let one = vec![(file.path.clone(), file.hash.clone())];
             let other = one.clone();
@@ -492,7 +502,11 @@ impl InstructionsSheet {
                                 div()
                                     .text_size(px(11.))
                                     .text_color(theme.text_tertiary)
-                                    .child(format!("Read by {}", joined(&readers))),
+                                    .child(tr_fill(
+                                        cx,
+                                        T::ReadBy,
+                                        &[("names", &joined(&readers, cx))],
+                                    )),
                             ),
                     )
                     .child(status_chip(theme, ok, state))
@@ -500,7 +514,7 @@ impl InstructionsSheet {
                         d.child(
                             PillButton::secondary(
                                 SharedString::from(format!("instruction-allow-{ix}")),
-                                "Allow",
+                                tr(cx, T::Allow),
                             )
                             .on_click(cx.listener(
                                 move |this, _, window, cx| {
@@ -513,7 +527,7 @@ impl InstructionsSheet {
                         d.child(
                             PillButton::secondary(
                                 SharedString::from(format!("instruction-leave-{ix}")),
-                                "Leave out",
+                                tr(cx, T::LeaveOut),
                             )
                             .on_click(cx.listener(
                                 move |this, _, window, cx| {
@@ -537,7 +551,7 @@ impl Render for InstructionsSheet {
                 .pb(px(16.))
                 .text_size(px(12.))
                 .text_color(theme.text_tertiary)
-                .child("Reading…")
+                .child(tr(cx, T::Reading))
                 .into_any_element(),
             Some(read) => {
                 let body = div()
@@ -565,7 +579,7 @@ impl Render for InstructionsSheet {
                 "instructions-sheet",
                 &theme,
                 620.,
-                "Project instructions",
+                tr(cx, T::ProjectInstructions),
                 move |_, cx| {
                     let _ = this.update(cx, |_, cx| cx.emit(InstructionsEvent::Close));
                 },
@@ -577,7 +591,7 @@ impl Render for InstructionsSheet {
                     .child(body)
                     .child(spectrum_ui::sheet_actions([PillButton::primary(
                         "instructions-done",
-                        "Done",
+                        tr(cx, T::Done),
                     )
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(InstructionsEvent::Close)))
                     .into_any_element()])),

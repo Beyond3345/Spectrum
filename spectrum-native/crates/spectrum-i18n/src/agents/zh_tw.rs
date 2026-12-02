@@ -456,5 +456,130 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::SupportUntested => "未經測試",
         Key::SupportSupportedMeaning => "已在 Spectrum 的隔離環境中用於實際任務。",
         Key::SupportUntestedMeaning => "Spectrum 可以啟動它，但尚未在隔離環境中用於實際任務。",
+        // The workspace's agent and Assistant, the Assistant panel, instructions
+        Key::SelectedLine => "已選取 {lines} 行",
+        Key::SelectedLines => "已選取 {lines} 行",
+        Key::SelectedNameLine => "{name} · 已選取 {lines} 行",
+        Key::SelectedNameLines => "{name} · 已選取 {lines} 行",
+        Key::AddedTodo => "已新增待辦事項",
+        Key::AddedTodos => "已新增 {n} 個待辦事項",
+        Key::RestoreAsk => "要將專案還原到這些 AI 變更之前嗎？",
+        Key::RestoreDetail => {
+            "你的檔案會回到這個檢查點時的樣子。目前的內容會先儲存為檢查點，讓你之後可以回來。"
+        }
+        Key::RestoredCheckpoint => "已還原檢查點",
+        Key::CouldNotWrite => "無法寫入 {path}",
+        Key::AgentIsWorking => "代理程式正在處理",
+        Key::ReviewWhenFinished => "請等它完成後再審閱這些變更。",
+        Key::PartChanged => "這部分在建議之後已有變更",
+        Key::AskAgain => "請再請助理針對目前的文字提出變更。",
+        Key::EffortDefault => "預設",
+        Key::EffortMed => "中",
+        Key::ReferencesHelper => "參考文獻助手",
+        Key::Close => "關閉",
+        Key::Translate => "翻譯",
+        Key::Scope => "範圍",
+        Key::ScopeSelection => "選取範圍或目前檔案",
+        Key::ScopeProject => "整個專案（Spectrum 代理程式）",
+        Key::Polish => "潤飾",
+        Key::Rewrite => "改寫",
+        Key::Restructure => "調整結構",
+        Key::ExplainErrors => "解釋錯誤",
+        Key::ThinkingNow => "正在思考⋯",
+        Key::PreparingChanges => "正在準備變更⋯",
+        Key::CutOff => "回答因輸出上限而被截斷。",
+        Key::ContinueInAgent => "在 Spectrum 代理程式中繼續",
+        Key::DoesNotBuild => "套用變更後，文件無法編譯。",
+        Key::AssistantEmpty => {
+            "詢問開啟中的檔案、選取範圍或編譯記錄。變更會顯示在編輯器中，由你接受或拒絕。"
+        }
+        Key::ReviewSideBySide => "並排審閱",
+        Key::AssistantPlaceholder => "詢問這個檔案，或選擇上方的快速動作",
+        Key::SearchChats => "搜尋對話",
+        Key::OpenFileFirst => "請先開啟檔案。",
+        Key::NoCompileLog => "還沒有編譯記錄。請先編譯。",
+        Key::Stopped => "已停止。",
+        Key::NoChangesOffered => "這個回答沒有提供任何變更。",
+        Key::EmptyAnswer => "模型傳回了空白的回答。",
+        Key::PlacedOne => "「{file}」中有 1 項變更，已顯示在編輯器中，由你接受或拒絕。",
+        Key::PlacedMany => "「{file}」中有 {n} 項變更，已顯示在編輯器中，由你接受或拒絕。",
+        Key::UnplacedOne => "有 1 項變更無法放入：它要變更的文字已不在目前的「{file}」中。",
+        Key::UnplacedMany => "有 {n} 項變更無法放入：它們要變更的文字已不在目前的「{file}」中。",
+        Key::TwoSentences => "{first}{second}",
+        Key::AlreadySettled => "這些變更都已處理完畢。",
+        Key::MovedOne => "1 項變更已移到 PDF 旁的代理程式審閱中。",
+        Key::MovedMany => "{n} 項變更已移到 PDF 旁的代理程式審閱中。",
+        Key::CreateFileAsk => "要建立 {file} 嗎？",
+        Key::CreateFileDetail => {
+            "放在專案最上層的簡短檔案，寫下你給代理程式的長期指示：拼字、風格、絕對不能動的地方。每次請求時都會提供給助理和 Spectrum 代理程式，大多數本機代理程式也會自行讀取。你可以自由編輯。"
+        }
+        Key::Create => "建立",
+        Key::DefaultInstructions => "預設指示",
+        Key::EditPersonas => "編輯角色⋯",
+        Key::CreateAgentsMdTip => "建立 AGENTS.md：你在這個專案中給代理程式的長期指示",
+        Key::AgentsMdInUseAssistant => "AGENTS.md 使用中：每次請求都會提供給助理",
+        Key::AgentsMdInUseAgent => "AGENTS.md 使用中：每次請求都會提供給代理程式",
+        Key::AgentsMdUnusedAssistant => {
+            "AGENTS.md 是隨專案而來，或在 Spectrum 之外被修改過：在你使用它之前，不會提供給助理"
+        }
+        Key::AgentsMdUnusedAgent => {
+            "AGENTS.md 是隨專案而來，或在 Spectrum 之外被修改過：在你使用它之前，不會提供給代理程式"
+        }
+        Key::UseIt => "使用",
+        Key::SkillChipTip => "這個技能會隨下一則訊息送出；按一下即可移除",
+        Key::MemoryTip => "專案指示與記憶：AGENTS.md、記住的內容、其他代理程式的檔案",
+        Key::Memory => "記憶",
+        Key::NoSkillsOn => "這個專案沒有開啟任何技能。請到「設定 › 技能」中開啟。",
+        Key::NoSkillNamed => "沒有這個名稱的技能。",
+        Key::ReviewBarLabel => {
+            "審閱助理的變更：J 和 K 移動，A 接受，R 拒絕，E 編輯，Escape 回到文字。顯示 {n} 項。"
+        }
+        Key::OneChangeToReview => "1 項變更待審閱",
+        Key::ChangesToReview => "{n} 項變更待審閱",
+        Key::KeyMove => "移動",
+        Key::KeyAccept => "接受",
+        Key::KeyReject => "拒絕",
+        Key::KeyEdit => "編輯",
+        Key::TheSpectrumAgent => "Spectrum 代理程式",
+        Key::ListAnd => "{rest} 和 {last}",
+        Key::MemoryPlaceholder => "一行要讓助理和代理程式記住的內容",
+        Key::NoneYet => "尚無",
+        Key::InUse => "使用中",
+        Key::NotInUse => "未使用",
+        Key::AgentsMdNoneHelp => {
+            "放在專案最上層的簡短檔案，寫下你給代理程式的長期指示：拼字、風格、絕對不能動的地方。"
+        }
+        Key::AgentsMdInUseHelp => {
+            "每次請求時都會提供給助理和 Spectrum 代理程式；大多數本機代理程式也會自行讀取。"
+        }
+        Key::AgentsMdUnusedHelp => {
+            "它是隨專案而來，或在 Spectrum 之外被修改過，所以在你讀過並選擇「使用」之前，不會提供給助理。"
+        }
+        Key::Open => "開啟",
+        Key::OnlyFirstChars => "只會提供前 {n} 個字元。",
+        Key::RememberedHeading => "為這個專案記住的內容 · {n} / {max}",
+        Key::MemoryHelp => {
+            "只儲存在這台電腦上，每行最多 {max} 個字元。代理程式建議的內容，只有在你加入後才會保留。"
+        }
+        Key::Save => "儲存",
+        Key::OtherFilesHeading => "其他代理程式的指示檔案",
+        Key::NoOtherFiles => {
+            "這個專案沒有這類檔案（CLAUDE.md、GEMINI.md、Copilot 和 Cursor 的規則、.agents、.pi、.qoder 等）。"
+        }
+        Key::OtherFilesHelp => {
+            "本機代理程式會把這些檔案當作指示讀取。它們是隨專案而來，或在 Spectrum 之外被修改過，所以在你允許目前的內容之前，隔離工作階段不會把它們放進代理程式的副本；內容變更時會再次詢問。"
+        }
+        Key::OtherFilesHelpWaiting => {
+            "本機代理程式會把這些檔案當作指示讀取。它們是隨專案而來，或在 Spectrum 之外被修改過，所以在你允許目前的內容之前，隔離工作階段不會把它們放進代理程式的副本；內容變更時會再次詢問。有 {n} 個檔案等你決定。"
+        }
+        Key::LeaveAllOut => "全部排除",
+        Key::AllowAll => "全部允許",
+        Key::FileAllowed => "已允許",
+        Key::FileLeftOut => "已排除",
+        Key::FileNew => "新的",
+        Key::ReadBy => "讀取者：{names}",
+        Key::LeaveOut => "排除",
+        Key::Reading => "正在讀取⋯",
+        Key::ProjectInstructions => "專案指示",
     })
 }

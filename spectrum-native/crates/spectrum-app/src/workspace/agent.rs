@@ -17,7 +17,8 @@ use spectrum_compile::CompileStatus;
 use spectrum_core::todos::{Placement, TodoLink};
 use spectrum_editor::{EditKind, Transaction};
 use spectrum_theme::SpectrumTheme;
-use spectrum_ui::{Tone, confirm, show_notice};
+use spectrum_ui::i18n::agents::Key as T;
+use spectrum_ui::{Tone, confirm, show_notice, tr, tr_fill};
 
 use super::WorkspaceView;
 use super::compile::slashed;
@@ -87,9 +88,14 @@ impl WorkspaceView {
                 + 1;
             Some((
                 text,
-                format!(
-                    "{lines} {} selected",
-                    if lines == 1 { "line" } else { "lines" }
+                tr_fill(
+                    cx,
+                    if lines == 1 {
+                        T::SelectedLine
+                    } else {
+                        T::SelectedLines
+                    },
+                    &[("lines", &lines)],
                 ),
             ))
         });
@@ -229,9 +235,9 @@ impl WorkspaceView {
                 });
                 let notice = spectrum_core::UserNotice::new(
                     if n == 1 {
-                        "Added a to-do".to_owned()
+                        tr(cx, T::AddedTodo).to_owned()
                     } else {
-                        format!("Added {n} to-dos")
+                        tr_fill(cx, T::AddedTodos, &[("n", &n)])
                     },
                     "",
                 );
@@ -289,9 +295,12 @@ impl WorkspaceView {
                 .chain(request.bytes.into_iter().map(|(path, b)| (path, Some(b))))
                 .collect();
             let root2 = root.clone();
+            let locale = cx
+                .update(|_, cx| spectrum_ui::locale(cx))
+                .unwrap_or_default();
             let written = cx
                 .background_executor()
-                .spawn(async move { write_closed(&root2, disk) })
+                .spawn(async move { write_closed(&root2, disk, locale) })
                 .await;
             let _ = this.update_in(cx, |this, window, cx| {
                 if let Err(err) = written {
@@ -384,12 +393,17 @@ impl WorkspaceView {
     /// A Restore row: the project back to the checkpoint, after asking (a safety checkpoint first).
     fn restore_checkpoint(id: u64, window: &mut Window, cx: &mut Context<Self>) {
         let weak = cx.entity().downgrade();
+        let (ask, detail, restore) = (
+            tr(cx, T::RestoreAsk),
+            tr(cx, T::RestoreDetail),
+            tr(cx, T::Restore),
+        );
         confirm(
             window,
             cx,
-            "Restore the project to before these AI changes?".into(),
-            "Your files go back to how they were at this checkpoint. What’s there now is saved as a checkpoint first, so you can come back to it.".into(),
-            "Restore".into(),
+            ask.into(),
+            detail.into(),
+            restore.into(),
             move |window, cx| {
                 let _ = weak.update(cx, |this, cx| {
                     let saved = this.save_all(window, cx);
@@ -402,12 +416,15 @@ impl WorkspaceView {
                             .await;
                         let _ = this.update_in(cx, |this, window, cx| {
                             match done {
-                                Ok(_) => show_notice(
-                                    window,
-                                    cx,
-                                    &spectrum_core::UserNotice::new("Restored the checkpoint", ""),
-                                    Tone::Success,
-                                ),
+                                Ok(_) => {
+                                    let done = tr(cx, T::RestoredCheckpoint);
+                                    show_notice(
+                                        window,
+                                        cx,
+                                        &spectrum_core::UserNotice::new(done, ""),
+                                        Tone::Success,
+                                    );
+                                }
                                 Err(err) => show_notice(window, cx, &err.notice(), Tone::Error),
                             }
                             this.refresh(window, cx);
@@ -681,7 +698,9 @@ fn page_png_blocking(pdf: &Path, page: usize) -> Option<Vec<u8>> {
 fn write_closed(
     root: &Path,
     writes: Vec<(String, Option<Vec<u8>>)>,
+    locale: spectrum_ui::Locale,
 ) -> Result<(), spectrum_core::UserNotice> {
+    use spectrum_ui::Message as _;
     for (path, content) in writes {
         let rel = Path::new(&path);
         match content {
@@ -690,7 +709,7 @@ fn write_closed(
                 if let Some(dir) = abs.parent() {
                     std::fs::create_dir_all(dir).map_err(|e| {
                         spectrum_core::UserNotice::new(
-                            format!("Couldn’t write {path}"),
+                            T::CouldNotWrite.fill(locale, &[("path", &path)]),
                             e.to_string(),
                         )
                     })?;

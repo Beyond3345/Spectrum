@@ -469,5 +469,140 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::SupportUntestedMeaning => {
             "Spectrum can start it, but it has not been used for real tasks in isolation."
         }
+        // The workspace's agent and Assistant, the Assistant panel, instructions
+        Key::SelectedLine => "{lines} line selected",
+        Key::SelectedLines => "{lines} lines selected",
+        Key::SelectedNameLine => "{name} · {lines} line selected",
+        Key::SelectedNameLines => "{name} · {lines} lines selected",
+        Key::AddedTodo => "Added a to-do",
+        Key::AddedTodos => "Added {n} to-dos",
+        Key::RestoreAsk => "Restore the project to before these AI changes?",
+        Key::RestoreDetail => {
+            "Your files go back to how they were at this checkpoint. What’s there now is saved as a checkpoint first, so you can come back to it."
+        }
+        Key::RestoredCheckpoint => "Restored the checkpoint",
+        Key::CouldNotWrite => "Couldn’t write {path}",
+        Key::AgentIsWorking => "The agent is working",
+        Key::ReviewWhenFinished => "Review these changes once it has finished.",
+        Key::PartChanged => "That part changed since the suggestion",
+        Key::AskAgain => "Ask the Assistant again for a change to the text as it is now.",
+        Key::EffortDefault => "Default",
+        Key::EffortMed => "Med",
+        Key::ReferencesHelper => "References Helper",
+        Key::Close => "Close",
+        Key::Translate => "Translate",
+        Key::Scope => "Scope",
+        Key::ScopeSelection => "Selection or current file",
+        Key::ScopeProject => "Whole project (Spectrum agent)",
+        Key::Polish => "Polish",
+        Key::Rewrite => "Rewrite",
+        Key::Restructure => "Restructure",
+        Key::ExplainErrors => "Explain errors",
+        Key::ThinkingNow => "Thinking…",
+        Key::PreparingChanges => "Preparing changes…",
+        Key::CutOff => "Answer cut off by the output limit.",
+        Key::ContinueInAgent => "Continue in Spectrum agent",
+        Key::DoesNotBuild => "The document doesn’t build after the applied changes.",
+        Key::AssistantEmpty => {
+            "Ask about the open file, its selection or the compile log. Changes show in the editor for you to accept or reject."
+        }
+        Key::ReviewSideBySide => "Review side by side",
+        Key::AssistantPlaceholder => "Ask about this file, or pick a quick action above",
+        Key::SearchChats => "Search chats",
+        Key::OpenFileFirst => "Open a file first.",
+        Key::NoCompileLog => "There’s no compile log yet. Compile first.",
+        Key::Stopped => "Stopped.",
+        Key::NoChangesOffered => "The answer had no changes to offer.",
+        Key::EmptyAnswer => "The model sent an empty answer.",
+        Key::PlacedOne => "1 change in {file}, shown in the editor to accept or reject.",
+        Key::PlacedMany => "{n} changes in {file}, shown in the editor to accept or reject.",
+        Key::UnplacedOne => {
+            "1 change couldn’t be placed: the text it changes isn’t in {file} as it is now."
+        }
+        Key::UnplacedMany => {
+            "{n} changes couldn’t be placed: the text they change isn’t in {file} as it is now."
+        }
+        Key::TwoSentences => "{first} {second}",
+        Key::AlreadySettled => "These changes are already settled.",
+        Key::MovedOne => "1 change moved to the agent’s review, beside the PDF.",
+        Key::MovedMany => "{n} changes moved to the agent’s review, beside the PDF.",
+        Key::CreateFileAsk => "Create {file}?",
+        Key::CreateFileDetail => {
+            "A short file at the top of the project for your standing instructions to agents: spelling, style, what never to touch. The assistant and the Spectrum agent are given it with every request, and most local agents read it themselves. It’s yours to edit."
+        }
+        Key::Create => "Create",
+        Key::DefaultInstructions => "Default instructions",
+        Key::EditPersonas => "Edit personas…",
+        Key::CreateAgentsMdTip => {
+            "Create AGENTS.md: your standing instructions to agents in this project"
+        }
+        Key::AgentsMdInUseAssistant => {
+            "AGENTS.md is in use: the assistant is given it with every request"
+        }
+        Key::AgentsMdInUseAgent => "AGENTS.md is in use: the agent is given it with every request",
+        Key::AgentsMdUnusedAssistant => {
+            "AGENTS.md came with the project or changed outside Spectrum: it isn’t given to the assistant until you use it"
+        }
+        Key::AgentsMdUnusedAgent => {
+            "AGENTS.md came with the project or changed outside Spectrum: it isn’t given to the agent until you use it"
+        }
+        Key::UseIt => "Use it",
+        Key::SkillChipTip => "This skill goes with the next message; click to drop it",
+        Key::MemoryTip => {
+            "Project instructions and memory: AGENTS.md, remembered lines, other agents’ files"
+        }
+        Key::Memory => "Memory",
+        Key::NoSkillsOn => "No skills are on in this project. Switch them on in Settings › Skills.",
+        Key::NoSkillNamed => "No skill has that name.",
+        Key::ReviewBarLabel => {
+            "Review the Assistant’s changes: J and K move, A accepts, R rejects, E edits, Escape goes back to the text. {n} shown."
+        }
+        Key::OneChangeToReview => "1 change to review",
+        Key::ChangesToReview => "{n} changes to review",
+        Key::KeyMove => "move",
+        Key::KeyAccept => "accept",
+        Key::KeyReject => "reject",
+        Key::KeyEdit => "edit",
+        Key::TheSpectrumAgent => "the Spectrum agent",
+        Key::ListAnd => "{rest} and {last}",
+        Key::MemoryPlaceholder => "A line for the assistant and the agent to remember",
+        Key::NoneYet => "None yet",
+        Key::InUse => "In use",
+        Key::NotInUse => "Not in use",
+        Key::AgentsMdNoneHelp => {
+            "A short file at the top of the project for your standing instructions to agents: spelling, style, what never to touch."
+        }
+        Key::AgentsMdInUseHelp => {
+            "Given to the assistant and the Spectrum agent with every request; most local agents read it themselves."
+        }
+        Key::AgentsMdUnusedHelp => {
+            "It came with the project or changed outside Spectrum, so it isn’t given to the assistant until you’ve read it and chosen Use it."
+        }
+        Key::Open => "Open",
+        Key::OnlyFirstChars => "Only its first {n} characters are given.",
+        Key::RememberedHeading => "REMEMBERED FOR THIS PROJECT · {n} OF {max}",
+        Key::MemoryHelp => {
+            "Kept on this computer only, one line of up to {max} characters each. A line the agent suggests is kept only when you add it."
+        }
+        Key::Save => "Save",
+        Key::OtherFilesHeading => "OTHER AGENTS’ INSTRUCTION FILES",
+        Key::NoOtherFiles => {
+            "This project has none (CLAUDE.md, GEMINI.md, Copilot’s and Cursor’s rules, .agents, .pi, .qoder and the like)."
+        }
+        Key::OtherFilesHelp => {
+            "Local agents read these files as instructions. They came with the project or changed outside Spectrum, so an Isolated session leaves them out of the agent’s copy until you allow them as they are; a change asks again."
+        }
+        Key::OtherFilesHelpWaiting => {
+            "Local agents read these files as instructions. They came with the project or changed outside Spectrum, so an Isolated session leaves them out of the agent’s copy until you allow them as they are; a change asks again. {n} waiting for your choice."
+        }
+        Key::LeaveAllOut => "Leave all out",
+        Key::AllowAll => "Allow all",
+        Key::FileAllowed => "Allowed",
+        Key::FileLeftOut => "Left out",
+        Key::FileNew => "New",
+        Key::ReadBy => "Read by {names}",
+        Key::LeaveOut => "Leave out",
+        Key::Reading => "Reading…",
+        Key::ProjectInstructions => "Project instructions",
     }
 }

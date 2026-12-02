@@ -771,5 +771,202 @@ crate::area! {
         SupportSupportedMeaning,
         /// What Untested means.
         SupportUntestedMeaning,
+        // The workspace's agent and Assistant, the Assistant panel, instructions
+        /// The agent's selection chip.
+        SelectedLine,
+        /// The agent's selection chip.
+        SelectedLines,
+        /// The Assistant's selection chip.
+        SelectedNameLine,
+        /// The Assistant's selection chip.
+        SelectedNameLines,
+        /// A notice.
+        AddedTodo,
+        /// A notice.
+        AddedTodos,
+        /// Asks before restoring a checkpoint.
+        RestoreAsk,
+        /// Asks before restoring a checkpoint.
+        RestoreDetail,
+        /// A notice.
+        RestoredCheckpoint,
+        /// A notice: a file the agent's change couldn't write.
+        CouldNotWrite,
+        /// A notice.
+        AgentIsWorking,
+        /// A notice's line.
+        ReviewWhenFinished,
+        /// A notice.
+        PartChanged,
+        /// A notice's line.
+        AskAgain,
+        /// The Assistant's effort word.
+        EffortDefault,
+        /// The Assistant's effort word.
+        EffortMed,
+        /// The Assistant panel's second tab.
+        ReferencesHelper,
+        /// Closes the panel.
+        Close,
+        /// The Assistant's quick action menu.
+        Translate,
+        /// The Translate menu's heading.
+        Scope,
+        /// The Translate menu's item.
+        ScopeSelection,
+        /// The Translate menu's item.
+        ScopeProject,
+        /// A quick action.
+        Polish,
+        /// A quick action.
+        Rewrite,
+        /// A quick action.
+        Restructure,
+        /// A quick action.
+        ExplainErrors,
+        /// While the answer hasn't started.
+        ThinkingNow,
+        /// While the answer writes its changes.
+        PreparingChanges,
+        /// Under an answer that was cut short.
+        CutOff,
+        /// The Assistant's button.
+        ContinueInAgent,
+        /// The fix card's line.
+        DoesNotBuild,
+        /// The Assistant before a chat.
+        AssistantEmpty,
+        /// Under an answer's changes.
+        ReviewSideBySide,
+        /// The Assistant's message box.
+        AssistantPlaceholder,
+        /// The history's search box.
+        SearchChats,
+        /// The Assistant's error.
+        OpenFileFirst,
+        /// The Assistant's error.
+        NoCompileLog,
+        /// An answer stopped before it said anything.
+        Stopped,
+        /// Under an answer.
+        NoChangesOffered,
+        /// The Assistant's error.
+        EmptyAnswer,
+        /// Under an answer.
+        PlacedOne,
+        /// Under an answer.
+        PlacedMany,
+        /// Under an answer.
+        UnplacedOne,
+        /// Under an answer.
+        UnplacedMany,
+        /// Two sentences one after the other.
+        TwoSentences,
+        /// Under an answer.
+        AlreadySettled,
+        /// Under an answer.
+        MovedOne,
+        /// Under an answer.
+        MovedMany,
+        /// Asks before creating the instructions file.
+        CreateFileAsk,
+        /// Asks before creating the instructions file.
+        CreateFileDetail,
+        /// Creates the instructions file.
+        Create,
+        /// The persona chip with no persona.
+        DefaultInstructions,
+        /// The persona menu's item.
+        EditPersonas,
+        /// The AGENTS.md chip's tooltip.
+        CreateAgentsMdTip,
+        /// The Assistant's AGENTS.md chip's tooltip.
+        AgentsMdInUseAssistant,
+        /// The agent's AGENTS.md chip's tooltip.
+        AgentsMdInUseAgent,
+        /// The Assistant's AGENTS.md chip's tooltip.
+        AgentsMdUnusedAssistant,
+        /// The agent's AGENTS.md chip's tooltip.
+        AgentsMdUnusedAgent,
+        /// Approves AGENTS.md.
+        UseIt,
+        /// The skill chip's tooltip.
+        SkillChipTip,
+        /// The Memory chip's tooltip.
+        MemoryTip,
+        /// The Memory chip.
+        Memory,
+        /// The / menu with no skills.
+        NoSkillsOn,
+        /// The / menu with no match.
+        NoSkillNamed,
+        /// The Assistant's review bar, for a screen reader.
+        ReviewBarLabel,
+        /// The Assistant's review bar.
+        OneChangeToReview,
+        /// The Assistant's review bar.
+        ChangesToReview,
+        /// The review bar: what J K do.
+        KeyMove,
+        /// The review bar: what A does.
+        KeyAccept,
+        /// The review bar: what R does.
+        KeyReject,
+        /// The review bar: what E does.
+        KeyEdit,
+        /// An agent that reads a file.
+        TheSpectrumAgent,
+        /// Names joined: the last after “and”.
+        ListAnd,
+        /// The box for a new remembered line.
+        MemoryPlaceholder,
+        /// AGENTS.md's state.
+        NoneYet,
+        /// AGENTS.md's state.
+        InUse,
+        /// AGENTS.md's state.
+        NotInUse,
+        /// AGENTS.md's row.
+        AgentsMdNoneHelp,
+        /// AGENTS.md's row.
+        AgentsMdInUseHelp,
+        /// AGENTS.md's row.
+        AgentsMdUnusedHelp,
+        /// Opens AGENTS.md.
+        Open,
+        /// AGENTS.md is too long.
+        OnlyFirstChars,
+        /// The remembered lines' heading.
+        RememberedHeading,
+        /// Under the heading.
+        MemoryHelp,
+        /// Saves a remembered line.
+        Save,
+        /// The other agents' files' heading.
+        OtherFilesHeading,
+        /// Under the heading.
+        NoOtherFiles,
+        /// Under the heading.
+        OtherFilesHelp,
+        /// Under the heading, with files waiting.
+        OtherFilesHelpWaiting,
+        /// Leaves every file out.
+        LeaveAllOut,
+        /// Allows every file.
+        AllowAll,
+        /// A file's state.
+        FileAllowed,
+        /// A file's state.
+        FileLeftOut,
+        /// A file's state.
+        FileNew,
+        /// Which agents read a file.
+        ReadBy,
+        /// Leaves one file out.
+        LeaveOut,
+        /// While the sheet reads.
+        Reading,
+        /// The sheet's title.
+        ProjectInstructions,
     }
 }
