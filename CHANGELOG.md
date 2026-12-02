@@ -2,6 +2,13 @@
 
 This file records the changes in Spectrum. Version 1.0.0 is the first release of the fork, so its entries are given relative to the last state of [OpenPrism](https://github.com/OpenDCAI/OpenPrism) in February 2026.
 
+## 3.0.3 (2 December 2026)
+
+### Fixed
+
+- Windows: in-app self-update now renames existing files aside before placing updated files (clearing read-only attributes and retrying transient locks for up to 4 s), preventing `Access is denied (os error 5)` rollbacks when a helper process or Defender still holds a handle
+- Windows: prevented double-clicking "Restart to Update" from spawning two competing setup processes
+
 ## 3.0.2 (2 December 2026)
 
 ### Fixed
