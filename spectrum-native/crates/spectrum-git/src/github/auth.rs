@@ -3,6 +3,8 @@
 //! system keystore (Keychain / DPAPI, spectrum-core's), held under the name `github`. A 2.8 token found in
 //! github.json moves into the keystore the first time it's read, and leaves the file.
 
+use spectrum_core::notice_text;
+use spectrum_core::notices::git::Key as K;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
@@ -183,17 +185,13 @@ impl<'a, S: SecretStore> GitHubAuth<'a, S> {
         let token = input.trim();
         if !(20..=255).contains(&token.len()) || !token.bytes().all(|b| (0x21..=0x7e).contains(&b))
         {
-            return Err(GitError::Refused(
-                "That doesn’t look like a GitHub token.".into(),
-            ));
+            return Err(GitError::Refused(notice_text(K::NotAToken).into()));
         }
         let account = GitHub::with_bases(api, web, token)?
             .user()
             .await
             .map_err(|e| match e {
-                GitError::SignInAgain => {
-                    GitError::Refused("GitHub didn’t accept that token.".into())
-                }
+                GitError::SignInAgain => GitError::Refused(notice_text(K::TokenRefused).into()),
                 other => other,
             })?;
         self.save(token, &account)?;

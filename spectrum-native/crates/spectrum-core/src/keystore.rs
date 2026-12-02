@@ -5,6 +5,8 @@
 
 mod system;
 
+use crate::notice_text;
+use crate::notices::Key as K;
 use std::collections::BTreeMap;
 use std::collections::HashSet;
 
@@ -109,7 +111,7 @@ impl<S: SecretStore> KeyStore<S> {
 
     fn load<'a>(&self, cache: &'a mut Option<KeyFile>) -> Result<&'a mut KeyFile, CoreError> {
         if cache.is_none() {
-            let unreadable = || store_error("Spectrum’s keys in the keychain can’t be read.");
+            let unreadable = || store_error(notice_text(K::KeysUnreadable));
             let parsed: Option<Value> = match self.store.read()? {
                 Some(text) if !text.is_empty() => {
                     let bytes = BASE64.decode(text.trim()).map_err(|_| unreadable())?;
@@ -136,19 +138,17 @@ impl<S: SecretStore> KeyStore<S> {
         }
         cache
             .as_mut()
-            .ok_or_else(|| store_error("Spectrum’s keys couldn’t be loaded."))
+            .ok_or_else(|| store_error(notice_text(K::KeysNotLoaded)))
     }
 
     fn save(&self, cache: &mut Option<KeyFile>, next: KeyFile) -> Result<(), CoreError> {
-        let json = serde_json::to_vec(&next)
-            .map_err(|_| store_error("Spectrum couldn’t save its keys."))?;
+        let json =
+            serde_json::to_vec(&next).map_err(|_| store_error(notice_text(K::KeysNotSaved)))?;
         let text = BASE64.encode(json);
         self.store.write(&text)?;
         // read back: the keychain has been seen to report success without storing
         if self.store.read()?.as_deref() != Some(text.as_str()) {
-            return Err(store_error(
-                "Spectrum couldn’t save keys in the keychain: what it saved didn’t read back.",
-            ));
+            return Err(store_error(notice_text(K::KeysDidntReadBack)));
         }
         *cache = Some(next);
         Ok(())
@@ -210,15 +210,22 @@ impl<S: SecretStore> KeyStore<S> {
                 Value::String(s) => match ref_id(&s) {
                     Some(id) => Value::String(
                         keys.get(id)
-                            .ok_or_else(|| store_error("A key saved in the keychain is missing. Type it again in Settings."))?
+                            .ok_or_else(|| store_error(notice_text(K::KeyMissing)))?
                             .value
                             .clone(),
                     ),
                     None => Value::String(s),
                 },
-                Value::Array(items) => Value::Array(items.into_iter().map(|x| swap(x, keys)).collect::<Result<_, _>>()?),
+                Value::Array(items) => Value::Array(
+                    items
+                        .into_iter()
+                        .map(|x| swap(x, keys))
+                        .collect::<Result<_, _>>()?,
+                ),
                 Value::Object(map) => Value::Object(
-                    map.into_iter().map(|(k, x)| Ok((k, swap(x, keys)?))).collect::<Result<_, CoreError>>()?,
+                    map.into_iter()
+                        .map(|(k, x)| Ok((k, swap(x, keys)?)))
+                        .collect::<Result<_, CoreError>>()?,
                 ),
                 other => other,
             })

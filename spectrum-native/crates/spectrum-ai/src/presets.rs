@@ -9,6 +9,20 @@ use std::sync::LazyLock;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+/// A preset's note, a region's label or a model's note in the UI's language (its own words where it
+/// has none there, as a live model's are).
+pub fn note_words(note: &str) -> String {
+    use spectrum_core::notices::ai::Key as K;
+    use spectrum_i18n::{Locale, Message as _};
+    K::ALL
+        .iter()
+        .find(|k| k.text(Locale::EnAu) == note)
+        .map_or_else(
+            || note.to_owned(),
+            |k| spectrum_core::notice_text(*k).to_owned(),
+        )
+}
+
 /// The request format a provider speaks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

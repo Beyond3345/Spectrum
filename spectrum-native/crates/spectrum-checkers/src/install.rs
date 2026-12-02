@@ -4,6 +4,8 @@
 //! `DATA_DIR/engines/languagetool/<version>`, both laid out as 2.8 laid them out so its downloads are reused.
 //! Everything lands in a `.part` folder first and moves into place only once every file passed its checks.
 
+use spectrum_core::notices::checkers::Key as K;
+use spectrum_core::{notice_fill, notice_text};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -36,6 +38,23 @@ pub enum InstallError {
     JavaMissing,
     #[error("{0}")]
     Io(String),
+}
+
+impl InstallError {
+    /// The user copy (Display) in the UI's language; Display stays English for the logs.
+    pub fn words(&self) -> String {
+        match self {
+            Self::Download(error) => error.words(),
+            Self::NoDictionary(tag) => notice_fill(K::NoDictionary, &[("tag", tag)]),
+            Self::Encoding { tag, set } => {
+                notice_fill(K::DictionaryEncoding, &[("tag", tag), ("set", set)])
+            }
+            Self::SelfTest(tag) => notice_fill(K::DictionarySelfTest, &[("tag", tag)]),
+            Self::NoJava => notice_text(K::NoJava).to_owned(),
+            Self::JavaMissing => notice_text(K::JavaMissing).to_owned(),
+            Self::Io(error) => error.clone(),
+        }
+    }
 }
 
 fn io(what: &str, path: &Path, err: &std::io::Error) -> InstallError {

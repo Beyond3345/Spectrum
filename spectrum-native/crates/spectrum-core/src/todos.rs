@@ -24,6 +24,8 @@ pub use order::{
     place_at, sort_todos, with_note,
 };
 
+use crate::notices::Key as K;
+use crate::{notice_fill, notice_text};
 use std::collections::BTreeMap;
 use std::fs;
 use std::io;
@@ -482,8 +484,8 @@ fn item_file(root: &Path, dir: &str, id: &str) -> Result<PathBuf, CoreError> {
     let name = format!("{id}.json");
     if !valid_id(id) || names::sync_safe(&name).is_err() {
         return Err(CoreError::refused(
-            "Couldn’t save the item",
-            format!("“{id}” isn’t a valid id."),
+            notice_text(K::CouldntSaveItem),
+            notice_fill(K::InvalidId, &[("id", &id)]),
         ));
     }
     Ok(folder(root, dir).join(name))
@@ -596,8 +598,8 @@ pub fn change_groups(
 ) -> Result<Groups, CoreError> {
     if changes.keys().any(|id| !valid_id(id)) {
         return Err(CoreError::refused(
-            "Couldn’t change the to-do groups",
-            "Invalid group id.",
+            notice_text(K::CouldntChangeGroups),
+            notice_text(K::InvalidGroupId),
         ));
     }
     let mut refused = None;
@@ -627,14 +629,14 @@ pub fn change_groups(
             }
         }
         if next.len() > MAX_GROUPS {
-            refused = Some(format!("A project has at most {MAX_GROUPS} to-do groups."));
+            refused = Some(notice_fill(K::TooManyGroups, &[("max", &MAX_GROUPS)]));
             return;
         }
         s.todo_groups = (!next.is_empty()).then_some(Value::Object(next));
     })?;
     if let Some(detail) = refused {
         return Err(CoreError::refused(
-            "Couldn’t change the to-do groups",
+            notice_text(K::CouldntChangeGroups),
             detail,
         ));
     }

@@ -128,7 +128,7 @@ pub async fn compile_preview(
     if document.len() > PREVIEW_MAX + 200_000 {
         return CompileOutcome::failed(
             engine.name(),
-            "This is too long to preview.",
+            spectrum_core::notice_text(spectrum_core::notices::compile::Key::TooLongToPreview),
             String::new(),
         );
     }

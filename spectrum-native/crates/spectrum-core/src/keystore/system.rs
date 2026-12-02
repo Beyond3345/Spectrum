@@ -28,8 +28,9 @@ impl SecretStore for SystemSecretStore {
         match get_generic_password(super::KEYCHAIN_SERVICE, super::KEYCHAIN_ACCOUNT) {
             Ok(bytes) => Ok(Some(String::from_utf8_lossy(&bytes).trim().to_owned())),
             Err(err) if err.code() == NOT_FOUND => Ok(None),
-            Err(err) => Err(CoreError::Keystore(format!(
-                "Spectrum couldn’t read its keys from the keychain: {err}."
+            Err(err) => Err(CoreError::Keystore(crate::notice_fill(
+                crate::notices::Key::KeychainReadFailed,
+                &[("error", &err)],
             ))),
         }
     }
@@ -41,8 +42,9 @@ impl SecretStore for SystemSecretStore {
             text.as_bytes(),
         )
         .map_err(|err| {
-            CoreError::Keystore(format!(
-                "Spectrum couldn’t save keys in the keychain: {err}."
+            CoreError::Keystore(crate::notice_fill(
+                crate::notices::Key::KeychainSaveFailed,
+                &[("error", &err)],
             ))
         })
     }
@@ -59,7 +61,10 @@ impl SecretStore for SystemSecretStore {
             Err(err) => return Err(CoreError::io("couldn't read", &self.file, err)),
         };
         let unreadable = |detail: String| {
-            CoreError::Keystore(format!("Spectrum couldn’t read its keys: {detail}."))
+            CoreError::Keystore(crate::notice_fill(
+                crate::notices::Key::KeysReadFailed,
+                &[("error", &detail)],
+            ))
         };
         let blob = super::BASE64
             .decode(sealed.trim())
@@ -70,8 +75,12 @@ impl SecretStore for SystemSecretStore {
 
     fn write(&self, text: &str) -> Result<(), CoreError> {
         use base64::Engine;
-        let sealed = crate::win32::protect(text.as_bytes())
-            .map_err(|e| CoreError::Keystore(format!("Spectrum couldn’t save its keys: {e}.")))?;
+        let sealed = crate::win32::protect(text.as_bytes()).map_err(|e| {
+            CoreError::Keystore(crate::notice_fill(
+                crate::notices::Key::KeysSaveFailed,
+                &[("error", &e)],
+            ))
+        })?;
         crate::json::write_atomic(&self.file, super::BASE64.encode(sealed).as_bytes())
     }
 }
@@ -89,5 +98,5 @@ impl SecretStore for SystemSecretStore {
 
 #[cfg(not(any(target_os = "macos", windows)))]
 fn no_store() -> CoreError {
-    CoreError::Keystore("This system has no keychain Spectrum can use.".to_owned())
+    CoreError::Keystore(crate::notice_text(crate::notices::Key::NoKeychain).to_owned())
 }

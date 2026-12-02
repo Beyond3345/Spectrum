@@ -3,6 +3,8 @@
 //! says which of those are American spellings (so `color` is still flagged). Every dialect gets
 //! Spectrum's supplement; Australian English also gets the Australian one.
 
+use spectrum_core::notice_fill;
+use spectrum_core::notices::checkers::Key as K;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, OnceLock};
@@ -211,10 +213,12 @@ impl EnglishSpeller {
                         || !self.spell(&format!("{}.", clean(word))))
             })
             .map(|range| Lint {
-                message: format!(
-                    "“{}” isn’t in the {} dictionary.",
-                    &source[range.clone()],
-                    self.dialect.tag()
+                message: notice_fill(
+                    K::NotInDictionary,
+                    &[
+                        ("word", &&source[range.clone()]),
+                        ("dictionary", &self.dialect.tag()),
+                    ],
                 ),
                 range,
                 suggestions: Vec::new(),

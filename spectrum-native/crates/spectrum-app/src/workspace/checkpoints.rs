@@ -154,8 +154,7 @@ impl WorkspaceView {
                 let created = match made {
                     Ok(created) => created,
                     Err(err) => {
-                        let notice =
-                            UserNotice::new(tr(cx, K::CheckpointCouldntSave), err.to_string());
+                        let notice = UserNotice::new(tr(cx, K::CheckpointCouldntSave), err.words());
                         show_notice(window, cx, &notice, Tone::Error);
                         return;
                     }
@@ -312,7 +311,7 @@ impl WorkspaceView {
                     }
                     Err(err) => {
                         let notice =
-                            UserNotice::new(tr(cx, K::CheckpointCouldntRestore), err.to_string());
+                            UserNotice::new(tr(cx, K::CheckpointCouldntRestore), err.words());
                         show_notice(window, cx, &notice, Tone::Error);
                     }
                 }
@@ -337,12 +336,12 @@ impl WorkspaceView {
         }
         let root = self.root.clone();
         cx.spawn_in(window, async move |this, cx| {
-            let made = cx
-                .background_executor()
-                .spawn(async move {
-                    history::create(&root, "", Reason::Compile).map_err(|e| e.to_string())
-                })
-                .await;
+            let made =
+                cx.background_executor()
+                    .spawn(async move {
+                        history::create(&root, "", Reason::Compile).map_err(|e| e.words())
+                    })
+                    .await;
             let _ = this.update_in(cx, |this, window, cx| {
                 if made.as_ref().is_ok_and(|c| !c.unchanged) {
                     this.checkpoints_changed(cx);

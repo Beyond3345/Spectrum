@@ -36,6 +36,22 @@ pub enum DownloadError {
     Io(String),
 }
 
+impl DownloadError {
+    /// The user's copy (Display) in the UI's language; Display stays English for the logs.
+    pub fn words(&self) -> String {
+        use crate::notices::Key as K;
+        use crate::{notice_fill as fill, notice_text as t};
+        match self {
+            Self::Unreachable(error) => fill(K::DownloadStopped, &[("error", error)]),
+            Self::Answer(status) => fill(K::GithubAnswer, &[("status", status)]),
+            Self::TooLarge => t(K::DownloadTooLarge).to_owned(),
+            Self::Mismatch => t(K::DownloadMismatch).to_owned(),
+            Self::Cancelled => t(K::DownloadPaused).to_owned(),
+            Self::Io(error) => fill(K::DownloadNotSaved, &[("error", error)]),
+        }
+    }
+}
+
 #[allow(clippy::needless_pass_by_value)] // map_err hands the error over
 fn io(e: std::io::Error) -> DownloadError {
     DownloadError::Io(e.to_string())

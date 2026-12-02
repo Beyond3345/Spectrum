@@ -338,7 +338,7 @@ async fn languagetool_check(
     match answer {
         Ok(Ok(report)) => Ok((report.lints, report.parts, report.done, report.failure)),
         Ok(Err(ServerError::NotDownloaded)) => Err((CoverageState::NotDownloaded, String::new())),
-        Ok(Err(err)) => Err((CoverageState::Failed, err.to_string())),
+        Ok(Err(err)) => Err((CoverageState::Failed, err.words())),
         Err(err) => Err((CoverageState::Failed, err.to_string())),
     }
 }

@@ -93,6 +93,27 @@ pub enum ManifestError {
     BadAsset,
 }
 
+impl ManifestError {
+    /// The user's copy (Display) in the UI's language; Display stays English for the logs.
+    pub fn words(&self) -> String {
+        use crate::notices::Key as K;
+        use crate::{notice_fill as fill, notice_text as t};
+        let key = match self {
+            Self::Unreachable(_) => K::UpdateGithubUnreachable,
+            Self::Missing => K::UpdateUnsigned,
+            Self::Answer(status) => return fill(K::GithubAnswer, &[("status", status)]),
+            Self::TooLarge => K::UpdateDetailsTooLarge,
+            Self::BadSignature => K::UpdateBadSignature,
+            Self::Unreadable(_) => K::UpdateUnreadable,
+            Self::NotOffered(why) => return fill(K::UpdateNotOffered, &[("why", why)]),
+            Self::NoAsset => K::UpdateNoAsset,
+            Self::BadUrl => K::UpdateBadUrl,
+            Self::BadAsset => K::UpdateBadAsset,
+        };
+        t(key).to_owned()
+    }
+}
+
 /// What a manifest is checked against: the release key, and in tests a stand-in server's address.
 pub(crate) struct Trust {
     key: VerifyingKey,

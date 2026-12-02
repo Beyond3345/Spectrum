@@ -4,6 +4,7 @@
 use super::{Choice, Gallery, Shown};
 use crate::catalogue::{FoundSymbol, Starter, categories, starter};
 use crate::format::{DIAGRAM_FOLDER, DiagramLanguage};
+use crate::i18n::{catalogue, t, tf};
 use crate::view::widgets::{alpha, tag};
 use crate::view::{ComposerView, GALLERY_CONTEXT, Screen};
 use gpui_kit::{
@@ -11,6 +12,7 @@ use gpui_kit::{
     SharedString, Styled, Window, div, img, prelude::*, px,
 };
 use spectrum_theme::{SpectrumTheme, editor_font_family};
+use spectrum_ui::i18n::diagram::gallery::Key;
 use spectrum_ui::input::{Input, InputState};
 use spectrum_ui::{PillButton, SpectrumIcon, icon};
 
@@ -101,7 +103,7 @@ impl ComposerView {
                             .truncate()
                             .text_size(px(12.5))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child(starter.title.clone()),
+                            .child(catalogue(&starter.title).to_owned()),
                     )
                     .child(tag(theme, starter.language().badge(), false)),
             )
@@ -112,7 +114,11 @@ impl ComposerView {
                     .text_size(px(11.))
                     .line_height(px(15.))
                     .text_color(theme.text_secondary)
-                    .child(reason.map_or_else(|| starter.blurb.clone(), str::to_owned)),
+                    .child(
+                        reason
+                            .unwrap_or_else(|| catalogue(&starter.blurb))
+                            .to_owned(),
+                    ),
             )
             .child(
                 div()
@@ -173,7 +179,13 @@ impl ComposerView {
                     })
                     .text_size(px(11.5))
                     .cursor_pointer()
-                    .child(format!("{}, in {}", found.label, found.starter.title))
+                    .child(tf(
+                        Key::SymbolIn,
+                        &[
+                            ("label", &catalogue(&found.label)),
+                            ("starter", &catalogue(&found.starter.title)),
+                        ],
+                    ))
                     .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                         this.choose(choice.clone(), window, cx);
                         if event.click_count() > 1 {
@@ -195,15 +207,15 @@ impl ComposerView {
         // the views, down the side; a search lists everything it finds instead
         let mut views: Vec<(Shown, String)> = Vec::new();
         if self.prefs.recent.iter().any(|id| starter(id).is_some()) {
-            views.push((Shown::Recent, "Recently used".into()));
+            views.push((Shown::Recent, t(Key::RecentlyUsed).into()));
         }
-        views.push((Shown::Standard, "Standard".into()));
-        views.push((Shown::All, "All".into()));
+        views.push((Shown::Standard, t(Key::Standard).into()));
+        views.push((Shown::All, t(Key::All).into()));
         views.extend(
             categories()
                 .iter()
                 .enumerate()
-                .map(|(ix, c)| (Shown::Category(ix), c.label.clone())),
+                .map(|(ix, c)| (Shown::Category(ix), catalogue(&c.label).to_owned())),
         );
         div()
             .w(px(150.))
@@ -252,9 +264,11 @@ impl ComposerView {
         let note = chosen_starter.and_then(|s| {
             let drawing = s.drawing()?;
             let studio = s.studio()?;
-            self.options.studios.for_drawing(&drawing).is_none().then(|| {
-                format!("{} isn’t in this build yet: this starter opens as code, ready to compile and insert.", studio.name())
-            })
+            self.options
+                .studios
+                .for_drawing(&drawing)
+                .is_none()
+                .then(|| tf(Key::NotBuilt, &[("studio", &studio.name())]))
         });
         let field = |input: &Entity<InputState>| {
             div()
@@ -278,7 +292,7 @@ impl ComposerView {
                     .flex()
                     .items_center()
                     .gap(px(5.))
-                    .child(div().font_weight(FontWeight::SEMIBOLD).child("Name"))
+                    .child(div().font_weight(FontWeight::SEMIBOLD).child(t(Key::Name)))
                     .child(
                         div()
                             .text_color(theme.text_tertiary)
@@ -308,7 +322,7 @@ impl ComposerView {
                     }),
             )
             .child(
-                PillButton::primary("create-diagram", "Create")
+                PillButton::primary("create-diagram", t(Key::Create))
                     .disabled(gallery.busy || chosen.is_none())
                     .on_click(cx.listener(|this, _, window, cx| this.create(window, cx))),
             )
@@ -357,7 +371,7 @@ impl ComposerView {
             let chips = Self::symbol_chips(&listing.symbols, chosen.as_ref(), theme, cx);
             sections.push(section(
                 theme,
-                "Symbols",
+                t(Key::Symbols),
                 div().flex().flex_wrap().gap(px(6.)).children(chips),
             ));
         }
@@ -368,7 +382,7 @@ impl ComposerView {
             sections.push(
                 div()
                     .text_color(theme.text_tertiary)
-                    .child(format!("No diagram or symbol matches “{}”", gallery.query))
+                    .child(tf(Key::NoMatch, &[("query", &gallery.query)]))
                     .into_any_element(),
             );
         }
@@ -391,7 +405,7 @@ impl ComposerView {
                 div()
                     .text_size(px(18.))
                     .font_weight(FontWeight::BOLD)
-                    .child("Draw a diagram"),
+                    .child(t(Key::DrawADiagram)),
             )
             .child(
                 div()

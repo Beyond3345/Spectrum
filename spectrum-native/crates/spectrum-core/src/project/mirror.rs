@@ -1,6 +1,8 @@
 //! Read-only access to 1.10's mirror records. The local project opens normally, and the copy and
 //! merge base stay where they were so 1.10 can resume if the user goes back.
 
+use crate::notices::Key as K;
+use crate::{notice_fill, notice_text};
 use std::path::{Path, PathBuf};
 
 use super::{Registry, is_present, manage::real_or_original, refs::plain_relative};
@@ -34,16 +36,14 @@ pub fn check_cloud_copy(data: &Path, root: &Path, registry: &Registry) -> Result
         {
             let local = real_or_original(&entry.path);
             if !local.starts_with(&cloud) && is_present(&local) {
-                let name = if entry.name.is_empty() {
-                    "a project"
+                let detail = if entry.name.is_empty() {
+                    notice_text(K::CloudCopyUnnamed).to_owned()
                 } else {
-                    &entry.name
+                    notice_fill(K::CloudCopy, &[("name", &entry.name)])
                 };
                 return Err(CoreError::refused(
-                    "Couldn’t open the folder",
-                    format!(
-                        "This is the cloud copy of “{name}” that Spectrum 1.10 kept in step with the project on this computer. Open “{name}” from the projects list instead."
-                    ),
+                    notice_text(K::CouldntOpenFolder),
+                    detail,
                 ));
             }
         }

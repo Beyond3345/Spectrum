@@ -19,19 +19,16 @@ pub enum NameProblem {
 }
 
 impl NameProblem {
-    /// Copy for the user (Australian English).
+    /// Copy for the user, in the UI's language.
     pub fn message(self) -> &'static str {
-        match self {
-            Self::Empty => "A name can't be empty.",
-            Self::ReservedDevice => {
-                "Windows keeps that name for a device (like CON, AUX or COM1). Choose another one."
-            }
-            Self::SyncReserved => {
-                "OneDrive and SharePoint won't sync that name. Choose another one."
-            }
-            Self::BadCharacter => "A name can't contain < > : \" / \\ | ? * or control characters.",
-            Self::EdgeSpaceOrDot => "A name can't start or end with a space, or end with a dot.",
-        }
+        use crate::notices::Key as K;
+        crate::notice_text(match self {
+            Self::Empty => K::NameEmpty,
+            Self::ReservedDevice => K::NameDevice,
+            Self::SyncReserved => K::NameSync,
+            Self::BadCharacter => K::NameCharacter,
+            Self::EdgeSpaceOrDot => K::NameEdge,
+        })
     }
 }
 

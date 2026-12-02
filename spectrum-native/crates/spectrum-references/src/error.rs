@@ -1,5 +1,7 @@
 //! The crate's errors. Their `Display` is the user's copy, as 2.8 words it.
 
+use spectrum_core::notice_text;
+use spectrum_core::notices::references::Key as K;
 use std::path::{Path, PathBuf};
 
 use spectrum_core::{CoreError, UserNotice};
@@ -52,18 +54,22 @@ impl RefError {
     /// The error as a toast: a title for its kind, the message as the detail.
     pub fn notice(&self) -> UserNotice {
         let title = match self {
-            Self::NotFound(_) => "Not found",
-            Self::Blocked(_) => "Link not opened",
-            Self::Lookup(_) => "Lookup failed",
-            Self::Invalid(_) => "Can’t do that",
+            Self::NotFound(_) => notice_text(K::NotFoundTitle),
+            Self::Blocked(_) => notice_text(K::LinkNotOpened),
+            Self::Lookup(_) => notice_text(K::LookupFailed),
+            Self::Invalid(_) => notice_text(K::CantDoThat),
             Self::ZoteroUnreachable(_) | Self::ZoteroKeyRefused(_) | Self::Zotero(_) => "Zotero",
-            Self::Cancelled => "Cancelled",
-            Self::Io { .. } => "Couldn’t save",
+            Self::Cancelled => notice_text(K::CancelledTitle),
+            Self::Io { .. } => notice_text(K::CouldntSave),
             Self::Core(e) => return e.notice(),
         };
-        let notice = UserNotice::new(title, self.to_string());
+        let detail = match self {
+            Self::Cancelled => notice_text(K::Cancelled).to_owned(),
+            _ => self.to_string(),
+        };
+        let notice = UserNotice::new(title, detail);
         match self {
-            Self::ZoteroKeyRefused(_) => notice.with_action("Allow Spectrum in Zotero"),
+            Self::ZoteroKeyRefused(_) => notice.with_action(notice_text(K::AllowInZotero)),
             _ => notice,
         }
     }

@@ -1,6 +1,8 @@
 //! Library items: what an item is known by, the library search, items into the `.bib` (Better BibTeX's export,
 //! else Zotero's, the `file` field dropped), the citation picker, and a `.bib` entry as a new item.
 
+use spectrum_core::notices::references::Key as K;
+use spectrum_core::{notice_fill, notice_text};
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::LazyLock;
@@ -368,10 +370,12 @@ impl Zotero {
             .await?;
         if !res.ok() {
             let title = f(d(item), "title");
-            return Err(RefError::Zotero(format!(
-                "Zotero couldn’t export “{}” (HTTP {}).",
-                if title.is_empty() { key } else { title },
-                res.status
+            return Err(RefError::Zotero(notice_fill(
+                K::ZoteroCouldntExport,
+                &[
+                    ("item", &if title.is_empty() { key } else { title }),
+                    ("status", &res.status),
+                ],
             )));
         }
         Ok(clean_entry(&res.text()))
@@ -405,12 +409,13 @@ impl Zotero {
         for (item_key, citekey) in refs {
             let input = item_key.clone().unwrap_or_else(|| citekey.clone());
             let made = async {
-                let item = match &item_key {
-                    Some(k) => Some(items.get(k).cloned().ok_or_else(|| {
-                        RefError::Zotero("That item isn’t in your Zotero library any more.".into())
-                    })?),
-                    None => None,
-                };
+                let item =
+                    match &item_key {
+                        Some(k) => Some(items.get(k).cloned().ok_or_else(|| {
+                            RefError::Zotero(notice_text(K::ZoteroItemGone).into())
+                        })?),
+                        None => None,
+                    };
                 let citekey = if citekey.is_empty() {
                     item_key
                         .as_ref()
@@ -486,9 +491,9 @@ impl Zotero {
             )
             .await?;
         if !res.ok() {
-            return Err(RefError::Zotero(format!(
-                "Zotero’s citation picker answered HTTP {}.",
-                res.status
+            return Err(RefError::Zotero(notice_fill(
+                K::ZoteroPickerHttp,
+                &[("status", &res.status)],
             )));
         }
         let text = res.text().trim().to_owned();

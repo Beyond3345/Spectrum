@@ -118,7 +118,10 @@ impl ComposerView {
             SharedDocument::new(session.code(), Language::from_path(Path::new(&rel)), cx)
         });
         let code_view = cx.new(|cx| EditorView::new(code.clone(), window, cx));
-        let find = cx.new(|cx| InputState::new(window, cx).placeholder("Find a part…"));
+        let find = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(crate::i18n::t(spectrum_ui::i18n::diagram::Key::FindAPart))
+        });
         let subscriptions = vec![
             cx.subscribe_in(&code, window, Self::on_code_event),
             cx.subscribe(&find, |_, _, _: &spectrum_ui::input::InputEvent, cx| {
