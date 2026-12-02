@@ -15,4 +15,11 @@ Done:
 Decision to report: Typst lists only the bundled Noto Serif TC, not PingFang/JhengHei: Typst warns on every compile for
 each listed family the computer lacks. Typst's zh-TW CSL renders "2nd edition" as "2nd 本", so the Typst report cites Knuth.
 
-Left: merge main, add zh-TW entries in `spectrum-i18n/src/shell/templates.rs`, gallery snapshots in zh-TW, report.
+Merged main 2685c499 (gallery.rs: main's `localised` labels + `in_language_first`, both kept).
+zh-TW words for the five ids and the Chinese tag (中文) in `spectrum-i18n/src/shell/templates.rs`; labels
+中文文件, 中文報告／論文, 中文簡報, Typst 中文文件, Typst 中文報告／論文.
+Snapshots `template-gallery{,-narrow}-{light,dark}-zh-tw` looked at: the three LaTeX ones lead All; zh-TW descriptions
+kept short so they fit the card's two lines at the narrowest width (the card cuts a third line with no ellipsis).
+Checks: fmt, clippy and tests (-p spectrum-app -p spectrum-i18n), tests/templates.rs, all pass.
+
+Left: nothing; report sent.
