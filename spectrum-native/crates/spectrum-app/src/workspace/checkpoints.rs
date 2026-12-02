@@ -9,11 +9,13 @@ use std::path::Path;
 use gpui_kit::{AnyElement, AppContext, Context, Entity, Subscription, Window};
 use spectrum_core::UserNotice;
 use spectrum_git::history::{self, Reason};
+use spectrum_i18n::research::Key as K;
+use spectrum_i18n::{Locale, Message};
 use spectrum_theme::ToolsTab;
-use spectrum_ui::{Tone, ask, show_action, show_notice};
+use spectrum_ui::{Tone, ask, locale, show_action, show_notice, tr, tr_fill};
 
 use super::WorkspaceView;
-use crate::checkpoints::{CheckpointsEvent, CheckpointsPanel, kept_aside_note};
+use crate::checkpoints::{CheckpointsEvent, CheckpointsPanel};
 
 #[derive(Default)]
 pub(super) struct CheckpointsGlue {
@@ -26,9 +28,10 @@ pub(super) struct CheckpointsGlue {
 pub(super) fn compile_problem(
     made: &Result<history::Created, String>,
     told: &mut HashSet<String>,
+    locale: Locale,
 ) -> Option<String> {
     let created = match made {
-        Err(err) => return Some(format!("Couldn’t save a checkpoint after compiling: {err}")),
+        Err(err) => return Some(K::CheckpointCompileFailed.fill(locale, &[("error", err)])),
         Ok(created) => created,
     };
     let new: Vec<&String> = created
@@ -40,30 +43,38 @@ pub(super) fn compile_problem(
         return None;
     }
     told.extend(new.iter().map(|f| (*f).clone()));
+    let join = K::CheckpointNamesJoin.text(locale);
     let names = if new.len() > 3 {
         let first: Vec<&str> = new[..3].iter().map(|s| s.as_str()).collect();
-        format!("{} and {} more", first.join(", "), new.len() - 3)
+        K::CheckpointNamesMore.fill(
+            locale,
+            &[("names", &first.join(join)), ("n", &(new.len() - 3))],
+        )
     } else {
         new.iter()
             .map(|s| s.as_str())
             .collect::<Vec<_>>()
-            .join(", ")
+            .join(join)
     };
-    Some(format!(
-        "The checkpoint after compiling left out {names}, which can’t be saved (too large or unreadable)."
-    ))
+    Some(K::CheckpointLeftOut.fill(locale, &[("names", &names)]))
 }
 
 /// What the pre-2.1 move says (2.8's notice after the compile that moved them).
-pub(super) fn moved_notice(moved: usize) -> String {
-    format!(
-        "Spectrum now keeps the composer’s diagrams in diagrams/ and inserted images in figures/, so {} moved there. To undo this, restore the checkpoint “{}”.",
-        if moved == 1 {
-            "1 file was".to_owned()
-        } else {
-            format!("{moved} files were")
-        },
-        spectrum_core::project::migrate_21::CHECKPOINT
+pub(super) fn moved_notice(moved: usize, locale: Locale) -> String {
+    let key = if moved == 1 {
+        K::CheckpointMovedOne
+    } else {
+        K::CheckpointMovedMany
+    };
+    key.fill(
+        locale,
+        &[
+            ("n", &moved),
+            (
+                "checkpoint",
+                &spectrum_core::project::migrate_21::CHECKPOINT,
+            ),
+        ],
     )
 }
 
@@ -143,43 +154,41 @@ impl WorkspaceView {
                 let created = match made {
                     Ok(created) => created,
                     Err(err) => {
-                        show_notice(
-                            window,
-                            cx,
-                            &UserNotice::new("Couldn’t save a checkpoint", err.to_string()),
-                            Tone::Error,
-                        );
+                        let notice =
+                            UserNotice::new(tr(cx, K::CheckpointCouldntSave), err.to_string());
+                        show_notice(window, cx, &notice, Tone::Error);
                         return;
                     }
                 };
                 let number = created.checkpoint.number;
                 if created.unchanged {
                     if label.is_empty() {
-                        show_notice(
-                            window,
-                            cx,
-                            &UserNotice::new("Nothing has changed since the last checkpoint.", ""),
-                            Tone::Info,
-                        );
+                        let notice = UserNotice::new(tr(cx, K::CheckpointNothingChanged), "");
+                        show_notice(window, cx, &notice, Tone::Info);
                     } else {
                         this.label_latest(created.checkpoint.id, number, label, window, cx);
                     }
                     return;
                 }
-                let skipped = match created.skipped.len() {
-                    0 => String::new(),
-                    1 => format!(
-                        " {} was too large or unreadable to keep.",
-                        created.skipped[0]
+                let message = match created.skipped.len() {
+                    0 => tr_fill(cx, K::CheckpointSaved, &[("number", &number)]),
+                    1 => tr_fill(
+                        cx,
+                        K::CheckpointSavedSkippedOne,
+                        &[("number", &number), ("file", &created.skipped[0])],
                     ),
-                    n => format!(" {n} files were too large or unreadable to keep."),
+                    n => tr_fill(
+                        cx,
+                        K::CheckpointSavedSkippedMany,
+                        &[("number", &number), ("n", &n)],
+                    ),
                 };
-                let message = format!("Saved checkpoint {number}.{skipped}");
+                let name_it = tr(cx, K::CheckpointNameIt);
                 if label.is_empty() {
                     // CP3: the toast's Name it opens the checkpoint's name in Tools › Versions
                     let checkpoint = created.checkpoint;
                     let me = cx.entity().downgrade();
-                    show_action(window, cx, message, "Name it", move |window, cx| {
+                    show_action(window, cx, message, name_it, move |window, cx| {
                         let _ = me.update(cx, |this, cx| {
                             this.name_checkpoint(&checkpoint, window, cx);
                         });
@@ -202,12 +211,21 @@ impl WorkspaceView {
         cx: &mut Context<Self>,
     ) {
         let (root, me) = (self.root.clone(), cx.entity().downgrade());
+        let question = tr_fill(
+            cx,
+            K::CheckpointLabelInstead,
+            &[("number", &number), ("label", &label)],
+        );
+        let (title, add) = (
+            tr(cx, K::CheckpointNothingChangedTitle),
+            tr(cx, K::CheckpointAddLabel),
+        );
         ask(
             window,
             cx,
-            "Nothing has changed since the last checkpoint".into(),
-            format!("Label checkpoint {number} “{label}” instead?"),
-            "Add label".into(),
+            title.into(),
+            question,
+            add.into(),
             move |window, cx| {
                 let (root, label) = (root.clone(), label.clone());
                 let _ = me.update(cx, |_, cx| {
@@ -220,15 +238,17 @@ impl WorkspaceView {
                         let _ = this.update_in(cx, |this, window, cx| {
                             this.checkpoints_changed(cx);
                             match done {
-                                Ok(_) => show_notice(
-                                    window,
-                                    cx,
-                                    &UserNotice::new(
-                                        format!("Labelled checkpoint {number} “{shown}”"),
+                                Ok(_) => {
+                                    let notice = UserNotice::new(
+                                        tr_fill(
+                                            cx,
+                                            K::CheckpointLabelled,
+                                            &[("number", &number), ("label", &shown)],
+                                        ),
                                         "",
-                                    ),
-                                    Tone::Success,
-                                ),
+                                    );
+                                    show_notice(window, cx, &notice, Tone::Success);
+                                }
                                 Err(err) => show_notice(window, cx, &err.notice(), Tone::Error),
                             }
                         });
@@ -273,19 +293,28 @@ impl WorkspaceView {
             let _ = this.update_in(cx, |this, window, cx| {
                 match done {
                     Ok(restored) => {
-                        let what = file
-                            .clone()
-                            .unwrap_or_else(|| format!("checkpoint {number}"));
-                        let message =
-                            format!("Restored {what}{}", kept_aside_note(&restored.kept_aside));
+                        let what = file.clone().unwrap_or_else(|| {
+                            tr_fill(cx, K::CheckpointNumber, &[("number", &number)])
+                        });
+                        let message = if restored.kept_aside.is_empty() {
+                            tr_fill(cx, K::CheckpointRestored, &[("what", &what)])
+                        } else {
+                            let files = restored
+                                .kept_aside
+                                .join(K::CheckpointNamesJoin.text(locale(cx)));
+                            tr_fill(
+                                cx,
+                                K::CheckpointRestoredKept,
+                                &[("what", &what), ("files", &files)],
+                            )
+                        };
                         show_notice(window, cx, &UserNotice::new(message, ""), Tone::Success);
                     }
-                    Err(err) => show_notice(
-                        window,
-                        cx,
-                        &UserNotice::new("Couldn’t restore", err.to_string()),
-                        Tone::Error,
-                    ),
+                    Err(err) => {
+                        let notice =
+                            UserNotice::new(tr(cx, K::CheckpointCouldntRestore), err.to_string());
+                        show_notice(window, cx, &notice, Tone::Error);
+                    }
                 }
                 this.refresh(window, cx);
                 this.checkpoints_changed(cx);
@@ -318,7 +347,8 @@ impl WorkspaceView {
                 if made.as_ref().is_ok_and(|c| !c.unchanged) {
                     this.checkpoints_changed(cx);
                 }
-                let problem = compile_problem(&made, &mut this.checkpoints.told);
+                let locale = locale(cx);
+                let problem = compile_problem(&made, &mut this.checkpoints.told, locale);
                 if let Some(problem) = problem
                     && this.settings.checkpoint_notice
                 {
@@ -349,12 +379,10 @@ impl WorkspaceView {
     ) {
         match moved {
             Ok(0) => return,
-            Ok(n) => show_notice(
-                window,
-                cx,
-                &UserNotice::new(moved_notice(n), ""),
-                Tone::Success,
-            ),
+            Ok(n) => {
+                let notice = UserNotice::new(moved_notice(n, locale(cx)), "");
+                show_notice(window, cx, &notice, Tone::Success);
+            }
             Err(notice) => show_notice(window, cx, &notice, Tone::Error),
         }
         self.refresh(window, cx);
@@ -393,18 +421,29 @@ mod tests {
     #[test]
     fn a_compile_checkpoint_warns_once_per_left_out_file() {
         let mut told = HashSet::new();
-        assert_eq!(compile_problem(&created(&[]), &mut told), None);
         assert_eq!(
-            compile_problem(&created(&["video.mov"]), &mut told).as_deref(),
+            compile_problem(&created(&[]), &mut told, Locale::EnAu),
+            None
+        );
+        assert_eq!(
+            compile_problem(&created(&["video.mov"]), &mut told, Locale::EnAu).as_deref(),
             Some(
                 "The checkpoint after compiling left out video.mov, which can’t be saved (too large or unreadable)."
             )
         );
-        assert_eq!(compile_problem(&created(&["video.mov"]), &mut told), None);
-        let many = compile_problem(&created(&["a", "b", "c", "d", "e"]), &mut told).unwrap();
+        assert_eq!(
+            compile_problem(&created(&["video.mov"]), &mut told, Locale::EnAu),
+            None
+        );
+        let many = compile_problem(
+            &created(&["a", "b", "c", "d", "e"]),
+            &mut told,
+            Locale::EnAu,
+        )
+        .unwrap();
         assert!(many.contains("a, b, c and 2 more"), "{many}");
         assert_eq!(
-            compile_problem(&Err("disk full".into()), &mut told).as_deref(),
+            compile_problem(&Err("disk full".into()), &mut told, Locale::EnAu).as_deref(),
             Some("Couldn’t save a checkpoint after compiling: disk full")
         );
     }
@@ -421,7 +460,7 @@ mod tests {
             migrate_before_compile(dir.path(), Path::new("main.tex")).unwrap(),
             0
         );
-        assert!(moved_notice(1).contains("1 file was moved"));
-        assert!(moved_notice(3).contains("3 files were moved"));
+        assert!(moved_notice(1, Locale::EnAu).contains("1 file was moved"));
+        assert!(moved_notice(3, Locale::EnAu).contains("3 files were moved"));
     }
 }

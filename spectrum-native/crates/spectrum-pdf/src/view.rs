@@ -853,11 +853,12 @@ impl Render for PdfPanel {
         .size_full();
 
         let mut pages = Vec::new();
+        let locale = spectrum_ui::locale(cx);
         let message = match (&self.engine, &self.shown) {
-            (Err(e), _) => Some(e.to_string()),
+            (Err(e), _) => Some(e.message(locale)),
             (Ok(_), None) => Some(self.error.as_ref().map_or_else(
-                || "Compile to see the PDF here.".to_owned(),
-                ToString::to_string,
+                || spectrum_ui::tr(cx, spectrum_ui::i18n::pdf::Key::CompileToSee).to_owned(),
+                |e| e.message(locale),
             )),
             (Ok(_), Some(_)) => None,
         };
@@ -897,7 +898,7 @@ impl Render for PdfPanel {
         let sidebar = (self.sidebar_open && self.shown.is_some())
             .then(|| self.sidebar_panel(sidebar_width, window, &theme, cx));
         self.sidebar_shown = if sidebar.is_some() { sidebar_width } else { 0. };
-        let find_bar = self.find_bar(&theme, cx);
+        let find_bar = self.find_bar(&theme, window, cx);
         div()
             .id("pdf-panel")
             .track_focus(&self.focus_handle)

@@ -3,37 +3,41 @@
 //! BibTeX's picker), a library search to cite from, and the project's collection kept in step.
 
 use gpui_kit::{
-    AnyElement, Context, FontWeight, IntoElement, ParentElement, Styled, Window, div, prelude::*,
-    px,
+    AnyElement, App, Context, FontWeight, IntoElement, ParentElement, Styled, Window, div,
+    prelude::*, px,
 };
 use spectrum_core::UserNotice;
+use spectrum_i18n::research::Key as R;
 use spectrum_references::{SyncOptions, SyncOutcome};
 use spectrum_theme::{SidebarTab, SpectrumTheme};
-use spectrum_ui::{PillButton, SpectrumIcon, Tone, card, icon, show_notice};
+use spectrum_ui::{PillButton, SpectrumIcon, Tone, card, icon, show_notice, tr, tr_fill};
 
 use super::{ResearchEvent, ResearchPanel};
 use crate::runtime::spawn_tokio;
 
 /// What a sync's outcome says in the tab.
-pub(crate) fn sync_line(outcome: &SyncOutcome) -> String {
+pub(crate) fn sync_line(outcome: &SyncOutcome, cx: &App) -> String {
     match outcome {
-        SyncOutcome::Off => {
-            "Allow Spectrum in Zotero to keep a collection for this project.".into()
-        }
+        SyncOutcome::Off => tr(cx, R::ZoteroSyncOff).into(),
         SyncOutcome::Unreachable(m)
         | SyncOutcome::ReadOnly(m)
         | SyncOutcome::Waiting(m)
         | SyncOutcome::Error(m) => m.clone(),
-        SyncOutcome::Empty => "Nothing to keep in Zotero yet.".into(),
+        SyncOutcome::Empty => tr(cx, R::ZoteroSyncEmpty).into(),
         SyncOutcome::Synced {
             collection,
             counts,
             message,
             ..
         } => message.clone().unwrap_or_else(|| {
-            format!(
-                "Spectrum › {collection} is up to date ({} added, {} new in Zotero).",
-                counts.added, counts.created
+            tr_fill(
+                cx,
+                R::ZoteroSynced,
+                &[
+                    ("collection", collection),
+                    ("added", &counts.added),
+                    ("created", &counts.created),
+                ],
             )
         }),
     }
@@ -54,7 +58,7 @@ impl ResearchPanel {
 
     fn zotero_allow(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.busy = Some("zotero".into());
-        self.zotero_note = "Waiting for you in Zotero…".into();
+        self.zotero_note = tr(cx, R::ZoteroWaiting).into();
         cx.notify();
         let zotero = self.zotero.clone();
         cx.spawn_in(window, async move |this, cx| {
@@ -71,12 +75,10 @@ impl ResearchPanel {
                         this.zotero_sync(Vec::new(), cx);
                     }
                     Err(e) if e.contains("Cancelled") || e.contains("cancelled") => {}
-                    Err(e) => show_notice(
-                        window,
-                        cx,
-                        &UserNotice::new("Zotero didn’t allow Spectrum", e),
-                        Tone::Error,
-                    ),
+                    Err(e) => {
+                        let notice = UserNotice::new(tr(cx, R::ZoteroDenied), e);
+                        show_notice(window, cx, &notice, Tone::Error);
+                    }
                 }
                 cx.notify();
             });
@@ -96,7 +98,7 @@ impl ResearchPanel {
     /// Better BibTeX's picker: what's picked goes into the `.bib` and is cited.
     pub(crate) fn zotero_pick(&mut self, cx: &mut Context<Self>) {
         self.busy = Some("zotero".into());
-        self.zotero_note = "Pick the references in Zotero…".into();
+        self.zotero_note = tr(cx, R::ZoteroPicking).into();
         cx.notify();
         let (zotero, root) = (self.zotero.clone(), self.root.clone());
         cx.spawn(async move |this, cx| {
@@ -147,7 +149,7 @@ impl ResearchPanel {
             return;
         }
         let zotero = self.zotero.clone();
-        self.zotero_note = "Searching your library…".into();
+        self.zotero_note = tr(cx, R::ZoteroSearching).into();
         cx.notify();
         cx.spawn(async move |this, cx| {
             let out = spawn_tokio(async move { zotero.search_library(&q, 25, true).await })
@@ -158,7 +160,7 @@ impl ResearchPanel {
                 match out {
                     Ok(items) => {
                         this.zotero_note = if items.is_empty() {
-                            "Nothing in your library matches.".into()
+                            tr(cx, R::ZoteroNoMatch).into()
                         } else {
                             String::new()
                         };
@@ -227,7 +229,7 @@ impl ResearchPanel {
                 if let Ok(outcome) = out
                     && outcome != SyncOutcome::Off
                 {
-                    this.zotero_note = sync_line(&outcome);
+                    this.zotero_note = sync_line(&outcome, cx);
                     cx.notify();
                 }
             });
@@ -243,24 +245,32 @@ impl ResearchPanel {
         let line = |text: String, colour| div().text_size(px(12.)).text_color(colour).child(text);
         let mut facts = Vec::new();
         if status.running {
-            facts.push(format!(
-                "Zotero {} · local API {}",
-                if status.version.is_empty() {
-                    ""
-                } else {
-                    &status.version
-                },
-                status.local_api
+            let api = match status.local_api.as_str() {
+                "on" => tr(cx, R::ZoteroApiOn),
+                "off" => tr(cx, R::ZoteroApiOff),
+                "missing" => tr(cx, R::ZoteroApiMissing),
+                other => other,
+            };
+            facts.push(tr_fill(
+                cx,
+                R::ZoteroVersion,
+                &[("version", &status.version), ("api", &api)],
             ));
             facts.push(match &status.better_bibtex {
                 Some(v) => format!("Better BibTeX {v}"),
-                None => "Better BibTeX isn’t installed".into(),
+                None => tr(cx, R::ZoteroNoBetterBibtex).into(),
             });
-            facts.push(if status.authorised {
-                "Spectrum is allowed to keep collections".into()
-            } else {
-                "Spectrum isn’t allowed to write yet".into()
-            });
+            facts.push(
+                tr(
+                    cx,
+                    if status.authorised {
+                        R::ZoteroAllowed
+                    } else {
+                        R::ZoteroNotAllowed
+                    },
+                )
+                .into(),
+            );
         }
         let header = card(theme)
             .p(px(10.))
@@ -279,13 +289,16 @@ impl ResearchPanel {
                             .min_w_0()
                             .text_size(px(13.))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child(if self.zotero_status.is_none() {
-                                "Looking for Zotero…"
-                            } else if status.running {
-                                "Zotero is open"
-                            } else {
-                                "Zotero isn’t open"
-                            }),
+                            .child(tr(
+                                cx,
+                                if self.zotero_status.is_none() {
+                                    R::ZoteroLooking
+                                } else if status.running {
+                                    R::ZoteroOpen
+                                } else {
+                                    R::ZoteroNotOpen
+                                },
+                            )),
                     )
                     .child(
                         spectrum_ui::IconButton::plain(
@@ -293,7 +306,7 @@ impl ResearchPanel {
                             SpectrumIcon::Refresh,
                             theme,
                         )
-                        .tooltip("Check again")
+                        .tooltip(tr(cx, R::ZoteroCheckAgain))
                         .on_click(cx.listener(|this, _, _, cx| this.zotero_refresh(cx))),
                     ),
             )
@@ -305,20 +318,21 @@ impl ResearchPanel {
                     .flex_wrap()
                     .gap(px(6.))
                     .when(busy, |d| {
-                        d.child(PillButton::secondary("zotero-cancel", "Cancel").on_click(
-                            cx.listener(|this, _, _, cx| {
-                                this.zotero.cancel_prompt();
-                                this.busy = None;
-                                this.zotero_note.clear();
-                                cx.notify();
-                            }),
-                        ))
+                        d.child(
+                            PillButton::secondary("zotero-cancel", tr(cx, R::SourceCancel))
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.zotero.cancel_prompt();
+                                    this.busy = None;
+                                    this.zotero_note.clear();
+                                    cx.notify();
+                                })),
+                        )
                     })
                     .when(
                         !busy && status.running && !status.authorised && status.writes,
                         |d| {
                             d.child(
-                                PillButton::primary("zotero-allow", "Allow Spectrum in Zotero…")
+                                PillButton::primary("zotero-allow", tr(cx, R::ZoteroAllow))
                                     .on_click(cx.listener(|this, _, window, cx| {
                                         this.zotero_allow(window, cx);
                                     })),
@@ -327,19 +341,19 @@ impl ResearchPanel {
                     )
                     .when(!busy && status.cayw, |d| {
                         d.child(
-                            PillButton::secondary("zotero-pick", "Cite from Zotero…")
+                            PillButton::secondary("zotero-pick", tr(cx, R::ZoteroCiteFrom))
                                 .icon(SpectrumIcon::Cite)
                                 .on_click(cx.listener(|this, _, _, cx| this.zotero_pick(cx))),
                         )
                     })
                     .when(!busy && status.authorised, |d| {
                         d.child(
-                            PillButton::secondary("zotero-sync", "Sync collection").on_click(
+                            PillButton::secondary("zotero-sync", tr(cx, R::ZoteroSync)).on_click(
                                 cx.listener(|this, _, _, cx| this.zotero_sync(Vec::new(), cx)),
                             ),
                         )
                         .child(
-                            PillButton::danger("zotero-disconnect", "Disconnect")
+                            PillButton::danger("zotero-disconnect", tr(cx, R::ZoteroDisconnect))
                                 .on_click(cx.listener(|this, _, _, cx| this.zotero_disconnect(cx))),
                         )
                     }),
@@ -369,7 +383,7 @@ impl ResearchPanel {
                 .child(line(meta, theme.text_tertiary))
                 .child(
                     div().flex().child(div().flex_1()).child(
-                        PillButton::secondary(("zotero-cite", ix), "Cite")
+                        PillButton::secondary(("zotero-cite", ix), tr(cx, R::ResearchCite))
                             .icon(SpectrumIcon::Cite)
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.zotero_cite(key.clone(), cx);

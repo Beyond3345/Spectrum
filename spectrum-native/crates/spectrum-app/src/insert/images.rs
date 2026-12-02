@@ -4,6 +4,8 @@
 //! the background executor.
 
 use super::model::{FigureKind, ext_of, figure_kind, jpeg_orientation, safe_file_name};
+use spectrum_i18n::research::Key as R;
+use spectrum_i18n::{Locale, Message as _};
 use std::io::Cursor;
 use std::path::Path;
 use std::sync::Arc;
@@ -92,14 +94,23 @@ fn heic_to_jpeg(_: &[u8]) -> Result<Vec<u8>, String> {
 }
 
 /// The bytes of an image called `name` as LaTeX can read them. `main_dir` is the main file's
-/// folder (an EPS in `figures/` won't compile from elsewhere).
-pub(crate) fn prepare(name: &str, bytes: Vec<u8>, main_dir: &str) -> Result<NewImage, String> {
-    let shown = if name.is_empty() { "that image" } else { name };
-    let fail = || format!("Couldn’t read {shown}. Save it as PNG or JPEG and try again.");
+/// folder (an EPS in `figures/` won't compile from elsewhere); `locale`, the words' language.
+pub(crate) fn prepare(
+    name: &str,
+    bytes: Vec<u8>,
+    main_dir: &str,
+    locale: Locale,
+) -> Result<NewImage, String> {
+    let said = |named: R, unnamed: R| {
+        if name.is_empty() {
+            unnamed.text(locale).to_owned()
+        } else {
+            named.fill(locale, &[("name", &name)])
+        }
+    };
+    let fail = || said(R::FigureImageUnreadable, R::FigureImageUnreadableUnnamed);
     let Some(kind) = figure_kind(name) else {
-        return Err(format!(
-            "{shown} isn’t an image. Use PNG, JPEG, PDF, EPS, GIF, WebP, HEIC, BMP, TIFF or SVG."
-        ));
+        return Err(said(R::FigureNotImage, R::FigureNotImageUnnamed));
     };
     let original = ext_of(name);
     let is_jpeg = matches!(original.as_str(), "jpg" | "jpeg");
@@ -137,24 +148,19 @@ pub(crate) fn prepare(name: &str, bytes: Vec<u8>, main_dir: &str) -> Result<NewI
     };
     let from = original.to_uppercase();
     let note = if turn > 1 {
-        "Turned upright as it shows here: pdfLaTeX ignores the camera’s rotation tag.".to_owned()
+        R::FigureTurnedUpright.text(locale).to_owned()
     } else if convert {
-        let from = if from.is_empty() {
-            String::new()
+        let format = if photo { "JPEG" } else { "PNG" };
+        if from.is_empty() {
+            R::FigureConverted.fill(locale, &[("format", &format)])
         } else {
-            format!("from {from} ")
-        };
-        format!(
-            "Converted {from}to {}, which LaTeX can read.",
-            if photo { "JPEG" } else { "PNG" }
-        )
+            R::FigureConvertedFrom.fill(locale, &[("from", &from), ("format", &format)])
+        }
     } else if ext == "eps" {
         if main_dir.is_empty() {
-            "EPS goes in as it is: pdfLaTeX converts it with epstopdf when it compiles.".to_owned()
+            R::FigureEps.text(locale).to_owned()
         } else {
-            format!(
-                "EPS won’t compile from figures/ while the main file is in {main_dir}/: save it as PDF or PNG first."
-            )
+            R::FigureEpsDir.fill(locale, &[("dir", &main_dir)])
         }
     } else {
         String::new()
@@ -174,17 +180,22 @@ pub(crate) fn prepare(name: &str, bytes: Vec<u8>, main_dir: &str) -> Result<NewI
 }
 
 /// A file dropped or chosen.
-pub(crate) fn read_file(path: &Path, main_dir: &str) -> Result<NewImage, String> {
+pub(crate) fn read_file(path: &Path, main_dir: &str, locale: Locale) -> Result<NewImage, String> {
     let name = path
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let bytes = std::fs::read(path).map_err(|_| format!("Couldn’t read {name}."))?;
-    prepare(&name, bytes, main_dir)
+    let bytes =
+        std::fs::read(path).map_err(|_| R::FigureCouldntRead.fill(locale, &[("name", &name)]))?;
+    prepare(&name, bytes, main_dir, locale)
 }
 
 /// A pasted picture (a screenshot): named `pasted.<its format>`.
-pub(crate) fn from_clipboard(image: &gpui_kit::Image, main_dir: &str) -> Result<NewImage, String> {
+pub(crate) fn from_clipboard(
+    image: &gpui_kit::Image,
+    main_dir: &str,
+    locale: Locale,
+) -> Result<NewImage, String> {
     use gpui_kit::ImageFormat as F;
     let ext = match image.format {
         F::Jpeg => "jpg",
@@ -196,7 +207,12 @@ pub(crate) fn from_clipboard(image: &gpui_kit::Image, main_dir: &str) -> Result<
         // PNG, and what LaTeX can't read anyway
         _ => "png",
     };
-    prepare(&format!("pasted.{ext}"), image.bytes.clone(), main_dir)
+    prepare(
+        &format!("pasted.{ext}"),
+        image.bytes.clone(),
+        main_dir,
+        locale,
+    )
 }
 
 #[cfg(test)]
@@ -217,7 +233,7 @@ mod tests {
     #[test]
     fn png_goes_in_as_it_is() {
         let bytes = encoded(image::ImageFormat::Png);
-        let got = prepare("My Plot.png", bytes.clone(), "").unwrap();
+        let got = prepare("My Plot.png", bytes.clone(), "", Locale::EnAu).unwrap();
         assert_eq!(
             (got.name.as_str(), got.bytes, got.note.as_str()),
             ("My-Plot.png", bytes, "")
@@ -232,7 +248,7 @@ mod tests {
             ("b.bmp", image::ImageFormat::Bmp),
             ("c.tiff", image::ImageFormat::Tiff),
         ] {
-            let got = prepare(name, encoded(format), "").unwrap();
+            let got = prepare(name, encoded(format), "", Locale::EnAu).unwrap();
             assert_eq!(ext_of(&got.name), "png", "{name}");
             assert!(
                 image::load_from_memory_with_format(&got.bytes, image::ImageFormat::Png).is_ok()
@@ -240,22 +256,22 @@ mod tests {
             assert!(got.note.starts_with("Converted from"));
         }
         let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect width="20" height="10" fill="red"/></svg>"#;
-        let got = prepare("logo.svg", svg.to_vec(), "").unwrap();
+        let got = prepare("logo.svg", svg.to_vec(), "", Locale::EnAu).unwrap();
         let png = image::load_from_memory(&got.bytes).unwrap();
         assert_eq!((png.width(), png.height()), (2400, 1200));
     }
 
     #[test]
     fn eps_and_strangers() {
-        let got = prepare("old.eps", b"%!PS".to_vec(), "paper").unwrap();
+        let got = prepare("old.eps", b"%!PS".to_vec(), "paper", Locale::EnAu).unwrap();
         assert!(got.note.contains("paper/"));
         assert!(
-            prepare("notes.txt", Vec::new(), "")
+            prepare("notes.txt", Vec::new(), "", Locale::EnAu)
                 .unwrap_err()
                 .contains("isn’t an image")
         );
         assert!(
-            prepare("broken.webp", vec![1, 2, 3], "")
+            prepare("broken.webp", vec![1, 2, 3], "", Locale::EnAu)
                 .unwrap_err()
                 .starts_with("Couldn’t read broken.webp")
         );

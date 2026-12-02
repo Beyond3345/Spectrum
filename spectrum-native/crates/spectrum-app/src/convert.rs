@@ -17,9 +17,13 @@ use spectrum_compile::LatexEngine;
 use spectrum_convert::tidy::{TOKEN_LIMIT, Tidy, TidyRequest, TidySkill, tidy_regions};
 use spectrum_convert::{Checks, ConvertOptions, ConvertedProject, Target};
 use spectrum_core::UserNotice;
+use spectrum_i18n::research::Key;
+use spectrum_i18n::{Locale, Message};
 
 use spectrum_theme::{SpectrumTheme, editor_font_family};
-use spectrum_ui::{PillButton, SpectrumIcon, Tone, icon, sheet, sheet_actions, show_notice};
+use spectrum_ui::{
+    PillButton, SpectrumIcon, Tone, icon, locale, sheet, sheet_actions, show_notice, tr, tr_fill,
+};
 pub use tidy::{TidyReview, settle_change};
 
 use crate::actions::OpenSettingsPane;
@@ -48,6 +52,14 @@ pub fn target_for(main_file: &str) -> Option<(Target, &'static str)> {
         "tex" | "ltx" => Some((Target::Typst, "Convert to Typst project…")),
         "typ" => Some((Target::Latex, "Convert to LaTeX project…")),
         _ => None,
+    }
+}
+
+/// The convert menu item's words for converting to `to`.
+pub fn target_label(to: Target) -> Key {
+    match to {
+        Target::Typst => Key::ConvertMenuToTypst,
+        Target::Latex => Key::ConvertMenuToLatex,
     }
 }
 
@@ -86,80 +98,213 @@ pub fn add_step(steps: &mut Vec<String>, step: &str) {
     steps.push(step.to_owned());
 }
 
-fn plural(n: usize, one: &str) -> String {
+/// A count as a whole phrase: `one` for exactly one, else `many` with `{count}` filled.
+fn plural(locale: Locale, n: usize, one: Key, many: Key) -> String {
     if n == 1 {
-        format!("1 {one}")
+        one.text(locale).to_owned()
     } else {
-        format!("{n} {one}s")
+        many.fill(locale, &[("count", &n)])
+    }
+}
+
+/// A float kind's words (one, many, the kind before a colon); `None` for one this list doesn't know.
+fn float_words(kind: &str) -> Option<(Key, Key, Key)> {
+    Some(match kind {
+        "figure" => (
+            Key::ConvertFigureOne,
+            Key::ConvertFigureMany,
+            Key::ConvertFigures,
+        ),
+        "subfigure" => (
+            Key::ConvertSubfigureOne,
+            Key::ConvertSubfigureMany,
+            Key::ConvertSubfigures,
+        ),
+        "table" => (
+            Key::ConvertTableOne,
+            Key::ConvertTableMany,
+            Key::ConvertTables,
+        ),
+        "listing" => (
+            Key::ConvertListingOne,
+            Key::ConvertListingMany,
+            Key::ConvertListings,
+        ),
+        "algorithm" => (
+            Key::ConvertAlgorithmOne,
+            Key::ConvertAlgorithmMany,
+            Key::ConvertAlgorithms,
+        ),
+        "theorem" => (
+            Key::ConvertTheoremOne,
+            Key::ConvertTheoremMany,
+            Key::ConvertTheorems,
+        ),
+        _ => return None,
+    })
+}
+
+/// A conversion step as `spectrum_convert` names it, in the UI's words ("Pictures (2 of 3)").
+pub fn step_label(step: &str, locale: Locale) -> String {
+    let counted = |rest: &str, tail: &str| -> Option<(usize, usize)> {
+        let (done, count) = rest.strip_suffix(tail)?.split_once(" of ")?;
+        Some((done.parse().ok()?, count.parse().ok()?))
+    };
+    let fill = |key: Key, (done, count): (usize, usize)| {
+        key.fill(locale, &[("done", &done), ("count", &count)])
+    };
+    match step {
+        "Reading" => Key::ConvertStepReading.text(locale).to_owned(),
+        "Converting" => Key::ConvertStepConverting.text(locale).to_owned(),
+        "Checking" => Key::ConvertStepChecking.text(locale).to_owned(),
+        _ => {
+            if let Some(n) = step
+                .strip_prefix("Pictures (")
+                .and_then(|r| counted(r, ")"))
+            {
+                fill(Key::ConvertStepPictures, n)
+            } else if let Some(n) = step
+                .strip_prefix("Tidying (")
+                .and_then(|r| counted(r, " regions)"))
+            {
+                fill(Key::ConvertStepTidying, n)
+            } else {
+                step.to_owned()
+            }
+        }
+    }
+}
+
+/// What a tidying run did, in a line (`Tidy::summary` in the UI's words).
+pub fn tidy_line(tidy: &Tidy, locale: Locale) -> String {
+    let done = tidy
+        .regions
+        .iter()
+        .filter(|r| r.result == spectrum_convert::tidy::TidyResult::Replaced)
+        .count();
+    let asked = tidy.regions.len();
+    let parts = plural(
+        locale,
+        asked,
+        Key::ConvertFlaggedOne,
+        Key::ConvertFlaggedMany,
+    );
+    let kept = asked - done;
+    let key = match (kept > 0, tidy.left > 0) {
+        (false, false) => Key::ConvertTidied,
+        (true, false) => Key::ConvertTidiedSomeKept,
+        (false, true) => Key::ConvertTidiedSomeLeft,
+        (true, true) => Key::ConvertTidiedKeptAndLeft,
+    };
+    let line = key.fill(
+        locale,
+        &[
+            ("done", &done),
+            ("parts", &parts),
+            ("kept", &kept),
+            ("left", &tidy.left),
+        ],
+    );
+    match &tidy.error {
+        Some(error) => Key::ConvertTidyStopped.fill(locale, &[("line", &line), ("error", error)]),
+        None => line,
     }
 }
 
 /// The checks as lines (2.8's `checkLines`): what came through of the original, each counted in both.
-pub fn check_lines(checks: &Checks) -> Vec<String> {
-    let kept = |source: usize, kept: usize, what: &str| {
+pub fn check_lines(checks: &Checks, locale: Locale) -> Vec<String> {
+    let kept = |source: usize, kept: usize, none: Key, some: Key| {
         if source == 0 {
-            format!("No {what}")
+            none.text(locale).to_owned()
         } else {
-            format!("{kept} of {source} {what} kept")
+            some.fill(locale, &[("kept", &kept), ("source", &source)])
         }
     };
-    let unknown = |n: Option<usize>| n.map_or_else(|| "unknown".to_owned(), |n| n.to_string());
+    let unknown = |n: Option<usize>| {
+        n.map_or_else(
+            || Key::ConvertUnknown.text(locale).to_owned(),
+            |n| n.to_string(),
+        )
+    };
     let eq = &checks.equations;
     let source = eq.source.unwrap_or(0);
-    let equations = format!(
-        "{} numbered equation{}{}",
+    let mut equations = plural(
+        locale,
         source,
-        if source == 1 { "" } else { "s" },
-        if eq.output == eq.source {
-            String::new()
-        } else {
-            format!(", {} after converting", unknown(eq.output))
-        }
+        Key::ConvertEquationsOne,
+        Key::ConvertEquationsMany,
     );
+    if eq.output != eq.source {
+        equations = Key::ConvertEquationsAfter.fill(
+            locale,
+            &[("equations", &equations), ("after", &unknown(eq.output))],
+        );
+    }
     let floats: Vec<String> = checks
         .floats_in_order()
         .into_iter()
         .filter(|(_, f)| f.source.unwrap_or(0) > 0 || f.output.unwrap_or(0) > 0)
         .map(|(kind, f)| {
+            let words = float_words(kind);
             if f.output == f.source {
-                plural(f.source.unwrap_or(0), kind)
+                let n = f.source.unwrap_or(0);
+                match words {
+                    Some((one, many, _)) => plural(locale, n, one, many),
+                    None => format!("{n} {kind}"),
+                }
             } else {
-                format!(
-                    "{kind}s: {} before, {} after",
-                    unknown(f.source),
-                    unknown(f.output)
+                let kinds =
+                    words.map_or_else(|| kind.to_owned(), |(_, _, k)| k.text(locale).into());
+                Key::ConvertFloatsBeforeAfter.fill(
+                    locale,
+                    &[
+                        ("kinds", &kinds),
+                        ("before", &unknown(f.source)),
+                        ("after", &unknown(f.output)),
+                    ],
                 )
             }
         })
         .collect();
     let compiles = if checks.compiles {
-        "It compiles.".to_owned()
+        Key::ConvertCompiles.text(locale).to_owned()
     } else {
         let first = checks
             .diagnostics
             .iter()
             .find(|d| d.severity == "error")
-            .map_or("see Logs", |d| d.message.as_str());
-        format!("It doesn’t compile yet: {first}.")
+            .map_or(Key::ConvertSeeLogs.text(locale), |d| d.message.as_str());
+        Key::ConvertNotCompiling.fill(locale, &[("first", &first)])
     };
     vec![
         compiles,
-        kept(checks.labels.source, checks.labels.kept, "labels"),
+        kept(
+            checks.labels.source,
+            checks.labels.kept,
+            Key::ConvertNoLabels,
+            Key::ConvertLabelsKept,
+        ),
         kept(
             checks.references.source,
             checks.references.kept,
-            "references",
+            Key::ConvertNoReferences,
+            Key::ConvertReferencesKept,
         ),
-        kept(checks.citations.source, checks.citations.kept, "citations"),
+        kept(
+            checks.citations.source,
+            checks.citations.kept,
+            Key::ConvertNoCitations,
+            Key::ConvertCitationsKept,
+        ),
         equations,
         if floats.is_empty() {
-            "No floats".to_owned()
+            Key::ConvertNoFloats.text(locale).to_owned()
         } else {
-            floats.join(", ")
+            floats.join(Key::ConvertListSeparator.text(locale))
         },
-        format!(
-            "{} per cent of the words",
-            (checks.words.coverage * 100.).round()
+        Key::ConvertWords.fill(
+            locale,
+            &[("percent", &(checks.words.coverage * 100.).round())],
         ),
     ]
 }
@@ -244,10 +389,11 @@ impl ConvertView {
         cx.notify();
         let Some(paths) = cx.try_global::<crate::shell::Paths>().map(|p| p.0.clone()) else {
             self.running = false;
-            self.error = Some("Spectrum’s folders aren’t known yet.".into());
+            self.error = Some(tr(cx, Key::ConvertFoldersUnknown).into());
             return;
         };
         let toolchain = crate::workspace::toolchain(cx);
+        let locale = locale(cx);
         let ask = self.ask.clone();
         let (target, _) = names(ask.to);
         // the tidying, when it's on and the quick model set up
@@ -275,7 +421,7 @@ impl ConvertView {
                 None => {
                     // the steps' pump ends with the sender
                     drop(tx);
-                    Err("Spectrum couldn’t read its list of engines.".to_owned())
+                    Err(Key::ConvertNoEngines.text(locale).to_owned())
                 }
                 Some(toolchain) => {
                     let options = ConvertOptions {
@@ -330,17 +476,23 @@ impl ConvertView {
                         // the AI's edits are reviewed in the sheet, which is gone
                         Ok((p, Some(t))) if !t.changes.is_empty() => (
                             UserNotice::new(
-                                format!("Made {}.", p.meta.name),
-                                "The AI’s edits weren’t kept: they’re reviewed in the sheet, which was closed.",
+                                Key::ConvertMadeToast.fill(locale, &[("name", &p.meta.name)]),
+                                Key::ConvertEditsNotKept.text(locale),
                             ),
                             Tone::Success,
                         ),
                         Ok((p, _)) => (
-                            UserNotice::new(format!("Made {}.", p.meta.name), ""),
+                            UserNotice::new(
+                                Key::ConvertMadeToast.fill(locale, &[("name", &p.meta.name)]),
+                                "",
+                            ),
                             Tone::Success,
                         ),
                         Err(err) => (
-                            UserNotice::new(format!("Couldn’t make a {target} project"), err),
+                            UserNotice::new(
+                                Key::ConvertCouldntMake.fill(locale, &[("target", &target)]),
+                                err,
+                            ),
                             Tone::Error,
                         ),
                     };
@@ -433,56 +585,59 @@ impl ConvertView {
         let title: SharedString;
         let mut buttons: Vec<AnyElement> = Vec::new();
         if let Some((root, name, checks)) = &self.made {
-            title = format!("Made {name}").into();
-            body = body.child(log(check_lines(checks))).child(hint(format!(
-                "{} See conversion/notes.md in the new project for the pictures kept as PDF and what was approximated.",
-                if checks.ok {
-                    "Everything the original had came through."
-                } else {
-                    "Some of the original did not come through."
-                }
-            )));
+            let locale = locale(cx);
+            title = tr_fill(cx, Key::ConvertMadeTitle, &[("name", name)]).into();
+            body = body.child(log(check_lines(checks, locale))).child(hint(
+                tr(
+                    cx,
+                    if checks.ok {
+                        Key::ConvertDoneAll
+                    } else {
+                        Key::ConvertDoneSome
+                    },
+                )
+                .to_owned(),
+            ));
             let changes = self.tidy.as_ref().is_some_and(|t| !t.changes.is_empty());
             if let Some(tidy) = &self.tidy {
-                body = body.child(hint(format!(
-                    "{}{}",
-                    tidy.summary(),
-                    if changes {
-                        " Review the edits before you keep them."
-                    } else {
-                        ""
-                    }
-                )));
+                let line = tidy_line(tidy, locale);
+                body = body.child(hint(if changes {
+                    Key::ConvertTidyReview.fill(locale, &[("line", &line)])
+                } else {
+                    line
+                }));
             }
             let root = root.clone();
             buttons.push(
-                PillButton::secondary("convert-close", "Close")
+                PillButton::secondary("convert-close", tr(cx, Key::ConvertClose))
                     .on_click(cx.listener(|this, _, _, cx| this.close(cx)))
                     .into_any_element(),
             );
             if changes {
                 buttons.push(
-                    PillButton::secondary("convert-review", "Review the AI’s edits…")
+                    PillButton::secondary("convert-review", tr(cx, Key::ConvertReviewEdits))
                         .on_click(cx.listener(|this, _, _, cx| this.open_review(cx)))
                         .into_any_element(),
                 );
             }
             buttons.push(
-                PillButton::primary("convert-open", "Open new project")
+                PillButton::primary("convert-open", tr(cx, Key::ConvertOpenNew))
                     .on_click(cx.listener(move |_, _, _, cx| {
                         cx.emit(ConvertEvent::Open(root.clone()));
                     }))
                     .into_any_element(),
             );
         } else {
-            title = format!("Convert to a {target} project?").into();
-            body = body.child(hint(format!(
-                "Spectrum makes a new {target} project from this {source}. This project stays as it is. Pictures are compiled to PDF with their source kept beside them, and conversion/notes.md in the new project lists anything to check.{}",
-                if self.ask.to == Target::Latex {
-                    " The LaTeX is checked by compiling it with your LaTeX engine."
-                } else {
-                    ""
-                }
+            title = tr_fill(cx, Key::ConvertAskTitle, &[("target", &target)]).into();
+            let intro = if self.ask.to == Target::Latex {
+                Key::ConvertIntroLatex
+            } else {
+                Key::ConvertIntro
+            };
+            body = body.child(hint(tr_fill(
+                cx,
+                intro,
+                &[("target", &target), ("source", &source)],
             )));
             if let Some(row) = self.tidy_row(&theme, cx) {
                 body = body.child(row);
@@ -499,14 +654,21 @@ impl ConvertView {
                         } else {
                             "…"
                         };
-                        format!("{mark} {s}")
+                        format!("{mark} {}", step_label(s, locale(cx)))
                     })
                     .collect()));
             }
             buttons.push(
                 PillButton::secondary(
                     "convert-cancel",
-                    if self.running { "Close" } else { "Cancel" },
+                    tr(
+                        cx,
+                        if self.running {
+                            Key::ConvertClose
+                        } else {
+                            Key::ConvertCancel
+                        },
+                    ),
                 )
                 .on_click(cx.listener(|this, _, _, cx| this.close(cx)))
                 .into_any_element(),
@@ -514,11 +676,14 @@ impl ConvertView {
             buttons.push(
                 PillButton::primary(
                     "convert-go",
-                    if self.running {
-                        "Converting…"
-                    } else {
-                        "Convert"
-                    },
+                    tr(
+                        cx,
+                        if self.running {
+                            Key::ConvertConverting
+                        } else {
+                            Key::ConvertGo
+                        },
+                    ),
                 )
                 .disabled(self.running)
                 .on_click(cx.listener(|this, _, window, cx| this.start(window, cx)))
@@ -541,7 +706,7 @@ impl ConvertView {
             if err.to_lowercase().contains("pandoc") {
                 body = body.child(
                     div().px(px(20.)).flex().child(
-                        PillButton::secondary("convert-pandoc", "Download pandoc in Settings…")
+                        PillButton::secondary("convert-pandoc", tr(cx, Key::ConvertDownloadPandoc))
                             .on_click(|_, window, cx| {
                                 window.dispatch_action(
                                     Box::new(OpenSettingsPane {
@@ -603,6 +768,16 @@ mod tests {
             add_step(&mut steps, s);
         }
         assert_eq!(steps, ["Reading", "Pictures (2 of 3)", "Checking"]);
+        // shown in the UI's words; one this list doesn't know as it came
+        assert_eq!(
+            step_label("Pictures (2 of 3)", Locale::ZhTw),
+            "圖片（2／3）"
+        );
+        assert_eq!(
+            step_label("Tidying (1 of 4 regions)", Locale::EnAu),
+            "Tidying (1 of 4 regions)"
+        );
+        assert_eq!(step_label("Something new", Locale::ZhTw), "Something new");
     }
 
     #[test]
@@ -638,7 +813,7 @@ mod tests {
             },
         );
         assert_eq!(
-            check_lines(&checks),
+            check_lines(&checks, Locale::EnAu),
             [
                 "It compiles.",
                 "4 of 4 labels kept",

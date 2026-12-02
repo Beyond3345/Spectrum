@@ -19,6 +19,9 @@ use spectrum_references::review::{
 };
 
 use crate::assistant::Source;
+use spectrum_i18n::research::Key as R;
+use spectrum_i18n::{Locale, Message as _};
+use spectrum_ui::tr;
 
 /// One of Review's rows, in their order on the page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -39,138 +42,133 @@ impl Check {
         Self::Ai,
     ];
 
-    pub fn label(self) -> &'static str {
+    pub fn label(self, locale: Locale) -> &'static str {
         match self {
-            Self::Group(g) => g.label(),
-            Self::Verify => "Verify citations",
-            Self::Ai => "AI review",
+            Self::Group(g) => group_label(g, locale),
+            Self::Verify => R::ReviewVerify.text(locale),
+            Self::Ai => R::ReviewAi.text(locale),
         }
     }
 
     /// The few words in brackets after the name (Blueprint 7's "(overfull boxes, floats)").
-    pub fn brief(self, doc: &str) -> &'static str {
+    pub fn brief(self, doc: &str, locale: Locale) -> &'static str {
         match self {
-            Self::Group(Group::Compile) => "errors, overfull boxes, ??",
-            Self::Group(Group::References) if is_latex(doc) => "undefined / unused, images",
-            Self::Group(Group::References) => "citations, labels, images",
-            Self::Verify => "Crossref, arXiv, OpenAlex",
-            Self::Group(Group::Privacy) => "keys, notes, blind check",
-            Self::Group(Group::Submission) => "fonts, PDF version, paths",
-            Self::Group(Group::Accessibility) => "title, language, PDF/UA",
-            Self::Ai => "a referee’s read",
+            Self::Group(Group::Compile) => R::ReviewBriefCompile,
+            Self::Group(Group::References) if is_latex(doc) => R::ReviewBriefReferencesLatex,
+            Self::Group(Group::References) => R::ReviewBriefReferences,
+            Self::Verify => R::ReviewBriefVerify,
+            Self::Group(Group::Privacy) => R::ReviewBriefPrivacy,
+            Self::Group(Group::Submission) => R::ReviewBriefSubmission,
+            Self::Group(Group::Accessibility) => R::ReviewBriefAccessibility,
+            Self::Ai => R::ReviewBriefAi,
         }
+        .text(locale)
     }
 
     /// What it checks, in a line.
-    pub fn description(self) -> &'static str {
+    pub fn description(self, locale: Locale) -> &'static str {
         match self {
-            Self::Group(Group::Compile) => {
-                "Reads the build log and the PDF for typesetting and layout problems."
-            }
-            Self::Group(Group::References) => {
-                "Citations, cross-references, the bibliography and image paths, from the source alone (no compile)."
-            }
-            Self::Verify => {
-                "Looks each bibliography entry up online to catch wrong details and retractions."
-            }
-            Self::Group(Group::Privacy) => {
-                "Scans the project for leaked keys, draft notes left in and what names the authors."
-            }
-            Self::Group(Group::Submission) => {
-                "What venues and arXiv refuse: fonts, the PDF version, portable paths, bookmarks and heading order."
-            }
-            Self::Group(Group::Accessibility) => {
-                "What a screen reader gets from the PDF: its title and language, pages with no text and vague links."
-            }
-            Self::Ai => {
-                "A read-only referee pass by your main model for logic, notation, missing citations and clarity."
-            }
+            Self::Group(Group::Compile) => R::ReviewAboutCompile,
+            Self::Group(Group::References) => R::ReviewAboutReferences,
+            Self::Verify => R::ReviewAboutVerify,
+            Self::Group(Group::Privacy) => R::ReviewAboutPrivacy,
+            Self::Group(Group::Submission) => R::ReviewAboutSubmission,
+            Self::Group(Group::Accessibility) => R::ReviewAboutAccessibility,
+            Self::Ai => R::ReviewAboutAi,
         }
+        .text(locale)
     }
 
     /// The tags naming what it checks, for this document (Typst's and Markdown's read their own syntax).
-    pub fn tags(self, doc: &str, accessibility_tags: bool) -> Vec<&'static str> {
+    pub fn tags(self, doc: &str, accessibility_tags: bool, locale: Locale) -> Vec<&'static str> {
         let latex = is_latex(doc);
         let typst = Path::new(doc)
             .extension()
             .is_some_and(|e| e.eq_ignore_ascii_case("typ"));
-        match self {
+        let keys = match self {
             Self::Group(Group::Compile) => vec![
                 if latex {
-                    "TeX errors"
+                    R::ReviewTagTexErrors
                 } else {
-                    "Compile errors"
+                    R::ReviewTagCompileErrors
                 },
-                "Lines past the margin",
-                "Unresolved ??",
-                "Missing glyphs",
-                "Page size mismatch",
-                "Text past the edge",
+                R::ReviewTagMargin,
+                R::ReviewTagUnresolved,
+                R::ReviewTagGlyphs,
+                R::ReviewTagPageSize,
+                R::ReviewTagEdge,
             ],
             Self::Group(Group::References) if typst => vec![
-                "@ref and #cite",
-                "Duplicate labels",
-                "Missing BibTeX fields",
-                "Missing #image files",
+                R::ReviewTagTypstCites,
+                R::ReviewTagDuplicateLabels,
+                R::ReviewTagBibFields,
+                R::ReviewTagTypstImages,
             ],
             Self::Group(Group::References) if !latex => vec![
-                "[@key] citations",
-                "Missing BibTeX fields",
-                "Missing images",
-                "Links to files",
+                R::ReviewTagMarkdownCites,
+                R::ReviewTagBibFields,
+                R::ReviewTagImages,
+                R::ReviewTagFileLinks,
             ],
             Self::Group(Group::References) => vec![
-                "Undefined \\cite and \\ref",
-                "Duplicate labels",
-                "Missing BibTeX fields",
-                "Missing images",
-                "Unreferenced figures",
+                R::ReviewTagUndefined,
+                R::ReviewTagDuplicateLabels,
+                R::ReviewTagBibFields,
+                R::ReviewTagImages,
+                R::ReviewTagUnreferenced,
             ],
             Self::Verify => vec![
-                "Crossref and DOI",
-                "arXiv and OpenAlex",
-                "Title, author and year",
-                "Retractions",
+                R::ReviewTagCrossref,
+                R::ReviewTagArxiv,
+                R::ReviewTagDetails,
+                R::ReviewTagRetractions,
             ],
-            Self::Group(Group::Privacy) if !latex => vec![
-                "Leaked keys and .env files",
-                "TODO notes",
-                "Author and PDF metadata",
-            ],
+            Self::Group(Group::Privacy) if !latex => {
+                vec![R::ReviewTagKeys, R::ReviewTagTodo, R::ReviewTagMetadata]
+            }
             Self::Group(Group::Privacy) => vec![
-                "Leaked keys and .env files",
-                "\\todo and TODO notes",
-                "\\hl highlights",
-                "Author and PDF metadata",
+                R::ReviewTagKeys,
+                R::ReviewTagLatexTodo,
+                R::ReviewTagHighlights,
+                R::ReviewTagMetadata,
             ],
             Self::Group(Group::Submission) => vec![
-                "Embedded and Type 3 fonts",
-                "PDF version",
-                "Case-sensitive paths",
-                "Absolute paths",
-                "Bookmarks and text under 6pt",
-                "Heading levels",
-                "Abstract and keywords",
+                R::ReviewTagFonts,
+                R::ReviewTagPdfVersion,
+                R::ReviewTagCase,
+                R::ReviewTagAbsolute,
+                R::ReviewTagBookmarks,
+                R::ReviewTagHeadings,
+                R::ReviewTagAbstract,
             ],
             Self::Group(Group::Accessibility) => {
-                let mut tags = vec![
-                    "PDF title and language",
-                    "Pages with no text",
-                    "Vague link text",
-                ];
+                let mut tags = vec![R::ReviewTagPdfTitle, R::ReviewTagNoText, R::ReviewTagLinks];
                 if accessibility_tags {
-                    tags.push("PDF tags and alt text");
+                    tags.push(R::ReviewTagPdfTags);
                 }
                 tags
             }
             Self::Ai => vec![
-                "Logic and claims",
-                "Notation and data",
-                "Citation needed",
-                "Points tied to a line",
+                R::ReviewTagLogic,
+                R::ReviewTagNotation,
+                R::ReviewTagCitationNeeded,
+                R::ReviewTagLines,
             ],
-        }
+        };
+        keys.into_iter().map(|k| k.text(locale)).collect()
     }
+}
+
+/// A group's name on its row (spectrum-references' `Group::label` stays the AI prompts' English).
+pub(crate) fn group_label(group: Group, locale: Locale) -> &'static str {
+    match group {
+        Group::Compile => R::ReviewCompile,
+        Group::References => R::ReviewReferences,
+        Group::Privacy => R::ReviewPrivacy,
+        Group::Accessibility => R::ReviewAccessibility,
+        Group::Submission => R::ReviewSubmission,
+    }
+    .text(locale)
 }
 
 pub(crate) fn is_latex(doc: &str) -> bool {
@@ -472,7 +470,7 @@ impl ReviewPanel {
         }
         for &check in &checks {
             self.running.insert(check);
-            self.steps.insert(check, "Saving…".into());
+            self.steps.insert(check, tr(cx, R::ReviewSaving).into());
         }
         cx.notify();
         cx.emit(ReviewEvent::Run(checks));
@@ -498,7 +496,7 @@ impl ReviewPanel {
         }
         if self.running.contains(&Check::Verify) {
             self.verify_task = None;
-            self.kept.results.exist = Some(Err("Stopped.".into()));
+            self.kept.results.exist = Some(Err(tr(cx, R::ReviewStopped).into()));
             self.end(Check::Verify, cx);
         }
         if self.running.contains(&Check::Ai) {
@@ -514,7 +512,7 @@ impl ReviewPanel {
     fn group_stopped(&mut self, group: Group, cx: &mut Context<Self>) {
         let result = self.kept.results.groups.entry(group).or_default();
         if result.waiting.take().is_some() {
-            result.gap = Some("Stopped before the PDF checks ran.".into());
+            result.gap = Some(tr(cx, R::ReviewStoppedBeforePdf).into());
         }
         self.end(Check::Group(group), cx);
     }
@@ -586,7 +584,7 @@ impl ReviewPanel {
     }
 
     /// The counts in a row's status: "1 error · 2 warnings", and its tone.
-    pub fn group_status(&self, group: Group) -> Option<(String, Tone)> {
+    pub fn group_status(&self, group: Group, locale: Locale) -> Option<(String, Tone)> {
         let result = self.kept.results.groups.get(&group)?;
         let shown: Vec<&Finding> = result
             .findings
@@ -599,17 +597,21 @@ impl ReviewPanel {
             count(Severity::Warning),
             count(Severity::Info),
         );
-        let counts: Vec<String> = [(errors, "error"), (warnings, "warning"), (notes, "note")]
-            .into_iter()
-            .filter(|(n, _)| *n > 0)
-            .map(|(n, w)| format!("{n} {w}{}", if n == 1 { "" } else { "s" }))
-            .collect();
+        let counts: Vec<String> = [
+            (errors, R::ReviewErrorOne, R::ReviewErrorMany),
+            (warnings, R::ReviewWarningOne, R::ReviewWarningMany),
+            (notes, R::ReviewNoteOne, R::ReviewNoteMany),
+        ]
+        .into_iter()
+        .filter(|(n, _, _)| *n > 0)
+        .map(|(n, one, many)| count_of(n, one, many, locale))
+        .collect();
         // a group with nothing found and something it couldn't check hasn't passed
         if counts.is_empty() && result.gap.is_some() {
-            return Some(("Not checked".into(), Tone::Quiet));
+            return Some((R::ReviewNotChecked.text(locale).into(), Tone::Quiet));
         }
         if counts.is_empty() {
-            return Some(("Pass".into(), Tone::Pass));
+            return Some((R::ReviewPass.text(locale).into(), Tone::Pass));
         }
         Some((counts.join(" · "), tone_of(errors, warnings)))
     }
@@ -621,4 +623,9 @@ impl ReviewPanel {
             .insert(self.root.clone(), kept);
         cx.notify();
     }
+}
+
+/// "1 error" or "3 errors", in `locale`.
+pub(crate) fn count_of(n: usize, one: R, many: R, locale: Locale) -> String {
+    if n == 1 { one } else { many }.fill(locale, &[("count", &n)])
 }

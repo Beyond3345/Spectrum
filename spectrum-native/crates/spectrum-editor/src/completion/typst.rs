@@ -4,78 +4,81 @@
 
 use std::collections::HashSet;
 
+use spectrum_i18n::editor::Key as T;
+use spectrum_i18n::{Locale, Message as _};
+
 use super::{CompletionItem, CompletionKind, ProjectWords};
 
 /// The functions and keywords most papers use, for when Tinymist isn't there.
-const BUILT_INS: &[(&str, &str)] = &[
-    ("let", "Define a variable or a function"),
-    ("set", "Set a style rule"),
-    ("show", "Transform how something shows"),
-    ("import", "Import from a module or package"),
-    ("include", "Include another file"),
-    ("if", "Conditional"),
-    ("for", "Loop over a collection"),
-    ("while", "Loop while a condition holds"),
-    ("context", "Read the document's state here"),
-    ("text", "Text with a style"),
-    ("emph", "Emphasis"),
-    ("strong", "Strong emphasis"),
-    ("heading", "A section heading"),
-    ("par", "A paragraph"),
-    ("figure", "A figure with a caption"),
-    ("image", "A picture from a file"),
-    ("table", "A table"),
-    ("grid", "Content in a grid"),
-    ("align", "Align content"),
-    ("block", "A block-level container"),
-    ("box", "An inline container"),
-    ("page", "Page setup"),
-    ("pagebreak", "Start a new page"),
-    ("colbreak", "Start a new column"),
-    ("columns", "Content in columns"),
-    ("v", "Vertical space"),
-    ("h", "Horizontal space"),
-    ("pad", "Space around content"),
-    ("stack", "Content stacked in a direction"),
-    ("place", "Place content at a position"),
-    ("rect", "A rectangle"),
-    ("circle", "A circle"),
-    ("line", "A line"),
-    ("raw", "Raw text or code"),
-    ("link", "A link"),
-    ("list", "A bullet list"),
-    ("enum", "A numbered list"),
-    ("terms", "A list of terms"),
-    ("quote", "A quotation"),
-    ("footnote", "A footnote"),
-    ("outline", "A table of contents"),
-    ("bibliography", "The bibliography"),
-    ("cite", "A citation"),
-    ("ref", "A reference to a label"),
-    ("label", "A label"),
-    ("lorem", "Placeholder text"),
-    ("linebreak", "A line break"),
-    ("smallcaps", "Small capitals"),
-    ("sub", "Subscript"),
-    ("super", "Superscript"),
-    ("underline", "Underline"),
-    ("overline", "Overline"),
-    ("strike", "Strike through"),
-    ("highlight", "Highlight"),
-    ("rotate", "Rotate content"),
-    ("scale", "Scale content"),
-    ("move", "Move content"),
-    ("counter", "A counter"),
-    ("state", "Document state"),
-    ("numbering", "Format a number"),
-    ("datetime", "A date and time"),
-    ("read", "Read a file"),
-    ("csv", "Read a CSV file"),
-    ("json", "Read a JSON file"),
-    ("yaml", "Read a YAML file"),
-    ("toml", "Read a TOML file"),
-    ("calc", "Maths functions"),
-    ("math", "Maths functions and symbols"),
+const BUILT_INS: &[(&str, T)] = &[
+    ("let", T::TypstLet),
+    ("set", T::TypstSet),
+    ("show", T::TypstShow),
+    ("import", T::TypstImport),
+    ("include", T::TypstInclude),
+    ("if", T::TypstIf),
+    ("for", T::TypstFor),
+    ("while", T::TypstWhile),
+    ("context", T::TypstContext),
+    ("text", T::TypstText),
+    ("emph", T::TypstEmph),
+    ("strong", T::TypstStrong),
+    ("heading", T::TypstHeading),
+    ("par", T::TypstPar),
+    ("figure", T::TypstFigure),
+    ("image", T::TypstImage),
+    ("table", T::TypstTable),
+    ("grid", T::TypstGrid),
+    ("align", T::TypstAlign),
+    ("block", T::TypstBlock),
+    ("box", T::TypstBox),
+    ("page", T::TypstPage),
+    ("pagebreak", T::TypstPagebreak),
+    ("colbreak", T::TypstColbreak),
+    ("columns", T::TypstColumns),
+    ("v", T::TypstV),
+    ("h", T::TypstH),
+    ("pad", T::TypstPad),
+    ("stack", T::TypstStack),
+    ("place", T::TypstPlace),
+    ("rect", T::TypstRect),
+    ("circle", T::TypstCircle),
+    ("line", T::TypstLine),
+    ("raw", T::TypstRaw),
+    ("link", T::TypstLink),
+    ("list", T::TypstList),
+    ("enum", T::TypstEnum),
+    ("terms", T::TypstTerms),
+    ("quote", T::TypstQuote),
+    ("footnote", T::TypstFootnote),
+    ("outline", T::TypstOutline),
+    ("bibliography", T::TypstBibliography),
+    ("cite", T::TypstCite),
+    ("ref", T::TypstRef),
+    ("label", T::TypstLabel),
+    ("lorem", T::TypstLorem),
+    ("linebreak", T::TypstLinebreak),
+    ("smallcaps", T::TypstSmallcaps),
+    ("sub", T::TypstSub),
+    ("super", T::TypstSuper),
+    ("underline", T::TypstUnderline),
+    ("overline", T::TypstOverline),
+    ("strike", T::TypstStrike),
+    ("highlight", T::TypstHighlight),
+    ("rotate", T::TypstRotate),
+    ("scale", T::TypstScale),
+    ("move", T::TypstMove),
+    ("counter", T::TypstCounter),
+    ("state", T::TypstState),
+    ("numbering", T::TypstNumbering),
+    ("datetime", T::TypstDatetime),
+    ("read", T::TypstRead),
+    ("csv", T::TypstCsv),
+    ("json", T::TypstJson),
+    ("yaml", T::TypstYaml),
+    ("toml", T::TypstToml),
+    ("calc", T::TypstCalc),
+    ("math", T::TypstMath),
 ];
 
 /// The word (letters, digits, `_`, `-`) that ends at `pos`, as where it starts.
@@ -229,6 +232,7 @@ pub(super) fn definitions(
     pos: usize,
     project: &ProjectWords,
     file: &str,
+    locale: Locale,
 ) -> Vec<CompletionItem> {
     let from = word_start(text, pos);
     let line_start = text[..from].rfind('\n').map_or(0, |at| at + 1);
@@ -250,7 +254,7 @@ pub(super) fn definitions(
     for (name, function) in own.into_iter().chain(others) {
         if seen.insert(name.clone()) {
             let mut item = CompletionItem::new(&name, CompletionKind::Variable, from)
-                .detail("this project")
+                .detail(T::ThisProject.text(locale))
                 .boost(2);
             if function {
                 item.kind = CompletionKind::Function;
@@ -263,7 +267,7 @@ pub(super) fn definitions(
         if seen.insert((*name).to_owned()) {
             let mut item =
                 CompletionItem::new(*name, CompletionKind::Function, from).detail("Typst");
-            item.documentation = Some((*doc).to_owned());
+            item.documentation = Some(doc.text(locale).to_owned());
             items.push(item);
         }
     }

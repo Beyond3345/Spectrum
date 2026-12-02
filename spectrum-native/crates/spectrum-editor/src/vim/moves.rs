@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use super::{Ctx, FindChar, Kind, Operator, Outcome, Target, Vim, VimMode, cursor, motion as m};
+use super::{Ctx, FindChar, Kind, Operator, Outcome, T, Target, Vim, VimMode, cursor, motion as m};
 
 impl Vim {
     /// The motion a key names, from the cursor, with the count.
@@ -277,7 +277,7 @@ impl Vim {
                 let kind = Kind::Exclusive;
                 self.apply_motion(Target { to, kind }, ctx, out);
             }
-            None => self.message = Some(format!("Pattern not found: {pattern}")),
+            None => self.message = Some((T::VimPatternNotFound, pattern.to_owned())),
         }
     }
 }

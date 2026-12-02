@@ -1,3 +1,4 @@
+use spectrum_i18n::Locale;
 use spectrum_references::CitationStandard;
 
 use super::card::{card_order, label_of};
@@ -10,9 +11,12 @@ fn card_fields_and_names() {
     assert!(order.contains(&"journal".to_owned()));
     let online = card_order("online", &[("date".into(), "2024-01-02".into())]);
     assert_eq!(online[0], "date");
-    assert_eq!(label_of("author"), "Authors (separated by “and”)");
-    assert_eq!(standard_name(CitationStandard::Apa7), "APA 7 (Default)");
-    assert_eq!(standard_name(CitationStandard::Ieee), "IEEE");
+    let en = Locale::EnAu;
+    assert_eq!(label_of("author", en), "Authors (separated by “and”)");
+    assert_eq!(label_of("doi", en), "DOI");
+    assert_eq!(label_of("pages", Locale::ZhTw), "頁碼");
+    assert_eq!(standard_name(CitationStandard::Apa7, en), "APA 7 (Default)");
+    assert_eq!(standard_name(CitationStandard::Ieee, en), "IEEE");
 }
 
 /// R8: an edition picked from the card's menu puts its year, publisher, ISBN and edition in the boxes;

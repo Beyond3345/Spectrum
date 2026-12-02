@@ -314,9 +314,9 @@ fn latex_loop_edit_save_compile_and_jump(cx: &mut TestAppContext) {
             "{marks:?}"
         );
         assert!(
-            w.compile_summary().contains("1 error"),
+            w.compile_summary(cx).contains("1 error"),
             "{}",
-            w.compile_summary()
+            w.compile_summary(cx)
         );
     });
     // the compile saved the file first

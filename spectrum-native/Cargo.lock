@@ -9697,6 +9697,7 @@ dependencies = [
  "serde_json",
  "smallvec",
  "spectrum-core",
+ "spectrum-i18n",
  "spectrum-theme",
  "spectrum-ui",
  "thiserror 2.0.21",

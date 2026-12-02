@@ -1,7 +1,7 @@
 //! Vim's `:` commands: `:w` (2.8's one addition, saving the file), `:wq` `:x` `:q`, `:N`, `:s` and
 //! `:%s`, `:noh`, `:u` `:red`, `:d`.
 
-use super::{Ctx, Op, Outcome, Vim, cursor, motion as m};
+use super::{Ctx, Op, Outcome, T, Vim, cursor, motion as m};
 
 /// Runs one command line (without its `:`).
 pub(super) fn run(vim: &mut Vim, line: &str, ctx: &Ctx, out: &mut Outcome) {
@@ -49,7 +49,7 @@ pub(super) fn run(vim: &mut Vim, line: &str, ctx: &Ctx, out: &mut Outcome) {
         s if s.starts_with('s') && s[1..].starts_with(|c: char| !c.is_alphanumeric()) => {
             substitute(vim, &s[1..], range, ctx, out);
         }
-        _ => vim.message = Some(format!("Not an editor command: {line}")),
+        _ => vim.message = Some((T::VimNotACommand, line.to_owned())),
     }
 }
 
@@ -114,7 +114,7 @@ fn substitute(
         pattern
     };
     let Ok(re) = regex::Regex::new(&pattern) else {
-        vim.message = Some(format!("Bad pattern: {pattern}"));
+        vim.message = Some((T::VimBadPattern, pattern));
         return;
     };
     let with = vim_replacement(&replacement);
@@ -151,7 +151,7 @@ fn substitute(
             let at = r.start.saturating_add_signed(shift);
             out.ops.push(Op::Edit { edits, cursor: at });
         }
-        None => vim.message = Some(format!("Pattern not found: {pattern}")),
+        None => vim.message = Some((T::VimPatternNotFound, pattern)),
     }
 }
 

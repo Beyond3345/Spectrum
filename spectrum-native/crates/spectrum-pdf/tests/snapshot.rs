@@ -4,7 +4,8 @@
 //!     SPECTRUM_SNAPSHOT=1 cargo test -p spectrum-pdf --test snapshot
 //!
 //! PNGs go to `target/snapshots/pdf-*.png` (or `$SPECTRUM_SNAPSHOT_DIR`). macOS only; skips
-//! without PDFium (`cargo xtask fetch-pdfium`).
+//! without PDFium (`cargo xtask fetch-pdfium`). `SPECTRUM_SNAPSHOT_LOCALE=zh-TW` draws the pane in
+//! Traditional Chinese, each file's name ending in `-zh-tw`.
 
 #![allow(clippy::unwrap_used)]
 
@@ -84,10 +85,18 @@ mod mac {
         }
     }
 
+    /// `SPECTRUM_SNAPSHOT_LOCALE`'s locale, when the pictures are to be in it.
+    fn locale() -> Option<spectrum_ui::i18n::Locale> {
+        std::env::var("SPECTRUM_SNAPSHOT_LOCALE")
+            .ok()
+            .and_then(|tag| spectrum_ui::i18n::Locale::from_tag(&tag))
+    }
+
     fn save(cx: &mut VisualTestAppContext, window: WindowHandle<Root>, name: &str) {
         draw(cx, window);
         let image = cx.capture_screenshot(window.into()).unwrap();
-        let path = out_dir().join(format!("{name}.png"));
+        let suffix = locale().map_or("", spectrum_ui::i18n::Locale::file_suffix);
+        let path = out_dir().join(format!("{name}{suffix}.png"));
         image.save(&path).unwrap();
         eprintln!("wrote {}", path.display());
     }
@@ -148,6 +157,9 @@ mod mac {
         cx.update(|cx| {
             spectrum_theme::init(cx);
             spectrum_pdf::bind_keys(cx);
+            if let Some(locale) = locale() {
+                spectrum_ui::set_locale(locale, cx);
+            }
         });
 
         let (window, panel) = open(&mut cx, ThemeMode::Light, PageColour::White, Zoom::FitWidth);

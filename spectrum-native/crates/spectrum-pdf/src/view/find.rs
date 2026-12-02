@@ -10,7 +10,9 @@ use gpui_kit::{
     Styled, Subscription, Task, Window, div, prelude::*, px, svg,
 };
 use spectrum_theme::SpectrumTheme;
+use spectrum_ui::i18n::pdf::Key as T;
 use spectrum_ui::input::{Input, InputEvent, InputState};
+use spectrum_ui::{tr, tr_fill};
 use std::time::Duration;
 
 gpui_kit::actions!(pdf, [CloseFind]);
@@ -30,7 +32,8 @@ impl PdfPanel {
     /// Opens Find, or picks its words again when it is open.
     pub fn open_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.find.is_none() {
-            let input = cx.new(|cx| InputState::new(window, cx).placeholder("Find in PDF"));
+            let hint = tr(cx, T::FindInPdf);
+            let input = cx.new(|cx| InputState::new(window, cx).placeholder(hint));
             let subscription = cx.subscribe_in(
                 &input,
                 window,
@@ -141,19 +144,34 @@ impl PdfPanel {
     pub(super) fn find_bar(
         &self,
         theme: &SpectrumTheme,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let find = self.find.as_ref()?;
+        // the language changed while Find is open: the field's hint follows it
+        let hint = tr(cx, T::FindInPdf);
+        if find.input.read(cx).presentation().placeholder() != hint {
+            find.input
+                .update(cx, |i, cx| i.set_placeholder(hint, window, cx));
+        }
         let count = find.matches.len();
         let label = if find.searching {
-            "Searching…".to_owned()
+            tr(cx, T::Searching).to_owned()
         } else if find.query.is_empty() {
             String::new()
         } else if count == 0 {
-            "No matches".to_owned()
+            tr(cx, T::NoMatches).to_owned()
         } else {
-            let more = if count >= MAX_MATCHES { "+" } else { "" };
-            format!("{} of {count}{more}", find.current + 1)
+            let key = if count >= MAX_MATCHES {
+                T::FindCountMore
+            } else {
+                T::FindCount
+            };
+            tr_fill(
+                cx,
+                key,
+                &[("active", &(find.current + 1)), ("total", &count)],
+            )
         };
         let weak = cx.entity().downgrade();
         let step = move |by: isize| {
@@ -209,27 +227,28 @@ impl PdfPanel {
                         .child(
                             div()
                                 .flex_none()
+                                .whitespace_nowrap()
                                 .text_color(theme.text_secondary)
                                 .child(label),
                         )
                         .child(tool_button(
                             "pdf-find-previous",
                             "icons/chevron-up.svg",
-                            "Previous match",
+                            tr(cx, T::PreviousMatch),
                             theme,
                             step(-1),
                         ))
                         .child(tool_button(
                             "pdf-find-next",
                             "icons/ui/chevron-down.svg",
-                            "Next match",
+                            tr(cx, T::NextMatch),
                             theme,
                             step(1),
                         ))
                         .child(tool_button(
                             "pdf-find-close",
                             "icons/x.svg",
-                            "Close find",
+                            tr(cx, T::CloseFind),
                             theme,
                             move |_, window, cx| {
                                 let _ = close.update(cx, |p, cx| p.close_find(window, cx));

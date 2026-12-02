@@ -10,7 +10,7 @@ use super::figure::placement_box;
 use super::model::{
     default_align, parse_delimited, paste_cells, table_packages, table_title, with_merge,
 };
-use super::widgets::{chip, field, note, tick};
+use super::widgets::{chip, field, note, tick, with_code};
 use super::{FloatsContext, FloatsPanel, Generated, InsertRequest};
 use gpui_kit::{
     AnyElement, App, Context, Entity, FontWeight, IntoElement, ParentElement, Styled, Window, div,
@@ -21,8 +21,11 @@ use spectrum_convert::floats::{
     merge_at, placement_of, table_edges, table_latex, table_markdown, table_rules, table_typst,
 };
 use spectrum_editor::Language;
+use spectrum_i18n::Message as _;
+use spectrum_i18n::research::Key as R;
 use spectrum_theme::{SpectrumTheme, ToolbarSlot, editor_font_family};
 use spectrum_ui::input::{Input, InputEvent, InputState, Sizable as _};
+use spectrum_ui::{tr, tr_fill};
 
 #[allow(clippy::struct_excessive_bools)]
 pub(super) struct TableTool {
@@ -57,6 +60,7 @@ fn text(state: &Entity<InputState>, cx: &App) -> String {
 
 impl TableTool {
     pub(super) fn new(window: &mut Window, cx: &mut Context<FloatsPanel>) -> Self {
+        let hints = [R::TableNotesHint, R::TableCaptionHint, R::TableLabelHint].map(|k| tr(cx, k));
         let field = |window: &mut Window, cx: &mut Context<FloatsPanel>, placeholder: &str| {
             let placeholder = placeholder.to_owned();
             let state = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder));
@@ -76,13 +80,9 @@ impl TableTool {
             part_rules: Vec::new(),
             breaks: false,
             notes_on: false,
-            notes: field(
-                window,
-                cx,
-                "a: A note under the table, matched by \\tnote{a}",
-            ),
-            caption: field(window, cx, "What the table shows."),
-            label: field(window, cx, "tab:name"),
+            notes: field(window, cx, hints[0]),
+            caption: field(window, cx, hints[1]),
+            label: field(window, cx, hints[2]),
             float: true,
             placement: "H".into(),
             span: false,
@@ -277,7 +277,7 @@ impl TableTool {
             _ => table_latex(&model),
         };
         let mut request = InsertRequest {
-            done: "Inserted the table.".into(),
+            done: tr(cx, R::TableDone).into(),
             ..InsertRequest::default()
         };
         if context.latex() {
@@ -298,7 +298,7 @@ impl TableTool {
             problem: context
                 .language
                 .is_none()
-                .then(|| "Open a document in the editor to insert into it.".to_owned()),
+                .then(|| tr(cx, R::InsertNeedsDocument).to_owned()),
         }
     }
 
@@ -322,7 +322,7 @@ impl TableTool {
                 .text_size(px(10.5))
                 .font_family(editor_font_family())
                 .text_color(theme.text)
-                .child(format!("Env: {} ▾", env(self.env))),
+                .child(tr_fill(cx, R::TableEnvMenu, &[("env", &env(self.env))])),
             move |mut menu, _, _| {
                 for e in [TableEnv::Tabular, TableEnv::Tabularx, TableEnv::Xltabular] {
                     let entity = entity.clone();
@@ -338,20 +338,25 @@ impl TableTool {
                 menu
             },
         );
-        let preset = |lines: TableLines, label: &'static str| {
+        let presets = [
+            (TableLines::Booktabs, "booktabs", R::TablePresetBooktabs),
+            (TableLines::Grid, "grid", R::TablePresetGrid),
+            (TableLines::Minimal, "minimal", R::TablePresetMinimal),
+            (TableLines::None, "none", R::TablePresetNone),
+        ]
+        .map(|(lines, id, key)| {
+            let label = tr(cx, key);
+            let shown = if self.lines == lines {
+                tr_fill(cx, R::TablePreset, &[("name", &label)])
+            } else {
+                label.to_owned()
+            };
+            (lines, id, shown)
+        });
+        let paste_label = tr(cx, R::TablePasteCsv);
+        let preset = |lines: TableLines, id: &'static str, shown: String| {
             let on = self.lines == lines;
-            chip(
-                label,
-                if on {
-                    format!("Preset: {label}")
-                } else {
-                    label.to_owned()
-                },
-                on,
-                tint,
-                theme,
-            )
-            .on_click(cx.listener(move |this, _, _, cx| {
+            chip(id, shown, on, tint, theme).on_click(cx.listener(move |this, _, _, cx| {
                 this.table.lines = lines;
                 this.table.toggled.clear();
                 cx.notify();
@@ -363,7 +368,7 @@ impl TableTool {
             .items_center()
             .gap(px(6.))
             .child(
-                chip("paste-csv", "Paste CSV / Excel", false, tint, theme).on_click(cx.listener(
+                chip("paste-csv", paste_label, false, tint, theme).on_click(cx.listener(
                     |this, _, window, cx| {
                         match cx.read_from_clipboard().and_then(|item| item.text()) {
                             Some(typed) => this.table.paste_rows(&typed, window, cx),
@@ -375,10 +380,11 @@ impl TableTool {
             )
             .when(context.latex(), |d| d.child(env_menu))
             .when(context.language != Some(Language::Markdown), |d| {
-                d.child(preset(TableLines::Booktabs, "Booktabs"))
-                    .child(preset(TableLines::Grid, "Grid"))
-                    .child(preset(TableLines::Minimal, "Minimal"))
-                    .child(preset(TableLines::None, "None"))
+                d.children(
+                    presets
+                        .into_iter()
+                        .map(|(lines, id, shown)| preset(lines, id, shown)),
+                )
             })
             .into_any_element()
     }
@@ -522,6 +528,10 @@ impl TableTool {
                     cx.notify();
                 }))
         };
+        let locale = spectrum_ui::locale(cx);
+        let column_label = |n: usize| R::TableColumn.fill(locale, &[("n", &n)]);
+        let fill_label = R::TableAlignFill.text(locale);
+        let t = |key: R| key.text(locale);
         let choices: Vec<&'static str> = {
             let mut c = vec!["l", "c", "r"];
             if model.env != TableEnv::Tabular {
@@ -554,14 +564,14 @@ impl TableTool {
                     .child(
                         div()
                             .font_weight(FontWeight::BOLD)
-                            .child(format!("Col {}:", c + 1)),
+                            .child(column_label(c + 1)),
                     )
                     .children(choices.iter().map(|letter| {
                         let on = current == *letter;
                         let colour = if *letter == "S" { theme.green } else { tint };
                         let shown = match *letter {
                             "S" if on => "S (siunitx)".to_owned(),
-                            "X" if on => "X (Fill)".to_owned(),
+                            "X" if on => fill_label.to_owned(),
                             other => other.to_uppercase(),
                         };
                         let letter = (*letter).to_owned();
@@ -663,11 +673,23 @@ impl TableTool {
                     .flex_wrap()
                     .items_center()
                     .gap(px(4.))
-                    .child(action("add-row", "+ Row", false, TableTool::add_row, cx))
-                    .child(action("add-col", "+ Col", false, TableTool::add_col, cx))
+                    .child(action(
+                        "add-row",
+                        t(R::TableAddRow),
+                        false,
+                        TableTool::add_row,
+                        cx,
+                    ))
+                    .child(action(
+                        "add-col",
+                        t(R::TableAddCol),
+                        false,
+                        TableTool::add_col,
+                        cx,
+                    ))
                     .child(action(
                         "remove-row",
-                        "− Row",
+                        t(R::TableRemoveRow),
                         false,
                         |t, _, _| {
                             if t.cells.len() > 1 {
@@ -678,7 +700,7 @@ impl TableTool {
                     ))
                     .child(action(
                         "remove-col",
-                        "− Col",
+                        t(R::TableRemoveCol),
                         false,
                         |t, _, _| {
                             if t.cols() > 1 {
@@ -692,21 +714,21 @@ impl TableTool {
                     .when(!markdown, |d| {
                         d.child(action(
                             "merge-right",
-                            "Merge (\\multicolumn)",
+                            t(R::TableMerge),
                             false,
                             |t, _, _| t.merge_by(0, 1),
                             cx,
                         ))
                         .child(action(
                             "merge-down",
-                            "Merge down (\\multirow)",
+                            t(R::TableMergeDown),
                             false,
                             |t, _, _| t.merge_by(1, 0),
                             cx,
                         ))
                         .child(action(
                             "unmerge",
-                            "Unmerge",
+                            t(R::TableUnmerge),
                             false,
                             |t, _, _| {
                                 let block = t.block();
@@ -716,7 +738,7 @@ impl TableTool {
                         ))
                         .child(action(
                             "short-rule",
-                            "Short rule (\\cmidrule)",
+                            t(R::TableShortRule),
                             false,
                             |t, _, _| t.toggle_short_rule(),
                             cx,
@@ -724,14 +746,14 @@ impl TableTool {
                         // the current cell's lines from the keyboard (2.8's Above/Below/Before/After)
                         .child(action(
                             "line-above",
-                            "Line above",
+                            t(R::TableLineAbove),
                             rules.h.get(at.0).is_some_and(|l| *l > 0),
                             |t, _, _| t.flip_at(false, false),
                             cx,
                         ))
                         .child(action(
                             "line-below",
-                            "Line below",
+                            t(R::TableLineBelow),
                             rules.h.get(at.0 + 1).is_some_and(|l| *l > 0),
                             |t, _, _| t.flip_at(false, true),
                             cx,
@@ -739,14 +761,14 @@ impl TableTool {
                         .when(self.lines != TableLines::Booktabs, |d| {
                             d.child(action(
                                 "line-before",
-                                "Line before",
+                                t(R::TableLineBefore),
                                 rules.v.get(at.1).is_some_and(|l| *l > 0),
                                 |t, _, _| t.flip_at(true, false),
                                 cx,
                             ))
                             .child(action(
                                 "line-after",
-                                "Line after",
+                                t(R::TableLineAfter),
                                 rules.v.get(at.1 + 1).is_some_and(|l| *l > 0),
                                 |t, _, _| t.flip_at(true, true),
                                 cx,
@@ -754,7 +776,7 @@ impl TableTool {
                         })
                         .child(action(
                             "breaks",
-                            "Line break (makecell)",
+                            t(R::TableLineBreak),
                             self.breaks,
                             |t, _, _| t.breaks = !t.breaks,
                             cx,
@@ -766,17 +788,13 @@ impl TableTool {
                             div()
                                 .text_size(px(10.))
                                 .text_color(theme.text_tertiary)
-                                .child("Click between rows/cols to toggle rules"),
+                                .child(t(R::TableRuleHint)),
                         )
                     }),
             )
             .child(grid)
             .when(self.paste_hint, |d| {
-                d.child(note(
-                    theme,
-                    "Copy rows from Excel, Numbers or a CSV file, then paste them into a cell.",
-                    false,
-                ))
+                d.child(note(theme, t(R::TablePasteHint), false))
             })
             .child(
                 div()
@@ -791,7 +809,7 @@ impl TableTool {
                             .gap(px(8.))
                             .child(tick(
                                 "header-row",
-                                "Header row",
+                                t(R::TableHeaderRow),
                                 self.header,
                                 theme,
                                 cx.listener(|this, _, _, cx| {
@@ -805,7 +823,7 @@ impl TableTool {
                                     div()
                                         .flex()
                                         .gap(px(3.))
-                                        .child("Escape special chars")
+                                        .child(t(R::TableEscape))
                                         .child(super::widgets::code(theme, "% & _ #")),
                                     self.escape,
                                     theme,
@@ -823,9 +841,7 @@ impl TableTool {
                             .items_center()
                             .text_size(px(10.))
                             .text_color(theme.text_tertiary)
-                            .child("LaTeX / Typst")
-                            .child(super::widgets::code(theme, "#table"))
-                            .child("/ Markdown pipe"),
+                            .children(with_code(theme, t(R::TableOutputs), "#table")),
                     ),
             )
     }
@@ -841,6 +857,8 @@ impl TableTool {
         let typst = context.language == Some(Language::Typst);
         let long = latex && self.env == TableEnv::Xltabular;
         let auto = table_title(&text(&self.caption, cx), &self.values(cx)).1;
+        let locale = spectrum_ui::locale(cx);
+        let t = |key: R| key.text(locale);
         div()
             .flex()
             .flex_col()
@@ -853,9 +871,7 @@ impl TableTool {
                         .flex_wrap()
                         .gap(px(3.))
                         .items_center()
-                        .child("Caption (placed above table per")
-                        .child(super::widgets::code(theme, "LATEX_STYLE.md"))
-                        .child(")"),
+                        .children(with_code(theme, t(R::TableCaptionField), "LATEX_STYLE.md")),
                 )
                 .child(Input::new(&self.caption).appearance(false).xsmall()),
             )
@@ -865,7 +881,7 @@ impl TableTool {
                     .flex_wrap()
                     .gap(px(6.))
                     .child(
-                        field(theme, "Label")
+                        field(theme, t(R::InsertLabel))
                             .flex_1()
                             .min_w(px(140.))
                             .font_family(editor_font_family())
@@ -878,24 +894,26 @@ impl TableTool {
                                             .text_size(px(9.5))
                                             .text_color(theme.text_tertiary)
                                             .truncate()
-                                            .child(format!("Automatic: {auto}")),
+                                            .child(
+                                                R::InsertAutomatic
+                                                    .fill(locale, &[("label", &auto)]),
+                                            ),
                                     )
                                 },
                             ),
                     )
                     .when(latex, |d| {
                         d.child(
-                            field(theme, "Multi-page")
+                            field(theme, t(R::TableMultiPage))
                                 .flex_1()
                                 .min_w(px(140.))
                                 .child(tick(
                                     "multi-page",
-                                    div()
-                                        .flex()
-                                        .flex_wrap()
-                                        .gap(px(3.))
-                                        .child(super::widgets::code(theme, "xltabular"))
-                                        .child("repeats header"),
+                                    div().flex().flex_wrap().gap(px(3.)).children(with_code(
+                                        theme,
+                                        t(R::TableRepeatsHeader),
+                                        "xltabular",
+                                    )),
                                     long,
                                     theme,
                                     cx.listener(|this, _, _, cx| {
@@ -919,7 +937,7 @@ impl TableTool {
                             div()
                                 .flex()
                                 .gap(px(3.))
-                                .child("Table notes")
+                                .child(t(R::TableNotes))
                                 .when(latex, |d| {
                                     d.child(super::widgets::code(theme, "threeparttable"))
                                 }),
@@ -955,7 +973,7 @@ impl TableTool {
                                 .bg(theme.bg_subtle)
                                 .child(tick(
                                     "float",
-                                    "In a float with its caption and label",
+                                    t(R::TableInFloat),
                                     self.float,
                                     theme,
                                     cx.listener(|this, _, _, cx| {

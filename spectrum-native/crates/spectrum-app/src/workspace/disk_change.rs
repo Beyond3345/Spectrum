@@ -149,7 +149,9 @@ impl WorkspaceView {
                         .child(div().font_weight(FontWeight::BOLD).child("+"))
                         .child(tr(cx, K::DiskOnDisk)),
                 );
-            div().child(legend).child(Self::compare_body(lines, theme))
+            div()
+                .child(legend)
+                .child(Self::compare_body(lines, theme, cx))
         });
         let body = div()
             .child(message)

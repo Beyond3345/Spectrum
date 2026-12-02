@@ -254,7 +254,7 @@ impl HomeView {
             path = tr_fill(cx, K::RepoNotHere, &[("path", &path)]);
         }
         if row.linked {
-            let standing = standing_line(row.ahead, row.behind)
+            let standing = standing_line(spectrum_ui::locale(cx), row.ahead, row.behind)
                 .unwrap_or_else(|| tr(cx, K::UpToDateWhenChecked).into());
             path = tr_fill(
                 cx,

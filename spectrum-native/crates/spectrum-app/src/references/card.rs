@@ -1,6 +1,8 @@
 //! A draft card's state: its entry type, key and fields as editable boxes, and its locator.
 
 use gpui_kit::{App, AppContext as _, Context, Entity, Window};
+use spectrum_i18n::research::Key as R;
+use spectrum_i18n::{Locale, Message as _};
 use spectrum_references::{
     Draft, Edition, FIELD_HINTS, FIELD_LABELS, ItemResult, Locator, LocatorKind, fields_shown,
     suggest_key,
@@ -43,14 +45,42 @@ pub(crate) fn card_order(kind: &str, fields: &[(String, String)]) -> Vec<String>
     order
 }
 
-pub(crate) fn label_of(name: &str) -> String {
-    if name == "author" {
-        return "Authors (separated by “and”)".into();
-    }
-    FIELD_LABELS
-        .iter()
-        .find(|(n, _)| *n == name)
-        .map_or_else(|| name.to_owned(), |(_, l)| (*l).to_owned())
+/// A field's label: the known `.bib` fields in the UI's language, the rest by their own names.
+pub(crate) fn label_of(name: &str, locale: Locale) -> String {
+    let key = match name {
+        "author" => R::RefAuthorsLabel,
+        "editor" => R::RefFieldEditor,
+        "title" => R::RefFieldTitle,
+        "journal" => R::RefFieldJournal,
+        "booktitle" => R::RefFieldBooktitle,
+        "chapter" => R::RefFieldChapter,
+        "edition" => R::RefFieldEdition,
+        "version" => R::RefFieldVersion,
+        "type" => R::RefFieldKind,
+        "year" => R::RefFieldYear,
+        "date" => R::RefFieldDate,
+        "organization" => R::RefFieldOrganisation,
+        "volume" => R::RefFieldVolume,
+        "number" => R::RefFieldNumber,
+        "series" => R::RefFieldSeries,
+        "pages" => R::RefFieldPages,
+        "publisher" => R::RefFieldPublisher,
+        "institution" => R::RefFieldInstitution,
+        "school" => R::RefFieldSchool,
+        "address" => R::RefFieldPlace,
+        "howpublished" => R::RefFieldHowPublished,
+        "url" => R::RefFieldUrl,
+        "urldate" => R::RefFieldAccessed,
+        "note" => R::RefFieldNote,
+        // ISBN, DOI, arXiv ID: names in every language
+        _ => {
+            return FIELD_LABELS
+                .iter()
+                .find(|(n, _)| *n == name)
+                .map_or_else(|| name.to_owned(), |(_, l)| (*l).to_owned());
+        }
+    };
+    key.text(locale).to_owned()
 }
 
 fn hint_of(name: &str) -> &'static str {

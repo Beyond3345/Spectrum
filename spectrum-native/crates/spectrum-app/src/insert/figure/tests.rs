@@ -216,12 +216,21 @@ fn typst_diagrams(cx: &mut TestAppContext) {
     pick(&panel, cx, &["diagrams/c.tex"], Layout::Single);
     assert!(generated(&panel, cx).text.contains("diagrams/c.pdf"));
     assert_eq!(
-        pdf_refused("diagrams/c.pdf", true, "0.13.1").as_deref(),
+        pdf_refused("diagrams/c.pdf", true, "0.13.1", Locale::EnAu).as_deref(),
         Some("Typst 0.13.1 can’t show PDF images. Choose Typst 0.14 or later in the compile menu.")
     );
-    assert_eq!(pdf_refused("diagrams/c.pdf", true, "0.14.0"), None);
-    assert_eq!(pdf_refused("diagrams/c.png", true, "0.13.1"), None);
-    assert_eq!(pdf_refused("diagrams/c.pdf", false, "0.13.1"), None);
+    assert_eq!(
+        pdf_refused("diagrams/c.pdf", true, "0.14.0", Locale::EnAu),
+        None
+    );
+    assert_eq!(
+        pdf_refused("diagrams/c.png", true, "0.13.1", Locale::EnAu),
+        None
+    );
+    assert_eq!(
+        pdf_refused("diagrams/c.pdf", false, "0.13.1", Locale::EnAu),
+        None
+    );
 }
 
 #[gpui_kit::test]
