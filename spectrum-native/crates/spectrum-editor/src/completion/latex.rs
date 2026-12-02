@@ -9,7 +9,13 @@ use std::sync::LazyLock;
 use regex::Regex;
 use serde::Deserialize;
 
+use spectrum_i18n::editor::Key as T;
+use spectrum_i18n::{Locale, Message as _};
+
 use super::{CompletionItem, CompletionKind, ProjectWords};
+
+/// What `available_envs` names an environment the project defines (shown in the UI's language).
+const THIS_PROJECT: &str = "this project";
 use crate::tex_context::{Mode, math_opening, tex_context};
 
 /// One level of a snippet's body, as 2.8 indented environments.
@@ -445,7 +451,7 @@ fn available_envs(scans: &[&TexScan]) -> Vec<(String, String)> {
     }
     for scan in scans {
         for name in &scan.defined {
-            add(name, "this project");
+            add(name, THIS_PROJECT);
         }
     }
     let mut loaded: Vec<String> = loaded_packages(scans.iter().copied()).into_iter().collect();
@@ -603,16 +609,17 @@ fn end_item(name: &str, depth: usize, from: usize) -> CompletionItem {
     .boost(i32::try_from(depth).unwrap_or(0))
 }
 
-fn command_doc(cmd: &Cmd) -> String {
+fn command_doc(cmd: &Cmd, locale: Locale) -> String {
     let mode = match cmd.mode.as_str() {
-        "math" => "Works in maths.",
-        "text" => "Works in text.",
-        _ => "Works in maths and text.",
-    };
+        "math" => T::WorksInMaths,
+        "text" => T::WorksInText,
+        _ => T::WorksInBoth,
+    }
+    .text(locale);
     let from = if cmd.pkg.is_empty() {
-        "From LaTeX itself.".to_owned()
+        T::FromLatex.text(locale).to_owned()
     } else {
-        format!("From the {} package.", cmd.pkg)
+        T::FromPackage.fill(locale, &[("package", &cmd.pkg)])
     };
     match &cmd.glyph {
         Some(glyph) => format!("{glyph}\n{mode} {from}"),
@@ -621,7 +628,12 @@ fn command_doc(cmd: &Cmd) -> String {
 }
 
 /// The commands that work here: by mode, by the packages loaded, and the project's own.
-fn command_items(ctx: &Context, scans: &[&TexScan], from: usize) -> Vec<CompletionItem> {
+fn command_items(
+    ctx: &Context,
+    scans: &[&TexScan],
+    from: usize,
+    locale: Locale,
+) -> Vec<CompletionItem> {
     let loaded = loaded_packages(scans.iter().copied());
     let mut own: Vec<(String, usize)> = Vec::new();
     let mut own_seen = HashSet::new();
@@ -668,18 +680,28 @@ fn command_items(ctx: &Context, scans: &[&TexScan], from: usize) -> Vec<Completi
         let boost = if cmd.common { 2 } else { 0 } - i32::from(cmd.numbered)
             + if cmd.preamble && ctx.preamble { 4 } else { 0 };
         let mut item = command_item(&template, &detail, from).boost(boost);
-        item.documentation = Some(command_doc(cmd));
+        item.documentation = Some(command_doc(cmd, locale));
         items.push(item);
     }
     for (name, args) in own {
         items.push(
-            command_item(&snippet_of(&name, &"{}".repeat(args)), "this project", from).boost(2),
+            command_item(
+                &snippet_of(&name, &"{}".repeat(args)),
+                T::ThisProject.text(locale),
+                from,
+            )
+            .boost(2),
         );
     }
     items
 }
 
-fn env_items(ctx: &Context, scans: &[&TexScan], from: usize) -> Vec<CompletionItem> {
+fn env_items(
+    ctx: &Context,
+    scans: &[&TexScan],
+    from: usize,
+    locale: Locale,
+) -> Vec<CompletionItem> {
     let math = ctx.mode == Mode::Math;
     available_envs(scans)
         .into_iter()
@@ -692,8 +714,14 @@ fn env_items(ctx: &Context, scans: &[&TexScan], from: usize) -> Vec<CompletionIt
                 }
         })
         .map(|(name, detail)| {
-            let top = DATA.common_envs.contains(&name) || detail == "this project";
-            env_item(&name, &detail, top, from)
+            let own = detail == THIS_PROJECT;
+            let top = DATA.common_envs.contains(&name) || own;
+            let detail = if own {
+                T::ThisProject.text(locale)
+            } else {
+                &detail
+            };
+            env_item(&name, detail, top, from)
         })
         .collect()
 }
@@ -956,6 +984,7 @@ pub(super) fn complete(
     project: &ProjectWords,
     file: &str,
     tex: bool,
+    locale: Locale,
 ) -> Vec<CompletionItem> {
     let open_scan = tex.then(|| scan_tex(file, text));
     let scans: Vec<&TexScan> = project
@@ -977,7 +1006,7 @@ pub(super) fn complete(
             }
         }
     };
-    complete_with(text, pos, project, &scans, tex, &ctx)
+    complete_with(text, pos, project, &scans, tex, &ctx, locale)
 }
 
 /// Markdown: LaTeX commands in maths only, its context read from the paragraph.
@@ -985,6 +1014,7 @@ pub(super) fn complete_markdown(
     text: &str,
     pos: usize,
     project: &ProjectWords,
+    locale: Locale,
 ) -> Vec<CompletionItem> {
     let start = crate::paragraph_start(text, pos);
     let ctx = || {
@@ -995,7 +1025,7 @@ pub(super) fn complete_markdown(
     if ctx().mode != Mode::Math {
         return Vec::new();
     }
-    complete_with(text, pos, project, &[], false, &ctx)
+    complete_with(text, pos, project, &[], false, &ctx, locale)
 }
 
 fn complete_with(
@@ -1005,6 +1035,7 @@ fn complete_with(
     scans: &[&TexScan],
     tex: bool,
     ctx: &dyn Fn() -> Context,
+    locale: Locale,
 ) -> Vec<CompletionItem> {
     let innermost = |c: &Context| c.open_envs.last().cloned().unwrap_or_default();
     if let Some((command, from)) = arg_context(text, pos) {
@@ -1069,7 +1100,7 @@ fn complete_with(
     let mut items = if typed.contains('{') || slash_restricted {
         Vec::new()
     } else {
-        command_items(&context, scans, from)
+        command_items(&context, scans, from, locale)
     };
     if siunitx {
         let units = unit_items(from);
@@ -1078,7 +1109,7 @@ fn complete_with(
         items.splice(0..0, units);
     }
     if kind == "begin" {
-        items.extend(env_items(&context, scans, from));
+        items.extend(env_items(&context, scans, from, locale));
     }
     if kind == "end" {
         let mut depths: Vec<(String, usize)> = Vec::new();
@@ -1100,7 +1131,7 @@ fn complete_with(
     if kind.is_empty() && !name.is_empty() {
         items.retain(|i| i.label[1..].to_lowercase().contains(&name));
         if items.is_empty() && name.len() >= 3 {
-            items = env_items(&context, scans, from)
+            items = env_items(&context, scans, from, locale)
                 .into_iter()
                 .filter(|i| {
                     i.label["\\begin{".len()..]

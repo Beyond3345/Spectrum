@@ -6,7 +6,9 @@ use gpui::{
     KeyDownEvent, MouseButton, Subscription, Window, div, prelude::*, px,
 };
 use spectrum_theme::{RADIUS_CARD, SpectrumTheme};
+use spectrum_ui::i18n::editor::Key as T;
 use spectrum_ui::input::{InputEvent, InputState};
+use spectrum_ui::tr;
 
 use super::EditorView;
 use super::find_bar::{field, pill};
@@ -32,7 +34,8 @@ impl Focusable for GoToLineBar {
 
 impl GoToLineBar {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let input = cx.new(|cx| InputState::new(window, cx).placeholder("Line, or line:column"));
+        let hint = tr(cx, T::LineOrColumn);
+        let input = cx.new(|cx| InputState::new(window, cx).placeholder(hint));
         let subscription = cx.subscribe(&input, |_, input, event: &InputEvent, cx| {
             if let InputEvent::PressEnter { .. } = event {
                 cx.emit(GoToLineEvent::Go(input.read(cx).value().to_string()));
@@ -53,8 +56,13 @@ impl GoToLineBar {
 }
 
 impl Render for GoToLineBar {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<SpectrumTheme>().clone();
+        let hint = tr(cx, T::LineOrColumn);
+        if self.input.read(cx).presentation().placeholder() != hint {
+            self.input
+                .update(cx, |i, cx| i.set_placeholder(hint, window, cx));
+        }
         div()
             .occlude()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -75,15 +83,18 @@ impl Render for GoToLineBar {
             .child(
                 div()
                     .flex_none()
+                    .whitespace_nowrap()
                     .text_size(px(12.))
                     .text_color(theme.text_secondary)
-                    .child("Go to line"),
+                    .child(tr(cx, T::GoToLine)),
             )
             .child(field(&self.input, &theme))
             .child(
-                pill("go-to-line", "Go", &theme).on_click(cx.listener(|this, _, _, cx| {
-                    cx.emit(GoToLineEvent::Go(this.input.read(cx).value().to_string()));
-                })),
+                pill("go-to-line", tr(cx, T::Go), &theme).on_click(cx.listener(
+                    |this, _, _, cx| {
+                        cx.emit(GoToLineEvent::Go(this.input.read(cx).value().to_string()));
+                    },
+                )),
             )
     }
 }

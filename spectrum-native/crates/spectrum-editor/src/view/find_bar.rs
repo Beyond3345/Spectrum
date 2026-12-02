@@ -9,8 +9,9 @@ use gpui::{
     actions, div, percentage, prelude::*, px, svg,
 };
 use spectrum_theme::{RADIUS_CARD, RADIUS_CONTROL, SpectrumTheme};
+use spectrum_ui::i18n::editor::Key as T;
 use spectrum_ui::input::{Input, InputEvent, InputState};
-use spectrum_ui::{IconLabel as _, SpectrumIcon};
+use spectrum_ui::{IconLabel as _, SpectrumIcon, tr, tr_fill};
 
 use crate::SearchQuery;
 
@@ -73,8 +74,9 @@ impl Focusable for FindBar {
 
 impl FindBar {
     pub fn new(query: &str, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let find = cx.new(|cx| InputState::new(window, cx).placeholder("Find"));
-        let replace = cx.new(|cx| InputState::new(window, cx).placeholder("Replace"));
+        let (find_hint, replace_hint) = (tr(cx, T::FindField), tr(cx, T::Replace));
+        let find = cx.new(|cx| InputState::new(window, cx).placeholder(find_hint));
+        let replace = cx.new(|cx| InputState::new(window, cx).placeholder(replace_hint));
         find.update(cx, |input, cx| {
             input.set_value(query.to_owned(), window, cx);
         });
@@ -148,15 +150,20 @@ impl FindBar {
 
     fn count_label(&self, cx: &App) -> SharedString {
         if self.status.error.is_some() {
-            return "Not a pattern".into();
+            return tr(cx, T::NotAPattern).into();
         }
         if self.find.read(cx).value().is_empty() {
             return SharedString::default();
         }
         match (self.status.total, self.status.active) {
-            (0, _) => "No results".into(),
-            (total, Some(active)) => format!("{} of {total}", active + 1).into(),
-            (total, None) => format!("{total} found").into(),
+            (0, _) => tr(cx, T::NoResults).into(),
+            (total, Some(active)) => tr_fill(
+                cx,
+                T::FindCount,
+                &[("active", &(active + 1)), ("total", &total)],
+            )
+            .into(),
+            (total, None) => tr_fill(cx, T::FoundCount, &[("total", &total)]).into(),
         }
     }
 
@@ -254,6 +261,7 @@ pub(super) fn pill(
         .flex()
         .items_center()
         .rounded_full()
+        .whitespace_nowrap()
         .bg(theme.bg_subtle)
         .border_1()
         .border_color(theme.border)
@@ -281,10 +289,17 @@ pub(super) fn field(input: &Entity<InputState>, theme: &SpectrumTheme) -> impl I
 }
 
 impl Render for FindBar {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<SpectrumTheme>().clone();
+        // the language changed while the bar is open: the fields' hints follow it
+        for (input, key) in [(&self.find, T::FindField), (&self.replace, T::Replace)] {
+            let hint = tr(cx, key);
+            if input.read(cx).presentation().placeholder() != hint {
+                input.update(cx, |i, cx| i.set_placeholder(hint, window, cx));
+            }
+        }
         let count = self.count_label(cx);
-        let failed = self.status.error.is_some() || count.as_ref() == "No results";
+        let failed = self.status.error.is_some() || self.status.total == 0;
         let find_row = div()
             .flex()
             .flex_wrap()
@@ -301,7 +316,7 @@ impl Render for FindBar {
             .child(field(&self.find, &theme))
             .child(toggle(
                 "find-case",
-                ("Aa", "Match case"),
+                ("Aa", tr(cx, T::MatchCase)),
                 self.case_sensitive,
                 &theme,
                 cx,
@@ -309,7 +324,7 @@ impl Render for FindBar {
             ))
             .child(toggle(
                 "find-word",
-                ("ab", "Whole word"),
+                ("ab", tr(cx, T::WholeWord)),
                 self.whole_word,
                 &theme,
                 cx,
@@ -317,7 +332,7 @@ impl Render for FindBar {
             ))
             .child(toggle(
                 "find-regex",
-                (".*", "Regular expression"),
+                (".*", tr(cx, T::RegularExpression)),
                 self.regex,
                 &theme,
                 cx,
@@ -326,7 +341,8 @@ impl Render for FindBar {
             .child(
                 div()
                     .flex_none()
-                    .w(px(72.))
+                    .min_w(px(72.))
+                    .whitespace_nowrap()
                     .text_size(px(11.))
                     .text_right()
                     .text_color(if failed {
@@ -340,7 +356,7 @@ impl Render for FindBar {
                 icon_button(
                     "find-previous",
                     SpectrumIcon::ChevronDown,
-                    "Previous match",
+                    tr(cx, T::PreviousMatch),
                     true,
                     &theme,
                 )
@@ -350,7 +366,7 @@ impl Render for FindBar {
                 icon_button(
                     "find-next",
                     SpectrumIcon::ChevronDown,
-                    "Next match",
+                    tr(cx, T::NextMatch),
                     false,
                     &theme,
                 )
@@ -365,17 +381,17 @@ impl Render for FindBar {
             .pl(px(18.))
             .child(field(&self.replace, &theme))
             .child(
-                pill("find-replace", "Replace", &theme).on_click(cx.listener(
+                pill("find-replace", tr(cx, T::Replace), &theme).on_click(cx.listener(
                     move |this, _, _, cx| cx.emit(FindEvent::Replace(replace_text(this, cx))),
                 )),
             )
             .child(
-                pill("find-replace-all", "All", &theme).on_click(cx.listener(
+                pill("find-replace-all", tr(cx, T::ReplaceAll), &theme).on_click(cx.listener(
                     move |this, _, _, cx| cx.emit(FindEvent::ReplaceAll(replace_text(this, cx))),
                 )),
             )
             .child(
-                pill("find-done", "Done", &theme)
+                pill("find-done", tr(cx, T::Done), &theme)
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(FindEvent::Close))),
             );
         div()

@@ -9,6 +9,7 @@ fn request(text: &str, language: Language) -> CompletionRequest {
         file: "main.tex".into(),
         explicit: false,
         snippets: Vec::new(),
+        locale: spectrum_i18n::Locale::EnAu,
     }
 }
 

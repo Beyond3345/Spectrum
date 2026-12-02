@@ -131,6 +131,7 @@ impl EditorView {
         } else {
             Vec::new()
         };
+        let locale = spectrum_ui::locale(cx);
         if matches!(
             language,
             Some(Language::Latex | Language::Bibtex | Language::Typst)
@@ -148,6 +149,7 @@ impl EditorView {
                 file,
                 explicit,
                 snippets,
+                locale,
             };
             complete(&request, &project)
         });
