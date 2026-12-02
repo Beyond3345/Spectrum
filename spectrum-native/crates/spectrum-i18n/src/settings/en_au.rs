@@ -445,5 +445,130 @@ pub(super) fn text(key: Key) -> &'static str {
             "In every project on this computer. Tools › Versions does the same for one project."
         }
         Key::CpClearMenu => "Delete automatic checkpoints older than…",
+        Key::EnginesUnreadable => "Spectrum couldn’t read its list of engines.",
+        Key::Downloaded => "Downloaded {name}",
+        Key::Removed => "Removed {name}",
+        Key::DownloadFailed => "Couldn’t download {name}",
+        Key::RemoveFailed => "Couldn’t remove {name}",
+        Key::LookingForEngines => "Looking for the engines…",
+        Key::BuiltInVersion => "Built in ({version})",
+        Key::Remove => "Remove",
+        Key::Download => "Download",
+        Key::Released => "Released {date}{size}",
+        Key::TinymistHelp => "Typst completion and checks · {download}{size}",
+        Key::VersionDownloaded => "Version {version} downloaded",
+        Key::BiberInstalled => {
+            "Biber {version}, downloaded by Spectrum. The built-in Tectonic runs it for biblatex with Biber; TeX Live and MiKTeX use their own."
+        }
+        Key::RemoveBiber => "Remove Biber?",
+        Key::RemoveBiberDetail => {
+            "Documents that use biblatex with Biber won’t compile with the built-in Tectonic until it’s downloaded again."
+        }
+        Key::BiberMissing => {
+            "The built-in Tectonic runs it for biblatex with Biber; its biblatex needs this version · {download}{size}"
+        }
+        Key::PandocFound => "found",
+        Key::Ready => "Ready",
+        Key::PandocMissing => {
+            "Needed for Markdown’s PDF ({latex} for LaTeX, {typst} for Typst) · {download}{size}"
+        }
+        Key::ListAnd => "{rest} and {last}",
+        Key::ListComma => ", ",
+        Key::OpenLatexDocs => "Open LaTeX documents with Spectrum",
+        Key::LatexDocs => "LaTeX documents",
+        Key::LatexDocsBack => "LaTeX documents open in the app that had them before",
+        Key::OpenBibs => "Open bibliographies with Spectrum",
+        Key::Bibs => "Bibliographies",
+        Key::BibsBack => "Bibliographies open in the app that had them before",
+        Key::OpenOtherTex => "Open other TeX files with Spectrum",
+        Key::OtherTex => "Other TeX files",
+        Key::OtherTexBack => "Other TeX files open in the app that had them before",
+        Key::OpenTypstDocs => "Open Typst documents with Spectrum",
+        Key::TypstDocs => "Typst documents",
+        Key::TypstDocsBack => "Typst documents open in the app that had them before",
+        Key::OpenMarkdownDocs => "Open Markdown documents with Spectrum",
+        Key::MarkdownDocs => "Markdown documents",
+        Key::MarkdownDocsBack => "Markdown documents open in the app that had them before",
+        Key::OpeningHelpMac => {
+            "Switch one on and Finder opens those files in Spectrum; off gives them back to the app that had them. Spectrum took LaTeX documents and bibliographies when it first opened. PDFs stay with your PDF viewer."
+        }
+        Key::OpeningHelpWindows => {
+            "Windows leaves the choice to you, for each kind of file. PDFs stay with your PDF viewer."
+        }
+        Key::HowToOpen => {
+            "Right-click a .{first} file, choose Open with › Choose another app, pick Spectrum and select Always."
+        }
+        Key::HowToOpenMore => {
+            "Right-click a .{first} file, choose Open with › Choose another app, pick Spectrum and select Always, then do the same for {rest} files."
+        }
+        Key::SpectrumOpensThese => "Spectrum opens these",
+        Key::AnotherApp => "Another app",
+        Key::NowOpens => "Spectrum now opens {exts} files",
+        Key::CantTake => "Couldn’t make Spectrum the default",
+        Key::CantGiveBack => "Couldn’t give the files back",
+        Key::GroupEditing => "Editing",
+        Key::GroupSelection => "Selection",
+        Key::GroupFolding => "Folding",
+        Key::GroupPdf => "PDF",
+        Key::GroupApp => "App",
+        Key::GroupDiagram => "Diagram",
+        Key::ScIndent => "Indent lines",
+        Key::ScUnindent => "Unindent lines",
+        Key::ScComment => "Comment or uncomment lines",
+        Key::ScMoveUp => "Move lines up",
+        Key::ScMoveDown => "Move lines down",
+        Key::ScCopyUp => "Duplicate lines above",
+        Key::ScCopyDown => "Duplicate lines below",
+        Key::ScDeleteLine => "Delete lines",
+        Key::ScBold => "Bold (\\textbf)",
+        Key::ScItalic => "Italic (\\textit)",
+        Key::ScEmph => "Emphasis (\\emph)",
+        Key::ScPreviewFigure => "Preview this figure",
+        Key::ScNextMatch => "Add next match to selection",
+        Key::ScAllMatches => "Select all matches",
+        Key::ScCursorAbove => "Add cursor above",
+        Key::ScCursorBelow => "Add cursor below",
+        Key::ScMatchingBracket => "Go to matching bracket",
+        Key::ScGotoLine => "Go to line",
+        Key::ScFold => "Fold",
+        Key::ScUnfold => "Unfold",
+        Key::ScFoldAll => "Fold all",
+        Key::ScUnfoldAll => "Unfold all",
+        Key::ScZoomIn => "Zoom in",
+        Key::ScZoomOut => "Zoom out",
+        Key::ScZoomWidth => "Fit width",
+        Key::ScZoomPage => "Fit page",
+        Key::ScSave => "Save",
+        Key::ScSaveVersion => "Save checkpoint",
+        Key::ScCompile => "Compile",
+        Key::ScCompileOpen => "Compile open document",
+        Key::ScAssistant => "Show or hide the assistant",
+        Key::ScGrammar => "Check grammar",
+        Key::ScSuggest => "AI autocomplete",
+        Key::ScSidebar => "Show or hide the sidebar",
+        Key::ScViewEditor => "Show the editor only",
+        Key::ScViewSplit => "Show the editor and PDF",
+        Key::ScViewPdf => "Show the PDF only",
+        Key::ScCommandPalette => "Find a command",
+        Key::ScQuickOpen => "Go to a file or heading",
+        Key::ScDiagramWire => "Draw a wire, or connect in a flowchart",
+        Key::ScDiagramMember => "Structures: draw a member",
+        Key::ScDiagramTruss => "Structures: draw a truss bar",
+        Key::ScDiagramPoint => "Vector diagrams: add a point",
+        Key::ScDiagramVector => "Vector diagrams: draw a vector",
+        Key::FixFind => "Find and replace",
+        Key::FixFindNext => "Find next",
+        Key::FixFindPrevious => "Find previous",
+        Key::FixUndo => "Undo",
+        Key::FixRedo => "Redo",
+        Key::FixFocusOut => "Move focus out of the editor",
+        Key::FixDefinition => "Go to definition",
+        Key::FixReferences => "Find references",
+        Key::FixRename => "Rename label, citation key or command",
+        Key::FixFormatTypst => "Format Typst document",
+        Key::RestoreAll => "Restore all defaults",
+        Key::PressKeys => "Press keys…",
+        Key::AlsoUsedFor => "Also used for {other}",
+        Key::Fixed => "Fixed",
     }
 }

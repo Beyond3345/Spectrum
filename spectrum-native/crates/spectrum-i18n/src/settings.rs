@@ -815,5 +815,223 @@ crate::area! {
         CpClearHelp,
         /// Checkpoints › Clearing out's menu.
         CpClearMenu,
+        /// Engines: a download failed before it began.
+        EnginesUnreadable,
+        /// A download finished.
+        Downloaded,
+        /// A download was removed.
+        Removed,
+        /// A download failed.
+        DownloadFailed,
+        /// Removing a download failed.
+        RemoveFailed,
+        /// Engines: while it looks.
+        LookingForEngines,
+        /// Engines › Typst version: the built-in one.
+        BuiltInVersion,
+        /// A button that removes something.
+        Remove,
+        /// A button that downloads something.
+        Download,
+        /// Engines › a Typst version to download (size: ' · 12 MB' or nothing).
+        Released,
+        /// Engines › Tinymist (download: its version).
+        TinymistHelp,
+        /// Engines › Tinymist.
+        VersionDownloaded,
+        /// Engines › Biber for Tectonic.
+        BiberInstalled,
+        /// Engines › Biber: asks first.
+        RemoveBiber,
+        /// Engines › Biber: asks first.
+        RemoveBiberDetail,
+        /// Engines › Biber for Tectonic, not downloaded.
+        BiberMissing,
+        /// Engines › Pandoc: found, its version unknown ('Pandoc found · path').
+        PandocFound,
+        /// A status chip: ready to use.
+        Ready,
+        /// Engines › Pandoc, not found (latex, typst: the versions needed).
+        PandocMissing,
+        /// A list's last two items (rest: the others, joined by ListComma).
+        ListAnd,
+        /// What joins a list's items but the last two.
+        ListComma,
+        /// Projects › Opening files: a kind's switch.
+        OpenLatexDocs,
+        /// Projects › Opening files: a kind of file.
+        LatexDocs,
+        /// Projects › Opening files: a kind given back.
+        LatexDocsBack,
+        /// Projects › Opening files: a kind's switch.
+        OpenBibs,
+        /// Projects › Opening files: a kind of file.
+        Bibs,
+        /// Projects › Opening files: a kind given back.
+        BibsBack,
+        /// Projects › Opening files: a kind's switch.
+        OpenOtherTex,
+        /// Projects › Opening files: a kind of file.
+        OtherTex,
+        /// Projects › Opening files: a kind given back.
+        OtherTexBack,
+        /// Projects › Opening files: a kind's switch.
+        OpenTypstDocs,
+        /// Projects › Opening files: a kind of file.
+        TypstDocs,
+        /// Projects › Opening files: a kind given back.
+        TypstDocsBack,
+        /// Projects › Opening files: a kind's switch.
+        OpenMarkdownDocs,
+        /// Projects › Opening files: a kind of file.
+        MarkdownDocs,
+        /// Projects › Opening files: a kind given back.
+        MarkdownDocsBack,
+        /// Projects › Opening files (macOS).
+        OpeningHelpMac,
+        /// Projects › Opening files (Windows).
+        OpeningHelpWindows,
+        /// Projects › Opening files (Windows): how to choose Spectrum.
+        HowToOpen,
+        /// Projects › Opening files (Windows): how to choose Spectrum.
+        HowToOpenMore,
+        /// Projects › Opening files (Windows): a kind's state.
+        SpectrumOpensThese,
+        /// Projects › Opening files (Windows): a kind's state.
+        AnotherApp,
+        /// Projects › Opening files: a kind taken.
+        NowOpens,
+        /// Projects › Opening files: taking a kind failed.
+        CantTake,
+        /// Projects › Opening files: giving a kind back failed.
+        CantGiveBack,
+        /// Shortcuts: a group's heading.
+        GroupEditing,
+        /// Shortcuts: a group's heading.
+        GroupSelection,
+        /// Shortcuts: a group's heading.
+        GroupFolding,
+        /// Shortcuts: a group's heading (the same in every language).
+        GroupPdf,
+        /// Shortcuts: a group's heading (the same in every language).
+        GroupApp,
+        /// Shortcuts: a group's heading.
+        GroupDiagram,
+        /// Shortcuts: a shortcut (a tool key's words after the colon).
+        ScIndent,
+        /// Shortcuts: a shortcut (a tool key's words after the colon).
+        ScUnindent,
+        /// Shortcuts: a shortcut (a tool key's words after the colon).
+        ScComment,
+        /// Shortcuts: a shortcut (a tool key's words after the colon).
+        ScMoveUp,
+        /// Shortcuts: a shortcut (a tool key's words after the colon).
+        ScMoveDown,
+        /// Shortcuts: a shortcut (a tool key's words after the colon).
+        ScCopyUp,
+        /// Shortcuts: a shortcut (a tool key's words after the colon).
+        ScCopyDown,
+        /// Shortcuts: a shortcut (a tool key's words after the colon).
+        ScDeleteLine,
+        /// Shortcuts: a shortcut (a tool key's words after the colon).
+        ScBold,
+        /// Shortcuts: a shortcut (a tool key's words after the colon).
+        ScItalic,
+        /// Shortcuts: a shortcut (a tool key's words after the colon).
+        ScEmph,
+        /// Shortcuts: a shortcut (a tool key's words after the colon).
+        ScPreviewFigure,
+        /// Shortcuts: a shortcut (a tool key's words after the colon).
+        ScNextMatch,
+        /// Shortcuts: a shortcut (a tool key's words after the colon).
+        ScAllMatches,
+        /// Shortcuts: a shortcut (a tool key's words after the colon).
+        ScCursorAbove,
+        /// Shortcuts: a shortcut (a tool key's words after the colon).
+        ScCursorBelow,
+        /// Shortcuts: a shortcut (a tool key's words after the colon).
+        ScMatchingBracket,
+        /// Shortcuts: a shortcut (a tool key's words after the colon).
+        ScGotoLine,
+        /// Shortcuts: a shortcut (a tool key's words after the colon).
+        ScFold,
+        /// Shortcuts: a shortcut (a tool key's words after the colon).
+        ScUnfold,
+        /// Shortcuts: a shortcut (a tool key's words after the colon).
+        ScFoldAll,
+        /// Shortcuts: a shortcut (a tool key's words after the colon).
+        ScUnfoldAll,
+        /// Shortcuts: a shortcut (a tool key's words after the colon).
+        ScZoomIn,
+        /// Shortcuts: a shortcut (a tool key's words after the colon).
+        ScZoomOut,
+        /// Shortcuts: a shortcut (a tool key's words after the colon).
+        ScZoomWidth,
+        /// Shortcuts: a shortcut (a tool key's words after the colon).
+        ScZoomPage,
+        /// Shortcuts: a shortcut (a tool key's words after the colon).
+        ScSave,
+        /// Shortcuts: a shortcut (a tool key's words after the colon).
+        ScSaveVersion,
+        /// Shortcuts: a shortcut (a tool key's words after the colon).
+        ScCompile,
+        /// Shortcuts: a shortcut (a tool key's words after the colon).
+        ScCompileOpen,
+        /// Shortcuts: a shortcut (a tool key's words after the colon).
+        ScAssistant,
+        /// Shortcuts: a shortcut (a tool key's words after the colon).
+        ScGrammar,
+        /// Shortcuts: a shortcut (a tool key's words after the colon).
+        ScSuggest,
+        /// Shortcuts: a shortcut (a tool key's words after the colon).
+        ScSidebar,
+        /// Shortcuts: a shortcut (a tool key's words after the colon).
+        ScViewEditor,
+        /// Shortcuts: a shortcut (a tool key's words after the colon).
+        ScViewSplit,
+        /// Shortcuts: a shortcut (a tool key's words after the colon).
+        ScViewPdf,
+        /// Shortcuts: a shortcut (a tool key's words after the colon).
+        ScCommandPalette,
+        /// Shortcuts: a shortcut (a tool key's words after the colon).
+        ScQuickOpen,
+        /// Shortcuts: a shortcut (a tool key's words after the colon).
+        ScDiagramWire,
+        /// Shortcuts: a shortcut (a tool key's words after the colon).
+        ScDiagramMember,
+        /// Shortcuts: a shortcut (a tool key's words after the colon).
+        ScDiagramTruss,
+        /// Shortcuts: a shortcut (a tool key's words after the colon).
+        ScDiagramPoint,
+        /// Shortcuts: a shortcut (a tool key's words after the colon).
+        ScDiagramVector,
+        /// Shortcuts › Fixed: a shortcut that can't be changed.
+        FixFind,
+        /// Shortcuts › Fixed: a shortcut that can't be changed.
+        FixFindNext,
+        /// Shortcuts › Fixed: a shortcut that can't be changed.
+        FixFindPrevious,
+        /// Shortcuts › Fixed: a shortcut that can't be changed.
+        FixUndo,
+        /// Shortcuts › Fixed: a shortcut that can't be changed.
+        FixRedo,
+        /// Shortcuts › Fixed: a shortcut that can't be changed.
+        FixFocusOut,
+        /// Shortcuts › Fixed: a shortcut that can't be changed.
+        FixDefinition,
+        /// Shortcuts › Fixed: a shortcut that can't be changed.
+        FixReferences,
+        /// Shortcuts › Fixed: a shortcut that can't be changed.
+        FixRename,
+        /// Shortcuts › Fixed: a shortcut that can't be changed.
+        FixFormatTypst,
+        /// Shortcuts: the button that undoes every change.
+        RestoreAll,
+        /// Shortcuts: a shortcut waiting for its keys.
+        PressKeys,
+        /// Shortcuts: two shortcuts on one key.
+        AlsoUsedFor,
+        /// Shortcuts: the heading over shortcuts that can't be changed.
+        Fixed,
     }
 }

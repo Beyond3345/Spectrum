@@ -586,57 +586,50 @@ impl SettingsView {
             tr(cx, S::CpClearConfirmDetail).into(),
             tr(cx, S::Delete).into(),
         );
-        spectrum_ui::confirm(
-            window,
-            cx,
-            title,
-            detail,
-            ok,
-            move |window, cx| {
-                let file = file.clone();
-                let _ = this.update(cx, |_, cx| {
-                    cx.spawn_in(window, async move |_, cx| {
-                        let (removed, failed) = cx
-                            .background_spawn(async move {
-                                let projects = spectrum_core::project::load_registry(&file)
-                                    .map(|r| r.projects)
-                                    .unwrap_or_default();
-                                let mut removed = 0;
-                                let mut failed = None;
-                                for p in projects.iter().filter(|p| p.path.is_dir()) {
-                                    match spectrum_git::history::delete_automatic(&p.path, days) {
-                                        Ok(n) => removed += n,
-                                        Err(err) => failed = Some(err.to_string()),
-                                    }
+        spectrum_ui::confirm(window, cx, title, detail, ok, move |window, cx| {
+            let file = file.clone();
+            let _ = this.update(cx, |_, cx| {
+                cx.spawn_in(window, async move |_, cx| {
+                    let (removed, failed) = cx
+                        .background_spawn(async move {
+                            let projects = spectrum_core::project::load_registry(&file)
+                                .map(|r| r.projects)
+                                .unwrap_or_default();
+                            let mut removed = 0;
+                            let mut failed = None;
+                            for p in projects.iter().filter(|p| p.path.is_dir()) {
+                                match spectrum_git::history::delete_automatic(&p.path, days) {
+                                    Ok(n) => removed += n,
+                                    Err(err) => failed = Some(err.to_string()),
                                 }
-                                (removed, failed)
-                            })
-                            .await;
-                        let _ = cx.update(|window, cx| {
-                            let (notice, tone) = match failed {
-                                Some(err) => {
-                                    (UserNotice::new(tr(cx, S::CpDeleteFailed), err), Tone::Error)
-                                }
-                                None if removed > 0 => (
-                                    UserNotice::new(
-                                        if removed == 1 {
-                                            tr(cx, S::CpDeletedOne).to_owned()
-                                        } else {
-                                            tr_fill(cx, S::CpDeletedMany, &[("count", &removed)])
-                                        },
-                                        "",
-                                    ),
-                                    Tone::Success,
+                            }
+                            (removed, failed)
+                        })
+                        .await;
+                    let _ = cx.update(|window, cx| {
+                        let (notice, tone) = match failed {
+                            Some(err) => {
+                                (UserNotice::new(tr(cx, S::CpDeleteFailed), err), Tone::Error)
+                            }
+                            None if removed > 0 => (
+                                UserNotice::new(
+                                    if removed == 1 {
+                                        tr(cx, S::CpDeletedOne).to_owned()
+                                    } else {
+                                        tr_fill(cx, S::CpDeletedMany, &[("count", &removed)])
+                                    },
+                                    "",
                                 ),
-                                None => (UserNotice::new(tr(cx, none), ""), Tone::Info),
-                            };
-                            Self::say(window, cx, &notice, tone);
-                        });
-                    })
-                    .detach();
-                });
-            },
-        );
+                                Tone::Success,
+                            ),
+                            None => (UserNotice::new(tr(cx, none), ""), Tone::Info),
+                        };
+                        Self::say(window, cx, &notice, tone);
+                    });
+                })
+                .detach();
+            });
+        });
     }
 
     #[allow(clippy::unused_self)]
