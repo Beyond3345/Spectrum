@@ -1,0 +1,160 @@
+\documentclass[11pt,a4paper]{report}    % 有章、封面與摘要的長篇文件，A4 紙
+
+% References
+\usepackage{csquotes}                   % 引號隨文件語言調整
+\usepackage[backend=biber,style=apa,natbib=true]{biblatex} % APA 第 7 版；以 Biber 編譯
+\usepackage{xurl}                       % 參考文獻裡的長網址可以在頁內換行
+\addbibresource{references.bib}
+
+% Page
+\usepackage[margin=25mm]{geometry}      % 四邊各留 25 mm
+\usepackage{indentfirst}                % 標題後的第一段也縮排
+\setlength{\parindent}{2em}             % 每段首行縮排兩個字
+\usepackage{iftex}                      % 判斷目前用的是哪一個 TeX 編譯引擎
+\RequireXeTeX                           % xeCJK 需要 XeLaTeX；Spectrum 內建的 Tectonic 就是
+\usepackage{xeCJK}                      % 中文排版：中文字型、任兩字之間可換行、中英文之間自動留空
+% 中文字型：用這台電腦上有的第一套，macOS、Windows 都不必另外安裝；英文與數字仍用 Latin Modern
+\newcommand{\cjkfont}[1]{%               一套字型用在內文、無襯線與等寬字；中文沒有斜體，斜體處也用正體
+  \setCJKmainfont[ItalicFont={#1}]{#1}\setCJKsansfont[ItalicFont={#1}]{#1}\setCJKmonofont{#1}}
+\IfFontExistsTF{PingFang TC}{\cjkfont{PingFang TC}}{%                 macOS：蘋方
+  \IfFontExistsTF{Microsoft JhengHei}{\cjkfont{Microsoft JhengHei}}{% Windows：微軟正黑體
+    \IfFontExistsTF{Noto Serif CJK TC}{\cjkfont{Noto Serif CJK TC}}{% Linux：思源宋體
+      \cjkfont{Noto Sans CJK TC}}}}                                   % Linux：思源黑體
+% 章名寫成「第一章」：標題、目錄與交互參照都用中文數字（到第十章）
+\newcommand{\zhnum}[1]{\ifcase\numexpr#1\relax 〇\or 一\or 二\or 三\or 四\or 五\or 六\or 七\or 八\or 九\or 十\fi}
+\usepackage{titlesec}                   % 章節標題的樣式
+\titleformat{\chapter}{\centering\LARGE\bfseries}{第\zhnum{\value{chapter}}章}{1em}{}
+\titlespacing*{\chapter}{0pt}{0pt}{30pt}
+\usepackage{titletoc}                   % 目錄的樣式
+\titlecontents{chapter}[0pt]{\addvspace{6pt}\bfseries}{第\zhnum{\thecontentslabel}章\quad}{}{\hfill\contentspage}
+\renewcommand{\contentsname}{目錄}
+\renewcommand{\listfigurename}{圖目錄}
+\renewcommand{\listtablename}{表目錄}
+
+% Maths
+\usepackage{amsmath}                    % 多行公式、矩陣，以及公式中的 \text
+
+% Figures and tables
+\usepackage{graphicx}                   % \includegraphics，插入照片與存好的圖
+\usepackage{booktabs}                   % \toprule、\midrule、\bottomrule，畫出清爽的表格
+\usepackage[labelsep=quad]{caption}     % 圖表標號與說明之間空一個字：「表 3.1　研究對象」
+\renewcommand{\figurename}{圖}
+\renewcommand{\tablename}{表}
+
+% Links
+\usepackage[hidelinks]{hyperref}        % 可點選的目錄、交互參照與引用，不加彩色外框
+\hypersetup{                            % PDF 閱讀器「文件資訊」中顯示的標題、作者與語言
+  pdftitle  = {論文題目},
+  pdfauthor = {你的名字},
+  pdflang   = {zh-TW}
+}
+\usepackage[capitalise,noabbrev]{cleveref} % \cref{fig:result} 會寫出「圖 4.1」；要在 hyperref 之後載入
+\crefname{figure}{圖}{圖}
+\crefname{table}{表}{表}
+\crefname{equation}{式}{式}
+\crefformat{chapter}{#2第\zhnum{#1}章#3}
+\crefformat{section}{#2第~#1~節#3}
+
+\begin{document}
+
+% 封面的頁碼記為 a，連結目標才不會和第 1 頁或第 i 頁衝突
+\pagenumbering{alph}
+\begin{titlepage}
+  \centering
+  \vspace*{20mm}
+  {\Large 國立〇〇大學〇〇學系\par}
+  \vspace{6mm}
+  {\large 碩士論文\par}
+  \vspace{30mm}
+  {\LARGE\bfseries 論文題目\par}
+  \vspace{30mm}
+  {\large 研究生：你的名字\par}
+  \vspace{4mm}
+  {\large 指導教授：〇〇〇 博士\par}
+  \vfill
+  {\large 中華民國 115 年 10 月\par}
+\end{titlepage}
+
+% 前置頁用 i、ii、iii 編頁碼；第一章從 1 重新開始
+\pagenumbering{roman}
+
+\chapter*{摘要}
+\addcontentsline{toc}{chapter}{摘要}
+用三百到五百字說明研究的問題、方法、主要結果與結論，讓讀者不必翻開全文就知道這份論文做了什麼。摘要通常不放引用、圖表或公式。
+
+\textbf{關鍵詞：}關鍵詞一、關鍵詞二、關鍵詞三
+
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+State the question, the method, the main findings and the conclusion in English, matching the Chinese abstract.
+
+\textbf{Keywords:} keyword one, keyword two, keyword three
+
+\tableofcontents
+\listoffigures
+\listoftables
+
+\clearpage
+\pagenumbering{arabic}
+
+% 長的章節可以放在自己的檔案裡：\include{chapters/introduction}
+\chapter{緒論}\label{ch:intro}
+
+\section{研究背景與動機}\label{sec:background}
+
+說明這個題目為什麼重要，以及你為什麼想研究它。中文標點請用全形，例如逗號、句號和頓號；引號用「」，引號裡再用『』。中文和英文或數字之間，xeCJK 會自動留一點空隙，不必自己加空格。
+
+\section{研究目的}\label{sec:aims}
+
+條列這份研究要回答的問題。\cref{ch:review}整理相關文獻，\cref{ch:method}說明研究方法，\cref{ch:results}呈現結果，\cref{ch:conclusion}提出結論與建議。
+
+\chapter{文獻探討}\label{ch:review}
+
+整理和你的題目有關的研究，並說明你的研究和它們的不同。句中引用用 \verb|\textcite|，例如 \textcite{Lamport1994} 介紹了 LaTeX 的基本用法；括號引用用 \verb|\parencite|，例如標點符號的用法可以參考教育部的手冊\parencite{MOE2008}。在 Spectrum 的「參考文獻」分頁可以新增更多來源。
+
+\chapter{研究方法}\label{ch:method}
+
+說明研究對象、資料來源與分析方法。公式會依章編號，例如\cref{eq:mean}是 $n$ 筆資料的平均數：
+\begin{equation}\label{eq:mean}
+  \bar{x} = \frac{1}{n} \sum_{i=1}^{n} x_i .
+\end{equation}
+
+\cref{tab:sample} 是一個表格範例，換成你自己的資料即可。
+
+\begin{table}[ht]
+  \centering
+  \caption{研究對象}\label{tab:sample}
+  \begin{tabular}{l r r}
+    \toprule
+    組別   & 人數 & 平均年齡 \\
+    \midrule
+    實驗組 & 30   & 21.4     \\
+    對照組 & 30   & 21.7     \\
+    \midrule
+    合計   & 60   & 21.6     \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\chapter{研究結果}\label{ch:results}
+
+依研究目的的順序呈現結果，例如\cref{fig:result}。
+
+\begin{figure}[ht]
+  \centering
+  % 換成你的圖：\includegraphics[width=0.8\linewidth]{figures/result.png}
+  \fbox{\parbox[c][40mm][c]{0.6\linewidth}{\centering 把圖放在這裡}}
+  \caption{主要結果}\label{fig:result}
+\end{figure}
+
+\chapter{結論與建議}\label{ch:conclusion}
+
+回答\cref{sec:aims}提出的問題，說明研究的限制，並提出後續研究的建議。
+
+% 參考文獻來自 references.bib，只列出文中引用的條目
+\cleardoublepage
+\phantomsection
+\addcontentsline{toc}{chapter}{參考文獻}
+\printbibliography[title={參考文獻}]
+
+\end{document}

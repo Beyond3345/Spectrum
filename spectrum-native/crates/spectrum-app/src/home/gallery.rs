@@ -49,6 +49,13 @@ fn load(paths: &AppPaths) -> (TemplateList, Vec<String>) {
     (shipped.list(), drafts)
 }
 
+/// The templates written in the UI's language first (their id holds its tag: `zh-tw-document` under
+/// zh-TW), each group otherwise in the order it came.
+fn in_language_first(templates: &mut [Template], locale: spectrum_i18n::Locale) {
+    let tag = locale.tag().to_lowercase();
+    templates.sort_by_key(|t| !t.id.contains(&tag));
+}
+
 impl HomeView {
     pub(super) fn open_gallery(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let kind = match &self.sheet {
@@ -122,13 +129,16 @@ impl GalleryView {
 
     fn shown(&self, cx: &Context<Self>) -> Vec<Template> {
         let query = self.search.read(cx).value().trim().to_lowercase();
-        self.in_kind()
+        let mut shown: Vec<Template> = self
+            .in_kind()
             .into_iter()
             .filter(|t| self.category == "all" || t.category == self.category)
             .filter(|t| !self.featured || t.featured)
             .filter(|t| query.is_empty() || t.matches(&query))
             .cloned()
-            .collect()
+            .collect();
+        in_language_first(&mut shown, spectrum_ui::locale(cx));
+        shown
     }
 
     fn pick(&self, t: &Template, window: &mut Window, cx: &mut Context<Self>) {
@@ -575,5 +585,48 @@ impl Render for GalleryView {
                         .child(grid),
                 ),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use spectrum_i18n::Locale;
+
+    #[test]
+    fn the_templates_in_the_ui_s_language_come_first() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = AppPaths::new(
+            dir.path().join("d"),
+            dir.path().join("l"),
+            dir.path().join("S"),
+        );
+        let shipped = templates(&paths);
+        shipped.seed().unwrap();
+        let list = shipped.list().templates;
+        for kind in [Kind::Latex, Kind::Typst] {
+            // All, then the Featured section
+            for featured in [false, true] {
+                let listed: Vec<Template> = list
+                    .iter()
+                    .filter(|t| Kind::of(Some(&t.main_file)) == kind && (!featured || t.featured))
+                    .cloned()
+                    .collect();
+                let mut zh = listed.clone();
+                in_language_first(&mut zh, Locale::ZhTw);
+                let ids: Vec<&str> = zh.iter().map(|t| t.id.as_str()).collect();
+                let count = ids.iter().filter(|id| id.contains("zh-tw")).count();
+                assert!(count >= 2, "{ids:?}");
+                assert!(
+                    ids[..count].iter().all(|id| id.contains("zh-tw")),
+                    "{ids:?}"
+                );
+
+                let mut en = listed.clone();
+                in_language_first(&mut en, Locale::EnAu);
+                assert_eq!(en, listed, "en-AU keeps the list's order");
+                assert!(!en[0].id.contains("zh-tw"));
+            }
+        }
     }
 }
