@@ -11,7 +11,9 @@ use gpui_kit::{
 };
 use spectrum_core::template::{Category, Template, TemplateList};
 use spectrum_core::{AppPaths, project};
+use spectrum_i18n::shell::Key as K;
 use spectrum_theme::{RADIUS_CARD, RADIUS_CONTROL, SpectrumTheme};
+use spectrum_ui::{tr, tr_fill};
 use spectrum_ui::input::{Input, InputEvent, InputState};
 use spectrum_ui::menu::PopupMenuItem;
 use spectrum_ui::{
@@ -70,7 +72,8 @@ impl GalleryView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search templates"));
+        let placeholder = tr(cx, K::SearchTemplates);
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder));
         let sub = cx.subscribe(&search, |_, _, event: &InputEvent, cx| {
             if let InputEvent::Change = event {
                 cx.notify();
@@ -183,17 +186,19 @@ impl GalleryView {
 
     fn restore(&self, t: &Template, window: &mut Window, cx: &mut Context<Self>) {
         let (id, label, entity) = (t.id.clone(), t.label.clone(), cx.entity());
+        let title = tr_fill(cx, K::RestoreTemplateAsk, &[("name", &label)]);
+        let (detail, button) = (tr(cx, K::RestoreTemplateDetail), tr(cx, K::Restore));
         confirm(
             window,
             cx,
-            format!("Restore the original “{label}” template?"),
-            "Your changes to it are replaced by the template as it comes with Spectrum. Projects already made from it don’t change.".into(),
-            "Restore".into(),
+            title,
+            detail.into(),
+            button.into(),
             move |window, cx| {
                 let id = id.clone();
                 entity.update(cx, |this, cx| {
                     this.run(window, cx, move |p| shared(p, templates(p).restore(&id)), |this, t, window, cx| {
-                        let line = format!("Restored the original “{}” template.", t.label);
+                        let line = tr_fill(cx, K::RestoredTemplate, &[("name", &t.label)]);
                         show_notice(window, cx, &spectrum_core::UserNotice::new(line, ""), Tone::Success);
                         this.reload(cx);
                     });
@@ -204,12 +209,14 @@ impl GalleryView {
 
     fn delete(&self, t: &Template, window: &mut Window, cx: &mut Context<Self>) {
         let (id, label, entity) = (t.id.clone(), t.label.clone(), cx.entity());
+        let title = tr_fill(cx, K::DeleteTemplateAsk, &[("name", &label)]);
+        let (detail, button) = (tr(cx, K::DeleteTemplateDetail), tr(cx, K::Delete));
         confirm(
             window,
             cx,
-            format!("Delete the “{label}” template?"),
-            "This can’t be undone. Projects already made from it don’t change.".into(),
-            "Delete".into(),
+            title,
+            detail.into(),
+            button.into(),
             move |window, cx| {
                 let id = id.clone();
                 entity.update(cx, |this, cx| {
@@ -244,13 +251,9 @@ impl GalleryView {
                     cx,
                     move |p| shared(p, templates(p).upload(&zip)),
                     |this, t, window, cx| {
-                        let line = format!("Added the “{}” template.", t.label);
-                        show_notice(
-                            window,
-                            cx,
-                            &spectrum_core::UserNotice::new(line, ""),
-                            Tone::Success,
-                        );
+                        let line = tr_fill(cx, K::AddedTemplate, &[("name", &t.label)]);
+                        let notice = spectrum_core::UserNotice::new(line, "");
+                        show_notice(window, cx, &notice, Tone::Success);
                         this.reload(cx);
                     },
                 );
@@ -296,9 +299,9 @@ impl GalleryView {
                     .bg(theme.border)
             }));
         let badge = if t.is_users() {
-            Some(("Yours", theme.accent))
+            Some((tr(cx, K::BadgeYours), theme.accent))
         } else if t.edited {
-            Some(("Edited", theme.text_tertiary))
+            Some((tr(cx, K::BadgeEdited), theme.text_tertiary))
         } else {
             None
         };
@@ -307,32 +310,35 @@ impl GalleryView {
         let editing = self.drafts.contains(&t.id);
         let more = icon_menu_button(
             SharedString::from(format!("template-more-{}", t.id)),
-            "Template actions",
+            tr(cx, K::TemplateActions),
             div()
                 .px(px(4.))
                 .py(px(6.))
                 .child(more_dots(theme.text_tertiary)),
-            move |menu, _, _| {
+            move |menu, _, cx| {
                 let (a, b, c) = (menu_t.clone(), menu_t.clone(), menu_t.clone());
                 let (e1, e2, e3) = (entity.clone(), entity.clone(), entity.clone());
                 menu.min_w(px(190.))
                     .item(
-                        PopupMenuItem::new(if editing {
-                            "Continue editing"
-                        } else {
-                            "Edit template"
-                        })
+                        PopupMenuItem::new(tr(
+                            cx,
+                            if editing {
+                                K::ContinueEditing
+                            } else {
+                                K::EditTemplate
+                            },
+                        ))
                         .on_click(move |_, w, cx| e1.update(cx, |this, cx| this.edit(&a, w, cx))),
                     )
                     .when(menu_t.edited, |m| {
                         m.item(
-                            PopupMenuItem::new("Restore original…").on_click(move |_, w, cx| {
+                            PopupMenuItem::new(tr(cx, K::RestoreOriginal)).on_click(move |_, w, cx| {
                                 e2.update(cx, |this, cx| this.restore(&b, w, cx));
                             }),
                         )
                     })
                     .when(menu_t.is_users(), |m| {
-                        m.separator().item(PopupMenuItem::new("Delete…").on_click(
+                        m.separator().item(PopupMenuItem::new(tr(cx, K::DeleteMenu)).on_click(
                             move |_, w, cx| e3.update(cx, |this, cx| this.delete(&c, w, cx)),
                         ))
                     })
@@ -412,7 +418,7 @@ impl Render for GalleryView {
         let in_kind = self.in_kind();
         let chips: Vec<Category> = std::iter::once(Category {
             id: "all".into(),
-            label: "All".into(),
+            label: tr(cx, K::ChipAll).into(),
         })
         .chain(
             self.list
@@ -463,7 +469,7 @@ impl Render for GalleryView {
                 }))
             }))
             .child(
-                chip("chip-featured".into(), "Featured".into(), self.featured).on_click(
+                chip("chip-featured".into(), tr(cx, K::ChipFeatured).into(), self.featured).on_click(
                     cx.listener(|this, _, _, cx| {
                         this.featured = !this.featured;
                         cx.notify();
@@ -506,13 +512,13 @@ impl Render for GalleryView {
                     div()
                         .text_size(px(14.))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child("No matching templates"),
+                        .child(tr(cx, K::NoMatchingTemplates)),
                 )
                 .child(
                     div()
                         .text_size(px(12.))
                         .text_color(theme.text_tertiary)
-                        .child("Try another search or section, or upload a template."),
+                        .child(tr(cx, K::NoMatchingTemplatesHint)),
                 )
                 .into_any_element()
         } else {
@@ -533,7 +539,7 @@ impl Render for GalleryView {
             "gallery-sheet",
             &theme,
             880.,
-            "Choose a template",
+            tr(cx, K::ChooseTemplate),
             dismiss,
             div()
                 .px(px(20.))
@@ -549,7 +555,7 @@ impl Render for GalleryView {
                         .child(kinds)
                         .child(search)
                         .child(
-                            PillButton::secondary("gallery-upload", "Upload template…")
+                            PillButton::secondary("gallery-upload", tr(cx, K::UploadTemplate))
                                 .on_click(cx.listener(|this, _, w, cx| this.upload(w, cx))),
                         )
                         .when(self.kind == Kind::Typst, |d| {

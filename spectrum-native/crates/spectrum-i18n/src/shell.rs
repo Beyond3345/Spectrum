@@ -681,5 +681,174 @@ crate::area! {
         YearAgo,
         /// Years ago.
         YearsAgo,
+        // Projects Home: Customise Folder
+        /// Customise Folder: how to open the emoji viewer (macOS; the keys stay as they are).
+        EmojiViewerMac,
+        /// Customise Folder: how to open the emoji viewer (Windows).
+        EmojiViewerWindows,
+        /// Customise Folder: the plain folder colour, named for screen readers.
+        NoColour,
+        /// A folder colour.
+        TagGrey,
+        /// Customise Folder's emoji field.
+        TypeEmoji,
+        /// Customise Folder: the field holds more than one emoji.
+        NotOneEmoji,
+        /// The Customise Folder sheet's title.
+        CustomiseFolder,
+        /// Customise Folder's button: no symbol or emoji.
+        Clear,
+        /// Customise Folder's switch to the symbols.
+        Symbols,
+        /// Customise Folder's switch to the emoji.
+        Emoji,
+        // Projects Home: the template gallery
+        /// The gallery's search field.
+        SearchTemplates,
+        /// Dialog.
+        RestoreTemplateAsk,
+        /// Dialog detail.
+        RestoreTemplateDetail,
+        /// Dialog button.
+        Restore,
+        /// Toast.
+        RestoredTemplate,
+        /// Dialog.
+        DeleteTemplateAsk,
+        /// Dialog detail.
+        DeleteTemplateDetail,
+        /// Toast: an uploaded template.
+        AddedTemplate,
+        /// A template card's badge: one the user added.
+        BadgeYours,
+        /// A template card's badge: a built-in one the user changed.
+        BadgeEdited,
+        /// A template card's ⋯ menu, named for screen readers.
+        TemplateActions,
+        /// A template card's menu.
+        ContinueEditing,
+        /// A template card's menu.
+        EditTemplate,
+        /// A template card's menu.
+        RestoreOriginal,
+        /// The gallery's first section chip.
+        ChipAll,
+        /// The gallery's chip.
+        ChipFeatured,
+        /// The gallery when nothing matches.
+        NoMatchingTemplates,
+        /// The gallery when nothing matches.
+        NoMatchingTemplatesHint,
+        /// The gallery sheet's title.
+        ChooseTemplate,
+        /// The gallery's button.
+        UploadTemplate,
+        // Projects Home: the GitHub view
+        /// Toast: a repository fetched to this computer.
+        RepoHereNow,
+        /// A repository's button and menu: link it to a local project.
+        Link,
+        /// A repository's button and menu.
+        GetFromGithub,
+        /// A repository's menu.
+        OpenOnGithub,
+        /// A repository row's path line.
+        RepoNotHere,
+        /// A linked repository row's path line, then how it stands.
+        RepoStanding,
+        /// A linked repository row.
+        UpToDateWhenChecked,
+        /// A repository row's ⋯ menu, named for screen readers.
+        RepoActions,
+        /// A repository row's badge.
+        BadgePublic,
+        /// The GitHub view when signed out.
+        SignInGithub,
+        /// The GitHub view when signed out.
+        SignInGithubDetail,
+        /// The GitHub view's button.
+        SettingsGithub,
+        /// The GitHub view when the request failed.
+        CouldntReachGithub,
+        /// A button.
+        TryAgain,
+        /// The GitHub view while it loads.
+        AskingGithub,
+        /// The GitHub view with no repositories.
+        NoGithubProjects,
+        /// The GitHub view with no repositories.
+        NoGithubProjectsDetail,
+        /// The GitHub view's search with no results.
+        NoResultsFor,
+        // Projects Home: sheets
+        /// The name sheet's title.
+        RenameFolder,
+        /// The name sheet's title.
+        RenameProject,
+        /// The name sheet's title.
+        RenameTag,
+        /// The name sheet's button.
+        Rename,
+        /// A sheet's button: make the folder or project.
+        Create,
+        /// The tags sheet's title.
+        TagsFor,
+        /// The tags sheet's line.
+        TypeNewTag,
+        /// The move sheet's title.
+        MoveToFolder,
+        /// New project: a Typst Universe template.
+        UniverseTemplate,
+        /// New project: no template chosen.
+        BlankProjectName,
+        /// The New project sheet's title.
+        NewProjectTitle,
+        /// New project: the language row's label.
+        WriteIn,
+        /// New project: the template row's label.
+        TemplateRow,
+        /// New project: the location row's label.
+        Where,
+        /// New project: change the location.
+        Change,
+        /// The arXiv sheet's title.
+        FromArxivTitle,
+        /// The arXiv sheet's line.
+        ArxivHint,
+        /// The arXiv sheet's button.
+        Import,
+        /// A name field.
+        ProjectNamePlaceholder,
+        /// The tag name field.
+        TagPlaceholder,
+        /// The tags sheet's field.
+        NewTagPlaceholder,
+        /// Notice.
+        CouldntMakeProject,
+        /// The arXiv sheet's field.
+        ArxivPlaceholder,
+        /// The arXiv sheet's line for a bad ID.
+        NotArxiv,
+        /// The arXiv sheet's line.
+        Downloading,
+        /// The arXiv sheet's line with progress.
+        DownloadingPercent,
+        /// The arXiv sheet's line.
+        Unpacking,
+        /// Notice.
+        CouldntImportArxiv,
+        // Projects Home: Typst Universe
+        /// Typst Universe's search field.
+        SearchUniverse,
+        /// A Typst Universe row whose licence isn't MIT-compatible.
+        LicenceNote,
+        /// Typst Universe while it loads.
+        LoadingUniverse,
+        /// Typst Universe when the list failed.
+        CouldntLoadUniverse,
+        /// Typst Universe's search with no results.
+        NoTemplateNamed,
+        /// Typst Universe offline.
+        UniverseOffline,
     }
 }
