@@ -224,3 +224,81 @@ fn tikzcd_starters_open_render_connect_edit_and_round_trip() {
     ));
     assert!(session.code().contains('u'));
 }
+
+/// Every word the vector drawing's tools, palette, commands, inspector and Style show has a
+/// `diagram::maths` key, so it shows in the UI's language; symbols, TikZ's tip names, LaTeX's
+/// sizes and typed names stay as they are.
+#[test]
+fn every_vector_label_has_a_key() {
+    use crate::format::Drawing;
+    use crate::studio::{Field, FieldKind};
+    use spectrum_ui::i18n::{Locale, Message, diagram::maths::Key};
+    let kept = |w: &str| {
+        w.len() <= 1
+            || w.starts_with('\\')
+            || w.ends_with(" cm")
+            || w.ends_with(" pt")
+            || w.starts_with("esvect")
+            || ["Stealth", "Latex", "To", "Triangle", "Open triangle", "Bar"].contains(&w)
+    };
+    let keyed = |w: &str| kept(w) || Key::ALL.iter().any(|k| k.text(Locale::EnAu) == w);
+    // a thickness in pt is its label's words and (pt); a panel's rows are templates
+    let has_key =
+        |w: &str| keyed(w) || w.strip_suffix(" (pt)").is_some_and(keyed) || w.starts_with("Panel ");
+    let mut missing = std::collections::BTreeSet::new();
+    let unkeyed = |fields: &[Field]| {
+        let mut out = Vec::new();
+        for field in fields.iter().filter(|f| f.fold != Some("Coordinates")) {
+            let mut words = vec![field.label.as_str()];
+            words.extend(field.fold);
+            if let FieldKind::Choice(options) = &field.kind {
+                words.extend(options.iter().map(|(_, label)| label.as_str()));
+            }
+            out.extend(words.into_iter().filter(|w| !has_key(w)).map(str::to_owned));
+        }
+        out
+    };
+    let cases: Vec<Value> =
+        serde_json::from_str(include_str!("../../../tests/fixtures/vectors.json")).unwrap();
+    for case in &cases {
+        let style = case["style"].as_object().cloned().unwrap_or_default();
+        let drawing = Drawing::new(
+            DiagramLanguage::Tikz,
+            Some("vectors"),
+            style,
+            case["model"].clone(),
+            &[],
+        );
+        missing.extend(unkeyed(&Maths.style_fields(&drawing)));
+        let mut ids: Vec<String> = ["panels", "points", "items"]
+            .iter()
+            .flat_map(|key| case["model"][key].as_array().into_iter().flatten())
+            .filter_map(|v| v["id"].as_str().map(str::to_owned))
+            .collect();
+        for id in &ids {
+            if let Some(inspector) = Maths.inspector(&drawing, std::slice::from_ref(id)) {
+                missing.extend(unkeyed(&inspector.fields));
+            }
+        }
+        ids.truncate(2);
+        for selection in [&[][..], &ids[..1.min(ids.len())], &ids[..]] {
+            missing.extend(
+                Maths
+                    .commands(&drawing, selection)
+                    .into_iter()
+                    .map(|c| c.label)
+                    .filter(|w| !has_key(w)),
+            );
+        }
+    }
+    let tools = Maths.tools(0).into_iter().map(|t| t.label);
+    let parts = Maths
+        .palette(
+            &catalogue::starter("vectors").unwrap().drawing().unwrap(),
+            0,
+        )
+        .into_iter()
+        .flat_map(|g| std::iter::once(g.label).chain(g.parts.into_iter().map(|p| p.label)));
+    missing.extend(tools.chain(parts).filter(|w| !has_key(w)));
+    assert!(missing.is_empty(), "no maths key for {missing:?}");
+}

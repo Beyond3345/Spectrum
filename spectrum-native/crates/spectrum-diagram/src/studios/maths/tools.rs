@@ -5,11 +5,13 @@
 use super::edit::picks;
 use crate::scene::{Dash, Paint, Pt, Rect, Shape, Stroke};
 use crate::studio::{PaletteGroup, Part, Tool, ToolKind};
+use crate::studios::form::words;
+use spectrum_ui::i18n::diagram::maths::Key;
 
 pub(super) fn tools() -> Vec<Tool> {
     let tool = |id: &str, label: &str, key, kind| Tool {
         id: id.into(),
-        label: label.into(),
+        label: words::<Key>(label).into(),
         key,
         kind,
     };
@@ -335,12 +337,12 @@ const AXES: &[Entry] = &[(
 
 pub(super) fn palette() -> Vec<PaletteGroup> {
     let group = |label: &str, entries: &[Entry]| PaletteGroup {
-        label: label.into(),
+        label: words::<Key>(label).into(),
         parts: entries
             .iter()
             .map(|(tool, label, aliases, pieces)| Part {
                 tool: (*tool).to_owned(),
-                label: (*label).to_owned(),
+                label: words::<Key>(label).to_owned(),
                 glyph: glyph(pieces),
                 aliases: vec![(*aliases).to_owned()],
             })

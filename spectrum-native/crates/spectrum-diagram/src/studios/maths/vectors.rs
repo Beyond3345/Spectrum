@@ -112,9 +112,9 @@ fn read_coordinates(model: &mut Value, picture: &str) -> bool {
 /// isn't the drawing's own is kept where it was typed.
 pub(super) fn parse(picture: &str, current: Option<&Drawing>) -> Result<Parsed, ParseError> {
     let Some(current) = current.filter(|d| is_vectors(d)) else {
-        return Err(ParseError::new(
-            "A vector diagram is drawn on its canvas; this code has no drawing to go with it.",
-        ));
+        return Err(ParseError::new(crate::i18n::t(
+            spectrum_ui::i18n::diagram::maths::Key::NoDrawing,
+        )));
     };
     let own = |model: &Value| {
         own_code(model, current.style())

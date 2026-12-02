@@ -29,12 +29,14 @@ mod vectors;
 
 use super::{form, tikzcd::studio as tikzcd};
 use crate::format::{DiagramCode, DiagramLanguage, Drawing};
+use crate::i18n::t;
 use crate::scene::{Gesture, GridSpec, Scene};
 use crate::studio::{
     CodeContext, Command, ComposerDefaults, Field, FieldValue, Inspector, PaletteGroup, ParseError,
     Parsed, RawBlock, Studio, StudioError, StudioId, Tool, ToolKind,
 };
 use serde_json::{Map, Value};
+use spectrum_ui::i18n::diagram::maths::Key;
 
 pub struct Maths;
 
@@ -49,7 +51,11 @@ impl Studio for Maths {
     }
 
     fn tabs(&self) -> Vec<&'static str> {
-        vec!["2D / 3D Vectors", "Conics & Warp", "Commutative"]
+        vec![
+            t(Key::TabVectors),
+            t(Key::TabConics),
+            t(Key::TabCommutative),
+        ]
     }
 
     fn tab_of(&self, drawing: &Drawing) -> usize {
@@ -119,9 +125,7 @@ impl Studio for Maths {
             return form::to_code(drawing, raw);
         }
         if !vectors::is_vectors(drawing) {
-            return Err(StudioError::Unsupported(
-                "This build doesn’t draw this figure yet.".into(),
-            ));
+            return Err(StudioError::Unsupported(t(Key::NotDrawnYet).into()));
         }
         vectors::to_code(drawing, raw)
     }
@@ -133,7 +137,7 @@ impl Studio for Maths {
         current: Option<&Drawing>,
     ) -> Result<Parsed, ParseError> {
         if language != DiagramLanguage::Tikz {
-            return Err(ParseError::new("Vector diagrams are written as TikZ."));
+            return Err(ParseError::new(t(Key::WrittenAsTikz)));
         }
         if current.is_some_and(tikzcd::is_tikzcd) || picture.contains("\\begin{tikzcd}") {
             return tikzcd::parse_picture(picture);
