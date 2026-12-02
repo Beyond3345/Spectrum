@@ -207,5 +207,132 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::Edit => "Edit",
         Key::Accept => "Accept",
         Key::YouChangedToo => "You changed these lines too since the agent read them.",
+        // Local agents' cards (spectrum-ai's agents::words, shown in Settings › Agents and the Local agents tab)
+        Key::Unconfined => {
+            "On Windows this agent runs with your normal access, because Windows’ sandbox can’t give Node programs their own pipes without opening your files. Spectrum’s own agent and the compilers stay isolated."
+        }
+        Key::DirectFellBack => {
+            "Direct editing isn’t offered on Windows, so this session works on a copy. You apply the changes you want."
+        }
+        Key::TerminalApp => "Terminal",
+        Key::AgoSomeTime => "some time ago",
+        Key::AgoJustNow => "just now",
+        Key::AgoMinute => "{n} minute ago",
+        Key::AgoMinutes => "{n} minutes ago",
+        Key::AgoHour => "{n} hour ago",
+        Key::AgoHours => "{n} hours ago",
+        Key::AgoDay => "{n} day ago",
+        Key::AgoDays => "{n} days ago",
+        Key::KeyWordApiKey => "API key",
+        Key::KeyWordToken => "personal access token",
+        Key::FoundReady => "it started in isolation and opened a session.",
+        Key::FoundRefusedKey => "it refused the saved {key}.",
+        Key::FoundRefusedLogin => "it refused the copied login.",
+        Key::FoundSignInMethods => "it started and asked for a sign-in ({methods}).",
+        Key::FoundSignIn => "it started and asked for a sign-in.",
+        Key::FoundError => "it answered with an error.",
+        Key::FoundTimeout => "it did not answer within 30 seconds.",
+        Key::FoundExited => "it stopped before it answered.",
+        Key::FoundNotAcp => "it did not answer as an ACP agent.",
+        Key::FoundFailed => "it failed.",
+        Key::LastTest => "Last Test, {ago}: {found}",
+        Key::AppWithoutAgent => "{app} is installed, but its agent mode needs the {name} CLI.",
+        Key::NoIsolation => "Agent isolation is not available on this computer.",
+        Key::ChosenNotFound => "The program you chose was not found.",
+        Key::NeedsNotFound => "Needs {name}, which was not found.",
+        Key::NotFoundHere => "Not found on this computer.",
+        Key::InstalledNeeds => "Installed {installed}, needs {needed}.",
+        Key::InstallAdapterLine => "Install the ACP adapter to use {name} here.",
+        Key::VersionTested => "Version {version}, tested {ago}",
+        Key::TestedAgo => "Tested {ago}",
+        Key::SessionOpenedTested => "A session opened, tested {ago}. No key or login yet.",
+        Key::SetUpNotTested => "Set up, not tested yet.",
+        Key::RefusedKey => "It refused the saved {key}.",
+        Key::RefusedLogin => "It refused the copied login.",
+        Key::AskedSignIn => "It asked for a sign-in.",
+        Key::FoundSignInCopyOrKey => "Found. Sign in, copy the login or add a key.",
+        Key::FoundAddKey => "Found. Add its {key}.",
+        Key::StepPlanned => "{name} will connect through its official platform in a later release.",
+        Key::StepNativeExe => {
+            "Windows isolation starts only native .exe programs. Choose the agent’s .exe, or install it with its Windows installer."
+        }
+        Key::StepChosenGone => {
+            "{command} was not found. Choose {name}’s program again, or press Find automatically."
+        }
+        Key::StepInstallFirst => "Install {name} first.",
+        Key::StepInstallFirstThenAdapter => "Install {name} first, then install the adapter.",
+        Key::StepAppInstallIt => "{line} Install it, then press Check again.",
+        Key::StepInstallCheck => "Install {name}, then press Check again.",
+        Key::StepUpdateAdapter => {
+            "This version of Spectrum uses {name}’s adapter {needed}, and {installed} is installed. Update it to use {name} here. Spectrum tests it again afterwards."
+        }
+        Key::StepRefusedKey => {
+            "{name} refused the saved {key}. Paste a new one, then press Save key."
+        }
+        Key::StepRefusedLoginCommand => {
+            "{name} refused the copied login: it may have expired or been signed out. Run the sign-in command in {terminal} again, then press Copy existing login."
+        }
+        Key::StepRefusedLogin => {
+            "{name} refused the copied login: it may have expired or been signed out. Sign in again, then press Copy existing login."
+        }
+        Key::StepLoginFound => "A {name} login was found on this computer. Copy it into Spectrum.",
+        Key::StepSignInThenTest => {
+            "Sign in, copy the login or add a key, then press Test. Some agents work without one."
+        }
+        Key::StepSignInApp => "Sign in inside the {name} app, then press Copy existing login.",
+        Key::StepRunSignInOrKey => {
+            "Run the sign-in command in {terminal}, then press Copy existing login, or add your {key}."
+        }
+        Key::StepRunSignIn => {
+            "Run the sign-in command in {terminal}, then press Copy existing login."
+        }
+        Key::StepAddKey => "Add your {name} {key}, then press Save key.",
+        Key::StepOpenedKeyOrLogin => {
+            "{name} started and opened a session, but Spectrum has no key or login for it, so a task may ask for a sign-in. Add your {key} or copy its login."
+        }
+        Key::StepOpenedKey => {
+            "{name} started and opened a session, but Spectrum has no key or login for it, so a task may ask for a sign-in. Add your {key}."
+        }
+        Key::StepPressTest => "Press Test to check that {name} starts in isolation.",
+        Key::StepTimeout => {
+            "{name} did not answer within 30 seconds. Check that it starts in {terminal}, then press Test again."
+        }
+        Key::StepExited => {
+            "{name} stopped before it answered. See Details. If it needs another folder, add it under Advanced."
+        }
+        Key::NoMessage => "no message",
+        Key::StepAnsweredError => "{name} answered with an error: {detail}",
+        Key::FullStop => ".",
+        Key::StepNotAcp => {
+            "This program did not answer as an ACP agent. Choose the right program or check the launcher arguments."
+        }
+        Key::StepKimiArchived => {
+            "This is the archived Kimi CLI. Install Kimi Code, run kimi migrate, then press Test."
+        }
+        Key::SourceNotFound => "Not found",
+        Key::SourceChosen => "Chosen by you",
+        Key::SourceSpectrum => "Installed by Spectrum",
+        Key::SourceApp => "Found in the {app} app",
+        Key::SourceFoundAuto => "Found automatically",
+        Key::SourceFoundIn => "Found in {place}",
+        Key::ChipPlanned => "Planned",
+        Key::ChipUnavailable => "Unavailable",
+        Key::ChipNotInstalled => "Not installed",
+        Key::ChipUpdateNeeded => "Update needed",
+        Key::ChipAdapterNeeded => "Adapter needed",
+        Key::ChipReady => "Ready",
+        Key::ChipSessionOpened => "Session opened",
+        Key::ChipSignInNeeded => "Sign-in needed",
+        Key::ChipTestFailed => "Test failed",
+        Key::ChipNotTested => "Not tested",
+        Key::GroupSetUp => "Set up",
+        Key::GroupFinish => "Finish setting up",
+        Key::GroupUnavailableWindows => "Unavailable on Windows",
+        Key::SupportSupported => "Supported",
+        Key::SupportUntested => "Untested",
+        Key::SupportSupportedMeaning => "Used for real tasks inside Spectrum’s isolation.",
+        Key::SupportUntestedMeaning => {
+            "Spectrum can start it, but it has not been used for real tasks in isolation."
+        }
     }
 }

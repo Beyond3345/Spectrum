@@ -160,7 +160,7 @@ impl LocalState {
                     }
                 } else if let Some(text) = n["message"].as_str() {
                     self.items.push(Item::Notice {
-                        text: text.to_owned(),
+                        text: spectrum_ai::agents::words::shown(text, locale),
                         error: false,
                     });
                 }
@@ -835,7 +835,7 @@ impl AgentPanel {
         }
         if let Some(e) = self.picked_entry().filter(|e| e.unconfined) {
             let _ = e;
-            items.push(unconfined_notice(theme).into_any_element());
+            items.push(unconfined_notice(theme, cx).into_any_element());
         }
         items.extend(self.local_leftovers_view(theme, cx));
         if self.local.items.is_empty() && self.local.session.is_none() {
@@ -960,7 +960,10 @@ impl AgentPanel {
             let on = self.local.picked == Some(id);
             row = row.child(
                 super::composer::chip(format!("agent-local-{id}"), on, theme)
-                    .tooltip(tip(spectrum_ai::agents::words::status_line(a)))
+                    .tooltip(tip(spectrum_ai::agents::words::status_line(
+                        a,
+                        spectrum_ui::locale(cx),
+                    )))
                     .child(icon(agent_mark(id), 12., theme.toolbar(agent_slot(id)).fg))
                     .child(a.name())
                     .on_click(cx.listener(move |this, _, _, cx| this.local_pick(id, cx))),

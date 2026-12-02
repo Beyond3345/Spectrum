@@ -202,5 +202,124 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::Edit => "編輯",
         Key::Accept => "接受",
         Key::YouChangedToo => "代理程式讀取這幾行之後，你也修改過它們。",
+        // Local agents' cards (spectrum-ai's agents::words, shown in Settings › Agents and the Local agents tab)
+        Key::Unconfined => {
+            "在 Windows 上，這個代理程式會以你平常的存取權限執行，因為 Windows 的沙盒無法在不開放你的檔案的情況下，為 Node 程式提供專屬的管道。Spectrum 自己的代理程式和編譯器仍維持隔離。"
+        }
+        Key::DirectFellBack => {
+            "Windows 不提供直接編輯，所以這個工作階段會在副本上工作。再由你套用想要的變更。"
+        }
+        Key::TerminalApp => "終端機",
+        Key::AgoSomeTime => "一段時間前",
+        Key::AgoJustNow => "剛才",
+        Key::AgoMinute => "{n} 分鐘前",
+        Key::AgoMinutes => "{n} 分鐘前",
+        Key::AgoHour => "{n} 小時前",
+        Key::AgoHours => "{n} 小時前",
+        Key::AgoDay => "{n} 天前",
+        Key::AgoDays => "{n} 天前",
+        Key::KeyWordApiKey => "API 金鑰",
+        Key::KeyWordToken => "個人存取權杖",
+        Key::FoundReady => "它已在隔離環境中啟動並開啟工作階段。",
+        Key::FoundRefusedKey => "它拒絕了已儲存的 {key}。",
+        Key::FoundRefusedLogin => "它拒絕了複製的登入資料。",
+        Key::FoundSignInMethods => "它已啟動並要求登入（{methods}）。",
+        Key::FoundSignIn => "它已啟動並要求登入。",
+        Key::FoundError => "它回覆了錯誤。",
+        Key::FoundTimeout => "它在 30 秒內沒有回應。",
+        Key::FoundExited => "它在回應前就停止了。",
+        Key::FoundNotAcp => "它沒有以 ACP 代理程式的方式回應。",
+        Key::FoundFailed => "測試失敗。",
+        Key::LastTest => "上次測試（{ago}）：{found}",
+        Key::AppWithoutAgent => "已安裝 {app}，但它的代理程式模式需要 {name} CLI。",
+        Key::NoIsolation => "這台電腦無法使用代理程式隔離。",
+        Key::ChosenNotFound => "找不到你選擇的程式。",
+        Key::NeedsNotFound => "需要 {name}，但找不到。",
+        Key::NotFoundHere => "在這台電腦上找不到。",
+        Key::InstalledNeeds => "已安裝 {installed}，需要 {needed}。",
+        Key::InstallAdapterLine => "安裝 ACP 轉接器，即可在這裡使用 {name}。",
+        Key::VersionTested => "版本 {version}，測試時間：{ago}",
+        Key::TestedAgo => "測試時間：{ago}",
+        Key::SessionOpenedTested => "已開啟工作階段，測試時間：{ago}。尚未設定金鑰或登入資料。",
+        Key::SetUpNotTested => "已設定，尚未測試。",
+        Key::RefusedKey => "它拒絕了已儲存的 {key}。",
+        Key::RefusedLogin => "它拒絕了複製的登入資料。",
+        Key::AskedSignIn => "它要求登入。",
+        Key::FoundSignInCopyOrKey => "已找到。請登入、複製登入資料或加入金鑰。",
+        Key::FoundAddKey => "已找到。請加入它的 {key}。",
+        Key::StepPlanned => "{name} 會在之後的版本透過它的官方平台連線。",
+        Key::StepNativeExe => {
+            "Windows 隔離只會啟動原生 .exe 程式。請選擇代理程式的 .exe，或用它的 Windows 安裝程式安裝。"
+        }
+        Key::StepChosenGone => "找不到 {command}。請重新選擇 {name} 的程式，或按「自動尋找」。",
+        Key::StepInstallFirst => "請先安裝 {name}。",
+        Key::StepInstallFirstThenAdapter => "請先安裝 {name}，再安裝轉接器。",
+        Key::StepAppInstallIt => "{line} 請安裝後按「再次檢查」。",
+        Key::StepInstallCheck => "請安裝 {name}，然後按「再次檢查」。",
+        Key::StepUpdateAdapter => {
+            "這個版本的 Spectrum 使用 {name} 的轉接器 {needed}，而目前安裝的是 {installed}。請更新它，才能在這裡使用 {name}。Spectrum 之後會再測試一次。"
+        }
+        Key::StepRefusedKey => "{name} 拒絕了已儲存的 {key}。請貼上新的，然後按「儲存金鑰」。",
+        Key::StepRefusedLoginCommand => {
+            "{name} 拒絕了複製的登入資料：它可能已過期或已登出。請在 {terminal} 中再次執行登入指令，然後按「複製現有的登入資料」。"
+        }
+        Key::StepRefusedLogin => {
+            "{name} 拒絕了複製的登入資料：它可能已過期或已登出。請重新登入，然後按「複製現有的登入資料」。"
+        }
+        Key::StepLoginFound => "在這台電腦上找到 {name} 的登入資料。請將它複製到 Spectrum。",
+        Key::StepSignInThenTest => {
+            "請登入、複製登入資料或加入金鑰，然後按「測試」。有些代理程式不需要這些也能運作。"
+        }
+        Key::StepSignInApp => "請在 {name} App 中登入，然後按「複製現有的登入資料」。",
+        Key::StepRunSignInOrKey => {
+            "請在 {terminal} 中執行登入指令，然後按「複製現有的登入資料」，或加入你的 {key}。"
+        }
+        Key::StepRunSignIn => "請在 {terminal} 中執行登入指令，然後按「複製現有的登入資料」。",
+        Key::StepAddKey => "請加入你的 {name} {key}，然後按「儲存金鑰」。",
+        Key::StepOpenedKeyOrLogin => {
+            "{name} 已啟動並開啟工作階段，但 Spectrum 沒有它的金鑰或登入資料，所以任務可能會要求登入。請加入你的 {key} 或複製它的登入資料。"
+        }
+        Key::StepOpenedKey => {
+            "{name} 已啟動並開啟工作階段，但 Spectrum 沒有它的金鑰或登入資料，所以任務可能會要求登入。請加入你的 {key}。"
+        }
+        Key::StepPressTest => "按「測試」以確認 {name} 能在隔離環境中啟動。",
+        Key::StepTimeout => {
+            "{name} 在 30 秒內沒有回應。請確認它能在 {terminal} 中啟動，然後再按一次「測試」。"
+        }
+        Key::StepExited => {
+            "{name} 在回應前就停止了。請查看「詳細資訊」。如果它需要其他資料夾，請在「進階」中加入。"
+        }
+        Key::NoMessage => "沒有訊息",
+        Key::StepAnsweredError => "{name} 回覆了錯誤：{detail}",
+        Key::FullStop => "。",
+        Key::StepNotAcp => {
+            "這個程式沒有以 ACP 代理程式的方式回應。請選擇正確的程式，或檢查啟動器的引數。"
+        }
+        Key::StepKimiArchived => {
+            "這是已封存的 Kimi CLI。請安裝 Kimi Code，執行 kimi migrate，然後按「測試」。"
+        }
+        Key::SourceNotFound => "找不到",
+        Key::SourceChosen => "由你選擇",
+        Key::SourceSpectrum => "由 Spectrum 安裝",
+        Key::SourceApp => "在 {app} App 中找到",
+        Key::SourceFoundAuto => "自動找到",
+        Key::SourceFoundIn => "在 {place} 中找到",
+        Key::ChipPlanned => "規劃中",
+        Key::ChipUnavailable => "無法使用",
+        Key::ChipNotInstalled => "未安裝",
+        Key::ChipUpdateNeeded => "需要更新",
+        Key::ChipAdapterNeeded => "需要轉接器",
+        Key::ChipReady => "就緒",
+        Key::ChipSessionOpened => "已開啟工作階段",
+        Key::ChipSignInNeeded => "需要登入",
+        Key::ChipTestFailed => "測試失敗",
+        Key::ChipNotTested => "尚未測試",
+        Key::GroupSetUp => "已設定",
+        Key::GroupFinish => "完成設定",
+        Key::GroupUnavailableWindows => "在 Windows 上無法使用",
+        Key::SupportSupported => "支援",
+        Key::SupportUntested => "未經測試",
+        Key::SupportSupportedMeaning => "已在 Spectrum 的隔離環境中用於實際任務。",
+        Key::SupportUntestedMeaning => "Spectrum 可以啟動它，但尚未在隔離環境中用於實際任務。",
     })
 }

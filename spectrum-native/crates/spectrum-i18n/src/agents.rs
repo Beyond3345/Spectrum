@@ -355,5 +355,186 @@ crate::area! {
         Accept,
         /// A hunk that overlaps the user's edits.
         YouChangedToo,
+        // Local agents' cards (spectrum-ai's agents::words, shown in Settings › Agents and the Local agents tab)
+        /// Windows: a Node-based agent's notice.
+        Unconfined,
+        /// Windows: a session started with Direct, which isn't offered there.
+        DirectFellBack,
+        /// macOS's Terminal, where a sign-in command is run.
+        TerminalApp,
+        /// A time that can't be read.
+        AgoSomeTime,
+        /// A time under a minute ago.
+        AgoJustNow,
+        /// A time one minute ago.
+        AgoMinute,
+        /// A time minutes ago.
+        AgoMinutes,
+        /// A time one hour ago.
+        AgoHour,
+        /// A time hours ago.
+        AgoHours,
+        /// A time one day ago.
+        AgoDay,
+        /// A time days ago.
+        AgoDays,
+        /// What an agent's key is called, inside a sentence.
+        KeyWordApiKey,
+        /// What an agent's key is called when it's a token, inside a sentence.
+        KeyWordToken,
+        /// What the last Test found (after Last Test's colon).
+        FoundReady,
+        /// What the last Test found.
+        FoundRefusedKey,
+        /// What the last Test found.
+        FoundRefusedLogin,
+        /// What the last Test found: the sign-in methods it offered.
+        FoundSignInMethods,
+        /// What the last Test found.
+        FoundSignIn,
+        /// What the last Test found.
+        FoundError,
+        /// What the last Test found.
+        FoundTimeout,
+        /// What the last Test found.
+        FoundExited,
+        /// What the last Test found.
+        FoundNotAcp,
+        /// What the last Test found.
+        FoundFailed,
+        /// An agent's Last Test row.
+        LastTest,
+        /// An agent whose app is installed but not its CLI.
+        AppWithoutAgent,
+        /// A card's line.
+        NoIsolation,
+        /// A card's line.
+        ChosenNotFound,
+        /// A card's line: a program it needs.
+        NeedsNotFound,
+        /// A card's line.
+        NotFoundHere,
+        /// A card's line: the adapter's version installed and needed.
+        InstalledNeeds,
+        /// A card's line and next step.
+        InstallAdapterLine,
+        /// A ready card's line.
+        VersionTested,
+        /// A ready card's line.
+        TestedAgo,
+        /// A card's line.
+        SessionOpenedTested,
+        /// A card's line.
+        SetUpNotTested,
+        /// A card's line.
+        RefusedKey,
+        /// A card's line.
+        RefusedLogin,
+        /// A card's line.
+        AskedSignIn,
+        /// A card's line.
+        FoundSignInCopyOrKey,
+        /// A card's line.
+        FoundAddKey,
+        /// A planned agent's next step.
+        StepPlanned,
+        /// Windows: a next step.
+        StepNativeExe,
+        /// A next step: the chosen program has gone.
+        StepChosenGone,
+        /// A next step: a program it needs first; an install command may follow.
+        StepInstallFirst,
+        /// A next step: a program it needs first; an install command may follow.
+        StepInstallFirstThenAdapter,
+        /// A next step after the app-without-agent line.
+        StepAppInstallIt,
+        /// A next step.
+        StepInstallCheck,
+        /// A next step.
+        StepUpdateAdapter,
+        /// A next step.
+        StepRefusedKey,
+        /// A next step.
+        StepRefusedLoginCommand,
+        /// A next step.
+        StepRefusedLogin,
+        /// A next step.
+        StepLoginFound,
+        /// A next step.
+        StepSignInThenTest,
+        /// A next step.
+        StepSignInApp,
+        /// A next step.
+        StepRunSignInOrKey,
+        /// A next step.
+        StepRunSignIn,
+        /// A next step.
+        StepAddKey,
+        /// A next step.
+        StepOpenedKeyOrLogin,
+        /// A next step.
+        StepOpenedKey,
+        /// A next step.
+        StepPressTest,
+        /// A next step.
+        StepTimeout,
+        /// A next step.
+        StepExited,
+        /// An agent's error with no words.
+        NoMessage,
+        /// A next step: the agent's own error words follow the colon.
+        StepAnsweredError,
+        /// Ends an agent's error words that have no stop of their own.
+        FullStop,
+        /// A next step.
+        StepNotAcp,
+        /// A next step.
+        StepKimiArchived,
+        /// Where the program came from.
+        SourceNotFound,
+        /// Where the program came from.
+        SourceChosen,
+        /// Where the program came from.
+        SourceSpectrum,
+        /// Where the program came from.
+        SourceApp,
+        /// Where the program came from.
+        SourceFoundAuto,
+        /// Where the program came from: a folder.
+        SourceFoundIn,
+        /// A card's state chip and a group's heading.
+        ChipPlanned,
+        /// A card's state chip and a group's heading.
+        ChipUnavailable,
+        /// A card's state chip and a group's heading.
+        ChipNotInstalled,
+        /// A card's state chip.
+        ChipUpdateNeeded,
+        /// A card's state chip.
+        ChipAdapterNeeded,
+        /// A card's state chip.
+        ChipReady,
+        /// A card's state chip.
+        ChipSessionOpened,
+        /// A card's state chip.
+        ChipSignInNeeded,
+        /// A card's state chip.
+        ChipTestFailed,
+        /// A card's state chip.
+        ChipNotTested,
+        /// A group's heading.
+        GroupSetUp,
+        /// A group's heading.
+        GroupFinish,
+        /// A group's heading (Windows).
+        GroupUnavailableWindows,
+        /// How far Spectrum vouches for an agent.
+        SupportSupported,
+        /// How far Spectrum vouches for an agent.
+        SupportUntested,
+        /// What Supported means.
+        SupportSupportedMeaning,
+        /// What Untested means.
+        SupportUntestedMeaning,
     }
 }

@@ -9502,6 +9502,7 @@ dependencies = [
  "spectrum-compile",
  "spectrum-core",
  "spectrum-git",
+ "spectrum-i18n",
  "spectrum-win-sandbox",
  "tempfile",
  "thiserror 2.0.21",
