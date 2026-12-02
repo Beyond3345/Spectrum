@@ -260,7 +260,7 @@ pub fn check_now(window: &mut Window, cx: &mut App) {
                             Tone::Success,
                         ),
                         (None, Some(err)) => (
-                            UserNotice::new("Couldn’t check for updates", err.to_string()),
+                            UserNotice::new("Couldn’t check for updates", err.words()),
                             Tone::Error,
                         ),
                         (None, None) => (

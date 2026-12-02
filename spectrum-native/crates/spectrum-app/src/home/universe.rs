@@ -10,7 +10,7 @@ use gpui_kit::{
     Styled, WeakEntity, Window, div, prelude::*, px,
 };
 use spectrum_core::AppPaths;
-use spectrum_core::universe::{LICENCE_NOTE, UniverseTemplate, universe_index};
+use spectrum_core::universe::{UniverseTemplate, licence_note, universe_index};
 use spectrum_theme::{RADIUS_CARD, RADIUS_CONTROL, SpectrumTheme};
 use spectrum_ui::input::{Input, InputEvent, InputState};
 use spectrum_ui::{PillButton, SpectrumIcon, icon, sheet, sheet_actions};
@@ -103,7 +103,7 @@ impl UniverseView {
         let licence = if t.mit_compatible {
             t.license.clone()
         } else {
-            format!("{} · {LICENCE_NOTE}", t.license)
+            format!("{} · {}", t.license, licence_note())
         };
         div()
             .id(("universe", ix))

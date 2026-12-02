@@ -109,7 +109,7 @@ impl WorkspaceView {
             let asked = query.clone();
             let found = cx
                 .background_executor()
-                .spawn(async move { search(&root, &asked, options).map_err(|e| e.to_string()) })
+                .spawn(async move { search(&root, &asked, options).map_err(|e| e.words()) })
                 .await;
             let _ = this.update(cx, |this, cx| {
                 this.text_search.found = Some((query, found));

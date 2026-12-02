@@ -74,6 +74,21 @@ pub enum SearchError {
     Project(#[from] CoreError),
 }
 
+impl SearchError {
+    /// The user's copy (Display) in the UI's language; Display stays English for the logs.
+    pub fn words(&self) -> String {
+        use crate::notices::Key as K;
+        match self {
+            Self::EmptyQuery => crate::notice_text(K::SearchEmpty).to_owned(),
+            Self::InvalidRegex(error) => crate::notice_fill(K::SearchBadRegex, &[("error", error)]),
+            Self::Match { path, .. } => {
+                crate::notice_fill(K::SearchTooSlow, &[("path", &path.display())])
+            }
+            Self::Project(error) => error.words(),
+        }
+    }
+}
+
 /// Finds matching lines in path order, as in 2.8. Each line contributes its first match.
 /// Run this off the foreground thread. Links and unreadable or non-text files are skipped.
 pub fn search(

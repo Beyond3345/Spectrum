@@ -115,101 +115,119 @@ impl CoreError {
         }
     }
 
-    /// The error as the window shows it.
+    /// The error as the window shows it, in the UI's language (Display stays English, for the logs).
     pub fn notice(&self) -> UserNotice {
+        use crate::locale::{notice_fill as fill, notice_text as t};
+        use spectrum_i18n::notices::Key as K;
         let name = |p: &Path| {
             p.file_name().map_or_else(
                 || p.display().to_string(),
                 |n| n.to_string_lossy().into_owned(),
             )
         };
+        let titled = |title: K, detail: String| UserNotice::new(t(title), detail);
         match self {
-            Self::Io { path, source, .. } => UserNotice::new(
-                "Couldn’t use a file",
-                format!("“{}”: {source}.", path.display()),
+            Self::Io { path, source, .. } => titled(
+                K::FileProblem,
+                fill(
+                    K::FileProblemDetail,
+                    &[("path", &path.display()), ("error", source)],
+                ),
             ),
-            Self::Json { path, .. } => UserNotice::new(
-                "Couldn’t save",
-                format!("“{}” couldn’t be written.", name(path)),
+            Self::Json { path, .. } => titled(
+                K::CouldntSave,
+                fill(K::CouldntWrite, &[("name", &name(path))]),
             ),
-            Self::Unreadable { path } => UserNotice::new(
-                "Settings file can’t be read",
-                format!("“{}” can’t be read, so it wasn’t changed.", path.display()),
+            Self::Unreadable { path } => titled(
+                K::SettingsUnreadable,
+                fill(K::FileUnreadable, &[("path", &path.display())]),
             )
-            .with_action("Fix or remove the file, then try again."),
-            Self::UnsafeArchive { entry } => UserNotice::new(
-                "Archive refused",
-                format!(
-                    "“{entry}” in the archive points outside the project, so nothing was imported."
-                ),
+            .with_action(t(K::FixOrRemove)),
+            Self::UnsafeArchive { entry } => titled(
+                K::ArchiveRefused,
+                fill(K::ArchiveEscapes, &[("entry", entry)]),
             ),
-            Self::Archive(detail) => {
-                UserNotice::new("Couldn’t read the archive", format!("{detail}."))
-            }
-            Self::ArxivPdfOnly => UserNotice::new(
-                "No LaTeX source",
-                "This arXiv entry has no LaTeX source (PDF only).",
+            Self::Archive(detail) => titled(K::ArchiveUnreadable, format!("{detail}.")),
+            Self::ArxivPdfOnly => titled(K::NoLatexSource, t(K::ArxivPdfOnly).to_owned()),
+            Self::Keystore(detail) => titled(K::Keychain, detail.clone()),
+            Self::InvalidKey => titled(K::InvalidApiKey, t(K::InvalidApiKeyDetail).to_owned()),
+            Self::Watch { path, source } => titled(
+                K::CantFollow,
+                fill(K::CantWatch, &[("name", &name(path)), ("error", source)]),
             ),
-            Self::Keystore(detail) => UserNotice::new("Keychain", detail.clone()),
-            Self::InvalidKey => {
-                UserNotice::new("Invalid API key", "Check the key and type it again.")
-            }
-            Self::Watch { path, source } => UserNotice::new(
-                "Can’t follow changes",
-                format!(
-                    "Spectrum can’t watch “{}” for changes: {source}.",
-                    name(path)
-                ),
+            Self::NoHome => titled(K::NoHomeFolder, t(K::NoHomeFolderDetail).to_owned()),
+            Self::NotAbsolute(path) => titled(
+                K::ChooseFullPath,
+                fill(K::NotFullPath, &[("path", &path.display())]),
             ),
-            Self::NoHome => {
-                UserNotice::new("No home folder", "Spectrum can’t find your home folder.")
-            }
-            Self::NotAbsolute(path) => UserNotice::new(
-                "Choose a full path",
-                format!("“{}” must be a full folder path.", path.display()),
+            Self::Legacy { path, .. } => titled(
+                K::LegacyUnreadable,
+                fill(K::LegacyUnreadableDetail, &[("path", &path.display())]),
             ),
-            Self::Legacy { path, .. } => UserNotice::new(
-                "Couldn’t read Spectrum 2.8’s settings",
-                format!(
-                    "“{}” couldn’t be read, so Spectrum starts with its own settings.",
-                    path.display()
-                ),
-            ),
-            Self::BadProxy => UserNotice::new(
-                "Not a proxy",
-                "Give a proxy as http://host:port or socks5://host:port, with a name and password before the host if it needs them.",
-            ),
+            Self::BadProxy => titled(K::NotAProxy, t(K::ProxyForm).to_owned()),
             Self::Refused { title, detail } => UserNotice::new(title.clone(), detail.clone()),
             Self::BadTemplateName | Self::TemplateNeedsName => {
-                UserNotice::new("Choose another name", self.to_string())
+                titled(K::ChooseAnotherName, self.words())
             }
             Self::TemplateNotFound | Self::TemplateGone { .. } => {
-                UserNotice::new("Template not found", self.to_string())
+                titled(K::TemplateNotFound, self.words())
             }
-            Self::TemplateExists => UserNotice::new("Template already exists", self.to_string()),
-            Self::TemplateNeedsSection => UserNotice::new("Choose a section", self.to_string()),
+            Self::TemplateExists => titled(K::TemplateExists, self.words()),
+            Self::TemplateNeedsSection => titled(K::ChooseSection, self.words()),
             Self::TemplateListUnreadable => {
-                UserNotice::new("Templates can’t be read", self.to_string())
-                    .with_action("Fix or remove templates/manifest.json in Spectrum’s data folder.")
+                titled(K::TemplatesUnreadable, self.words()).with_action(t(K::FixTemplateList))
             }
-            Self::NotATemplateDraft => UserNotice::new("Not a template", self.to_string()),
-            Self::UnsavedTemplate => UserNotice::new("Unsaved changes", self.to_string()),
-            Self::NoOriginal { .. } => UserNotice::new("No original", self.to_string()),
-            Self::NotYourTemplate => UserNotice::new("Can’t delete", self.to_string()),
-            Self::NotZip => UserNotice::new("Not a .zip archive", self.to_string()),
+            Self::NotATemplateDraft => titled(K::NotATemplate, self.words()),
+            Self::UnsavedTemplate => titled(K::UnsavedChanges, self.words()),
+            Self::NoOriginal { .. } => titled(K::NoOriginal, self.words()),
+            Self::NotYourTemplate => titled(K::CantDelete, self.words()),
+            Self::NotZip => titled(K::NotZipTitle, self.words()),
             Self::BadArxivId
             | Self::ArxivUnreachable
             | Self::ArxivNoSource
-            | Self::ArxivHttp(_) => UserNotice::new("Couldn’t import from arXiv", self.to_string()),
-            Self::UniverseUnreachable(_) => {
-                UserNotice::new("Couldn’t load Typst Universe", self.to_string())
-            }
+            | Self::ArxivHttp(_) => titled(K::ArxivImportFailed, self.words()),
+            Self::UniverseUnreachable(_) => titled(K::UniverseLoadFailed, self.words()),
             Self::NotUniverseTemplate
             | Self::UniverseMissing { .. }
-            | Self::UniverseDownload { .. } => {
-                UserNotice::new("Couldn’t make the project", self.to_string())
-            }
+            | Self::UniverseDownload { .. } => titled(K::CouldntMakeProject, self.words()),
         }
+    }
+
+    /// The template, import and Typst Universe errors' sentence (their Display) in the UI's language;
+    /// the others' Display.
+    pub fn words(&self) -> String {
+        use crate::locale::{notice_fill as fill, notice_text as t};
+        use spectrum_i18n::notices::Key as K;
+        let key = match self {
+            Self::BadTemplateName => K::BadTemplateName,
+            Self::TemplateNotFound => K::TemplateGoneAny,
+            Self::TemplateGone { name } => return fill(K::TemplateGone, &[("name", name)]),
+            Self::TemplateExists => K::TemplateNameTaken,
+            Self::TemplateNeedsName => K::TemplateNeedsName,
+            Self::TemplateNeedsSection => K::TemplateNeedsSection,
+            Self::TemplateListUnreadable => K::TemplateListUnreadable,
+            Self::NotATemplateDraft => K::NotATemplateDraft,
+            Self::UnsavedTemplate => K::UnsavedTemplate,
+            Self::NoOriginal { label } => return fill(K::NoOriginalDetail, &[("label", label)]),
+            Self::NotYourTemplate => K::NotYourTemplate,
+            Self::NotZip => K::NotZip,
+            Self::BadArxivId => K::BadArxivId,
+            Self::ArxivUnreachable => K::ArxivUnreachable,
+            Self::ArxivNoSource => K::ArxivNoSource,
+            Self::ArxivHttp(status) => return fill(K::ArxivHttp, &[("status", status)]),
+            Self::UniverseUnreachable(error) => {
+                return fill(K::UniverseUnreachable, &[("error", error)]);
+            }
+            Self::NotUniverseTemplate => K::NotUniverseTemplate,
+            Self::UniverseMissing { name, version } => {
+                return fill(K::UniverseMissing, &[("name", name), ("version", version)]);
+            }
+            Self::UniverseDownload { name, version } => {
+                return fill(K::UniverseDownload, &[("name", name), ("version", version)]);
+            }
+            _ => return self.to_string(),
+        };
+        t(key).to_owned()
     }
 }
 

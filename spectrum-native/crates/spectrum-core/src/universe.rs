@@ -23,7 +23,9 @@ const DAY_MS: u64 = 24 * 60 * 60 * 1000;
 
 /// What the gallery says of a template whose licence asks more of a project than MIT does. Spectrum never
 /// refuses one.
-pub const LICENCE_NOTE: &str = "This licence isn’t MIT-compatible. Read its terms before you share or publish a project made from this template.";
+pub fn licence_note() -> &'static str {
+    crate::notice_text(crate::notices::Key::LicenceNote)
+}
 
 /// Licences that ask no more of a project than MIT does.
 const PERMISSIVE: [&str; 11] = [
@@ -87,7 +89,7 @@ pub struct UniverseTemplate {
     pub description: String,
     /// SPDX expression; empty when none is given ("No licence").
     pub license: String,
-    /// When false, show [`LICENCE_NOTE`].
+    /// When false, show [`licence_note`].
     pub mit_compatible: bool,
     /// Without their email addresses.
     pub authors: Vec<String>,

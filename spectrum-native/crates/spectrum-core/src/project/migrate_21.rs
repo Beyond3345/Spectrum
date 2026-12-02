@@ -1,5 +1,7 @@
 //! Move projects from the pre-2.1 diagram and image layout, with a caller-owned checkpoint.
 
+use crate::notice_text;
+use crate::notices::Key as K;
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::io;
@@ -62,9 +64,10 @@ fn plan(root: &Path) -> Result<Vec<(PathBuf, PathBuf)>, CoreError> {
         }
     }
     let files = refs::project_files(root)?;
-    let marker =
-        Regex::new(r"(?m)^(?:%%?|//) spectrum-diagram v1 [A-Za-z0-9+/=]+ [0-9a-f]{16}[ \t]*\r?$")
-            .map_err(|err| CoreError::refused("Couldn’t find old diagrams", err.to_string()))?;
+    let marker = Regex::new(
+        r"(?m)^(?:%%?|//) spectrum-diagram v1 [A-Za-z0-9+/=]+ [0-9a-f]{16}[ \t]*\r?$",
+    )
+    .map_err(|err| CoreError::refused(notice_text(K::CouldntFindDiagrams), err.to_string()))?;
     let known: HashSet<_> = files.iter().collect();
     let mut groups: BTreeMap<_, Vec<PathBuf>> = BTreeMap::new();
     for file in &files {

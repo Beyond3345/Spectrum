@@ -44,6 +44,26 @@ pub enum InstallError {
     Io(String),
 }
 
+impl InstallError {
+    /// The user's copy (Display) in the UI's language; Display stays English for the logs.
+    pub fn words(&self) -> String {
+        use crate::notices::Key as K;
+        use crate::{notice_fill as fill, notice_text as t};
+        let key = match self {
+            Self::NotBundle => K::InstallNotBundle,
+            Self::ReadOnly => K::InstallReadOnly,
+            Self::NotWritable => K::InstallNotWritable,
+            Self::Unsafe(path) => return fill(K::InstallUnsafe, &[("path", path)]),
+            Self::NotSpectrum(version) => {
+                return fill(K::InstallNotSpectrum, &[("version", version)]);
+            }
+            Self::StillRunning => K::InstallStillRunning,
+            Self::Io(error) => return fill(K::InstallIo, &[("error", error)]),
+        };
+        t(key).to_owned()
+    }
+}
+
 #[allow(clippy::needless_pass_by_value)] // map_err hands the error over
 fn io_err(e: io::Error) -> InstallError {
     InstallError::Io(e.to_string())
