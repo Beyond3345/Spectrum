@@ -145,6 +145,50 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::PlanTip => "Plan before editing: the agent reads, then asks you to approve a plan",
         Key::AddPictures => "Add pictures",
         Key::AddPicturesTip => "Add pictures (up to 4), or paste or drop them here",
+        // The agent's usage row
+        Key::DurationSeconds => "{s} s",
+        Key::DurationMinutes => "{m} min {s} s",
+        Key::DurationHours => "{h} h {m} min",
+        Key::Under => "under {price}",
+        Key::Tokens => "{n} tok",
+        Key::OneTurn => "{n} turn",
+        Key::Turns => "{n} turns",
+        Key::OneStep => "{n} step",
+        Key::Steps => "{n} steps",
+        Key::TurnsRow => "Turns",
+        Key::StepsRow => "Steps (tool calls)",
+        Key::TimeWorking => "Time working",
+        Key::AveragePerTurn => "Average per turn",
+        Key::LastTurn => "Last turn",
+        Key::ThreadStats => "Thread statistics",
+        Key::CachePercent => "Cache {percent}%",
+        Key::CacheHit => "Cache hit",
+        Key::UncachedInput => "Uncached input",
+        Key::CachedInput => "Cached input",
+        Key::Output => "Output",
+        Key::Estimated => "est. {amount}",
+        Key::CostReported => "Cost, as the provider reports it",
+        Key::EstimatedCost => "Estimated cost ({currency})",
+        Key::EstimateNote => {
+            "Estimated at your prices in Settings › Models, or models.dev’s in US dollars where you set none. The provider’s bill may differ."
+        }
+        Key::EstimateNoteCurrencies => {
+            "Estimated at your prices in Settings › Models, or models.dev’s in US dollars where you set none, in the currency of each price and not added together. The provider’s bill may differ."
+        }
+        Key::NoCost => {
+            "No cost is shown: set a price for {model} in Settings › Models to see an estimate."
+        }
+        Key::NoCostThisModel => {
+            "No cost is shown: set a price for this model in Settings › Models to see an estimate."
+        }
+        Key::TokenUsage => "Token usage",
+        Key::ContextUsed => "{percent}% of context used",
+        Key::InTheContext => "In the context",
+        Key::FreeSpace => "Free space",
+        Key::ContextNearlyFull => "Nearly full: start a new thread for the next task.",
+        Key::ContextNote => {
+            "At the last turn’s last model call, of the window models.dev gives for the model."
+        }
         // Assistant chats
         Key::ChatNotDeleted => "The chat couldn’t be deleted: {error}",
         Key::History => "History",
@@ -171,6 +215,25 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::RecoverMany => "Recover {n} files",
         Key::KeepAsTheyAre => "Keep as they are",
         Key::NamesAndMore => "{names} and {n} more",
+        // Use from another agent
+        Key::CouldNotOffer => "Couldn’t offer the tools: {error}",
+        Key::AnotherAgent => "Another agent",
+        Key::AnotherAgentOn => "Another agent · on",
+        Key::ToolsOffered => "This project’s tools are offered to another agent",
+        Key::UseToolsElsewhere => "Use Spectrum’s tools from another agent",
+        Key::UseFromAnotherAgent => "Use from another agent",
+        Key::OutsideHelp => {
+            "An agent you run yourself, such as Claude Code or Codex in a terminal or Cursor, can use Spectrum’s tools on this project: compile it, read its outline, labels and bibliography, search its text and the literature. That agent works on the project folder itself, outside Spectrum’s isolation."
+        }
+        Key::OfferTools => "Offer this project’s tools",
+        Key::Offering => "Offering…",
+        Key::OfferHint => {
+            "Only to programs on this computer that have the secret below. The secret is new each time you turn this on, and ends when you turn it off or quit Spectrum."
+        }
+        Key::CopyCommand => "Copy command",
+        Key::CursorAndOthers => "Cursor and other agents",
+        Key::McpEntryHint => "The server’s entry for the agent’s MCP configuration file.",
+        Key::CopyConfiguration => "Copy configuration",
         // Reviewing changes
         Key::AtTheTop => "At the top",
         Key::AfterLine => "After line {line}",

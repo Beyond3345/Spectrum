@@ -91,7 +91,7 @@ impl AgentPanel {
                             .flex_none()
                             .text_size(px(11.))
                             .text_color(theme.text_tertiary)
-                            .child(super::usage::duration(ms))
+                            .child(super::usage::duration(ms, spectrum_ui::locale(cx)))
                     }))
                     .child(icon(glyph, 12., colour)),
             )

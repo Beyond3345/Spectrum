@@ -254,6 +254,73 @@ crate::area! {
         AddPictures,
         /// The composer's picture button.
         AddPicturesTip,
+        // The agent's usage row
+        /// A time taken, under a minute.
+        DurationSeconds,
+        /// A time taken, under an hour.
+        DurationMinutes,
+        /// A time taken.
+        DurationHours,
+        /// A cost below the currency's smallest unit.
+        Under,
+        /// A count of tokens.
+        Tokens,
+        /// The usage chip: turns.
+        OneTurn,
+        /// The usage chip: turns.
+        Turns,
+        /// The usage chip: steps.
+        OneStep,
+        /// The usage chip: steps.
+        Steps,
+        /// The usage chip's tooltip row.
+        TurnsRow,
+        /// The usage chip's tooltip row.
+        StepsRow,
+        /// The usage chip's tooltip row.
+        TimeWorking,
+        /// The usage chip's tooltip row.
+        AveragePerTurn,
+        /// The usage chip's tooltip row.
+        LastTurn,
+        /// The usage chip's tooltip heading.
+        ThreadStats,
+        /// The tokens chip: the share read from the cache.
+        CachePercent,
+        /// The tokens chip's tooltip row.
+        CacheHit,
+        /// The tokens chip's tooltip row.
+        UncachedInput,
+        /// The tokens chip's tooltip row.
+        CachedInput,
+        /// The tokens chip's tooltip row.
+        Output,
+        /// The tokens chip: an estimated cost.
+        Estimated,
+        /// The tokens chip's tooltip row.
+        CostReported,
+        /// The tokens chip's tooltip row.
+        EstimatedCost,
+        /// The tokens chip's tooltip note.
+        EstimateNote,
+        /// The tokens chip's tooltip note, several currencies.
+        EstimateNoteCurrencies,
+        /// The tokens chip's tooltip note: no price.
+        NoCost,
+        /// The tokens chip's tooltip note: no price.
+        NoCostThisModel,
+        /// The tokens chip's tooltip heading.
+        TokenUsage,
+        /// The context chip's tooltip heading.
+        ContextUsed,
+        /// The context chip's tooltip row.
+        InTheContext,
+        /// The context chip's tooltip row.
+        FreeSpace,
+        /// The context chip's tooltip note.
+        ContextNearlyFull,
+        /// The context chip's tooltip note.
+        ContextNote,
         // Assistant chats
         /// A chat that couldn't be deleted.
         ChatNotDeleted,
@@ -292,6 +359,35 @@ crate::area! {
         KeepAsTheyAre,
         /// A list of files cut short: the first names and how many more.
         NamesAndMore,
+        // Use from another agent
+        /// Offering the tools failed.
+        CouldNotOffer,
+        /// The Local agents row's button.
+        AnotherAgent,
+        /// The Local agents row's button while the tools are offered.
+        AnotherAgentOn,
+        /// The button's tooltip while the tools are offered.
+        ToolsOffered,
+        /// The button's tooltip.
+        UseToolsElsewhere,
+        /// The card's heading.
+        UseFromAnotherAgent,
+        /// The card's line.
+        OutsideHelp,
+        /// The card's switch.
+        OfferTools,
+        /// The card's switch while it turns on.
+        Offering,
+        /// Under the card's switch.
+        OfferHint,
+        /// Copies a command.
+        CopyCommand,
+        /// The card's heading.
+        CursorAndOthers,
+        /// The card's line.
+        McpEntryHint,
+        /// Copies the configuration.
+        CopyConfiguration,
         // Reviewing changes
         /// Where a change is: before the file's first line.
         AtTheTop,

@@ -293,7 +293,11 @@ impl AgentPanel {
     }
 
     /// The usage row (AG4): turns and time, tokens and cost, context; each chip's figures in its tooltip.
-    fn usage_row(&self, theme: &SpectrumTheme) -> Option<impl IntoElement + use<>> {
+    fn usage_row(
+        &self,
+        theme: &SpectrumTheme,
+        locale: spectrum_ui::Locale,
+    ) -> Option<impl IntoElement + use<>> {
         let live =
             self.running
                 .as_ref()
@@ -323,7 +327,7 @@ impl AgentPanel {
                 None => dev.map(|p| (p, spectrum_core::settings::Currency::Usd)),
             }
         };
-        let chips = super::usage::stats(&self.thread.messages, live, &model, &price);
+        let chips = super::usage::stats(&self.thread.messages, live, &model, &price, locale);
         if chips.is_empty() {
             return None;
         }
@@ -350,6 +354,7 @@ impl AgentPanel {
                         .rounded_full()
                         .bg(theme.bg_subtle)
                         .text_size(px(10.5))
+                        .whitespace_nowrap()
                         .text_color(theme.text_secondary)
                         .tooltip(tip(format!("{}\n{}", c.title, figures.join("\n"))))
                         .child(c.text.join(" · "))
@@ -758,7 +763,9 @@ impl Render for AgentPanel {
                 .children(items)
                 .into_any_element()
         };
-        let usage = (!local).then(|| self.usage_row(&theme)).flatten();
+        let usage = (!local)
+            .then(|| self.usage_row(&theme, spectrum_ui::locale(cx)))
+            .flatten();
         let tray = (!local && self.review.is_none())
             .then(|| self.tray_bar(&theme, cx))
             .flatten();

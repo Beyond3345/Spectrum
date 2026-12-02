@@ -142,6 +142,48 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::PlanTip => "先規劃再編輯：代理程式會先閱讀，再請你核准計畫",
         Key::AddPictures => "加入圖片",
         Key::AddPicturesTip => "加入圖片（最多 4 張），或在這裡貼上或拖放",
+        // The agent's usage row
+        Key::DurationSeconds => "{s} 秒",
+        Key::DurationMinutes => "{m} 分 {s} 秒",
+        Key::DurationHours => "{h} 小時 {m} 分",
+        Key::Under => "少於 {price}",
+        Key::Tokens => "{n} tok",
+        Key::OneTurn => "{n} 輪",
+        Key::Turns => "{n} 輪",
+        Key::OneStep => "{n} 個步驟",
+        Key::Steps => "{n} 個步驟",
+        Key::TurnsRow => "輪數",
+        Key::StepsRow => "步驟（工具呼叫）",
+        Key::TimeWorking => "工作時間",
+        Key::AveragePerTurn => "每輪平均",
+        Key::LastTurn => "上一輪",
+        Key::ThreadStats => "對話串統計",
+        Key::CachePercent => "快取 {percent}%",
+        Key::CacheHit => "快取命中率",
+        Key::UncachedInput => "未快取的輸入",
+        Key::CachedInput => "已快取的輸入",
+        Key::Output => "輸出",
+        Key::Estimated => "約 {amount}",
+        Key::CostReported => "服務供應商回報的費用",
+        Key::EstimatedCost => "估計費用（{currency}）",
+        Key::EstimateNote => {
+            "依你在「設定 › 模型」中設定的價格估計；未設定的則以 models.dev 的美元價格估計。服務供應商的帳單可能不同。"
+        }
+        Key::EstimateNoteCurrencies => {
+            "依你在「設定 › 模型」中設定的價格估計；未設定的則以 models.dev 的美元價格估計。各以其價格的幣別計算，不會相加。服務供應商的帳單可能不同。"
+        }
+        Key::NoCost => "未顯示費用：請在「設定 › 模型」中為 {model} 設定價格，即可看到估計。",
+        Key::NoCostThisModel => {
+            "未顯示費用：請在「設定 › 模型」中為這個模型設定價格，即可看到估計。"
+        }
+        Key::TokenUsage => "Token 用量",
+        Key::ContextUsed => "已使用 {percent}% 的上下文",
+        Key::InTheContext => "上下文中",
+        Key::FreeSpace => "剩餘空間",
+        Key::ContextNearlyFull => "快滿了：下一項任務請開始新的對話串。",
+        Key::ContextNote => {
+            "以上一輪最後一次呼叫模型時為準，占 models.dev 提供的該模型上下文長度。"
+        }
         // Assistant chats
         Key::ChatNotDeleted => "無法刪除對話：{error}",
         Key::History => "記錄",
@@ -168,6 +210,25 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::RecoverMany => "復原 {n} 個檔案",
         Key::KeepAsTheyAre => "保持現狀",
         Key::NamesAndMore => "{names} 及另外 {n} 個",
+        // Use from another agent
+        Key::CouldNotOffer => "無法提供工具：{error}",
+        Key::AnotherAgent => "其他代理程式",
+        Key::AnotherAgentOn => "其他代理程式 · 開啟",
+        Key::ToolsOffered => "這個專案的工具已提供給其他代理程式",
+        Key::UseToolsElsewhere => "從其他代理程式使用 Spectrum 的工具",
+        Key::UseFromAnotherAgent => "從其他代理程式使用",
+        Key::OutsideHelp => {
+            "你自己執行的代理程式（例如在終端機中執行的 Claude Code 或 Codex，或是 Cursor）可以在這個專案上使用 Spectrum 的工具：編譯專案、讀取它的大綱、標籤和書目，以及搜尋它的內文和文獻。那個代理程式會直接在專案資料夾中工作，不在 Spectrum 的隔離環境內。"
+        }
+        Key::OfferTools => "提供這個專案的工具",
+        Key::Offering => "正在提供⋯",
+        Key::OfferHint => {
+            "只提供給這台電腦上持有下方密碼的程式。每次開啟時都會產生新的密碼，關閉或結束 Spectrum 時即失效。"
+        }
+        Key::CopyCommand => "複製指令",
+        Key::CursorAndOthers => "Cursor 和其他代理程式",
+        Key::McpEntryHint => "要加入代理程式 MCP 設定檔的伺服器項目。",
+        Key::CopyConfiguration => "複製設定",
         // Reviewing changes
         Key::AtTheTop => "檔案開頭",
         Key::AfterLine => "第 {line} 行之後",
