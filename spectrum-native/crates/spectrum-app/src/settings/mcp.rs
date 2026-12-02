@@ -17,8 +17,8 @@ use gpui_kit::{
 };
 use spectrum_ai::mcp::{McpError, McpServer, McpServers, NewServer, VariableStore};
 use spectrum_core::{AppPaths, UserNotice};
-use spectrum_i18n::settings::Key as S;
 use spectrum_i18n::Message as _;
+use spectrum_i18n::settings::Key as S;
 use spectrum_theme::{RADIUS_CARD, SpectrumTheme};
 use spectrum_ui::{PillButton, Tone, setting_row, toggle, tr, tr_fill};
 

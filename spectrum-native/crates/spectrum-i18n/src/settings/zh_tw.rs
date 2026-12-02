@@ -789,6 +789,88 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         }
         Key::AddServer => "加入伺服器",
         Key::AddServerHelp => "透過 stdio 使用 MCP 的程式，或 Streamable HTTP 位址",
+        Key::DidntWork => "無法完成",
+        Key::Saving => "正在儲存⋯",
+        Key::AdapterReplaces => {
+            "Spectrum 會從 npm 以 {version} 取代 {package} {old}，過程中關閉安裝指令碼，並比對它鎖定的版本（{size}）。"
+        }
+        Key::AdapterInstalls => {
+            "Spectrum 會從 npm 安裝 {package} {version}（{size}），過程中關閉安裝指令碼，並比對它鎖定的版本。它會像代理程式一樣在隔離環境中執行。"
+        }
+        Key::AdapterUpdateAsk => "要更新 {name} 配接器嗎？",
+        Key::AdapterInstallAsk => "要安裝 {name} 配接器嗎？",
+        Key::Update => "更新",
+        Key::Install => "安裝",
+        Key::Updating => "正在更新⋯",
+        Key::Installing => "正在安裝⋯",
+        Key::Copying => "正在複製⋯",
+        Key::CopiedLogin => "已複製 1 個登入檔案。請按「測試」。",
+        Key::CopiedLogins => "已複製 {count} 個登入檔案。請按「測試」。",
+        Key::SandboxWindows => {
+            "代理程式在 Windows 隔離環境（AppContainer 或低完整性權杖）中執行，各自擁有自己的主資料夾。{limits}"
+        }
+        Key::SandboxMac => "代理程式在 macOS 隔離環境（Seatbelt）中執行，各自擁有自己的主資料夾",
+        Key::Sandbox => "沙箱",
+        Key::Active => "啟用中",
+        Key::Unavailable => "無法使用",
+        Key::LookingAgents => "正在尋找這台電腦上的代理程式⋯",
+        Key::AgentsAppear => "這些代理程式會出現在代理程式工作區中。",
+        Key::AcpAdapter => "ACP 配接器",
+        Key::NativeAcp => "原生 ACP",
+        Key::Test => "測試",
+        Key::CopyCommand => "複製指令",
+        Key::InstallAdapter => "安裝配接器",
+        Key::UpdateAdapter => "更新配接器",
+        Key::CopyLogin => "複製現有的登入資料",
+        Key::ChooseProgram => "選擇程式⋯",
+        Key::NextStep => "下一步",
+        Key::Program => "程式",
+        Key::UseFound => "使用找到的程式",
+        Key::LastTest => "上次測試",
+        Key::InstalledBySpectrum => "已由 Spectrum 安裝：{version}",
+        Key::InstalledNeeds => "已安裝 {version}，需要 {needed}",
+        Key::NotInstalled => "未安裝",
+        Key::Official => "官方",
+        Key::Community => "社群",
+        Key::Removing => "正在移除⋯",
+        Key::LoginCopied => "Spectrum 中已有複製的登入資料。",
+        Key::LoginFound => {
+            "在這台電腦上找到登入資料。Spectrum 只會在你要求時，將它複製到代理程式自己的主資料夾。"
+        }
+        Key::LoginMissing => "在這台電腦上找不到登入資料。",
+        Key::SignInCommand => "{help} 登入指令：{command}",
+        Key::Login => "登入資料",
+        Key::ChatGptLogin => "ChatGPT 登入",
+        Key::CopiedLoginChoice => "複製的登入資料",
+        Key::SignInWith => "登入方式",
+        Key::SignInWithHelp => "兩者都在 Spectrum 中：請選擇代理程式要使用哪一個",
+        Key::SavedHere => "已儲存在這台電腦上",
+        Key::KeptAsEnv => "保存在金鑰儲存區中，以 {env} 提供給代理程式",
+        Key::PersonalAccessToken => "個人存取權杖",
+        Key::PasteApiKey => "貼上你的 API 金鑰",
+        Key::PasteAccessToken => "貼上你的個人存取權杖",
+        Key::AccessToken => "存取權杖",
+        Key::NetworkAccess => "網路存取",
+        Key::ListedHostsHelp => {
+            "{count} 個主機：它的服務供應商、Spectrum 工具與你加入的主機。如果工作無法連線，請重新選擇「任何主機」。"
+        }
+        Key::AnyHostSure => {
+            "任何公開的 HTTPS 主機。它的說明文件列出了所需的主機，因此可以將它限制在這些主機。"
+        }
+        Key::AnyHttpsHost => "任何公開的 HTTPS 主機。",
+        Key::ListedHostsOnly => "只限列出的主機",
+        Key::AddHostHint => "加入主機，例如 gateway.example.com",
+        Key::HostsYouAdded => "你加入的主機",
+        Key::WindowsAnyHost => "任何公開的 HTTPS 主機：Windows 無法將代理程式限制在主機清單內。",
+        Key::OwnServer => "它自己的伺服器",
+        Key::OwnServerHelp => "允許 {name} 的 {server} 使用這台電腦上的連接埠",
+        Key::NotSaved => "未儲存",
+        Key::ArgsNotJson => "啟動參數必須是字串的 JSON 清單，例如 [\"acp\"]。",
+        Key::Advanced => "進階",
+        Key::LauncherArgs => "啟動參數",
+        Key::LauncherArgsHelp => "接在程式後面的 JSON 清單",
+        Key::RuntimeFolders => "執行階段資料夾",
+        Key::RuntimeFoldersHelp => "它可以讀取的其他資料夾，以 {separator} 分隔",
         _ => return None,
     })
 }

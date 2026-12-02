@@ -1509,5 +1509,145 @@ crate::area! {
         AddServer,
         /// Agents › MCP servers. Add server.
         AddServerHelp,
+        /// Agents › a local agent. A change failed.
+        DidntWork,
+        /// Agents › a local agent. A change being saved.
+        Saving,
+        /// Agents › a local agent. Update adapter asks first.
+        AdapterReplaces,
+        /// Agents › a local agent. Install adapter asks first.
+        AdapterInstalls,
+        /// Agents › a local agent. Update adapter asks first.
+        AdapterUpdateAsk,
+        /// Agents › a local agent. Install adapter asks first.
+        AdapterInstallAsk,
+        /// A button that updates something.
+        Update,
+        /// A button that installs something.
+        Install,
+        /// Agents › a local agent. An adapter being updated.
+        Updating,
+        /// Agents › a local agent. An adapter being installed.
+        Installing,
+        /// Agents › a local agent. A login being copied.
+        Copying,
+        /// Agents › a local agent. Copy existing login worked.
+        CopiedLogin,
+        /// Agents › a local agent. Copy existing login worked.
+        CopiedLogins,
+        /// Agents › Sandbox (Windows; limits: what agents don't get there).
+        SandboxWindows,
+        /// Agents › Sandbox (macOS).
+        SandboxMac,
+        /// Agents › Sandbox.
+        Sandbox,
+        /// Agents › Sandbox's chip.
+        Active,
+        /// Agents › Sandbox's chip; an agent that can't run here.
+        Unavailable,
+        /// Agents: while it looks.
+        LookingAgents,
+        /// Agents › the set-up group.
+        AgentsAppear,
+        /// Agents › a local agent. Its kind, and the adapter's row.
+        AcpAdapter,
+        /// Agents › a local agent. Its kind.
+        NativeAcp,
+        /// Agents › a local agent. Its button that starts it and opens a session.
+        Test,
+        /// Agents › a local agent. Next step's button.
+        CopyCommand,
+        /// Agents › a local agent. A button.
+        InstallAdapter,
+        /// Agents › a local agent. A button.
+        UpdateAdapter,
+        /// Agents › a local agent. A button.
+        CopyLogin,
+        /// Agents › a local agent. Next step's button.
+        ChooseProgram,
+        /// Agents › a local agent. The one thing to do next.
+        NextStep,
+        /// Agents › a local agent. Its program.
+        Program,
+        /// Agents › a local agent. Program's button.
+        UseFound,
+        /// Agents › a local agent. What its last Test said.
+        LastTest,
+        /// Agents › a local agent. ACP adapter.
+        InstalledBySpectrum,
+        /// Agents › a local agent. ACP adapter.
+        InstalledNeeds,
+        /// Agents › a local agent. ACP adapter.
+        NotInstalled,
+        /// Agents › a local agent. ACP adapter: who makes it.
+        Official,
+        /// Agents › a local agent. ACP adapter: who makes it.
+        Community,
+        /// Agents › a local agent. An adapter being removed.
+        Removing,
+        /// Agents › a local agent. Login.
+        LoginCopied,
+        /// Agents › a local agent. Login.
+        LoginFound,
+        /// Agents › a local agent. Login.
+        LoginMissing,
+        /// Agents › a local agent. Login, with the agent's own sign-in command.
+        SignInCommand,
+        /// Agents › a local agent. Its sign-in.
+        Login,
+        /// Agents › a local agent. Sign in with: Codex's own login.
+        ChatGptLogin,
+        /// Agents › a local agent. Sign in with: the copied login.
+        CopiedLoginChoice,
+        /// Agents › a local agent. Sign in with.
+        SignInWith,
+        /// Agents › a local agent. Sign in with.
+        SignInWithHelp,
+        /// Agents › a local agent. Its key's field, with a key kept.
+        SavedHere,
+        /// Agents › a local agent. Its key (env: 'ANTHROPIC_API_KEY').
+        KeptAsEnv,
+        /// Agents › a local agent. Sign in with: an access token.
+        PersonalAccessToken,
+        /// Agents › a local agent. Its key's field.
+        PasteApiKey,
+        /// Agents › a local agent. Its token's field.
+        PasteAccessToken,
+        /// Agents › a local agent. Its token's row.
+        AccessToken,
+        /// Agents › a local agent. Network access.
+        NetworkAccess,
+        /// Agents › a local agent. Network access, held to its hosts.
+        ListedHostsHelp,
+        /// Agents › a local agent. Network access, any host.
+        AnyHostSure,
+        /// Agents › a local agent. Network access, any host.
+        AnyHttpsHost,
+        /// Agents › a local agent. Network access.
+        ListedHostsOnly,
+        /// Agents › a local agent. Network access › its hosts' field.
+        AddHostHint,
+        /// Agents › a local agent. Network access.
+        HostsYouAdded,
+        /// Agents › a local agent. Network access (Windows).
+        WindowsAnyHost,
+        /// Agents › a local agent. Its own server's port.
+        OwnServer,
+        /// Agents › a local agent. Its own server.
+        OwnServerHelp,
+        /// Agents › a local agent. Launcher arguments typed wrongly.
+        NotSaved,
+        /// Agents › a local agent. Launcher arguments typed wrongly.
+        ArgsNotJson,
+        /// Agents › a local agent. A heading.
+        Advanced,
+        /// Agents › a local agent. Advanced.
+        LauncherArgs,
+        /// Agents › a local agent. Advanced › Launcher arguments.
+        LauncherArgsHelp,
+        /// Agents › a local agent. Advanced.
+        RuntimeFolders,
+        /// Agents › a local agent. Advanced › Runtime folders.
+        RuntimeFoldersHelp,
     }
 }

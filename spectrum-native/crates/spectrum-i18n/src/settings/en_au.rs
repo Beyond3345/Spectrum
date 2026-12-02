@@ -848,5 +848,89 @@ pub(super) fn text(key: Key) -> &'static str {
         }
         Key::AddServer => "Add server",
         Key::AddServerHelp => "A program that speaks MCP over stdio, or a Streamable HTTP address",
+        Key::DidntWork => "That didn’t work",
+        Key::Saving => "Saving…",
+        Key::AdapterReplaces => {
+            "Spectrum replaces {package} {old} with {version}, from npm with its install scripts off, checked against the versions it pins ({size})."
+        }
+        Key::AdapterInstalls => {
+            "Spectrum installs {package} {version} ({size}) from npm with its install scripts off, checked against the versions it pins. It runs inside isolation like the agent."
+        }
+        Key::AdapterUpdateAsk => "Update the {name} adapter?",
+        Key::AdapterInstallAsk => "Install the {name} adapter?",
+        Key::Update => "Update",
+        Key::Install => "Install",
+        Key::Updating => "Updating…",
+        Key::Installing => "Installing…",
+        Key::Copying => "Copying…",
+        Key::CopiedLogin => "Copied 1 login file. Press Test.",
+        Key::CopiedLogins => "Copied {count} login files. Press Test.",
+        Key::SandboxWindows => {
+            "Agents run in Windows isolation (AppContainer or a low-integrity token), each in a home of its own. {limits}"
+        }
+        Key::SandboxMac => "Agents run in macOS isolation (Seatbelt), each in a home of its own",
+        Key::Sandbox => "Sandbox",
+        Key::Active => "Active",
+        Key::Unavailable => "Unavailable",
+        Key::LookingAgents => "Looking for agents on this computer…",
+        Key::AgentsAppear => "These appear in the agent workspace.",
+        Key::AcpAdapter => "ACP adapter",
+        Key::NativeAcp => "Native ACP",
+        Key::Test => "Test",
+        Key::CopyCommand => "Copy command",
+        Key::InstallAdapter => "Install adapter",
+        Key::UpdateAdapter => "Update adapter",
+        Key::CopyLogin => "Copy existing login",
+        Key::ChooseProgram => "Choose the program…",
+        Key::NextStep => "Next step",
+        Key::Program => "Program",
+        Key::UseFound => "Use the one found",
+        Key::LastTest => "Last Test",
+        Key::InstalledBySpectrum => "Installed by Spectrum: {version}",
+        Key::InstalledNeeds => "Installed {version}, needs {needed}",
+        Key::NotInstalled => "Not installed",
+        Key::Official => "Official",
+        Key::Community => "Community",
+        Key::Removing => "Removing…",
+        Key::LoginCopied => "A copied login is in Spectrum.",
+        Key::LoginFound => {
+            "A login was found on this computer. Spectrum copies it into the agent’s own home only when you ask."
+        }
+        Key::LoginMissing => "No login was found on this computer.",
+        Key::SignInCommand => "{help} Sign in with: {command}",
+        Key::Login => "Login",
+        Key::ChatGptLogin => "ChatGPT login",
+        Key::CopiedLoginChoice => "Copied login",
+        Key::SignInWith => "Sign in with",
+        Key::SignInWithHelp => "Both are in Spectrum: choose which the agent uses",
+        Key::SavedHere => "Saved on this computer",
+        Key::KeptAsEnv => "Kept in the key store, given to the agent as {env}",
+        Key::PersonalAccessToken => "personal access token",
+        Key::PasteApiKey => "Paste your API key",
+        Key::PasteAccessToken => "Paste your personal access token",
+        Key::AccessToken => "Access token",
+        Key::NetworkAccess => "Network access",
+        Key::ListedHostsHelp => {
+            "{count} hosts: its provider’s, Spectrum’s tools’ and yours. If a task fails to connect, choose Any host again."
+        }
+        Key::AnyHostSure => {
+            "Any public HTTPS host. Its documentation lists the hosts it needs, so it can be held to them."
+        }
+        Key::AnyHttpsHost => "Any public HTTPS host.",
+        Key::ListedHostsOnly => "Listed hosts only",
+        Key::AddHostHint => "Add a host, such as gateway.example.com",
+        Key::HostsYouAdded => "Hosts you added",
+        Key::WindowsAnyHost => {
+            "Any public HTTPS host: Windows can’t hold an agent to a list of hosts."
+        }
+        Key::OwnServer => "Its own server",
+        Key::OwnServerHelp => "Let {name}’s {server} use a port on this computer",
+        Key::NotSaved => "Not saved",
+        Key::ArgsNotJson => "Launcher arguments must be a JSON list of strings, such as [\"acp\"].",
+        Key::Advanced => "Advanced",
+        Key::LauncherArgs => "Launcher arguments",
+        Key::LauncherArgsHelp => "A JSON list, after the program",
+        Key::RuntimeFolders => "Runtime folders",
+        Key::RuntimeFoldersHelp => "More folders it may read, separated by {separator}",
     }
 }
