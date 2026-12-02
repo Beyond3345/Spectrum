@@ -193,7 +193,10 @@ impl EditorView {
             Shown::Waiting => div()
                 .text_size(px(12.))
                 .text_color(theme.text_tertiary)
-                .child("Rendering…")
+                .child(spectrum_ui::tr(
+                    cx,
+                    spectrum_ui::i18n::editor::Key::Rendering,
+                ))
                 .into_any_element(),
             Shown::Note(note) => div()
                 .text_size(px(12.))

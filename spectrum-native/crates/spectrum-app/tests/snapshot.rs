@@ -612,6 +612,24 @@ def f(x):
         let project = mockup_project(temp.path());
 
         cx.update(spectrum_editor::init);
+        // SPECTRUM_SNAPSHOT_ONLY=editor: the editor's pill, find bar, previews, completions and fixes,
+        // light and dark, at the default and the narrowest editor pane (session i18n-editor)
+        if std::env::var("SPECTRUM_SNAPSHOT_ONLY").as_deref() == Ok("editor") {
+            editor_theme_snapshots(&mut cx);
+            for (suffix, mode) in [("light", ThemeMode::Light), ("dark", ThemeMode::Dark)] {
+                set_theme(&mut cx, mode, ColourStyle::Spectrum);
+                for (width, name) in [
+                    (820., suffix.to_owned()),
+                    (280., format!("narrow-{suffix}")),
+                ] {
+                    EDITOR_WIDTH.set(width);
+                    editor_input_snapshots(&mut cx, &name);
+                    language_snapshots(&mut cx, &name);
+                }
+                EDITOR_WIDTH.set(820.);
+            }
+            return;
+        }
         // SPECTRUM_SNAPSHOT_ONLY=audit: the plan audit's screens (session 11f), default and narrowest
         // SPECTRUM_SNAPSHOT_ONLY=narrow: the narrow sweep alone
         if std::env::var("SPECTRUM_SNAPSHOT_ONLY").as_deref() == Ok("narrow") {

@@ -296,13 +296,13 @@ fn shape_block(block: &HunkBlock, look: &Look, window: &mut Window, cx: &App) ->
         lines,
         // Blueprint 5's tags: Accept in sage, Reject in dusty coral, each on its own tint
         accept: label(
-            "Accept",
+            spectrum_ui::tr(cx, spectrum_ui::i18n::editor::Key::Accept),
             cx.global::<spectrum_theme::SpectrumTheme>()
                 .toolbar(spectrum_theme::ToolbarSlot::Diagram)
                 .text,
         ),
         reject: label(
-            "Reject",
+            spectrum_ui::tr(cx, spectrum_ui::i18n::editor::Key::Reject),
             cx.global::<spectrum_theme::SpectrumTheme>()
                 .toolbar(spectrum_theme::ToolbarSlot::Insert)
                 .text,

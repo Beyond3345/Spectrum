@@ -2,6 +2,13 @@
 //! view does (typing in Insert mode is the editor's, so the stand-in types it).
 
 use super::*;
+use spectrum_i18n::{Locale, Message as _};
+
+/// The pill's message in en-AU.
+fn said(d: &Doc) -> Option<String> {
+    let (key, named) = d.vim.message.as_ref()?;
+    Some(key.fill(Locale::EnAu, &[("command", named), ("pattern", named)]))
+}
 
 struct Doc {
     text: String,
@@ -332,7 +339,7 @@ fn search_and_star() {
     d.keys("?bird<cr>");
     assert_eq!(d.cursor, 12);
     d.keys("/zebra<cr>");
-    assert_eq!(d.vim.message.as_deref(), Some("Pattern not found: zebra"));
+    assert_eq!(said(&d), Some("Pattern not found: zebra".into()));
     assert_eq!(d.cursor, 12);
 }
 
@@ -355,10 +362,7 @@ fn ex_commands() {
     d.keys(":3d<cr>");
     assert_eq!(at(&d), (10, "<Y> (b) Y\n(<b>) X (b)"));
     d.keys(":nonsense<cr>");
-    assert_eq!(
-        d.vim.message.as_deref(),
-        Some("Not an editor command: nonsense")
-    );
+    assert_eq!(said(&d), Some("Not an editor command: nonsense".into()));
     d.keys(":wq<cr>");
     assert_eq!(
         d.dispatched,

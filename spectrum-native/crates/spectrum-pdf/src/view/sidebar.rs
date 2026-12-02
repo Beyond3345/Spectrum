@@ -11,7 +11,8 @@ use gpui_kit::{
     StatefulInteractiveElement, Styled, Window, div, img, prelude::*, px,
 };
 use spectrum_theme::SpectrumTheme;
-use spectrum_ui::Segmented;
+use spectrum_ui::i18n::pdf::Key as T;
+use spectrum_ui::{Segmented, tr};
 
 /// Which list the sidebar shows (kept with the project's layout).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -120,9 +121,9 @@ impl PdfPanel {
             .child(
                 div().flex_none().p(px(6.)).flex().justify_center().child(
                     Segmented::new("pdf-sidebar-tabs")
-                        .item("Contents")
-                        .item("Pages")
-                        .item("Notes")
+                        .item(tr(cx, T::Contents))
+                        .item(tr(cx, T::Pages))
+                        .item(tr(cx, T::Notes))
                         .count(2, self.marks.notes.len())
                         .selected(match tab {
                             SidebarTab::Contents => 0,
@@ -177,11 +178,14 @@ impl PdfPanel {
                         .into_any_element(),
                 );
             }
-            let hint = if self.source_contents.is_empty() {
-                "No headings yet. A PDF made with hyperref lists its own bookmarks here."
-            } else {
-                "From the source. A PDF made with hyperref lists its own bookmarks here."
-            };
+            let hint = tr(
+                cx,
+                if self.source_contents.is_empty() {
+                    T::NoHeadings
+                } else {
+                    T::FromSource
+                },
+            );
             rows.push(
                 div()
                     .px(px(8.))
