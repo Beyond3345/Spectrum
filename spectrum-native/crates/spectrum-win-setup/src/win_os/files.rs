@@ -56,11 +56,33 @@ pub(super) fn publish(
             };
             if change.target.exists() {
                 let saved = backup.path().join(changes.len().to_string());
-                fs::copy(&change.target, &saved)?;
+                // Clear read-only flags and rename the existing file out of the way first:
+                // on Windows NTFS, renaming a running or Defender-scanned .exe/.dll on the
+                // same volume succeeds where MoveFileExW(REPLACE_EXISTING) fails with os error 5.
+                if let Ok(meta) = fs::metadata(&change.target) {
+                    let mut perms = meta.permissions();
+                    if perms.readonly() {
+                        #[allow(clippy::permissions_set_readonly_false)]
+                        perms.set_readonly(false);
+                        let _ = fs::set_permissions(&change.target, perms);
+                    }
+                }
+                payload::move_file(&change.target, &saved).map_err(|err| {
+                    io::Error::new(
+                        err.kind(),
+                        format!("backing up {}: {err}", change.target.display()),
+                    )
+                })?;
                 change.backup = Some(saved);
             }
-            payload::move_file(&stage.join(file), &change.target)?;
+            let target = change.target.clone();
             changes.push(change);
+            payload::move_file(&stage.join(file), &target).map_err(|err| {
+                io::Error::new(
+                    err.kind(),
+                    format!("installing {}: {err}", target.display()),
+                )
+            })?;
         }
         for file in obsolete {
             let target = root.join(file);

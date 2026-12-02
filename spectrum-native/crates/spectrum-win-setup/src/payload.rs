@@ -308,9 +308,9 @@ pub(crate) fn persist(mut staged: tempfile::NamedTempFile, target: &Path) -> io:
 }
 
 pub(crate) fn move_file(from: &Path, to: &Path) -> io::Result<()> {
-    for _ in 0..10 {
+    for _ in 0..20 {
         match fs::rename(from, to) {
-            Err(error) if locked(&error) => std::thread::sleep(Duration::from_millis(150)),
+            Err(error) if locked(&error) => std::thread::sleep(Duration::from_millis(200)),
             result => return result,
         }
     }

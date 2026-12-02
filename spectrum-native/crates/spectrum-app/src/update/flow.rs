@@ -214,11 +214,17 @@ fn hand_off(handoff: &Handoff) -> std::io::Result<()> {
 /// "Restart to Update": every changed file is written first (as quitting does); if one can't be, it
 /// says so and stays. Then the helper or setup starts and Spectrum quits. Call it deferred.
 pub fn restart_to_update(cx: &mut App) {
+    // Prevent a double-click on "Restart to Update" from spawning two setup processes.
+    static LAUNCHING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     let Some((_, _, Stage::Restart(handoff))) = super::sheet_state(cx) else {
         return;
     };
+    if LAUNCHING.swap(true, std::sync::atomic::Ordering::AcqRel) {
+        return;
+    }
     let failed = crate::quit::flush_all(cx);
     if !failed.is_empty() {
+        LAUNCHING.store(false, std::sync::atomic::Ordering::Release);
         tracing::error!(?failed, "update stopped: changes weren't saved");
         let detail =
             crate::quit::failure_text(&failed).replace("before quitting", "before updating");
@@ -239,6 +245,7 @@ pub fn restart_to_update(cx: &mut App) {
         return;
     }
     if let Err(err) = hand_off(&handoff) {
+        LAUNCHING.store(false, std::sync::atomic::Ordering::Release);
         tracing::error!(%err, "can't start the update");
         stage(
             Stage::Failed(format!("Spectrum couldn’t start the update: {err}.")),
