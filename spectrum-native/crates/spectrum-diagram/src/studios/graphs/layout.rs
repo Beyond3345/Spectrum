@@ -4,8 +4,10 @@ use super::default_dir;
 use super::geometry::holds;
 use super::model::{FlowBox, FlowModel, Side, move_to, set};
 use crate::format::js_round;
+use crate::i18n::words;
 use crate::studio::Command;
 use serde_json::{Value, json};
+use spectrum_ui::i18n::diagram::graphs::Key as K;
 
 const COMMANDS: [(&str, &str, usize); 8] = [
     ("turn-left", "Turn left", 1),
@@ -25,7 +27,7 @@ pub(super) fn commands(model: &FlowModel, ids: &[String]) -> Vec<Command> {
         .filter(|(_, _, min)| count >= *min)
         .map(|(id, label, _)| Command {
             id: (*id).into(),
-            label: (*label).into(),
+            label: words::<K>(label).into(),
             key: None,
         })
         .collect()

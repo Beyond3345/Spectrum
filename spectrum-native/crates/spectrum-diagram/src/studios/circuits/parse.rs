@@ -13,10 +13,12 @@ use super::model::{
 use super::style::{CircuitStyle, DEFAULT_LENGTH};
 use crate::draw::annotate::{self, anchor_for};
 use crate::draw::{P, sets};
+use crate::i18n::t;
 use crate::studio::{Anchor, ParseError, Parsed, RawBlock};
 use crate::units::units_as_text;
 use lines::{Coord, PathLine, WireLine};
 use serde_json::{Map, Value};
+use spectrum_ui::i18n::diagram::circuits::Key as K;
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
@@ -861,15 +863,13 @@ pub fn parse(
     let begin = all.iter().position(|line| !line.trim().is_empty());
     let end = all.iter().rposition(|line| !line.trim().is_empty());
     let (Some(begin), Some(end)) = (begin, end) else {
-        return Err(ParseError::new("There is no picture to draw."));
+        return Err(ParseError::new(t(K::NoPicture)));
     };
     let options = all[begin]
         .strip_prefix("\\begin{circuitikz}")
-        .ok_or_else(|| {
-            ParseError::new("The picture has to start with \\begin{circuitikz}.").at(begin + 1)
-        })?;
+        .ok_or_else(|| ParseError::new(t(K::MustBegin)).at(begin + 1))?;
     if all[end] != "\\end{circuitikz}" || end == begin {
-        return Err(ParseError::new("The picture has to end with \\end{circuitikz}.").at(end + 1));
+        return Err(ParseError::new(t(K::MustEnd)).at(end + 1));
     }
     let options = options
         .strip_prefix('[')
@@ -923,18 +923,12 @@ pub fn parse(
     let (picture_keys, ctikz_keys) = style_code(&style, signs);
     let written = format!("\\begin{{circuitikz}}[{picture_keys}]");
     if all[begin] != written {
-        return Err(ParseError::new(
-            "The picture's options aren't ones the canvas sets: change the style on the canvas, or keep editing as code.",
-        )
-        .at(begin + 1));
+        return Err(ParseError::new(t(K::OptionsNotCanvas)).at(begin + 1));
     }
     let ctikz_line = all.get(begin + 1).copied().unwrap_or_default();
     let (with, without) = (style_code(&style, true).1, style_code(&style, false).1);
     if ctikz_line != ctikz_keys && ctikz_line != with && ctikz_line != without {
-        return Err(ParseError::new(
-            "The \\ctikzset line isn't one the canvas writes: change the style on the canvas, or keep editing as code.",
-        )
-        .at(begin + 2));
+        return Err(ParseError::new(t(K::CtikzsetNotCanvas)).at(begin + 2));
     }
     let raw = reader.raw_blocks();
     let mut model = reader.model;

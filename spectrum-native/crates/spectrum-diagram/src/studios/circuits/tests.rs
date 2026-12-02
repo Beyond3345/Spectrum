@@ -703,3 +703,25 @@ fn code_typed_by_hand_comes_onto_the_canvas_and_keeps_its_own_lines() {
     );
     assert!(code.contains("\\draw (0,0) -- (0,-1);"), "{code}");
 }
+
+#[test]
+fn every_catalogue_word_reads_in_zh_tw() {
+    use spectrum_ui::i18n::{Locale, Message};
+    let known = |w: &str| w.ends_with('%') || K::ALL.iter().any(|k| k.text(Locale::EnAu) == w);
+    let mut words: Vec<&str> = SET_LABELS.iter().map(|(_, label)| *label).collect();
+    for part in model::catalogue() {
+        words.extend([part.label.as_str(), part.group.as_str()]);
+        words.extend(part.options.iter().map(|o| o.label.as_str()));
+        for choice in &part.enum_options {
+            words.push(&choice.label);
+            words.extend(choice.values.iter().map(|v| v.label.as_str()));
+        }
+        if let Some((liquids, levels)) = crate::draw::sets::fluid_levels(&part.tikz) {
+            words.extend(liquids.iter().copied());
+            words.extend(levels.iter().map(|l| l.label));
+        }
+    }
+    for word in words {
+        assert!(known(word), "{word:?} has no circuits key");
+    }
+}

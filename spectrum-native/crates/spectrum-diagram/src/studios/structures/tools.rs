@@ -12,15 +12,17 @@ use super::model::{Model, Part as ModelPart, Place, bend_of, bend_side};
 use super::symbols::{Fill, SymbolShape, symbol};
 use crate::catalogue;
 use crate::format::Drawing;
+use crate::i18n::words;
 use crate::scene::{Dash, Gesture, Paint, Pt, Rect, Shape, Stroke};
 use crate::studio::{Command, PaletteGroup, Part, Tool, ToolKind};
 use crate::studios::kit::{P, to_precision};
 use serde_json::{Value, json};
+use spectrum_ui::i18n::diagram::structures::Key as K;
 
 pub(super) fn tools() -> Vec<Tool> {
     let tool = |id: &str, label: &str, key, kind| Tool {
         id: id.into(),
-        label: label.into(),
+        label: words::<K>(label).into(),
         key,
         kind,
     };
@@ -251,25 +253,26 @@ const TEMPLATES: [&str; 12] = [
 
 pub(super) fn palette() -> Vec<PaletteGroup> {
     let group = |label: &str, entries: &[Entry]| PaletteGroup {
-        label: label.into(),
+        label: words::<K>(label).into(),
         parts: entries
             .iter()
             .map(|(tool, label, aliases)| Part {
                 tool: (*tool).to_owned(),
-                label: (*label).to_owned(),
+                label: words::<K>(label).to_owned(),
                 glyph: glyph(tool),
-                aliases: vec![(*aliases).to_owned()],
+                // the English name finds it in any language
+                aliases: vec![(*aliases).to_owned(), (*label).to_owned()],
             })
             .collect(),
     };
     let templates = PaletteGroup {
-        label: "Templates (Cantilever / Frame)".into(),
+        label: words::<K>("Templates (Cantilever / Frame)").into(),
         parts: TEMPLATES
             .iter()
             .filter_map(|id| catalogue::starter(id))
             .map(|starter| Part {
                 tool: format!("template:{}", starter.id),
-                label: starter.title.clone(),
+                label: crate::i18n::catalogue(&starter.title).to_owned(),
                 glyph: Vec::new(),
                 aliases: starter.aliases.clone(),
             })
@@ -464,7 +467,7 @@ pub(super) fn commands(selection: &[String]) -> Vec<Command> {
     }
     let command = |id: &str, label: &str, key| Command {
         id: id.to_owned(),
-        label: label.to_owned(),
+        label: words::<K>(label).to_owned(),
         key,
     };
     vec![

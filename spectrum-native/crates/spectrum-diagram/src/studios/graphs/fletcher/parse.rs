@@ -15,8 +15,10 @@ use super::{
     link_json,
 };
 use crate::format::Drawing;
+use crate::i18n::t;
 use crate::studio::{Anchor, ParseError, Parsed, RawBlock};
 use serde_json::json;
+use spectrum_ui::i18n::diagram::graphs::Key as K;
 
 /// A line with its line break taken off.
 fn line_of(line: &str) -> &str {
@@ -66,12 +68,12 @@ pub fn parse(picture: &str, current: Option<&Drawing>) -> Result<Parsed, ParseEr
     let open = lines
         .iter()
         .position(|line| line_of(line).trim() == OPEN)
-        .ok_or_else(|| ParseError::new("The picture needs #diagram(."))?;
+        .ok_or_else(|| ParseError::new(t(K::NeedsDiagram)))?;
     let close = lines
         .iter()
         .rposition(|line| line_of(line).trim() == CLOSE)
         .filter(|close| *close > open)
-        .ok_or_else(|| ParseError::new("The picture needs its closing ).").at(lines.len()))?;
+        .ok_or_else(|| ParseError::new(t(K::NeedsClosing)).at(lines.len()))?;
     let version = lines[..open]
         .iter()
         .find_map(|line| import_version(line_of(line)))

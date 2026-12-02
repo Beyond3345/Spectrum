@@ -20,7 +20,9 @@ use crate::draw::colour::paint;
 use crate::draw::symbols::{Symbol, SymbolStore};
 use crate::draw::text::{label_shapes, label_size, plain, script_runs};
 use crate::draw::{GRID_PX, Outline, P, f};
+use crate::i18n::t;
 use crate::scene::{Affine, Dash, Item, Paint, Port, Pt, Rect, Scene, Shape, Stroke};
+use spectrum_ui::i18n::diagram::circuits::Key as K;
 use std::sync::Arc;
 
 /// A label's height on screen at 100 %, in pixels: 1.1 grid steps, as 2.8 sketched them.
@@ -358,7 +360,7 @@ impl Canvas<'_> {
         ];
         if content.trim().is_empty() {
             sketch.polygon(&box_, None, Some(GHOST));
-            sketch.text(el.at, "Text", FONT_PX, Paint::Muted);
+            sketch.text(el.at, t(K::Text), FONT_PX, Paint::Muted);
         } else {
             let colour = el
                 .colour
