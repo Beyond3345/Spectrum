@@ -2,6 +2,15 @@
 
 This file records the changes in Spectrum. Version 1.0.0 is the first release of the fork, so its entries are given relative to the last state of [OpenPrism](https://github.com/OpenDCAI/OpenPrism) in February 2026.
 
+## 3.0.5 (3 December 2026)
+
+### Added
+
+- Multi-language UI: added Traditional Chinese (Taiwan) (`zh-TW`, 繁體中文（台灣）) and Traditional Chinese (Hong Kong) (`zh-HK`, 繁體中文（香港）) with live switching in Settings › Appearance › Language, automatic system locale detection, and live macOS menu bar updates
+- Bundled Chiron Hei HK (昭源黑體) for Hong Kong Traditional Chinese UI and LaTeX/Typst documents, alongside PingFang TC (macOS) and Microsoft JhengHei UI (Windows) for Taiwan Traditional Chinese
+- Starter templates: added 5 Taiwan Traditional Chinese (`zh-tw-*`) and 5 Hong Kong Traditional Chinese (`zh-hk-*`) LaTeX and Typst templates, listed first in the template gallery when matching the active UI language
+- Settings: added a Home button to the top left of the Settings title bar for consistency with the Workspace (click-safe on both macOS and Windows)
+
 ## 3.0.4 (2 December 2026)
 
 ### Fixed
