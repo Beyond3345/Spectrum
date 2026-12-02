@@ -2,10 +2,11 @@
 //! (2.8's `compileStatus.ts`). Neither Tectonic nor `MiKTeX` knows how many files it will download, so the line
 //! counts the ones so far rather than showing a percentage.
 
+use spectrum_core::notices::compile::Key as K;
+use spectrum_core::{notice_fill, notice_text};
+
 /// This many downloads in one compile, and it's Tectonic's first: the status line says so.
 const FIRST_COMPILE: usize = 20;
-const FIRST_COMPILE_NOTE: &str =
-    ". The first compile downloads the packages it needs; later ones are quick.";
 
 fn tool(name: &str) -> String {
     match name.to_lowercase().as_str() {
@@ -25,8 +26,8 @@ fn tool(name: &str) -> String {
 /// What a line of the log says the compile is doing.
 type Say = fn(&regex::Captures) -> String;
 
-fn files(count: usize) -> String {
-    format!("{count} {}", if count == 1 { "file" } else { "files" })
+fn running(tool: &str) -> String {
+    notice_fill(K::StatusRunning, &[("tool", &tool)])
 }
 
 /// The status line: "Downloading latex.ltx… (37 files so far)", "Running pdfLaTeX, pass 2: reading article.cls".
@@ -46,31 +47,31 @@ fn tectonic_status(output: &[String]) -> String {
         .map(|n| n.trim().trim_end_matches("...").trim_end().to_owned())
         .collect();
     let Some(last) = notes.last() else {
-        return "Starting…".to_owned();
+        return notice_text(K::StatusStarting).to_owned();
     };
     let count = notes
         .iter()
         .filter(|n| n.starts_with("downloading "))
         .count();
     if let Some(name) = last.strip_prefix("downloading ") {
-        let note = if count >= FIRST_COMPILE {
-            FIRST_COMPILE_NOTE
-        } else {
-            ""
+        let key = match count {
+            1 => K::StatusDownloadingOne,
+            n if n >= FIRST_COMPILE => K::StatusDownloadingFirst,
+            _ => K::StatusDownloading,
         };
-        return format!("Downloading {name}… ({} so far){note}", files(count));
+        return notice_fill(key, &[("name", &name), ("count", &count)]);
     }
     if crate::regex(r"^Rerunning TeX\b").is_match(last) {
-        return "Running TeX again".to_owned();
+        return notice_text(K::StatusTexAgain).to_owned();
     }
     if crate::regex(r"^Running TeX\b").is_match(last) {
-        return "Running TeX".to_owned();
+        return notice_text(K::StatusTex).to_owned();
     }
     if let Some(c) = crate::regex(r"^Running (?:external tool )?(\S+)").captures(last) {
-        return format!("Running {}", tool(&c[1]));
+        return notice_fill(K::StatusRunning, &[("tool", &tool(&c[1]))]);
     }
     if last.starts_with("Writing") {
-        return "Writing the PDF".to_owned();
+        return notice_text(K::StatusWriting).to_owned();
     }
     let mut chars = last.chars();
     chars
@@ -96,24 +97,27 @@ fn tex_status(output: &[String]) -> String {
     }
     let banner = crate::regex(r"^This is (pdfTeX|XeTeX|LuaHBTeX|LuaTeX|e-TeX|TeX), Version");
     let marks: [(&str, Say); 9] = [
-        (r"^This is BibTeX\b", |_| "Running BibTeX".into()),
-        (r"^INFO - This is Biber\b", |_| "Running Biber".into()),
-        (r"^This is makeindex\b", |_| "Running MakeIndex".into()),
+        (r"^This is BibTeX\b", |_| running("BibTeX")),
+        (r"^INFO - This is Biber\b", |_| running("Biber")),
+        (r"^This is makeindex\b", |_| running("MakeIndex")),
         (r"^makeglossaries(?:\.lua)? version\b", |_| {
-            "Running makeglossaries".into()
+            running("makeglossaries")
         }),
         (r"^Run number (\d+) of rule '(\S+?)[\s']", |m| {
-            format!("Running {} (run {})", tool(&m[2]), &m[1])
+            notice_fill(
+                K::StatusRunningRun,
+                &[("tool", &tool(&m[2])), ("run", &&m[1])],
+            )
         }),
         (r"^starting package maintenance\b", |_| {
-            "MiKTeX is installing packages…".into()
+            notice_text(K::StatusMiktexInstalling).into()
         }),
         (r"^downloading \S*/miktex-zzdb\S*", |_| {
-            "MiKTeX is reading its package list…".into()
+            notice_text(K::StatusMiktexList).into()
         }),
         (
             r"^(?:downloading \S*/|extracting files from )([^/\s]+)\.tar\.lzma",
-            |m| format!("MiKTeX is installing {}…", &m[1]),
+            |m| notice_fill(K::StatusMiktexPackage, &[("package", &&m[1])]),
         ),
         (r"^={40,}$", |_| String::new()),
     ];
@@ -122,7 +126,7 @@ fn tex_status(output: &[String]) -> String {
         .map(|(p, say)| (crate::regex(p), say))
         .collect();
     let mut last = 0;
-    let mut status = "Starting…".to_owned();
+    let mut status = notice_text(K::StatusStarting).to_owned();
     let mut passes = 0;
     let mut engine = "TeX";
     for (at, line) in lines.iter().enumerate() {
@@ -157,24 +161,29 @@ fn tex_status(output: &[String]) -> String {
     let page = crate::regex(r"(?m)(?:^|[\s)\]])\[\d+(?:[\s{<\]]|$)");
     let file = opened.captures_iter(&pass).last();
     let pages: Vec<_> = page.find_iter(&pass).collect();
-    let written = format!(
-        "{} {} so far",
-        pages.len(),
-        if pages.len() == 1 { "page" } else { "pages" }
-    );
-    let doing = match (&file, pages.last()) {
+    let (key, name) = match (&file, pages.last()) {
         (Some(f), p) if p.is_none_or(|p| f.get(0).is_some_and(|m| m.start() > p.start())) => {
             let name = f[1].rsplit(['/', '\\']).next().unwrap_or(&f[1]);
-            if pages.is_empty() {
-                format!("reading {name}")
-            } else {
-                format!("reading {name}, {written}")
-            }
+            let key = match pages.len() {
+                0 => K::PassReading,
+                1 => K::PassReadingPage,
+                _ => K::PassReadingPages,
+            };
+            (key, name)
         }
-        (_, Some(_)) => written,
-        _ => "starting".to_owned(),
+        (_, Some(_)) if pages.len() == 1 => (K::PassPage, ""),
+        (_, Some(_)) => (K::PassPages, ""),
+        _ => (K::PassStarting, ""),
     };
-    format!("Running {engine}, pass {passes}: {doing}")
+    notice_fill(
+        key,
+        &[
+            ("engine", &engine),
+            ("pass", &passes),
+            ("file", &name),
+            ("pages", &pages.len()),
+        ],
+    )
 }
 
 #[cfg(test)]

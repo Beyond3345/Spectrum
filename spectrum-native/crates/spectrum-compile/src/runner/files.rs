@@ -1,6 +1,8 @@
 //! The files around a compile: the main file (and the document a `% !TEX root` names), the build folder, the
 //! project's files, and the PDF copied beside the source.
 
+use spectrum_core::notices::compile::Key as K;
+use spectrum_core::{notice_fill, notice_text};
 use std::path::{Path, PathBuf};
 
 use spectrum_core::project::{EntryKind, scan_tree};
@@ -54,7 +56,7 @@ pub(crate) fn main_file(root: &Path, rel: &Path) -> Result<MainFile, String> {
     let shown = to_slash(rel);
     let abs = resolve(root, rel);
     let Some(inside) = relative_under(root, &abs) else {
-        return Err(format!("The main file “{shown}” isn’t in the project."));
+        return Err(notice_fill(K::MainOutside, &[("name", &shown)]));
     };
     let main = MainFile {
         rel: to_slash(&inside),
@@ -62,10 +64,10 @@ pub(crate) fn main_file(root: &Path, rel: &Path) -> Result<MainFile, String> {
     };
     // a leading '-' would be read as an engine option (latexmk's can run any command)
     if starts_with_dash(&main.abs) {
-        return Err("The main file’s name can’t start with “-”.".to_owned());
+        return Err(notice_text(K::MainDash).to_owned());
     }
     if !main.abs.is_file() {
-        return Err(format!("The main file “{shown}” doesn’t exist."));
+        return Err(notice_fill(K::MainMissing, &[("name", &shown)]));
     }
     if !matches!(kind_of(&main.abs), Kind::Latex) {
         return Ok(main);
@@ -83,9 +85,9 @@ pub(crate) fn main_file(root: &Path, rel: &Path) -> Result<MainFile, String> {
     };
     match project_file(root, &resolve(main.dir(), Path::new(&named))) {
         Some(target) if !starts_with_dash(&target.abs) => Ok(target),
-        _ => Err(format!(
-            "The “% !TEX root” in “{}” names “{named}”, which isn’t a file in the project.",
-            main.rel
+        _ => Err(notice_fill(
+            K::TexRootMissing,
+            &[("file", &main.rel), ("named", &named)],
         )),
     }
 }
@@ -153,14 +155,14 @@ pub(crate) fn fresh_dir(dir: &Path) -> Result<(), String> {
         Ok(()) => {}
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
         Err(e) => {
-            return Err(format!(
-                "The build folder {} couldn’t be cleared: {e}",
-                dir.display()
+            return Err(notice_fill(
+                K::BuildNotCleared,
+                &[("path", &dir.display()), ("error", &e)],
             ));
         }
     }
     std::fs::create_dir_all(dir)
-        .map_err(|e| format!("The build folder {} couldn’t be made: {e}", dir.display()))
+        .map_err(|e| notice_fill(K::BuildNotMade, &[("path", &dir.display()), ("error", &e)]))
 }
 
 /// Copies the build's PDF beside the source, the only file a compile writes in the project (a sync client would

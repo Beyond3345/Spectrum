@@ -5,6 +5,8 @@
 mod export;
 mod watch;
 
+use spectrum_core::notices::compile::Key as K;
+use spectrum_core::{notice_fill, notice_text};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -16,8 +18,6 @@ use super::files::{self, MainFile};
 use super::{CompileEvent, CompileOutcome, CompileRequest, CompileStatus, Job, Toolchain};
 use crate::parse_typst_diagnostics;
 use crate::process::{self, Env, Spawn};
-
-const PACKAGE_NOTE: &str = "\n[spectrum] Typst downloads a package the first time a document imports it. Connect to the internet and compile again; after that it works offline.";
 
 /// `--font-path` for the project's `fonts/` folder, then Spectrum's fonts, each only when it is there.
 fn font_args(root: &Path, more: &[PathBuf]) -> Vec<OsString> {
@@ -75,10 +75,8 @@ fn setup(tools: &Toolchain, request: &CompileRequest) -> Result<(PathBuf, Env), 
     let pinned = request.typst_version.as_deref().filter(|v| !v.is_empty());
     let Some(executable) = tools.engines.typst(pinned) else {
         return Err(match pinned {
-            Some(v) => format!(
-                "Typst {v} isn’t installed on this computer. Download it, or use the default version."
-            ),
-            None => "Typst isn’t available in this copy of Spectrum.".to_owned(),
+            Some(v) => notice_fill(K::TypstNotInstalled, &[("version", &v)]),
+            None => notice_text(K::TypstMissing).to_owned(),
         });
     };
     let mut env = Env::safe_system();
@@ -171,8 +169,11 @@ pub(super) async fn compile(
         Some(watch::Watched::Stopped) => return CompileOutcome::stopped("typst", job.take_log()),
         Some(watch::Watched::TimedOut) => {
             job.note(&format!(
-                "\n[spectrum] typst was stopped after {}s.",
-                DEFAULT_LIMIT.as_secs()
+                "\n[spectrum] {}",
+                notice_fill(
+                    K::TypstStoppedAfter,
+                    &[("seconds", &DEFAULT_LIMIT.as_secs())]
+                )
             ));
             return CompileOutcome::timed_out("typst", job.take_log());
         }
@@ -184,7 +185,8 @@ pub(super) async fn compile(
                 && let Err(e) = std::fs::write(&built, pdf)
             {
                 job.note(&format!(
-                    "[spectrum warning] The PDF couldn’t be written: {e}"
+                    "[spectrum warning] {}",
+                    notice_fill(K::PdfNotWritten, &[("error", &e)])
                 ));
             }
             Some(code)
@@ -214,7 +216,7 @@ pub(super) async fn compile(
                 Err(err) => {
                     return CompileOutcome::failed(
                         "typst",
-                        format!("Typst isn’t available: {err}"),
+                        notice_fill(K::TypstFailed, &[("error", &err)]),
                         job.take_log(),
                     );
                 }
@@ -229,11 +231,14 @@ pub(super) async fn compile(
         }
     };
     if crate::regex(r"(?i)failed to (?:download|load) package").is_match(&job.sink.log) {
-        job.note(PACKAGE_NOTE);
+        job.note(&format!(
+            "\n[spectrum] {}",
+            notice_text(K::TypstPackageNote)
+        ));
     }
     let diagnostics = parse_typst_diagnostics(&job.sink.log, root, main.dir());
     if !built.is_file() {
-        let mut outcome = CompileOutcome::failed("typst", "No PDF was produced.", job.take_log());
+        let mut outcome = CompileOutcome::failed("typst", notice_text(K::NoPdf), job.take_log());
         outcome.diagnostics = diagnostics;
         outcome.exit_code = code;
         return outcome;

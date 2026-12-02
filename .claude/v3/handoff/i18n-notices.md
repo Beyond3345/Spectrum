@@ -17,12 +17,18 @@ Branch `i18n-notices`. Brief: `.claude/v3/briefs/brief_i18n-notices.md` (main ch
   `InstallError::words()`), `SearchError::words()`, `NameProblem::message()`, `universe::licence_note()`
   (was `LICENCE_NOTE`). App call sites switched: update.rs, update/flow.rs, workspace/text_search.rs,
   home/universe.rs.
+- spectrum-compile: `CompileError::notice()`, engine `DownloadError::notice()/words()`, runner failures
+  (main file, build folder, Typst, pandoc, no engine, stopped/timed out), the live status line, system
+  check rows, the sandbox/shell-escape notes and other `[spectrum]` log notes, Markdown diagnostics.
+  Left English: the Markdown missing-glyph diagnostic (built from pieces), sandbox-apply and PDF-copy
+  warnings, engine output itself.
 
 ## To do (in order)
-spectrum-compile, checkers (+ language names), references (Zotero status, Test connection), GitError +
+checkers (+ language names), references (Zotero status, Test connection), GitError +
 GitHub sync note, keymap clash messages, spectrum-ai errors (not `agents::words`), provider preset
 notes and regions. Then merge main, scoped checks, report.
 
 ## Terms chosen beyond the glossary
 壓縮檔 (archive), 鑰匙圈 (keychain), 代理伺服器 (proxy), 範本 (template), 參照 (file references),
-總和檢查碼 (checksum), 發行頁面 (release page).
+總和檢查碼 (checksum), 發行頁面 (release page), 沙盒 (sandbox), 建置資料夾 (build folder),
+前置資料 (front matter), 第 N 遍 (TeX pass).
