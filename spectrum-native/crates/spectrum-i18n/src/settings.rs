@@ -1103,5 +1103,71 @@ crate::area! {
         LtNotDownloaded,
         /// A download button with its size.
         DownloadSize,
+        /// Editor › Colours: a colour of the editor's theme.
+        RoleBackground,
+        /// Editor › Colours: a colour of the editor's theme.
+        RoleText,
+        /// Editor › Colours: a colour of the editor's theme.
+        RoleGutter,
+        /// Editor › Colours: a colour of the editor's theme.
+        RoleActiveLine,
+        /// Editor › Colours: a colour of the editor's theme.
+        RoleSelection,
+        /// Editor › Colours: a colour of the editor's theme.
+        RoleCursor,
+        /// Editor › Colours: a colour of the editor's theme.
+        RoleCommands,
+        /// Editor › Colours: a colour of the editor's theme.
+        RoleComments,
+        /// Editor › Colours: a colour of the editor's theme.
+        RoleBrackets,
+        /// Editor › Colours: a colour of the editor's theme.
+        RoleMaths,
+        /// Editor › Colours: a colour of the editor's theme.
+        RoleArguments,
+        /// Editor › Colours: a colour of the editor's theme.
+        RoleEnvironments,
+        /// Personas › a persona's colour.
+        Teal,
+        /// Editor › Colours' button.
+        ResetColours,
+        /// Editor › Colours: a colour typed wrongly.
+        NotAColour,
+        /// Editor › Colours: a colour typed wrongly.
+        NotAColourDetail,
+        /// Spelling & grammar › Your dictionary: a change failed.
+        CantChangeDictionary,
+        /// Spelling & grammar › Your dictionary's field.
+        AddWord,
+        /// Spelling & grammar › Your dictionary: a word's screen-reader name.
+        RemoveWord,
+        /// Spelling & grammar › Your dictionary, with words in it.
+        DictionaryHelp,
+        /// Snippets: saving one with something missing.
+        SnippetIncomplete,
+        /// Snippets, Personas: the button that brings the starters back.
+        ResetToDefaults,
+        /// Snippets' button.
+        CreateSnippet,
+        /// A button that opens something for editing.
+        Edit,
+        /// A name field's placeholder.
+        Name,
+        /// Snippets › a snippet's trigger field.
+        LettersDigits,
+        /// Snippets › a snippet's body field.
+        SnippetBodyHint,
+        /// Snippets › a snippet's kinds of file.
+        WorksIn,
+        /// A button that saves.
+        Save,
+        /// Personas: saving one without a name.
+        PersonaNeedsName,
+        /// Personas › the list.
+        PersonasHelp,
+        /// Personas' button.
+        CreatePersona,
+        /// Personas › a persona's instructions field.
+        Instructions,
     }
 }
