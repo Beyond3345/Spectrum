@@ -141,5 +141,20 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::TypstToml => "讀取 TOML 檔案",
         Key::TypstCalc => "數學函式",
         Key::TypstMath => "數學函式與符號",
+        Key::RenameExplain => {
+            "專案中每個使用「{name}」的地方都會變更，包括參考文獻。變更前會先儲存「重新命名前」檢查點。"
+        }
+        Key::RenameCheckpoint => "將「{old}」重新命名為「{name}」之前",
+        Key::NothingToRename => "這裡沒有可重新命名的項目。",
+        Key::NothingRenamed => "沒有重新命名任何項目：{error}",
+        Key::RenameCheckpointFailed => "無法儲存檢查點（{error}）",
+        Key::Renamed => "已重新命名",
+        Key::RenamedOnePlace => "1 個檔案中的 1 處。",
+        Key::RenamedPlacesOneFile => "1 個檔案中的 {places} 處。",
+        Key::RenamedPlacesFiles => "{files} 個檔案中的 {places} 處。",
+        Key::CouldntFindReferences => "找不到參考",
+        Key::NoReferences => "找不到任何參考",
+        Key::OneReference => "1 個參考",
+        Key::References => "{count} 個參考",
     })
 }

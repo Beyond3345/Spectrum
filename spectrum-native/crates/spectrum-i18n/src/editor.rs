@@ -271,5 +271,31 @@ crate::area! {
         TypstCalc,
         /// Typst's `math` in the completion list (without Tinymist).
         TypstMath,
+        /// The Rename sheet's explanation.
+        RenameExplain,
+        /// The checkpoint saved before a rename.
+        RenameCheckpoint,
+        /// The Rename sheet when the server finds nothing there.
+        NothingToRename,
+        /// The Rename sheet when writing failed.
+        NothingRenamed,
+        /// Why nothing was renamed: the checkpoint.
+        RenameCheckpointFailed,
+        /// The notice after a rename.
+        Renamed,
+        /// That notice's detail: one place.
+        RenamedOnePlace,
+        /// That notice's detail: several places in one file.
+        RenamedPlacesOneFile,
+        /// That notice's detail: several places in several files.
+        RenamedPlacesFiles,
+        /// A notice when Find references fails.
+        CouldntFindReferences,
+        /// The references list with none.
+        NoReferences,
+        /// The references list's count: one.
+        OneReference,
+        /// The references list's count.
+        References,
     }
 }
