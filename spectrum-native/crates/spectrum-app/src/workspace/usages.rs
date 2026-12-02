@@ -66,7 +66,12 @@ impl WorkspaceView {
         cx: &mut Context<Self>,
     ) {
         let Some((server, uri, _)) = self.doc_server(ix) else {
-            self.missing_server_notice(ix, "Find references", window, cx);
+            self.missing_server_notice(
+                ix,
+                spectrum_ui::i18n::editor::Key::FindReferences,
+                window,
+                cx,
+            );
             return;
         };
         let server = server.clone();

@@ -278,14 +278,14 @@ impl PdfPanel {
                                         PopupMenuItem::new(t(T::FitWidth))
                                             .checked(fit == 0)
                                             .on_click(act(|p, _, cx| {
-                                                p.set_zoom(Zoom::FitWidth, cx)
+                                                p.set_zoom(Zoom::FitWidth, cx);
                                             })),
                                     )
                                     .item(
                                         PopupMenuItem::new(t(T::FitPage))
                                             .checked(fit == 1)
                                             .on_click(act(|p, _, cx| {
-                                                p.set_zoom(Zoom::FitPage, cx)
+                                                p.set_zoom(Zoom::FitPage, cx);
                                             })),
                                     );
                             }

@@ -68,7 +68,12 @@ impl WorkspaceView {
         cx: &mut Context<Self>,
     ) {
         if self.doc_server(ix).is_none() {
-            self.missing_server_notice(ix, "Rename", window, cx);
+            self.missing_server_notice(
+                ix,
+                spectrum_ui::i18n::editor::Key::RenameSymbol,
+                window,
+                cx,
+            );
             return;
         }
         let buffer = self.docs[ix].document.read(cx).buffer();

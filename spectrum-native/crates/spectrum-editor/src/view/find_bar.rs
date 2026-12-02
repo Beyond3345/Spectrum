@@ -167,6 +167,16 @@ impl FindBar {
         }
     }
 
+    /// The language changed while the bar is open: the fields' hints follow it.
+    fn follow_language(&self, window: &mut Window, cx: &mut Context<Self>) {
+        for (input, key) in [(&self.find, T::FindField), (&self.replace, T::Replace)] {
+            let hint = tr(cx, key);
+            if input.read(cx).presentation().placeholder() != hint {
+                input.update(cx, |i, cx| i.set_placeholder(hint, window, cx));
+            }
+        }
+    }
+
     fn on_key(_: &mut Self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
         if event.keystroke.key == "escape" && !event.keystroke.modifiers.modified() {
             cx.emit(FindEvent::Close);
@@ -291,13 +301,7 @@ pub(super) fn field(input: &Entity<InputState>, theme: &SpectrumTheme) -> impl I
 impl Render for FindBar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<SpectrumTheme>().clone();
-        // the language changed while the bar is open: the fields' hints follow it
-        for (input, key) in [(&self.find, T::FindField), (&self.replace, T::Replace)] {
-            let hint = tr(cx, key);
-            if input.read(cx).presentation().placeholder() != hint {
-                input.update(cx, |i, cx| i.set_placeholder(hint, window, cx));
-            }
-        }
+        self.follow_language(window, cx);
         let count = self.count_label(cx);
         let failed = self.status.error.is_some() || self.status.total == 0;
         let find_row = div()

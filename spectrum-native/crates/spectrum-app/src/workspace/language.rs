@@ -22,7 +22,9 @@ use spectrum_lsp::lsp_types::{
     DocumentFormattingParams, FormattingOptions, TextDocumentIdentifier, WorkDoneProgressParams,
     request::Formatting,
 };
-use spectrum_ui::{Tone, show_notice};
+use spectrum_ui::i18n::editor::Key as T;
+use spectrum_ui::i18n::{Locale, Message as _};
+use spectrum_ui::{Tone, show_notice, tr, tr_fill};
 use std::collections::HashSet;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -208,12 +210,12 @@ fn hover_kind(kind: SquiggleKind) -> HoverKind {
 }
 
 /// What an underline says in the hover.
-fn mark_section(mark: &Mark, buffer: &Buffer) -> HoverSection {
+fn mark_section(mark: &Mark, buffer: &Buffer, locale: Locale) -> HoverSection {
     let text = match &mark.note {
         Note::Message(message) => message.clone(),
         Note::Lint(lint) if lint.source == LintSource::Spelling => {
             let word = buffer.slice(mark.squiggle.range.clone()).to_string();
-            format!("“{word}” isn’t in the dictionary. Right-click for suggestions.")
+            T::NotInDictionaryHover.fill(locale, &[("word", &word)])
         }
         Note::Lint(lint) => lint.message.clone(),
     };
@@ -224,7 +226,7 @@ fn mark_section(mark: &Mark, buffer: &Buffer) -> HoverSection {
 }
 
 /// The fixes a grammar problem offers, when its range is all prose.
-fn grammar_fixes(mark: &Mark, buffer: &Buffer) -> Vec<FixItem> {
+fn grammar_fixes(mark: &Mark, buffer: &Buffer, locale: Locale) -> Vec<FixItem> {
     let Note::Lint(lint) = &mark.note else {
         return Vec::new();
     };
@@ -240,12 +242,12 @@ fn grammar_fixes(mark: &Mark, buffer: &Buffer) -> Vec<FixItem> {
                     action: FixAction::Replace(text.clone()),
                 },
                 Fix::Remove => FixItem {
-                    label: format!("Remove “{}”", buffer.slice(range.clone())),
+                    label: T::RemoveText.fill(locale, &[("text", &buffer.slice(range.clone()))]),
                     kind: FixKind::Suggestion,
                     action: FixAction::Replace(String::new()),
                 },
                 Fix::InsertAfter(text) => FixItem {
-                    label: format!("Add “{text}”"),
+                    label: T::AddText.fill(locale, &[("text", text)]),
                     kind: FixKind::Suggestion,
                     action: FixAction::Edit(range.end..range.end, text.clone()),
                 },
@@ -256,7 +258,7 @@ fn grammar_fixes(mark: &Mark, buffer: &Buffer) -> Vec<FixItem> {
     };
     if !lint.rule.is_empty() {
         items.push(FixItem {
-            label: "Ignore this rule in the project".into(),
+            label: T::IgnoreRule.text(locale).into(),
             kind: FixKind::Ignore,
             action: FixAction::Command(format!("ignore:{}", lint.rule)),
         });
@@ -357,6 +359,7 @@ impl WorkspaceView {
     }
 
     fn hover(&mut self, ix: usize, offset: usize, cx: &mut Context<Self>) {
+        let locale = spectrum_ui::locale(cx);
         let doc = &self.docs[ix];
         let buffer = doc.document.read(cx).buffer();
         let mut sections: Vec<HoverSection> = Vec::new();
@@ -368,7 +371,7 @@ impl WorkspaceView {
             });
         };
         for mark in doc.marks.notes_at(offset) {
-            sections.push(mark_section(mark, buffer));
+            sections.push(mark_section(mark, buffer, locale));
             widen(&mark.squiggle.range, &mut range);
         }
         // the last compile's message, unless the server said it already
@@ -439,7 +442,7 @@ impl WorkspaceView {
     pub(super) fn missing_server_notice(
         &self,
         ix: usize,
-        what: &str,
+        what: T,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -447,9 +450,10 @@ impl WorkspaceView {
             Some("typ") => "Tinymist",
             _ => "TexLab",
         };
+        let what = tr(cx, what);
         let notice = spectrum_core::UserNotice::new(
-            format!("{what} needs {server}"),
-            format!("{server} isn’t running for this project, so Spectrum can’t look this up."),
+            tr_fill(cx, T::NeedsServer, &[("what", &what), ("server", &server)]),
+            tr_fill(cx, T::ServerNotRunning, &[("server", &server)]),
         );
         show_notice(window, cx, &notice, Tone::Info);
     }
@@ -482,7 +486,7 @@ impl WorkspaceView {
             }
         }
         let Some((server, uri, _)) = self.doc_server(ix) else {
-            self.missing_server_notice(ix, "Go to definition", window, cx);
+            self.missing_server_notice(ix, T::GoToDefinition, window, cx);
             return;
         };
         let server = server.clone();
@@ -519,7 +523,7 @@ impl WorkspaceView {
             return;
         }
         let Some((server, uri, _)) = self.doc_server(ix) else {
-            self.missing_server_notice(ix, "Format document", window, cx);
+            self.missing_server_notice(ix, T::FormatDocument, window, cx);
             return;
         };
         let server = server.clone();
@@ -622,6 +626,7 @@ impl WorkspaceView {
     }
 
     fn fixes(&mut self, ix: usize, offset: usize, cx: &mut Context<Self>) {
+        let locale = spectrum_ui::locale(cx);
         let doc = &self.docs[ix];
         let buffer = doc.document.read(cx).buffer();
         let marks: Vec<Mark> = doc.marks.notes_at(offset).cloned().collect();
@@ -650,18 +655,18 @@ impl WorkspaceView {
                     })
                     .collect();
                 items.push(FixItem {
-                    label: "Add to your dictionary".into(),
+                    label: T::AddToUserDictionary.text(locale).into(),
                     kind: FixKind::Dictionary,
                     action: FixAction::Command(format!("word:user:{word}")),
                 });
                 items.push(FixItem {
-                    label: "Add to this project’s dictionary".into(),
+                    label: T::AddToProjectDictionary.text(locale).into(),
                     kind: FixKind::Dictionary,
                     action: FixAction::Command(format!("word:project:{word}")),
                 });
                 let menu = FixMenu {
                     range,
-                    title: format!("“{word}” isn’t in the dictionary"),
+                    title: T::NotInDictionary.fill(locale, &[("word", &word)]),
                     items,
                 };
                 let _ = editor.update(cx, |e, cx| e.show_fixes(menu, cx));
@@ -682,7 +687,7 @@ impl WorkspaceView {
         let menu = FixMenu {
             range: mark.squiggle.range.clone(),
             title,
-            items: grammar_fixes(mark, buffer),
+            items: grammar_fixes(mark, buffer, locale),
         };
         doc.editor.update(cx, |e, cx| e.show_fixes(menu, cx));
     }
@@ -693,10 +698,10 @@ impl WorkspaceView {
             .try_global::<crate::shell::Paths>()
             .map(|p| p.0.data_dir.clone());
         let command = command.to_owned();
+        let unknown = tr(cx, T::AppFolderUnknown);
         let work = cx.background_executor().spawn(async move {
             if let Some(word) = command.strip_prefix("word:user:") {
-                let dir = data_dir
-                    .ok_or_else(|| std::io::Error::other("The app’s folder isn’t known."))?;
+                let dir = data_dir.ok_or_else(|| std::io::Error::other(unknown))?;
                 words::add_word(&words::user_dictionary(&dir), word)
             } else if let Some(word) = command.strip_prefix("word:project:") {
                 words::add_word(&words::project_dictionary(&root), word)
@@ -711,7 +716,7 @@ impl WorkspaceView {
             let _ = this.update_in(cx, |this, window, cx| {
                 if let Err(err) = done {
                     let notice =
-                        spectrum_core::UserNotice::new("Couldn’t save that", err.to_string());
+                        spectrum_core::UserNotice::new(tr(cx, T::CouldntSaveThat), err.to_string());
                     show_notice(window, cx, &notice, Tone::Error);
                     return;
                 }

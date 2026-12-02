@@ -151,7 +151,7 @@ fn substitute(
             let at = r.start.saturating_add_signed(shift);
             out.ops.push(Op::Edit { edits, cursor: at });
         }
-        None => vim.message = Some((T::VimPatternNotFound, pattern.to_owned())),
+        None => vim.message = Some((T::VimPatternNotFound, pattern)),
     }
 }
 
