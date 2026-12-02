@@ -11,9 +11,11 @@ use gpui_kit::{
     Window, div, prelude::*, px,
 };
 use spectrum_git::GitError;
+use spectrum_i18n::shell::Key as K;
 use spectrum_theme::{RADIUS_CONTROL, SpectrumTheme, ToolbarSlot, editor_font_family};
 use spectrum_ui::menu::{PopupMenu, PopupMenuItem};
 use spectrum_ui::{IconName, PillButton, SpectrumIcon, Tone, icon, icon_menu_button, more_dots};
+use spectrum_ui::{tr, tr_fill};
 
 use super::{HomeEvent, HomeView, Place, ProjectCard, time_ago};
 use crate::github::flow::{self, After, Outcome, Project, say};
@@ -150,12 +152,10 @@ impl HomeView {
             let got = getting.await;
             let _ = this.update_in(cx, |this, window, cx| {
                 match got {
-                    Ok(_) => say(
-                        window,
-                        cx,
-                        format!("“{name}” is on this computer now."),
-                        Tone::Success,
-                    ),
+                    Ok(_) => {
+                        let line = tr_fill(cx, K::RepoHereNow, &[("name", &name)]);
+                        say(window, cx, line, Tone::Success);
+                    }
                     Err(err) => spectrum_ui::show_notice(window, cx, &err.notice(), Tone::Error),
                 }
                 this.github.busy = None;
@@ -206,32 +206,37 @@ impl HomeView {
         self.run_for_repo(row, job, window, cx);
     }
 
-    fn repo_menu(entity: &gpui_kit::Entity<Self>, row: &RepoRow, menu: PopupMenu) -> PopupMenu {
-        let item =
-            |label: &'static str, f: fn(&mut Self, &RepoRow, &mut Window, &mut Context<Self>)| {
-                let (entity, row) = (entity.clone(), row.clone());
-                PopupMenuItem::new(label).on_click(move |_, window, cx| {
-                    entity.update(cx, |this, cx| f(this, &row, window, cx));
-                })
-            };
+    fn repo_menu(
+        entity: &gpui_kit::Entity<Self>,
+        row: &RepoRow,
+        menu: PopupMenu,
+        cx: &gpui_kit::App,
+    ) -> PopupMenu {
+        let item = |label: K, f: fn(&mut Self, &RepoRow, &mut Window, &mut Context<Self>)| {
+            let (entity, row) = (entity.clone(), row.clone());
+            PopupMenuItem::new(tr(cx, label)).on_click(move |_, window, cx| {
+                entity.update(cx, |this, cx| f(this, &row, window, cx));
+            })
+        };
         let mut menu = menu.min_w(px(200.));
         if row.linked {
             menu = menu
-                .item(item("Open", |this, row, _, cx| {
+                .item(item(K::Open, |this, row, _, cx| {
                     if let Some(root) = row.local.clone() {
                         cx.emit(HomeEvent::Open(root));
                     }
                     let _ = this;
                 }))
-                .item(item("Sync with GitHub", Self::sync_repo));
+                .item(item(K::CmdSyncGithub, Self::sync_repo));
         } else if row.local.is_some() {
-            menu = menu.item(item("Link…", Self::link_repo));
+            menu = menu.item(item(K::Link, Self::link_repo));
         } else {
-            menu = menu.item(item("Get from GitHub", Self::get_from_github));
+            menu = menu.item(item(K::GetFromGithub, Self::get_from_github));
         }
         let url = row.repo.url.clone();
-        menu.separator()
-            .item(PopupMenuItem::new("Open on GitHub").on_click(move |_, _, cx| cx.open_url(&url)))
+        menu.separator().item(
+            PopupMenuItem::new(tr(cx, K::OpenOnGithub)).on_click(move |_, _, cx| cx.open_url(&url)),
+        )
     }
 
     fn repo_row(
@@ -246,13 +251,15 @@ impl HomeView {
         let indigo = hue(theme, ToolbarSlot::Tools);
         let mut path = key(row);
         if row.local.is_none() {
-            path = format!("{path} · not on this computer");
+            path = tr_fill(cx, K::RepoNotHere, &[("path", &path)]);
         }
         if row.linked {
-            path = format!(
-                "{path} · {}",
-                standing_line(spectrum_ui::locale(cx), row.ahead, row.behind)
-                    .unwrap_or_else(|| "Up to date when last checked".into())
+            let standing = standing_line(spectrum_ui::locale(cx), row.ahead, row.behind)
+                .unwrap_or_else(|| tr(cx, K::UpToDateWhenChecked).into());
+            path = tr_fill(
+                cx,
+                K::RepoStanding,
+                &[("path", &path), ("standing", &standing)],
             );
         }
         let (for_get, for_link) = (row.clone(), row.clone());
@@ -262,7 +269,7 @@ impl HomeView {
             Some(
                 PillButton::secondary(
                     SharedString::from(format!("repo-get-{ix}")),
-                    "Get from GitHub",
+                    tr(cx, K::GetFromGithub),
                 )
                 .disabled(any_busy)
                 .on_click(cx.listener(move |this, _, window, cx| {
@@ -274,23 +281,26 @@ impl HomeView {
             None
         } else {
             Some(
-                PillButton::secondary(SharedString::from(format!("repo-link-{ix}")), "Link…")
-                    .disabled(any_busy)
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.link_repo(&for_link, window, cx);
-                    }))
-                    .into_any_element(),
+                PillButton::secondary(
+                    SharedString::from(format!("repo-link-{ix}")),
+                    tr(cx, K::Link),
+                )
+                .disabled(any_busy)
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.link_repo(&for_link, window, cx);
+                }))
+                .into_any_element(),
             )
         };
         let (entity, menu_row) = (cx.entity(), row.clone());
         let more = icon_menu_button(
             SharedString::from(format!("repo-more-{ix}")),
-            "Repository actions",
+            tr(cx, K::RepoActions),
             div()
                 .px(px(4.))
                 .py(px(6.))
                 .child(more_dots(theme.text_tertiary)),
-            move |menu, _, _| Self::repo_menu(&entity, &menu_row, menu),
+            move |menu, _, cx| Self::repo_menu(&entity, &menu_row, menu, cx),
         );
         let hover = theme.bg_hover;
         let open = row.local.clone().filter(|_| row.linked);
@@ -333,7 +343,10 @@ impl HomeView {
                                     .child(row.repo.name.clone()),
                             )
                             .when(!row.repo.private, |d| {
-                                d.child(badge("Public", hue(theme, ToolbarSlot::Figure)))
+                                d.child(badge(
+                                    tr(cx, K::BadgePublic),
+                                    hue(theme, ToolbarSlot::Figure),
+                                ))
                             }),
                     )
                     .child(
@@ -418,10 +431,10 @@ impl HomeView {
             return Self::github_note(
                 theme,
                 SpectrumIcon::Github.into(),
-                "Sign in to GitHub".into(),
-                "Your projects go between your computers through GitHub. Sign in, then back a project up from its ··· menu or its Tools › GitHub tab.".into(),
+                tr(cx, K::SignInGithub).into(),
+                tr(cx, K::SignInGithubDetail).into(),
                 Some(
-                    PillButton::secondary("github-view-settings", "Settings › GitHub…")
+                    PillButton::secondary("github-view-settings", tr(cx, K::SettingsGithub))
                         .on_click(|_, window, cx| Self::open_github_settings(window, cx))
                         .into_any_element(),
                 ),
@@ -431,10 +444,10 @@ impl HomeView {
             return Self::github_note(
                 theme,
                 IconName::TriangleAlert.into(),
-                "Couldn’t reach GitHub".into(),
+                tr(cx, K::CouldntReachGithub).into(),
                 error.clone(),
                 Some(
-                    PillButton::secondary("github-view-again", "Try again")
+                    PillButton::secondary("github-view-again", tr(cx, K::TryAgain))
                         .on_click(cx.listener(|this, _, _, cx| this.load_github(cx)))
                         .into_any_element(),
                 ),
@@ -450,7 +463,7 @@ impl HomeView {
                 .text_size(px(13.))
                 .text_color(theme.text_tertiary)
                 .child(icon(SpectrumIcon::Spinner, 14., theme.text_tertiary))
-                .child("Asking GitHub…")
+                .child(tr(cx, K::AskingGithub))
                 .into_any_element();
         }
         let query = self.query(cx);
@@ -458,11 +471,14 @@ impl HomeView {
         if shown.is_empty() {
             let (title, line) = if query.is_empty() {
                 (
-                    "No projects on GitHub yet".to_owned(),
-                    "Choose Sync with GitHub from a project’s ··· menu to back it up to a private repository, where your other computers find it.".to_owned(),
+                    tr(cx, K::NoGithubProjects).to_owned(),
+                    tr(cx, K::NoGithubProjectsDetail).to_owned(),
                 )
             } else {
-                (format!("No results for “{}”", query.trim()), String::new())
+                (
+                    tr_fill(cx, K::NoResultsFor, &[("query", &query.trim())]),
+                    String::new(),
+                )
             };
             return Self::github_note(theme, SpectrumIcon::Github.into(), title, line, None);
         }

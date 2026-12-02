@@ -10,6 +10,8 @@ use gpui_kit::{
     Styled, StyledText, Task, Window, div, prelude::*, px,
 };
 use spectrum_core::project::search::{SearchOptions, SearchResults, search};
+use spectrum_i18n::Message as _;
+use spectrum_i18n::shell::Key as K;
 use spectrum_theme::{SpectrumTheme, editor_font_family};
 use spectrum_ui::{SpectrumIcon, icon};
 
@@ -24,10 +26,10 @@ pub enum SearchSwitch {
     Regex,
 }
 
-const SWITCHES: [(SearchSwitch, &str, &str); 3] = [
-    (SearchSwitch::Case, "Aa", "Match case"),
-    (SearchSwitch::Word, "ab", "Whole words"),
-    (SearchSwitch::Regex, ".*", "Regular expression"),
+const SWITCHES: [(SearchSwitch, &str, K); 3] = [
+    (SearchSwitch::Case, "Aa", K::MatchCase),
+    (SearchSwitch::Word, "ab", K::WholeWords),
+    (SearchSwitch::Regex, ".*", K::RegularExpression),
 ];
 
 #[derive(Default)]
@@ -39,12 +41,13 @@ pub(super) struct TextSearch {
 }
 
 /// "In text · 12" or "· 100+" when more lines match than are listed.
-pub(super) fn count_line(found: &SearchResults) -> String {
-    format!(
-        "In text · {}{}",
-        found.total_matches,
-        if found.truncated { "+" } else { "" }
-    )
+pub(super) fn count_line(found: &SearchResults, locale: spectrum_i18n::Locale) -> String {
+    let key = if found.truncated {
+        K::InTextCountMore
+    } else {
+        K::InTextCount
+    };
+    key.fill(locale, &[("count", &found.total_matches)])
 }
 
 /// A preview split around its match: before, the match, after.
@@ -151,10 +154,11 @@ impl WorkspaceView {
         &self,
         switch: SearchSwitch,
         label: &'static str,
-        name: &'static str,
+        name: K,
         theme: &SpectrumTheme,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let name = spectrum_ui::tr(cx, name);
         let o = self.text_search.options;
         let on = match switch {
             SearchSwitch::Case => o.case_sensitive,
@@ -190,7 +194,7 @@ impl WorkspaceView {
             .aria_toggled(on.into())
             .aria_label(name)
             .tooltip(spectrum_ui::tip(if on {
-                format!("{name} (on)")
+                spectrum_ui::tr_fill(cx, K::SwitchOn, &[("name", &name)])
             } else {
                 name.to_owned()
             }))
@@ -226,8 +230,8 @@ impl WorkspaceView {
             .filter(|(q, _)| *q == query)
             .map(|(_, f)| f);
         let title = match found {
-            Some(Ok(f)) => count_line(f),
-            _ => "In text".to_owned(),
+            Some(Ok(f)) => count_line(f, spectrum_ui::locale(cx)),
+            _ => spectrum_ui::tr(cx, K::InText).to_owned(),
         };
         let switches: Vec<AnyElement> = SWITCHES
             .iter()
@@ -252,10 +256,10 @@ impl WorkspaceView {
             .children(switches);
         let mut body: Vec<AnyElement> = Vec::new();
         match found {
-            None => body.push(quiet("Searching…".into()).into_any_element()),
+            None => body.push(quiet(spectrum_ui::tr(cx, K::Searching).into()).into_any_element()),
             Some(Err(err)) => body.push(quiet(err.clone().into()).into_any_element()),
             Some(Ok(f)) if f.files.is_empty() => {
-                body.push(quiet("No matches in the text".into()).into_any_element());
+                body.push(quiet(spectrum_ui::tr(cx, K::NoTextMatches).into()).into_any_element());
             }
             Some(Ok(f)) => {
                 for (fx, file) in f.files.iter().enumerate() {
@@ -263,11 +267,7 @@ impl WorkspaceView {
                 }
                 if f.truncated {
                     body.push(
-                        quiet(
-                            "Only the first 100 matches are listed. Type more to narrow the search."
-                                .into(),
-                        )
-                        .into_any_element(),
+                        quiet(spectrum_ui::tr(cx, K::First100Matches).into()).into_any_element(),
                     );
                 }
             }
@@ -388,9 +388,10 @@ mod tests {
             total_matches: 3,
             ..SearchResults::default()
         };
-        assert_eq!(count_line(&found), "In text · 3");
+        let en = spectrum_i18n::Locale::EnAu;
+        assert_eq!(count_line(&found, en), "In text · 3");
         found.truncated = true;
-        assert_eq!(count_line(&found), "In text · 3+");
+        assert_eq!(count_line(&found, en), "In text · 3+");
         assert_eq!(
             split_preview("é Aa Aa", &(3..5)),
             ("é ".into(), "Aa".into(), " Aa".into())

@@ -125,12 +125,26 @@ impl Segmented {
     }
 }
 
+/// A sidebar tab's name in the UI's language: Files, Research, To-dos.
+pub fn sidebar_tab_name(tab: SidebarTab, cx: &App) -> &'static str {
+    use spectrum_i18n::ui::Key;
+    crate::tr(
+        cx,
+        match tab {
+            SidebarTab::Files => Key::SidebarFiles,
+            SidebarTab::Research => Key::SidebarResearch,
+            SidebarTab::Todos => Key::SidebarTodos,
+        },
+    )
+}
+
 /// The left sidebar's tab strip (`.mk-tabs`): Files, Research, To-dos, each label in its calm
-/// pastel (plan Section 3).
+/// pastel (plan Section 3), in the UI's language.
 pub fn sidebar_tabs(
     id: impl Into<ElementId>,
     selected: SidebarTab,
     theme: &SpectrumTheme,
+    cx: &App,
 ) -> Segmented {
     let mut strip = Segmented::new(id);
     strip.fill = true;
@@ -140,7 +154,7 @@ pub fn sidebar_tabs(
         .unwrap_or(0);
     for tab in SidebarTab::ALL {
         strip.segments.push(Segment {
-            label: Some(tab.name().into()),
+            label: Some(sidebar_tab_name(tab, cx).into()),
             icon: None,
             name: None,
             colour: Some(theme.sidebar_tab(tab).text),
