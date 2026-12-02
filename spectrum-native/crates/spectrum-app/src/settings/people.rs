@@ -14,10 +14,11 @@ use spectrum_core::{AppPaths, UserNotice};
 use spectrum_git::github::{
     DevicePoll, GITHUB_API, GITHUB_WEB, GitHubAuth, start_device_sign_in, wait_for_device,
 };
+use spectrum_i18n::settings::Key as S;
 use spectrum_references::{Endpoints, Http, Zotero};
 use spectrum_theme::SpectrumTheme;
 use spectrum_ui::input::Input;
-use spectrum_ui::{PillButton, Tone, field_box, setting_row, status_chip, toggle};
+use spectrum_ui::{PillButton, Tone, field_box, setting_row, status_chip, toggle, tr, tr_fill};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -114,24 +115,20 @@ impl SettingsView {
                 cx.notify();
                 match polled {
                     Ok(Ok(DevicePoll::Token(token))) => this.github_token(token, window, cx),
-                    Ok(Ok(DevicePoll::Expired)) => Self::say(
-                        window,
-                        cx,
-                        &UserNotice::new("The code ran out", "Sign in again for a new one."),
-                        Tone::Error,
-                    ),
-                    Ok(Ok(DevicePoll::Denied)) => Self::say(
-                        window,
-                        cx,
-                        &UserNotice::new("GitHub said no", "The sign-in was refused on GitHub."),
-                        Tone::Error,
-                    ),
-                    Ok(Ok(DevicePoll::Failed(why))) if why != "Cancelled." => Self::say(
-                        window,
-                        cx,
-                        &UserNotice::new("Couldn’t sign in", why),
-                        Tone::Error,
-                    ),
+                    Ok(Ok(DevicePoll::Expired)) => {
+                        let notice =
+                            UserNotice::new(tr(cx, S::CodeExpired), tr(cx, S::CodeExpiredDetail));
+                        Self::say(window, cx, &notice, Tone::Error);
+                    }
+                    Ok(Ok(DevicePoll::Denied)) => {
+                        let notice =
+                            UserNotice::new(tr(cx, S::GitHubSaidNo), tr(cx, S::GitHubSaidNoDetail));
+                        Self::say(window, cx, &notice, Tone::Error);
+                    }
+                    Ok(Ok(DevicePoll::Failed(why))) if why != "Cancelled." => {
+                        let notice = UserNotice::new(tr(cx, S::CantSignIn), why);
+                        Self::say(window, cx, &notice, Tone::Error);
+                    }
                     Ok(Err(err)) => Self::say(window, cx, &err.notice(), Tone::Error),
                     _ => {}
                 }
@@ -187,8 +184,8 @@ impl SettingsView {
                         }
                         followed.note
                     }
-                    Ok(Err(err)) => format!("Couldn’t sync: {err}"),
-                    Err(err) => format!("Couldn’t sync: {err}"),
+                    Ok(Err(err)) => tr_fill(cx, S::CantSync, &[("error", &err)]),
+                    Err(err) => tr_fill(cx, S::CantSync, &[("error", &err)]),
                 });
                 cx.notify();
             });
@@ -254,7 +251,7 @@ impl SettingsView {
         let input = self.input(
             "computer-name",
             &name,
-            "This computer",
+            tr(cx, S::ThisComputer),
             false,
             commit,
             window,
@@ -263,7 +260,7 @@ impl SettingsView {
         setting_row(
             theme,
             field.label,
-            "How your other computers name this one, and what its backups to GitHub are called. Clear it to use the system’s name.",
+            tr(cx, S::ComputerNameHelp),
             found,
             field_box(theme, 220.).child(Input::new(&input).appearance(false)),
         )
@@ -279,7 +276,8 @@ impl SettingsView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let Some(status) = self.state.github.clone() else {
-            return setting_row(theme, field.label, "Looking…", found, div()).into_any_element();
+            return setting_row(theme, field.label, tr(cx, S::Looking), found, div())
+                .into_any_element();
         };
         if status.signed_in {
             let name = if status.name.is_empty() {
@@ -291,41 +289,50 @@ impl SettingsView {
                 .child(setting_row(
                     theme,
                     field.label,
-                    format!("Signed in as {name}"),
+                    tr_fill(cx, S::SignedInAs, &[("name", &name)]),
                     found,
-                    div().flex().gap(px(6.)).child(status_chip(theme, true, "Connected")).child(
-                        PillButton::secondary("github-out", "Sign out")
-                            .on_click(cx.listener(|this, _, _, cx| this.github_change(true, None, cx))),
-                    ),
+                    div()
+                        .flex()
+                        .gap(px(6.))
+                        .child(status_chip(theme, true, tr(cx, S::Connected)))
+                        .child(
+                            PillButton::secondary("github-out", tr(cx, S::SignOut)).on_click(
+                                cx.listener(|this, _, _, cx| this.github_change(true, None, cx)),
+                            ),
+                        ),
                 ))
                 .child(setting_row(
                     theme,
-                    "Keep my settings in a private repository",
-                    "Appearance, editor, spelling, shortcuts, personas, your own skills, the folders on Home and tag colours follow you in spectrum-settings on GitHub. API keys, tokens and folders on disk stay on each computer.",
+                    tr(cx, S::KeepSettingsRepo),
+                    tr(cx, S::KeepSettingsRepoHelp),
                     false,
-                    toggle("github-repo", status.settings_repo, "Keep my settings in a private repository", {
-                        let this = cx.entity().downgrade();
-                        move |on, _, cx: &mut App| {
-                            let on = *on;
-                            let _ = this.update(cx, |v, cx| v.github_change(false, Some(on), cx));
-                        }
-                    }),
+                    toggle(
+                        "github-repo",
+                        status.settings_repo,
+                        tr(cx, S::KeepSettingsRepo),
+                        {
+                            let this = cx.entity().downgrade();
+                            move |on, _, cx: &mut App| {
+                                let on = *on;
+                                let _ =
+                                    this.update(cx, |v, cx| v.github_change(false, Some(on), cx));
+                            }
+                        },
+                    ),
                 ))
                 .when(status.settings_repo, |d| {
                     let syncing = self.state.settings_sync == SettingsSync::Running;
                     let note = match &self.state.settings_sync {
-                        SettingsSync::Running => "Syncing…".to_owned(),
+                        SettingsSync::Running => tr(cx, S::Syncing).to_owned(),
                         SettingsSync::Said(said) => said.clone(),
-                        SettingsSync::Idle => {
-                            "Spectrum also syncs them at start and after each change".into()
-                        }
+                        SettingsSync::Idle => tr(cx, S::AlsoSyncs).into(),
                     };
                     d.child(setting_row(
                         theme,
-                        "Sync settings now",
+                        tr(cx, S::SyncSettingsNow),
                         note,
                         false,
-                        PillButton::secondary("github-sync-settings", "Sync now")
+                        PillButton::secondary("github-sync-settings", tr(cx, S::SyncNow))
                             .disabled(syncing)
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.sync_settings_now(window, cx);
@@ -344,7 +351,7 @@ impl SettingsView {
         let token = self.input(
             "github-token",
             "",
-            "Paste a token",
+            tr(cx, S::PasteToken),
             true,
             commit,
             window,
@@ -353,11 +360,11 @@ impl SettingsView {
         let device = self.state.device.clone();
         let mut out = div().child(setting_row(
             theme,
-            "Sign in with GitHub",
-            "Opens GitHub in your browser to enter a code",
+            tr(cx, S::SignInGitHub),
+            tr(cx, S::SignInGitHubHelp),
             found,
             match &device {
-                Some(_) => PillButton::secondary("github-cancel", "Cancel")
+                Some(_) => PillButton::secondary("github-cancel", tr(cx, S::Cancel))
                     .on_click(cx.listener(|this, _, _, cx| {
                         if let Some(c) = &this.state.device_cancel {
                             c.store(true, Ordering::Relaxed);
@@ -366,7 +373,7 @@ impl SettingsView {
                         cx.notify();
                     }))
                     .into_any_element(),
-                None => PillButton::primary("github-in", "Sign in")
+                None => PillButton::primary("github-in", tr(cx, S::SignIn))
                     .disabled(!status.device_sign_in)
                     .on_click(cx.listener(|this, _, window, cx| this.github_device(window, cx)))
                     .into_any_element(),
@@ -375,8 +382,8 @@ impl SettingsView {
         if let Some((code, uri)) = device {
             out = out.child(setting_row(
                 theme,
-                format!("Enter {code}"),
-                format!("at {uri}; Spectrum waits until you have"),
+                tr_fill(cx, S::EnterCode, &[("code", &code)]),
+                tr_fill(cx, S::EnterCodeAt, &[("uri", &uri)]),
                 true,
                 div()
                     .text_size(px(16.))
@@ -386,8 +393,8 @@ impl SettingsView {
         }
         out.child(setting_row(
             theme,
-            "Token",
-            "Or paste a fine-grained token with Contents read and write",
+            tr(cx, S::Token),
+            tr(cx, S::TokenHelp),
             false,
             field_box(theme, 220.).child(Input::new(&token).appearance(false)),
         ))
@@ -438,22 +445,22 @@ impl SettingsView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let Some(z) = self.state.zotero.clone() else {
-            return setting_row(theme, field.label, "Looking for Zotero…", found, div())
+            return setting_row(theme, field.label, tr(cx, S::LookingZotero), found, div())
                 .into_any_element();
         };
         let help = z.message.clone().unwrap_or_else(|| {
             let bbt = z.better_bibtex.as_ref().map_or_else(
-                || "without Better BibTeX".to_owned(),
+                || tr(cx, S::WithoutBbt).to_owned(),
                 |v| format!("Better BibTeX {v}"),
             );
             format!("Zotero {} · {bbt}", z.version)
         });
         let action = if z.authorised {
-            PillButton::secondary("zotero-forget", "Forget access").on_click(
+            PillButton::secondary("zotero-forget", tr(cx, S::ForgetAccess)).on_click(
                 cx.listener(|this, _, window, cx| this.zotero_authorise(true, window, cx)),
             )
         } else {
-            PillButton::primary("zotero-allow", "Allow in Zotero…")
+            PillButton::primary("zotero-allow", tr(cx, S::AllowZotero))
                 .disabled(!z.running)
                 .on_click(
                     cx.listener(|this, _, window, cx| this.zotero_authorise(false, window, cx)),
@@ -471,10 +478,10 @@ impl SettingsView {
                     .child(status_chip(
                         theme,
                         z.running,
-                        if z.running { "Running" } else { "Not open" },
+                        tr(cx, if z.running { S::Running } else { S::NotOpen }),
                     ))
                     .child(
-                        PillButton::secondary("zotero-check", "Check again")
+                        PillButton::secondary("zotero-check", tr(cx, S::CheckAgain))
                             .on_click(cx.listener(|this, _, _, cx| this.load_zotero(cx))),
                     )
                     .child(action),

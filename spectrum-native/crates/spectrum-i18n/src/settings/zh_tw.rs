@@ -593,6 +593,41 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::PersonasHelp => "每個對話各自選擇；每個角色會告訴助理與代理程式如何工作",
         Key::CreatePersona => "建立角色",
         Key::Instructions => "指示",
+        Key::CodeExpired => "代碼已過期",
+        Key::CodeExpiredDetail => "請重新登入以取得新的代碼。",
+        Key::GitHubSaidNo => "GitHub 拒絕了登入",
+        Key::GitHubSaidNoDetail => "這次登入在 GitHub 上遭到拒絕。",
+        Key::CantSignIn => "無法登入",
+        Key::CantSync => "無法同步：{error}",
+        Key::ThisComputer => "這台電腦",
+        Key::ComputerNameHelp => {
+            "你的其他電腦用來稱呼這台電腦的名稱，也是它備份到 GitHub 時使用的名稱。清除後會使用系統的名稱。"
+        }
+        Key::Looking => "正在查詢⋯",
+        Key::SignedInAs => "已以 {name} 登入",
+        Key::Connected => "已連線",
+        Key::SignOut => "登出",
+        Key::KeepSettingsRepo => "將我的設定保存在私人儲存庫中",
+        Key::KeepSettingsRepoHelp => {
+            "外觀、編輯器、拼字、快速鍵、角色、你自己的技能、首頁上的資料夾與標籤顏色，會透過 GitHub 上的 spectrum-settings 跟著你走。API 金鑰、權杖與磁碟上的資料夾則留在各台電腦上。"
+        }
+        Key::Syncing => "正在同步⋯",
+        Key::AlsoSyncs => "Spectrum 也會在啟動時及每次變更後同步",
+        Key::SyncSettingsNow => "立即同步設定",
+        Key::SyncNow => "立即同步",
+        Key::PasteToken => "貼上權杖",
+        Key::SignInGitHub => "使用 GitHub 登入",
+        Key::SignInGitHubHelp => "在瀏覽器中開啟 GitHub 以輸入代碼",
+        Key::SignIn => "登入",
+        Key::EnterCode => "輸入 {code}",
+        Key::EnterCodeAt => "請前往 {uri} 輸入；Spectrum 會等你完成",
+        Key::Token => "權杖",
+        Key::TokenHelp => "或貼上具有 Contents 讀寫權限的 fine-grained 權杖",
+        Key::LookingZotero => "正在尋找 Zotero⋯",
+        Key::WithoutBbt => "未安裝 Better BibTeX",
+        Key::ForgetAccess => "撤銷存取權",
+        Key::AllowZotero => "在 Zotero 中允許⋯",
+        Key::NotOpen => "未開啟",
         _ => return None,
     })
 }

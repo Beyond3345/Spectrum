@@ -1169,5 +1169,67 @@ crate::area! {
         CreatePersona,
         /// Personas › a persona's instructions field.
         Instructions,
+        /// GitHub › signing in with a code.
+        CodeExpired,
+        /// GitHub › signing in with a code.
+        CodeExpiredDetail,
+        /// GitHub › signing in with a code.
+        GitHubSaidNo,
+        /// GitHub › signing in with a code.
+        GitHubSaidNoDetail,
+        /// GitHub › signing in with a code.
+        CantSignIn,
+        /// GitHub › Sync settings now failed.
+        CantSync,
+        /// Projects › This computer's name: the field's placeholder.
+        ThisComputer,
+        /// Projects › This computer's name.
+        ComputerNameHelp,
+        /// GitHub: while the account is looked up.
+        Looking,
+        /// GitHub › Account.
+        SignedInAs,
+        /// A status chip: an account or provider connected.
+        Connected,
+        /// GitHub › Account's button.
+        SignOut,
+        /// GitHub › the settings repository's switch.
+        KeepSettingsRepo,
+        /// GitHub › the settings repository.
+        KeepSettingsRepoHelp,
+        /// GitHub › Sync settings now, while it runs.
+        Syncing,
+        /// GitHub › Sync settings now.
+        AlsoSyncs,
+        /// GitHub.
+        SyncSettingsNow,
+        /// GitHub › Sync settings now's button.
+        SyncNow,
+        /// GitHub › Token's field.
+        PasteToken,
+        /// GitHub.
+        SignInGitHub,
+        /// GitHub › Sign in with GitHub.
+        SignInGitHubHelp,
+        /// GitHub › Sign in with GitHub's button.
+        SignIn,
+        /// GitHub › signing in: the code to type.
+        EnterCode,
+        /// GitHub › signing in: where to type the code.
+        EnterCodeAt,
+        /// GitHub › a token's row.
+        Token,
+        /// GitHub › Token.
+        TokenHelp,
+        /// Zotero: while it looks.
+        LookingZotero,
+        /// Zotero › 'Zotero 7.0 · without Better BibTeX'.
+        WithoutBbt,
+        /// Zotero's button.
+        ForgetAccess,
+        /// Zotero's button.
+        AllowZotero,
+        /// Zotero: not running.
+        NotOpen,
     }
 }

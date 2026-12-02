@@ -646,5 +646,40 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::PersonasHelp => "Picked per chat; each tells the assistant and the agent how to work",
         Key::CreatePersona => "Create persona",
         Key::Instructions => "Instructions",
+        Key::CodeExpired => "The code ran out",
+        Key::CodeExpiredDetail => "Sign in again for a new one.",
+        Key::GitHubSaidNo => "GitHub said no",
+        Key::GitHubSaidNoDetail => "The sign-in was refused on GitHub.",
+        Key::CantSignIn => "Couldn’t sign in",
+        Key::CantSync => "Couldn’t sync: {error}",
+        Key::ThisComputer => "This computer",
+        Key::ComputerNameHelp => {
+            "How your other computers name this one, and what its backups to GitHub are called. Clear it to use the system’s name."
+        }
+        Key::Looking => "Looking…",
+        Key::SignedInAs => "Signed in as {name}",
+        Key::Connected => "Connected",
+        Key::SignOut => "Sign out",
+        Key::KeepSettingsRepo => "Keep my settings in a private repository",
+        Key::KeepSettingsRepoHelp => {
+            "Appearance, editor, spelling, shortcuts, personas, your own skills, the folders on Home and tag colours follow you in spectrum-settings on GitHub. API keys, tokens and folders on disk stay on each computer."
+        }
+        Key::Syncing => "Syncing…",
+        Key::AlsoSyncs => "Spectrum also syncs them at start and after each change",
+        Key::SyncSettingsNow => "Sync settings now",
+        Key::SyncNow => "Sync now",
+        Key::PasteToken => "Paste a token",
+        Key::SignInGitHub => "Sign in with GitHub",
+        Key::SignInGitHubHelp => "Opens GitHub in your browser to enter a code",
+        Key::SignIn => "Sign in",
+        Key::EnterCode => "Enter {code}",
+        Key::EnterCodeAt => "at {uri}; Spectrum waits until you have",
+        Key::Token => "Token",
+        Key::TokenHelp => "Or paste a fine-grained token with Contents read and write",
+        Key::LookingZotero => "Looking for Zotero…",
+        Key::WithoutBbt => "without Better BibTeX",
+        Key::ForgetAccess => "Forget access",
+        Key::AllowZotero => "Allow in Zotero…",
+        Key::NotOpen => "Not open",
     }
 }
