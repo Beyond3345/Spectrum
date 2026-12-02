@@ -136,3 +136,34 @@ fn every_case_2_8_wrote_is_written_the_same() {
         );
     }
 }
+
+/// Every word a preset shows has a `diagram::form` key, so it shows in the UI's language; the
+/// symbols, units and numbers stay as they are.
+#[test]
+fn every_preset_label_has_a_key() {
+    let symbols = ["σx", "σy", "σz", "τxy", "g", "a", "b", "m", "cm", "mm"];
+    let has_key = |en: &str| {
+        symbols.contains(&en)
+            || (en.starts_with('a') && en.chars().count() == 3)
+            || en.parse::<f64>().is_ok()
+            || Key::ALL.iter().any(|k| k.text(Locale::EnAu) == en)
+    };
+    let mut missing = Vec::new();
+    for id in STRUCTURES.iter().chain(&MATHS) {
+        let preset = preset_for(id).unwrap();
+        for field in &preset.fields {
+            let mut words = vec![field.label.as_str()];
+            words.extend(field.group);
+            words.extend(field.args.iter().map(|(_, v)| v.as_str()));
+            if let Kind::Choice(options) = &field.kind {
+                words.extend(options.iter().map(|(_, label)| label.as_str()));
+            }
+            missing.extend(words.into_iter().filter(|w| !has_key(w)));
+        }
+    }
+    for (_, label, choices) in CONVENTIONS {
+        let words = std::iter::once(label).chain(choices.iter().map(|c| c.1));
+        missing.extend(words.filter(|w| !w.is_empty() && !has_key(w)));
+    }
+    assert!(missing.is_empty(), "no form key for {missing:?}");
+}

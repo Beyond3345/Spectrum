@@ -32,6 +32,7 @@ mod transformation;
 mod writer;
 
 use crate::format::{DiagramCode, DiagramLanguage, Drawing};
+use crate::i18n::{t, tf};
 use crate::scene::{GridSpec, Pt, Scene};
 use crate::studio::{
     ComposerDefaults, Field, FieldKind, FieldValue, ParseError, Parsed, RawBlock, StudioError,
@@ -40,6 +41,32 @@ use crate::studios::kit::P;
 use crate::studios::kit::handwork::{hand_edits, picture_of, with_hand_edits};
 use presets::{Kind, Preset, preset_for};
 use serde_json::{Map, Value, json};
+use spectrum_ui::i18n::{Locale, Message, diagram::form::Key, fill};
+use std::fmt::Display;
+
+/// `en`'s words in the UI's locale: the `K` key whose en-AU words they are; words with no key
+/// (a symbol, a unit) show as they are.
+pub(crate) fn words<K: Message>(en: &str) -> &str {
+    // ponytail: a scan of K::ALL per label; a map per area if it ever shows in a profile
+    K::ALL
+        .iter()
+        .find(|k| k.text(Locale::EnAu) == en)
+        .map_or(en, |k| crate::i18n::t(*k))
+}
+
+/// A preset field's label in the UI's locale, its `{name}`s filled.
+fn label_of(field: &presets::FormField) -> String {
+    let args: Vec<(&str, &str)> = field
+        .args
+        .iter()
+        .map(|(name, value)| (*name, words::<Key>(value)))
+        .collect();
+    let args: Vec<(&str, &dyn Display)> = args
+        .iter()
+        .map(|(name, value)| (*name, value as &dyn Display))
+        .collect();
+    fill(words::<Key>(&field.label), &args)
+}
 
 /// The presets on Structures & Mechanics' Mohr's Circle and Fluid Statics sub-tabs.
 pub(crate) const STRUCTURES: [&str; 5] = ["mohr", "gate", "manometer", "tank", "floating"];
@@ -115,7 +142,7 @@ fn own_code(drawing: &Drawing) -> Result<DiagramCode, StudioError> {
             .get("preset")
             .and_then(Value::as_str)
             .unwrap_or("?");
-        StudioError::Unsupported(format!("This build of Spectrum has no form called {name}."))
+        StudioError::Unsupported(tf(Key::NoSuchForm, &[("name", &name)]))
     })?;
     Ok((preset.draw)(&preset.values_of(values_of(drawing)), drawing.style()).code)
 }
@@ -134,11 +161,7 @@ pub(crate) fn to_code(drawing: &Drawing, raw: &[RawBlock]) -> Result<DiagramCode
 /// Code typed over a form: Venn reads circles/regions back into `values`; every other form keeps
 /// its fields and saves what was typed as the difference from its own picture.
 pub(crate) fn parse(picture: &str, current: Option<&Drawing>) -> Result<Parsed, ParseError> {
-    let current = current.ok_or_else(|| {
-        ParseError::new(
-            "A form's figure is worked out from its fields; start one from the gallery.",
-        )
-    })?;
+    let current = current.ok_or_else(|| ParseError::new(t(Key::FormFromGallery)))?;
     if preset_id(current) == Some(crate::studios::venn::PRESET) {
         let typed = picture_of(picture);
         let parsed = crate::studios::venn::parse(&typed);
@@ -222,7 +245,7 @@ fn options(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
     pairs
         .iter()
         .filter(|(value, _)| !value.is_empty())
-        .map(|(value, label)| ((*value).to_owned(), (*label).to_owned()))
+        .map(|(value, label)| ((*value).to_owned(), words::<Key>(label).to_owned()))
         .collect()
 }
 
@@ -237,28 +260,34 @@ pub(crate) fn fields(drawing: &Drawing) -> Vec<Field> {
         .iter()
         .filter(|field| field.is_shown(&values))
         .map(|field| {
+            let label = label_of(field);
             let (label, kind, value) = match &field.kind {
                 Kind::Number { unit, .. } => (
                     if unit.is_empty() {
-                        field.label.clone()
+                        label
                     } else {
-                        format!("{} ({unit})", field.label)
+                        format!("{label} ({unit})")
                     },
                     FieldKind::Number,
                     FieldValue::Number(values.num(&field.key)),
                 ),
                 Kind::Text => (
-                    field.label.clone(),
+                    label,
                     FieldKind::Text,
                     FieldValue::Text(values.text(&field.key)),
                 ),
                 Kind::Choice(choices) => (
-                    field.label.clone(),
-                    FieldKind::Choice(choices.clone()),
+                    label,
+                    FieldKind::Choice(
+                        choices
+                            .iter()
+                            .map(|(value, label)| (value.clone(), words::<Key>(label).to_owned()))
+                            .collect(),
+                    ),
                     FieldValue::Text(values.text(&field.key)),
                 ),
                 Kind::Switch => (
-                    field.label.clone(),
+                    label,
                     FieldKind::Toggle,
                     FieldValue::On(values.on(&field.key)),
                 ),
@@ -268,7 +297,7 @@ pub(crate) fn fields(drawing: &Drawing) -> Vec<Field> {
                 label,
                 kind,
                 value,
-                fold: field.group,
+                fold: field.group.map(words::<Key>),
             }
         })
         .collect();
@@ -277,7 +306,7 @@ pub(crate) fn fields(drawing: &Drawing) -> Vec<Field> {
         if let Some(value) = style.get(key) {
             out.push(Field {
                 id: format!("{STYLE}{key}"),
-                label: label.to_owned(),
+                label: words::<Key>(label).to_owned(),
                 kind: FieldKind::Choice(options(&choices)),
                 value: FieldValue::Text(value.as_str().unwrap_or_default().to_owned()),
                 fold: None,
@@ -289,7 +318,7 @@ pub(crate) fn fields(drawing: &Drawing) -> Vec<Field> {
     if preset.conventions.contains(&"siUnits") {
         out.push(Field {
             id: format!("{STYLE}siUnits"),
-            label: "Write units with siunitx".to_owned(),
+            label: t(Key::SiUnits).to_owned(),
             kind: FieldKind::Toggle,
             value: FieldValue::On(style.get("siUnits") == Some(&Value::Bool(true))),
             fold: None,
