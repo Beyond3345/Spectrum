@@ -621,9 +621,10 @@ fn command_doc(cmd: &Cmd, locale: Locale) -> String {
     } else {
         T::FromPackage.fill(locale, &[("package", &cmd.pkg)])
     };
+    let note = T::CommandNote.fill(locale, &[("mode", &mode), ("from", &from)]);
     match &cmd.glyph {
-        Some(glyph) => format!("{glyph}\n{mode} {from}"),
-        None => format!("{mode} {from}"),
+        Some(glyph) => format!("{glyph}\n{note}"),
+        None => note,
     }
 }
 

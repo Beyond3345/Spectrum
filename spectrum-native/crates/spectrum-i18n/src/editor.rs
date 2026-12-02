@@ -81,6 +81,8 @@ crate::area! {
         FromLatex,
         /// A LaTeX command's completion note: a package's.
         FromPackage,
+        /// A LaTeX command's completion note: where it works, then where it comes from.
+        CommandNote,
         /// The spelling menu's title.
         NotInDictionary,
         /// A spelling underline's hover.

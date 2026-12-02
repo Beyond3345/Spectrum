@@ -44,6 +44,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::WorksInBoth => "用於數學與文字模式。",
         Key::FromLatex => "來自 LaTeX 本身。",
         Key::FromPackage => "來自 {package} 套件。",
+        Key::CommandNote => "{mode}{from}",
         Key::NotInDictionary => "「{word}」不在字典中",
         Key::NotInDictionaryHover => "「{word}」不在字典中。按右鍵即可查看建議。",
         Key::AddToUserDictionary => "加入你的字典",

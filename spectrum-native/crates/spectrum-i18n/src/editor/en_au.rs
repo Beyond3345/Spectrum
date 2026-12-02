@@ -39,6 +39,7 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::WorksInBoth => "Works in maths and text.",
         Key::FromLatex => "From LaTeX itself.",
         Key::FromPackage => "From the {package} package.",
+        Key::CommandNote => "{mode} {from}",
         Key::NotInDictionary => "“{word}” isn’t in the dictionary",
         Key::NotInDictionaryHover => {
             "“{word}” isn’t in the dictionary. Right-click for suggestions."
