@@ -7,6 +7,8 @@ This file records the changes in Spectrum. Version 1.0.0 is the first release of
 ### Fixed
 
 - Windows: in-app self-update now succeeds and relaunches when Spectrum is installed in `%LOCALAPPDATA%\Spectrum` (the default 2.8.x upgrade folder) instead of refusing the folder as protected app data; setup logs and `--remove-data` now target `%LOCALAPPDATA%\com.beyond3345.spectrum`
+- Windows: project paths saved in `registry.json` and matched when opening files from Explorer now strip Windows `\\?\` verbatim prefixes so existing 2.8.x projects are recognised cleanly and Show in Explorer works reliably
+- Windows: unified Explorer "Open with" registration on `Beyond3345.Spectrum.Document` with an unquoted `DefaultIcon` path and cleaned up the legacy `Spectrum.Document` ProgID on uninstall
 
 ## 3.0.1 (2 December 2026)
 

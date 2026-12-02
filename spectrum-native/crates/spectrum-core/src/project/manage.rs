@@ -171,7 +171,7 @@ pub fn relocate_project(
     refused: &[PathBuf],
 ) -> Result<(PathBuf, ProjectMeta), CoreError> {
     const TITLE: &str = "Couldn’t use that folder";
-    let root = fs::canonicalize(folder)
+    let root = crate::paths::real_path(folder)
         .map_err(|_| CoreError::refused(TITLE, "That folder doesn’t exist."))?;
     if !root.is_dir() {
         return Err(CoreError::refused(
@@ -179,7 +179,7 @@ pub fn relocate_project(
             "That path is a file, not a folder.",
         ));
     }
-    let real = |p: &PathBuf| fs::canonicalize(p).unwrap_or_else(|_| p.clone());
+    let real = |p: &PathBuf| crate::paths::real_path(p).unwrap_or_else(|_| p.clone());
     if root.parent().is_none() || refused.iter().map(real).any(|r| r == root) {
         return Err(CoreError::refused(
             TITLE,
@@ -366,7 +366,8 @@ pub fn check_open_folder(
     home: &Path,
     sync_roots: &[crate::paths::SyncRoot],
 ) -> Result<PathBuf, CoreError> {
-    let root = fs::canonicalize(folder).map_err(|e| CoreError::io("couldn’t find", folder, e))?;
+    let root =
+        crate::paths::real_path(folder).map_err(|e| CoreError::io("couldn’t find", folder, e))?;
     let reject = |detail: String| CoreError::refused("Couldn’t open the folder", detail);
     if !root.is_dir()
         || root.parent().is_none()
@@ -417,7 +418,7 @@ pub fn check_open_folder(
 }
 
 pub(super) fn real_or_original(path: &Path) -> PathBuf {
-    fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+    crate::paths::real_path(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
 fn holds_project(root: &Path, depth: u8, deadline: std::time::Instant) -> bool {

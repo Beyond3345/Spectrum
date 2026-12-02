@@ -220,12 +220,16 @@ pub(super) fn set_associations(user: &RegKey, directory: &Path, enabled: bool) -
             }
             let path = Path::new(extension).join("OpenWithProgids");
             match classes.open_subkey_with_flags(path, KEY_WRITE) {
-                Ok(key) => gone(key.delete_value(PROG_ID))?,
+                Ok(key) => {
+                    gone(key.delete_value(PROG_ID))?;
+                    gone(key.delete_value("Spectrum.Document"))?;
+                }
                 Err(error) if error.kind() == io::ErrorKind::NotFound => {}
                 Err(error) => return Err(error),
             }
         }
         gone(classes.delete_subkey_all(PROG_ID))?;
+        gone(classes.delete_subkey_all("Spectrum.Document"))?;
     }
     // SAFETY: SHCNF_IDLIST allows null item pointers for a global association notification.
     unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None) };

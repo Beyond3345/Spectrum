@@ -199,7 +199,7 @@ impl Templates {
     }
 
     fn drafts_dir(&self) -> PathBuf {
-        fs::canonicalize(&self.drafts).unwrap_or_else(|_| self.drafts.clone())
+        crate::paths::real_path(&self.drafts).unwrap_or_else(|_| self.drafts.clone())
     }
 
     /// The working copies of template `id` still on disk.
@@ -218,7 +218,8 @@ impl Templates {
 
     /// A working copy's folder and metadata. Only a folder in the drafts folder counts, as Done deletes it.
     fn draft_of(&self, root: &Path) -> Result<(PathBuf, ProjectMeta), CoreError> {
-        let root = fs::canonicalize(root).map_err(|e| CoreError::io("couldn't find", root, e))?;
+        let root =
+            crate::paths::real_path(root).map_err(|e| CoreError::io("couldn't find", root, e))?;
         let meta = read_meta(&root)?.ok_or(CoreError::NotATemplateDraft)?;
         if meta.template_draft.is_none() || root.parent() != Some(self.drafts_dir().as_path()) {
             return Err(CoreError::NotATemplateDraft);
@@ -339,7 +340,8 @@ impl Templates {
         if category == "all" || !self.list().categories.iter().any(|c| c.id == category) {
             return Err(CoreError::TemplateNeedsSection);
         }
-        let root = fs::canonicalize(root).map_err(|e| CoreError::io("couldn't find", root, e))?;
+        let root =
+            crate::paths::real_path(root).map_err(|e| CoreError::io("couldn't find", root, e))?;
         let meta = read_meta(&root)?.unwrap_or_default();
         let id = self.new_folder(&name)?;
         let dest = self.dir.join(&id);

@@ -58,7 +58,7 @@ pub fn open_file(
     if !file.is_absolute() {
         return Err(refused("Open a file using its full path."));
     }
-    let file = fs::canonicalize(file).map_err(|_| refused("That file doesn’t exist."))?;
+    let file = crate::paths::real_path(file).map_err(|_| refused("That file doesn’t exist."))?;
     if !openable(&file) || !file.is_file() {
         return Err(refused(
             "Spectrum opens LaTeX, BibTeX, Typst and Markdown files.",
@@ -106,7 +106,7 @@ pub fn open_file(
         }
         None => own.clone(),
     };
-    let canonical = |p: &Path| fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    let canonical = |p: &Path| crate::paths::real_path(p).unwrap_or_else(|_| p.to_path_buf());
     let refused_real: Vec<PathBuf> = refused_folders.iter().map(|p| canonical(p)).collect();
     let candidates = if folder == own {
         vec![own.clone()]

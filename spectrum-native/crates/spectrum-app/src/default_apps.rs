@@ -203,7 +203,7 @@ mod imp {
     use crate::win32::{associations_changed, reg_get, reg_set};
     use std::path::Path;
 
-    const PROGID: &str = "Spectrum.Document";
+    const PROGID: &str = "Beyond3345.Spectrum.Document";
     const CLASSES: &str = r"Software\Classes";
 
     /// The command Explorer runs for this copy.
@@ -221,10 +221,9 @@ mod imp {
         if reg_get(&open, None).as_deref() == Some(command.as_str()) {
             return;
         }
-        let icon = command
-            .split(" \"%1\"")
-            .next()
-            .map(|exe| format!("{exe},0"));
+        let icon = std::env::current_exe()
+            .ok()
+            .map(|exe| format!("{},0", exe.display()));
         let mut written = reg_set(
             &format!(r"{CLASSES}\{PROGID}"),
             None,

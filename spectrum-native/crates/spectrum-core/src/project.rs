@@ -284,7 +284,8 @@ pub fn create_project(
         return Err(CoreError::NotAbsolute(parent.to_path_buf()));
     }
     fs::create_dir_all(parent).map_err(|e| CoreError::io("couldn't create", parent, e))?;
-    let parent = fs::canonicalize(parent).map_err(|e| CoreError::io("couldn't find", parent, e))?;
+    let parent =
+        crate::paths::real_path(parent).map_err(|e| CoreError::io("couldn't find", parent, e))?;
     let display: String = name.trim().chars().take(200).collect();
     let display = if display.is_empty() {
         "Untitled".to_owned()
@@ -327,7 +328,8 @@ pub fn open_folder(
     registry_file: &Path,
     folder: &Path,
 ) -> Result<(PathBuf, ProjectMeta), CoreError> {
-    let root = fs::canonicalize(folder).map_err(|e| CoreError::io("couldn't find", folder, e))?;
+    let root =
+        crate::paths::real_path(folder).map_err(|e| CoreError::io("couldn't find", folder, e))?;
     if !root.is_dir() {
         return Err(CoreError::io(
             "couldn't open",
