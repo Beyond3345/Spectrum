@@ -6,6 +6,7 @@ This file records the changes in Spectrum. Version 1.0.0 is the first release of
 
 ### Fixed
 
+- Editor: right-clicking a spelling or grammar squiggle now opens only the spelling/grammar fix menu instead of opening the general Cut/Copy/Paste context menu on top of it
 - Windows: in-app self-update now renames existing files aside before placing updated files (clearing read-only attributes and retrying transient locks for up to 4 s), preventing `Access is denied (os error 5)` rollbacks when a helper process or Defender still holds a handle
 - Windows: prevented double-clicking "Restart to Update" from spawning two competing setup processes
 
