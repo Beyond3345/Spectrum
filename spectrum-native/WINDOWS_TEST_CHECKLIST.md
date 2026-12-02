@@ -480,3 +480,17 @@ GitHub signed in), so the upgrade path is real. Tick each box; note anything odd
 - [ ] On a fresh install, Settings › Editor › Show the maths at the cursor is off; turned on, an `align*` preview hugs the maths with no left gap.
 - [ ] A very wide equation scales down inside the card.
 - [ ] Near the bottom of the window, the popover shows above the line.
+
+## Traditional Chinese UI (zh-TW)
+
+Set Windows' display language to 中文（台灣）, or pick 介面語言 › 中文（台灣） in Settings › Appearance.
+
+- [ ] Language Auto follows the Windows display language; switching in Settings changes the window at once, with no restart.
+- [ ] Chinese draws in Microsoft JhengHei UI with nothing clipped top or bottom in 20–28 px controls (chips, tabs, buttons) at 100%, 125% and 150%.
+- [ ] Installer on zh-TW Windows: the Install, Update, Repair and Uninstall pages read in Chinese with nothing clipped at 100–150%; the "still open" (`--update --pid`) and "folder in use" errors read in Chinese. On en-US Windows the installer is unchanged English in Segoe UI.
+- [ ] 資源回收筒 and 檔案總管 appear wherever the Bin and File Explorer are named, including "Move to the Recycle Bin" in an agent review.
+- [ ] The Win + . emoji hint and the not-saved dialog's OK button read in Chinese.
+- [ ] Settings: the Opening files instructions, DPAPI key labels, MCP footer, and the agents' Windows sandbox and network rows.
+- [ ] Local agents: the Windows notice, the Direct fallback notice, and a Node agent's open-access notice.
+- [ ] Notices: record Alt+F4 as a shortcut (clash message), Test connection with a bad key, move a project into OneDrive, a Typst timeout, and Settings › System check rows.
+- [ ] A Traditional Chinese template (中文報告／論文) compiles with Microsoft JhengHei and shows no missing-glyph boxes.

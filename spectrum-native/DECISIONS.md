@@ -1247,3 +1247,24 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
 387. **Phase 1 leaves English in place elsewhere**: the shell, the other Settings panes' rows, the editor, PDF, agents,
      research, diagram, setup and notices have skeleton areas with a few real entries; their sessions move the rest.
      The palette's "Settings: …" rows keep en-AU pane names until the shell area is done.
+388. **One word per idea across areas**: 存放庫 for repository (research and notices used it; Settings' 儲存庫 changed) and
+     沙箱 for sandbox (Taiwan Windows says Windows 沙箱; the notices' 沙盒 changed). About 55 sessions' terms joined
+     GLOSSARY.md.
+389. **Library crates get their words without gpui**: each library's errors keep an English `Display` for the logs and add
+     `words()`/`notice()` taking a `Locale`; the app shows those. spectrum-ai depends on spectrum-i18n for this.
+     `spectrum_app::locale::current()` serves file operations that run with no `App`.
+390. **Text a model or a file reads stays English**: tool results and errors that go back to agents, web-search errors,
+     Translate's target-language names, "Pasted picture", checkpoint labels, the outline data Insights parses, to-dos'
+     starter groups (saved and matched by name), generated LaTeX/TikZ/Typst, and the logs. Only what the person reads moves.
+391. **Five Traditional Chinese starters** (zh-tw-document, zh-tw-report-thesis, zh-tw-slides in XeLaTeX + xeCJK with a
+     PingFang TC → Microsoft JhengHei → Noto CJK TC fallback; typst-zh-tw-document and typst-zh-tw-report) are listed
+     first under zh-TW and keep en-AU manifest text, translated through the shell's template lookup. The Typst ones list
+     only the bundled Noto Serif TC (Typst warns once per missing family), and the Typst report cites Knuth because
+     Typst's zh-TW CSL renders "2nd edition" as "2nd 本".
+392. **The Windows installer resolves Auto itself** (`UiLanguage::Auto.resolve(system_languages)`), draws zh-TW in
+     Microsoft JhengHei UI and ellipsises its subtitle and status lines (`SS_ENDELLIPSIS`); its log stays English.
+393. **The Diagram Composer translates by lookup**: `i18n::words::<K>(en)` maps a studio's en-AU label to its zh-TW one
+     and `catalogue` falls back from gallery to circuits keys, so the starters, palettes and presets keep their en-AU
+     data. Tests fail when a shown label has no key. Generated code, symbols, units and TikZ arrow names stay as written.
+394. **Gallery cards clamp descriptions to two lines with an ellipsis** (was a hard cut), and long zh-TW labels use
+     `min_w` + `whitespace_nowrap` rather than fixed widths.
