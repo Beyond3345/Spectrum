@@ -2,6 +2,8 @@
 //! transistors, gates, ground and supplies, text, wires and dots), with anything it doesn't know
 //! kept verbatim as a raw block after the element it followed.
 
+use crate::i18n::t;
+use spectrum_ui::i18n::diagram::circuits::Key as K;
 use super::super::model::{CircuitModel, Element, End, Mark, NodePart, PathPart, Wire};
 use super::{AFTER, BEFORE};
 use crate::draw::P;
@@ -415,12 +417,12 @@ pub fn parse(picture: &str, current: Option<&CircuitModel>) -> Result<Parsed, Pa
     let open = all
         .iter()
         .position(|line| line.trim_start().starts_with("#zap.circuit("))
-        .ok_or_else(|| ParseError::new("The picture has to open with #zap.circuit({."))?;
+        .ok_or_else(|| ParseError::new(t(K::ZapMustOpen)))?;
     let close = all
         .iter()
         .rposition(|line| line.trim() == "})")
         .filter(|close| *close > open)
-        .ok_or_else(|| ParseError::new("The picture has to end with }).").at(all.len().max(1)))?;
+        .ok_or_else(|| ParseError::new(t(K::ZapMustEnd)).at(all.len().max(1)))?;
 
     let mut raw: Vec<(String, String)> = Vec::new();
     let mut model = CircuitModel {

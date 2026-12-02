@@ -10,6 +10,8 @@ mod parse;
 
 pub use parse::{looks_like_zap, parse};
 
+use crate::i18n::t;
+use spectrum_ui::i18n::diagram::circuits::Key as K;
 use super::geometry::{Locator, placeholder_shape};
 use super::model::{
     CircuitModel, Element, End, Mark, NodePart, PathPart, SubCircuitPart, Wire, part,
@@ -641,9 +643,7 @@ pub fn code(
     typst_version: &str,
 ) -> Result<DiagramCode, StudioError> {
     let flat = subcircuits::flattened(model, &placeholder_shape).ok_or_else(|| {
-        StudioError::Unsupported(
-            "A sub-circuit that contains itself can't be written for Typst.".into(),
-        )
+        StudioError::Unsupported(t(K::SelfContaining).into())
     })?;
     let version = zap_for(typst_version);
     let mut writer = Writer::new(&flat, version);

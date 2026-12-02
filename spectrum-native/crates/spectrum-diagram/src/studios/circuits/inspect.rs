@@ -3,6 +3,8 @@
 //! Every name and letter is a text field, a value is a siunitx field (N19), and a part only shows
 //! the flips that change it (N22).
 
+use crate::i18n::{t, tf, words};
+use spectrum_ui::i18n::diagram::circuits::Key as K;
 use super::code::clean_name;
 use super::geometry::{Locator, ShapeOf, path_frame, wire_path};
 use super::labels::{plus_at_start, side_name};
@@ -14,10 +16,6 @@ use crate::draw::{P, sets};
 use crate::studio::{Field, FieldKind, FieldValue, Inspector};
 use serde_json::Value;
 
-/// The fold a part's quieter rows sit in.
-const MORE: &str = "Voltage, current and more";
-const WIRE_MARKS: &str = "Current and flow";
-const PINS: &str = "IC package pin numbers";
 
 fn row(
     id: impl Into<String>,
@@ -25,9 +23,11 @@ fn row(
     kind: FieldKind,
     value: FieldValue,
 ) -> Field {
+    // a label from the tables or the catalogue in the UI's language
+    let label = label.into();
     Field {
         id: id.into(),
-        label: label.into(),
+        label: words::<K>(&label).to_owned(),
         kind,
         value,
         fold: None,
@@ -55,7 +55,7 @@ fn choice(
 ) -> Field {
     let options = options
         .iter()
-        .map(|(v, l)| ((*v).to_owned(), (*l).to_owned()))
+        .map(|(v, l)| ((*v).to_owned(), words::<K>(l).to_owned()))
         .collect();
     row(
         id,
@@ -102,6 +102,11 @@ const LIQUIDS: [(&str, &str); 4] = [
     ("mercury", "Mercury"),
 ];
 
+/// A mark's three row names (its text, its side and its direction) in the UI's language.
+fn names(keys: [K; 3]) -> [String; 3] {
+    keys.map(|key| t(key).to_owned())
+}
+
 /// What a mark's last row sets.
 #[derive(Clone, Copy)]
 enum MarkKind<'a> {
@@ -115,7 +120,7 @@ enum MarkKind<'a> {
 /// direction is Flip polarity.
 fn mark_rows(
     id: &str,
-    label: &str,
+    [label, side_label, dir_label]: [String; 3],
     mark: Option<&Mark>,
     u: P,
     kind: MarkKind,
@@ -128,7 +133,7 @@ fn mark_rows(
         text(id, label, mark.map(|m| m.text.as_str())),
         choice(
             format!("{id}Side"),
-            format!("{label} side"),
+            side_label,
             &[("", "Default side"), ("^", above), ("_", below)],
             side,
         ),
@@ -136,10 +141,10 @@ fn mark_rows(
     rows.push(match kind {
         MarkKind::Voltage(voltage_dir) => toggle(
             format!("{id}Flip"),
-            "Flip polarity",
+            t(K::FlipPolarity),
             !plus_at_start(voltage_dir, dir),
         ),
-        MarkKind::Arrow => choice(format!("{id}Dir"), format!("{label} direction"), &DIRS, dir),
+        MarkKind::Arrow => choice(format!("{id}Dir"), dir_label, &DIRS, dir),
     });
     rows.into_iter().map(|r| folded(r, fold)).collect()
 }
@@ -168,7 +173,7 @@ fn option_rows(part: &CataloguePart, options: &[String]) -> Vec<Field> {
                 .unwrap_or(level.start);
             row(
                 format!("level:{key}"),
-                format!("{} (cm)", level.label),
+                tf(K::LevelCm, &[("label", &words::<K>(&level.label))]),
                 FieldKind::Number,
                 FieldValue::Number(value),
             )
@@ -218,16 +223,16 @@ fn liquid_key(i: usize) -> String {
 fn path_rows(el: &PathPart, part: &CataloguePart, u: P, style: &CircuitStyle) -> Vec<Field> {
     let mut rows = Vec::new();
     if part.text {
-        rows.push(text("text", "Text", el.text.as_deref()));
+        rows.push(text("text", t(K::Text), el.text.as_deref()));
     }
     rows.push(text(
         "label",
-        "Label",
+        t(K::Label),
         el.label.as_ref().map(|l| l.text.as_str()),
     ));
     rows.push(choice(
         "labelSide",
-        "Label side",
+        t(K::LabelSide),
         &[("", side_name(u, 1)), ("_", side_name(u, -1))],
         el.label
             .as_ref()
@@ -236,63 +241,64 @@ fn path_rows(el: &PathPart, part: &CataloguePart, u: P, style: &CircuitStyle) ->
     ));
     rows.push(row(
         "value",
-        "Value",
+        t(K::Value),
         FieldKind::Value,
         FieldValue::Text(el.value.clone().unwrap_or_default()),
     ));
     let voltage = MarkKind::Voltage(style.voltage_dir);
     rows.extend(mark_rows(
         "voltage",
-        "Voltage",
+        names([K::MarkVoltage, K::MarkVoltageSide, K::MarkVoltageSide]),
         el.voltage.as_ref(),
         u,
         voltage,
-        MORE,
+        t(K::FoldMore),
     ));
     rows.extend(mark_rows(
         "current",
-        "Current",
+        names([K::MarkCurrent, K::MarkCurrentSide, K::MarkCurrentDirection]),
         el.current.as_ref(),
         u,
         MarkKind::Arrow,
-        MORE,
+        t(K::FoldMore),
     ));
     rows.extend(mark_rows(
         "flow",
-        "Flow",
+        names([K::MarkFlow, K::MarkFlowSide, K::MarkFlowDirection]),
         el.flow.as_ref(),
         u,
         MarkKind::Arrow,
-        MORE,
+        t(K::FoldMore),
     ));
     let (from, to) = el.poles.clone().unwrap_or_default();
+    let more = t(K::FoldMore);
     rows.push(folded(
-        choice("poleStart", "Pole at the start", &POLES, Some(&from)),
-        MORE,
+        choice("poleStart", t(K::PoleStart), &POLES, Some(&from)),
+        more,
     ));
     rows.push(folded(
-        choice("poleEnd", "Pole at the end", &POLES, Some(&to)),
-        MORE,
+        choice("poleEnd", t(K::PoleEnd), &POLES, Some(&to)),
+        more,
     ));
     // only the flips that change how this part looks (N22)
     if part.mirrors() {
-        let mirror = toggle("mirror", "Mirror (flip across the wire)", el.mirror);
-        rows.push(folded(mirror, MORE));
+        let mirror = toggle("mirror", t(K::Mirror), el.mirror);
+        rows.push(folded(mirror, more));
     }
     if part.inverts() {
-        let invert = toggle("invert", "Invert (turn end for end)", el.invert);
-        rows.push(folded(invert, MORE));
+        let invert = toggle("invert", t(K::Invert), el.invert);
+        rows.push(folded(invert, more));
     }
     rows.push(folded(
         row(
             "size",
-            "Size (%)",
+            t(K::SizePercent),
             FieldKind::Number,
             FieldValue::Number((el.size.unwrap_or(1.) * 100.).round()),
         ),
-        MORE,
+        more,
     ));
-    rows.push(folded(text("name", "Name", el.name.as_deref()), MORE));
+    rows.push(folded(text("name", t(K::Name), el.name.as_deref()), more));
     rows.extend(option_rows(part, &el.options));
     rows
 }
@@ -300,53 +306,57 @@ fn path_rows(el: &PathPart, part: &CataloguePart, u: P, style: &CircuitStyle) ->
 fn node_rows(el: &NodePart, part: &CataloguePart) -> Vec<Field> {
     let mut rows = Vec::new();
     if part.text {
-        rows.push(text("text", "Text", el.text.as_deref()));
+        rows.push(text("text", t(K::Text), el.text.as_deref()));
     }
     if !part.draws_symbol() {
         rows.push(annotate::colour_field(
             "colour",
-            "Colour",
-            "Black",
+            t(K::Colour),
+            t(K::Black),
             el.colour.as_ref(),
         ));
-        rows.push(toggle("bold", "Bold", el.bold));
-        rows.push(toggle("italic", "Italic", el.italic));
-        rows.push(choice("font", "Size", &FONTS, el.font.as_deref()));
+        rows.push(toggle("bold", t(K::Bold), el.bold));
+        rows.push(toggle("italic", t(K::Italic), el.italic));
+        rows.push(choice("font", t(K::FontSize), &FONTS, el.font.as_deref()));
     }
-    rows.push(text("name", "Name", el.name.as_deref()));
+    rows.push(text("name", t(K::Name), el.name.as_deref()));
     let turn = el.rotate.unwrap_or(0.).rem_euclid(360.);
     let turns: Vec<(String, String)> = (0..8u16)
         .map(|i| (format!("{}", i * 45), format!("{}°", i * 45)))
         .collect();
     rows.push(row(
         "rotate",
-        "Rotation",
+        t(K::Rotation),
         FieldKind::Choice(turns),
         FieldValue::Text(crate::format::js_number(turn)),
     ));
-    rows.push(toggle("flipX", "Flip left to right", el.flip_x));
-    rows.push(toggle("flipY", "Flip top to bottom", el.flip_y));
+    rows.push(toggle("flipX", t(K::FlipX), el.flip_x));
+    rows.push(toggle("flipY", t(K::FlipY), el.flip_y));
     if !part.pins.is_empty() && part.draws_symbol() && part.set.is_none() {
         let letters: Vec<&str> = part
             .pin_labels()
             .map(|(pin, _)| if pin == "bulk" { "B" } else { pin })
             .collect();
         let label = if letters.is_empty() {
-            "Label pins".to_owned()
+            t(K::LabelPins).to_owned()
         } else {
-            format!("Label pins ({})", letters.join(", "))
+            tf(K::LabelPinsOf, &[("letters", &letters.join(", "))])
         };
         rows.push(toggle("pinLabels", label, el.pin_labels));
         // the package's pin numbers, in place of the letters or beside them (N22)
         rows.push(folded(
-            choice("pinShow", "Show", &PIN_SHOWS, el.pin_show.as_deref()),
-            PINS,
+            choice("pinShow", t(K::PinShow), &PIN_SHOWS, el.pin_show.as_deref()),
+            t(K::FoldPins),
         ));
         rows.extend(part.pins.iter().map(|pin| {
             let number = el.pin_numbers.get(pin).and_then(Value::as_str);
             folded(
-                text(format!("pin:{pin}"), format!("Pin # of {pin}"), number),
-                PINS,
+                text(
+                    format!("pin:{pin}"),
+                    tf(K::PinNumberOf, &[("pin", pin)]),
+                    number,
+                ),
+                t(K::FoldPins),
             )
         }));
     }
@@ -358,9 +368,9 @@ fn wire_rows(el: &Wire, legs: &[P]) -> Vec<Field> {
     let mut rows = Vec::new();
     for i in 0..el.routes.len() {
         let label = if el.routes.len() > 1 {
-            format!("Segment {}", i + 1)
+            tf(K::Segment, &[("n", &(i + 1))])
         } else {
-            "Route".to_owned()
+            t(K::Route).to_owned()
         };
         rows.push(choice(
             format!("route:{i}"),
@@ -369,32 +379,41 @@ fn wire_rows(el: &Wire, legs: &[P]) -> Vec<Field> {
             Some(el.route(i)),
         ));
         let u = legs.get(i).copied().unwrap_or(P::new(1., 0.));
-        let n = if el.routes.len() > 1 {
-            format!(" {}", i + 1)
-        } else {
-            String::new()
+        // numbered when the wire has more than one segment
+        let numbered = |keys: [K; 3], plain: [K; 3]| {
+            if el.routes.len() > 1 {
+                keys.map(|key| tf(key, &[("n", &(i + 1))]))
+            } else {
+                names(plain)
+            }
         };
         let current = mark_rows(
             &format!("current:{i}:"),
-            &format!("Current{n}"),
+            numbered(
+                [K::MarkCurrentN, K::MarkCurrentNSide, K::MarkCurrentNDirection],
+                [K::MarkCurrent, K::MarkCurrentSide, K::MarkCurrentDirection],
+            ),
             el.current(i),
             u,
             MarkKind::Arrow,
-            WIRE_MARKS,
+            t(K::FoldWireMarks),
         );
         let flow = mark_rows(
             &format!("flow:{i}:"),
-            &format!("Flow{n}"),
+            numbered(
+                [K::MarkFlowN, K::MarkFlowNSide, K::MarkFlowNDirection],
+                [K::MarkFlow, K::MarkFlowSide, K::MarkFlowDirection],
+            ),
             el.flow(i),
             u,
             MarkKind::Arrow,
-            WIRE_MARKS,
+            t(K::FoldWireMarks),
         );
         rows.extend(current.into_iter().chain(flow));
     }
     rows.push(choice(
         "arrows",
-        "Arrowheads",
+        t(K::Arrowheads),
         &ARROWS,
         el.arrows.as_deref(),
     ));
@@ -422,7 +441,7 @@ fn shared_rows(picked: &[&Element]) -> Vec<Field> {
         }
     }
     if rows.is_empty() && texts {
-        rows.push(annotate::colour_field("colour", "Colour", "Black", None));
+        rows.push(annotate::colour_field("colour", t(K::Colour), t(K::Black), None));
     }
     rows
 }
@@ -437,7 +456,7 @@ pub fn inspector(
     let picked: Vec<&Element> = selection.iter().filter_map(|id| model.find(id)).collect();
     let [el] = picked[..] else {
         return (!picked.is_empty()).then(|| Inspector {
-            title: format!("{} items", picked.len()),
+            title: tf(K::Items, &[("n", &picked.len())]),
             fields: shared_rows(&picked),
         });
     };
@@ -459,7 +478,7 @@ pub fn inspector(
                 })
                 .collect();
             Inspector {
-                title: "Wire".into(),
+                title: t(K::TitleWire).into(),
                 fields: wire_rows(wire, &legs),
             }
         }
@@ -467,24 +486,24 @@ pub fn inspector(
             let part = part(&path.kind)?;
             let u = path_frame(locator.pos(&path.a), locator.pos(&path.b)).u;
             Inspector {
-                title: part.label.clone(),
+                title: words::<K>(&part.label).to_owned(),
                 fields: path_rows(path, part, u, style),
             }
         }
         Element::Node(node) => {
             let part = part(&node.kind)?;
             Inspector {
-                title: part.label.clone(),
+                title: words::<K>(&part.label).to_owned(),
                 fields: node_rows(node, part),
             }
         }
         Element::SubCircuit(sub) => Inspector {
             title: model
                 .subcircuit(&sub.kind)
-                .map_or_else(|| "Sub-circuit".to_owned(), |def| def.title().to_owned()),
+                .map_or_else(|| t(K::TitleSubCircuit).to_owned(), |def| def.title().to_owned()),
             fields: vec![Field {
                 id: "name".into(),
-                label: "Name".into(),
+                label: t(K::Name).into(),
                 kind: FieldKind::Text,
                 value: FieldValue::Text(sub.name.clone().unwrap_or_default()),
                 fold: None,

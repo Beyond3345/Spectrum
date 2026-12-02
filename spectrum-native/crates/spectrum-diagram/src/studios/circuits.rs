@@ -16,6 +16,7 @@ mod subcircuits;
 mod typst;
 
 use crate::draw::annotate;
+use crate::i18n::{t, words};
 use crate::draw::symbols::{SymbolKind, SymbolRequest, SymbolStore};
 use crate::format::{DiagramCode, DiagramLanguage, Drawing};
 use crate::scene::{Gesture, Scene};
@@ -29,6 +30,7 @@ use geometry::PartShape;
 use model::{CataloguePart, CircuitModel, Element, PartKind, catalogue, part, variant_key};
 use serde_json::{Map, Value, json};
 use spectrum_core::settings::AppSettings;
+use spectrum_ui::i18n::diagram::circuits::Key as K;
 use std::collections::HashSet;
 use std::sync::RwLock;
 use style::CircuitStyle;
@@ -230,9 +232,7 @@ impl Studio for Circuits {
                 let model = current.and_then(|d| read(d).ok());
                 typst::parse(picture, model.as_ref())
             }
-            DiagramLanguage::Mermaid => Err(ParseError::new(
-                "A circuit is drawn with circuitikz or Typst.",
-            )),
+            DiagramLanguage::Mermaid => Err(ParseError::new(t(K::NotMermaid))),
         }
     }
 
@@ -306,13 +306,13 @@ impl Studio for Circuits {
         vec![
             Tool {
                 id: "select".into(),
-                label: "Select".into(),
+                label: t(K::ToolSelect).into(),
                 key: None,
                 kind: ToolKind::Select,
             },
             Tool {
                 id: "wire".into(),
-                label: "Wire".into(),
+                label: t(K::ToolWire).into(),
                 key: Some("diagramWire"),
                 kind: ToolKind::Trace,
             },
@@ -345,23 +345,26 @@ impl Studio for Circuits {
             .collect();
         if !blocks.is_empty() {
             groups.push(PaletteGroup {
-                label: "Sub-circuits".into(),
+                label: t(K::SubCircuits).into(),
                 parts: blocks,
             });
         }
         for part in model::rail_parts("", &sets, &styles_off) {
             let tile = Part {
                 tool: format!("part:{}", part.id),
-                label: part.label.clone(),
+                label: words::<K>(&part.label).to_owned(),
                 glyph: canvas::glyph(&shapes, part),
-                aliases: std::iter::once(part.tikz.clone())
+                // the English name finds it in any language
+                aliases: [part.tikz.clone(), part.label.clone()]
+                    .into_iter()
                     .chain(part.aliases.iter().cloned())
                     .collect(),
             };
-            match groups.iter_mut().find(|g| g.label == part.group) {
-                Some(group) => group.parts.push(tile),
+            let group = words::<K>(&part.group);
+            match groups.iter_mut().find(|g| g.label == group) {
+                Some(found) => found.parts.push(tile),
                 None => groups.push(PaletteGroup {
-                    label: part.group.clone(),
+                    label: group.to_owned(),
                     parts: vec![tile],
                 }),
             }
@@ -397,14 +400,14 @@ impl Studio for Circuits {
         }) {
             commands.push(Command {
                 id: "group".into(),
-                label: "Make sub-circuit".into(),
+                label: t(K::MakeSubCircuit).into(),
                 key: Some("g"),
             });
         }
         if picked.iter().any(|el| el.sub_circuit().is_some()) {
             commands.push(Command {
                 id: "expand".into(),
-                label: "Expand sub-circuit".into(),
+                label: t(K::ExpandSubCircuit).into(),
                 key: None,
             });
         }
@@ -412,10 +415,10 @@ impl Studio for Circuits {
         if turns {
             commands.extend(
                 [
-                    ("turn", "Turn", "r"),
-                    ("turn45", "Turn 45°", "R"),
-                    ("flipx", "Flip", "x"),
-                    ("flipy", "Flip up-down", "y"),
+                    ("turn", t(K::Turn), "r"),
+                    ("turn45", t(K::Turn45), "R"),
+                    ("flipx", t(K::Flip), "x"),
+                    ("flipy", t(K::FlipUpDown), "y"),
                 ]
                 .into_iter()
                 .map(|(id, label, key)| Command {
@@ -510,7 +513,7 @@ impl Studio for Circuits {
                 .filter(|(id, _)| others || !id.starts_with("spx-"))
                 .map(|(id, label)| Field {
                     id: format!("set:{id}"),
-                    label: (*label).to_owned(),
+                    label: words::<K>(label).to_owned(),
                     kind: FieldKind::Toggle,
                     value: FieldValue::On(listed.iter().any(|s| s == id)),
                     fold: Some(SETS_FOLD),

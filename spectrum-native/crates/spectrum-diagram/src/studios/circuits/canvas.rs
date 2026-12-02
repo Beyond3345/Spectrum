@@ -5,6 +5,8 @@
 
 mod path;
 
+use crate::i18n::t;
+use spectrum_ui::i18n::diagram::circuits::Key as K;
 use super::geometry::{
     Locator, PartShape, Turn, measured, place_node_offset, placeholder_box, placeholder_shape,
     wire_path,
@@ -358,7 +360,7 @@ impl Canvas<'_> {
         ];
         if content.trim().is_empty() {
             sketch.polygon(&box_, None, Some(GHOST));
-            sketch.text(el.at, "Text", FONT_PX, Paint::Muted);
+            sketch.text(el.at, t(K::Text), FONT_PX, Paint::Muted);
         } else {
             let colour = el
                 .colour

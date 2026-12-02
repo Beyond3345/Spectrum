@@ -56,3 +56,17 @@ pub(crate) fn catalogue(en: &str) -> &str {
         .and_then(|&ix| keys.get(ix))
         .map_or(en, |k| k.text(locale()))
 }
+
+/// `en` in the UI's locale when it is one of `K`'s en-AU texts (a studio's tables of choices, its
+/// catalogue's part names and groups); other words show as they are.
+pub(crate) fn words<K: Message>(en: &str) -> &str {
+    let locale = locale();
+    if locale == Locale::EnAu {
+        return en;
+    }
+    // ponytail: a scan of the area's keys per label; a map per area if a palette ever lags
+    K::ALL
+        .iter()
+        .find(|k| k.text(Locale::EnAu) == en)
+        .map_or(en, |k| k.text(locale))
+}
