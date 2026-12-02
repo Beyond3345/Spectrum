@@ -13,7 +13,7 @@ Branch worktree-agent-ae75129151677c349; main 4e2e35c0 (part B) merged in. Done.
   working, fluid names, the new text item's "Text", a callout's "Note"), symbols (σx, τxy, g,
   a₁₁, x =), units, TikZ tip names (Stealth, Latex, To, Triangle, Bar), LaTeX sizes (\small).
 - Layout: the gate's hinge choices overflowed the inspector; shortened. Plots' Guide tool
-  truncated in the six-tool switch; now 參考. Venn region labels no longer double the colon.
+  truncated in the six-tool switch; now 參考. Venn's field words are part B's `diagram::venn` now.
 - Snapshots looked at (zh-TW, default and narrow, light and dark): mohr, gate, manometer,
   floating, vectors (+selected), conic, transformation, venn, plot (+series selected). The plot
   and extra form shots came from a local, uncommitted edit of tests/snapshot.rs.
