@@ -3,6 +3,8 @@
 //! GitHub with the project; `projectId` keeps a Finder copy (which gets an id of its own) from counting as
 //! linked. The caller holds the project's file lock and waits for compiles and agents, as 2.8's queue did.
 
+use spectrum_core::notices::git::Key as K;
+use spectrum_core::{notice_fill, notice_text};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -88,11 +90,9 @@ pub struct ProjectStatus {
 }
 
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T> + Send + 'static) -> Result<T> {
-    tokio::task::spawn_blocking(f).await.unwrap_or_else(|_| {
-        Err(GitError::Refused(
-            "A GitHub task stopped unexpectedly.".into(),
-        ))
-    })
+    tokio::task::spawn_blocking(f)
+        .await
+        .unwrap_or_else(|_| Err(GitError::Refused(notice_text(K::TaskStopped).into())))
 }
 
 /// A git transport failure as the user should see it.
@@ -103,8 +103,11 @@ fn transport_error(err: GitError, link: Option<&RepoRef>) -> GitError {
         GitError::SignInAgain
     } else if msg.contains("answered 403") || msg.contains("answered 404") {
         match link {
-            Some(l) => GitError::Refused(format!("No access to {}/{}.", l.owner, l.repo)),
-            None => GitError::Refused("No access to that repository on GitHub.".into()),
+            Some(l) => GitError::Refused(notice_fill(
+                K::NoAccessTo,
+                &[("owner", &l.owner), ("repo", &l.repo)],
+            )),
+            None => GitError::Refused(notice_text(K::NoAccess).into()),
         }
     } else if msg.contains("answered 5")
         || msg.contains("reach the server")
@@ -117,8 +120,8 @@ fn transport_error(err: GitError, link: Option<&RepoRef>) -> GitError {
 }
 
 fn link_of(root: &Path) -> Result<(String, String, Option<Link>)> {
-    let meta = read_meta(root)?
-        .ok_or_else(|| GitError::Refused("This folder isn’t a Spectrum project.".into()))?;
+    let meta =
+        read_meta(root)?.ok_or_else(|| GitError::Refused(notice_text(K::NotAProject).into()))?;
     let settings = read_project_settings(root).unwrap_or_default();
     let link = settings.extra.get("github").and_then(|l| {
         let (owner, repo) = (l["owner"].as_str()?, l["repo"].as_str()?);
@@ -161,8 +164,9 @@ impl ProjectSync {
         match place_of(folder, &self.home, &self.sync_roots) {
             Some(p) => {
                 let label = p.provider.label();
-                Err(GitError::Refused(format!(
-                    "This folder is in {label}, and sync apps damage Git repositories. Move it out of {label} first."
+                Err(GitError::Refused(notice_fill(
+                    K::InSyncFolder,
+                    &[("provider", &label)],
                 )))
             }
             None => Ok(()),
@@ -200,7 +204,9 @@ impl ProjectSync {
                     repo: r.into(),
                 })
             });
-        parsed.map(Some).ok_or_else(|| GitError::Refused("This project’s repository already has an origin Spectrum can’t use (an SSH address or another server), so Spectrum leaves it alone.".into()))
+        parsed
+            .map(Some)
+            .ok_or_else(|| GitError::Refused(notice_text(K::OriginUnusable).into()))
     }
 
     /// The paths a commit holds back: in a shared repository the personal ones, until the user says yes.
@@ -337,7 +343,7 @@ impl ProjectSync {
         }
         let pulled = self.pull_now(root, link, false).await?;
         if pulled.state != PullState::Confirm && !self.push(root, Some(&r)).await? {
-            return Err(GitError::Refused("GitHub refused the push: it changed again meanwhile. Spectrum tries again shortly.".into()));
+            return Err(GitError::Refused(notice_text(K::PushRaced).into()));
         }
         Ok(Some(pulled))
     }
@@ -345,7 +351,7 @@ impl ProjectSync {
     fn linked(&self, root: &Path) -> Result<Link> {
         let (_, _, link) = link_of(root)?;
         link.filter(|l| self.linked_here(root, Some(l)))
-            .ok_or_else(|| GitError::Refused("This project isn’t linked to GitHub.".into()))
+            .ok_or_else(|| GitError::Refused(notice_text(K::NotLinked).into()))
     }
 
     /// Back up: commit what changed and push. The first time, the project gets a private repository named
@@ -474,7 +480,7 @@ impl ProjectSync {
                 })
             })
             .filter(|t| valid_name(&t.owner) && valid_name(&t.repo))
-            .ok_or_else(|| GitError::Refused("Choose a repository to link.".into()))?;
+            .ok_or_else(|| GitError::Refused(notice_text(K::ChooseRepoToLink).into()))?;
         self.refuse_sync_folder(root)?;
         if is_repo(root) {
             refuse_repo(root)?;
@@ -502,9 +508,9 @@ impl ProjectSync {
                     }
                 }
                 _ => {
-                    return Err(GitError::Refused(format!(
-                        "This project’s repository already sends its commits to {}/{}.",
-                        origin.owner, origin.repo
+                    return Err(GitError::Refused(notice_fill(
+                        K::OtherOrigin,
+                        &[("owner", &origin.owner), ("repo", &origin.repo)],
                     )));
                 }
             }
@@ -573,9 +579,7 @@ impl ProjectSync {
     pub fn set_personal(&self, root: &Path, yes: bool) -> Result<()> {
         let (_, _, link) = link_of(root)?;
         if !link.is_some_and(|l| l.here) {
-            return Err(GitError::Refused(
-                "This project isn’t linked to GitHub.".into(),
-            ));
+            return Err(GitError::Refused(notice_text(K::NotLinked).into()));
         }
         update_project_settings(root, |s| {
             if let Some(Value::Object(g)) = s.extra.get_mut("github") {
@@ -589,9 +593,7 @@ impl ProjectSync {
     pub fn initialise(&self, root: &Path) -> Result<()> {
         self.refuse_sync_folder(root)?;
         if is_repo(root) {
-            return Err(GitError::Refused(
-                "This project is already a Git repository.".into(),
-            ));
+            return Err(GitError::Refused(notice_text(K::AlreadyRepo).into()));
         }
         init_repo(root, "main", true)?;
         commit_all(
@@ -698,7 +700,7 @@ impl ProjectSync {
         registry_file: &Path,
     ) -> Result<PathBuf> {
         if !valid_name(owner) || !valid_name(repo) {
-            return Err(GitError::Refused("Choose a repository.".into()));
+            return Err(GitError::Refused(notice_text(K::ChooseRepo).into()));
         }
         let meta: Value = self
             .github
@@ -707,8 +709,9 @@ impl ProjectSync {
             .and_then(|t| serde_json::from_str(&t).ok())
             .unwrap_or(Value::Null);
         let Some(id) = meta["id"].as_str().filter(|s| !s.is_empty()) else {
-            return Err(GitError::Refused(format!(
-                "{owner}/{repo} isn’t a Spectrum project."
+            return Err(GitError::Refused(notice_fill(
+                K::NotSpectrumRepo,
+                &[("owner", &owner), ("repo", &repo)],
             )));
         };
         let name = meta["name"].as_str().unwrap_or(repo).to_owned();
@@ -717,8 +720,9 @@ impl ProjectSync {
             .iter()
             .any(|p| p.id == id)
         {
-            return Err(GitError::Refused(format!(
-                "“{name}” is already on this computer. Link it from its GitHub tab instead."
+            return Err(GitError::Refused(notice_fill(
+                K::AlreadyHereLink,
+                &[("name", &name)],
             )));
         }
         std::fs::create_dir_all(parent).map_err(|e| GitError::io("create", parent, e))?;
@@ -739,7 +743,10 @@ impl ProjectSync {
             .map_err(|e| transport_error(e, Some(&r)));
         let done = cloned.and_then(|()| {
             let meta = read_meta(&target)?.ok_or_else(|| {
-                GitError::Refused(format!("{owner}/{repo} isn’t a Spectrum project."))
+                GitError::Refused(notice_fill(
+                    K::NotSpectrumRepo,
+                    &[("owner", &owner), ("repo", &repo)],
+                ))
             })?;
             // 1.10.4, gone back to, would mirror the clone against that project's last sync
             if let Some(data_dir) = &self.data_dir {

@@ -423,7 +423,7 @@ impl AssistantPanel {
             }
             StreamEvent::Error(error) => {
                 if error != LlmError::Cancelled {
-                    e.text = tr_fill(cx, T::RequestFailed, &[("error", &error)]);
+                    e.text = tr_fill(cx, T::RequestFailed, &[("error", &error.words())]);
                     e.error = true;
                     e.blocks = markdown::parse(&e.text);
                 }

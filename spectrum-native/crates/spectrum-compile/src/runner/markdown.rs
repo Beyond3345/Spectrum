@@ -5,6 +5,8 @@
 mod cjk;
 mod trace;
 
+use spectrum_core::notices::compile::Key as K;
+use spectrum_core::{notice_fill, notice_text};
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -19,10 +21,6 @@ use crate::engines::{at_least, version_of};
 use crate::paths::{relative_under, resolve, to_slash};
 use crate::process::{self, Env, Spawn};
 use crate::{Diagnostic, DiagnosticKind, Severity};
-
-const PANDOC_MISSING: &str =
-    "Markdown needs pandoc. Download it from Settings › Engines › Markdown.";
-const PANDOC_UNREADABLE: &str = "pandoc couldn’t read this Markdown.";
 
 /// A front matter field: one value or a list.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -157,9 +155,7 @@ fn missing_includes(missing: &[String], main: &MainFile, source: &str) -> Vec<Di
                 line,
                 column: line.map(|_| 1),
                 severity: Severity::Warning,
-                message: format!(
-                    "The front matter’s include: names {name}, which isn’t a file in the project."
-                ),
+                message: notice_fill(K::IncludeMissing, &[("name", &name)]),
                 kind: DiagnosticKind::MissingFile,
                 context: None,
             }
@@ -332,7 +328,10 @@ fn unicode_engine(
                 (LatexEngine::LuaLatex, "LuaLaTeX"),
             ] {
                 if job.tools.engines.find(choice.name()).is_some() {
-                    job.note(&format!("[spectrum note] This compile used {name}, as Chinese, Japanese or Korean text needs XeLaTeX or LuaLaTeX."));
+                    job.note(&format!(
+                        "[spectrum note] {}",
+                        notice_fill(K::CjkEngine, &[("name", &name)])
+                    ));
                     return (choice, None);
                 }
             }
@@ -386,10 +385,10 @@ pub(super) async fn compile(job: &mut Job<'_>, main: &MainFile) -> CompileOutcom
         request.engine.name()
     };
     let Some(pandoc) = job.tools.engines.pandoc() else {
-        return CompileOutcome::failed(label, PANDOC_MISSING, String::new());
+        return CompileOutcome::failed(label, notice_text(K::PandocMissing), String::new());
     };
     let Some(version) = version_of(&pandoc).await else {
-        return CompileOutcome::failed(label, PANDOC_MISSING, String::new());
+        return CompileOutcome::failed(label, notice_text(K::PandocMissing), String::new());
     };
     if let Some(error) = pandoc_problem(&version, typst) {
         return CompileOutcome::failed(label, error, String::new());
@@ -580,7 +579,8 @@ fn pandoc_failed(
     if job.cancel.is_cancelled() {
         return CompileOutcome::stopped(label, job.take_log());
     }
-    let mut outcome = CompileOutcome::failed(label, PANDOC_UNREADABLE, job.take_log());
+    let mut outcome =
+        CompileOutcome::failed(label, notice_text(K::PandocUnreadable), job.take_log());
     outcome.diagnostics = trace::pandoc_errors(&outcome.log, &main.rel, parts);
     outcome
 }

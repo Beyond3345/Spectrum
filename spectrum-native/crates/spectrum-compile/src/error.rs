@@ -1,5 +1,7 @@
 //! `CompileError`: what stops engine discovery or a compile before an engine reports anything.
 
+use spectrum_core::notices::compile::Key as K;
+use spectrum_core::{notice_fill, notice_text};
 use std::path::PathBuf;
 
 use spectrum_core::UserNotice;
@@ -37,18 +39,16 @@ impl CompileError {
     pub fn notice(&self) -> UserNotice {
         match self {
             Self::Io { path, source, .. } => UserNotice::new(
-                "The compile couldn’t use a file",
+                notice_text(K::CompileIoTitle),
                 format!("{}: {source}", path.display()),
             ),
-            Self::Manifest(err) => {
-                UserNotice::new("Spectrum’s list of engines is damaged", err.to_string())
-                    .with_action("Reinstall Spectrum.")
-            }
+            Self::Manifest(err) => UserNotice::new(notice_text(K::EnginesDamaged), err.to_string())
+                .with_action(notice_text(K::Reinstall)),
             Self::NotFound(name) => UserNotice::new(
-                format!("{name} isn’t available"),
-                format!("{name} wasn’t found on this computer."),
+                notice_fill(K::NotAvailable, &[("name", name)]),
+                notice_fill(K::NotFound, &[("name", name)]),
             )
-            .with_action("Install it, or choose another engine in the Compile menu."),
+            .with_action(notice_text(K::InstallOrChoose)),
         }
     }
 }

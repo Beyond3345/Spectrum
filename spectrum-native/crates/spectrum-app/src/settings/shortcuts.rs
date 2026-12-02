@@ -7,68 +7,19 @@ use gpui_kit::{
     AnyElement, Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, div,
     prelude::*, px,
 };
+#[cfg(test)]
+pub(crate) use spectrum_editor::keymap::shortcut_words;
+pub(crate) use spectrum_editor::keymap::{FIXED_WORDS, shortcut_label};
 use spectrum_editor::keymap::{
     SHORTCUTS, Shortcut, ShortcutGroup, canonical, fixed_shortcuts, format_shortcut,
     from_keystroke, shortcut, shortcut_key, shortcut_problem,
 };
 use spectrum_i18n::settings::Key as S;
-use spectrum_i18n::{Locale, Message as _};
 use spectrum_theme::SpectrumTheme;
 use spectrum_ui::{PillButton, key_tag, setting_heading, setting_row, tr, tr_fill};
 use std::collections::BTreeMap;
 
 const MAC: bool = cfg!(target_os = "macos");
-
-/// A shortcut's words (`keymap::SHORTCUTS`' labels), by its id.
-pub(crate) fn shortcut_words(id: &str) -> Option<S> {
-    Some(match id {
-        "indent" => S::ScIndent,
-        "unindent" => S::ScUnindent,
-        "comment" => S::ScComment,
-        "moveUp" => S::ScMoveUp,
-        "moveDown" => S::ScMoveDown,
-        "copyUp" => S::ScCopyUp,
-        "copyDown" => S::ScCopyDown,
-        "deleteLine" => S::ScDeleteLine,
-        "bold" => S::ScBold,
-        "italic" => S::ScItalic,
-        "emph" => S::ScEmph,
-        "previewFigure" => S::ScPreviewFigure,
-        "nextMatch" => S::ScNextMatch,
-        "allMatches" => S::ScAllMatches,
-        "cursorAbove" => S::ScCursorAbove,
-        "cursorBelow" => S::ScCursorBelow,
-        "matchingBracket" => S::ScMatchingBracket,
-        "gotoLine" => S::ScGotoLine,
-        "fold" => S::ScFold,
-        "unfold" => S::ScUnfold,
-        "foldAll" => S::ScFoldAll,
-        "unfoldAll" => S::ScUnfoldAll,
-        "zoomIn" => S::ScZoomIn,
-        "zoomOut" => S::ScZoomOut,
-        "zoomWidth" => S::ScZoomWidth,
-        "zoomPage" => S::ScZoomPage,
-        "save" => S::ScSave,
-        "saveVersion" => S::ScSaveVersion,
-        "compile" => S::ScCompile,
-        "compileOpen" => S::ScCompileOpen,
-        "assistant" => S::ScAssistant,
-        "grammar" => S::ScGrammar,
-        "suggest" => S::ScSuggest,
-        "sidebar" => S::ScSidebar,
-        "viewEditor" => S::ScViewEditor,
-        "viewSplit" => S::ScViewSplit,
-        "viewPdf" => S::ScViewPdf,
-        "commandPalette" => S::ScCommandPalette,
-        "quickOpen" => S::ScQuickOpen,
-        "diagramWire" => S::ScDiagramWire,
-        "diagramMember" => S::ScDiagramMember,
-        "diagramTruss" => S::ScDiagramTruss,
-        "diagramPoint" => S::ScDiagramPoint,
-        "diagramVector" => S::ScDiagramVector,
-        _ => return None,
-    })
-}
 
 /// A group's heading.
 pub(crate) fn group_words(group: ShortcutGroup) -> S {
@@ -80,26 +31,6 @@ pub(crate) fn group_words(group: ShortcutGroup) -> S {
         ShortcutGroup::App => S::GroupApp,
         ShortcutGroup::Diagram => S::GroupDiagram,
     }
-}
-
-/// `keymap::fixed_shortcuts`' labels, in its order.
-pub(crate) const FIXED_WORDS: [S; 11] = [
-    S::FixFind,
-    S::FixFindNext,
-    S::FixFindPrevious,
-    S::FixUndo,
-    S::FixRedo,
-    S::Title,
-    S::FixFocusOut,
-    S::FixDefinition,
-    S::FixReferences,
-    S::FixRename,
-    S::FixFormatTypst,
-];
-
-/// A shortcut's label in the UI's language (its own words where it has none here).
-pub(crate) fn shortcut_label(s: &Shortcut, locale: Locale) -> &'static str {
-    shortcut_words(s.id).map_or(s.label, |k| k.text(locale))
 }
 
 /// What a recorded binding does to the overrides: `None` removes the override (back to the default).

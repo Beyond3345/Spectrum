@@ -241,7 +241,7 @@ fn file_view(
     };
     match sides {
         Ok((left, right)) => FileView::Lines(compare(&left, &right)),
-        Err(err) => FileView::Failed(err.to_string()),
+        Err(err) => FileView::Failed(err.words()),
     }
 }
 
@@ -295,7 +295,7 @@ impl CheckpointsPanel {
                         this.list = Some(list);
                         this.error = None;
                     }
-                    Err(err) => this.error = Some(err.to_string()),
+                    Err(err) => this.error = Some(err.words()),
                 }
                 this.reading = None;
                 cx.notify();
@@ -347,7 +347,7 @@ impl CheckpointsPanel {
                     Ok(Some(notice)) => show_notice(window, cx, &notice, Tone::Success),
                     Ok(None) => {}
                     Err(err) => {
-                        let notice = UserNotice::new(tr(cx, failure), err.to_string());
+                        let notice = UserNotice::new(tr(cx, failure), err.words());
                         show_notice(window, cx, &notice, Tone::Error);
                     }
                 }
@@ -553,7 +553,7 @@ impl CheckpointsPanel {
             }
         });
         self.diff_task = Some(cx.spawn(async move |this, cx| {
-            let files = read.await.map_err(|e| e.to_string());
+            let files = read.await.map_err(|e| e.words());
             let _ = this.update(cx, |this, cx| {
                 let Some(diff) = &mut this.diff else {
                     return;

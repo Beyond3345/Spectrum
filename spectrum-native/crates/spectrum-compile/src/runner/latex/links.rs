@@ -1,6 +1,8 @@
 //! Documents that cross-reference each other (2.8's `compileWithLinks` and `staleLinks`), and the one chapter of
 //! Only the open chapter (`includedAs`).
 
+use spectrum_core::notice_fill;
+use spectrum_core::notices::compile::Key as K;
 use std::path::{Path, PathBuf};
 
 use super::super::command::without_comments;
@@ -102,11 +104,11 @@ pub(in crate::runner) async fn compile_with_links(
             let _ = std::fs::remove_dir_all(dir);
         }
         notes.push(if ok {
-            format!("Compiled {} first for its cross-references.", target.rel)
+            notice_fill(K::LinkedFirst, &[("file", &target.rel)])
         } else {
             format!(
-                "[spectrum warning] {} didn’t compile, so references to it may show as ??.",
-                target.rel
+                "[spectrum warning] {}",
+                notice_fill(K::LinkedFailed, &[("file", &target.rel)])
             )
         });
         linked.push((PathBuf::from(&target.rel), ok));

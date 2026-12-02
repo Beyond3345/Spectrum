@@ -9,6 +9,8 @@
 //! The caller schedules it: 2.8 pulls at start, when the window comes forward and every 5 minutes, and
 //! pushes within 30 s of a change.
 
+use spectrum_core::notice_text;
+use spectrum_core::notices::git::Key as K;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -65,8 +67,6 @@ pub struct SettingsRepo {
     author: Author,
     machine: Machine,
 }
-
-const PUBLIC: &str = "Your spectrum-settings repository on GitHub is public, so Spectrum won’t put your settings, personas and skills in it. Make it private on GitHub, then sync again.";
 
 /// Which copy of a persona or skill wins, each side by its hash: the side that changed it since the two
 /// last agreed; both, this computer's; nothing agreed yet, the repository's when it has the item.
@@ -238,7 +238,7 @@ impl SettingsRepo {
             other => other?,
         };
         if found["private"] != Value::Bool(true) {
-            return Err(GitError::Refused(PUBLIC.into()));
+            return Err(GitError::Refused(notice_text(K::SettingsPublic).into()));
         }
         Ok(())
     }
@@ -349,9 +349,7 @@ impl SettingsRepo {
                 .await
                 .map_err(|_| GitError::Offline)??
             {
-                return Err(GitError::Refused(
-                    "GitHub’s settings changed meanwhile. Spectrum tries again shortly.".into(),
-                ));
+                return Err(GitError::Refused(notice_text(K::SettingsRaced).into()));
             }
         }
         Ok(())

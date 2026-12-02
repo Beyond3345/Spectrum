@@ -3,7 +3,12 @@
 
 use gpui::{Keystroke, OperatingSystem};
 
-use super::{BTreeMap, ShortcutGroup, fixed_shortcuts, shortcut, shortcut_key};
+use super::{
+    BTreeMap, FIXED_WORDS, ShortcutGroup, fixed_shortcuts, shortcut, shortcut_key, shortcut_label,
+};
+use spectrum_core::notices::keymap::Key as K;
+use spectrum_core::{notice_fill, notice_locale, notice_text};
+use spectrum_i18n::Message as _;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[allow(clippy::struct_excessive_bools)]
@@ -206,7 +211,8 @@ const SAME_CANVAS: [[&str; 2]; 2] = [
     ["diagramPoint", "diagramVector"],
 ];
 
-/// 2.8's `shortcutProblem`: why a recorded key can't be used for shortcut `id`, or `None`.
+/// 2.8's `shortcutProblem`: why a recorded key can't be used for shortcut `id`, or `None`; in the UI's
+/// language.
 /// `overrides` are Settings' shortcuts, for the other tool keys on the same canvas.
 pub fn shortcut_problem(
     binding: &str,
@@ -217,40 +223,54 @@ pub fn shortcut_problem(
     let p = parse(binding, mac)?;
     let key = canonical(binding, mac);
     let shown = format_shortcut(binding, mac);
+    let locale = notice_locale();
     if shortcut(id).is_some_and(|s| s.group == ShortcutGroup::Diagram) {
         if CANVAS_KEYS.iter().any(|k| canonical(k, mac) == key) {
-            return Some(format!("{shown} is kept by the canvas."));
+            return Some(notice_fill(K::KeptByCanvas, &[("shortcut", &shown)]));
         }
         let other = SAME_CANVAS
             .iter()
             .find(|ids| ids.contains(&id))?
             .iter()
             .find(|o| **o != id && canonical(&shortcut_key(overrides, o, mac), mac) == key)?;
-        let label = shortcut(other)?.label;
-        let what = label.rsplit(": ").next().unwrap_or(label);
-        return Some(format!("{shown} is used to {what} on the same canvas."));
+        let label = shortcut_label(shortcut(other)?, locale);
+        // the tool after its studio ("Structures: draw a member")
+        let what = label.rsplit([':', '：']).next().unwrap_or(label).trim();
+        return Some(notice_fill(
+            K::UsedOnCanvas,
+            &[("shortcut", &shown), ("what", &what)],
+        ));
     }
     let os = if mac { "macOS" } else { "Windows" };
     if reserved(mac).iter().any(|k| canonical(k, mac) == key) {
-        return Some(format!("{shown} is kept by {os}."));
+        return Some(notice_fill(
+            K::KeptBySystem,
+            &[("shortcut", &shown), ("system", &os)],
+        ));
     }
-    if let Some((label, _)) = fixed_shortcuts(mac)
-        .into_iter()
-        .find(|(_, k)| canonical(k, mac) == key)
+    if let Some(i) = fixed_shortcuts(mac)
+        .iter()
+        .position(|(_, k)| canonical(k, mac) == key)
     {
-        return Some(format!("{shown} is kept for {}.", label.to_lowercase()));
+        let what = FIXED_WORDS[i].text(locale).to_lowercase();
+        return Some(notice_fill(
+            K::KeptFor,
+            &[("shortcut", &shown), ("what", &what)],
+        ));
     }
     let function_key = p
         .key
         .strip_prefix('F')
         .is_some_and(|n| n.parse::<u8>().is_ok());
     if !p.command && !p.ctrl && !p.alt && !function_key {
-        let keys = if mac {
-            "⌘, ⌃ or ⌥"
-        } else {
-            "Ctrl or Alt"
-        };
-        return Some(format!("Add {keys} so the key can still be typed."));
+        return Some(
+            notice_text(if mac {
+                K::NeedsModifierMac
+            } else {
+                K::NeedsModifierWindows
+            })
+            .to_owned(),
+        );
     }
     None
 }
@@ -263,7 +283,7 @@ pub fn format_shortcut(binding: &str, mac: bool) -> String {
             .split(' ')
             .map(|b| format_shortcut(b, mac))
             .collect::<Vec<_>>()
-            .join(", then ");
+            .join(notice_text(K::Then));
     }
     let Some(p) = parse(binding, mac) else {
         return String::new();

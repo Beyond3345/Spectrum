@@ -31,7 +31,7 @@ impl Source for ZoteroLibrary {
         async move {
             let zotero = cx
                 .zotero
-                .ok_or_else(|| RefError::ZoteroUnreachable(crate::zotero::NOT_OPEN.into()))?;
+                .ok_or_else(|| RefError::ZoteroUnreachable(crate::zotero::not_open()))?;
             let words = keywords(question);
             let mut found: Vec<(LibraryItem, usize)> = Vec::new();
             let mut at: HashMap<String, usize> = HashMap::new();

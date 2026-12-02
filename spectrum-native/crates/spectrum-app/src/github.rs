@@ -489,7 +489,7 @@ impl Hub {
                         root.to_path_buf(),
                         Problem {
                             waiting: err.is_waiting(),
-                            message: err.to_string(),
+                            message: err.words(),
                             retry,
                         },
                     );

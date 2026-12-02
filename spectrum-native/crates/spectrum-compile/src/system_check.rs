@@ -2,6 +2,8 @@
 //! are found, which run, their versions, the Biber the built-in Tectonic needs, and the Python DDGS web search uses.
 //! Each row has a status and, when something is wrong, a hint to put it right.
 
+use spectrum_core::notices::compile::Key as K;
+use spectrum_core::{notice_fill, notice_text};
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -15,7 +17,9 @@ const TOOLS: [&str; 8] = [
     "pdflatex", "xelatex", "lualatex", "latexmk", "tectonic", "bibtex", "biber", "texcount",
 ];
 const MAC_TEX: &str = "brew install --cask mactex-no-gui";
-const WINDOWS_TEX: &str = "Install TeX Live or MiKTeX";
+fn windows_tex() -> &'static str {
+    notice_text(K::HintTexWindows)
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CheckStatus {
@@ -225,8 +229,8 @@ fn tool_check(name: &str, path: Option<PathBuf>, run: Option<&Probe>) -> Check {
             .map(|line| line.chars().take(160).collect::<String>());
         check.status = CheckStatus::Broken;
         check.detail = Some(match first {
-            Some(line) => format!("Installed but not working: {line}"),
-            None => "Installed but not working".to_owned(),
+            Some(line) => notice_fill(K::CheckBroken, &[("line", &line)]),
+            None => notice_text(K::CheckBrokenBare).to_owned(),
         });
     }
     check
@@ -234,18 +238,18 @@ fn tool_check(name: &str, path: Option<PathBuf>, run: Option<&Probe>) -> Check {
 
 fn install_hint(name: &str) -> &'static str {
     match (name, cfg!(windows)) {
-        ("texcount", true) => "Included with TeX Live",
-        ("texcount", false) => "Included with MacTeX (brew install --cask mactex-no-gui)",
-        ("tectonic", true) => "Install it from tectonic-typesetting.github.io",
+        ("texcount", true) => notice_text(K::HintTexcountWindows),
+        ("texcount", false) => notice_text(K::HintTexcountMac),
+        ("tectonic", true) => notice_text(K::HintTectonicWindows),
         ("tectonic", false) => "brew install tectonic",
-        (_, true) => WINDOWS_TEX,
+        (_, true) => windows_tex(),
         (_, false) => MAC_TEX,
     }
 }
 
 fn tectonic_biber(own: Option<PathBuf>, wanted: &str, path_biber: Option<String>) -> Check {
     let mut check = Check {
-        name: "Biber for Tectonic".to_owned(),
+        name: notice_text(K::BiberForTectonic).to_owned(),
         status: CheckStatus::Ok,
         version: own.as_ref().map(|_| wanted.to_owned()),
         path: own,
@@ -255,14 +259,10 @@ fn tectonic_biber(own: Option<PathBuf>, wanted: &str, path_biber: Option<String>
     if check.path.is_none() {
         check.status = CheckStatus::Missing;
         check.detail = Some(match path_biber.filter(|v| v != wanted) {
-            Some(other) => format!(
-                "Not downloaded. The Biber on this computer is {other}; the built-in Tectonic’s biblatex needs {wanted}."
-            ),
-            None => "Not downloaded".to_owned(),
+            Some(other) => notice_fill(K::BiberOther, &[("other", &other), ("wanted", &wanted)]),
+            None => notice_text(K::NotDownloaded).to_owned(),
         });
-        check.hint = Some(format!(
-            "Download Biber {wanted} in Settings › Engines › LaTeX, for biblatex documents compiled with the built-in Tectonic."
-        ));
+        check.hint = Some(notice_fill(K::DownloadBiber, &[("wanted", &wanted)]));
     }
     check
 }
@@ -299,13 +299,13 @@ fn python_check(python: &Path, run: &Probe) -> Check {
         version: None,
         detail: match (run.ok, run.missing) {
             (true, _) => None,
-            (false, false) => Some(format!("ddgs isn’t installed for {shown}.")),
-            (false, true) => Some("Python wasn’t found.".to_owned()),
+            (false, false) => Some(notice_fill(K::NoDdgs, &[("python", &shown)])),
+            (false, true) => Some(notice_text(K::NoPython).to_owned()),
         },
         hint: match (run.ok, run.missing) {
             (true, _) => None,
             (false, false) => Some(format!("{shown} -m pip install ddgs")),
-            (false, true) => Some("Install Python 3, then: python3 -m pip install ddgs".to_owned()),
+            (false, true) => Some(notice_text(K::InstallPython).to_owned()),
         },
     }
 }

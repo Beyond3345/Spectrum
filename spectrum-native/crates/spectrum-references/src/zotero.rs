@@ -7,6 +7,8 @@ mod items;
 mod new_item;
 mod sync;
 
+use spectrum_core::notices::references::Key as K;
+use spectrum_core::{notice_fill, notice_text};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -31,19 +33,28 @@ const TIMEOUT: Duration = Duration::from_secs(10);
 // Zotero's Allow prompt and the citation picker wait for the user, though not for ever
 const PROMPT: Duration = Duration::from_mins(10);
 
-pub(crate) const NOT_OPEN: &str = "Zotero isn’t open. Start Zotero, then try again.";
-pub(crate) const API_OFF: &str = "Zotero’s local API is off. In Zotero’s Settings › Advanced, tick “Allow other applications on this computer to communicate with Zotero”.";
-pub(crate) const KEY_REFUSED: &str = "Zotero no longer accepts Spectrum’s permission. Allow Spectrum again in Settings › Zotero, and choose Always Allow.";
+pub(crate) fn not_open() -> String {
+    notice_text(K::ZoteroNotOpen).to_owned()
+}
+
+pub(crate) fn api_off() -> String {
+    notice_text(K::ZoteroApiOff).to_owned()
+}
+
+pub(crate) fn key_refused() -> String {
+    notice_text(K::ZoteroKeyRefused).to_owned()
+}
+
+fn too_slow() -> RefError {
+    RefError::ZoteroUnreachable(notice_text(K::ZoteroTooSlow).to_owned())
+}
 
 pub(crate) fn needs_ten(version: &str) -> String {
-    let which = if version.is_empty() {
-        "This version of Zotero".to_owned()
+    if version.is_empty() {
+        notice_text(K::ZoteroNeedsTenUnknown).to_owned()
     } else {
-        format!("Zotero {version}")
-    };
-    format!(
-        "{which} lets Spectrum read your library. Keeping a collection for each project needs Zotero 10."
-    )
+        notice_fill(K::ZoteroNeedsTen, &[("version", &version)])
+    }
 }
 
 /// The key Zotero gave and the database (Zotero-Server-ID) it is for; on this computer only.
@@ -159,11 +170,11 @@ impl Zotero {
         }
         let send = async {
             let res = req.send().await.map_err(|e| {
-                RefError::ZoteroUnreachable(if e.is_timeout() {
-                    "Zotero took too long to answer.".into()
+                if e.is_timeout() {
+                    too_slow()
                 } else {
-                    NOT_OPEN.into()
-                })
+                    RefError::ZoteroUnreachable(not_open())
+                }
             })?;
             let status = res.status().as_u16();
             let headers = res.headers().clone();
@@ -177,14 +188,10 @@ impl Zotero {
         match wait {
             None => tokio::time::timeout(TIMEOUT, send)
                 .await
-                .unwrap_or_else(|_| {
-                    Err(RefError::ZoteroUnreachable(
-                        "Zotero took too long to answer.".into(),
-                    ))
-                }),
+                .unwrap_or_else(|_| Err(too_slow())),
             Some(cancel) => {
                 tokio::select! {
-                    r = tokio::time::timeout(PROMPT, send) => r.unwrap_or_else(|_| Err(RefError::ZoteroUnreachable("Zotero took too long to answer.".into()))),
+                    r = tokio::time::timeout(PROMPT, send) => r.unwrap_or_else(|_| Err(too_slow())),
                     _ = cancel.wait_for(|c| *c) => Err(RefError::Cancelled),
                 }
             }
@@ -200,10 +207,11 @@ impl Zotero {
         let res = self.get(route).await?;
         match res.status {
             404 => Ok(None),
-            403 => Err(RefError::ZoteroUnreachable(API_OFF.into())),
-            s if !(200..300).contains(&s) => {
-                Err(RefError::Zotero(format!("Zotero answered HTTP {s}.")))
-            }
+            403 => Err(RefError::ZoteroUnreachable(api_off())),
+            s if !(200..300).contains(&s) => Err(RefError::Zotero(notice_fill(
+                K::ZoteroHttp,
+                &[("status", &s)],
+            ))),
             _ => Ok(res.json()),
         }
     }
@@ -248,10 +256,10 @@ impl Zotero {
             Some(d) => Err(RefError::Zotero(
                 d.pointer("/error/message")
                     .and_then(Value::as_str)
-                    .unwrap_or("Better BibTeX didn’t answer.")
+                    .unwrap_or(notice_text(K::BetterBibtexSilent))
                     .to_owned(),
             )),
-            None => Err(RefError::Zotero("Better BibTeX didn’t answer.".into())),
+            None => Err(RefError::Zotero(notice_text(K::BetterBibtexSilent).into())),
         }
     }
 
@@ -262,18 +270,17 @@ impl Zotero {
         }
         if res.status == 401 || res.status == 403 {
             self.discard_key(&auth.key).await;
-            return Err(RefError::ZoteroKeyRefused(KEY_REFUSED.into()));
+            return Err(RefError::ZoteroKeyRefused(key_refused()));
         }
         let detail: String = res.text().chars().take(200).collect();
-        Err(RefError::Zotero(format!(
-            "Zotero refused the change (HTTP {}{}).",
-            res.status,
-            if detail.is_empty() {
-                String::new()
-            } else {
-                format!(": {detail}")
-            }
-        )))
+        Err(RefError::Zotero(if detail.is_empty() {
+            notice_fill(K::ZoteroRefusedChange, &[("status", &res.status)])
+        } else {
+            notice_fill(
+                K::ZoteroRefusedChangeDetail,
+                &[("status", &res.status), ("detail", &detail)],
+            )
+        }))
     }
 
     fn read_file(&self) -> serde_json::Map<String, Value> {
@@ -430,7 +437,7 @@ impl Zotero {
         if !found.running {
             return ZoteroStatus {
                 authorised,
-                message: Some(NOT_OPEN.into()),
+                message: Some(not_open()),
                 ..ZoteroStatus::default()
             };
         }
@@ -449,7 +456,7 @@ impl Zotero {
             found.version.clone()
         };
         let message = if found.local_api != "on" {
-            Some(API_OFF.to_owned())
+            Some(api_off())
         } else if found.writes {
             None
         } else {
@@ -528,10 +535,10 @@ impl Zotero {
     pub async fn authorise(&self) -> Result<ZoteroStatus, RefError> {
         let found = self.probe().await;
         if !found.running {
-            return Err(RefError::ZoteroUnreachable(NOT_OPEN.into()));
+            return Err(RefError::ZoteroUnreachable(not_open()));
         }
         if found.local_api != "on" {
-            return Err(RefError::ZoteroUnreachable(API_OFF.into()));
+            return Err(RefError::ZoteroUnreachable(api_off()));
         }
         if !found.writes {
             return Err(RefError::Zotero(needs_ten(&found.version)));
@@ -550,14 +557,12 @@ impl Zotero {
             )
             .await?;
         if res.status == 403 {
-            return Err(RefError::Zotero(
-                "Zotero didn’t allow Spectrum. Try again, and choose Always Allow.".into(),
-            ));
+            return Err(RefError::Zotero(notice_text(K::ZoteroDidntAllow).into()));
         }
         if !res.ok() {
-            return Err(RefError::Zotero(format!(
-                "Zotero couldn’t give Spectrum permission (HTTP {}).",
-                res.status
+            return Err(RefError::Zotero(notice_fill(
+                K::ZoteroNoPermission,
+                &[("status", &res.status)],
             )));
         }
         let text = res.text();
@@ -574,9 +579,7 @@ impl Zotero {
                 .chars()
                 .all(|c| c.is_alphanumeric() || c == '_' || c == '-');
         if !valid {
-            return Err(RefError::Zotero(
-                "Zotero’s answer had no permission in it.".into(),
-            ));
+            return Err(RefError::Zotero(notice_text(K::ZoteroNoKey).into()));
         }
         self.save_key(&key, &found.server_id).await?;
         Ok(self.status().await)

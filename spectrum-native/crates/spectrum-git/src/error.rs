@@ -1,5 +1,7 @@
 //! `GitError`: what can go wrong in checkpoints, diffs and GitHub sync. Display is the user's copy.
 
+use spectrum_core::notices::git::Key as K;
+use spectrum_core::{notice_fill, notice_text};
 use std::path::{Path, PathBuf};
 
 use spectrum_core::{CoreError, UserNotice};
@@ -79,6 +81,32 @@ impl GitError {
         }
     }
 
+    /// The user's copy (Display) in the UI's language; Display stays English for the logs.
+    pub fn words(&self) -> String {
+        let key = match self {
+            Self::NotFound => K::CheckpointNotFound,
+            Self::NotInCheckpoint => K::NotInCheckpoint,
+            Self::SkippedFile => K::SkippedFile,
+            Self::NotArrived => K::NotArrived,
+            Self::OutsideProject => K::OutsideProject,
+            Self::Changed => K::Changed,
+            Self::Busy => K::Busy,
+            Self::LinkFirst { owner, repo } => {
+                return notice_fill(K::LinkFirst, &[("owner", owner), ("repo", repo)]);
+            }
+            Self::WouldDelete(1) => K::WouldDeleteOne,
+            Self::WouldDelete(count) => return notice_fill(K::WouldDelete, &[("count", count)]),
+            Self::SignedOut => K::SignedOut,
+            Self::SignInAgain => K::SignInAgain,
+            Self::Offline => K::Offline,
+            Self::Core(e) => return e.words(),
+            Self::Io { .. } | Self::Refused(_) | Self::GitHub { .. } | Self::Git(_) => {
+                return self.to_string();
+            }
+        };
+        notice_text(key).to_owned()
+    }
+
     /// The error as the window shows it.
     pub fn notice(&self) -> UserNotice {
         let title = match self {
@@ -86,13 +114,15 @@ impl GitError {
             | Self::NotInCheckpoint
             | Self::SkippedFile
             | Self::NotArrived
-            | Self::OutsideProject => "Checkpoint",
-            Self::Io { .. } | Self::Core(_) => "File problem",
+            | Self::OutsideProject => notice_text(K::CheckpointTitle),
+            Self::Io { .. } | Self::Core(_) => notice_text(K::FileProblem),
             _ => "GitHub",
         };
-        let notice = UserNotice::new(title, self.to_string());
+        let notice = UserNotice::new(title, self.words());
         match self {
-            Self::SignedOut | Self::SignInAgain => notice.with_action("Open Settings › GitHub"),
+            Self::SignedOut | Self::SignInAgain => {
+                notice.with_action(notice_text(K::OpenGithubSettings))
+            }
             _ => notice,
         }
     }
