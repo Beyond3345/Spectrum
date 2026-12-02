@@ -5,15 +5,15 @@
 
 mod edge;
 
-use crate::i18n::t;
-use spectrum_ui::i18n::diagram::graphs::Key as K;
 use self::edge::read_edge;
 use super::geometry::{MATHS_SHAPES, ROUND_SHAPES, drawing_order};
 use super::model::{CM_PER_UNIT, FlowBox, FlowModel, Side, box_json, link_json, new_shape, plain};
 use super::tikz::{AFTER, BEFORE, CLOSE, OPEN, box_lines, compass, hex_colour, num, unescape_tex};
+use crate::i18n::t;
 use crate::studio::{Anchor, ParseError, Parsed, RawBlock};
 use regex::Regex;
 use serde_json::{Value, json};
+use spectrum_ui::i18n::diagram::graphs::Key as K;
 use std::sync::LazyLock;
 
 /// Splits a node's or path's options at the commas outside braces.

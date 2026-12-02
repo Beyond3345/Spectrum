@@ -19,8 +19,12 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::NoPicture => "沒有可繪製的圖。",
         Key::MustBegin => "圖必須以 \\begin{circuitikz} 開頭。",
         Key::MustEnd => "圖必須以 \\end{circuitikz} 結尾。",
-        Key::OptionsNotCanvas => "圖的選項不是畫布會設定的選項：請在畫布上變更樣式，或繼續以程式碼編輯。",
-        Key::CtikzsetNotCanvas => "這行 \\ctikzset 不是畫布會寫出的內容：請在畫布上變更樣式，或繼續以程式碼編輯。",
+        Key::OptionsNotCanvas => {
+            "圖的選項不是畫布會設定的選項：請在畫布上變更樣式，或繼續以程式碼編輯。"
+        }
+        Key::CtikzsetNotCanvas => {
+            "這行 \\ctikzset 不是畫布會寫出的內容：請在畫布上變更樣式，或繼續以程式碼編輯。"
+        }
         Key::ZapMustOpen => "圖必須以 #zap.circuit({ 開頭。",
         Key::ZapMustEnd => "圖必須以 }) 結尾。",
         Key::SelfContaining => "包含自身的子電路無法寫成 Typst。",
@@ -168,12 +172,12 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::VariableResistor => "可變電阻器",
         Key::Potentiometer => "電位計",
         Key::Impedance => "阻抗",
-        Key::ImpedanceTextInside => "阻抗（內含文字）",
+        Key::ImpedanceTextInside => "阻抗（含文字）",
         Key::Fuse => "保險絲",
         Key::Capacitor => "電容器",
         Key::PolarisedCapacitor => "極性電容器",
         Key::VariableCapacitor => "可變電容器",
-        Key::CapacitorCurvedPlate => "電容器（彎曲極板）",
+        Key::CapacitorCurvedPlate => "彎曲極板電容器",
         Key::Inductor => "電感器",
         Key::VariableInductor => "可變電感器",
         Key::CentreTappedInductor => "中心抽頭電感器",
@@ -187,7 +191,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::PhotovoltaicSource => "太陽光電電源",
         Key::PhotovoltaicModule => "太陽光電模組",
         Key::DCDCConverter => "直流–直流轉換器",
-        Key::InverterDCAC => "逆變器（直流–交流）",
+        Key::InverterDCAC => "直流–交流逆變器",
         Key::SwitchNormallyOpen => "開關（常開）",
         Key::SwitchNormallyClosed => "開關（常閉）",
         Key::PushButton => "按鈕開關",

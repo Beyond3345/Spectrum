@@ -5,8 +5,6 @@
 
 mod lines;
 
-use crate::i18n::t;
-use spectrum_ui::i18n::diagram::circuits::Key as K;
 use super::code::{AFTER_JUNCTIONS, Writer, has_signs, maths, style_code};
 use super::labels::pin_texts;
 use super::model::{
@@ -15,10 +13,12 @@ use super::model::{
 use super::style::{CircuitStyle, DEFAULT_LENGTH};
 use crate::draw::annotate::{self, anchor_for};
 use crate::draw::{P, sets};
+use crate::i18n::t;
 use crate::studio::{Anchor, ParseError, Parsed, RawBlock};
 use crate::units::units_as_text;
 use lines::{Coord, PathLine, WireLine};
 use serde_json::{Map, Value};
+use spectrum_ui::i18n::diagram::circuits::Key as K;
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
@@ -867,9 +867,7 @@ pub fn parse(
     };
     let options = all[begin]
         .strip_prefix("\\begin{circuitikz}")
-        .ok_or_else(|| {
-            ParseError::new(t(K::MustBegin)).at(begin + 1)
-        })?;
+        .ok_or_else(|| ParseError::new(t(K::MustBegin)).at(begin + 1))?;
     if all[end] != "\\end{circuitikz}" || end == begin {
         return Err(ParseError::new(t(K::MustEnd)).at(end + 1));
     }
@@ -925,14 +923,12 @@ pub fn parse(
     let (picture_keys, ctikz_keys) = style_code(&style, signs);
     let written = format!("\\begin{{circuitikz}}[{picture_keys}]");
     if all[begin] != written {
-        return Err(ParseError::new(t(K::OptionsNotCanvas))
-        .at(begin + 1));
+        return Err(ParseError::new(t(K::OptionsNotCanvas)).at(begin + 1));
     }
     let ctikz_line = all.get(begin + 1).copied().unwrap_or_default();
     let (with, without) = (style_code(&style, true).1, style_code(&style, false).1);
     if ctikz_line != ctikz_keys && ctikz_line != with && ctikz_line != without {
-        return Err(ParseError::new(t(K::CtikzsetNotCanvas))
-        .at(begin + 2));
+        return Err(ParseError::new(t(K::CtikzsetNotCanvas)).at(begin + 2));
     }
     let raw = reader.raw_blocks();
     let mut model = reader.model;

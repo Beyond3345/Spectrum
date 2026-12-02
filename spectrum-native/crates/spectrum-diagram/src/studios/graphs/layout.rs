@@ -1,13 +1,13 @@
 //! Selection transforms and positioning through the studio's inspector commands.
 
-use crate::i18n::words;
-use spectrum_ui::i18n::diagram::graphs::Key as K;
 use super::default_dir;
 use super::geometry::holds;
 use super::model::{FlowBox, FlowModel, Side, move_to, set};
 use crate::format::js_round;
+use crate::i18n::words;
 use crate::studio::Command;
 use serde_json::{Value, json};
+use spectrum_ui::i18n::diagram::graphs::Key as K;
 
 const COMMANDS: [(&str, &str, usize); 8] = [
     ("turn-left", "Turn left", 1),

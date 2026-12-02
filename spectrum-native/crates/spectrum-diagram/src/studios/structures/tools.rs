@@ -2,8 +2,6 @@
 //! switch; supports, loads and releases, annotations and the ready structures as parts; and what
 //! the canvas's clicks and drags do to the drawing.
 
-use crate::i18n::words;
-use spectrum_ui::i18n::diagram::structures::Key as K;
 use super::canvas::tolerance;
 use super::draw::read_style;
 use super::edit::{
@@ -14,10 +12,12 @@ use super::model::{Model, Part as ModelPart, Place, bend_of, bend_side};
 use super::symbols::{Fill, SymbolShape, symbol};
 use crate::catalogue;
 use crate::format::Drawing;
+use crate::i18n::words;
 use crate::scene::{Dash, Gesture, Paint, Pt, Rect, Shape, Stroke};
 use crate::studio::{Command, PaletteGroup, Part, Tool, ToolKind};
 use crate::studios::kit::{P, to_precision};
 use serde_json::{Value, json};
+use spectrum_ui::i18n::diagram::structures::Key as K;
 
 pub(super) fn tools() -> Vec<Tool> {
     let tool = |id: &str, label: &str, key, kind| Tool {

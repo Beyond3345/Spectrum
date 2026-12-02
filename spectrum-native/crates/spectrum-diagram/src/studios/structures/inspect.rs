@@ -3,15 +3,15 @@
 //! any selection its colour and thickness and a turn by any angle. A value that is the default is
 //! left out of the drawing, as 2.8 left it.
 
-use crate::i18n::{tf, words};
-use spectrum_ui::i18n::diagram::structures::Key as K;
 use super::draw::read_style;
 use super::edit::{find, list, restyle_ids, set_part, takes, text, turn};
 use super::model::Model;
 use crate::format::Drawing;
+use crate::i18n::{tf, words};
 use crate::studio::{Field, FieldKind, FieldValue, Inspector};
 use crate::studios::kit::{WIDTHS, is_colour};
 use serde_json::{Value, json};
+use spectrum_ui::i18n::diagram::structures::Key as K;
 
 /// A row, its label and choices in the UI's language.
 fn field(id: &str, label: impl Into<String>, kind: FieldKind, value: FieldValue) -> Field {
@@ -275,7 +275,11 @@ fn part_fields(drawing: &Drawing, part: &Value) -> (String, Vec<Field>) {
                 tf(K::FromX, &[("unit", &length)]),
                 num(part, "from"),
             ));
-            out.push(number("to", tf(K::ToX, &[("unit", &length)]), num(part, "to")));
+            out.push(number(
+                "to",
+                tf(K::ToX, &[("unit", &length)]),
+                num(part, "to"),
+            ));
             out.push(toggle("perp", "Square to member", on(part, "perp")));
             if !on(part, "perp") {
                 out.push(number("angle", "Pushes towards (°)", num(part, "angle")));
@@ -321,8 +325,16 @@ fn part_fields(drawing: &Drawing, part: &Value) -> (String, Vec<Field>) {
         _ => {
             // a joint
             out.push(typed("name", "Letter", text(part, "name")));
-            out.push(number("x", tf(K::JointX, &[("unit", &length)]), num(part, "x")));
-            out.push(number("y", tf(K::JointY, &[("unit", &length)]), num(part, "y")));
+            out.push(number(
+                "x",
+                tf(K::JointX, &[("unit", &length)]),
+                num(part, "x"),
+            ));
+            out.push(number(
+                "y",
+                tf(K::JointY, &[("unit", &length)]),
+                num(part, "y"),
+            ));
             out.push(toggle("hinge", "Internal hinge", on(part, "hinge")));
             out.push(toggle("shear", "Shear release", on(part, "shear")));
             "Joint"

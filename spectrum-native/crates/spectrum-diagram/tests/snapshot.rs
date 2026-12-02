@@ -380,6 +380,11 @@ mod mac {
                 sheets(&mut cx, &view);
                 assert_eq!(cx.read(|cx| view.read(cx).tab()), Some(Tab::Draw));
                 save(&mut cx, window, &format!("composer-circuit{width}-{look}"));
+                // the inspector's title for a resistor, in the pictures' language
+                let resistor_title = spectrum_ui::i18n::Message::text(
+                    spectrum_ui::i18n::diagram::circuits::Key::Resistor,
+                    snapshot_locale().unwrap_or_default(),
+                );
                 let resistor = cx.read(|cx| {
                     let session = view.read(cx).session().unwrap();
                     let (studio, drawing) = (session.studio().unwrap(), session.drawing().unwrap());
@@ -391,7 +396,7 @@ mod mac {
                         .find(|id| {
                             studio
                                 .inspector(drawing, id)
-                                .is_some_and(|i| i.title == "Resistor")
+                                .is_some_and(|i| i.title == resistor_title)
                         })
                         .unwrap()
                 });

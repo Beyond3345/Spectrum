@@ -2,13 +2,13 @@
 //! transistors, gates, ground and supplies, text, wires and dots), with anything it doesn't know
 //! kept verbatim as a raw block after the element it followed.
 
-use crate::i18n::t;
-use spectrum_ui::i18n::diagram::circuits::Key as K;
 use super::super::model::{CircuitModel, Element, End, Mark, NodePart, PathPart, Wire};
 use super::{AFTER, BEFORE};
 use crate::draw::P;
+use crate::i18n::t;
 use crate::studio::{Anchor, ParseError, Parsed, RawBlock};
 use serde_json::Map;
+use spectrum_ui::i18n::diagram::circuits::Key as K;
 
 /// The picture looks like one this studio writes.
 pub fn looks_like_zap(picture: &str) -> bool {

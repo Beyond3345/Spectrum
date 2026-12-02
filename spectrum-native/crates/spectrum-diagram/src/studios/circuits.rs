@@ -16,9 +16,9 @@ mod subcircuits;
 mod typst;
 
 use crate::draw::annotate;
-use crate::i18n::{t, words};
 use crate::draw::symbols::{SymbolKind, SymbolRequest, SymbolStore};
 use crate::format::{DiagramCode, DiagramLanguage, Drawing};
+use crate::i18n::{t, words};
 use crate::scene::{Gesture, Scene};
 use crate::studio::{
     CodeContext, Command, ComposerDefaults, DrawnSheet, Field, FieldKind, FieldValue, Inspector,

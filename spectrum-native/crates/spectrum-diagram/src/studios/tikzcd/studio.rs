@@ -7,18 +7,18 @@
     reason = "grid rows, columns, and small curve counts fit cleanly in f32"
 )]
 
-use crate::i18n::{t, words};
-use spectrum_ui::i18n::diagram::tikzcd::Key as K;
 use super::code::code_of;
 use super::model::{Arrow, Bend, Cell, Kind, Loop, Model, Shift, connect, copy, paste, remove};
 use super::parse::parse;
 use crate::format::{DiagramCode, DiagramLanguage, Drawing};
+use crate::i18n::{t, words};
 use crate::scene::{Dash, Gesture, GridSpec, Item, Paint, Port, Pt, Rect, Scene, Shape, Stroke};
 use crate::studio::{
     Command, Field, FieldKind, FieldValue, Inspector, PaletteGroup, ParseError, Parsed, RawBlock,
     StudioError, Tool, ToolKind,
 };
 use serde_json::{Map, Value};
+use spectrum_ui::i18n::diagram::tikzcd::Key as K;
 use std::collections::HashSet;
 
 const CELL_STEP: f32 = 2.0;
@@ -426,7 +426,12 @@ pub(crate) fn palette() -> Vec<PaletteGroup> {
                 fill: None,
                 stroke: Some(Stroke::INK),
             }],
-            aliases: vec!["node".into(), "vertex".into(), "cell".into(), "object".into()],
+            aliases: vec![
+                "node".into(),
+                "vertex".into(),
+                "cell".into(),
+                "object".into(),
+            ],
         }],
     }]
 }

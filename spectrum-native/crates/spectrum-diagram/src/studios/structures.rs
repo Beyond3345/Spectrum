@@ -25,10 +25,9 @@ mod style;
 pub(crate) mod symbols;
 mod tools;
 
-use crate::i18n::{t, tf};
-use spectrum_ui::i18n::diagram::structures::Key as K;
 use super::form;
 use crate::format::{DiagramCode, DiagramLanguage, Drawing};
+use crate::i18n::{t, tf};
 use crate::scene::{Gesture, GridSpec, Scene};
 use crate::studio::{
     CodeContext, Command, ComposerDefaults, Field, FieldValue, Inspector, PaletteGroup, ParseError,
@@ -37,6 +36,7 @@ use crate::studio::{
 use crate::studios::kit::format_value;
 use crate::studios::kit::handwork::{hand_edits, picture_of, with_hand_edits};
 use serde_json::{Map, Value};
+use spectrum_ui::i18n::diagram::structures::Key as K;
 
 pub struct Structures;
 
@@ -77,7 +77,10 @@ fn solved(drawing: &Drawing) -> String {
     let mut out = if reactions.is_empty() {
         tf(K::LiveSolver, &[status])
     } else {
-        tf(K::LiveSolverWith, &[status, ("reactions", &reactions.join(" · "))])
+        tf(
+            K::LiveSolverWith,
+            &[status, ("reactions", &reactions.join(" · "))],
+        )
     };
     for note in &solution.notes {
         out.push(' ');
@@ -172,9 +175,9 @@ impl Studio for Structures {
             return form::parse(picture, current);
         }
         // a structure's picture is its solved drawing: what is typed is kept as the difference
-        let current = current.filter(|d| is_structure(d)).ok_or_else(|| {
-            ParseError::new(t(K::FromDrawing))
-        })?;
+        let current = current
+            .filter(|d| is_structure(d))
+            .ok_or_else(|| ParseError::new(t(K::FromDrawing)))?;
         let own = code::structure_code(current.model(), current.style());
         Ok(Parsed {
             model: current.model().clone(),

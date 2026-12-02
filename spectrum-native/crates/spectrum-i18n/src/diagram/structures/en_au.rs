@@ -10,13 +10,21 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::TabFluid => "Fluid Statics",
         Key::NotYet => "This build doesn’t draw this figure yet.",
         Key::OnlyTikz => "Structures are written as TikZ.",
-        Key::FromDrawing => "A structure’s picture is worked out from its drawing; start one from the gallery.",
+        Key::FromDrawing => {
+            "A structure’s picture is worked out from its drawing; start one from the gallery."
+        }
         Key::LiveSolver => "Live solver: {status}",
         Key::LiveSolverWith => "Live solver: {status}. {reactions}",
-        Key::SolveEmpty => "Draw a member to start: pick Beam or Truss bar, then drag from one point to another.",
-        Key::SolveOnBar => "Truss bar {name} carries loads at its ends only. Make it a beam member, or put the load on a joint.",
+        Key::SolveEmpty => {
+            "Draw a member to start: pick Beam or Truss bar, then drag from one point to another."
+        }
+        Key::SolveOnBar => {
+            "Truss bar {name} carries loads at its ends only. Make it a beam member, or put the load on a joint."
+        }
         Key::SolveUnstable => "Unstable: {point} can move {way}.",
-        Key::SolveUnbalanced => "The solve didn’t balance, so its results aren’t shown. Check for members that overlap.",
+        Key::SolveUnbalanced => {
+            "The solve didn’t balance, so its results aren’t shown. Check for members that overlap."
+        }
         Key::SolveIndeterminate => "Indeterminate to degree {degree} ({relative})",
         Key::SolveDeterminate => "Determinate and stable",
         Key::EiUsed => "EI used",
@@ -29,7 +37,9 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::UpAndDown => "up and down",
         Key::ByTurning => "by turning",
         Key::LoadOnNothing => "A load sits on nothing the structure carries, so it is left out.",
-        Key::MomentOnHinge => "The moment at {point} has nothing to turn: every member end there is hinged.",
+        Key::MomentOnHinge => {
+            "The moment at {point} has nothing to turn: every member end there is hinged."
+        }
         Key::Parts => "{n} parts",
         Key::TrussBar => "Truss bar",
         Key::Beam => "Beam",

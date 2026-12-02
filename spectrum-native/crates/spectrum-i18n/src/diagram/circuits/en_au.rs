@@ -18,8 +18,12 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::NoPicture => "There is no picture to draw.",
         Key::MustBegin => "The picture has to start with \\begin{circuitikz}.",
         Key::MustEnd => "The picture has to end with \\end{circuitikz}.",
-        Key::OptionsNotCanvas => "The picture's options aren't ones the canvas sets: change the style on the canvas, or keep editing as code.",
-        Key::CtikzsetNotCanvas => "The \\ctikzset line isn't one the canvas writes: change the style on the canvas, or keep editing as code.",
+        Key::OptionsNotCanvas => {
+            "The picture's options aren't ones the canvas sets: change the style on the canvas, or keep editing as code."
+        }
+        Key::CtikzsetNotCanvas => {
+            "The \\ctikzset line isn't one the canvas writes: change the style on the canvas, or keep editing as code."
+        }
         Key::ZapMustOpen => "The picture has to open with #zap.circuit({.",
         Key::ZapMustEnd => "The picture has to end with }).",
         Key::SelfContaining => "A sub-circuit that contains itself can't be written for Typst.",

@@ -8,14 +8,14 @@ mod tests;
 
 pub(crate) use render::{Picture, Raster, cli_svg};
 
-use crate::i18n::t;
-use spectrum_ui::i18n::diagram::graphs::Key as K;
 use crate::format::{DiagramCode, js_number};
+use crate::i18n::t;
 use crate::studio::{Parsed, StudioError};
 use flate2::Compression;
 use flate2::write::ZlibEncoder;
 use image::{ImageDecoder as _, ImageFormat};
 use serde_json::{Map, Value, json};
+use spectrum_ui::i18n::diagram::graphs::Key as K;
 use std::io::Write as _;
 
 /// A Markdown document's `mermaid` fenced block drawn as a compile keeps it (2.8's `drawMermaid`): a PNG on

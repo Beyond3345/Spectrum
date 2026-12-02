@@ -10,8 +10,6 @@ mod parse;
 
 pub use parse::{looks_like_zap, parse};
 
-use crate::i18n::t;
-use spectrum_ui::i18n::diagram::circuits::Key as K;
 use super::geometry::{Locator, placeholder_shape};
 use super::model::{
     CircuitModel, Element, End, Mark, NodePart, PathPart, SubCircuitPart, Wire, part,
@@ -19,7 +17,9 @@ use super::model::{
 use super::subcircuits;
 use crate::draw::{P, num};
 use crate::format::DiagramCode;
+use crate::i18n::t;
 use crate::studio::{Anchor, RawBlock, StudioError};
+use spectrum_ui::i18n::diagram::circuits::Key as K;
 use std::collections::{HashMap, HashSet};
 
 /// The Zap each Typst version can import, from the package's typst.toml (compiler), newest
@@ -642,9 +642,8 @@ pub fn code(
     raw: &[RawBlock],
     typst_version: &str,
 ) -> Result<DiagramCode, StudioError> {
-    let flat = subcircuits::flattened(model, &placeholder_shape).ok_or_else(|| {
-        StudioError::Unsupported(t(K::SelfContaining).into())
-    })?;
+    let flat = subcircuits::flattened(model, &placeholder_shape)
+        .ok_or_else(|| StudioError::Unsupported(t(K::SelfContaining).into()))?;
     let version = zap_for(typst_version);
     let mut writer = Writer::new(&flat, version);
     let mut lines: Vec<Line> = Vec::new();

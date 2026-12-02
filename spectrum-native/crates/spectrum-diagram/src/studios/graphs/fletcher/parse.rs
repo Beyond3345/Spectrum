@@ -6,8 +6,6 @@
 mod node;
 mod pieces;
 
-use crate::i18n::t;
-use spectrum_ui::i18n::diagram::graphs::Key as K;
 use self::node::read_node;
 use self::pieces::{option, options_of, point, split_top_level, stroke_style};
 use super::super::model::{FlowModel, Link, Side, next_id};
@@ -17,8 +15,10 @@ use super::{
     link_json,
 };
 use crate::format::Drawing;
+use crate::i18n::t;
 use crate::studio::{Anchor, ParseError, Parsed, RawBlock};
 use serde_json::json;
+use spectrum_ui::i18n::diagram::graphs::Key as K;
 
 /// A line with its line break taken off.
 fn line_of(line: &str) -> &str {

@@ -3,8 +3,6 @@
 //! Every name and letter is a text field, a value is a siunitx field (N19), and a part only shows
 //! the flips that change it (N22).
 
-use crate::i18n::{t, tf, words};
-use spectrum_ui::i18n::diagram::circuits::Key as K;
 use super::code::clean_name;
 use super::geometry::{Locator, ShapeOf, path_frame, wire_path};
 use super::labels::{plus_at_start, side_name};
@@ -13,9 +11,10 @@ use super::style::CircuitStyle;
 use crate::draw::annotate;
 use crate::draw::colour::is_colour;
 use crate::draw::{P, sets};
+use crate::i18n::{t, tf, words};
 use crate::studio::{Field, FieldKind, FieldValue, Inspector};
 use serde_json::Value;
-
+use spectrum_ui::i18n::diagram::circuits::Key as K;
 
 fn row(
     id: impl Into<String>,
@@ -390,7 +389,11 @@ fn wire_rows(el: &Wire, legs: &[P]) -> Vec<Field> {
         let current = mark_rows(
             &format!("current:{i}:"),
             numbered(
-                [K::MarkCurrentN, K::MarkCurrentNSide, K::MarkCurrentNDirection],
+                [
+                    K::MarkCurrentN,
+                    K::MarkCurrentNSide,
+                    K::MarkCurrentNDirection,
+                ],
                 [K::MarkCurrent, K::MarkCurrentSide, K::MarkCurrentDirection],
             ),
             el.current(i),
@@ -441,7 +444,12 @@ fn shared_rows(picked: &[&Element]) -> Vec<Field> {
         }
     }
     if rows.is_empty() && texts {
-        rows.push(annotate::colour_field("colour", t(K::Colour), t(K::Black), None));
+        rows.push(annotate::colour_field(
+            "colour",
+            t(K::Colour),
+            t(K::Black),
+            None,
+        ));
     }
     rows
 }
@@ -498,9 +506,10 @@ pub fn inspector(
             }
         }
         Element::SubCircuit(sub) => Inspector {
-            title: model
-                .subcircuit(&sub.kind)
-                .map_or_else(|| t(K::TitleSubCircuit).to_owned(), |def| def.title().to_owned()),
+            title: model.subcircuit(&sub.kind).map_or_else(
+                || t(K::TitleSubCircuit).to_owned(),
+                |def| def.title().to_owned(),
+            ),
             fields: vec![Field {
                 id: "name".into(),
                 label: t(K::Name).into(),

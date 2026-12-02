@@ -9,14 +9,14 @@
 mod options;
 mod syntax;
 
-use crate::i18n::{t, words};
-use spectrum_ui::i18n::diagram::tikzcd::Key as K;
 use self::options::{Spec, read_options};
 use self::syntax::{matching, split_rows, split_top, unbalanced, without_comments};
 use super::code::code;
 use super::model::{Arrow, Cell, Model, js_trim};
+use crate::i18n::{t, words};
 use crate::studio::{ParseError, Parsed};
 use crate::studios::kit::handwork::{hand_edits, picture_of};
+use spectrum_ui::i18n::diagram::tikzcd::Key as K;
 use std::collections::HashMap;
 use std::ops::Range;
 
@@ -74,17 +74,14 @@ fn environment(text: &str) -> Result<(usize, usize), ParseError> {
     let rest = &text[start..];
     start += rest.len() - rest.trim_start_matches([' ', '\t']).len();
     if text[start..].starts_with('[') {
-        let close = matching(&text[start..], '[', ']').ok_or_else(|| {
-            ParseError::new(t(K::OptionsOpen)).at(line_of(text, start))
-        })?;
+        let close = matching(&text[start..], '[', ']')
+            .ok_or_else(|| ParseError::new(t(K::OptionsOpen)).at(line_of(text, start)))?;
         start += close + 1;
     }
     let end = text[start..]
         .find(END)
         .map(|found| start + found)
-        .ok_or_else(|| {
-            ParseError::new(t(K::NeedsEnd)).at(line_of(text, text.len()))
-        })?;
+        .ok_or_else(|| ParseError::new(t(K::NeedsEnd)).at(line_of(text, text.len())))?;
     Ok((start, end))
 }
 

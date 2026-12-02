@@ -9,9 +9,8 @@ mod model;
 mod parse;
 mod tikz;
 
-use crate::i18n::{t, tf, words};
-use spectrum_ui::i18n::diagram::graphs::Key as K;
 use crate::format::{DiagramCode, DiagramLanguage, Drawing};
+use crate::i18n::{t, tf, words};
 use crate::scene::{Gesture, GridSpec, Scene};
 use crate::studio::{
     CodeContext, Command, Field, FieldKind, FieldValue, Inspector, PaletteGroup, ParseError,
@@ -19,6 +18,7 @@ use crate::studio::{
 };
 use model::{FLETCHER_SHAPES, FlowModel, SHAPES, Side, plain};
 use serde_json::{Value, json};
+use spectrum_ui::i18n::diagram::graphs::Key as K;
 
 pub struct Graphs;
 

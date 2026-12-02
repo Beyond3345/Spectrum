@@ -2,11 +2,11 @@
 //! Style menu sets, kept in the drawing's last line and written as picture options and
 //! `\ctikzset`.
 
-use crate::i18n::{t, words};
-use spectrum_ui::i18n::diagram::circuits::Key as K;
 use crate::draw::num;
+use crate::i18n::{t, words};
 use crate::studio::{Field, FieldKind, FieldValue};
 use serde_json::{Map, Value};
+use spectrum_ui::i18n::diagram::circuits::Key as K;
 
 /// circuitikz's own bipole length, in cm.
 pub const DEFAULT_LENGTH: f64 = 1.4;
@@ -264,8 +264,18 @@ pub fn style_fields(style: &CircuitStyle) -> Vec<Field> {
             &VOLTAGE_DIRS,
             style.voltage_dir.unwrap_or("noold"),
         ),
-        choice("diodes", K::StyleDiodes, &DIODES, style.diodes.unwrap_or("empty")),
-        choice("labels", K::StyleLabels, &LABELS, style.labels.unwrap_or("smart")),
+        choice(
+            "diodes",
+            K::StyleDiodes,
+            &DIODES,
+            style.diodes.unwrap_or("empty"),
+        ),
+        choice(
+            "labels",
+            K::StyleLabels,
+            &LABELS,
+            style.labels.unwrap_or("smart"),
+        ),
         // a drawing from before the switch with siunitx values on shows it on
         Field {
             id: "siUnits".into(),

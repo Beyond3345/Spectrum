@@ -18,15 +18,15 @@ mod poly;
 pub(crate) use count::indeterminacy;
 pub(crate) use poly::{eval_poly, extremes_inside, roots_inside};
 
-use crate::i18n::{t, tf};
-use spectrum_ui::i18n::{Locale, Message, diagram::structures::Key as K};
-use std::fmt::Display;
 use super::model::{Member, Model, Part, Place, Support, load_direction, per_length};
+use crate::i18n::{t, tf};
 use crate::studios::kit::{P, js_hypot};
 use balance::{Cut, Point, point_at, totals, w_at};
 use count::{holds_turning, restraints, slid_ends};
 use matrix::{Element, M6, condense, gauss, invert_small, local_loads, local_stiffness, transform};
+use spectrum_ui::i18n::{Locale, Message, diagram::structures::Key as K};
 use std::collections::HashMap;
+use std::fmt::Display;
 
 /// Forces along a piece of a member, as polynomials in s, 0 to L from the piece's start (N
 /// tension, V and M beam signs).
@@ -104,11 +104,7 @@ pub(crate) struct Solution {
 }
 
 /// A message in en-AU, as the code's heading keeps it, and in the UI's words.
-fn said(
-    key: K,
-    en: &[(&str, &dyn Display)],
-    shown: &[(&str, &dyn Display)],
-) -> (String, String) {
+fn said(key: K, en: &[(&str, &dyn Display)], shown: &[(&str, &dyn Display)]) -> (String, String) {
     (key.fill(Locale::EnAu, en), tf(key, shown))
 }
 
@@ -725,7 +721,10 @@ pub(crate) fn solve(model: &Model) -> Solution {
     let (text, shown) = if degree > 0 {
         said(
             K::SolveIndeterminate,
-            &[("degree", &degree), ("relative", &relative.text(Locale::EnAu))],
+            &[
+                ("degree", &degree),
+                ("relative", &relative.text(Locale::EnAu)),
+            ],
             &[("degree", &degree), ("relative", &t(relative))],
         )
     } else {

@@ -1,16 +1,16 @@
 //! A flowchart on the canvas: each box and arrow as shapes, the palette's parts and their small
 //! drawings.
 
-use crate::i18n::words;
-use spectrum_ui::i18n::diagram::graphs::Key as K;
 use super::geometry::{BEND, ROUND_SHAPES, SIGN_AT, band_area, band_of, drawing_order};
 use super::model::{
     FLETCHER_SHAPES, FlowBox, FlowModel, Link, SHAPES, Side, along, curve_controls, path_points,
     plain,
 };
+use crate::i18n::words;
 use crate::scene::{Dash, Item, Paint, Port, Pt, Rect, Scene, Shape, Stroke};
 use crate::studio::{PaletteGroup, Part};
 use crate::units::units_as_text;
+use spectrum_ui::i18n::diagram::graphs::Key as K;
 
 #[allow(
     clippy::cast_possible_truncation,

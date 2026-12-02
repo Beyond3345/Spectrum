@@ -2,16 +2,16 @@
 //! selected: the view and what it shows, the auto-solved diagrams (Blueprint 9B), the units with
 //! the numbers converted or kept, and how values are written.
 
-use crate::i18n::{tf, words};
-use spectrum_ui::i18n::diagram::structures::Key as K;
 use super::draw::{Deflection, VIEWS, read_style};
 use super::edit::{convert_units, list, text};
 use super::looks::{KEYS, changed_looks, read_looks};
 use super::model::UNITS;
 use crate::format::{Drawing, js_number};
+use crate::i18n::{tf, words};
 use crate::studio::{Field, FieldKind, FieldValue};
 use crate::studios::kit::is_colour;
 use serde_json::{Map, Value, json};
+use spectrum_ui::i18n::diagram::structures::Key as K;
 
 const DIAGRAMS: &str = "Auto-solved diagrams";
 const COLOURS: &str = "Diagram colours";

@@ -142,7 +142,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::Members => "構件",
         Key::DimensionsNotes => "尺寸與註記",
         Key::PointForce => "集中力",
-        Key::UniformUDL => "均布載重（UDL）",
+        Key::UniformUDL => "均布載重 UDL",
         Key::LinearLoad => "線性載重",
         Key::Moment2 => "力矩 ↺",
         Key::Moment3 => "力矩 ↻",
