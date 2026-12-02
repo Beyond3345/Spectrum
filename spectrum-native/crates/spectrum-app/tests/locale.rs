@@ -61,8 +61,8 @@ fn switching_the_language_redraws_every_window_without_a_restart(cx: &mut TestAp
     cx.update(|_, cx| spectrum_app::menus::show(cx));
     cx.update(|window, cx| {
         shell.update(cx, |s, cx| {
-            s.show_settings(Some(Pane::Appearance), window, cx)
-        })
+            s.show_settings(Some(Pane::Appearance), window, cx);
+        });
     });
     cx.run_until_parked();
 
@@ -74,7 +74,7 @@ fn switching_the_language_redraws_every_window_without_a_restart(cx: &mut TestAp
     let settings = cx.read(|cx| shell.read(cx).settings()).unwrap();
     cx.update(|_, cx| {
         settings.update(cx, |s, cx| {
-            s.change(|s| s.ui_language = UiLanguage::ZhTw, cx)
+            s.change(|s| s.ui_language = UiLanguage::ZhTw, cx);
         });
     });
     cx.run_until_parked();
@@ -96,7 +96,7 @@ fn switching_the_language_redraws_every_window_without_a_restart(cx: &mut TestAp
     // and back
     cx.update(|_, cx| {
         settings.update(cx, |s, cx| {
-            s.change(|s| s.ui_language = UiLanguage::EnAu, cx)
+            s.change(|s| s.ui_language = UiLanguage::EnAu, cx);
         });
     });
     cx.run_until_parked();

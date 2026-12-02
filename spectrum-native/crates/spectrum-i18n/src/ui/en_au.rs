@@ -9,5 +9,6 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::Undo => "Undo",
         Key::EscToClose => "Esc to close",
         Key::Choose => "Choose…",
+        Key::MenuOptions => "{name} options",
     }
 }

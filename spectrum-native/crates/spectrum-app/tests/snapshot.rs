@@ -6,6 +6,9 @@
 //!
 //! PNGs go to `target/snapshots/` (or `$SPECTRUM_SNAPSHOT_DIR`). GPUI's visual test context is
 //! macOS-only, so elsewhere this binary only says it skipped.
+//!
+//! `SPECTRUM_SNAPSHOT_LOCALE=zh-TW` renders every picture in Traditional Chinese, whatever the
+//! settings say, with `-zh-tw` at the end of each file's name: check a screen for clipping in both.
 
 // a test binary with its own main (see Cargo.toml), so clippy's test exemption doesn't reach it
 #![allow(clippy::unwrap_used)]
@@ -94,6 +97,10 @@ mod mac {
     mod fin_g {
         include!("snapshot/fin_g.rs");
     }
+    /// Session i18n-core's primitives gallery and Settings' Language row.
+    mod i18n {
+        include!("snapshot/i18n.rs");
+    }
 
     use gpui_kit::{
         AppContext, Entity, Focusable, VisualTestAppContext, WindowHandle, base::Root, px, size,
@@ -127,10 +134,18 @@ mod mac {
         cx.run_until_parked();
     }
 
+    /// `SPECTRUM_SNAPSHOT_LOCALE`'s locale (`zh-TW`), when the pictures are to be in it.
+    fn snapshot_locale() -> Option<spectrum_i18n::Locale> {
+        std::env::var("SPECTRUM_SNAPSHOT_LOCALE")
+            .ok()
+            .and_then(|tag| spectrum_i18n::Locale::from_tag(&tag))
+    }
+
     fn save(cx: &mut VisualTestAppContext, window: WindowHandle<Root>, name: &str) {
         settle(cx);
         let image = cx.capture_screenshot(window.into()).unwrap();
-        let path = out_dir().join(format!("{name}.png"));
+        let suffix = snapshot_locale().map_or("", spectrum_i18n::Locale::file_suffix);
+        let path = out_dir().join(format!("{name}{suffix}.png"));
         image.save(&path).unwrap();
         eprintln!("wrote {}", path.display());
     }
@@ -187,7 +202,12 @@ mod mac {
     }
 
     fn set_theme(cx: &mut VisualTestAppContext, mode: ThemeMode, style: ColourStyle) {
-        cx.update(|cx| spectrum_app::init(mode, style, cx));
+        cx.update(|cx| {
+            spectrum_app::init(mode, style, cx);
+            if let Some(locale) = snapshot_locale() {
+                spectrum_ui::set_locale(locale, cx);
+            }
+        });
     }
 
     /// Blueprint 1's code area: a nested enumerate and align* from line 27, with a paragraph
@@ -483,6 +503,10 @@ def f(x):
             eprintln!("snapshot: skipped (set SPECTRUM_SNAPSHOT=1 to render)");
             return;
         }
+        // every window in the asked-for language, whatever its settings say
+        if let Some(locale) = snapshot_locale() {
+            spectrum_app::locale::pin(locale);
+        }
         let platform = gpui_kit::platform::current_platform(false);
         let mut cx = VisualTestAppContext::with_asset_source(
             platform,
@@ -492,6 +516,7 @@ def f(x):
         let alone: Option<fn(&mut VisualTestAppContext, &Path)> =
             match std::env::var("SPECTRUM_SNAPSHOT").as_deref() {
                 Ok("settings") => Some(settings_window),
+                Ok("i18n") => Some(i18n::screens),
                 Ok("told") => Some(told::told),
                 Ok("grammar") => Some(grammar::grammar),
                 _ => None,

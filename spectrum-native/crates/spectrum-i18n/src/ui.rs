@@ -19,5 +19,7 @@ crate::area! {
         EscToClose,
         /// A picker menu's trigger before anything is chosen.
         Choose,
+        /// A split button's menu half, named for screen readers and its tooltip.
+        MenuOptions,
     }
 }

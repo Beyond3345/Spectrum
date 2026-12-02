@@ -187,6 +187,7 @@ impl RenderOnce for Segmented {
                     }))
                     .py(px(4.))
                     .rounded(px(7.))
+                    .whitespace_nowrap()
                     .text_size(px(12.))
                     .font_weight(if fill {
                         FontWeight::BOLD
@@ -421,6 +422,7 @@ impl RenderOnce for PalettePill {
             .flex_shrink(4.)
             .w(px(300.))
             .min_w(px(120.))
+            .max_w_full()
             .h(px(26.))
             .pl(px(10.))
             .pr(px(4.))
@@ -451,6 +453,7 @@ pub fn key_tag(theme: &SpectrumTheme, keys: impl Into<SharedString>) -> Div {
         .px(px(5.))
         .py(px(1.))
         .rounded(px(5.))
+        .whitespace_nowrap()
         .bg(theme.bg_subtle)
         .border_1()
         .border_color(theme.border)

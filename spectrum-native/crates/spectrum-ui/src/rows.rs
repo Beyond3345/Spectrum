@@ -196,6 +196,7 @@ pub fn status_chip(theme: &SpectrumTheme, ok: bool, text: impl Into<SharedString
         .px(px(8.))
         .py(px(2.))
         .rounded_full()
+        .whitespace_nowrap()
         .bg(bg)
         .text_color(fg)
         .text_size(px(11.))

@@ -231,9 +231,13 @@ fn run_glyph(compiling: bool, ink: Hsla) -> AnyElement {
 }
 
 impl RenderOnce for SplitButton {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let ink = self.ink;
-        let menu_tip = SharedString::from(format!("{} options", self.label));
+        let menu_tip = SharedString::from(crate::tr_fill(
+            cx,
+            spectrum_i18n::ui::Key::MenuOptions,
+            &[("name", &self.label)],
+        ));
         let press = |d: gpui_kit::Stateful<gpui_kit::Div>| d.hover(|s| s.bg(ink.opacity(0.1)));
         div()
             .id(self.id)
@@ -243,6 +247,7 @@ impl RenderOnce for SplitButton {
             .flex()
             .items_center()
             .rounded_full()
+            .whitespace_nowrap()
             .bg(self.fill)
             .text_size(px(12.))
             .font_weight(FontWeight::SEMIBOLD)

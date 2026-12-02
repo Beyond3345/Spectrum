@@ -10,5 +10,6 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::Undo => "復原",
         Key::EscToClose => "按 Esc 關閉",
         Key::Choose => "選擇⋯",
+        Key::MenuOptions => "「{name}」選項",
     })
 }

@@ -214,6 +214,7 @@ impl RenderOnce for PillButton {
             .items_center()
             .gap(px(6.))
             .rounded(px(RADIUS_CONTROL))
+            .whitespace_nowrap()
             .bg(bg)
             .border_1()
             .border_color(border)
