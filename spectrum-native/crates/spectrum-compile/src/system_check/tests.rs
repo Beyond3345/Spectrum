@@ -58,7 +58,11 @@ fn a_tool_that_won_t_run_is_broken_with_its_first_line() {
     assert_eq!(missing.status, CheckStatus::Missing);
     assert_eq!(
         missing.hint.as_deref(),
-        Some(if cfg!(windows) { WINDOWS_TEX } else { MAC_TEX })
+        Some(if cfg!(windows) {
+            windows_tex()
+        } else {
+            MAC_TEX
+        })
     );
     let ok = Probe {
         ok: true,

@@ -225,7 +225,7 @@ impl Run<'_> {
                     wait_ms,
                 }),
                 StreamEvent::Stop { reason, message } => stopped = Some(Ok((reason, message))),
-                StreamEvent::Error(error) => stopped = Some(Err(error.to_string())),
+                StreamEvent::Error(error) => stopped = Some(Err(error.words())),
                 StreamEvent::ToolCall(_) => {}
             }
         }

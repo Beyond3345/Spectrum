@@ -2,6 +2,8 @@
 //! free port that answers this computer only, and stopped after 10 minutes without a check, by [`LocalServer::stop`],
 //! and when Spectrum quits (the child is killed when dropped). Nothing goes to LanguageTool's servers.
 
+use spectrum_core::notices::checkers::Key as K;
+use spectrum_core::{notice_fill, notice_text};
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -30,6 +32,18 @@ pub enum ServerError {
     },
     #[error("LanguageTool took too long to start.")]
     TooSlow,
+}
+
+impl ServerError {
+    /// The user copy (Display) in the UI's language; Display stays English for the logs.
+    pub fn words(&self) -> String {
+        match self {
+            Self::NotDownloaded => notice_text(K::LtNotDownloaded).to_owned(),
+            Self::Spawn(error) => notice_fill(K::LtCouldntStart, &[("error", error)]),
+            Self::Stopped { message, .. } => message.clone(),
+            Self::TooSlow => notice_text(K::LtTooSlowToStart).to_owned(),
+        }
+    }
 }
 
 struct Running {
@@ -133,7 +147,7 @@ impl LocalServer {
             state.running = None;
             *self.running.lock() = false;
             state.stopped = Some(ServerError::Stopped {
-                message: "LanguageTool stopped.".into(),
+                message: notice_text(K::LtStopped).into(),
                 details,
             });
         }
@@ -223,11 +237,9 @@ async fn start(java: &Path, folder: &Path) -> Result<Running, ServerError> {
             // give the readers a moment to keep its last words
             tokio::time::sleep(Duration::from_millis(50)).await;
             return Err(ServerError::Stopped {
-                message: format!(
-                    "LanguageTool stopped ({}).",
-                    status
-                        .code()
-                        .map_or_else(|| "signal".to_owned(), |c| format!("exit code {c}"))
+                message: status.code().map_or_else(
+                    || notice_text(K::LtStoppedSignal).to_owned(),
+                    |code| notice_fill(K::LtStoppedCode, &[("code", &code)]),
                 ),
                 details: lines.lock().iter().cloned().collect::<Vec<_>>().join("\n"),
             });

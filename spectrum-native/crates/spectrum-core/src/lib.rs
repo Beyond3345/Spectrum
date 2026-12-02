@@ -6,6 +6,7 @@ pub mod import;
 mod json;
 pub mod keystore;
 pub mod legacy;
+mod locale;
 pub mod names;
 pub mod net;
 pub mod paths;
@@ -23,6 +24,7 @@ mod win32;
 
 pub use error::{CoreError, UserNotice};
 pub use json::write_atomic;
+pub use locale::{notice_fill, notice_locale, notice_text, notices, set_notice_locale};
 pub use paths::AppPaths;
 pub use random::secret;
 pub use settings::{AppSettings, ProjectSettings};

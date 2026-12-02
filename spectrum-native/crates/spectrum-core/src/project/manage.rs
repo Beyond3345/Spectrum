@@ -2,6 +2,8 @@
 //! remove from the list, Locate… a moved folder, and where its thumbnail is. Blocking IO: background only.
 //! Moving to the Bin is the app's (the `trash` crate), then [`remove_project`].
 
+use crate::notices::Key as K;
+use crate::{notice_fill, notice_text};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -13,11 +15,8 @@ use crate::{AppPaths, CoreError};
 
 fn missing(root: &Path) -> CoreError {
     CoreError::refused(
-        "Project folder missing",
-        format!(
-            "The folder for this project isn’t at {} any more. It may have been moved, renamed or deleted.",
-            root.display()
-        ),
+        notice_text(K::ProjectFolderMissing),
+        notice_fill(K::ProjectFolderMoved, &[("path", &root.display())]),
     )
 }
 
@@ -57,8 +56,8 @@ pub fn rename_project(
     let name = name.trim();
     if name.is_empty() {
         return Err(CoreError::refused(
-            "Couldn’t rename",
-            "Give the project a name.",
+            notice_text(K::CouldntRename),
+            notice_text(K::GiveProjectName),
         ));
     }
     update_meta(registry_file, root, |m| name.clone_into(&mut m.name))
@@ -170,55 +169,40 @@ pub fn relocate_project(
     folder: &Path,
     refused: &[PathBuf],
 ) -> Result<(PathBuf, ProjectMeta), CoreError> {
-    const TITLE: &str = "Couldn’t use that folder";
+    let refuse = |detail: String| CoreError::refused(notice_text(K::CantUseFolder), detail);
     let root = crate::paths::real_path(folder)
-        .map_err(|_| CoreError::refused(TITLE, "That folder doesn’t exist."))?;
+        .map_err(|_| refuse(notice_text(K::FolderMissing).into()))?;
     if !root.is_dir() {
-        return Err(CoreError::refused(
-            TITLE,
-            "That path is a file, not a folder.",
-        ));
+        return Err(refuse(notice_text(K::PathIsFile).into()));
     }
     let real = |p: &PathBuf| crate::paths::real_path(p).unwrap_or_else(|_| p.clone());
     if root.parent().is_none() || refused.iter().map(real).any(|r| r == root) {
-        return Err(CoreError::refused(
-            TITLE,
-            "That folder can’t be used as a project. Choose a folder inside it.",
-        ));
+        return Err(refuse(notice_text(K::FolderNotProject).into()));
     }
     let registry = load_registry(registry_file)?;
     let entry = registry
         .projects
         .iter()
         .find(|p| p.id == id)
-        .ok_or_else(|| CoreError::refused(TITLE, "Project not found."))?;
+        .ok_or_else(|| refuse(notice_text(K::ProjectNotFound).into()))?;
     let found = read_meta(&root)?;
     let folder_id = found.as_ref().map(|m| m.id.as_str());
     for other in registry.projects.iter().filter(|p| p.id != id) {
         let path = real(&other.path);
         if Some(other.id.as_str()) == folder_id || path == root {
-            return Err(CoreError::refused(
-                TITLE,
-                "That folder belongs to another project in the list.",
-            ));
+            return Err(refuse(notice_text(K::FolderOfAnother).into()));
         }
         if path.starts_with(&root) {
-            return Err(CoreError::refused(
-                TITLE,
-                format!(
-                    "That folder contains “{}”, which is already in the project list.",
-                    other.name
-                ),
-            ));
+            return Err(refuse(notice_fill(
+                K::FolderContains,
+                &[("name", &other.name)],
+            )));
         }
         if root.starts_with(&path) {
-            return Err(CoreError::refused(
-                TITLE,
-                format!(
-                    "That folder is inside “{}”, which is already in the project list.",
-                    other.name
-                ),
-            ));
+            return Err(refuse(notice_fill(
+                K::FolderInside,
+                &[("name", &other.name)],
+            )));
         }
     }
     let own = found.filter(|m| m.id == id);
@@ -368,14 +352,12 @@ pub fn check_open_folder(
 ) -> Result<PathBuf, CoreError> {
     let root =
         crate::paths::real_path(folder).map_err(|e| CoreError::io("couldn’t find", folder, e))?;
-    let reject = |detail: String| CoreError::refused("Couldn’t open the folder", detail);
+    let reject = |detail: String| CoreError::refused(notice_text(K::CouldntOpenFolder), detail);
     if !root.is_dir()
         || root.parent().is_none()
         || refused.iter().any(|p| real_or_original(p) == root)
     {
-        return Err(reject(
-            "That folder can’t be used as a project. Choose a folder inside it.".into(),
-        ));
+        return Err(reject(notice_text(K::FolderNotProject).into()));
     }
     let registry = load_registry(&paths.registry_file())?;
     super::mirror::check_cloud_copy(&paths.data_dir, &root, &registry)?;
@@ -393,9 +375,7 @@ pub fn check_open_folder(
             std::time::Instant::now() + std::time::Duration::from_secs(5),
         )
     {
-        return Err(reject(
-            "That folder holds other projects. Open one of them instead.".into(),
-        ));
+        return Err(reject(notice_text(K::FolderHoldsProjects).into()));
     }
     for entry in &registry.projects {
         let other = real_or_original(&entry.path);
@@ -403,16 +383,13 @@ pub fn check_open_folder(
             continue;
         }
         let relation = if root.starts_with(&other) {
-            "is inside"
+            K::FolderInside
         } else if other.starts_with(&root) {
-            "contains"
+            K::FolderContains
         } else {
             continue;
         };
-        return Err(reject(format!(
-            "That folder {relation} “{}”, which is already in the project list.",
-            entry.name
-        )));
+        return Err(reject(notice_fill(relation, &[("name", &entry.name)])));
     }
     Ok(root)
 }

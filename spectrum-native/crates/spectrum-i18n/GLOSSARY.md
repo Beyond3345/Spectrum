@@ -49,6 +49,47 @@ before using a new one in more than one place.
 | regular expression | 規則運算式 | 正則表達式 |
 | snippet | 程式碼片段 | |
 | colour | 顏色、色彩 | |
+| template | 範本 | 模板 |
+| archive | 封存 | 歸檔 |
+| duplicate | 製作副本 | 克隆 |
+| highlight | 醒目提示 | 高亮 |
+| session | 工作階段 | 會話 |
+| history | 歷史記錄 | |
+| group | 群組 | 分組 |
+| cache | 快取 | 緩存 |
+| context (window) | 上下文 | |
+| thread (conversation) | 對話串 | 線程 |
+| queue | 佇列 | 隊列 |
+| step / turn (agent) | 步驟／輪 | |
+| repository | 存放庫 | 儲存庫、倉庫 |
+| commit / pull (Git) | 提交／拉取 | |
+| conflicted copy | 衝突副本 | |
+| token (GitHub) | 權杖 | 令牌 |
+| token (AI pricing) | token | 詞元 |
+| proxy | 代理伺服器 | 代理服務器 |
+| port | 連接埠 | 端口 |
+| endpoint | 端點 | |
+| adapter | 配接器 | 適配器 |
+| sandbox | 沙箱 | 沙盒 |
+| checksum | 總和檢查碼 | 校驗和 |
+| archive file (.zip) | 壓縮檔 | 壓縮包 |
+| build folder | 建置資料夾 | 構建 |
+| keychain | 鑰匙圈 | 鑰匙串 |
+| Recycle Bin (Windows only) | 資源回收筒 | 回收站 |
+| File Explorer | 檔案總管 | 資源管理器 |
+| Start menu / desktop shortcut | 開始功能表／桌面捷徑 | 快捷方式 |
+| installer / uninstall / repair | 安裝程式／解除安裝／修復 | 卸載 |
+| AppData | 應用程式資料 | |
+| caption / label (LaTeX) | 標題／標籤 | |
+| float (LaTeX) | 浮動物件 | |
+| preamble | 導言區 | |
+| citation key | 引用鍵 | |
+| bibliography | 參考書目 | |
+| preprint / open access | 預印本／開放取用 | |
+| library / collection (Zotero) | 文獻庫／收藏集 | |
+| overfull / underfull box | 過滿／欠滿 | |
+| TeX pass n | 第 n 遍 | |
+| language names | macOS style: 英文（澳洲） | |
 
 ## Spectrum's own nouns
 
@@ -78,6 +119,19 @@ before using a new one in more than one place.
 | skill | 技能 |
 | Accent colour | 強調色 |
 | Window vibrancy | 視窗透明效果 |
+| Reference Helper | 參考文獻助手 |
+| claim (Insights) | 主張 |
+| Jyutping | 粵拼 |
+| Home | 首頁 |
+| first-run page | 初始設定頁面 |
+| Memory | 記憶 |
+| Project instructions | 專案指示 |
+| project map | 專案概覽 |
+| steer (agent) | 引導 |
+| propose a change | 提議變更 |
+| Polish / Rewrite / Restructure | 潤飾／改寫／調整結構 |
+| Calm palette | 簡約配色 |
+| Chinese (template tag) | 中文 |
 
 ## Never translated
 

@@ -386,17 +386,24 @@ pub fn count(hunks: &[Hunk]) -> (usize, usize) {
 
 /// "Lines 88 to 90", "Line 12", "After line 40", "At the top": where a hunk is in the file as it is.
 pub fn place(h: &Hunk) -> String {
+    place_in(h, spectrum_ui::i18n::Locale::EnAu)
+}
+
+/// [`place`] in `locale`'s words.
+pub fn place_in(h: &Hunk, locale: spectrum_ui::i18n::Locale) -> String {
+    use spectrum_ui::i18n::Message as _;
+    use spectrum_ui::i18n::agents::Key as T;
     if h.end == h.start {
         return if h.start == 0 {
-            "At the top".into()
+            T::AtTheTop.text(locale).into()
         } else {
-            format!("After line {}", h.start)
+            T::AfterLine.fill(locale, &[("line", &h.start)])
         };
     }
     if h.end - h.start == 1 {
-        format!("Line {}", h.start + 1)
+        T::OneLine.fill(locale, &[("line", &(h.start + 1))])
     } else {
-        format!("Lines {} to {}", h.start + 1, h.end)
+        T::LinesFromTo.fill(locale, &[("from", &(h.start + 1)), ("to", &h.end)])
     }
 }
 

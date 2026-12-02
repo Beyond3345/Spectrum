@@ -35,6 +35,8 @@ pub fn set_locale(locale: Locale, cx: &mut App) -> bool {
         return false;
     }
     cx.set_global(ActiveLocale(locale));
+    // the libraries' notices and errors
+    spectrum_core::set_notice_locale(locale);
     // the kit falls back from a tag it hasn't (en-AU) to its English
     gpui_kit::component::set_locale(locale.tag());
     if cx.has_global::<SpectrumTheme>() {

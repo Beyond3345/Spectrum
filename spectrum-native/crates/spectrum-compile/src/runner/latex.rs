@@ -15,6 +15,8 @@ mod recipe;
 pub use page_colour::page_colour_lines;
 pub use preamble_format::stop_preamble_formats;
 
+use spectrum_core::notices::compile::Key as K;
+use spectrum_core::{notice_fill, notice_text};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -28,10 +30,6 @@ pub use kept::kept_aux_labels;
 use kept::{aux_with_inputs, kept_files};
 pub(super) use links::compile_with_links;
 pub use links::external_documents;
-
-const TECTONIC_DOWNLOAD_ERROR: &str = "Tectonic couldn’t reach its server to download the TeX packages this document needs. Check the internet connection and compile again, or install TeX Live (MacTeX on a Mac, MiKTeX on Windows).";
-const BIBLATEX_NOTE: &str = "\n[spectrum] biblatex with Biber needs the Biber that matches the built-in Tectonic, which Spectrum couldn’t download just now. Download Biber in Logs, or from Settings › Engines › LaTeX, or install TeX Live or MiKTeX.";
-const BIBLATEX_VERSION_NOTE: &str = "\n[spectrum] This document uses biblatex, and Tectonic’s bundled biblatex needs a different biber version than the one installed. Compile it with Auto, pdfLaTeX or XeLaTeX instead.";
 
 /// A Markdown document's LaTeX: the .md it came from, whose folder TeX also searches and beside which the PDF
 /// goes, and latexmk's engine for CJK text.
@@ -63,7 +61,7 @@ pub(super) async fn compile_document(
         let tex_name = if cfg!(windows) { "MiKTeX" } else { "MacTeX" };
         return CompileOutcome::failed(
             "auto",
-            format!("No LaTeX engine found. Install {tex_name}, TeX Live or Tectonic."),
+            notice_fill(K::NoLatexEngine, &[("tex", &tex_name)]),
             String::new(),
         );
     };
@@ -287,11 +285,7 @@ async fn build_with(
     let root = request.project_root.clone();
     // Tectonic would run it as its Biber: a program a project brought with it
     if engine == LatexEngine::Tectonic && holds_tectonic_biber(main.dir()) {
-        return CompileOutcome::failed(
-            name,
-            "This document’s folder has a file called tectonic-biber, which Tectonic would run as a program. Rename or remove it, or compile with another engine.",
-            String::new(),
-        );
+        return CompileOutcome::failed(name, notice_text(K::TectonicBiberFile), String::new());
     }
     let run_dir = request.out_dir.as_path();
     let tmp_dir = files::sibling(run_dir, "-tmp");
@@ -581,7 +575,10 @@ async fn build_with(
             code = Some(1);
         }
         if crate::regex(r"(?i)biblatex control file version").is_match(&job.sink.log) {
-            job.note(BIBLATEX_VERSION_NOTE);
+            job.note(&format!(
+                "\n[spectrum] {}",
+                notice_text(K::BiblatexVersionNote)
+            ));
         }
     }
     // what the sandbox or TeX's own limits stopped, which Trust this project would allow
@@ -599,7 +596,7 @@ async fn build_with(
     let biber_missing =
         engine == LatexEngine::Tectonic && biber.is_none() && command::needs_biber(&tex);
     if biber_missing {
-        job.note(BIBLATEX_NOTE);
+        job.note(&format!("\n[spectrum] {}", notice_text(K::BiblatexNote)));
     }
     // the copy's paths as the project's, before the log is read for diagnostics
     if let Some(c) = copy {
@@ -623,9 +620,9 @@ async fn build_with(
     if tectonic_offline || !made_pdf.is_file() {
         keeping.forget();
         let error = if tectonic_offline {
-            TECTONIC_DOWNLOAD_ERROR
+            notice_text(K::TectonicOffline)
         } else {
-            "No PDF was produced."
+            notice_text(K::NoPdf)
         };
         let mut outcome = CompileOutcome::failed(name, error, String::new());
         outcome.diagnostics = diagnostics(job);

@@ -393,7 +393,10 @@ impl SettingsView {
             })
             .collect();
         let sub = if running.is_empty() {
-            p.map_or_else(|| providers::host_of(&conn.endpoint), |p| p.note.to_owned())
+            p.map_or_else(
+                || providers::host_of(&conn.endpoint),
+                |p| spectrum_ai::note_words(p.note),
+            )
         } else {
             running.join(" · ")
         };
@@ -561,7 +564,7 @@ impl SettingsView {
             options.extend(
                 p.regions
                     .iter()
-                    .map(|r| (r.endpoint.to_owned(), r.label.to_owned())),
+                    .map(|r| (r.endpoint.to_owned(), spectrum_ai::note_words(r.label))),
             );
             let selected = options.iter().position(|(e, _)| *e == conn.endpoint);
             let values: Vec<String> = options.iter().map(|(e, _)| e.clone()).collect();
@@ -820,7 +823,13 @@ impl SettingsView {
         let offered: Vec<(String, String, String)> = presets()
             .iter()
             .filter(|p| !taken.iter().any(|t| t == p.id))
-            .map(|p| (p.id.to_owned(), p.name.to_owned(), p.note.to_owned()))
+            .map(|p| {
+                (
+                    p.id.to_owned(),
+                    p.name.to_owned(),
+                    spectrum_ai::note_words(p.note),
+                )
+            })
             .chain([(
                 CUSTOM.to_owned(),
                 tr(cx, S::CustomEndpoint).to_owned(),
@@ -1089,7 +1098,7 @@ impl SettingsView {
                 let note = if in_use {
                     tr(cx, S::ModelInUse).to_owned()
                 } else {
-                    m.note.clone()
+                    spectrum_ai::note_words(&m.note)
                 };
                 // models.dev's context window, when it knows the model and one was taken
                 let context = prices

@@ -258,7 +258,7 @@ pub fn connection_name(conn: &Connection, locale: Locale) -> String {
         };
     };
     match p.regions.iter().find(|r| r.endpoint == conn.endpoint) {
-        Some(r) => format!("{} ({})", p.name, r.label),
+        Some(r) => format!("{} ({})", p.name, spectrum_ai::note_words(r.label)),
         None => p.name.to_owned(),
     }
 }

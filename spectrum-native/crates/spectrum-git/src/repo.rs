@@ -3,6 +3,8 @@
 //! token never goes in `.git/config`: remotes are opened anonymously with it, and the transport sends it as a
 //! header. No system git binary is needed.
 
+use spectrum_core::notices::git::Key as K;
+use spectrum_core::{notice_fill, notice_text};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::Path;
@@ -156,9 +158,9 @@ pub fn refusal(root: &Path) -> Option<String> {
     let info = fs::symlink_metadata(&dot).ok()?;
     let exists = |p: &Path| fs::symlink_metadata(p).is_ok();
     let why = if !info.is_dir() {
-        "This project’s .git points to a repository elsewhere (a Git worktree or submodule), which Spectrum can’t sync."
+        K::RefusalWorktree
     } else if exists(&dot.join("index.lock")) {
-        "Another program is working in this project’s Git repository (.git/index.lock is there). Try again once it has finished."
+        K::RefusalLocked
     } else if [
         "MERGE_HEAD",
         "CHERRY_PICK_HEAD",
@@ -169,19 +171,19 @@ pub fn refusal(root: &Path) -> Option<String> {
     .iter()
     .any(|n| exists(&dot.join(n)))
     {
-        "This project’s repository is in the middle of a merge or rebase. Finish or abort it in Git, then try again."
+        K::RefusalMerging
     } else if fs::read_to_string(dot.join("HEAD"))
         .is_ok_and(|h| !h.is_empty() && !h.starts_with("ref: "))
     {
-        "This project’s repository has a commit checked out rather than a branch (a detached HEAD). Check out a branch in Git, then try again."
+        K::RefusalDetached
     } else if exists(&root.join(".gitmodules")) {
-        "This project’s repository uses submodules, which Spectrum can’t sync."
+        K::RefusalSubmodules
     } else if fs::read_to_string(root.join(".gitattributes")).is_ok_and(|a| a.contains("filter=")) {
-        "This project’s repository uses Git LFS (or another filter), which Spectrum can’t sync."
+        K::RefusalLfs
     } else {
         return None;
     };
-    Some(why.to_owned())
+    Some(notice_text(why).to_owned())
 }
 
 pub(crate) fn open(root: &Path) -> Result<Repository> {
@@ -385,7 +387,7 @@ pub(crate) fn commit_all(root: &Path, o: &CommitOptions) -> Result<Committed> {
         }
         if keys.get(&key_of(&rel)).copied().unwrap_or(0) > 1 {
             if named.insert(key_of(&rel)) {
-                left.push(format!("“{rel}” and another file differ only in letter case, which macOS and Windows can’t keep apart. Rename one of them"));
+                left.push(notice_fill(K::LeftCase, &[("path", &rel)]));
             }
             continue;
         }
@@ -399,10 +401,10 @@ pub(crate) fn commit_all(root: &Path, o: &CommitOptions) -> Result<Committed> {
             continue;
         };
         if secret_looking(&rel) || pem_key(&abs) {
-            left.push(format!("“{rel}” looks like a password or key file"));
+            left.push(notice_fill(K::LeftSecret, &[("path", &rel)]));
             leave.push(rel);
         } else if info.len() > MAX_FILE_BYTES {
-            left.push(format!("“{rel}” is over GitHub’s 100 MB limit"));
+            left.push(notice_fill(K::LeftLarge, &[("path", &rel)]));
             leave.push(rel);
         } else {
             adds.push(rel);
@@ -562,9 +564,7 @@ fn with_token(url: &str, token: Option<&str>) -> String {
 }
 
 fn origin_url(repo: &Repository) -> Result<String> {
-    remote_url(repo).ok_or_else(|| {
-        GitError::Refused("This project’s repository has no origin to sync with.".into())
-    })
+    remote_url(repo).ok_or_else(|| GitError::Refused(notice_text(K::NoOrigin).into()))
 }
 
 /// origin's branch fetched into refs/remotes/origin; its commit, or `None` when origin has none yet.
@@ -610,8 +610,9 @@ pub(crate) fn push_origin(root: &Path, token: Option<&str>) -> Result<bool> {
         {
             return Ok(false);
         }
-        return Err(GitError::Refused(format!(
-            "GitHub refused the push: {status}"
+        return Err(GitError::Refused(notice_fill(
+            K::PushRefused,
+            &[("reason", &status)],
         )));
     }
     // a named remote's push moves its tracking branch; an anonymous one's doesn't

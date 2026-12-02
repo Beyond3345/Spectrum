@@ -10,9 +10,12 @@ use spectrum_ai::assistant::{Ask, LANGUAGES, QuickAction};
 use spectrum_ai::{Effort, EffortLevel};
 use spectrum_theme::{RADIUS_CONTROL, SpectrumTheme, ToolbarSlot};
 use spectrum_ui::IconLabel as _;
+use spectrum_ui::i18n::agents::Key as T;
 use spectrum_ui::input::Textarea;
 use spectrum_ui::menu::PopupMenuItem;
-use spectrum_ui::{Icon, IconButton, IconName, PillButton, SpectrumIcon, icon, menu_button, panel};
+use spectrum_ui::{
+    Icon, IconButton, IconName, PillButton, SpectrumIcon, icon, menu_button, panel, tr, tr_fill,
+};
 
 use super::{AssistantEvent, AssistantPanel, Entry, markdown};
 use crate::tags::{Look, tag};
@@ -51,16 +54,16 @@ impl AssistantPanel {
         let lavender = theme.toolbar(ToolbarSlot::Assistant);
         let status = self.effort.map(|effort| {
             let effort = match effort {
-                Effort::Default => "Default",
-                Effort::Fast => "Fast",
+                Effort::Default => T::EffortDefault,
+                Effort::Fast => T::EffortFast,
                 Effort::Level(level) => match level {
-                    EffortLevel::None => "None",
-                    EffortLevel::Minimal => "Minimal",
-                    EffortLevel::Low => "Low",
-                    EffortLevel::Medium => "Med",
-                    EffortLevel::High => "High",
-                    EffortLevel::Xhigh => "X-high",
-                    EffortLevel::Max => "Max",
+                    EffortLevel::None => T::EffortNone,
+                    EffortLevel::Minimal => T::EffortMinimal,
+                    EffortLevel::Low => T::EffortLow,
+                    EffortLevel::Medium => T::EffortMed,
+                    EffortLevel::High => T::EffortHigh,
+                    EffortLevel::Xhigh => T::EffortXhigh,
+                    EffortLevel::Max => T::EffortMax,
                 },
             };
             div()
@@ -77,12 +80,14 @@ impl AssistantPanel {
                         .rounded_full()
                         .bg(theme.green),
                 )
-                .child(
-                    div()
-                        .min_w_0()
-                        .truncate()
-                        .child(format!("Effort: {effort} • ${:.2}", self.spent)),
-                )
+                .child(div().min_w_0().truncate().child(tr_fill(
+                    cx,
+                    T::EffortStatus,
+                    &[
+                        ("effort", &tr(cx, effort)),
+                        ("cost", &format!("{:.2}", self.spent)),
+                    ],
+                )))
         });
         div()
             .flex_none()
@@ -101,7 +106,7 @@ impl AssistantPanel {
                     .flex_shrink(1.)
                     .min_w(px(30.))
                     .child(icon(SpectrumIcon::Assistant, 11., lavender.text))
-                    .child(div().min_w_0().truncate().child("Assistant")),
+                    .child(div().min_w_0().truncate().child(tr(cx, T::Assistant))),
             )
             .child(
                 tag("references-tab", "", Look::Plain, theme)
@@ -109,7 +114,12 @@ impl AssistantPanel {
                     .min_w(px(30.))
                     .cursor_pointer()
                     .child(icon(SpectrumIcon::Cite, 11., theme.text_secondary))
-                    .child(div().min_w_0().truncate().child("References Helper"))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .child(tr(cx, T::ReferencesHelper)),
+                    )
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(AssistantEvent::ShowReferences))),
             )
             .child(div().flex_1().min_w(px(4.)))
@@ -117,7 +127,7 @@ impl AssistantPanel {
             .child(self.history_menu(theme, cx))
             .child(
                 IconButton::plain("assistant-new", IconName::SquarePen, theme)
-                    .tooltip("New chat")
+                    .tooltip(tr(cx, T::NewChat))
                     .on_click(cx.listener(|this, _, _, cx| this.new_chat(cx))),
             )
             .child(
@@ -133,14 +143,14 @@ impl AssistantPanel {
                     .hover(move |s| s.bg(hover))
                     .cursor_pointer()
                     .child("×")
-                    .icon_label("Close")
+                    .icon_label(tr(cx, T::Close))
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(AssistantEvent::Close))),
             )
     }
 
     fn actions(theme: &SpectrumTheme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let quick = |id, glyph: IconName, label, action: QuickAction| {
-            pill(id, glyph, label, theme).on_click(cx.listener(
+            pill(id, glyph, tr(cx, label), theme).on_click(cx.listener(
                 move |this, _: &ClickEvent, window, cx| this.quick(action.clone(), window, cx),
             ))
         };
@@ -158,7 +168,7 @@ impl AssistantPanel {
                     13.,
                     theme.toolbar(ToolbarSlot::Assistant).fg,
                 ))
-                .child("Translate")
+                .child(tr(cx, T::Translate))
                 .child(icon(SpectrumIcon::ChevronDown, 11., theme.text_tertiary)),
             move |menu, _, cx| {
                 let project = this.upgrade().is_some_and(|p| p.read(cx).translate_project);
@@ -171,9 +181,9 @@ impl AssistantPanel {
                         }),
                     )
                 });
-                let scope = |label: &'static str, whole: bool| {
+                let scope = |label: T, whole: bool| {
                     let this = this.clone();
-                    PopupMenuItem::new(label)
+                    PopupMenuItem::new(tr(cx, label))
                         .checked(project == whole)
                         .on_click(move |_, _, cx| {
                             let _ = this.update(cx, |p, cx| {
@@ -183,9 +193,9 @@ impl AssistantPanel {
                         })
                 };
                 menu.separator()
-                    .label("Scope")
-                    .item(scope("Selection or current file", false))
-                    .item(scope("Whole project (Spectrum agent)", true))
+                    .label(tr(cx, T::Scope))
+                    .item(scope(T::ScopeSelection, false))
+                    .item(scope(T::ScopeProject, true))
             },
         );
         div()
@@ -199,19 +209,19 @@ impl AssistantPanel {
             .child(quick(
                 "assistant-polish",
                 IconName::Sparkles,
-                "Polish",
+                T::Polish,
                 QuickAction::Polish,
             ))
             .child(quick(
                 "assistant-rewrite",
                 IconName::PenLine,
-                "Rewrite",
+                T::Rewrite,
                 QuickAction::Rewrite,
             ))
             .child(quick(
                 "assistant-restructure",
                 IconName::ListTree,
-                "Restructure",
+                T::Restructure,
                 QuickAction::Restructure,
             ))
             .child(translate)
@@ -219,16 +229,20 @@ impl AssistantPanel {
                 pill(
                     "assistant-explain",
                     SpectrumIcon::Logs,
-                    "Explain errors",
+                    tr(cx, T::ExplainErrors),
                     theme,
                 )
                 .on_click(cx.listener(|this, _, _, cx| this.send(Ask::ExplainLog, cx))),
             )
     }
 
-    fn entry(&self, ix: usize, e: &Entry, theme: &SpectrumTheme) -> AnyElement {
+    fn entry(&self, ix: usize, e: &Entry, theme: &SpectrumTheme, cx: &gpui_kit::App) -> AnyElement {
         if e.user {
-            // Blueprint 5: the whole width, on the subtle surface, "You:" in bold
+            // Blueprint 5: the whole width, on the subtle surface, "You:" in bold, however long the
+            // locale's words for it are
+            let you = tr(cx, T::YouSaid)
+                .split_once("{text}")
+                .map_or(0, |(head, _)| head.trim_end().len());
             return div()
                 .px(px(10.))
                 .py(px(8.))
@@ -236,13 +250,15 @@ impl AssistantPanel {
                 .bg(theme.bg_subtle)
                 .text_size(px(13.))
                 .child(
-                    StyledText::new(format!("You: {}", e.text)).with_highlights([(
-                        0..4,
-                        HighlightStyle {
-                            font_weight: Some(FontWeight::BOLD),
-                            ..HighlightStyle::default()
-                        },
-                    )]),
+                    StyledText::new(tr_fill(cx, T::YouSaid, &[("text", &e.text)])).with_highlights(
+                        [(
+                            0..you,
+                            HighlightStyle {
+                                font_weight: Some(FontWeight::BOLD),
+                                ..HighlightStyle::default()
+                            },
+                        )],
+                    ),
                 )
                 .into_any_element();
         }
@@ -281,21 +297,21 @@ impl AssistantPanel {
                 d.child(muted(
                     SpectrumIcon::Spinner.into(),
                     theme.text_tertiary,
-                    "Thinking…".into(),
+                    tr(cx, T::ThinkingNow).into(),
                 ))
             })
             .when(e.preparing, |d| {
                 d.child(muted(
                     SpectrumIcon::Spinner.into(),
                     theme.text_tertiary,
-                    "Preparing changes…".into(),
+                    tr(cx, T::PreparingChanges).into(),
                 ))
             })
             .when(e.cut, |d| {
                 d.child(muted(
                     IconName::TriangleAlert.into(),
                     theme.amber,
-                    "Answer cut off by the output limit.".into(),
+                    tr(cx, T::CutOff).into(),
                 ))
             })
             .when_some(e.note.clone(), |d, note| {
@@ -315,7 +331,7 @@ impl AssistantPanel {
             pill(
                 "assistant-continue",
                 IconName::Send,
-                "Continue in Spectrum agent",
+                tr(cx, T::ContinueInAgent),
                 theme,
             )
             .on_click(cx.listener(move |_, _, _, cx| {
@@ -337,15 +353,16 @@ impl AssistantPanel {
             .gap(px(8.))
             .text_size(px(12.))
             .child(icon(IconName::TriangleAlert, 14., theme.red))
+            .child(div().flex_1().child(tr(cx, T::DoesNotBuild)))
             .child(
-                div()
-                    .flex_1()
-                    .child("The document doesn’t build after the applied changes."),
-            )
-            .child(
-                pill("assistant-fix", IconName::Wrench, "Fix with AI", theme)
-                    .bg(theme.bg_panel)
-                    .on_click(cx.listener(|this, _, _, cx| this.send(Ask::FixLog, cx))),
+                pill(
+                    "assistant-fix",
+                    IconName::Wrench,
+                    tr(cx, T::FixWithAi),
+                    theme,
+                )
+                .bg(theme.bg_panel)
+                .on_click(cx.listener(|this, _, _, cx| this.send(Ask::FixLog, cx))),
             )
     }
 
@@ -356,9 +373,9 @@ impl AssistantPanel {
         let use_selection = self.use_selection;
         // Blueprint 5's Send: a Calm Slate pill (Stop, quiet, while an answer comes)
         let send = if running {
-            PillButton::secondary("assistant-send", "Stop")
+            PillButton::secondary("assistant-send", tr(cx, T::Stop))
         } else {
-            PillButton::primary("assistant-send", "Send")
+            PillButton::primary("assistant-send", tr(cx, T::Send))
         }
         .on_click(cx.listener(move |this, _, window, cx| {
             if running {
@@ -433,14 +450,14 @@ impl Render for AssistantPanel {
                 .pt(px(12.))
                 .text_size(px(12.))
                 .text_color(theme.text_tertiary)
-                .child("Ask about the open file, its selection or the compile log. Changes show in the editor for you to accept or reject.")
+                .child(tr(cx, T::AssistantEmpty))
         });
         let entries: Vec<AnyElement> = self
             .entries
             .iter()
             .enumerate()
             .map(|(ix, e)| {
-                let row = self.entry(ix, e, &theme);
+                let row = self.entry(ix, e, &theme, cx);
                 if !(e.review && self.running.is_none()) {
                     return row;
                 }
@@ -455,7 +472,7 @@ impl Render for AssistantPanel {
                         pill(
                             SharedString::from(format!("assistant-review-{ix}")),
                             SpectrumIcon::LayoutSplit,
-                            "Review side by side",
+                            tr(cx, T::ReviewSideBySide),
                             &theme,
                         )
                         .on_click(cx.listener(move |_, _, _, cx| {

@@ -12,6 +12,8 @@ pub(crate) use files::new_dir;
 pub use latex::{page_colour_lines, stop_preamble_formats};
 pub use typst::{ExportOutcome, TypstExport, export_typst, stop_typst_watch};
 
+use spectrum_core::notice_text;
+use spectrum_core::notices::compile::Key as K;
 use std::path::{Path, PathBuf};
 
 use tokio::sync::mpsc;
@@ -324,14 +326,14 @@ impl CompileOutcome {
     fn stopped(engine: &str, log: String) -> Self {
         Self {
             status: CompileStatus::Stopped,
-            ..Self::failed(engine, "The compile was stopped.", log)
+            ..Self::failed(engine, notice_text(K::CompileStopped), log)
         }
     }
 
     fn timed_out(engine: &str, log: String) -> Self {
         Self {
             status: CompileStatus::TimedOut,
-            ..Self::failed(engine, "The compile took too long and was stopped.", log)
+            ..Self::failed(engine, notice_text(K::CompileTimedOut), log)
         }
     }
 }

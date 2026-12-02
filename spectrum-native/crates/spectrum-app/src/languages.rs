@@ -110,7 +110,7 @@ pub fn download_languagetool(cx: &mut App) {
             server.stop().await;
             install::install_languagetool(&data, &LanguageToolPins::bundled(), progress, &cancel)
                 .await
-                .map_err(|e| e.to_string())
+                .map_err(|e| e.words())
         })
         .await
         .unwrap_or_else(|e| Err(e.to_string()));
@@ -183,7 +183,7 @@ pub fn download_dictionary(tag: &str, cx: &mut App) {
         let done = spawn_tokio(async move {
             install::install_dictionary(&data, &entry, &cancel)
                 .await
-                .map_err(|e| e.to_string())
+                .map_err(|e| e.words())
         })
         .await
         .unwrap_or_else(|e| Err(e.to_string()));

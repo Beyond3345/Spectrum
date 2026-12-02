@@ -1,5 +1,7 @@
 //! Plans document edits against the tree before a file or folder moves.
 
+use crate::notices::Key as K;
+use crate::{notice_fill, notice_text};
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
@@ -79,8 +81,8 @@ pub(super) fn plan_batch(
         .any(|(old, new)| !plain_relative(old) || !plain_relative(new))
     {
         return Err(CoreError::refused(
-            "Couldn’t update references",
-            "The move goes outside the project.",
+            notice_text(K::CouldntUpdateRefs),
+            notice_text(K::MoveOutside),
         ));
     }
     let files = project_files(root)?;
@@ -129,7 +131,7 @@ impl Patterns {
     fn new() -> Result<Self, CoreError> {
         let regex = |pattern| {
             Regex::new(pattern)
-                .map_err(|e| CoreError::refused("Couldn’t read references", e.to_string()))
+                .map_err(|e| CoreError::refused(notice_text(K::CouldntReadRefs), e.to_string()))
         };
         Ok(Self {
             latex: regex(
@@ -325,22 +327,16 @@ pub fn apply_rewrite(root: &Path, updates: &[RefUpdate]) -> Result<(), CoreError
             || !fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_file())
         {
             return Err(CoreError::refused(
-                "Couldn’t update references",
-                format!(
-                    "“{}” is no longer a regular project file.",
-                    update.path.display()
-                ),
+                notice_text(K::CouldntUpdateRefs),
+                notice_fill(K::NotProjectFile, &[("path", &update.path.display())]),
             ));
         }
         let before =
             fs::read_to_string(&path).map_err(|e| CoreError::io("couldn’t read", &path, e))?;
         if before != update.before {
             return Err(CoreError::refused(
-                "Couldn’t update references",
-                format!(
-                    "“{}” changed since the move was planned.",
-                    update.path.display()
-                ),
+                notice_text(K::CouldntUpdateRefs),
+                notice_fill(K::ChangedSincePlanned, &[("path", &update.path.display())]),
             ));
         }
         files.push(path);

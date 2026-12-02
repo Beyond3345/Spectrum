@@ -61,7 +61,7 @@ pub(super) fn fetch_release(retry: bool, cx: &mut App) {
                 ),
                 Ok(Err(err)) => {
                     tracing::warn!(%err, "the update manifest wasn't used");
-                    (None, Some(err.to_string()))
+                    (None, Some(err.words()))
                 }
                 Err(err) => (None, Some(err.to_string())),
             };
@@ -116,9 +116,8 @@ pub fn download_and_update(cx: &mut App) {
     #[cfg(target_os = "macos")]
     let target = match std::env::current_exe()
         .map_err(|e| e.to_string())
-        .and_then(|exe| {
-            spectrum_core::update::macos::can_self_update(&exe).map_err(|e| e.to_string())
-        }) {
+        .and_then(|exe| spectrum_core::update::macos::can_self_update(&exe).map_err(|e| e.words()))
+    {
         Ok(target) => target,
         Err(why) => return stage(Stage::Ineligible(why), cx),
     };
@@ -168,7 +167,7 @@ pub fn download_and_update(cx: &mut App) {
                 return;
             }
             Ok(Err(err)) => {
-                cx.update(|cx| stage(Stage::Failed(err.to_string()), cx));
+                cx.update(|cx| stage(Stage::Failed(err.words()), cx));
                 return;
             }
             Err(err) => {
@@ -181,7 +180,7 @@ pub fn download_and_update(cx: &mut App) {
             .background_spawn(async move {
                 spectrum_core::update::macos::prepare(&file, &target, &dir, &release.version)
                     .map(Handoff::Bundle)
-                    .map_err(|e| e.to_string())
+                    .map_err(|e| e.words())
             })
             .await;
         #[cfg(not(target_os = "macos"))]

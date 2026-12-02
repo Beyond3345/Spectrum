@@ -16,7 +16,8 @@ use spectrum_compile::CompileStatus;
 use spectrum_core::UserNotice;
 use spectrum_editor::{EditorView, HunkBlock, HunkEvent};
 use spectrum_theme::SpectrumTheme;
-use spectrum_ui::{Tone, show_notice};
+use spectrum_ui::i18n::agents::Key as T;
+use spectrum_ui::{Tone, show_notice, tr, tr_fill};
 
 use super::WorkspaceView;
 use super::compile::slashed;
@@ -87,7 +88,10 @@ impl WorkspaceView {
 
     pub(super) fn source(&self, cx: &gpui_kit::App) -> Source {
         self.assistant_source.clone().unwrap_or_else(|| {
-            provider_source(cx.try_global::<crate::shell::Paths>().map(|p| p.0.clone()))
+            provider_source(
+                cx.try_global::<crate::shell::Paths>().map(|p| p.0.clone()),
+                spectrum_ui::locale(cx),
+            )
         })
     }
 
@@ -125,9 +129,14 @@ impl WorkspaceView {
             - buffer.offset_to_point(range.start).line
             + 1;
         let name = doc.rel.file_name()?.to_string_lossy().into_owned();
-        Some(format!(
-            "{name} · {lines} {} selected",
-            if lines == 1 { "line" } else { "lines" }
+        Some(tr_fill(
+            cx,
+            if lines == 1 {
+                T::SelectedNameLine
+            } else {
+                T::SelectedNameLines
+            },
+            &[("name", &name), ("lines", &lines)],
         ))
     }
 
@@ -271,10 +280,7 @@ impl WorkspaceView {
             .as_ref()
             .is_some_and(|a| a.panel.read(cx).is_running())
         {
-            let notice = UserNotice::new(
-                "The agent is working",
-                "Review these changes once it has finished.",
-            );
+            let notice = UserNotice::new(tr(cx, T::AgentIsWorking), tr(cx, T::ReviewWhenFinished));
             show_notice(window, cx, &notice, Tone::Info);
             return;
         }
@@ -468,10 +474,7 @@ impl WorkspaceView {
                 if current.as_deref() != Some(offered.original.as_str()) {
                     a.settle(id, cx);
                     editor.update(cx, |e, cx| e.remove_hunk(id, cx));
-                    let notice = UserNotice::new(
-                        "That part changed since the suggestion",
-                        "Ask the Assistant again for a change to the text as it is now.",
-                    );
+                    let notice = UserNotice::new(tr(cx, T::PartChanged), tr(cx, T::AskAgain));
                     show_notice(window, cx, &notice, Tone::Info);
                     return;
                 }

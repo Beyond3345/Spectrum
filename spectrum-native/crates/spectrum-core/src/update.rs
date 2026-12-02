@@ -182,6 +182,18 @@ pub enum UpdateError {
     NoTag,
 }
 
+impl UpdateError {
+    /// The user's copy (Display) in the UI's language; Display stays English for the logs.
+    pub fn words(&self) -> String {
+        use crate::notices::Key as K;
+        match self {
+            Self::Unreachable(_) => crate::notice_text(K::UpdateUnreachable).to_owned(),
+            Self::Answer(status) => crate::notice_fill(K::UpdateAnswer, &[("status", status)]),
+            Self::NoTag => crate::notice_text(K::UpdateNoTag).to_owned(),
+        }
+    }
+}
+
 /// `DATA_DIR/update-check.json`: the last successful answer (2.8's `checkedAt` and `version`; 2.8
 /// wrote `version: ""` for a failure, which reads as no answer), the last failure, and what the user
 /// hid. Unknown keys are dropped.

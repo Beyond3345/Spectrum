@@ -44,8 +44,8 @@ pub use endpoint::normalize_chat_endpoint;
 pub use error::LlmError;
 pub use ollama::LiveModels;
 pub use presets::{
-    Api, Effort, EffortLevel, Model, Preset, Recommended, Region, effort_for, ollama_model, preset,
-    preset_for_endpoint, presets,
+    Api, Effort, EffortLevel, Model, Preset, Recommended, Region, effort_for, note_words,
+    ollama_model, preset, preset_for_endpoint, presets,
 };
 pub use prices::{Price, PriceCache, PriceList, is_local_model, normalize_model_id, prices_of};
 pub use provider::{

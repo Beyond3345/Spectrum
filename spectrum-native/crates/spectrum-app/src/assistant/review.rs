@@ -8,7 +8,8 @@ use gpui_kit::{
     px,
 };
 use spectrum_theme::SpectrumTheme;
-use spectrum_ui::key_tag;
+use spectrum_ui::i18n::agents::Key as T;
+use spectrum_ui::{key_tag, tr, tr_fill};
 
 use super::{AssistantEvent, AssistantPanel};
 
@@ -76,13 +77,13 @@ impl AssistantPanel {
         (self.changes > 0).then(|| {
             let focused = self.review_focus.is_focused(window);
             let n = self.changes;
-            let keys = |k: &'static str, what: &'static str| {
+            let keys = |k: &'static str, what: T| {
                 div()
                     .flex()
                     .items_center()
                     .gap(px(4.))
                     .child(key_tag(theme, k))
-                    .child(what)
+                    .child(tr(cx, what))
             };
             div()
                 .id("assistant-review")
@@ -95,9 +96,7 @@ impl AssistantPanel {
                     cx.notify();
                 }))
                 .role(gpui_kit::Role::Group)
-                .aria_label(format!(
-                    "Review the Assistant’s changes: J and K move, A accepts, R rejects, E edits, Escape goes back to the text. {n} shown."
-                ))
+                .aria_label(tr_fill(cx, T::ReviewBarLabel, &[("n", &n)]))
                 .mx(px(8.))
                 .mt(px(6.))
                 .px(px(8.))
@@ -109,11 +108,7 @@ impl AssistantPanel {
                 .gap_y(px(4.))
                 .rounded(px(spectrum_theme::RADIUS_CONTROL))
                 .border_1()
-                .border_color(if focused {
-                    theme.accent
-                } else {
-                    theme.border
-                })
+                .border_color(if focused { theme.accent } else { theme.border })
                 .bg(if focused {
                     theme.bg_selected
                 } else {
@@ -127,15 +122,15 @@ impl AssistantPanel {
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(theme.text)
                         .child(if n == 1 {
-                            "1 change to review".to_owned()
+                            tr(cx, T::OneChangeToReview).to_owned()
                         } else {
-                            format!("{n} changes to review")
+                            tr_fill(cx, T::ChangesToReview, &[("n", &n)])
                         }),
                 )
-                .child(keys("J K", "move"))
-                .child(keys("A", "accept"))
-                .child(keys("R", "reject"))
-                .child(keys("E", "edit"))
+                .child(keys("J K", T::KeyMove))
+                .child(keys("A", T::KeyAccept))
+                .child(keys("R", T::KeyReject))
+                .child(keys("E", T::KeyEdit))
         })
     }
 }

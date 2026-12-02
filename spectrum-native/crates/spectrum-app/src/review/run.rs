@@ -115,7 +115,8 @@ impl ReviewPanel {
                     match event {
                         StreamEvent::TextDelta(t) => text.push_str(&t),
                         StreamEvent::Error(e) => {
-                            error = Some(R::ReviewRequestFailed.fill(locale, &[("error", &e)]));
+                            error =
+                                Some(R::ReviewRequestFailed.fill(locale, &[("error", &e.words())]));
                             break;
                         }
                         StreamEvent::Stop { .. } => break,

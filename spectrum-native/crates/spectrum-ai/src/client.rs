@@ -3,6 +3,8 @@
 //! twice at most; a parameter the provider rejects (effort, temperature, a cache key, usage in a stream) is
 //! dropped and the request sent again.
 
+use spectrum_core::notice_fill;
+use spectrum_core::notices::ai::Key as K;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
@@ -33,7 +35,6 @@ const MAX_WAIT_MS: u64 = 20_000;
 const BACKOFF_MS: [u64; 2] = [1000, 3000];
 /// The causes of a failed connection that trying again never mends.
 const FINAL: [&str; 3] = ["refused", "certificate", "header"];
-const NO_OLLAMA: &str = "Start Ollama, or install it from ollama.com.";
 
 /// Where a call goes: the endpoint as typed, the key itself (not its keystore reference), the model, and a
 /// preset id when the endpoint alone doesn't say (an Ollama on another port, a test server).
@@ -117,11 +118,12 @@ fn retry_after_ms(headers: &reqwest::header::HeaderMap) -> Option<u64> {
         .or_else(|| number("retry-after").map(|s| ms(s * 1000.0)))
 }
 
-fn about(ms: u64) -> String {
+/// The provider's asked-for wait as a sentence.
+fn busy(ms: u64) -> String {
     if ms < 90_000 {
-        format!("{} seconds", ms.div_ceil(1000))
+        notice_fill(K::BusySeconds, &[("count", &ms.div_ceil(1000))])
     } else {
-        format!("{} minutes", ms.div_ceil(60_000))
+        notice_fill(K::BusyMinutes, &[("count", &ms.div_ceil(60_000))])
     }
 }
 
@@ -129,7 +131,7 @@ fn tried(retries: u32) -> String {
     if retries == 0 {
         String::new()
     } else {
-        format!(" Spectrum tried {} times.", retries + 1)
+        format!(" {}", notice_fill(K::Tried, &[("count", &(retries + 1))]))
     }
 }
 
@@ -241,8 +243,9 @@ impl LlmClient {
                     }
                     tracing::warn!(%host, kind, "model request got no answer: {err}");
                     if local {
-                        return fail(LlmError::Ollama(format!(
-                            "Couldn’t reach Ollama at {host}. {NO_OLLAMA}"
+                        return fail(LlmError::Ollama(notice_fill(
+                            K::OllamaUnreachableAt,
+                            &[("host", &host)],
                         )));
                     }
                     return fail(LlmError::Unreachable {
@@ -353,10 +356,7 @@ impl LlmClient {
             return fail(LlmError::OllamaSignIn);
         }
         let said = match long_wait {
-            Some(ms) => format!(
-                "The provider is busy and asks for a wait of about {} before another request. Try again then.",
-                about(ms)
-            ),
+            Some(ms) => busy(ms),
             None => format!("{}{}", provider_error(status, &text), tried(retries)),
         };
         // a provider or proxy that repeats the key in its message (a short stand-in would be found in words)

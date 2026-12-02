@@ -40,20 +40,23 @@ pub enum Tone {
 }
 
 impl State {
-    /// Its chip's words and tone.
-    pub fn chip(self) -> (&'static str, Tone) {
-        match self {
-            Self::Planned => ("Planned", Tone::Plain),
-            Self::Unavailable => ("Unavailable", Tone::Plain),
-            Self::Missing => ("Not installed", Tone::Plain),
-            Self::Update => ("Update needed", Tone::Warn),
-            Self::Adapter => ("Adapter needed", Tone::Warn),
-            Self::Ready => ("Ready", Tone::Good),
-            Self::Opened => ("Session opened", Tone::Warn),
-            Self::SignIn => ("Sign-in needed", Tone::Warn),
-            Self::Failed => ("Test failed", Tone::Bad),
-            Self::Untested => ("Not tested", Tone::Warn),
-        }
+    /// Its chip's words in `locale` and tone.
+    pub fn chip(self, locale: spectrum_i18n::Locale) -> (&'static str, Tone) {
+        use spectrum_i18n::Message as _;
+        use spectrum_i18n::agents::Key as T;
+        let (key, tone) = match self {
+            Self::Planned => (T::ChipPlanned, Tone::Plain),
+            Self::Unavailable => (T::ChipUnavailable, Tone::Plain),
+            Self::Missing => (T::ChipNotInstalled, Tone::Plain),
+            Self::Update => (T::ChipUpdateNeeded, Tone::Warn),
+            Self::Adapter => (T::ChipAdapterNeeded, Tone::Warn),
+            Self::Ready => (T::ChipReady, Tone::Good),
+            Self::Opened => (T::ChipSessionOpened, Tone::Warn),
+            Self::SignIn => (T::ChipSignInNeeded, Tone::Warn),
+            Self::Failed => (T::ChipTestFailed, Tone::Bad),
+            Self::Untested => (T::ChipNotTested, Tone::Warn),
+        };
+        (key.text(locale), tone)
     }
 }
 
@@ -286,15 +289,19 @@ impl Group {
         Self::Planned,
     ];
 
-    pub fn title(self) -> &'static str {
+    /// The group's heading in `locale`.
+    pub fn title(self, locale: spectrum_i18n::Locale) -> &'static str {
+        use spectrum_i18n::Message as _;
+        use spectrum_i18n::agents::Key as T;
         match self {
-            Self::SetUp => "Set up",
-            Self::Finish => "Finish setting up",
-            Self::Missing => "Not installed",
-            Self::Unavailable if cfg!(windows) => "Unavailable on Windows",
-            Self::Unavailable => "Unavailable",
-            Self::Planned => "Planned",
+            Self::SetUp => T::GroupSetUp,
+            Self::Finish => T::GroupFinish,
+            Self::Missing => T::ChipNotInstalled,
+            Self::Unavailable if cfg!(windows) => T::GroupUnavailableWindows,
+            Self::Unavailable => T::ChipUnavailable,
+            Self::Planned => T::ChipPlanned,
         }
+        .text(locale)
     }
 
     pub fn of(entry: &AgentEntry) -> Self {
