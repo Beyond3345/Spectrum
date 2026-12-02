@@ -1,4 +1,5 @@
-//! spectrum-diagram: the composer's header, canvas, inspector, gallery and preview.
+//! spectrum-diagram: the composer's frame (header, canvas, palette and inspector frames, preview,
+//! saving, sheets, table import); each studio and the gallery have a submodule of their own.
 //!
 //! Add a string: a variant in `Key` (a doc line saying where it shows), its words in `en_au.rs`, and
 //! in `zh_tw.rs` (until it is translated there, end that match with `_ => return None` and en-AU's
@@ -7,6 +8,15 @@
 
 mod en_au;
 mod zh_tw;
+
+pub mod annotate;
+pub mod circuits;
+pub mod form;
+pub mod gallery;
+pub mod graphs;
+pub mod maths;
+pub mod plots;
+pub mod structures;
 
 crate::area! {
     /// A string of this area.

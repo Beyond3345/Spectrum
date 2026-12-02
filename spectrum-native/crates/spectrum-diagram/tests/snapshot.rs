@@ -6,6 +6,7 @@
 //! PNGs go to `target/snapshots/composer-*.png` (or `$SPECTRUM_SNAPSHOT_DIR`): the gallery and a
 //! diagram on the canvas and as code, at the window's default size and its smallest (860 × 520),
 //! light and dark. macOS only. The preview's picture needs PDFium (`cargo xtask fetch-pdfium`).
+//! `SPECTRUM_SNAPSHOT_LOCALE=zh-TW` draws them in Traditional Chinese (files end in `-zh-tw`).
 
 #![allow(clippy::unwrap_used)]
 
@@ -161,6 +162,13 @@ mod mac {
         settle(cx);
     }
 
+    /// `SPECTRUM_SNAPSHOT_LOCALE`'s locale (`zh-TW`), when the pictures are to be in it.
+    fn snapshot_locale() -> Option<spectrum_ui::i18n::Locale> {
+        std::env::var("SPECTRUM_SNAPSHOT_LOCALE")
+            .ok()
+            .and_then(|tag| spectrum_ui::i18n::Locale::from_tag(&tag))
+    }
+
     fn save(cx: &mut VisualTestAppContext, window: WindowHandle<Root>, name: &str) {
         // an offscreen window draws only when asked, and the canvas fits to the size it measured
         for _ in 0..3 {
@@ -168,7 +176,8 @@ mod mac {
             settle(cx);
         }
         let image = cx.capture_screenshot(window.into()).unwrap();
-        let path = out_dir().join(format!("{name}.png"));
+        let suffix = snapshot_locale().map_or("", spectrum_ui::i18n::Locale::file_suffix);
+        let path = out_dir().join(format!("{name}{suffix}.png"));
         image.save(&path).unwrap();
         eprintln!("wrote {}", path.display());
     }
@@ -315,7 +324,12 @@ mod mac {
         });
 
         for (mode, look) in [(ThemeMode::Light, "light"), (ThemeMode::Dark, "dark")] {
-            cx.update(|cx| SpectrumTheme::apply(mode, ColourStyle::Spectrum, cx));
+            cx.update(|cx| {
+                SpectrumTheme::apply(mode, ColourStyle::Spectrum, cx);
+                if let Some(locale) = snapshot_locale() {
+                    spectrum_ui::set_locale(locale, cx);
+                }
+            });
             for (size, width) in [((1180., 760.), ""), ((860., 520.), "-narrow")] {
                 structures_and_maths(
                     &mut cx,

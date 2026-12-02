@@ -338,8 +338,8 @@ pub trait Studio: Send + Sync {
     /// The header's sub-tabs after the chip (Blueprint 9B's "Beams & Trusses | Mohr's Circle |
     /// Fluid Statics"); fewer than two shows none. The frame keeps which is chosen and passes it to
     /// [`Studio::tools`] and [`Studio::palette`].
-    fn tabs(&self) -> &'static [&'static str] {
-        &[]
+    fn tabs(&self) -> Vec<&'static str> {
+        Vec::new()
     }
 
     /// The sub-tab a drawing opens on.

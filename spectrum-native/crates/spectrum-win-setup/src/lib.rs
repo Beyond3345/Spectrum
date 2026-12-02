@@ -29,7 +29,7 @@ pub fn windows_main(args: Vec<std::ffi::OsString>) -> std::process::ExitCode {
         Err(error) => {
             win_os::log_error(&error);
             if interactive {
-                ui::show_error(&error.to_string());
+                ui::show_error(&*error);
             }
             std::process::ExitCode::FAILURE
         }

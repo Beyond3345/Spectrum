@@ -308,6 +308,7 @@ impl ComposerView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        crate::i18n::set_locale(spectrum_ui::locale(cx));
         let settings = options
             .settings_file
             .as_ref()
@@ -435,6 +436,8 @@ impl ComposerView {
 
 impl Render for ComposerView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // the studios' labels follow the UI's language (Settings can change it while open)
+        crate::i18n::set_locale(spectrum_ui::locale(cx));
         let theme = cx.global::<SpectrumTheme>().clone();
         let failed = match &self.screen {
             Screen::Failed { rel, why } => Some((rel.clone(), why.clone())),

@@ -88,8 +88,8 @@ impl Studio for Structures {
         StudioId::Structures
     }
 
-    fn tabs(&self) -> &'static [&'static str] {
-        &["Beams & Trusses", "Mohr's Circle", "Fluid Statics"]
+    fn tabs(&self) -> Vec<&'static str> {
+        vec!["Beams & Trusses", "Mohr's Circle", "Fluid Statics"]
     }
 
     fn tab_of(&self, drawing: &Drawing) -> usize {

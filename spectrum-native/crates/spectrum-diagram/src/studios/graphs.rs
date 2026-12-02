@@ -154,8 +154,8 @@ impl Studio for Graphs {
         StudioId::Graphs
     }
 
-    fn tabs(&self) -> &'static [&'static str] {
-        &["Flowchart", "Automata", "Control Blocks"]
+    fn tabs(&self) -> Vec<&'static str> {
+        vec!["Flowchart", "Automata", "Control Blocks"]
     }
 
     fn tab_of(&self, drawing: &Drawing) -> usize {
