@@ -13,8 +13,10 @@ use gpui_kit::{
 use spectrum_ai::{Effort, LlmClient, LlmConfig, Message, ModelRole, Request, StreamEvent};
 use spectrum_convert::tidy::{Ask, AskFuture, FileChange, TidySkill};
 use spectrum_core::AppPaths;
+use spectrum_i18n::Message as _;
+use spectrum_i18n::research::Key;
 use spectrum_theme::{RADIUS_CARD, SpectrumTheme};
-use spectrum_ui::{PillButton, Tone, sheet, sheet_actions, show_notice, toggle};
+use spectrum_ui::{PillButton, Tone, sheet, sheet_actions, show_notice, toggle, tr};
 
 use super::ConvertView;
 use crate::agent::hunks::{self, Choice};
@@ -188,6 +190,7 @@ impl ConvertView {
         }
         review.busy = true;
         let checkpoint = !review.checkpointed;
+        let locale = spectrum_ui::locale(cx);
         cx.notify();
         let task = cx.background_executor().spawn(async move {
             if checkpoint {
@@ -203,12 +206,15 @@ impl ConvertView {
                 // the new project may have been opened and edited since
                 if std::fs::read_to_string(&path).ok().as_deref() != Some(was.as_str()) {
                     return Err(spectrum_core::UserNotice::new(
-                        format!("{rel} changed since the conversion"),
-                        "Its edit was left out, so nothing of yours is overwritten.",
+                        Key::ConvertChangedSince.fill(locale, &[("file", &rel)]),
+                        Key::ConvertEditLeftOut.text(locale),
                     ));
                 }
                 std::fs::write(&path, text).map_err(|e| {
-                    spectrum_core::UserNotice::new(format!("Couldn’t write {rel}"), e.to_string())
+                    spectrum_core::UserNotice::new(
+                        Key::ConvertCouldntWrite.fill(locale, &[("file", &rel)]),
+                        e.to_string(),
+                    )
                 })?;
             }
             Ok(())
@@ -250,7 +256,8 @@ impl ConvertView {
             .bg(theme.amber_soft)
             .text_color(theme.text_secondary)
             .text_size(px(10.))
-            .child("Experimental");
+            .whitespace_nowrap()
+            .child(tr(cx, Key::ConvertExperimental));
         Some(
             div()
                 .mx(px(20.))
@@ -277,7 +284,7 @@ impl ConvertView {
                                 .gap(px(6.))
                                 .text_size(px(12.5))
                                 .font_weight(FontWeight::SEMIBOLD)
-                                .child("Tidy flagged parts with the AI model")
+                                .child(tr(cx, Key::ConvertTidySwitch))
                                 .child(badge),
                         )
                         .child(
@@ -285,13 +292,13 @@ impl ConvertView {
                                 .text_size(px(11.5))
                                 .line_height(px(16.))
                                 .text_color(theme.text_secondary)
-                                .child("Your quick model (Settings › Models) rewrites each part the rules could only approximate (a title page, a CV header, a table), one at a time, and Spectrum checks every answer keeps the words, labels, references and maths and still compiles before using it. You review the edits afterwards."),
+                                .child(tr(cx, Key::ConvertTidyHelp)),
                         ),
                 )
                 .child(toggle(
                     "convert-tidy",
                     self.tidy_on,
-                    "Tidy flagged parts with the AI model",
+                    tr(cx, Key::ConvertTidySwitch),
                     cx.listener(|this, on: &bool, _, cx| {
                         if !this.running {
                             this.tidy_on = *on;
@@ -317,6 +324,7 @@ impl ConvertView {
                 .text_size(px(11.5))
                 .child(format!("{sign} {}", text.trim_end_matches(['\n', '\r'])))
         };
+        let (accept_label, reject_label) = (tr(cx, Key::ConvertAccept), tr(cx, Key::ConvertReject));
         let button = |id: SharedString, label: &'static str, accept: bool| {
             div()
                 .id(id)
@@ -334,6 +342,7 @@ impl ConvertView {
                     theme.red_soft
                 })
                 .text_color(if accept { theme.green } else { theme.red })
+                .whitespace_nowrap()
                 .child(label)
         };
         let mut list = div()
@@ -402,12 +411,12 @@ impl ConvertView {
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .child(hunks::place(h)),
                                 )
-                                .child(button(id("accept"), "Accept", true).on_click(cx.listener(
-                                    move |this, _, window, cx| {
+                                .child(button(id("accept"), accept_label, true).on_click(
+                                    cx.listener(move |this, _, window, cx| {
                                         this.settle(Some(fi), Some(hi), true, window, cx);
-                                    },
-                                )))
-                                .child(button(id("reject"), "Reject", false).on_click(
+                                    }),
+                                ))
+                                .child(button(id("reject"), reject_label, false).on_click(
                                     cx.listener(move |this, _, window, cx| {
                                         this.settle(Some(fi), Some(hi), false, window, cx);
                                     }),
@@ -431,23 +440,23 @@ impl ConvertView {
                     .text_size(px(12.5))
                     .line_height(px(18.))
                     .text_color(theme.text_secondary)
-                    .child("Nothing here is in the new project yet: an edit you accept is written into it, and one you reject leaves the part as converted."),
+                    .child(tr(cx, Key::ConvertReviewHelp)),
             )
             .child(list)
             .child(sheet_actions([
-                PillButton::secondary("convert-review-reject-all", "Reject all")
+                PillButton::secondary("convert-review-reject-all", tr(cx, Key::ConvertRejectAll))
                     .disabled(review.busy)
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.settle(None, None, false, window, cx);
                     }))
                     .into_any_element(),
-                PillButton::secondary("convert-review-accept-all", "Accept all")
+                PillButton::secondary("convert-review-accept-all", tr(cx, Key::ConvertAcceptAll))
                     .disabled(review.busy)
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.settle(None, None, true, window, cx);
                     }))
                     .into_any_element(),
-                PillButton::primary("convert-review-done", "Done")
+                PillButton::primary("convert-review-done", tr(cx, Key::ConvertDone))
                     .on_click(cx.listener(|this, _, _, cx| this.close_review(cx)))
                     .into_any_element(),
             ]));
@@ -459,7 +468,7 @@ impl ConvertView {
             "convert-review",
             &theme,
             560.,
-            "Review the AI’s edits",
+            tr(cx, Key::ConvertReviewTitle),
             dismiss,
             body,
         )

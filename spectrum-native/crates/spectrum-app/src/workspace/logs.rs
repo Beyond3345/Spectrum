@@ -9,8 +9,9 @@ use gpui_kit::{
     uniform_list,
 };
 use spectrum_compile::{Diagnostic, DiagnosticKind, Severity, compile_status};
+use spectrum_i18n::research::Key;
 use spectrum_theme::SpectrumTheme;
-use spectrum_ui::{SpectrumIcon, icon};
+use spectrum_ui::{SpectrumIcon, icon, tr, tr_fill};
 
 /// Which of the last compile's findings the Logs tab lists.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -85,19 +86,19 @@ pub(super) fn group_of(d: &Diagnostic) -> Group {
 }
 
 impl Group {
-    fn heading(self) -> &'static str {
+    fn heading(self) -> Key {
         match self {
-            Self::Error => "Errors",
-            Self::Warning => "Warnings",
-            Self::BadBox => "Overfull and underfull boxes",
+            Self::Error => Key::LogsGroupErrors,
+            Self::Warning => Key::LogsGroupWarnings,
+            Self::BadBox => Key::LogsGroupBoxes,
         }
     }
 
-    fn label(self) -> &'static str {
+    fn label(self) -> Key {
         match self {
-            Self::Error => "Error",
-            Self::Warning => "Warning",
-            Self::BadBox => "Box",
+            Self::Error => Key::LogsLabelError,
+            Self::Warning => Key::LogsLabelWarning,
+            Self::BadBox => Key::LogsLabelBox,
         }
     }
 
@@ -151,7 +152,7 @@ impl WorkspaceView {
     }
 
     /// What the running compile is doing (2.8's status line): a download Spectrum runs, else the engine's output.
-    pub fn compile_status_line(&self) -> Option<String> {
+    pub fn compile_status_line(&self, cx: &gpui_kit::App) -> Option<String> {
         if !self.compiling {
             return None;
         }
@@ -160,7 +161,7 @@ impl WorkspaceView {
         }
         Some(match &self.live_engine {
             Some(engine) => compile_status(engine, &self.live),
-            None => "Starting…".to_owned(),
+            None => tr(cx, Key::LogsStarting).to_owned(),
         })
     }
 
@@ -181,7 +182,7 @@ impl WorkspaceView {
             (Some(path), Some(line)) => format!("{}:{line}", super::compile::slashed(path)),
             (Some(path), None) => super::compile::slashed(path),
             // the log doesn't say which file: a guess would jump to the wrong place
-            (None, Some(line)) => format!("line {line}"),
+            (None, Some(line)) => tr_fill(cx, Key::LogsLine, &[("line", &line)]),
             _ => String::new(),
         };
         let target = diagnostic
@@ -208,7 +209,7 @@ impl WorkspaceView {
             .child(
                 div()
                     .flex_none()
-                    .w(px(62.))
+                    .min_w(px(62.))
                     .pt(px(1.))
                     .flex()
                     .items_center()
@@ -217,8 +218,9 @@ impl WorkspaceView {
                     .child(
                         div()
                             .font_weight(FontWeight::BOLD)
+                            .whitespace_nowrap()
                             .text_color(theme.text_secondary)
-                            .child(group.label()),
+                            .child(tr(cx, group.label())),
                     ),
             )
             .child(
@@ -244,7 +246,8 @@ impl WorkspaceView {
                         .flex_none()
                         .text_color(theme.text_secondary)
                         .hover(gpui_kit::Styled::underline)
-                        .child("Fix with AI")
+                        .whitespace_nowrap()
+                        .child(tr(cx, Key::LogsFixWithAi))
                         .on_click(cx.listener(move |this, _, window, cx| {
                             cx.stop_propagation();
                             this.fix_with_ai(Some(&finding), window, cx);
@@ -292,6 +295,7 @@ impl WorkspaceView {
             .flex()
             .items_center()
             .rounded_full()
+            .whitespace_nowrap()
             .text_size(px(11.))
             .font_weight(FontWeight::MEDIUM)
             .cursor_pointer()
@@ -312,19 +316,28 @@ impl WorkspaceView {
     )]
     pub(super) fn logs_body(&self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> AnyElement {
         let [errors, warnings, boxes] = counts(&self.diagnostics);
+        let count = |key, n: usize| tr_fill(cx, key, &[("count", &n)]);
         let filters = [
             (
                 LogFilter::All,
                 "log-all",
-                format!("All {}", self.diagnostics.len()),
+                count(Key::LogsFilterAll, self.diagnostics.len()),
             ),
-            (LogFilter::Errors, "log-errors", format!("Errors {errors}")),
+            (
+                LogFilter::Errors,
+                "log-errors",
+                count(Key::LogsFilterErrors, errors),
+            ),
             (
                 LogFilter::Warnings,
                 "log-warnings",
-                format!("Warnings {warnings}"),
+                count(Key::LogsFilterWarnings, warnings),
             ),
-            (LogFilter::Boxes, "log-boxes", format!("Boxes {boxes}")),
+            (
+                LogFilter::Boxes,
+                "log-boxes",
+                count(Key::LogsFilterBoxes, boxes),
+            ),
         ];
         let bar = div()
             .flex_none()
@@ -344,21 +357,31 @@ impl WorkspaceView {
             .child(div().flex_1())
             .when(errors + warnings > 0, |d| {
                 d.child(
-                    Self::pill("log-fix-all", "Fix all with AI".to_owned(), false, theme).on_click(
+                    Self::pill(
+                        "log-fix-all",
+                        tr(cx, Key::LogsFixAllWithAi).to_owned(),
+                        false,
+                        theme,
+                    )
+                    .on_click(
                         cx.listener(|this, _, window, cx| this.fix_with_ai(None, window, cx)),
                     ),
                 )
             })
             .child(
-                Self::pill("log-raw", "Full log".to_owned(), self.raw_log, theme).on_click(
-                    cx.listener(|this, _, _, cx| {
-                        let on = !this.raw_log;
-                        this.set_raw_log(on, cx);
-                    }),
-                ),
+                Self::pill(
+                    "log-raw",
+                    tr(cx, Key::LogsFullLog).to_owned(),
+                    self.raw_log,
+                    theme,
+                )
+                .on_click(cx.listener(|this, _, _, cx| {
+                    let on = !this.raw_log;
+                    this.set_raw_log(on, cx);
+                })),
             );
 
-        let status = self.compile_status_line().map(|line| {
+        let status = self.compile_status_line(cx).map(|line| {
             div()
                 .flex_none()
                 .mx(px(8.))
@@ -385,8 +408,7 @@ impl WorkspaceView {
         let body: AnyElement = if self.raw_log {
             let lines: Vec<String> = self.log.lines().map(str::to_owned).collect();
             if lines.is_empty() {
-                Self::empty_line("The whole log shows here after a compile.", theme)
-                    .into_any_element()
+                Self::empty_line(tr(cx, Key::LogsRawEmpty), theme).into_any_element()
             } else {
                 let colour = theme.text_secondary;
                 uniform_list("raw-log", lines.len(), move |range, _, _| {
@@ -433,7 +455,7 @@ impl WorkspaceView {
                         .text_size(px(11.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(theme.text_tertiary)
-                        .child(format!("{} · {}", group.heading(), found.len()))
+                        .child(format!("{} · {}", tr(cx, group.heading()), found.len()))
                         .into_any_element(),
                 );
                 rows.extend(
@@ -444,15 +466,15 @@ impl WorkspaceView {
             }
             if rows.is_empty() {
                 let line = if self.compiling {
-                    "The errors and warnings show here when it finishes."
+                    Key::LogsEmptyCompiling
                 } else if self.last_compile.is_none() {
-                    "Compile to see the errors and warnings here."
+                    Key::LogsEmptyNever
                 } else if self.diagnostics.is_empty() {
-                    "No errors or warnings."
+                    Key::LogsEmptyClean
                 } else {
-                    "None of these in the last compile."
+                    Key::LogsEmptyFiltered
                 };
-                rows.push(Self::empty_line(line, theme).into_any_element());
+                rows.push(Self::empty_line(tr(cx, line), theme).into_any_element());
             }
             div()
                 .id("tools-logs")
@@ -508,22 +530,32 @@ impl WorkspaceView {
                 .gap(px(10.))
                 .text_size(px(12.))
                 .child(icon(SpectrumIcon::Download, 14., theme.amber))
-                .child(div().flex_1().min_w(px(160.)).text_color(theme.text).child(
-                    "This document’s bibliography uses biblatex with Biber. The built-in Tectonic needs its own Biber for that, and Spectrum couldn’t download it by itself.",
-                ))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(160.))
+                        .text_color(theme.text)
+                        .child(tr(cx, Key::LogsBiberNeeded)),
+                )
                 .child(
                     Self::pill(
                         id,
-                        if busy {
-                            "Downloading Biber…".to_owned()
-                        } else {
-                            "Download Biber and compile".to_owned()
-                        },
+                        tr(
+                            cx,
+                            if busy {
+                                Key::LogsBiberDownloading
+                            } else {
+                                Key::LogsBiberDownload
+                            },
+                        )
+                        .to_owned(),
                         false,
                         theme,
                     )
                     .when(!busy, |d| {
-                        d.on_click(cx.listener(|this, _, window, cx| this.download_biber(window, cx)))
+                        d.on_click(
+                            cx.listener(|this, _, window, cx| this.download_biber(window, cx)),
+                        )
                     }),
                 ),
         )

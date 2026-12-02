@@ -2,17 +2,19 @@
 //! presets, every other source, the five key sources with their keys (into the keystore) and pinning.
 
 use gpui_kit::{
-    AnyElement, AppContext as _, Context, FontWeight, IntoElement, ParentElement, Styled, Window,
-    div, prelude::*, px,
+    AnyElement, App, AppContext as _, Context, FontWeight, IntoElement, ParentElement, Styled,
+    Window, div, prelude::*, px,
 };
 use serde_json::Value;
+use spectrum_i18n::research::Key as R;
 use spectrum_references::research::set_source_key;
 use spectrum_references::research::sources::{Preset, Source, all_sources, source};
 use spectrum_theme::{SidebarTab, SpectrumTheme, ToolbarSlot};
 use spectrum_ui::input::{Input, InputState};
-use spectrum_ui::{PillButton, Tone, show_notice};
+use spectrum_ui::{PillButton, Tone, show_notice, tr, tr_fill};
 
 use super::ResearchPanel;
+use super::view::source_label;
 use crate::runtime::spawn_tokio;
 use crate::tags::{Look, hue, tag};
 
@@ -29,6 +31,21 @@ pub(super) fn chip(
         Look::Plain
     };
     tag(id, label, look, theme)
+}
+
+/// A discipline preset's name.
+fn preset_label(preset: Preset, cx: &App) -> &'static str {
+    tr(
+        cx,
+        match preset {
+            Preset::General => R::SourcePresetGeneral,
+            Preset::CsEng => R::SourcePresetCsEng,
+            Preset::PhysicsAstro => R::SourcePresetPhysicsAstro,
+            Preset::Biomed => R::SourcePresetBiomed,
+            Preset::BooksHumanities => R::SourcePresetBooksHumanities,
+            Preset::DatasetsCode => R::SourcePresetDatasetsCode,
+        },
+    )
 }
 
 fn small_label(text: &'static str, theme: &SpectrumTheme) -> impl IntoElement + use<> {
@@ -90,7 +107,7 @@ impl ResearchPanel {
         let label = source(id).map_or(id, |s| s.label());
         let input = cx.new(|cx| {
             InputState::new(window, cx)
-                .placeholder(format!("{label} API key"))
+                .placeholder(tr_fill(cx, R::SourceApiKey, &[("source", &label)]))
                 .masked(true)
         });
         input.update(cx, |i, cx| i.focus(window, cx));
@@ -134,7 +151,7 @@ impl ResearchPanel {
                         this.chosen.remove(id);
                     }
                     Err(e) => {
-                        let notice = spectrum_core::UserNotice::new("Couldn’t keep the key", e);
+                        let notice = spectrum_core::UserNotice::new(tr(cx, R::SourceKeyFailed), e);
                         show_notice(window, cx, &notice, Tone::Error);
                     }
                 }
@@ -155,7 +172,7 @@ impl ResearchPanel {
             } else {
                 Look::Plain
             };
-            tag(("pin", source_ix(id)), s.label(), look, theme)
+            tag(("pin", source_ix(id)), source_label(id, cx), look, theme)
                 .when(!on, |d| d.line_through().text_color(theme.text_tertiary))
                 .on_click(cx.listener(move |this, _, window, cx| {
                     if source(id).is_some_and(Source::needs_key) && !this.keyed.contains(id) {
@@ -175,11 +192,11 @@ impl ResearchPanel {
                 div().flex().flex_wrap().gap(px(4.)).children(pills).child(
                     tag(
                         "sources-more",
-                        if open {
-                            "+ Sources ▴"
-                        } else {
-                            "+ Sources ▾"
-                        },
+                        tr_fill(
+                            cx,
+                            R::SourceMore,
+                            &[("arrow", &if open { "▴" } else { "▾" })],
+                        ),
                         Look::Subtle,
                         theme,
                     )
@@ -212,7 +229,7 @@ impl ResearchPanel {
                     theme.text_secondary
                 })
                 .when(on, |d| d.font_weight(FontWeight::SEMIBOLD))
-                .child(s.label())
+                .child(source_label(id, cx))
                 .on_click(cx.listener(move |this, _, window, cx| {
                     if source(id).is_some_and(Source::needs_key) && !this.keyed.contains(id) {
                         this.sources_open = true;
@@ -255,7 +272,7 @@ impl ResearchPanel {
                 .cursor_pointer()
                 .text_color(theme.text_secondary)
                 .hover(|s| s.text_color(theme.text))
-                .child(p.label())
+                .child(preset_label(p, cx))
                 .on_click(cx.listener(move |this, _, _, cx| this.use_preset(p, cx)))
         });
         let mut preset_row = div()
@@ -263,7 +280,7 @@ impl ResearchPanel {
             .flex_wrap()
             .gap_x(px(4.))
             .text_color(theme.text_tertiary)
-            .child("Presets:");
+            .child(tr(cx, R::SourcePresets));
         for (i, p) in presets.enumerate() {
             if i > 0 {
                 preset_row = preset_row.child("·");
@@ -284,12 +301,12 @@ impl ResearchPanel {
             .text_size(px(10.5))
             .text_color(theme.text_secondary)
             .child(line(
-                format!("+{} Zero-Key:", free.len()),
+                tr_fill(cx, R::SourceZeroKeyCount, &[("count", &free.len())]),
                 free_names,
                 theme,
             ))
             .child(line(
-                format!("+{} Optional Key (Keychain/DPAPI):", keyed.len()),
+                tr_fill(cx, R::SourceOptionalKeyCount, &[("count", &keyed.len())]),
                 key_names,
                 theme,
             ))
@@ -325,7 +342,7 @@ impl ResearchPanel {
             .child(
                 tag(
                     ("src", ix),
-                    s.label(),
+                    source_label(id, cx),
                     if on {
                         Look::Text(source_hue(id, theme).text)
                     } else {
@@ -345,14 +362,28 @@ impl ResearchPanel {
             .child(div().flex_1())
             .when(s.needs_key(), |d| {
                 d.child(
-                    link(if keyed { "Key ✓" } else { "Add key…" }, "key").on_click(
+                    link(
+                        tr(
+                            cx,
+                            if keyed {
+                                R::SourceKeySet
+                            } else {
+                                R::SourceAddKey
+                            },
+                        ),
+                        "key",
+                    )
+                    .on_click(
                         cx.listener(move |this, _, window, cx| this.begin_key(id, window, cx)),
                     ),
                 )
             })
             .child(
-                link(if pinned { "Unpin" } else { "Pin" }, "pinlink")
-                    .on_click(cx.listener(move |this, _, _, cx| this.toggle_pin(id, cx))),
+                link(
+                    tr(cx, if pinned { R::SourceUnpin } else { R::SourcePin }),
+                    "pinlink",
+                )
+                .on_click(cx.listener(move |this, _, _, cx| this.toggle_pin(id, cx))),
             )
             .into_any_element()
     }
@@ -360,8 +391,13 @@ impl ResearchPanel {
     fn sources_popover(&self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> AnyElement {
         let presets = Preset::ALL.iter().map(|p| {
             let p = *p;
-            tag(("preset", p as usize), p.label(), Look::Plain, theme)
-                .on_click(cx.listener(move |this, _, _, cx| this.use_preset(p, cx)))
+            tag(
+                ("preset", p as usize),
+                preset_label(p, cx),
+                Look::Plain,
+                theme,
+            )
+            .on_click(cx.listener(move |this, _, _, cx| this.use_preset(p, cx)))
         });
         let (keyed, free): (Vec<&'static dyn Source>, Vec<&'static dyn Source>) =
             all_sources().iter().copied().partition(|s| s.needs_key());
@@ -374,9 +410,12 @@ impl ResearchPanel {
                 .p(px(8.))
                 .rounded(px(8.))
                 .bg(theme.bg_subtle)
-                .child(div().text_size(px(11.)).text_color(theme.text_secondary).child(format!(
-                    "{label}: the key stays in this computer’s keychain. Leave it empty to forget it."
-                )))
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(theme.text_secondary)
+                        .child(tr_fill(cx, R::SourceKeyHelp, &[("source", &label)])),
+                )
                 .child(
                     div()
                         .h(px(28.))
@@ -393,16 +432,18 @@ impl ResearchPanel {
                         .flex_wrap()
                         .gap(px(6.))
                         .child(
-                            PillButton::primary("key-save", "Save key").on_click(
+                            PillButton::primary("key-save", tr(cx, R::SourceSaveKey)).on_click(
                                 cx.listener(|this, _, window, cx| this.save_key(window, cx)),
                             ),
                         )
-                        .child(PillButton::secondary("key-cancel", "Cancel").on_click(
-                            cx.listener(|this, _, _, cx| {
-                                this.key_entry = None;
-                                cx.notify();
-                            }),
-                        )),
+                        .child(
+                            PillButton::secondary("key-cancel", tr(cx, R::SourceCancel)).on_click(
+                                cx.listener(|this, _, _, cx| {
+                                    this.key_entry = None;
+                                    cx.notify();
+                                }),
+                            ),
+                        ),
                 )
         });
         div()
@@ -416,20 +457,18 @@ impl ResearchPanel {
             .border_dashed()
             .border_color(theme.border)
             .bg(theme.bg_subtle)
-            .child(small_label("PRESETS", theme))
+            .child(small_label(tr(cx, R::SourcePresetsHeading), theme))
             .child(div().flex().flex_wrap().gap(px(4.)).children(presets))
-            .child(small_label("ZERO-KEY SOURCES", theme))
+            .child(small_label(tr(cx, R::SourceZeroKeyHeading), theme))
             .children(free.into_iter().map(|s| self.source_line(s, theme, cx)))
-            .child(small_label("OPTIONAL KEY (KEYCHAIN / DPAPI)", theme))
+            .child(small_label(tr(cx, R::SourceOptionalKeyHeading), theme))
             .children(keyed.into_iter().map(|s| self.source_line(s, theme, cx)))
             .children(key_box)
             .child(
                 div()
                     .text_size(px(10.5))
                     .text_color(theme.text_tertiary)
-                    .child(
-                        "Pin keeps a source among the pills; Settings › Search & Web orders them.",
-                    ),
+                    .child(tr(cx, R::SourcePinHelp)),
             )
             .into_any_element()
     }

@@ -1,5 +1,7 @@
 use spectrum_references::research::ResearchResult;
 
+use spectrum_i18n::Locale;
+
 use super::Show;
 use super::view::meta_line;
 
@@ -12,7 +14,7 @@ fn meta_lines_and_filters() {
         ..ResearchResult::default()
     };
     assert_eq!(
-        meta_line(&r),
+        meta_line(&r, Locale::EnAu),
         "R. C. Jaeger, T. N. Blalock • 2023 • DOI verified"
     );
     let many = ResearchResult {
@@ -20,7 +22,7 @@ fn meta_lines_and_filters() {
         venue: "Nature".into(),
         ..ResearchResult::default()
     };
-    assert_eq!(meta_line(&many), "A et al. • Nature");
+    assert_eq!(meta_line(&many, Locale::EnAu), "A et al. • Nature");
     assert!(Show::Kept.shows("keep") && !Show::Kept.shows(""));
     assert!(Show::Undecided.shows("") && !Show::Undecided.shows("drop"));
     assert!(Show::All.shows("drop"));

@@ -11,12 +11,14 @@ use std::time::{Duration, SystemTime};
 use gpui_kit::{AppContext, Context, Entity, Subscription, Task, Window};
 use spectrum_ai::assistant::Ask;
 use spectrum_compile::CompileStatus;
+use spectrum_i18n::research::Key as R;
 use spectrum_lsp::lsp_types::{Diagnostic as LspDiagnostic, NumberOrString};
 use spectrum_references::review::{
     Group, GroupResult, PdfFacts, PdfFont, PdfPage, ReviewInput, TexlabDiagnostic, document_files,
     review_gaps, run_review,
 };
 use spectrum_theme::ToolsTab;
+use spectrum_ui::tr;
 
 use super::compile::slashed;
 use super::{CompileAsk, Jump, WorkspaceView};
@@ -395,15 +397,14 @@ impl WorkspaceView {
                 return;
             };
             let (anonymous, tags) = (snap.anonymous, snap.tags);
-            let step =
-                |text: &'static str, list: &[Group], cx: &mut gpui_kit::AsyncWindowContext| {
-                    panel.update(cx, |p, cx| {
-                        for &g in list {
-                            p.set_step(Check::Group(g), text, cx);
-                        }
-                    });
-                };
-            step("Reading the source…", &groups, cx);
+            let step = |key: R, list: &[Group], cx: &mut gpui_kit::AsyncWindowContext| {
+                panel.update(cx, |p, cx| {
+                    for &g in list {
+                        p.set_step(Check::Group(g), tr(cx, key), cx);
+                    }
+                });
+            };
+            step(R::ReviewReadingSource, &groups, cx);
             // the source half: the log only while it is this source's own
             let (source, fresh) = {
                 let (root, doc_s, snap_log, pdf) = (
@@ -461,11 +462,14 @@ impl WorkspaceView {
                     let waits = pdf_groups.contains(&g);
                     if waits {
                         result.waiting = Some(
-                            if fresh {
-                                "Reading the PDF…"
-                            } else {
-                                "Compiling for the PDF checks…"
-                            }
+                            tr(
+                                cx,
+                                if fresh {
+                                    R::ReviewReadingPdf
+                                } else {
+                                    R::ReviewCompilingForPdf
+                                },
+                            )
                             .into(),
                         );
                     }
@@ -513,7 +517,7 @@ impl WorkspaceView {
                         cx,
                     );
                 });
-                step("Compiling…", &pdf_groups, cx);
+                step(R::ReviewCompiling, &pdf_groups, cx);
                 loop {
                     cx.background_executor().timer(COMPILE_POLL).await;
                     let Ok(busy) = this.update(cx, |this, _| this.compiling) else {
@@ -533,9 +537,7 @@ impl WorkspaceView {
                 if stopped {
                     panel.update(cx, |p, cx| {
                         for &g in &pdf_groups {
-                            let gap = Some(
-                                "The compile was stopped, so the PDF checks didn’t run.".into(),
-                            );
+                            let gap = Some(tr(cx, R::ReviewCompileStopped).into());
                             p.set_group(g, result_of(g, &doc_s, &source, gap), true, cx);
                         }
                     });
@@ -545,7 +547,7 @@ impl WorkspaceView {
             let Ok(snap) = this.update(cx, |this, cx| this.snapshot(&doc, &panel, cx)) else {
                 return;
             };
-            step("Reading the PDF…", &pdf_groups, cx);
+            step(R::ReviewReadingPdf, &pdf_groups, cx);
             // no compile of this document (no engine, a syntax error it stopped at): Compile first, never an old log
             let here = snap.compiled_here;
             let failed = here && snap.failed;
@@ -597,7 +599,7 @@ impl WorkspaceView {
                             g,
                             &reviewed_s,
                             &source,
-                            Some("The project couldn’t be read again.".into()),
+                            Some(tr(cx, R::ReviewProjectUnreadable).into()),
                         ),
                     };
                     if g == Group::Accessibility {

@@ -5,10 +5,11 @@ use gpui_kit::{
     AnyElement, Context, FontWeight, IntoElement, ParentElement, Render, SharedString, Styled,
     Window, div, prelude::*, px,
 };
+use spectrum_i18n::research::Key as K;
 use spectrum_theme::{SpectrumTheme, ToolbarSlot, ToolsTab, editor_font_family};
 use spectrum_ui::input::Input;
 use spectrum_ui::menu::{MenuButton, MenuItem};
-use spectrum_ui::{PillButton, SpectrumIcon, field_box, icon, more_dots};
+use spectrum_ui::{PillButton, SpectrumIcon, field_box, icon, locale, more_dots, tr, tr_fill};
 
 use super::{
     AGES, CheckpointsPanel, CompareKind, by_day, reason_label, summary_counts, summary_title,
@@ -53,7 +54,8 @@ impl CheckpointsPanel {
                     .text_size(px(12.))
                     .font_weight(FontWeight::BOLD)
                     .text_color(theme.text)
-                    .child("Checkpoints"),
+                    .whitespace_nowrap()
+                    .child(tr(cx, K::Checkpoints)),
             )
             .child(
                 field_box(theme, 0.)
@@ -65,11 +67,14 @@ impl CheckpointsPanel {
             .child(
                 PillButton::primary(
                     "checkpoint-save",
-                    if self.busy {
-                        "Saving…"
-                    } else {
-                        "Save checkpoint"
-                    },
+                    tr(
+                        cx,
+                        if self.busy {
+                            K::CheckpointSaving
+                        } else {
+                            K::CheckpointSave
+                        },
+                    ),
                 )
                 .icon(SpectrumIcon::Checkpoint)
                 .disabled(self.busy)
@@ -93,20 +98,22 @@ impl CheckpointsPanel {
                 .py(px(4.))
                 .child(more_dots(theme.text_tertiary)),
         )
-        .label("Checkpoint actions")
+        .label(tr(cx, K::CheckpointActions))
         .item(
-            MenuItem::new("Compare with current").on_click(act(|t, id, _, cx| {
+            MenuItem::new(tr(cx, K::CheckpointCompareCurrent)).on_click(act(|t, id, _, cx| {
                 t.show_diff(CompareKind::Current, id, cx);
             })),
         )
-        .item(MenuItem::new("What changed").on_click(act(|t, id, _, cx| {
-            t.show_diff(CompareKind::Changes, id, cx);
-        })))
-        .separator()
-        .item(MenuItem::new("Restore this checkpoint…").on_click(act(Self::restore)))
-        .item(MenuItem::new("Rename…").on_click(act(Self::begin_rename)))
         .item(
-            MenuItem::new("Delete…")
+            MenuItem::new(tr(cx, K::CheckpointWhatChanged)).on_click(act(|t, id, _, cx| {
+                t.show_diff(CompareKind::Changes, id, cx);
+            })),
+        )
+        .separator()
+        .item(MenuItem::new(tr(cx, K::CheckpointRestoreThis)).on_click(act(Self::restore)))
+        .item(MenuItem::new(tr(cx, K::CheckpointRename)).on_click(act(Self::begin_rename)))
+        .item(
+            MenuItem::new(tr(cx, K::CheckpointDeleteMenu))
                 .destructive()
                 .on_click(act(Self::delete)),
         )
@@ -116,7 +123,7 @@ impl CheckpointsPanel {
     fn card(&self, c: &Checkpoint, theme: &SpectrumTheme, cx: &mut Context<Self>) -> AnyElement {
         let calm = theme.tools_tab(ToolsTab::Versions);
         let (added, removed) = summary_counts(c);
-        let summary = summary_title(c);
+        let summary = summary_title(c, locale(cx));
         let renaming = self
             .renaming
             .as_ref()
@@ -177,7 +184,7 @@ impl CheckpointsPanel {
                     .child(counts(added, removed, theme))
                     .children(
                         reason_label(c.reason)
-                            .map(|label| badge(label, hue(theme, ToolbarSlot::Grammar))),
+                            .map(|label| badge(tr(cx, label), hue(theme, ToolbarSlot::Grammar))),
                     ),
             )
             .into_any_element()
@@ -185,21 +192,27 @@ impl CheckpointsPanel {
 
     fn cleanup(theme: &SpectrumTheme, cx: &mut Context<Self>) -> AnyElement {
         let me = cx.entity().downgrade();
-        let items = AGES.iter().map(|&(days, age)| {
-            let me = me.clone();
-            MenuItem::new(format!("Older than {age}"))
-                .on_click(move |window, cx| {
-                    let _ = me.update(cx, |this, cx| this.delete_older(days, age, window, cx));
-                })
-                .into()
-        });
+        let items: Vec<_> = AGES
+            .iter()
+            .map(|&(days, item, question, none_older)| {
+                let me = me.clone();
+                MenuItem::new(tr(cx, item))
+                    .on_click(move |window, cx| {
+                        let _ = me.update(cx, |this, cx| {
+                            this.delete_older(days, question, none_older, window, cx);
+                        });
+                    })
+                    .into()
+            })
+            .collect();
+        let cleanup = tr(cx, K::CheckpointCleanup);
         MenuButton::new(
             "checkpoints-cleanup",
             tag("checkpoints-cleanup-tag", "", Look::Plain, theme)
                 .child(icon(SpectrumIcon::Trash, 11., theme.text_secondary))
-                .child("Delete automatic checkpoints older than…"),
+                .child(cleanup),
         )
-        .label("Delete automatic checkpoints older than…")
+        .label(cleanup)
         .items(items)
         .into_any_element()
     }
@@ -226,17 +239,17 @@ impl Render for CheckpointsPanel {
                     .items_center()
                     .gap(px(6.))
                     .child(icon(SpectrumIcon::Spinner, 12., theme.text_tertiary))
-                    .child(small("Reading the checkpoints…", theme.text_tertiary))
+                    .child(small(tr(cx, K::CheckpointReading), theme.text_tertiary))
                     .into_any_element(),
             ),
             Some(list) if list.is_empty() => rows.push(
-                small("No checkpoints yet", theme.text_secondary)
+                small(tr(cx, K::CheckpointNone), theme.text_secondary)
                     .py(px(4.))
                     .into_any_element(),
             ),
             _ => {}
         }
-        for (day, group) in by_day(list.as_deref().unwrap_or_default()) {
+        for (day, group) in by_day(list.as_deref().unwrap_or_default(), locale(cx)) {
             rows.push(
                 small(day, theme.text_tertiary)
                     .pt(px(2.))
@@ -257,8 +270,8 @@ impl Render for CheckpointsPanel {
                 .gap(px(8.))
                 .child(small(
                     match l.len() {
-                        1 => "1 checkpoint".to_owned(),
-                        n => format!("{n} checkpoints"),
+                        1 => tr(cx, K::CheckpointCountOne).to_owned(),
+                        n => tr_fill(cx, K::CheckpointCountMany, &[("n", &n)]),
                     },
                     theme.text_tertiary,
                 ))
@@ -289,10 +302,7 @@ impl Render for CheckpointsPanel {
                     .flex()
                     .flex_col()
                     .gap(px(5.))
-                    .child(small(
-                        "Checkpoints are kept on this computer in the project’s hidden .spectrum folder. One is also saved automatically before AI changes, restores and template changes, and after each successful compile when Settings › Checkpoints says so.",
-                        theme.text_tertiary,
-                    ))
+                    .child(small(tr(cx, K::CheckpointHelp), theme.text_tertiary))
                     .children(rows)
                     .children(foot),
             )

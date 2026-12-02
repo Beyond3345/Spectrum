@@ -9,6 +9,8 @@ use gpui_kit::{
     AnyElement, ClipboardItem, Context, FontWeight, IntoElement, ParentElement, Render, Styled,
     Window, div, prelude::*, px,
 };
+use spectrum_i18n::research::Key as R;
+use spectrum_i18n::{Locale, Message as _};
 use spectrum_references::{
     CitationStandard, CiteSyntax, ENTRY_TYPES, ItemResult, LocatorKind, Status, draft_problems,
     format_citation, format_entry,
@@ -17,7 +19,7 @@ use spectrum_theme::{SpectrumTheme, ToolbarSlot, editor_font_family};
 use spectrum_ui::IconLabel as _;
 use spectrum_ui::input::{Input, Textarea};
 use spectrum_ui::menu::PopupMenuItem;
-use spectrum_ui::{PillButton, SpectrumIcon, card, icon, menu_button};
+use spectrum_ui::{PillButton, SpectrumIcon, card, icon, locale, menu_button, tr, tr_fill};
 
 use super::card::label_of;
 use super::{ReferenceHelper, ReferencesEvent};
@@ -62,6 +64,26 @@ fn code(text: &str, theme: &SpectrumTheme) -> impl IntoElement + use<> {
         .child(text.to_owned())
 }
 
+/// A template's text and its `{placeholders}` (filled from `codes`) as `prose` parts, the fills code words.
+fn template_parts<'a>(template: &'a str, codes: &[(&str, &'a str)]) -> Vec<(&'a str, bool)> {
+    let mut parts = Vec::new();
+    let mut rest = template;
+    while let Some(open) = rest.find('{') {
+        let Some(close) = rest[open..].find('}').map(|c| open + c) else {
+            break;
+        };
+        let name = &rest[open + 1..close];
+        let Some((_, code)) = codes.iter().find(|(n, _)| *n == name) else {
+            break;
+        };
+        parts.push((&rest[..open], false));
+        parts.push((*code, true));
+        rest = &rest[close + 1..];
+    }
+    parts.push((rest, false));
+    parts
+}
+
 /// A sentence that wraps word by word, its code words boxed.
 fn prose(parts: &[(&str, bool)], theme: &SpectrumTheme) -> gpui_kit::Div {
     let mut row = div()
@@ -75,6 +97,7 @@ fn prose(parts: &[(&str, bool)], theme: &SpectrumTheme) -> gpui_kit::Div {
         if *is_code {
             row = row.child(code(text, theme));
         } else {
+            // Chinese wraps between the phrases the translation spaces apart
             for word in text.split_whitespace() {
                 row = row.child(word.to_owned());
             }
@@ -85,27 +108,60 @@ fn prose(parts: &[(&str, bool)], theme: &SpectrumTheme) -> gpui_kit::Div {
 
 /// The standard's name: APA 7 says it's the default.
 /// The inputs the References tab can be tried with (2.8's `SAMPLES`); `None` starts a blank `@manual` entry.
-const SAMPLES: [(&str, Option<&str>); 4] = [
-    ("ISBN book", Some("ISBN 978-0-262-04630-5")),
+const SAMPLES: [(R, Option<&str>); 4] = [
+    (R::RefSampleIsbn, Some("ISBN 978-0-262-04630-5")),
     (
-        "Formatted APA citation",
+        R::RefSampleApa,
         Some("Goodfellow, I., Bengio, Y., & Courville, A. (2016). Deep learning. MIT Press."),
     ),
-    ("Hardware manual (@manual)", None),
+    (R::RefSampleManual, None),
     (
-        "Pasted BibTeX",
+        R::RefSampleBibtex,
         Some(
             "@inbook{Knuth1997,\n  author    = {Knuth, Donald E.},\n  title     = {Fundamental Algorithms},\n  booktitle = {The Art of Computer Programming},\n  chapter   = {2},\n  publisher = {Addison-Wesley},\n  year      = {1997}\n}",
         ),
     ),
 ];
 
-pub(crate) fn standard_name(s: CitationStandard) -> String {
+pub(crate) fn standard_name(s: CitationStandard, locale: Locale) -> String {
     if s == CitationStandard::default() {
-        format!("{} (Default)", s.label())
+        R::RefDefaultStandard.fill(locale, &[("standard", &s.label())])
     } else {
         s.label().to_owned()
     }
+}
+
+/// An entry type's name, by its `@id` (an unknown one by the library's words).
+fn type_name(id: &str, name: &'static str, cx: &gpui_kit::App) -> &'static str {
+    let key = match id {
+        "article" => R::RefTypeArticle,
+        "inproceedings" => R::RefTypeInproceedings,
+        "book" => R::RefTypeBook,
+        "inbook" => R::RefTypeInbook,
+        "incollection" => R::RefTypeIncollection,
+        "manual" => R::RefTypeManual,
+        "software" => R::RefTypeSoftware,
+        "online" => R::RefTypeOnline,
+        "report" => R::RefTypeReport,
+        "thesis" => R::RefTypeThesis,
+        "misc" => R::RefTypeMisc,
+        _ => return name,
+    };
+    tr(cx, key)
+}
+
+/// A cite locator's name (`None` for none).
+fn locator_name(kind: Option<LocatorKind>, cx: &gpui_kit::App) -> &'static str {
+    tr(
+        cx,
+        match kind {
+            None => R::RefLocatorNone,
+            Some(LocatorKind::Page) => R::RefLocatorPage,
+            Some(LocatorKind::Pages) => R::RefLocatorPages,
+            Some(LocatorKind::Chapter) => R::RefLocatorChapter,
+            Some(LocatorKind::Section) => R::RefLocatorSection,
+        },
+    )
 }
 
 impl ReferenceHelper {
@@ -113,7 +169,7 @@ impl ReferenceHelper {
     fn header(&self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let ochre = hue(theme, ToolbarSlot::Table);
         let model = if self.model.is_empty() {
-            "none set".to_owned()
+            tr(cx, R::RefNoModel).to_owned()
         } else {
             self.model.clone()
         };
@@ -132,13 +188,13 @@ impl ReferenceHelper {
             .child(
                 tag("tab-assistant", "", Look::Plain, theme)
                     .child(icon(SpectrumIcon::Assistant, 11., theme.text_secondary))
-                    .child("Assistant")
+                    .child(tr(cx, R::RefTabAssistant))
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(ReferencesEvent::ShowAssistant))),
             )
             .child(
                 tag("tab-references", "", Look::Tint(ochre), theme)
                     .child(icon(SpectrumIcon::Cite, 11., ochre.text))
-                    .child("References Helper"),
+                    .child(tr(cx, R::RefTabHelper)),
             )
             .child(
                 div()
@@ -149,7 +205,7 @@ impl ReferenceHelper {
                     .gap(px(3.))
                     .text_size(px(10.5))
                     .text_color(theme.text_secondary)
-                    .child("Quick model:")
+                    .child(tr(cx, R::RefQuickModel))
                     .child(code(&model, theme))
                     .child("•")
                     .child(
@@ -160,9 +216,9 @@ impl ReferenceHelper {
                             .gap(px(3.))
                             .cursor_pointer()
                             .hover(|s| s.text_color(theme.text))
-                            .child("Auto-insert")
+                            .child(tr(cx, R::RefAutoInsert))
                             .child(code("\\cite", theme))
-                            .child(if on { ": On" } else { ": Off" })
+                            .child(tr(cx, if on { R::RefOn } else { R::RefOff }))
                             .on_click(
                                 cx.listener(move |this, _, _, cx| this.set_auto_cite(!on, cx)),
                             ),
@@ -181,7 +237,7 @@ impl ReferenceHelper {
                             .hover(|s| s.bg(theme.bg_hover))
                             .cursor_pointer()
                             .child("×")
-                            .icon_label("Close")
+                            .icon_label(tr(cx, R::RefClose))
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(ReferencesEvent::Close))),
                     ),
             )
@@ -198,12 +254,17 @@ impl ReferenceHelper {
         let green = hue(theme, ToolbarSlot::Diagram);
         let current = self.setup.standard.unwrap_or_default();
         let open = self.standard_open;
+        let lang = locale(cx);
         let tags = CitationStandard::ALL.iter().enumerate().map(|(ix, s)| {
             let s = *s;
             if s == current {
                 tag(
                     ("standard", ix),
-                    format!("{} {}", standard_name(s), if open { "▴" } else { "▾" }),
+                    format!(
+                        "{} {}",
+                        standard_name(s, lang),
+                        if open { "▴" } else { "▾" }
+                    ),
                     Look::Tint(ochre),
                     theme,
                 )
@@ -222,9 +283,10 @@ impl ReferenceHelper {
                 div()
                     .text_size(px(10.5))
                     .text_color(theme.text_tertiary)
-                    .child(format!("Now: {} (not one of these)", self.setup.style))
+                    .child(tr_fill(cx, R::RefNowStyle, &[("style", &self.setup.style)]))
             });
         let biblatex = self.biblatex;
+        let needs_biblatex = tr(cx, R::RefNeedsBiblatex);
         let rows = open.then(|| {
             CitationStandard::ALL
                 .iter()
@@ -233,10 +295,8 @@ impl ReferenceHelper {
                     let writes = if biblatex {
                         format!("style={}", s.biblatex_style())
                     } else {
-                        s.bibtex_style().map_or_else(
-                            || "needs BibLaTeX".to_owned(),
-                            |b| format!("natbib · {b}"),
-                        )
+                        s.bibtex_style()
+                            .map_or_else(|| needs_biblatex.to_owned(), |b| format!("natbib · {b}"))
                     };
                     div()
                         .id(("writes", ix))
@@ -247,7 +307,7 @@ impl ReferenceHelper {
                             div()
                                 .w(px(110.))
                                 .text_color(theme.text)
-                                .child(standard_name(*s)),
+                                .child(standard_name(*s, lang)),
                         )
                         .child(
                             div()
@@ -279,7 +339,7 @@ impl ReferenceHelper {
                             .text_size(px(10.))
                             .font_weight(FontWeight::BOLD)
                             .text_color(theme.text_secondary)
-                            .child("STANDARD:"),
+                            .child(tr(cx, R::RefStandardLabel)),
                     )
                     .children(tags)
                     .child(
@@ -292,9 +352,21 @@ impl ReferenceHelper {
                             .text_size(px(10.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(green.text)
-                            .child("✓ Auto-rewrites")
-                            .child(code("\\usepackage", theme))
-                            .child("& removes stale bib code"),
+                            .children(
+                                template_parts(
+                                    tr(cx, R::RefAutoRewrites),
+                                    &[("code", "\\usepackage")],
+                                )
+                                .into_iter()
+                                .filter(|(text, _)| !text.trim().is_empty())
+                                .map(|(text, is_code)| {
+                                    if is_code {
+                                        code(text, theme).into_any_element()
+                                    } else {
+                                        div().child(text.trim().to_owned()).into_any_element()
+                                    }
+                                }),
+                            ),
                     ),
             )
             .children(own_style)
@@ -316,7 +388,7 @@ impl ReferenceHelper {
                                 .flex_wrap()
                                 .items_center()
                                 .gap(px(8.))
-                                .child(label("WRITES WITH", theme))
+                                .child(label(tr(cx, R::RefWritesWith), theme))
                                 .child(
                                     tag(
                                         "fmt-biblatex",
@@ -367,6 +439,20 @@ impl ReferenceHelper {
             .map(|(ix, r)| self.other_line(ix, r, theme, cx))
             .collect();
         let change = self.change.as_ref().map(|c| {
+            let from = c.from.map_or_else(
+                || tr(cx, R::RefOwnStyle).to_owned(),
+                |s| s.label().to_uppercase(),
+            );
+            let to = c.to.label().to_uppercase();
+            let heading = tr_fill(
+                cx,
+                if c.preview {
+                    R::RefOnStandardChange
+                } else {
+                    R::RefLastStandardChange
+                },
+                &[("from", &from), ("to", &to)],
+            );
             div()
                 .px(px(9.))
                 .py(px(6.))
@@ -383,7 +469,7 @@ impl ReferenceHelper {
                         .font_weight(FontWeight::BOLD)
                         .text_size(px(9.5))
                         .text_color(theme.text_tertiary)
-                        .child(c.heading.clone()),
+                        .child(heading),
                 )
                 .children(c.removed.iter().map(|l| {
                     div()
@@ -401,7 +487,7 @@ impl ReferenceHelper {
                     d.child(
                         div()
                             .text_color(theme.text_tertiary)
-                            .child("(nothing to change)"),
+                            .child(tr(cx, R::RefNothingToChange)),
                     )
                 })
         });
@@ -411,7 +497,7 @@ impl ReferenceHelper {
             .flex()
             .flex_col()
             .gap(px(8.))
-            .child(label("RESOLVE DOI, ARXIV ID, URL OR TEXT", theme))
+            .child(label(tr(cx, R::RefResolveHeading), theme))
             .child(
                 div()
                     .rounded(px(8.))
@@ -432,11 +518,14 @@ impl ReferenceHelper {
                     .child(
                         PillButton::primary(
                             "resolve",
-                            if self.busy {
-                                "Resolving…"
-                            } else {
-                                "Resolve to BibTeX"
-                            },
+                            tr(
+                                cx,
+                                if self.busy {
+                                    R::RefResolving
+                                } else {
+                                    R::RefResolve
+                                },
+                            ),
                         )
                         .disabled(self.busy)
                         .on_click(cx.listener(|this, _, window, cx| this.resolve(window, cx))),
@@ -444,7 +533,7 @@ impl ReferenceHelper {
                     .child(
                         tag(
                             "find-citations",
-                            "Find citations for selection",
+                            tr(cx, R::ResearchFindCitations),
                             Look::Plain,
                             theme,
                         )
@@ -453,7 +542,7 @@ impl ReferenceHelper {
                         ),
                     )
                     .child(
-                        tag("new-entry", "New entry", Look::Plain, theme).on_click(
+                        tag("new-entry", tr(cx, R::RefNewEntry), Look::Plain, theme).on_click(
                             cx.listener(|this, _, window, cx| this.new_by_hand(window, cx)),
                         ),
                     ),
@@ -462,25 +551,20 @@ impl ReferenceHelper {
                 d.child(self.try_input(theme, cx))
             })
             .child(prose(
-                &[
-                    (
-                        "Checks Crossref, arXiv & Semantic Scholar first; uses the fast",
-                        false,
-                    ),
-                    ("references", true),
-                    (
-                        "model to clean titles, keys & missing fields and detect duplicates in",
-                        false,
-                    ),
-                    (
-                        if self.bib_file.is_empty() {
-                            "refs.bib."
-                        } else {
-                            &self.bib_file
-                        },
-                        true,
-                    ),
-                ],
+                &template_parts(
+                    tr(cx, R::RefChecksNote),
+                    &[
+                        ("model", "references"),
+                        (
+                            "bib",
+                            if self.bib_file.is_empty() {
+                                tr(cx, R::RefDefaultBib)
+                            } else {
+                                &self.bib_file
+                            },
+                        ),
+                    ],
+                ),
                 theme,
             ))
             .when(!self.status.is_empty(), |d| {
@@ -503,14 +587,14 @@ impl ReferenceHelper {
             div()
                 .text_size(px(11.))
                 .text_color(theme.text_tertiary)
-                .child("Try input:"),
+                .child(tr(cx, R::RefTryInput)),
         );
         for (ix, (label, sample)) in SAMPLES.iter().enumerate() {
             let on = sample.is_some_and(|s| s == typed);
             row = row.child(
                 tag(
                     ("try-input", ix),
-                    *label,
+                    tr(cx, *label),
                     if on {
                         Look::Tint(hue(theme, ToolbarSlot::Table))
                     } else {
@@ -554,20 +638,19 @@ impl ReferenceHelper {
                         .items_center()
                         .gap(px(6.))
                         .child(icon(SpectrumIcon::Check, 12., theme.green))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .child(if r.status == Status::Added {
-                                    format!("Added {} to {}", r.key, self.bib_file)
-                                } else {
-                                    format!("Already in {} as {}", self.bib_file, r.key)
-                                }),
-                        )
+                        .child(div().flex_1().min_w_0().child(tr_fill(
+                            cx,
+                            if r.status == Status::Added {
+                                R::RefAddedLine
+                            } else {
+                                R::RefAlreadyIn
+                            },
+                            &[("key", &r.key), ("file", &self.bib_file)],
+                        )))
                         .child(
                             tag(
                                 ("cite-known", ix),
-                                "+ Cite",
+                                tr(cx, R::ResearchCiteNew),
                                 Look::Tint(hue(theme, ToolbarSlot::Jyutping)),
                                 theme,
                             )
@@ -584,11 +667,11 @@ impl ReferenceHelper {
                 .into_any_element()
             }
             Status::Choose => base
-                .child(
-                    div()
-                        .text_color(theme.text_secondary)
-                        .child(format!("Which “{}”?", r.input)),
-                )
+                .child(div().text_color(theme.text_secondary).child(tr_fill(
+                    cx,
+                    R::RefWhich,
+                    &[("input", &r.input)],
+                )))
                 .children(r.candidates.iter().enumerate().map(|(i, c)| {
                     let id = c.id.clone();
                     div()
@@ -620,14 +703,20 @@ impl ReferenceHelper {
                 }))
                 .into_any_element(),
             _ => base
-                .child(div().text_color(theme.text_secondary).child(format!(
-                    "{}: {}",
-                    r.input,
-                    if r.message.is_empty() {
-                        "not found"
-                    } else {
-                        &r.message
-                    }
+                .child(div().text_color(theme.text_secondary).child(tr_fill(
+                    cx,
+                    R::RefNotFoundLine,
+                    &[
+                        ("input", &r.input),
+                        (
+                            "reason",
+                            &if r.message.is_empty() {
+                                tr(cx, R::RefNotFound)
+                            } else {
+                                &r.message
+                            },
+                        ),
+                    ],
                 )))
                 .into_any_element(),
         }
@@ -642,6 +731,10 @@ impl ReferenceHelper {
         let ochre = hue(theme, ToolbarSlot::Table);
         let green = hue(theme, ToolbarSlot::Diagram);
         let this = cx.entity().downgrade();
+        let names: Vec<&'static str> = ENTRY_TYPES
+            .iter()
+            .map(|(id, name, _)| type_name(id, name, cx))
+            .collect();
         let type_menu = menu_button(
             ("kind-menu", ix),
             div()
@@ -657,19 +750,22 @@ impl ReferenceHelper {
                 .text_color(theme.text)
                 .child(format!("@{} ▾", c.kind)),
             move |menu, _, _| {
-                ENTRY_TYPES.iter().fold(menu, |menu, (id, name, _)| {
-                    let (id, this) = (*id, this.clone());
-                    menu.item(PopupMenuItem::new(format!("@{id} · {name}")).on_click(
-                        move |_, window, cx| {
-                            let _ = this.update(cx, |h, cx| {
-                                if let Some(card) = h.cards.get_mut(ix) {
-                                    card.set_kind(id, window, cx);
-                                }
-                                cx.notify();
-                            });
-                        },
-                    ))
-                })
+                ENTRY_TYPES
+                    .iter()
+                    .zip(&names)
+                    .fold(menu, |menu, ((id, _, _), name)| {
+                        let (id, this) = (*id, this.clone());
+                        menu.item(PopupMenuItem::new(format!("@{id} · {name}")).on_click(
+                            move |_, window, cx| {
+                                let _ = this.update(cx, |h, cx| {
+                                    if let Some(card) = h.cards.get_mut(ix) {
+                                        card.set_kind(id, window, cx);
+                                    }
+                                    cx.notify();
+                                });
+                            },
+                        ))
+                    })
             },
         );
         let edition_menu = (!c.editions.is_empty()).then(|| {
@@ -685,7 +781,7 @@ impl ReferenceHelper {
                     .bg(theme.bg_panel)
                     .text_size(px(11.))
                     .text_color(theme.text_secondary)
-                    .child(format!("Edition ({}) ▾", c.editions.len())),
+                    .child(tr_fill(cx, R::RefEditions, &[("count", &c.editions.len())])),
                 move |menu, _, _| {
                     editions.iter().fold(menu, |menu, e| {
                         let (e2, this) = (e.clone(), this.clone());
@@ -712,7 +808,7 @@ impl ReferenceHelper {
             )
             .into_any_element()
         } else {
-            tags::badge("✓ New", green).into_any_element()
+            tags::badge(tr(cx, R::RefNewBadge), green).into_any_element()
         };
         let biblatex = style.biblatex;
         let header = div()
@@ -771,11 +867,11 @@ impl ReferenceHelper {
                     .child(status),
             );
         let source = match (c.result.source.as_str(), c.result.verified) {
-            ("manual", _) => "New entry".to_owned(),
-            (_, false) => "Not found online · kept as pasted".to_owned(),
+            ("manual", _) => tr(cx, R::RefSourceManual).to_owned(),
+            (_, false) => tr(cx, R::RefNotFoundOnline).to_owned(),
             ("", _) => String::new(),
-            (s, _) if s.starts_with("the ") => format!("From {s}"),
-            (s, _) => format!("Found on {s}"),
+            (s, _) if s.starts_with("the ") => tr_fill(cx, R::RefFrom, &[("source", &s)]),
+            (s, _) => tr_fill(cx, R::RefFoundOn, &[("source", &s)]),
         };
         let entry = format_entry(&draft, style);
         let copy = entry.clone();
@@ -794,6 +890,7 @@ impl ReferenceHelper {
                     .collect::<Vec<_>>(),
             );
         let editing = c.editing || problems.any();
+        let lang = locale(cx);
         let fields = editing.then(|| {
             let rows = c.fields.iter().map(|(name, input)| {
                 let problem = problems
@@ -812,7 +909,7 @@ impl ReferenceHelper {
                             .flex_none()
                             .text_size(px(10.5))
                             .text_color(theme.text_secondary)
-                            .child(label_of(name)),
+                            .child(label_of(name, lang)),
                     )
                     .child(
                         div()
@@ -838,12 +935,17 @@ impl ReferenceHelper {
             );
             let this = cx.entity().downgrade();
             let kind_now = c.locator_kind;
+            let locator_names: Vec<&'static str> = LocatorKind::ALL
+                .iter()
+                .map(|k| locator_name(Some(*k), cx))
+                .collect();
+            let none = locator_name(None, cx);
             let locator_menu = menu_button(
                 ("locator", ix),
                 div()
                     .text_size(px(10.5))
                     .text_color(theme.text_secondary)
-                    .child(format!("{} ▾", kind_now.map_or("None", LocatorKind::label))),
+                    .child(format!("{} ▾", locator_name(kind_now, cx))),
                 move |menu, _, _| {
                     let set =
                         |k: Option<LocatorKind>, this: gpui_kit::WeakEntity<ReferenceHelper>| {
@@ -858,11 +960,11 @@ impl ReferenceHelper {
                                 });
                             }
                         };
-                    LocatorKind::ALL.iter().fold(
-                        menu.item(PopupMenuItem::new("None").on_click(set(None, this.clone()))),
-                        |menu, k| {
+                    LocatorKind::ALL.iter().zip(&locator_names).fold(
+                        menu.item(PopupMenuItem::new(none).on_click(set(None, this.clone()))),
+                        |menu, (k, name)| {
                             menu.item(
-                                PopupMenuItem::new(k.label()).on_click(set(Some(*k), this.clone())),
+                                PopupMenuItem::new(*name).on_click(set(Some(*k), this.clone())),
                             )
                         },
                     )
@@ -897,7 +999,7 @@ impl ReferenceHelper {
                                 .flex_none()
                                 .text_size(px(10.5))
                                 .text_color(theme.text_secondary)
-                                .child("Cite locator"),
+                                .child(tr(cx, R::RefCiteLocator)),
                         )
                         .child(locator_menu)
                         .when(c.locator_kind.is_some(), |d| {
@@ -917,11 +1019,15 @@ impl ReferenceHelper {
         } else {
             self.bib_file.clone()
         };
-        let primary = if self.auto_cite {
-            format!("Add to {target} & \\cite")
-        } else {
-            format!("Add to {target}")
-        };
+        let primary = tr_fill(
+            cx,
+            if self.auto_cite {
+                R::RefAddToCite
+            } else {
+                R::RefAddTo
+            },
+            &[("file", &target)],
+        );
         let cite = self.auto_cite;
         let quick: Vec<AnyElement> = QUICK_TYPES
             .iter()
@@ -953,7 +1059,11 @@ impl ReferenceHelper {
             .flex_wrap()
             .gap_x(px(3.))
             .text_size(px(10.))
-            .child(div().text_color(theme.text_tertiary).child("Type:"));
+            .child(
+                div()
+                    .text_color(theme.text_tertiary)
+                    .child(tr(cx, R::RefType)),
+            );
         for (k, q) in quick.into_iter().enumerate() {
             if k > 0 {
                 types = types.child(div().text_color(theme.text_tertiary).child("·"));
@@ -968,11 +1078,14 @@ impl ReferenceHelper {
                     .cursor_pointer()
                     .text_color(theme.text_secondary)
                     .hover(|s| s.text_color(theme.text))
-                    .child(if editing {
-                        "Fields ▴"
-                    } else {
-                        "Edit fields ▾"
-                    })
+                    .child(tr(
+                        cx,
+                        if editing {
+                            R::RefFieldsOpen
+                        } else {
+                            R::RefEditFields
+                        },
+                    ))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if let Some(card) = this.cards.get_mut(ix) {
                             card.editing = !card.editing;
@@ -992,9 +1105,11 @@ impl ReferenceHelper {
             .border_color(theme.border)
             .child(div().flex_1().min_w(px(0.)).child(types))
             .child(
-                tag(("copy", ix), "Copy", Look::Plain, theme).on_click(move |_, _, cx| {
-                    cx.write_to_clipboard(ClipboardItem::new_string(copy.clone()));
-                }),
+                tag(("copy", ix), tr(cx, R::RefCopy), Look::Plain, theme).on_click(
+                    move |_, _, cx| {
+                        cx.write_to_clipboard(ClipboardItem::new_string(copy.clone()));
+                    },
+                ),
             )
             .child(
                 PillButton::primary(("add", ix), primary)
@@ -1067,7 +1182,7 @@ impl Render for ReferenceHelper {
                                                 .border_color(theme.border)
                                                 .text_size(px(11.))
                                                 .text_color(theme.text_tertiary)
-                                                .child("Each reference found shows here as a card to check before it goes in the .bib."),
+                                                .child(tr(cx, R::RefEmpty)),
                                         )
                                     }),
                             ),

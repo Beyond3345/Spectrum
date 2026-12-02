@@ -24,6 +24,8 @@ use spectrum_core::settings::CompileEngine;
 use spectrum_ui::input::{InputEvent, InputState};
 
 use crate::runtime::spawn_tokio;
+use spectrum_i18n::Message as _;
+use spectrum_i18n::research::Key;
 
 /// What the sheet asks the workspace to do to the documents.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -230,7 +232,7 @@ impl JyutpingSheet {
         }
         let other_font = field(
             font_choice.clone().filter(|_| other).unwrap_or_default(),
-            "Font name, such as Songti TC",
+            spectrum_ui::tr(cx, Key::JyutpingFontPlaceholder),
             window,
             cx,
         );
@@ -267,9 +269,10 @@ impl JyutpingSheet {
             self.cx_.bundled.clone(),
             self.cx_.fonts_dir.clone(),
         );
+        let missing = spectrum_ui::tr(cx, Key::JyutpingCopyMissing);
         let read = cx.background_spawn(async move {
             let Some(bundled_dir) = bundled_dir else {
-                return Err("Spectrum’s copy of xjyutping is missing.".to_owned());
+                return Err(missing.to_owned());
             };
             let source = xjyutping_source(user.as_deref(), &bundled_dir);
             let mut fonts = fonts_dir.as_deref().map(bundled_fonts).unwrap_or_default();
@@ -464,6 +467,7 @@ impl JyutpingSheet {
             self.cx_.fonts_dir.clone(),
         );
         let out = self.cx_.cache.join("preview").join("jyutping");
+        let failed = Key::JyutpingPreviewDidntCompile.text(spectrum_ui::locale(cx));
         self.preview_task = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(pause).await;
             let _ = this.update(cx, |this, cx| {
@@ -500,10 +504,7 @@ impl JyutpingSheet {
                 }
                 match &outcome.pdf {
                     Some(pdf) => crate::workspace::draw_pdf_page(pdf, 1.0).await,
-                    None => Err(outcome
-                        .error
-                        .clone()
-                        .unwrap_or_else(|| "The preview didn’t compile.".to_owned())),
+                    None => Err(outcome.error.clone().unwrap_or_else(|| failed.to_owned())),
                 }
             })
             .await

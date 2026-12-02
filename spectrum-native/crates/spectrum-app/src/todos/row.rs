@@ -10,10 +10,11 @@ use gpui_kit::{
     Window, div, prelude::*, px, transparent_black,
 };
 use spectrum_core::todos::{Todo, TodoLink, group_of, ordered_groups};
+use spectrum_i18n::research::Key as K;
 use spectrum_theme::{SidebarTab, SpectrumTheme, editor_font_family};
 use spectrum_ui::input::{Input, Textarea};
 use spectrum_ui::menu::{MenuButton, MenuItem};
-use spectrum_ui::{SpectrumIcon, dot, icon, more_dots, tip};
+use spectrum_ui::{SpectrumIcon, dot, icon, more_dots, tip, tr, tr_fill};
 
 /// What a row's menu item does to the panel, given the to-do's id.
 type RowAct = dyn Fn(&mut TodosPanel, &str, &mut Window, &mut Context<TodosPanel>);
@@ -65,11 +66,15 @@ impl TodosPanel {
     ) -> impl IntoElement + use<> {
         let tint = theme.sidebar_tab(SidebarTab::Todos);
         let id = todo.id.clone();
-        let label = if todo.done {
-            format!("Mark “{}” as not done", todo.text)
-        } else {
-            format!("Mark “{}” as done", todo.text)
-        };
+        let label = tr_fill(
+            cx,
+            if todo.done {
+                K::TodoMarkNotDone
+            } else {
+                K::TodoMarkDone
+            },
+            &[("text", &todo.text)],
+        );
         div()
             .id(SharedString::from(format!("todo-tick-{id}")))
             .flex_none()
@@ -126,13 +131,13 @@ impl TodosPanel {
             SharedString::from(format!("todo-menu-{id}")),
             more_dots(theme.text_tertiary),
         )
-        .label("To-do actions")
+        .label(tr(cx, K::TodoActions))
         .item(
-            MenuItem::new("Edit")
+            MenuItem::new(tr(cx, K::TodoEdit))
                 .on_click(act(Box::new(|t, id, w, cx| t.begin_edit(id, false, w, cx)))),
         );
         if !has_note {
-            menu = menu.item(MenuItem::new("Add a note").on_click(act(Box::new(
+            menu = menu.item(MenuItem::new(tr(cx, K::TodoAddNote)).on_click(act(Box::new(
                 |t, id, w, cx| {
                     t.begin_edit(id, true, w, cx);
                 },
@@ -142,29 +147,31 @@ impl TodosPanel {
         let cur2 = current.clone();
         menu = menu
             .item(
-                MenuItem::new("Send to agent").on_click(act(Box::new(|_, id, _, cx| {
-                    cx.emit(super::TodosEvent::SendToAgent(id.to_owned()));
-                }))),
+                MenuItem::new(tr(cx, K::TodoSendToAgent)).on_click(act(Box::new(
+                    |_, id, _, cx| {
+                        cx.emit(super::TodosEvent::SendToAgent(id.to_owned()));
+                    },
+                ))),
             )
             .separator()
             .item(
-                MenuItem::new("Move up")
+                MenuItem::new(tr(cx, K::TodoMoveUp))
                     .disabled(place == 0)
                     .on_click(act(Box::new(move |t, id, w, cx| {
                         t.move_to(id, &cur, Some(place.saturating_sub(1)), w, cx);
                     }))),
             )
             .item(
-                MenuItem::new("Move down")
+                MenuItem::new(tr(cx, K::TodoMoveDown))
                     .disabled(place >= last)
                     .on_click(act(Box::new(move |t, id, w, cx| {
                         t.move_to(id, &cur2, Some(place + 1), w, cx);
                     }))),
             );
         if !ordered.is_empty() {
-            menu = menu.separator().heading("Move to");
-            for (gid, name) in
-                std::iter::once((String::new(), "No group".to_owned())).chain(ordered.clone())
+            menu = menu.separator().heading(tr(cx, K::TodoMoveTo));
+            for (gid, name) in std::iter::once((String::new(), tr(cx, K::TodoNoGroup).to_owned()))
+                .chain(ordered.clone())
             {
                 let on = gid == current;
                 menu = menu.item(MenuItem::new(name).checked(on).on_click(act(Box::new(
@@ -176,14 +183,13 @@ impl TodosPanel {
                 ))));
             }
         }
-        menu.separator()
-            .item(
-                MenuItem::new("Delete")
-                    .destructive()
-                    .on_click(act(Box::new(|t, id, w, cx| {
-                        t.delete(&[id.to_owned()], w, cx);
-                    }))),
-            )
+        menu.separator().item(
+            MenuItem::new(tr(cx, K::TodoDelete))
+                .destructive()
+                .on_click(act(Box::new(|t, id, w, cx| {
+                    t.delete(&[id.to_owned()], w, cx);
+                }))),
+        )
     }
 
     /// One of your own to-dos.
@@ -272,11 +278,14 @@ impl TodosPanel {
                         .text_color(theme.text_secondary)
                         .cursor_pointer()
                         .when(!full, |d| d.line_clamp(2).text_ellipsis())
-                        .tooltip(tip(if full {
-                            "Show less"
-                        } else {
-                            "Show the whole note"
-                        }))
+                        .tooltip(tip(tr(
+                            cx,
+                            if full {
+                                K::TodoShowLess
+                            } else {
+                                K::TodoShowWholeNote
+                            },
+                        )))
                         .child(note.clone())
                         .on_mouse_down(
                             MouseButton::Left,
@@ -419,7 +428,11 @@ impl TodosPanel {
             .rounded(px(8.))
             .hover(move |s| s.bg(hover))
             .cursor_pointer()
-            .tooltip(tip(format!("{what} in {file}, line {}", todo.line)))
+            .tooltip(tip(tr_fill(
+                cx,
+                K::TodoSourceTip,
+                &[("what", &what), ("file", &file), ("line", &todo.line)],
+            )))
             .child(
                 div()
                     .flex_none()

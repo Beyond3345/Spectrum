@@ -12,15 +12,17 @@ use gpui_kit::{
     Subscription, Window, div, prelude::*, px,
 };
 use spectrum_git::{GitError, PullState};
+use spectrum_i18n::research::Key;
 use spectrum_theme::{SpectrumTheme, editor_font_family};
 use spectrum_ui::input::{Input, InputEvent, InputState};
 use spectrum_ui::{
-    IconName, PillButton, Tone, ask, confirm, icon, sheet, sheet_actions, show_notice,
+    IconName, PillButton, Tone, ask, confirm, icon, locale, sheet, sheet_actions, show_notice, tr,
+    tr_fill,
 };
 
 use super::compile::slashed;
 use super::{WorkspaceEvent, WorkspaceView};
-use crate::file_ops::{self, BIN};
+use crate::file_ops;
 use crate::github::flow::{self, After, Outcome, Project, say};
 use crate::github::{
     CompareLine, CopyBanner, Done, GitHubPanel, GitHubPanelEvent, Hub, HubEvent, Job, compare,
@@ -227,14 +229,13 @@ impl WorkspaceView {
                     this.sync_with_github(window, cx);
                 }
                 Ok(Done::Pulled(result)) if result.from_theirs + result.conflicts > 0 => {
-                    say(window, cx, pull_summary(&result), Tone::Info);
+                    let summary = pull_summary(&result, locale(cx));
+                    say(window, cx, summary, Tone::Info);
                 }
-                Err(GitError::Offline) => say(
-                    window,
-                    cx,
-                    "Couldn’t check GitHub, so this may not be the latest.",
-                    Tone::Info,
-                ),
+                Err(GitError::Offline) => {
+                    let line = tr(cx, Key::GitCouldntCheck);
+                    say(window, cx, line, Tone::Info);
+                }
                 Err(err) => show_notice(window, cx, &err.notice(), Tone::Error),
                 Ok(_) => {}
             });
@@ -359,21 +360,20 @@ impl WorkspaceView {
         self.github.sheet = None;
         let this = cx.entity().downgrade();
         let (copy, original) = (banner.copy.clone(), banner.original.clone());
-        ask(
-            window,
-            cx,
-            format!("Use “{}”?", name_of(&banner.copy)),
-            format!(
-                "It takes the place of {}, and the copy goes. A checkpoint is saved first, so this can be undone.",
-                banner.original
+        let (title, body, yes) = (
+            tr_fill(
+                cx,
+                Key::GitUseCopyTitle,
+                &[("name", &name_of(&banner.copy))],
             ),
-            "Use this copy".into(),
-            move |window, cx| {
-                let _ = this.update(cx, |this, cx| {
-                    this.use_copy(copy.clone(), original.clone(), window, cx);
-                });
-            },
+            tr_fill(cx, Key::GitUseCopyBody, &[("file", &banner.original)]),
+            tr(cx, Key::GitUseCopy).into(),
         );
+        ask(window, cx, title, body, yes, move |window, cx| {
+            let _ = this.update(cx, |this, cx| {
+                this.use_copy(copy.clone(), original.clone(), window, cx);
+            });
+        });
         cx.notify();
     }
 
@@ -389,23 +389,20 @@ impl WorkspaceView {
         // what's typed in the original goes into the checkpoint with it
         let saved = self.save_all(window, cx);
         let root = self.root.clone();
+        let failed = tr(cx, Key::GitCouldntUseCopy);
         cx.spawn_in(window, async move |this, cx| {
             saved.await;
             let (c, o) = (copy.clone(), original.clone());
             let used = cx
-                .background_spawn(async move { use_copy(&root, &c, &o) })
+                .background_spawn(async move { use_copy(&root, &c, &o, failed) })
                 .await;
             let _ = this.update_in(cx, |this, window, cx| {
                 this.github.copy_busy = false;
                 match used {
                     Ok(()) => {
                         this.github.conflicts.remove(&copy);
-                        say(
-                            window,
-                            cx,
-                            format!("{} now has the copy’s contents", name_of(&original)),
-                            Tone::Success,
-                        );
+                        let line = tr_fill(cx, Key::GitCopyUsed, &[("name", &name_of(&original))]);
+                        say(window, cx, line, Tone::Success);
                         this.refresh(window, cx);
                     }
                     Err(notice) => show_notice(window, cx, &notice, Tone::Error),
@@ -433,31 +430,32 @@ impl WorkspaceView {
                 match binned {
                     Ok(()) => {
                         this.github.conflicts.remove(&copy);
-                        say(
-                            window,
-                            cx,
-                            format!("Moved “{}” to the {BIN}.", name_of(&copy)),
-                            Tone::Info,
-                        );
+                        let moved = if cfg!(windows) {
+                            Key::GitMovedToRecycleBin
+                        } else {
+                            Key::GitMovedToBin
+                        };
+                        let line = tr_fill(cx, moved, &[("name", &name_of(&copy))]);
+                        say(window, cx, line, Tone::Info);
                         this.refresh(window, cx);
                     }
                     Err(notice) => {
                         let me = cx.entity().downgrade();
-                        confirm(
-                            window,
-                            cx,
-                            format!("Delete “{}”?", name_of(&copy)),
-                            format!(
-                                "It couldn’t be moved to the {BIN} ({}). Deleting it can’t be undone.",
-                                notice.detail
-                            ),
-                            "Delete".into(),
-                            move |window, cx| {
-                                let _ = me.update(cx, |this, cx| {
-                                    this.delete_copy_for_good(copy.clone(), window, cx);
-                                });
-                            },
+                        let failed = if cfg!(windows) {
+                            Key::GitRecycleBinFailed
+                        } else {
+                            Key::GitBinFailed
+                        };
+                        let (title, body, yes) = (
+                            tr_fill(cx, Key::GitDeleteCopyTitle, &[("name", &name_of(&copy))]),
+                            tr_fill(cx, failed, &[("why", &notice.detail)]),
+                            tr(cx, Key::GitDelete).into(),
                         );
+                        confirm(window, cx, title, body, yes, move |window, cx| {
+                            let _ = me.update(cx, |this, cx| {
+                                this.delete_copy_for_good(copy.clone(), window, cx);
+                            });
+                        });
                     }
                 }
                 cx.notify();
@@ -477,12 +475,10 @@ impl WorkspaceView {
                     this.github.conflicts.remove(&copy);
                     this.refresh(window, cx);
                 }
-                Err(err) => say(
-                    window,
-                    cx,
-                    format!("Couldn’t delete the copy: {err}"),
-                    Tone::Error,
-                ),
+                Err(err) => {
+                    let line = tr_fill(cx, Key::GitCouldntDeleteCopy, &[("error", &err)]);
+                    say(window, cx, line, Tone::Error);
+                }
             });
         })
         .detach();
@@ -497,7 +493,7 @@ impl WorkspaceView {
         let banner = CopyBanner::first(&self.github.conflicts)?;
         let busy = self.github.copy_busy;
         let compare = banner.comparable.then(|| {
-            PillButton::secondary("copy-compare", "Compare")
+            PillButton::secondary("copy-compare", tr(cx, Key::GitCompare))
                 .disabled(busy)
                 .on_click(cx.listener(|this, _, window, cx| this.compare_copy(window, cx)))
         });
@@ -516,15 +512,21 @@ impl WorkspaceView {
                 .border_color(theme.border)
                 .text_size(px(13.))
                 .child(icon(IconName::Copy, 15., theme.amber))
-                .child(div().flex_1().min_w_0().truncate().child(banner.line()))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .child(banner.line(locale(cx))),
+                )
                 .children(compare)
                 .child(
-                    PillButton::secondary("copy-delete", "Delete copy")
+                    PillButton::secondary("copy-delete", tr(cx, Key::GitDeleteCopy))
                         .disabled(busy)
                         .on_click(cx.listener(|this, _, window, cx| this.delete_copy(window, cx))),
                 )
                 .child(
-                    PillButton::primary("copy-use", "Use this copy")
+                    PillButton::primary("copy-use", tr(cx, Key::GitUseCopy))
                         .disabled(busy)
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.ask_use_copy(window, cx);
@@ -540,15 +542,8 @@ impl WorkspaceView {
     /// file checked, then opened from its new place.
     pub fn move_here(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.is_compiling() {
-            say(
-                window,
-                cx,
-                format!(
-                    "“{}” is compiling. Try again once that’s finished.",
-                    self.name
-                ),
-                Tone::Error,
-            );
+            let line = tr_fill(cx, Key::GitCompiling, &[("name", &self.name)]);
+            say(window, cx, line, Tone::Error);
             return;
         }
         self.github.moving = true;
@@ -564,8 +559,8 @@ impl WorkspaceView {
     // ----- sheets -----
 
     fn ask_backup_label(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let input =
-            cx.new(|cx| InputState::new(window, cx).placeholder("e.g. Sent to my supervisor"));
+        let placeholder = tr(cx, Key::GitLabelPlaceholder);
+        let input = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder));
         input.update(cx, |i, cx| i.focus(window, cx));
         let subscription =
             cx.subscribe_in(&input, window, |this, _, event: &InputEvent, window, cx| {
@@ -599,7 +594,11 @@ impl WorkspaceView {
         cx.notify();
     }
 
-    pub(super) fn compare_body(lines: &[CompareLine], theme: &SpectrumTheme) -> AnyElement {
+    pub(super) fn compare_body(
+        lines: &[CompareLine],
+        theme: &SpectrumTheme,
+        cx: &App,
+    ) -> AnyElement {
         let row = |mark: &'static str, text: String, bg: Option<gpui_kit::Hsla>, colour| {
             div()
                 .flex()
@@ -620,7 +619,14 @@ impl WorkspaceView {
             CompareLine::Added(t) => row("+", t.clone(), Some(theme.green_soft), theme.text),
             CompareLine::Gap(n) => row(
                 "⋯",
-                format!("{} the same", count(*n, "line", "lines")),
+                tr_fill(
+                    cx,
+                    Key::GitLinesSame,
+                    &[(
+                        "lines",
+                        &count(locale(cx), *n, Key::GitLinesOne, Key::GitLinesMany),
+                    )],
+                ),
                 None,
                 theme.text_tertiary,
             ),
@@ -630,7 +636,7 @@ impl WorkspaceView {
                 .px(px(10.))
                 .py(px(8.))
                 .text_color(theme.text_secondary)
-                .child("The copy and the original hold the same text.")
+                .child(tr(cx, Key::GitSameText))
         });
         div()
             .id("copy-compare-lines")
@@ -682,18 +688,18 @@ impl WorkspaceView {
                             .flex()
                             .flex_col()
                             .gap(px(10.))
-                            .child(text("A label for this backup, if you like.".into()))
+                            .child(text(tr(cx, Key::GitLabelHelp).into()))
                             .child(div().px(px(20.)).child(Input::new(input))),
                     )
                     .child(sheet_actions([
-                        cancel("Cancel", cx),
-                        PillButton::primary("github-sheet-ok", "Back up")
+                        cancel(tr(cx, Key::GitCancel), cx),
+                        PillButton::primary("github-sheet-ok", tr(cx, Key::GitBackUp))
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.confirm_github_sheet(window, cx);
                             }))
                             .into_any_element(),
                     ]));
-                ("Back up to GitHub".to_owned(), 420., body)
+                (tr(cx, Key::GitBackUpToGitHub).to_owned(), 420., body)
             }
             Sheet::Compare {
                 copy,
@@ -727,24 +733,28 @@ impl WorkspaceView {
                 let busy = self.github.copy_busy;
                 let body = div()
                     .child(legend)
-                    .child(Self::compare_body(lines, theme))
+                    .child(Self::compare_body(lines, theme, cx))
                     .child(sheet_actions([
-                        cancel("Close", cx),
-                        PillButton::secondary("compare-delete", "Delete copy")
+                        cancel(tr(cx, Key::GitClose), cx),
+                        PillButton::secondary("compare-delete", tr(cx, Key::GitDeleteCopy))
                             .disabled(busy)
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.close_github_sheet(cx);
                                 this.delete_copy(window, cx);
                             }))
                             .into_any_element(),
-                        PillButton::primary("compare-use", "Use this copy")
+                        PillButton::primary("compare-use", tr(cx, Key::GitUseCopy))
                             .disabled(busy)
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.ask_use_copy(window, cx);
                             }))
                             .into_any_element(),
                     ]));
-                (format!("{original} and its conflict copy"), 760., body)
+                (
+                    tr_fill(cx, Key::GitCompareTitle, &[("file", original)]),
+                    760.,
+                    body,
+                )
             }
         };
         Some(sheet("github-sheet", theme, width, title, dismiss, body).into_any_element())

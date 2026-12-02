@@ -11,12 +11,13 @@ use gpui_kit::{
 };
 use spectrum_core::UserNotice;
 use spectrum_editor::{Edit, SelectionSet, Transaction};
+use spectrum_i18n::research::Key as R;
 use spectrum_references::{
     CitationStandard, CiteSyntax, DocLanguage, Locator, SyncOptions, citation_command,
     detect_setup, format_citation, one_edit, switch_standard,
 };
 use spectrum_theme::SidebarTab;
-use spectrum_ui::{Tone, show_notice};
+use spectrum_ui::{Tone, show_notice, tr, tr_fill};
 
 use super::compile::slashed;
 use super::{FileKind, Jump, WorkspaceView};
@@ -201,7 +202,7 @@ impl WorkspaceView {
                     )
                 });
                 if added.is_some() {
-                    let notice = UserNotice::new("Added a to-do", "");
+                    let notice = UserNotice::new(tr(cx, R::ResearchAddedTodo), "");
                     show_notice(window, cx, &notice, Tone::Success);
                 }
             }
@@ -357,8 +358,8 @@ impl WorkspaceView {
             .filter(|f| is_document(f) && self.doc_index(f).is_some())
         else {
             let notice = UserNotice::new(
-                format!("Added {}", keys.join(", ")),
-                "Open a document and click where the citation goes, then cite it again.",
+                tr_fill(cx, R::RefAdded, &[("keys", &keys.join(", "))]),
+                tr(cx, R::RefOpenDocToCite),
             );
             show_notice(window, cx, &notice, Tone::Info);
             return;
@@ -444,10 +445,7 @@ impl WorkspaceView {
         cx: &mut Context<Self>,
     ) {
         let Some(main) = self.main_target() else {
-            let notice = UserNotice::new(
-                "No main document",
-                "Set the project's main file, or open the document whose bibliography to set up.",
-            );
+            let notice = UserNotice::new(tr(cx, R::RefNoMainTitle), tr(cx, R::RefNoMainBody));
             show_notice(window, cx, &notice, Tone::Info);
             return;
         };
@@ -511,7 +509,7 @@ impl WorkspaceView {
                     });
                 }
                 let notice = UserNotice::new(
-                    format!("Citation standard: {}", standard.label()),
+                    tr_fill(cx, R::RefStandardSet, &[("standard", &standard.label())]),
                     done.summary,
                 );
                 show_notice(window, cx, &notice, Tone::Success);
