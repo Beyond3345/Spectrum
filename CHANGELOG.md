@@ -2,6 +2,14 @@
 
 This file records the changes in Spectrum. Version 1.0.0 is the first release of the fork, so its entries are given relative to the last state of [OpenPrism](https://github.com/OpenDCAI/OpenPrism) in February 2026.
 
+## 3.0.4 (2 December 2026)
+
+### Fixed
+
+- Editor: clicking the Replace field (or clicking back into Find) in the Find & Replace bar, or clicking the Go to Line bar, now focuses the overlay field instead of falling through to the editor underneath (fixes macOS and Windows)
+- PDF Viewer: clicking the PDF Find bar no longer bubbles through to the PDF pages underneath and steals focus back from the search field
+- Overlays: occluded the autocomplete documentation side card, assistant slash-command popover, and Biber download notice over the PDF pane so clicks do not pass through to views behind them
+
 ## 3.0.3 (2 December 2026)
 
 ### Fixed
