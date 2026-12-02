@@ -8,9 +8,10 @@ use gpui_kit::{
     AnyElement, App, Context, IntoElement, ParentElement, SharedString, Styled, Window, div, px,
 };
 use spectrum_ai::mcp::{McpServer, NewServer};
+use spectrum_i18n::settings::Key as S;
 use spectrum_theme::SpectrumTheme;
 use spectrum_ui::input::Input;
-use spectrum_ui::{PillButton, field_box, setting_row, toggle};
+use spectrum_ui::{PillButton, field_box, setting_row, toggle, tr, tr_fill};
 
 use super::mcp::{Listed, McpChange, allow, hint};
 use super::mcp_check::{self, CheckState};
@@ -67,19 +68,22 @@ impl SettingsView {
         let n = name.clone();
         let mut out = div().flex().flex_col().child(setting_row(
             theme,
-            "Any host",
-            if s.any_host {
-                "It reaches every public host over HTTPS."
-            } else if s.hosts.is_empty() {
-                "It reaches no host. Add the ones it needs."
-            } else {
-                "It reaches only the hosts below, over HTTPS."
-            },
+            tr(cx, S::AnyHost),
+            tr(
+                cx,
+                if s.any_host {
+                    S::ReachesAny
+                } else if s.hosts.is_empty() {
+                    S::ReachesNone
+                } else {
+                    S::ReachesListed
+                },
+            ),
             false,
             toggle(
                 SharedString::from(format!("mcp-any-{name}")),
                 s.any_host,
-                "Any host",
+                tr(cx, S::AnyHost),
                 move |on, window, cx: &mut App| {
                     let change = McpChange::Network {
                         name: n.clone(),
@@ -94,7 +98,7 @@ impl SettingsView {
         if !s.any_host {
             out = out.child(setting_row(
                 theme,
-                "Hosts",
+                tr(cx, S::Hosts),
                 "",
                 false,
                 self.mcp_list_field(
@@ -102,7 +106,7 @@ impl SettingsView {
                     "host",
                     &s.hosts,
                     "api.example.com",
-                    "Add host",
+                    tr(cx, S::AddHost),
                     window,
                     cx,
                 ),
@@ -128,17 +132,14 @@ impl SettingsView {
                         .items_center()
                         .gap(px(8.))
                         .child(
-                            hint(
-                                format!("It asked for {host}, which is not on its list."),
-                                theme,
-                            )
-                            .flex_1()
-                            .min_w(px(160.)),
+                            hint(tr_fill(cx, S::AskedFor, &[("host", host)]), theme)
+                                .flex_1()
+                                .min_w(px(160.)),
                         )
                         .child(
                             PillButton::secondary(
                                 SharedString::from(format!("mcp-asked-{name}-{ix}")),
-                                "Allow",
+                                tr(cx, S::Allow),
                             )
                             .on_click(cx.listener(
                                 move |this, _, window, cx| {
@@ -157,14 +158,25 @@ impl SettingsView {
         let ports: Vec<String> = s.ports.iter().map(u16::to_string).collect();
         out.child(setting_row(
             theme,
-            "Ports on this computer",
-            if ports.is_empty() {
-                "It reaches no service on this computer (127.0.0.1). Add the port of one it needs, such as 23119 for Zotero. A local service you allow does whatever it does for any program that asks it: Zotero’s reads your whole library."
-            } else {
-                "On this computer (127.0.0.1) it reaches only these ports. Spectrum’s own are never allowed."
-            },
+            tr(cx, S::LocalPorts),
+            tr(
+                cx,
+                if ports.is_empty() {
+                    S::NoPorts
+                } else {
+                    S::OnlyPorts
+                },
+            ),
             false,
-            self.mcp_list_field(&name, "port", &ports, "23119", "Add port", window, cx),
+            self.mcp_list_field(
+                &name,
+                "port",
+                &ports,
+                "23119",
+                tr(cx, S::AddPort),
+                window,
+                cx,
+            ),
         ))
         .into_any_element()
     }
@@ -259,23 +271,22 @@ impl SettingsView {
             window,
             cx,
         );
-        let value_input = self.input(value_id.clone(), "", "Value", true, nothing, window, cx);
+        let placeholder = tr(cx, S::Value);
+        let value_input = self.input(value_id.clone(), "", placeholder, true, nothing, window, cx);
         let typed = self.typed(&name_id, cx);
         let replacing = s.env.iter().any(|e| *e == typed.trim());
-        let kept = if cfg!(windows) {
-            "kept encrypted for your Windows account"
-        } else {
-            "kept in the keychain"
-        };
-        let help = if s.env.is_empty() {
-            "Environment variables, such as an API key it needs.".to_owned()
-        } else if s.env_why.is_some() {
-            "Its environment variables, given to this server alone. Adding, replacing or removing one switches it off until you check it again.".to_owned()
-        } else {
-            format!(
-                "Its environment variables, {kept} and given to this server alone. Adding, replacing or removing one switches it off until you check it again."
-            )
-        };
+        let help = tr(
+            cx,
+            if s.env.is_empty() {
+                S::VarsNone
+            } else if s.env_why.is_some() {
+                S::VarsInFile
+            } else if cfg!(windows) {
+                S::VarsWindows
+            } else {
+                S::VarsKeychain
+            },
+        );
         let pills = s.env.iter().enumerate().map(|(ix, var)| {
             let (n, var2) = (name.clone(), var.clone());
             PillButton::secondary(
@@ -292,7 +303,14 @@ impl SettingsView {
         let n = name.clone();
         let add = PillButton::secondary(
             SharedString::from(format!("mcp-var-{name}.add")),
-            if replacing { "Replace" } else { "Add variable" },
+            tr(
+                cx,
+                if replacing {
+                    S::Replace
+                } else {
+                    S::AddVariable
+                },
+            ),
         )
         .on_click(cx.listener(move |this, _, window, cx| {
             let var = this.typed(&name_id, cx).trim().to_owned();
@@ -305,7 +323,7 @@ impl SettingsView {
         }));
         let mut out = div().flex().flex_col().child(setting_row(
             theme,
-            "Environment variables",
+            tr(cx, S::EnvVars),
             help,
             false,
             div(),
@@ -325,9 +343,12 @@ impl SettingsView {
         );
         if let Some(why) = &s.env_why {
             out = out.child(
-                div().px(px(8.)).pb(px(6.)).text_size(px(11.)).text_color(theme.red).child(format!(
-                    "They are in a file in Spectrum’s data folder that only your account can read, as Spectrum could not keep them with your API keys: {why}"
-                )),
+                div()
+                    .px(px(8.))
+                    .pb(px(6.))
+                    .text_size(px(11.))
+                    .text_color(theme.red)
+                    .child(tr_fill(cx, S::VarsWhy, &[("why", why)])),
             );
         }
         out.into_any_element()
@@ -344,7 +365,7 @@ impl SettingsView {
         let name = self.input(
             "mcp-new-name",
             "",
-            "Name",
+            tr(cx, S::Name),
             false,
             nothing.clone(),
             window,
@@ -353,25 +374,17 @@ impl SettingsView {
         let command = self.input(
             "mcp-new-command",
             "",
-            "Command, such as npx -y some-mcp-server, or https:// address",
+            tr(cx, S::McpCommandHint),
             false,
             nothing.clone(),
             window,
             cx,
         );
-        let hosts = (!cfg!(windows)).then(|| {
-            self.input(
-                "mcp-new-hosts",
-                "",
-                "Hosts it may reach, such as api.example.com",
-                false,
-                nothing,
-                window,
-                cx,
-            )
-        });
-        let add =
-            PillButton::secondary("mcp-add", "Add").on_click(cx.listener(|this, _, window, cx| {
+        let hosts_hint = tr(cx, S::McpHostsHint);
+        let hosts = (!cfg!(windows))
+            .then(|| self.input("mcp-new-hosts", "", hosts_hint, false, nothing, window, cx));
+        let add = PillButton::secondary("mcp-add", tr(cx, S::Add)).on_click(cx.listener(
+            |this, _, window, cx| {
                 let name = this.typed("mcp-new-name", cx).trim().to_lowercase();
                 let typed = this.typed("mcp-new-command", cx).trim().to_owned();
                 if name.is_empty() || typed.is_empty() {
@@ -390,19 +403,23 @@ impl SettingsView {
                     new.args = words.collect();
                 }
                 this.mcp_change(McpChange::Add(new), false, window, cx);
-            }));
-        let footer = if cfg!(windows) {
-            "A server is added off. Check starts it and lists its tools; switch it on to give them to the agent. If its tools change later, the agent gets none until you check it again. It cannot read your projects or the rest of your files, and reaches the internet at any public address: on Windows, isolation cannot hold a server to a list of hosts yet. Nor can it reach a service on this computer, such as Zotero, as Windows isolation refuses every address of the computer itself."
-        } else {
-            "A server is added off. Check starts it and lists its tools; switch it on to give them to the agent. If its tools change later, the agent gets none until you check it again. It cannot read your projects or the rest of your files, and reaches only the hosts you list for it, over HTTPS, and the ports on this computer you add. A server started with npx or uvx needs its package registry (registry.npmjs.org, or pypi.org and files.pythonhosted.org), which Spectrum offers before its first Check. When a Check stops, it says what the server asked for, with a button that allows it."
-        };
+            },
+        ));
+        let footer = tr(
+            cx,
+            if cfg!(windows) {
+                S::McpFooterWindows
+            } else {
+                S::McpFooterMac
+            },
+        );
         div()
             .flex()
             .flex_col()
             .child(setting_row(
                 theme,
-                "Add server",
-                "A program that speaks MCP over stdio, or a Streamable HTTP address",
+                tr(cx, S::AddServer),
+                tr(cx, S::AddServerHelp),
                 false,
                 div(),
             ))

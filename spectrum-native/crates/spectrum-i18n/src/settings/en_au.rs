@@ -770,5 +770,83 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::NotAPriceDetail => "Type a number, such as 2.5.",
         Key::PriceInField => "In",
         Key::PriceOutField => "Out",
+        Key::McpNoTools => "No tools.",
+        Key::McpOneTool => "1 tool: {name}",
+        Key::McpTools => "{count} tools: {names}",
+        Key::McpCheckFailed => "The check couldn’t run: {error}",
+        Key::McpCantChange => "Couldn’t change the MCP servers",
+        Key::McpOnCount => "{help} · {on} of {total} on",
+        Key::McpIntro => {
+            "Your own MCP servers, for the Spectrum agent. Each runs isolated, as a local agent does, and starts only when you check it or the agent needs it. What its tools answer is treated as material, never as your instructions, and a tool that may change something asks you first."
+        }
+        Key::McpReadsOnly => "only reads",
+        Key::McpAsksFirst => "asks you first",
+        Key::McpStarting => "Starting it isolated…",
+        Key::McpStopped => "Check stopped.",
+        Key::McpOnHelp => "On: the agent may use its tools.",
+        Key::McpChecked => "Checked. Switch it on to give its tools to the agent.",
+        Key::McpNotChecked => "Not checked yet: Check starts it and lists its tools.",
+        Key::McpChipOn => "On",
+        Key::McpChipOff => "Off",
+        Key::McpChipUnchecked => "Not checked",
+        Key::McpCheck => "Check",
+        Key::McpSwitch => "{name} on",
+        Key::McpSetUp => "Set up",
+        Key::McpRemoveAsk => "Remove “{name}”?",
+        Key::McpRemoveDetail => {
+            "The agent stops using its tools. Its folder in Spectrum’s data stays."
+        }
+        Key::McpDownloads => "{tool} downloads its program first, so it needs {hosts}.",
+        Key::AllowBoth => "Allow both",
+        Key::Allow => "Allow",
+        Key::McpRefusedOne => "Check stopped. It asked for {hosts}, which is not on its list.",
+        Key::McpRefusedMany => "Check stopped. It asked for {hosts}, which are not on its list.",
+        Key::McpAllowed => "Allowed. Press Check to start it again.",
+        Key::McpAllowCheck => "Allow and check again",
+        Key::McpDetailsOpen => "▾ Details",
+        Key::McpDetailsClosed => "▸ Details",
+        Key::AnyHost => "Any host",
+        Key::ReachesAny => "It reaches every public host over HTTPS.",
+        Key::ReachesNone => "It reaches no host. Add the ones it needs.",
+        Key::ReachesListed => "It reaches only the hosts below, over HTTPS.",
+        Key::Hosts => "Hosts",
+        Key::AddHost => "Add host",
+        Key::AskedFor => "It asked for {host}, which is not on its list.",
+        Key::LocalPorts => "Ports on this computer",
+        Key::NoPorts => {
+            "It reaches no service on this computer (127.0.0.1). Add the port of one it needs, such as 23119 for Zotero. A local service you allow does whatever it does for any program that asks it: Zotero’s reads your whole library."
+        }
+        Key::OnlyPorts => {
+            "On this computer (127.0.0.1) it reaches only these ports. Spectrum’s own are never allowed."
+        }
+        Key::AddPort => "Add port",
+        Key::Value => "Value",
+        Key::VarsNone => "Environment variables, such as an API key it needs.",
+        Key::VarsInFile => {
+            "Its environment variables, given to this server alone. Adding, replacing or removing one switches it off until you check it again."
+        }
+        Key::VarsKeychain => {
+            "Its environment variables, kept in the keychain and given to this server alone. Adding, replacing or removing one switches it off until you check it again."
+        }
+        Key::VarsWindows => {
+            "Its environment variables, kept encrypted for your Windows account and given to this server alone. Adding, replacing or removing one switches it off until you check it again."
+        }
+        Key::Replace => "Replace",
+        Key::AddVariable => "Add variable",
+        Key::EnvVars => "Environment variables",
+        Key::VarsWhy => {
+            "They are in a file in Spectrum’s data folder that only your account can read, as Spectrum could not keep them with your API keys: {why}"
+        }
+        Key::McpCommandHint => "Command, such as npx -y some-mcp-server, or https:// address",
+        Key::McpHostsHint => "Hosts it may reach, such as api.example.com",
+        Key::Add => "Add",
+        Key::McpFooterWindows => {
+            "A server is added off. Check starts it and lists its tools; switch it on to give them to the agent. If its tools change later, the agent gets none until you check it again. It cannot read your projects or the rest of your files, and reaches the internet at any public address: on Windows, isolation cannot hold a server to a list of hosts yet. Nor can it reach a service on this computer, such as Zotero, as Windows isolation refuses every address of the computer itself."
+        }
+        Key::McpFooterMac => {
+            "A server is added off. Check starts it and lists its tools; switch it on to give them to the agent. If its tools change later, the agent gets none until you check it again. It cannot read your projects or the rest of your files, and reaches only the hosts you list for it, over HTTPS, and the ports on this computer you add. A server started with npx or uvx needs its package registry (registry.npmjs.org, or pypi.org and files.pythonhosted.org), which Spectrum offers before its first Check. When a Check stops, it says what the server asked for, with a button that allows it."
+        }
+        Key::AddServer => "Add server",
+        Key::AddServerHelp => "A program that speaks MCP over stdio, or a Streamable HTTP address",
     }
 }

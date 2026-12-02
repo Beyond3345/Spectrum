@@ -1393,5 +1393,121 @@ crate::area! {
         PriceInField,
         /// Models › Prices: the output price's field.
         PriceOutField,
+        /// Agents › MCP servers. What a Check found.
+        McpNoTools,
+        /// Agents › MCP servers. What a Check found.
+        McpOneTool,
+        /// Agents › MCP servers. What a Check found (names: the first few).
+        McpTools,
+        /// Agents › MCP servers.
+        McpCheckFailed,
+        /// Agents › MCP servers.
+        McpCantChange,
+        /// Agents › MCP servers.
+        McpOnCount,
+        /// Agents › MCP servers.
+        McpIntro,
+        /// Agents › MCP servers. A tool's line: 'read_file · only reads'.
+        McpReadsOnly,
+        /// Agents › MCP servers. A tool's line.
+        McpAsksFirst,
+        /// Agents › MCP servers. A server being checked.
+        McpStarting,
+        /// Agents › MCP servers. A Check that failed.
+        McpStopped,
+        /// Agents › MCP servers. A server switched on.
+        McpOnHelp,
+        /// Agents › MCP servers. A server checked, off.
+        McpChecked,
+        /// Agents › MCP servers. A server never checked.
+        McpNotChecked,
+        /// Agents › MCP servers. A server's state chip.
+        McpChipOn,
+        /// Agents › MCP servers. A server's state chip.
+        McpChipOff,
+        /// Agents › MCP servers. A server's state chip.
+        McpChipUnchecked,
+        /// Agents › MCP servers. A server's button that starts it and lists its tools.
+        McpCheck,
+        /// Agents › MCP servers. A server's switch (its screen-reader name).
+        McpSwitch,
+        /// Agents › MCP servers. A server's button that opens its hosts and variables.
+        McpSetUp,
+        /// Agents › MCP servers. Remove asks first.
+        McpRemoveAsk,
+        /// Agents › MCP servers. Remove asks first.
+        McpRemoveDetail,
+        /// Agents › MCP servers. A server started with npx or uvx (tool: 'npx').
+        McpDownloads,
+        /// Agents › MCP servers. Allow two hosts.
+        AllowBoth,
+        /// Agents › MCP servers. Allow a host.
+        Allow,
+        /// Agents › MCP servers. A Check stopped by the network gate.
+        McpRefusedOne,
+        /// Agents › MCP servers. A Check stopped by the network gate.
+        McpRefusedMany,
+        /// Agents › MCP servers.
+        McpAllowed,
+        /// Agents › MCP servers.
+        McpAllowCheck,
+        /// Agents › MCP servers. A failed Check's program output, shown.
+        McpDetailsOpen,
+        /// Agents › MCP servers. A failed Check's program output, hidden.
+        McpDetailsClosed,
+        /// Agents › MCP servers. Set up: may it reach every host.
+        AnyHost,
+        /// Agents › MCP servers. Set up › Any host.
+        ReachesAny,
+        /// Agents › MCP servers. Set up › Any host.
+        ReachesNone,
+        /// Agents › MCP servers. Set up › Any host.
+        ReachesListed,
+        /// Agents › MCP servers. Set up: the hosts it may reach.
+        Hosts,
+        /// Agents › MCP servers. Set up › Hosts' button.
+        AddHost,
+        /// Agents › MCP servers. Set up › Hosts: a host it was refused.
+        AskedFor,
+        /// Agents › MCP servers. Set up.
+        LocalPorts,
+        /// Agents › MCP servers. Set up › Ports.
+        NoPorts,
+        /// Agents › MCP servers. Set up › Ports.
+        OnlyPorts,
+        /// Agents › MCP servers. Set up › Ports' button.
+        AddPort,
+        /// Agents › MCP servers. Set up › a variable's value field.
+        Value,
+        /// Agents › MCP servers. Set up › Environment variables.
+        VarsNone,
+        /// Agents › MCP servers. Set up › Environment variables.
+        VarsInFile,
+        /// Agents › MCP servers. Set up › Environment variables (macOS).
+        VarsKeychain,
+        /// Agents › MCP servers. Set up › Environment variables (Windows).
+        VarsWindows,
+        /// Agents › MCP servers. Set up › a variable that exists.
+        Replace,
+        /// Agents › MCP servers. Set up › Environment variables' button.
+        AddVariable,
+        /// Agents › MCP servers. Set up.
+        EnvVars,
+        /// Agents › MCP servers. Set up › Environment variables kept in a file.
+        VarsWhy,
+        /// Agents › MCP servers. Add server's command field.
+        McpCommandHint,
+        /// Agents › MCP servers. Add server's hosts field.
+        McpHostsHint,
+        /// A button that adds what was typed.
+        Add,
+        /// Agents › MCP servers. Add server (Windows).
+        McpFooterWindows,
+        /// Agents › MCP servers. Add server (macOS).
+        McpFooterMac,
+        /// Agents › MCP servers.
+        AddServer,
+        /// Agents › MCP servers. Add server.
+        AddServerHelp,
     }
 }

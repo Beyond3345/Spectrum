@@ -713,6 +713,82 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::NotAPriceDetail => "請輸入數字，例如 2.5。",
         Key::PriceInField => "輸入",
         Key::PriceOutField => "輸出",
+        Key::McpNoTools => "沒有工具。",
+        Key::McpOneTool => "1 個工具：{name}",
+        Key::McpTools => "{count} 個工具：{names}",
+        Key::McpCheckFailed => "無法執行檢查：{error}",
+        Key::McpCantChange => "無法變更 MCP 伺服器",
+        Key::McpOnCount => "{help} · 已開啟 {on} 個，共 {total} 個",
+        Key::McpIntro => {
+            "你自己的 MCP 伺服器，供 Spectrum 代理程式使用。每個伺服器都會像本機代理程式一樣隔離執行，只在你檢查它或代理程式需要時啟動。它的工具回傳的內容只會被當作資料，絕不會被視為你的指示；可能變更內容的工具會先詢問你。"
+        }
+        Key::McpReadsOnly => "只會讀取",
+        Key::McpAsksFirst => "會先詢問你",
+        Key::McpStarting => "正在隔離啟動⋯",
+        Key::McpStopped => "檢查已停止。",
+        Key::McpOnHelp => "已開啟：代理程式可以使用它的工具。",
+        Key::McpChecked => "已檢查。開啟後即可將它的工具交給代理程式。",
+        Key::McpNotChecked => "尚未檢查：「檢查」會啟動它並列出它的工具。",
+        Key::McpChipOn => "已開啟",
+        Key::McpChipOff => "已關閉",
+        Key::McpChipUnchecked => "未檢查",
+        Key::McpCheck => "檢查",
+        Key::McpSwitch => "開啟 {name}",
+        Key::McpSetUp => "設定",
+        Key::McpRemoveAsk => "要移除「{name}」嗎？",
+        Key::McpRemoveDetail => "代理程式將停止使用它的工具。它在 Spectrum 資料中的資料夾會保留。",
+        Key::McpDownloads => "{tool} 會先下載它的程式，因此需要連線到 {hosts}。",
+        Key::AllowBoth => "兩者皆允許",
+        Key::Allow => "允許",
+        Key::McpRefusedOne => "檢查已停止。它要求連線到 {hosts}，但這不在它的清單中。",
+        Key::McpRefusedMany => "檢查已停止。它要求連線到 {hosts}，但這些不在它的清單中。",
+        Key::McpAllowed => "已允許。按「檢查」即可重新啟動。",
+        Key::McpAllowCheck => "允許並重新檢查",
+        Key::McpDetailsOpen => "▾ 詳細資訊",
+        Key::McpDetailsClosed => "▸ 詳細資訊",
+        Key::AnyHost => "任何主機",
+        Key::ReachesAny => "它可以透過 HTTPS 連線到所有公開主機。",
+        Key::ReachesNone => "它無法連線到任何主機。請加入它需要的主機。",
+        Key::ReachesListed => "它只能透過 HTTPS 連線到下列主機。",
+        Key::Hosts => "主機",
+        Key::AddHost => "加入主機",
+        Key::AskedFor => "它要求連線到 {host}，但這不在它的清單中。",
+        Key::LocalPorts => "這台電腦上的連接埠",
+        Key::NoPorts => {
+            "它無法連線到這台電腦上的任何服務（127.0.0.1）。請加入它需要的服務連接埠，例如 Zotero 的 23119。你允許的本機服務會為任何提出要求的程式做同樣的事：例如 Zotero 的服務可以讀取你的整個資料庫。"
+        }
+        Key::OnlyPorts => {
+            "在這台電腦上（127.0.0.1），它只能連線到這些連接埠。Spectrum 自己的連接埠一律不允許。"
+        }
+        Key::AddPort => "加入連接埠",
+        Key::Value => "值",
+        Key::VarsNone => "環境變數，例如它需要的 API 金鑰。",
+        Key::VarsInFile => {
+            "它的環境變數，只提供給這個伺服器。新增、取代或移除任何一個都會將它關閉，直到你再次檢查。"
+        }
+        Key::VarsKeychain => {
+            "它的環境變數，保存在鑰匙圈中，只提供給這個伺服器。新增、取代或移除任何一個都會將它關閉，直到你再次檢查。"
+        }
+        Key::VarsWindows => {
+            "它的環境變數，已為你的 Windows 帳號加密保存，只提供給這個伺服器。新增、取代或移除任何一個都會將它關閉，直到你再次檢查。"
+        }
+        Key::Replace => "取代",
+        Key::AddVariable => "加入變數",
+        Key::EnvVars => "環境變數",
+        Key::VarsWhy => {
+            "由於 Spectrum 無法將它們與你的 API 金鑰一起保存，它們存放在 Spectrum 資料夾中只有你的帳號能讀取的檔案裡：{why}"
+        }
+        Key::McpCommandHint => "指令，例如 npx -y some-mcp-server，或 https:// 位址",
+        Key::McpHostsHint => "它可以連線的主機，例如 api.example.com",
+        Key::Add => "加入",
+        Key::McpFooterWindows => {
+            "新加入的伺服器預設為關閉。「檢查」會啟動它並列出它的工具；開啟後即可將工具交給代理程式。如果它的工具日後有變更，在你再次檢查之前，代理程式不會取得任何工具。它無法讀取你的專案或其他檔案，並可連線到網路上的任何公開位址：在 Windows 上，隔離機制目前還無法將伺服器限制在主機清單內。它也無法連線到這台電腦上的服務（例如 Zotero），因為 Windows 的隔離機制會拒絕電腦本身的所有位址。"
+        }
+        Key::McpFooterMac => {
+            "新加入的伺服器預設為關閉。「檢查」會啟動它並列出它的工具；開啟後即可將工具交給代理程式。如果它的工具日後有變更，在你再次檢查之前，代理程式不會取得任何工具。它無法讀取你的專案或其他檔案，只能透過 HTTPS 連線到你為它列出的主機，以及你加入的這台電腦上的連接埠。以 npx 或 uvx 啟動的伺服器需要它的套件登錄庫（registry.npmjs.org，或 pypi.org 與 files.pythonhosted.org），Spectrum 會在第一次檢查前提供。檢查停止時，會說明伺服器要求了什麼，並提供允許的按鈕。"
+        }
+        Key::AddServer => "加入伺服器",
+        Key::AddServerHelp => "透過 stdio 使用 MCP 的程式，或 Streamable HTTP 位址",
         _ => return None,
     })
 }
