@@ -7,7 +7,10 @@
 
 #![allow(dead_code)] // REMOVE when every part uses these (i18n-diagram merge)
 
-use spectrum_ui::i18n::{Locale, Message, diagram::gallery};
+use spectrum_ui::i18n::{
+    Locale, Message,
+    diagram::{circuits, gallery},
+};
 use std::collections::HashMap;
 use std::fmt::Display;
 use std::sync::OnceLock;
@@ -51,10 +54,11 @@ pub(crate) fn catalogue(en: &str) -> &str {
             .map(|(ix, k)| (k.text(Locale::EnAu), ix))
             .collect()
     });
+    // not a gallery word: a circuit catalogue's part, group, set, option or liquid
     by_words
         .get(en)
         .and_then(|&ix| keys.get(ix))
-        .map_or(en, |k| k.text(locale()))
+        .map_or_else(|| words::<circuits::Key>(en), |k| k.text(locale()))
 }
 
 /// `en` in the UI's locale when it is one of `K`'s en-AU texts (a studio's tables of choices, its

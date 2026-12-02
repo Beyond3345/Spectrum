@@ -172,7 +172,7 @@ fn option_rows(part: &CataloguePart, options: &[String]) -> Vec<Field> {
                 .unwrap_or(level.start);
             row(
                 format!("level:{key}"),
-                tf(K::LevelCm, &[("label", &words::<K>(&level.label))]),
+                tf(K::LevelCm, &[("label", &words::<K>(level.label))]),
                 FieldKind::Number,
                 FieldValue::Number(value),
             )

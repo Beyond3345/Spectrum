@@ -169,6 +169,14 @@ mod mac {
             .and_then(|tag| spectrum_ui::i18n::Locale::from_tag(&tag))
     }
 
+    /// The inspector's title for a resistor, in the pictures' language.
+    fn resistor_title() -> &'static str {
+        spectrum_ui::i18n::Message::text(
+            spectrum_ui::i18n::diagram::circuits::Key::Resistor,
+            snapshot_locale().unwrap_or_default(),
+        )
+    }
+
     fn save(cx: &mut VisualTestAppContext, window: WindowHandle<Root>, name: &str) {
         // an offscreen window draws only when asked, and the canvas fits to the size it measured
         for _ in 0..3 {
@@ -380,11 +388,6 @@ mod mac {
                 sheets(&mut cx, &view);
                 assert_eq!(cx.read(|cx| view.read(cx).tab()), Some(Tab::Draw));
                 save(&mut cx, window, &format!("composer-circuit{width}-{look}"));
-                // the inspector's title for a resistor, in the pictures' language
-                let resistor_title = spectrum_ui::i18n::Message::text(
-                    spectrum_ui::i18n::diagram::circuits::Key::Resistor,
-                    snapshot_locale().unwrap_or_default(),
-                );
                 let resistor = cx.read(|cx| {
                     let session = view.read(cx).session().unwrap();
                     let (studio, drawing) = (session.studio().unwrap(), session.drawing().unwrap());
@@ -396,7 +399,7 @@ mod mac {
                         .find(|id| {
                             studio
                                 .inspector(drawing, id)
-                                .is_some_and(|i| i.title == resistor_title)
+                                .is_some_and(|i| i.title == resistor_title())
                         })
                         .unwrap()
                 });

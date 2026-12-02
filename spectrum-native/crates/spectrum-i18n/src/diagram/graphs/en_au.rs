@@ -2,7 +2,7 @@
 
 use super::Key;
 
-#[allow(clippy::match_same_arms)] // different strings that read the same
+#[allow(clippy::match_same_arms, clippy::too_many_lines)] // strings that read the same; one table
 pub(super) fn text(key: Key) -> &'static str {
     match key {
         Key::TabFlowchart => "Flowchart",
