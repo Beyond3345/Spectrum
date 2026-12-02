@@ -7,8 +7,9 @@ use gpui_kit::{
     div, prelude::*, px,
 };
 use spectrum_git::history::ChangeStatus;
+use spectrum_i18n::research::Key as K;
 use spectrum_theme::{SpectrumTheme, editor_font_family};
-use spectrum_ui::{PillButton, SpectrumIcon, icon, sheet, sheet_actions};
+use spectrum_ui::{PillButton, SpectrumIcon, icon, sheet, sheet_actions, tr, tr_fill};
 
 use super::view::counts;
 use super::{CheckpointsPanel, CompareKind, FileView, can_restore};
@@ -23,7 +24,7 @@ fn note(text: impl Into<SharedString>, theme: &SpectrumTheme) -> AnyElement {
         .into_any_element()
 }
 
-fn lines(lines: &[CompareLine], theme: &SpectrumTheme) -> AnyElement {
+fn lines(lines: &[CompareLine], theme: &SpectrumTheme, cx: &App) -> AnyElement {
     let row = |mark: &'static str, text: String, bg: Option<gpui_kit::Hsla>, colour| {
         div()
             .flex()
@@ -39,7 +40,7 @@ fn lines(lines: &[CompareLine], theme: &SpectrumTheme) -> AnyElement {
             }))
     };
     if lines.is_empty() {
-        return note("The text is the same on both sides.", theme);
+        return note(tr(cx, K::CheckpointSameText), theme);
     }
     div()
         .flex()
@@ -55,9 +56,9 @@ fn lines(lines: &[CompareLine], theme: &SpectrumTheme) -> AnyElement {
             CompareLine::Gap(n) => row(
                 "⋯",
                 if *n == 1 {
-                    "1 line the same".to_owned()
+                    tr(cx, K::CheckpointSameLineOne).to_owned()
                 } else {
-                    format!("{n} lines the same")
+                    tr_fill(cx, K::CheckpointSameLines, &[("n", n)])
                 },
                 None,
                 theme.text_tertiary,
@@ -66,26 +67,28 @@ fn lines(lines: &[CompareLine], theme: &SpectrumTheme) -> AnyElement {
         .into_any_element()
 }
 
-fn file_body(view: &FileView, theme: &SpectrumTheme) -> AnyElement {
+fn file_body(view: &FileView, theme: &SpectrumTheme, cx: &App) -> AnyElement {
     match view {
-        FileView::Loading => note("Reading…", theme),
-        FileView::Lines(l) => lines(l, theme),
-        FileView::Binary => note("Binary file — no preview.", theme),
-        FileView::Untracked => note(
-            "Checkpoints don’t keep this file (it’s too big or can’t be read), so there’s no preview. Restoring it keeps the current file as “(before restore)”.",
-            theme,
-        ),
+        FileView::Loading => note(tr(cx, K::CheckpointReadingFile), theme),
+        FileView::Lines(l) => lines(l, theme, cx),
+        FileView::Binary => note(tr(cx, K::CheckpointBinary), theme),
+        FileView::Untracked => note(tr(cx, K::CheckpointUntracked), theme),
         FileView::Failed(err) => note(err.clone(), theme),
     }
 }
 
-fn status(status: ChangeStatus, theme: &SpectrumTheme) -> AnyElement {
+fn status(status: ChangeStatus, theme: &SpectrumTheme, cx: &App) -> AnyElement {
     let (label, fg, bg) = match status {
-        ChangeStatus::Added => ("Added", theme.green, theme.green_soft),
-        ChangeStatus::Removed => ("Removed", theme.red, theme.red_soft),
-        ChangeStatus::Modified => ("Changed", theme.amber, theme.amber_soft),
-        ChangeStatus::Untracked => ("Not tracked", theme.text_secondary, theme.bg_subtle),
+        ChangeStatus::Added => (K::CheckpointStatusAdded, theme.green, theme.green_soft),
+        ChangeStatus::Removed => (K::CheckpointStatusRemoved, theme.red, theme.red_soft),
+        ChangeStatus::Modified => (K::CheckpointStatusChanged, theme.amber, theme.amber_soft),
+        ChangeStatus::Untracked => (
+            K::CheckpointStatusNotTracked,
+            theme.text_secondary,
+            theme.bg_subtle,
+        ),
     };
+    let label = tr(cx, label);
     div()
         .flex_none()
         .px(px(6.))
@@ -96,6 +99,7 @@ fn status(status: ChangeStatus, theme: &SpectrumTheme) -> AnyElement {
         .font_family(editor_font_family())
         .font_weight(FontWeight::SEMIBOLD)
         .text_size(px(10.5))
+        .whitespace_nowrap()
         .child(label)
         .into_any_element()
 }
@@ -113,9 +117,14 @@ impl CheckpointsPanel {
         };
         let number = diff.checkpoint.number;
         let (left, right) = match (diff.kind, &diff.previous) {
-            (CompareKind::Current, _) => (format!("#{number}"), "Current".to_owned()),
+            (CompareKind::Current, _) => (
+                format!("#{number}"),
+                tr(cx, K::CheckpointCurrent).to_owned(),
+            ),
             (CompareKind::Changes, Some(p)) => (format!("#{}", p.number), format!("#{number}")),
-            (CompareKind::Changes, None) => ("Before".to_owned(), format!("#{number}")),
+            (CompareKind::Changes, None) => {
+                (tr(cx, K::CheckpointBefore).to_owned(), format!("#{number}"))
+            }
         };
         let ok = can_restore(diff.kind, f) && !self.busy;
         div()
@@ -148,7 +157,7 @@ impl CheckpointsPanel {
                 d.child(counts(f.added as u64, f.removed as u64, theme))
             })
             .child(
-                PillButton::secondary("checkpoint-restore-file", "Restore this file")
+                PillButton::secondary("checkpoint-restore-file", tr(cx, K::CheckpointRestoreFile))
                     .disabled(!ok)
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.restore_file(window, cx);
@@ -162,8 +171,8 @@ impl CheckpointsPanel {
         let theme = cx.global::<SpectrumTheme>().clone();
         let number = diff.checkpoint.number;
         let title = match diff.kind {
-            CompareKind::Current => format!("Checkpoint {number} compared with the current files"),
-            CompareKind::Changes => format!("What changed in checkpoint {number}"),
+            CompareKind::Current => tr_fill(cx, K::CheckpointCompareTitle, &[("number", &number)]),
+            CompareKind::Changes => tr_fill(cx, K::CheckpointChangesTitle, &[("number", &number)]),
         };
         let files = diff.files.as_ref();
         let selected = diff.selected.as_ref().and_then(|s| {
@@ -174,13 +183,16 @@ impl CheckpointsPanel {
         // the sheet fits a short window: its top gap, title and Done take about 230 px
         let tall = (f32::from(window.viewport_size().height) - 230.).clamp(160., 420.);
         let body: AnyElement = match files {
-            None => note("Reading the checkpoint…", &theme),
+            None => note(tr(cx, K::CheckpointReadingOne), &theme),
             Some(Err(err)) => note(err.clone(), &theme),
             Some(Ok(list)) if list.is_empty() => note(
-                match diff.kind {
-                    CompareKind::Current => "No differences — the files match this checkpoint.",
-                    CompareKind::Changes => "No file changes.",
-                },
+                tr(
+                    cx,
+                    match diff.kind {
+                        CompareKind::Current => K::CheckpointNoDifferences,
+                        CompareKind::Changes => K::CheckpointNoFileChanges,
+                    },
+                ),
                 &theme,
             ),
             Some(Ok(list)) => {
@@ -208,13 +220,13 @@ impl CheckpointsPanel {
                                 .text_color(theme.text)
                                 .child(f.path.clone()),
                         )
-                        .child(status(f.status, &theme))
+                        .child(status(f.status, &theme, cx))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.select_file(path.clone(), cx);
                         }))
                 });
                 let file_rows: Vec<_> = file_rows.collect();
-                let view = file_body(&diff.view, &theme);
+                let view = file_body(&diff.view, &theme, cx);
                 let bar = selected.map(|f| self.file_bar(f, &theme, cx));
                 div()
                     .mx(px(20.))
@@ -264,7 +276,7 @@ impl CheckpointsPanel {
         };
         // the sheet keeps 32 px from each side of a narrow window
         let width = (f32::from(window.viewport_size().width) - 64.).clamp(480., 920.);
-        let done = PillButton::secondary("checkpoint-diff-close", "Done")
+        let done = PillButton::secondary("checkpoint-diff-close", tr(cx, K::CheckpointDone))
             .on_click(cx.listener(|this, _, _, cx| this.close_diff(cx)))
             .into_any_element();
         let body = div()

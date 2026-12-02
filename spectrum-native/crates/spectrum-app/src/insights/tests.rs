@@ -143,7 +143,7 @@ fn latex_label_problems() {
         }
     );
     assert_eq!(
-        problems_sentence(i.problems).as_deref(),
+        problems_sentence(i.problems, spectrum_i18n::Locale::EnAu).as_deref(),
         Some(
             "1 reference to no label, 1 citation not in the .bib, 1 label defined more than once and 3 labels never referred to"
         )

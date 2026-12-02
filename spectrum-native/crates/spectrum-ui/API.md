@@ -12,7 +12,7 @@ the crate; the ledger links here.
 - `IconButton::pastel(id, impl Into<Icon>, ToolbarSlot, theme)` / `::plain(id, icon, theme)`; `.active .size .tooltip .on_click` (the tooltip is also its screen-reader name: always give one; xtask's `icon_only_controls_are_named` checks).
 - `SplitButton::primary(id, label, theme)` (solid Calm Slate pill, white semibold label; `.compiling(bool)`
   turns a ring in place of play, `.on_click`, `.on_menu`); `prism_bar(theme)` for brand moments.
-- `Segmented::new(id).item(label).icon_item(icon, name).selected(ix).on_select(|&ix, w, cx|)`; `sidebar_tabs(id, SidebarTab, theme)`.
+- `Segmented::new(id).item(label).icon_item(icon, name).selected(ix).on_select(|&ix, w, cx|)`; `sidebar_tabs(id, SidebarTab, theme, cx)` (names in the UI language; `sidebar_tab_name(tab, cx)`).
 - `FileRow::new(id, name, glyph, tint).depth(n).folder(open).count(n).badge(label).active().selected().on_click()` (tree row with
   chevron; `badge`: a mono tag after the name, Blueprint 1's "Main"); `PalettePill::new(id, label).keys(Option<label>).on_click()` (header pill, 300 px giving way to 120); `key_tag(theme, keys)`; `panel(theme)` (16 px), `card(theme)` (12 px), `pane_bar(theme)`.
 - `show_notice(window, cx, &UserNotice, Tone)` toast; `confirm(window, cx, title, message, ok, on_ok)` (red OK);

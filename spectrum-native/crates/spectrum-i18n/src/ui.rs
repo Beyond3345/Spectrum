@@ -21,5 +21,11 @@ crate::area! {
         Choose,
         /// A split button's menu half, named for screen readers and its tooltip.
         MenuOptions,
+        /// The sidebar's tab strip: the project's files.
+        SidebarFiles,
+        /// The sidebar's tab strip: Research and References.
+        SidebarResearch,
+        /// The sidebar's tab strip: the project's to-dos.
+        SidebarTodos,
     }
 }

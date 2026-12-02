@@ -7,6 +7,8 @@
 use spectrum_ai::{Preset, preset, preset_for_endpoint};
 use spectrum_core::AppSettings;
 use spectrum_core::settings::{ReasoningEffort, SavedProvider};
+use spectrum_i18n::settings::Key as S;
+use spectrum_i18n::{Locale, Message as _};
 
 pub const CUSTOM: &str = "custom";
 
@@ -18,6 +20,16 @@ pub enum Use {
 }
 
 impl Use {
+    /// Its name in the UI (`Main`), and the model it picks (`main model`).
+    pub fn words(self) -> (S, S) {
+        match self {
+            Use::Main => (S::UseMain, S::UseMainModel),
+            Use::Quick => (S::UseQuick, S::UseQuickModel),
+            Use::Vision => (S::UseVision, S::UseVisionModel),
+        }
+    }
+
+    /// Its id in element ids.
     pub fn label(self) -> &'static str {
         match self {
             Use::Main => "Main",
@@ -236,11 +248,11 @@ pub fn ready(conn: &Connection) -> bool {
 }
 
 /// A connection's name: its provider's, with the region, or for another server its host.
-pub fn connection_name(conn: &Connection) -> String {
+pub fn connection_name(conn: &Connection, locale: Locale) -> String {
     let Some(p) = conn.preset() else {
         let host = host_of(&conn.endpoint);
         return if host.is_empty() {
-            "Custom endpoint".into()
+            S::CustomEndpoint.text(locale).to_owned()
         } else {
             host
         };
@@ -495,25 +507,22 @@ pub fn set_creds(
 }
 
 /// Why a connection can't be disconnected yet: a model runs on it.
-pub fn disconnect_block(conn: &Connection) -> Option<String> {
+pub fn disconnect_block(conn: &Connection, locale: Locale) -> Option<String> {
     if conn.uses.is_empty() {
         return None;
     }
     let roles: Vec<String> = conn
         .uses
         .iter()
-        .map(|u| format!("{} model", u.label().to_lowercase()))
+        .map(|u| u.words().1.text(locale).to_owned())
         .collect();
-    let list = match roles.split_last() {
-        Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
-        _ => roles.join(""),
+    let list = super::opening::and_list(&roles, locale);
+    let block = if roles.len() > 1 {
+        S::DisconnectBlockMany
+    } else {
+        S::DisconnectBlockOne
     };
-    let many = roles.len() > 1;
-    Some(format!(
-        "The {list} {} on it. Choose {} in Settings › Models first.",
-        if many { "run" } else { "runs" },
-        if many { "others" } else { "another" }
-    ))
+    Some(block.fill(locale, &[("list", &list)]))
 }
 
 /// Disconnect: the connection's key is forgotten wherever the settings hold it.
@@ -685,8 +694,10 @@ mod tests {
         assert_eq!(conns.len(), 2);
         assert_eq!(conns[1].id, "anthropic");
         assert_eq!(conns[1].key, "spectrum-key:b");
-        assert!(disconnect_block(&conns[1]).is_none());
-        assert!(disconnect_block(&conns[0]).is_some_and(|w| w.contains("main model")));
+        assert!(disconnect_block(&conns[1], Locale::EnAu).is_none());
+        assert!(
+            disconnect_block(&conns[0], Locale::EnAu).is_some_and(|w| w.contains("main model"))
+        );
         disconnect(&mut s, &conns[1].clone());
         assert_eq!(connections(&s).len(), 1);
     }

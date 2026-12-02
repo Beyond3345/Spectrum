@@ -21,8 +21,11 @@ pub struct EngineStatus {
     pub model: bool,
 }
 
+/// [`tex_name`] for a TeX it can't name; the setup page says it in the UI's language.
+pub const UNNAMED_TEX: &str = "the TeX on this computer";
+
 /// The TeX the compiles use, by the folder its pdflatex (or latexmk, xelatex, lualatex) is in, links
-/// followed: "TeX Live 2026", "`MiKTeX`", `MacTeX`'s "TeX Live", or the TeX on this computer.
+/// followed: "TeX Live 2026", "`MiKTeX`", `MacTeX`'s "TeX Live", or [`UNNAMED_TEX`].
 pub fn tex_name(found: &Path) -> String {
     let text = found.to_string_lossy().replace('\\', "/");
     let lower = text.to_lowercase();
@@ -41,7 +44,7 @@ pub fn tex_name(found: &Path) -> String {
     if lower.contains("texbin") || lower.contains("texlive") {
         return "TeX Live".into();
     }
-    "the TeX on this computer".into()
+    UNNAMED_TEX.into()
 }
 
 /// Looks for the engines (the login shell's PATH: up to 4 s) and reads the model settings.

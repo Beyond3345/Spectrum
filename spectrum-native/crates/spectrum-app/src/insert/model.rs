@@ -4,6 +4,7 @@
 use spectrum_convert::floats::{
     FigureLabels, FigureSet, TableEnv, TableLines, TableMerge, TableModel, fit_merges, table_notes,
 };
+use spectrum_i18n::research::Key as R;
 use std::collections::HashSet;
 use std::path::Path;
 use unicode_normalization::UnicodeNormalization;
@@ -332,22 +333,13 @@ pub(crate) fn jpeg_orientation(bytes: &[u8]) -> u16 {
 }
 
 /// The placement letters and what each asks of LaTeX, for the toggles and their key.
-pub(crate) const PLACEMENT_LETTERS: [(&str, &str); 6] = [
-    (
-        "H",
-        "exactly here, no longer floating (needs the float package, which is added)",
-    ),
-    (
-        "h",
-        "roughly here in the text, if there is room on the page",
-    ),
-    ("t", "at the top of a page"),
-    ("b", "at the bottom of a page"),
-    ("p", "on a separate page that holds only floats"),
-    (
-        "!",
-        "ignore LaTeX’s limits on how many floats a page holds and how much of it they fill",
-    ),
+pub(crate) const PLACEMENT_LETTERS: [(&str, R); 6] = [
+    ("H", R::InsertPlaceH),
+    ("h", R::InsertPlaceHere),
+    ("t", R::InsertPlaceT),
+    ("b", R::InsertPlaceB),
+    ("p", R::InsertPlaceP),
+    ("!", R::InsertPlaceBang),
 ];
 
 /// Letters with `letter` turned on or off; H stands alone.

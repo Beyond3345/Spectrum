@@ -20,14 +20,17 @@ fn coverage(lang: &str, state: CoverageState) -> Coverage {
 fn notes_say_what_wasnt_checked_and_why() {
     let mut english = coverage("en-AU", CoverageState::Checked);
     english.fallback = Some((CoverageState::Off, String::new()));
-    let notes = coverage_notes(&[
-        coverage("ko", CoverageState::NoChecker),
-        coverage("de", CoverageState::Off),
-        coverage("fr", CoverageState::NotDownloaded),
-        coverage("es", CoverageState::NotDownloaded),
-        coverage("it", CoverageState::Failed),
-        english,
-    ]);
+    let notes = coverage_notes(
+        &[
+            coverage("ko", CoverageState::NoChecker),
+            coverage("de", CoverageState::Off),
+            coverage("fr", CoverageState::NotDownloaded),
+            coverage("es", CoverageState::NotDownloaded),
+            coverage("it", CoverageState::Failed),
+            english,
+        ],
+        Locale::EnAu,
+    );
     let texts: Vec<&str> = notes.iter().map(|n| n.text.as_str()).collect();
     assert_eq!(
         texts,
@@ -41,6 +44,12 @@ fn notes_say_what_wasnt_checked_and_why() {
     );
     assert_eq!(notes[1].action, Some(NoteAction::OpenSettings));
     assert_eq!(notes[2].action, Some(NoteAction::DownloadLanguageTool));
+    // a cancelled check says how far it got, in the UI's words when the note is drawn
+    let cancelled = [coverage("it", CoverageState::Cancelled)];
+    assert_eq!(
+        coverage_notes(&cancelled, Locale::EnAu)[0].text,
+        "Italian: Cancelled: 1 of 3 parts checked."
+    );
 }
 
 #[test]
@@ -49,12 +58,23 @@ fn labels_for_kinds_rules_and_fixes() {
     assert_eq!(rule_label("AnA"), "An a");
     assert_eq!(rule_label("UPPERCASE_RULE"), "UPPERCASE_RULE");
     assert_eq!(rule_label("LongSentences"), "Long sentences");
-    assert_eq!(kind_label("Capitalization"), "Capitalisation");
-    assert_eq!(kind_label("WordChoice"), "Word choice");
-    assert_eq!(kind_label("Agreement"), "Agreement");
-    assert_eq!(fix_label(&Fix::Replace("the".into())), "“the”");
-    assert_eq!(fix_label(&Fix::Replace(" ".into())), "Remove");
-    assert_eq!(fix_label(&Fix::InsertAfter(",".into())), "Add “,”");
+    assert_eq!(kind_label("Capitalization", Locale::EnAu), "Capitalisation");
+    assert_eq!(kind_label("WordChoice", Locale::EnAu), "Word choice");
+    assert_eq!(kind_label("Agreement", Locale::EnAu), "Agreement");
+    assert_eq!(
+        fix_label(&Fix::Replace("the".into()), Locale::EnAu),
+        "“the”"
+    );
+    assert_eq!(fix_label(&Fix::Replace(" ".into()), Locale::EnAu), "Remove");
+    assert_eq!(
+        fix_label(&Fix::InsertAfter(",".into()), Locale::EnAu),
+        "Add “,”"
+    );
+    assert_eq!(kind_label("Capitalization", Locale::ZhTw), "大小寫");
+    assert_eq!(
+        fix_label(&Fix::InsertAfter(",".into()), Locale::ZhTw),
+        "加入「,」"
+    );
 }
 
 #[test]

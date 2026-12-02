@@ -12,7 +12,8 @@ use spectrum_core::watcher::FsEvent;
 use spectrum_editor::{
     DocumentEvent, Edit, EditorView, Language, SelectionSet, SharedDocument, Transaction,
 };
-use spectrum_ui::{Tone, show_notice};
+use spectrum_i18n::shell::Key as K;
+use spectrum_ui::{Tone, show_notice, tr, tr_fill};
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -208,8 +209,10 @@ impl WorkspaceView {
         let bytes = match read {
             Ok(bytes) => bytes,
             Err(err) => {
-                let notice =
-                    UserNotice::new(format!("Couldn’t open {}", name_of(&rel)), err.to_string());
+                let notice = UserNotice::new(
+                    tr_fill(cx, K::CouldntOpenFile, &[("name", &name_of(&rel))]),
+                    err.to_string(),
+                );
                 show_notice(window, cx, &notice, Tone::Error);
                 self.open_file = None;
                 self.active_changed(window, cx);
@@ -368,12 +371,14 @@ impl WorkspaceView {
         let name = name_of(&self.docs[ix].rel);
         let document = self.docs[ix].document.downgrade();
         let this = cx.entity().downgrade();
+        let title = tr_fill(cx, K::DeletedOutside, &[("name", &name)]);
+        let (detail, button) = (tr(cx, K::DeletedOutsideDetail), tr(cx, K::SaveAnyway));
         spectrum_ui::confirm(
             window,
             cx,
-            format!("“{name}” was deleted outside Spectrum"),
-            "Saving puts it back with the text in the editor.".to_owned(),
-            "Save anyway".to_owned(),
+            title,
+            detail.to_owned(),
+            button.to_owned(),
             move |window, cx| {
                 let _ = this.update(cx, |this, cx| {
                     let ix = this

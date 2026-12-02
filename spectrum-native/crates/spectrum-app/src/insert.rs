@@ -18,9 +18,10 @@ use gpui_kit::{
 };
 use spectrum_core::UserNotice;
 use spectrum_editor::Language;
+use spectrum_i18n::research::Key as R;
 use spectrum_theme::{SpectrumTheme, ToolbarSlot, editor_font_family};
 use spectrum_ui::input::{Sizable as _, Textarea, TextareaState};
-use spectrum_ui::{PillButton, SpectrumIcon, Tone, icon, show_notice};
+use spectrum_ui::{PillButton, SpectrumIcon, Tone, icon, show_notice, tr, tr_fill};
 use std::path::PathBuf;
 use table::TableTool;
 use widgets::chip;
@@ -166,11 +167,12 @@ impl FloatsPanel {
     pub fn add_files(&mut self, paths: Vec<PathBuf>, window: &mut Window, cx: &mut Context<Self>) {
         self.tab = FloatsTab::Figure;
         let main_dir = self.context.main_dir.clone();
+        let locale = spectrum_ui::locale(cx);
         self.read_images(
             move || {
                 paths
                     .iter()
-                    .map(|p| images::read_file(p, &main_dir))
+                    .map(|p| images::read_file(p, &main_dir, locale))
                     .collect()
             },
             window,
@@ -187,8 +189,9 @@ impl FloatsPanel {
     ) {
         self.tab = FloatsTab::Figure;
         let main_dir = self.context.main_dir.clone();
+        let locale = spectrum_ui::locale(cx);
         self.read_images(
-            move || vec![images::from_clipboard(&image, &main_dir)],
+            move || vec![images::from_clipboard(&image, &main_dir, locale)],
             window,
             cx,
         );
@@ -295,12 +298,8 @@ impl FloatsPanel {
     fn insert(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let generated = self.generated(cx);
         if let Some(problem) = generated.problem {
-            show_notice(
-                window,
-                cx,
-                &UserNotice::new("Nothing to insert yet", problem),
-                Tone::Info,
-            );
+            let notice = UserNotice::new(tr(cx, R::InsertNothingYet), problem);
+            show_notice(window, cx, &notice, Tone::Info);
             return;
         }
         let mut request = generated.request;
@@ -316,8 +315,8 @@ impl FloatsPanel {
     fn copy(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         cx.write_to_clipboard(ClipboardItem::new_string(self.source_text(cx)));
         let what = match self.tab {
-            FloatsTab::Figure => "Copied the figure.",
-            FloatsTab::Table => "Copied the table.",
+            FloatsTab::Figure => tr(cx, R::InsertCopiedFigure),
+            FloatsTab::Table => tr(cx, R::InsertCopiedTable),
         };
         show_notice(window, cx, &UserNotice::new(what, ""), Tone::Success);
     }
@@ -359,13 +358,18 @@ impl FloatsPanel {
         };
         let mut packages = generated.request.first.clone();
         packages.extend(generated.request.packages.iter().cloned());
-        let packages = if !self.context.latex() {
-            String::new()
+        let chip_text = if !self.context.latex() {
+            language.to_owned()
         } else if packages.is_empty() {
-            " • no packages needed".into()
+            tr_fill(cx, R::InsertNoPackages, &[("language", &language)])
         } else {
-            format!(" • auto-packages: {}", packages.join(", "))
+            tr_fill(
+                cx,
+                R::InsertAutoPackages,
+                &[("language", &language), ("packages", &packages.join(", "))],
+            )
         };
+        let (figure, table) = (tr(cx, R::InsertTabFigure), tr(cx, R::InsertTabTable));
         let tab = |id, label: &'static str, glyph, slot, which: FloatsTab| {
             let on = self.tab == which;
             chip(id, label, on, tint(slot), theme)
@@ -388,7 +392,7 @@ impl FloatsPanel {
             .text_size(px(10.))
             .font_family(editor_font_family())
             .text_color(theme.text_secondary)
-            .child(div().truncate().child(format!("{language}{packages}")));
+            .child(div().truncate().child(chip_text));
         // the tool's own controls wrap; the buttons on the right never do
         div()
             .flex_none()
@@ -410,14 +414,14 @@ impl FloatsPanel {
                     .gap(px(6.))
                     .child(tab(
                         "tab-figure",
-                        "Figure",
+                        figure,
                         SpectrumIcon::Figure,
                         ToolbarSlot::Figure,
                         FloatsTab::Figure,
                     ))
                     .child(tab(
                         "tab-table",
-                        "Table",
+                        table,
                         SpectrumIcon::Table,
                         ToolbarSlot::Table,
                         FloatsTab::Table,
@@ -435,11 +439,11 @@ impl FloatsPanel {
                     .items_center()
                     .gap(px(6.))
                     .child(
-                        PillButton::secondary("copy-source", "Copy source")
+                        PillButton::secondary("copy-source", tr(cx, R::InsertCopySource))
                             .on_click(cx.listener(|this, _, window, cx| this.copy(window, cx))),
                     )
                     .child(
-                        PillButton::primary("insert-at-cursor", "Insert at cursor")
+                        PillButton::primary("insert-at-cursor", tr(cx, R::InsertAtCursor))
                             .disabled(generated.problem.is_some())
                             .on_click(cx.listener(|this, _, window, cx| this.insert(window, cx))),
                     )
@@ -449,7 +453,7 @@ impl FloatsPanel {
                             spectrum_ui::IconName::X,
                             theme,
                         )
-                        .tooltip("Close (Esc)")
+                        .tooltip(tr(cx, R::InsertCloseTip))
                         .on_click(cx.listener(|_, _, _, cx| cx.emit(FloatsEvent::Close))),
                     ),
             )
@@ -502,7 +506,7 @@ impl FloatsPanel {
                                 10.,
                                 theme.text_tertiary,
                             ))
-                            .child("Generated source (editable)")
+                            .child(tr(cx, R::InsertGeneratedSource))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.source_open = !this.source_open;
                                 cx.notify();
@@ -510,7 +514,13 @@ impl FloatsPanel {
                     )
                     .when(
                         self.tab == FloatsTab::Table && !auto.is_empty() && self.context.latex(),
-                        |d| d.child(format!("Auto-adds {}", auto.join(", "))),
+                        |d| {
+                            d.child(tr_fill(
+                                cx,
+                                R::InsertAutoAdds,
+                                &[("packages", &auto.join(", "))],
+                            ))
+                        },
                     )
                     .child(div().flex_1())
                     .child(
@@ -519,11 +529,14 @@ impl FloatsPanel {
                             .cursor_pointer()
                             .rounded(px(4.))
                             .hover(move |s| s.bg(hover))
-                            .child(if self.help {
-                                "Hide the key"
-                            } else {
-                                "What these options mean?"
-                            })
+                            .child(tr(
+                                cx,
+                                if self.help {
+                                    R::InsertHideKey
+                                } else {
+                                    R::InsertShowKey
+                                },
+                            ))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.help = !this.help;
                                 cx.notify();
@@ -547,7 +560,9 @@ impl FloatsPanel {
                     .py(px(4.))
                     .child(widgets::note(theme, p, false))
             }))
-            .when(self.help, |d| d.child(help::key(self.tab, theme)))
+            .when(self.help, |d| {
+                d.child(help::key(self.tab, theme, spectrum_ui::locale(cx)))
+            })
     }
 }
 

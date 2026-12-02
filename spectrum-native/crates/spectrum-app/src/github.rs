@@ -25,6 +25,8 @@ use spectrum_git::{
 
 use crate::runtime::spawn_tokio;
 use crate::workspace::WorkspaceView;
+use spectrum_i18n::research::Key;
+use spectrum_i18n::{Locale, Message};
 
 pub(crate) use copies::name_of;
 pub use copies::{CompareLine, CopyBanner, compare, conflict_copies_in, use_copy};
@@ -140,23 +142,25 @@ pub enum HubEvent {
 }
 
 /// What a pull, Sync or Link brought, for a notice (2.8's `pullSummary`).
-pub fn pull_summary(r: &PullResult) -> String {
+pub fn pull_summary(r: &PullResult, locale: Locale) -> String {
     if r.state == PullState::Current || (r.from_theirs == 0 && r.conflicts == 0) {
-        return "Up to date with GitHub.".into();
+        return Key::GitUpToDate.text(locale).into();
     }
-    let copies = match r.conflicts {
-        0 => String::new(),
-        1 => ", with 1 conflicted copy beside your own".into(),
-        n => format!(", with {n} conflicted copies beside your own"),
-    };
-    format!(
-        "{} from GitHub{copies}.",
-        count(r.from_theirs, "file", "files")
-    )
+    let files = count(locale, r.from_theirs, Key::GitFilesOne, Key::GitFilesMany);
+    match r.conflicts {
+        0 => Key::GitFromGitHub.fill(locale, &[("files", &files)]),
+        1 => Key::GitFromGitHubOneCopy.fill(locale, &[("files", &files)]),
+        n => Key::GitFromGitHubCopies.fill(locale, &[("files", &files), ("count", &n)]),
+    }
 }
 
-pub(crate) fn count(n: usize, one: &str, many: &str) -> String {
-    format!("{n} {}", if n == 1 { one } else { many })
+/// A count as a whole phrase: `one` for exactly one, else `many` with `{count}` filled.
+pub(crate) fn count(locale: Locale, n: usize, one: Key, many: Key) -> String {
+    if n == 1 {
+        one.text(locale).to_owned()
+    } else {
+        many.fill(locale, &[("count", &n)])
+    }
 }
 
 /// One GitHub task at a time for each project.
@@ -733,21 +737,26 @@ mod tests {
 
     #[test]
     fn a_pull_says_what_it_brought() {
-        assert_eq!(pull_summary(&pulled(0, 0)), "Up to date with GitHub.");
-        assert_eq!(pull_summary(&pulled(1, 0)), "1 file from GitHub.");
+        let en = Locale::EnAu;
+        assert_eq!(pull_summary(&pulled(0, 0), en), "Up to date with GitHub.");
+        assert_eq!(pull_summary(&pulled(1, 0), en), "1 file from GitHub.");
         assert_eq!(
-            pull_summary(&pulled(3, 1)),
+            pull_summary(&pulled(3, 1), en),
             "3 files from GitHub, with 1 conflicted copy beside your own."
         );
         assert_eq!(
-            pull_summary(&pulled(3, 2)),
+            pull_summary(&pulled(3, 2), en),
             "3 files from GitHub, with 2 conflicted copies beside your own."
         );
         let current = PullResult {
             state: PullState::Current,
             ..pulled(4, 0)
         };
-        assert_eq!(pull_summary(&current), "Up to date with GitHub.");
+        assert_eq!(pull_summary(&current, en), "Up to date with GitHub.");
+        assert_eq!(
+            pull_summary(&pulled(3, 2), Locale::ZhTw),
+            "從 GitHub 取得 3 個檔案，並在你的檔案旁留下 2 個衝突副本。"
+        );
     }
 
     #[test]

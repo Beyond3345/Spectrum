@@ -12,8 +12,11 @@ use spectrum_convert::jyutping::{
 use std::path::{Path, PathBuf};
 
 use super::WorkspaceView;
+use spectrum_i18n::research::Key;
+use spectrum_i18n::{Locale, Message};
 
-const ENGINE_ERROR: &str = "Jyutping (xjyutping) needs XeLaTeX or LuaLaTeX from a TeX installation, and the built-in Tectonic’s LaTeX is too old for it. Install MacTeX, TeX Live or MiKTeX, or choose its folder in Settings › Engines › LaTeX.";
+/// No XeLaTeX or LuaLaTeX was found (`pick_engine`'s only error; the words are the research area's).
+const ENGINE_ERROR: &str = "no XeLaTeX or LuaLaTeX";
 
 /// A folder Spectrum carries: `$<var>`, the app bundle's `Resources/<bundled>`, beside the executable, else this
 /// checkout's (`<repo>`), when it holds `probe`.
@@ -57,6 +60,8 @@ pub(super) fn bundled_cjk_fonts() -> Option<PathBuf> {
 
 /// What a compile needs to know of Jyutping, read on the UI thread and used off it.
 pub(super) struct JyutpingAsk {
+    /// The UI's language, for the error a compile shows.
+    locale: Locale,
     user_folder: Option<PathBuf>,
     bundled: Option<PathBuf>,
     fonts: Option<PathBuf>,
@@ -84,8 +89,9 @@ impl Prepared {
 }
 
 impl JyutpingAsk {
-    pub(super) fn new(view: &WorkspaceView, _: &gpui_kit::App) -> Self {
+    pub(super) fn new(view: &WorkspaceView, cx: &gpui_kit::App) -> Self {
         Self {
+            locale: spectrum_ui::locale(cx),
             user_folder: Some(PathBuf::from(&view.settings.xjyutping_folder))
                 .filter(|f| !f.as_os_str().is_empty()),
             bundled: bundled_xjyutping(),
@@ -135,7 +141,8 @@ impl JyutpingAsk {
             lua,
             &std::fs::read_to_string(&abs).unwrap_or_default(),
             |name| spectrum_compile::find_executable(name, tools.engines.search_path()).is_some(),
-        )?;
+        )
+        .map_err(|_| Key::JyutpingEngineError.text(self.locale).to_owned())?;
         match engine {
             Picked::Engine(engine) => request.engine = engine,
             Picked::Latexmk(runs) => request.latexmk_engine = Some(runs),

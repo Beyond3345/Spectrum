@@ -11,5 +11,8 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::EscToClose => "按 Esc 關閉",
         Key::Choose => "選擇⋯",
         Key::MenuOptions => "「{name}」選項",
+        Key::SidebarFiles => "檔案",
+        Key::SidebarResearch => "研究",
+        Key::SidebarTodos => "待辦事項",
     })
 }

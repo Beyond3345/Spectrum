@@ -251,16 +251,21 @@ pub(crate) fn parse_iso(iso: &str) -> Option<i64> {
     Some(days * 86_400 + hh * 3600 + mm * 60 + ss)
 }
 
-const UNITS: [(&str, i64); 6] = [
-    ("minute", 60),
-    ("hour", 3600),
-    ("day", 86_400),
-    ("week", 604_800),
-    ("month", 2_629_800),
-    ("year", 31_557_600),
+use spectrum_i18n::Message as _;
+use spectrum_i18n::shell::Key as K;
+
+/// Each unit's size and its words for one and for more.
+const UNITS: [(i64, K, K); 6] = [
+    (60, K::MinuteAgo, K::MinutesAgo),
+    (3600, K::HourAgo, K::HoursAgo),
+    (86_400, K::DayAgo, K::DaysAgo),
+    (604_800, K::WeekAgo, K::WeeksAgo),
+    (2_629_800, K::MonthAgo, K::MonthsAgo),
+    (31_557_600, K::YearAgo, K::YearsAgo),
 ];
 
-/// How long ago, as 2.8's Home says it ("Just now", "3 days ago"); empty for a bad time.
+/// How long ago, as 2.8's Home says it ("Just now", "3 days ago"), in the UI's language; empty for
+/// a bad time.
 pub fn time_ago(iso: &str, now: SystemTime) -> String {
     let Some(then) = parse_iso(iso) else {
         return String::new();
@@ -269,17 +274,18 @@ pub fn time_ago(iso: &str, now: SystemTime) -> String {
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX));
     let secs = now - then;
+    let locale = crate::locale::current();
     if secs < 60 {
-        return "Just now".to_owned();
+        return K::JustNow.text(locale).to_owned();
     }
-    let (unit, size) = UNITS
+    let (size, one, many) = UNITS
         .iter()
         .rev()
-        .find(|(_, size)| secs >= *size)
+        .find(|(size, _, _)| secs >= *size)
         .copied()
         .unwrap_or(UNITS[0]);
     let n = secs / size;
-    format!("{n} {unit}{} ago", if n == 1 { "" } else { "s" })
+    (if n == 1 { one } else { many }).fill(locale, &[("n", &n)])
 }
 
 #[cfg(test)]

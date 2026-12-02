@@ -11,7 +11,8 @@ use spectrum_convert::jyutping::{
 use spectrum_core::UserNotice;
 use spectrum_editor::insert::change_between;
 use spectrum_editor::{Edit, Selection, SelectionSet, Transaction};
-use spectrum_ui::{Tone, show_notice};
+use spectrum_i18n::research::Key;
+use spectrum_ui::{Tone, show_notice, tr};
 
 use super::WorkspaceView;
 use super::compile::latex_engine;
@@ -122,12 +123,8 @@ impl WorkspaceView {
         cx: &mut Context<Self>,
     ) -> Option<bool> {
         let Some((main, text)) = self.main_text(cx) else {
-            show_notice(
-                window,
-                cx,
-                &UserNotice::new("There’s no document to add Jyutping to", ""),
-                Tone::Info,
-            );
+            let notice = UserNotice::new(tr(cx, Key::JyutpingNoDocument), "");
+            show_notice(window, cx, &notice, Tone::Info);
             return None;
         };
         let engine = self.jyutping_engine();
@@ -135,12 +132,11 @@ impl WorkspaceView {
             match jyutping_preamble(&text, &setting.options, setting.cjk_font(), engine, remove) {
                 Ok(after) => after,
                 Err(err) => {
-                    show_notice(
-                        window,
-                        cx,
-                        &UserNotice::new("Couldn’t change the preamble", err.to_string()),
-                        Tone::Error,
+                    let notice = UserNotice::new(
+                        tr(cx, Key::JyutpingCouldntChangePreamble),
+                        err.to_string(),
                     );
+                    show_notice(window, cx, &notice, Tone::Error);
                     return None;
                 }
             };
@@ -154,12 +150,9 @@ impl WorkspaceView {
                 e.edit(Transaction::new(vec![Edit::new(range, &insert)]), cx);
             });
         } else if let Err(err) = std::fs::write(self.root.join(&main), &after) {
-            show_notice(
-                window,
-                cx,
-                &UserNotice::new("Couldn’t change the preamble", err.to_string()),
-                Tone::Error,
-            );
+            let notice =
+                UserNotice::new(tr(cx, Key::JyutpingCouldntChangePreamble), err.to_string());
+            show_notice(window, cx, &notice, Tone::Error);
             return None;
         }
         Some(loads)

@@ -15,9 +15,10 @@ use spectrum_editor::insert::{
     preamble_of,
 };
 use spectrum_editor::{Edit, EditorView, ImageEvent, Language, Transaction, TypingSettings};
+use spectrum_i18n::research::Key as R;
 use spectrum_theme::{SpectrumTheme, ToolbarSlot};
 use spectrum_ui::menu::{PopupMenuItem, menu_icon};
-use spectrum_ui::{IconButton, IconName, SpectrumIcon, Tone, show_notice};
+use spectrum_ui::{IconButton, IconName, SpectrumIcon, Tone, show_notice, tr, tr_fill};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -204,7 +205,7 @@ impl WorkspaceView {
             let _ = this.update_in(cx, |this, window, cx| {
                 if let Err((path, error)) = saved {
                     let notice =
-                        UserNotice::new("Couldn’t add the figure", format!("{path}: {error}"));
+                        UserNotice::new(tr(cx, R::InsertFigureFailed), format!("{path}: {error}"));
                     show_notice(window, cx, &notice, Tone::Error);
                     return;
                 }
@@ -345,13 +346,16 @@ impl WorkspaceView {
                         .chain(&normal)
                         .map(|p| format!("\\usepackage{{{p}}}"))
                         .collect();
-                    let notice = UserNotice::new(
-                        done,
-                        format!(
-                            "{name} has no \\begin{{document}}, so add {} yourself.",
-                            needed.join(", ")
-                        ),
+                    let detail = tr_fill(
+                        cx,
+                        R::InsertNoBeginDocument,
+                        &[
+                            ("name", &name),
+                            ("begin", &"\\begin{document}"),
+                            ("packages", &needed.join(", ")),
+                        ],
                     );
+                    let notice = UserNotice::new(done, detail);
                     show_notice(window, cx, &notice, Tone::Error);
                     return;
                 }
@@ -375,8 +379,12 @@ impl WorkspaceView {
                     })
                     .detach();
                 }
-                let notice =
-                    UserNotice::new(done, format!("Added {} to {name}.", lines.join(", ")));
+                let detail = tr_fill(
+                    cx,
+                    R::InsertAddedPackages,
+                    &[("packages", &lines.join(", ")), ("name", &name)],
+                );
+                let notice = UserNotice::new(done, detail);
                 show_notice(window, cx, &notice, Tone::Success);
             });
         });
@@ -412,16 +420,17 @@ impl WorkspaceView {
     ) -> impl IntoElement + use<> {
         let language = self.insert_language();
         let entity = cx.entity().downgrade();
+        let insert = tr(cx, R::InsertMenu);
         let button = IconButton::pastel("Insert", SpectrumIcon::Insert, ToolbarSlot::Insert, theme)
-            .tooltip("Insert");
+            .tooltip(insert);
         spectrum_ui::icon_menu_button(
             "insert-menu",
-            "Insert",
+            insert,
             div().child(button),
             move |mut menu, _, cx| {
                 let Some(language) = language else {
                     return menu
-                        .item(PopupMenuItem::new("Open a file to insert into it").disabled(true));
+                        .item(PopupMenuItem::new(tr(cx, R::InsertMenuNeedsFile)).disabled(true));
                 };
                 for entry in insert_entries(language) {
                     let entity = entity.clone();
@@ -437,10 +446,11 @@ impl WorkspaceView {
                         ),
                         InsertEntry::Figure | InsertEntry::Table => {
                             let (label, glyph, tab) = if entry == InsertEntry::Figure {
-                                ("Figure…", SpectrumIcon::Figure, FloatsTab::Figure)
+                                (R::InsertMenuFigure, SpectrumIcon::Figure, FloatsTab::Figure)
                             } else {
-                                ("Table…", SpectrumIcon::Table, FloatsTab::Table)
+                                (R::InsertMenuTable, SpectrumIcon::Table, FloatsTab::Table)
                             };
+                            let label = tr(cx, label);
                             menu.item(PopupMenuItem::new(label).icon(menu_icon(glyph)).on_click(
                                 move |_, window, cx| {
                                     let _ = entity
@@ -450,7 +460,7 @@ impl WorkspaceView {
                         }
                         InsertEntry::Diagram => {
                             let menu = menu.item(
-                                PopupMenuItem::new("Draw a diagram…")
+                                PopupMenuItem::new(tr(cx, R::InsertMenuDiagram))
                                     .icon(menu_icon(SpectrumIcon::Diagram))
                                     .on_click(|_, window, cx| {
                                         window.dispatch_action(
@@ -461,7 +471,7 @@ impl WorkspaceView {
                             );
                             if language.is_none_or(|l| l == Language::Latex) {
                                 menu.item(
-                                    PopupMenuItem::new("Jyutping…")
+                                    PopupMenuItem::new(tr(cx, R::InsertMenuJyutping))
                                         .icon(menu_icon(SpectrumIcon::Jyutping))
                                         .on_click(move |_, window, cx| {
                                             let _ = entity.update(cx, |this, cx| {

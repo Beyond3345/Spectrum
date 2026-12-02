@@ -7,8 +7,9 @@ use crate::runtime::spawn_tokio;
 use gpui_kit::{AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, div, px};
 use spectrum_compile::{CancelToken, DownloadEvent, Downloader, EngineDownload, EngineManifest};
 use spectrum_core::UserNotice;
+use spectrum_i18n::settings::Key as S;
 use spectrum_theme::SpectrumTheme;
-use spectrum_ui::{PillButton, Tone, choice_menu, setting_row, status_chip};
+use spectrum_ui::{PillButton, Tone, choice_menu, setting_row, status_chip, tr, tr_fill};
 
 fn size(bytes: Option<u64>) -> String {
     #[allow(clippy::cast_precision_loss)]
@@ -97,6 +98,7 @@ impl SettingsView {
             _ => {}
         }
         let restart = matches!(engine, EngineDownload::Tinymist);
+        let unreadable = tr(cx, S::EnginesUnreadable);
         cx.spawn_in(window, async move |this, cx| {
             let result = match tools.await {
                 Some(tools) => spawn_tokio(async move {
@@ -122,15 +124,24 @@ impl SettingsView {
                 .await
                 .map_err(|e| e.to_string())
                 .and_then(|r| r),
-                None => Err("Spectrum couldn’t read its list of engines.".to_owned()),
+                None => Err(unreadable.to_owned()),
             };
             let _ = this.update_in(cx, |this, window, cx| {
                 this.state.downloading = None;
                 let (title, tone) = match (&result, installing) {
-                    (Ok(()), true) => (format!("Downloaded {name}"), Tone::Success),
-                    (Ok(()), false) => (format!("Removed {name}"), Tone::Success),
-                    (Err(_), true) => (format!("Couldn’t download {name}"), Tone::Error),
-                    (Err(_), false) => (format!("Couldn’t remove {name}"), Tone::Error),
+                    (Ok(()), true) => (
+                        tr_fill(cx, S::Downloaded, &[("name", &name)]),
+                        Tone::Success,
+                    ),
+                    (Ok(()), false) => (tr_fill(cx, S::Removed, &[("name", &name)]), Tone::Success),
+                    (Err(_), true) => (
+                        tr_fill(cx, S::DownloadFailed, &[("name", &name)]),
+                        Tone::Error,
+                    ),
+                    (Err(_), false) => (
+                        tr_fill(cx, S::RemoveFailed, &[("name", &name)]),
+                        Tone::Error,
+                    ),
                 };
                 let detail = result.err().unwrap_or_default();
                 Self::say(window, cx, &UserNotice::new(title, detail), tone);
@@ -155,6 +166,7 @@ impl SettingsView {
         })
     }
 
+    #[allow(clippy::too_many_lines)] // the version, the downloads and Tinymist, as drawn
     pub(super) fn typst_section(
         &mut self,
         field: &Field,
@@ -163,15 +175,22 @@ impl SettingsView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let Some(list) = self.state.engines.clone() else {
-            return setting_row(theme, field.label, "Looking for the engines…", found, div())
-                .into_any_element();
+            return setting_row(
+                theme,
+                field.label,
+                tr(cx, S::LookingForEngines),
+                found,
+                div(),
+            )
+            .into_any_element();
         };
         let built_in = list.typst.built_in.clone();
         let mut versions: Vec<(String, String)> = vec![(
             String::new(),
-            built_in
-                .as_ref()
-                .map_or_else(|| "Built in".to_owned(), |v| format!("Built in ({v})")),
+            built_in.as_ref().map_or_else(
+                || tr(cx, S::BuiltIn).to_owned(),
+                |v| tr_fill(cx, S::BuiltInVersion, &[("version", v)]),
+            ),
         )];
         versions.extend(list.typst.installed.iter().map(|v| (v.clone(), v.clone())));
         let current = self.settings.compile_defaults.typst_version.clone();
@@ -203,7 +222,7 @@ impl SettingsView {
             let installed = list.typst.installed.contains(&version);
             let id = SharedString::from(format!("typst-{version}"));
             let button = if installed {
-                PillButton::secondary(id, "Remove")
+                PillButton::secondary(id, tr(cx, S::Remove))
                     .disabled(busy)
                     .on_click(cx.listener({
                         let version = version.clone();
@@ -216,7 +235,7 @@ impl SettingsView {
                         }
                     }))
             } else {
-                PillButton::secondary(id, "Download")
+                PillButton::secondary(id, tr(cx, S::Download))
                     .disabled(busy)
                     .on_click(cx.listener({
                         let version = version.clone();
@@ -232,20 +251,27 @@ impl SettingsView {
             out = out.child(setting_row(
                 theme,
                 format!("Typst {version}"),
-                format!("Released {}{}", available.released, size(available.size)),
+                tr_fill(
+                    cx,
+                    S::Released,
+                    &[
+                        ("date", &available.released),
+                        ("size", &size(available.size)),
+                    ],
+                ),
                 false,
                 button,
             ));
         }
         let tinymist = &list.tinymist;
         let tinymist_button = if tinymist.installed.is_some() {
-            PillButton::secondary("tinymist", "Remove")
+            PillButton::secondary("tinymist", tr(cx, S::Remove))
                 .disabled(busy)
                 .on_click(cx.listener(|this, _, window, cx| {
                     this.engine_job(Job::Remove(EngineDownload::Tinymist), window, cx);
                 }))
         } else {
-            PillButton::secondary("tinymist", "Download")
+            PillButton::secondary("tinymist", tr(cx, S::Download))
                 .disabled(busy || tinymist.size.is_none())
                 .on_click(cx.listener(|this, _, window, cx| {
                     this.engine_job(Job::Install(EngineDownload::Tinymist), window, cx);
@@ -256,13 +282,16 @@ impl SettingsView {
             "Tinymist",
             tinymist.installed.as_ref().map_or_else(
                 || {
-                    format!(
-                        "Typst completion and checks · {}{}",
-                        tinymist.downloadable,
-                        size(tinymist.size)
+                    tr_fill(
+                        cx,
+                        S::TinymistHelp,
+                        &[
+                            ("download", &tinymist.downloadable),
+                            ("size", &size(tinymist.size)),
+                        ],
                     )
                 },
-                |v| format!("Version {v} downloaded"),
+                |v| tr_fill(cx, S::VersionDownloaded, &[("version", v)]),
             ),
             false,
             div()
@@ -284,41 +313,43 @@ impl SettingsView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let Some(list) = self.state.engines.clone() else {
-            return setting_row(theme, field.label, "Looking for the engines…", found, div())
-                .into_any_element();
+            return setting_row(
+                theme,
+                field.label,
+                tr(cx, S::LookingForEngines),
+                found,
+                div(),
+            )
+            .into_any_element();
         };
         let b = &list.biber;
         let busy = self.state.downloading.is_some();
         let (help, button) = match &b.installed {
             Some(v) => (
-                format!(
-                    "Biber {v}, downloaded by Spectrum. The built-in Tectonic runs it for biblatex with Biber; TeX Live and MiKTeX use their own."
-                ),
-                PillButton::secondary("biber-remove", "Remove")
+                tr_fill(cx, S::BiberInstalled, &[("version", v)]),
+                PillButton::secondary("biber-remove", tr(cx, S::Remove))
                     .disabled(busy)
                     .on_click(cx.listener(|_, _, window, cx| {
                         let view = cx.entity().downgrade();
-                        spectrum_ui::confirm(
-                            window,
-                            cx,
-                            "Remove Biber?".to_owned(),
-                            "Documents that use biblatex with Biber won’t compile with the built-in Tectonic until it’s downloaded again.".to_owned(),
-                            "Remove".to_owned(),
-                            move |window, cx| {
-                                let _ = view.update(cx, |this, cx| {
-                                    this.engine_job(Job::Remove(EngineDownload::Biber), window, cx);
-                                });
-                            },
+                        let (title, detail, ok) = (
+                            tr(cx, S::RemoveBiber).to_owned(),
+                            tr(cx, S::RemoveBiberDetail).to_owned(),
+                            tr(cx, S::Remove).to_owned(),
                         );
+                        spectrum_ui::confirm(window, cx, title, detail, ok, move |window, cx| {
+                            let _ = view.update(cx, |this, cx| {
+                                this.engine_job(Job::Remove(EngineDownload::Biber), window, cx);
+                            });
+                        });
                     })),
             ),
             None => (
-                format!(
-                    "The built-in Tectonic runs it for biblatex with Biber; its biblatex needs this version · {}{}",
-                    b.downloadable,
-                    size(b.size)
+                tr_fill(
+                    cx,
+                    S::BiberMissing,
+                    &[("download", &b.downloadable), ("size", &size(b.size))],
                 ),
-                PillButton::secondary("biber-download", "Download")
+                PillButton::secondary("biber-download", tr(cx, S::Download))
                     .disabled(busy || b.size.is_none())
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.engine_job(Job::Install(EngineDownload::Biber), window, cx);
@@ -347,16 +378,25 @@ impl SettingsView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let Some(list) = self.state.engines.clone() else {
-            return setting_row(theme, field.label, "Looking for the engines…", found, div())
-                .into_any_element();
+            return setting_row(
+                theme,
+                field.label,
+                tr(cx, S::LookingForEngines),
+                found,
+                div(),
+            )
+            .into_any_element();
         };
         let p = &list.pandoc;
         let busy = self.state.downloading.is_some();
         let (help, control) = match &p.found {
             Some(found_at) => {
-                let version = found_at.version.clone().unwrap_or_else(|| "found".into());
+                let version = found_at
+                    .version
+                    .clone()
+                    .unwrap_or_else(|| tr(cx, S::PandocFound).into());
                 let button = found_at.from_download.then(|| {
-                    PillButton::secondary("pandoc-remove", "Remove")
+                    PillButton::secondary("pandoc-remove", tr(cx, S::Remove))
                         .disabled(busy)
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.engine_job(Job::Remove(EngineDownload::Pandoc), window, cx);
@@ -367,20 +407,23 @@ impl SettingsView {
                     div()
                         .flex()
                         .gap(px(6.))
-                        .child(status_chip(theme, true, "Ready"))
+                        .child(status_chip(theme, true, tr(cx, S::Ready)))
                         .children(button)
                         .into_any_element(),
                 )
             }
             None => (
-                format!(
-                    "Needed for Markdown’s PDF ({} for LaTeX, {} for Typst) · {}{}",
-                    p.minimum_latex,
-                    p.minimum_typst,
-                    p.downloadable,
-                    size(p.size)
+                tr_fill(
+                    cx,
+                    S::PandocMissing,
+                    &[
+                        ("latex", &p.minimum_latex),
+                        ("typst", &p.minimum_typst),
+                        ("download", &p.downloadable),
+                        ("size", &size(p.size)),
+                    ],
                 ),
-                PillButton::secondary("pandoc-download", "Download")
+                PillButton::secondary("pandoc-download", tr(cx, S::Download))
                     .disabled(busy || p.size.is_none())
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.engine_job(Job::Install(EngineDownload::Pandoc), window, cx);

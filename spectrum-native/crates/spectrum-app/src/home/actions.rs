@@ -7,20 +7,18 @@
 use super::sheets::{PromptFor, Sheet};
 use super::sidebar::tag_colour_name;
 use super::{HomeEvent, HomeView, Place, ProjectCard, tilde};
-use crate::file_ops::BIN;
+use crate::locale::per_os;
 use gpui_kit::{AppContext as _, Context, Entity, PathPromptOptions, Window, px};
 use spectrum_core::folders::{Item, ProjectFolder, TAG_COLOURS};
 use spectrum_core::project;
 use spectrum_core::{CoreError, UserNotice};
+use spectrum_i18n::shell::Key as K;
 use spectrum_ui::menu::{PopupMenu, PopupMenuItem};
 use spectrum_ui::{SpectrumIcon, Tone, confirm, icon, menu_button, show_notice};
+use spectrum_ui::{tr, tr_fill};
 use std::path::PathBuf;
 
-const FILE_MANAGER: &str = if cfg!(windows) {
-    "Show in File Explorer"
-} else {
-    "Show in Finder"
-};
+const FILE_MANAGER: K = per_os(K::ShowInFinder, K::ShowInFileExplorer);
 
 /// A menu row that runs `f` on Home.
 fn item(
@@ -80,7 +78,7 @@ impl HomeView {
         p: &ProjectCard,
         menu: PopupMenu,
         _: &mut Window,
-        _: &mut Context<PopupMenu>,
+        cx: &mut Context<PopupMenu>,
     ) -> PopupMenu {
         let menu = menu.min_w(px(210.));
         let (a, b, c, d, e, f, g, h, i, j) = (
@@ -98,13 +96,17 @@ impl HomeView {
         let sync = p.clone();
         if p.missing {
             return menu
-                .item(item(entity, "Locate…", move |this, w, cx| {
+                .item(item(entity, tr(cx, K::Locate), move |this, w, cx| {
                     this.locate(&a, w, cx);
                 }))
                 .separator()
-                .item(item(entity, "Remove from list", move |this, w, cx| {
-                    this.remove(&b, w, cx);
-                }));
+                .item(item(
+                    entity,
+                    tr(cx, K::RemoveFromList),
+                    move |this, w, cx| {
+                        this.remove(&b, w, cx);
+                    },
+                ));
         }
         let convert = p
             .main_file
@@ -112,26 +114,34 @@ impl HomeView {
             .and_then(crate::convert::target_for)
             .zip(p.main_file.clone());
         let menu = menu
-            .item(item(entity, "Open", move |this, w, cx| {
+            .item(item(entity, tr(cx, K::Open), move |this, w, cx| {
                 this.open_project(&a, w, cx);
             }))
             .separator()
-            .item(item(entity, "Rename…", move |this, w, cx| {
+            .item(item(entity, tr(cx, K::RenameMenu), move |this, w, cx| {
                 this.prompt(PromptFor::RenameProject(b.path.clone()), &b.name, w, cx);
             }))
-            .item(item(entity, "Duplicate", move |this, w, cx| {
+            .item(item(entity, tr(cx, K::Duplicate), move |this, w, cx| {
                 this.duplicate(&c, w, cx);
             }))
-            .item(item(entity, "Tags…", move |this, w, cx| {
+            .item(item(entity, tr(cx, K::TagsMenu), move |this, w, cx| {
                 this.open_tags(&d, w, cx);
             }))
-            .item(item(entity, "Move to folder…", move |this, _, cx| {
-                this.sheet = Some(Sheet::Move(this.taking(&Item::Project(e.id.clone()), cx)));
-                cx.notify();
-            }))
-            .item(item(entity, "Save as template…", move |this, w, cx| {
-                this.begin_save_template(&f, w, cx);
-            }));
+            .item(item(
+                entity,
+                tr(cx, K::MoveToFolderMenu),
+                move |this, _, cx| {
+                    this.sheet = Some(Sheet::Move(this.taking(&Item::Project(e.id.clone()), cx)));
+                    cx.notify();
+                },
+            ))
+            .item(item(
+                entity,
+                tr(cx, K::SaveAsTemplate),
+                move |this, w, cx| {
+                    this.begin_save_template(&f, w, cx);
+                },
+            ));
         // as the editor's project menu offers it: a new project in the other language from the main file
         let menu = match convert {
             Some(((to, label), doc)) => {
@@ -142,28 +152,32 @@ impl HomeView {
             }
             None => menu,
         };
-        menu.item(item(entity, FILE_MANAGER, move |_, _, cx| {
+        menu.item(item(entity, tr(cx, FILE_MANAGER), move |_, _, cx| {
             cx.reveal_path(&g.path);
         }))
-        .item(item(entity, "Sync with GitHub", move |this, w, cx| {
-            this.sync_project(&sync, w, cx);
-        }))
+        .item(item(
+            entity,
+            tr(cx, K::CmdSyncGithub),
+            move |this, w, cx| {
+                this.sync_project(&sync, w, cx);
+            },
+        ))
         .separator()
         .item(item(
             entity,
-            if p.archived { "Unarchive" } else { "Archive" },
+            tr(cx, if p.archived { K::Unarchive } else { K::Archive }),
             move |this, w, cx| this.toggle_archive(&h, w, cx),
         ))
-        .item(item(entity, "Remove from list", move |this, w, cx| {
-            this.remove(&i, w, cx);
-        }))
         .item(item(
             entity,
-            if cfg!(windows) {
-                "Move to Recycle Bin…"
-            } else {
-                "Move to Bin…"
+            tr(cx, K::RemoveFromList),
+            move |this, w, cx| {
+                this.remove(&i, w, cx);
             },
+        ))
+        .item(item(
+            entity,
+            tr(cx, per_os(K::MoveToBinMenu, K::MoveToRecycleBinMenu)),
             move |this, w, cx| this.move_to_bin(&j, w, cx),
         ))
     }
@@ -174,7 +188,7 @@ impl HomeView {
         f: &ProjectFolder,
         menu: PopupMenu,
         _: &mut Window,
-        _: &mut Context<PopupMenu>,
+        cx: &mut Context<PopupMenu>,
     ) -> PopupMenu {
         let (a, b, c, d, e, g) = (
             f.id.clone(),
@@ -185,24 +199,32 @@ impl HomeView {
             f.clone(),
         );
         menu.min_w(px(200.))
-            .item(item(entity, "Open", move |this, _, cx| {
+            .item(item(entity, tr(cx, K::Open), move |this, _, cx| {
                 this.open_folder(Some(a.clone()), cx);
             }))
-            .item(item(entity, "New folder…", move |this, w, cx| {
+            .item(item(entity, tr(cx, K::CmdNewFolder), move |this, w, cx| {
                 this.begin_new_folder(Some(b.clone()), w, cx);
             }))
-            .item(item(entity, "Rename…", move |this, w, cx| {
+            .item(item(entity, tr(cx, K::RenameMenu), move |this, w, cx| {
                 this.prompt(PromptFor::RenameFolder(c.id.clone()), &c.name, w, cx);
             }))
-            .item(item(entity, "Customise Folder…", move |this, w, cx| {
-                this.open_customise(d.clone(), w, cx);
-            }))
-            .item(item(entity, "Move to folder…", move |this, _, cx| {
-                this.sheet = Some(Sheet::Move(this.taking(&Item::Folder(e.clone()), cx)));
-                cx.notify();
-            }))
+            .item(item(
+                entity,
+                tr(cx, K::CustomiseFolderMenu),
+                move |this, w, cx| {
+                    this.open_customise(d.clone(), w, cx);
+                },
+            ))
+            .item(item(
+                entity,
+                tr(cx, K::MoveToFolderMenu),
+                move |this, _, cx| {
+                    this.sheet = Some(Sheet::Move(this.taking(&Item::Folder(e.clone()), cx)));
+                    cx.notify();
+                },
+            ))
             .separator()
-            .item(item(entity, "Delete…", move |this, w, cx| {
+            .item(item(entity, tr(cx, K::DeleteMenu), move |this, w, cx| {
                 this.delete_folder(&g, w, cx);
             }))
     }
@@ -219,26 +241,30 @@ impl HomeView {
         let t = tag.to_owned();
         let mut menu = menu
             .min_w(px(180.))
-            .item(item(entity, "Rename…", move |this, w, cx| {
+            .item(item(entity, tr(cx, K::RenameMenu), move |this, w, cx| {
                 this.prompt(PromptFor::RenameTag(t.clone()), &t, w, cx);
             }))
             .separator()
-            .label("Colour");
+            .label(tr(cx, K::Colour));
         for colour in TAG_COLOURS {
             let t = tag.to_owned();
             menu = menu.item(
-                item(entity, tag_colour_name(colour), move |this, w, cx| {
-                    let t = t.clone();
-                    this.change_tag_colours(w, cx, move |c| {
-                        c.insert(t, colour.to_owned());
-                    });
-                })
+                item(
+                    entity,
+                    tr(cx, tag_colour_name(colour)),
+                    move |this, w, cx| {
+                        let t = t.clone();
+                        this.change_tag_colours(w, cx, move |c| {
+                            c.insert(t, colour.to_owned());
+                        });
+                    },
+                )
                 .checked(chosen.as_deref() == Some(colour)),
             );
         }
         let t = tag.to_owned();
         menu.item(
-            item(entity, "Automatic", move |this, w, cx| {
+            item(entity, tr(cx, K::Automatic), move |this, w, cx| {
                 let t = t.clone();
                 this.change_tag_colours(w, cx, move |c| {
                     c.remove(&t);
@@ -271,20 +297,20 @@ impl HomeView {
                 .text_size(px(12.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(icon(SpectrumIcon::Insert, 13., white()))
-                .child("New"),
-            move |menu, _, _| {
+                .child(tr(cx, K::NewButton)),
+            move |menu, _, cx| {
                 menu.min_w(px(220.))
-                    .item(item(&entity, "Blank project…", |this, w, cx| {
+                    .item(item(&entity, tr(cx, K::BlankProject), |this, w, cx| {
                         this.begin_blank(w, cx);
                     }))
-                    .item(item(&entity, "From a template…", |this, w, cx| {
+                    .item(item(&entity, tr(cx, K::FromTemplate), |this, w, cx| {
                         this.open_gallery(w, cx);
                     }))
-                    .item(item(&entity, "From Typst Universe…", |this, w, cx| {
+                    .item(item(&entity, tr(cx, K::FromUniverse), |this, w, cx| {
                         this.open_universe(w, cx);
                     }))
                     .separator()
-                    .item(item(&entity, "New folder…", |this, w, cx| {
+                    .item(item(&entity, tr(cx, K::CmdNewFolder), |this, w, cx| {
                         let at = match &this.place {
                             Place::Home(at) => at.clone(),
                             _ => None,
@@ -292,15 +318,19 @@ impl HomeView {
                         this.begin_new_folder(at, w, cx);
                     }))
                     .separator()
-                    .item(item(&entity, "Upload a .zip…", |this, w, cx| {
+                    .item(item(&entity, tr(cx, K::UploadZip), |this, w, cx| {
                         this.import_zip(w, cx);
                     }))
-                    .item(item(&entity, "From arXiv…", |this, w, cx| {
+                    .item(item(&entity, tr(cx, K::FromArxiv), |this, w, cx| {
                         this.begin_arxiv(w, cx);
                     }))
-                    .item(item(&entity, "Open existing folder…", |this, w, cx| {
-                        this.open_existing(w, cx);
-                    }))
+                    .item(item(
+                        &entity,
+                        tr(cx, K::OpenExistingFolder),
+                        |this, w, cx| {
+                            this.open_existing(w, cx);
+                        },
+                    ))
             },
         )
     }
@@ -355,10 +385,8 @@ impl HomeView {
                 .iter()
                 .any(|i| matches!(i, Item::Folder(f) if self.tree.is_within(to, f)))
         {
-            let notice = UserNotice::new(
-                "Can’t move the folder",
-                "A folder can’t go inside itself or a folder in it.",
-            );
+            let notice =
+                UserNotice::new(tr(cx, K::CantMoveFolder), tr(cx, K::CantMoveFolderDetail));
             show_notice(window, cx, &notice, Tone::Error);
         }
         self.clear_selection();
@@ -377,17 +405,19 @@ impl HomeView {
     fn delete_folder(&mut self, f: &ProjectFolder, window: &mut Window, cx: &mut Context<Self>) {
         let parent = f.parent.as_deref().and_then(|p| self.tree.folder(p));
         let message = match parent {
-            Some(p) => format!("What’s in it moves into “{}”. No project is deleted.", p.name),
-            None => "Its folders move to the top, and its projects stay in All projects. No project is deleted.".into(),
+            Some(p) => tr_fill(cx, K::DeleteFolderInto, &[("name", &p.name)]),
+            None => tr(cx, K::DeleteFolderTop).to_owned(),
         };
         let entity = cx.entity();
         let f = f.clone();
+        let title = tr_fill(cx, K::DeleteFolderAsk, &[("name", &f.name)]);
+        let button = tr(cx, K::Delete);
         confirm(
             window,
             cx,
-            format!("Delete the “{}” folder?", f.name),
+            title,
             message,
-            "Delete".into(),
+            button.into(),
             move |window, cx| {
                 entity.update(cx, |this, cx| {
                     if this.place == Place::Home(Some(f.id.clone())) {
@@ -429,11 +459,11 @@ impl HomeView {
             cx,
             move || project::set_archived(&file, &root, archived),
             move |this, _, window, cx| {
-                let line = if archived {
-                    format!("Archived “{name}”.")
-                } else {
-                    format!("“{name}” is back in All projects.")
-                };
+                let line = tr_fill(
+                    cx,
+                    if archived { K::Archived } else { K::Unarchived },
+                    &[("name", &name)],
+                );
                 show_notice(window, cx, &UserNotice::new(line, ""), Tone::Success);
                 this.reload(window, cx);
             },
@@ -443,12 +473,14 @@ impl HomeView {
     fn remove(&mut self, p: &ProjectCard, window: &mut Window, cx: &mut Context<Self>) {
         let entity = cx.entity();
         let (file, id) = (self.paths.registry_file(), p.id.clone());
+        let title = tr_fill(cx, K::RemoveAsk, &[("name", &p.name)]);
+        let (detail, button) = (tr(cx, K::RemoveAskDetail), tr(cx, K::Remove));
         confirm(
             window,
             cx,
-            format!("Remove “{}” from the list?", p.name),
-            "The folder stays where it is on disk. Add it again any time with + New › Open existing folder…".into(),
-            "Remove".into(),
+            title,
+            detail.into(),
+            button.into(),
             move |window, cx| {
                 let (file, id) = (file.clone(), id.clone());
                 entity.update(cx, |this, cx| {
@@ -475,21 +507,32 @@ impl HomeView {
         let roots = spectrum_core::paths::detect_sync_roots(&home);
         let sync = spectrum_core::paths::place_of(&root, &home, &roots)
             .map(|place| {
-                format!(
-                    "\nIt’s in {}, so it goes from your other computers too.",
-                    place.provider.label()
+                tr_fill(
+                    cx,
+                    K::GoesFromOtherComputers,
+                    &[("provider", &place.provider.label())],
                 )
             })
             .unwrap_or_default();
+        let title = tr_fill(
+            cx,
+            per_os(K::MoveToBinAsk, K::MoveToRecycleBinAsk),
+            &[("name", &name)],
+        );
+        let detail = tr_fill(
+            cx,
+            per_os(K::ProjectToBin, K::ProjectToRecycleBin),
+            &[("path", &tilde(&root)), ("sync", &sync)],
+        );
+        let button = tr(cx, per_os(K::MoveToBinButton, K::MoveToRecycleBinButton));
+        let failed = tr(cx, per_os(K::CouldntBinProject, K::CouldntRecycleProject));
+        let moved = per_os(K::MovedProjectToBin, K::MovedProjectToRecycleBin);
         confirm(
             window,
             cx,
-            format!("Move “{name}” to the {BIN}?"),
-            format!(
-                "The project folder and everything in it will be moved to the {BIN}:\n{}{sync}",
-                tilde(&root)
-            ),
-            format!("Move to {BIN}"),
+            title,
+            detail,
+            button.into(),
             move |window, cx| {
                 let (file, id, root, name) = (file.clone(), id.clone(), root.clone(), name.clone());
                 entity.update(cx, |this, cx| {
@@ -498,13 +541,13 @@ impl HomeView {
                         cx,
                         move || {
                             trash::delete(&root).map_err(|e| CoreError::Refused {
-                                title: format!("Couldn’t move the project to the {BIN}"),
+                                title: failed.to_owned(),
                                 detail: e.to_string(),
                             })?;
                             project::remove_project(&file, &id)
                         },
                         move |this, (), window, cx| {
-                            let line = format!("Moved “{name}” to the {BIN}.");
+                            let line = tr_fill(cx, moved, &[("name", &name)]);
                             show_notice(window, cx, &UserNotice::new(line, ""), Tone::Success);
                             this.reload(window, cx);
                         },
@@ -531,12 +574,8 @@ impl HomeView {
                 cx,
                 move || project::relocate_project(&file, &id, &folder, &refused),
                 move |this, _, window, cx| {
-                    show_notice(
-                        window,
-                        cx,
-                        &UserNotice::new(format!("Found “{name}”."), ""),
-                        Tone::Success,
-                    );
+                    let found = UserNotice::new(tr_fill(cx, K::Found, &[("name", &name)]), "");
+                    show_notice(window, cx, &found, Tone::Success);
                     this.reload(window, cx);
                 },
             );

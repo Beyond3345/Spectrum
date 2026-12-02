@@ -20,13 +20,14 @@ use gpui_kit::{
     Subscription, Window,
 };
 use spectrum_core::{AppPaths, UserNotice};
+use spectrum_i18n::research::Key as R;
 use spectrum_references::research::{
     ResearchQuery, ResearchSession, ResearchTask, Services, SessionChange, SessionSummary,
     add_results, delete_session, get_session, list_sessions, search_research, update_session,
 };
 use spectrum_references::{ClaimRow, LibraryItem, Suggested, Zotero, ZoteroStatus};
 use spectrum_ui::input::{InputEvent, InputState};
-use spectrum_ui::{Tone, show_notice};
+use spectrum_ui::{Tone, show_notice, tr, tr_fill};
 
 use crate::runtime::spawn_tokio;
 
@@ -82,12 +83,13 @@ pub enum Show {
 impl Show {
     const ALL: [Self; 4] = [Self::All, Self::Kept, Self::Dropped, Self::Undecided];
 
-    fn label(self) -> &'static str {
+    /// Its chip's words, a template with the `{count}`.
+    fn label(self) -> R {
         match self {
-            Self::All => "All",
-            Self::Kept => "Kept",
-            Self::Dropped => "Dropped",
-            Self::Undecided => "To decide",
+            Self::All => R::ResearchShowAll,
+            Self::Kept => R::ResearchShowKept,
+            Self::Dropped => R::ResearchShowDropped,
+            Self::Undecided => R::ResearchShowUndecided,
         }
     }
 
@@ -171,11 +173,15 @@ impl ResearchPanel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let question =
-            cx.new(|cx| InputState::new(window, cx).placeholder("What are you looking for?"));
-        let year_from = cx.new(|cx| InputState::new(window, cx).placeholder("From"));
-        let year_to = cx.new(|cx| InputState::new(window, cx).placeholder("To"));
-        let zotero_query = cx.new(|cx| InputState::new(window, cx).placeholder("Search Zotero"));
+        let question = cx.new(|cx| {
+            InputState::new(window, cx).placeholder(tr(cx, R::ResearchQuestionPlaceholder))
+        });
+        let year_from =
+            cx.new(|cx| InputState::new(window, cx).placeholder(tr(cx, R::ResearchYearFrom)));
+        let year_to =
+            cx.new(|cx| InputState::new(window, cx).placeholder(tr(cx, R::ResearchYearTo)));
+        let zotero_query = cx
+            .new(|cx| InputState::new(window, cx).placeholder(tr(cx, R::ZoteroSearchPlaceholder)));
         let subscriptions = vec![
             cx.subscribe_in(&question, window, |this, _, e: &InputEvent, _, cx| {
                 if let InputEvent::PressEnter { .. } = e {
@@ -295,21 +301,21 @@ impl ResearchPanel {
         let sources = self.ready_sources();
         if question.is_empty() || sources.is_empty() || self.is_busy() {
             if sources.is_empty() {
-                self.status = "Choose a source to search.".into();
+                self.status = tr(cx, R::ResearchChooseSource).into();
                 cx.notify();
             }
             return;
         }
         let (Ok(year_from), Ok(year_to)) = (year(&self.year_from, cx), year(&self.year_to, cx))
         else {
-            self.status = "Type each year in full, the first no later than the second.".into();
+            self.status = tr(cx, R::ResearchYearsInvalid).into();
             cx.notify();
             return;
         };
         if let (Some(a), Some(b)) = (year_from, year_to)
             && a > b
         {
-            self.status = "Type each year in full, the first no later than the second.".into();
+            self.status = tr(cx, R::ResearchYearsInvalid).into();
             cx.notify();
             return;
         }
@@ -323,7 +329,7 @@ impl ResearchPanel {
             session_id: self.session.as_ref().map(|s| s.id.clone()),
         };
         self.busy = Some("search".into());
-        self.status = "Searching…".into();
+        self.status = tr(cx, R::ResearchSearching).into();
         cx.notify();
         let (root, paths, zotero) = (self.root.clone(), self.paths.clone(), self.zotero.clone());
         cx.spawn(async move |this, cx| {
@@ -351,23 +357,24 @@ impl ResearchPanel {
                         let failed = session.runs.last().map_or(0, |r| {
                             r.per_source.values().filter(|s| s.error.is_some()).count()
                         });
-                        this.status = format!(
-                            "{} in this session.{}",
-                            plural(session.results.len(), "result", "results"),
-                            if failed > 0 {
-                                format!(
-                                    " {} failed; see the search log.",
-                                    plural(failed, "source", "sources")
-                                )
-                            } else {
-                                String::new()
-                            }
+                        let found = counted(
+                            cx,
+                            session.results.len(),
+                            R::ResearchResultsOne,
+                            R::ResearchResultsMany,
                         );
+                        this.status = if failed > 0 {
+                            let failed =
+                                counted(cx, failed, R::ResearchFailedOne, R::ResearchFailedMany);
+                            sentences(cx, &[found, failed])
+                        } else {
+                            found
+                        };
                         this.session = Some(session);
                         this.show = Show::All;
                         this.reload(cx);
                     }
-                    Err(e) => this.status = format!("Search failed: {e}"),
+                    Err(e) => this.status = tr_fill(cx, R::ResearchSearchFailed, &[("error", &e)]),
                 }
                 cx.notify();
             });
@@ -403,27 +410,25 @@ impl ResearchPanel {
     fn delete_session(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
         let this = cx.entity().downgrade();
         let root = self.root.clone();
-        spectrum_ui::confirm(
-            window,
-            cx,
-            "Delete this session?".into(),
-            "The session’s searches and decisions are removed from this project. Notes, PDFs and .bib entries stay."
-                .into(),
-            "Delete".into(),
-            move |_, cx| {
-                let id = id.clone();
-                let _ = this.update(cx, |this, cx| {
-                    if let Err(e) = delete_session(&root, &id) {
-                        this.status = e.to_string();
-                    }
-                    if this.session.as_ref().is_some_and(|s| s.id == id) {
-                        this.session = None;
-                    }
-                    this.reload(cx);
-                    cx.notify();
-                });
-            },
-        );
+        let [title, body, delete] = [
+            R::ResearchDeleteSessionTitle,
+            R::ResearchDeleteSessionBody,
+            R::ResearchDelete,
+        ]
+        .map(|k| tr(cx, k).into());
+        spectrum_ui::confirm(window, cx, title, body, delete, move |_, cx| {
+            let id = id.clone();
+            let _ = this.update(cx, |this, cx| {
+                if let Err(e) = delete_session(&root, &id) {
+                    this.status = e.to_string();
+                }
+                if this.session.as_ref().is_some_and(|s| s.id == id) {
+                    this.session = None;
+                }
+                this.reload(cx);
+                cx.notify();
+            });
+        });
     }
 
     /// Keep or Drop (the same again clears it), saved at once.
@@ -465,7 +470,7 @@ impl ResearchPanel {
             let _ = this.update(cx, |this, cx| {
                 match out {
                     Ok(s) => this.session = Some(s),
-                    Err(e) => this.status = format!("Couldn’t save the change: {e}"),
+                    Err(e) => this.status = tr_fill(cx, R::ResearchSaveFailed, &[("error", &e)]),
                 }
                 this.reload(cx);
                 cx.notify();
@@ -493,11 +498,14 @@ impl ResearchPanel {
             if self.reasons.contains_key(&id) {
                 continue;
             }
-            let hint = if decision == "keep" {
-                "Why keep it? (optional)"
-            } else {
-                "Why drop it? (optional)"
-            };
+            let hint = tr(
+                cx,
+                if decision == "keep" {
+                    R::ResearchWhyKeep
+                } else {
+                    R::ResearchWhyDrop
+                },
+            );
             let input = cx.new(|cx| {
                 InputState::new(window, cx)
                     .placeholder(hint)
@@ -567,9 +575,9 @@ impl ResearchPanel {
                 match out {
                     Ok(kept) if pdf => {
                         this.status = if kept.existing {
-                            format!("{} is already in the project.", kept.path)
+                            tr_fill(cx, R::ResearchPdfExists, &[("path", &kept.path)])
                         } else {
-                            format!("Saved {}.", kept.path)
+                            tr_fill(cx, R::ResearchPdfSaved, &[("path", &kept.path)])
                         };
                     }
                     Ok(kept) => cx.emit(ResearchEvent::Open(PathBuf::from(kept.path))),
@@ -624,43 +632,43 @@ impl ResearchPanel {
                 match out {
                     Ok((results, resolved, session)) => {
                         let title = |id: &str| {
-                            session
-                                .results
-                                .iter()
-                                .find(|r| r.id == id)
-                                .map_or_else(|| id.to_owned(), |r| format!("“{}”", r.title))
+                            session.results.iter().find(|r| r.id == id).map_or_else(
+                                || id.to_owned(),
+                                |r| tr_fill(cx, R::ResearchQuoted, &[("text", &r.title)]),
+                            )
                         };
                         let added: Vec<String> = resolved.added();
                         let failed: Vec<String> = results
                             .iter()
                             .filter(|r| r.key.is_empty())
                             .map(|r| {
-                                let why = if r.message.is_empty() {
-                                    String::new()
+                                let item = title(&r.id);
+                                if r.message.is_empty() {
+                                    item
                                 } else {
-                                    format!(" ({})", r.message)
-                                };
-                                format!("{}{why}", title(&r.id))
+                                    with_reason(cx, &item, &r.message)
+                                }
                             })
                             .collect();
                         let mut notes = Vec::new();
                         if !added.is_empty() {
-                            notes.push(format!(
-                                "Added {} to {}.",
-                                added.join(", "),
-                                resolved.bib_file
+                            notes.push(tr_fill(
+                                cx,
+                                R::ResearchAddedTo,
+                                &[("keys", &added.join(", ")), ("file", &resolved.bib_file)],
                             ));
                         }
                         if !failed.is_empty() {
-                            notes.push(format!("Couldn’t add {}.", failed.join("; ")));
+                            notes.push(couldnt_add(cx, &failed));
                         }
                         if results.iter().any(|r| !r.key.is_empty()) && !resolved.bib_included {
-                            notes.push(format!(
-                                "{} isn’t included in the main file yet.",
-                                resolved.bib_file
+                            notes.push(tr_fill(
+                                cx,
+                                R::ResearchBibNotIncluded,
+                                &[("file", &resolved.bib_file)],
                             ));
                         }
-                        this.status = notes.join(" ");
+                        this.status = sentences(cx, &notes);
                         if !added.is_empty() {
                             cx.emit(ResearchEvent::BibWritten { added });
                         }
@@ -701,8 +709,8 @@ impl ResearchPanel {
     pub fn find_citations(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(passage) = (self.selection)(cx).filter(|s| !s.trim().is_empty()) else {
             let notice = UserNotice::new(
-                "Select some text first",
-                "Select a passage in the editor, and the AI looks for papers that support it.",
+                tr(cx, R::ResearchSelectTextTitle),
+                tr(cx, R::ResearchSelectTextBody),
             );
             show_notice(window, cx, &notice, Tone::Info);
             return;
@@ -712,7 +720,7 @@ impl ResearchPanel {
         }
         self.busy = Some("suggest".into());
         self.suggestions = None;
-        self.status = "Looking for papers…".into();
+        self.status = tr(cx, R::ResearchLookingForPapers).into();
         cx.notify();
         let paths = self.paths.clone();
         cx.spawn(async move |this, cx| {
@@ -737,21 +745,22 @@ impl ResearchPanel {
                 this.busy = None;
                 match out {
                     Ok(found) => {
-                        [
-                            found.note.clone().unwrap_or_default(),
-                            if found.papers.is_empty() {
-                                "No suitable papers found.".into()
-                            } else {
-                                String::new()
-                            },
-                        ]
-                        .join(" ")
-                        .trim()
-                        .clone_into(&mut this.status);
+                        let none = found
+                            .papers
+                            .is_empty()
+                            .then(|| tr(cx, R::ResearchNoPapers).to_owned());
+                        let parts: Vec<String> = found
+                            .note
+                            .clone()
+                            .into_iter()
+                            .map(|n| n.trim().to_owned())
+                            .chain(none)
+                            .collect();
+                        this.status = sentences(cx, &parts);
                         let all = (0..found.papers.len()).collect();
                         this.suggestions = Some((found, all));
                     }
-                    Err(e) => this.status = format!("Search failed: {e}"),
+                    Err(e) => this.status = tr_fill(cx, R::ResearchSearchFailed, &[("error", &e)]),
                 }
                 cx.notify();
             });
@@ -775,7 +784,7 @@ impl ResearchPanel {
             return;
         }
         self.busy = Some("add".into());
-        self.status = "Adding to the bibliography…".into();
+        self.status = tr(cx, R::ResearchAddingToBib).into();
         cx.notify();
         let (root, paths) = (self.root.clone(), self.paths.clone());
         cx.spawn(async move |this, cx| {
@@ -786,7 +795,7 @@ impl ResearchPanel {
                 let (mut keys, mut added, mut failed) = (Vec::new(), Vec::new(), Vec::new());
                 for (title, lookup) in lookups {
                     if lookup.is_empty() {
-                        failed.push(format!("“{title}” (no DOI, arXiv ID or link)"));
+                        failed.push((title, None));
                         continue;
                     }
                     match spectrum_references::add_reference(
@@ -814,11 +823,11 @@ impl ResearchPanel {
                                         keys.push(r.key);
                                     }
                                 } else {
-                                    failed.push(format!("“{title}” ({})", r.message));
+                                    failed.push((title.clone(), Some(r.message)));
                                 }
                             }
                         }
-                        Err(e) => failed.push(format!("“{title}” ({e})")),
+                        Err(e) => failed.push((title, Some(e.to_string()))),
                     }
                 }
                 Ok::<_, String>((keys, added, failed))
@@ -831,14 +840,24 @@ impl ResearchPanel {
                 match out {
                     Ok((keys, added, failed)) => {
                         let mut notes = vec![if keys.is_empty() {
-                            "Nothing was added.".to_owned()
+                            tr(cx, R::ResearchNothingAdded).to_owned()
                         } else {
-                            format!("Cited {}.", keys.join(", "))
+                            tr_fill(cx, R::ResearchCited, &[("keys", &keys.join(", "))])
                         }];
+                        let failed: Vec<String> = failed
+                            .iter()
+                            .map(|(title, why)| {
+                                let why = why
+                                    .clone()
+                                    .unwrap_or_else(|| tr(cx, R::ResearchNoLookup).to_owned());
+                                let item = tr_fill(cx, R::ResearchQuoted, &[("text", title)]);
+                                with_reason(cx, &item, &why)
+                            })
+                            .collect();
                         if !failed.is_empty() {
-                            notes.push(format!("Couldn’t add {}.", failed.join("; ")));
+                            notes.push(couldnt_add(cx, &failed));
                         }
-                        this.status = notes.join(" ");
+                        this.status = sentences(cx, &notes);
                         if !added.is_empty() {
                             cx.emit(ResearchEvent::BibWritten { added });
                         }
@@ -864,13 +883,45 @@ impl ResearchPanel {
     fn delete_claim(&mut self, id: &str, cx: &mut Context<Self>) {
         self.claims.retain(|c| c.id != id);
         if let Err(e) = spectrum_references::delete_claim(&self.root, id) {
-            self.status = format!("Couldn’t delete the claim: {e}");
+            self.status = tr_fill(cx, R::ResearchDeleteClaimFailed, &[("error", &e)]);
             self.reload(cx);
         }
         cx.notify();
     }
 }
 
-fn plural(n: usize, one: &str, many: &str) -> String {
-    format!("{n} {}", if n == 1 { one } else { many })
+/// A count's words: `one` for 1, else `many` with the `{count}`.
+pub(crate) fn counted(cx: &App, n: usize, one: R, many: R) -> String {
+    if n == 1 {
+        tr(cx, one).to_owned()
+    } else {
+        tr_fill(cx, many, &[("count", &n)])
+    }
+}
+
+/// Status sentences one after the other, as the UI's language joins them.
+fn sentences(cx: &App, parts: &[String]) -> String {
+    parts
+        .iter()
+        .filter(|p| !p.is_empty())
+        .fold(String::new(), |acc, p| {
+            if acc.is_empty() {
+                p.clone()
+            } else {
+                tr_fill(cx, R::ResearchSentences, &[("first", &acc), ("second", p)])
+            }
+        })
+}
+
+fn with_reason(cx: &App, item: &str, reason: &str) -> String {
+    tr_fill(
+        cx,
+        R::ResearchWithReason,
+        &[("item", &item), ("reason", &reason)],
+    )
+}
+
+fn couldnt_add(cx: &App, failed: &[String]) -> String {
+    let items = failed.join(tr(cx, R::ResearchListSeparator));
+    tr_fill(cx, R::ResearchCouldntAdd, &[("items", &items)])
 }

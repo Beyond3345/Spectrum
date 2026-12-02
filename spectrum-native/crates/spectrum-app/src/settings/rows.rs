@@ -11,6 +11,7 @@ use gpui_kit::{
 use serde_json::Value;
 use spectrum_core::keystore::{KeyStore, SystemSecretStore, ref_id};
 use spectrum_core::{AppPaths, AppSettings, CoreError};
+use spectrum_i18n::settings::Key as S;
 use spectrum_theme::SpectrumTheme;
 use spectrum_ui::input::Input;
 use spectrum_ui::{
@@ -74,14 +75,17 @@ pub(crate) fn save_key(
 }
 
 /// What a masked field says while it is empty.
-pub(crate) fn key_placeholder(current: &str) -> &'static str {
-    if current.is_empty() {
-        "Not set"
-    } else if cfg!(windows) {
-        "Kept for your Windows account"
-    } else {
-        "Saved in your keychain"
-    }
+pub(crate) fn key_placeholder(current: &str, cx: &App) -> &'static str {
+    spectrum_ui::tr(
+        cx,
+        if current.is_empty() {
+            S::KeyNotSet
+        } else if cfg!(windows) {
+            S::KeyKeptWindows
+        } else {
+            S::KeyInKeychain
+        },
+    )
 }
 
 fn number_text(value: f64, unit: &str) -> String {
@@ -298,7 +302,7 @@ pub(super) fn field_row(
             let input = view.input(
                 id.clone(),
                 "",
-                key_placeholder(&current),
+                key_placeholder(&current, cx),
                 true,
                 commit,
                 window,
@@ -313,7 +317,7 @@ pub(super) fn field_row(
                     d.child(
                         spectrum_ui::PillButton::secondary(
                             SharedString::from(format!("{id}-forget")),
-                            "Forget",
+                            spectrum_ui::tr(cx, S::Forget),
                         )
                         .on_click(move |_, _, cx| {
                             let _ = this.update(cx, |v, cx| {
@@ -380,13 +384,13 @@ pub(crate) fn text_area(
 }
 
 /// A row for something a later part of 3.0 brings: it says so rather than offering a dead control.
-pub(super) fn not_yet(field: &Field, found: bool, theme: &SpectrumTheme) -> AnyElement {
+pub(super) fn not_yet(field: &Field, found: bool, theme: &SpectrumTheme, cx: &App) -> AnyElement {
     setting_row(
         theme,
         field.label,
         field.help,
         found,
-        status_chip(theme, false, "Not in this build yet"),
+        status_chip(theme, false, spectrum_ui::tr(cx, S::NotYet)),
     )
     .into_any_element()
 }

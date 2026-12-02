@@ -3,10 +3,11 @@
 //! Versions' is `crate::checkpoints` (11g-3).
 
 use super::WorkspaceView;
-use gpui_kit::{Context, IntoElement, ParentElement, Styled, Window, div, prelude::*, px};
+use gpui_kit::{App, Context, IntoElement, ParentElement, Styled, Window, div, prelude::*, px};
 use spectrum_compile::{CompileStatus, Severity};
+use spectrum_i18n::research::Key;
 use spectrum_theme::{SpectrumTheme, ToolsTab};
-use spectrum_ui::{IconName, SpectrumIcon, icon, panel};
+use spectrum_ui::{IconName, SpectrumIcon, icon, panel, tr, tr_fill};
 
 use crate::tags::{Look, tag};
 
@@ -14,25 +15,36 @@ use crate::tags::{Look, tag};
 // ponytail: a fixed height; make it a resizable row with the per-project layout memory (L13)
 pub(super) const TOOLS_HEIGHT: f32 = 210.;
 
-fn plural(count: usize, one: &str) -> String {
+/// A count as a whole phrase: `one` for exactly one, else `many` with `{count}` filled.
+fn plural(cx: &App, count: usize, one: Key, many: Key) -> String {
     if count == 1 {
-        format!("1 {one}")
+        tr(cx, one).to_owned()
     } else {
-        format!("{count} {one}s")
+        tr_fill(cx, many, &[("count", &count)])
+    }
+}
+
+/// A Tools tab's name in the UI's words.
+fn tab_name(cx: &App, tab: ToolsTab) -> &'static str {
+    match tab {
+        ToolsTab::Logs => tr(cx, Key::ToolsTabLogs),
+        ToolsTab::Review => tr(cx, Key::ToolsTabReview),
+        ToolsTab::Versions => tr(cx, Key::Versions),
+        ToolsTab::Github => tab.name(),
     }
 }
 
 impl WorkspaceView {
     /// What the Logs tab says above its list.
-    pub fn compile_summary(&self) -> String {
+    pub fn compile_summary(&self, cx: &App) -> String {
         if self.compiling {
             return match &self.live_engine {
-                Some(engine) => format!("Compiling with {engine}…"),
-                None => "Compiling…".to_owned(),
+                Some(engine) => tr_fill(cx, Key::LogsCompilingWith, &[("engine", engine)]),
+                None => tr(cx, Key::LogsCompiling).to_owned(),
             };
         }
         let Some(last) = &self.last_compile else {
-            return "Not compiled yet".to_owned();
+            return tr(cx, Key::LogsNotCompiled).to_owned();
         };
         let count = |severity| {
             self.diagnostics
@@ -40,16 +52,30 @@ impl WorkspaceView {
                 .filter(|d| d.severity == severity)
                 .count()
         };
-        let found = format!(
-            "{}, {}",
-            plural(count(Severity::Error), "error"),
-            plural(count(Severity::Warning), "warning")
+        let errors = plural(
+            cx,
+            count(Severity::Error),
+            Key::LogsErrorsOne,
+            Key::LogsErrorsMany,
         );
+        let warnings = plural(
+            cx,
+            count(Severity::Warning),
+            Key::LogsWarningsOne,
+            Key::LogsWarningsMany,
+        );
+        let found = tr_fill(
+            cx,
+            Key::LogsFound,
+            &[("errors", &errors), ("warnings", &warnings)],
+        );
+        let engine = &last.engine;
+        let args: [(&str, &dyn std::fmt::Display); 2] = [("engine", engine), ("found", &found)];
         match last.status {
-            CompileStatus::Succeeded => format!("Compiled with {} · {found}", last.engine),
-            CompileStatus::Failed => format!("{} stopped with errors · {found}", last.engine),
-            CompileStatus::Stopped => "The compile was stopped".to_owned(),
-            CompileStatus::TimedOut => "The compile took too long and was stopped".to_owned(),
+            CompileStatus::Succeeded => tr_fill(cx, Key::LogsCompiledWith, &args),
+            CompileStatus::Failed => tr_fill(cx, Key::LogsStoppedWithErrors, &args),
+            CompileStatus::Stopped => tr(cx, Key::LogsCompileStopped).to_owned(),
+            CompileStatus::TimedOut => tr(cx, Key::LogsCompileTimedOut).to_owned(),
         }
     }
 
@@ -91,8 +117,9 @@ impl WorkspaceView {
                 Look::Text(calm.text)
             };
             tag(("tools-tab", ix), "", look, theme)
+                .whitespace_nowrap()
                 .child(icon(glyph, 11., calm.fg))
-                .child(tab.name())
+                .child(tab_name(cx, tab))
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.set_tools_tab(tab, window, cx);
                 }))
@@ -128,7 +155,7 @@ impl WorkspaceView {
                                     .truncate()
                                     .text_size(px(12.))
                                     .text_color(theme.text_secondary)
-                                    .when(logs, |d| d.child(self.compile_summary())),
+                                    .when(logs, |d| d.child(self.compile_summary(cx))),
                             ),
                     )
                     .child(
@@ -146,7 +173,7 @@ impl WorkspaceView {
                             .text_color(theme.text_tertiary)
                             .hover(move |s| s.bg(hover))
                             .cursor_pointer()
-                            .child("Close")
+                            .child(tr(cx, Key::ToolsClose))
                             .child(icon(IconName::Close, 11., theme.text_tertiary))
                             .on_click(cx.listener(|this, _, _, cx| this.set_tools_open(false, cx))),
                     ),
@@ -209,16 +236,5 @@ impl WorkspaceView {
             .flex_col()
             .children(status)
             .child(output)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::plural;
-
-    #[test]
-    fn counts_read_naturally() {
-        assert_eq!(plural(1, "error"), "1 error");
-        assert_eq!(plural(0, "warning"), "0 warnings");
     }
 }

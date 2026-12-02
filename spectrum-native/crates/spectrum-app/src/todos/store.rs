@@ -8,6 +8,7 @@ use spectrum_core::todos::{
     self as core, Counts, Groups, Note, Placement, Todo, TodoGroup, TodoLink, group_of,
 };
 use spectrum_editor::{Buffer, Language};
+use spectrum_i18n::research::Key as K;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -176,9 +177,9 @@ impl TodoStore {
         cx.notify();
     }
 
-    fn failed(cx: &mut Context<Self>, title: &str, err: &spectrum_core::CoreError) {
+    fn failed(cx: &mut Context<Self>, title: K, err: &spectrum_core::CoreError) {
         let mut notice = err.notice();
-        title.clone_into(&mut notice.title);
+        spectrum_ui::tr(cx, title).clone_into(&mut notice.title);
         cx.emit(StoreEvent::Failed(notice));
     }
 
@@ -202,7 +203,7 @@ impl TodoStore {
                     this.mine
                         .retain(|t| Some(&t.id) != old.as_ref().map(|o| &o.id));
                     this.mine.extend(old);
-                    Self::failed(cx, "Couldn’t save the to-do", &err);
+                    Self::failed(cx, K::TodoCouldntSave, &err);
                     this.changed(cx);
                 });
             }
@@ -231,10 +232,8 @@ impl TodoStore {
                 .await;
             if let Some(notice) = failed.first().map(|(_, err)| err.notice()) {
                 let _ = this.update(cx, |this, cx| {
-                    cx.emit(StoreEvent::Failed(UserNotice {
-                        title: "Couldn’t delete the to-do".into(),
-                        ..notice
-                    }));
+                    let title = spectrum_ui::tr(cx, K::TodoCouldntDelete).into();
+                    cx.emit(StoreEvent::Failed(UserNotice { title, ..notice }));
                     this.mine.extend(failed.into_iter().map(|(t, _)| t));
                     this.changed(cx);
                 });
@@ -260,7 +259,7 @@ impl TodoStore {
         let id = match core::new_id() {
             Ok(id) => id,
             Err(err) => {
-                Self::failed(cx, "Couldn’t add the to-do", &err);
+                Self::failed(cx, K::TodoCouldntAdd, &err);
                 return None;
             }
         };
@@ -308,7 +307,7 @@ impl TodoStore {
                     Ok(groups) => this.groups = groups,
                     Err(err) => {
                         this.groups = before;
-                        Self::failed(cx, "Couldn’t change the to-do groups", &err);
+                        Self::failed(cx, K::TodoCouldntChangeGroups, &err);
                     }
                 }
                 this.changed(cx);
@@ -332,7 +331,7 @@ impl TodoStore {
             if let Err(err) = saved {
                 let _ = this.update(cx, |this, cx| {
                     this.notes.retain(|n| n.id != id);
-                    Self::failed(cx, "Couldn’t save the note", &err);
+                    Self::failed(cx, K::TodoCouldntSaveNote, &err);
                     this.changed(cx);
                 });
             }
@@ -362,7 +361,7 @@ impl TodoStore {
             if let Some(notice) = failed.first().map(|(_, err)| err.notice()) {
                 let _ = this.update(cx, |this, cx| {
                     cx.emit(StoreEvent::Failed(UserNotice {
-                        title: "Couldn’t delete the note".into(),
+                        title: spectrum_ui::tr(cx, K::TodoCouldntDeleteNote).into(),
                         ..notice
                     }));
                     this.notes.extend(failed.into_iter().map(|(n, _)| n));
