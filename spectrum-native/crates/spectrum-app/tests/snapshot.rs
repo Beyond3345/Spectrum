@@ -1782,6 +1782,13 @@ The measurements agree with the model to within two per cent.
                 cx.update(|cx| home.update(cx, |h, cx| h.select_click(&key, cmd, cx)));
             }
             save(cx, small, &format!("home-selected-narrow-{suffix}"));
+            // the gallery at the narrowest window: its chips and cards in either language
+            cx.update_window(small.into(), |_, window, cx| {
+                home.update(cx, |h, cx| h.show_gallery(window, cx));
+            })
+            .unwrap();
+            settle(cx);
+            save(cx, small, &format!("template-gallery-narrow-{suffix}"));
         }
     }
     /// Research with a saved session (no network: the session is on disk), its Claims Ledger, the Reference

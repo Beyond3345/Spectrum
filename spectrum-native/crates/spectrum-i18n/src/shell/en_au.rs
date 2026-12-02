@@ -585,5 +585,11 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::First100Matches => {
             "Only the first 100 matches are listed. Type more to narrow the search."
         }
+        Key::GroupPeople => "People",
+        Key::GroupNature => "Animals & Nature",
+        Key::GroupFood => "Food & Drink",
+        Key::GroupActivities => "Activities",
+        Key::GroupTravel => "Travel & Places",
+        Key::GroupObjects => "Objects",
     }
 }

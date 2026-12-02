@@ -557,6 +557,12 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::Searching => "正在搜尋⋯",
         Key::NoTextMatches => "文字內容中沒有相符項目",
         Key::First100Matches => "只列出前 100 個相符項目。請輸入更多文字以縮小搜尋範圍。",
+        Key::GroupPeople => "人物",
+        Key::GroupNature => "動物與自然",
+        Key::GroupFood => "食物與飲料",
+        Key::GroupActivities => "活動",
+        Key::GroupTravel => "旅遊與地點",
+        Key::GroupObjects => "物品",
         Key::ToolsGithub => return None,
     })
 }

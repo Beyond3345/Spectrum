@@ -7,7 +7,10 @@
 //! terms and style: `GLOSSARY.md`.
 
 mod en_au;
+mod templates;
 mod zh_tw;
+
+pub use templates::{category_label, tag_label, template_description, template_label};
 
 crate::area! {
     /// A string of this area.
@@ -1067,5 +1070,18 @@ crate::area! {
         NoTextMatches,
         /// In text when the list is cut off.
         First100Matches,
+        // Customise Folder: the symbol groups (shown in capitals)
+        /// Customise Folder: a symbol group's heading.
+        GroupPeople,
+        /// Customise Folder: a symbol group's heading.
+        GroupNature,
+        /// Customise Folder: a symbol group's heading.
+        GroupFood,
+        /// Customise Folder: a symbol group's heading.
+        GroupActivities,
+        /// Customise Folder: a symbol group's heading.
+        GroupTravel,
+        /// Customise Folder: a symbol group's heading.
+        GroupObjects,
     }
 }

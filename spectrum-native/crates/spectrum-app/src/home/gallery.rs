@@ -11,7 +11,24 @@ use gpui_kit::{
 };
 use spectrum_core::template::{Category, Template, TemplateList};
 use spectrum_core::{AppPaths, project};
-use spectrum_i18n::shell::Key as K;
+use spectrum_i18n::Locale;
+use spectrum_i18n::shell::{
+    Key as K, category_label, tag_label, template_description, template_label,
+};
+
+/// `t` with its label, description and tags in `locale`, for a bundled template the user hasn't
+/// renamed (`templates/manifest.json` keeps the en-AU words).
+pub(crate) fn localised(t: &Template, locale: Locale) -> Template {
+    let mut t = t.clone();
+    t.label = template_label(locale, &t.id, &t.label).to_owned();
+    t.description = template_description(locale, &t.id, &t.description).to_owned();
+    t.tags = t
+        .tags
+        .iter()
+        .map(|tag| tag_label(locale, tag).to_owned())
+        .collect();
+    t
+}
 use spectrum_theme::{RADIUS_CARD, RADIUS_CONTROL, SpectrumTheme};
 use spectrum_ui::input::{Input, InputEvent, InputState};
 use spectrum_ui::menu::PopupMenuItem;
@@ -123,14 +140,17 @@ impl GalleryView {
             .collect()
     }
 
+    /// What the gallery lists, its words in the UI's language (found by either language's).
     fn shown(&self, cx: &Context<Self>) -> Vec<Template> {
         let query = self.search.read(cx).value().trim().to_lowercase();
+        let locale = spectrum_ui::locale(cx);
         self.in_kind()
             .into_iter()
             .filter(|t| self.category == "all" || t.category == self.category)
             .filter(|t| !self.featured || t.featured)
-            .filter(|t| query.is_empty() || t.matches(&query))
-            .cloned()
+            .map(|t| (t, localised(t, locale)))
+            .filter(|(t, shown)| query.is_empty() || t.matches(&query) || shown.matches(&query))
+            .map(|(_, shown)| shown)
             .collect()
     }
 
@@ -281,7 +301,13 @@ impl GalleryView {
     ) -> AnyElement {
         let strong = theme.border_strong;
         let picked = t.clone();
-        let title: String = t.label.split(" (").next().unwrap_or(&t.label).to_owned();
+        // "Slides (Beamer)" → "Slides", in either language
+        let title = t
+            .label
+            .split(" (")
+            .next()
+            .and_then(|s| s.split('（').next());
+        let title: String = title.unwrap_or(&t.label).to_owned();
         let lines = [0.92, 0.78, 0.86, 0.6, 0.9, 0.7, 0.5];
         let paper = div()
             .h(px(118.))
@@ -427,6 +453,7 @@ impl Render for GalleryView {
                 cx.notify();
             }));
         let in_kind = self.in_kind();
+        let locale = spectrum_ui::locale(cx);
         let chips: Vec<Category> = std::iter::once(Category {
             id: "all".into(),
             label: tr(cx, K::ChipAll).into(),
@@ -436,7 +463,10 @@ impl Render for GalleryView {
                 .categories
                 .iter()
                 .filter(|c| c.id != "all" && in_kind.iter().any(|t| t.category == c.id))
-                .cloned(),
+                .map(|c| Category {
+                    id: c.id.clone(),
+                    label: category_label(locale, &c.id, &c.label).to_owned(),
+                }),
         )
         .collect();
         let chip = |id: SharedString, label: SharedString, on: bool| {

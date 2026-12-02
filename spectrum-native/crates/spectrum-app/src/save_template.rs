@@ -201,7 +201,10 @@ impl Render for SaveTemplateView {
             .selected(self.category)
             .on_select(cx.listener(|this, ix: &usize, _, cx| this.set_category(*ix, cx)));
         for c in &self.categories {
-            sections = sections.item(c.label.clone());
+            sections = sections.item(
+                spectrum_i18n::shell::category_label(spectrum_ui::locale(cx), &c.id, &c.label)
+                    .to_owned(),
+            );
         }
         let entity = cx.entity().downgrade();
         let dismiss = move |_: &mut Window, cx: &mut gpui_kit::App| {

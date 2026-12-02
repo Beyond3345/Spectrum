@@ -28,6 +28,21 @@ const EMOJI: [&str; 46] = [
 /// How to open the system's emoji viewer.
 const VIEWER: K = crate::locale::per_os(K::EmojiViewerMac, K::EmojiViewerWindows);
 
+/// A symbol group's heading (spectrum-core names them in English) in the UI's language.
+fn symbol_group<'a>(category: &'a str, cx: &gpui_kit::App) -> &'a str {
+    let key = match category {
+        "People" => K::GroupPeople,
+        "Animals & Nature" => K::GroupNature,
+        "Food & Drink" => K::GroupFood,
+        "Activities" => K::GroupActivities,
+        "Travel & Places" => K::GroupTravel,
+        "Objects" => K::GroupObjects,
+        "Symbols" => K::Symbols,
+        _ => return category,
+    };
+    tr(cx, key)
+}
+
 /// A folder colour's name, as Finder says it.
 fn colour_name(colour: Option<FolderColour>) -> K {
     match colour {
@@ -243,7 +258,7 @@ impl CustomiseView {
                             .text_size(px(11.))
                             .font_weight(FontWeight::BOLD)
                             .text_color(theme.text_tertiary)
-                            .child(category.to_uppercase()),
+                            .child(symbol_group(category, cx).to_uppercase()),
                     )
                     .child(div().flex().flex_wrap().gap(px(2.)).children(cells)),
             );
