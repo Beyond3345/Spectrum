@@ -1583,124 +1583,146 @@ pub const NOT_ROWS: &[&str] = &[
     "parserProtocol",
 ];
 
-/// The labels a section shows, for the search.
-pub fn section_labels(section: Section) -> Vec<String> {
-    let owned = |list: &[&str]| list.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+/// The labels a section shows, for the search, in `locale`'s words; names that are the same in
+/// every language (and a few en-AU words the search has always found) besides.
+#[allow(clippy::too_many_lines)] // one list a section
+pub fn section_labels(section: Section, locale: Locale) -> Vec<String> {
+    let words = |keys: &[S], names: &[&str]| {
+        keys.iter()
+            .map(|k| k.text(locale).to_owned())
+            .chain(names.iter().map(|n| (*n).to_owned()))
+            .collect::<Vec<_>>()
+    };
     match section {
         Section::Shortcuts | Section::ToolKeys => {
-            let mut labels = owned(&["Restore all defaults", "Fixed"]);
+            use super::shortcuts::{FIXED_WORDS, group_words, shortcut_label};
+            let mut labels = words(&[S::RestoreAll, S::Fixed], &[]);
             let diagram = section == Section::ToolKeys;
             for s in spectrum_editor::keymap::SHORTCUTS {
                 if (s.group == spectrum_editor::keymap::ShortcutGroup::Diagram) == diagram {
-                    labels.push(s.label.to_owned());
-                    labels.push(s.group.label().to_owned());
+                    labels.push(shortcut_label(s, locale).to_owned());
+                    labels.push(group_words(s.group).text(locale).to_owned());
                 }
             }
             if !diagram {
-                labels.extend(
-                    spectrum_editor::keymap::fixed_shortcuts(cfg!(target_os = "macos"))
-                        .iter()
-                        .map(|(l, _)| (*l).to_owned()),
-                );
+                labels.extend(FIXED_WORDS.iter().map(|k| k.text(locale).to_owned()));
             }
             labels
         }
-        Section::Proxy => owned(&["Proxy", "No proxy"]),
-        Section::Tools => owned(&["Check again", "TeX", "Biber", "Python"]),
-        Section::Folders => owned(&["App data", "Projects folder", "Logs"]),
-        Section::ProjectsFolder => owned(&["Choose…"]),
-        Section::About => owned(&[
-            "Version",
-            "Licences",
-            "Copy diagnostics",
-            "Check for updates",
-            "Show the setup page again",
-        ]),
-        Section::OpeningFiles => crate::default_apps::KINDS
+        Section::Proxy => words(&[S::Proxy, S::ProxyNone], &[]),
+        Section::Tools => words(&[S::CheckAgain], &["TeX", "Biber", "Python"]),
+        Section::Folders => words(&[S::AppData, S::ProjectsFolder, S::Logs], &[]),
+        Section::ProjectsFolder => words(&[S::ChooseMore], &[]),
+        Section::About => words(
+            &[
+                S::Licences,
+                S::CopyDiagnostics,
+                S::CheckUpdates,
+                S::SetupAgain,
+            ],
+            &["Version"],
+        ),
+        Section::OpeningFiles => super::opening::KIND_WORDS
             .iter()
-            .map(|k| format!("Open {} with Spectrum", k.name))
+            .map(|(switch, _, _)| switch.text(locale).to_owned())
             .chain(["Default app".to_owned()])
             .collect(),
-        Section::EditorColours => spectrum_theme::EditorTheme::ROLES
+        Section::EditorColours => super::lists::ROLE_WORDS
             .iter()
-            .map(|(_, label)| (*label).to_owned())
-            .chain(["Reset colours".to_owned()])
+            .chain([&S::ResetColours])
+            .map(|k| k.text(locale).to_owned())
             .collect(),
-        Section::Typst => owned(&["Typst", "Download", "Remove", "Tinymist", "Built in"]),
-        Section::Pandoc => owned(&["Pandoc", "Download"]),
-        Section::Biber => owned(&["Biber", "Tectonic", "biblatex", "Download", "Remove"]),
-        Section::Languages => owned(&[
-            "Add a language",
-            "Spelling",
-            "Download",
-            "Give this project its own list",
-            "Use my list",
-            "Remove unused dictionaries",
-        ]),
-        Section::LanguageTool => owned(&["Off", "On this computer", "Download", "Remove"]),
-        Section::Dictionary => owned(&["Add word", "Remove"]),
-        Section::Snippets => owned(&["Create snippet", "Trigger", "Works in", "Reset to defaults"]),
-        Section::ClearCheckpoints => owned(&["Delete automatic checkpoints"]),
-        Section::GitHub => owned(&[
-            "Sign in with GitHub",
-            "Token",
-            "Sign out",
-            "Your settings on GitHub",
-            "Keep my settings in a private repository",
-            "Sync settings now",
-        ]),
+        Section::Typst => words(
+            &[S::Download, S::Remove, S::BuiltIn],
+            &["Typst", "Tinymist"],
+        ),
+        Section::Pandoc => words(&[S::Download], &["Pandoc"]),
+        Section::Biber => words(
+            &[S::Download, S::Remove],
+            &["Biber", "Tectonic", "biblatex"],
+        ),
+        Section::Languages => words(
+            &[
+                S::AddLanguage,
+                S::PaneLanguage,
+                S::Download,
+                S::GiveOwnList,
+                S::UseMyList,
+                S::RemoveUnused,
+            ],
+            &["Spelling", "Remove unused dictionaries"],
+        ),
+        Section::LanguageTool => words(&[S::Off, S::OnThisComputer, S::Download, S::Remove], &[]),
+        Section::Dictionary => words(&[S::AddWord, S::Remove], &[]),
+        Section::Snippets => words(
+            &[S::CreateSnippet, S::WorksIn, S::ResetToDefaults],
+            &["Trigger"],
+        ),
+        Section::ClearCheckpoints => words(&[S::CpClearMenu], &[]),
+        Section::GitHub => words(
+            &[
+                S::SignInGitHub,
+                S::Token,
+                S::SignOut,
+                S::KeepSettingsRepo,
+                S::SyncSettingsNow,
+            ],
+            &["Your settings on GitHub"],
+        ),
         Section::Providers => {
-            let mut labels = owned(&[
-                "Connected",
-                "Available",
-                "API key",
-                "Endpoint",
-                "Region",
-                "Test connection",
-                "Connect",
-                "Disconnect",
-                "Custom endpoint",
-                "OpenAI-compatible",
-                "Keychain",
-            ]);
+            let mut labels = words(
+                &[
+                    S::Connected,
+                    S::Available,
+                    S::ApiKey,
+                    S::Endpoint,
+                    S::Region,
+                    S::TestConnection,
+                    S::Connect,
+                    S::Disconnect,
+                    S::CustomEndpoint,
+                    S::OpenAiCompatible,
+                ],
+                &["Keychain"],
+            );
             labels.extend(spectrum_ai::presets().iter().map(|p| p.name.to_owned()));
             labels
         }
-        Section::Models => owned(&[
-            "Main model",
-            "Quick model",
-            "Vision model",
-            "Reasoning effort",
-            "Models in the menus",
-            "Context",
-        ]),
-        Section::Prices => owned(&["Your price for", "Update now"]),
-        Section::LocalAgents => owned(&[
-            "Claude Code",
-            "Codex",
-            "OpenCode",
-            "Sandbox",
-            "Network access",
-        ]),
-        Section::Mcp => owned(&["Add server", "Command", "Remove"]),
-        Section::Personas => owned(&["Create persona", "Reset to defaults"]),
-        Section::Skills => owned(&[
-            "Create skill",
-            "Add folder",
-            "Share skills with other agents on this computer",
-            "This project",
-            "All projects",
-        ]),
+        Section::Models => words(
+            &[
+                S::MainModel,
+                S::QuickModel,
+                S::VisionModel,
+                S::ReasoningEffort,
+                S::ModelsInMenus,
+            ],
+            &["Context"],
+        ),
+        Section::Prices => words(&[S::UpdateNow], &["Your price for"]),
+        Section::LocalAgents => words(
+            &[S::Sandbox, S::NetworkAccess],
+            &["Claude Code", "Codex", "OpenCode"],
+        ),
+        Section::Mcp => words(&[S::AddServer, S::Remove], &["Command"]),
+        Section::Personas => words(&[S::CreatePersona, S::ResetToDefaults], &[]),
+        Section::Skills => words(
+            &[
+                S::SkCreate,
+                S::SkAddFolder,
+                S::SkShare,
+                S::ThisProject,
+                S::PrAllProjects,
+            ],
+            &[],
+        ),
         Section::PinnedSources => spectrum_references::research::sources::all_sources()
             .iter()
             .map(|s| s.name().to_owned())
             .collect(),
-        Section::Zotero => owned(&[
-            "Better BibTeX",
-            "Allow in Zotero",
-            "Project collections",
-            "Citing",
-        ]),
+        Section::Zotero => words(
+            &[S::AllowZotero],
+            &["Better BibTeX", "Project collections", "Citing"],
+        ),
         Section::ComputerName | Section::NotYet => Vec::new(),
     }
 }
@@ -1716,7 +1738,7 @@ pub fn index(pane: Pane, locale: Locale) -> Vec<(usize, String)> {
                 out.extend(options(locale).into_iter().map(|(_, label)| (ix, label)));
             }
             Kind::Section(section) => {
-                out.extend(section_labels(section).into_iter().map(|l| (ix, l)));
+                out.extend(section_labels(section, locale).into_iter().map(|l| (ix, l)));
             }
             _ => {}
         }

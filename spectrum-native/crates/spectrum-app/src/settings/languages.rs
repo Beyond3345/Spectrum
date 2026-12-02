@@ -43,7 +43,7 @@ pub(crate) struct LanguagesState {
     generation: u64,
     pub project_scope: bool,
     pub adding: bool,
-    search: Option<Entity<InputState>>,
+    pub search: Option<Entity<InputState>>,
 }
 
 fn read_disk(data: &std::path::Path, project: Option<&std::path::Path>, yours: &[String]) -> Disk {

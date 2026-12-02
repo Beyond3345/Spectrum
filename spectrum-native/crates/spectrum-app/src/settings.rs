@@ -76,6 +76,8 @@ pub struct SettingsView {
     focus_handle: FocusHandle,
     scroll: ScrollHandle,
     subscriptions: Vec<Subscription>,
+    /// The UI language the fields were made in.
+    locale: spectrum_i18n::Locale,
 }
 
 impl EventEmitter<SettingsEvent> for SettingsView {}
@@ -117,6 +119,7 @@ impl SettingsView {
             focus_handle,
             scroll: ScrollHandle::new(),
             subscriptions,
+            locale: spectrum_ui::locale(cx),
         };
         this.load(Pane::Appearance, window, cx);
         this
@@ -575,6 +578,15 @@ impl Render for SettingsView {
         if self.search.read(cx).presentation().placeholder() != placeholder {
             self.search
                 .update(cx, |s, cx| s.set_placeholder(placeholder, window, cx));
+        }
+        // and the fields made in the old language are made afresh
+        let locale = spectrum_ui::locale(cx);
+        if self.locale != locale {
+            self.locale = locale;
+            self.refresh_fields();
+            self.state.models_filter = None;
+            self.state.skills.search = None;
+            self.state.languages.search = None;
         }
         let rail = self.rail(&theme, cx);
         let content = self.content(window, cx);
