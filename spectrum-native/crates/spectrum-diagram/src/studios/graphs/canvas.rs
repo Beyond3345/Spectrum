@@ -6,9 +6,11 @@ use super::model::{
     FLETCHER_SHAPES, FlowBox, FlowModel, Link, SHAPES, Side, along, curve_controls, path_points,
     plain,
 };
+use crate::i18n::words;
 use crate::scene::{Dash, Item, Paint, Port, Pt, Rect, Scene, Shape, Stroke};
 use crate::studio::{PaletteGroup, Part};
 use crate::units::units_as_text;
+use spectrum_ui::i18n::diagram::graphs::Key as K;
 
 #[allow(
     clippy::cast_possible_truncation,
@@ -595,7 +597,7 @@ pub(super) fn palette(fletcher: bool, tab: usize) -> Vec<PaletteGroup> {
             .map_or(shape, |(_, label)| *label);
         Part {
             tool: format!("shape:{shape}"),
-            label: label.to_owned(),
+            label: words::<K>(label).to_owned(),
             glyph: glyph(shape),
             aliases: Vec::new(),
         }
@@ -608,7 +610,7 @@ pub(super) fn palette(fletcher: bool, tab: usize) -> Vec<PaletteGroup> {
             .map(part)
             .collect();
         (!parts.is_empty()).then(|| PaletteGroup {
-            label: label.to_owned(),
+            label: words::<K>(label).to_owned(),
             parts,
         })
     };

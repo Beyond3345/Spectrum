@@ -27,6 +27,7 @@ mod tools;
 
 use super::form;
 use crate::format::{DiagramCode, DiagramLanguage, Drawing};
+use crate::i18n::{t, tf};
 use crate::scene::{Gesture, GridSpec, Scene};
 use crate::studio::{
     CodeContext, Command, ComposerDefaults, Field, FieldValue, Inspector, PaletteGroup, ParseError,
@@ -35,6 +36,7 @@ use crate::studio::{
 use crate::studios::kit::format_value;
 use crate::studios::kit::handwork::{hand_edits, picture_of, with_hand_edits};
 use serde_json::{Map, Value};
+use spectrum_ui::i18n::diagram::structures::Key as K;
 
 pub struct Structures;
 
@@ -54,7 +56,6 @@ fn solved(drawing: &Drawing) -> String {
     let model = model::Model::read(drawing.model());
     let style = draw::read_style(drawing.style());
     let solution = solve::solve(&model);
-    let mut out = format!("Live solver: {}", solution.status.text());
     let (force, length) = (style.units.force, style.units.length);
     let value = |v: f64| format_value(v, style.figures);
     let mut reactions = Vec::new();
@@ -72,10 +73,15 @@ fn solved(drawing: &Drawing) -> String {
             reactions.push(format!("M{name} = {} {force} {length}", value(r.moment)));
         }
     }
-    if !reactions.is_empty() {
-        out.push_str(". ");
-        out.push_str(&reactions.join(" · "));
-    }
+    let status = ("status", &solution.shown as &dyn std::fmt::Display);
+    let mut out = if reactions.is_empty() {
+        tf(K::LiveSolver, &[status])
+    } else {
+        tf(
+            K::LiveSolverWith,
+            &[status, ("reactions", &reactions.join(" · "))],
+        )
+    };
     for note in &solution.notes {
         out.push(' ');
         out.push_str(note);
@@ -89,7 +95,7 @@ impl Studio for Structures {
     }
 
     fn tabs(&self) -> Vec<&'static str> {
-        vec!["Beams & Trusses", "Mohr's Circle", "Fluid Statics"]
+        vec![t(K::TabBeams), t(K::TabMohr), t(K::TabFluid)]
     }
 
     fn tab_of(&self, drawing: &Drawing) -> usize {
@@ -145,9 +151,7 @@ impl Studio for Structures {
             return form::to_code(drawing, raw);
         }
         if !is_structure(drawing) {
-            return Err(StudioError::Unsupported(
-                "This build doesn’t draw this figure yet.".into(),
-            ));
+            return Err(StudioError::Unsupported(t(K::NotYet).into()));
         }
         let mut code = code::structure_code(drawing.model(), drawing.style());
         let own = picture_of(&code.body);
@@ -165,17 +169,15 @@ impl Studio for Structures {
         current: Option<&Drawing>,
     ) -> Result<Parsed, ParseError> {
         if language != DiagramLanguage::Tikz {
-            return Err(ParseError::new("Structures are written as TikZ."));
+            return Err(ParseError::new(t(K::OnlyTikz)));
         }
         if current.is_some_and(is_form) {
             return form::parse(picture, current);
         }
         // a structure's picture is its solved drawing: what is typed is kept as the difference
-        let current = current.filter(|d| is_structure(d)).ok_or_else(|| {
-            ParseError::new(
-                "A structure’s picture is worked out from its drawing; start one from the gallery.",
-            )
-        })?;
+        let current = current
+            .filter(|d| is_structure(d))
+            .ok_or_else(|| ParseError::new(t(K::FromDrawing)))?;
         let own = code::structure_code(current.model(), current.style());
         Ok(Parsed {
             model: current.model().clone(),

@@ -3,8 +3,10 @@
 //! `\ctikzset`.
 
 use crate::draw::num;
+use crate::i18n::{t, words};
 use crate::studio::{Field, FieldKind, FieldValue};
 use serde_json::{Map, Value};
+use spectrum_ui::i18n::diagram::circuits::Key as K;
 
 /// circuitikz's own bipole length, in cm.
 pub const DEFAULT_LENGTH: f64 = 1.4;
@@ -165,14 +167,14 @@ impl CircuitStyle {
     }
 }
 
-fn choice(id: &str, label: &str, options: &[(&str, &str)], value: &str) -> Field {
+fn choice(id: &str, label: K, options: &[(&str, &str)], value: &str) -> Field {
     Field {
         id: id.into(),
-        label: label.into(),
+        label: t(label).into(),
         kind: FieldKind::Choice(
             options
                 .iter()
-                .map(|(v, l)| ((*v).to_owned(), (*l).to_owned()))
+                .map(|(v, l)| ((*v).to_owned(), words::<K>(l).to_owned()))
                 .collect(),
         ),
         value: FieldValue::Text(value.to_owned()),
@@ -225,8 +227,8 @@ const LABELS: [(&str, &str); 3] = [
 /// The Style menu's rows (2.8's `CircuitStyleMenu`).
 pub fn style_fields(style: &CircuitStyle) -> Vec<Field> {
     let mut rows = vec![
-        choice("preset", "Symbols", &PRESETS, style.preset),
-        choice("logic", "Logic gates", &LOGIC, style.logic.unwrap_or("")),
+        choice("preset", K::StyleSymbols, &PRESETS, style.preset),
+        choice("logic", K::StyleLogic, &LOGIC, style.logic.unwrap_or("")),
     ];
     // how a European NOT, NAND, NOR or XNOR gate marks its inverted output
     if style.logic.unwrap_or(style.preset) == "european" {
@@ -235,46 +237,56 @@ pub fn style_fields(style: &CircuitStyle) -> Vec<Field> {
         } else {
             "triangle"
         };
-        rows.push(choice("notSymbol", "NOT output", &NOT_SYMBOLS, symbol));
+        rows.push(choice("notSymbol", K::StyleNot, &NOT_SYMBOLS, symbol));
     }
     rows.extend([
         choice(
             "inductors",
-            "Inductors",
+            K::StyleInductors,
             &INDUCTORS,
             style.inductors.unwrap_or(""),
         ),
         choice(
             "resistors",
-            "Resistors",
+            K::StyleResistors,
             &RESISTORS,
             style.resistors.unwrap_or(""),
         ),
         choice(
             "voltages",
-            "Voltages",
+            K::StyleVoltages,
             &VOLTAGES,
             style.voltages.unwrap_or(""),
         ),
         choice(
             "voltageDir",
-            "Voltage direction",
+            K::StyleVoltageDir,
             &VOLTAGE_DIRS,
             style.voltage_dir.unwrap_or("noold"),
         ),
-        choice("diodes", "Diodes", &DIODES, style.diodes.unwrap_or("empty")),
-        choice("labels", "Labels", &LABELS, style.labels.unwrap_or("smart")),
+        choice(
+            "diodes",
+            K::StyleDiodes,
+            &DIODES,
+            style.diodes.unwrap_or("empty"),
+        ),
+        choice(
+            "labels",
+            K::StyleLabels,
+            &LABELS,
+            style.labels.unwrap_or("smart"),
+        ),
         // a drawing from before the switch with siunitx values on shows it on
         Field {
             id: "siUnits".into(),
-            label: "Write units with siunitx".into(),
+            label: t(K::StyleSi).into(),
             kind: FieldKind::Toggle,
             value: FieldValue::On(style.si_units || style.siunitx),
             fold: None,
         },
         Field {
             id: "length".into(),
-            label: "Size (cm per part)".into(),
+            label: t(K::StyleLength).into(),
             kind: FieldKind::Number,
             value: FieldValue::Number(style.length.unwrap_or(DEFAULT_LENGTH)),
             fold: None,

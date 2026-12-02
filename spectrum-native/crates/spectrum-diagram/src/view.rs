@@ -355,7 +355,7 @@ impl ComposerView {
     /// The window's title: the file's name, or the gallery's.
     pub fn title(&self) -> String {
         self.file().map_or_else(
-            || "Draw a diagram".to_owned(),
+            || crate::i18n::t(spectrum_ui::i18n::diagram::gallery::Key::DrawADiagram).to_owned(),
             |rel| crate::files::name_of(rel).to_owned(),
         )
     }

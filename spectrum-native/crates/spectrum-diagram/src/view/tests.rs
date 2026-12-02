@@ -606,10 +606,7 @@ fn a_failed_mermaid_render_explains_why_and_disables_stale_output(cx: &mut TestA
             assert_eq!(editor.preview.status, PreviewStatus::Failed);
             assert!(editor.preview.page.is_some(), "keep the previous image");
             assert!(!editor.preview.exportable(&editor.on_disk));
-            assert_eq!(
-                super::saving::render_notice(editor, "inserting").detail,
-                error
-            );
+            assert_eq!(super::saving::render_notice(editor, false).detail, error);
             view.insert(window, cx);
             view.export(false, window, cx);
         });

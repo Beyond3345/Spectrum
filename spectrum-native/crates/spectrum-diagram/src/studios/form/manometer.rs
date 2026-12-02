@@ -355,10 +355,11 @@ fn column_fields(i: usize) -> Vec<FormField> {
     let named = move |v: &Values| shown(v) && (i == 1 || !v.is(&format!("fluid{i}"), "none"));
     let mut fields = fluid_fields(
         &format!("fluid{i}"),
-        &format!("Column {i}"),
+        "Column {i}",
         Some(Arc::new(shown)),
         i > 1,
     );
+    fields[0].args.push(("i", i.to_string()));
     fields.push(FormField::number(&format!("h{i}"), "Height", "", 0., 1e6).shown(named));
     fields.push(
         FormField::choice(

@@ -6,9 +6,16 @@ use super::edit::{list, text};
 use super::group::movers_of;
 use super::model::{FONT_SIZES, Item, SIDES, TIPS, VectorModel};
 use crate::format::{Drawing, js_round};
+use crate::i18n::{t, tf};
 use crate::studio::{Field, FieldKind, FieldValue, Inspector};
 use crate::studios::kit::WIDTHS;
 use serde_json::Value;
+use spectrum_ui::i18n::diagram::maths::Key;
+
+/// `en`'s words in the UI's locale (`diagram::maths`).
+fn words(en: &str) -> &str {
+    crate::i18n::words::<Key>(en)
+}
 
 pub(super) fn capital(word: &str) -> String {
     let mut chars = word.chars();
@@ -52,13 +59,26 @@ pub(super) struct Rows {
 }
 
 impl Rows {
+    /// A row: its label, choices and fold in the UI's language.
     fn push(&mut self, id: &str, label: &str, kind: FieldKind, value: FieldValue) {
+        let kind = match kind {
+            FieldKind::Choice(options) => FieldKind::Choice(
+                options
+                    .into_iter()
+                    .map(|(value, label)| {
+                        let label = words(&label).to_owned();
+                        (value, label)
+                    })
+                    .collect(),
+            ),
+            kind => kind,
+        };
         self.fields.push(Field {
             id: id.to_owned(),
-            label: label.to_owned(),
+            label: words(label).to_owned(),
             kind,
             value,
-            fold: self.fold,
+            fold: self.fold.map(words),
         });
     }
 
@@ -99,7 +119,7 @@ impl Rows {
         };
         self.choice(id, label, options, chosen);
         if let Some(pt) = value.and_then(Value::as_f64) {
-            self.number(&format!("{id}Pt"), &format!("{label} (pt)"), pt);
+            self.number(&format!("{id}Pt"), &format!("{} (pt)", words(label)), pt);
         }
     }
 
@@ -444,22 +464,27 @@ fn item_title(item: &Value, name: &dyn Fn(&str) -> String) -> String {
                 .filter_map(Value::as_str)
                 .map(name)
                 .collect();
-            format!("Polygon {corners}")
+            tf(Key::TitlePolygon, &[("corners", &corners)])
         }
-        "text" => "Text".into(),
-        "axes" => "Axes".into(),
-        "right" => format!("Right-angle mark at {}", at("at")),
-        "drop" => format!("Drop from {}", at("from")),
-        "angle" => format!("Angle {}{}{}", at("from"), at("at"), at("to")),
-        "circle" if text(item, "to").is_empty() => format!("Circle about {}", at("centre")),
-        "circle" => format!("Arc about {}", at("centre")),
-        "eqline" => "Line from its equation".into(),
+        "text" => t(Key::Text).into(),
+        "axes" => t(Key::Axes).into(),
+        "right" => tf(Key::TitleRight, &[("at", &at("at"))]),
+        "drop" => tf(Key::TitleDrop, &[("from", &at("from"))]),
+        "angle" => {
+            let angle = format!("{}{}{}", at("from"), at("at"), at("to"));
+            tf(Key::TitleAngle, &[("angle", &angle)])
+        }
+        "circle" if text(item, "to").is_empty() => {
+            tf(Key::TitleCircle, &[("centre", &at("centre"))])
+        }
+        "circle" => tf(Key::TitleArc, &[("centre", &at("centre"))]),
+        "eqline" => t(Key::TitleEqLine).into(),
         kind => {
             let label = LINK_KINDS
                 .iter()
                 .find(|(k, _)| *k == kind)
                 .map_or("Line", |k| k.1);
-            format!("{label} {}{}", at("a"), at("b"))
+            format!("{} {}{}", words(label), at("a"), at("b"))
         }
     }
 }
@@ -490,14 +515,14 @@ pub(super) fn inspector(drawing: &Drawing, selection: &[String]) -> Option<Inspe
                 rows.number("shift", "Shift (cm)", number(panel, "shift").unwrap_or(0.));
             }
             return Some(Inspector {
-                title: format!("Panel {}", at + 1),
+                title: tf(Key::TitlePanel, &[("n", &(at + 1))]),
                 fields: rows.fields,
             });
         }
         if let Some(point) = find("points", id) {
             point_rows(&mut rows, point, &style);
             return Some(Inspector {
-                title: format!("Point {}", text(point, "name")),
+                title: tf(Key::TitlePoint, &[("name", &text(point, "name"))]),
                 fields: rows.fields,
             });
         }
@@ -532,7 +557,7 @@ pub(super) fn inspector(drawing: &Drawing, selection: &[String]) -> Option<Inspe
         rows.thickness("width", "Thickness", common(&lines, "width"), "As in Style");
     }
     Some(Inspector {
-        title: format!("{} items", picked.len()),
+        title: tf(Key::TitleItems, &[("count", &picked.len())]),
         fields: rows.fields,
     })
 }

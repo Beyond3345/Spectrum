@@ -7,6 +7,7 @@ use super::model::{Annotation, AnnotationKind, PlotModel, Series, Source};
 use super::parse::{pgfplots as parse_pgfplots, typst as parse_typst};
 use super::typst::to_typst;
 use crate::format::{DiagramCode, DiagramLanguage, Drawing, js_number};
+use crate::i18n::{t, tf};
 use crate::scene::{Gesture, GridSpec, Pt, Rect, Scene};
 use crate::studio::{
     CodeContext, Command, ComposerDefaults, Field, FieldKind, FieldValue, Inspector, PaletteGroup,
@@ -14,6 +15,12 @@ use crate::studio::{
 };
 use crate::studios::kit::is_colour;
 use serde_json::{Map, Value};
+use spectrum_ui::i18n::diagram::plots::Key;
+
+/// `en`'s words in the UI's locale (`diagram::plots`).
+fn words(en: &str) -> &str {
+    crate::i18n::words::<Key>(en)
+}
 
 pub struct Plots;
 
@@ -54,7 +61,7 @@ fn choice(options: &[(&str, &str)]) -> FieldKind {
     FieldKind::Choice(
         options
             .iter()
-            .map(|(v, l)| ((*v).to_owned(), (*l).to_owned()))
+            .map(|(v, l)| ((*v).to_owned(), words(l).to_owned()))
             .collect(),
     )
 }
@@ -83,9 +90,9 @@ fn series_label(index: usize, series: &Series) -> String {
         } else {
             series.expr.trim()
         };
-        format!("Series {}: y = {expr}", index + 1)
+        tf(Key::SeriesFunction, &[("n", &(index + 1)), ("expr", &expr)])
     } else {
-        format!("Series {}", index + 1)
+        tf(Key::SeriesN, &[("n", &(index + 1))])
     }
 }
 
@@ -112,7 +119,7 @@ fn first_curve(model: &PlotModel, functions_only: bool) -> String {
 fn annotation_field(id: &str, label: &str, kind: FieldKind, value: &str) -> Field {
     Field {
         id: id.into(),
-        label: label.into(),
+        label: words(label).into(),
         kind,
         value: FieldValue::Text(value.to_owned()),
         fold: None,
@@ -235,7 +242,7 @@ fn annotation_fields(model: &PlotModel, ann: &Annotation) -> Vec<Field> {
         ));
     }
     if ann.kind == AnnotationKind::Area {
-        let mut options = vec![(String::new(), "The x axis (y = 0)".to_owned())];
+        let mut options = vec![(String::new(), t(Key::XAxisZero).to_owned())];
         if let FieldKind::Choice(curves) = curve_choice(model, false) {
             options.extend(curves);
         }
@@ -306,7 +313,12 @@ impl Studio for Plots {
     }
 
     fn tabs(&self) -> Vec<&'static str> {
-        vec!["2D / Curve", "Bode / Log", "Groupplot", "3D Surface"]
+        vec![
+            t(Key::TabCurve),
+            t(Key::TabBode),
+            t(Key::TabGroup),
+            t(Key::TabSurface),
+        ]
     }
 
     fn tab_of(&self, drawing: &Drawing) -> usize {
@@ -393,7 +405,9 @@ impl Studio for Plots {
             DiagramLanguage::Typst => parse_typst(picture, cur.as_ref())?,
             DiagramLanguage::Tikz => parse_pgfplots(picture, cur.as_ref())?,
             DiagramLanguage::Mermaid => {
-                return Err(ParseError::new("Plots are written as pgfplots or Typst."));
+                return Err(ParseError::new(words(
+                    "Plots are written as pgfplots or Typst.",
+                )));
             }
         };
         let model =
@@ -417,37 +431,37 @@ impl Studio for Plots {
         vec![
             Tool {
                 id: "select".into(),
-                label: "Select".into(),
+                label: t(Key::Select).into(),
                 key: None,
                 kind: ToolKind::Select,
             },
             Tool {
                 id: "line".into(),
-                label: "Guide".into(),
+                label: t(Key::Guide).into(),
                 key: None,
                 kind: ToolKind::Place,
             },
             Tool {
                 id: "tangent".into(),
-                label: "Tangent".into(),
+                label: t(Key::Tangent).into(),
                 key: None,
                 kind: ToolKind::Place,
             },
             Tool {
                 id: "secant".into(),
-                label: "Secant".into(),
+                label: t(Key::Secant).into(),
                 key: None,
                 kind: ToolKind::Draw,
             },
             Tool {
                 id: "area".into(),
-                label: "Area".into(),
+                label: t(Key::Area).into(),
                 key: None,
                 kind: ToolKind::Draw,
             },
             Tool {
                 id: "label".into(),
-                label: "Callout".into(),
+                label: t(Key::Callout).into(),
                 key: None,
                 kind: ToolKind::Place,
             },
@@ -541,39 +555,39 @@ impl Studio for Plots {
         };
         if let Some(series) = model.series.iter().find(|s| &s.id == id) {
             return Some(Inspector {
-                title: "Series".into(),
+                title: t(Key::Series).into(),
                 fields: vec![
                     Field {
                         id: "expr".into(),
-                        label: "Expression".into(),
+                        label: t(Key::Expression).into(),
                         kind: FieldKind::Text,
                         value: FieldValue::Text(series.expr.clone()),
                         fold: None,
                     },
                     Field {
                         id: "from".into(),
-                        label: "From".into(),
+                        label: t(Key::From).into(),
                         kind: FieldKind::Text,
                         value: FieldValue::Text(series.from.clone()),
                         fold: None,
                     },
                     Field {
                         id: "to".into(),
-                        label: "To".into(),
+                        label: t(Key::To).into(),
                         kind: FieldKind::Text,
                         value: FieldValue::Text(series.to.clone()),
                         fold: None,
                     },
                     Field {
                         id: "legend".into(),
-                        label: "Legend".into(),
+                        label: t(Key::Legend).into(),
                         kind: FieldKind::Text,
                         value: FieldValue::Text(series.legend.clone()),
                         fold: None,
                     },
                     Field {
                         id: "line".into(),
-                        label: "Line".into(),
+                        label: t(Key::Line).into(),
                         kind: choice(&[
                             ("solid", "Solid"),
                             ("dashed", "Dashed"),
@@ -582,21 +596,21 @@ impl Studio for Plots {
                             ("none", "None"),
                         ]),
                         value: FieldValue::Text(series.line.clone()),
-                        fold: Some("Look"),
+                        fold: Some(t(Key::Look)),
                     },
                     Field {
                         id: "marks".into(),
-                        label: "Show markers".into(),
+                        label: t(Key::ShowMarkers).into(),
                         kind: FieldKind::Toggle,
                         value: FieldValue::On(series.marks),
-                        fold: Some("Look"),
+                        fold: Some(t(Key::Look)),
                     },
                 ],
             });
         }
         let ann = model.annotations.iter().find(|a| &a.id == id)?;
         Some(Inspector {
-            title: "Annotation".into(),
+            title: t(Key::Annotation).into(),
             fields: annotation_fields(&model, ann),
         })
     }
@@ -659,7 +673,7 @@ impl Studio for Plots {
         };
         let text = |id: &str, label: &str, val: &str| Field {
             id: id.into(),
-            label: label.into(),
+            label: words(label).into(),
             kind: FieldKind::Text,
             value: FieldValue::Text(val.to_owned()),
             fold: None,
@@ -675,14 +689,14 @@ impl Studio for Plots {
             text("ymax", "y max", &model.ymax),
             Field {
                 id: "grid".into(),
-                label: "Grid".into(),
+                label: t(Key::Grid).into(),
                 kind: choice(&[("major", "Major"), ("both", "Both"), ("none", "None")]),
                 value: FieldValue::Text(model.grid.clone()),
                 fold: None,
             },
             Field {
                 id: "siUnits".into(),
-                label: "Write units with siunitx".into(),
+                label: t(Key::SiUnits).into(),
                 kind: FieldKind::Toggle,
                 value: FieldValue::On(si),
                 fold: None,

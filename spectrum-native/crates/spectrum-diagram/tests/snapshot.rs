@@ -169,6 +169,14 @@ mod mac {
             .and_then(|tag| spectrum_ui::i18n::Locale::from_tag(&tag))
     }
 
+    /// The inspector's title for a resistor, in the pictures' language.
+    fn resistor_title() -> &'static str {
+        spectrum_ui::i18n::Message::text(
+            spectrum_ui::i18n::diagram::circuits::Key::Resistor,
+            snapshot_locale().unwrap_or_default(),
+        )
+    }
+
     fn save(cx: &mut VisualTestAppContext, window: WindowHandle<Root>, name: &str) {
         // an offscreen window draws only when asked, and the canvas fits to the size it measured
         for _ in 0..3 {
@@ -391,7 +399,7 @@ mod mac {
                         .find(|id| {
                             studio
                                 .inspector(drawing, id)
-                                .is_some_and(|i| i.title == "Resistor")
+                                .is_some_and(|i| i.title == resistor_title())
                         })
                         .unwrap()
                 });

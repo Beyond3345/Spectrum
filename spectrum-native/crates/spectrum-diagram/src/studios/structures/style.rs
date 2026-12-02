@@ -7,9 +7,11 @@ use super::edit::{convert_units, list, text};
 use super::looks::{KEYS, changed_looks, read_looks};
 use super::model::UNITS;
 use crate::format::{Drawing, js_number};
+use crate::i18n::{tf, words};
 use crate::studio::{Field, FieldKind, FieldValue};
 use crate::studios::kit::is_colour;
 use serde_json::{Map, Value, json};
+use spectrum_ui::i18n::diagram::structures::Key as K;
 
 const DIAGRAMS: &str = "Auto-solved diagrams";
 const COLOURS: &str = "Diagram colours";
@@ -22,12 +24,22 @@ fn field(
     value: FieldValue,
     fold: Option<&'static str>,
 ) -> Field {
+    // the label, choices and fold in the UI's language
+    let kind = match kind {
+        FieldKind::Choice(options) => FieldKind::Choice(
+            options
+                .into_iter()
+                .map(|(value, label)| (value, words::<K>(&label).to_owned()))
+                .collect(),
+        ),
+        kind => kind,
+    };
     Field {
         id: id.to_owned(),
-        label: label.to_owned(),
+        label: words::<K>(label).to_owned(),
         kind,
         value,
-        fold,
+        fold: fold.map(words::<K>),
     }
 }
 
@@ -104,7 +116,7 @@ pub(super) fn style_fields(drawing: &Drawing) -> Vec<Field> {
             .iter()
             .filter(|p| text(p, "kind") == "cut")
             .enumerate()
-            .map(|(i, p)| (text(p, "id").to_owned(), format!("Cut {}", i + 1)))
+            .map(|(i, p)| (text(p, "id").to_owned(), tf(K::Cut, &[("n", &(i + 1))])))
             .collect();
         if !cuts.is_empty() {
             let chosen = style
@@ -173,7 +185,7 @@ pub(super) fn style_fields(drawing: &Drawing) -> Vec<Field> {
         ));
         out.push(field(
             &format!("opacity:{key}"),
-            &format!("{label}, opacity"),
+            &tf(K::FillOpacity, &[("label", &words::<K>(label))]),
             FieldKind::Number,
             FieldValue::Number(look.opacity),
             Some(COLOURS),

@@ -316,7 +316,9 @@ fn open_line(s: &mut Sketch, a: &Annotation) {
             .as_deref()
             .map(str::trim)
             .filter(|t| !t.is_empty())
-            .unwrap_or("Text");
+            .unwrap_or(crate::i18n::t(
+                spectrum_ui::i18n::diagram::annotate::Key::TextPlaceholder,
+            ));
         s.beside(*at, leader_way(a), text);
     }
 }
