@@ -52,11 +52,7 @@ fn new_spectrum_text_meets_aa() {
 /// `color-mix` of the accent rather than a hex; ours is that mix with 2.8's default accent.
 #[test]
 fn every_2_8_theme_is_ported_exactly() {
-    let path = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../apps/frontend/src/editor/editorThemes.ts"
-    );
-    let source = std::fs::read_to_string(path).unwrap();
+    let source = include_str!("editorThemes_2_8.ts");
     let mut seen = 0;
     for line in source
         .lines()

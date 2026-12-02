@@ -24,13 +24,9 @@ fn field<'a>(line: &'a str, name: &str) -> &'a str {
     &line[at..]
 }
 
-/// 2.8's `SHORTCUTS`, read from its source: `(id, label, group, mac key, other key)`.
+/// 2.8's `SHORTCUTS`, read from its snapshotted source: `(id, label, group, mac key, other key)`.
 fn shortcuts_ts() -> Vec<(String, String, String, String, String)> {
-    let path = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../apps/frontend/src/app/shortcuts.ts"
-    );
-    let source = std::fs::read_to_string(path).unwrap();
+    let source = include_str!("shortcuts_2_8.ts");
     let start = source.find("export const SHORTCUTS").unwrap();
     let end = start + source[start..].find("\n];").unwrap();
     source[start..end]

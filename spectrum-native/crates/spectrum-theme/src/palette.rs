@@ -351,12 +351,8 @@ mod tests {
     /// The table must match 2.8's palette.json exactly, so both apps draw the same areas.
     #[test]
     fn matches_palette_json() {
-        let path = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../../apps/frontend/src/app/palette.json"
-        );
         let json: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+            serde_json::from_str(include_str!("palette_2_8.json")).unwrap();
         let map = json.as_object().unwrap();
         assert_eq!(map.len(), AreaHue::ALL.len());
         for (i, area) in AreaHue::ALL.into_iter().enumerate() {

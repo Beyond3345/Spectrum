@@ -245,7 +245,7 @@ impl EditorView {
 
     /// Right-click on the text: the cursor goes there (unless it is in the selection) and the
     /// fixes for any underline there are asked for.
-    pub(crate) fn secondary_click(&mut self, offset: usize, cx: &mut Context<Self>) {
+    pub(crate) fn secondary_click(&mut self, offset: usize, cx: &mut Context<Self>) -> bool {
         self.close_popovers(cx);
         if !self.selections.iter().any(|s| s.range().contains(&offset)) {
             self.set_selections(Selection::cursor(offset).into(), cx);
@@ -258,6 +258,7 @@ impl EditorView {
         if underlined {
             cx.emit(LanguageEvent::Fixes { offset });
         }
+        underlined
     }
 
     pub(crate) fn ask_at_cursor(

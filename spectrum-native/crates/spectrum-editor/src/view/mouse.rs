@@ -54,8 +54,11 @@ impl EditorView {
         if event.button == MouseButton::Right {
             let over_text =
                 event.position.x - frame.bounds.left() >= frame.gutter.text_x - gpui::px(3.);
-            if let Some(offset) = frame.offset_at(event.position).filter(|_| over_text) {
-                self.secondary_click(offset, cx);
+            if let Some(offset) = frame.offset_at(event.position).filter(|_| over_text)
+                && self.secondary_click(offset, cx)
+            {
+                // Keep the workspace's general right-click menu from opening over the fix menu.
+                cx.stop_propagation();
             }
             return;
         }
