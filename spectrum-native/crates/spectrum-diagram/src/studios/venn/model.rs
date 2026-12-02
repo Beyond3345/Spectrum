@@ -8,9 +8,11 @@
     reason = "2.8's form has one switch and one text for each of the eight regions"
 )]
 
+use crate::i18n::{t, tf, words};
 use crate::studio::{Field, FieldKind, FieldValue};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
+use spectrum_ui::i18n::diagram::venn::Key as K;
 
 pub(crate) const PRESET: &str = "venn";
 pub(crate) const LABEL: &str = "Venn diagram";
@@ -280,16 +282,14 @@ impl Values {
                     .filter(|(i, _)| mask & (1 << i) != 0)
                     .map(|(_, name)| name.as_str())
                     .collect();
-                let Some(last) = inside.last() else {
-                    return (*mask, "Outside every set".to_owned());
-                };
-                let list = if inside.len() == 1 {
-                    (*last).to_owned()
-                } else {
-                    format!("{} and {last}", inside[..inside.len() - 1].join(", "))
+                let list = match inside[..] {
+                    [] => return (*mask, t(K::Outside).to_owned()),
+                    [one] => one.to_owned(),
+                    [a, b] => tf(K::RegionTwo, &[("a", &a), ("b", &b)]),
+                    [a, b, c, ..] => tf(K::RegionThree, &[("a", &a), ("b", &b), ("c", &c)]),
                 };
                 let name = if inside.len() < sets {
-                    format!("{list} only")
+                    tf(K::RegionOnly, &[("list", &list)])
                 } else {
                     list
                 };
@@ -302,7 +302,7 @@ impl Values {
 fn field(id: &str, label: &str, kind: FieldKind, value: FieldValue) -> Field {
     Field {
         id: id.to_owned(),
-        label: label.to_owned(),
+        label: words::<K>(label).to_owned(),
         kind,
         value,
         fold: None,
@@ -312,7 +312,7 @@ fn field(id: &str, label: &str, kind: FieldKind, value: FieldValue) -> Field {
 fn options(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
     pairs
         .iter()
-        .map(|(value, label)| ((*value).to_owned(), (*label).to_owned()))
+        .map(|(value, label)| ((*value).to_owned(), words::<K>(label).to_owned()))
         .collect()
 }
 
@@ -373,13 +373,13 @@ pub(crate) fn fields(values: &Values) -> Vec<Field> {
         }
         out.push(field(
             &format!("shade{mask}"),
-            &format!("Shade {name}"),
+            &tf(K::Shade, &[("name", &words::<K>(name))]),
             FieldKind::Toggle,
             FieldValue::On(values.shaded(mask)),
         ));
         out.push(field(
             &format!("text{mask}"),
-            &format!("Count or text in {name}"),
+            &tf(K::CountIn, &[("name", &words::<K>(name))]),
             FieldKind::Text,
             FieldValue::Text(values.text(mask).to_owned()),
         ));

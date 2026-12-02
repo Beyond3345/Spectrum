@@ -17,6 +17,8 @@ pub mod graphs;
 pub mod maths;
 pub mod plots;
 pub mod structures;
+pub mod tikzcd;
+pub mod venn;
 
 crate::area! {
     /// A string of this part of the composer.
