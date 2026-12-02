@@ -13,7 +13,8 @@ use spectrum_lsp::lsp_types::{
     TextDocumentPositionParams, WorkDoneProgressParams, request::References,
 };
 use spectrum_theme::SpectrumTheme;
-use spectrum_ui::{Tone, show_notice};
+use spectrum_ui::i18n::editor::Key as T;
+use spectrum_ui::{Tone, show_notice, tr, tr_fill};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -66,7 +67,12 @@ impl WorkspaceView {
         cx: &mut Context<Self>,
     ) {
         let Some((server, uri, _)) = self.doc_server(ix) else {
-            self.missing_server_notice(ix, "Find references", window, cx);
+            self.missing_server_notice(
+                ix,
+                spectrum_ui::i18n::editor::Key::FindReferences,
+                window,
+                cx,
+            );
             return;
         };
         let server = server.clone();
@@ -89,7 +95,7 @@ impl WorkspaceView {
                 Ok(Err(error)) => {
                     let _ = this.update_in(cx, |_, window, cx| {
                         let notice = spectrum_core::UserNotice::new(
-                            "Couldn’t find the references",
+                            tr(cx, T::CouldntFindReferences),
                             error.to_string(),
                         );
                         show_notice(window, cx, &notice, Tone::Error);
@@ -180,9 +186,9 @@ impl WorkspaceView {
         let found = self.usages.as_ref()?;
         let hover = theme.bg_hover;
         let title = match found.len() {
-            0 => "No references found".to_owned(),
-            1 => "1 reference".to_owned(),
-            n => format!("{n} references"),
+            0 => tr(cx, T::NoReferences).to_owned(),
+            1 => tr(cx, T::OneReference).to_owned(),
+            n => tr_fill(cx, T::References, &[("count", &n)]),
         };
         let rows = found.iter().enumerate().map(|(i, usage)| {
             let name = usage
@@ -257,7 +263,8 @@ impl WorkspaceView {
                                 .text_color(theme.text)
                                 .hover(move |s| s.bg(hover))
                                 .cursor_pointer()
-                                .child("Done")
+                                .whitespace_nowrap()
+                                .child(tr(cx, T::Done))
                                 .on_click(cx.listener(|this, _, _, cx| this.close_usages(cx))),
                         ),
                 )

@@ -19,6 +19,7 @@ use std::collections::HashMap;
 use std::ops::Range;
 
 use motion as m;
+use spectrum_i18n::editor::Key as T;
 
 /// The indent `>` and `<` add and take (the editor's four spaces).
 const SHIFT: &str = "    ";
@@ -32,12 +33,13 @@ pub enum VimMode {
 }
 
 impl VimMode {
-    pub fn label(self) -> &'static str {
+    /// The mode's name on the pill.
+    pub fn label(self) -> T {
         match self {
-            Self::Normal => "Normal",
-            Self::Insert => "Insert",
-            Self::Visual => "Visual",
-            Self::VisualLine => "Visual line",
+            Self::Normal => T::VimNormal,
+            Self::Insert => T::VimInsert,
+            Self::Visual => T::VimVisual,
+            Self::VisualLine => T::VimVisualLine,
         }
     }
 }
@@ -150,7 +152,8 @@ pub struct Vim {
     cursor: usize,
     /// `:`, `/` or `?` and what is typed after it.
     command: Option<String>,
-    pub(crate) message: Option<String>,
+    /// What the pill says after a command: its words and the command or pattern they name.
+    pub(crate) message: Option<(T, String)>,
     /// The keys of the change being made, and of the last one, for `.`.
     recording: Vec<String>,
     last_change: Vec<String>,

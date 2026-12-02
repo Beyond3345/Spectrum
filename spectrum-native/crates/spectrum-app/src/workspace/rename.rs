@@ -13,8 +13,9 @@ use gpui_kit::{
 use spectrum_editor::{EditKind, Transaction};
 use spectrum_lsp::lsp_types::{TextEdit, Uri};
 use spectrum_theme::SpectrumTheme;
+use spectrum_ui::i18n::editor::Key as T;
 use spectrum_ui::input::{Input, InputEvent, InputState};
-use spectrum_ui::{PillButton, Tone, sheet, sheet_actions, show_notice};
+use spectrum_ui::{PillButton, Tone, sheet, sheet_actions, show_notice, tr, tr_fill};
 use std::path::PathBuf;
 
 pub(super) struct RenameSheet {
@@ -68,7 +69,12 @@ impl WorkspaceView {
         cx: &mut Context<Self>,
     ) {
         if self.doc_server(ix).is_none() {
-            self.missing_server_notice(ix, "Rename", window, cx);
+            self.missing_server_notice(
+                ix,
+                spectrum_ui::i18n::editor::Key::RenameSymbol,
+                window,
+                cx,
+            );
             return;
         }
         let buffer = self.docs[ix].document.read(cx).buffer();
@@ -122,7 +128,11 @@ impl WorkspaceView {
             return;
         }
         let (rel, offset) = (sheet.rel.clone(), sheet.offset);
-        let label = format!("Before rename of “{}” to “{name}”", sheet.old);
+        let label = tr_fill(
+            cx,
+            T::RenameCheckpoint,
+            &[("old", &sheet.old), ("name", &name)],
+        );
         sheet.busy = true;
         let Some(ix) = self.doc_index(&rel) else {
             return;
@@ -139,7 +149,7 @@ impl WorkspaceView {
                 Ok(Ok(Some(edit))) => {
                     this.apply_rename(workspace_changes(edit), label, window, cx);
                 }
-                Ok(Ok(None)) => this.rename_failed("There’s nothing to rename here.".into(), cx),
+                Ok(Ok(None)) => this.rename_failed(tr(cx, T::NothingToRename).into(), cx),
                 Ok(Err(err)) => this.rename_failed(err.to_string(), cx),
                 Err(err) => this.rename_failed(err.to_string(), cx),
             });
@@ -179,6 +189,7 @@ impl WorkspaceView {
         let files = open.len() + closed.len();
         let saved = self.save_all(window, cx);
         let root = self.root.clone();
+        let locale = spectrum_ui::locale(cx);
         cx.spawn_in(window, async move |this, cx| {
             saved.await;
             let written = cx
@@ -189,13 +200,19 @@ impl WorkspaceView {
                         &label,
                         spectrum_git::history::Reason::Manual,
                     )
-                    .map_err(|e| format!("its checkpoint couldn’t be saved ({e})"))?;
+                    .map_err(|e| {
+                        spectrum_ui::i18n::Message::fill(
+                            T::RenameCheckpointFailed,
+                            locale,
+                            &[("error", &e)],
+                        )
+                    })?;
                     write_all(closed)
                 })
                 .await;
             let _ = this.update_in(cx, |this, window, cx| {
                 if let Err(err) = written {
-                    this.rename_failed(format!("Nothing was renamed: {err}"), cx);
+                    this.rename_failed(tr_fill(cx, T::NothingRenamed, &[("error", &err)]), cx);
                     return;
                 }
                 // the closed files are safely written: the open ones change in the editor
@@ -215,14 +232,16 @@ impl WorkspaceView {
                 this.cancel_rename(window, cx);
                 // ⇧F12's list named the old name on lines that have moved
                 this.usages = None;
-                let notice = spectrum_core::UserNotice::new(
-                    "Renamed",
-                    format!(
-                        "{places} {} in {files} {}.",
-                        if places == 1 { "place" } else { "places" },
-                        if files == 1 { "file" } else { "files" }
+                let detail = match (places, files) {
+                    (1, 1) => tr(cx, T::RenamedOnePlace).to_owned(),
+                    (_, 1) => tr_fill(cx, T::RenamedPlacesOneFile, &[("places", &places)]),
+                    _ => tr_fill(
+                        cx,
+                        T::RenamedPlacesFiles,
+                        &[("places", &places), ("files", &files)],
                     ),
-                );
+                };
+                let notice = spectrum_core::UserNotice::new(tr(cx, T::Renamed), detail);
                 show_notice(window, cx, &notice, Tone::Success);
                 this.reload_language_words(cx);
             });
@@ -254,26 +273,36 @@ impl WorkspaceView {
                         div()
                             .text_size(px(12.))
                             .text_color(theme.text_secondary)
-                            .child(format!(
-                                "Every use of “{}” in the project changes, the bibliography included. A “Before rename” checkpoint is saved first.",
-                                sheet_state.old
-                            )),
+                            .child(tr_fill(cx, T::RenameExplain, &[("name", &sheet_state.old)])),
                     )
                     .child(Input::new(&sheet_state.input))
-                    .children(sheet_state.error.clone().map(|e| {
-                        div().text_size(px(12.)).text_color(theme.red).child(e)
-                    })),
+                    .children(
+                        sheet_state
+                            .error
+                            .clone()
+                            .map(|e| div().text_size(px(12.)).text_color(theme.red).child(e)),
+                    ),
             )
             .child(sheet_actions([
-                PillButton::secondary("rename-cancel", "Cancel")
+                PillButton::secondary("rename-cancel", tr(cx, spectrum_ui::i18n::ui::Key::Cancel))
                     .on_click(cx.listener(|this, _, window, cx| this.cancel_rename(window, cx)))
                     .into_any_element(),
-                PillButton::primary("rename-ok", "Rename")
+                PillButton::primary("rename-ok", tr(cx, T::RenameSymbol))
                     .disabled(sheet_state.busy)
                     .on_click(cx.listener(|this, _, window, cx| this.finish_rename(window, cx)))
                     .into_any_element(),
             ]));
-        Some(sheet("rename-sheet", theme, 420., "Rename", dismiss, body).into_any_element())
+        Some(
+            sheet(
+                "rename-sheet",
+                theme,
+                420.,
+                tr(cx, T::RenameSymbol),
+                dismiss,
+                body,
+            )
+            .into_any_element(),
+        )
     }
 }
 

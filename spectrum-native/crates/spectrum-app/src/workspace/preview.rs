@@ -19,6 +19,9 @@ use spectrum_compile::{
 use spectrum_editor::{EditorView, FigurePiece, PreviewEvent};
 use spectrum_pdf::{PageColour, PdfEngine, PixelRect, RenderRequest, page_pixels};
 use spectrum_theme::SpectrumTheme;
+use spectrum_ui::i18n::editor::Key as T;
+use spectrum_ui::i18n::{Locale, Message as _};
+use spectrum_ui::tr;
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
@@ -111,14 +114,20 @@ fn crisp(width: u32, height: u32, rgba: Vec<u8>) -> Option<Arc<Image>> {
 
 /// The first page of `pdf` on white paper, drawn at `scale` logical pixels per point (the Jyutping sample).
 pub(crate) async fn draw_pdf_page(pdf: &Path, scale: f32) -> Result<Arc<Image>, String> {
-    draw(pdf, scale, PageColour::White).await
+    // ponytail: its errors stay en-AU until the Jyutping sample passes the UI's locale
+    draw(pdf, scale, PageColour::White, Locale::EnAu).await
 }
 
 /// The first page of `pdf`, drawn at `scale` logical pixels per point (twice that in pixels).
-async fn draw(pdf: &Path, scale: f32, colour: PageColour) -> Result<Arc<Image>, String> {
+async fn draw(
+    pdf: &Path,
+    scale: f32,
+    colour: PageColour,
+    locale: Locale,
+) -> Result<Arc<Image>, String> {
     let engine = PdfEngine::shared().map_err(|e| e.to_string())?;
     let doc = engine.open(pdf).await.map_err(|e| e.to_string())?;
-    let size = *doc.pages.first().ok_or("The preview has no page.")?;
+    let size = *doc.pages.first().ok_or(T::PreviewNoPage.text(locale))?;
     let (width, height) = page_pixels(size, scale * 2.);
     let drawn = engine
         .render(RenderRequest {
@@ -139,7 +148,7 @@ async fn draw(pdf: &Path, scale: f32, colour: PageColour) -> Result<Arc<Image>, 
         .map_err(|e| e.to_string())?
         .into_iter()
         .next()
-        .ok_or("The preview drew nothing.")?;
+        .ok_or(T::PreviewDrewNothing.text(locale))?;
     let mut rgba = bitmap.bgra;
     for px in rgba.as_chunks_mut::<4>().0 {
         px.swap(0, 2);
@@ -147,23 +156,23 @@ async fn draw(pdf: &Path, scale: f32, colour: PageColour) -> Result<Arc<Image>, 
     image::RgbaImage::from_raw(bitmap.rect.width, bitmap.rect.height, rgba)
         .map(trim)
         .and_then(|t| crisp(t.width(), t.height(), t.into_raw()))
-        .ok_or_else(|| "The preview couldn’t be drawn.".to_owned())
+        .ok_or_else(|| T::PreviewNotDrawn.text(locale).to_owned())
 }
 
 /// "No preview: …" from a failed preview compile: its first error, short.
-fn note_of(outcome: &spectrum_compile::CompileOutcome) -> String {
+fn note_of(outcome: &spectrum_compile::CompileOutcome, locale: Locale) -> String {
     let why = outcome
         .diagnostics
         .iter()
         .find(|d| d.severity == Severity::Error)
         .map(|d| d.message.clone())
         .or_else(|| outcome.error.clone())
-        .unwrap_or_else(|| "it didn’t compile.".to_owned());
+        .unwrap_or_else(|| T::DidntCompile.text(locale).to_owned());
     let mut why: String = why.chars().take(140).collect();
-    if why.ends_with('.') {
+    if why.ends_with(['.', '。']) {
         why.pop();
     }
-    format!("No preview: {why}.")
+    T::NoPreviewSentence.fill(locale, &[("why", &why)])
 }
 
 fn rgb(colour: gpui_kit::Hsla) -> Rgb {
@@ -246,6 +255,7 @@ impl WorkspaceView {
         let cancel = CancelToken::new();
         self.previews.maths_cancel = Some(cancel.clone());
         let tools = toolchain(cx);
+        let locale = spectrum_ui::locale(cx);
         let editor = editor.downgrade();
         self.previews.maths_task = Some(cx.spawn_in(window, async move |this, cx| {
             let read = cx
@@ -291,19 +301,19 @@ impl WorkspaceView {
                         compile_preview(&tools, &root, &main_rel, &document, engine, &out, &cancel)
                             .await;
                     match &outcome.pdf {
-                        Some(pdf) => draw(pdf, MATHS_SCALE, PageColour::White)
+                        Some(pdf) => draw(pdf, MATHS_SCALE, PageColour::White, locale)
                             .await
                             .map(Rendered::Image),
                         None if cancel.is_cancelled() => Err(String::new()),
-                        None => Ok(Rendered::Note(note_of(&outcome))),
+                        None => Ok(Rendered::Note(note_of(&outcome, locale))),
                     }
                 })
                 .await;
                 match compiled {
                     Ok(Ok(shown)) => shown,
                     Ok(Err(why)) if why.is_empty() => return,
-                    Ok(Err(why)) => Rendered::Note(format!("No preview: {why}")),
-                    Err(err) => Rendered::Note(format!("No preview: {err}")),
+                    Ok(Err(why)) => Rendered::Note(T::NoPreview.fill(locale, &[("why", &why)])),
+                    Err(err) => Rendered::Note(T::NoPreview.fill(locale, &[("why", &err)])),
                 }
             };
             let _ = this.update(cx, |this, cx| {
@@ -335,7 +345,7 @@ impl WorkspaceView {
             self.previews.figure = Some(FigurePreview {
                 rel: rel.to_path_buf(),
                 name: piece.name.clone(),
-                shown: Some(Rendered::Note("This is too long to preview.".to_owned())),
+                shown: Some(Rendered::Note(tr(cx, T::TooLongToPreview).to_owned())),
                 busy: false,
             });
             cx.notify();
@@ -367,6 +377,7 @@ impl WorkspaceView {
         let cancel = CancelToken::new();
         self.previews.figure_cancel = Some(cancel.clone());
         let tools = toolchain(cx);
+        let locale = spectrum_ui::locale(cx);
         let saved = self.save_all(window, cx);
         self.previews.figure_task = Some(cx.spawn_in(window, async move |this, cx| {
             saved.await;
@@ -375,28 +386,30 @@ impl WorkspaceView {
                 .spawn(async move { std::fs::read_to_string(main_file).ok() })
                 .await;
             let shown = match tex.as_deref().and_then(|tex| preview_document(tex, &text)) {
-                None => Rendered::Note(format!(
-                    "No preview: “{}” has no \\documentclass and \\begin{{document}} to take a preamble from.",
-                    super::compile::slashed(&main)
-                )),
+                None => Rendered::Note(
+                    T::NoPreamble.fill(locale, &[("file", &super::compile::slashed(&main))]),
+                ),
                 Some(document) => {
                     let Some(tools) = tools.await else { return };
                     let out = preview_dir(&cache, "figure");
                     let compiled = spawn_tokio(async move {
                         let outcome =
-                            compile_preview(&tools, &root, &main, &document, engine, &out, &cancel).await;
+                            compile_preview(&tools, &root, &main, &document, engine, &out, &cancel)
+                                .await;
                         match &outcome.pdf {
-                            Some(pdf) => draw(pdf, FIGURE_SCALE, paper).await.map(Rendered::Image),
+                            Some(pdf) => draw(pdf, FIGURE_SCALE, paper, locale)
+                                .await
+                                .map(Rendered::Image),
                             None if cancel.is_cancelled() => Err(String::new()),
-                            None => Ok(Rendered::Note(note_of(&outcome))),
+                            None => Ok(Rendered::Note(note_of(&outcome, locale))),
                         }
                     })
                     .await;
                     match compiled {
                         Ok(Ok(shown)) => shown,
                         Ok(Err(why)) if why.is_empty() => return,
-                        Ok(Err(why)) => Rendered::Note(format!("No preview: {why}")),
-                        Err(err) => Rendered::Note(format!("No preview: {err}")),
+                        Ok(Err(why)) => Rendered::Note(T::NoPreview.fill(locale, &[("why", &why)])),
+                        Err(err) => Rendered::Note(T::NoPreview.fill(locale, &[("why", &err)])),
                     }
                 }
             };
@@ -469,9 +482,9 @@ impl WorkspaceView {
         let figure = self.previews.figure.as_ref()?;
         let hover = theme.bg_hover;
         let title = if figure.name == "selection" {
-            "Preview of the selection".to_owned()
+            tr(cx, T::PreviewOfSelection).to_owned()
         } else {
-            format!("Preview of {}", figure.name)
+            spectrum_ui::tr_fill(cx, T::PreviewOf, &[("name", &figure.name)])
         };
         let body: AnyElement = match &figure.shown {
             Some(Rendered::Image(image)) => img(ImageSource::Image(image.clone()))
@@ -487,7 +500,7 @@ impl WorkspaceView {
             None => div()
                 .text_size(px(12.))
                 .text_color(theme.text_tertiary)
-                .child("Compiling…")
+                .child(tr(cx, T::Compiling))
                 .into_any_element(),
         };
         Some(
@@ -514,7 +527,11 @@ impl WorkspaceView {
                                 .child(title),
                         )
                         .when(figure.busy && figure.shown.is_some(), |d| {
-                            d.child(div().text_color(theme.text_tertiary).child("Compiling…"))
+                            d.child(
+                                div()
+                                    .text_color(theme.text_tertiary)
+                                    .child(tr(cx, T::Compiling)),
+                            )
                         })
                         .child(
                             div()

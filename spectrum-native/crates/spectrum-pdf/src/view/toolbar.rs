@@ -11,9 +11,10 @@ use gpui_kit::{
     SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::*, px, svg,
 };
 use spectrum_theme::SpectrumTheme;
+use spectrum_ui::i18n::pdf::Key as T;
 use spectrum_ui::input::Input;
 use spectrum_ui::menu::PopupMenuItem;
-use spectrum_ui::{IconLabel as _, Segmented, icon_menu_button, pane_bar};
+use spectrum_ui::{IconLabel as _, Segmented, icon_menu_button, pane_bar, tr};
 
 /// Below these pane widths the zoom pill, then the fit switch, go into the ··· menu.
 const ZOOM_FROM: f32 = 360.;
@@ -87,7 +88,7 @@ impl PdfPanel {
                     tool_button(
                         "pdf-sidebar",
                         "icons/ui/sidebar.svg",
-                        "Toggle sidebar",
+                        tr(cx, T::ToggleSidebar),
                         theme,
                         on(|p, cx| p.set_sidebar(!p.sidebar_open, p.sidebar_tab, cx)),
                     )
@@ -117,7 +118,12 @@ impl PdfPanel {
                 )
             })
             .when(!shown, |bar| {
-                bar.child(div().pl(px(4.)).child("No PDF yet"))
+                bar.child(
+                    div()
+                        .pl(px(4.))
+                        .whitespace_nowrap()
+                        .child(tr(cx, T::NoPdfYet)),
+                )
             })
             .child(div().flex_1().min_w(px(4.)))
             .when(shown && show_zoom, |bar| {
@@ -135,7 +141,7 @@ impl PdfPanel {
                         .child(tool_button(
                             "pdf-zoom-out",
                             "icons/ui/pdf-zoom-out.svg",
-                            "Zoom out",
+                            tr(cx, T::ZoomOut),
                             theme,
                             on(|p, cx| p.step(-1, cx)),
                         ))
@@ -151,7 +157,7 @@ impl PdfPanel {
                         .child(tool_button(
                             "pdf-zoom-in",
                             "icons/ui/pdf-zoom-in.svg",
-                            "Zoom in",
+                            tr(cx, T::ZoomIn),
                             theme,
                             on(|p, cx| p.step(1, cx)),
                         )),
@@ -173,8 +179,8 @@ impl PdfPanel {
                         )
                         .child(
                             Segmented::new("pdf-fit")
-                                .item("Fit width")
-                                .item("Fit page")
+                                .item(tr(cx, T::FitWidth))
+                                .item(tr(cx, T::FitPage))
                                 .selected(fit)
                                 .on_select(move |&ix, _, cx| {
                                     let zoom = if ix == 0 {
@@ -212,12 +218,13 @@ impl PdfPanel {
                 bar.child(
                     div().flex_none().child(icon_menu_button(
                         "pdf-more",
-                        "More PDF actions",
+                        tr(cx, T::MoreActions),
                         svg()
                             .path("icons/ellipsis.svg")
                             .size(px(15.))
                             .text_color(theme.text_secondary),
-                        move |menu, _, _| {
+                        move |menu, _, cx| {
+                            let t = |key| tr(cx, key);
                             let w = menu_entity.clone();
                             let act =
                                 move |f: fn(&mut PdfPanel, &mut Window, &mut Context<PdfPanel>)| {
@@ -229,22 +236,22 @@ impl PdfPanel {
                                 }
                                 };
                             let mut menu = menu
-                                .item(PopupMenuItem::new("Find in PDF").on_click(act(
+                                .item(PopupMenuItem::new(t(T::FindInPdf)).on_click(act(
                                     |p, w, cx| {
                                         p.open_find(w, cx);
                                     },
                                 )))
                                 .item(
-                                    PopupMenuItem::new("Two-page view")
+                                    PopupMenuItem::new(t(T::TwoPageView))
                                         .checked(spread)
                                         .on_click(act(|p, _, cx| p.set_spread(!p.spread, cx))),
                                 )
                                 .item(
-                                    PopupMenuItem::new("Presentation mode")
+                                    PopupMenuItem::new(t(T::PresentationMode))
                                         .on_click(act(|p, _, cx| p.present(cx))),
                                 )
                                 .item(
-                                    PopupMenuItem::new("Page thumbnails")
+                                    PopupMenuItem::new(t(T::PageThumbnails))
                                         .checked(sidebar_on && tab == SidebarTab::Pages)
                                         .on_click(act(|p, _, cx| {
                                             let on = !(p.sidebar_open
@@ -256,11 +263,11 @@ impl PdfPanel {
                                 menu = menu
                                     .separator()
                                     .item(
-                                        PopupMenuItem::new("Zoom in")
+                                        PopupMenuItem::new(t(T::ZoomIn))
                                             .on_click(act(|p, _, cx| p.step(1, cx))),
                                     )
                                     .item(
-                                        PopupMenuItem::new("Zoom out")
+                                        PopupMenuItem::new(t(T::ZoomOut))
                                             .on_click(act(|p, _, cx| p.step(-1, cx))),
                                     );
                             }
@@ -268,14 +275,18 @@ impl PdfPanel {
                                 menu = menu
                                     .separator()
                                     .item(
-                                        PopupMenuItem::new("Fit width").checked(fit == 0).on_click(
-                                            act(|p, _, cx| p.set_zoom(Zoom::FitWidth, cx)),
-                                        ),
+                                        PopupMenuItem::new(t(T::FitWidth))
+                                            .checked(fit == 0)
+                                            .on_click(act(|p, _, cx| {
+                                                p.set_zoom(Zoom::FitWidth, cx);
+                                            })),
                                     )
                                     .item(
-                                        PopupMenuItem::new("Fit page").checked(fit == 1).on_click(
-                                            act(|p, _, cx| p.set_zoom(Zoom::FitPage, cx)),
-                                        ),
+                                        PopupMenuItem::new(t(T::FitPage))
+                                            .checked(fit == 1)
+                                            .on_click(act(|p, _, cx| {
+                                                p.set_zoom(Zoom::FitPage, cx);
+                                            })),
                                     );
                             }
                             menu
