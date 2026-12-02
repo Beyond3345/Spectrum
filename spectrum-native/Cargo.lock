@@ -9485,7 +9485,7 @@ dependencies = [
 
 [[package]]
 name = "spectrum-ai"
-version = "3.0.1"
+version = "3.0.2"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -9513,7 +9513,7 @@ dependencies = [
 
 [[package]]
 name = "spectrum-app"
-version = "3.0.1"
+version = "3.0.2"
 dependencies = [
  "base64 0.22.1",
  "block2 0.6.2",
@@ -9560,7 +9560,7 @@ dependencies = [
 
 [[package]]
 name = "spectrum-checkers"
-version = "3.0.1"
+version = "3.0.2"
 dependencies = [
  "cc",
  "futures",
@@ -9581,7 +9581,7 @@ dependencies = [
 
 [[package]]
 name = "spectrum-compile"
-version = "3.0.1"
+version = "3.0.2"
 dependencies = [
  "encoding_rs",
  "flate2",
@@ -9601,7 +9601,7 @@ dependencies = [
 
 [[package]]
 name = "spectrum-convert"
-version = "3.0.1"
+version = "3.0.2"
 dependencies = [
  "fancy-regex",
  "regex",
@@ -9620,7 +9620,7 @@ dependencies = [
 
 [[package]]
 name = "spectrum-core"
-version = "3.0.1"
+version = "3.0.2"
 dependencies = [
  "base64 0.22.1",
  "directories",
@@ -9655,7 +9655,7 @@ dependencies = [
 
 [[package]]
 name = "spectrum-diagram"
-version = "3.0.1"
+version = "3.0.2"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -9682,7 +9682,7 @@ dependencies = [
 
 [[package]]
 name = "spectrum-editor"
-version = "3.0.1"
+version = "3.0.2"
 dependencies = [
  "cc",
  "codebook-tree-sitter-latex",
@@ -9707,7 +9707,7 @@ dependencies = [
 
 [[package]]
 name = "spectrum-git"
-version = "3.0.1"
+version = "3.0.2"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -9731,7 +9731,7 @@ dependencies = [
 
 [[package]]
 name = "spectrum-lsp"
-version = "3.0.1"
+version = "3.0.2"
 dependencies = [
  "lsp-types",
  "parking_lot",
@@ -9746,7 +9746,7 @@ dependencies = [
 
 [[package]]
 name = "spectrum-pdf"
-version = "3.0.1"
+version = "3.0.2"
 dependencies = [
  "crossbeam-channel",
  "futures",
@@ -9763,7 +9763,7 @@ dependencies = [
 
 [[package]]
 name = "spectrum-references"
-version = "3.0.1"
+version = "3.0.2"
 dependencies = [
  "fancy-regex",
  "futures",
@@ -9788,7 +9788,7 @@ dependencies = [
 
 [[package]]
 name = "spectrum-theme"
-version = "3.0.1"
+version = "3.0.2"
 dependencies = [
  "gpui-kit",
  "serde_json",
@@ -9797,7 +9797,7 @@ dependencies = [
 
 [[package]]
 name = "spectrum-tools"
-version = "3.0.1"
+version = "3.0.2"
 dependencies = [
  "futures",
  "serde",
@@ -9810,7 +9810,7 @@ dependencies = [
 
 [[package]]
 name = "spectrum-ui"
-version = "3.0.1"
+version = "3.0.2"
 dependencies = [
  "gpui-kit",
  "nucleo-matcher",
@@ -9821,7 +9821,7 @@ dependencies = [
 
 [[package]]
 name = "spectrum-win-sandbox"
-version = "3.0.1"
+version = "3.0.2"
 dependencies = [
  "base64 0.22.1",
  "serde",
@@ -9833,7 +9833,7 @@ dependencies = [
 
 [[package]]
 name = "spectrum-win-setup"
-version = "3.0.1"
+version = "3.0.2"
 dependencies = [
  "embed-resource",
  "sha2 0.11.2",
@@ -9847,7 +9847,7 @@ dependencies = [
 
 [[package]]
 name = "spectrum-xtask"
-version = "3.0.1"
+version = "3.0.2"
 dependencies = [
  "anyhow",
  "base64 0.22.1",

@@ -2,6 +2,12 @@
 
 This file records the changes in Spectrum. Version 1.0.0 is the first release of the fork, so its entries are given relative to the last state of [OpenPrism](https://github.com/OpenDCAI/OpenPrism) in February 2026.
 
+## 3.0.2 (2 December 2026)
+
+### Fixed
+
+- Windows: in-app self-update now succeeds and relaunches when Spectrum is installed in `%LOCALAPPDATA%\Spectrum` (the default 2.8.x upgrade folder) instead of refusing the folder as protected app data; setup logs and `--remove-data` now target `%LOCALAPPDATA%\com.beyond3345.spectrum`
+
 ## 3.0.1 (2 December 2026)
 
 ### Fixed
