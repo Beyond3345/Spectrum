@@ -869,6 +869,12 @@ impl ShellView {
                 }
             }
             SettingsEvent::Close => self.close_settings(window, cx),
+            SettingsEvent::ShowProjects => {
+                self.close_settings(window, cx);
+                if !matches!(self.screen, Screen::Home(_)) {
+                    self.show_home(window, cx);
+                }
+            }
             SettingsEvent::ShowSetupPage => {
                 self.close_settings(window, cx);
                 self.show_first_run(window, cx);

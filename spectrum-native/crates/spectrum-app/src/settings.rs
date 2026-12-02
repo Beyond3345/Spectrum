@@ -37,7 +37,9 @@ use spectrum_core::{AppPaths, UserNotice};
 use spectrum_i18n::settings::Key as S;
 use spectrum_theme::SpectrumTheme;
 use spectrum_ui::input::{Input, InputEvent, InputState, TextareaState};
-use spectrum_ui::{SpectrumIcon, TITLE_BAR_HEIGHT, TitleBar, Tone, icon, show_notice, tr};
+use spectrum_ui::{
+    IconButton, SpectrumIcon, TITLE_BAR_HEIGHT, TitleBar, Tone, icon, show_notice, tr,
+};
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -54,6 +56,7 @@ pub enum SettingsEvent {
     /// The settings as now saved: apply them.
     Changed(Box<AppSettings>),
     Close,
+    ShowProjects,
     ShowSetupPage,
 }
 
@@ -603,6 +606,13 @@ impl Render for SettingsView {
                     .text_size(px(12.))
                     .font_weight(FontWeight::BOLD)
                     .text_color(theme.text)
+                    .child(
+                        IconButton::plain("settings-home", SpectrumIcon::Home, &theme)
+                            .tooltip(tr(cx, spectrum_i18n::shell::Key::TipProjects))
+                            .on_click(
+                                cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::ShowProjects)),
+                            ),
+                    )
                     .child(icon(SpectrumIcon::Settings, 14., theme.text_tertiary))
                     .child(tr(cx, S::Title)),
             )
