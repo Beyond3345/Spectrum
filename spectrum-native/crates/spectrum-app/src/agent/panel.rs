@@ -594,9 +594,12 @@ impl AgentPanel {
             self.thread.title = thread::title_of(&first.content);
         }
         let (root, copy, base) = (self.root.clone(), self.thread.clone(), self.base.clone());
+        let locale = spectrum_ui::locale(cx);
         cx.spawn(async move |this, cx| {
             let saved = cx
-                .background_spawn(async move { thread::save(&root, &copy, base.as_deref()) })
+                .background_spawn(
+                    async move { thread::save(&root, &copy, base.as_deref(), locale) },
+                )
                 .await;
             let _ = this.update(cx, |this, cx| match saved {
                 Ok(saved) => {

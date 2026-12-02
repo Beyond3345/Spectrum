@@ -396,8 +396,13 @@ pub fn load(root: &Path, id: &str, locale: Locale) -> Result<Thread, String> {
 /// Saves a thread. Saved elsewhere since `base` (another computer, through a sync app), the messages
 /// there stay and this copy's new ones go after them, as chats only ever gain messages; the thread as
 /// saved is returned.
-pub fn save(root: &Path, thread: &Thread, base: Option<&str>) -> Result<Thread, String> {
-    let file = chat_file(root, &thread.id, Locale::EnAu)?;
+pub fn save(
+    root: &Path,
+    thread: &Thread,
+    base: Option<&str>,
+    locale: Locale,
+) -> Result<Thread, String> {
+    let file = chat_file(root, &thread.id, locale)?;
     let mut thread = thread.clone();
     if let Ok(disk) = std::fs::read(&file).map(|b| serde_json::from_slice::<Thread>(&b))
         && let Ok(disk) = disk
@@ -408,7 +413,7 @@ pub fn save(root: &Path, thread: &Thread, base: Option<&str>) -> Result<Thread, 
     }
     let data = serde_json::to_vec(&thread).map_err(|e| e.to_string())?;
     if data.len() > MAX_CHAT_BYTES {
-        return Err("This thread is too large to save (over 5 MB). Start a new thread.".into());
+        return Err(T::ThreadTooLarge.text(locale).into());
     }
     if let Some(dir) = file.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;

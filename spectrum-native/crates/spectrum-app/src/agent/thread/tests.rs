@@ -114,7 +114,7 @@ fn threads_save_list_and_merge() {
         messages: vec![ChatMessage::new(true, "Fix it", None)],
         ..Thread::default()
     };
-    let saved = save(root, &thread, None).expect("saved");
+    let saved = save(root, &thread, None, Locale::EnAu).expect("saved");
     let base = saved.updated_at.clone();
     // another computer adds a message meanwhile
     let mut other = saved.clone();
@@ -122,11 +122,11 @@ fn threads_save_list_and_merge() {
         .messages
         .push(ChatMessage::new(false, "From the other one", None));
     other.updated_at = "2099-01-01T00:00:00.000Z".into();
-    save(root, &other, Some(&base)).expect("other saved");
+    save(root, &other, Some(&base), Locale::EnAu).expect("other saved");
     thread
         .messages
         .push(ChatMessage::new(false, "From this one", None));
-    let merged = save(root, &thread, Some(&base)).expect("merged");
+    let merged = save(root, &thread, Some(&base), Locale::EnAu).expect("merged");
     assert_eq!(merged.messages.len(), 3);
     let listed = list(root, Locale::EnAu);
     assert_eq!(listed.len(), 1);

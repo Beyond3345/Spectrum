@@ -581,5 +581,6 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::LeaveOut => "排除",
         Key::Reading => "正在讀取⋯",
         Key::ProjectInstructions => "專案指示",
+        Key::ThreadTooLarge => "這個對話串太大，無法儲存（超過 5 MB）。請開始新的對話串。",
     })
 }

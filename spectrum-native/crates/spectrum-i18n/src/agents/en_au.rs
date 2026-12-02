@@ -604,5 +604,6 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::LeaveOut => "Leave out",
         Key::Reading => "Reading…",
         Key::ProjectInstructions => "Project instructions",
+        Key::ThreadTooLarge => "This thread is too large to save (over 5 MB). Start a new thread.",
     }
 }

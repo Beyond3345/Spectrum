@@ -968,5 +968,7 @@ crate::area! {
         Reading,
         /// The sheet's title.
         ProjectInstructions,
+        /// A thread that couldn't be saved.
+        ThreadTooLarge,
     }
 }

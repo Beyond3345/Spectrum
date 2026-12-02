@@ -334,7 +334,7 @@ fn history_finds_chats_by_title_and_deletes_one_from_its_row(cx: &mut TestAppCon
             }],
             ..Thread::default()
         };
-        thread::save(&root, &chat, None).unwrap();
+        thread::save(&root, &chat, None, spectrum_ui::Locale::EnAu).unwrap();
     }
     let listed = thread::list_chats(&root, Locale::EnAu);
     assert!(listed.iter().any(|s| s.id == "c2" && s.references));

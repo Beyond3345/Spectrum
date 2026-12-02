@@ -145,9 +145,12 @@ impl AssistantPanel {
         }
         t.updated_at = now;
         let (chat, base) = (t.clone(), self.chats.base.clone());
+        let locale = spectrum_ui::locale(cx);
         cx.spawn(async move |this, cx| {
             let saved = cx
-                .background_spawn(async move { thread::save(&root, &chat, base.as_deref()) })
+                .background_spawn(
+                    async move { thread::save(&root, &chat, base.as_deref(), locale) },
+                )
                 .await;
             let _ = this.update(cx, |this, cx| {
                 match saved {
