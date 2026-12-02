@@ -1,0 +1,25 @@
+[package]
+name = "spectrum-i18n"
+description = "The UI's languages: en-AU and zh-TW tables per area, and the system's language."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+serde = { workspace = true, features = ["derive"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# NSLocale.preferredLanguages, for Auto
+objc2-foundation = { workspace = true, features = ["NSArray", "NSLocale"] }
+
+[target.'cfg(windows)'.dependencies]
+# GetUserPreferredUILanguages, for Auto
+windows-sys = { workspace = true, features = ["Win32_Globalization"] }
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

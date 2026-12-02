@@ -1,0 +1,449 @@
+//! The UI's languages: English (Australia) and Traditional Chinese (Taiwan).
+//!
+//! Every string the UI shows lives here, in one module per area of the app (`ui`, `shell`,
+//! `settings`, …). Each area has its own key enum and one table file per locale (`en_au.rs`,
+//! `zh_tw.rs`), so sessions translating different areas never edit the same file. Views never
+//! branch on the locale: they look a key up (`key.text(locale)`, or `spectrum_ui::tr(cx, key)`)
+//! and fill a template's `{name}` placeholders with [`Message::fill`].
+//!
+//! `GLOSSARY.md` beside this crate holds the zh-TW terms and style rules every area follows.
+
+use serde::{Deserialize, Serialize};
+use std::fmt::{Display, Write as _};
+
+/// Declares an area's key enum and wires it to the area's `en_au` and `zh_tw` table modules
+/// (`en_au::text(key) -> &'static str`, exhaustive; `zh_tw::text(key) -> Option<&'static str>`,
+/// `None` falling back to en-AU). It also gives the area its coverage, placeholder and style
+/// tests, so a new area is checked without being listed anywhere.
+macro_rules! area {
+    ($(#[$meta:meta])* $vis:vis enum $name:ident { $($(#[$vmeta:meta])* $variant:ident),* $(,)? }) => {
+        $(#[$meta])*
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        $vis enum $name { $($(#[$vmeta])* $variant,)* }
+
+        impl $crate::Message for $name {
+            const ALL: &'static [Self] = &[$(Self::$variant,)*];
+
+            fn entry(self, locale: $crate::Locale) -> Option<&'static str> {
+                match locale {
+                    $crate::Locale::EnAu => Some(en_au::text(self)),
+                    $crate::Locale::ZhTw => zh_tw::text(self),
+                }
+            }
+        }
+
+        #[cfg(test)]
+        mod area_tests {
+            #[test]
+            fn every_key_has_text_in_every_locale() {
+                $crate::checks::coverage(<super::$name as $crate::Message>::ALL);
+            }
+
+            #[test]
+            fn translations_keep_the_placeholders() {
+                $crate::checks::placeholders(<super::$name as $crate::Message>::ALL);
+            }
+
+            #[test]
+            fn zh_tw_follows_the_glossary_style() {
+                $crate::checks::zh_tw_style(<super::$name as $crate::Message>::ALL);
+            }
+        }
+    };
+}
+pub(crate) use area;
+
+mod system;
+
+pub mod agents;
+pub mod diagram;
+pub mod editor;
+pub mod notices;
+pub mod pdf;
+pub mod research;
+pub mod settings;
+pub mod setup;
+pub mod shell;
+pub mod ui;
+
+pub use system::system_languages;
+
+/// The language picked in Settings, as `settings.json` keeps it (`uiLanguage`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+pub enum UiLanguage {
+    /// The system's: the first language in its list that Spectrum has.
+    #[default]
+    #[serde(rename = "auto")]
+    Auto,
+    #[serde(rename = "en-AU")]
+    EnAu,
+    #[serde(rename = "zh-TW")]
+    ZhTw,
+}
+
+impl UiLanguage {
+    pub const ALL: [UiLanguage; 3] = [UiLanguage::Auto, UiLanguage::EnAu, UiLanguage::ZhTw];
+
+    /// The locale this choice shows: Auto asks `system` for the system's languages (BCP 47 tags,
+    /// most preferred first; [`system_languages`] in the app) only when it is the choice.
+    pub fn resolve(self, system: impl FnOnce() -> Vec<String>) -> Locale {
+        match self {
+            UiLanguage::Auto => Locale::from_system(&system()),
+            UiLanguage::EnAu => Locale::EnAu,
+            UiLanguage::ZhTw => Locale::ZhTw,
+        }
+    }
+}
+
+/// A language the UI is shown in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum Locale {
+    #[default]
+    EnAu,
+    ZhTw,
+}
+
+impl Locale {
+    pub const ALL: [Locale; 2] = [Locale::EnAu, Locale::ZhTw];
+
+    /// Where a key this locale's table leaves out is looked up next. A regional variant (say
+    /// zh-HK over zh-TW) supplies only the strings that differ.
+    pub fn fallback(self) -> Option<Locale> {
+        match self {
+            Locale::EnAu => None,
+            Locale::ZhTw => Some(Locale::EnAu),
+        }
+    }
+
+    /// The BCP 47 tag: `en-AU`, `zh-TW`.
+    pub fn tag(self) -> &'static str {
+        match self {
+            Locale::EnAu => "en-AU",
+            Locale::ZhTw => "zh-TW",
+        }
+    }
+
+    /// The language's own name, the same in every locale (the Settings choice a reader of that
+    /// language looks for).
+    pub fn native_name(self) -> &'static str {
+        match self {
+            Locale::EnAu => "English (Australia)",
+            Locale::ZhTw => "繁體中文（台灣）",
+        }
+    }
+
+    /// What a file name carries for this locale, as the zh-TW snapshots do: `""` for en-AU,
+    /// `"-zh-tw"`.
+    pub fn file_suffix(self) -> &'static str {
+        match self {
+            Locale::EnAu => "",
+            Locale::ZhTw => "-zh-tw",
+        }
+    }
+
+    /// A tag Spectrum has a locale for (`zh-TW`, `zh_Hant_HK`, `en`, `EN-au`), `None` for one it
+    /// hasn't (French, Simplified Chinese).
+    pub fn from_tag(tag: &str) -> Option<Locale> {
+        let lower = tag.trim().to_ascii_lowercase().replace('_', "-");
+        let mut parts = lower.split('-');
+        let language = parts.next()?;
+        let rest: Vec<&str> = parts.collect();
+        let has = |sub: &str| rest.contains(&sub);
+        match language {
+            "en" => Some(Locale::EnAu),
+            // Traditional script, or a region that writes it; plain `zh` is usually Simplified
+            "zh" if has("hant") || (!has("hans") && ["tw", "hk", "mo"].iter().any(|r| has(r))) => {
+                Some(Locale::ZhTw)
+            }
+            // Cantonese readers write Traditional unless the tag says otherwise
+            "yue" if !has("hans") => Some(Locale::ZhTw),
+            _ => None,
+        }
+    }
+
+    /// Auto's locale: the first of the system's languages (most preferred first) that Spectrum has,
+    /// else en-AU.
+    pub fn from_system(tags: &[String]) -> Locale {
+        tags.iter()
+            .find_map(|t| Locale::from_tag(t))
+            .unwrap_or(Locale::EnAu)
+    }
+}
+
+/// An area's key: one variant per string, its words kept in each locale's table.
+pub trait Message: Copy + std::fmt::Debug + 'static {
+    /// Every key of the area, in declaration order.
+    const ALL: &'static [Self];
+
+    /// The entry in `locale`'s own table; `None` leaves it to [`Locale::fallback`].
+    fn entry(self, locale: Locale) -> Option<&'static str>;
+
+    /// The words in `locale`, from its own table or the nearest fallback's.
+    fn text(self, locale: Locale) -> &'static str {
+        let mut at = Some(locale);
+        while let Some(l) = at {
+            if let Some(text) = self.entry(l).filter(|t| !t.is_empty()) {
+                return text;
+            }
+            at = l.fallback();
+        }
+        ""
+    }
+
+    /// A template's words with each `{name}` replaced by its value in `args`.
+    fn fill(self, locale: Locale, args: &[(&str, &dyn Display)]) -> String {
+        fill(self.text(locale), args)
+    }
+}
+
+/// `template` with each `{name}` that `args` names replaced by its value. Braces that name no
+/// argument (LaTeX's `{document}`) stay as they are.
+pub fn fill(template: &str, args: &[(&str, &dyn Display)]) -> String {
+    let mut out = String::with_capacity(template.len() + 16);
+    let mut rest = template;
+    while let Some(open) = rest.find('{') {
+        out.push_str(&rest[..open]);
+        let after = &rest[open + 1..];
+        let named = after.find('}').and_then(|close| {
+            let name = &after[..close];
+            args.iter()
+                .find(|(n, _)| *n == name)
+                .map(|(_, value)| (close, *value))
+        });
+        if let Some((close, value)) = named {
+            let _ = write!(out, "{value}");
+            rest = &after[close + 1..];
+        } else {
+            out.push('{');
+            rest = after;
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// The `{name}` placeholders in `text`, sorted (names are ASCII letters, digits and `_`).
+pub fn placeholders(text: &str) -> Vec<&str> {
+    let mut names = Vec::new();
+    let mut rest = text;
+    while let Some(open) = rest.find('{') {
+        let after = &rest[open + 1..];
+        match after.find(['}', '{']) {
+            Some(close) if after.as_bytes()[close] == b'}' => {
+                let name = &after[..close];
+                if !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                {
+                    names.push(name);
+                }
+                rest = &after[close + 1..];
+            }
+            _ => rest = after,
+        }
+    }
+    names.sort_unstable();
+    names
+}
+
+/// The checks every area's tests run (generated by `area!`).
+#[cfg(test)]
+pub(crate) mod checks {
+    use super::{Locale, Message};
+
+    pub(crate) fn coverage<K: Message>(keys: &[K]) {
+        assert!(!keys.is_empty(), "an area with no keys");
+        for &key in keys {
+            assert!(
+                key.entry(Locale::EnAu)
+                    .is_some_and(|t| !t.trim().is_empty()),
+                "{key:?} has no en-AU words"
+            );
+            for locale in Locale::ALL {
+                if let Some(own) = key.entry(locale) {
+                    assert!(
+                        !own.trim().is_empty(),
+                        "{key:?} is empty in {}: leave it out to fall back instead",
+                        locale.tag()
+                    );
+                }
+                assert!(
+                    !key.text(locale).trim().is_empty(),
+                    "{key:?} has no words in {}",
+                    locale.tag()
+                );
+            }
+        }
+    }
+
+    pub(crate) fn placeholders<K: Message>(keys: &[K]) {
+        for &key in keys {
+            let english = super::placeholders(key.text(Locale::EnAu));
+            for locale in Locale::ALL {
+                if let Some(own) = key.entry(locale) {
+                    assert_eq!(
+                        super::placeholders(own),
+                        english,
+                        "{key:?}'s placeholders in {} differ from en-AU's",
+                        locale.tag()
+                    );
+                }
+            }
+        }
+    }
+
+    fn is_cjk(c: char) -> bool {
+        matches!(c, '\u{3400}'..='\u{4dbf}' | '\u{4e00}'..='\u{9fff}' | '\u{f900}'..='\u{faff}')
+    }
+
+    /// GLOSSARY.md's rules a test can see: full-width punctuation next to Chinese, no space between
+    /// two Chinese characters, one space between Chinese and Latin letters, digits or a placeholder.
+    pub(crate) fn zh_tw_style<K: Message>(keys: &[K]) {
+        for &key in keys {
+            let Some(text) = key.entry(Locale::ZhTw) else {
+                continue;
+            };
+            let chars: Vec<char> = text.chars().collect();
+            for (i, pair) in chars.windows(2).enumerate() {
+                let (a, b) = (pair[0], pair[1]);
+                let half_width = |c: char| ",;:!?()".contains(c);
+                let latin = |c: char| c.is_ascii_alphanumeric() || c == '{' || c == '}';
+                assert!(
+                    !((is_cjk(a) && half_width(b)) || (half_width(a) && is_cjk(b))),
+                    "{key:?}: use full-width punctuation next to Chinese in {text:?}"
+                );
+                assert!(
+                    !((is_cjk(a) && latin(b)) || (latin(a) && is_cjk(b))),
+                    "{key:?}: put a space between Chinese and Latin in {text:?}"
+                );
+                if b == ' '
+                    && let Some(&c) = chars.get(i + 2)
+                {
+                    assert!(
+                        !(is_cjk(a) && is_cjk(c)),
+                        "{key:?}: no space between Chinese characters in {text:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn auto_takes_the_first_language_spectrum_has() {
+        let tags = |list: &[&str]| list.iter().map(|t| (*t).to_owned()).collect::<Vec<_>>();
+        for (list, want) in [
+            (&["zh-Hant-TW", "en-AU"][..], Locale::ZhTw),
+            (&["zh-TW"], Locale::ZhTw),
+            (&["zh-HK"], Locale::ZhTw),
+            (&["zh-Hant-MO"], Locale::ZhTw),
+            (&["zh_Hant"], Locale::ZhTw),
+            (&["yue-Hant-HK"], Locale::ZhTw),
+            (&["en-AU", "zh-Hant-TW"], Locale::EnAu),
+            (&["fr-FR", "zh-Hant-TW"], Locale::ZhTw),
+            (&["zh-Hans-CN", "en-GB"], Locale::EnAu),
+            (&["zh-Hans-HK"], Locale::EnAu),
+            (&["zh"], Locale::EnAu),
+            (&["ja-JP"], Locale::EnAu),
+            (&[], Locale::EnAu),
+        ] {
+            assert_eq!(Locale::from_system(&tags(list)), want, "{list:?}");
+        }
+        assert_eq!(
+            UiLanguage::EnAu.resolve(|| unreachable!("asked the system")),
+            Locale::EnAu
+        );
+        assert_eq!(UiLanguage::Auto.resolve(|| tags(&["zh-TW"])), Locale::ZhTw);
+    }
+
+    #[cfg(any(target_os = "macos", windows))]
+    #[test]
+    fn the_system_names_its_languages() {
+        let tags = system_languages();
+        assert!(
+            !tags.is_empty() && tags.iter().all(|t| !t.is_empty()),
+            "{tags:?}"
+        );
+    }
+
+    #[test]
+    fn the_setting_reads_and_writes_its_tags() {
+        for (lang, json) in [
+            (UiLanguage::Auto, "\"auto\""),
+            (UiLanguage::EnAu, "\"en-AU\""),
+            (UiLanguage::ZhTw, "\"zh-TW\""),
+        ] {
+            assert_eq!(serde_json::to_string(&lang).unwrap(), json);
+            assert_eq!(serde_json::from_str::<UiLanguage>(json).unwrap(), lang);
+        }
+        assert!(serde_json::from_str::<UiLanguage>("\"fr\"").is_err());
+        for locale in Locale::ALL {
+            assert_eq!(Locale::from_tag(locale.tag()), Some(locale));
+        }
+    }
+
+    #[test]
+    fn every_locale_falls_back_to_en_au() {
+        for locale in Locale::ALL {
+            let mut at = locale;
+            for _ in 0..Locale::ALL.len() {
+                match at.fallback() {
+                    Some(next) => at = next,
+                    None => break,
+                }
+            }
+            assert_eq!(at, Locale::EnAu, "{locale:?} never reaches en-AU");
+        }
+    }
+
+    /// A table that breaks each rule once, to see the checks catch it.
+    #[derive(Debug, Clone, Copy)]
+    enum Bad {
+        Placeholder,
+        HalfWidth,
+        NoSpace,
+        SpaceInside,
+    }
+
+    impl Message for Bad {
+        const ALL: &'static [Self] = &[];
+        fn entry(self, locale: Locale) -> Option<&'static str> {
+            Some(match (self, locale) {
+                (Bad::Placeholder, Locale::EnAu) => "Back to {name}",
+                (Bad::Placeholder, Locale::ZhTw) => "回到「{folder}」",
+                (_, Locale::EnAu) => "Fine",
+                (Bad::HalfWidth, Locale::ZhTw) => "錯誤: 再試一次",
+                (Bad::NoSpace, Locale::ZhTw) => "結束Spectrum",
+                (Bad::SpaceInside, Locale::ZhTw) => "檔案 名稱",
+            })
+        }
+    }
+
+    #[test]
+    fn the_checks_catch_a_broken_entry() {
+        let breaks =
+            |key: Bad, check: fn(&[Bad])| std::panic::catch_unwind(move || check(&[key])).is_err();
+        assert!(breaks(Bad::Placeholder, checks::placeholders));
+        assert!(breaks(Bad::HalfWidth, checks::zh_tw_style));
+        assert!(breaks(Bad::NoSpace, checks::zh_tw_style));
+        assert!(breaks(Bad::SpaceInside, checks::zh_tw_style));
+        assert!(!breaks(Bad::Placeholder, checks::zh_tw_style));
+        assert!(!breaks(Bad::NoSpace, checks::placeholders));
+    }
+
+    #[test]
+    fn fill_names_each_placeholder_and_leaves_other_braces() {
+        assert_eq!(
+            fill("{active} of {total}", &[("active", &3), ("total", &"12")]),
+            "3 of 12"
+        );
+        assert_eq!(
+            fill("Add \\begin{document} to {name}", &[("name", &"main.tex")]),
+            "Add \\begin{document} to main.tex"
+        );
+        assert_eq!(fill("{ {x", &[("x", &1)]), "{ {x");
+        assert_eq!(placeholders("{b} and {a}, not {} or { c }"), ["a", "b"]);
+    }
+}
