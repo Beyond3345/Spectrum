@@ -144,8 +144,9 @@ impl HomeView {
             ));
         // as the editor's project menu offers it: a new project in the other language from the main file
         let menu = match convert {
-            Some(((to, label), doc)) => {
+            Some((to, doc)) => {
                 let root = p.path.clone();
+                let label = tr(cx, crate::convert::target_label(to));
                 menu.item(item(entity, label, move |this, w, cx| {
                     this.begin_convert(root.clone(), doc.clone(), to, w, cx);
                 }))

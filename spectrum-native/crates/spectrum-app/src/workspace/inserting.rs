@@ -437,7 +437,7 @@ impl WorkspaceView {
                     menu = match entry {
                         InsertEntry::Separator => menu.separator(),
                         InsertEntry::Item(item) => menu.item(
-                            PopupMenuItem::new(item.label)
+                            PopupMenuItem::new(tr(cx, item.label))
                                 .icon(menu_icon(item.icon))
                                 .on_click(move |_, window, cx| {
                                     let _ = entity

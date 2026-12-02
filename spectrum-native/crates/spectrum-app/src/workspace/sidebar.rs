@@ -25,6 +25,36 @@ use std::path::{Path, PathBuf};
 /// What the platform calls the file manager (the label Home's project menu uses).
 const FILE_MANAGER: K = per_os(K::ShowInFinder, K::ShowInFileExplorer);
 
+/// An Outline float's title in the UI's words: the outline (and Tinymist) give `Figure: caption`
+/// or `Figure 1: caption` in English, which Insights reads as it is.
+fn float_title(title: &str, cx: &gpui_kit::App) -> Option<String> {
+    let (head, caption) = title.split_once(": ")?;
+    let (kind, n) = head
+        .split_once(' ')
+        .map_or((head, None), |(k, n)| (k, Some(n)));
+    let kind = match kind {
+        "Figure" => K::OutlineFigure,
+        "Table" => K::OutlineTable,
+        "Algorithm" => K::OutlineAlgorithm,
+        "Listing" => K::OutlineListing,
+        _ => return None,
+    };
+    let kind = tr(cx, kind);
+    Some(match n {
+        None => tr_fill(
+            cx,
+            K::OutlineFloat,
+            &[("kind", &kind), ("caption", &caption)],
+        ),
+        Some(n) if n.chars().all(|c| c.is_ascii_digit() || c == '.') => tr_fill(
+            cx,
+            K::OutlineFloatNumbered,
+            &[("kind", &kind), ("n", &n), ("caption", &caption)],
+        ),
+        Some(_) => return None,
+    })
+}
+
 /// A row's line icon in the calm pastels Blueprint 1 gives it: sources coral, `.bib` teal,
 /// diagrams and the `diagrams/` folder green, images apricot, other folders and files grey
 /// (neutral in Simple style).
@@ -607,7 +637,16 @@ impl WorkspaceView {
                         })
                         .hover(move |s| s.bg(hover))
                         .cursor_pointer()
-                        .child(div().min_w_0().truncate().child(item.title.clone()))
+                        .child(
+                            div().min_w_0().truncate().child(
+                                if item.kind == spectrum_editor::OutlineKind::Float {
+                                    float_title(&item.title, cx)
+                                } else {
+                                    None
+                                }
+                                .unwrap_or_else(|| item.title.clone()),
+                            ),
+                        )
                         .on_click(cx.listener(move |this, _, window, cx| {
                             // a heading in a file the document pulls in opens that file there
                             if let Some(file) = &file {

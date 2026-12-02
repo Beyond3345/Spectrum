@@ -74,5 +74,6 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::ShowPdf => "Show the PDF",
         Key::HidePreview => "Hide the preview",
         Key::ShowPreview => "Show the preview",
+        Key::LineNotInPdf => "Couldn’t find this line in the PDF.",
     }
 }

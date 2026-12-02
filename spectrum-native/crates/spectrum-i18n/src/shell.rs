@@ -248,6 +248,18 @@ crate::area! {
         Outline,
         /// The Outline dock's title: the open file's name after it.
         OutlineOf,
+        /// The Outline dock: a float, its kind (`OutlineFigure` …) and caption.
+        OutlineFloat,
+        /// The Outline dock: a float numbered by the compile (Typst), its kind, number and caption.
+        OutlineFloatNumbered,
+        /// The Outline dock: a float's kind.
+        OutlineFigure,
+        /// The Outline dock: a float's kind.
+        OutlineTable,
+        /// The Outline dock: a float's kind.
+        OutlineAlgorithm,
+        /// The Outline dock: a float's kind (a code listing).
+        OutlineListing,
         /// The Outline dock when the file has no headings.
         NoHeadings,
         /// The Outline dock with no document open.
@@ -1083,5 +1095,123 @@ crate::area! {
         GroupTravel,
         /// Customise Folder: a symbol group's heading.
         GroupObjects,
+        // The syntax check before a LaTeX compile
+        /// The syntax-check sheet's title.
+        SyntaxTitle,
+        /// The syntax-check sheet's lead, one mistake.
+        SyntaxLeadOne,
+        /// The syntax-check sheet's lead, more than one.
+        SyntaxLeadMany,
+        /// The syntax-check sheet: where a mistake is.
+        SyntaxWhere,
+        /// The syntax-check sheet: the mistakes not listed.
+        SyntaxMore,
+        /// The syntax-check sheet's button.
+        SyntaxCompileAnyway,
+        // Compile's menu (the chevron beside Compile) and its notices
+        /// Compile's menu: the heading over the other documents.
+        CmCompile,
+        /// Compile's menu: a Markdown project's heading.
+        CmPdfEngine,
+        /// Compile's menu: a LaTeX project's heading.
+        CmCompiler,
+        /// Compile's menu: a Typst project's heading.
+        CmTypstVersion,
+        /// Compile's menu: the default Typst, with the built-in one's version.
+        CmTypstDefaultBuiltIn,
+        /// Compile's menu: the default Typst.
+        CmDefault,
+        /// Compile's menu: a project's own choice back to the app's.
+        CmUseDefault,
+        /// Compile's menu: a project's own choice made the app's.
+        CmUseForAll,
+        /// Compile's menu: a heading.
+        CmAutoCompile,
+        /// Compile's menu: Auto compile.
+        CmOff,
+        /// Compile's menu: Auto compile.
+        CmOn,
+        /// Compile's menu: Auto compile (Typst).
+        CmAsYouType,
+        /// Compile's menu: a heading.
+        CmBibTool,
+        /// Compile's menu: a heading.
+        CmDraft,
+        /// Compile's menu: Fast draft mode.
+        CmDraftOn,
+        /// Compile's menu: a heading.
+        CmOptions,
+        /// Compile's menu.
+        CmChapterOnly,
+        /// Compile's menu.
+        CmTrust,
+        /// Compile's menu.
+        CmPageColour,
+        /// Compile's menu.
+        CmSyntaxCheck,
+        /// Compile's menu.
+        CmPrecompile,
+        /// Compile's menu: the project's latexmkrc recipe.
+        CmRecipe,
+        /// Compile's menu.
+        CmStop,
+        /// Compile's menu.
+        CmFresh,
+        /// Compile's menu.
+        CmRecompileAll,
+        /// Compile's menu: Typst's exports' heading.
+        CmExport,
+        /// Compile's menu: an export.
+        CmExportPdfA,
+        /// Compile's menu: an export.
+        CmExportPdfUa,
+        /// Compile's menu: an export.
+        CmExportPng,
+        /// Compile's menu: an export.
+        CmExportSvg,
+        /// Compile's menu: an export.
+        CmExportHtml,
+        /// Trust this project's question.
+        CmTrustTitle,
+        /// Trust this project's question: what it means.
+        CmTrustMessage,
+        /// Trust this project's question: the button.
+        CmTrustButton,
+        /// A notice: Use for all projects failed.
+        CmCouldntSaveDefault,
+        /// A notice: Trust this project failed.
+        CmCouldntChangeTrust,
+        /// A notice: Compile with no document.
+        CmNoDocument,
+        /// …: what to do.
+        CmNoDocumentDetail,
+        /// A notice: the engines couldn't be read.
+        CmCouldntCompile,
+        /// A notice after a compile that stopped with an error the log doesn't explain.
+        CmNotClean,
+        /// The compile notice's detail: one error.
+        CmOneErrorInLog,
+        /// The compile notice's detail: the errors.
+        CmErrorsInLog,
+        /// A notice: an export with no Typst document.
+        CmNoTypstDocument,
+        /// …: what to do.
+        CmNoTypstDocumentDetail,
+        /// The export's folder picker's button.
+        CmExportHere,
+        /// A notice: the export's format.
+        CmExported,
+        /// A failed export with no message from Typst.
+        CmTypstMadeNoFile,
+        /// A notice: an export failed.
+        CmCouldntExport,
+        /// A notice: Logs' Download Biber.
+        CmDownloadedBiber,
+        /// A notice: Logs' Download Biber failed.
+        CmCouldntDownloadBiber,
+        /// The bar over a chapter compiled alone: the chapter.
+        CmOnlyChapter,
+        /// The bar over a chapter compiled alone: its button.
+        CmWholeDocument,
     }
 }

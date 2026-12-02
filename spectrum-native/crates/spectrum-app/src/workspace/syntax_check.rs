@@ -11,8 +11,10 @@ use gpui_kit::{
     StatefulInteractiveElement as _, Styled as _, Task, Window, div, px,
 };
 use spectrum_editor::{Language, code_environments, includes, latex_problems, resolve_include};
+use spectrum_i18n::Locale;
+use spectrum_i18n::shell::Key as K;
 use spectrum_theme::SpectrumTheme;
-use spectrum_ui::{IconName, PillButton, icon, sheet, sheet_actions};
+use spectrum_ui::{IconName, PillButton, icon, locale, sheet, sheet_actions, tr, tr_fill};
 
 use super::compile::{CompileAsk, slashed};
 use super::{Jump, WorkspaceView};
@@ -49,11 +51,12 @@ fn is_tex(rel: &Path) -> bool {
 }
 
 /// The mistakes in `doc` and the `.tex` files it pulls in, in reading order; `read` gives a file's text.
-/// Pure and blocking.
+/// Pure and blocking; the messages are in `locale`.
 pub fn document_problems(
     doc: &Path,
     files: &HashSet<PathBuf>,
     read: &mut dyn FnMut(&Path) -> Option<String>,
+    locale: Locale,
 ) -> Vec<SyntaxFinding> {
     let mut texts: Vec<(PathBuf, String)> = Vec::new();
     let mut seen = HashSet::new();
@@ -80,7 +83,7 @@ pub fn document_problems(
     texts
         .iter()
         .flat_map(|(rel, text)| {
-            latex_problems(text, &code)
+            latex_problems(text, &code, locale)
                 .into_iter()
                 .map(|p| SyntaxFinding {
                     file: rel.clone(),
@@ -117,14 +120,14 @@ impl WorkspaceView {
             .filter(|i| !i.is_dir())
             .map(|i| i.rel.clone())
             .collect();
-        let (root, doc) = (self.root.clone(), main.to_path_buf());
+        let (root, doc, locale) = (self.root.clone(), main.to_path_buf(), locale(cx));
         let work = cx.background_executor().spawn(async move {
             let mut read = |rel: &Path| {
                 open.get(rel)
                     .cloned()
                     .or_else(|| std::fs::read_to_string(root.join(rel)).ok())
             };
-            let found = document_problems(&doc, &files, &mut read);
+            let found = document_problems(&doc, &files, &mut read, locale);
             (doc, found)
         });
         let compile = CompileAsk {
@@ -190,14 +193,11 @@ impl WorkspaceView {
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
-        let lead = format!(
-            "Spectrum found {} in {name}. Choose one to go to it.",
-            if count == 1 {
-                "1 syntax error".to_owned()
-            } else {
-                format!("{count} syntax errors")
-            }
-        );
+        let lead = if count == 1 {
+            tr_fill(cx, K::SyntaxLeadOne, &[("name", &name)])
+        } else {
+            tr_fill(cx, K::SyntaxLeadMany, &[("n", &count), ("name", &name)])
+        };
         let rows = ask.found.iter().take(LISTED).enumerate().map(|(ix, f)| {
             div()
                 .id(("syntax-problem", ix))
@@ -233,7 +233,11 @@ impl WorkspaceView {
                             div()
                                 .text_size(px(11.5))
                                 .text_color(theme.text_tertiary)
-                                .child(format!("{}, line {}", slashed(&f.file), f.line + 1)),
+                                .child(tr_fill(
+                                    cx,
+                                    K::SyntaxWhere,
+                                    &[("file", &slashed(&f.file)), ("line", &(f.line + 1))],
+                                )),
                         ),
                 )
         });
@@ -243,7 +247,7 @@ impl WorkspaceView {
                 .pt(px(4.))
                 .text_size(px(11.5))
                 .text_color(theme.text_tertiary)
-                .child(format!("and {} more", count - LISTED))
+                .child(tr_fill(cx, K::SyntaxMore, &[("n", &(count - LISTED))]))
         });
         // the list scrolls in a short window; the lead and the buttons stay
         let body = div()
@@ -274,10 +278,10 @@ impl WorkspaceView {
                     .children(more),
             )
             .child(sheet_actions([
-                PillButton::secondary("syntax-cancel", "Cancel")
+                PillButton::secondary("syntax-cancel", tr(cx, spectrum_i18n::ui::Key::Cancel))
                     .on_click(cx.listener(|this, _, window, cx| this.syntax_go(0, window, cx)))
                     .into_any_element(),
-                PillButton::primary("syntax-anyway", "Compile anyway")
+                PillButton::primary("syntax-anyway", tr(cx, K::SyntaxCompileAnyway))
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.syntax_compile_anyway(window, cx);
                     }))
@@ -293,7 +297,7 @@ impl WorkspaceView {
                 "syntax-sheet",
                 theme,
                 460.,
-                "Compile anyway?",
+                tr(cx, K::SyntaxTitle),
                 dismiss,
                 body,
             )
@@ -321,9 +325,12 @@ mod tests {
         .map(|(k, v)| (PathBuf::from(k), v.to_owned()))
         .collect();
         let files: HashSet<PathBuf> = texts.keys().cloned().collect();
-        let found = document_problems(Path::new("main.tex"), &files, &mut |rel| {
-            texts.get(rel).cloned()
-        });
+        let found = document_problems(
+            Path::new("main.tex"),
+            &files,
+            &mut |rel| texts.get(rel).cloned(),
+            Locale::EnAu,
+        );
         let places: Vec<(&str, usize)> = found
             .iter()
             .map(|f| (f.file.to_str().unwrap_or_default(), f.line))

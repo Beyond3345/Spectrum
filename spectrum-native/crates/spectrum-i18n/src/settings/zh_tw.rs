@@ -617,6 +617,10 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         }
         Key::Syncing => "正在同步⋯",
         Key::AlsoSyncs => "Spectrum 也會在啟動時及每次變更後同步",
+        Key::SyncedUpToDate => "已是最新狀態。",
+        Key::SyncNotShared => {
+            "這台電腦的設定不在其中：請到「設定 › 專案」開啟「在每台電腦上使用相同的設定」。"
+        }
         Key::SyncSettingsNow => "立即同步設定",
         Key::SyncNow => "立即同步",
         Key::PasteToken => "貼上權杖",

@@ -1201,6 +1201,10 @@ crate::area! {
         Syncing,
         /// GitHub › Sync settings now.
         AlsoSyncs,
+        /// GitHub › Sync settings now, after a sync.
+        SyncedUpToDate,
+        /// GitHub › Sync settings now, after a sync with Projects › Use the same settings off.
+        SyncNotShared,
         /// GitHub.
         SyncSettingsNow,
         /// GitHub › Sync settings now's button.

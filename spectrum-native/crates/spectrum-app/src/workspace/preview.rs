@@ -544,7 +544,7 @@ impl WorkspaceView {
                                 .text_color(theme.text)
                                 .hover(move |s| s.bg(hover))
                                 .cursor_pointer()
-                                .child("Done")
+                                .child(tr(cx, T::Done))
                                 .on_click(
                                     cx.listener(|this, _, _, cx| this.close_figure_preview(cx)),
                                 ),

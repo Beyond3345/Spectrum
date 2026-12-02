@@ -9,6 +9,8 @@ use std::ops::Range;
 use std::sync::LazyLock;
 
 use regex::Regex;
+use spectrum_i18n::editor::Key as T;
+use spectrum_i18n::{Locale, Message as _};
 use tree_sitter::Node;
 
 use super::{Language, new_parser};
@@ -93,10 +95,11 @@ pub fn code_environments(text: &str) -> Vec<String> {
 }
 
 /// The text's brace and environment mistakes, in order. `code_envs`: the project's own code
-/// environments ([`code_environments`]), passed over like `verbatim`.
-pub fn latex_problems(text: &str, code_envs: &[String]) -> Vec<SyntaxProblem> {
+/// environments ([`code_environments`]), passed over like `verbatim`. The messages are in `locale`.
+pub fn latex_problems(text: &str, code_envs: &[String], locale: Locale) -> Vec<SyntaxProblem> {
     let mut scan = Scan {
         text,
+        locale,
         skips: skipped(text),
         next_skip: 0,
         braces: Vec::new(),
@@ -116,11 +119,11 @@ pub fn latex_problems(text: &str, code_envs: &[String]) -> Vec<SyntaxProblem> {
         found.push((
             ProblemKind::MissingBrace,
             at,
-            "A { that’s never closed".to_owned(),
+            T::SyntaxBraceNeverClosed.text(locale).to_owned(),
         ));
     }
     for open in unended.into_iter().filter(|o| o.depth == 0) {
-        let message = format!("\\begin{{{}}} is never ended", open.name);
+        let message = never_ended(&open.name, locale);
         found.push((ProblemKind::MismatchedEnvironment, open.at, message));
     }
     found.sort_by_key(|(_, at, _)| *at);
@@ -164,8 +167,14 @@ struct Open {
     depth: usize,
 }
 
+/// `\begin{name} is never ended`, in `locale`.
+fn never_ended(name: &str, locale: Locale) -> String {
+    T::SyntaxNeverEnded.fill(locale, &[("begin", &format!("\\begin{{{name}}}"))])
+}
+
 struct Scan<'a> {
     text: &'a str,
+    locale: Locale,
     skips: Vec<Range<usize>>,
     next_skip: usize,
     braces: Vec<usize>,
@@ -197,7 +206,7 @@ impl Scan<'_> {
                             self.envs.pop();
                         }
                     } else {
-                        let message = "A } that closes nothing".to_owned();
+                        let message = T::SyntaxBraceClosesNothing.text(self.locale).to_owned();
                         self.found.push((ProblemKind::UnexpectedBrace, i, message));
                     }
                     i += 1;
@@ -232,7 +241,7 @@ impl Scan<'_> {
                             {
                                 let close = format!("\\end{{{env}}}");
                                 let Some(n) = text[i..].find(&close) else {
-                                    let message = format!("\\begin{{{env}}} is never ended");
+                                    let message = never_ended(&env, self.locale);
                                     let kind = ProblemKind::MismatchedEnvironment;
                                     self.found.push((kind, at, message));
                                     return;
@@ -279,7 +288,13 @@ impl Scan<'_> {
             .count();
         if same_depth == 0 {
             if depth == 0 {
-                let message = format!("\\end{{{name}}} has no \\begin{{{name}}}");
+                let message = T::SyntaxEndHasNoBegin.fill(
+                    self.locale,
+                    &[
+                        ("end", &format!("\\end{{{name}}}")),
+                        ("begin", &format!("\\begin{{{name}}}")),
+                    ],
+                );
                 self.found
                     .push((ProblemKind::MismatchedEnvironment, at, message));
             }
@@ -295,10 +310,13 @@ impl Scan<'_> {
             .find(|&ix| self.envs[ix].name == name);
         let Some(ix) = matched else {
             let open = self.envs.pop().map(|o| (o.name, o.at)).unwrap_or_default();
-            let message = format!(
-                "\\end{{{name}}} doesn’t match \\begin{{{}}} on line {}",
-                open.0,
-                line(self.text, open.1)
+            let message = T::SyntaxEndMismatch.fill(
+                self.locale,
+                &[
+                    ("end", &format!("\\end{{{name}}}")),
+                    ("begin", &format!("\\begin{{{}}}", open.0)),
+                    ("line", &line(self.text, open.1)),
+                ],
             );
             self.found
                 .push((ProblemKind::MismatchedEnvironment, at, message));
@@ -306,10 +324,13 @@ impl Scan<'_> {
         };
         // the ones begun since were never ended
         for open in self.envs.drain(ix..).skip(1) {
-            let message = format!(
-                "\\begin{{{}}} isn’t ended before \\end{{{name}}} on line {}",
-                open.name,
-                line(self.text, at)
+            let message = T::SyntaxNotEndedBefore.fill(
+                self.locale,
+                &[
+                    ("begin", &format!("\\begin{{{}}}", open.name)),
+                    ("end", &format!("\\end{{{name}}}")),
+                    ("line", &line(self.text, at)),
+                ],
             );
             self.found
                 .push((ProblemKind::MismatchedEnvironment, open.at, message));
@@ -358,7 +379,7 @@ mod tests {
     use super::*;
 
     fn found(text: &str) -> Vec<(ProblemKind, usize, String)> {
-        latex_problems(text, &code_environments(text))
+        latex_problems(text, &code_environments(text), Locale::EnAu)
             .into_iter()
             .map(|p| (p.kind, p.line, p.message))
             .collect()

@@ -67,5 +67,6 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::ShowPdf => "顯示 PDF",
         Key::HidePreview => "隱藏預覽",
         Key::ShowPreview => "顯示預覽",
+        Key::LineNotInPdf => "在 PDF 中找不到這一行。",
     })
 }

@@ -182,7 +182,11 @@ impl SettingsView {
                                 this.settings.clone(),
                             )));
                         }
-                        followed.note
+                        match followed.shared {
+                            Some(true) => tr(cx, S::SyncedUpToDate).to_owned(),
+                            Some(false) => tr(cx, S::SyncNotShared).to_owned(),
+                            None => String::new(),
+                        }
                     }
                     Ok(Err(err)) => tr_fill(cx, S::CantSync, &[("error", &err)]),
                     Err(err) => tr_fill(cx, S::CantSync, &[("error", &err)]),

@@ -13,8 +13,9 @@ use spectrum_compile::{
 };
 use spectrum_core::UserNotice;
 use spectrum_core::settings::{self, PdfPageLight};
+use spectrum_i18n::shell::Key as K;
 use spectrum_pdf::PageColour;
-use spectrum_ui::{Tone, show_notice};
+use spectrum_ui::{Tone, show_notice, tr, tr_fill};
 use std::path::{Path, PathBuf};
 
 /// What the compile menu reads from disk when it opens.
@@ -30,8 +31,6 @@ pub struct MenuInfo {
     pub typst: Vec<String>,
     pub typst_built_in: Option<String>,
 }
-
-const TRUST_MESSAGE: &str = "Its LaTeX compiles will run unconfined and with full shell escape, so the document and its packages can run programs on this computer. Trust only a project that is yours or that you have checked.";
 
 /// A project's documents: every `.typ` and `.md`, and each `.tex` with a `\documentclass` near its top.
 pub(super) fn documents(root: &Path, files: &[PathBuf]) -> Vec<PathBuf> {
@@ -192,7 +191,7 @@ impl WorkspaceView {
         cx.spawn_in(window, async move |_, cx| {
             if let Err(err) = saved.await {
                 let _ = cx.update(|window, cx| {
-                    let notice = UserNotice::new("Couldn’t save the default", err.to_string());
+                    let notice = UserNotice::new(tr(cx, K::CmCouldntSaveDefault), err.to_string());
                     show_notice(window, cx, &notice, Tone::Error);
                 });
             }
@@ -282,7 +281,7 @@ impl WorkspaceView {
                         }
                         Err(err) => {
                             let notice =
-                                UserNotice::new("Couldn’t change the trust", err.to_string());
+                                UserNotice::new(tr(cx, K::CmCouldntChangeTrust), err.to_string());
                             show_notice(window, cx, &notice, Tone::Error);
                         }
                     });
@@ -293,14 +292,14 @@ impl WorkspaceView {
         if trusted {
             apply(false, window, cx);
         } else {
-            spectrum_ui::confirm(
-                window,
-                cx,
-                "Trust this project?".to_owned(),
-                TRUST_MESSAGE.to_owned(),
-                "Trust".to_owned(),
-                move |window, cx| apply(true, window, cx),
+            let (title, message, trust) = (
+                tr(cx, K::CmTrustTitle).to_owned(),
+                tr(cx, K::CmTrustMessage).to_owned(),
+                tr(cx, K::CmTrustButton).to_owned(),
             );
+            spectrum_ui::confirm(window, cx, title, message, trust, move |window, cx| {
+                apply(true, window, cx);
+            });
         }
         cx.notify();
     }
@@ -342,8 +341,8 @@ impl WorkspaceView {
             .filter(|m| m.extension().is_some_and(|e| e == "typ"))
         else {
             let notice = UserNotice::new(
-                "There’s no Typst document to export",
-                "Open or set a .typ file as the main file.",
+                tr(cx, K::CmNoTypstDocument),
+                tr(cx, K::CmNoTypstDocumentDetail),
             );
             show_notice(window, cx, &notice, Tone::Info);
             return;
@@ -358,7 +357,7 @@ impl WorkspaceView {
             files: false,
             directories: true,
             multiple: false,
-            prompt: Some("Export here".into()),
+            prompt: Some(tr(cx, K::CmExportHere).into()),
         });
         let tools = toolchain(cx);
         let label = export_label(format);
@@ -376,7 +375,7 @@ impl WorkspaceView {
                 Ok(outcome) => {
                     if let Some(file) = &outcome.file {
                         let notice = UserNotice::new(
-                            format!("Exported {label}"),
+                            tr_fill(cx, K::CmExported, &[("format", &label)]),
                             file.display().to_string(),
                         );
                         show_notice(window, cx, &notice, Tone::Success);
@@ -385,13 +384,9 @@ impl WorkspaceView {
                     let detail = outcome
                         .error
                         .clone()
-                        .unwrap_or_else(|| "Typst made no file.".to_owned());
-                    show_notice(
-                        window,
-                        cx,
-                        &UserNotice::new("Couldn’t export", detail),
-                        Tone::Error,
-                    );
+                        .unwrap_or_else(|| tr(cx, K::CmTypstMadeNoFile).to_owned());
+                    let notice = UserNotice::new(tr(cx, K::CmCouldntExport), detail);
+                    show_notice(window, cx, &notice, Tone::Error);
                     if !outcome.diagnostics.is_empty() {
                         this.diagnostics = outcome.diagnostics;
                         this.log = format!(
@@ -418,6 +413,7 @@ impl WorkspaceView {
             return;
         }
         let tools = toolchain(cx);
+        let unreadable = tr(cx, spectrum_i18n::settings::Key::EnginesUnreadable);
         self.biber_download = Some(cx.spawn_in(window, async move |this, cx| {
             let result = match tools.await {
                 Some(tools) => spawn_tokio(async move {
@@ -433,29 +429,21 @@ impl WorkspaceView {
                 .await
                 .map_err(|e| e.to_string())
                 .and_then(|r| r),
-                None => Err("Spectrum couldn’t read its list of engines.".to_owned()),
+                None => Err(unreadable.to_owned()),
             };
             let _ = this.update_in(cx, |this, window, cx| {
                 this.biber_download = None;
                 match result {
                     Ok(_) => {
-                        show_notice(
-                            window,
-                            cx,
-                            &UserNotice::new("Downloaded Biber", ""),
-                            Tone::Success,
-                        );
+                        let notice = UserNotice::new(tr(cx, K::CmDownloadedBiber), "");
+                        show_notice(window, cx, &notice, Tone::Success);
                         // the engines are found again with it
                         super::compile::forget_toolchain(cx);
                         this.compile(false, window, cx);
                     }
                     Err(err) => {
-                        show_notice(
-                            window,
-                            cx,
-                            &UserNotice::new("Couldn’t download Biber", err),
-                            Tone::Error,
-                        );
+                        let notice = UserNotice::new(tr(cx, K::CmCouldntDownloadBiber), err);
+                        show_notice(window, cx, &notice, Tone::Error);
                         cx.notify();
                     }
                 }

@@ -328,6 +328,10 @@ crate::area! {
         ZoteroOpen,
         /// Zotero › Zotero isn't running.
         ZoteroNotOpen,
+        /// A notice: a citation from Zotero couldn't be added (Insert › Citation from Zotero).
+        ZoteroCouldntAdd,
+        /// …: Zotero gave nothing.
+        ZoteroNoEntry,
         /// Zotero › check Zotero again.
         ZoteroCheckAgain,
         /// Zotero › ask Zotero to allow Spectrum.
@@ -1386,6 +1390,46 @@ crate::area! {
         InsertMenuDiagram,
         /// The Insert menu: Jyutping.
         InsertMenuJyutping,
+        /// The Insert menu (LaTeX): \section.
+        InsertSection,
+        /// The Insert menu (LaTeX): \subsection.
+        InsertSubsection,
+        /// The Insert menu (LaTeX): \subsubsection.
+        InsertSubsubsection,
+        /// The Insert menu (LaTeX): a bulleted list.
+        InsertItemize,
+        /// The Insert menu (LaTeX): a numbered list.
+        InsertEnumerate,
+        /// The Insert menu (LaTeX): an equation.
+        InsertEquation,
+        /// The Insert menu (LaTeX): an algorithm.
+        InsertAlgorithm,
+        /// The Insert menu (LaTeX): a code listing.
+        InsertCodeListing,
+        /// The Insert menu: a citation.
+        InsertCitation,
+        /// The Insert menu: a cross-reference.
+        InsertReference,
+        /// The Insert menu: a footnote.
+        InsertFootnote,
+        /// The Insert menu: a comment.
+        InsertComment,
+        /// The Insert menu: a link.
+        InsertLink,
+        /// The Insert menu (Typst, Markdown): a heading.
+        InsertHeading,
+        /// The Insert menu (Typst, Markdown): emphasis.
+        InsertEmphasis,
+        /// The Insert menu (Typst, Markdown): strong emphasis.
+        InsertStrong,
+        /// The Insert menu (Typst, Markdown): a list.
+        InsertList,
+        /// The Insert menu (Typst, Markdown): inline maths.
+        InsertMaths,
+        /// The Insert menu (Typst, Markdown): display maths.
+        InsertBlockMaths,
+        /// The Insert menu (Markdown): a code block.
+        InsertCodeBlock,
         /// Tools › Review's title.
         ReviewTitle,
         /// A row: Compile and layout.

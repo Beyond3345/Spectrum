@@ -13,8 +13,9 @@ use spectrum_editor::{
     CompletionItem, CompletionKind, Edit, EditKind, Language, SelectionSet, Transaction,
     library_query,
 };
+use spectrum_i18n::research::Key as R;
 use spectrum_references::{LibraryItem, Status};
-use spectrum_ui::{Tone, show_notice};
+use spectrum_ui::{Tone, show_notice, tr};
 
 use super::WorkspaceView;
 use crate::research::services;
@@ -172,8 +173,8 @@ impl WorkspaceView {
                         let why = other
                             .map(|(_, _, message, _)| message)
                             .filter(|m| !m.is_empty())
-                            .unwrap_or_else(|| "Zotero didn’t give an entry for it.".into());
-                        let notice = UserNotice::new("Couldn’t add it from Zotero", why);
+                            .unwrap_or_else(|| tr(cx, R::ZoteroNoEntry).into());
+                        let notice = UserNotice::new(tr(cx, R::ZoteroCouldntAdd), why);
                         show_notice(window, cx, &notice, Tone::Error);
                     }
                 }

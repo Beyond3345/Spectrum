@@ -155,5 +155,14 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::NoReferences => "No references found",
         Key::OneReference => "1 reference",
         Key::References => "{count} references",
+        Key::SyntaxBraceNeverClosed => "A { that’s never closed",
+        Key::SyntaxBraceClosesNothing => "A } that closes nothing",
+        Key::SyntaxNeverEnded => "{begin} is never ended",
+        Key::SyntaxEndHasNoBegin => "{end} has no {begin}",
+        Key::SyntaxEndMismatch => "{end} doesn’t match {begin} on line {line}",
+        Key::SyntaxNotEndedBefore => "{begin} isn’t ended before {end} on line {line}",
+        Key::MdNothingYet => "Nothing to preview yet.",
+        Key::MdMermaidFailed => "Mermaid couldn’t draw this diagram: {why}",
+        Key::MdMermaidDrawing => "Drawing this diagram with Mermaid…",
     }
 }

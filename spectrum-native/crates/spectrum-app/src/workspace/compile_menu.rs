@@ -13,9 +13,10 @@ use gpui_kit::{
 };
 use serde_json::Value;
 use spectrum_compile::TypstExport;
-use spectrum_core::settings::{BibTool, MarkdownEngine};
+use spectrum_core::settings::{BibTool, CompileEngine, MarkdownEngine};
+use spectrum_i18n::shell::Key as K;
 use spectrum_theme::SpectrumTheme;
-use spectrum_ui::{SpectrumIcon, TITLE_BAR_HEIGHT, card, icon, shortcut_label};
+use spectrum_ui::{SpectrumIcon, TITLE_BAR_HEIGHT, card, icon, shortcut_label, tr, tr_fill};
 
 /// "As you type" (Typst only), as 2.8 stores it.
 const AS_YOU_TYPE: f64 = 0.3;
@@ -96,8 +97,9 @@ impl WorkspaceView {
         &self,
         lines: &mut Vec<Line>,
         key: &'static str,
-        heading: &'static str,
+        heading: K,
         choices: &[(Value, String)],
+        cx: &gpui_kit::App,
     ) {
         let current = serde_json::to_value(&self.options)
             .ok()
@@ -114,7 +116,7 @@ impl WorkspaceView {
                     |(_, l)| l.clone(),
                 )
         };
-        lines.push(Line::Heading(heading));
+        lines.push(Line::Heading(tr(cx, heading)));
         for (value, label) in choices {
             let ticked = current.as_ref() == Some(value);
             let value = value.clone();
@@ -128,13 +130,13 @@ impl WorkspaceView {
         }
         if self.project_compile.contains_key(key) {
             lines.push(item(
-                format!("Use the default ({})", name_of(&fallback)),
+                tr_fill(cx, K::CmUseDefault, &[("name", &name_of(&fallback))]),
                 false,
                 move |this, _, cx| this.set_compile_option(key, None, cx),
             ));
             if current != fallback {
                 lines.push(item(
-                    "Use for all projects",
+                    tr(cx, K::CmUseForAll),
                     false,
                     move |this, window, cx| {
                         this.use_for_all_projects(key, window, cx);
@@ -149,7 +151,7 @@ impl WorkspaceView {
         clippy::too_many_lines,
         reason = "the menu, line by line, in 2.8's order"
     )]
-    fn menu_lines(&self, window: &Window) -> Vec<Line> {
+    fn menu_lines(&self, window: &Window, cx: &gpui_kit::App) -> Vec<Line> {
         let mut lines = Vec::new();
         let target = self.compile_target();
         let kind = target_kind(target.as_deref());
@@ -157,7 +159,7 @@ impl WorkspaceView {
         let info = &self.menu_info;
         // with other documents, they come first: picking one compiles it once (CE2)
         if info.docs.len() > 1 {
-            lines.push(Line::Heading("Compile"));
+            lines.push(Line::Heading(tr(cx, K::CmCompile)));
             let open = self.open_file.clone();
             let compile_keys = shortcut_label(&CompileProject, &["Spectrum Workspace"], window);
             let open_keys = shortcut_label(&CompileOpenDocument, &["Spectrum Workspace"], window);
@@ -198,25 +200,33 @@ impl WorkspaceView {
             self.choice(
                 &mut lines,
                 "markdownEngine",
-                "PDF engine (this project)",
+                K::CmPdfEngine,
                 &[
                     (serde_json::json!(MarkdownEngine::Latex), "LaTeX".into()),
                     (serde_json::json!(MarkdownEngine::Typst), "Typst".into()),
                 ],
+                cx,
             );
         }
         if uses_tex {
             let engines: Vec<_> = ENGINES
                 .iter()
-                .map(|&(engine, label)| (serde_json::json!(engine), label.to_owned()))
+                .map(|&(engine, label)| {
+                    let label = if engine == CompileEngine::Auto {
+                        tr(cx, K::Automatic)
+                    } else {
+                        label
+                    };
+                    (serde_json::json!(engine), label.to_owned())
+                })
                 .collect();
-            self.choice(&mut lines, "engine", "Compiler (this project)", &engines);
+            self.choice(&mut lines, "engine", K::CmCompiler, &engines, cx);
         } else {
             let mut versions = vec![(
                 Value::String(String::new()),
                 match &info.typst_built_in {
-                    Some(v) => format!("Default (Typst {v}, built in)"),
-                    None => "Default".to_owned(),
+                    Some(v) => tr_fill(cx, K::CmTypstDefaultBuiltIn, &[("version", v)]),
+                    None => tr(cx, K::CmDefault).to_owned(),
                 },
             )];
             versions.extend(
@@ -225,12 +235,7 @@ impl WorkspaceView {
                     .filter(|v| Some(*v) != info.typst_built_in.as_ref())
                     .map(|v| (Value::String(v.clone()), format!("Typst {v}"))),
             );
-            self.choice(
-                &mut lines,
-                "typstVersion",
-                "Typst version (this project)",
-                &versions,
-            );
+            self.choice(&mut lines, "typstVersion", K::CmTypstVersion, &versions, cx);
         }
         // On keeps the project's pause, else the app's, else 2 s
         let pause = [
@@ -241,68 +246,69 @@ impl WorkspaceView {
         .find(|&n| n >= 1.)
         .unwrap_or(2.);
         let mut auto = vec![
-            (serde_json::json!(0.0), "Off".into()),
-            (serde_json::json!(pause), "On".into()),
+            (serde_json::json!(0.0), tr(cx, K::CmOff).into()),
+            (serde_json::json!(pause), tr(cx, K::CmOn).into()),
         ];
         if kind == TargetKind::Typst {
-            auto.push((serde_json::json!(AS_YOU_TYPE), "As you type".into()));
+            auto.push((
+                serde_json::json!(AS_YOU_TYPE),
+                tr(cx, K::CmAsYouType).into(),
+            ));
         }
-        self.choice(&mut lines, "autoCompile", "Auto compile", &auto);
+        self.choice(&mut lines, "autoCompile", K::CmAutoCompile, &auto, cx);
         if kind == TargetKind::Latex {
             self.choice(
                 &mut lines,
                 "bibTool",
-                "Bibliography tool",
+                K::CmBibTool,
                 &[
-                    (serde_json::json!(BibTool::Auto), "Automatic".into()),
+                    (
+                        serde_json::json!(BibTool::Auto),
+                        tr(cx, K::Automatic).into(),
+                    ),
                     (serde_json::json!(BibTool::Bibtex), "BibTeX".into()),
                     (serde_json::json!(BibTool::Biber), "Biber".into()),
                 ],
+                cx,
             );
         }
         if uses_tex {
             self.choice(
                 &mut lines,
                 "draft",
-                "Fast draft mode",
+                K::CmDraft,
                 &[
-                    (serde_json::json!(false), "Off".into()),
-                    (
-                        serde_json::json!(true),
-                        "On: one pass, images as boxes".into(),
-                    ),
+                    (serde_json::json!(false), tr(cx, K::CmOff).into()),
+                    (serde_json::json!(true), tr(cx, K::CmDraftOn).into()),
                 ],
+                cx,
             );
         }
-        lines.push(Line::Heading("Options"));
+        lines.push(Line::Heading(tr(cx, K::CmOptions)));
         if kind == TargetKind::Latex {
             let on = self.chapter_only;
-            lines.push(item("Only the open chapter", on, move |this, _, cx| {
+            lines.push(item(tr(cx, K::CmChapterOnly), on, move |this, _, cx| {
                 this.set_chapter_only(!on, cx);
             }));
         }
         if uses_tex && let Some(trusted) = info.trusted {
-            lines.push(item("Trust this project", trusted, |this, window, cx| {
+            lines.push(item(tr(cx, K::CmTrust), trusted, |this, window, cx| {
                 this.toggle_trust(window, cx);
             }));
         }
         lines.push(item(
-            "Compile with page colour",
+            tr(cx, K::CmPageColour),
             self.compiles_with_page_colour(),
             |this, _, cx| this.toggle_page_colour(cx),
         ));
         if kind == TargetKind::Latex {
             let check = self.settings.compile_defaults.syntax_check;
-            lines.push(item(
-                "Syntax check before compiling",
-                check,
-                move |this, _, cx| {
-                    this.set_app_compile_switch("syntaxCheck", !check, cx);
-                },
-            ));
+            lines.push(item(tr(cx, K::CmSyntaxCheck), check, move |this, _, cx| {
+                this.set_app_compile_switch("syntaxCheck", !check, cx);
+            }));
             let precompile = self.settings.compile_defaults.precompile;
             lines.push(item(
-                "Precompile the preamble",
+                tr(cx, K::CmPrecompile),
                 precompile,
                 move |this, _, cx| {
                     this.set_app_compile_switch("precompile", !precompile, cx);
@@ -310,18 +316,18 @@ impl WorkspaceView {
             ));
         }
         if let Some(recipe) = info.recipe.as_ref().filter(|_| kind == TargetKind::Latex) {
-            lines.push(Line::Note(format!("Build recipe: {recipe}")));
+            lines.push(Line::Note(tr_fill(cx, K::CmRecipe, &[("recipe", recipe)])));
         }
         lines.push(Line::Rule);
         lines.push(disabled(
-            item("Stop compilation", false, |this, _, cx| {
+            item(tr(cx, K::CmStop), false, |this, _, cx| {
                 this.compile_menu = false;
                 this.stop_compile(cx);
             }),
             !running,
         ));
         lines.push(disabled(
-            item("Recompile from scratch", false, |this, window, cx| {
+            item(tr(cx, K::CmFresh), false, |this, window, cx| {
                 this.compile_menu = false;
                 this.show_pdf_pane(cx);
                 this.compile_with(
@@ -337,7 +343,7 @@ impl WorkspaceView {
         ));
         if info.docs.len() > 1 {
             lines.push(disabled(
-                item("Recompile all", false, |this, window, cx| {
+                item(tr(cx, K::CmRecompileAll), false, |this, window, cx| {
                     this.show_pdf_pane(cx);
                     this.recompile_all(window, cx);
                 }),
@@ -346,15 +352,15 @@ impl WorkspaceView {
         }
         if kind == TargetKind::Typst {
             lines.push(Line::Rule);
-            lines.push(Line::Heading("Export"));
+            lines.push(Line::Heading(tr(cx, K::CmExport)));
             for (format, line) in [
-                (TypstExport::PdfA, "PDF/A-2b (for archiving)"),
-                (TypstExport::PdfUa, "PDF/UA-1 (accessible)"),
-                (TypstExport::Png, "PNG (one image per page)"),
-                (TypstExport::Svg, "SVG (one image per page)"),
-                (TypstExport::Html, "HTML (experimental)"),
+                (TypstExport::PdfA, K::CmExportPdfA),
+                (TypstExport::PdfUa, K::CmExportPdfUa),
+                (TypstExport::Png, K::CmExportPng),
+                (TypstExport::Svg, K::CmExportSvg),
+                (TypstExport::Html, K::CmExportHtml),
             ] {
-                lines.push(item(line, false, move |this, window, cx| {
+                lines.push(item(tr(cx, line), false, move |this, window, cx| {
                     this.export_typst(format, window, cx);
                 }));
             }
@@ -374,7 +380,7 @@ impl WorkspaceView {
     ) -> impl IntoElement + use<> {
         let (hover, tick) = (theme.bg_hover, theme.text_secondary);
         let rows: Vec<AnyElement> = self
-            .menu_lines(window)
+            .menu_lines(window, cx)
             .into_iter()
             .enumerate()
             .map(|(ix, line)| match line {

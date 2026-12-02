@@ -297,5 +297,25 @@ crate::area! {
         OneReference,
         /// The references list's count.
         References,
+        // The syntax check before a LaTeX compile (its sheet lists these)
+        /// A `{` never closed.
+        SyntaxBraceNeverClosed,
+        /// A `}` that closes nothing.
+        SyntaxBraceClosesNothing,
+        /// A `\begin` never ended.
+        SyntaxNeverEnded,
+        /// An `\end` with no `\begin`.
+        SyntaxEndHasNoBegin,
+        /// An `\end` that doesn't match the open `\begin`.
+        SyntaxEndMismatch,
+        /// A `\begin` not ended before an outer `\end`.
+        SyntaxNotEndedBefore,
+        // The Markdown preview
+        /// The Markdown preview of an empty file.
+        MdNothingYet,
+        /// The Markdown preview under a Mermaid diagram that failed: the reason.
+        MdMermaidFailed,
+        /// The Markdown preview under a Mermaid diagram while it draws.
+        MdMermaidDrawing,
     }
 }

@@ -7,6 +7,7 @@ mod preamble;
 use std::ops::Range;
 use std::path::Path;
 
+use spectrum_i18n::research::Key as R;
 use spectrum_ui::IconName;
 
 use crate::Language;
@@ -31,7 +32,8 @@ pub enum InsertLayout {
 /// One of the Insert menu's built-in entries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct InsertItem {
-    pub label: &'static str,
+    /// Its words in the menu.
+    pub label: R,
     pub icon: IconName,
     pub text: &'static str,
     /// The part of `text` selected after it goes in, to type over.
@@ -55,7 +57,7 @@ pub enum InsertEntry {
 }
 
 const fn item(
-    label: &'static str,
+    label: R,
     icon: IconName,
     text: &'static str,
     select: &'static str,
@@ -73,42 +75,42 @@ const fn item(
 
 static LATEX: [InsertItem; 14] = [
     item(
-        "Section",
+        R::InsertSection,
         IconName::Hash,
         "\\section{Section title}",
         "Section title",
         true,
     ),
     item(
-        "Subsection",
+        R::InsertSubsection,
         IconName::Heading2,
         "\\subsection{Subsection title}",
         "Subsection title",
         true,
     ),
     item(
-        "Subsubsection",
+        R::InsertSubsubsection,
         IconName::Heading3,
         "\\subsubsection{Subsubsection title}",
         "Subsubsection title",
         true,
     ),
     item(
-        "Itemize",
+        R::InsertItemize,
         IconName::List,
         "\\begin{itemize}\n    \\item First item\n\\end{itemize}",
         "First item",
         true,
     ),
     item(
-        "Enumerate",
+        R::InsertEnumerate,
         IconName::ListOrdered,
         "\\begin{enumerate}\n    \\item First item\n\\end{enumerate}",
         "First item",
         true,
     ),
     item(
-        "Equation",
+        R::InsertEquation,
         IconName::Sigma,
         "\\begin{equation}\n    E = mc^2\n    \\label{eq:name}\n\\end{equation}",
         "E = mc^2",
@@ -117,7 +119,7 @@ static LATEX: [InsertItem; 14] = [
     InsertItem {
         packages: &["algorithm", "algpseudocode"],
         ..item(
-            "Algorithm",
+            R::InsertAlgorithm,
             IconName::Workflow,
             "\\begin{algorithm}[t]\n    \\caption{Algorithm name}\n    \\label{alg:name}\n    \\begin{algorithmic}[1]\n        \\State Initialise\n    \\end{algorithmic}\n\\end{algorithm}",
             "Algorithm name",
@@ -127,25 +129,43 @@ static LATEX: [InsertItem; 14] = [
     InsertItem {
         packages: &["listings"],
         ..item(
-            "Code listing",
+            R::InsertCodeListing,
             IconName::CodeXml,
             "\\begin{lstlisting}[language=Python]\n# code here\n\\end{lstlisting}",
             "# code here",
             true,
         )
     },
-    item("Citation", IconName::Quote, "\\cite{key}", "key", false),
-    item("Reference", IconName::Link, "\\ref{label}", "label", false),
-    item("Label", IconName::Tag, "\\label{label}", "label", false),
     item(
-        "Footnote",
+        R::InsertCitation,
+        IconName::Quote,
+        "\\cite{key}",
+        "key",
+        false,
+    ),
+    item(
+        R::InsertReference,
+        IconName::Link,
+        "\\ref{label}",
+        "label",
+        false,
+    ),
+    item(
+        R::InsertLabel,
+        IconName::Tag,
+        "\\label{label}",
+        "label",
+        false,
+    ),
+    item(
+        R::InsertFootnote,
         IconName::StickyNote,
         "\\footnote{Footnote text}",
         "Footnote text",
         false,
     ),
     item(
-        "Comment",
+        R::InsertComment,
         IconName::MessageSquare,
         "% comment",
         "comment",
@@ -154,7 +174,7 @@ static LATEX: [InsertItem; 14] = [
     InsertItem {
         packages: &["hyperref"],
         ..item(
-            "Link",
+            R::InsertLink,
             IconName::ExternalLink,
             "\\href{https://example.com}{text}",
             "text",
@@ -164,30 +184,42 @@ static LATEX: [InsertItem; 14] = [
 ];
 
 static TYPST: [InsertItem; 11] = [
-    item("Heading", IconName::Hash, "= Heading", "Heading", true),
-    item("Emphasis", IconName::Italic, "_text_", "text", false),
-    item("Strong", IconName::Bold, "*text*", "text", false),
-    item("List", IconName::List, "- item", "item", true),
-    item("Maths", IconName::Sigma, "$x$", "x", false),
-    item("Block maths", IconName::SquareFunction, "$ x $", "x", true),
     item(
-        "Code block",
+        R::InsertHeading,
+        IconName::Hash,
+        "= Heading",
+        "Heading",
+        true,
+    ),
+    item(R::InsertEmphasis, IconName::Italic, "_text_", "text", false),
+    item(R::InsertStrong, IconName::Bold, "*text*", "text", false),
+    item(R::InsertList, IconName::List, "- item", "item", true),
+    item(R::InsertMaths, IconName::Sigma, "$x$", "x", false),
+    item(
+        R::InsertBlockMaths,
+        IconName::SquareFunction,
+        "$ x $",
+        "x",
+        true,
+    ),
+    item(
+        R::InsertCodeBlock,
         IconName::CodeXml,
         "```\ncode\n```",
         "code",
         true,
     ),
-    item("Citation", IconName::Quote, "@key", "key", false),
-    item("Reference", IconName::Link, "@fig:x", "fig:x", false),
+    item(R::InsertCitation, IconName::Quote, "@key", "key", false),
+    item(R::InsertReference, IconName::Link, "@fig:x", "fig:x", false),
     item(
-        "Footnote",
+        R::InsertFootnote,
         IconName::StickyNote,
         "#footnote[Footnote text]",
         "Footnote text",
         false,
     ),
     item(
-        "Comment",
+        R::InsertComment,
         IconName::MessageSquare,
         "// comment",
         "comment",
@@ -196,37 +228,49 @@ static TYPST: [InsertItem; 11] = [
 ];
 
 static MARKDOWN: [InsertItem; 12] = [
-    item("Heading", IconName::Hash, "## Heading", "Heading", true),
-    item("Emphasis", IconName::Italic, "_text_", "text", false),
-    item("Strong", IconName::Bold, "**text**", "text", false),
-    item("List", IconName::List, "- item", "item", true),
-    item("Link", IconName::Link, "[text](url)", "text", false),
-    item("Maths", IconName::Sigma, "$x$", "x", false),
     item(
-        "Block maths",
+        R::InsertHeading,
+        IconName::Hash,
+        "## Heading",
+        "Heading",
+        true,
+    ),
+    item(R::InsertEmphasis, IconName::Italic, "_text_", "text", false),
+    item(R::InsertStrong, IconName::Bold, "**text**", "text", false),
+    item(R::InsertList, IconName::List, "- item", "item", true),
+    item(R::InsertLink, IconName::Link, "[text](url)", "text", false),
+    item(R::InsertMaths, IconName::Sigma, "$x$", "x", false),
+    item(
+        R::InsertBlockMaths,
         IconName::SquareFunction,
         "$$\nx\n$$",
         "x",
         true,
     ),
-    item("Citation", IconName::Quote, "[@key]", "key", false),
-    item("Reference", IconName::Tag, "@fig:label", "fig:label", false),
+    item(R::InsertCitation, IconName::Quote, "[@key]", "key", false),
     item(
-        "Footnote",
+        R::InsertReference,
+        IconName::Tag,
+        "@fig:label",
+        "fig:label",
+        false,
+    ),
+    item(
+        R::InsertFootnote,
         IconName::StickyNote,
         "^[Footnote text]",
         "Footnote text",
         false,
     ),
     item(
-        "Comment",
+        R::InsertComment,
         IconName::MessageSquare,
         "<!-- comment -->",
         "comment",
         false,
     ),
     item(
-        "Code block",
+        R::InsertCodeBlock,
         IconName::CodeXml,
         "```\ncode\n```",
         "code",

@@ -16,14 +16,14 @@ impl WorkspaceView {
             return None;
         }
         let main = slashed(self.main_file.as_ref()?);
-        target_for(&main).map(|(to, _)| spectrum_ui::tr(cx, target_label(to)))
+        target_for(&main).map(|to| spectrum_ui::tr(cx, target_label(to)))
     }
 
     pub fn begin_convert(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(main) = self.main_file.as_ref().map(|m| slashed(m)) else {
             return;
         };
-        let Some((to, _)) = target_for(&main) else {
+        let Some(to) = target_for(&main) else {
             return;
         };
         let ask = ConvertAsk {
