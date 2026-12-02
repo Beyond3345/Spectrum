@@ -168,6 +168,14 @@ fn a_zh_tw_search_finds_rows_in_both_languages() {
     assert!(panes("language").contains(&Pane::Appearance));
     assert!(panes("繁體中文").contains(&Pane::Appearance));
     assert!(panes("vim").contains(&Pane::Editor));
+    // rows, choices and the sections' own labels in zh-TW
+    assert!(panes("醒目提示").contains(&Pane::Editor));
+    assert!(panes("牛津逗號").contains(&Pane::Language));
+    assert!(panes("註解或取消註解").contains(&Pane::Shortcuts));
+    assert!(panes("推理強度").contains(&Pane::Models));
+    assert!(panes("共用技能").contains(&Pane::Skills));
+    assert!(panes("行號").contains(&Pane::Editor));
+    assert!(panes("代理伺服器").contains(&Pane::System));
 }
 
 #[test]
@@ -447,6 +455,16 @@ fn shortcut_and_kind_words_match_their_labels() {
     {
         assert_eq!(words.text(Locale::EnAu), label);
     }
+    for ((_, label), words) in spectrum_theme::EditorTheme::ROLES
+        .iter()
+        .zip(super::lists::ROLE_WORDS)
+    {
+        assert_eq!(words.text(Locale::EnAu), *label);
+    }
+    assert_eq!(
+        spectrum_theme::EditorTheme::ROLES.len(),
+        super::lists::ROLE_WORDS.len()
+    );
     for (kind, (switch, _, _)) in crate::default_apps::KINDS
         .iter()
         .zip(super::opening::KIND_WORDS)
