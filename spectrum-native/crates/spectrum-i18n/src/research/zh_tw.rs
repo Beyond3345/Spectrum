@@ -11,5 +11,17 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::Todos => "待辦事項",
         Key::Checkpoints => "檢查點",
         Key::Versions => "版本",
+
+        // ── group A: Research and References (research/*, references/*) ──
+        // ── end group A ──
+
+        // ── group B: Insights, To-dos, Checkpoints and Versions ──
+        // ── end group B ──
+
+        // ── group C: Insert figure and table, Review ──
+        // ── end group C ──
+
+        // ── group D: GitHub and Git, Convert, Jyutping, grammar panel, Logs and Tools ──
+        // ── end group D ──
     })
 }
