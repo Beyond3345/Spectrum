@@ -142,7 +142,7 @@ pub(super) fn told(cx: &mut VisualTestAppContext, dir: &Path) {
         let settings = cx.read(|cx| shell.read(cx).settings()).unwrap();
         assert_eq!(
             cx.read(|cx| settings.read(cx).skills().map(<[_]>::len)),
-            Some(19)
+            Some(20)
         );
         save(cx, window, &format!("settings-skills-{suffix}"));
         cx.update_window(window.into(), |_, window, cx| {
