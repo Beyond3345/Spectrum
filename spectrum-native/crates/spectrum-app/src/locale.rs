@@ -32,3 +32,15 @@ pub fn apply(settings: &AppSettings, cx: &mut App) {
         crate::menus::show(cx);
     }
 }
+
+/// A Tools panel tab's name: its strip and the palette's "Tools: …" rows.
+pub fn tools_tab(tab: spectrum_theme::ToolsTab) -> spectrum_i18n::shell::Key {
+    use spectrum_i18n::shell::Key;
+    use spectrum_theme::ToolsTab;
+    match tab {
+        ToolsTab::Logs => Key::ToolsLogs,
+        ToolsTab::Review => Key::ToolsReview,
+        ToolsTab::Versions => Key::ToolsVersions,
+        ToolsTab::Github => Key::ToolsGithub,
+    }
+}

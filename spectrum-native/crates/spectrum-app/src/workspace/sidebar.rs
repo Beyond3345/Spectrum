@@ -677,7 +677,7 @@ impl WorkspaceView {
         theme: &SpectrumTheme,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        let tabs = sidebar_tabs("sidebar-tabs", self.tab, theme)
+        let tabs = sidebar_tabs("sidebar-tabs", self.tab, theme, cx)
             .count(2, self.open_todos(cx))
             .on_select(cx.listener(|this, ix: &usize, window, cx| {
                 this.tab = SidebarTab::ALL[*ix];
@@ -716,7 +716,7 @@ impl WorkspaceView {
                             .text_size(px(13.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(theme.sidebar_tab(tab).text)
-                            .child(tab.name()),
+                            .child(spectrum_ui::sidebar_tab_name(tab, cx)),
                     )
                     .child(
                         div()

@@ -12,6 +12,7 @@ mod zh_tw;
 crate::area! {
     /// A string of this area.
     pub enum Key {
+        // Menu bar
         /// Menu bar › Spectrum.
         AboutSpectrum,
         /// Menu bar › Spectrum.
@@ -78,5 +79,118 @@ crate::area! {
         Zoom,
         /// The project switcher's first item: back to the folder (or Home) the project is in.
         BackTo,
+        // Command Palette: its groups
+        /// A palette group.
+        SectionAppearance,
+        /// A palette group.
+        SectionFiles,
+        /// A palette group.
+        SectionInsert,
+        /// A palette group.
+        SectionProject,
+        /// A palette group.
+        SectionView,
+        /// A palette group.
+        SectionApp,
+        /// A palette group.
+        SectionProjects,
+        /// A palette group: a row per Settings pane.
+        SectionSettings,
+        /// A palette group: a row per Tools tab.
+        SectionTools,
+        // Command Palette: its commands
+        /// Palette command: Quick Open.
+        CmdGoToFile,
+        /// Palette command.
+        CmdNewFile,
+        /// Palette command.
+        CmdNewFolder,
+        /// Palette command: the diagram composer.
+        CmdDrawDiagram,
+        /// Palette command.
+        CmdRenameFile,
+        /// Palette command (macOS).
+        CmdMoveToBin,
+        /// Palette command (Windows).
+        CmdMoveToRecycleBin,
+        /// Palette command.
+        CmdRefreshFiles,
+        /// Palette command: compile the project.
+        CmdCompile,
+        /// Palette command.
+        CmdCompileOpen,
+        /// Palette command.
+        CmdStopCompile,
+        /// Palette command.
+        CmdRecompileFromScratch,
+        /// Palette command.
+        CmdRecompileAll,
+        /// Palette command.
+        CmdSaveCheckpoint,
+        /// Palette command.
+        CmdCloseTab,
+        /// Palette command.
+        CmdShowEditorOnly,
+        /// Palette command.
+        CmdShowEditorAndPdf,
+        /// Palette command.
+        CmdShowPdfOnly,
+        /// Palette command.
+        CmdInsertFigure,
+        /// Palette command.
+        CmdInsertTable,
+        /// Palette command.
+        CmdToggleTools,
+        /// Palette command.
+        CmdToggleReferences,
+        /// Palette command.
+        CmdCheckGrammar,
+        /// Palette command.
+        CmdToggleInsights,
+        /// Palette command.
+        CmdSyncGithub,
+        /// Palette command.
+        CmdToggleSidebar,
+        /// Palette command: back to Projects Home.
+        CmdShowProjects,
+        /// Palette command.
+        CmdCheckUpdates,
+        /// Palette command: the first-run setup page.
+        CmdShowSetup,
+        /// Palette command.
+        CmdNewProject,
+        /// Palette command.
+        CmdLightAppearance,
+        /// Palette command.
+        CmdDarkAppearance,
+        /// Palette command.
+        CmdSystemAppearance,
+        /// Palette command.
+        CmdSpectrumColours,
+        /// Palette command.
+        CmdSimpleColours,
+        /// Palette command.
+        CmdThemePreview,
+        /// Palette command opening Settings on a pane.
+        CmdSettingsPane,
+        /// Palette command opening the Tools panel on a tab.
+        CmdToolsTab,
+        /// The Command Palette's field.
+        PaletteCommandPlaceholder,
+        /// The Command Palette when nothing matches.
+        PaletteCommandEmpty,
+        /// Quick Open's field.
+        QuickOpenPlaceholder,
+        /// Quick Open when nothing matches.
+        QuickOpenEmpty,
+        // The Tools panel's tabs
+        /// Tools panel tab.
+        ToolsLogs,
+        /// Tools panel tab.
+        ToolsReview,
+        /// Tools panel tab: checkpoints.
+        ToolsVersions,
+        /// Tools panel tab (a brand name: not translated).
+        ToolsGithub,
     }
 }

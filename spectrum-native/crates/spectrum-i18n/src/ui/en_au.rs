@@ -10,5 +10,8 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::EscToClose => "Esc to close",
         Key::Choose => "Choose…",
         Key::MenuOptions => "{name} options",
+        Key::SidebarFiles => "Files",
+        Key::SidebarResearch => "Research",
+        Key::SidebarTodos => "To-dos",
     }
 }

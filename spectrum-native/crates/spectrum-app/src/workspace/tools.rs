@@ -92,7 +92,7 @@ impl WorkspaceView {
             };
             tag(("tools-tab", ix), "", look, theme)
                 .child(icon(glyph, 11., calm.fg))
-                .child(tab.name())
+                .child(spectrum_ui::tr(cx, crate::locale::tools_tab(tab)))
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.set_tools_tab(tab, window, cx);
                 }))
