@@ -2,7 +2,7 @@
 
 use super::Key;
 
-#[allow(clippy::match_same_arms)] // different strings that read the same
+#[allow(clippy::match_same_arms, clippy::too_many_lines)] // a table; different strings read the same
 pub(super) fn text(key: Key) -> &'static str {
     match key {
         Key::TabVectors => "2D / 3D Vectors",

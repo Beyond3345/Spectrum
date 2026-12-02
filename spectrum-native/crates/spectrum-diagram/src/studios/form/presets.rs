@@ -128,7 +128,7 @@ impl FormField {
 
     /// Fills the label's `{name}` with `value`.
     #[must_use]
-    pub fn with(mut self, name: &'static str, value: impl ToString) -> Self {
+    pub fn with(mut self, name: &'static str, value: &str) -> Self {
         self.args.push((name, value.to_string()));
         self
     }
