@@ -18,6 +18,9 @@ mod poly;
 pub(crate) use count::indeterminacy;
 pub(crate) use poly::{eval_poly, extremes_inside, roots_inside};
 
+use crate::i18n::{t, tf};
+use spectrum_ui::i18n::{Locale, Message, diagram::structures::Key as K};
+use std::fmt::Display;
 use super::model::{Member, Model, Part, Place, Support, load_direction, per_length};
 use crate::studios::kit::{P, js_hypot};
 use balance::{Cut, Point, point_at, totals, w_at};
@@ -94,13 +97,24 @@ pub(crate) struct Solution {
     pub tiny: f64,
     /// The same for moments: times the longest member.
     pub tiny_moment: f64,
-    /// Notes beside the status: a moment on a hinge, a load off its member.
+    /// The status in the UI's words, for the inspector (the code's heading has `status`'s en-AU).
+    pub shown: String,
+    /// Notes beside the status, in the UI's words: a moment on a hinge, a load off its member.
     pub notes: Vec<String>,
+}
+
+/// A message in en-AU, as the code's heading keeps it, and in the UI's words.
+fn said(
+    key: K,
+    en: &[(&str, &dyn Display)],
+    shown: &[(&str, &dyn Display)],
+) -> (String, String) {
+    (key.fill(Locale::EnAu, en), tf(key, shown))
 }
 
 // ─── the solve ───
 
-const DIRECTIONS: [&str; 3] = ["sideways", "up and down", "by turning"];
+const DIRECTIONS: [K; 3] = [K::Sideways, K::UpAndDown, K::ByTurning];
 
 struct Prepared<'a> {
     e: Element<'a>,
@@ -111,9 +125,10 @@ struct Prepared<'a> {
     map: [Option<usize>; 6],
 }
 
-fn failed(status: Status, notes: Vec<String>) -> Solution {
+fn failed(status: Status, shown: String, notes: Vec<String>) -> Solution {
     Solution {
         status,
+        shown,
         reactions: Vec::new(),
         pieces: HashMap::new(),
         ends: HashMap::new(),
@@ -139,13 +154,8 @@ pub(crate) fn solve(model: &Model) -> Solution {
         })
         .collect();
     if all.is_empty() {
-        return failed(
-            Status::Empty(
-                "Draw a member to start: pick Beam or Truss bar, then drag from one point to another."
-                    .into(),
-            ),
-            notes,
-        );
+        let (text, shown) = said(K::SolveEmpty, &[], &[]);
+        return failed(Status::Empty(text), shown, notes);
     }
 
     // lengths in the solve are fractions of the largest member, so millimetres and metres solve alike
@@ -218,13 +228,9 @@ pub(crate) fn solve(model: &Model) -> Solution {
                     .iter()
                     .any(|p| matches!(p, Part::Dist(d) if d.member == m.id)));
         if on_bar {
-            return failed(
-                Status::Error(format!(
-                    "Truss bar {} carries loads at its ends only. Make it a beam member, or put the load on a joint.",
-                    model.member_name(m)
-                )),
-                notes,
-            );
+            let name = model.member_name(m);
+            let (text, shown) = said(K::SolveOnBar, &[("name", &name)], &[("name", &name)]);
+            return failed(Status::Error(text), shown, notes);
         }
         let mut cuts: Vec<Cut> = Vec::with_capacity(sorted.len());
         for (i, s) in sorted.iter().enumerate() {
@@ -238,19 +244,26 @@ pub(crate) fn solve(model: &Model) -> Solution {
             let point = if let Some(id) = end {
                 *index.entry(id).or_insert_with(|| {
                     let n = model.node(id);
+                    let (name, shown) = match n.and_then(|n| n.name.as_ref()) {
+                        Some(name) => said(K::NodeNamed, &[("name", name)], &[("name", name)]),
+                        None => said(K::ANode, &[], &[]),
+                    };
                     points.push(Point {
                         at: n.map_or(P::default(), |n| n.at),
-                        name: n
-                            .and_then(|n| n.name.as_ref())
-                            .map_or_else(|| "a node".to_owned(), |name| format!("node {name}")),
+                        name,
+                        shown,
                         real: Some(id.to_owned()),
                     });
                     points.len() - 1
                 })
             } else {
+                let member = model.member_name(m);
+                let (name, shown) =
+                    said(K::MemberNamed, &[("name", &member)], &[("name", &member)]);
                 points.push(Point {
                     at: P::new(f.a.x + f.u.x * s, f.a.y + f.u.y * s),
-                    name: format!("member {}", model.member_name(m)),
+                    name,
+                    shown,
                     real: None,
                 });
                 points.len() - 1
@@ -405,7 +418,7 @@ pub(crate) fn solve(model: &Model) -> Solution {
             _ => continue,
         };
         let Some(at) = point_at(on) else {
-            notes.push("A load sits on nothing the structure carries, so it is left out.".into());
+            notes.push(t(K::LoadOnNothing).into());
             continue;
         };
         match p {
@@ -417,10 +430,7 @@ pub(crate) fn solve(model: &Model) -> Solution {
                 }
             }
             Part::Moment(p) => match dofs[at][2] {
-                None => notes.push(format!(
-                    "The moment at {} has nothing to turn: every member end there is hinged.",
-                    points[at].name
-                )),
+                None => notes.push(tf(K::MomentOnHinge, &[("point", &points[at].shown)])),
                 Some(turn) => {
                     f_all[turn] += ((if p.cw { -1. } else { 1. }) * p.value) / lc;
                 }
@@ -543,16 +553,14 @@ pub(crate) fn solve(model: &Model) -> Solution {
                 .position(|row| row.contains(&Some(dof)))
                 .unwrap_or(0);
             let way = dofs[at].iter().position(|d| *d == Some(dof)).unwrap_or(0);
-            return failed(
-                Status::Unstable {
-                    text: format!(
-                        "Unstable: {} can move {}.",
-                        points[at].name, DIRECTIONS[way]
-                    ),
-                    node: points[at].real.clone(),
-                },
-                notes,
+            let (point, way) = (&points[at], DIRECTIONS[way]);
+            let (text, shown) = said(
+                K::SolveUnstable,
+                &[("point", &point.name), ("way", &way.text(Locale::EnAu))],
+                &[("point", &point.shown), ("way", &t(way))],
             );
+            let node = point.real.clone();
+            return failed(Status::Unstable { text, node }, shown, notes);
         }
     };
     for (i, d) in free.iter().enumerate() {
@@ -690,13 +698,8 @@ pub(crate) fn solve(model: &Model) -> Solution {
         .fold(load, |max, r| max.max(js_hypot(r.force.x, r.force.y)));
     let tiny = force_scale * 1e-6;
     if tx.abs() + ty.abs() > tiny * 10. || tm.abs() > tiny * 10. * lc {
-        return failed(
-            Status::Error(
-                "The solve didn’t balance, so its results aren’t shown. Check for members that overlap."
-                    .into(),
-            ),
-            notes,
-        );
+        let (text, shown) = said(K::SolveUnbalanced, &[], &[]);
+        return failed(Status::Error(text), shown, notes);
     }
     let clean = |v: f64| if v.abs() < tiny { 0. } else { v };
     for r in &mut reactions {
@@ -712,26 +715,29 @@ pub(crate) fn solve(model: &Model) -> Solution {
             .iter()
             .any(|s| s.settle.is_some_and(|v| v != 0. && !v.is_nan()))
         {
-            "EI used"
+            K::EiUsed
         } else {
-            "relative EI used"
+            K::RelativeEiUsed
         }
     } else {
-        "relative EA used"
+        K::RelativeEaUsed
     };
-    let status = if degree > 0 {
-        Status::Ok {
-            text: format!("Indeterminate to degree {degree} ({relative})"),
-            degree,
-        }
+    let (text, shown) = if degree > 0 {
+        said(
+            K::SolveIndeterminate,
+            &[("degree", &degree), ("relative", &relative.text(Locale::EnAu))],
+            &[("degree", &degree), ("relative", &t(relative))],
+        )
     } else {
-        Status::Ok {
-            text: "Determinate and stable".into(),
-            degree: 0,
-        }
+        said(K::SolveDeterminate, &[], &[])
+    };
+    let status = Status::Ok {
+        text,
+        degree: degree.max(0),
     };
     Solution {
         status,
+        shown,
         reactions,
         pieces,
         ends,

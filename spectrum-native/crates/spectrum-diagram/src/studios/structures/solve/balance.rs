@@ -9,7 +9,9 @@ use std::collections::HashMap;
 
 pub(super) struct Point {
     pub at: P,
+    /// What a message calls it: in en-AU (the code's heading) and in the UI's words.
     pub name: String,
+    pub shown: String,
     pub real: Option<String>,
 }
 

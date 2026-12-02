@@ -3,6 +3,8 @@
 //! any selection its colour and thickness and a turn by any angle. A value that is the default is
 //! left out of the drawing, as 2.8 left it.
 
+use crate::i18n::{tf, words};
+use spectrum_ui::i18n::diagram::structures::Key as K;
 use super::draw::read_style;
 use super::edit::{find, list, restyle_ids, set_part, takes, text, turn};
 use super::model::Model;
@@ -11,10 +13,21 @@ use crate::studio::{Field, FieldKind, FieldValue, Inspector};
 use crate::studios::kit::{WIDTHS, is_colour};
 use serde_json::{Value, json};
 
+/// A row, its label and choices in the UI's language.
 fn field(id: &str, label: impl Into<String>, kind: FieldKind, value: FieldValue) -> Field {
+    let label = label.into();
+    let kind = match kind {
+        FieldKind::Choice(options) => FieldKind::Choice(
+            options
+                .into_iter()
+                .map(|(value, label)| (value, words::<K>(&label).to_owned()))
+                .collect(),
+        ),
+        kind => kind,
+    };
     Field {
         id: id.to_owned(),
-        label: label.into(),
+        label: words::<K>(&label).to_owned(),
         kind,
         value,
         fold: None,
@@ -52,7 +65,7 @@ fn choice(id: &str, label: &str, options: &[(&str, &str)], value: &str) -> Field
 }
 
 fn folded(mut field: Field, fold: &'static str) -> Field {
-    field.fold = Some(fold);
+    field.fold = Some(words::<K>(fold));
     field
 }
 
@@ -113,7 +126,7 @@ fn place_fields(part: &Value, length: &str, out: &mut Vec<Field>) {
     if on.get("node").is_none() {
         out.push(number(
             "at",
-            format!("Position x ({length})"),
+            tf(K::PositionX, &[("unit", &length)]),
             num(on, "at"),
         ));
     }
@@ -172,7 +185,7 @@ fn part_fields(drawing: &Drawing, part: &Value) -> (String, Vec<Field>) {
                 ));
                 if let Some(bend) = bend {
                     out.push(folded(
-                        number("sag", format!("Sag ({length})"), num(bend, "sag")),
+                        number("sag", tf(K::Sag, &[("unit", &length)]), num(bend, "sag")),
                         "Bend",
                     ));
                     out.push(folded(
@@ -205,14 +218,14 @@ fn part_fields(drawing: &Drawing, part: &Value) -> (String, Vec<Field>) {
                 };
                 out.push(number(
                     "k",
-                    format!("Stiffness k ({unit})"),
+                    tf(K::Stiffness, &[("unit", &unit)]),
                     part.get("k").and_then(Value::as_f64).unwrap_or(1.),
                 ));
             }
             if !matches!(kind, "spring") {
                 out.push(number(
                     "settle",
-                    format!("Settlement, down ({length})"),
+                    tf(K::Settlement, &[("unit", &length)]),
                     num(part, "settle"),
                 ));
             }
@@ -221,7 +234,7 @@ fn part_fields(drawing: &Drawing, part: &Value) -> (String, Vec<Field>) {
         "force" => {
             out.push(number(
                 "value",
-                format!("Value ({force})"),
+                tf(K::ValueIn, &[("unit", &force)]),
                 num(part, "value"),
             ));
             place_fields(part, length, &mut out);
@@ -237,7 +250,7 @@ fn part_fields(drawing: &Drawing, part: &Value) -> (String, Vec<Field>) {
         "moment" => {
             out.push(number(
                 "value",
-                format!("Value ({force} {length})"),
+                tf(K::ValueIn, &[("unit", &format!("{force} {length}"))]),
                 num(part, "value"),
             ));
             place_fields(part, length, &mut out);
@@ -249,20 +262,20 @@ fn part_fields(drawing: &Drawing, part: &Value) -> (String, Vec<Field>) {
             let unit = format!("{force}/{length}");
             out.push(number(
                 "w1",
-                format!("w at its start ({unit})"),
+                tf(K::WStart, &[("unit", &unit)]),
                 num(part, "w1"),
             ));
             out.push(number(
                 "w2",
-                format!("w at its end ({unit})"),
+                tf(K::WEnd, &[("unit", &unit)]),
                 num(part, "w2"),
             ));
             out.push(number(
                 "from",
-                format!("From x ({length})"),
+                tf(K::FromX, &[("unit", &length)]),
                 num(part, "from"),
             ));
-            out.push(number("to", format!("To x ({length})"), num(part, "to")));
+            out.push(number("to", tf(K::ToX, &[("unit", &length)]), num(part, "to")));
             out.push(toggle("perp", "Square to member", on(part, "perp")));
             if !on(part, "perp") {
                 out.push(number("angle", "Pushes towards (°)", num(part, "angle")));
@@ -284,7 +297,7 @@ fn part_fields(drawing: &Drawing, part: &Value) -> (String, Vec<Field>) {
             ));
             out.push(number(
                 "offset",
-                format!("Offset ({length})"),
+                tf(K::Offset, &[("unit", &length)]),
                 num(part, "offset"),
             ));
             out.push(typed("label", "Label", text(part, "label")));
@@ -308,15 +321,15 @@ fn part_fields(drawing: &Drawing, part: &Value) -> (String, Vec<Field>) {
         _ => {
             // a joint
             out.push(typed("name", "Letter", text(part, "name")));
-            out.push(number("x", format!("x ({length})"), num(part, "x")));
-            out.push(number("y", format!("y ({length})"), num(part, "y")));
+            out.push(number("x", tf(K::JointX, &[("unit", &length)]), num(part, "x")));
+            out.push(number("y", tf(K::JointY, &[("unit", &length)]), num(part, "y")));
             out.push(toggle("hinge", "Internal hinge", on(part, "hinge")));
             out.push(toggle("shear", "Shear release", on(part, "shear")));
             "Joint"
         }
     };
     look_fields(part, &mut out);
-    (title.to_owned(), out)
+    (words::<K>(title).to_owned(), out)
 }
 
 pub(super) fn inspector(drawing: &Drawing, selection: &[String]) -> Option<Inspector> {
@@ -331,7 +344,7 @@ pub(super) fn inspector(drawing: &Drawing, selection: &[String]) -> Option<Inspe
             if let Some(first) = many.iter().find(|p| takes(p, "colour")) {
                 look_fields(first, &mut fields);
             }
-            (format!("{} parts", many.len()), fields)
+            (tf(K::Parts, &[("n", &many.len())]), fields)
         }
     };
     fields.push(number("turn", "Turn by (°)", 0.));
