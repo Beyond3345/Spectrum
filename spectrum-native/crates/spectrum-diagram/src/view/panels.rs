@@ -2,12 +2,11 @@
 //! switch, Find a part…, the parts by group) and the inspector on the right (`SELECTED: …` and its
 //! rows, or the drawing's own style when nothing is selected).
 
-use crate::i18n::{t, tf};
-use spectrum_ui::i18n::diagram::Key;
 use super::canvas::{CanvasColours, paint_glyph};
 use super::widgets::{alpha, heading, tag, tag_button};
 use super::{ComposerView, Editor, FieldInput};
 use crate::draw::sets::{Names, set_status};
+use crate::i18n::{t, tf};
 use crate::studio::{Field, FieldKind, FieldValue, Inspector, Part, SETS_FOLD, StudioId};
 use gpui_kit::{
     AnyElement, Context, Div, FontWeight, IntoElement, ParentElement, SharedString, Styled, Window,
@@ -15,6 +14,7 @@ use gpui_kit::{
 };
 use spectrum_editor::keymap;
 use spectrum_theme::{SpectrumTheme, editor_font_family};
+use spectrum_ui::i18n::diagram::Key;
 use spectrum_ui::input::{Input, InputEvent, InputState};
 use spectrum_ui::{PillButton, SpectrumIcon, choice_menu, toggle};
 

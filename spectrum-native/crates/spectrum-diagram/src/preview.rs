@@ -4,14 +4,14 @@
 //! The app provides a [`PreviewCompiler`] for TeX and Typst and can supply a Mermaid SVG renderer.
 //! Mermaid otherwise uses the system CLI and rasterises its SVG off the UI thread.
 
-use crate::i18n::{t, tf};
-use spectrum_ui::i18n::diagram::Key;
 use crate::format::DiagramLanguage;
+use crate::i18n::{t, tf};
 use crate::studio::Sheet;
 use crate::studios::graphs::mermaid::{self, Picture, Raster};
 use futures::future::BoxFuture;
 use gpui_kit::{BackgroundExecutor, RenderImage};
 use spectrum_pdf::{PageColour, PdfEngine, PixelRect, RenderRequest, page_pixels};
+use spectrum_ui::i18n::diagram::Key;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -253,8 +253,7 @@ async fn first_page(pdf: &Path, scale: f32) -> Result<(u32, u32, Vec<u8>, (f32, 
 /// The preview's picture: page 1 at `scale` pixels per point.
 pub(crate) async fn draw_page(pdf: &Path, scale: f32) -> Result<Page, String> {
     let (width, height, bgra, points) = first_page(pdf, scale).await?;
-    let buffer =
-        image::RgbaImage::from_raw(width, height, bgra).ok_or(t(Key::PreviewNotDrawn))?;
+    let buffer = image::RgbaImage::from_raw(width, height, bgra).ok_or(t(Key::PreviewNotDrawn))?;
     Ok(Page {
         image: Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])),
         width: points.0,
@@ -268,8 +267,7 @@ pub(crate) async fn page_png(pdf: &Path) -> Result<Vec<u8>, String> {
     for px in pixels.as_chunks_mut::<4>().0 {
         px.swap(0, 2);
     }
-    let buffer =
-        image::RgbaImage::from_raw(width, height, pixels).ok_or(t(Key::PageNotDrawn))?;
+    let buffer = image::RgbaImage::from_raw(width, height, pixels).ok_or(t(Key::PageNotDrawn))?;
     let mut png = std::io::Cursor::new(Vec::new());
     buffer
         .write_to(&mut png, image::ImageFormat::Png)

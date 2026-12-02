@@ -40,6 +40,50 @@ crate::area! {
         NoMatch,
         /// The gallery's title.
         DrawADiagram,
+        /// An annotate preset.
+        PresetResistance,
+        /// An annotate preset.
+        PresetCurrent,
+        /// An annotate preset.
+        PresetLoop,
+        /// An annotate preset.
+        PresetMesh,
+        /// An annotate preset.
+        PresetFrame,
+        /// An annotate preset.
+        PresetHighlight,
+        /// An annotate preset.
+        PresetCentroid,
+        /// An annotate preset.
+        PresetCentreOfPressure,
+        /// An annotate preset.
+        PresetCentreOfGravity,
+        /// An annotate preset.
+        PresetCentreOfBuoyancy,
+        /// An annotate preset.
+        PresetMetacentre,
+        /// A fill pattern.
+        PatternDashes,
+        /// A fill pattern.
+        PatternDots,
+        /// A fill pattern.
+        PatternHatching,
+        /// A fill pattern.
+        PatternCrossHatching,
+        /// A fill pattern.
+        PatternStipple,
+        /// A material.
+        MaterialWater,
+        /// A material.
+        MaterialSeawater,
+        /// A material.
+        MaterialOil,
+        /// A material.
+        MaterialMercury,
+        /// A material.
+        MaterialAir,
+        /// A material.
+        MaterialConcrete,
         /// A gallery category.
         CategoryEngineering,
         /// A group of Engineering.

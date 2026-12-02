@@ -114,7 +114,11 @@ impl ComposerView {
                     .text_size(px(11.))
                     .line_height(px(15.))
                     .text_color(theme.text_secondary)
-                    .child(reason.unwrap_or_else(|| catalogue(&starter.blurb)).to_owned()),
+                    .child(
+                        reason
+                            .unwrap_or_else(|| catalogue(&starter.blurb))
+                            .to_owned(),
+                    ),
             )
             .child(
                 div()
@@ -260,9 +264,11 @@ impl ComposerView {
         let note = chosen_starter.and_then(|s| {
             let drawing = s.drawing()?;
             let studio = s.studio()?;
-            self.options.studios.for_drawing(&drawing).is_none().then(|| {
-                tf(Key::NotBuilt, &[("studio", &studio.name())])
-            })
+            self.options
+                .studios
+                .for_drawing(&drawing)
+                .is_none()
+                .then(|| tf(Key::NotBuilt, &[("studio", &studio.name())]))
         });
         let field = |input: &Entity<InputState>| {
             div()

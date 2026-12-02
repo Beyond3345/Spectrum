@@ -439,7 +439,17 @@ impl ComposerView {
             .min_h_0()
             .child(body_content(sheet_state, theme, hue, session, cx))
             .child(import_actions(sheet_state, session, cx));
-        Some(sheet("import-table", theme, 560., t(Key::ImportATable), dismiss, body).into_any_element())
+        Some(
+            sheet(
+                "import-table",
+                theme,
+                560.,
+                t(Key::ImportATable),
+                dismiss,
+                body,
+            )
+            .into_any_element(),
+        )
     }
 }
 
@@ -662,11 +672,7 @@ fn header_row(sheet: &ImportSheet, cx: &mut Context<ComposerView>) -> Div {
         .items_center()
         .justify_between()
         .gap(px(8.))
-        .child(
-            div()
-                .text_size(px(12.))
-                .child(t(Key::FirstRowNames)),
-        )
+        .child(div().text_size(px(12.)).child(t(Key::FirstRowNames)))
         .child(toggle(
             "import-header",
             on,

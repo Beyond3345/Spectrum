@@ -7,6 +7,7 @@ use super::widgets::{banner, chip, studio_icon, tag_button};
 use super::{CANVAS_CONTEXT, ComposerEvent, ComposerView, Disk, Drag, Editor, Screen};
 use crate::files::name_of;
 use crate::format::DiagramLanguage;
+use crate::i18n::{t, tf};
 use crate::scene::Rect;
 use crate::session::{Opened, Tab};
 use crate::studio::StudioId;
@@ -14,7 +15,6 @@ use gpui_kit::{
     AnyElement, Context, FontWeight, IntoElement, MouseButton, ParentElement, Styled, Window,
     canvas, div, prelude::*, px,
 };
-use crate::i18n::{t, tf};
 use spectrum_core::settings::ComposerGrid;
 use spectrum_theme::SpectrumTheme;
 use spectrum_ui::i18n::diagram::Key;
@@ -350,29 +350,14 @@ impl ComposerView {
             )),
         }
         let session = &editor.session;
-        let redraw = |cx: &mut Context<Self>| {
-            button(
-                "redraw",
-                t(Key::Redraw),
-                Self::redraw,
-                cx,
-            )
-        };
+        let redraw = |cx: &mut Context<Self>| button("redraw", t(Key::Redraw), Self::redraw, cx);
         if let Some(error) = session.paused() {
             let message = &error.message;
             let waiting = match error.line {
-                Some(line) => tf(
-                    Key::PausedAtLine,
-                    &[("message", message), ("line", &line)],
-                ),
+                Some(line) => tf(Key::PausedAtLine, &[("message", message), ("line", &line)]),
                 None => tf(Key::Paused, &[("message", message)]),
             };
-            out.push(banner(
-                theme,
-                false,
-                waiting,
-                vec![redraw(cx)],
-            ));
+            out.push(banner(theme, false, waiting, vec![redraw(cx)]));
         } else if session.drawable() && session.edited_by_hand() && editor.edited_note {
             let kept = match session.raw_lines() {
                 0 => t(Key::EditedByHand).to_owned(),
@@ -401,9 +386,7 @@ impl ComposerView {
         }
         if !session.drawable() {
             let why = match (session.opened(), editor.parent_studio(), session.language()) {
-                (_, _, DiagramLanguage::Mermaid) => {
-                    t(Key::MermaidAsText).to_owned()
-                }
+                (_, _, DiagramLanguage::Mermaid) => t(Key::MermaidAsText).to_owned(),
                 (Opened::NoStudio, Some(studio), _)
                     if self.options.studios.get(studio).is_some() =>
                 {

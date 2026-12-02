@@ -2,10 +2,10 @@
 //! name a new one can take, what Delete takes with it). All of it blocks: call it off the UI
 //! thread.
 
-use crate::i18n::{t, tf};
-use spectrum_ui::i18n::diagram::Key;
 use crate::format::DIAGRAM_FOLDER;
+use crate::i18n::{t, tf};
 use spectrum_core::write_atomic;
+use spectrum_ui::i18n::diagram::Key;
 use std::collections::HashSet;
 use std::fs;
 use std::io::{ErrorKind, Write as _};
@@ -220,7 +220,10 @@ pub(crate) fn delete_message(plan: &DeletePlan, bin: &str) -> String {
         } else {
             Key::StillIncludedMany
         };
-        message.push_str(&tf(still, &[("users", &plan.users.join(t(Key::ListComma)))]));
+        message.push_str(&tf(
+            still,
+            &[("users", &plan.users.join(t(Key::ListComma)))],
+        ));
     }
     message
 }

@@ -405,7 +405,9 @@ impl Session {
     ) -> Result<(Drawing, Vec<RawBlock>), ParseError> {
         let (preamble, picture, after) = match self.language {
             DiagramLanguage::Tikz => split_standalone(&self.code).ok_or_else(|| {
-                ParseError::new(crate::i18n::t(spectrum_ui::i18n::diagram::Key::NeedsDocumentLines))
+                ParseError::new(crate::i18n::t(
+                    spectrum_ui::i18n::diagram::Key::NeedsDocumentLines,
+                ))
             })?,
             _ => (Vec::new(), self.code.as_str(), ""),
         };
@@ -413,9 +415,11 @@ impl Session {
         let mut drawing = if let Some(current) = current {
             current.clone()
         } else {
-            let mode = studio
-                .recognises(picture, self.language)
-                .ok_or_else(|| ParseError::new(crate::i18n::t(spectrum_ui::i18n::diagram::Key::NotThisStudio)))?;
+            let mode = studio.recognises(picture, self.language).ok_or_else(|| {
+                ParseError::new(crate::i18n::t(
+                    spectrum_ui::i18n::diagram::Key::NotThisStudio,
+                ))
+            })?;
             let pkg = (self.language == DiagramLanguage::Tikz).then_some(mode);
             Drawing::new(self.language, pkg, serde_json::Map::new(), Value::Null, &[])
         };

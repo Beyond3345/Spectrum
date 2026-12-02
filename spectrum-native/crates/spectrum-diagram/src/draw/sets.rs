@@ -220,13 +220,7 @@ pub struct Clash {
 /// `(the project loads, a library, the figure writes, message, fixed)`: only the pairs that come out
 /// wrong, usually silently (checked in TeX Live 2026 by 2.8).
 const CLASHES: [(&str, bool, &str, Key, bool); 6] = [
-    (
-        "stanli",
-        false,
-        "circuitikz",
-        Key::ClashStanli,
-        false,
-    ),
+    ("stanli", false, "circuitikz", Key::ClashStanli, false),
     (
         "kinematikz",
         false,
@@ -234,34 +228,10 @@ const CLASHES: [(&str, bool, &str, Key, bool); 6] = [
         Key::ClashKinematikz,
         false,
     ),
-    (
-        "circuits.ee.IEC",
-        true,
-        "circuitikz",
-        Key::ClashIec,
-        false,
-    ),
-    (
-        "quantikz",
-        false,
-        "tikz-cd",
-        Key::ClashQuantikz,
-        false,
-    ),
-    (
-        "chronology",
-        false,
-        "siunitx",
-        Key::ClashChronology,
-        false,
-    ),
-    (
-        "physics",
-        false,
-        "siunitx",
-        Key::ClashPhysics,
-        true,
-    ),
+    ("circuits.ee.IEC", true, "circuitikz", Key::ClashIec, false),
+    ("quantikz", false, "tikz-cd", Key::ClashQuantikz, false),
+    ("chronology", false, "siunitx", Key::ClashChronology, false),
+    ("physics", false, "siunitx", Key::ClashPhysics, true),
 ];
 
 /// The clashes between the packages a figure writes and the project's packages and TikZ libraries.

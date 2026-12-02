@@ -3,11 +3,10 @@
 //! with each error's line a button into the code. The last good picture stays while a new compile
 //! runs. The bar folds the pane away.
 
-use crate::i18n::{t, tf};
-use spectrum_ui::i18n::diagram::Key;
 use super::widgets::tag_button;
 use super::{ComposerView, Editor};
 use crate::format::DiagramLanguage;
+use crate::i18n::{t, tf};
 use crate::preview::PreviewStatus;
 use crate::session::Tab;
 use gpui_kit::{
@@ -16,6 +15,7 @@ use gpui_kit::{
 };
 use spectrum_editor::{Selection, SelectionSet};
 use spectrum_theme::{SpectrumTheme, editor_font_family};
+use spectrum_ui::i18n::diagram::Key;
 use spectrum_ui::{IconName, SpectrumIcon, icon};
 
 const PANE_HEIGHT: f32 = 190.;

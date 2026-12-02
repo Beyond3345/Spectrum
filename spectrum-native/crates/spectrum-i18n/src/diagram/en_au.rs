@@ -2,7 +2,7 @@
 
 use super::Key;
 
-#[allow(clippy::match_same_arms)] // different strings that read the same
+#[allow(clippy::match_same_arms, clippy::too_many_lines)] // strings that read the same; one table
 pub(super) fn text(key: Key) -> &'static str {
     match key {
         Key::CompiledPreview => "Compiled Preview",
@@ -50,8 +50,12 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::EditedRawLines => "Edited by hand: + {n} raw lines preserved, as they are.",
         Key::KeepAsCode => "Keep as code",
         Key::MermaidAsText => "Mermaid diagrams are written as text and rendered to the preview.",
-        Key::StudioPartial => "{studio} doesn’t draw everything in this drawing yet, so it opens as code. The drawing is kept as it is.",
-        Key::StudioMissing => "{studio} isn’t in this build yet, so this drawing opens as code. The drawing is kept as it is.",
+        Key::StudioPartial => {
+            "{studio} doesn’t draw everything in this drawing yet, so it opens as code. The drawing is kept as it is."
+        }
+        Key::StudioMissing => {
+            "{studio} isn’t in this build yet, so this drawing opens as code. The drawing is kept as it is."
+        }
         Key::NoDrawing => "This file has no drawing Spectrum can open, so it opens as code.",
         Key::GridMajorDots => "Dots, a larger dot every few",
         Key::GridMajorLines => "Dots, a line every few",
@@ -73,7 +77,9 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::DrawingStyle => "DRAWING STYLE",
         Key::SelectedHeading => "SELECTED: {name}",
         Key::NothingSelected => "NOTHING SELECTED",
-        Key::ClickAPart => "Click a part to change it, or pick one on the left and click the canvas to place it.",
+        Key::ClickAPart => {
+            "Click a part to change it, or pick one on the left and click the canvas to place it."
+        }
         Key::RawLinePreserved => "+ 1 raw line preserved",
         Key::RawLinesPreserved => "+ {n} raw lines preserved",
         Key::Output => "Output: {output}",
@@ -104,13 +110,19 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::ListComma => ", ",
         Key::EmptiedFolder => ", and the {folder}/ folder, which has nothing else in it",
         Key::DeleteMoves => "This moves {files}{folder} to the {bin}.",
-        Key::StillIncludedOne => " {users} still includes it, and won’t compile until that line is removed.",
-        Key::StillIncludedMany => " {users} still include it, and won’t compile until that line is removed.",
+        Key::StillIncludedOne => {
+            " {users} still includes it, and won’t compile until that line is removed."
+        }
+        Key::StillIncludedMany => {
+            " {users} still include it, and won’t compile until that line is removed."
+        }
         Key::Bin => "Bin",
         Key::RecycleBin => "Recycle Bin",
         Key::CouldntSave => "Couldn’t save {name}",
         Key::SaveMermaidFirst => "Save the current Mermaid source before rendering.",
-        Key::MermaidChangedOnDisk => "The Mermaid source changed on disk. Reload it and render again.",
+        Key::MermaidChangedOnDisk => {
+            "The Mermaid source changed on disk. Reload it and render again."
+        }
         Key::CouldntWriteMermaid => "Couldn’t write the Mermaid figure",
         Key::CompileBeforeExport => "Compile the current diagram successfully before exporting.",
         Key::Exported => "Exported {name}.",
@@ -128,7 +140,9 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::ColumnN => "Column {n}",
         Key::ChooseTable => "Choose a table first.",
         Key::PlotWaitsForCode => "This plot can’t take changes until its code reads back.",
-        Key::PlotHandLines => "This plot keeps hand-written lines. Run Redraw from the canvas before importing, or they would be lost.",
+        Key::PlotHandLines => {
+            "This plot keeps hand-written lines. Run Redraw from the canvas before importing, or they would be lost."
+        }
         Key::ChooseSeries => "Choose at least one series column.",
         Key::PlotNoChangesHere => "This plot can’t take changes here.",
         Key::PlotDataUnreadable => "This plot’s data can’t be read: {error}",
@@ -138,9 +152,15 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::ImportATable => "Import a table",
         Key::LookingForTables => "Looking for tables…",
         Key::NoTables => "No tables in the project’s documents.",
-        Key::TablesListed => "Tables in its TeX, Typst, Markdown, CSV and TSV files are listed here.",
-        Key::EachBecomesSeries => "Each becomes a series of points you can change like any other. An x column of words is plotted at 1, 2, 3 with the words as its ticks, as bars for one series. The plot doesn’t follow later changes to the table.",
-        Key::HandLinesFirst => "This plot keeps hand-written lines: run Redraw from the canvas first, or importing would lose them.",
+        Key::TablesListed => {
+            "Tables in its TeX, Typst, Markdown, CSV and TSV files are listed here."
+        }
+        Key::EachBecomesSeries => {
+            "Each becomes a series of points you can change like any other. An x column of words is plotted at 1, 2, 3 with the words as its ticks, as bars for one series. The plot doesn’t follow later changes to the table."
+        }
+        Key::HandLinesFirst => {
+            "This plot keeps hand-written lines: run Redraw from the canvas first, or importing would lose them."
+        }
         Key::OpenTag => "open",
         Key::OneRow => "1 row",
         Key::Rows => "{n} rows",
@@ -152,7 +172,9 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::SeriesForEach => "A series for each of",
         Key::XWords => "x: words",
         Key::XNumbers => "x: numbers",
-        Key::PlottedAtTicks => "Plotted at 1, 2, 3, the words as its ticks; a single series draws bars.",
+        Key::PlottedAtTicks => {
+            "Plotted at 1, 2, 3, the words as its ticks; a single series draws bars."
+        }
         Key::EachRowAtX => "Each row is plotted at the x value beside it.",
         Key::Cancel => "Cancel",
         Key::Import => "Import",
@@ -161,16 +183,24 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::TheLibrary => "the {name} library",
         Key::ClashStanli => "Springs draw wrongly when stanli is loaded.",
         Key::ClashKinematikz => "kinematikz changes circuitikz’s ground symbol.",
-        Key::ClashIec => "The circuits.ee.IEC library changes circuitikz’s parts. Load it before circuitikz, or insert the figure as an image.",
+        Key::ClashIec => {
+            "The circuits.ee.IEC library changes circuitikz’s parts. Load it before circuitikz, or insert the figure as an image."
+        }
         Key::ClashQuantikz => "quantikz restyles every tikz-cd diagram, this one included.",
-        Key::ClashChronology => "chronology and siunitx cannot load together. Write the value without a unit, or insert the figure as an image.",
-        Key::ClashPhysics => "physics has its own \\qty, so Insert writes the figure’s values with siunitx’s \\SI instead.",
+        Key::ClashChronology => {
+            "chronology and siunitx cannot load together. Write the value without a unit, or insert the figure as an image."
+        }
+        Key::ClashPhysics => {
+            "physics has its own \\qty, so Insert writes the figure’s values with siunitx’s \\SI instead."
+        }
         Key::SetInUse => "In use in this drawing",
         Key::CheckingPreamble => "Checking your preamble…",
         Key::ClashesWith => "Clashes with {with} in your preamble",
         Key::SetReady => "Ready",
         Key::TexMissedSymbol => "TeX did not draw every requested symbol.",
-        Key::NeedsDocumentLines => "The file needs \\begin{document} and \\end{document} on lines of their own.",
+        Key::NeedsDocumentLines => {
+            "The file needs \\begin{document} and \\end{document} on lines of their own."
+        }
         Key::NotThisStudio => "Not a drawing this studio reads.",
     }
 }

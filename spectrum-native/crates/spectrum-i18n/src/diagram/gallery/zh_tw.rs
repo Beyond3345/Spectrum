@@ -3,7 +3,11 @@
 use super::Key;
 
 // `None`: a key not translated here (a name, a symbol or code), shown in en-AU's words
-#[allow(clippy::match_same_arms, clippy::unnecessary_wraps)]
+#[allow(
+    clippy::match_same_arms,
+    clippy::too_many_lines,
+    clippy::unnecessary_wraps
+)]
 pub(super) fn text(key: Key) -> Option<&'static str> {
     Some(match key {
         Key::SearchPlaceholder => "搜尋圖表與符號",
@@ -14,7 +18,9 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::All => "全部",
         Key::StarterUnreadable => "無法讀取這個範本的繪圖。",
         Key::AlreadyExists => "已經有 {rel} 了，請換個名稱。",
-        Key::NameHelp => "只能使用英文字母、數字、- 和 _，並以字母或數字開頭，文件才找得到這個檔案。",
+        Key::NameHelp => {
+            "只能使用英文字母、數字、- 和 _，並以字母或數字開頭，文件才找得到這個檔案。"
+        }
         Key::SymbolIn => "{starter} 中的 {label}",
         Key::NotBuilt => "這個版本還沒有 {studio}：這個範本會以程式碼開啟，可直接編譯並插入。",
         Key::Name => "名稱",
@@ -22,6 +28,28 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::Symbols => "符號",
         Key::NoMatch => "沒有符合「{query}」的圖表或符號",
         Key::DrawADiagram => "繪製圖表",
+        Key::PresetResistance => "看入電阻",
+        Key::PresetCurrent => "電流箭頭",
+        Key::PresetLoop => "迴路電流",
+        Key::PresetMesh => "網目電流標記",
+        Key::PresetFrame => "外框",
+        Key::PresetHighlight => "醒目標示",
+        Key::PresetCentroid => "形心 C",
+        Key::PresetCentreOfPressure => "壓力中心 CP",
+        Key::PresetCentreOfGravity => "重心 G",
+        Key::PresetCentreOfBuoyancy => "浮心 B",
+        Key::PresetMetacentre => "定傾中心 M",
+        Key::PatternDashes => "短線",
+        Key::PatternDots => "圓點",
+        Key::PatternHatching => "斜線",
+        Key::PatternCrossHatching => "交叉斜線",
+        Key::PatternStipple => "點描",
+        Key::MaterialWater => "水",
+        Key::MaterialSeawater => "海水",
+        Key::MaterialOil => "油",
+        Key::MaterialMercury => "水銀",
+        Key::MaterialAir => "空氣",
+        Key::MaterialConcrete => "混凝土",
         Key::CategoryEngineering => "工程",
         Key::GroupEngineeringElectrical => "電機與電子",
         Key::GroupEngineeringDigital => "數位與計算機結構",
@@ -53,7 +81,9 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::GroupOthersChemistry => "化學與生命科學",
         Key::TitleCircuit => "電路",
         Key::BlurbCircuit => "電阻、電源、開關、電晶體與運算放大器，在格點上接線",
-        Key::BlurbGeneralDrawing => "所有符號都在同一張畫布上：電路、邏輯、支承、管線與水槽、試體、流程圖形狀、點與標記、線與箭頭",
+        Key::BlurbGeneralDrawing => {
+            "所有符號都在同一張畫布上：電路、邏輯、支承、管線與水槽、試體、流程圖形狀、點與標記、線與箭頭"
+        }
         Key::TitleLogic => "邏輯電路圖",
         Key::BlurbLogic => "AND、OR、NOT 等邏輯閘，連同電源與端子，在格點上接線",
         Key::TitleInvertingAmplifier => "反相放大器",
@@ -205,7 +235,9 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::TitleConic => "圓錐曲線",
         Key::BlurbConic => "由方程式或自身參數分類，附焦點、頂點、準線、漸近線與旋轉軸",
         Key::TitleTransformation => "線性變換",
-        Key::BlurbTransformation => "作用在單位正方形或格線上的 2×2 矩陣，附 e₁ 與 e₂ 的像、行列式與特徵向量",
+        Key::BlurbTransformation => {
+            "作用在單位正方形或格線上的 2×2 矩陣，附 e₁ 與 e₂ 的像、行列式與特徵向量"
+        }
         Key::TitleVectors => "向量圖",
         Key::BlurbVectors => "座標軸上的點、向量、中點與投影，移動點時保持精確",
         Key::TitleVectorLine => "過兩點的直線",

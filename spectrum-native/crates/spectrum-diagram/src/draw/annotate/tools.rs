@@ -3,21 +3,23 @@
 
 use super::{Annotation, listed, swatches};
 use crate::draw::{P, sets};
+use crate::i18n::{catalogue, t};
 use crate::studio::{PaletteGroup, Part, ToolKind};
+use spectrum_ui::i18n::diagram::annotate::Key;
 
 /// Annotate's tools in 2.8's order, before the presets.
-const TOOLS: [(&str, &str); 10] = [
-    ("annotate:line", "Line or arrow"),
-    ("annotate:rect", "Rectangle"),
-    ("annotate:ellipse", "Ellipse"),
-    ("annotate:cross", "Cross"),
+const TOOLS: [(&str, Key); 10] = [
+    ("annotate:line", Key::LineOrArrow),
+    ("annotate:rect", Key::Rectangle),
+    ("annotate:ellipse", Key::Ellipse),
+    ("annotate:cross", Key::Cross),
     // the fluid mechanics and materials courses' tools
-    ("annotate:polygon", "Liquid or solid"),
-    ("annotate:boundary", "Hatched boundary"),
-    ("annotate:dimension", "Dimension"),
-    ("annotate:surface", "Free surface"),
-    ("annotate:mark", "Point"),
-    ("annotate:leader", "Leader"),
+    ("annotate:polygon", Key::LiquidOrSolid),
+    ("annotate:boundary", Key::HatchedBoundary),
+    ("annotate:dimension", Key::Dimension),
+    ("annotate:surface", Key::FreeSurface),
+    ("annotate:mark", Key::Point),
+    ("annotate:leader", Key::Leader),
 ];
 
 /// The presets, `(name, label)`, in 2.8's order.
@@ -36,10 +38,10 @@ fn presets() -> Vec<(&'static str, &'static str)> {
 pub fn palette(sets: &[String]) -> Vec<PaletteGroup> {
     let tools = TOOLS
         .iter()
-        .map(|(tool, label)| ((*tool).to_owned(), *label));
+        .map(|(tool, label)| ((*tool).to_owned(), t(*label)));
     let presets = presets()
         .into_iter()
-        .map(|(name, label)| (format!("preset:{name}"), label));
+        .map(|(name, label)| (format!("preset:{name}"), catalogue(label)));
     let parts: Vec<Part> = tools
         .chain(presets)
         .filter(|(tool, _)| listed(tool, sets))
@@ -54,7 +56,7 @@ pub fn palette(sets: &[String]) -> Vec<PaletteGroup> {
         return Vec::new();
     }
     vec![PaletteGroup {
-        label: "Annotate".into(),
+        label: t(Key::Annotate).into(),
         parts,
     }]
 }

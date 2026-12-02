@@ -1,15 +1,15 @@
 //! Saving as you go, the preview's compiles, and Insert, Export and Delete (2.8's `ComposerApp.tsx`).
 //! File IO and compiles run off the UI thread.
 
-use crate::i18n::{t, tf};
-use spectrum_ui::i18n::diagram::Key;
 use super::{CompileDiagram, ComposerEvent, ComposerView, Disk, Editor, SaveDiagram};
 use crate::files::{self, Saved};
 use crate::format::DiagramLanguage;
+use crate::i18n::{t, tf};
 use crate::preview::{PreviewJob, PreviewStatus, draw_mermaid, draw_page, page_png};
 use crate::studios::graphs::mermaid::Picture;
 use gpui_kit::{AppContext as _, Context, Task, Window};
 use spectrum_core::{UserNotice, write_atomic};
+use spectrum_ui::i18n::diagram::Key;
 use spectrum_ui::{Tone, show_notice};
 use std::path::Path;
 use std::sync::Arc;
@@ -91,8 +91,10 @@ impl ComposerView {
                         false
                     }
                     Err(why) => {
-                        let notice =
-                            UserNotice::new(tf(Key::CouldntSave, &[("name", &files::name_of(&rel))]), why);
+                        let notice = UserNotice::new(
+                            tf(Key::CouldntSave, &[("name", &files::name_of(&rel))]),
+                            why,
+                        );
                         show_notice(window, cx, &notice, Tone::Error);
                         false
                     }
@@ -144,8 +146,7 @@ impl ComposerView {
                     if !saved {
                         if mermaid {
                             editor.preview.status = PreviewStatus::Failed;
-                            editor.preview.failure =
-                                Some(t(Key::SaveMermaidFirst).into());
+                            editor.preview.failure = Some(t(Key::SaveMermaidFirst).into());
                         } else {
                             // nothing new to compile: the last picture stands
                             editor.preview.status = if editor.preview.pdf.is_some() {

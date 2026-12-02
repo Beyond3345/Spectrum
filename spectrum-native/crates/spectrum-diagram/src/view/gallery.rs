@@ -10,12 +10,12 @@ use crate::catalogue::{
     new_file_text, path_for, sections_for, standard, starter, used_now,
 };
 use crate::files;
-use crate::i18n::{t, tf};
 use crate::format::DiagramLanguage;
+use crate::i18n::{t, tf};
 use crate::studio::CodeContext;
 use gpui_kit::{AppContext as _, Context, Entity, Subscription, Task, Window};
-use spectrum_ui::input::{InputEvent, InputState};
 use spectrum_ui::i18n::diagram::gallery::Key;
+use spectrum_ui::input::{InputEvent, InputState};
 use std::collections::HashSet;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -192,7 +192,9 @@ impl ComposerView {
                 fit_first(found.starters.clone()),
             )],
             (None, Shown::Recent) => vec![section("recent", t(Key::RecentlyUsed), recent)],
-            (None, Shown::Standard) => vec![section("standard", t(Key::Standard), fit_first(standard()))],
+            (None, Shown::Standard) => {
+                vec![section("standard", t(Key::Standard), fit_first(standard()))]
+            }
             (None, shown) => {
                 let view = match shown {
                     Shown::Category(ix) => categories()

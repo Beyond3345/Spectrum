@@ -2,7 +2,7 @@
 
 use super::Key;
 
-#[allow(clippy::match_same_arms)] // different strings that read the same
+#[allow(clippy::match_same_arms, clippy::too_many_lines)] // strings that read the same; one table
 pub(super) fn text(key: Key) -> &'static str {
     match key {
         Key::SearchPlaceholder => "Search diagrams and symbols",
@@ -13,14 +13,40 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::All => "All",
         Key::StarterUnreadable => "This starter’s drawing couldn’t be read.",
         Key::AlreadyExists => "There’s already a {rel}. Choose another name.",
-        Key::NameHelp => "Use letters, digits, - and _ only, starting with a letter or digit, so your document can find the file.",
+        Key::NameHelp => {
+            "Use letters, digits, - and _ only, starting with a letter or digit, so your document can find the file."
+        }
         Key::SymbolIn => "{label}, in {starter}",
-        Key::NotBuilt => "{studio} isn’t in this build yet: this starter opens as code, ready to compile and insert.",
+        Key::NotBuilt => {
+            "{studio} isn’t in this build yet: this starter opens as code, ready to compile and insert."
+        }
         Key::Name => "Name",
         Key::Create => "Create",
         Key::Symbols => "Symbols",
         Key::NoMatch => "No diagram or symbol matches “{query}”",
         Key::DrawADiagram => "Draw a diagram",
+        Key::PresetResistance => "Resistance looking in",
+        Key::PresetCurrent => "Current arrow",
+        Key::PresetLoop => "Loop current",
+        Key::PresetMesh => "Mesh current marker",
+        Key::PresetFrame => "Frame",
+        Key::PresetHighlight => "Highlight",
+        Key::PresetCentroid => "Centroid C",
+        Key::PresetCentreOfPressure => "Centre of pressure CP",
+        Key::PresetCentreOfGravity => "Centre of gravity G",
+        Key::PresetCentreOfBuoyancy => "Centre of buoyancy B",
+        Key::PresetMetacentre => "Metacentre M",
+        Key::PatternDashes => "Dashes",
+        Key::PatternDots => "Dots",
+        Key::PatternHatching => "Hatching",
+        Key::PatternCrossHatching => "Cross hatching",
+        Key::PatternStipple => "Stipple",
+        Key::MaterialWater => "Water",
+        Key::MaterialSeawater => "Seawater",
+        Key::MaterialOil => "Oil",
+        Key::MaterialMercury => "Mercury",
+        Key::MaterialAir => "Air",
+        Key::MaterialConcrete => "Concrete",
         Key::CategoryEngineering => "Engineering",
         Key::GroupEngineeringElectrical => "Electrical and electronics",
         Key::GroupEngineeringDigital => "Digital and computer architecture",
@@ -51,10 +77,16 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::GroupOthersImages => "Images",
         Key::GroupOthersChemistry => "Chemistry and life sciences",
         Key::TitleCircuit => "Circuit",
-        Key::BlurbCircuit => "Resistors, sources, switches, transistors and op amps, wired on a grid",
-        Key::BlurbGeneralDrawing => "Every symbol on one canvas: circuits, logic, supports, pipes and tanks, test specimens, flowchart shapes, points and marks, lines and arrows",
+        Key::BlurbCircuit => {
+            "Resistors, sources, switches, transistors and op amps, wired on a grid"
+        }
+        Key::BlurbGeneralDrawing => {
+            "Every symbol on one canvas: circuits, logic, supports, pipes and tanks, test specimens, flowchart shapes, points and marks, lines and arrows"
+        }
         Key::TitleLogic => "Logic schematic",
-        Key::BlurbLogic => "AND, OR, NOT and the other gates, with supplies and terminals, wired on a grid",
+        Key::BlurbLogic => {
+            "AND, OR, NOT and the other gates, with supplies and terminals, wired on a grid"
+        }
         Key::TitleInvertingAmplifier => "Inverting amplifier",
         Key::BlurbInvertingAmplifier => "An op amp with its gain, −Rf/R1, written beside it",
         Key::TitleNonInvertingAmplifier => "Non-inverting amplifier",
@@ -110,29 +142,43 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::TitleGantt => "Gantt chart",
         Key::BlurbGantt => "Tasks and milestones on a timeline, written as text",
         Key::TitleSignalSketch => "Signal sketch",
-        Key::BlurbSignalSketch => "Square, triangle, sawtooth, pulse and other waveforms on sketched axes",
+        Key::BlurbSignalSketch => {
+            "Square, triangle, sawtooth, pulse and other waveforms on sketched axes"
+        }
         Key::TitleSlopeField => "Vector and slope field",
         Key::BlurbSlopeField => "Arrows on a grid from two expressions in x and y",
         Key::TitleStressStrain => "Stress–strain curve",
-        Key::BlurbStressStrain => "Yield, ultimate strength and fracture marked, with an unloading line and the area under the curve",
+        Key::BlurbStressStrain => {
+            "Yield, ultimate strength and fracture marked, with an unloading line and the area under the curve"
+        }
         Key::TitleGradingCurve => "Grading curve",
-        Key::BlurbGradingCurve => "Percent passing against sieve size on a log axis, inside a grading envelope",
+        Key::BlurbGradingCurve => {
+            "Percent passing against sieve size on a log axis, inside a grading envelope"
+        }
         Key::TitleVenn => "Venn diagram",
         Key::BlurbVenn => "Two or three sets, with regions shaded and counted",
         Key::TitleStateMachine => "State machine",
-        Key::BlurbStateMachine => "States, accepting states, a start arrow and labelled transitions",
+        Key::BlurbStateMachine => {
+            "States, accepting states, a start arrow and labelled transitions"
+        }
         Key::TitleStateMachineTypst => "State machine in Typst",
         Key::BlurbStateMachineTypst => "States and transitions for a Typst document",
         Key::TitleModelArchitecture => "Model architecture",
         Key::BlurbModelArchitecture => "Layers, operators and vectors, with blocks repeated ×N",
         Key::TitleDecisionFlowchart => "Decision flowchart",
-        Key::BlurbDecisionFlowchart => "Start, an input, a yes-or-no question that loops back, and the end",
+        Key::BlurbDecisionFlowchart => {
+            "Start, an input, a yes-or-no question that loops back, and the end"
+        }
         Key::TitleFeedbackLoop => "Feedback loop",
-        Key::BlurbFeedbackLoop => "A summing junction with its signs, a gain, a plant and a takeoff point back through H(s)",
+        Key::BlurbFeedbackLoop => {
+            "A summing junction with its signs, a gain, a plant and a takeoff point back through H(s)"
+        }
         Key::TitleSwimlane => "Swimlane process",
         Key::BlurbSwimlane => "Each step in the lane of who does it",
         Key::TitleModelArchitectureTypst => "Model architecture in Typst",
-        Key::BlurbModelArchitectureTypst => "Layers and operators in a block repeated ×N, for a Typst document",
+        Key::BlurbModelArchitectureTypst => {
+            "Layers and operators in a block repeated ×N, for a Typst document"
+        }
         Key::TitleCommutativeSquare => "Commutative square",
         Key::BlurbCommutativeSquare => "Four objects and the two ways round, f then h and g then k",
         Key::TitlePullback => "Pullback",
@@ -140,13 +186,19 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::TitleExactSequence => "Short exact sequence",
         Key::BlurbExactSequence => "0 → A → B → C → 0, with f and g",
         Key::TitleStructure => "Structure (beams, trusses, frames)",
-        Key::BlurbStructure => "Supports and loads on beams, trusses and frames, solved: reactions, shear force and bending moment diagrams",
+        Key::BlurbStructure => {
+            "Supports and loads on beams, trusses and frames, solved: reactions, shear force and bending moment diagrams"
+        }
         Key::TitleCantilever => "Cantilever",
         Key::BlurbCantilever => "Fixed at one end, a point load and a moment at the other",
         Key::TitleOverhangingBeam => "Overhanging beam",
-        Key::BlurbOverhangingBeam => "A uniform load between the supports and a point load on the overhang",
+        Key::BlurbOverhangingBeam => {
+            "A uniform load between the supports and a point load on the overhang"
+        }
         Key::TitleProppedCantilever => "Propped cantilever",
-        Key::BlurbProppedCantilever => "Fixed at one end and on a roller at the other, indeterminate",
+        Key::BlurbProppedCantilever => {
+            "Fixed at one end and on a roller at the other, indeterminate"
+        }
         Key::TitleTwoSpanBeam => "Two-span beam",
         Key::BlurbTwoSpanBeam => "A continuous beam over three supports, indeterminate",
         Key::TitleHingedBeam => "Beam with an internal hinge",
@@ -166,11 +218,17 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::TitleInclinedMember => "Inclined member",
         Key::BlurbInclinedMember => "A sloping beam under a load along its length",
         Key::TitleMohr => "Mohr’s circle",
-        Key::BlurbMohr => "Principal stresses and maximum shear from σx, σy and τxy, with stress elements",
+        Key::BlurbMohr => {
+            "Principal stresses and maximum shear from σx, σy and τxy, with stress elements"
+        }
         Key::TitleNormalCurve => "Normal curve",
-        Key::BlurbNormalCurve => "The standard normal density with its upper tail shaded beyond z = 1.645",
+        Key::BlurbNormalCurve => {
+            "The standard normal density with its upper tail shaded beyond z = 1.645"
+        }
         Key::TitleBodeMagnitude => "Bode magnitude plot",
-        Key::BlurbBodeMagnitude => "Gain in dB against frequency on a log axis, with the asymptotes and the corner",
+        Key::BlurbBodeMagnitude => {
+            "Gain in dB against frequency on a log axis, with the asymptotes and the corner"
+        }
         Key::TitleDampedOscillation => "Damped oscillation",
         Key::BlurbDampedOscillation => "A decaying cosine inside its exponential envelope",
         Key::TitlePolarRose => "Polar rose",
@@ -180,7 +238,9 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::TitleConicSections => "Conics",
         Key::BlurbConicSections => "An ellipse, a hyperbola and a parabola with their equations",
         Key::TitlePhasePortrait => "Phase portrait",
-        Key::BlurbPhasePortrait => "The field of a damped oscillator with a trajectory spiralling in",
+        Key::BlurbPhasePortrait => {
+            "The field of a damped oscillator with a trajectory spiralling in"
+        }
         Key::TitleMermaidEr => "Entity–relationship diagram",
         Key::BlurbMermaidEr => "Tables, their keys and how they relate, written as text",
         Key::TitleMermaidPie => "Pie chart",
@@ -194,45 +254,75 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::TitleMermaidGitgraph => "Git graph",
         Key::BlurbMermaidGitgraph => "Commits, branches and merges, written as text",
         Key::TitleGate => "Hydrostatic force on a gate",
-        Key::BlurbGate => "The resultant force, centre of pressure and stop force on a gate, with its pressure prism",
+        Key::BlurbGate => {
+            "The resultant force, centre of pressure and stop force on a gate, with its pressure prism"
+        }
         Key::TitleManometer => "Manometer",
-        Key::BlurbManometer => "U-tube, differential, inverted or multi-fluid, with the pressure difference",
+        Key::BlurbManometer => {
+            "U-tube, differential, inverted or multi-fluid, with the pressure difference"
+        }
         Key::TitleTank => "Accelerating tank",
-        Key::BlurbTank => "The tilted free surface under an acceleration, with θ, the depths and pressures",
+        Key::BlurbTank => {
+            "The tilted free surface under an acceleration, with θ, the depths and pressures"
+        }
         Key::TitleFloating => "Floating body and stability",
-        Key::BlurbFloating => "Draught, G, B and M of a floating block, with the metacentric height",
+        Key::BlurbFloating => {
+            "Draught, G, B and M of a floating block, with the metacentric height"
+        }
         Key::TitleConic => "Conic section",
-        Key::BlurbConic => "From its equation or its own numbers: classified, with foci, vertices, directrix, asymptotes and turned axes",
+        Key::BlurbConic => {
+            "From its equation or its own numbers: classified, with foci, vertices, directrix, asymptotes and turned axes"
+        }
         Key::TitleTransformation => "Linear transformation",
-        Key::BlurbTransformation => "A 2×2 matrix on the unit square or a grid, with the images of e₁ and e₂, the determinant and the eigenvectors",
+        Key::BlurbTransformation => {
+            "A 2×2 matrix on the unit square or a grid, with the images of e₁ and e₂, the determinant and the eigenvectors"
+        }
         Key::TitleVectors => "Vector diagram",
-        Key::BlurbVectors => "Points, vectors, midpoints and projections on axes, kept exact as points move",
+        Key::BlurbVectors => {
+            "Points, vectors, midpoints and projections on axes, kept exact as points move"
+        }
         Key::TitleVectorLine => "Line through two points",
-        Key::BlurbVectorLine => "A line through U and V with position vectors u and v and direction d = v − u",
+        Key::BlurbVectorLine => {
+            "A line through U and V with position vectors u and v and direction d = v − u"
+        }
         Key::TitleVectorRatio => "Dividing a segment in a ratio",
         Key::BlurbVectorRatio => "M on AB with AM : MB = 1 : 2, and the vectors a, b and m from O",
         Key::TitleVectorMidpoints => "Midpoints of a triangle",
-        Key::BlurbVectorMidpoints => "PQ joins the midpoints of OA and OB, parallel to AB and half as long",
+        Key::BlurbVectorMidpoints => {
+            "PQ joins the midpoints of OA and OB, parallel to AB and half as long"
+        }
         Key::TitleVectorProjections => "Projections",
-        Key::BlurbVectorProjections => "The projection of b onto a in three panels: acute, right and obtuse",
+        Key::BlurbVectorProjections => {
+            "The projection of b onto a in three panels: acute, right and obtuse"
+        }
         Key::TitleVectorFreeBody => "Free-body diagram on a block",
-        Key::BlurbVectorFreeBody => "A block with its weight, the normal reaction, a pull and friction",
+        Key::BlurbVectorFreeBody => {
+            "A block with its weight, the normal reaction, a pull and friction"
+        }
         Key::TitleVectorTriangleLaw => "Triangle law",
         Key::BlurbVectorTriangleLaw => "b drawn from the tip of a, and the resultant a + b",
         Key::TitleVectorParallelogramLaw => "Parallelogram law",
-        Key::BlurbVectorParallelogramLaw => "a and b from one point, the dashed sides and the diagonal a + b",
+        Key::BlurbVectorParallelogramLaw => {
+            "a and b from one point, the dashed sides and the diagonal a + b"
+        }
         Key::TitleVectorForcePolygon => "Force polygon",
-        Key::BlurbVectorForcePolygon => "Four forces head to tail and the resultant closing the polygon",
+        Key::BlurbVectorForcePolygon => {
+            "Four forces head to tail and the resultant closing the polygon"
+        }
         Key::TitleVectorPositionIj => "Position vectors with i and j",
         Key::BlurbVectorPositionIj => "P(3, 2) with r = 3i + 2j and the unit vectors i and j",
         Key::TitleVectorCevians => "Medians of a triangle",
-        Key::BlurbVectorCevians => "The medians meeting at the centroid G, each side’s halves ticked alike",
+        Key::BlurbVectorCevians => {
+            "The medians meeting at the centroid G, each side’s halves ticked alike"
+        }
         Key::TitleVectorAngle => "Angle between two vectors",
         Key::BlurbVectorAngle => "θ between a and b, with cos θ from their dot product",
         Key::TitleVectorEqline => "Line from its equation",
         Key::BlurbVectorEqline => "2x + 3y − 6 = 0 with its intercepts and its normal n",
         Key::TitleVectorScalarMultiples => "Scalar multiples",
-        Key::BlurbVectorScalarMultiples => "v with 2v, −v and ½v beside it, following v as it moves",
+        Key::BlurbVectorScalarMultiples => {
+            "v with 2v, −v and ½v beside it, following v as it moves"
+        }
         Key::ShapeRectangle => "Rectangle",
         Key::ShapeRounded => "Rounded rectangle",
         Key::ShapeCircle => "Circle",

@@ -2,14 +2,14 @@
 //! compiled off the UI thread with the preview's compiler, its pages' outlines are read out of the
 //! PDF, and the studio is handed them, then draws with them from then on.
 
-use crate::i18n::{t, tf};
-use spectrum_ui::i18n::diagram::Key;
 use super::ComposerView;
+use crate::i18n::{t, tf};
 use crate::preview::PreviewCompiler;
 use crate::scene::{Dash, Paint, Pt, Seg, Shape, Stroke};
 use crate::studio::{DrawnPage, DrawnSheet, Sheet};
 use gpui_kit::Context;
 use spectrum_pdf::{PageMark, PageVectors, PathStep, PathStroke, PdfEngine, PdfError, Rgba};
+use spectrum_ui::i18n::diagram::Key;
 use std::sync::Arc;
 
 /// Black is the canvas's ink, so a dark canvas turns it light; white is its paper.

@@ -3,7 +3,11 @@
 use super::Key;
 
 // `None`: a key not translated here (a name, a symbol or code), shown in en-AU's words
-#[allow(clippy::match_same_arms, clippy::unnecessary_wraps)]
+#[allow(
+    clippy::match_same_arms,
+    clippy::too_many_lines,
+    clippy::unnecessary_wraps
+)]
 pub(super) fn text(key: Key) -> Option<&'static str> {
     Some(match key {
         Key::CompiledPreview => "編譯預覽",
@@ -51,8 +55,12 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::EditedRawLines => "已手動編輯：另有 {n} 行原始程式碼原樣保留。",
         Key::KeepAsCode => "保留為程式碼",
         Key::MermaidAsText => "Mermaid 圖表以文字撰寫，並轉譯到預覽。",
-        Key::StudioPartial => "{studio} 還無法繪製這個繪圖的所有內容，所以會以程式碼開啟。繪圖會原樣保留。",
-        Key::StudioMissing => "這個版本還沒有 {studio}，所以這個繪圖會以程式碼開啟。繪圖會原樣保留。",
+        Key::StudioPartial => {
+            "{studio} 還無法繪製這個繪圖的所有內容，所以會以程式碼開啟。繪圖會原樣保留。"
+        }
+        Key::StudioMissing => {
+            "這個版本還沒有 {studio}，所以這個繪圖會以程式碼開啟。繪圖會原樣保留。"
+        }
         Key::NoDrawing => "這個檔案沒有 Spectrum 能開啟的繪圖，所以會以程式碼開啟。",
         Key::GridMajorDots => "圓點，每隔幾格一個大圓點",
         Key::GridMajorLines => "圓點，每隔幾格一條線",
@@ -129,7 +137,9 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::ColumnN => "第 {n} 欄",
         Key::ChooseTable => "請先選擇一個表格。",
         Key::PlotWaitsForCode => "這個繪圖在程式碼讀回之前無法修改。",
-        Key::PlotHandLines => "這個繪圖保留了手寫的程式碼行。匯入前請先執行「從畫布重新繪製」，否則這些行會遺失。",
+        Key::PlotHandLines => {
+            "這個繪圖保留了手寫的程式碼行。匯入前請先執行「從畫布重新繪製」，否則這些行會遺失。"
+        }
         Key::ChooseSeries => "請至少選擇一個資料數列欄。",
         Key::PlotNoChangesHere => "這個繪圖無法在這裡修改。",
         Key::PlotDataUnreadable => "無法讀取這個繪圖的資料：{error}",
@@ -140,8 +150,12 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::LookingForTables => "正在尋找表格⋯",
         Key::NoTables => "專案的文件中沒有表格。",
         Key::TablesListed => "專案中 TeX、Typst、Markdown、CSV 和 TSV 檔案裡的表格會列在這裡。",
-        Key::EachBecomesSeries => "每一欄都會成為一個資料數列，可以像其他數列一樣修改。由文字組成的 x 欄會畫在 1、2、3 的位置，並以這些文字作為刻度；只有一個數列時會畫成長條。之後表格的變更不會同步到繪圖。",
-        Key::HandLinesFirst => "這個繪圖保留了手寫的程式碼行：請先執行「從畫布重新繪製」，否則匯入會遺失這些行。",
+        Key::EachBecomesSeries => {
+            "每一欄都會成為一個資料數列，可以像其他數列一樣修改。由文字組成的 x 欄會畫在 1、2、3 的位置，並以這些文字作為刻度；只有一個數列時會畫成長條。之後表格的變更不會同步到繪圖。"
+        }
+        Key::HandLinesFirst => {
+            "這個繪圖保留了手寫的程式碼行：請先執行「從畫布重新繪製」，否則匯入會遺失這些行。"
+        }
         Key::OpenTag => "已開啟",
         Key::OneRow => "1 列",
         Key::Rows => "{n} 列",
@@ -162,16 +176,24 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::TheLibrary => "{name} 程式庫",
         Key::ClashStanli => "載入 stanli 時，彈簧會畫錯。",
         Key::ClashKinematikz => "kinematikz 會改變 circuitikz 的接地符號。",
-        Key::ClashIec => "circuits.ee.IEC 程式庫會改變 circuitikz 的零件。請在 circuitikz 之前載入它，或將圖片以影像插入。",
+        Key::ClashIec => {
+            "circuits.ee.IEC 程式庫會改變 circuitikz 的零件。請在 circuitikz 之前載入它，或將圖片以影像插入。"
+        }
         Key::ClashQuantikz => "quantikz 會改變所有 tikz-cd 圖表的樣式，包括這一個。",
-        Key::ClashChronology => "chronology 和 siunitx 無法同時載入。請寫不含單位的數值，或將圖片以影像插入。",
-        Key::ClashPhysics => "physics 有自己的 \\qty，所以插入時會改用 siunitx 的 \\SI 寫入圖片中的數值。",
+        Key::ClashChronology => {
+            "chronology 和 siunitx 無法同時載入。請寫不含單位的數值，或將圖片以影像插入。"
+        }
+        Key::ClashPhysics => {
+            "physics 有自己的 \\qty，所以插入時會改用 siunitx 的 \\SI 寫入圖片中的數值。"
+        }
         Key::SetInUse => "這個繪圖正在使用",
         Key::CheckingPreamble => "正在檢查你的導言區⋯",
         Key::ClashesWith => "與導言區中的 {with} 衝突",
         Key::SetReady => "就緒",
         Key::TexMissedSymbol => "TeX 沒有繪製所有要求的符號。",
-        Key::NeedsDocumentLines => "檔案需要將 \\begin{document} 與 \\end{document} 各自放在單獨一行。",
+        Key::NeedsDocumentLines => {
+            "檔案需要將 \\begin{document} 與 \\end{document} 各自放在單獨一行。"
+        }
         Key::NotThisStudio => "這個繪圖無法在這裡讀取。",
     })
 }
