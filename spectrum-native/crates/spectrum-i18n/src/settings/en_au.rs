@@ -570,5 +570,48 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::PressKeys => "Press keys…",
         Key::AlsoUsedFor => "Also used for {other}",
         Key::Fixed => "Fixed",
+        Key::SpellBuiltIn => "Spelling: built in",
+        Key::SpellDownloaded => "Spelling: downloaded",
+        Key::SpellDownload => "Spelling: {size} download",
+        Key::SpellNotDownloaded => "Spelling: not downloaded",
+        Key::SpellNone => "No spelling dictionary",
+        Key::GrammarNone => "No grammar checker",
+        Key::GrammarLt => "Grammar: LanguageTool",
+        Key::GrammarLtOff => "Grammar: LanguageTool (off)",
+        Key::GrammarHarper => "Grammar: Harper",
+        Key::SearchLanguages => "Search languages",
+        Key::LanguagesHelp => {
+            "Each paragraph is checked in one of these, worked out from its text; when it could be more than one, the one higher up wins"
+        }
+        Key::ListFor => "The list for",
+        Key::You => "You",
+        Key::ThisProject => "This project",
+        Key::UsesYourList => "This project uses your list.",
+        Key::GiveOwnList => "Give this project its own list",
+        Key::TryAgain => "Try again",
+        Key::DownloadingProgress => "Downloading: {progress}",
+        Key::MakeFirst => "Make first",
+        Key::AddLanguage => "Add a language…",
+        Key::UseMyList => "Use my list",
+        Key::RemoveUnused => "Remove unused dictionaries ({size})",
+        Key::NoLanguageMatches => "No language matches.",
+        Key::ProjectListNote => {
+            "This project’s list travels with the project and replaces yours for it. Dictionaries download from GitHub when you ask; most are under 6 MB."
+        }
+        Key::DictionariesNote => {
+            "Dictionaries download from GitHub when you ask; most are under 6 MB."
+        }
+        Key::OnThisComputer => "On this computer",
+        Key::CantChangeLt => "Couldn’t change LanguageTool",
+        Key::LtOnHelp => {
+            "Spectrum downloads LanguageTool {version} ({size}) and a Java runtime ({java}) when you ask, and runs them only while you check grammar. Nothing you check leaves this computer."
+        }
+        Key::LtOffHelp => "Without LanguageTool, Spectrum checks grammar in English only.",
+        Key::DownloadingLt => "Downloading LanguageTool: {progress}",
+        Key::Cancel => "Cancel",
+        Key::Running => "Running",
+        Key::StartsWithFirstCheck => "Starts with the first check",
+        Key::LtNotDownloaded => "LanguageTool is not downloaded yet.",
+        Key::DownloadSize => "Download ({size})",
     }
 }

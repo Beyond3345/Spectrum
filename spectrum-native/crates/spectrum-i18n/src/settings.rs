@@ -1033,5 +1033,75 @@ crate::area! {
         AlsoUsedFor,
         /// Shortcuts: the heading over shortcuts that can't be changed.
         Fixed,
+        /// Spelling & grammar › a language's row.
+        SpellBuiltIn,
+        /// Spelling & grammar › a language's row.
+        SpellDownloaded,
+        /// Spelling & grammar › a language's row (size: '1.3 MB').
+        SpellDownload,
+        /// Spelling & grammar › a language's row.
+        SpellNotDownloaded,
+        /// Spelling & grammar › a language's row.
+        SpellNone,
+        /// Spelling & grammar › a language's row.
+        GrammarNone,
+        /// Spelling & grammar › a language's row.
+        GrammarLt,
+        /// Spelling & grammar › a language's row.
+        GrammarLtOff,
+        /// Spelling & grammar › a language's row.
+        GrammarHarper,
+        /// Spelling & grammar › Add a language's search field.
+        SearchLanguages,
+        /// Spelling & grammar › Languages.
+        LanguagesHelp,
+        /// Spelling & grammar › Languages: whose list is shown.
+        ListFor,
+        /// Spelling & grammar › Languages: your own list.
+        You,
+        /// Spelling & grammar › Languages, Skills: this project's own.
+        ThisProject,
+        /// Spelling & grammar › Languages.
+        UsesYourList,
+        /// Spelling & grammar › Languages' button.
+        GiveOwnList,
+        /// A button that tries again after a failure.
+        TryAgain,
+        /// A download under way (progress: '3 of 12 MB').
+        DownloadingProgress,
+        /// Spelling & grammar › a language's button.
+        MakeFirst,
+        /// Spelling & grammar › Languages' button.
+        AddLanguage,
+        /// Spelling & grammar › Languages' button.
+        UseMyList,
+        /// Spelling & grammar › Languages' button.
+        RemoveUnused,
+        /// Spelling & grammar › Add a language: nothing found.
+        NoLanguageMatches,
+        /// Spelling & grammar › Languages.
+        ProjectListNote,
+        /// Spelling & grammar › Languages.
+        DictionariesNote,
+        /// Spelling & grammar › LanguageTool.
+        OnThisComputer,
+        /// Spelling & grammar › LanguageTool: switching failed.
+        CantChangeLt,
+        /// Spelling & grammar › LanguageTool, on (size, java: '250 MB').
+        LtOnHelp,
+        /// Spelling & grammar › LanguageTool, off.
+        LtOffHelp,
+        /// Spelling & grammar › LanguageTool (progress: '3 of 250 MB').
+        DownloadingLt,
+        /// A button that cancels.
+        Cancel,
+        /// A server that is running.
+        Running,
+        /// Spelling & grammar › LanguageTool, not running yet.
+        StartsWithFirstCheck,
+        /// Spelling & grammar › LanguageTool.
+        LtNotDownloaded,
+        /// A download button with its size.
+        DownloadSize,
     }
 }

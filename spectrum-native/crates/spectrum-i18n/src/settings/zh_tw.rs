@@ -519,6 +519,47 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::PressKeys => "請按下按鍵⋯",
         Key::AlsoUsedFor => "也用於「{other}」",
         Key::Fixed => "固定",
+        Key::SpellBuiltIn => "拼字：內建",
+        Key::SpellDownloaded => "拼字：已下載",
+        Key::SpellDownload => "拼字：需下載 {size}",
+        Key::SpellNotDownloaded => "拼字：未下載",
+        Key::SpellNone => "沒有拼字字典",
+        Key::GrammarNone => "沒有文法檢查工具",
+        Key::GrammarLt => "文法：LanguageTool",
+        Key::GrammarLtOff => "文法：LanguageTool（已關閉）",
+        Key::GrammarHarper => "文法：Harper",
+        Key::SearchLanguages => "搜尋語言",
+        Key::LanguagesHelp => {
+            "每個段落會依內容判斷，以其中一種語言檢查；可能屬於多種語言時，以排在較上面的為準"
+        }
+        Key::ListFor => "清單適用於",
+        Key::You => "你",
+        Key::ThisProject => "這個專案",
+        Key::UsesYourList => "這個專案使用你的清單。",
+        Key::GiveOwnList => "為這個專案建立專屬清單",
+        Key::TryAgain => "再試一次",
+        Key::DownloadingProgress => "正在下載：{progress}",
+        Key::MakeFirst => "設為第一個",
+        Key::AddLanguage => "加入語言⋯",
+        Key::UseMyList => "使用我的清單",
+        Key::RemoveUnused => "移除未使用的字典（{size}）",
+        Key::NoLanguageMatches => "沒有符合的語言。",
+        Key::ProjectListNote => {
+            "這個專案的清單會隨專案一起移動，並在此專案中取代你的清單。字典會在你要求時從 GitHub 下載；大多小於 6 MB。"
+        }
+        Key::DictionariesNote => "字典會在你要求時從 GitHub 下載；大多小於 6 MB。",
+        Key::OnThisComputer => "在這台電腦上",
+        Key::CantChangeLt => "無法變更 LanguageTool",
+        Key::LtOnHelp => {
+            "Spectrum 會在你要求時下載 LanguageTool {version}（{size}）與 Java 執行環境（{java}），並只在檢查文法時執行。你檢查的內容不會離開這台電腦。"
+        }
+        Key::LtOffHelp => "沒有 LanguageTool 時，Spectrum 只檢查英文文法。",
+        Key::DownloadingLt => "正在下載 LanguageTool：{progress}",
+        Key::Cancel => "取消",
+        Key::Running => "執行中",
+        Key::StartsWithFirstCheck => "第一次檢查時啟動",
+        Key::LtNotDownloaded => "尚未下載 LanguageTool。",
+        Key::DownloadSize => "下載（{size}）",
         _ => return None,
     })
 }
