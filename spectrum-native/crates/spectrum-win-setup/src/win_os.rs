@@ -200,7 +200,7 @@ impl Setup {
             self.folders.documents.join("Spectrum"),
             self.folders.roaming.join("Spectrum"),
             self.folders.roaming.join("com.beyond3345.spectrum"),
-            self.folders.local.join("Spectrum"),
+            self.folders.local.join("com.beyond3345.spectrum"),
         ];
         if dir.ancestors().any(|ancestor| {
             protected.iter().any(|p| same_path(p, ancestor))
@@ -237,6 +237,7 @@ impl Setup {
             && (registered.is_some()
                 || dir.join("WebView2Loader.dll").is_file()
                 || dir.join("uninstall.exe").is_file()
+                || same_path(dir, &self.folders.local.join("Spectrum"))
                 || same_path(dir, &self.folders.local.join("Programs/Spectrum")));
         if !inventory && !legacy {
             match fs::read_dir(dir) {
@@ -296,7 +297,8 @@ impl Setup {
         let installed = read_inventory(dir)?;
         let data_folders = [
             self.folders.roaming.join("Spectrum"),
-            self.folders.local.join("Spectrum"),
+            self.folders.roaming.join("com.beyond3345.spectrum"),
+            self.folders.local.join("com.beyond3345.spectrum"),
         ];
         if self.options.remove_data {
             for path in &data_folders {
@@ -421,7 +423,7 @@ fn remove_data(path: &Path) -> io::Result<()> {
 pub(crate) fn log_error(error: &dyn std::fmt::Display) {
     eprintln!("Spectrum Setup: {error}");
     if let Ok(local) = shell::known_local_data() {
-        let dir = local.join("Spectrum");
+        let dir = local.join("com.beyond3345.spectrum");
         if payload::ensure_directory(&dir).is_ok()
             && let Ok(mut log) = OpenOptions::new()
                 .create(true)
