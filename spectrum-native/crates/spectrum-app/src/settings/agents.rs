@@ -874,6 +874,7 @@ impl SettingsView {
     }
 
     /// Network access: held to its list or any host, the hosts the user added, its own server's port.
+    #[allow(clippy::too_many_lines)] // the rule, its hosts and its own server, as drawn
     fn agent_network(
         &mut self,
         entry: &AgentEntry,
@@ -1020,8 +1021,8 @@ impl SettingsView {
                 if text.trim() == now {
                     return;
                 }
-                match serde_json::from_str::<Vec<String>>(text.trim()) {
-                    Ok(args) => v.agent_save(
+                if let Ok(args) = serde_json::from_str::<Vec<String>>(text.trim()) {
+                    v.agent_save(
                         id,
                         Setup {
                             args: Some(args),
@@ -1029,14 +1030,11 @@ impl SettingsView {
                         },
                         window,
                         cx,
-                    ),
-                    Err(_) => {
-                        let notice = spectrum_core::UserNotice::new(
-                            tr(cx, S::NotSaved),
-                            tr(cx, S::ArgsNotJson),
-                        );
-                        Self::say(window, cx, &notice, Tone::Error);
-                    }
+                    );
+                } else {
+                    let notice =
+                        spectrum_core::UserNotice::new(tr(cx, S::NotSaved), tr(cx, S::ArgsNotJson));
+                    Self::say(window, cx, &notice, Tone::Error);
                 }
             }
         });

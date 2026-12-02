@@ -674,7 +674,7 @@ impl SettingsView {
                             menu.item(PopupMenuItem::new(older.text(locale)).on_click(
                                 move |_, window, cx| {
                                     let _ = this.update(cx, |v, cx| {
-                                        v.clear_checkpoints(days, ask, window, cx)
+                                        v.clear_checkpoints(days, ask, window, cx);
                                     });
                                 },
                             ))

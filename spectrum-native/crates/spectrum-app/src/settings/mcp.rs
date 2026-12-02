@@ -383,6 +383,7 @@ impl SettingsView {
     }
 
     /// The card's head: name, command and what it is doing; Check, On, Set up or Done, Remove.
+    #[allow(clippy::too_many_lines)] // its words, its state and its four buttons
     fn mcp_head(
         l: &Listed,
         check: Option<&CheckState>,
@@ -511,7 +512,7 @@ impl SettingsView {
                                 move |window, cx| {
                                     let change = McpChange::Remove(name.clone());
                                     let _ = view.update(cx, |v, cx| {
-                                        v.mcp_change(change, false, window, cx)
+                                        v.mcp_change(change, false, window, cx);
                                     });
                                 },
                             );

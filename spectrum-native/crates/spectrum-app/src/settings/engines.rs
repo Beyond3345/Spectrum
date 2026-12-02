@@ -166,6 +166,7 @@ impl SettingsView {
         })
     }
 
+    #[allow(clippy::too_many_lines)] // the version, the downloads and Tinymist, as drawn
     pub(super) fn typst_section(
         &mut self,
         field: &Field,

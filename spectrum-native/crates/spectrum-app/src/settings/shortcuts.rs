@@ -198,6 +198,7 @@ impl SettingsView {
         cx.notify();
     }
 
+    #[allow(clippy::too_many_lines)] // the groups, their keys and the fixed ones, as drawn
     pub(super) fn shortcuts_section(
         &mut self,
         tool_keys: bool,

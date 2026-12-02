@@ -267,6 +267,7 @@ impl SettingsView {
         .into_any_element()
     }
 
+    #[allow(clippy::too_many_lines)] // signed in or out, the settings repository and the token
     pub(super) fn github_section(
         &mut self,
         field: &Field,

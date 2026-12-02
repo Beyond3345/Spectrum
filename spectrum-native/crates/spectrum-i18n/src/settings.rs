@@ -601,7 +601,7 @@ crate::area! {
         SeOpenAlexHelp,
         /// Search & Web › Semantic Scholar.
         SeS2Help,
-        /// Search & Web › SerpApi.
+        /// Search & Web › `SerpApi`.
         SeSerpHelp,
         /// Search & Web › Exa.
         SeExaHelp,
@@ -621,7 +621,7 @@ crate::area! {
         SeS2KeyHelp,
         /// Search & Web.
         SeSerpKey,
-        /// Search & Web › SerpApi key.
+        /// Search & Web › `SerpApi` key.
         SeSerpKeyHelp,
         /// Search & Web.
         SeExaKey,
@@ -637,11 +637,11 @@ crate::area! {
         SeBraveKeyHelp,
         /// Search & Web.
         SeSerpEngine,
-        /// Search & Web › SerpApi engine (a product name).
+        /// Search & Web › `SerpApi` engine (a product name).
         NameGoogleScholar,
-        /// Search & Web › SerpApi engine (a product name).
+        /// Search & Web › `SerpApi` engine (a product name).
         NameGoogle,
-        /// Search & Web › SerpApi engine (a product name).
+        /// Search & Web › `SerpApi` engine (a product name).
         NameBaidu,
         /// Search & Web › a heading.
         SeResearchSources,
@@ -853,7 +853,7 @@ crate::area! {
         Ready,
         /// Engines › Pandoc, not found (latex, typst: the versions needed).
         PandocMissing,
-        /// A list's last two items (rest: the others, joined by ListComma).
+        /// A list's last two items (rest: the others, joined by `ListComma`).
         ListAnd,
         /// What joins a list's items but the last two.
         ListComma,
@@ -1407,7 +1407,7 @@ crate::area! {
         McpOnCount,
         /// Agents › MCP servers.
         McpIntro,
-        /// Agents › MCP servers. A tool's line: 'read_file · only reads'.
+        /// Agents › MCP servers. A tool's line: `read_file · only reads`.
         McpReadsOnly,
         /// Agents › MCP servers. A tool's line.
         McpAsksFirst,
@@ -1605,7 +1605,7 @@ crate::area! {
         SignInWithHelp,
         /// Agents › a local agent. Its key's field, with a key kept.
         SavedHere,
-        /// Agents › a local agent. Its key (env: 'ANTHROPIC_API_KEY').
+        /// Agents › a local agent. Its key (env: `ANTHROPIC_API_KEY`).
         KeptAsEnv,
         /// Agents › a local agent. Sign in with: an access token.
         PersonalAccessToken,
