@@ -1,6 +1,8 @@
 //! GitHub's OAuth device flow, with Spectrum's own OAuth app (no client secret): Spectrum shows GitHub's
 //! code, the user enters it at github.com, and Spectrum asks until it's used or runs out.
 
+use spectrum_core::notice_text;
+use spectrum_core::notices::git::Key as K;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
@@ -55,12 +57,7 @@ async fn post(web: &str, path: &str, body: Value) -> Result<Value> {
 
 /// Starts a sign-in at `web` ([`super::GITHUB_WEB`], or a test server) with scope `repo read:user`.
 pub async fn start_device_sign_in(web: &str) -> Result<DeviceCode> {
-    let id = client_id().ok_or_else(|| {
-        GitError::Refused(
-            "This copy of Spectrum has no GitHub app to sign in with. Paste a token instead."
-                .into(),
-        )
-    })?;
+    let id = client_id().ok_or_else(|| GitError::Refused(notice_text(K::NoGithubApp).into()))?;
     let res = post(
         web,
         "/login/device/code",
@@ -70,7 +67,7 @@ pub async fn start_device_sign_in(web: &str) -> Result<DeviceCode> {
     let Some(device_code) = res["device_code"].as_str() else {
         let message = res["error_description"]
             .as_str()
-            .unwrap_or("GitHub didn’t start the sign-in.");
+            .unwrap_or(notice_text(K::SignInNotStarted));
         return Err(GitError::GitHub {
             status: 502,
             message: message.into(),

@@ -3,6 +3,8 @@
 //! the sync app's folder stays as it is, as another computer may still use it. A copy is either whole or
 //! not there at all. Blocking.
 
+use spectrum_core::notices::git::Key as K;
+use spectrum_core::{notice_fill, notice_text};
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -61,9 +63,7 @@ fn files_in(root: &Path, rel: &str, found: &mut Vec<(String, u64)>) -> Result<()
             .file_type()
             .map_err(|e| GitError::io("read", &entry.path(), e))?;
         if kind.is_symlink() {
-            return refused(format!(
-                "“{item}” is a symbolic link, which sync apps don’t copy. Put what it points to in its place, then try again."
-            ));
+            return refused(notice_fill(K::SymbolicLink, &[("item", &item)]));
         }
         if kind.is_dir() {
             files_in(root, &item, found)?;
@@ -94,9 +94,13 @@ fn copy_project(from: &Path, to: &Path, windows: bool) -> Result<usize> {
             .iter()
             .find(|(rel, _)| windows_path_len(&to.join(rel)) > MAX_WINDOWS_PATH)
     {
-        return refused(format!(
-            "“{rel}” would have a path of {} characters there, more than Windows allows ({MAX_WINDOWS_PATH}). Shorten its name or its folders’ names, then try again.",
-            windows_path_len(&to.join(rel))
+        return refused(notice_fill(
+            K::PathTooLong,
+            &[
+                ("path", rel),
+                ("length", &windows_path_len(&to.join(rel))),
+                ("max", &MAX_WINDOWS_PATH),
+            ],
         ));
     }
     // project.json last
@@ -121,7 +125,7 @@ fn copy_project(from: &Path, to: &Path, windows: bool) -> Result<usize> {
             .map_err(|e| GitError::io("read", &dest, e))?
             .len();
         if copied != *size || hash_file(&src)? != hash_file(&dest)? {
-            return refused(format!("“{rel}” didn’t copy correctly. Try again."));
+            return refused(notice_fill(K::CopyFailed, &[("path", rel)]));
         }
     }
     Ok(files.len())
@@ -153,17 +157,17 @@ pub fn move_here(
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
     let Some(place) = place_of(root, home, sync_roots) else {
-        return refused(format!("“{name}” is already on this computer."));
+        return refused(notice_fill(K::AlreadyHere, &[("name", &name)]));
     };
     if !parent.is_absolute() {
-        return refused("The location must be a full folder path.".into());
+        return refused(notice_text(K::FullFolderPath).into());
     }
     fs::create_dir_all(parent).map_err(|e| GitError::io("create", parent, e))?;
     let parent = fs::canonicalize(parent).map_err(|e| GitError::io("open", parent, e))?;
     if let Some(there) = place_of(&parent, home, sync_roots) {
-        return refused(format!(
-            "The folder new projects go in is in {} too. Choose another one in Settings › Projects first.",
-            there.provider.label()
+        return refused(notice_fill(
+            K::NewProjectsInSync,
+            &[("provider", &there.provider.label())],
         ));
     }
     let target = make_unique_folder(&parent, &sanitise_folder_name(&name))?;
@@ -179,7 +183,7 @@ pub fn move_here(
         if moved {
             Ok(files)
         } else {
-            refused(format!("“{name}” isn’t in the list of projects."))
+            refused(notice_fill(K::NotListed, &[("name", &name)]))
         }
     });
     match done {

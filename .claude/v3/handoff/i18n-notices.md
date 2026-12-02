@@ -32,4 +32,5 @@ notes and regions. Then merge main, scoped checks, report.
 壓縮檔 (archive), 鑰匙圈 (keychain), 代理伺服器 (proxy), 範本 (template), 參照 (file references),
 總和檢查碼 (checksum), 發行頁面 (release page), 沙盒 (sandbox), 建置資料夾 (build folder),
 前置資料 (front matter), 第 N 遍 (TeX pass); language names as macOS zh-TW (英文（澳洲）…);
-文獻庫 (Zotero library), 收藏集 (collection), 引用選擇器 (citation picker).
+文獻庫 (Zotero library), 收藏集 (collection), 引用選擇器 (citation picker); 存放庫 (repository, as the research area), 拉取/推送/提交,
+子模組 (submodule), 符號連結 (symbolic link).
