@@ -554,7 +554,11 @@ def f(x):
                 Ok("update") => Some(update::screens),
                 Ok("agent") => Some(agent::screens),
                 Ok("agents") => Some(local_agents::screens),
-                Ok("references") => Some(references),
+                // and Research at the sidebar's widths (200 and 268 px)
+                Ok("references") => Some(|cx, paths, dir| {
+                    references(cx, paths, dir);
+                    widths(cx, dir);
+                }),
                 Ok("checkpoints") => Some(checkpoints::screens),
                 Ok("parity3") => Some(parity3::screens),
                 Ok("fin-a") => Some(fin_a::screens),

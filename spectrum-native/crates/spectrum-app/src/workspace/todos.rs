@@ -16,10 +16,13 @@ use spectrum_core::todos::{
     self as core, LineLink, Note, Placement, TodoLink, find_range, line_link, range_link,
 };
 use spectrum_editor::{TodoGone, TodoMark};
+use spectrum_i18n::research::Key as K;
 use spectrum_pdf::{NoteMark, PdfPanelEvent, PdfTarget};
 use spectrum_theme::SpectrumTheme;
 use spectrum_ui::input::{Input, InputEvent, InputState};
-use spectrum_ui::{PillButton, Tone, confirm, sheet, sheet_actions, show_notice, show_undo};
+use spectrum_ui::{
+    PillButton, Tone, confirm, sheet, sheet_actions, show_notice, show_undo, tr, tr_fill,
+};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -86,13 +89,19 @@ impl Todos {
 }
 
 /// `main.tex, line 3` / `main.tex, lines 3 to 5`.
-fn where_text(link: &LineLink) -> String {
+fn where_text(link: &LineLink, cx: &gpui_kit::App) -> String {
     let name = link.file.rsplit('/').next().unwrap_or(&link.file);
     match &link.range {
-        Some(r) if r.end_line > link.line => {
-            format!("{name}, lines {} to {}", link.line, r.end_line)
-        }
-        _ => format!("{name}, line {}", link.line),
+        Some(r) if r.end_line > link.line => tr_fill(
+            cx,
+            K::TodoWhereLines,
+            &[("name", &name), ("start", &link.line), ("end", &r.end_line)],
+        ),
+        _ => tr_fill(
+            cx,
+            K::TodoWhereLine,
+            &[("name", &name), ("line", &link.line)],
+        ),
     }
 }
 
@@ -298,8 +307,8 @@ impl WorkspaceView {
                 let rel = PathBuf::from(&l.file);
                 if !self.items.iter().any(|i| i.rel == rel) {
                     let notice = spectrum_core::UserNotice::new(
-                        "Couldn’t open the to-do’s line",
-                        format!("{} isn’t one of this project’s files.", l.file),
+                        tr(cx, K::TodoCouldntOpenLine),
+                        tr_fill(cx, K::TodoNotProjectFile, &[("file", &l.file)]),
                     );
                     show_notice(window, cx, &notice, Tone::Error);
                     return;
@@ -358,24 +367,21 @@ impl WorkspaceView {
                             core::find_key(&refs, &key).map(|(f, l)| (f.to_owned(), l))
                         })
                         .await;
-                    let _ = this.update_in(cx, |this, window, cx| match found {
-                        Some((file, at)) => {
+                    let _ = this.update_in(cx, |this, window, cx| {
+                        if let Some((file, at)) = found {
                             this.jump_to(
                                 Path::new(&file),
                                 Jump::Line(at.saturating_sub(1) as usize),
                                 window,
                                 cx,
                             );
+                        } else {
+                            let notice = spectrum_core::UserNotice::new(
+                                tr(cx, K::TodoCouldntFindReference),
+                                tr(cx, K::TodoReferenceNotInProject),
+                            );
+                            show_notice(window, cx, &notice, Tone::Error);
                         }
-                        None => show_notice(
-                            window,
-                            cx,
-                            &spectrum_core::UserNotice::new(
-                                "Couldn’t find the reference",
-                                "It isn’t in this project.",
-                            ),
-                            Tone::Error,
-                        ),
                     });
                 })
                 .detach();
@@ -392,11 +398,14 @@ impl WorkspaceView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let placeholder = if matches!(what, PromptFor::Note { .. }) {
-            "Note"
-        } else {
-            "To-do"
-        };
+        let placeholder = tr(
+            cx,
+            if matches!(what, PromptFor::Note { .. }) {
+                K::TodoNotePlaceholder
+            } else {
+                K::TodoPlaceholder
+            },
+        );
         let input = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder));
         input.update(cx, |i, cx| i.focus(window, cx));
         let subscription =
@@ -436,7 +445,7 @@ impl WorkspaceView {
                     .update(cx, |s, cx| s.add(&text, Some(link), None, placement, cx));
                 if added.is_some() {
                     let notice = spectrum_core::UserNotice::new(
-                        format!("Added “{text}” to your to-dos"),
+                        tr_fill(cx, K::TodoAdded, &[("text", &text)]),
                         "",
                     );
                     show_notice(window, cx, &notice, Tone::Success);
@@ -469,9 +478,9 @@ impl WorkspaceView {
         } else {
             line_link(&text, &file, selection.start)
         };
-        let detail = where_text(&link);
+        let detail = where_text(&link, cx);
         self.ask(
-            "Add a to-do",
+            tr(cx, K::TodoAddATodo),
             detail,
             PromptFor::Todo(TodoLink::Line(link)),
             window,
@@ -498,8 +507,8 @@ impl WorkspaceView {
             PdfPanelEvent::AddNote { page, x, y } => {
                 let page = u32::try_from(page + 1).unwrap_or(1);
                 self.ask(
-                    "Add a note",
-                    format!("Page {page}"),
+                    tr(cx, K::TodoAddNote),
+                    tr_fill(cx, K::TodoPage, &[("page", &page)]),
                     PromptFor::Note {
                         doc,
                         page,
@@ -518,8 +527,8 @@ impl WorkspaceView {
                     extra: serde_json::Map::new(),
                 };
                 self.ask(
-                    "Add a to-do",
-                    format!("{pdf_name}, page {page}"),
+                    tr(cx, K::TodoAddATodo),
+                    tr_fill(cx, K::TodoFilePage, &[("name", &pdf_name), ("page", &page)]),
                     PromptFor::Todo(link),
                     window,
                     cx,
@@ -530,15 +539,18 @@ impl WorkspaceView {
                 let ids = ids.clone();
                 let this = cx.entity().downgrade();
                 let n = ids.len();
+                let question = if n == 1 {
+                    tr(cx, K::TodoDeleteNotesOne).to_owned()
+                } else {
+                    tr_fill(cx, K::TodoDeleteNotesMany, &[("n", &n)])
+                };
+                let (detail, delete) = (tr(cx, K::TodoNotesRemoved), tr(cx, K::TodoDelete));
                 confirm(
                     window,
                     cx,
-                    format!(
-                        "Delete the {n} {} on this PDF?",
-                        if n == 1 { "note" } else { "notes" }
-                    ),
-                    "They’re removed from the project.".into(),
-                    "Delete".into(),
+                    question,
+                    detail.into(),
+                    delete.into(),
                     move |window, cx| {
                         let _ = this.update(cx, |this, cx| this.remove_notes(&ids, window, cx));
                     },
@@ -554,9 +566,9 @@ impl WorkspaceView {
             return;
         }
         let message = if gone.len() == 1 {
-            "Deleted the note".to_owned()
+            tr(cx, K::TodoDeletedNote).to_owned()
         } else {
-            format!("Deleted {} notes", gone.len())
+            tr_fill(cx, K::TodoDeletedNotes, &[("n", &gone.len())])
         };
         let store = self.todos.store.downgrade();
         show_undo(window, cx, message, move |_, cx| {
@@ -594,12 +606,12 @@ impl WorkspaceView {
                     .child(Input::new(&prompt.input)),
             )
             .child(sheet_actions([
-                PillButton::secondary("todo-prompt-cancel", "Cancel")
+                PillButton::secondary("todo-prompt-cancel", tr(cx, K::TodoCancel))
                     .on_click(
                         cx.listener(|this, _, window, cx| this.finish_prompt(false, window, cx)),
                     )
                     .into_any_element(),
-                PillButton::primary("todo-prompt-ok", "Add")
+                PillButton::primary("todo-prompt-ok", tr(cx, K::TodoAdd))
                     .on_click(
                         cx.listener(|this, _, window, cx| this.finish_prompt(true, window, cx)),
                     )
@@ -628,11 +640,13 @@ impl WorkspaceView {
                             Some(format!("{}:{}", name(&l.file), store.where_is(l).0))
                         }
                         Some(TodoLink::Page { doc, page, .. }) if main.as_ref() == Some(doc) => {
-                            Some(format!("Page {page}"))
+                            Some(tr_fill(cx, K::TodoPage, &[("page", page)]))
                         }
-                        Some(TodoLink::Page { doc, page, .. }) => {
-                            Some(format!("{}, page {page}", name(doc)))
-                        }
+                        Some(TodoLink::Page { doc, page, .. }) => Some(tr_fill(
+                            cx,
+                            K::TodoFilePage,
+                            &[("name", &name(doc)), ("page", page)],
+                        )),
                         Some(TodoLink::Key { key, .. }) => Some(key.clone()),
                         _ => None,
                     },

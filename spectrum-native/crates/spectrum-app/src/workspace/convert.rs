@@ -1,22 +1,22 @@
 //! Convert to Typst / LaTeX project… from the project switcher's menu (2.8's editor project menu): saves the open
 //! files, then the convert sheet over the workspace; Open new project switches to what it made.
 
-use gpui_kit::{AnyElement, AppContext, Context, Entity, Subscription, Window};
+use gpui_kit::{AnyElement, App, AppContext, Context, Entity, Subscription, Window};
 
 use super::compile::{latex_engine, slashed};
 use super::{WorkspaceEvent, WorkspaceView};
-use crate::convert::{ConvertAsk, ConvertEvent, ConvertView, target_for};
+use crate::convert::{ConvertAsk, ConvertEvent, ConvertView, target_for, target_label};
 use crate::switcher::SwitchTo;
 
 impl WorkspaceView {
     /// The switcher menu's convert item: its label, when the main file is LaTeX or Typst and this isn't a
     /// template's working copy.
-    pub(super) fn convert_offer(&self) -> Option<&'static str> {
+    pub(super) fn convert_offer(&self, cx: &App) -> Option<&'static str> {
         if self.template_draft.is_some() {
             return None;
         }
         let main = slashed(self.main_file.as_ref()?);
-        target_for(&main).map(|(_, label)| label)
+        target_for(&main).map(|(to, _)| spectrum_ui::tr(cx, target_label(to)))
     }
 
     pub fn begin_convert(&mut self, window: &mut Window, cx: &mut Context<Self>) {

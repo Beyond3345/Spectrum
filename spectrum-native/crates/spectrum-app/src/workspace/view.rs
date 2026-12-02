@@ -349,7 +349,7 @@ impl WorkspaceView {
             .child(icon(SpectrumIcon::ChevronDown, 11., theme.text_tertiary));
         let data = self.switcher.clone();
         let entity = cx.entity().downgrade();
-        let convert = self.convert_offer();
+        let convert = self.convert_offer(cx);
         let draft = self.template_draft.is_some();
         let me = entity.clone();
         let pick: crate::switcher::OnPick = std::rc::Rc::new(move |to, _, cx| {
@@ -721,7 +721,7 @@ impl WorkspaceView {
                 None => self.pdf.clone().into_any_element(),
             },
             Some(lines) => {
-                Self::live_pane(lines, self.compile_status_line(), theme).into_any_element()
+                Self::live_pane(lines, self.compile_status_line(cx), theme).into_any_element()
             }
             None => self
                 .preview_body()

@@ -9,7 +9,7 @@ use super::images::NewImage;
 use super::model::{
     figure_label, figure_set_label, figure_set_packages, toggle_placement, unique_name,
 };
-use super::widgets::{chip, field, heading, note, tick};
+use super::widgets::{chip, field, heading, note, tick, with_code};
 use super::{FloatsContext, FloatsPanel, Generated, InsertRequest};
 use gpui_kit::{
     AnyElement, App, Context, Entity, FontWeight, IntoElement, ObjectFit, ParentElement,
@@ -21,9 +21,11 @@ use spectrum_convert::floats::{
     figure_typst, figure_typst_include, placement_of,
 };
 use spectrum_editor::Language;
+use spectrum_i18n::research::Key as R;
+use spectrum_i18n::{Locale, Message as _};
 use spectrum_theme::{SpectrumTheme, ToolbarSlot, editor_font_family};
 use spectrum_ui::input::{Input, InputState, Sizable as _};
-use spectrum_ui::{SpectrumIcon, icon};
+use spectrum_ui::{SpectrumIcon, icon, tr, tr_fill};
 use std::collections::HashSet;
 use std::rc::Rc;
 
@@ -161,18 +163,14 @@ fn kind_label(path: &str) -> String {
 }
 
 /// Why a Typst project can't show a diagram's PDF: Typst reads PDF images from 0.14 (2.8's check).
-fn pdf_refused(image: &str, typst: bool, version: &str) -> Option<String> {
+fn pdf_refused(image: &str, typst: bool, version: &str, locale: Locale) -> Option<String> {
     (typst
         && std::path::Path::new(image)
             .extension()
             .is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
         && !version.is_empty()
         && !spectrum_compile::at_least(version, "0.14"))
-    .then(|| {
-        format!(
-            "Typst {version} can’t show PDF images. Choose Typst 0.14 or later in the compile menu."
-        )
-    })
+    .then(|| R::FigurePdfRefused.fill(locale, &[("version", &version)]))
 }
 
 /// A composer diagram's image beside it: its PDF, else its PNG; Markdown the PNG first.
@@ -195,6 +193,7 @@ impl FigureTool {
         window: &mut Window,
         cx: &mut Context<FloatsPanel>,
     ) -> Self {
+        let hints = [R::FigureCaptionHint, R::FigureLabelHint, R::FigureAltHint].map(|k| tr(cx, k));
         Self {
             tiles: project_tiles(context),
             new: Vec::new(),
@@ -203,14 +202,9 @@ impl FigureTool {
             columns: 2,
             tops: false,
             letters: true,
-            caption: input(window, cx, "", "What the figure shows."),
-            label: input(window, cx, "", "fig:name"),
-            alt: input(
-                window,
-                cx,
-                "",
-                "Describe the image for someone who can’t see it.",
-            ),
+            caption: input(window, cx, "", hints[0]),
+            label: input(window, cx, "", hints[1]),
+            alt: input(window, cx, "", hints[2]),
             sizing: Sizing::Share,
             amount: input(window, cx, "0.75", ""),
             fit_box: false,
@@ -234,10 +228,14 @@ impl FigureTool {
     }
 
     fn panel(source: Source, window: &mut Window, cx: &mut Context<FloatsPanel>) -> Panel {
+        let (caption, alt) = (
+            tr(cx, R::FigurePanelCaptionHint),
+            tr(cx, R::FigurePanelAltHint),
+        );
         Panel {
             source,
-            caption: input(window, cx, "", "Its own caption"),
-            alt: input(window, cx, "", "Alt text"),
+            caption: input(window, cx, "", caption),
+            alt: input(window, cx, "", alt),
         }
     }
 
@@ -394,18 +392,17 @@ impl FigureTool {
 
     pub(super) fn generated(&self, context: &FloatsContext, cx: &App) -> Generated {
         let mut request = InsertRequest::default();
+        let locale = spectrum_ui::locale(cx);
         let problem = |text: &str| Generated {
             text: String::new(),
             request: InsertRequest::default(),
             problem: Some(text.to_owned()),
         };
         if context.language.is_none() {
-            return problem("Open a document in the editor to insert into it.");
+            return problem(tr(cx, R::InsertNeedsDocument));
         }
         if self.picked.is_empty() {
-            return problem(
-                "Drop, paste or choose an image, or pick one of the project’s figures.",
-            );
+            return problem(tr(cx, R::FigureNeedsImage));
         }
         let language = context.language;
         let several = self.several(context);
@@ -445,15 +442,17 @@ impl FigureTool {
                 if is_diagram(path) {
                     match image_of(path, &context.files, false) {
                         Some(image) => {
-                            if let Some(why) = pdf_refused(&image, typst, &context.typst_version) {
+                            if let Some(why) =
+                                pdf_refused(&image, typst, &context.typst_version, locale)
+                            {
                                 return problem(&why);
                             }
                             images.push(image);
                         }
                         None => {
-                            return problem(&format!(
-                                "{path} has no PDF or PNG beside it yet: compile the diagram first."
-                            ));
+                            return problem(
+                                &R::FigureDiagramNotCompiled.fill(locale, &[("path", &path)]),
+                            );
                         }
                     }
                 } else {
@@ -538,15 +537,17 @@ impl FigureTool {
                 if is_diagram(&path) {
                     match image_of(&path, &context.files, markdown) {
                         Some(image) => {
-                            if let Some(why) = pdf_refused(&image, typst, &context.typst_version) {
+                            if let Some(why) =
+                                pdf_refused(&image, typst, &context.typst_version, locale)
+                            {
                                 return problem(&why);
                             }
                             options.path = image;
                         }
                         None => {
-                            return problem(&format!(
-                                "{path} has no PDF or PNG beside it yet: compile the diagram first."
-                            ));
+                            return problem(
+                                &R::FigureDiagramNotCompiled.fill(locale, &[("path", &path)]),
+                            );
                         }
                     }
                 }
@@ -567,10 +568,10 @@ impl FigureTool {
         }
         let saved = request.save.len();
         request.done = match saved {
-            0 if paths.len() == 1 => format!("Inserted {} as a figure.", paths[0]),
-            0 => format!("Inserted {} images as a figure.", paths.len()),
-            1 => format!("Saved {} and inserted the figure.", request.save[0].0),
-            n => format!("Saved {n} images in figures/ and inserted the figure."),
+            0 if paths.len() == 1 => R::FigureDoneOne.fill(locale, &[("path", &paths[0])]),
+            0 => R::FigureDoneImages.fill(locale, &[("count", &paths.len())]),
+            1 => R::FigureDoneSavedOne.fill(locale, &[("path", &request.save[0].0)]),
+            n => R::FigureDoneSaved.fill(locale, &[("count", &n)]),
         };
         Generated {
             text,
@@ -584,7 +585,7 @@ impl FigureTool {
             files: true,
             directories: false,
             multiple: true,
-            prompt: Some("Insert".into()),
+            prompt: Some(tr(cx, R::FigureChoosePrompt).into()),
         });
         cx.spawn_in(window, async move |this, cx| {
             if let Ok(Ok(Some(paths))) = chosen.await {
@@ -626,9 +627,9 @@ impl FigureTool {
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(theme.text)
                     .child(if self.busy {
-                        "Reading the image…".to_owned()
+                        tr(cx, R::FigureReading).to_owned()
                     } else {
-                        format!("Drop, paste ({paste}), or choose image(s)")
+                        tr_fill(cx, R::FigureDropHint, &[("paste", &paste)])
                     }),
             )
             .child(
@@ -640,9 +641,7 @@ impl FigureTool {
                     .gap(px(3.))
                     .text_size(px(10.5))
                     .text_color(theme.text_tertiary)
-                    .child("Saved in")
-                    .child(super::widgets::code(theme, "figures/"))
-                    .child("without overwriting • HEIC / WebP / SVG auto-converted for pdfLaTeX"),
+                    .children(with_code(theme, tr(cx, R::FigureSavedIn), "figures/")),
             )
             .on_click(cx.listener(|_, _, window, cx| Self::choose(window, cx)))
     }
@@ -673,7 +672,7 @@ impl FigureTool {
             }
             Source::New(image) => (
                 image.name.clone(),
-                "New".into(),
+                tr(cx, R::FigureTileNew).into(),
                 image.preview.clone().map(Into::into),
             ),
         };
@@ -799,12 +798,14 @@ impl FigureTool {
             .map(|(ix, s)| self.tile(ix, s, context, theme, cx))
             .collect();
         let empty = tiles.is_empty();
+        let (columns_label, letters_label) = (tr(cx, R::FigureColumns), tr(cx, R::FigureLetters));
         let layouts = [
-            (Layout::Single, "Single"),
-            (Layout::Sub, "Sub-figures (a)(b)"),
-            (Layout::Grid, "Grid (2–4 cols)"),
-            (Layout::Separate, "Separate figures"),
-        ];
+            (Layout::Single, "single", R::FigureLayoutSingle),
+            (Layout::Sub, "sub", R::FigureLayoutSub),
+            (Layout::Grid, "grid", R::FigureLayoutGrid),
+            (Layout::Separate, "separate", R::FigureLayoutSeparate),
+        ]
+        .map(|(layout, id, key)| (layout, id, tr(cx, key)));
         div()
             .flex()
             .flex_col()
@@ -826,20 +827,21 @@ impl FigureTool {
                             .flex_wrap()
                             .justify_between()
                             .gap(px(4.))
-                            .child(heading(
-                                theme,
-                                "PROJECT FIGURES & DIAGRAMS (CLICK TO PICK / REORDER)",
-                            ))
+                            .child(heading(theme, tr(cx, R::FigureProjectHeading)))
                             .child(
                                 div()
                                     .text_size(px(10.))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(tint)
-                                    .child(format!("{} selected", self.picked.len())),
+                                    .child(tr_fill(
+                                        cx,
+                                        R::FigureSelected,
+                                        &[("count", &self.picked.len())],
+                                    )),
                             ),
                     )
                     .when(empty, |d| {
-                        d.child(note(theme, "No figures in the project yet.", false))
+                        d.child(note(theme, tr(cx, R::FigureNoneInProject), false))
                     })
                     .when(!empty, |d| {
                         d.child(div().grid().grid_cols(4).gap(px(6.)).children(tiles))
@@ -867,11 +869,11 @@ impl FigureTool {
                                     div()
                                         .text_size(px(10.5))
                                         .font_weight(FontWeight::BOLD)
-                                        .child("Multi-image layout"),
+                                        .child(tr(cx, R::FigureMultiLayout)),
                                 )
                                 .child(tick(
                                     "tops",
-                                    "Line up along tops",
+                                    tr(cx, R::FigureAlignTops),
                                     self.tops,
                                     theme,
                                     cx.listener(|this, _, _, cx| {
@@ -881,8 +883,8 @@ impl FigureTool {
                                 )),
                         )
                         .child(div().flex().flex_wrap().gap(px(4.)).children(
-                            layouts.into_iter().map(|(layout, label)| {
-                                chip(label, label, self.layout == layout, tint, theme).on_click(
+                            layouts.into_iter().map(|(layout, id, label)| {
+                                chip(id, label, self.layout == layout, tint, theme).on_click(
                                     cx.listener(move |this, _, window, cx| {
                                         this.figure.set_layout(layout, window, cx);
                                         cx.notify();
@@ -898,7 +900,7 @@ impl FigureTool {
                                     .gap(px(4.))
                                     .text_size(px(10.5))
                                     .text_color(theme.text_secondary)
-                                    .child("Columns")
+                                    .child(columns_label)
                                     .children((2..=4).map(|n| {
                                         chip(
                                             ("cols", n),
@@ -919,7 +921,7 @@ impl FigureTool {
                         .when(matches!(self.layout, Layout::Sub | Layout::Grid), |d| {
                             d.child(tick(
                                 "letters",
-                                "Letter the images (a), (b) under one caption",
+                                letters_label,
                                 self.letters,
                                 theme,
                                 cx.listener(|this, _, _, cx| {
@@ -997,12 +999,12 @@ impl FigureTool {
                     .flex()
                     .gap(px(6.))
                     .child(
-                        field(theme, "Caption")
+                        field(theme, tr(cx, R::InsertCaption))
                             .flex_1()
                             .child(Input::new(&self.caption).appearance(false).xsmall()),
                     )
                     .child(
-                        field(theme, "Label")
+                        field(theme, tr(cx, R::InsertLabel))
                             .w(px(150.))
                             .flex_none()
                             .font_family(editor_font_family())
@@ -1013,7 +1015,11 @@ impl FigureTool {
                                         .text_size(px(9.5))
                                         .text_color(theme.text_tertiary)
                                         .truncate()
-                                        .child(format!("Automatic: {auto_label}")),
+                                        .child(tr_fill(
+                                            cx,
+                                            R::InsertAutomatic,
+                                            &[("label", &auto_label)],
+                                        )),
                                 )
                             }),
                     ),
@@ -1025,7 +1031,7 @@ impl FigureTool {
                         .flex()
                         .justify_between()
                         .gap(px(6.))
-                        .child("Alt text (accessibility • Typst PDF/UA-1)")
+                        .child(tr(cx, R::FigureAltField))
                         .child(if alt_ready {
                             div()
                                 .flex()
@@ -1033,11 +1039,13 @@ impl FigureTool {
                                 .items_center()
                                 .text_color(theme.green)
                                 .child(icon(SpectrumIcon::Check, 10., theme.green))
-                                .child("Ready")
+                                .child(tr(cx, R::FigureAltReady))
                         } else if typst {
-                            div().text_color(theme.amber).child("Needed for PDF/UA-1")
+                            div()
+                                .text_color(theme.amber)
+                                .child(tr(cx, R::FigureAltNeeded))
                         } else {
-                            div().child("Used by Typst")
+                            div().child(tr(cx, R::FigureAltUsedByTypst))
                         }),
                 )
                 .child(Input::new(&self.alt).appearance(false).xsmall()),
@@ -1060,11 +1068,19 @@ impl FigureTool {
         cx: &mut Context<FloatsPanel>,
     ) -> impl IntoElement + use<> {
         let (mode, unit) = match self.sizing {
-            Sizing::Share => ("Share", "\\linewidth"),
-            Sizing::Width => ("Width", "mm"),
-            Sizing::Height => ("Height", "mm"),
-            Sizing::Scale => ("Scale", "×"),
+            Sizing::Share => (R::FigureSizeShare, "\\linewidth"),
+            Sizing::Width => (R::FigureSizeWidth, "mm"),
+            Sizing::Height => (R::FigureSizeHeight, "mm"),
+            Sizing::Scale => (R::FigureSizeScale, "×"),
         };
+        let mode = tr(cx, mode);
+        let items = [
+            (Sizing::Share, R::FigureSizeShareItem),
+            (Sizing::Width, R::FigureSizeWidthItem),
+            (Sizing::Height, R::FigureSizeHeightItem),
+            (Sizing::Scale, R::FigureSizeScale),
+        ]
+        .map(|(sizing, key)| (sizing, tr(cx, key)));
         let entity = cx.entity().downgrade();
         let menu = spectrum_ui::menu_button(
             "size-mode",
@@ -1074,12 +1090,7 @@ impl FigureTool {
                 .text_color(theme.text)
                 .child(format!("{mode} ▾")),
             move |mut menu, _, _| {
-                for (sizing, label) in [
-                    (Sizing::Share, "Share of the line"),
-                    (Sizing::Width, "Width (mm)"),
-                    (Sizing::Height, "Height (mm)"),
-                    (Sizing::Scale, "Scale"),
-                ] {
+                for (sizing, label) in items {
                     let entity = entity.clone();
                     menu = menu.item(spectrum_ui::menu::PopupMenuItem::new(label).on_click(
                         move |_, window, cx| {
@@ -1102,7 +1113,13 @@ impl FigureTool {
                 menu
             },
         );
-        let trims = ["Left", "Bottom", "Right", "Top"];
+        let trims = [
+            R::FigureTrimLeft,
+            R::FigureTrimBottom,
+            R::FigureTrimRight,
+            R::FigureTrimTop,
+        ]
+        .map(|key| tr(cx, key));
         div()
             .flex_1()
             .min_w(px(190.))
@@ -1115,7 +1132,7 @@ impl FigureTool {
             .border_1()
             .border_color(theme.border)
             .bg(theme.bg_subtle)
-            .child(heading(theme, "SIZE & CROP"))
+            .child(heading(theme, tr(cx, R::FigureSizeCrop)))
             .child(
                 div()
                     .flex()
@@ -1145,7 +1162,7 @@ impl FigureTool {
                     .gap(px(8.))
                     .child(tick(
                         "fit-box",
-                        "Fit in box",
+                        tr(cx, R::FigureFitBox),
                         self.fit_box,
                         theme,
                         cx.listener(|this, _, _, cx| {
@@ -1155,7 +1172,7 @@ impl FigureTool {
                     ))
                     .child(tick(
                         "crop",
-                        "Crop edges",
+                        tr(cx, R::FigureCropEdges),
                         self.crop,
                         theme,
                         cx.listener(|this, _, _, cx| {
@@ -1249,13 +1266,18 @@ pub(super) fn placement_box(
     field_of: fn(&mut FloatsPanel) -> (&mut String, &mut bool),
 ) -> impl IntoElement + use<> {
     let tint = theme.toolbar(slot).text;
+    let (heading_text, span_text) = (
+        tr(cx, R::InsertPlacementHeading),
+        tr(cx, R::InsertSpanColumns),
+    );
     let chips: Vec<AnyElement> = if typst {
         [
-            ("H", "In the text"),
-            ("t", "Top"),
-            ("b", "Bottom"),
-            ("tb", "Top or bottom"),
+            ("H", R::InsertPlaceInText),
+            ("t", R::InsertPlaceTop),
+            ("b", R::InsertPlaceBottom),
+            ("tb", R::InsertPlaceTopOrBottom),
         ]
+        .map(|(value, key)| (value, tr(cx, key)))
         .into_iter()
         .map(|(value, label)| {
             let (t, b) = (letters.contains('t'), letters.contains('b'));
@@ -1265,7 +1287,7 @@ pub(super) fn placement_box(
                 "b" => b && !t,
                 _ => !t && !b,
             };
-            chip(label, label, on, tint, theme)
+            chip(value, label, on, tint, theme)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     *field_of(this).0 = value.into();
                     cx.notify();
@@ -1307,7 +1329,7 @@ pub(super) fn placement_box(
         .border_1()
         .border_color(theme.border)
         .bg(theme.bg_subtle)
-        .child(heading(theme, "PLACEMENT"))
+        .child(heading(theme, heading_text))
         .child(div().flex().flex_wrap().gap(px(3.)).children(chips))
         .child(tick(
             "span",
@@ -1316,7 +1338,7 @@ pub(super) fn placement_box(
                 .flex_wrap()
                 .items_center()
                 .gap(px(3.))
-                .child("Span both columns")
+                .child(span_text)
                 .when(!typst, |d| d.child(super::widgets::code(theme, starred))),
             span,
             theme,

@@ -16,11 +16,13 @@ use gpui_kit::{
     Subscription, Window,
 };
 use spectrum_core::AppPaths;
+use spectrum_i18n::research::Key as R;
 use spectrum_references::{
     BibSetup, CitationStandard, DocLanguage, Draft, ItemResult, Locator, Resolved, Status, Style,
     commit_reference, detect_setup, new_entry, resolve_references, switch_standard,
 };
 use spectrum_ui::input::{InputEvent, TextareaState};
+use spectrum_ui::{tr, tr_fill};
 
 pub(crate) use card::DraftCard;
 
@@ -52,7 +54,11 @@ pub enum ReferencesEvent {
 /// What a standard change does to the main document, as −/+ lines.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct StandardChange {
-    pub heading: String,
+    /// What a change would do (ON STANDARD CHANGE), rather than what the last one did.
+    pub preview: bool,
+    /// The standard it changes from; `None` is the document's own style.
+    pub from: Option<CitationStandard>,
+    pub to: CitationStandard,
     pub removed: Vec<String>,
     pub added: Vec<String>,
 }
@@ -122,7 +128,7 @@ impl ReferenceHelper {
             TextareaState::new(window, cx)
                 .auto_grow(1, 5)
                 .submit_on_enter(true)
-                .placeholder("DOI, arXiv ID, link or text")
+                .placeholder(tr(cx, R::RefInputPlaceholder))
         });
         let subscriptions =
             vec![
@@ -221,19 +227,14 @@ impl ReferenceHelper {
             CitationStandard::Ieee
         };
         let biblatex = setup.biblatex.unwrap_or(self.biblatex);
-        if self
-            .change
-            .as_ref()
-            .is_none_or(|c| c.heading.starts_with("ON STANDARD CHANGE"))
+        if self.change.as_ref().is_none_or(|c| c.preview)
             && let Ok(done) = switch_standard(text, language, to, biblatex, &[])
         {
             let (removed, added) = changed_lines(text, &done.text);
             self.change = Some(StandardChange {
-                heading: format!(
-                    "ON STANDARD CHANGE (E.G. {} → {}):",
-                    from.label().to_uppercase(),
-                    to.label().to_uppercase()
-                ),
+                preview: true,
+                from: Some(from),
+                to,
                 removed,
                 added,
             });
@@ -252,12 +253,9 @@ impl ReferenceHelper {
     ) {
         let (removed, added) = changed_lines(old, new);
         self.change = Some(StandardChange {
-            heading: format!(
-                "LAST STANDARD CHANGE ({} → {}):",
-                from.map_or("YOUR OWN STYLE", CitationStandard::label)
-                    .to_uppercase(),
-                to.label().to_uppercase()
-            ),
+            preview: false,
+            from,
+            to,
             removed,
             added,
         });
@@ -373,7 +371,7 @@ impl ReferenceHelper {
             return;
         }
         self.busy = true;
-        self.status = "Looking it up…".into();
+        self.status = tr(cx, R::RefLookingUp).into();
         self.cards.clear();
         self.others.clear();
         cx.notify();
@@ -495,10 +493,12 @@ impl ReferenceHelper {
         self.busy = true;
         cx.notify();
         cx.spawn(async move |this, cx| {
-            let out = spawn_tokio(async move { commit_reference(&root, &draft, &bib, &input, Some(style)).await })
-                .await
-                .map_err(|e| e.to_string())
-                .and_then(|r| r.map_err(|e| e.to_string()));
+            let out = spawn_tokio(async move {
+                commit_reference(&root, &draft, &bib, &input, Some(style)).await
+            })
+            .await
+            .map_err(|e| e.to_string())
+            .and_then(|r| r.map_err(|e| e.to_string()));
             let _ = this.update(cx, |this, cx| {
                 this.busy = false;
                 match out {
@@ -509,13 +509,22 @@ impl ReferenceHelper {
                         match r.map(|r| r.status) {
                             Some(Status::Added | Status::Duplicate) if !key.is_empty() => {
                                 this.status = if added.is_empty() {
-                                    format!("{} already has it as {key}.", resolved.bib_file)
+                                    tr_fill(
+                                        cx,
+                                        R::RefAlreadyHas,
+                                        &[("file", &resolved.bib_file), ("key", &key)],
+                                    )
                                 } else if resolved.bib_included {
-                                    format!("Added {key} to {}.", resolved.bib_file)
+                                    tr_fill(
+                                        cx,
+                                        R::ResearchAddedTo,
+                                        &[("keys", &key), ("file", &resolved.bib_file)],
+                                    )
                                 } else {
-                                    format!(
-                                        "Added {key} to {}, which the main file doesn’t include yet.",
-                                        resolved.bib_file
+                                    tr_fill(
+                                        cx,
+                                        R::RefAddedNotIncluded,
+                                        &[("key", &key), ("file", &resolved.bib_file)],
                                     )
                                 };
                                 if ix < this.cards.len() {
@@ -526,7 +535,10 @@ impl ReferenceHelper {
                                     cx.emit(ReferencesEvent::BibWritten { added });
                                 }
                                 if cite {
-                                    cx.emit(ReferencesEvent::Cite { keys: vec![key], locator });
+                                    cx.emit(ReferencesEvent::Cite {
+                                        keys: vec![key],
+                                        locator,
+                                    });
                                 }
                             }
                             _ => this.status = r.map(|r| r.message.clone()).unwrap_or_default(),

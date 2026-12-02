@@ -22,8 +22,9 @@ use spectrum_core::todos::{
     self as core, Placement, Show, Todo, TodoGroup, TodoLink, group_of, move_group, new_group,
     place_at, sort_todos,
 };
+use spectrum_i18n::research::Key as K;
 use spectrum_ui::input::{InputEvent, InputState, TextareaState};
-use spectrum_ui::show_undo;
+use spectrum_ui::{show_undo, tr, tr_fill};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
@@ -96,8 +97,10 @@ impl Focusable for TodosPanel {
 
 impl TodosPanel {
     pub fn new(store: Entity<TodoStore>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let add_input = cx.new(|cx| InputState::new(window, cx).placeholder("Add a to-do…"));
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search to-dos"));
+        let add_placeholder = tr(cx, K::TodoAddPlaceholder);
+        let add_input = cx.new(|cx| InputState::new(window, cx).placeholder(add_placeholder));
+        let search_placeholder = tr(cx, K::TodoSearchPlaceholder);
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder(search_placeholder));
         let subscriptions = vec![
             cx.observe(&store, |_, _, cx| cx.notify()),
             cx.subscribe_in(&add_input, window, |this, _, e: &InputEvent, window, cx| {
@@ -127,7 +130,7 @@ impl TodosPanel {
             list_scroll: ScrollHandle::new(),
             row_bounds: Rc::default(),
             placement: Placement::Added,
-            add_placeholder: "Add a to-do…".into(),
+            add_placeholder: add_placeholder.into(),
             main_file: None,
             subscriptions,
         }
@@ -212,9 +215,9 @@ impl TodosPanel {
             return;
         }
         let message = if gone.len() == 1 {
-            "Deleted the to-do".to_owned()
+            tr(cx, K::TodoDeletedOne).to_owned()
         } else {
-            format!("Deleted {} to-dos", gone.len())
+            tr_fill(cx, K::TodoDeletedMany, &[("n", &gone.len())])
         };
         let store = self.store.downgrade();
         show_undo(window, cx, message, move |_, cx| {
@@ -267,21 +270,18 @@ impl TodosPanel {
         let mut moved = todo.clone();
         moved.group = Some(group.to_owned()).filter(|g| !g.is_empty());
         moved.order = orders.get(id).copied().or(moved.order);
-        let name = groups.get(group).map_or("no group", |g| g.name.as_str());
-        let said = if group == current {
-            let within = if group.is_empty() {
-                String::new()
-            } else {
-                format!(" in {name}")
-            };
-            format!(
-                "Moved “{}” to place {} of {}{within}",
-                todo.text,
-                at + 1,
-                list.len() + 1
-            )
-        } else {
-            format!("Moved “{}” to {name}", todo.text)
+        let name = groups.get(group).map(|g| g.name.as_str());
+        let args: [(&str, &dyn std::fmt::Display); 4] = [
+            ("text", &todo.text),
+            ("place", &(at + 1)),
+            ("count", &(list.len() + 1)),
+            ("group", &name.unwrap_or_default()),
+        ];
+        let said = match (group == current, name.filter(|_| !group.is_empty())) {
+            (true, None) => tr_fill(cx, K::TodoMovedPlace, &args),
+            (true, Some(_)) => tr_fill(cx, K::TodoMovedPlaceIn, &args),
+            (false, None) => tr_fill(cx, K::TodoMovedToNoGroup, &args),
+            (false, Some(_)) => tr_fill(cx, K::TodoMovedTo, &args),
         };
         self.save(moved.touched(), cx);
         let store = self.store.downgrade();
@@ -310,7 +310,7 @@ impl TodosPanel {
             cx.new(|cx| {
                 TextareaState::new(window, cx)
                     .auto_grow(2, 8)
-                    .placeholder("Note")
+                    .placeholder(tr(cx, K::TodoNotePlaceholder))
                     .default_value(todo.note.clone().unwrap_or_default())
             })
         });
@@ -401,7 +401,7 @@ impl TodosPanel {
             .unwrap_or_default();
         let input = cx.new(|cx| {
             InputState::new(window, cx)
-                .placeholder("Group name")
+                .placeholder(tr(cx, K::TodoGroupNamePlaceholder))
                 .default_value(name)
         });
         input.update(cx, |i, cx| i.focus(window, cx));
@@ -456,8 +456,8 @@ impl TodosPanel {
         }
         if let Some(other) = core::group_named(&groups, &name).filter(|o| o != id) {
             let notice = spectrum_core::UserNotice::new(
-                format!("There’s a group called “{}” already", groups[&other].name),
-                "Choose another name.",
+                tr_fill(cx, K::TodoGroupExists, &[("name", &groups[&other].name)]),
+                tr(cx, K::TodoChooseAnotherName),
             );
             spectrum_ui::show_notice(window, cx, &notice, spectrum_ui::Tone::Error);
             return false;
@@ -510,10 +510,7 @@ impl TodosPanel {
         }
         let store = self.store.downgrade();
         let id = id.to_owned();
-        let message = format!(
-            "Deleted the group “{}”. Its to-dos have no group now.",
-            old.name
-        );
+        let message = tr_fill(cx, K::TodoGroupDeleted, &[("name", &old.name)]);
         show_undo(window, cx, message, move |_, cx| {
             let _ = store.update(cx, |s, cx| {
                 s.change_groups(BTreeMap::from([(id.clone(), Some(old.clone()))]), cx);

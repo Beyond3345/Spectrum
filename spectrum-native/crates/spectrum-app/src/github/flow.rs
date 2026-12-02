@@ -10,7 +10,9 @@ use std::rc::Rc;
 use gpui_kit::{App, AppContext, Window};
 use spectrum_core::UserNotice;
 use spectrum_git::{GitError, Moved, PullResult, PullState, RepoRef};
-use spectrum_ui::{Tone, ask, confirm, show_notice};
+use spectrum_i18n::Message as _;
+use spectrum_i18n::research::Key;
+use spectrum_ui::{Tone, ask, confirm, locale, show_notice, tr, tr_fill};
 
 use super::{Done, Job, count, hub, pull_summary};
 
@@ -87,6 +89,8 @@ fn finish(
     cx: &mut App,
 ) {
     let name = &project.name;
+    let locale = locale(cx);
+    let files = |n| count(locale, n, Key::GitFilesOne, Key::GitFilesMany);
     match (job, done) {
         (
             Job::Link {
@@ -105,13 +109,23 @@ fn finish(
             ask(
                 window,
                 cx,
-                format!("Link “{name}” with GitHub?"),
-                format!(
-                    "{} from GitHub, {}. A file changed on both computers keeps this computer’s copy, with GitHub’s beside it. A checkpoint is saved first.",
-                    count(preview.from_theirs, "file", "files"),
-                    count(preview.conflicts, "conflict", "conflicts")
+                Key::GitLinkTitle.fill(locale, &[("name", name)]),
+                Key::GitLinkBody.fill(
+                    locale,
+                    &[
+                        ("files", &files(preview.from_theirs)),
+                        (
+                            "conflicts",
+                            &count(
+                                locale,
+                                preview.conflicts,
+                                Key::GitConflictsOne,
+                                Key::GitConflictsMany,
+                            ),
+                        ),
+                    ],
                 ),
-                "Link".into(),
+                Key::GitLink.text(locale).into(),
                 move |window, cx| run(p.clone(), next.clone(), again.clone(), window, cx),
             );
         }
@@ -121,31 +135,31 @@ fn finish(
             confirm(
                 window,
                 cx,
-                format!("Delete {}?", count(result.deleting, "file", "files")),
-                "They’re gone from the project on GitHub, which is more than usual at once. A checkpoint is saved first, so Tools › Versions can bring them back.".into(),
-                "Delete".into(),
+                Key::GitDeleteFilesTitle.fill(locale, &[("files", &files(result.deleting))]),
+                Key::GitDeleteFilesBody.text(locale).into(),
+                Key::GitDelete.text(locale).into(),
                 move |window, cx| run(p.clone(), next.clone(), again.clone(), window, cx),
             );
         }
         (_, Ok(Done::Pulled(result))) => {
-            let lead = match job {
-                Job::Sync { .. } => format!("Synced “{name}”. "),
-                Job::Link { .. } => format!("Linked “{name}”. "),
-                _ => String::new(),
+            let summary = pull_summary(&result, locale);
+            let text = match job {
+                Job::Sync { .. } => {
+                    Key::GitSyncedLead.fill(locale, &[("name", name), ("summary", &summary)])
+                }
+                Job::Link { .. } => {
+                    Key::GitLinkedLead.fill(locale, &[("name", name), ("summary", &summary)])
+                }
+                _ => summary,
             };
-            say(
-                window,
-                cx,
-                format!("{lead}{}", pull_summary(&result)),
-                Tone::Success,
-            );
+            say(window, cx, text, Tone::Success);
             after(&Outcome::Pulled(result), window, cx);
         }
         (Job::Personal(_), Ok(Done::BackedUp(_))) => {
             say(
                 window,
                 cx,
-                "Chats, to-dos, notes and research go to GitHub too.",
+                Key::GitPersonalBackedUp.text(locale),
                 Tone::Success,
             );
             after(&Outcome::BackedUp, window, cx);
@@ -155,29 +169,22 @@ fn finish(
                 say(
                     window,
                     cx,
-                    format!("Backed up “{name}” to GitHub."),
+                    Key::GitBackedUp.fill(locale, &[("name", name)]),
                     Tone::Success,
                 );
             } else {
                 say(
                     window,
                     cx,
-                    format!(
-                        "Backed up “{name}”, leaving out {}.",
-                        backup.left.join("; ")
-                    ),
+                    Key::GitBackedUpLeavingOut
+                        .fill(locale, &[("name", name), ("left", &backup.left.join("; "))]),
                     Tone::Error,
                 );
             }
             after(&Outcome::BackedUp, window, cx);
         }
         (Job::Initialise, Ok(_)) => {
-            say(
-                window,
-                cx,
-                "This project is a Git repository now.",
-                Tone::Success,
-            );
+            say(window, cx, Key::GitInitialised.text(locale), Tone::Success);
             after(&Outcome::Done, window, cx);
         }
         (_, Ok(_)) => after(&Outcome::Done, window, cx),
@@ -207,15 +214,14 @@ pub fn ask_move(
     window: &mut Window,
     cx: &mut App,
 ) {
-    let why = why.unwrap_or_else(|| "This project is in a sync app’s folder.".into());
+    let locale = locale(cx);
+    let why = why.unwrap_or_else(|| Key::GitInSyncFolder.text(locale).into());
     ask(
         window,
         cx,
-        "Move this project to this computer?".into(),
-        format!(
-            "{why} Spectrum copies it into your projects folder and works on it there. The copy in the sync app’s folder stays as it is."
-        ),
-        "Move to this computer".into(),
+        Key::GitMoveTitle.text(locale).into(),
+        Key::GitMoveBody.fill(locale, &[("why", &why)]),
+        Key::GitMoveButton.text(locale).into(),
         move |window, cx| move_here(project.clone(), after.clone(), window, cx),
     );
 }
@@ -228,6 +234,7 @@ pub fn move_here(project: Project, after: After, window: &mut Window, cx: &mut A
     };
     let engine = hub(cx).read(cx).engine();
     let root = project.root.clone();
+    let locale = locale(cx);
     let moving = cx.background_spawn(async move {
         let parent = spectrum_core::settings::load_app_settings(&paths.settings_file())
             .ok()
@@ -258,10 +265,7 @@ pub fn move_here(project: Project, after: After, window: &mut Window, cx: &mut A
                     say(
                         window,
                         cx,
-                        format!(
-                            "Moved “{}” to this computer. Spectrum opens it from there from now on.",
-                            project.name
-                        ),
+                        Key::GitMoved.fill(locale, &[("name", &project.name)]),
                         Tone::Success,
                     );
                     after(&Outcome::Moved(moved.root), window, cx);
@@ -270,7 +274,7 @@ pub fn move_here(project: Project, after: After, window: &mut Window, cx: &mut A
                     say(
                         window,
                         cx,
-                        format!("Couldn’t move the project: {err}"),
+                        Key::GitCouldntMove.fill(locale, &[("error", &err)]),
                         Tone::Error,
                     );
                     after(&Outcome::Stopped, window, cx);
@@ -318,26 +322,22 @@ pub fn sync_from_menu(
                 } else if status.link.is_some() {
                     run(project, link_preview(None), after, window, cx);
                 } else if let Some(app) = &status.sync_folder {
-                    let why = format!(
-                        "This project is in {app}, and sync apps damage Git repositories."
-                    );
+                    let why = tr_fill(cx, Key::GitInSyncApp, &[("app", app)]);
                     ask_move(project, Some(why), after, window, cx);
                 } else {
                     let name = project.name.clone();
-                    ask(
-                        window,
-                        cx,
-                        format!("Back up “{name}” to GitHub?"),
-                        "Spectrum makes a private repository for it on your GitHub and keeps it up to date from then on, so your other computers can get it.".into(),
-                        "Back up".into(),
-                        move |window, cx| {
-                            let job = Job::BackUp {
-                                label: String::new(),
-                                idle: false,
-                            };
-                            run(project.clone(), job, after.clone(), window, cx);
-                        },
+                    let (title, body, yes) = (
+                        tr_fill(cx, Key::GitBackUpTitle, &[("name", &name)]),
+                        tr(cx, Key::GitBackUpBody).into(),
+                        tr(cx, Key::GitBackUp).into(),
                     );
+                    ask(window, cx, title, body, yes, move |window, cx| {
+                        let job = Job::BackUp {
+                            label: String::new(),
+                            idle: false,
+                        };
+                        run(project.clone(), job, after.clone(), window, cx);
+                    });
                 }
             });
         })

@@ -5,18 +5,22 @@
 use std::time::SystemTime;
 
 use gpui_kit::{
-    AnyElement, ClipboardItem, Context, FontWeight, Hsla, IntoElement, ParentElement, Render,
+    AnyElement, App, ClipboardItem, Context, FontWeight, Hsla, IntoElement, ParentElement, Render,
     Styled, Window, div, prelude::*, px,
 };
+use spectrum_i18n::research::Key as R;
+use spectrum_i18n::{Locale, Message as _};
 use spectrum_references::research::{ResearchResult, deep_research, related_work, verify_claims};
-use spectrum_references::{Rating, ledger_counts, ledger_markdown, ordered_claims};
+use spectrum_references::{ClaimRow, Rating, ledger_markdown, ordered_claims};
 use spectrum_theme::{SidebarTab, SpectrumTheme, ToolbarSlot};
 use spectrum_ui::input::Input;
 use spectrum_ui::menu::PopupMenuItem;
-use spectrum_ui::{IconButton, PillButton, SpectrumIcon, card, icon, icon_menu_button};
+use spectrum_ui::{
+    IconButton, PillButton, SpectrumIcon, card, icon, icon_menu_button, locale, tr, tr_fill,
+};
 
 use super::sources::chip;
-use super::{ResearchEvent, ResearchPanel, Show, Tab, plural};
+use super::{ResearchEvent, ResearchPanel, Show, Tab, counted};
 use crate::home::time_ago;
 use crate::tags::{self, Look, hue, tag};
 
@@ -60,11 +64,11 @@ fn badge(text: impl Into<gpui_kit::SharedString>, colour: Hsla, soft: Hsla) -> g
 }
 
 /// "R. C. Jaeger, T. N. Blalock • 2023 • DOI verified" (2.8's `metaLine`, with the DOI said plainly).
-pub(super) fn meta_line(r: &ResearchResult) -> String {
+pub(super) fn meta_line(r: &ResearchResult, locale: Locale) -> String {
     let authors = match r.authors.len() {
         0 => String::new(),
         1 | 2 => r.authors.join(", "),
-        _ => format!("{} et al.", r.authors[0]),
+        _ => R::ResearchEtAl.fill(locale, &[("author", &r.authors[0])]),
     };
     [
         authors,
@@ -73,7 +77,7 @@ pub(super) fn meta_line(r: &ResearchResult) -> String {
         if r.doi.is_empty() {
             String::new()
         } else {
-            "DOI verified".into()
+            R::ResearchDoiVerified.text(locale).into()
         },
     ]
     .into_iter()
@@ -83,18 +87,58 @@ pub(super) fn meta_line(r: &ResearchResult) -> String {
 }
 
 /// A rating's badge in the plan's colours (Supported green, Needs cite ochre, Unsupported red).
-fn rating_badge(rating: Rating, theme: &SpectrumTheme) -> AnyElement {
+fn rating_badge(rating: Rating, theme: &SpectrumTheme, cx: &App) -> AnyElement {
     let (label, slot) = match rating {
-        Rating::Supported => ("Supported", Some(ToolbarSlot::Diagram)),
-        Rating::Partly => ("Partly", Some(ToolbarSlot::Figure)),
-        Rating::Unsupported => ("Unsupported", Some(ToolbarSlot::Insert)),
-        Rating::NeedsSource => ("Needs cite", Some(ToolbarSlot::Table)),
-        Rating::NotCheckable => ("Not checkable", None),
+        Rating::Supported => (R::ResearchRatingSupported, Some(ToolbarSlot::Diagram)),
+        Rating::Partly => (R::ResearchRatingPartly, Some(ToolbarSlot::Figure)),
+        Rating::Unsupported => (R::ResearchRatingUnsupported, Some(ToolbarSlot::Insert)),
+        Rating::NeedsSource => (R::ResearchRatingNeedsCite, Some(ToolbarSlot::Table)),
+        Rating::NotCheckable => (R::ResearchRatingNotCheckable, None),
     };
+    let label = tr(cx, label);
     match slot {
         Some(slot) => tags::badge(label, hue(theme, slot)).into_any_element(),
         None => badge(label, theme.text_secondary, theme.bg_subtle).into_any_element(),
     }
+}
+
+/// The ledger's counts, worst last, each rating that has claims (`3 supported · 1 unsupported`).
+fn ledger_counts(claims: &[ClaimRow], cx: &App) -> Vec<String> {
+    Rating::ORDER
+        .iter()
+        .map(|r| (claims.iter().filter(|c| c.rating == *r).count(), *r))
+        .filter(|(n, _)| *n > 0)
+        .map(|(n, r)| {
+            let key = match r {
+                Rating::Supported => R::ResearchCountSupported,
+                Rating::Partly => R::ResearchCountPartly,
+                Rating::Unsupported => R::ResearchCountUnsupported,
+                Rating::NeedsSource => R::ResearchCountNeedsSource,
+                Rating::NotCheckable => R::ResearchCountNotCheckable,
+            };
+            tr_fill(cx, key, &[("count", &n)])
+        })
+        .collect()
+}
+
+/// Where a claim was checked: the abstract, or the full text and its page.
+fn read_line(read: &spectrum_references::ReadIn, cx: &App) -> String {
+    if read.kind == "abstract" {
+        tr(cx, R::ResearchReadAbstract).to_owned()
+    } else {
+        match read.page {
+            Some(page) => tr_fill(cx, R::ResearchReadFullPage, &[("page", &page)]),
+            None => tr(cx, R::ResearchReadFull).to_owned(),
+        }
+    }
+}
+
+/// A source's name (the web search's in the UI's language; the rest are names).
+pub(super) fn source_label(id: &str, cx: &App) -> &'static str {
+    if id == "web" {
+        return tr(cx, R::SourceWeb);
+    }
+    spectrum_references::research::sources::source(id).map_or("", |s| s.label())
 }
 
 impl ResearchPanel {
@@ -122,19 +166,25 @@ impl ResearchPanel {
                     )
                     .child(field(&self.year_to, theme).w(px(52.)))
                     .child(
-                        chip("preprints", "Preprints", self.preprints, theme).on_click(
+                        chip(
+                            "preprints",
+                            tr(cx, R::ResearchPreprints),
+                            self.preprints,
+                            theme,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.preprints = !this.preprints;
+                            cx.notify();
+                        })),
+                    )
+                    .child(
+                        chip("triage", tr(cx, R::ResearchSortWithAi), self.triage, theme).on_click(
                             cx.listener(|this, _, _, cx| {
-                                this.preprints = !this.preprints;
+                                this.triage = !this.triage;
                                 cx.notify();
                             }),
                         ),
-                    )
-                    .child(chip("triage", "Sort with AI", self.triage, theme).on_click(
-                        cx.listener(|this, _, _, cx| {
-                            this.triage = !this.triage;
-                            cx.notify();
-                        }),
-                    )),
+                    ),
             )
             .child(
                 div()
@@ -144,11 +194,14 @@ impl ResearchPanel {
                     .child(
                         PillButton::primary(
                             "research-search",
-                            if has_session {
-                                "Search again"
-                            } else {
-                                "Search"
-                            },
+                            tr(
+                                cx,
+                                if has_session {
+                                    R::ResearchSearchAgain
+                                } else {
+                                    R::ResearchSearch
+                                },
+                            ),
                         )
                         .icon(if busy {
                             SpectrumIcon::Spinner
@@ -159,13 +212,13 @@ impl ResearchPanel {
                         .on_click(cx.listener(|this, _, _, cx| this.search(cx))),
                     )
                     .child(
-                        PillButton::secondary("research-deep", "Deep research")
+                        PillButton::secondary("research-deep", tr(cx, R::ResearchDeepResearch))
                             .icon(SpectrumIcon::Agent)
                             .disabled(self.is_busy())
                             .on_click(cx.listener(|this, _, _, cx| {
                                 let q = this.question.read(cx).value().trim().to_owned();
                                 if q.is_empty() {
-                                    this.status = "Type a question first.".into();
+                                    this.status = tr(cx, R::ResearchTypeQuestion).into();
                                     cx.notify();
                                     return;
                                 }
@@ -203,26 +256,43 @@ impl ResearchPanel {
             .sources
             .iter()
             .map(|s| {
-                let label = spectrum_references::research::sources::source(s)
-                    .map_or(s.as_str(), |s| s.label());
-                badge(label.to_owned(), theme.text_secondary, theme.bg_subtle).into_any_element()
+                let label = match source_label(s, cx) {
+                    "" => s.clone(),
+                    l => l.to_owned(),
+                };
+                badge(label, theme.text_secondary, theme.bg_subtle).into_any_element()
             })
             .collect();
         if let Some(n) = r.citations {
             badges.push(
-                badge(format!("{n} cited"), theme.text_secondary, theme.bg_subtle)
-                    .into_any_element(),
+                badge(
+                    tr_fill(cx, R::ResearchCitedCount, &[("count", &n)]),
+                    theme.text_secondary,
+                    theme.bg_subtle,
+                )
+                .into_any_element(),
             );
         }
         if !r.open_access.is_empty() {
-            badges.push(badge("Open access", theme.green, theme.green_soft).into_any_element());
+            badges.push(
+                badge(tr(cx, R::ResearchOpenAccess), theme.green, theme.green_soft)
+                    .into_any_element(),
+            );
         }
         if r.preprint == Some(true) {
-            badges.push(badge("Preprint", theme.amber, theme.amber_soft).into_any_element());
+            badges.push(
+                badge(tr(cx, R::ResearchPreprint), theme.amber, theme.amber_soft)
+                    .into_any_element(),
+            );
         }
         if !r.in_bib.is_empty() {
             badges.push(
-                badge(format!("In .bib · {}", r.in_bib), calm.text, calm.active).into_any_element(),
+                badge(
+                    tr_fill(cx, R::ResearchInBib, &[("key", &r.in_bib)]),
+                    calm.text,
+                    calm.active,
+                )
+                .into_any_element(),
             );
         }
         let ix = self
@@ -235,11 +305,14 @@ impl ResearchPanel {
         let cite_id = id;
         let doing = |what: &str| self.busy.as_deref() == Some(&format!("{}:{what}", r.id));
         let reason = self.reasons.get(&r.id).map(|(_, input, _)| input.clone());
-        let cite_label = match (citing, r.in_bib.is_empty()) {
-            (true, _) => "Citing…",
-            (false, true) => "+ Cite",
-            (false, false) => "Cite",
-        };
+        let cite_label = tr(
+            cx,
+            match (citing, r.in_bib.is_empty()) {
+                (true, _) => R::ResearchCiting,
+                (false, true) => R::ResearchCiteNew,
+                (false, false) => R::ResearchCite,
+            },
+        );
         div()
             .p(px(9.))
             .px(px(10.))
@@ -285,16 +358,16 @@ impl ResearchPanel {
                 div()
                     .text_size(px(10.5))
                     .text_color(theme.text_secondary)
-                    .child(meta_line(r)),
+                    .child(meta_line(r, locale(cx))),
             )
             .when(!badges.is_empty(), |d| {
                 d.child(div().flex().flex_wrap().gap(px(3.)).children(badges))
             })
             .when(!r.why.is_empty(), |d| {
-                let lead = match r.suggest.as_str() {
-                    "keep" => "Keep? ",
-                    "drop" => "Drop? ",
-                    _ => "",
+                let why = match r.suggest.as_str() {
+                    "keep" => tr_fill(cx, R::ResearchSuggestKeep, &[("why", &r.why)]),
+                    "drop" => tr_fill(cx, R::ResearchSuggestDrop, &[("why", &r.why)]),
+                    _ => r.why.clone(),
                 };
                 let theme_note = if r.theme.is_empty() {
                     String::new()
@@ -305,7 +378,7 @@ impl ResearchPanel {
                     div()
                         .text_size(px(10.5))
                         .text_color(theme.text_secondary)
-                        .child(format!("{lead}{}{theme_note}", r.why)),
+                        .child(format!("{why}{theme_note}")),
                 )
             })
             .when_some(reason, |d, input| d.child(field(&input, theme)))
@@ -316,12 +389,24 @@ impl ResearchPanel {
                     .items_center()
                     .gap(px(4.))
                     .child(
-                        chip(("keep", ix), "Keep", r.decision == "keep", theme).on_click(
+                        chip(
+                            ("keep", ix),
+                            tr(cx, R::ResearchKeep),
+                            r.decision == "keep",
+                            theme,
+                        )
+                        .on_click(
                             cx.listener(move |this, _, _, cx| this.decide(&keep_id, "keep", cx)),
                         ),
                     )
                     .child(
-                        chip(("drop", ix), "Drop", r.decision == "drop", theme).on_click(
+                        chip(
+                            ("drop", ix),
+                            tr(cx, R::ResearchDrop),
+                            r.decision == "drop",
+                            theme,
+                        )
+                        .on_click(
                             cx.listener(move |this, _, _, cx| this.decide(&drop_id, "drop", cx)),
                         ),
                     )
@@ -329,11 +414,14 @@ impl ResearchPanel {
                     .child(
                         tag(
                             ("note", ix),
-                            if doing("note") {
-                                "Opening…"
-                            } else {
-                                "Open note"
-                            },
+                            tr(
+                                cx,
+                                if doing("note") {
+                                    R::ResearchOpening
+                                } else {
+                                    R::ResearchOpenNote
+                                },
+                            ),
                             Look::Plain,
                             theme,
                         )
@@ -344,11 +432,14 @@ impl ResearchPanel {
                     .child(
                         tag(
                             ("pdf", ix),
-                            if doing("pdf") {
-                                "Getting PDF…"
-                            } else {
-                                "Get PDF"
-                            },
+                            tr(
+                                cx,
+                                if doing("pdf") {
+                                    R::ResearchGettingPdf
+                                } else {
+                                    R::ResearchGetPdf
+                                },
+                            ),
                             Look::Plain,
                             theme,
                         )
@@ -384,7 +475,7 @@ impl ResearchPanel {
                             .text_color(theme.text)
                             .child(format!("\"{}\"", c.text)),
                     )
-                    .child(rating_badge(c.rating, theme))
+                    .child(rating_badge(c.rating, theme, cx))
                     .on_click(cx.listener(|this, _, _, cx| this.set_tab(Tab::Claims, cx)))
                     .into_any_element()
             })
@@ -407,7 +498,7 @@ impl ResearchPanel {
                     .text_color(theme.text_secondary)
                     .cursor_pointer()
                     .hover(|s| s.text_color(theme.text))
-                    .child("CLAIMS LEDGER (VERIFY CLAIMS)")
+                    .child(tr(cx, R::ResearchLedgerVerify))
                     .on_click(cx.listener(|this, _, _, cx| {
                         let t = verify_claims(this.session.as_ref());
                         this.task(t, cx);
@@ -415,9 +506,12 @@ impl ResearchPanel {
             )
             .children(rows)
             .when(empty, |d| {
-                d.child(div().text_size(px(11.)).text_color(theme.text_tertiary).child(
-                    "No claims checked yet. Verify claims checks the open file against its sources.",
-                ))
+                d.child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(theme.text_tertiary)
+                        .child(tr(cx, R::ResearchLedgerEmpty)),
+                )
             })
             .into_any_element()
     }
@@ -438,10 +532,12 @@ impl ResearchPanel {
             run.per_source
                 .iter()
                 .map(|(id, r)| {
-                    let label = spectrum_references::research::sources::source(id)
-                        .map_or(id.as_str(), |s| s.label());
+                    let label = match source_label(id, cx) {
+                        "" => id.as_str(),
+                        l => l,
+                    };
                     match &r.error {
-                        Some(_) => format!("{label} failed"),
+                        Some(_) => tr_fill(cx, R::ResearchSourceFailed, &[("source", &label)]),
                         None => format!("{label} {}", r.count),
                     }
                 })
@@ -450,38 +546,39 @@ impl ResearchPanel {
         });
         let this = cx.entity().downgrade();
         let (sid, question) = (s.id.clone(), s.question.clone());
+        let words = [
+            R::ResearchDeepResearch,
+            R::ResearchDraftRelatedWork,
+            R::ResearchVerifyClaims,
+            R::ResearchDeleteSessionMenu,
+        ]
+        .map(|k| tr(cx, k));
         let session_menu = icon_menu_button(
             "session-menu",
-            "Session actions",
+            tr(cx, R::ResearchSessionActions),
             icon(SpectrumIcon::ChevronDown, 12., theme.text_tertiary),
             move |menu, _, _| {
                 let (deep, related, verify, delete) =
                     (this.clone(), this.clone(), this.clone(), this.clone());
                 let (q, sid2) = (question.clone(), sid.clone());
-                menu.item(
-                    PopupMenuItem::new("Deep research").on_click(move |_, _, cx| {
-                        let (q, sid) = (q.clone(), sid2.clone());
-                        let _ = deep.update(cx, |p, cx| p.task(deep_research(&q, Some(&sid)), cx));
-                    }),
-                )
-                .item(
-                    PopupMenuItem::new("Draft related work").on_click(move |_, _, cx| {
-                        let _ = related.update(cx, |p, cx| {
-                            let t = related_work(p.session.as_ref());
-                            p.task(t, cx);
-                        });
-                    }),
-                )
-                .item(
-                    PopupMenuItem::new("Verify claims").on_click(move |_, _, cx| {
-                        let _ = verify.update(cx, |p, cx| {
-                            let t = verify_claims(p.session.as_ref());
-                            p.task(t, cx);
-                        });
-                    }),
-                )
+                menu.item(PopupMenuItem::new(words[0]).on_click(move |_, _, cx| {
+                    let (q, sid) = (q.clone(), sid2.clone());
+                    let _ = deep.update(cx, |p, cx| p.task(deep_research(&q, Some(&sid)), cx));
+                }))
+                .item(PopupMenuItem::new(words[1]).on_click(move |_, _, cx| {
+                    let _ = related.update(cx, |p, cx| {
+                        let t = related_work(p.session.as_ref());
+                        p.task(t, cx);
+                    });
+                }))
+                .item(PopupMenuItem::new(words[2]).on_click(move |_, _, cx| {
+                    let _ = verify.update(cx, |p, cx| {
+                        let t = verify_claims(p.session.as_ref());
+                        p.task(t, cx);
+                    });
+                }))
                 .separator()
-                .item(PopupMenuItem::new("Delete session…").on_click({
+                .item(PopupMenuItem::new(words[3]).on_click({
                     let sid = sid.clone();
                     move |_, window, cx| {
                         let _ =
@@ -499,7 +596,7 @@ impl ResearchPanel {
                 let show = *show;
                 chip(
                     ("show", ix),
-                    format!("{} {}", show.label(), count(show)),
+                    tr_fill(cx, show.label(), &[("count", &count(show))]),
                     self.show == show,
                     theme,
                 )
@@ -533,7 +630,7 @@ impl ResearchPanel {
                             .cursor_pointer()
                             .text_size(px(11.))
                             .text_color(theme.text_tertiary)
-                            .child("‹ All sessions")
+                            .child(tr(cx, R::ResearchAllSessions))
                             .on_click(cx.listener(|this, _, _, cx| this.open_session(None, cx))),
                     )
                     .child(div().flex_1())
@@ -549,22 +646,33 @@ impl ResearchPanel {
                 div()
                     .text_size(px(11.))
                     .text_color(theme.text_tertiary)
-                    .child(format!(
-                        "{}, last {}{}",
-                        plural(s.runs.len(), "search", "searches"),
-                        time_ago(&s.updated_at, SystemTime::now()).to_lowercase(),
-                        last.map(|l| format!(". {l}")).unwrap_or_default()
-                    )),
+                    .child({
+                        let when = time_ago(&s.updated_at, SystemTime::now()).to_lowercase();
+                        let runs = if s.runs.len() == 1 {
+                            tr_fill(cx, R::ResearchRunsOne, &[("when", &when)])
+                        } else {
+                            tr_fill(
+                                cx,
+                                R::ResearchRunsMany,
+                                &[("count", &s.runs.len()), ("when", &when)],
+                            )
+                        };
+                        match last {
+                            Some(sources) => tr_fill(
+                                cx,
+                                R::ResearchRunsWithSources,
+                                &[("runs", &runs), ("sources", &sources)],
+                            ),
+                            None => runs,
+                        }
+                    }),
             )
             .child(tabs)
             .when(to_add > 0, |d| {
                 d.child(
                     PillButton::secondary(
                         "add-kept",
-                        format!(
-                            "Add {} to .bib",
-                            plural(to_add, "kept paper", "kept papers")
-                        ),
+                        counted(cx, to_add, R::ResearchAddKeptOne, R::ResearchAddKeptMany),
                     )
                     .icon(SpectrumIcon::FileBib)
                     .disabled(self.is_busy())
@@ -577,11 +685,14 @@ impl ResearchPanel {
                     div()
                         .text_size(px(12.))
                         .text_color(theme.text_tertiary)
-                        .child(if s.results.is_empty() {
-                            "Nothing found. Try other words, or more sources."
-                        } else {
-                            "No results here."
-                        }),
+                        .child(tr(
+                            cx,
+                            if s.results.is_empty() {
+                                R::ResearchNothingFound
+                            } else {
+                                R::ResearchNoResultsHere
+                            },
+                        )),
                 )
             })
             .into_any_element()
@@ -693,13 +804,17 @@ impl ResearchPanel {
                         div()
                             .text_size(px(11.))
                             .text_color(theme.text_tertiary)
-                            .child(format!("Searched for: {}", found.queries.join(" · "))),
+                            .child(tr_fill(
+                                cx,
+                                R::ResearchSearchedFor,
+                                &[("queries", &found.queries.join(" · "))],
+                            )),
                     )
                 })
                 .children(rows)
                 .when(!found.papers.is_empty(), |d| {
                     d.child(
-                        PillButton::primary("add-suggestions", "Add to .bib and cite")
+                        PillButton::primary("add-suggestions", tr(cx, R::ResearchAddAndCite))
                             .icon(SpectrumIcon::Cite)
                             .disabled(self.is_busy())
                             .on_click(cx.listener(|this, _, _, cx| this.add_suggestions(cx))),
@@ -741,7 +856,7 @@ impl ResearchPanel {
                             .text_size(px(11.))
                             .text_color(theme.text_tertiary)
                             .child(if s.kept > 0 {
-                                format!("{} kept", s.kept)
+                                tr_fill(cx, R::ResearchKeptCount, &[("count", &s.kept)])
                             } else {
                                 time_ago(&s.updated_at, SystemTime::now())
                             }),
@@ -749,7 +864,7 @@ impl ResearchPanel {
                     .child(
                         IconButton::plain(("session-delete", ix), SpectrumIcon::Trash, theme)
                             .size(18.)
-                            .tooltip("Delete session")
+                            .tooltip(tr(cx, R::ResearchDeleteSession))
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 cx.stop_propagation();
                                 this.delete_session(del_id.clone(), window, cx);
@@ -766,38 +881,51 @@ impl ResearchPanel {
             .flex()
             .flex_col()
             .gap(px(6.))
-            .child(heading("WORKFLOWS", theme))
+            .child(heading(tr(cx, R::ResearchWorkflows), theme))
             .child(
-                Self::workflow_row("wf-cite", SpectrumIcon::Cite, "Find citations for selection", theme)
-                    .when(suggesting, |d| d.opacity(0.6))
-                    .on_click(cx.listener(|this, _, window, cx| this.find_citations(window, cx))),
+                Self::workflow_row(
+                    "wf-cite",
+                    SpectrumIcon::Cite,
+                    tr(cx, R::ResearchFindCitations),
+                    theme,
+                )
+                .when(suggesting, |d| d.opacity(0.6))
+                .on_click(cx.listener(|this, _, window, cx| this.find_citations(window, cx))),
             )
             .children(self.suggestions_view(theme, cx))
             .child(
-                Self::workflow_row("wf-related", SpectrumIcon::FileText, "Draft related work", theme).on_click(
-                    cx.listener(|this, _, _, cx| {
-                        let t = related_work(None);
-                        this.task(t, cx);
-                    }),
-                ),
+                Self::workflow_row(
+                    "wf-related",
+                    SpectrumIcon::FileText,
+                    tr(cx, R::ResearchDraftRelatedWork),
+                    theme,
+                )
+                .on_click(cx.listener(|this, _, _, cx| {
+                    let t = related_work(None);
+                    this.task(t, cx);
+                })),
             )
             .child(
-                Self::workflow_row("wf-verify", SpectrumIcon::Review, "Verify claims", theme).on_click(cx.listener(
-                    |this, _, _, cx| {
-                        let t = verify_claims(None);
-                        this.task(t, cx);
-                    },
-                )),
+                Self::workflow_row(
+                    "wf-verify",
+                    SpectrumIcon::Review,
+                    tr(cx, R::ResearchVerifyClaims),
+                    theme,
+                )
+                .on_click(cx.listener(|this, _, _, cx| {
+                    let t = verify_claims(None);
+                    this.task(t, cx);
+                })),
             )
             .child(self.ledger_card(theme, cx))
-            .child(heading("SESSIONS", theme))
+            .child(heading(tr(cx, R::ResearchSessions), theme))
             .children(sessions)
             .when(self.sessions.is_empty(), |d| {
                 d.child(
                     div()
                         .text_size(px(12.))
                         .text_color(theme.text_tertiary)
-                        .child("Each question you search is kept here as a session, with its results and your decisions."),
+                        .child(tr(cx, R::ResearchSessionsEmpty)),
                 )
             })
             .into_any_element()
@@ -822,14 +950,18 @@ impl ResearchPanel {
                             .flex()
                             .flex_wrap()
                             .gap(px(3.))
-                            .child(rating_badge(c.rating, theme))
+                            .child(rating_badge(c.rating, theme, cx))
                             .children(
                                 c.keys.iter().map(|k| {
                                     badge(k.clone(), theme.text_secondary, theme.bg_subtle)
                                 }),
                             ),
                     )
-                    .child(div().text_size(px(12.)).child(format!("“{}”", c.text)))
+                    .child(div().text_size(px(12.)).child(tr_fill(
+                        cx,
+                        R::ResearchQuoted,
+                        &[("text", &c.text)],
+                    )))
                     .when_some(c.quote.clone(), |d, q| {
                         d.child(
                             div()
@@ -838,7 +970,7 @@ impl ResearchPanel {
                                 .border_color(theme.border_strong)
                                 .text_size(px(11.))
                                 .text_color(theme.text_secondary)
-                                .child(format!("“{q}”")),
+                                .child(tr_fill(cx, R::ResearchQuoted, &[("text", &q)])),
                         )
                     })
                     .when_some(c.note.clone(), |d, n| {
@@ -878,7 +1010,7 @@ impl ResearchPanel {
                                         .text_size(px(11.))
                                         .text_color(theme.text_tertiary)
                                         .cursor_pointer()
-                                        .child(read.line())
+                                        .child(read_line(&read, cx))
                                         .on_click(cx.listener(move |_, _, _, cx| {
                                             if is_link {
                                                 cx.open_url(&place);
@@ -892,7 +1024,7 @@ impl ResearchPanel {
                             .child(
                                 IconButton::plain(("claim-todo", ix), SpectrumIcon::Todo, theme)
                                     .size(18.)
-                                    .tooltip("Add to-do")
+                                    .tooltip(tr(cx, R::ResearchAddTodo))
                                     .on_click(cx.listener(move |_, _, _, cx| {
                                         cx.emit(ResearchEvent::AddTodo {
                                             text: todo.clone(),
@@ -904,14 +1036,14 @@ impl ResearchPanel {
                             .child(
                                 IconButton::plain(("claim-delete", ix), SpectrumIcon::Trash, theme)
                                     .size(18.)
-                                    .tooltip("Delete")
+                                    .tooltip(tr(cx, R::ResearchDelete))
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         this.delete_claim(&id, cx);
                                     })),
                             ),
                     )
             });
-        let counts = ledger_counts(&self.claims).join(" · ");
+        let counts = ledger_counts(&self.claims, cx).join(" · ");
         div()
             .flex()
             .flex_col()
@@ -921,16 +1053,16 @@ impl ResearchPanel {
                     .flex()
                     .items_center()
                     .gap(px(6.))
-                    .child(heading("CLAIMS LEDGER", theme))
+                    .child(heading(tr(cx, R::ResearchClaimsLedgerHeading), theme))
                     .child(div().flex_1())
                     .child(
                         IconButton::plain("claims-refresh", SpectrumIcon::Refresh, theme)
-                            .tooltip("Refresh")
+                            .tooltip(tr(cx, R::ResearchRefresh))
                             .on_click(cx.listener(|this, _, _, cx| this.reload(cx))),
                     ),
             )
             .child(
-                PillButton::primary("claims-verify", "Verify claims")
+                PillButton::primary("claims-verify", tr(cx, R::ResearchVerifyClaims))
                     .icon(SpectrumIcon::Review)
                     .on_click(cx.listener(|this, _, _, cx| {
                         let t = verify_claims(this.session.as_ref());
@@ -938,32 +1070,44 @@ impl ResearchPanel {
                     })),
             )
             .when(self.claims.is_empty(), |d| {
-                d.child(div().text_size(px(12.)).text_color(theme.text_tertiary).child(
-                    "Verify claims checks each claim in the open file against the source it cites, and records what it found here.",
-                ))
+                d.child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(theme.text_tertiary)
+                        .child(tr(cx, R::ResearchClaimsEmpty)),
+                )
             })
             .when(!self.claims.is_empty(), |d| {
-                d.child(div().text_size(px(11.)).text_color(theme.text_secondary).child(counts))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_wrap()
-                            .gap(px(4.))
-                            .child(chip("worst", "Problems first", self.worst, theme).on_click(cx.listener(
-                                |this, _, _, cx| {
+                d.child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(theme.text_secondary)
+                        .child(counts),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap(px(4.))
+                        .child(
+                            chip("worst", tr(cx, R::ResearchProblemsFirst), self.worst, theme)
+                                .on_click(cx.listener(|this, _, _, cx| {
                                     this.worst = !this.worst;
                                     cx.notify();
-                                },
-                            )))
-                            .child(chip("copy-table", "Copy as table", false, theme).on_click(cx.listener(
-                                |this, _, _, cx| {
-                                    cx.write_to_clipboard(ClipboardItem::new_string(ledger_markdown(&this.claims)));
-                                    this.status = "Copied the claims as a table.".into();
+                                })),
+                        )
+                        .child(
+                            chip("copy-table", tr(cx, R::ResearchCopyAsTable), false, theme)
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    cx.write_to_clipboard(ClipboardItem::new_string(
+                                        ledger_markdown(&this.claims),
+                                    ));
+                                    this.status = tr(cx, R::ResearchCopiedTable).into();
                                     cx.notify();
-                                },
-                            ))),
-                    )
-                    .children(rows)
+                                })),
+                        ),
+                )
+                .children(rows)
             })
             .into_any_element()
     }
@@ -976,8 +1120,12 @@ impl Render for ResearchPanel {
         let tab = self.tab;
         let calm = theme.sidebar_tab(SidebarTab::Research);
         let tabs = [
-            (Tab::Search, SpectrumIcon::Search, "Search"),
-            (Tab::Claims, SpectrumIcon::Review, "Claims Ledger"),
+            (Tab::Search, SpectrumIcon::Search, tr(cx, R::ResearchSearch)),
+            (
+                Tab::Claims,
+                SpectrumIcon::Review,
+                tr(cx, R::ResearchClaimsLedger),
+            ),
             (Tab::Zotero, SpectrumIcon::Zotero, "Zotero"),
         ]
         .into_iter()
@@ -1006,9 +1154,13 @@ impl Render for ResearchPanel {
             .text_size(px(10.5))
             .text_color(theme.text_tertiary)
             .cursor_pointer()
-            .child(format!("Pinned: {} of {shown} •", self.pinned.len()))
+            .child(tr_fill(
+                cx,
+                R::ResearchPinned,
+                &[("pinned", &self.pinned.len()), ("shown", &shown)],
+            ))
             .child(icon(SpectrumIcon::Settings, 10., theme.text_tertiary))
-            .child("Pin in Settings")
+            .child(tr(cx, R::ResearchPinInSettings))
             .on_click(|_, window, cx| super::pin_in_settings(window, cx));
         let body = match tab {
             Tab::Search => div()

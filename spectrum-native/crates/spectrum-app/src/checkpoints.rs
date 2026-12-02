@@ -15,8 +15,10 @@ use gpui_kit::{
 };
 use spectrum_core::UserNotice;
 use spectrum_git::history::{self, ChangeStatus, Checkpoint, FileChange, Reason};
+use spectrum_i18n::research::Key as K;
+use spectrum_i18n::{Locale, Message};
 use spectrum_ui::input::{InputEvent, InputState};
-use spectrum_ui::{Tone, ask, confirm, show_notice};
+use spectrum_ui::{Tone, ask, confirm, show_notice, tr, tr_fill};
 
 use crate::github::{CompareLine, compare};
 
@@ -92,19 +94,16 @@ impl Focusable for CheckpointsPanel {
 }
 
 /// The title a checkpoint without a label shows (2.8's `summaryTitle`).
-pub fn summary_title(c: &Checkpoint) -> String {
+pub fn summary_title(c: &Checkpoint, locale: Locale) -> String {
     let files: Vec<&str> = c.summary["files"]
         .as_array()
         .map(|f| f.iter().filter_map(|v| v.as_str()).collect())
         .unwrap_or_default();
     match (c.summary["kind"].as_str(), files.first()) {
-        (Some("initial"), _) => "First checkpoint".to_owned(),
-        (Some("edited"), Some(file)) => format!("Edited {file}"),
-        _ => format!(
-            "Updated {} {}",
-            files.len(),
-            if files.len() == 1 { "file" } else { "files" }
-        ),
+        (Some("initial"), _) => K::CheckpointFirst.text(locale).to_owned(),
+        (Some("edited"), Some(file)) => K::CheckpointEdited.fill(locale, &[("file", file)]),
+        _ if files.len() == 1 => K::CheckpointUpdatedOne.text(locale).to_owned(),
+        _ => K::CheckpointUpdatedMany.fill(locale, &[("n", &files.len())]),
     }
 }
 
@@ -115,33 +114,33 @@ pub fn summary_counts(c: &Checkpoint) -> (u64, u64) {
 }
 
 /// The badge for an automatic or "Before …" checkpoint; a manual one has none.
-pub fn reason_label(reason: Reason) -> Option<&'static str> {
+pub fn reason_label(reason: Reason) -> Option<K> {
     match reason {
         Reason::Manual => None,
-        Reason::BeforeAi => Some("Before AI changes"),
-        Reason::BeforeRestore => Some("Before restore"),
-        Reason::BeforeTransfer => Some("Before template change"),
-        Reason::Compile => Some("After compile"),
+        Reason::BeforeAi => Some(K::CheckpointBeforeAi),
+        Reason::BeforeRestore => Some(K::CheckpointBeforeRestore),
+        Reason::BeforeTransfer => Some(K::CheckpointBeforeTemplate),
+        Reason::Compile => Some(K::CheckpointAfterCompile),
     }
 }
 
-/// "30 Aug 2026" in local time, the list's day headings.
-pub fn day_label(iso: &str) -> String {
+/// "30 Aug 2026" (zh-TW "2026 年 8 月 30 日") in local time, the list's day headings.
+pub fn day_label(iso: &str, locale: Locale) -> String {
     chrono::DateTime::parse_from_rfc3339(iso).map_or_else(
         |_| iso.get(..10).unwrap_or(iso).to_owned(),
         |t| {
             t.with_timezone(&chrono::Local)
-                .format("%-d %b %Y")
+                .format(K::CheckpointDayFormat.text(locale))
                 .to_string()
         },
     )
 }
 
 /// The list, newest first, under its days.
-pub fn by_day(list: &[Checkpoint]) -> Vec<(String, Vec<&Checkpoint>)> {
+pub fn by_day(list: &[Checkpoint], locale: Locale) -> Vec<(String, Vec<&Checkpoint>)> {
     let mut out: Vec<(String, Vec<&Checkpoint>)> = Vec::new();
     for c in list {
-        let day = day_label(&c.created_at);
+        let day = day_label(&c.created_at, locale);
         match out.last_mut() {
             Some((d, group)) if *d == day => group.push(c),
             _ => out.push((day, vec![c])),
@@ -150,21 +149,33 @@ pub fn by_day(list: &[Checkpoint]) -> Vec<(String, Vec<&Checkpoint>)> {
     out
 }
 
-/// Restore leaves files checkpoints don't keep beside the restored copy, renamed "… (before restore)".
-pub fn kept_aside_note(kept: &[String]) -> String {
-    if kept.is_empty() {
-        String::new()
-    } else {
-        format!(". Kept your current {} beside it.", kept.join(", "))
-    }
-}
-
-/// Delete automatic checkpoints older than…: days and how the menu says it.
-pub const AGES: [(u32, &str); 4] = [
-    (7, "a week"),
-    (30, "a month"),
-    (90, "three months"),
-    (365, "a year"),
+/// Delete automatic checkpoints older than…: days, the menu item, the question, and what it says when
+/// none are that old.
+pub const AGES: [(u32, K, K, K); 4] = [
+    (
+        7,
+        K::CheckpointOlderWeek,
+        K::CheckpointDeleteOlderWeek,
+        K::CheckpointNoneOlderWeek,
+    ),
+    (
+        30,
+        K::CheckpointOlderMonth,
+        K::CheckpointDeleteOlderMonth,
+        K::CheckpointNoneOlderMonth,
+    ),
+    (
+        90,
+        K::CheckpointOlderThreeMonths,
+        K::CheckpointDeleteOlderThreeMonths,
+        K::CheckpointNoneOlderThreeMonths,
+    ),
+    (
+        365,
+        K::CheckpointOlderYear,
+        K::CheckpointDeleteOlderYear,
+        K::CheckpointNoneOlderYear,
+    ),
 ];
 
 /// Whether the file exists on the checkpoint's side, so it can come back.
@@ -237,7 +248,7 @@ fn file_view(
 impl CheckpointsPanel {
     pub fn new(root: PathBuf, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let label = cx.new(|cx| {
-            InputState::new(window, cx).placeholder("Label (optional), e.g. Submitted draft")
+            InputState::new(window, cx).placeholder(tr(cx, K::CheckpointLabelPlaceholder))
         });
         let subscription =
             cx.subscribe_in(&label, window, |this, _, event: &InputEvent, window, cx| {
@@ -317,7 +328,7 @@ impl CheckpointsPanel {
     /// Runs `work` off the UI thread, then reads the list again; a failure is a toast.
     fn edit(
         &mut self,
-        failure: &'static str,
+        failure: K,
         work: impl FnOnce(&std::path::Path) -> Result<Option<UserNotice>, spectrum_git::GitError>
         + Send
         + 'static,
@@ -335,12 +346,10 @@ impl CheckpointsPanel {
                 match done {
                     Ok(Some(notice)) => show_notice(window, cx, &notice, Tone::Success),
                     Ok(None) => {}
-                    Err(err) => show_notice(
-                        window,
-                        cx,
-                        &UserNotice::new(failure, err.to_string()),
-                        Tone::Error,
-                    ),
+                    Err(err) => {
+                        let notice = UserNotice::new(tr(cx, failure), err.to_string());
+                        show_notice(window, cx, &notice, Tone::Error);
+                    }
                 }
                 this.reload(cx);
             });
@@ -357,9 +366,10 @@ impl CheckpointsPanel {
     /// Opens `c`'s name field (also before the list has it: a toast's Name it).
     pub fn rename(&mut self, c: &Checkpoint, window: &mut Window, cx: &mut Context<Self>) {
         let id = c.id;
+        let summary = summary_title(c, spectrum_ui::locale(cx));
         let input = cx.new(|cx| {
             InputState::new(window, cx)
-                .placeholder(summary_title(c))
+                .placeholder(summary)
                 .default_value(c.label.clone())
         });
         input.update(cx, |i, cx| i.focus(window, cx));
@@ -395,7 +405,7 @@ impl CheckpointsPanel {
         }
         let id = renaming.id;
         self.edit(
-            "Couldn’t rename the checkpoint",
+            K::CheckpointCouldntRename,
             move |root| history::rename(root, id, &label).map(|_| None),
             window,
             cx,
@@ -411,16 +421,21 @@ impl CheckpointsPanel {
             return;
         };
         let this = cx.entity().downgrade();
+        let question = tr_fill(cx, K::CheckpointDeleteQuestion, &[("number", &number)]);
+        let (detail, delete) = (
+            tr(cx, K::CheckpointDeleteDetail),
+            tr(cx, K::CheckpointDelete),
+        );
         confirm(
             window,
             cx,
-            format!("Delete checkpoint {number}?"),
-            "This checkpoint is removed from the history. Your files are not changed.".into(),
-            "Delete".into(),
+            question,
+            detail.into(),
+            delete.into(),
             move |window, cx| {
                 let _ = this.update(cx, |this, cx| {
                     this.edit(
-                        "Couldn’t delete the checkpoint",
+                        K::CheckpointCouldntDelete,
                         move |root| history::delete(root, id).map(|()| None),
                         window,
                         cx,
@@ -434,31 +449,35 @@ impl CheckpointsPanel {
     pub fn delete_older(
         &mut self,
         days: u32,
-        age: &'static str,
+        question: K,
+        none_older: K,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let this = cx.entity().downgrade();
+        let locale = spectrum_ui::locale(cx);
+        let (question, detail, delete) = (
+            tr(cx, question),
+            tr(cx, K::CheckpointDeleteOlderDetail),
+            tr(cx, K::CheckpointDelete),
+        );
         confirm(
             window,
             cx,
-            format!("Delete automatic checkpoints older than {age}?"),
-            "The checkpoints saved after compiling go. Ones you saved and the “Before …” ones stay, and your files are not changed.".into(),
-            "Delete".into(),
+            question.into(),
+            detail.into(),
+            delete.into(),
             move |window, cx| {
                 let _ = this.update(cx, |this, cx| {
                     this.edit(
-                        "Couldn’t delete the checkpoints",
+                        K::CheckpointCouldntDeleteMany,
                         move |root| {
                             let removed = history::delete_automatic(root, days)?;
                             Ok(Some(match removed {
-                                0 => UserNotice::new(
-                                    format!("No automatic checkpoints are older than {age}."),
-                                    "",
-                                ),
-                                1 => UserNotice::new("Deleted 1 automatic checkpoint", ""),
+                                0 => UserNotice::new(none_older.text(locale), ""),
+                                1 => UserNotice::new(K::CheckpointDeletedOne.text(locale), ""),
                                 n => UserNotice::new(
-                                    format!("Deleted {n} automatic checkpoints"),
+                                    K::CheckpointDeletedMany.fill(locale, &[("n", &n)]),
                                     "",
                                 ),
                             }))
@@ -477,12 +496,17 @@ impl CheckpointsPanel {
             return;
         };
         let this = cx.entity().downgrade();
+        let question = tr_fill(cx, K::CheckpointRestoreQuestion, &[("number", &number)]);
+        let (detail, restore) = (
+            tr(cx, K::CheckpointRestoreDetail),
+            tr(cx, K::CheckpointRestore),
+        );
         ask(
             window,
             cx,
-            format!("Restore checkpoint {number}?"),
-            "Every file goes back to how it was at this checkpoint. A checkpoint of the current state is saved first, so this can be undone.".into(),
-            "Restore".into(),
+            question,
+            detail.into(),
+            restore.into(),
             move |_, cx| {
                 let _ = this.update(cx, |this, cx| {
                     this.busy = true;
@@ -599,12 +623,21 @@ impl CheckpointsPanel {
         };
         let (id, number) = (diff.checkpoint.id, diff.checkpoint.number);
         let this = cx.entity().downgrade();
+        let question = tr_fill(
+            cx,
+            K::CheckpointRestoreFileQuestion,
+            &[("path", &path), ("number", &number)],
+        );
+        let (detail, restore) = (
+            tr(cx, K::CheckpointRestoreFileDetail),
+            tr(cx, K::CheckpointRestore),
+        );
         ask(
             window,
             cx,
-            format!("Restore {path} from checkpoint {number}?"),
-            "The file goes back to how it was at this checkpoint. A checkpoint of the current state is saved first.".into(),
-            "Restore".into(),
+            question,
+            detail.into(),
+            restore.into(),
             move |_, cx| {
                 let file = Some(path.clone());
                 let _ = this.update(cx, |this, cx| {
@@ -640,22 +673,23 @@ mod tests {
             "2026-08-30T10:00:00.000Z",
             json!({"kind": "initial", "files": ["main.tex"], "added": 12, "removed": 0}),
         );
-        assert_eq!(summary_title(&first), "First checkpoint");
+        let en = Locale::EnAu;
+        assert_eq!(summary_title(&first, en), "First checkpoint");
         assert_eq!(summary_counts(&first), (12, 0));
         let edited = checkpoint(
             2,
             "2026-08-30T10:00:00.000Z",
             json!({"kind": "edited", "files": ["intro.tex"]}),
         );
-        assert_eq!(summary_title(&edited), "Edited intro.tex");
+        assert_eq!(summary_title(&edited, en), "Edited intro.tex");
         let many = checkpoint(
             3,
             "2026-08-30T10:00:00.000Z",
             json!({"kind": "updated", "files": ["a.tex", "b.tex"]}),
         );
-        assert_eq!(summary_title(&many), "Updated 2 files");
+        assert_eq!(summary_title(&many, en), "Updated 2 files");
         assert_eq!(
-            summary_title(&checkpoint(4, "", json!({}))),
+            summary_title(&checkpoint(4, "", json!({})), en),
             "Updated 0 files"
         );
         assert_eq!(summary_counts(&checkpoint(4, "", json!({}))), (0, 0));
@@ -668,17 +702,20 @@ mod tests {
             checkpoint(2, "2026-08-30T11:00:00.000Z", json!({})),
             checkpoint(1, "2026-07-01T12:00:00.000Z", json!({})),
         ];
-        let days = by_day(&list);
+        let days = by_day(&list, Locale::EnAu);
         assert_eq!(days.len(), 2);
         assert_eq!(days[0].1.len(), 2);
         assert!(days[1].0.ends_with("2026"), "{}", days[1].0);
-        assert_eq!(day_label("not a time"), "not a time");
+        assert_eq!(day_label("not a time", Locale::EnAu), "not a time");
+        assert!(
+            day_label("2026-07-01T12:00:00.000Z", Locale::ZhTw).starts_with("2026 年 7 月"),
+            "{}",
+            day_label("2026-07-01T12:00:00.000Z", Locale::ZhTw)
+        );
         assert_eq!(reason_label(Reason::Manual), None);
-        assert_eq!(reason_label(Reason::Compile), Some("After compile"));
-        assert_eq!(kept_aside_note(&[]), "");
         assert_eq!(
-            kept_aside_note(&["big.pdf".into()]),
-            ". Kept your current big.pdf beside it."
+            reason_label(Reason::Compile),
+            Some(K::CheckpointAfterCompile)
         );
     }
 

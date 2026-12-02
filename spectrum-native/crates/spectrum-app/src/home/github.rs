@@ -251,7 +251,7 @@ impl HomeView {
         if row.linked {
             path = format!(
                 "{path} · {}",
-                standing_line(row.ahead, row.behind)
+                standing_line(spectrum_ui::locale(cx), row.ahead, row.behind)
                     .unwrap_or_else(|| "Up to date when last checked".into())
             );
         }

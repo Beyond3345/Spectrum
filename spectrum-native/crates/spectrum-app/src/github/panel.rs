@@ -11,8 +11,10 @@ use gpui_kit::{
     IntoElement, ParentElement, Render, ScrollHandle, SharedString, Styled, Subscription, Task,
     Window, div, prelude::*, px,
 };
+use spectrum_i18n::research::Key;
+use spectrum_i18n::{Locale, Message};
 use spectrum_theme::{SpectrumTheme, ToolsTab, editor_font_family};
-use spectrum_ui::{Icon, IconName, SpectrumIcon, icon};
+use spectrum_ui::{Icon, IconName, SpectrumIcon, icon, locale, tr, tr_fill};
 
 use super::{Done, Hub, HubEvent, Job, Standing, count};
 use crate::tags::{Look, tag};
@@ -58,10 +60,11 @@ impl Focusable for GitHubPanel {
 }
 
 /// "3 commits to back up · 1 commit to pull", or `None` when there are none either way.
-pub(crate) fn standing_line(ahead: usize, behind: usize) -> Option<String> {
+pub(crate) fn standing_line(locale: Locale, ahead: usize, behind: usize) -> Option<String> {
+    let commits = |n| count(locale, n, Key::GitCommitsOne, Key::GitCommitsMany);
     let parts: Vec<String> = [
-        (ahead > 0).then(|| format!("{} to back up", count(ahead, "commit", "commits"))),
-        (behind > 0).then(|| format!("{} to pull", count(behind, "commit", "commits"))),
+        (ahead > 0).then(|| Key::GitToBackUp.fill(locale, &[("commits", &commits(ahead))])),
+        (behind > 0).then(|| Key::GitToPull.fill(locale, &[("commits", &commits(behind))])),
     ]
     .into_iter()
     .flatten()
@@ -178,6 +181,7 @@ impl GitHubPanel {
             glyph
         };
         tag(id, "", look, theme)
+            .whitespace_nowrap()
             .children(glyph.map(|g| icon(g, 11., colour)))
             .child(label)
             .when(busy.is_some(), |d| d.opacity(0.45))
@@ -273,7 +277,7 @@ impl GitHubPanel {
         let settings = |this: &Self, cx: &mut Context<Self>| {
             this.button(
                 "github-settings",
-                "Settings › GitHub…",
+                tr(cx, Key::GitSettingsButton),
                 None,
                 false,
                 "",
@@ -288,7 +292,7 @@ impl GitHubPanel {
                 "github-refusal",
                 IconName::TriangleAlert.into(),
                 theme.amber,
-                "Spectrum leaves this repository alone",
+                tr(cx, Key::GitRefusal),
                 why.clone(),
                 Vec::new(),
                 theme,
@@ -299,13 +303,11 @@ impl GitHubPanel {
                 "github-sync-folder",
                 IconName::TriangleAlert.into(),
                 theme.amber,
-                format!("In {app}"),
-                format!(
-                    "Sync apps damage Git repositories, so Spectrum won’t back this project up to GitHub from {app}. Move it to this computer first: Spectrum copies it into your projects folder, and the copy in {app} stays as it is."
-                ),
+                tr_fill(cx, Key::GitInApp, &[("app", app)]),
+                tr_fill(cx, Key::GitSyncAppWarning, &[("app", app)]),
                 vec![self.button(
                     "github-move",
-                    "Move to this computer…",
+                    tr(cx, Key::GitMoveHere),
                     None,
                     true,
                     "move",
@@ -318,8 +320,8 @@ impl GitHubPanel {
         }
         if let Some(problem) = &problem {
             let title = match &st.last_backup {
-                Some(at) => format!("Not backed up since {}", ago(at)),
-                None => "Not backed up yet".to_owned(),
+                Some(at) => tr_fill(cx, Key::GitNotBackedUpSince, &[("when", &ago(at))]),
+                None => tr(cx, Key::GitNotBackedUpYet).to_owned(),
             };
             let sign_in = problem.message.to_lowercase().contains("sign in");
             out.push(Self::card(
@@ -345,27 +347,31 @@ impl GitHubPanel {
                 "github-sign-in",
                 SpectrumIcon::Github.into(),
                 calm.fg,
-                "Keep this project on GitHub",
-                "Projects go between your computers through GitHub. Sign in to GitHub first.",
+                tr(cx, Key::GitKeepOnGitHub),
+                tr(cx, Key::GitSignInFirst),
                 vec![settings(self, cx)],
                 theme,
             ));
         }
         if let (true, true, Some(name)) = (s.signed_in, st.linked, &repo_name) {
-            let mut detail = standing_line(st.ahead, st.behind).unwrap_or_else(|| {
+            let mut detail = standing_line(locale(cx), st.ahead, st.behind).unwrap_or_else(|| {
                 if left.is_empty() {
-                    "Up to date with GitHub".to_owned()
+                    tr(cx, Key::GitPanelUpToDate).to_owned()
                 } else {
-                    format!("Not on GitHub: {}", left.join("; "))
+                    tr_fill(cx, Key::GitNotOnGitHub, &[("left", &left.join("; "))])
                 }
             });
             if let Some(at) = &st.last_backup {
-                detail = format!("{detail} · Last change on GitHub {}", ago(at));
+                detail = tr_fill(
+                    cx,
+                    Key::GitLastChange,
+                    &[("detail", &detail), ("when", &ago(at))],
+                );
             }
             let mut buttons = vec![
                 self.button(
                     "github-sync",
-                    "Sync",
+                    tr(cx, Key::GitSync),
                     Some(SpectrumIcon::Refresh.into()),
                     true,
                     "sync",
@@ -375,7 +381,7 @@ impl GitHubPanel {
                 ),
                 self.button(
                     "github-pull",
-                    "Pull",
+                    tr(cx, Key::GitPull),
                     Some(SpectrumIcon::Download.into()),
                     false,
                     "pull",
@@ -385,7 +391,7 @@ impl GitHubPanel {
                 ),
                 self.button(
                     "github-backup",
-                    "Back up…",
+                    tr(cx, Key::GitBackUpEllipsis),
                     Some(IconName::Upload.into()),
                     false,
                     "backup",
@@ -400,7 +406,8 @@ impl GitHubPanel {
                 buttons.push(
                     tag("github-open", "", Look::Plain, theme)
                         .child(icon(IconName::Globe, 11., theme.text_secondary))
-                        .child("Open on GitHub")
+                        .whitespace_nowrap()
+                        .child(tr(cx, Key::GitOpenOnGitHub))
                         .on_click(cx.listener(move |_, _, _, cx| {
                             cx.emit(E::OpenOnGitHub(url.clone()));
                         }))
@@ -421,14 +428,12 @@ impl GitHubPanel {
                     "github-shared",
                     IconName::Info.into(),
                     calm.fg,
-                    "Shared repository",
-                    format!(
-                        "{name} is public or has other collaborators, so this project’s chats, to-dos, PDF notes and research sessions stay on your computers. Back them up there too?"
-                    ),
+                    tr(cx, Key::GitShared),
+                    tr_fill(cx, Key::GitSharedBody, &[("name", name)]),
                     vec![
                         self.button(
                             "github-personal-yes",
-                            "Back them up",
+                            tr(cx, Key::GitBackThemUp),
                             None,
                             false,
                             "personal",
@@ -438,7 +443,7 @@ impl GitHubPanel {
                         ),
                         self.button(
                             "github-personal-no",
-                            "Leave them out",
+                            tr(cx, Key::GitLeaveThemOut),
                             None,
                             false,
                             "personal",
@@ -457,12 +462,10 @@ impl GitHubPanel {
                 IconName::Link.into(),
                 calm.fg,
                 name.clone(),
-                format!(
-                    "This project is on GitHub as {name}, from your other computer. Link it to bring the two together: Spectrum shows what would come from GitHub before it writes anything."
-                ),
+                tr_fill(cx, Key::GitLinkBodyPanel, &[("name", name)]),
                 vec![self.button(
                     "github-link-go",
-                    "Link…",
+                    tr(cx, Key::GitLinkEllipsis),
                     Some(IconName::Link.into()),
                     true,
                     "link",
@@ -480,14 +483,15 @@ impl GitHubPanel {
             && st.sync_folder.is_none()
         {
             let copy = st.copy_of.as_ref().map_or_else(String::new, |c| {
-                format!(
-                    "This is a copy of the project on GitHub as {}/{}. ",
-                    c.owner, c.repo
+                tr_fill(
+                    cx,
+                    Key::GitCopyOf,
+                    &[("repo", &format!("{}/{}", c.owner, c.repo))],
                 )
             });
             let mut buttons = vec![self.button(
                 "github-create",
-                "Back up to GitHub",
+                tr(cx, Key::GitBackUpToGitHub),
                 Some(IconName::Upload.into()),
                 true,
                 "backup",
@@ -498,7 +502,7 @@ impl GitHubPanel {
             if !st.repo {
                 buttons.push(self.button(
                     "github-init",
-                    "Initialise only",
+                    tr(cx, Key::GitInitialiseOnly),
                     None,
                     false,
                     "init",
@@ -511,10 +515,8 @@ impl GitHubPanel {
                 "github-create-card",
                 IconName::Upload.into(),
                 calm.fg,
-                "Back up to GitHub",
-                format!(
-                    "{copy}Spectrum makes a private repository for this project on your GitHub and keeps it up to date: it pulls when you open the project and backs up a minute after you stop typing."
-                ),
+                tr(cx, Key::GitBackUpToGitHub),
+                tr_fill(cx, Key::GitCreateBody, &[("copy", &copy)]),
                 buttons,
                 theme,
             ));
@@ -529,10 +531,10 @@ impl GitHubPanel {
                     .gap(px(6.))
                     .text_size(px(11.))
                     .text_color(theme.text_tertiary)
-                    .child("Or make it a Git repository on this computer only:")
+                    .child(tr(cx, Key::GitOrLocal))
                     .child(self.button(
                         "github-init-only",
-                        "Initialise",
+                        tr(cx, Key::GitInitialise),
                         None,
                         false,
                         "init",
@@ -551,15 +553,16 @@ impl GitHubPanel {
         let checking = self.reading.is_some();
         let working = self.busy(cx).is_some();
         let what = match self.busy(cx) {
-            Some("sync") => "Syncing…",
-            Some("pull") => "Pulling…",
-            Some("backup") => "Backing up…",
-            Some("link") => "Linking…",
-            Some("move") => "Moving…",
-            Some(_) => "Working…",
-            None if checking && self.standing.is_some() => "Checking GitHub…",
-            None => "",
-        };
+            Some("sync") => Some(Key::GitSyncing),
+            Some("pull") => Some(Key::GitPulling),
+            Some("backup") => Some(Key::GitBackingUp),
+            Some("link") => Some(Key::GitLinking),
+            Some("move") => Some(Key::GitMoving),
+            Some(_) => Some(Key::GitWorking),
+            None if checking && self.standing.is_some() => Some(Key::GitChecking),
+            None => None,
+        }
+        .map_or("", |key| tr(cx, key));
         div()
             .flex_none()
             .px(px(8.))
@@ -605,7 +608,8 @@ impl GitHubPanel {
                             11.,
                             theme.text_secondary,
                         ))
-                        .child("Check again")
+                        .whitespace_nowrap()
+                        .child(tr(cx, Key::GitCheckAgain))
                         .when(working || checking, |d| d.opacity(0.45))
                         .when(!working && !checking, |d| {
                             d.on_click(cx.listener(|this, _, _, cx| this.read(cx)))
@@ -638,7 +642,7 @@ impl Render for GitHubPanel {
                 .items_center()
                 .gap(px(6.))
                 .child(icon(SpectrumIcon::Spinner, 12., theme.text_tertiary))
-                .child(small("Reading the repository…".into(), theme.text_tertiary))
+                .child(small(tr(cx, Key::GitReading).into(), theme.text_tertiary))
         });
         let error = self
             .error
@@ -667,10 +671,7 @@ impl Render for GitHubPanel {
                     .children(error)
                     .children(loading)
                     .children(cards)
-                    .child(small(
-                        "GitHub gets the sources, figures and .bib, with the project’s settings, chats, to-dos, PDF notes and research. Checkpoints, compiled PDFs, TeX’s build files, files that look like keys and files over 100 MB stay on this computer.".into(),
-                        theme.text_tertiary,
-                    )),
+                    .child(small(tr(cx, Key::GitWhatGoes).into(), theme.text_tertiary)),
             )
     }
 }

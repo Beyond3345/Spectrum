@@ -135,6 +135,26 @@ pub(crate) fn code(theme: &SpectrumTheme, text: impl Into<SharedString>) -> Div 
         .child(text.into())
 }
 
+/// A whole sentence whose `{code}` shows `text` as [`code`]: the words around it stay one template.
+pub(crate) fn with_code(
+    theme: &SpectrumTheme,
+    sentence: &str,
+    text: &str,
+) -> Vec<gpui_kit::AnyElement> {
+    let (before, after) = sentence.split_once("{code}").unwrap_or((sentence, ""));
+    [before.trim(), after.trim()]
+        .into_iter()
+        .enumerate()
+        .flat_map(|(i, words)| {
+            let words =
+                (!words.is_empty()).then(|| div().child(words.to_owned()).into_any_element());
+            let shown = (i == 0 && sentence.contains("{code}"))
+                .then(|| code(theme, text.to_owned()).into_any_element());
+            words.into_iter().chain(shown)
+        })
+        .collect()
+}
+
 /// A one-line note: an error in red with its icon, anything else quiet.
 pub(crate) fn note(theme: &SpectrumTheme, text: &str, error: bool) -> Div {
     div()

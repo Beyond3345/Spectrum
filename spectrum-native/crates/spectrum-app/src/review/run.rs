@@ -11,6 +11,9 @@ use spectrum_references::review::{
 
 use super::{AiProgress, Check, ReviewPanel};
 use crate::runtime::spawn_tokio;
+use spectrum_i18n::Message as _;
+use spectrum_i18n::research::Key as R;
+use spectrum_ui::tr;
 
 impl ReviewPanel {
     /// Verify citations, for the document Run reviews.
@@ -19,7 +22,8 @@ impl ReviewPanel {
         let expected_doc = doc.clone();
         let root = self.root.clone();
         let paths = cx.try_global::<crate::shell::Paths>().map(|p| p.0.clone());
-        self.set_step(Check::Verify, "Looking up the references…", cx);
+        self.set_step(Check::Verify, tr(cx, R::ReviewLookingUp), cx);
+        let locale = spectrum_ui::locale(cx);
         self.verify_task = Some(cx.spawn(async move |this, cx| {
             let work = spawn_tokio(async move {
                 let (choice, resolver) = tokio::task::spawn_blocking(move || {
@@ -40,8 +44,8 @@ impl ReviewPanel {
             .await;
             let verified = match work {
                 Ok(Ok(v)) => Ok(v),
-                Ok(Err(e)) => Err(format!("The references couldn’t be looked up: {e}")),
-                Err(e) => Err(format!("The references couldn’t be looked up: {e}")),
+                Ok(Err(e)) => Err(R::ReviewLookupFailed.fill(locale, &[("error", &e)])),
+                Err(e) => Err(R::ReviewLookupFailed.fill(locale, &[("error", &e)])),
             };
             let _ = this.update(cx, |this, cx| {
                 if this.doc.as_deref() == Some(expected_doc.as_str()) {
@@ -61,7 +65,8 @@ impl ReviewPanel {
             .and_then(|p| spectrum_core::settings::load_app_settings(&p.0.settings_file()).ok())
             .map_or(spectrum_ai::Effort::Default, |s| ModelRole::Main.effort(&s));
         self.ai_progress = None;
-        self.set_step(Check::Ai, "AI review…", cx);
+        self.set_step(Check::Ai, tr(cx, R::ReviewAiStep), cx);
+        let locale = spectrum_ui::locale(cx);
         self.ai_task = Some(cx.spawn(async move |this, cx| {
             let plan = cx
                 .background_executor()
@@ -93,7 +98,8 @@ impl ReviewPanel {
                         .unwrap_or_default();
                     let request = progress.plan.request(part, &summary, &findings);
                     if part > 0 {
-                        this.set_step(Check::Ai, format!("AI review, {line}…"), cx);
+                        let step = R::ReviewAiPart.fill(locale, &[("part", &line)]);
+                        this.set_step(Check::Ai, step, cx);
                     }
                     Some(request)
                 }) else {
@@ -109,7 +115,7 @@ impl ReviewPanel {
                     match event {
                         StreamEvent::TextDelta(t) => text.push_str(&t),
                         StreamEvent::Error(e) => {
-                            error = Some(format!("The request failed: {e}"));
+                            error = Some(R::ReviewRequestFailed.fill(locale, &[("error", &e)]));
                             break;
                         }
                         StreamEvent::Stop { .. } => break,
@@ -175,7 +181,7 @@ impl ReviewPanel {
                 review.limits = limits;
                 Ok(review)
             }
-            _ if failed.is_empty() => Err("Stopped.".into()),
+            _ if failed.is_empty() => Err(tr(cx, R::ReviewStopped).into()),
             _ => Err(failed),
         });
         self.end(Check::Ai, cx);
