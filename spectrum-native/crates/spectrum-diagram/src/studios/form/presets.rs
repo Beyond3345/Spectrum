@@ -73,7 +73,10 @@ pub(crate) enum Kind {
 #[derive(Clone)]
 pub(crate) struct FormField {
     pub key: String,
+    /// In en-AU words (a template's: `Column {i}`); the frame shows it in the UI's language.
     pub label: String,
+    /// The label's `{name}`s and their values (en-AU words, or numbers).
+    pub args: Vec<(&'static str, String)>,
     pub kind: Kind,
     /// Whether the frame shows the field for these values; none: always.
     pub shown: Option<Shown>,
@@ -89,6 +92,7 @@ impl FormField {
         Self {
             key: key.to_owned(),
             label: label.to_owned(),
+            args: Vec::new(),
             kind,
             shown: None,
             group: None,
@@ -119,6 +123,13 @@ impl FormField {
     #[must_use]
     pub fn shown(mut self, when: impl Fn(&Values) -> bool + Send + Sync + 'static) -> Self {
         self.shown = Some(Arc::new(when));
+        self
+    }
+
+    /// Fills the label's `{name}` with `value`.
+    #[must_use]
+    pub fn with(mut self, name: &'static str, value: &str) -> Self {
+        self.args.push((name, value.to_string()));
         self
     }
 
@@ -268,10 +279,15 @@ fn venn_preset() -> Preset {
                 v.is("sets", "3") || mask < 4
             }
         };
-        fields
-            .push(FormField::switch(&format!("shade{mask}"), &format!("Shade {name}")).shown(has));
         fields.push(
-            FormField::text(&format!("text{mask}"), &format!("Count or text in {name}")).shown(has),
+            FormField::switch(&format!("shade{mask}"), "Shade {name}")
+                .with("name", name)
+                .shown(has),
+        );
+        fields.push(
+            FormField::text(&format!("text{mask}"), "Count or text in {name}")
+                .with("name", name)
+                .shown(has),
         );
     }
     let defaults = VennValues::default().model();

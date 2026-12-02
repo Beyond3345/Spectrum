@@ -10,10 +10,10 @@ use super::model::{MAX_SERIES, PlotModel, Series, Source};
 pub(crate) fn read(text: &str) -> Result<PlotModel, ParseError> {
     if let Some((before, rest)) = text.split_once(r"\begin{groupplot}") {
         let Some((inside, _)) = rest.split_once(r"\end{groupplot}") else {
-            return Err(
-                ParseError::new("The groupplot is missing its closing command.")
-                    .at(before.lines().count().max(1)),
-            );
+            return Err(ParseError::new(crate::i18n::t(
+                spectrum_ui::i18n::diagram::plots::Key::GroupplotUnclosed,
+            ))
+            .at(before.lines().count().max(1)));
         };
         let (keys, panels) = options(inside)?;
         let columns = keys
@@ -43,15 +43,17 @@ pub(crate) fn read(text: &str) -> Result<PlotModel, ParseError> {
         let begin = format!(r"\begin{{{env}}}");
         if let Some((before, rest)) = text.split_once(&begin) {
             let Some((inside, _)) = rest.split_once(&format!(r"\end{{{env}}}")) else {
-                return Err(
-                    ParseError::new("The plot axis is missing its closing command.")
-                        .at(before.lines().count().max(1)),
-                );
+                return Err(ParseError::new(crate::i18n::t(
+                    spectrum_ui::i18n::diagram::plots::Key::AxisUnclosed,
+                ))
+                .at(before.lines().count().max(1)));
             };
             return axis(inside, mode);
         }
     }
-    Err(ParseError::new("No pgfplots axis or groupplot found."))
+    Err(ParseError::new(crate::i18n::t(
+        spectrum_ui::i18n::diagram::plots::Key::NoAxis,
+    )))
 }
 
 pub(crate) fn ungroup(text: &str) -> &str {
@@ -137,9 +139,9 @@ fn read_series(body: &str, plot: &mut PlotModel) -> Result<(), ParseError> {
             let mut command = rest.to_owned();
             while !command.trim_end().ends_with(';') {
                 let Some(next) = lines.next() else {
-                    return Err(ParseError::new(
-                        "A plot command is missing its terminating semicolon.",
-                    ));
+                    return Err(ParseError::new(crate::i18n::t(
+                        spectrum_ui::i18n::diagram::plots::Key::NoSemicolon,
+                    )));
                 };
                 command.push('\n');
                 command.push_str(next);
@@ -242,9 +244,9 @@ fn options(text: &str) -> Result<(HashMap<&str, &str>, &str), ParseError> {
     let text = text.trim_start();
     if text.starts_with('[') {
         let Some((option, rest)) = group(text, '[') else {
-            return Err(ParseError::new(
-                "The plot options are missing a closing bracket.",
-            ));
+            return Err(ParseError::new(crate::i18n::t(
+                spectrum_ui::i18n::diagram::plots::Key::OptionsUnclosed,
+            )));
         };
         Ok((option_map(option), rest))
     } else {

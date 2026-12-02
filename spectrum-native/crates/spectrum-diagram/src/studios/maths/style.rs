@@ -12,9 +12,11 @@ use super::edit::{find_mut, list, set, text};
 use super::inspect::{Rows, capital, number, options};
 use super::model::{TIPS, normalised};
 use crate::format::{Drawing, js_number};
+use crate::i18n::tf;
 use crate::studio::{Field, FieldValue};
 use crate::studios::kit::{Thickness, WIDTHS};
 use serde_json::{Value, json};
+use spectrum_ui::i18n::diagram::maths::Key;
 
 pub(super) fn style_fields(drawing: &Drawing) -> Vec<Field> {
     let style = read_style(drawing.style());
@@ -80,13 +82,13 @@ pub(super) fn style_fields(drawing: &Drawing) -> Vec<Field> {
         let id = text(panel, "id");
         rows.text(
             &format!("caption:{id}"),
-            &format!("Panel {} caption", at + 1),
+            &tf(Key::PanelCaption, &[("n", &(at + 1))]),
             text(panel, "caption"),
         );
         if at > 0 {
             rows.number(
                 &format!("shift:{id}"),
-                &format!("Panel {} shift (cm)", at + 1),
+                &tf(Key::PanelShift, &[("n", &(at + 1))]),
                 number(panel, "shift").unwrap_or(0.),
             );
         }

@@ -19,8 +19,18 @@ pub(crate) const IMPORT: &str = "#import \"@preview/lilaq:0.6.0\" as lq";
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum TypstError {
-    #[error("Series {0} has an expression that could not be sampled.")]
+    /// A series (its id) whose expression could not be sampled.
     Expression(String),
+}
+
+impl std::fmt::Display for TypstError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let Self::Expression(id) = self;
+        f.write_str(&crate::i18n::tf(
+            spectrum_ui::i18n::diagram::plots::Key::NotSampled,
+            &[("id", id)],
+        ))
+    }
 }
 
 pub fn to_typst(model: &PlotModel, raw: &[RawBlock]) -> Result<DiagramCode, TypstError> {

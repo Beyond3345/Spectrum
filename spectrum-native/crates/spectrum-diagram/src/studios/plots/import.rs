@@ -369,12 +369,23 @@ impl Table {
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum ImportError {
-    #[error("Choose an x column and at least one different series column.")]
+    /// No x column, or no series column apart from it.
     Column,
-    #[error("A plot can hold up to nine series.")]
+    /// More than nine series.
     TooManySeries,
-    #[error("Column {0} has no numeric data paired with the x column.")]
+    /// A column (from 1) with no numbers paired with the x column's.
     NoNumbers(usize),
+}
+
+impl std::fmt::Display for ImportError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        use spectrum_ui::i18n::diagram::plots::Key;
+        f.write_str(&match self {
+            Self::Column => crate::i18n::t(Key::ImportColumns).to_owned(),
+            Self::TooManySeries => crate::i18n::t(Key::ImportTooMany).to_owned(),
+            Self::NoNumbers(n) => crate::i18n::tf(Key::ImportNoNumbers, &[("n", n)]),
+        })
+    }
 }
 
 pub fn tables_in(text: &str, format: TableFormat) -> Vec<Table> {
