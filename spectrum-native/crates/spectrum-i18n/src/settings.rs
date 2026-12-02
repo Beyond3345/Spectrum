@@ -157,5 +157,545 @@ crate::area! {
         PageBlack,
         /// A PDF page colour.
         PageDimmed,
+        /// System › a section.
+        SysNetwork,
+        /// System › Network.
+        SysNetworkHelp,
+        /// System.
+        SysUpdateCheck,
+        /// System › update check.
+        SysUpdateCheckHelp,
+        /// System › a section.
+        SysTools,
+        /// System › Tools.
+        SysToolsHelp,
+        /// System › a section.
+        SysFolders,
+        /// System › Folders.
+        SysFoldersHelp,
+        /// System › a section.
+        SysAbout,
+        /// System › About.
+        SysAboutHelp,
+        /// Shortcuts › the list.
+        KeyboardShortcuts,
+        /// Shortcuts › the list.
+        KeyboardShortcutsHelp,
+        /// Editor.
+        EdInsertCite,
+        /// Editor › a heading.
+        EdTyping,
+        /// Editor.
+        EdContinueLists,
+        /// Editor › Continue lists.
+        EdContinueListsHelp,
+        /// Editor.
+        EdCloseMaths,
+        /// Editor › Close maths delimiters.
+        EdCloseMathsHelp,
+        /// Editor.
+        EdMathPreview,
+        /// Editor › Show the maths at the cursor.
+        EdMathPreviewHelp,
+        /// Editor.
+        EdTodoPlacement,
+        /// Editor › New to-dos go.
+        EdTodoPlacementHelp,
+        /// Editor › New to-dos go.
+        EdTodoAfter,
+        /// Editor › New to-dos go.
+        EdTodoByLine,
+        /// Editor › a heading.
+        EdJumpHeading,
+        /// Editor.
+        EdSyncDoubleClick,
+        /// Editor › Double-click jumps.
+        EdSyncDoubleClickHelp,
+        /// Editor.
+        EdHighlight,
+        /// Editor › Highlight colour.
+        EdHighlightHelp,
+        /// Editor.
+        EdHighlightCustom,
+        /// Editor › Custom highlight colour.
+        EdHighlightCustomHelp,
+        /// Editor.
+        EdHighlightLasts,
+        /// Editor › Highlight lasts.
+        EdHighlightLastsHelp,
+        /// A number's unit: seconds.
+        UnitSeconds,
+        /// Editor.
+        EdPdfFollows,
+        /// Editor › PDF follows the open file.
+        EdPdfFollowsHelp,
+        /// Editor › a heading.
+        EdLook,
+        /// Editor.
+        EdFont,
+        /// Editor › Font.
+        EdFontHelp,
+        /// Editor.
+        EdAnotherFont,
+        /// Editor › Another font.
+        EdAnotherFontHelp,
+        /// Editor › Another font's placeholder.
+        EdFontName,
+        /// Editor.
+        EdFontSize,
+        /// Editor.
+        EdKeymap,
+        /// Editor › Editing keys.
+        EdKeymapHelp,
+        /// Editor › Editing keys.
+        EdKeymapStandard,
+        /// Editor › Editing keys (a product name).
+        NameVim,
+        /// Editor › Editing keys (a product name).
+        NameEmacs,
+        /// Editor.
+        EdLightTheme,
+        /// Editor › Light theme.
+        EdLightThemeHelp,
+        /// Editor.
+        EdDarkTheme,
+        /// Editor › Dark theme.
+        EdDarkThemeHelp,
+        /// Editor › a section.
+        EdColours,
+        /// Editor › Colours.
+        EdColoursHelp,
+        /// Engines.
+        EnOpenLogs,
+        /// Engines.
+        EnUnderlineBoxes,
+        /// Engines › Underline boxes.
+        EnUnderlineBoxesHelp,
+        /// Engines.
+        EnCompiler,
+        /// Engines › Compiler.
+        EnCompilerHelp,
+        /// Engines.
+        EnAutoCompile,
+        /// Engines › Auto compile.
+        EnAutoCompileHelp,
+        /// A choice: off (Auto compile, LanguageTool).
+        Off,
+        /// Engines › Auto compile.
+        EnAsYouType,
+        /// Engines › Auto compile.
+        EnAfterPause,
+        /// Engines.
+        EnErrors,
+        /// Engines › Compile error handling.
+        EnErrorsTry,
+        /// Engines › Compile error handling.
+        EnErrorsStop,
+        /// Engines.
+        EnBibTool,
+        /// A choice: decided for you.
+        Auto,
+        /// Engines › Bibliography tool (a product name).
+        NameBibTeX,
+        /// Engines › Bibliography tool (a product name).
+        NameBiber,
+        /// Engines › Compiler (a product name).
+        NamePdfLaTeX,
+        /// Engines › Compiler (a product name).
+        NameXeLaTeX,
+        /// Engines › Compiler (a product name).
+        NameLuaLaTeX,
+        /// Engines › Compiler (a product name).
+        NameLatexmk,
+        /// Engines › Compiler.
+        EnTectonicBuiltIn,
+        /// Engines.
+        EnDraft,
+        /// Engines › Fast draft mode.
+        EnDraftHelp,
+        /// Engines.
+        EnPrecompile,
+        /// Engines › Precompile the preamble.
+        EnPrecompileHelp,
+        /// Engines.
+        EnSyntaxCheck,
+        /// Engines › Syntax check.
+        EnSyntaxCheckHelp,
+        /// Engines › a heading.
+        EnLiveHeading,
+        /// Engines.
+        EnLiveTectonic,
+        /// Engines › Live output: Tectonic.
+        EnLiveTectonicHelp,
+        /// Engines.
+        EnLivePdfLaTeX,
+        /// Engines.
+        EnLiveXeLaTeX,
+        /// Engines.
+        EnLiveLuaLaTeX,
+        /// Engines.
+        EnLiveLatexmk,
+        /// Engines.
+        EnLiveMarkdown,
+        /// Engines › a heading.
+        EnTexInstall,
+        /// Engines.
+        EnTexFolder,
+        /// Engines › TeX folder.
+        EnTexFolderHelp,
+        /// A field's placeholder: nothing set.
+        None,
+        /// Engines.
+        EnXjyutping,
+        /// Engines › xjyutping folder.
+        EnXjyutpingHelp,
+        /// Built into Spectrum (a placeholder, a version).
+        BuiltIn,
+        /// Engines › a section.
+        EnBiber,
+        /// Engines › Biber for Tectonic.
+        EnBiberHelp,
+        /// Engines › a section.
+        EnTypstVersion,
+        /// Engines › Typst version.
+        EnTypstVersionHelp,
+        /// Engines.
+        EnMdEngine,
+        /// Engines › Markdown PDF engine.
+        EnMdEngineHelp,
+        /// Engines › Markdown PDF engine.
+        EnThroughLaTeX,
+        /// Engines › Markdown PDF engine.
+        EnThroughTypst,
+        /// Engines › Pandoc.
+        EnPandocHelp,
+        /// Spelling & grammar.
+        LaSpellCheck,
+        /// Spelling & grammar › Check spelling.
+        LaSpellCheckHelp,
+        /// Spelling & grammar › a section.
+        LaLanguages,
+        /// Spelling & grammar › Languages.
+        LaLanguagesHelp,
+        /// Spelling & grammar › a heading.
+        LaGrammar,
+        /// Spelling & grammar.
+        LaEnglishGrammar,
+        /// Spelling & grammar › English grammar.
+        LaEnglishGrammarHelp,
+        /// Spelling & grammar › English grammar.
+        LaHarper,
+        /// Spelling & grammar › English grammar (a product name).
+        NameLanguageTool,
+        /// Spelling & grammar.
+        LaStyle,
+        /// Spelling & grammar › Include style suggestions.
+        LaStyleHelp,
+        /// Spelling & grammar.
+        LaOxford,
+        /// Spelling & grammar › Serial comma.
+        LaOxfordFlag,
+        /// Spelling & grammar › Serial comma.
+        LaOxfordRequire,
+        /// Spelling & grammar › Serial comma.
+        LaOxfordLeave,
+        /// Spelling & grammar › LanguageTool.
+        LaLanguageToolHelp,
+        /// Spelling & grammar › a section.
+        LaDictionary,
+        /// Spelling & grammar › Your dictionary.
+        LaDictionaryHelp,
+        /// Snippets › the list.
+        SnSnippetsHelp,
+        /// Diagram composer › a heading.
+        CoCanvas,
+        /// Diagram composer.
+        CoBackground,
+        /// Diagram composer › Background.
+        CoBackgroundHelp,
+        /// Diagram composer › Background.
+        CoDots,
+        /// Diagram composer › Background.
+        CoMajorDots,
+        /// Diagram composer › Background.
+        CoDotsLines,
+        /// Diagram composer › Background.
+        CoLines,
+        /// Diagram composer.
+        CoGridEvery,
+        /// Diagram composer › Grid every.
+        CoGridEveryHelp,
+        /// Diagram composer.
+        CoDark,
+        /// Diagram composer › Dark canvas.
+        CoDarkHelp,
+        /// Diagram composer.
+        CoMinimap,
+        /// Diagram composer › Minimap.
+        CoMinimapHelp,
+        /// Diagram composer › a section.
+        CoToolKeys,
+        /// Diagram composer › Tool keys.
+        CoToolKeysHelp,
+        /// Diagram composer › a heading.
+        CoNewDrawings,
+        /// Diagram composer.
+        CoMixSets,
+        /// Diagram composer › Symbols from other packages.
+        CoMixSetsHelp,
+        /// Diagram composer.
+        CoMoments,
+        /// Diagram composer › Bending moment diagrams.
+        CoTensionSide,
+        /// Diagram composer › Bending moment diagrams.
+        CoPositiveUp,
+        /// Diagram composer.
+        CoMohr,
+        /// Diagram composer › Mohr's circle.
+        CoTauDown,
+        /// Diagram composer › Mohr's circle.
+        CoClockwiseAbove,
+        /// Diagram composer › Mohr's circle.
+        CoTauUp,
+        /// Diagram composer.
+        CoVectorNames,
+        /// Diagram composer › Vector names.
+        CoVectorNamesHelp,
+        /// Diagram composer › Vector names.
+        CoVecBold,
+        /// Diagram composer › Vector names.
+        CoVecArrow,
+        /// Diagram composer › Vector names.
+        CoVecLongArrow,
+        /// Diagram composer › Vector names (a package's name).
+        CoVecEsvect,
+        /// Diagram composer.
+        CoSiUnits,
+        /// Diagram composer › Write units with siunitx.
+        CoSiUnitsHelp,
+        /// Diagram composer › a heading.
+        CoStructures,
+        /// Diagram composer › Structure diagrams.
+        CoAxial,
+        /// Diagram composer › Structure diagrams.
+        CoAxialFill,
+        /// Diagram composer › Structure diagrams.
+        CoAxialOpacity,
+        /// Diagram composer › Structure diagrams.
+        CoShear,
+        /// Diagram composer › Structure diagrams.
+        CoShearFill,
+        /// Diagram composer › Structure diagrams.
+        CoShearOpacity,
+        /// Diagram composer › Structure diagrams.
+        CoMoment,
+        /// Diagram composer › Structure diagrams.
+        CoMomentFill,
+        /// Diagram composer › Structure diagrams.
+        CoMomentOpacity,
+        /// Diagram composer › a structure diagram.
+        CoDrawnOnNew,
+        /// Diagram composer › a structure diagram's fill.
+        CoFillHelp,
+        /// Diagram composer › a heading.
+        CoUniStyles,
+        /// Diagram composer › MU Style.
+        CoMuStyleHelp,
+        /// Projects.
+        PrOpenOn,
+        /// A choice: Projects Home.
+        Home,
+        /// Projects › Open Spectrum on.
+        PrAllProjects,
+        /// Projects.
+        PrSwitcherAt,
+        /// Projects › Project switcher opens at.
+        PrProjectFolder,
+        /// Projects › a section.
+        PrDefaultFolder,
+        /// Projects › Default folder.
+        PrDefaultFolderHelp,
+        /// Projects.
+        PrTidy,
+        /// Projects › Tidy.
+        PrTidyHelp,
+        /// Projects › a section.
+        PrOpeningFiles,
+        /// Projects › Opening files.
+        PrOpeningFilesHelp,
+        /// Projects › a heading.
+        PrOtherComputers,
+        /// Projects.
+        PrSyncSettings,
+        /// Projects › Use the same settings.
+        PrSyncSettingsHelp,
+        /// Projects › a section.
+        PrComputerName,
+        /// Projects › This computer's name.
+        PrComputerNameHelp,
+        /// Checkpoints.
+        CpOnCompile,
+        /// Checkpoints.
+        CpNotice,
+        /// Checkpoints.
+        CpEveryApply,
+        /// Checkpoints › Save before every change.
+        CpEveryApplyHelp,
+        /// Checkpoints › a section.
+        CpClearing,
+        /// Checkpoints › Clearing out.
+        CpClearingHelp,
+        /// GitHub › a section.
+        GhAccount,
+        /// GitHub › Account.
+        GhAccountHelp,
+        /// Providers › the list.
+        PvSectionHelp,
+        /// Models › a section.
+        MoDefaults,
+        /// Models › Default models.
+        MoDefaultsHelp,
+        /// Models.
+        MoAutoPrices,
+        /// Models › Fill in prices.
+        MoAutoPricesHelp,
+        /// Models › a section.
+        MoPrices,
+        /// Models › Prices.
+        MoPricesHelp,
+        /// Agents › a section.
+        AgLocal,
+        /// Agents › Local agents.
+        AgLocalHelp,
+        /// Agents › a heading.
+        AgAutomations,
+        /// Agents.
+        AgCompileAfter,
+        /// Agents › Compile after applying.
+        AgCompileAfterHelp,
+        /// Agents.
+        AgOfferFix,
+        /// Agents › a section.
+        AgMcp,
+        /// Agents › MCP servers.
+        AgMcpHelp,
+        /// Personas.
+        PeDefaultInstructions,
+        /// Personas › Default instructions.
+        PeDefaultInstructionsHelp,
+        /// Personas › the list.
+        PePickedPerChat,
+        /// Skills › the list.
+        SkSectionHelp,
+        /// Search & Web.
+        SeDefault,
+        /// Search & Web › Default search.
+        SeDefaultHelp,
+        /// Search & Web › a heading.
+        SeConnections,
+        /// Search & Web › a search.
+        SeModelSearch,
+        /// Search & Web › Model's web search.
+        SeModelSearchHelp,
+        /// Search & Web › OpenAlex.
+        SeOpenAlexHelp,
+        /// Search & Web › Semantic Scholar.
+        SeS2Help,
+        /// Search & Web › SerpApi.
+        SeSerpHelp,
+        /// Search & Web › Exa.
+        SeExaHelp,
+        /// Search & Web › Tavily.
+        SeTavilyHelp,
+        /// Search & Web › Brave Search.
+        SeBraveHelp,
+        /// Search & Web › DDGS.
+        SeDdgsHelp,
+        /// Search & Web.
+        SeOpenAlexKey,
+        /// Search & Web › OpenAlex key.
+        SeOpenAlexKeyHelp,
+        /// Search & Web.
+        SeS2Key,
+        /// Search & Web › Semantic Scholar key.
+        SeS2KeyHelp,
+        /// Search & Web.
+        SeSerpKey,
+        /// Search & Web › SerpApi key.
+        SeSerpKeyHelp,
+        /// Search & Web.
+        SeExaKey,
+        /// Search & Web › Exa key.
+        SeExaKeyHelp,
+        /// Search & Web.
+        SeTavilyKey,
+        /// Search & Web › Tavily key.
+        SeTavilyKeyHelp,
+        /// Search & Web.
+        SeBraveKey,
+        /// Search & Web › Brave key.
+        SeBraveKeyHelp,
+        /// Search & Web.
+        SeSerpEngine,
+        /// Search & Web › SerpApi engine (a product name).
+        NameGoogleScholar,
+        /// Search & Web › SerpApi engine (a product name).
+        NameGoogle,
+        /// Search & Web › SerpApi engine (a product name).
+        NameBaidu,
+        /// Search & Web › a heading.
+        SeResearchSources,
+        /// Search & Web › a section.
+        SePinned,
+        /// Search & Web › Pinned sources.
+        SePinnedHelp,
+        /// Search & Web.
+        SeOpenAlexEmail,
+        /// Search & Web › OpenAlex email.
+        SeOpenAlexEmailHelp,
+        /// Search & Web.
+        SeNcbiKey,
+        /// Search & Web › NCBI key.
+        SeNcbiKeyHelp,
+        /// Search & Web.
+        SeUnpaywallEmail,
+        /// Search & Web › Unpaywall email.
+        SeUnpaywallEmailHelp,
+        /// Search & Web › a heading and its row.
+        SeSearchModel,
+        /// Search & Web › Search model.
+        SeSearchModelHelp,
+        /// Search & Web › Search model's placeholder.
+        SeMainModel,
+        /// Search & Web.
+        SeEndpoint,
+        /// Search & Web › Search model endpoint's placeholder.
+        SeMainModels,
+        /// Search & Web.
+        SeKey,
+        /// Zotero › a section.
+        ZoOnComputer,
+        /// Zotero › Zotero on this computer.
+        ZoOnComputerHelp,
+        /// Zotero.
+        ZoCompletion,
+        /// Zotero › Suggest items.
+        ZoCompletionHelp,
+        /// Search & Web › Default search (a product name).
+        NameOpenAlex,
+        /// Search & Web › Default search (a product name).
+        NameSemanticScholar,
+        /// Search & Web › Default search (a product name).
+        NameSerpApi,
+        /// Search & Web › Default search (a product name).
+        NameExa,
+        /// Search & Web › Default search (a product name).
+        NameTavily,
+        /// Search & Web › Default search (a product name).
+        NameBraveSearch,
+        /// Search & Web › Default search (a product name).
+        NameDdgs,
+        /// Editor › Font: the choice that asks for a name.
+        EdAnotherFontChoice,
     }
 }
