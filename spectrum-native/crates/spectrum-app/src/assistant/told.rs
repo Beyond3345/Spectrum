@@ -484,6 +484,7 @@ pub(crate) fn slash_menu<T: Telling>(
     // at most four rows high, so it never reaches the panel's header in the smallest window; more scroll
     let mut list = div()
         .id(SharedString::from(format!("{prefix}-slash")))
+        .occlude()
         .max_h(px(136.))
         .overflow_y_scroll()
         .absolute()

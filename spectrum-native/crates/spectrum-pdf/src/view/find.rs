@@ -6,8 +6,8 @@ use super::toolbar::tool_button;
 use crate::nav::MAX_MATCHES;
 use crate::text::PageBox;
 use gpui_kit::{
-    AnyElement, Context, Entity, InteractiveElement, IntoElement, ParentElement, Styled,
-    Subscription, Task, Window, div, prelude::*, px, svg,
+    AnyElement, Context, Entity, InteractiveElement, IntoElement, MouseButton, ParentElement,
+    Styled, Subscription, Task, Window, div, prelude::*, px, svg,
 };
 use spectrum_theme::SpectrumTheme;
 use spectrum_ui::input::{Input, InputEvent, InputState};
@@ -173,6 +173,9 @@ impl PdfPanel {
                 .justify_center()
                 .child(
                     div()
+                        .occlude()
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
                         .key_context("PdfFind")
                         .on_action(cx.listener(|this, _: &CloseFind, window, cx| {
                             this.close_find(window, cx);

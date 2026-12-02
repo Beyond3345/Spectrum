@@ -147,3 +147,35 @@ fn go_to_line_asks_then_lands_on_the_line_and_column(cx: &mut TestAppContext) {
     cx.simulate_input("x");
     assert!(text(&view, cx).starts_with("A domain, its co-domain\nand x"));
 }
+
+#[gpui::test]
+fn clicking_the_replace_field_focuses_it_instead_of_the_editor(cx: &mut TestAppContext) {
+    let (view, cx) = finder(cx);
+    cx.dispatch_action(Find);
+    cx.run_until_parked();
+    cx.simulate_input("domain");
+    cx.run_until_parked();
+    assert_eq!(matches(&view, cx).0, 3);
+
+    // The 460 px find bar sits at top 8 px, right 20 px in the 600 px window (x = 120..580);
+    // its second row (Replace input) is centred vertically around y = 64 px.
+    cx.simulate_click(point(px(220.), px(64.)), Modifiers::none());
+    cx.run_until_parked();
+    cx.simulate_input("codomain");
+    cx.run_until_parked();
+
+    assert_eq!(
+        text(&view, cx),
+        TEXT,
+        "clicking and typing in Replace must not fall through to the editor"
+    );
+    // Pressing Enter in Replace selects the first match, then replaces it with what we typed.
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(
+        text(&view, cx),
+        "A codomain, its co-domain\nand the domain of f."
+    );
+}

@@ -925,24 +925,29 @@ impl Render for PdfPanel {
             .child(
                 div().flex_1().min_h_0().flex().children(sidebar).child(
                     div()
-                        .id("pdf-pages")
                         .relative()
                         .flex_1()
                         .min_w_0()
                         .h_full()
-                        .overflow_hidden()
-                        .bg(theme.bg_subtle)
-                        .when(self.over_link, Styled::cursor_pointer)
-                        .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
-                        .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
-                        .on_mouse_move(cx.listener(Self::on_mouse_move))
-                        .on_scroll(cx.listener(Self::on_scroll))
-                        .on_pinch(cx.listener(Self::on_pinch))
-                        .child(measure)
-                        .children(pages)
-                        .when_some(message, |d, text| d.child(message_box(text, &theme)))
-                        .children(find_bar)
-                        .map(|d| Self::with_page_menu(d, cx)),
+                        .child(
+                            div()
+                                .id("pdf-pages")
+                                .relative()
+                                .size_full()
+                                .overflow_hidden()
+                                .bg(theme.bg_subtle)
+                                .when(self.over_link, Styled::cursor_pointer)
+                                .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
+                                .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
+                                .on_mouse_move(cx.listener(Self::on_mouse_move))
+                                .on_scroll(cx.listener(Self::on_scroll))
+                                .on_pinch(cx.listener(Self::on_pinch))
+                                .child(measure)
+                                .children(pages)
+                                .when_some(message, |d, text| d.child(message_box(text, &theme)))
+                                .map(|d| Self::with_page_menu(d, cx)),
+                        )
+                        .children(find_bar),
                 ),
             )
     }

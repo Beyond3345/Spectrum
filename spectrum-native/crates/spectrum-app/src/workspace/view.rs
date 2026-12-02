@@ -791,6 +791,7 @@ impl WorkspaceView {
                             .filter(|_| self.live_output().is_none())
                             .map(|card| {
                                 div()
+                                    .occlude()
                                     .absolute()
                                     .top(px(8.))
                                     .left(px(8.))

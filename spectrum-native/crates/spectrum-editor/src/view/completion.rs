@@ -505,6 +505,7 @@ impl EditorView {
             .filter(|_| left + list_w + px(DOCS_WIDTH + 12.) < width)
             .map(|doc| {
                 div()
+                    .occlude()
                     .w(px(DOCS_WIDTH))
                     .max_h(px(ROW_HEIGHT * ROWS as f32 + 8.))
                     .overflow_hidden()

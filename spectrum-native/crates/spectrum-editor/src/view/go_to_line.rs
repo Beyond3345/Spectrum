@@ -3,7 +3,7 @@
 
 use gpui::{
     App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement,
-    KeyDownEvent, Subscription, Window, div, prelude::*, px,
+    KeyDownEvent, MouseButton, Subscription, Window, div, prelude::*, px,
 };
 use spectrum_theme::{RADIUS_CARD, SpectrumTheme};
 use spectrum_ui::input::{InputEvent, InputState};
@@ -56,6 +56,9 @@ impl Render for GoToLineBar {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<SpectrumTheme>().clone();
         div()
+            .occlude()
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
             .on_key_down(cx.listener(Self::on_key))
             .w(px(300.))
             .flex_shrink(1.)

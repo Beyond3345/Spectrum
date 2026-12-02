@@ -5,8 +5,8 @@
 
 use gpui::{
     App, Context, ElementId, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, IntoElement,
-    KeyBinding, KeyDownEvent, SharedString, Subscription, Transformation, Window, actions, div,
-    percentage, prelude::*, px, svg,
+    KeyBinding, KeyDownEvent, MouseButton, SharedString, Subscription, Transformation, Window,
+    actions, div, percentage, prelude::*, px, svg,
 };
 use spectrum_theme::{RADIUS_CARD, RADIUS_CONTROL, SpectrumTheme};
 use spectrum_ui::input::{Input, InputEvent, InputState};
@@ -379,6 +379,9 @@ impl Render for FindBar {
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(FindEvent::Close))),
             );
         div()
+            .occlude()
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
             .key_context(FIND_CONTEXT)
             .on_key_down(cx.listener(Self::on_key))
             .on_action(cx.listener(|_, _: &FindNext, _, cx| cx.emit(FindEvent::Next)))
