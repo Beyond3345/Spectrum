@@ -27,6 +27,11 @@ pub(crate) const KIND_WORDS: [(S, S, S); 5] = [
 /// `.tex and .ltx`; `.sty, .cls and .clo`, in the UI's language.
 pub(crate) fn dotted(exts: &[&str], locale: Locale) -> String {
     let names: Vec<String> = exts.iter().map(|e| format!(".{e}")).collect();
+    and_list(&names, locale)
+}
+
+/// `a`; `a and b`; `a, b and c`, in the UI's language.
+pub(crate) fn and_list(names: &[String], locale: Locale) -> String {
     match names.split_last() {
         Some((last, rest)) if !rest.is_empty() => S::ListAnd.fill(
             locale,

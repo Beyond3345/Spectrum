@@ -1231,5 +1231,167 @@ crate::area! {
         AllowZotero,
         /// Zotero: not running.
         NotOpen,
+        /// Providers: a model's job (a card's 'Main: gpt-5'; Vision is also a model's chip).
+        UseMain,
+        /// Providers: a job's model, in running text.
+        UseMainModel,
+        /// Providers: a model's job (a card's 'Main: gpt-5'; Vision is also a model's chip).
+        UseQuick,
+        /// Providers: a job's model, in running text.
+        UseQuickModel,
+        /// Providers: a model's job (a card's 'Main: gpt-5'; Vision is also a model's chip).
+        UseVision,
+        /// Providers: a job's model, in running text.
+        UseVisionModel,
+        /// Providers: a server Spectrum has no preset for.
+        CustomEndpoint,
+        /// Providers › Disconnect's tooltip: one job uses it (list: 'main model').
+        DisconnectBlockOne,
+        /// Providers › Disconnect's tooltip: several jobs use it (list: 'quick model and vision model').
+        DisconnectBlockMany,
+        /// Providers › a card: a server's kind of API.
+        OpenAiCompatible,
+        /// Models › Prices: a currency in the picker.
+        CurrencyLabel,
+        /// Models › Prices: a currency.
+        CurUsd,
+        /// Models › Prices: a currency.
+        CurCny,
+        /// Models › Prices: a currency.
+        CurEur,
+        /// Models › Prices: a currency.
+        CurGbp,
+        /// Models › Prices: a currency.
+        CurAud,
+        /// Models › Prices: a currency.
+        CurNzd,
+        /// Models › Prices: a currency.
+        CurCad,
+        /// Models › Prices: a currency.
+        CurSgd,
+        /// Models › Prices: a currency.
+        CurHkd,
+        /// Models › Prices: a currency.
+        CurTwd,
+        /// Models › Prices: a currency.
+        CurJpy,
+        /// Models › Prices: a currency.
+        CurKrw,
+        /// Models › Prices: a currency.
+        CurInr,
+        /// Models › Prices: a currency.
+        CurChf,
+        /// Models › Prices: a model's price (input, output: 'US$2.50').
+        PriceInOut,
+        /// Models › Prices: a model's input price.
+        PriceIn,
+        /// Models › Prices: a model's output price.
+        PriceOut,
+        /// Models › Prices: a price typed and models.dev's.
+        PriceOwnAuto,
+        /// Models › Prices: a price typed.
+        PriceOwn,
+        /// Models › Prices: no price typed.
+        PriceAuto,
+        /// Models › Prices: no price anywhere.
+        PriceNone,
+        /// Models › Models in the menus' filter.
+        FilterModels,
+        /// Providers › a card: a job that uses the main model.
+        RoleSameAsMain,
+        /// Providers › a card: a job and its model.
+        RoleModel,
+        /// Providers › a card's state.
+        NoKeyNeeded,
+        /// Providers › a card's state.
+        NeedsKey,
+        /// Providers › a card's state.
+        NeedsAddress,
+        /// Providers › a card's button.
+        Disconnect,
+        /// Providers › a card's key row.
+        ApiKey,
+        /// Providers › a card's key row.
+        KeyKeptHere,
+        /// Providers › a card's key row.
+        GetKeyAt,
+        /// Providers › a card's region.
+        International,
+        /// Providers › a card's region row.
+        Region,
+        /// Providers › a card's region row.
+        RegionHelp,
+        /// Providers › a card's address row.
+        Endpoint,
+        /// Providers › a custom endpoint's address row.
+        EndpointHelp,
+        /// Providers › a card's test row and button.
+        TestConnection,
+        /// Providers › Test connection.
+        TestConnectionHelp,
+        /// Providers › Test connection, while it runs.
+        Testing,
+        /// Models › a live server (Ollama) while it is asked.
+        AskingModels,
+        /// Providers: where keys are kept (Windows).
+        KeysWindows,
+        /// Providers: where keys are kept (macOS).
+        KeysKeychain,
+        /// Providers.
+        ProvidersHelp,
+        /// Providers: the heading over providers to connect.
+        Available,
+        /// Providers › Available: a custom endpoint.
+        CustomEndpointNote,
+        /// Providers › Available: a provider's button.
+        Connect,
+        /// Models › the quick and vision models' menus.
+        SameAsMain,
+        /// Models.
+        MainModel,
+        /// Models › Main model.
+        MainModelHelp,
+        /// Models.
+        QuickModel,
+        /// Models › Quick model.
+        QuickModelHelp,
+        /// Models.
+        VisionModel,
+        /// Models › Vision model.
+        VisionModelHelp,
+        /// Models › Reasoning effort: the model's own level.
+        Recommended,
+        /// Models.
+        ReasoningEffort,
+        /// Models › Reasoning effort.
+        ReasoningEffortHelp,
+        /// Models: a heading.
+        ModelsInMenus,
+        /// Models › a live server (Ollama).
+        LiveModels,
+        /// Models › a live server's button.
+        Refresh,
+        /// Models › a model a job uses.
+        ModelInUse,
+        /// Models › a model's context window (size: '128k').
+        Context,
+        /// Models › the filter found nothing.
+        NoModelMatches,
+        /// Models › Prices' button.
+        UpdateNow,
+        /// Models › Prices: Update now worked.
+        TookPrices,
+        /// Models › Prices: Update now failed.
+        CantTakePrices,
+        /// Models › Prices (currency: 'USD').
+        PricesHelp,
+        /// Models › Prices: a price typed wrongly.
+        NotAPrice,
+        /// Models › Prices: a price typed wrongly.
+        NotAPriceDetail,
+        /// Models › Prices: the input price's field.
+        PriceInField,
+        /// Models › Prices: the output price's field.
+        PriceOutField,
     }
 }
