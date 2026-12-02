@@ -23,7 +23,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::ImportTooMany => "一張圖最多可放 9 個系列。",
         Key::ImportNoNumbers => "第 {n} 欄沒有與 x 欄配對的數值資料。",
         Key::Select => "選取",
-        Key::Guide => "參考線",
+        Key::Guide => "參考",
         Key::Tangent => "切線",
         Key::Secant => "割線",
         Key::Area => "面積",

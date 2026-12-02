@@ -1,11 +1,18 @@
 # i18n-composer-C handoff (form, maths, plots in zh-TW)
 
-Branch worktree-agent-ae75129151677c349, from main c936e2c1 (contains a8b48c40).
+Branch worktree-agent-ae75129151677c349, from main c936e2c1 (contains a8b48c40). Done.
 
-- Form: done. `studios::form::words::<K>(en)` finds the key with those en-AU words (presets live
-  in a LazyLock, so labels are translated when `fields()` builds them, not when the preset is
-  made). Template labels carry `FormField::args` (`Column {i}`, `Shade {region}`).
-  `every_preset_label_has_a_key` fails when a preset gains a label with no key.
-- Left in English on purpose: everything written into the TikZ (comments, figure titles,
-  working, fluid names in the code), symbols (σx, τxy, g, a₁₁), units.
-- Maths: next. Plots: after.
+- `studios::form::words::<K>(en)` finds the key with those en-AU words. Form presets live in a
+  LazyLock, so labels are translated when `fields()` builds them; template labels carry
+  `FormField::args` (`Column {i}`, `Shade {region}`). Maths' `Rows::push`, tools, palette and
+  commands, and the plots inspector go through it too; one-offs use `t`/`tf`.
+- Checks: `every_preset_label_has_a_key`, `every_vector_label_has_a_key`,
+  `every_plot_label_has_a_key` fail when a label shows with no key.
+- Left in English on purpose: everything written into TikZ/Typst (comments, figure titles,
+  working, fluid names, the new text item's "Text", a callout's "Note"), symbols (σx, τxy, g,
+  a₁₁, x =), units, TikZ tip names (Stealth, Latex, To, Triangle, Bar), LaTeX sizes (\small).
+- Layout: the gate's hinge choices overflowed the inspector; shortened. Plots' Guide tool
+  truncated in the six-tool switch; now 參考. Venn region labels no longer double the colon.
+- Snapshots looked at (zh-TW, default and narrow, light and dark): mohr, gate, manometer,
+  floating, vectors (+selected), conic, transformation, venn, plot (+series selected). The plot
+  and extra form shots came from a local, uncommitted edit of tests/snapshot.rs.
