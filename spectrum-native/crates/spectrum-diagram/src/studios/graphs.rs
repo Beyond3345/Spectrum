@@ -9,6 +9,8 @@ mod model;
 mod parse;
 mod tikz;
 
+use crate::i18n::{t, tf, words};
+use spectrum_ui::i18n::diagram::graphs::Key as K;
 use crate::format::{DiagramCode, DiagramLanguage, Drawing};
 use crate::scene::{Gesture, GridSpec, Scene};
 use crate::studio::{
@@ -95,7 +97,7 @@ fn choices(pairs: &[(&str, &str)]) -> FieldKind {
     FieldKind::Choice(
         pairs
             .iter()
-            .map(|(value, label)| ((*value).to_owned(), (*label).to_owned()))
+            .map(|(value, label)| ((*value).to_owned(), words::<K>(label).to_owned()))
             .collect(),
     )
 }
@@ -103,7 +105,7 @@ fn choices(pairs: &[(&str, &str)]) -> FieldKind {
 fn field(id: &str, label: &str, kind: FieldKind, value: FieldValue) -> Field {
     Field {
         id: id.to_owned(),
-        label: label.to_owned(),
+        label: words::<K>(label).to_owned(),
         kind,
         value,
         fold: None,
@@ -155,7 +157,7 @@ impl Studio for Graphs {
     }
 
     fn tabs(&self) -> Vec<&'static str> {
-        vec!["Flowchart", "Automata", "Control Blocks"]
+        vec![t(K::TabFlowchart), t(K::TabAutomata), t(K::TabBlocks)]
     }
 
     fn tab_of(&self, drawing: &Drawing) -> usize {
@@ -223,9 +225,7 @@ impl Studio for Graphs {
             DiagramLanguage::Tikz => {
                 let model = read(drawing)?;
                 if !model.drawable() {
-                    return Err(StudioError::Unsupported(
-                        "This flowchart has shapes or arrows this build doesn’t draw yet.".into(),
-                    ));
+                    return Err(StudioError::Unsupported(t(K::NotYet).into()));
                 }
                 Ok(tikz::tikz_code(&model, raw))
             }
@@ -266,13 +266,13 @@ impl Studio for Graphs {
         vec![
             Tool {
                 id: "select".into(),
-                label: "Select".into(),
+                label: words::<K>("Select").into(),
                 key: None,
                 kind: ToolKind::Select,
             },
             Tool {
                 id: "connect".into(),
-                label: "Connect".into(),
+                label: words::<K>("Connect").into(),
                 key: Some("diagramWire"),
                 kind: ToolKind::Connect,
             },
@@ -345,7 +345,7 @@ impl Studio for Graphs {
         let model = read(drawing).ok()?;
         let [id] = selection else {
             return (!selection.is_empty()).then(|| Inspector {
-                title: format!("{} items", selection.len()),
+                title: tf(K::Items, &[("n", &selection.len())]),
                 fields: Vec::new(),
             });
         };
@@ -419,14 +419,14 @@ impl Studio for Graphs {
                 _ => {}
             }
             return Some(Inspector {
-                title: label.to_owned(),
+                title: words::<K>(label).to_owned(),
                 fields,
             });
         }
         let link = model.links.iter().find(|l| &l.id == id)?;
         let is_loop = link.from == link.to;
         Some(Inspector {
-            title: "Arrow".into(),
+            title: words::<K>("Arrow").into(),
             fields: vec![
                 field(
                     "label",

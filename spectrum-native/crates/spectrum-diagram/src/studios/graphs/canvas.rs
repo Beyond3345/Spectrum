@@ -1,6 +1,8 @@
 //! A flowchart on the canvas: each box and arrow as shapes, the palette's parts and their small
 //! drawings.
 
+use crate::i18n::words;
+use spectrum_ui::i18n::diagram::graphs::Key as K;
 use super::geometry::{BEND, ROUND_SHAPES, SIGN_AT, band_area, band_of, drawing_order};
 use super::model::{
     FLETCHER_SHAPES, FlowBox, FlowModel, Link, SHAPES, Side, along, curve_controls, path_points,
@@ -595,7 +597,7 @@ pub(super) fn palette(fletcher: bool, tab: usize) -> Vec<PaletteGroup> {
             .map_or(shape, |(_, label)| *label);
         Part {
             tool: format!("shape:{shape}"),
-            label: label.to_owned(),
+            label: words::<K>(label).to_owned(),
             glyph: glyph(shape),
             aliases: Vec::new(),
         }
@@ -608,7 +610,7 @@ pub(super) fn palette(fletcher: bool, tab: usize) -> Vec<PaletteGroup> {
             .map(part)
             .collect();
         (!parts.is_empty()).then(|| PaletteGroup {
-            label: label.to_owned(),
+            label: words::<K>(label).to_owned(),
             parts,
         })
     };

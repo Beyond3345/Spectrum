@@ -1,5 +1,7 @@
 //! Selection transforms and positioning through the studio's inspector commands.
 
+use crate::i18n::words;
+use spectrum_ui::i18n::diagram::graphs::Key as K;
 use super::default_dir;
 use super::geometry::holds;
 use super::model::{FlowBox, FlowModel, Side, move_to, set};
@@ -25,7 +27,7 @@ pub(super) fn commands(model: &FlowModel, ids: &[String]) -> Vec<Command> {
         .filter(|(_, _, min)| count >= *min)
         .map(|(id, label, _)| Command {
             id: (*id).into(),
-            label: (*label).into(),
+            label: words::<K>(label).into(),
             key: None,
         })
         .collect()

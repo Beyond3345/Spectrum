@@ -8,6 +8,8 @@ mod tests;
 
 pub(crate) use render::{Picture, Raster, cli_svg};
 
+use crate::i18n::t;
+use spectrum_ui::i18n::diagram::graphs::Key as K;
 use crate::format::{DiagramCode, js_number};
 use crate::studio::{Parsed, StudioError};
 use flate2::Compression;
@@ -107,7 +109,7 @@ pub fn code(model: &Value) -> Result<DiagramCode, StudioError> {
     let body = model
         .get("code")
         .and_then(Value::as_str)
-        .ok_or_else(|| StudioError::Model("The Mermaid code can’t be read.".into()))?;
+        .ok_or_else(|| StudioError::Model(t(K::MermaidUnread).into()))?;
     Ok(DiagramCode {
         body: body.to_owned(),
         packages: Vec::new(),

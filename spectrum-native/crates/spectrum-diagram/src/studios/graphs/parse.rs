@@ -5,6 +5,8 @@
 
 mod edge;
 
+use crate::i18n::t;
+use spectrum_ui::i18n::diagram::graphs::Key as K;
 use self::edge::read_edge;
 use super::geometry::{MATHS_SHAPES, ROUND_SHAPES, drawing_order};
 use super::model::{CM_PER_UNIT, FlowBox, FlowModel, Side, box_json, link_json, new_shape, plain};
@@ -402,19 +404,19 @@ pub(super) fn looks_like_a_flowchart(picture: &str) -> bool {
 pub(super) fn parse(picture: &str, current: Option<&Value>) -> Result<Parsed, ParseError> {
     let current = current.and_then(|m| FlowModel::read(m).ok());
     if let Some(line) = unbalanced(picture) {
-        return Err(ParseError::new("A brace isn’t closed.").at(line));
+        return Err(ParseError::new(t(K::BraceOpen)).at(line));
     }
     let lines: Vec<&str> = picture.split_inclusive('\n').collect();
     let starts = |line: &&str, with: &str| line.trim_start().starts_with(with);
     let open = lines
         .iter()
         .position(|l| starts(l, OPEN))
-        .ok_or_else(|| ParseError::new("The picture needs \\begin{tikzpicture}."))?;
+        .ok_or_else(|| ParseError::new(t(K::NeedsBegin)))?;
     let close = lines
         .iter()
         .rposition(|l| starts(l, CLOSE))
         .filter(|close| *close > open)
-        .ok_or_else(|| ParseError::new("The picture needs \\end{tikzpicture}.").at(lines.len()))?;
+        .ok_or_else(|| ParseError::new(t(K::NeedsEnd)).at(lines.len()))?;
     let mut raw: Vec<RawBlock> = Vec::new();
     // an opening line with options, or anything before it, stands in for the one this studio writes
     if open > 0 || lines[open].trim_end_matches(['\n', '\r']) != OPEN {
@@ -482,7 +484,7 @@ pub(super) fn parse(picture: &str, current: Option<&Value>) -> Result<Parsed, Pa
     }
     if lines[close].trim_end_matches(['\n', '\r']) != CLOSE {
         // the closing line never changes, so anything else on it isn't ours to rewrite
-        return Err(ParseError::new("\\end{tikzpicture} needs a line of its own.").at(close + 1));
+        return Err(ParseError::new(t(K::EndOwnLine)).at(close + 1));
     }
     for line in &lines[close + 1..] {
         keep(&mut raw, AFTER, line);
