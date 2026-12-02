@@ -50,9 +50,9 @@ pub fn display_and_gpu() {
 
 /// Loads the font families Projects Home draws in on a spare thread (`TextSystem::prewarm_fonts`,
 /// which GPUI makes for this), while the main thread builds the window.
-pub fn fonts(text_system: Arc<gpui_kit::TextSystem>) {
+pub fn fonts(text_system: Arc<gpui_kit::TextSystem>, locale: spectrum_i18n::Locale) {
     spawn("spectrum-warm-fonts", move || {
-        text_system.prewarm_fonts(&spectrum_theme::first_frame_fonts());
+        text_system.prewarm_fonts(&spectrum_theme::first_frame_fonts(locale));
     });
 }
 

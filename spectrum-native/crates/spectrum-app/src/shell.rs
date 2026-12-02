@@ -390,7 +390,10 @@ fn settings_panes() -> impl Iterator<Item = Command> {
     crate::settings::catalogue::Pane::ALL
         .into_iter()
         .map(|pane| Command {
-            label: Cow::Owned(format!("Settings: {}", pane.name())),
+            label: Cow::Owned(format!(
+                "Settings: {}",
+                pane.name(spectrum_i18n::Locale::EnAu)
+            )),
             section: "Settings",
             icon: SpectrumIcon::Settings.into(),
             tint: Tint::Plain,

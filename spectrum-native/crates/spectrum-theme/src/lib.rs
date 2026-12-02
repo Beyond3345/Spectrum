@@ -14,7 +14,7 @@ pub use editor::{
     DEFAULT_FONT_SIZE, EDITOR_FONTS, EDITOR_THEMES, EditorColours, EditorFont, EditorPrefs,
     EditorTheme, cursor_blink_interval, editor_font_family, parse_hex,
 };
-pub use kit::{first_frame_fonts, init};
+pub use kit::{first_frame_fonts, init, ui_font_family};
 
 use gpui_kit::{App, Global, Hsla, WindowAppearance, rgb, rgba};
 use std::ops::Deref;
@@ -86,6 +86,8 @@ pub struct SpectrumTheme {
     colours: Colours,
     editor_prefs: EditorPrefs,
     accent: Accent,
+    /// The kit's UI family, from the locale ([`kit::ui_font_family`]).
+    ui_font: &'static str,
 }
 
 impl Global for SpectrumTheme {}
@@ -137,6 +139,7 @@ impl SpectrumTheme {
             colours: tokens.into(),
             editor_prefs: EditorPrefs::default(),
             accent: Accent::CalmSlate,
+            ui_font: kit::FONTS.0,
         }
     }
 
@@ -147,11 +150,31 @@ impl SpectrumTheme {
         let mut theme = Self::new(mode, style, cx.window_appearance());
         if let Some(old) = cx.try_global::<Self>() {
             theme.editor_prefs = old.editor_prefs.clone();
+            theme.ui_font = old.ui_font;
             theme = theme.with_reduce_transparency(old.reduce_transparency);
             theme.recolour(old.accent);
         }
         kit::sync(&theme, cx);
         cx.set_global(theme);
+    }
+
+    /// Draws the UI in `locale`'s family ([`ui_font_family`]) in every window. Appearance changes
+    /// keep it.
+    pub fn set_locale(locale: spectrum_i18n::Locale, cx: &mut App) {
+        let family = ui_font_family(locale);
+        let theme = cx.global::<Self>();
+        if theme.ui_font != family {
+            let mut theme = theme.clone();
+            theme.ui_font = family;
+            kit::sync(&theme, cx);
+            cx.set_global(theme);
+            cx.refresh_windows();
+        }
+    }
+
+    /// The UI's family now (the kit's `font_family`).
+    pub fn ui_font(&self) -> &'static str {
+        self.ui_font
     }
 
     /// Resolves translucent chrome against the plan’s opaque backgrounds.

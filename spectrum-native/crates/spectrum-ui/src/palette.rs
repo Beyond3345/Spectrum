@@ -258,7 +258,7 @@ impl Render for PaletteView {
                     .flex_none()
                     .text_size(px(11.))
                     .text_color(theme.text_tertiary)
-                    .child("Esc to close"),
+                    .child(crate::tr(cx, spectrum_i18n::ui::Key::EscToClose)),
             );
         let list = if count == 0 {
             div()

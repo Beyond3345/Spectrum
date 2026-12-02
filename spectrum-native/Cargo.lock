@@ -9540,6 +9540,7 @@ dependencies = [
  "spectrum-diagram",
  "spectrum-editor",
  "spectrum-git",
+ "spectrum-i18n",
  "spectrum-lsp",
  "spectrum-pdf",
  "spectrum-references",
@@ -9641,6 +9642,7 @@ dependencies = [
  "serde_json",
  "sha1",
  "sha2 0.11.2",
+ "spectrum-i18n",
  "tar",
  "tempfile",
  "thiserror 2.0.21",
@@ -9802,6 +9804,7 @@ version = "3.0.4"
 dependencies = [
  "gpui-kit",
  "serde_json",
+ "spectrum-i18n",
  "tracing",
 ]
 
@@ -9826,6 +9829,7 @@ dependencies = [
  "nucleo-matcher",
  "rust-embed",
  "spectrum-core",
+ "spectrum-i18n",
  "spectrum-theme",
 ]
 

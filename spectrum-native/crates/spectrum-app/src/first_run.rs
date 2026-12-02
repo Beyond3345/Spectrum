@@ -101,7 +101,7 @@ impl FirstRunView {
     fn settings(pane: &'static str, window: &mut Window, cx: &mut App) {
         if let Some(pane) = crate::settings::catalogue::Pane::ALL
             .into_iter()
-            .find(|p| p.name() == pane)
+            .find(|p| p.name(spectrum_i18n::Locale::EnAu) == pane)
         {
             cx.set_global(crate::settings::OpenAt(pane));
         }

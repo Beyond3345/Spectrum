@@ -17,6 +17,7 @@ pub use currency::Currency;
 pub use project::{
     ProjectSettings, project_settings_file, read_project_settings, update_project_settings,
 };
+pub use spectrum_i18n::UiLanguage;
 
 use crate::{CoreError, json};
 
@@ -142,6 +143,8 @@ pub struct SavedParser {
 #[allow(clippy::struct_excessive_bools)]
 pub struct AppSettings {
     pub theme: Theme,
+    /// 3.0's UI language (`uiLanguage`; a 2.8 file has none, so Auto).
+    pub ui_language: UiLanguage,
     pub accent: Accent,
     pub colour_style: ColourStyle,
     pub logos: Logos,
@@ -266,6 +269,7 @@ impl Default for AppSettings {
         let s = String::new;
         Self {
             theme: Theme::System,
+            ui_language: UiLanguage::Auto,
             accent: Accent::System,
             colour_style: ColourStyle::Spectrum,
             logos: Logos::Line,
@@ -475,6 +479,7 @@ mod tests {
             "theme": "dark",
             "glassClarity": "clear",
             "accent": "chartreuse",
+            "uiLanguage": "fr",
             "pdfPageDark": "black",
             "cloudMode": { "kept": [1, 2] },
             "liveOutput": { "pdflatex": true, "futureEngine": true },
@@ -485,16 +490,22 @@ mod tests {
         assert_eq!(settings.theme, Theme::Dark);
         assert_eq!(settings.glass_clarity, 50.0);
         assert_eq!(settings.accent, Accent::System);
+        assert_eq!(settings.ui_language, UiLanguage::Auto);
         assert_eq!(settings.pdf_page_dark, PdfPageDark::Black);
         assert!(settings.live_output.pdflatex && settings.live_output.tectonic);
 
-        let saved = update_app_settings(&file, |s| s.glass = true).unwrap();
+        let saved = update_app_settings(&file, |s| {
+            s.glass = true;
+            s.ui_language = UiLanguage::ZhTw;
+        })
+        .unwrap();
         assert!(saved.glass);
         let back: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
         assert_eq!(back["cloudMode"], json!({ "kept": [1, 2] }));
         assert_eq!(back["liveOutput"]["futureEngine"], json!(true));
         assert_eq!(back["snippets"], json!([{ "trigger": "fig" }]));
         assert_eq!(back["pdfPageDark"], json!("black"));
+        assert_eq!(back["uiLanguage"], json!("zh-TW"));
         assert!(back.get("personas").is_none());
     }
 

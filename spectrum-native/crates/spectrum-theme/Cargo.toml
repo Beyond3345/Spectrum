@@ -9,6 +9,8 @@ publish = false
 
 [dependencies]
 gpui-kit.workspace = true
+# the locale picks the UI font
+spectrum-i18n.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]

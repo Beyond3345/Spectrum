@@ -95,15 +95,44 @@ type Pick = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 /// A choice: the current label with a chevron, opening a menu of `options` (the chosen one ticked).
 pub fn choice_menu(
     id: impl Into<ElementId>,
-    theme: &SpectrumTheme,
+    _theme: &SpectrumTheme,
     options: Vec<SharedString>,
     selected: Option<usize>,
     f: impl Fn(usize, &mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
-    let label = selected
-        .and_then(|ix| options.get(ix).cloned())
-        .unwrap_or_else(|| "Choose…".into());
-    pick_menu(id, theme, label, options, selected, f)
+    ChoiceMenu {
+        id: id.into(),
+        options,
+        selected,
+        pick: Rc::new(f),
+    }
+}
+
+/// [`choice_menu`], made when drawn: "Choose…" with nothing chosen is in the UI's language.
+#[derive(IntoElement)]
+struct ChoiceMenu {
+    id: ElementId,
+    options: Vec<SharedString>,
+    selected: Option<usize>,
+    pick: Pick,
+}
+
+impl RenderOnce for ChoiceMenu {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let label = self
+            .selected
+            .and_then(|ix| self.options.get(ix).cloned())
+            .unwrap_or_else(|| crate::tr(cx, spectrum_i18n::ui::Key::Choose).into());
+        let pick = self.pick;
+        pick_menu(
+            self.id,
+            cx.global::<SpectrumTheme>(),
+            label,
+            self.options,
+            self.selected,
+            move |ix, window, cx| pick(ix, window, cx),
+        )
+    }
 }
 
 /// A menu of `options` behind a button reading `label` (Add a language…), the `selected` one ticked.

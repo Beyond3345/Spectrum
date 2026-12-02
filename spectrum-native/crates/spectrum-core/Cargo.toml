@@ -27,6 +27,8 @@ serde_json.workspace = true
 # 2.8's template hashes (shippedHash, templateHash, files)
 sha1.workspace = true
 sha2.workspace = true
+# settings' uiLanguage
+spectrum-i18n.workspace = true
 tar.workspace = true
 thiserror.workspace = true
 # spawn_blocking: the file work after a Universe or arXiv download

@@ -34,9 +34,10 @@ use gpui_kit::{
 pub(crate) use lists::tag_colour;
 use spectrum_core::settings::{AppSettings, update_app_settings};
 use spectrum_core::{AppPaths, UserNotice};
+use spectrum_i18n::settings::Key as S;
 use spectrum_theme::SpectrumTheme;
 use spectrum_ui::input::{Input, InputEvent, InputState, TextareaState};
-use spectrum_ui::{SpectrumIcon, TITLE_BAR_HEIGHT, TitleBar, Tone, icon, show_notice};
+use spectrum_ui::{SpectrumIcon, TITLE_BAR_HEIGHT, TitleBar, Tone, icon, show_notice, tr};
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -89,7 +90,8 @@ impl SettingsView {
     pub fn new(paths: AppPaths, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let settings =
             spectrum_core::settings::load_app_settings(&paths.settings_file()).unwrap_or_default();
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search 18 panes…"));
+        let placeholder = tr(cx, S::SearchPanes);
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder));
         let subscriptions =
             vec![
                 cx.subscribe_in(&search, window, |this, input, event: &InputEvent, _, cx| {
@@ -151,7 +153,7 @@ impl SettingsView {
         if query.trim().is_empty() {
             self.found = None;
         } else {
-            let found = catalogue::search(query);
+            let found = catalogue::search(query, spectrum_ui::locale(cx));
             if let Some((first, _)) = found.first()
                 && !found.iter().any(|(p, _)| *p == self.pane)
             {
@@ -333,6 +335,7 @@ impl SettingsView {
     fn rail(&self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let selected = self.pane;
         let found = self.found.clone();
+        let locale = spectrum_ui::locale(cx);
         let mut list = div()
             .id("settings-rail-list")
             .flex_1()
@@ -349,7 +352,7 @@ impl SettingsView {
                     None => Some((p, None)),
                     Some(found) => found.iter().find(|(f, _)| *f == p).map(|(_, rows)| {
                         let label = rows.first().map(|ix| {
-                            catalogue::fields(p)
+                            catalogue::fields(p, locale)
                                 .get(*ix)
                                 .map(|f| f.label.to_owned())
                                 .unwrap_or_default()
@@ -370,7 +373,7 @@ impl SettingsView {
                     .text_size(px(10.))
                     .font_weight(FontWeight::BOLD)
                     .text_color(calm.text)
-                    .child(band.name().to_uppercase()),
+                    .child(band.name(locale).to_uppercase()),
             );
             for (pane, matched) in panes {
                 let on = pane == selected;
@@ -395,7 +398,7 @@ impl SettingsView {
                                 .flex()
                                 .flex_col()
                                 .min_w_0()
-                                .child(pane.name())
+                                .child(pane.name(locale))
                                 .when_some(matched, |d, label| {
                                     d.child(
                                         div()
@@ -418,7 +421,7 @@ impl SettingsView {
                     .p(px(8.))
                     .text_size(px(12.))
                     .text_color(theme.text_tertiary)
-                    .child("No setting has that name"),
+                    .child(tr(cx, S::NoMatch)),
             );
         }
         div()
@@ -458,6 +461,7 @@ impl SettingsView {
         let theme = cx.global::<SpectrumTheme>().clone();
         let pane = self.pane;
         let calm = theme.toolbar(pane.band().slot());
+        let locale = spectrum_ui::locale(cx);
         let matched: Vec<usize> = self
             .found
             .as_ref()
@@ -465,7 +469,7 @@ impl SettingsView {
             .map(|(_, rows)| rows.clone())
             .unwrap_or_default();
         let mut body = div().flex().flex_col();
-        for (ix, field) in catalogue::fields(pane).into_iter().enumerate() {
+        for (ix, field) in catalogue::fields(pane, locale).into_iter().enumerate() {
             let found = matched.contains(&ix);
             body = body.child(self.row(&field, ix, found, &theme, window, cx));
         }
@@ -495,7 +499,7 @@ impl SettingsView {
                                     .text_size(px(16.))
                                     .font_weight(FontWeight::BOLD)
                                     .text_color(theme.text)
-                                    .child(pane.name()),
+                                    .child(pane.name(locale)),
                             ),
                     )
                     .child(body),
@@ -566,6 +570,12 @@ impl SettingsView {
 impl Render for SettingsView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<SpectrumTheme>().clone();
+        // the language changed while Settings is open: the search field's hint follows it
+        let placeholder = tr(cx, S::SearchPanes);
+        if self.search.read(cx).presentation().placeholder() != placeholder {
+            self.search
+                .update(cx, |s, cx| s.set_placeholder(placeholder, window, cx));
+        }
         let rail = self.rail(&theme, cx);
         let content = self.content(window, cx);
         let title = TitleBar::new()
@@ -582,11 +592,11 @@ impl Render for SettingsView {
                     .font_weight(FontWeight::BOLD)
                     .text_color(theme.text)
                     .child(icon(SpectrumIcon::Settings, 14., theme.text_tertiary))
-                    .child("Settings"),
+                    .child(tr(cx, S::Title)),
             )
             .child(
                 div().pr(px(10.)).child(
-                    spectrum_ui::PillButton::secondary("settings-done", "Done")
+                    spectrum_ui::PillButton::secondary("settings-done", tr(cx, S::Done))
                         .on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::Close))),
                 ),
             );

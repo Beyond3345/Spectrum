@@ -12,6 +12,7 @@ gpui-kit.workspace = true
 nucleo-matcher.workspace = true
 rust-embed = { workspace = true, features = ["include-exclude"] }
 spectrum-core.workspace = true
+spectrum-i18n.workspace = true
 spectrum-theme.workspace = true
 
 [lints]
