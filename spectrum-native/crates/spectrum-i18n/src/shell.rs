@@ -850,5 +850,81 @@ crate::area! {
         NoTemplateNamed,
         /// Typst Universe offline.
         UniverseOffline,
+        // Updates: the check, the pill, Home's banner, the Update sheet
+        /// Notice: a newer version.
+        UpdateOut,
+        /// Notice detail.
+        UpdateOutDetail,
+        /// Notice.
+        CouldntCheckUpdates,
+        /// Notice.
+        UpToDate,
+        /// Notice detail.
+        UpToDateDetail,
+        /// The title bar's update pill tooltip.
+        NewerSpectrumOut,
+        /// Home's update banner: the version you have and the download's size.
+        YouHaveVerified,
+        /// Home's update banner without a signed release.
+        YouHaveReleasePage,
+        /// Home's update banner.
+        UpdateReady,
+        /// Home's update banner: hide it.
+        Later,
+        /// Home's update banner: Later's tooltip.
+        HideForADay,
+        /// Home's update banner: open the sheet.
+        UpdateButton,
+        /// The Update sheet's title.
+        UpdateSpectrum,
+        /// The Update sheet's badge (the algorithms stay as they are).
+        VerifiedBadge,
+        /// The Update sheet without notes.
+        ReleasePageListsNew,
+        /// The Update sheet's notes heading (small capitals).
+        WhatsNewIn,
+        /// The Update sheet's note while downloading and before restart.
+        SavedBeforeRestart,
+        /// The Update sheet's card.
+        CheckingRelease,
+        /// The Update sheet's card.
+        ReadyToDownload,
+        /// The Update sheet's card note.
+        VerifiedBySpectrum,
+        /// The Update sheet's card.
+        DownloadingUpdate,
+        /// The Update sheet's card.
+        ReadyToInstall,
+        /// The Update sheet's card.
+        UpdateDidntFinish,
+        /// The Update sheet's card.
+        CantUpdateInPlace,
+        /// The Update sheet's card.
+        InstallFromPage,
+        /// The Update sheet's button.
+        DownloadAndUpdate,
+        /// The Update sheet's button.
+        RestartToUpdate,
+        /// The Update sheet's link.
+        ReleasePage,
+        /// The Update sheet's link.
+        SkipVersion,
+        /// The Update sheet: the signed manifest names another version.
+        SignedUpdateFor,
+        /// The Update sheet: the installer couldn't start.
+        CouldntStartUpdate,
+        // Quitting, updating or leaving with unsaved changes
+        /// The not-saved dialog: a file and why.
+        FailedFile,
+        /// The not-saved dialog (quitting): the files, then what to do.
+        StillOpenQuitting,
+        /// The not-saved dialog (updating).
+        StillOpenUpdating,
+        /// The not-saved dialog (leaving the project).
+        StillOpenLeaving,
+        /// The not-saved dialog's title.
+        ChangesNotSaved,
+        /// A dialog's button.
+        Ok,
     }
 }

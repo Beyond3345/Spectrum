@@ -4,7 +4,7 @@
 use futures::StreamExt as _;
 #[cfg(target_os = "macos")]
 use gpui_kit::AppContext as _; // background_spawn for the staging
-use gpui_kit::{App, PromptLevel};
+use gpui_kit::App;
 use spectrum_core::update::{download, manifest};
 use tokio_util::sync::CancellationToken;
 
@@ -53,9 +53,10 @@ pub(super) fn fetch_release(retry: bool, cx: &mut App) {
                 Ok(Ok(release)) if release.version == version => (Some(release), None),
                 Ok(Ok(release)) => (
                     None,
-                    Some(format!(
-                        "The signed update is for {}, not {version}.",
-                        release.version
+                    Some(spectrum_ui::tr_fill(
+                        cx,
+                        spectrum_i18n::shell::Key::SignedUpdateFor,
+                        &[("signed", &release.version), ("version", &version)],
                     )),
                 ),
                 Ok(Err(err)) => {
@@ -226,20 +227,17 @@ pub fn restart_to_update(cx: &mut App) {
     if !failed.is_empty() {
         LAUNCHING.store(false, std::sync::atomic::Ordering::Release);
         tracing::error!(?failed, "update stopped: changes weren't saved");
-        let detail =
-            crate::quit::failure_text(&failed).replace("before quitting", "before updating");
+        let detail = crate::quit::failure_text(
+            &failed,
+            spectrum_i18n::shell::Key::StillOpenUpdating,
+            spectrum_ui::locale(cx),
+        );
         let window = cx
             .active_window()
             .or_else(|| cx.windows().into_iter().next());
         if let Some(window) = window {
             let _ = window.update(cx, |_, window, cx| {
-                let _answer = window.prompt(
-                    PromptLevel::Critical,
-                    "Changes weren’t saved",
-                    Some(&detail),
-                    &["OK"],
-                    cx,
-                );
+                crate::quit::not_saved_dialog(&detail, window, cx);
             });
         }
         return;
@@ -248,7 +246,11 @@ pub fn restart_to_update(cx: &mut App) {
         LAUNCHING.store(false, std::sync::atomic::Ordering::Release);
         tracing::error!(%err, "can't start the update");
         stage(
-            Stage::Failed(format!("Spectrum couldn’t start the update: {err}.")),
+            Stage::Failed(spectrum_ui::tr_fill(
+                cx,
+                spectrum_i18n::shell::Key::CouldntStartUpdate,
+                &[("reason", &err)],
+            )),
             cx,
         );
         return;

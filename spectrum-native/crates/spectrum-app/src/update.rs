@@ -16,8 +16,9 @@ use gpui_kit::{
 use spectrum_core::UserNotice;
 use spectrum_core::update::manifest::Release;
 use spectrum_core::update::{self, UpdateCheck, Version, download};
+use spectrum_i18n::shell::Key as K;
 use spectrum_theme::{SpectrumTheme, ToolbarSlot};
-use spectrum_ui::{IconName, Tone, icon, show_notice, tip};
+use spectrum_ui::{IconName, Tone, icon, show_notice, tip, tr, tr_fill};
 use tokio_util::sync::CancellationToken;
 
 mod flow;
@@ -251,29 +252,30 @@ pub fn check_now(window: &mut Window, cx: &mut App) {
                     match (newer, outcome.error) {
                         (Some(v), _) => (
                             UserNotice::new(
-                                format!("Spectrum {v} is out"),
-                                format!(
-                                    "You have {}. The ↑ v{v} button opens the update.",
-                                    current()
+                                tr_fill(cx, K::UpdateOut, &[("version", &v)]),
+                                tr_fill(
+                                    cx,
+                                    K::UpdateOutDetail,
+                                    &[("current", &current()), ("version", &v)],
                                 ),
                             ),
                             Tone::Success,
                         ),
                         (None, Some(err)) => (
-                            UserNotice::new("Couldn’t check for updates", err.to_string()),
+                            UserNotice::new(tr(cx, K::CouldntCheckUpdates), err.to_string()),
                             Tone::Error,
                         ),
                         (None, None) => (
                             UserNotice::new(
-                                "You’re up to date",
-                                format!("Spectrum {} is the newest version.", current()),
+                                tr(cx, K::UpToDate),
+                                tr_fill(cx, K::UpToDateDetail, &[("version", &current())]),
                             ),
                             Tone::Info,
                         ),
                     }
                 }
                 Err(err) => (
-                    UserNotice::new("Couldn’t check for updates", err.to_string()),
+                    UserNotice::new(tr(cx, K::CouldntCheckUpdates), err.to_string()),
                     Tone::Error,
                 ),
             };
@@ -309,7 +311,7 @@ pub fn pill(theme: &SpectrumTheme, cx: &App) -> Option<AnyElement> {
             .occlude()
             .flex_none()
             .cursor_pointer()
-            .tooltip(tip("A newer Spectrum is out"))
+            .tooltip(tip(tr(cx, K::NewerSpectrumOut)))
             .on_click(|_, _, cx| open_sheet(cx))
             .child(label)
             .into_any_element(),
@@ -322,15 +324,15 @@ pub fn banner(theme: &SpectrumTheme, cx: &App) -> Option<AnyElement> {
     let calm = theme.toolbar(ToolbarSlot::Diagram);
     let later_v = version.clone();
     let have = match release_of(cx, &version) {
-        Some(r) => format!(
-            "You have {} • Verified release ({})",
-            current(),
-            sheet::megabytes(r.asset.size)
+        Some(r) => tr_fill(
+            cx,
+            K::YouHaveVerified,
+            &[
+                ("current", &current()),
+                ("size", &sheet::megabytes(r.asset.size)),
+            ],
         ),
-        None => format!(
-            "You have {} • The release page has the installers and what’s new",
-            current()
-        ),
+        None => tr_fill(cx, K::YouHaveReleasePage, &[("current", &current())]),
     };
     Some(
         div()
@@ -369,7 +371,7 @@ pub fn banner(theme: &SpectrumTheme, cx: &App) -> Option<AnyElement> {
                             .text_size(px(13.))
                             .font_weight(FontWeight::BOLD)
                             .text_color(theme.text)
-                            .child(format!("Spectrum {version} is ready")),
+                            .child(tr_fill(cx, K::UpdateReady, &[("version", &version)])),
                     )
                     .child(
                         div()
@@ -379,12 +381,17 @@ pub fn banner(theme: &SpectrumTheme, cx: &App) -> Option<AnyElement> {
                     ),
             )
             .child(
-                crate::tags::tag("update-later", "Later", crate::tags::Look::Plain, theme)
-                    .tooltip(tip("Hide this here for a day"))
+                crate::tags::tag(
+                    "update-later",
+                    tr(cx, K::Later),
+                    crate::tags::Look::Plain,
+                    theme,
+                )
+                .tooltip(tip(tr(cx, K::HideForADay)))
                     .on_click(move |_, _, cx| later(&later_v, cx)),
             )
             .child(
-                spectrum_ui::PillButton::primary("update-open", "Update")
+                spectrum_ui::PillButton::primary("update-open", tr(cx, K::UpdateButton))
                     .on_click(|_, _, cx| open_sheet(cx)),
             )
             .into_any_element(),

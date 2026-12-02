@@ -13,6 +13,8 @@ use spectrum_ui::{IconName, PillButton, icon};
 
 use super::{Stage, current, open_release_page};
 use crate::tags::{Look, badge, tag};
+use spectrum_i18n::shell::Key as K;
+use spectrum_ui::{tr, tr_fill};
 
 const WIDTH: f32 = 560.;
 
@@ -43,17 +45,17 @@ pub fn sheet(theme: &SpectrumTheme, cx: &App) -> Option<AnyElement> {
                 .flex_col()
                 .gap(px(12.))
                 .px(px(20.))
-                .child(header(theme, &version, release.is_some()))
-                .child(notes(theme, &version, release.as_ref()))
-                .child(card(theme, release.as_ref(), &stage)),
+                .child(header(theme, &version, release.is_some(), cx))
+                .child(notes(theme, &version, release.as_ref(), cx))
+                .child(card(theme, release.as_ref(), &stage, cx)),
         )
-        .child(actions(theme, &version, &stage));
+        .child(actions(theme, &version, &stage, cx));
     Some(
         spectrum_ui::sheet(
             "update-sheet",
             theme,
             WIDTH,
-            "Update Spectrum",
+            tr(cx, K::UpdateSpectrum),
             |_, cx| super::close_sheet(cx),
             body,
         )
@@ -61,7 +63,7 @@ pub fn sheet(theme: &SpectrumTheme, cx: &App) -> Option<AnyElement> {
     )
 }
 
-fn header(theme: &SpectrumTheme, version: &Version, verified: bool) -> impl IntoElement {
+fn header(theme: &SpectrumTheme, version: &Version, verified: bool, cx: &App) -> impl IntoElement {
     let sage = theme.toolbar(ToolbarSlot::Diagram);
     div()
         .flex()
@@ -81,16 +83,21 @@ fn header(theme: &SpectrumTheme, version: &Version, verified: bool) -> impl Into
                 .text_color(theme.text_secondary)
                 .child(format!("{} → {version}", current())),
         )
-        .children(verified.then(|| badge("✓ Ed25519 + SHA-256 Verified", sage)))
+        .children(verified.then(|| badge(tr(cx, K::VerifiedBadge), sage)))
 }
 
-fn notes(theme: &SpectrumTheme, version: &Version, release: Option<&Release>) -> impl IntoElement {
+fn notes(
+    theme: &SpectrumTheme,
+    version: &Version,
+    release: Option<&Release>,
+    cx: &App,
+) -> impl IntoElement {
     let lines: Vec<String> = release.map(|r| r.notes.clone()).unwrap_or_default();
     let list = if lines.is_empty() {
         div()
             .text_size(px(12.))
             .text_color(theme.text_secondary)
-            .child("The release page lists what’s new.")
+            .child(tr(cx, K::ReleasePageListsNew))
             .into_any_element()
     } else {
         div()
@@ -120,56 +127,61 @@ fn notes(theme: &SpectrumTheme, version: &Version, release: Option<&Release>) ->
                 .text_size(px(11.))
                 .font_weight(FontWeight::BOLD)
                 .text_color(theme.text_tertiary)
-                .child(format!("WHAT’S NEW IN {version}")),
+                .child(tr_fill(cx, K::WhatsNewIn, &[("version", version)])),
         )
         .child(list)
 }
 
 /// The download card: what's happening, the figures, the bar and the note under it.
-fn card(theme: &SpectrumTheme, release: Option<&Release>, stage: &Stage) -> impl IntoElement {
+fn card(
+    theme: &SpectrumTheme,
+    release: Option<&Release>,
+    stage: &Stage,
+    cx: &App,
+) -> impl IntoElement {
     let size = release.map(|r| megabytes(r.asset.size)).unwrap_or_default();
-    let safe = "All changed files are saved before restart • Projects & settings untouched";
-    let (title, figure, fill, note, problem): (&str, String, Option<f32>, String, bool) =
+    let safe = tr(cx, K::SavedBeforeRestart);
+    let (title, figure, fill, note, problem): (K, String, Option<f32>, String, bool) =
         match stage {
             Stage::Checking => (
-                "Checking the signed release…",
+                K::CheckingRelease,
                 String::new(),
                 None,
                 String::new(),
                 false,
             ),
             Stage::Ready => (
-                "Ready to download",
+                K::ReadyToDownload,
                 size,
                 Some(0.),
-                "Downloaded and verified by Spectrum itself • Projects & settings untouched".into(),
+                tr(cx, K::VerifiedBySpectrum).into(),
                 false,
             ),
             #[allow(clippy::cast_precision_loss)] // a fraction for the bar
             Stage::Downloading { done, total } => (
-                "Downloading & verifying update…",
+                K::DownloadingUpdate,
                 progress_text(*done, *total),
                 Some(*done as f32 / (*total).max(1) as f32),
                 safe.into(),
                 false,
             ),
             Stage::Restart(_) => (
-                "Verified and ready to install",
+                K::ReadyToInstall,
                 size,
                 Some(1.),
                 safe.into(),
                 false,
             ),
-            Stage::Failed(why) => ("The update didn’t finish", size, None, why.clone(), true),
+            Stage::Failed(why) => (K::UpdateDidntFinish, size, None, why.clone(), true),
             Stage::Ineligible(why) => (
-                "Can’t update in place",
+                K::CantUpdateInPlace,
                 String::new(),
                 None,
                 why.clone(),
                 true,
             ),
             Stage::PageOnly(why) => (
-                "Install from the release page",
+                K::InstallFromPage,
                 String::new(),
                 None,
                 why.clone(),
@@ -214,7 +226,7 @@ fn card(theme: &SpectrumTheme, release: Option<&Release>, stage: &Stage) -> impl
                         .min_w_0()
                         .font_weight(FontWeight::BOLD)
                         .text_color(theme.text)
-                        .child(title),
+                        .child(tr(cx, title)),
                 )
                 .child(
                     div()
@@ -237,34 +249,34 @@ fn card(theme: &SpectrumTheme, release: Option<&Release>, stage: &Stage) -> impl
         }))
 }
 
-fn actions(theme: &SpectrumTheme, version: &Version, stage: &Stage) -> impl IntoElement {
+fn actions(theme: &SpectrumTheme, version: &Version, stage: &Stage, cx: &App) -> impl IntoElement {
     let page = version.clone();
     let page_only = matches!(stage, Stage::PageOnly(_) | Stage::Ineligible(_));
     let main: AnyElement = match stage {
-        Stage::Checking => PillButton::primary("update-go", "Download & Update")
+        Stage::Checking => PillButton::primary("update-go", tr(cx, K::DownloadAndUpdate))
             .disabled(true)
             .into_any_element(),
-        Stage::Ready => PillButton::primary("update-go", "Download & Update")
+        Stage::Ready => PillButton::primary("update-go", tr(cx, K::DownloadAndUpdate))
             .on_click(|_, _, cx| super::download_and_update(cx))
             .into_any_element(),
-        Stage::Failed(_) => PillButton::primary("update-go", "Try again")
+        Stage::Failed(_) => PillButton::primary("update-go", tr(cx, K::TryAgain))
             .on_click(|_, _, cx| super::download_and_update(cx))
             .into_any_element(),
         Stage::Downloading { .. } => div()
             .flex()
             .gap(px(8.))
             .child(
-                PillButton::secondary("update-cancel", "Cancel")
+                PillButton::secondary("update-cancel", tr(cx, spectrum_i18n::ui::Key::Cancel))
                     .on_click(|_, _, cx| super::cancel_download(cx)),
             )
-            .child(PillButton::primary("update-go", "Restart to Update").disabled(true))
+            .child(PillButton::primary("update-go", tr(cx, K::RestartToUpdate)).disabled(true))
             .into_any_element(),
-        Stage::Restart(_) => PillButton::primary("update-go", "Restart to Update")
+        Stage::Restart(_) => PillButton::primary("update-go", tr(cx, K::RestartToUpdate))
             .on_click(|_, _, cx| cx.defer(super::restart_to_update))
             .into_any_element(),
         Stage::PageOnly(_) | Stage::Ineligible(_) => {
             let page = page.clone();
-            PillButton::primary("update-go", "Release page ↗")
+            PillButton::primary("update-go", tr(cx, K::ReleasePage))
                 .on_click(move |_, _, cx| open_release_page(&page, cx))
                 .into_any_element()
         }
@@ -278,11 +290,11 @@ fn actions(theme: &SpectrumTheme, version: &Version, stage: &Stage) -> impl Into
         .items_center()
         .gap(px(6.))
         .child(
-            tag("update-skip", format!("Skip {version}"), Look::Plain, theme)
+            tag("update-skip", tr_fill(cx, K::SkipVersion, &[("version", version)]), Look::Plain, theme)
                 .on_click(|_, _, cx| super::skip(cx)),
         )
         .children((!page_only).then(|| {
-            tag("update-page", "Release page ↗", Look::Plain, theme)
+            tag("update-page", tr(cx, K::ReleasePage), Look::Plain, theme)
                 .on_click(move |_, _, cx| open_release_page(&page, cx))
         }))
         .child(div().flex_1())
