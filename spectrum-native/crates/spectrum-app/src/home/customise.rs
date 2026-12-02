@@ -12,10 +12,11 @@ use gpui_kit::{
 use spectrum_core::folders::{
     FOLDER_SYMBOLS, FolderColour, FolderMark, ProjectFolder, is_folder_emoji,
 };
+use spectrum_i18n::shell::Key as K;
 use spectrum_theme::{RADIUS_CONTROL, SpectrumTheme};
 use spectrum_ui::IconLabel as _;
 use spectrum_ui::input::{Input, InputEvent, InputState};
-use spectrum_ui::{PillButton, SpectrumIcon, folder_symbol, icon, sheet, sheet_actions};
+use spectrum_ui::{PillButton, SpectrumIcon, folder_symbol, icon, sheet, sheet_actions, tr};
 
 /// A few to start from; the system's emoji viewer has the rest (2.8's list).
 const EMOJI: [&str; 46] = [
@@ -24,11 +25,37 @@ const EMOJI: [&str; 46] = [
     "🐶", "🐱", "🍎", "☕", "🏠", "✈️", "🚗", "⚽", "🏏", "🎮", "🎁", "🎉", "✅", "❓",
 ];
 
-const VIEWER: &str = if cfg!(windows) {
-    "Win + ."
-} else {
-    "fn E or Control-Command-Space"
-};
+/// How to open the system's emoji viewer.
+const VIEWER: K = crate::locale::per_os(K::EmojiViewerMac, K::EmojiViewerWindows);
+
+/// A symbol group's heading (spectrum-core names them in English) in the UI's language.
+fn symbol_group<'a>(category: &'a str, cx: &gpui_kit::App) -> &'a str {
+    let key = match category {
+        "People" => K::GroupPeople,
+        "Animals & Nature" => K::GroupNature,
+        "Food & Drink" => K::GroupFood,
+        "Activities" => K::GroupActivities,
+        "Travel & Places" => K::GroupTravel,
+        "Objects" => K::GroupObjects,
+        "Symbols" => K::Symbols,
+        _ => return category,
+    };
+    tr(cx, key)
+}
+
+/// A folder colour's name, as Finder says it.
+fn colour_name(colour: Option<FolderColour>) -> K {
+    match colour {
+        None => K::NoColour,
+        Some(FolderColour::Red) => K::TagRed,
+        Some(FolderColour::Orange) => K::TagOrange,
+        Some(FolderColour::Yellow) => K::TagYellow,
+        Some(FolderColour::Green) => K::TagGreen,
+        Some(FolderColour::Blue) => K::TagBlue,
+        Some(FolderColour::Purple) => K::TagPurple,
+        Some(FolderColour::Grey) => K::TagGrey,
+    }
+}
 
 pub(crate) struct CustomiseView {
     home: WeakEntity<HomeView>,
@@ -62,7 +89,8 @@ impl CustomiseView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let typed = cx.new(|cx| InputState::new(window, cx).placeholder("Type or paste an emoji"));
+        let placeholder = tr(cx, K::TypeEmoji);
+        let typed = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder));
         let sub = cx.subscribe_in(
             &typed,
             window,
@@ -161,7 +189,7 @@ impl CustomiseView {
                                 }),
                             }),
                     )
-                    .icon_label(colour.map_or("No colour", FolderColour::name))
+                    .icon_label(tr(cx, colour_name(colour)))
                     .aria_selected(on)
                     .on_click(
                         cx.listener(move |this, _, window, cx| this.colour(colour, window, cx)),
@@ -230,7 +258,7 @@ impl CustomiseView {
                             .text_size(px(11.))
                             .font_weight(FontWeight::BOLD)
                             .text_color(theme.text_tertiary)
-                            .child(category.to_uppercase()),
+                            .child(symbol_group(category, cx).to_uppercase()),
                     )
                     .child(div().flex().flex_wrap().gap(px(2.)).children(cells)),
             );
@@ -285,11 +313,7 @@ impl CustomiseView {
                 div()
                     .text_size(px(12.))
                     .text_color(if bad { theme.red } else { theme.text_tertiary })
-                    .child(if bad {
-                        "That isn’t one emoji.".to_owned()
-                    } else {
-                        format!("Press {VIEWER} for the emoji viewer.")
-                    }),
+                    .child(tr(cx, if bad { K::NotOneEmoji } else { VIEWER })),
             )
             .child(div().flex().flex_wrap().gap(px(2.)).children(cells))
             .into_any_element()
@@ -343,7 +367,7 @@ impl Render for CustomiseView {
             "customise-sheet",
             &theme,
             480.,
-            "Customise Folder",
+            tr(cx, K::CustomiseFolder),
             dismiss,
             div()
                 .track_focus(&self.focus_handle)
@@ -358,7 +382,7 @@ impl Render for CustomiseView {
                         .child(picker),
                 )
                 .child(sheet_actions([
-                    PillButton::secondary("customise-clear", "Clear")
+                    PillButton::secondary("customise-clear", tr(cx, K::Clear))
                         .disabled(!marked)
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.mark(FolderMark::None, window, cx);
@@ -366,7 +390,14 @@ impl Render for CustomiseView {
                         .into_any_element(),
                     PillButton::secondary(
                         "customise-switch",
-                        if self.emoji_open { "Symbols" } else { "Emoji" },
+                        tr(
+                            cx,
+                            if self.emoji_open {
+                                K::Symbols
+                            } else {
+                                K::Emoji
+                            },
+                        ),
                     )
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.emoji_open = !this.emoji_open;
@@ -376,7 +407,7 @@ impl Render for CustomiseView {
                         cx.notify();
                     }))
                     .into_any_element(),
-                    PillButton::primary("customise-done", "Done")
+                    PillButton::primary("customise-done", tr(cx, K::Done))
                         .on_click(cx.listener(|this, _, window, cx| this.close(window, cx)))
                         .into_any_element(),
                 ])),

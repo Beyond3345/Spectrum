@@ -315,7 +315,7 @@ macro_rules! choice {
 }
 
 macro_rules! text {
-    ($label:expr, $help:expr, $key:literal, $placeholder:literal, $($f:ident).+) => {
+    ($label:expr, $help:expr, $key:literal, $placeholder:expr, $($f:ident).+) => {
         Field {
             label: $label,
             help: $help,
@@ -375,31 +375,31 @@ const PDF_DARK: &[(&str, S)] = &[
     ("dimmed", S::PageDimmed),
     ("white", S::PageWhite),
 ];
-const HIGHLIGHTS: &[(&str, &str)] = &[
-    ("accent", "Accent colour"),
-    ("yellow", "Yellow"),
-    ("green", "Green"),
-    ("pink", "Pink"),
-    ("blue", "Blue"),
-    ("custom", "Custom"),
+const HIGHLIGHTS: &[(&str, S)] = &[
+    ("accent", S::Accent),
+    ("yellow", S::AccentYellow),
+    ("green", S::AccentGreen),
+    ("pink", S::AccentPink),
+    ("blue", S::AccentBlue),
+    ("custom", S::AccentCustom),
 ];
-const COMPILERS: &[(&str, &str)] = &[
-    ("auto", "Auto"),
-    ("pdflatex", "pdfLaTeX"),
-    ("xelatex", "XeLaTeX"),
-    ("lualatex", "LuaLaTeX"),
-    ("latexmk", "Latexmk"),
-    ("tectonic", "Tectonic (built in)"),
+const COMPILERS: &[(&str, S)] = &[
+    ("auto", S::Auto),
+    ("pdflatex", S::NamePdfLaTeX),
+    ("xelatex", S::NameXeLaTeX),
+    ("lualatex", S::NameLuaLaTeX),
+    ("latexmk", S::NameLatexmk),
+    ("tectonic", S::EnTectonicBuiltIn),
 ];
-const SEARCHES: &[(&str, &str)] = &[
-    ("llm", "Model’s built-in web search"),
-    ("openalex", "OpenAlex"),
-    ("semanticscholar", "Semantic Scholar"),
-    ("serpapi", "SerpApi"),
-    ("exa", "Exa"),
-    ("tavily", "Tavily"),
-    ("brave", "Brave Search"),
-    ("ddgs", "DDGS"),
+const SEARCHES: &[(&str, S)] = &[
+    ("llm", S::SeModelSearch),
+    ("openalex", S::NameOpenAlex),
+    ("semanticscholar", S::NameSemanticScholar),
+    ("serpapi", S::NameSerpApi),
+    ("exa", S::NameExa),
+    ("tavily", S::NameTavily),
+    ("brave", S::NameBraveSearch),
+    ("ddgs", S::NameDdgs),
 ];
 
 /// The search providers 2.8 keeps a key for, in its order: every connection but the model's own web
@@ -535,11 +535,14 @@ fn ui_languages(locale: Locale) -> Vec<(String, String)> {
         .collect()
 }
 
-fn fonts(_: Locale) -> Vec<(String, String)> {
+fn fonts(locale: Locale) -> Vec<(String, String)> {
     spectrum_theme::EDITOR_FONTS
         .iter()
         .map(|(id, label, _)| ((*id).to_owned(), (*label).to_owned()))
-        .chain([("custom".to_owned(), "Another font…".to_owned())])
+        .chain([(
+            "custom".to_owned(),
+            S::EdAnotherFontChoice.text(locale).to_owned(),
+        )])
         .collect()
 }
 
@@ -552,16 +555,16 @@ fn editor_themes(dark: bool) -> Vec<(String, String)> {
 }
 
 /// Auto compile's pauses: 2.8's 0 (off), 0.3 (as you type) and whole seconds.
-fn auto_compile(_: Locale) -> Vec<(String, String)> {
+fn auto_compile(locale: Locale) -> Vec<(String, String)> {
     [0.0, 0.3, 1.0, 2.0, 3.0, 5.0, 10.0]
         .into_iter()
         .map(|s: f64| {
             let label = if s == 0.0 {
-                "Off".to_owned()
+                S::Off.text(locale).to_owned()
             } else if (s - 0.3).abs() < 1e-9 {
-                "As you type (Typst; 1 s for others)".to_owned()
+                S::EnAsYouType.text(locale).to_owned()
             } else {
-                format!("After a pause of {s} s")
+                S::EnAfterPause.fill(locale, &[("seconds", &s)])
             };
             (s.to_string(), label)
         })
@@ -606,11 +609,11 @@ fn set_look(s: &mut AppSettings, which: &str, key: &str, value: Value) {
 }
 
 macro_rules! diagram_look {
-    ($name:literal, $which:literal) => {
+    ($locale:expr, $on:ident, $fill:ident, $opacity:ident, $which:literal) => {
         [
             Field {
-                label: concat!($name, " diagram"),
-                help: "Drawn on a new structure.",
+                label: S::$on.text($locale),
+                help: S::CoDrawnOnNew.text($locale),
                 keys: &["composerDiagrams"],
                 kind: Kind::Toggle(
                     |s| look(s, $which).0,
@@ -618,8 +621,8 @@ macro_rules! diagram_look {
                 ),
             },
             Field {
-                label: concat!($name, " diagram fill"),
-                help: "Any xcolor name or mix, such as blue!15.",
+                label: S::$fill.text($locale),
+                help: S::CoFillHelp.text($locale),
                 keys: &["composerDiagrams"],
                 kind: Kind::Text {
                     get: |s| look(s, $which).1,
@@ -628,7 +631,7 @@ macro_rules! diagram_look {
                 },
             },
             Field {
-                label: concat!($name, " diagram opacity"),
+                label: S::$opacity.text($locale),
                 help: "",
                 keys: &["composerDiagrams"],
                 kind: Kind::Number {
@@ -743,103 +746,100 @@ pub fn fields(pane: Pane, locale: Locale) -> Vec<Field> {
             ),
         ],
         Pane::Shortcuts => vec![section(
-            "Keyboard shortcuts",
-            "Click a shortcut and press the new keys. Delete removes it; Escape cancels.",
+            S::KeyboardShortcuts.text(locale),
+            S::KeyboardShortcutsHelp.text(locale),
             &["shortcuts"],
             Section::Shortcuts,
         )],
         Pane::System => vec![
             section(
-                "Network",
-                "The proxy Spectrum goes through",
+                S::SysNetwork.text(locale),
+                S::SysNetworkHelp.text(locale),
                 &[],
                 Section::Proxy,
             ),
             toggle!(
-                "Tell me when a newer Spectrum is out",
-                "Asks GitHub’s release page at start and every 6 hours, and says so in the title bar and on Home",
+                S::SysUpdateCheck.text(locale),
+                S::SysUpdateCheckHelp.text(locale),
                 "updateCheck",
                 update_check
             ),
             section(
-                "Tools",
-                "What this computer has for compiling",
+                S::SysTools.text(locale),
+                S::SysToolsHelp.text(locale),
                 &[],
                 Section::Tools,
             ),
             section(
-                "Folders",
-                "Where Spectrum keeps its data and your projects",
+                S::SysFolders.text(locale),
+                S::SysFoldersHelp.text(locale),
                 &[],
                 Section::Folders,
             ),
             section(
-                "About",
-                "Version, licences and diagnostics",
+                S::SysAbout.text(locale),
+                S::SysAboutHelp.text(locale),
                 &[],
                 Section::About,
             ),
         ],
         Pane::Editor => vec![
             toggle!(
-                "Insert \\cite at the cursor after adding a reference",
+                S::EdInsertCite.text(locale),
                 "",
                 "autoInsertCite",
                 auto_insert_cite
             ),
-            heading("Typing"),
+            heading(S::EdTyping.text(locale)),
             toggle!(
-                "Continue lists",
-                "Return after an \\item or a Typst list item starts the next one",
+                S::EdContinueLists.text(locale),
+                S::EdContinueListsHelp.text(locale),
                 "continueLists",
                 continue_lists
             ),
             toggle!(
-                "Close maths delimiters",
-                "$, \\( and \\[ bring their closers in LaTeX and Typst",
+                S::EdCloseMaths.text(locale),
+                S::EdCloseMathsHelp.text(locale),
                 "closeMaths",
                 close_maths
             ),
             toggle!(
-                "Show the maths at the cursor",
-                "The maths under the cursor rendered beneath it, in LaTeX and Markdown",
+                S::EdMathPreview.text(locale),
+                S::EdMathPreviewHelp.text(locale),
                 "mathPreview",
                 math_preview
             ),
             choice!(
-                "New to-dos go",
-                "Where a new to-do goes in its list",
+                S::EdTodoPlacement.text(locale),
+                S::EdTodoPlacementHelp.text(locale),
                 "todoPlacement",
-                &[
-                    ("added", "After the others"),
-                    ("line", "By their line in the file")
-                ],
+                &[("added", S::EdTodoAfter), ("line", S::EdTodoByLine)],
                 todo_placement
             ),
-            heading("Jump between source and PDF"),
+            heading(S::EdJumpHeading.text(locale)),
             toggle!(
-                "Double-click jumps between the source and the PDF",
-                "SyncTeX for LaTeX; words for Typst and Markdown",
+                S::EdSyncDoubleClick.text(locale),
+                S::EdSyncDoubleClickHelp.text(locale),
                 "syncDoubleClick",
                 sync_double_click
             ),
             choice!(
-                "Highlight colour",
-                "The mark left where a jump lands",
+                S::EdHighlight.text(locale),
+                S::EdHighlightHelp.text(locale),
                 "syncHighlightColour",
                 HIGHLIGHTS,
                 sync_highlight_colour
             ),
             text!(
-                "Custom highlight colour",
-                "Used when Highlight colour is Custom, as #rrggbb",
+                S::EdHighlightCustom.text(locale),
+                S::EdHighlightCustomHelp.text(locale),
                 "syncHighlightCustom",
                 "#ffd60a",
                 sync_highlight_custom
             ),
             Field {
-                label: "Highlight lasts",
-                help: "Seconds before the highlight fades",
+                label: S::EdHighlightLasts.text(locale),
+                help: S::EdHighlightLastsHelp.text(locale),
                 keys: &["syncHighlightSeconds"],
                 kind: Kind::Number {
                     get: |s| f64::from(s.sync_highlight_seconds),
@@ -852,19 +852,19 @@ pub fn fields(pane: Pane, locale: Locale) -> Vec<Field> {
                     min: 1.0,
                     max: 10.0,
                     step: 1.0,
-                    unit: "s",
+                    unit: S::UnitSeconds.text(locale),
                 },
             },
             toggle!(
-                "PDF follows the open file",
-                "Switching to another document’s .tex shows that document’s PDF",
+                S::EdPdfFollows.text(locale),
+                S::EdPdfFollowsHelp.text(locale),
                 "pdfFollowsFile",
                 pdf_follows_file
             ),
-            heading("Look"),
+            heading(S::EdLook.text(locale)),
             Field {
-                label: "Font",
-                help: "The editor’s typeface",
+                label: S::EdFont.text(locale),
+                help: S::EdFontHelp.text(locale),
                 keys: &["editorFont"],
                 kind: Kind::Choice(
                     fonts,
@@ -873,14 +873,14 @@ pub fn fields(pane: Pane, locale: Locale) -> Vec<Field> {
                 ),
             },
             text!(
-                "Another font",
-                "An installed font’s name, used when Font is Another font",
+                S::EdAnotherFont.text(locale),
+                S::EdAnotherFontHelp.text(locale),
                 "editorFontCustom",
-                "Font name",
+                S::EdFontName.text(locale),
                 editor_font_custom
             ),
             Field {
-                label: "Font size",
+                label: S::EdFontSize.text(locale),
                 help: "",
                 keys: &["editorFontSize"],
                 kind: Kind::Number {
@@ -893,15 +893,19 @@ pub fn fields(pane: Pane, locale: Locale) -> Vec<Field> {
                 },
             },
             choice!(
-                "Editing keys",
-                "The standard keys, Vim’s or Emacs’s",
+                S::EdKeymap.text(locale),
+                S::EdKeymapHelp.text(locale),
                 "editorKeymap",
-                &[("default", "Standard"), ("vim", "Vim"), ("emacs", "Emacs")],
+                &[
+                    ("default", S::EdKeymapStandard),
+                    ("vim", S::NameVim),
+                    ("emacs", S::NameEmacs)
+                ],
                 editor_keymap
             ),
             Field {
-                label: "Light theme",
-                help: "The editor’s colours in Light mode",
+                label: S::EdLightTheme.text(locale),
+                help: S::EdLightThemeHelp.text(locale),
                 keys: &["editorThemeLight"],
                 kind: Kind::Choice(
                     |_| editor_themes(false),
@@ -910,8 +914,8 @@ pub fn fields(pane: Pane, locale: Locale) -> Vec<Field> {
                 ),
             },
             Field {
-                label: "Dark theme",
-                help: "The editor’s colours in Dark mode",
+                label: S::EdDarkTheme.text(locale),
+                help: S::EdDarkThemeHelp.text(locale),
                 keys: &["editorThemeDark"],
                 kind: Kind::Choice(
                     |_| editor_themes(true),
@@ -920,36 +924,36 @@ pub fn fields(pane: Pane, locale: Locale) -> Vec<Field> {
                 ),
             },
             section(
-                "Colours",
-                "Change any of the theme’s colours on its own",
+                S::EdColours.text(locale),
+                S::EdColoursHelp.text(locale),
                 &["editorColours"],
                 Section::EditorColours,
             ),
         ],
         Pane::Engines => vec![
             toggle!(
-                "Open Logs when a compile fails",
+                S::EnOpenLogs.text(locale),
                 "",
                 "openLogsOnFail",
                 open_logs_on_fail
             ),
             toggle!(
-                "Underline overfull and underfull boxes",
-                "In the source too, not only listed in Logs",
+                S::EnUnderlineBoxes.text(locale),
+                S::EnUnderlineBoxesHelp.text(locale),
                 "underlineBoxWarnings",
                 underline_box_warnings
             ),
             heading("LaTeX"),
             choice!(
-                "Compiler",
-                "What a project compiles with until it chooses its own",
+                S::EnCompiler.text(locale),
+                S::EnCompilerHelp.text(locale),
                 "compileDefaults",
                 COMPILERS,
                 compile_defaults.engine
             ),
             Field {
-                label: "Auto compile",
-                help: "Compile after a pause in typing",
+                label: S::EnAutoCompile.text(locale),
+                help: S::EnAutoCompileHelp.text(locale),
                 keys: &["compileDefaults"],
                 kind: Kind::Choice(
                     auto_compile,
@@ -962,17 +966,14 @@ pub fn fields(pane: Pane, locale: Locale) -> Vec<Field> {
                 ),
             },
             Field {
-                label: "Compile error handling",
+                label: S::EnErrors.text(locale),
                 help: "",
                 keys: &["compileDefaults"],
                 kind: Kind::Choice(
                     |locale| {
                         fixed(
                             locale,
-                            &[
-                                ("false", "Try to compile despite errors"),
-                                ("true", "Stop on first error"),
-                            ],
+                            &[("false", S::EnErrorsTry), ("true", S::EnErrorsStop)],
                         )
                     },
                     |s| s.compile_defaults.halt_on_error.to_string(),
@@ -980,183 +981,187 @@ pub fn fields(pane: Pane, locale: Locale) -> Vec<Field> {
                 ),
             },
             choice!(
-                "Bibliography tool",
+                S::EnBibTool.text(locale),
                 "",
                 "compileDefaults",
-                &[("auto", "Auto"), ("bibtex", "BibTeX"), ("biber", "Biber")],
+                &[
+                    ("auto", S::Auto),
+                    ("bibtex", S::NameBibTeX),
+                    ("biber", S::NameBiber)
+                ],
                 compile_defaults.bib_tool
             ),
             toggle!(
-                "Fast draft mode",
-                "Images as boxes, for quicker compiles",
+                S::EnDraft.text(locale),
+                S::EnDraftHelp.text(locale),
                 "compileDefaults",
                 compile_defaults.draft
             ),
             toggle!(
-                "Precompile the preamble",
-                "pdfLaTeX keeps the preamble ready between compiles",
+                S::EnPrecompile.text(locale),
+                S::EnPrecompileHelp.text(locale),
                 "compileDefaults",
                 compile_defaults.precompile
             ),
             toggle!(
-                "Syntax check before compiling",
-                "TeXLab’s first error is shown before a compile starts",
+                S::EnSyntaxCheck.text(locale),
+                S::EnSyntaxCheckHelp.text(locale),
                 "compileDefaults",
                 compile_defaults.syntax_check
             ),
-            heading("Show live output while compiling"),
+            heading(S::EnLiveHeading.text(locale)),
             toggle!(
-                "Live output: Tectonic",
-                "The compile’s output in the PDF’s place while it runs",
+                S::EnLiveTectonic.text(locale),
+                S::EnLiveTectonicHelp.text(locale),
                 "liveOutput",
                 live_output.tectonic
             ),
             toggle!(
-                "Live output: pdfLaTeX",
+                S::EnLivePdfLaTeX.text(locale),
                 "",
                 "liveOutput",
                 live_output.pdflatex
             ),
             toggle!(
-                "Live output: XeLaTeX",
+                S::EnLiveXeLaTeX.text(locale),
                 "",
                 "liveOutput",
                 live_output.xelatex
             ),
             toggle!(
-                "Live output: LuaLaTeX",
+                S::EnLiveLuaLaTeX.text(locale),
                 "",
                 "liveOutput",
                 live_output.lualatex
             ),
             toggle!(
-                "Live output: Latexmk",
+                S::EnLiveLatexmk.text(locale),
                 "",
                 "liveOutput",
                 live_output.latexmk
             ),
             toggle!(
-                "Live output: Markdown through LaTeX",
+                S::EnLiveMarkdown.text(locale),
                 "",
                 "liveOutput",
                 live_output.markdown
             ),
-            heading("TeX installation"),
+            heading(S::EnTexInstall.text(locale)),
             text!(
-                "TeX folder",
-                "A second TeX installation’s folder, tried first by every compile",
+                S::EnTexFolder.text(locale),
+                S::EnTexFolderHelp.text(locale),
                 "texFolder",
-                "None",
+                S::None.text(locale),
                 tex_folder
             ),
             text!(
-                "xjyutping folder",
-                "Your own copy of the xjyutping package, used in place of the built-in one",
+                S::EnXjyutping.text(locale),
+                S::EnXjyutpingHelp.text(locale),
                 "xjyutpingFolder",
-                "Built in",
+                S::BuiltIn.text(locale),
                 xjyutping_folder
             ),
             section(
-                "Biber for Tectonic",
-                "The built-in Tectonic runs it for biblatex with Biber",
+                S::EnBiber.text(locale),
+                S::EnBiberHelp.text(locale),
                 &[],
                 Section::Biber,
             ),
             heading("Typst"),
             section(
-                "Typst version",
-                "The built-in Typst, or one you downloaded",
+                S::EnTypstVersion.text(locale),
+                S::EnTypstVersionHelp.text(locale),
                 &["compileDefaults"],
                 Section::Typst,
             ),
             heading("Markdown"),
             choice!(
-                "Markdown PDF engine",
-                "How Markdown becomes a PDF",
+                S::EnMdEngine.text(locale),
+                S::EnMdEngineHelp.text(locale),
                 "compileDefaults",
-                &[("latex", "Through LaTeX"), ("typst", "Through Typst")],
+                &[("latex", S::EnThroughLaTeX), ("typst", S::EnThroughTypst)],
                 compile_defaults.markdown_engine
             ),
-            section("Pandoc", "Markdown’s converter", &[], Section::Pandoc),
+            section("Pandoc", S::EnPandocHelp.text(locale), &[], Section::Pandoc),
         ],
         Pane::Language => vec![
             toggle!(
-                "Check spelling as you type",
-                "In the languages listed below",
+                S::LaSpellCheck.text(locale),
+                S::LaSpellCheckHelp.text(locale),
                 "spellCheck",
                 spell_check
             ),
             section(
-                "Languages",
-                "The first is the fallback for text in no other",
+                S::LaLanguages.text(locale),
+                S::LaLanguagesHelp.text(locale),
                 &["languages"],
                 Section::Languages,
             ),
-            heading("Grammar"),
+            heading(S::LaGrammar.text(locale)),
             choice!(
-                "English grammar",
-                "What checks English grammar",
+                S::LaEnglishGrammar.text(locale),
+                S::LaEnglishGrammarHelp.text(locale),
                 "englishGrammar",
                 &[
-                    ("harper", "Harper (on this computer)"),
-                    ("languagetool", "LanguageTool")
+                    ("harper", S::LaHarper),
+                    ("languagetool", S::NameLanguageTool)
                 ],
                 english_grammar
             ),
             toggle!(
-                "Include style suggestions",
-                "Long sentences, wordiness and readability besides grammar",
+                S::LaStyle.text(locale),
+                S::LaStyleHelp.text(locale),
                 "grammarStyle",
                 grammar_style
             ),
             choice!(
-                "Serial (Oxford) comma",
+                S::LaOxford.text(locale),
                 "",
                 "oxfordComma",
                 &[
-                    ("avoid", "Flag it"),
-                    ("require", "Require it"),
-                    ("off", "Leave it")
+                    ("avoid", S::LaOxfordFlag),
+                    ("require", S::LaOxfordRequire),
+                    ("off", S::LaOxfordLeave)
                 ],
                 oxford_comma
             ),
             section(
                 "LanguageTool",
-                "A LanguageTool server on this computer",
+                S::LaLanguageToolHelp.text(locale),
                 &[],
                 Section::LanguageTool,
             ),
             section(
-                "Your dictionary",
-                "Words never marked as misspelt",
+                S::LaDictionary.text(locale),
+                S::LaDictionaryHelp.text(locale),
                 &[],
                 Section::Dictionary,
             ),
         ],
         Pane::Snippets => vec![section(
-            "Snippets",
-            "Type a trigger then Tab, or pick one from Insert",
+            S::PaneSnippets.text(locale),
+            S::SnSnippetsHelp.text(locale),
             &["snippets"],
             Section::Snippets,
         )],
         Pane::Composer => {
             let mut rows = vec![
-                heading("Canvas"),
+                heading(S::CoCanvas.text(locale)),
                 choice!(
-                    "Background",
-                    "Every canvas’s grid",
+                    S::CoBackground.text(locale),
+                    S::CoBackgroundHelp.text(locale),
                     "composerGrid",
                     &[
-                        ("dots", "Dots"),
-                        ("major-dots", "Dots, every Nth larger"),
-                        ("major-lines", "Dots and lines"),
-                        ("lines", "Lines")
+                        ("dots", S::CoDots),
+                        ("major-dots", S::CoMajorDots),
+                        ("major-lines", S::CoDotsLines),
+                        ("lines", S::CoLines)
                     ],
                     composer_grid
                 ),
                 Field {
-                    label: "Grid every",
-                    help: "Every Nth dot is larger or joined by a line",
+                    label: S::CoGridEvery.text(locale),
+                    help: S::CoGridEveryHelp.text(locale),
                     keys: &["composerGridEvery"],
                     kind: Kind::Number {
                         get: |s| f64::from(s.composer_grid_every),
@@ -1172,78 +1177,93 @@ pub fn fields(pane: Pane, locale: Locale) -> Vec<Field> {
                     },
                 },
                 toggle!(
-                    "Dark canvas",
-                    "Every canvas is dark whatever the app’s theme; the PDF prints the same",
+                    S::CoDark.text(locale),
+                    S::CoDarkHelp.text(locale),
                     "composerDark",
                     composer_dark
                 ),
                 toggle!(
-                    "Minimap",
-                    "A small overview of the whole drawing in a corner",
+                    S::CoMinimap.text(locale),
+                    S::CoMinimapHelp.text(locale),
                     "composerMinimap",
                     composer_minimap
                 ),
                 section(
-                    "Tool keys",
-                    "Work while the pointer is over the drawing",
+                    S::CoToolKeys.text(locale),
+                    S::CoToolKeysHelp.text(locale),
                     &[],
                     Section::ToolKeys,
                 ),
-                heading("New drawings"),
+                heading(S::CoNewDrawings.text(locale)),
                 toggle!(
-                    "Symbols from other packages",
-                    "A Symbol sets… button for other kinds of symbol in a drawing",
+                    S::CoMixSets.text(locale),
+                    S::CoMixSetsHelp.text(locale),
                     "composerMixSets",
                     composer_mix_sets
                 ),
                 choice!(
-                    "Bending moment diagrams",
+                    S::CoMoments.text(locale),
                     "",
                     "composerMoments",
-                    &[
-                        ("tension", "Tension side (sagging below)"),
-                        ("positive", "Positive up")
-                    ],
+                    &[("tension", S::CoTensionSide), ("positive", S::CoPositiveUp)],
                     composer_moments
                 ),
                 choice!(
-                    "Mohr’s circle shear axis",
+                    S::CoMohr.text(locale),
                     "",
                     "composerMohrShear",
                     &[
-                        ("down", "τ positive downward"),
-                        ("clockwise-above", "Clockwise shear plotted above"),
-                        ("up", "τ positive upward")
+                        ("down", S::CoTauDown),
+                        ("clockwise-above", S::CoClockwiseAbove),
+                        ("up", S::CoTauUp)
                     ],
                     composer_mohr_shear
                 ),
                 choice!(
-                    "Vector names",
-                    "How a new vector diagram writes a vector’s name",
+                    S::CoVectorNames.text(locale),
+                    S::CoVectorNamesHelp.text(locale),
                     "composerVectorNotation",
                     &[
-                        ("bold", "Bold, \\mathbf{a}"),
-                        ("vec", "Arrow, \\vec{a}"),
-                        ("arrow", "Long arrow, \\overrightarrow{OA}"),
-                        ("vv", "esvect, \\vv{a}")
+                        ("bold", S::CoVecBold),
+                        ("vec", S::CoVecArrow),
+                        ("arrow", S::CoVecLongArrow),
+                        ("vv", S::CoVecEsvect)
                     ],
                     composer_vector_notation
                 ),
                 toggle!(
-                    "Write units with siunitx",
-                    "10 kN as \\qty{10}{\\kilo\\newton}; not in Typst or Mermaid drawings",
+                    S::CoSiUnits.text(locale),
+                    S::CoSiUnitsHelp.text(locale),
                     "composerSiUnits",
                     composer_si_units
                 ),
-                heading("Structure diagrams"),
+                heading(S::CoStructures.text(locale)),
             ];
-            rows.extend(diagram_look!("Axial force", "axial"));
-            rows.extend(diagram_look!("Shear force", "shear"));
-            rows.extend(diagram_look!("Bending moment", "moment"));
-            rows.push(heading("University styles"));
+            rows.extend(diagram_look!(
+                locale,
+                CoAxial,
+                CoAxialFill,
+                CoAxialOpacity,
+                "axial"
+            ));
+            rows.extend(diagram_look!(
+                locale,
+                CoShear,
+                CoShearFill,
+                CoShearOpacity,
+                "shear"
+            ));
+            rows.extend(diagram_look!(
+                locale,
+                CoMoment,
+                CoMomentFill,
+                CoMomentOpacity,
+                "moment"
+            ));
+            rows.push(heading(S::CoUniStyles.text(locale)));
             rows.push(Field {
                 label: "MU Style",
-                help: "Hong Kong Metropolitan University’s symbols in the parts list",
+                help: S::CoMuStyleHelp.text(locale),
                 keys: &["composerStylesOff"],
                 kind: Kind::Toggle(
                     |s| !s.composer_styles_off.iter().any(|id| id == "mu"),
@@ -1259,93 +1279,93 @@ pub fn fields(pane: Pane, locale: Locale) -> Vec<Field> {
         }
         Pane::Projects => vec![
             choice!(
-                "Open Spectrum on",
+                S::PrOpenOn.text(locale),
                 "",
                 "openOn",
-                &[("home", "Home"), ("all", "All projects")],
+                &[("home", S::Home), ("all", S::PrAllProjects)],
                 open_on
             ),
             choice!(
-                "Project switcher opens at",
+                S::PrSwitcherAt.text(locale),
                 "",
                 "switcherOpensAt",
-                &[("home", "Home"), ("folder", "The project’s folder")],
+                &[("home", S::Home), ("folder", S::PrProjectFolder)],
                 switcher_opens_at
             ),
             section(
-                "Default folder for new projects",
-                "Empty for Documents/Spectrum; sync folders such as iCloud or OneDrive aren’t allowed",
+                S::PrDefaultFolder.text(locale),
+                S::PrDefaultFolderHelp.text(locale),
                 &["projectsDir"],
                 Section::ProjectsFolder,
             ),
             toggle!(
-                "Tidy other compilers’ working files",
-                "Moves .aux, .log and the like into .spectrum/tex-build when a project opens",
+                S::PrTidy.text(locale),
+                S::PrTidyHelp.text(locale),
                 "autoTidyAuxFiles",
                 auto_tidy_aux_files
             ),
             section(
-                "Opening files",
-                "The default app for each kind of file",
+                S::PrOpeningFiles.text(locale),
+                S::PrOpeningFilesHelp.text(locale),
                 &[],
                 Section::OpeningFiles,
             ),
-            heading("Your other computers"),
+            heading(S::PrOtherComputers.text(locale)),
             toggle!(
-                "Use the same settings on each computer",
-                "Through your settings repository on GitHub",
+                S::PrSyncSettings.text(locale),
+                S::PrSyncSettingsHelp.text(locale),
                 "syncSettings",
                 sync_settings
             ),
             section(
-                "This computer’s name",
-                "How your other computers name this one",
+                S::PrComputerName.text(locale),
+                S::PrComputerNameHelp.text(locale),
                 &[],
                 Section::ComputerName,
             ),
         ],
         Pane::Checkpoints => vec![
             toggle!(
-                "Save a checkpoint when a compile succeeds",
+                S::CpOnCompile.text(locale),
                 "",
                 "checkpointOnCompile",
                 checkpoint_on_compile
             ),
             toggle!(
-                "Warn me when a checkpoint fails to save",
+                S::CpNotice.text(locale),
                 "",
                 "checkpointNotice",
                 checkpoint_notice
             ),
             toggle!(
-                "Save a checkpoint before every change I apply",
-                "Not one per review",
+                S::CpEveryApply.text(locale),
+                S::CpEveryApplyHelp.text(locale),
                 "checkpointEveryApply",
                 checkpoint_every_apply
             ),
             section(
-                "Clearing out",
-                "Delete automatic checkpoints from the open project",
+                S::CpClearing.text(locale),
+                S::CpClearingHelp.text(locale),
                 &[],
                 Section::ClearCheckpoints,
             ),
         ],
         Pane::GitHub => vec![section(
-            "Account",
-            "Back up projects and keep your settings on GitHub",
+            S::GhAccount.text(locale),
+            S::GhAccountHelp.text(locale),
             &[],
             Section::GitHub,
         )],
         Pane::Providers => vec![section(
-            "Providers",
-            "Connect once with a key; keys stay in your keychain",
+            S::PaneProviders.text(locale),
+            S::PvSectionHelp.text(locale),
             &["llmProvider", "providerSaved", "llmEndpoint", "llmApiKey"],
             Section::Providers,
         )],
         Pane::Models => vec![
             section(
-                "Default models",
-                "The models each job uses; each may use another provider",
+                S::MoDefaults.text(locale),
+                S::MoDefaultsHelp.text(locale),
                 &[
                     "llmModel",
                     "reasoningEffort",
@@ -1362,209 +1382,189 @@ pub fn fields(pane: Pane, locale: Locale) -> Vec<Field> {
                 Section::Models,
             ),
             toggle!(
-                "Fill in prices from models.dev",
-                "Taken again every six hours; local models are never priced",
+                S::MoAutoPrices.text(locale),
+                S::MoAutoPricesHelp.text(locale),
                 "autoPrices",
                 auto_prices
             ),
             section(
-                "Prices",
-                "What you pay per million tokens, for the agent’s meter",
+                S::MoPrices.text(locale),
+                S::MoPricesHelp.text(locale),
                 &["modelPrices"],
                 Section::Prices,
             ),
         ],
         Pane::Agents => vec![
             section(
-                "Local agents",
-                "Claude Code, Codex and the other agents on this computer",
+                S::AgLocal.text(locale),
+                S::AgLocalHelp.text(locale),
                 &[],
                 Section::LocalAgents,
             ),
-            heading("Automations"),
+            heading(S::AgAutomations.text(locale)),
             toggle!(
-                "Compile after applying changes",
-                "Once an agent’s changes are applied",
+                S::AgCompileAfter.text(locale),
+                S::AgCompileAfterHelp.text(locale),
                 "compileAfterApply",
                 compile_after_apply
             ),
             toggle!(
-                "Offer a fix when that compile fails",
+                S::AgOfferFix.text(locale),
                 "",
                 "offerFixAfterApply",
                 offer_fix_after_apply
             ),
             section(
-                "MCP servers",
-                "Tools the agents may call",
+                S::AgMcp.text(locale),
+                S::AgMcpHelp.text(locale),
                 &[],
                 Section::Mcp,
             ),
         ],
         Pane::Personas => vec![
             Field {
-                label: "Default instructions",
-                help: "What the assistant and the Spectrum agent are told while a chat has no persona",
+                label: S::PeDefaultInstructions.text(locale),
+                help: S::PeDefaultInstructionsHelp.text(locale),
                 keys: &["defaultInstructions"],
                 kind: Kind::LongText {
                     get: |s| s.default_instructions.clone(),
                     set: |s, v| s.default_instructions = v,
-                    placeholder: "None",
+                    placeholder: S::None.text(locale),
                 },
             },
             section(
-                "Personas",
-                "Picked per chat",
+                S::PanePersonas.text(locale),
+                S::PePickedPerChat.text(locale),
                 &["personas"],
                 Section::Personas,
             ),
         ],
         Pane::Skills => vec![section(
-            "Skills",
-            "What the agents know how to do",
+            S::PaneSkills.text(locale),
+            S::SkSectionHelp.text(locale),
             &[],
             Section::Skills,
         )],
         Pane::Search => vec![
             choice!(
-                "Default search",
-                "What the agents and the Research panel search the web with",
+                S::SeDefault.text(locale),
+                S::SeDefaultHelp.text(locale),
                 "searchProvider",
                 SEARCHES,
                 search_provider
             ),
-            heading("Search connections"),
+            heading(S::SeConnections.text(locale)),
             search_switch!(
-                "Model’s built-in web search",
-                "Native web search on supported OpenAI or Claude APIs; others use the connections below",
+                S::SeModelSearch.text(locale),
+                S::SeModelSearchHelp.text(locale),
                 "llm"
             ),
-            search_switch!(
-                "OpenAlex",
-                "Papers, preprints, books and theses with full details for BibTeX",
-                "openalex"
-            ),
+            search_switch!("OpenAlex", S::SeOpenAlexHelp.text(locale), "openalex"),
             search_switch!(
                 "Semantic Scholar",
-                "Papers in every field with authors, venue and DOI",
+                S::SeS2Help.text(locale),
                 "semanticscholar"
             ),
-            search_switch!(
-                "SerpApi",
-                "Google Scholar, Google or Baidu results",
-                "serpapi"
-            ),
-            search_switch!(
-                "Exa",
-                "Publication details for references, the web for chat",
-                "exa"
-            ),
-            search_switch!("Tavily", "Citable sources first, with dates", "tavily"),
-            search_switch!(
-                "Brave Search",
-                "Citable sources first for references",
-                "brave"
-            ),
-            search_switch!(
-                "DDGS",
-                "Google, Bing, DuckDuckGo and others through Python’s ddgs; no key",
-                "ddgs"
-            ),
+            search_switch!("SerpApi", S::SeSerpHelp.text(locale), "serpapi"),
+            search_switch!("Exa", S::SeExaHelp.text(locale), "exa"),
+            search_switch!("Tavily", S::SeTavilyHelp.text(locale), "tavily"),
+            search_switch!("Brave Search", S::SeBraveHelp.text(locale), "brave"),
+            search_switch!("DDGS", S::SeDdgsHelp.text(locale), "ddgs"),
             search_key_row!(
-                "OpenAlex API key (optional)",
-                "Raises the daily limit; the Research panel uses it too",
+                S::SeOpenAlexKey.text(locale),
+                S::SeOpenAlexKeyHelp.text(locale),
                 "openalex"
             ),
             search_key_row!(
-                "Semantic Scholar API key (optional)",
-                "Avoids the queue when Semantic Scholar is busy",
+                S::SeS2Key.text(locale),
+                S::SeS2KeyHelp.text(locale),
                 "semanticscholar"
             ),
             search_key_row!(
-                "SerpApi API key",
-                "For Google Scholar, Google and Baidu results",
+                S::SeSerpKey.text(locale),
+                S::SeSerpKeyHelp.text(locale),
                 "serpapi"
             ),
             search_key_row!(
-                "Exa API key",
-                "Publication details for references, the whole web for chat",
+                S::SeExaKey.text(locale),
+                S::SeExaKeyHelp.text(locale),
                 "exa"
             ),
             search_key_row!(
-                "Tavily API key",
-                "Citable sources first for references, ordinary web search for chat",
+                S::SeTavilyKey.text(locale),
+                S::SeTavilyKeyHelp.text(locale),
                 "tavily"
             ),
             search_key_row!(
-                "Brave Search API key",
-                "Citable sources first for references, ordinary web results for chat",
+                S::SeBraveKey.text(locale),
+                S::SeBraveKeyHelp.text(locale),
                 "brave"
             ),
             choice!(
-                "SerpApi engine",
+                S::SeSerpEngine.text(locale),
                 "",
                 "serpEngine",
                 &[
-                    ("google_scholar", "Google Scholar"),
-                    ("google", "Google"),
-                    ("baidu", "Baidu")
+                    ("google_scholar", S::NameGoogleScholar),
+                    ("google", S::NameGoogle),
+                    ("baidu", S::NameBaidu)
                 ],
                 serp_engine
             ),
-            heading("Research sources"),
+            heading(S::SeResearchSources.text(locale)),
             section(
-                "Pinned sources",
-                "The sources shown as pills in the Research panel",
+                S::SePinned.text(locale),
+                S::SePinnedHelp.text(locale),
                 &[],
                 Section::PinnedSources,
             ),
             text!(
-                "OpenAlex email",
-                "OpenAlex answers faster with an email",
+                S::SeOpenAlexEmail.text(locale),
+                S::SeOpenAlexEmailHelp.text(locale),
                 "openalexEmail",
                 "you@example.org",
                 openalex_email
             ),
             secret!(
-                "NCBI API key",
-                "For PubMed, more searches a second",
+                S::SeNcbiKey.text(locale),
+                S::SeNcbiKeyHelp.text(locale),
                 "ncbiKey",
                 ncbi_key
             ),
             text!(
-                "Unpaywall email",
-                "Unpaywall needs an email to find free copies",
+                S::SeUnpaywallEmail.text(locale),
+                S::SeUnpaywallEmailHelp.text(locale),
                 "unpaywallEmail",
                 "you@example.org",
                 unpaywall_email
             ),
-            heading("Search model"),
+            heading(S::SeSearchModel.text(locale)),
             text!(
-                "Search model",
-                "Empty for the main model",
+                S::SeSearchModel.text(locale),
+                S::SeSearchModelHelp.text(locale),
                 "searchModel",
-                "The main model",
+                S::SeMainModel.text(locale),
                 search_model
             ),
             text!(
-                "Search model endpoint",
+                S::SeEndpoint.text(locale),
                 "",
                 "searchEndpoint",
-                "The main model’s",
+                S::SeMainModels.text(locale),
                 search_endpoint
             ),
-            secret!("Search model key", "", "searchApiKey", search_api_key),
+            secret!(S::SeKey.text(locale), "", "searchApiKey", search_api_key),
         ],
         Pane::Zotero => vec![
             section(
-                "Zotero on this computer",
-                "Zotero 7 or later with Better BibTeX",
+                S::ZoOnComputer.text(locale),
+                S::ZoOnComputerHelp.text(locale),
                 &[],
                 Section::Zotero,
             ),
             toggle!(
-                "Suggest items from your Zotero library in \\cite completion",
-                "After the project’s own keys",
+                S::ZoCompletion.text(locale),
+                S::ZoCompletionHelp.text(locale),
                 "zoteroCompletion",
                 zotero_completion
             ),
@@ -1583,124 +1583,146 @@ pub const NOT_ROWS: &[&str] = &[
     "parserProtocol",
 ];
 
-/// The labels a section shows, for the search.
-pub fn section_labels(section: Section) -> Vec<String> {
-    let owned = |list: &[&str]| list.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+/// The labels a section shows, for the search, in `locale`'s words; names that are the same in
+/// every language (and a few en-AU words the search has always found) besides.
+#[allow(clippy::too_many_lines)] // one list a section
+pub fn section_labels(section: Section, locale: Locale) -> Vec<String> {
+    let words = |keys: &[S], names: &[&str]| {
+        keys.iter()
+            .map(|k| k.text(locale).to_owned())
+            .chain(names.iter().map(|n| (*n).to_owned()))
+            .collect::<Vec<_>>()
+    };
     match section {
         Section::Shortcuts | Section::ToolKeys => {
-            let mut labels = owned(&["Restore all defaults", "Fixed"]);
+            use super::shortcuts::{FIXED_WORDS, group_words, shortcut_label};
+            let mut labels = words(&[S::RestoreAll, S::Fixed], &[]);
             let diagram = section == Section::ToolKeys;
             for s in spectrum_editor::keymap::SHORTCUTS {
                 if (s.group == spectrum_editor::keymap::ShortcutGroup::Diagram) == diagram {
-                    labels.push(s.label.to_owned());
-                    labels.push(s.group.label().to_owned());
+                    labels.push(shortcut_label(s, locale).to_owned());
+                    labels.push(group_words(s.group).text(locale).to_owned());
                 }
             }
             if !diagram {
-                labels.extend(
-                    spectrum_editor::keymap::fixed_shortcuts(cfg!(target_os = "macos"))
-                        .iter()
-                        .map(|(l, _)| (*l).to_owned()),
-                );
+                labels.extend(FIXED_WORDS.iter().map(|k| k.text(locale).to_owned()));
             }
             labels
         }
-        Section::Proxy => owned(&["Proxy", "No proxy"]),
-        Section::Tools => owned(&["Check again", "TeX", "Biber", "Python"]),
-        Section::Folders => owned(&["App data", "Projects folder", "Logs"]),
-        Section::ProjectsFolder => owned(&["Choose…"]),
-        Section::About => owned(&[
-            "Version",
-            "Licences",
-            "Copy diagnostics",
-            "Check for updates",
-            "Show the setup page again",
-        ]),
-        Section::OpeningFiles => crate::default_apps::KINDS
+        Section::Proxy => words(&[S::Proxy, S::ProxyNone], &[]),
+        Section::Tools => words(&[S::CheckAgain], &["TeX", "Biber", "Python"]),
+        Section::Folders => words(&[S::AppData, S::ProjectsFolder, S::Logs], &[]),
+        Section::ProjectsFolder => words(&[S::ChooseMore], &[]),
+        Section::About => words(
+            &[
+                S::Licences,
+                S::CopyDiagnostics,
+                S::CheckUpdates,
+                S::SetupAgain,
+            ],
+            &["Version"],
+        ),
+        Section::OpeningFiles => super::opening::KIND_WORDS
             .iter()
-            .map(|k| format!("Open {} with Spectrum", k.name))
+            .map(|(switch, _, _)| switch.text(locale).to_owned())
             .chain(["Default app".to_owned()])
             .collect(),
-        Section::EditorColours => spectrum_theme::EditorTheme::ROLES
+        Section::EditorColours => super::lists::ROLE_WORDS
             .iter()
-            .map(|(_, label)| (*label).to_owned())
-            .chain(["Reset colours".to_owned()])
+            .chain([&S::ResetColours])
+            .map(|k| k.text(locale).to_owned())
             .collect(),
-        Section::Typst => owned(&["Typst", "Download", "Remove", "Tinymist", "Built in"]),
-        Section::Pandoc => owned(&["Pandoc", "Download"]),
-        Section::Biber => owned(&["Biber", "Tectonic", "biblatex", "Download", "Remove"]),
-        Section::Languages => owned(&[
-            "Add a language",
-            "Spelling",
-            "Download",
-            "Give this project its own list",
-            "Use my list",
-            "Remove unused dictionaries",
-        ]),
-        Section::LanguageTool => owned(&["Off", "On this computer", "Download", "Remove"]),
-        Section::Dictionary => owned(&["Add word", "Remove"]),
-        Section::Snippets => owned(&["Create snippet", "Trigger", "Works in", "Reset to defaults"]),
-        Section::ClearCheckpoints => owned(&["Delete automatic checkpoints"]),
-        Section::GitHub => owned(&[
-            "Sign in with GitHub",
-            "Token",
-            "Sign out",
-            "Your settings on GitHub",
-            "Keep my settings in a private repository",
-            "Sync settings now",
-        ]),
+        Section::Typst => words(
+            &[S::Download, S::Remove, S::BuiltIn],
+            &["Typst", "Tinymist"],
+        ),
+        Section::Pandoc => words(&[S::Download], &["Pandoc"]),
+        Section::Biber => words(
+            &[S::Download, S::Remove],
+            &["Biber", "Tectonic", "biblatex"],
+        ),
+        Section::Languages => words(
+            &[
+                S::AddLanguage,
+                S::PaneLanguage,
+                S::Download,
+                S::GiveOwnList,
+                S::UseMyList,
+                S::RemoveUnused,
+            ],
+            &["Spelling", "Remove unused dictionaries"],
+        ),
+        Section::LanguageTool => words(&[S::Off, S::OnThisComputer, S::Download, S::Remove], &[]),
+        Section::Dictionary => words(&[S::AddWord, S::Remove], &[]),
+        Section::Snippets => words(
+            &[S::CreateSnippet, S::WorksIn, S::ResetToDefaults],
+            &["Trigger"],
+        ),
+        Section::ClearCheckpoints => words(&[S::CpClearMenu], &[]),
+        Section::GitHub => words(
+            &[
+                S::SignInGitHub,
+                S::Token,
+                S::SignOut,
+                S::KeepSettingsRepo,
+                S::SyncSettingsNow,
+            ],
+            &["Your settings on GitHub"],
+        ),
         Section::Providers => {
-            let mut labels = owned(&[
-                "Connected",
-                "Available",
-                "API key",
-                "Endpoint",
-                "Region",
-                "Test connection",
-                "Connect",
-                "Disconnect",
-                "Custom endpoint",
-                "OpenAI-compatible",
-                "Keychain",
-            ]);
+            let mut labels = words(
+                &[
+                    S::Connected,
+                    S::Available,
+                    S::ApiKey,
+                    S::Endpoint,
+                    S::Region,
+                    S::TestConnection,
+                    S::Connect,
+                    S::Disconnect,
+                    S::CustomEndpoint,
+                    S::OpenAiCompatible,
+                ],
+                &["Keychain"],
+            );
             labels.extend(spectrum_ai::presets().iter().map(|p| p.name.to_owned()));
             labels
         }
-        Section::Models => owned(&[
-            "Main model",
-            "Quick model",
-            "Vision model",
-            "Reasoning effort",
-            "Models in the menus",
-            "Context",
-        ]),
-        Section::Prices => owned(&["Your price for", "Update now"]),
-        Section::LocalAgents => owned(&[
-            "Claude Code",
-            "Codex",
-            "OpenCode",
-            "Sandbox",
-            "Network access",
-        ]),
-        Section::Mcp => owned(&["Add server", "Command", "Remove"]),
-        Section::Personas => owned(&["Create persona", "Reset to defaults"]),
-        Section::Skills => owned(&[
-            "Create skill",
-            "Add folder",
-            "Share skills with other agents on this computer",
-            "This project",
-            "All projects",
-        ]),
+        Section::Models => words(
+            &[
+                S::MainModel,
+                S::QuickModel,
+                S::VisionModel,
+                S::ReasoningEffort,
+                S::ModelsInMenus,
+            ],
+            &["Context"],
+        ),
+        Section::Prices => words(&[S::UpdateNow], &["Your price for"]),
+        Section::LocalAgents => words(
+            &[S::Sandbox, S::NetworkAccess],
+            &["Claude Code", "Codex", "OpenCode"],
+        ),
+        Section::Mcp => words(&[S::AddServer, S::Remove], &["Command"]),
+        Section::Personas => words(&[S::CreatePersona, S::ResetToDefaults], &[]),
+        Section::Skills => words(
+            &[
+                S::SkCreate,
+                S::SkAddFolder,
+                S::SkShare,
+                S::ThisProject,
+                S::PrAllProjects,
+            ],
+            &[],
+        ),
         Section::PinnedSources => spectrum_references::research::sources::all_sources()
             .iter()
             .map(|s| s.name().to_owned())
             .collect(),
-        Section::Zotero => owned(&[
-            "Better BibTeX",
-            "Allow in Zotero",
-            "Project collections",
-            "Citing",
-        ]),
+        Section::Zotero => words(
+            &[S::AllowZotero],
+            &["Better BibTeX", "Project collections", "Citing"],
+        ),
         Section::ComputerName | Section::NotYet => Vec::new(),
     }
 }
@@ -1716,7 +1738,7 @@ pub fn index(pane: Pane, locale: Locale) -> Vec<(usize, String)> {
                 out.extend(options(locale).into_iter().map(|(_, label)| (ix, label)));
             }
             Kind::Section(section) => {
-                out.extend(section_labels(section).into_iter().map(|l| (ix, l)));
+                out.extend(section_labels(section, locale).into_iter().map(|l| (ix, l)));
             }
             _ => {}
         }

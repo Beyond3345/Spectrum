@@ -11,10 +11,13 @@ use gpui_kit::{
 use serde_json::{Value, json};
 use spectrum_core::UserNotice;
 use spectrum_editor::{Language, clean_snippets, default_snippets};
+use spectrum_i18n::settings::Key as S;
 use spectrum_theme::{EditorTheme, SpectrumTheme};
 use spectrum_ui::IconLabel as _;
 use spectrum_ui::input::Input;
-use spectrum_ui::{PillButton, Segmented, Tone, choice_menu, field_box, setting_row, toggle};
+use spectrum_ui::{
+    PillButton, Segmented, Tone, choice_menu, field_box, setting_row, toggle, tr, tr_fill,
+};
 use std::rc::Rc;
 
 const KIND_NAMES: [(Language, &str, &str); 3] = [
@@ -54,6 +57,32 @@ fn new_id(prefix: &str) -> String {
 }
 
 const TAG_COLOURS: [&str; 7] = ["blue", "green", "orange", "red", "yellow", "purple", "teal"];
+/// [`TAG_COLOURS`]' names.
+const TAG_WORDS: [S; 7] = [
+    S::AccentBlue,
+    S::AccentGreen,
+    S::AccentOrange,
+    S::AccentRed,
+    S::AccentYellow,
+    S::AccentPurple,
+    S::Teal,
+];
+
+/// `EditorTheme::ROLES`' labels, in its order.
+pub(crate) const ROLE_WORDS: [S; 12] = [
+    S::RoleBackground,
+    S::RoleText,
+    S::RoleGutter,
+    S::RoleActiveLine,
+    S::RoleSelection,
+    S::RoleCursor,
+    S::RoleCommands,
+    S::RoleComments,
+    S::RoleBrackets,
+    S::RoleMaths,
+    S::RoleArguments,
+    S::RoleEnvironments,
+];
 
 pub(crate) fn tag_colour(theme: &SpectrumTheme, name: &str) -> gpui_kit::Hsla {
     match name {
@@ -111,8 +140,8 @@ impl SettingsView {
                 .gap(px(6.))
                 .child(
                     Segmented::new("colours-mode")
-                        .item("Light")
-                        .item("Dark")
+                        .item(tr(cx, S::ThemeLight))
+                        .item(tr(cx, S::ThemeDark))
                         .selected(usize::from(dark))
                         .on_select(cx.listener(|this, ix: &usize, _, cx| {
                             this.state.dark_colours = *ix == 1;
@@ -121,7 +150,7 @@ impl SettingsView {
                         })),
                 )
                 .child(
-                    PillButton::secondary("colours-reset", "Reset colours")
+                    PillButton::secondary("colours-reset", tr(cx, S::ResetColours))
                         .disabled(own.is_empty())
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.change(
@@ -138,7 +167,7 @@ impl SettingsView {
                         })),
                 ),
         ));
-        for (ix, (key, label)) in EditorTheme::ROLES.iter().enumerate() {
+        for (ix, ((key, _), label)) in EditorTheme::ROLES.iter().zip(ROLE_WORDS).enumerate() {
             let key: &'static str = key;
             let theirs = base.get(ix).copied().unwrap_or_default();
             let mine = own.get(key).cloned().unwrap_or_default();
@@ -150,12 +179,9 @@ impl SettingsView {
                       cx: &mut Context<Self>| {
                     let text = text.trim().to_owned();
                     if !text.is_empty() && spectrum_theme::parse_hex(&text).is_none() {
-                        Self::say(
-                            window,
-                            cx,
-                            &UserNotice::new("That isn’t a colour", "Type it as #rrggbb."),
-                            Tone::Error,
-                        );
+                        let notice =
+                            UserNotice::new(tr(cx, S::NotAColour), tr(cx, S::NotAColourDetail));
+                        Self::say(window, cx, &notice, Tone::Error);
                         return;
                     }
                     v.change(
@@ -187,7 +213,7 @@ impl SettingsView {
             );
             out = out.child(setting_row(
                 theme,
-                *label,
+                tr(cx, label),
                 "",
                 false,
                 div()
@@ -242,12 +268,8 @@ impl SettingsView {
                 .await;
             let _ = this.update_in(cx, |this, window, cx| {
                 if let Err(err) = done {
-                    Self::say(
-                        window,
-                        cx,
-                        &UserNotice::new("Couldn’t change your dictionary", err.to_string()),
-                        Tone::Error,
-                    );
+                    let notice = UserNotice::new(tr(cx, S::CantChangeDictionary), err.to_string());
+                    Self::say(window, cx, &notice, Tone::Error);
                 }
                 this.forget_fields("dictionary-");
                 this.load_dictionary(cx);
@@ -271,9 +293,11 @@ impl SettingsView {
                 }
             },
         );
-        let input = self.input("dictionary-add", "", "Add word", false, commit, window, cx);
+        let placeholder = tr(cx, S::AddWord);
+        let input = self.input("dictionary-add", "", placeholder, false, commit, window, cx);
         let words = self.state.dictionary.clone().unwrap_or_default();
         let mut chips = div().flex().flex_wrap().gap(px(6.)).px(px(8.)).py(px(6.));
+        let locale = spectrum_ui::locale(cx);
         for (ix, word) in words.iter().enumerate() {
             let w = word.clone();
             chips = chips.child(
@@ -291,7 +315,11 @@ impl SettingsView {
                     .text_size(px(12.))
                     .child(word.clone())
                     .child(div().text_color(theme.text_tertiary).child("×"))
-                    .aria_button(format!("Remove {word}"))
+                    .aria_button(spectrum_i18n::Message::fill(
+                        S::RemoveWord,
+                        locale,
+                        &[("word", word)],
+                    ))
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.edit_dictionary(w.clone(), false, window, cx);
@@ -301,7 +329,7 @@ impl SettingsView {
         let help = if words.is_empty() {
             field.help.to_owned()
         } else {
-            format!("{} · click a word to remove it", field.help)
+            tr_fill(cx, S::DictionaryHelp, &[("help", &field.help)])
         };
         div()
             .child(setting_row(
@@ -340,12 +368,8 @@ impl SettingsView {
         let name = self.typed("snippet-name", cx).trim().to_owned();
         let body = self.typed("snippet-body", cx);
         if name.is_empty() || body.is_empty() || self.state.draft_kinds.is_empty() {
-            Self::say(
-                window,
-                cx,
-                &UserNotice::new("A snippet needs a name, a body and a kind of file", ""),
-                Tone::Error,
-            );
+            let notice = UserNotice::new(tr(cx, S::SnippetIncomplete), "");
+            Self::say(window, cx, &notice, Tone::Error);
             return;
         }
         let snippet = spectrum_editor::UserSnippet {
@@ -374,14 +398,14 @@ impl SettingsView {
         let list = self.snippets();
         let mut out = div().child(setting_row(
             theme,
-            "Snippets",
-            "Type a trigger then Tab, or pick one from Insert",
+            tr(cx, S::PaneSnippets),
+            tr(cx, S::SnSnippetsHelp),
             false,
             div()
                 .flex()
                 .gap(px(6.))
                 .child(
-                    PillButton::secondary("snippets-reset", "Reset to defaults").on_click(
+                    PillButton::secondary("snippets-reset", tr(cx, S::ResetToDefaults)).on_click(
                         cx.listener(|this, _, _, cx| {
                             this.save_snippets(&default_snippets(), cx);
                             this.state.snippet = None;
@@ -389,11 +413,11 @@ impl SettingsView {
                     ),
                 )
                 .child(
-                    PillButton::primary("snippets-new", "Create snippet").on_click(cx.listener(
-                        |this, _, _, cx| {
+                    PillButton::primary("snippets-new", tr(cx, S::CreateSnippet)).on_click(
+                        cx.listener(|this, _, _, cx| {
                             this.open_snippet(usize::MAX, cx);
-                        },
-                    )),
+                        }),
+                    ),
                 ),
         ));
         let editing = self.state.snippet;
@@ -434,14 +458,14 @@ impl SettingsView {
                     .child(
                         PillButton::secondary(
                             SharedString::from(format!("snippet-edit-{ix}")),
-                            "Edit",
+                            tr(cx, S::Edit),
                         )
                         .on_click(cx.listener(move |this, _, _, cx| this.open_snippet(ix, cx))),
                     )
                     .child(
                         PillButton::danger(
                             SharedString::from(format!("snippet-delete-{ix}")),
-                            "Delete",
+                            tr(cx, S::Delete),
                         )
                         .on_click(cx.listener(move |this, _, _, cx| {
                             let mut list = this.snippets();
@@ -474,7 +498,7 @@ impl SettingsView {
         let name = self.input(
             "snippet-name",
             snippet.map_or("", |s| s.name.as_str()),
-            "Name",
+            tr(cx, S::Name),
             false,
             nothing.clone(),
             window,
@@ -483,7 +507,7 @@ impl SettingsView {
         let trigger = self.input(
             "snippet-trigger",
             snippet.map_or("", |s| s.trigger.as_str()),
-            "Letters and digits",
+            tr(cx, S::LettersDigits),
             false,
             nothing.clone(),
             window,
@@ -492,11 +516,12 @@ impl SettingsView {
         let body = self.textarea(
             "snippet-body",
             snippet.map_or("", |s| s.body.as_str()),
-            "\\begin{figure}… with ${1:fields}",
+            tr(cx, S::SnippetBodyHint),
             nothing,
             window,
             cx,
         );
+        let works_in = tr(cx, S::WorksIn);
         let kinds = KIND_NAMES.iter().map(|(language, _, label)| {
             let language = *language;
             let on = self.state.draft_kinds.contains(&language);
@@ -550,7 +575,7 @@ impl SettingsView {
                         div()
                             .text_size(px(12.))
                             .text_color(theme.text_secondary)
-                            .child("Works in"),
+                            .child(works_in),
                     )
                     .children(kinds),
             )
@@ -561,16 +586,18 @@ impl SettingsView {
                     .justify_end()
                     .gap(px(6.))
                     .child(
-                        PillButton::secondary("snippet-cancel", "Cancel").on_click(cx.listener(
-                            |this, _, _, cx| {
+                        PillButton::secondary("snippet-cancel", tr(cx, S::Cancel)).on_click(
+                            cx.listener(|this, _, _, cx| {
                                 this.state.snippet = None;
                                 cx.notify();
-                            },
-                        )),
+                            }),
+                        ),
                     )
-                    .child(PillButton::primary("snippet-save", "Save").on_click(
-                        cx.listener(|this, _, window, cx| this.save_snippet(window, cx)),
-                    )),
+                    .child(
+                        PillButton::primary("snippet-save", tr(cx, S::Save)).on_click(
+                            cx.listener(|this, _, window, cx| this.save_snippet(window, cx)),
+                        ),
+                    ),
             )
             .into_any_element()
     }
@@ -591,12 +618,8 @@ impl SettingsView {
         let name = self.typed("persona-name", cx).trim().to_owned();
         let prompt = self.typed("persona-prompt", cx);
         if name.is_empty() {
-            Self::say(
-                window,
-                cx,
-                &UserNotice::new("A persona needs a name", ""),
-                Tone::Error,
-            );
+            let notice = UserNotice::new(tr(cx, S::PersonaNeedsName), "");
+            Self::say(window, cx, &notice, Tone::Error);
             return;
         }
         let id = list
@@ -622,14 +645,14 @@ impl SettingsView {
         let list = personas(&self.settings.personas);
         let mut out = div().child(setting_row(
             theme,
-            "Personas",
-            "Picked per chat; each tells the assistant and the agent how to work",
+            tr(cx, S::PanePersonas),
+            tr(cx, S::PersonasHelp),
             false,
             div()
                 .flex()
                 .gap(px(6.))
                 .child(
-                    PillButton::secondary("personas-reset", "Reset to defaults").on_click(
+                    PillButton::secondary("personas-reset", tr(cx, S::ResetToDefaults)).on_click(
                         cx.listener(|this, _, _, cx| {
                             // the starters back as they were, first, then the user's own (2.8's resetPersonas)
                             let starters = personas(&Value::Null);
@@ -644,11 +667,11 @@ impl SettingsView {
                     ),
                 )
                 .child(
-                    PillButton::primary("personas-new", "Create persona").on_click(cx.listener(
-                        |this, _, _, cx| {
+                    PillButton::primary("personas-new", tr(cx, S::CreatePersona)).on_click(
+                        cx.listener(|this, _, _, cx| {
                             this.open_persona(usize::MAX, cx);
-                        },
-                    )),
+                        }),
+                    ),
                 ),
         ));
         let editing = self.state.persona;
@@ -682,14 +705,14 @@ impl SettingsView {
                     .child(
                         PillButton::secondary(
                             SharedString::from(format!("persona-edit-{ix}")),
-                            "Edit",
+                            tr(cx, S::Edit),
                         )
                         .on_click(cx.listener(move |this, _, _, cx| this.open_persona(ix, cx))),
                     )
                     .child(
                         PillButton::danger(
                             SharedString::from(format!("persona-delete-{ix}")),
-                            "Delete",
+                            tr(cx, S::Delete),
                         )
                         .on_click(cx.listener(move |this, _, _, cx| {
                             let mut list = personas(&this.settings.personas);
@@ -729,7 +752,7 @@ impl SettingsView {
         let name = self.input(
             "persona-name",
             &text("name"),
-            "Name",
+            tr(cx, S::Name),
             false,
             nothing.clone(),
             window,
@@ -738,21 +761,12 @@ impl SettingsView {
         let prompt = self.textarea(
             "persona-prompt",
             &text("prompt"),
-            "Instructions",
+            tr(cx, S::Instructions),
             nothing,
             window,
             cx,
         );
-        let colours: Vec<SharedString> = TAG_COLOURS
-            .iter()
-            .map(|c| {
-                let mut name = (*c).to_owned();
-                if let Some(first) = name.get_mut(0..1) {
-                    first.make_ascii_uppercase();
-                }
-                SharedString::from(name)
-            })
-            .collect();
+        let colours: Vec<SharedString> = TAG_WORDS.iter().map(|w| tr(cx, *w).into()).collect();
         let selected = TAG_COLOURS
             .iter()
             .position(|c| *c == self.state.draft_colour);
@@ -801,16 +815,18 @@ impl SettingsView {
                     .justify_end()
                     .gap(px(6.))
                     .child(
-                        PillButton::secondary("persona-cancel", "Cancel").on_click(cx.listener(
-                            |this, _, _, cx| {
+                        PillButton::secondary("persona-cancel", tr(cx, S::Cancel)).on_click(
+                            cx.listener(|this, _, _, cx| {
                                 this.state.persona = None;
                                 cx.notify();
-                            },
-                        )),
+                            }),
+                        ),
                     )
-                    .child(PillButton::primary("persona-save", "Save").on_click(
-                        cx.listener(|this, _, window, cx| this.save_persona(window, cx)),
-                    )),
+                    .child(
+                        PillButton::primary("persona-save", tr(cx, S::Save)).on_click(
+                            cx.listener(|this, _, window, cx| this.save_persona(window, cx)),
+                        ),
+                    ),
             )
             .into_any_element()
     }

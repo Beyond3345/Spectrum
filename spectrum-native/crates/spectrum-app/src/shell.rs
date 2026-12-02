@@ -22,7 +22,10 @@ use gpui_kit::{
     ParentElement, Render, Styled, Subscription, Task, Window, div, prelude::*,
 };
 use spectrum_core::{AppPaths, AppSettings};
+use spectrum_i18n::shell::Key as K;
+use spectrum_i18n::{Locale, Message};
 use spectrum_theme::{ColourStyle, SidebarTab, SpectrumTheme, ThemeMode, ToolbarSlot, ToolsTab};
+use spectrum_ui::tr;
 use spectrum_ui::{
     Icon, PaletteEvent, PaletteItem, PaletteText, PaletteView, SpectrumIcon, shortcut_label,
 };
@@ -79,25 +82,25 @@ const ALL: &[ScreenKind] = &[
     ScreenKind::FirstRun,
 ];
 const WORKSPACE: &[ScreenKind] = &[ScreenKind::Workspace];
-const BIN_LABEL: &str = if cfg!(windows) {
-    "Move file to Recycle Bin…"
+const BIN_LABEL: K = if cfg!(windows) {
+    K::CmdMoveToRecycleBin
 } else {
-    "Move file to Bin…"
+    K::CmdMoveToBin
 };
 
 /// Every command, in the palette's order before anything is typed. Icons are the line set's
 /// (Blueprint 10); Bin and Refresh use the kit's Lucide, which the 92 don't cover.
 // one flat list, a row a command
 #[allow(clippy::too_many_lines)]
-pub fn commands() -> Vec<Command> {
-    let c = |label: &'static str,
-             section: &'static str,
+pub fn commands(locale: Locale) -> Vec<Command> {
+    let c = |label: K,
+             section: K,
              icon: Icon,
              tint: Tint,
              action: Box<dyn Action>,
              on: &'static [ScreenKind]| Command {
-        label: label.into(),
-        section,
+        label: label.text(locale).into(),
+        section: section.text(locale),
         icon,
         tint,
         action,
@@ -106,7 +109,7 @@ pub fn commands() -> Vec<Command> {
     let appearance = |label, action: Box<dyn Action>| {
         c(
             label,
-            "Appearance",
+            K::SectionAppearance,
             SpectrumIcon::Appearance.into(),
             Tint::Plain,
             action,
@@ -116,40 +119,40 @@ pub fn commands() -> Vec<Command> {
     let files = Tint::Tab(SidebarTab::Files);
     let mut all = vec![
         c(
-            "Go to a file",
-            "Files",
+            K::CmdGoToFile,
+            K::SectionFiles,
             SpectrumIcon::Search.into(),
             files,
             Box::new(QuickOpen),
             WORKSPACE,
         ),
         c(
-            "New file…",
-            "Files",
+            K::CmdNewFile,
+            K::SectionFiles,
             SpectrumIcon::FileText.into(),
             files,
             Box::new(NewFile),
             WORKSPACE,
         ),
         c(
-            "New folder…",
-            "Files",
+            K::CmdNewFolder,
+            K::SectionFiles,
             SpectrumIcon::Folder.into(),
             Tint::Plain,
             Box::new(NewFolder),
             WORKSPACE,
         ),
         c(
-            "Draw a diagram…",
-            "Insert",
+            K::CmdDrawDiagram,
+            K::SectionInsert,
             SpectrumIcon::Diagram.into(),
             Tint::Plain,
             Box::new(crate::actions::DrawDiagram),
             WORKSPACE,
         ),
         c(
-            "Rename file…",
-            "Files",
+            K::CmdRenameFile,
+            K::SectionFiles,
             SpectrumIcon::Editor.into(),
             Tint::Plain,
             Box::new(RenameFile),
@@ -157,175 +160,175 @@ pub fn commands() -> Vec<Command> {
         ),
         c(
             BIN_LABEL,
-            "Files",
+            K::SectionFiles,
             SpectrumIcon::Trash.into(),
             Tint::Plain,
             Box::new(MoveFileToBin),
             WORKSPACE,
         ),
         c(
-            "Refresh files",
-            "Files",
+            K::CmdRefreshFiles,
+            K::SectionFiles,
             SpectrumIcon::Refresh.into(),
             Tint::Plain,
             Box::new(RefreshFiles),
             WORKSPACE,
         ),
         c(
-            "Compile",
-            "Project",
+            K::CmdCompile,
+            K::SectionProject,
             SpectrumIcon::Compile.into(),
             Tint::Compile,
             Box::new(CompileProject),
             WORKSPACE,
         ),
         c(
-            "Compile the open document",
-            "Project",
+            K::CmdCompileOpen,
+            K::SectionProject,
             SpectrumIcon::Compile.into(),
             Tint::Compile,
             Box::new(CompileOpenDocument),
             WORKSPACE,
         ),
         c(
-            "Stop compiling",
-            "Project",
+            K::CmdStopCompile,
+            K::SectionProject,
             SpectrumIcon::Compile.into(),
             Tint::Compile,
             Box::new(StopCompile),
             WORKSPACE,
         ),
         c(
-            "Recompile from scratch",
-            "Project",
+            K::CmdRecompileFromScratch,
+            K::SectionProject,
             SpectrumIcon::Refresh.into(),
             Tint::Compile,
             Box::new(RecompileFromScratch),
             WORKSPACE,
         ),
         c(
-            "Recompile all",
-            "Project",
+            K::CmdRecompileAll,
+            K::SectionProject,
             SpectrumIcon::Refresh.into(),
             Tint::Compile,
             Box::new(RecompileAll),
             WORKSPACE,
         ),
         c(
-            "Save",
-            "Files",
+            K::Save,
+            K::SectionFiles,
             SpectrumIcon::FileText.into(),
             files,
             Box::new(SaveFile),
             WORKSPACE,
         ),
         c(
-            "Save checkpoint",
-            "Project",
+            K::CmdSaveCheckpoint,
+            K::SectionProject,
             SpectrumIcon::Checkpoint.into(),
             Tint::Plain,
             Box::new(SaveCheckpoint),
             WORKSPACE,
         ),
         c(
-            "Close tab",
-            "Files",
+            K::CmdCloseTab,
+            K::SectionFiles,
             SpectrumIcon::FileText.into(),
             Tint::Plain,
             Box::new(CloseTab),
             WORKSPACE,
         ),
         c(
-            "Show the editor only",
-            "View",
+            K::CmdShowEditorOnly,
+            K::SectionView,
             SpectrumIcon::LayoutEditor.into(),
             Tint::Plain,
             Box::new(ShowEditorOnly),
             WORKSPACE,
         ),
         c(
-            "Show the editor and PDF",
-            "View",
+            K::CmdShowEditorAndPdf,
+            K::SectionView,
             SpectrumIcon::LayoutSplit.into(),
             Tint::Plain,
             Box::new(ShowEditorAndPdf),
             WORKSPACE,
         ),
         c(
-            "Show the PDF only",
-            "View",
+            K::CmdShowPdfOnly,
+            K::SectionView,
             SpectrumIcon::LayoutPdf.into(),
             Tint::Plain,
             Box::new(ShowPdfOnly),
             WORKSPACE,
         ),
         c(
-            "Insert figure…",
-            "Insert",
+            K::CmdInsertFigure,
+            K::SectionInsert,
             SpectrumIcon::Figure.into(),
             Tint::Toolbar(ToolbarSlot::Figure),
             Box::new(InsertFigure),
             WORKSPACE,
         ),
         c(
-            "Insert table…",
-            "Insert",
+            K::CmdInsertTable,
+            K::SectionInsert,
             SpectrumIcon::Table.into(),
             Tint::Toolbar(ToolbarSlot::Table),
             Box::new(InsertTable),
             WORKSPACE,
         ),
         c(
-            "Show or hide the Tools panel",
-            "View",
+            K::CmdToggleTools,
+            K::SectionView,
             SpectrumIcon::Tools.into(),
             Tint::Toolbar(ToolbarSlot::Tools),
             Box::new(ToggleTools),
             WORKSPACE,
         ),
         c(
-            "Show or hide the Reference Helper",
-            "View",
+            K::CmdToggleReferences,
+            K::SectionView,
             SpectrumIcon::Cite.into(),
             Tint::Plain,
             Box::new(ToggleReferences),
             WORKSPACE,
         ),
         c(
-            "Check grammar",
-            "View",
+            K::CmdCheckGrammar,
+            K::SectionView,
             SpectrumIcon::Grammar.into(),
             Tint::Plain,
             Box::new(CheckGrammar),
             WORKSPACE,
         ),
         c(
-            "Show or hide Document Insights",
-            "View",
+            K::CmdToggleInsights,
+            K::SectionView,
             SpectrumIcon::Insights.into(),
             Tint::Plain,
             Box::new(ToggleInsights),
             WORKSPACE,
         ),
         c(
-            "Sync with GitHub",
-            "Project",
+            K::CmdSyncGithub,
+            K::SectionProject,
             SpectrumIcon::Github.into(),
             Tint::Plain,
             Box::new(SyncWithGitHub),
             WORKSPACE,
         ),
         c(
-            "Show or hide the sidebar",
-            "View",
+            K::CmdToggleSidebar,
+            K::SectionView,
             SpectrumIcon::Sidebar.into(),
             Tint::Plain,
             Box::new(ToggleSidebar),
             WORKSPACE,
         ),
         c(
-            "Show projects",
-            "App",
+            K::CmdShowProjects,
+            K::SectionApp,
             SpectrumIcon::Home.into(),
             Tint::Plain,
             Box::new(ShowProjects),
@@ -336,8 +339,8 @@ pub fn commands() -> Vec<Command> {
             ],
         ),
         c(
-            "Settings…",
-            "App",
+            K::Settings,
+            K::SectionApp,
             SpectrumIcon::Settings.into(),
             Tint::Plain,
             Box::new(ShowSettings),
@@ -348,53 +351,50 @@ pub fn commands() -> Vec<Command> {
             ],
         ),
         c(
-            "Check for updates",
-            "App",
+            K::CmdCheckUpdates,
+            K::SectionApp,
             SpectrumIcon::Download.into(),
             Tint::Plain,
             Box::new(CheckForUpdates),
             ALL,
         ),
         c(
-            "Show the setup page",
-            "App",
+            K::CmdShowSetup,
+            K::SectionApp,
             SpectrumIcon::Settings.into(),
             Tint::Plain,
             Box::new(ShowSetupPage),
             &[ScreenKind::Home, ScreenKind::Workspace],
         ),
         c(
-            "New project…",
-            "Projects",
+            K::CmdNewProject,
+            K::SectionProjects,
             SpectrumIcon::AllProjects.into(),
             Tint::Plain,
             Box::new(NewProject),
             &[ScreenKind::Home],
         ),
-        appearance("Use light appearance", Box::new(UseLightAppearance)),
-        appearance("Use dark appearance", Box::new(UseDarkAppearance)),
-        appearance("Use system appearance", Box::new(UseSystemAppearance)),
-        appearance("Use Spectrum colours", Box::new(UseSpectrumColours)),
-        appearance("Use Simple colours", Box::new(UseSimpleColours)),
-        appearance("Show theme preview", Box::new(ShowThemePreview)),
+        appearance(K::CmdLightAppearance, Box::new(UseLightAppearance)),
+        appearance(K::CmdDarkAppearance, Box::new(UseDarkAppearance)),
+        appearance(K::CmdSystemAppearance, Box::new(UseSystemAppearance)),
+        appearance(K::CmdSpectrumColours, Box::new(UseSpectrumColours)),
+        appearance(K::CmdSimpleColours, Box::new(UseSimpleColours)),
+        appearance(K::CmdThemePreview, Box::new(ShowThemePreview)),
     ];
     // CP1: one row per Settings pane and one per Tools tab, after the shell's own commands.
-    all.extend(settings_panes());
-    all.extend(tools_tabs());
+    all.extend(settings_panes(locale));
+    all.extend(tools_tabs(locale));
     all
 }
 
 /// Every Settings pane as a palette row: "Settings: Appearance" and so on, each opening Settings on
 /// that pane. Available wherever Settings can open.
-fn settings_panes() -> impl Iterator<Item = Command> {
+fn settings_panes(locale: Locale) -> impl Iterator<Item = Command> {
     crate::settings::catalogue::Pane::ALL
         .into_iter()
-        .map(|pane| Command {
-            label: Cow::Owned(format!(
-                "Settings: {}",
-                pane.name(spectrum_i18n::Locale::EnAu)
-            )),
-            section: "Settings",
+        .map(move |pane| Command {
+            label: Cow::Owned(K::CmdSettingsPane.fill(locale, &[("pane", &pane.name(locale))])),
+            section: K::SectionSettings.text(locale),
             icon: SpectrumIcon::Settings.into(),
             tint: Tint::Plain,
             action: Box::new(OpenSettingsPane { pane }),
@@ -408,10 +408,13 @@ fn settings_panes() -> impl Iterator<Item = Command> {
 
 /// Every Tools panel tab as a palette row: "Tools: Logs" and so on, each opening the panel on that
 /// tab. Only in a project, where the panel exists.
-fn tools_tabs() -> impl Iterator<Item = Command> {
-    ToolsTab::ALL.into_iter().map(|tab| Command {
-        label: Cow::Owned(format!("Tools: {}", tab.name())),
-        section: "Tools",
+fn tools_tabs(locale: Locale) -> impl Iterator<Item = Command> {
+    ToolsTab::ALL.into_iter().map(move |tab| Command {
+        label: Cow::Owned(K::CmdToolsTab.fill(
+            locale,
+            &[("tab", &crate::locale::tools_tab(tab).text(locale))],
+        )),
+        section: K::SectionTools.text(locale),
         icon: match tab {
             ToolsTab::Logs => SpectrumIcon::Logs,
             ToolsTab::Review => SpectrumIcon::Review,
@@ -426,8 +429,8 @@ fn tools_tabs() -> impl Iterator<Item = Command> {
 }
 
 /// The commands that make sense on `screen`.
-pub fn commands_for(screen: ScreenKind) -> Vec<Command> {
-    commands()
+pub fn commands_for(screen: ScreenKind, locale: Locale) -> Vec<Command> {
+    commands(locale)
         .into_iter()
         .filter(|c| c.on.contains(&screen))
         .collect()
@@ -729,7 +732,7 @@ impl ShellView {
             ScreenKind::Workspace => &["Spectrum Workspace FileTree"],
             ScreenKind::ThemePreview | ScreenKind::FirstRun => &["Spectrum"],
         };
-        let commands = commands_for(kind);
+        let commands = commands_for(kind, spectrum_ui::locale(cx));
         let theme = cx.global::<SpectrumTheme>();
         let items = commands
             .iter()
@@ -742,8 +745,8 @@ impl ShellView {
             .collect();
         let actions = commands.into_iter().map(|c| c.action).collect();
         let text = PaletteText {
-            placeholder: "Type a command",
-            empty: "No command has that name",
+            placeholder: tr(cx, K::PaletteCommandPlaceholder),
+            empty: tr(cx, K::PaletteCommandEmpty),
             icon: SpectrumIcon::ChevronRight.into(),
             paths: false,
         };
@@ -757,10 +760,10 @@ impl ShellView {
         };
         let (paths, items) = workspace
             .read(cx)
-            .quick_open_items(cx.global::<SpectrumTheme>());
+            .quick_open_items(cx.global::<SpectrumTheme>(), spectrum_ui::locale(cx));
         let text = PaletteText {
-            placeholder: "Type a file or heading, or > for a command",
-            empty: "No file or heading has that name",
+            placeholder: tr(cx, K::QuickOpenPlaceholder),
+            empty: tr(cx, K::QuickOpenEmpty),
             icon: SpectrumIcon::Search.into(),
             paths: true,
         };

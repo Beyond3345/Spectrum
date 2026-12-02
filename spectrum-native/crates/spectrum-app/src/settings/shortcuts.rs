@@ -8,14 +8,99 @@ use gpui_kit::{
     prelude::*, px,
 };
 use spectrum_editor::keymap::{
-    SHORTCUTS, ShortcutGroup, canonical, fixed_shortcuts, format_shortcut, from_keystroke,
-    shortcut, shortcut_key, shortcut_problem,
+    SHORTCUTS, Shortcut, ShortcutGroup, canonical, fixed_shortcuts, format_shortcut,
+    from_keystroke, shortcut, shortcut_key, shortcut_problem,
 };
+use spectrum_i18n::settings::Key as S;
+use spectrum_i18n::{Locale, Message as _};
 use spectrum_theme::SpectrumTheme;
-use spectrum_ui::{PillButton, key_tag, setting_heading, setting_row};
+use spectrum_ui::{PillButton, key_tag, setting_heading, setting_row, tr, tr_fill};
 use std::collections::BTreeMap;
 
 const MAC: bool = cfg!(target_os = "macos");
+
+/// A shortcut's words (`keymap::SHORTCUTS`' labels), by its id.
+pub(crate) fn shortcut_words(id: &str) -> Option<S> {
+    Some(match id {
+        "indent" => S::ScIndent,
+        "unindent" => S::ScUnindent,
+        "comment" => S::ScComment,
+        "moveUp" => S::ScMoveUp,
+        "moveDown" => S::ScMoveDown,
+        "copyUp" => S::ScCopyUp,
+        "copyDown" => S::ScCopyDown,
+        "deleteLine" => S::ScDeleteLine,
+        "bold" => S::ScBold,
+        "italic" => S::ScItalic,
+        "emph" => S::ScEmph,
+        "previewFigure" => S::ScPreviewFigure,
+        "nextMatch" => S::ScNextMatch,
+        "allMatches" => S::ScAllMatches,
+        "cursorAbove" => S::ScCursorAbove,
+        "cursorBelow" => S::ScCursorBelow,
+        "matchingBracket" => S::ScMatchingBracket,
+        "gotoLine" => S::ScGotoLine,
+        "fold" => S::ScFold,
+        "unfold" => S::ScUnfold,
+        "foldAll" => S::ScFoldAll,
+        "unfoldAll" => S::ScUnfoldAll,
+        "zoomIn" => S::ScZoomIn,
+        "zoomOut" => S::ScZoomOut,
+        "zoomWidth" => S::ScZoomWidth,
+        "zoomPage" => S::ScZoomPage,
+        "save" => S::ScSave,
+        "saveVersion" => S::ScSaveVersion,
+        "compile" => S::ScCompile,
+        "compileOpen" => S::ScCompileOpen,
+        "assistant" => S::ScAssistant,
+        "grammar" => S::ScGrammar,
+        "suggest" => S::ScSuggest,
+        "sidebar" => S::ScSidebar,
+        "viewEditor" => S::ScViewEditor,
+        "viewSplit" => S::ScViewSplit,
+        "viewPdf" => S::ScViewPdf,
+        "commandPalette" => S::ScCommandPalette,
+        "quickOpen" => S::ScQuickOpen,
+        "diagramWire" => S::ScDiagramWire,
+        "diagramMember" => S::ScDiagramMember,
+        "diagramTruss" => S::ScDiagramTruss,
+        "diagramPoint" => S::ScDiagramPoint,
+        "diagramVector" => S::ScDiagramVector,
+        _ => return None,
+    })
+}
+
+/// A group's heading.
+pub(crate) fn group_words(group: ShortcutGroup) -> S {
+    match group {
+        ShortcutGroup::Editing => S::GroupEditing,
+        ShortcutGroup::Selection => S::GroupSelection,
+        ShortcutGroup::Folding => S::GroupFolding,
+        ShortcutGroup::Pdf => S::GroupPdf,
+        ShortcutGroup::App => S::GroupApp,
+        ShortcutGroup::Diagram => S::GroupDiagram,
+    }
+}
+
+/// `keymap::fixed_shortcuts`' labels, in its order.
+pub(crate) const FIXED_WORDS: [S; 11] = [
+    S::FixFind,
+    S::FixFindNext,
+    S::FixFindPrevious,
+    S::FixUndo,
+    S::FixRedo,
+    S::Title,
+    S::FixFocusOut,
+    S::FixDefinition,
+    S::FixReferences,
+    S::FixRename,
+    S::FixFormatTypst,
+];
+
+/// A shortcut's label in the UI's language (its own words where it has none here).
+pub(crate) fn shortcut_label(s: &Shortcut, locale: Locale) -> &'static str {
+    shortcut_words(s.id).map_or(s.label, |k| k.text(locale))
+}
 
 /// What a recorded binding does to the overrides: `None` removes the override (back to the default).
 pub(crate) fn record(
@@ -40,20 +125,17 @@ pub(crate) fn clash(
     overrides: &BTreeMap<String, String>,
     id: &str,
     mac: bool,
-) -> Option<&'static str> {
+) -> Option<&'static Shortcut> {
     let me = shortcut(id)?;
     let key = canonical(&shortcut_key(overrides, id, mac), mac);
     if key.is_empty() {
         return None;
     }
-    SHORTCUTS
-        .iter()
-        .find(|s| {
-            s.id != id
-                && (s.group == ShortcutGroup::Diagram) == (me.group == ShortcutGroup::Diagram)
-                && canonical(&shortcut_key(overrides, s.id, mac), mac) == key
-        })
-        .map(|s| s.label)
+    SHORTCUTS.iter().find(|s| {
+        s.id != id
+            && (s.group == ShortcutGroup::Diagram) == (me.group == ShortcutGroup::Diagram)
+            && canonical(&shortcut_key(overrides, s.id, mac), mac) == key
+    })
 }
 
 impl SettingsView {
@@ -116,6 +198,7 @@ impl SettingsView {
         cx.notify();
     }
 
+    #[allow(clippy::too_many_lines)] // the groups, their keys and the fixed ones, as drawn
     pub(super) fn shortcuts_section(
         &mut self,
         tool_keys: bool,
@@ -134,14 +217,15 @@ impl SettingsView {
             ]
         };
         let overrides = self.settings.shortcuts.clone();
+        let locale = spectrum_ui::locale(cx);
         let mut out = div().flex().flex_col();
         if !tool_keys {
             out = out.child(setting_row(
                 theme,
-                "Keyboard shortcuts",
-                "Click a shortcut and press the new keys. Delete removes it; Escape cancels.",
+                tr(cx, S::KeyboardShortcuts),
+                tr(cx, S::KeyboardShortcutsHelp),
                 false,
-                PillButton::secondary("shortcuts-restore", "Restore all defaults")
+                PillButton::secondary("shortcuts-restore", tr(cx, S::RestoreAll))
                     .disabled(overrides.is_empty())
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.change(|s| s.shortcuts.clear(), cx);
@@ -150,23 +234,29 @@ impl SettingsView {
         }
         for group in groups {
             if !tool_keys {
-                out = out.child(setting_heading(theme, group.label()));
+                out = out.child(setting_heading(theme, tr(cx, group_words(*group))));
             }
             for s in SHORTCUTS.iter().filter(|s| s.group == *group) {
                 let id = s.id;
                 let key = shortcut_key(&overrides, id, MAC);
                 let recording = self.state.recording == Some(id);
                 let shown: SharedString = if recording {
-                    "Press keys…".into()
+                    tr(cx, S::PressKeys).into()
                 } else if key.is_empty() {
-                    "None".into()
+                    tr(cx, S::None).into()
                 } else {
                     format_shortcut(&key, MAC).into()
                 };
                 let note = match &self.state.record_problem {
                     Some((pid, problem)) if pid == id && recording => problem.clone(),
                     _ => clash(&overrides, id, MAC)
-                        .map(|other| format!("Also used for {other}"))
+                        .map(|other| {
+                            tr_fill(
+                                cx,
+                                S::AlsoUsedFor,
+                                &[("other", &shortcut_label(other, locale))],
+                            )
+                        })
                         .unwrap_or_default(),
                 };
                 let changed = overrides.contains_key(id);
@@ -211,10 +301,15 @@ impl SettingsView {
                             this.start_recording(id, cx);
                         }
                     }));
+                let label = shortcut_label(s, locale);
+                // a tool key without its kind of drawing ("Structures: ")
                 let label = if tool_keys {
-                    s.label.rsplit(": ").next().unwrap_or(s.label)
+                    label
+                        .rsplit([':', '：'])
+                        .next()
+                        .map_or(label, str::trim_start)
                 } else {
-                    s.label
+                    label
                 };
                 // a clash or a refusal is said in words under the label, and the row is tinted
                 let flagged = !note.is_empty();
@@ -222,11 +317,11 @@ impl SettingsView {
             }
         }
         if !tool_keys {
-            out = out.child(setting_heading(theme, "Fixed"));
-            for (label, key) in fixed_shortcuts(MAC) {
+            out = out.child(setting_heading(theme, tr(cx, S::Fixed)));
+            for ((_, key), words) in fixed_shortcuts(MAC).into_iter().zip(FIXED_WORDS) {
                 out = out.child(setting_row(
                     theme,
-                    label,
+                    tr(cx, words),
                     "",
                     false,
                     key_tag(theme, format_shortcut(key, MAC)),

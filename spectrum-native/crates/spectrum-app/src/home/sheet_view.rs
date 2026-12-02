@@ -6,8 +6,10 @@ use gpui_kit::{
     AnyElement, Context, IntoElement, ParentElement, Styled, Window, div, prelude::*, px,
 };
 use spectrum_core::folders::Item;
+use spectrum_i18n::shell::Key as K;
 use spectrum_theme::SpectrumTheme;
 use spectrum_ui::{PillButton, Segmented, SpectrumIcon, dot, icon, sheet, sheet_actions};
+use spectrum_ui::{tr, tr_fill};
 
 impl HomeView {
     fn move_rows(
@@ -25,7 +27,8 @@ impl HomeView {
                 Item::Project(_) => None,
             })
             .collect();
-        let mut order: Vec<(Option<String>, String, usize)> = vec![(None, "Home".into(), 0)];
+        let mut order: Vec<(Option<String>, String, usize)> =
+            vec![(None, tr(cx, K::PlaceHome).into(), 0)];
         while let Some((parent, depth)) = stack.pop() {
             for f in self.tree.children(parent.as_deref()).into_iter().rev() {
                 if moving.iter().any(|m| self.tree.is_within(&f.id, m)) {
@@ -105,11 +108,12 @@ impl HomeView {
             Sheet::Convert { view, .. } => view.clone().into_any_element(),
             Sheet::Prompt(what, input) => {
                 let (title, ok) = match what {
-                    PromptFor::NewFolder(_) => ("New folder", "Create"),
-                    PromptFor::RenameFolder(_) => ("Rename folder", "Rename"),
-                    PromptFor::RenameProject(_) => ("Rename project", "Rename"),
-                    PromptFor::RenameTag(_) => ("Rename tag", "Rename"),
+                    PromptFor::NewFolder(_) => (K::TipNewFolder, K::Create),
+                    PromptFor::RenameFolder(_) => (K::RenameFolder, K::Rename),
+                    PromptFor::RenameProject(_) => (K::RenameProject, K::Rename),
+                    PromptFor::RenameTag(_) => (K::RenameTag, K::Rename),
                 };
+                let (title, ok) = (tr(cx, title), tr(cx, ok));
                 sheet(
                     "prompt-sheet",
                     theme,
@@ -119,9 +123,12 @@ impl HomeView {
                     div()
                         .child(body(vec![field(theme, input).into_any_element()]))
                         .child(sheet_actions([
-                            PillButton::secondary("prompt-cancel", "Cancel")
-                                .on_click(cancel)
-                                .into_any_element(),
+                            PillButton::secondary(
+                                "prompt-cancel",
+                                tr(cx, spectrum_i18n::ui::Key::Cancel),
+                            )
+                            .on_click(cancel)
+                            .into_any_element(),
                             PillButton::primary("prompt-ok", ok)
                                 .on_click(cx.listener(|this, _, w, cx| this.finish_prompt(w, cx)))
                                 .into_any_element(),
@@ -180,17 +187,20 @@ impl HomeView {
                     "tags-sheet",
                     theme,
                     380.,
-                    format!("Tags for “{}”", p.name),
+                    tr_fill(cx, K::TagsFor, &[("name", &p.name)]),
                     dismiss,
                     div()
                         .child(body(vec![
                             div().flex().flex_col().children(rows).into_any_element(),
                             field(theme, input).into_any_element(),
-                            caption(theme, "Type a new tag and press Return.").into_any_element(),
+                            caption(theme, tr(cx, K::TypeNewTag)).into_any_element(),
                         ]))
-                        .child(sheet_actions([PillButton::primary("tags-done", "Done")
-                            .on_click(cancel)
-                            .into_any_element()])),
+                        .child(sheet_actions([PillButton::primary(
+                            "tags-done",
+                            tr(cx, K::Done),
+                        )
+                        .on_click(cancel)
+                        .into_any_element()])),
                 )
                 .into_any_element()
             }
@@ -198,7 +208,7 @@ impl HomeView {
                 "move-sheet",
                 theme,
                 380.,
-                "Move to folder",
+                tr(cx, K::MoveToFolder),
                 dismiss,
                 div()
                     .child(
@@ -211,7 +221,7 @@ impl HomeView {
                     )
                     .child(sheet_actions([PillButton::secondary(
                         "move-cancel",
-                        "Cancel",
+                        tr(cx, spectrum_i18n::ui::Key::Cancel),
                     )
                     .on_click(cancel)
                     .into_any_element()])),
@@ -242,9 +252,9 @@ impl HomeView {
                     .or_else(|| {
                         new.universe
                             .as_ref()
-                            .map(|u| format!("{} (Typst Universe)", u.name))
+                            .map(|u| tr_fill(cx, K::UniverseTemplate, &[("name", &u.name)]))
                     })
-                    .unwrap_or_else(|| "Blank project".into());
+                    .unwrap_or_else(|| tr(cx, K::BlankProjectName).into());
                 let row = |label: &'static str, value: String, button: AnyElement| {
                     div()
                         .flex()
@@ -253,7 +263,9 @@ impl HomeView {
                         .text_size(px(13.))
                         .child(
                             div()
-                                .w(px(76.))
+                                .flex_none()
+                                .min_w(px(76.))
+                                .whitespace_nowrap()
                                 .text_color(theme.text_tertiary)
                                 .child(label),
                         )
@@ -265,7 +277,7 @@ impl HomeView {
                     "new-sheet",
                     theme,
                     480.,
-                    "New project",
+                    tr(cx, K::NewProjectTitle),
                     dismiss,
                     div()
                         .child(body(vec![
@@ -277,25 +289,28 @@ impl HomeView {
                                 .text_size(px(13.))
                                 .child(
                                     div()
-                                        .w(px(76.))
+                                        .flex_none()
+                                        .min_w(px(76.))
+                                        .whitespace_nowrap()
                                         .text_color(theme.text_tertiary)
-                                        .child("Write in"),
+                                        .child(tr(cx, K::WriteIn)),
                                 )
                                 .child(kinds)
                                 .into_any_element(),
                             row(
-                                "Template",
+                                tr(cx, K::TemplateRow),
                                 template,
-                                PillButton::secondary("new-choose", "Choose…")
-                                    .on_click(
-                                        cx.listener(|this, _, w, cx| this.open_gallery(w, cx)),
-                                    )
-                                    .into_any_element(),
+                                PillButton::secondary(
+                                    "new-choose",
+                                    tr(cx, spectrum_i18n::ui::Key::Choose),
+                                )
+                                .on_click(cx.listener(|this, _, w, cx| this.open_gallery(w, cx)))
+                                .into_any_element(),
                             ),
                             row(
-                                "Where",
+                                tr(cx, K::Where),
                                 tilde(&new.parent),
-                                PillButton::secondary("new-where", "Change…")
+                                PillButton::secondary("new-where", tr(cx, K::Change))
                                     .on_click(cx.listener(|this, _, window, cx| {
                                         this.pick_folder(window, cx, |this, folder, _, cx| {
                                             if let Some(Sheet::New(new)) = &mut this.sheet {
@@ -308,10 +323,13 @@ impl HomeView {
                             ),
                         ]))
                         .child(sheet_actions([
-                            PillButton::secondary("new-cancel", "Cancel")
-                                .on_click(cancel)
-                                .into_any_element(),
-                            PillButton::primary("new-create", "Create")
+                            PillButton::secondary(
+                                "new-cancel",
+                                tr(cx, spectrum_i18n::ui::Key::Cancel),
+                            )
+                            .on_click(cancel)
+                            .into_any_element(),
+                            PillButton::primary("new-create", tr(cx, K::Create))
                                 .on_click(cx.listener(|this, _, w, cx| this.create_new(w, cx)))
                                 .into_any_element(),
                         ])),
@@ -322,24 +340,27 @@ impl HomeView {
                 "arxiv-sheet",
                 theme,
                 440.,
-                "From arXiv",
+                tr(cx, K::FromArxivTitle),
                 dismiss,
                 div()
                     .child(body(vec![
                         field(theme, input).into_any_element(),
                         caption(
                             theme,
-                            status.clone().unwrap_or_else(|| {
-                                "An ID such as 2401.01234, or the paper’s arXiv link.".into()
-                            }),
+                            status
+                                .clone()
+                                .unwrap_or_else(|| tr(cx, K::ArxivHint).into()),
                         )
                         .into_any_element(),
                     ]))
                     .child(sheet_actions([
-                        PillButton::secondary("arxiv-cancel", "Cancel")
-                            .on_click(cancel)
-                            .into_any_element(),
-                        PillButton::primary("arxiv-ok", "Import")
+                        PillButton::secondary(
+                            "arxiv-cancel",
+                            tr(cx, spectrum_i18n::ui::Key::Cancel),
+                        )
+                        .on_click(cancel)
+                        .into_any_element(),
+                        PillButton::primary("arxiv-ok", tr(cx, K::Import))
                             .disabled(task.is_some())
                             .on_click(cx.listener(|this, _, w, cx| this.start_arxiv(w, cx)))
                             .into_any_element(),

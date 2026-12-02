@@ -39,25 +39,6 @@ pub const KINDS: [Kind; 5] = [
     },
 ];
 
-/// `.tex and .ltx`; `.sty, .cls and .clo`.
-pub fn dotted(exts: &[&str]) -> String {
-    let names: Vec<String> = exts.iter().map(|e| format!(".{e}")).collect();
-    match names.split_last() {
-        Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
-        Some((last, _)) => last.clone(),
-        None => String::new(),
-    }
-}
-
-/// `LaTeX documents` → `LaTeX documents`; `bibliographies` → `Bibliographies`.
-pub fn capitalised(text: &str) -> String {
-    let mut chars = text.chars();
-    chars
-        .next()
-        .map(|c| c.to_uppercase().chain(chars).collect())
-        .unwrap_or_default()
-}
-
 /// Whether Spectrum opens every one of `exts` now, asked of the system each time so a change made in
 /// Finder or Explorer shows; `None` when it can't tell.
 pub fn opens(exts: &[&str]) -> Option<bool> {
@@ -285,13 +266,5 @@ mod tests {
         let mut openable = spectrum_core::project::OPENABLE.to_vec();
         openable.sort_unstable();
         assert_eq!(exts, openable);
-    }
-
-    #[test]
-    fn extensions_read_as_a_list() {
-        assert_eq!(dotted(&["bib"]), ".bib");
-        assert_eq!(dotted(&["tex", "ltx"]), ".tex and .ltx");
-        assert_eq!(dotted(&["sty", "cls", "clo"]), ".sty, .cls and .clo");
-        assert_eq!(capitalised("bibliographies"), "Bibliographies");
     }
 }

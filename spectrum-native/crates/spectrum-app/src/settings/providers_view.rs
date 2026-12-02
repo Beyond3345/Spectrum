@@ -16,11 +16,13 @@ use serde_json::{Value, json};
 use spectrum_ai::{Preset, presets};
 use spectrum_core::UserNotice;
 use spectrum_core::settings::{AppSettings, Currency, Logos};
+use spectrum_i18n::settings::Key as S;
+use spectrum_i18n::{Locale, Message as _};
 use spectrum_theme::{RADIUS_CARD, SpectrumTheme, ToolbarSlot};
 use spectrum_ui::input::{Input, InputEvent, InputState};
 use spectrum_ui::{
     PillButton, SpectrumIcon, Tone, choice_menu, field_box, icon, setting_heading, setting_row,
-    status_chip, tip, toggle,
+    status_chip, tip, toggle, tr, tr_fill,
 };
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -77,13 +79,40 @@ pub(crate) fn brand_mark(id: &str) -> SpectrumIcon {
     }
 }
 
-fn api_name(p: Option<&Preset>) -> &'static str {
+fn api_name(p: Option<&Preset>, locale: Locale) -> &'static str {
     match p.map(|p| p.api) {
         Some(spectrum_ai::Api::Anthropic) => "Messages API",
         Some(spectrum_ai::Api::Responses) => "Responses API",
         Some(_) => "Chat Completions",
-        None => "OpenAI-compatible",
+        None => S::OpenAiCompatible.text(locale),
     }
+}
+
+/// A currency's name as the picker shows it.
+fn currency_label(currency: Currency, locale: Locale) -> String {
+    let name = match currency {
+        Currency::Usd => S::CurUsd,
+        Currency::Cny => S::CurCny,
+        Currency::Eur => S::CurEur,
+        Currency::Gbp => S::CurGbp,
+        Currency::Aud => S::CurAud,
+        Currency::Nzd => S::CurNzd,
+        Currency::Cad => S::CurCad,
+        Currency::Sgd => S::CurSgd,
+        Currency::Hkd => S::CurHkd,
+        Currency::Twd => S::CurTwd,
+        Currency::Jpy => S::CurJpy,
+        Currency::Krw => S::CurKrw,
+        Currency::Inr => S::CurInr,
+        Currency::Chf => S::CurChf,
+    };
+    S::CurrencyLabel.fill(
+        locale,
+        &[
+            ("name", &name.text(locale)),
+            ("mark", &currency.symbol().trim()),
+        ],
+    )
 }
 
 /// A mark in a small tile: one line colour, or the AI band's colour for Full marks.
@@ -147,7 +176,11 @@ fn matches_model_filter(query: &str, provider: &str, label: &str, id: &str, note
 /// Every model the Prices pane lists: each connection's models, then the models in use that no preset
 /// lists (a custom endpoint's) and any already priced. Prices are kept by model id, so a model two
 /// providers offer is one row, named for the first; a local model is never priced.
-fn price_models(settings: &AppSettings, conns: &[Connection]) -> Vec<(String, String)> {
+fn price_models(
+    settings: &AppSettings,
+    conns: &[Connection],
+    locale: Locale,
+) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = Vec::new();
     let mut seen = std::collections::HashSet::new();
     let mut add = |id: &str, name: String| {
@@ -159,7 +192,7 @@ fn price_models(settings: &AppSettings, conns: &[Connection]) -> Vec<(String, St
         let Some(preset) = conn.preset() else {
             continue;
         };
-        let provider = connection_name(conn);
+        let provider = connection_name(conn, locale);
         for model in &preset.models {
             add(&model.id, format!("{provider} · {}", model.label));
         }
@@ -179,34 +212,36 @@ fn price_models(settings: &AppSettings, conns: &[Connection]) -> Vec<(String, St
 
 /// A price's input and output as its row reads them, in `currency`: `US$2.50 in · US$10.00 out`,
 /// whichever of the two is set.
-fn price_pair(currency: Currency, price: &Value) -> Option<String> {
+fn price_pair(currency: Currency, price: &Value, locale: Locale) -> Option<String> {
     let input = price.get("input").and_then(Value::as_f64);
     let output = price.get("output").and_then(Value::as_f64);
     match (input, output) {
-        (Some(input), Some(output)) => {
-            let (input, output) = (currency.price(input), currency.price(output));
-            Some(format!("{input} in · {output} out"))
-        }
-        (Some(input), None) => {
-            let input = currency.price(input);
-            Some(format!("{input} in"))
-        }
+        (Some(input), Some(output)) => Some(in_out(
+            &currency.price(input),
+            &currency.price(output),
+            locale,
+        )),
+        (Some(input), None) => Some(S::PriceIn.fill(locale, &[("input", &currency.price(input))])),
         (None, Some(output)) => {
-            let output = currency.price(output);
-            Some(format!("{output} out"))
+            Some(S::PriceOut.fill(locale, &[("output", &currency.price(output))]))
         }
         (None, None) => None,
     }
 }
 
+/// `US$2.50 in · US$10.00 out`.
+fn in_out(input: &str, output: &str, locale: Locale) -> String {
+    S::PriceInOut.fill(locale, &[("input", &input), ("output", &output)])
+}
+
 /// What a price row says under its name: the price typed, then models.dev's reference price in US
 /// dollars — or which of them is missing.
-fn price_help(own: Option<String>, auto: Option<String>) -> String {
+fn price_help(own: Option<String>, auto: Option<String>, locale: Locale) -> String {
     match (own, auto) {
-        (Some(own), Some(auto)) => format!("{own} per million tokens; models.dev {auto}"),
-        (Some(own), None) => format!("{own} per million tokens"),
-        (None, Some(auto)) => format!("Empty takes models.dev’s {auto} per million tokens"),
-        (None, None) => "Empty takes models.dev’s, which doesn’t list this model".to_owned(),
+        (Some(own), Some(auto)) => S::PriceOwnAuto.fill(locale, &[("own", &own), ("auto", &auto)]),
+        (Some(own), None) => S::PriceOwn.fill(locale, &[("own", &own)]),
+        (None, Some(auto)) => S::PriceAuto.fill(locale, &[("auto", &auto)]),
+        (None, None) => S::PriceNone.text(locale).to_owned(),
     }
 }
 
@@ -307,7 +342,8 @@ impl SettingsView {
         if let Some(input) = self.state.models_filter.clone() {
             return input;
         }
-        let input = cx.new(|cx| InputState::new(window, cx).placeholder("Filter models…"));
+        let placeholder = tr(cx, S::FilterModels);
+        let input = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder));
         let subscription = cx.subscribe_in(
             &input,
             window,
@@ -338,6 +374,7 @@ impl SettingsView {
     ) -> AnyElement {
         let p = conn.preset();
         let s = &self.settings;
+        let locale = spectrum_ui::locale(cx);
         let running: Vec<String> = conn
             .uses
             .iter()
@@ -347,10 +384,11 @@ impl SettingsView {
                     Use::Quick => s.references_model.clone(),
                     Use::Vision => s.vision_model.clone(),
                 };
+                let role = u.words().0.text(locale);
                 if model.is_empty() {
-                    format!("{}: same as main", u.label())
+                    S::RoleSameAsMain.fill(locale, &[("role", &role)])
                 } else {
-                    format!("{}: {model}", u.label())
+                    S::RoleModel.fill(locale, &[("role", &role), ("model", &model)])
                 }
             })
             .collect();
@@ -362,24 +400,30 @@ impl SettingsView {
         let (ok, state) = if ready(conn) {
             (
                 true,
-                if p.is_some_and(|p| p.local) || conn.key.is_empty() {
-                    "No key needed"
-                } else {
-                    "Connected"
-                },
+                tr(
+                    cx,
+                    if p.is_some_and(|p| p.local) || conn.key.is_empty() {
+                        S::NoKeyNeeded
+                    } else {
+                        S::Connected
+                    },
+                ),
             )
         } else {
             (
                 false,
-                if p.is_some() || !conn.endpoint.is_empty() {
-                    "Needs a key"
-                } else {
-                    "Needs an address"
-                },
+                tr(
+                    cx,
+                    if p.is_some() || !conn.endpoint.is_empty() {
+                        S::NeedsKey
+                    } else {
+                        S::NeedsAddress
+                    },
+                ),
             )
         };
         let editing = draft || self.state.connecting.as_deref() == Some(conn.at.as_str());
-        let block = disconnect_block(conn);
+        let block = disconnect_block(conn, locale);
         let at = conn.at.clone();
         let mut out = card(theme).child(
             div()
@@ -401,12 +445,12 @@ impl SettingsView {
                                 .child(
                                     div()
                                         .font_weight(FontWeight::SEMIBOLD)
-                                        .child(connection_name(conn)),
+                                        .child(connection_name(conn, locale)),
                                 )
                                 .child(
                                     div()
                                         .text_color(theme.text_tertiary)
-                                        .child(format!("· {}", api_name(p))),
+                                        .child(format!("· {}", api_name(p, locale))),
                                 ),
                         )
                         .child(
@@ -421,7 +465,7 @@ impl SettingsView {
                     d.child(
                         PillButton::secondary(
                             SharedString::from(format!("provider-edit-{ix}")),
-                            if editing { "Done" } else { "Edit" },
+                            tr(cx, if editing { S::Done } else { S::Edit }),
                         )
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.state.connecting =
@@ -438,7 +482,7 @@ impl SettingsView {
                         let conn = conn.clone();
                         let button = PillButton::secondary(
                             SharedString::from(format!("provider-off-{ix}")),
-                            "Disconnect",
+                            tr(cx, S::Disconnect),
                         )
                         .disabled(block.is_some())
                         .on_click(cx.listener(move |this, _, _, cx| {
@@ -493,7 +537,7 @@ impl SettingsView {
             let key = self.input(
                 format!("provider-key-{ix}"),
                 "",
-                key_placeholder(&conn.key),
+                key_placeholder(&conn.key, cx),
                 true,
                 commit,
                 window,
@@ -502,10 +546,10 @@ impl SettingsView {
             let url = p.map(|p| p.key_url).filter(|u| !u.is_empty());
             out = out.child(setting_row(
                 theme,
-                "API key",
+                tr(cx, S::ApiKey),
                 url.map_or_else(
-                    || "Kept in your keychain; sent only to this address".to_owned(),
-                    |u| format!("Get one at {u}"),
+                    || tr(cx, S::KeyKeptHere).to_owned(),
+                    |u| tr_fill(cx, S::GetKeyAt, &[("url", &u)]),
                 ),
                 false,
                 field_box(theme, 220.).child(Input::new(&key).appearance(false)),
@@ -513,7 +557,7 @@ impl SettingsView {
         }
         if let Some(p) = p.filter(|p| !p.regions.is_empty()) {
             let mut options: Vec<(String, String)> =
-                vec![(p.endpoint.to_owned(), "International".into())];
+                vec![(p.endpoint.to_owned(), tr(cx, S::International).into())];
             options.extend(
                 p.regions
                     .iter()
@@ -525,8 +569,8 @@ impl SettingsView {
             let target = conn.clone();
             out = out.child(setting_row(
                 theme,
-                "Region",
-                "Keys work only in the region they were made in",
+                tr(cx, S::Region),
+                tr(cx, S::RegionHelp),
                 false,
                 choice_menu(
                     SharedString::from(format!("provider-region-{ix}")),
@@ -575,9 +619,9 @@ impl SettingsView {
         let target = conn.clone();
         out.child(setting_row(
             theme,
-            "Endpoint",
+            tr(cx, S::Endpoint),
             if p.is_none() {
-                "Any server that speaks the OpenAI chat completions API, such as LM Studio or vLLM"
+                tr(cx, S::EndpointHelp)
             } else {
                 ""
             },
@@ -586,16 +630,19 @@ impl SettingsView {
         ))
         .child(setting_row(
             theme,
-            "Test connection",
-            "Asks for the provider’s model list; no message is sent",
+            tr(cx, S::TestConnection),
+            tr(cx, S::TestConnectionHelp),
             false,
             PillButton::secondary(
                 SharedString::from(format!("provider-test-{ix}")),
-                if testing {
-                    "Testing…"
-                } else {
-                    "Test connection"
-                },
+                tr(
+                    cx,
+                    if testing {
+                        S::Testing
+                    } else {
+                        S::TestConnection
+                    },
+                ),
             )
             .disabled(testing)
             .on_click(cx.listener(move |this, _, _, cx| this.test_connection(&target, cx))),
@@ -680,7 +727,7 @@ impl SettingsView {
         let (at, endpoint) = (conn.at.clone(), conn.endpoint.clone());
         self.state
             .live
-            .insert(at.clone(), Err("Asking for its models…".into()));
+            .insert(at.clone(), Err(tr(cx, S::AskingModels).into()));
         cx.notify();
         cx.spawn(async move |this, cx| {
             let found = spawn_tokio(async move {
@@ -733,19 +780,22 @@ impl SettingsView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let conns = connections(&self.settings);
-        let store = if cfg!(windows) {
-            "Keys kept for your Windows account (DPAPI)"
-        } else {
-            "Keys kept in your keychain"
-        };
+        let store = tr(
+            cx,
+            if cfg!(windows) {
+                S::KeysWindows
+            } else {
+                S::KeysKeychain
+            },
+        );
         let mut out = div().child(setting_row(
             theme,
-            "Providers",
-            "Connect once with a key; it is sent only to the address it was entered for",
+            tr(cx, S::PaneProviders),
+            tr(cx, S::ProvidersHelp),
             false,
             status_chip(theme, true, store),
         ));
-        out = out.child(setting_heading(theme, "Connected"));
+        out = out.child(setting_heading(theme, tr(cx, S::Connected)));
         let shown: Vec<Connection> = conns
             .iter()
             .filter(|c| ready(c) || c.at == "main" || !c.key.is_empty())
@@ -765,7 +815,7 @@ impl SettingsView {
             let draft = providers::draft(&self.settings, spectrum_ai::preset(id));
             out = out.child(self.connection_card(usize::MAX, &draft, true, theme, window, cx));
         }
-        out = out.child(setting_heading(theme, "Available"));
+        out = out.child(setting_heading(theme, tr(cx, S::Available)));
         let taken: Vec<String> = shown.iter().map(|c| c.id.clone()).collect();
         let offered: Vec<(String, String, String)> = presets()
             .iter()
@@ -773,8 +823,8 @@ impl SettingsView {
             .map(|p| (p.id.to_owned(), p.name.to_owned(), p.note.to_owned()))
             .chain([(
                 CUSTOM.to_owned(),
-                "Custom endpoint".to_owned(),
-                "OpenAI-compatible: LM Studio, vLLM and the like".to_owned(),
+                tr(cx, S::CustomEndpoint).to_owned(),
+                tr(cx, S::CustomEndpointNote).to_owned(),
             )])
             .collect();
         for (id, name, note) in offered {
@@ -812,7 +862,7 @@ impl SettingsView {
                     .child(
                         PillButton::secondary(
                             SharedString::from(format!("connect-{id}")),
-                            "Connect",
+                            tr(cx, S::Connect),
                         )
                         .on_click(cx.listener(move |this, _, _, cx| {
                             let p = spectrum_ai::preset(&key);
@@ -846,11 +896,12 @@ impl SettingsView {
         let prices = Self::kept_prices(cx);
         let conns = connections(&self.settings);
         let filter = self.models_filter(window, cx);
+        let locale = spectrum_ui::locale(cx);
         let query = filter.read(cx).value().trim().to_owned();
         // every model of every connection, as "Provider · model"
         let mut options: Vec<(usize, String, String)> = Vec::new();
         for (ix, c) in conns.iter().enumerate() {
-            let name = connection_name(c);
+            let name = connection_name(c, locale);
             let models = self.models_of(c);
             options.extend(
                 models
@@ -875,7 +926,7 @@ impl SettingsView {
             };
             let mut list: Vec<(Option<usize>, String, String)> = Vec::new();
             if role != Use::Main {
-                list.push((None, String::new(), "Same as the main model".into()));
+                list.push((None, String::new(), tr(cx, S::SameAsMain).into()));
             }
             list.extend(
                 options
@@ -891,14 +942,14 @@ impl SettingsView {
                 .collect();
             let this = cx.entity().downgrade();
             let (label, help) = match role {
-                Use::Main => ("Main model", "The assistant and the Spectrum agent"),
-                Use::Quick => ("Quick model", "Autocomplete and pasted references"),
-                Use::Vision => ("Vision model", "Reads images when the main model can’t"),
+                Use::Main => (S::MainModel, S::MainModelHelp),
+                Use::Quick => (S::QuickModel, S::QuickModelHelp),
+                Use::Vision => (S::VisionModel, S::VisionModelHelp),
             };
             out = out.child(setting_row(
                 theme,
-                label,
-                help,
+                tr(cx, label),
+                tr(cx, help),
                 false,
                 choice_menu(
                     SharedString::from(format!("model-{}", role.label())),
@@ -934,7 +985,7 @@ impl SettingsView {
         if let Some(m) = main.filter(|m| !m.levels.is_empty()) {
             let mut levels: Vec<(String, String)> = vec![(
                 "default".into(),
-                format!("Recommended ({})", m.effort.as_str()),
+                tr_fill(cx, S::Recommended, &[("level", &m.effort.as_str())]),
             )];
             levels.extend(
                 m.levels
@@ -947,8 +998,8 @@ impl SettingsView {
             let this = cx.entity().downgrade();
             out = out.child(setting_row(
                 theme,
-                "Reasoning effort",
-                "How long the main model thinks; only the levels it accepts",
+                tr(cx, S::ReasoningEffort),
+                tr(cx, S::ReasoningEffortHelp),
                 false,
                 choice_menu(
                     "model-effort",
@@ -964,7 +1015,7 @@ impl SettingsView {
                 ),
             ));
         }
-        out = out.child(setting_heading(theme, "Models in the menus"));
+        out = out.child(setting_heading(theme, tr(cx, S::ModelsInMenus)));
         out = out.child(
             div()
                 .mx(px(8.))
@@ -1003,14 +1054,14 @@ impl SettingsView {
             })
             .collect();
         for c in &conns {
-            let provider_name = connection_name(c);
+            let provider_name = connection_name(c, locale);
             if c.preset().is_some_and(|p| p.live) {
                 if !self.state.live.contains_key(&c.at) {
                     self.refresh_live(c, cx);
                 }
                 let said = match self.state.live.get(&c.at) {
                     Some(Err(why)) => why.clone(),
-                    Some(Ok(list)) => format!("{} models on the server", list.len()),
+                    Some(Ok(list)) => tr_fill(cx, S::LiveModels, &[("count", &list.len())]),
                     None => String::new(),
                 };
                 let target = c.clone();
@@ -1021,7 +1072,7 @@ impl SettingsView {
                     false,
                     PillButton::secondary(
                         SharedString::from(format!("live-refresh-{}", c.at)),
-                        "Refresh",
+                        tr(cx, S::Refresh),
                     )
                     .on_click(cx.listener(move |this, _, _, cx| this.refresh_live(&target, cx))),
                 ));
@@ -1036,7 +1087,7 @@ impl SettingsView {
                 let (provider, model) = (c.id.clone(), m.id.clone());
                 let this = cx.entity().downgrade();
                 let note = if in_use {
-                    "In use; choose another model above before switching this one off".to_owned()
+                    tr(cx, S::ModelInUse).to_owned()
                 } else {
                     m.note.clone()
                 };
@@ -1048,7 +1099,7 @@ impl SettingsView {
                     .filter(|tokens| *tokens > 0);
                 out = out.child(setting_row(
                     theme,
-                    format!("{} · {}", connection_name(c), m.label),
+                    format!("{} · {}", connection_name(c, locale), m.label),
                     note,
                     false,
                     div()
@@ -1060,10 +1111,15 @@ impl SettingsView {
                                     .font_family(spectrum_theme::editor_font_family())
                                     .text_size(px(11.))
                                     .text_color(theme.text_tertiary)
-                                    .child(format!("{} context", format_context(tokens))),
+                                    .child(
+                                        S::Context
+                                            .fill(locale, &[("size", &format_context(tokens))]),
+                                    ),
                             )
                         })
-                        .when(m.vision, |d| d.child(status_chip(theme, true, "Vision")))
+                        .when(m.vision, |d| {
+                            d.child(status_chip(theme, true, S::UseVision.text(locale)))
+                        })
                         .child(div().opacity(if in_use { 0.5 } else { 1.0 }).child(toggle(
                             SharedString::from(format!("menu-{provider}-{model}")),
                             !hidden,
@@ -1091,7 +1147,7 @@ impl SettingsView {
                     .py(px(12.))
                     .text_size(px(12.))
                     .text_color(theme.text_tertiary)
-                    .child(format!("No model matches “{query}”")),
+                    .child(tr_fill(cx, S::NoModelMatches, &[("query", &query)])),
             );
         }
         out.into_any_element()
@@ -1109,10 +1165,11 @@ impl SettingsView {
         let prices = Self::kept_prices(cx);
         let conns = connections(&self.settings);
         let currency = self.settings.currency;
+        let locale = spectrum_ui::locale(cx);
         let this = cx.entity().downgrade();
         let options: Vec<SharedString> = Currency::ALL
             .iter()
-            .map(|currency| SharedString::from(currency.label()))
+            .map(|currency| SharedString::from(currency_label(*currency, locale)))
             .collect();
         let selected = Currency::ALL.iter().position(|c| *c == currency);
         let picker = choice_menu(
@@ -1128,8 +1185,8 @@ impl SettingsView {
                 }
             },
         );
-        let update = PillButton::secondary("prices-update", "Update now").on_click(cx.listener(
-            |this, _, window, cx| {
+        let update = PillButton::secondary("prices-update", tr(cx, S::UpdateNow)).on_click(
+            cx.listener(|this, _, window, cx| {
                 let data = this.paths.data_dir.clone();
                 cx.spawn_in(window, async move |_, cx| {
                     let got = spawn_tokio(async move {
@@ -1138,20 +1195,24 @@ impl SettingsView {
                     .await;
                     let _ = cx.update(|window, cx| {
                         let (title, tone) = if got.is_ok() {
-                            ("Took the prices from models.dev", Tone::Success)
+                            (tr(cx, S::TookPrices), Tone::Success)
                         } else {
-                            ("Couldn’t take the prices", Tone::Error)
+                            (tr(cx, S::CantTakePrices), Tone::Error)
                         };
                         Self::say(window, cx, &UserNotice::new(title, ""), tone);
                     });
                 })
                 .detach();
-            },
-        ));
+            }),
+        );
         let mut out = div().child(setting_row(
             theme,
             field.label,
-            format!("{}, in {}.", field.help, currency.code()),
+            tr_fill(
+                cx,
+                S::PricesHelp,
+                &[("help", &field.help), ("currency", &currency.code())],
+            ),
             found,
             div()
                 .flex()
@@ -1160,7 +1221,7 @@ impl SettingsView {
                 .child(picker)
                 .child(update),
         ));
-        for (model, name) in price_models(&self.settings, &conns) {
+        for (model, name) in price_models(&self.settings, &conns, locale) {
             let price = self
                 .settings
                 .model_prices
@@ -1173,9 +1234,9 @@ impl SettingsView {
                     Currency::Usd.price(price.input),
                     Currency::Usd.price(price.output),
                 );
-                format!("{input} in · {output} out")
+                in_out(&input, &output, locale)
             });
-            let help = price_help(price_pair(currency, &price), auto_text);
+            let help = price_help(price_pair(currency, &price, locale), auto_text, locale);
             let mut boxes = div().flex().gap(px(6.));
             for part in ["input", "output"] {
                 let shown = price
@@ -1195,15 +1256,9 @@ impl SettingsView {
                             .ok()
                             .filter(|n| n.is_finite() && *n >= 0.0);
                         if !text.is_empty() && number.is_none() {
-                            Self::say(
-                                window,
-                                cx,
-                                &UserNotice::new(
-                                    "That isn’t a price",
-                                    "Type a number, such as 2.5.",
-                                ),
-                                Tone::Error,
-                            );
+                            let notice =
+                                UserNotice::new(tr(cx, S::NotAPrice), tr(cx, S::NotAPriceDetail));
+                            Self::say(window, cx, &notice, Tone::Error);
                             return;
                         }
                         let id = id.clone();
@@ -1224,7 +1279,14 @@ impl SettingsView {
                 let input = self.input(
                     format!("price-{model}-{part}"),
                     &shown,
-                    if part == "input" { "In" } else { "Out" },
+                    tr(
+                        cx,
+                        if part == "input" {
+                            S::PriceInField
+                        } else {
+                            S::PriceOutField
+                        },
+                    ),
                     false,
                     commit,
                     window,
@@ -1261,6 +1323,7 @@ mod tests {
     use serde_json::json;
     use spectrum_core::AppSettings;
     use spectrum_core::settings::Currency;
+    use spectrum_i18n::Locale;
 
     #[test]
     fn context_lengths_read_as_128k_and_1m() {
@@ -1293,30 +1356,30 @@ mod tests {
     fn price_rows_read_in_and_out_in_the_selected_currency() {
         let price = json!({ "input": 2.5, "output": 10.0 });
         assert_eq!(
-            price_pair(Currency::Usd, &price).as_deref(),
+            price_pair(Currency::Usd, &price, Locale::EnAu).as_deref(),
             Some("US$2.50 in · US$10.00 out")
         );
         assert_eq!(
-            price_pair(Currency::Eur, &price).as_deref(),
+            price_pair(Currency::Eur, &price, Locale::EnAu).as_deref(),
             Some("€2.50 in · €10.00 out")
         );
         assert_eq!(
-            price_pair(Currency::Jpy, &price).as_deref(),
+            price_pair(Currency::Jpy, &price, Locale::EnAu).as_deref(),
             Some("JP¥3 in · JP¥10 out")
         );
         assert_eq!(
-            price_pair(Currency::Chf, &price).as_deref(),
+            price_pair(Currency::Chf, &price, Locale::EnAu).as_deref(),
             Some("CHF 2.50 in · CHF 10.00 out")
         );
         assert_eq!(
-            price_pair(Currency::Usd, &json!({ "input": 0.075 })).as_deref(),
+            price_pair(Currency::Usd, &json!({ "input": 0.075 }), Locale::EnAu).as_deref(),
             Some("US$0.075 in")
         );
         assert_eq!(
-            price_pair(Currency::Usd, &json!({ "output": 1.0 })).as_deref(),
+            price_pair(Currency::Usd, &json!({ "output": 1.0 }), Locale::EnAu).as_deref(),
             Some("US$1.00 out")
         );
-        assert_eq!(price_pair(Currency::Usd, &json!({})), None);
+        assert_eq!(price_pair(Currency::Usd, &json!({}), Locale::EnAu), None);
     }
 
     #[test]
@@ -1324,19 +1387,19 @@ mod tests {
         let own = "US$2.50 in · US$10.00 out".to_owned();
         let auto = "US$1.25 in · US$5.00 out".to_owned();
         assert_eq!(
-            price_help(Some(own.clone()), Some(auto.clone())),
+            price_help(Some(own.clone()), Some(auto.clone()), Locale::EnAu),
             "US$2.50 in · US$10.00 out per million tokens; models.dev US$1.25 in · US$5.00 out"
         );
         assert_eq!(
-            price_help(Some(own), None),
+            price_help(Some(own), None, Locale::EnAu),
             "US$2.50 in · US$10.00 out per million tokens"
         );
         assert_eq!(
-            price_help(None, Some(auto)),
+            price_help(None, Some(auto), Locale::EnAu),
             "Empty takes models.dev’s US$1.25 in · US$5.00 out per million tokens"
         );
         assert_eq!(
-            price_help(None, None),
+            price_help(None, None, Locale::EnAu),
             "Empty takes models.dev’s, which doesn’t list this model"
         );
     }
