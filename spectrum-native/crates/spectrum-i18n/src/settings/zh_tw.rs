@@ -260,7 +260,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::PrOpeningFilesHelp => "每種檔案的預設 App",
         Key::PrOtherComputers => "你的其他電腦",
         Key::PrSyncSettings => "在每台電腦上使用相同的設定",
-        Key::PrSyncSettingsHelp => "透過你在 GitHub 上的設定儲存庫",
+        Key::PrSyncSettingsHelp => "透過你在 GitHub 上的設定存放庫",
         Key::PrComputerName => "這台電腦的名稱",
         Key::PrComputerNameHelp => "你的其他電腦用來稱呼這台電腦的名稱",
         Key::CpOnCompile => "編譯成功時儲存檢查點",
@@ -611,7 +611,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::SignedInAs => "已以 {name} 登入",
         Key::Connected => "已連線",
         Key::SignOut => "登出",
-        Key::KeepSettingsRepo => "將我的設定保存在私人儲存庫中",
+        Key::KeepSettingsRepo => "將我的設定保存在私人存放庫中",
         Key::KeepSettingsRepoHelp => {
             "外觀、編輯器、拼字、快速鍵、角色、你自己的技能、首頁上的資料夾與標籤顏色，會透過 GitHub 上的 spectrum-settings 跟著你走。API 金鑰、權杖與磁碟上的資料夾則留在各台電腦上。"
         }

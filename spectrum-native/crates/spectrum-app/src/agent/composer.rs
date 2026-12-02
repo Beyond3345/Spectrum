@@ -5,9 +5,10 @@
 use gpui_kit::{Context, IntoElement, ParentElement, SharedString, Styled, div, prelude::*, px};
 use spectrum_ai::{Effort, EffortLevel};
 use spectrum_theme::{RADIUS_CONTROL, SpectrumTheme, ToolbarSlot};
+use spectrum_ui::i18n::agents::Key as T;
 use spectrum_ui::input::Textarea;
 use spectrum_ui::menu::{MenuButton, MenuItem};
-use spectrum_ui::{IconLabel as _, IconName, PillButton, SpectrumIcon, icon, tip};
+use spectrum_ui::{IconLabel as _, IconName, PillButton, SpectrumIcon, icon, tip, tr, tr_fill};
 
 use super::panel::{AgentPanel, effort_word};
 use super::view::{Tone, button};
@@ -51,7 +52,7 @@ impl AgentPanel {
         if self.tray.is_empty() {
             return None;
         }
-        let (label, added, removed) = super::tray::label(&self.tray);
+        let (label, added, removed) = super::tray::label(&self.tray, spectrum_ui::locale(cx));
         let overlaps = self.tray.iter().any(super::tray::TrayChange::overlaps);
         Some(
             div()
@@ -83,12 +84,12 @@ impl AgentPanel {
                             .gap(px(4.))
                             .text_color(theme.text_secondary)
                             .child(icon(IconName::TriangleAlert, 11., theme.amber))
-                            .child("overlaps your edits"),
+                            .child(tr(cx, T::OverlapsEdits)),
                     )
                 })
                 .child(div().flex_1())
                 .child(
-                    button("agent-review", "Review", Tone::Apply, theme)
+                    button("agent-review", tr(cx, T::Review), Tone::Apply, theme)
                         .on_click(cx.listener(|this, _, window, cx| this.open_review(window, cx))),
                 ),
         )
@@ -144,7 +145,7 @@ impl AgentPanel {
             context = context.child(
                 chip("agent-chip-log", chips.log, theme)
                     .child(icon(SpectrumIcon::Logs, 11., calm.fg))
-                    .child("Compile log")
+                    .child(tr(cx, T::CompileLog))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.chips.log = !this.chips.log;
                         cx.notify();
@@ -155,13 +156,14 @@ impl AgentPanel {
             context = context.child(
                 chip("agent-chip-todos", chips.todos, theme)
                     .child(icon(SpectrumIcon::Todo, 11., calm.fg))
-                    .child(format!("{} open to-dos", ctx.todos.len()))
+                    .child(tr_fill(cx, T::OpenTodos, &[("n", &ctx.todos.len())]))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.chips.todos = !this.chips.todos;
                         cx.notify();
                     })),
             );
         }
+        let (picture, remove_picture) = (tr(cx, T::Picture), tr(cx, T::RemovePicture));
         let pictures =
             div()
                 .flex()
@@ -174,10 +176,10 @@ impl AgentPanel {
                             div()
                                 .min_w_0()
                                 .truncate()
-                                .child(p.name.clone().unwrap_or_else(|| "Picture".into())),
+                                .child(p.name.clone().unwrap_or_else(|| picture.into())),
                         )
                         .child(icon(IconName::Close, 10., theme.text_tertiary))
-                        .icon_label("Remove picture")
+                        .icon_label(remove_picture)
                         .on_click(cx.listener(move |this, _, _, cx| {
                             if i < this.pictures.len() {
                                 this.pictures.remove(i);
@@ -186,9 +188,9 @@ impl AgentPanel {
                         }))
                 }));
         let send = if running {
-            PillButton::secondary("agent-send", "Stop")
+            PillButton::secondary("agent-send", tr(cx, T::Stop))
         } else {
-            PillButton::primary("agent-send", "Send")
+            PillButton::primary("agent-send", tr(cx, T::Send))
         }
         .on_click(cx.listener(move |this, _, window, cx| {
             let typed = !this.input.read(cx).value().trim().is_empty();
@@ -227,14 +229,14 @@ impl AgentPanel {
                     d.child(div().min_w_0().truncate().child(model_label))
                         .child(div().text_color(theme.text_tertiary).child("·"))
                 })
-                .child(div().flex_none().child(word))
+                .child(div().flex_none().child(tr(cx, word)))
                 .child(icon(SpectrumIcon::ChevronDown, 10., theme.text_tertiary)),
         )
-        .label("Model and effort")
+        .label(tr(cx, T::ModelAndEffort))
         .max_height(420.);
         // the models, 1 to 9 choosing them while the menu is open (2.8's AgentTuning)
         if self.models.len() > 1 {
-            effort = effort.heading("Model");
+            effort = effort.heading(tr(cx, T::ModelHeading));
             for (i, (id, label)) in self.models.iter().enumerate() {
                 let weak = cx.entity().downgrade();
                 let id = id.clone();
@@ -251,14 +253,14 @@ impl AgentPanel {
             }
             effort = effort.separator();
         }
-        effort = effort.heading("Effort");
+        effort = effort.heading(tr(cx, T::EffortHeading));
         let levels =
             std::iter::once(Effort::Default).chain(EffortLevel::ALL.into_iter().map(Effort::Level));
         for e in levels {
             let (word, slot) = effort_word(e);
             let weak = cx.entity().downgrade();
             effort = effort.item(
-                MenuItem::new(word)
+                MenuItem::new(tr(cx, word))
                     .swatch(colours[slot.min(5)])
                     .checked(e == self.effort)
                     .on_click(move |_, cx| {
@@ -268,12 +270,14 @@ impl AgentPanel {
         }
         let effort = effort
             .separator()
-            .item(MenuItem::new("Manage models…").on_click(|window, cx| {
-                cx.set_global(crate::settings::OpenAt(
-                    crate::settings::catalogue::Pane::Models,
-                ));
-                window.dispatch_action(Box::new(crate::actions::ShowSettings), cx);
-            }));
+            .item(
+                MenuItem::new(tr(cx, T::ManageModels)).on_click(|window, cx| {
+                    cx.set_global(crate::settings::OpenAt(
+                        crate::settings::catalogue::Pane::Models,
+                    ));
+                    window.dispatch_action(Box::new(crate::actions::ShowSettings), cx);
+                }),
+            );
         let plan_on = self.plan_first;
         let pasting = cx.entity().downgrade();
         let input = Textarea::new(&self.input).on_paste(move |item, _, cx| {
@@ -310,9 +314,9 @@ impl AgentPanel {
                     .gap(px(6.))
                     .child(
                         chip("agent-plan-switch", plan_on, theme)
-                            .tooltip(tip("Plan before editing: the agent reads, then asks you to approve a plan"))
+                            .tooltip(tip(tr(cx, T::PlanTip)))
                             .child(icon(IconName::ListTodo, 11., calm.fg))
-                            .child("Plan")
+                            .child(tr(cx, T::Plan))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.plan_first = !this.plan_first;
                                 cx.notify();
@@ -320,19 +324,20 @@ impl AgentPanel {
                     )
                     .child(
                         chip("agent-pictures", false, theme)
-                            .aria_button("Add pictures")
-                            .tooltip(tip("Add pictures (up to 4), or paste or drop them here"))
+                            .aria_button(tr(cx, T::AddPictures))
+                            .tooltip(tip(tr(cx, T::AddPicturesTip)))
                             .child(icon(IconName::Image, 11., calm.fg))
                             .on_click(cx.listener(|_, _, window, cx| {
                                 let picked = cx.prompt_for_paths(gpui_kit::PathPromptOptions {
                                     files: true,
                                     directories: false,
                                     multiple: true,
-                                    prompt: Some("Add".into()),
+                                    prompt: Some(tr(cx, T::Add).into()),
                                 });
                                 cx.spawn_in(window, async move |this, cx| {
                                     if let Ok(Ok(Some(files))) = picked.await {
-                                        let _ = this.update(cx, |_, cx| Self::add_pictures(files, cx));
+                                        let _ =
+                                            this.update(cx, |_, cx| Self::add_pictures(files, cx));
                                     }
                                 })
                                 .detach();

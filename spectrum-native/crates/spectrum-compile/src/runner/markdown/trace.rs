@@ -357,7 +357,10 @@ pub(crate) fn pandoc_warnings(log: &str, parts: &[Part], main_rel: &str) -> Vec<
                 let (file, line) = at(&c[1]).unwrap_or((main_rel, 0));
                 return place(
                     Severity::Warning,
-                    format!("No entry in the bibliography for the citation @{}.", &c[1]),
+                    spectrum_core::notice_fill(
+                        spectrum_core::notices::compile::Key::CitationMissing,
+                        &[("key", &&c[1])],
+                    ),
                     file,
                     (line > 0).then_some((line, 1)),
                     DiagnosticKind::UndefinedCitation,

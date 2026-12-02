@@ -3,7 +3,9 @@
 //! thread.
 
 use crate::format::DIAGRAM_FOLDER;
+use crate::i18n::{t, tf};
 use spectrum_core::write_atomic;
+use spectrum_ui::i18n::diagram::Key;
 use std::collections::HashSet;
 use std::fs;
 use std::io::{ErrorKind, Write as _};
@@ -42,8 +44,8 @@ pub(crate) fn taken_names(root: &Path) -> HashSet<String> {
 
 pub(crate) fn read(root: &Path, rel: &str) -> Result<String, String> {
     fs::read_to_string(abs(root, rel)).map_err(|e| match e.kind() {
-        ErrorKind::NotFound => "It’s no longer in the project.".to_owned(),
-        ErrorKind::InvalidData => "It isn’t text Spectrum can read (not UTF-8).".to_owned(),
+        ErrorKind::NotFound => t(Key::NoLongerInProject).to_owned(),
+        ErrorKind::InvalidData => t(Key::NotUtf8).to_owned(),
         _ => e.to_string(),
     })
 }
@@ -197,26 +199,31 @@ pub(crate) fn delete_plan(root: &Path, rel: &str) -> DeletePlan {
 pub(crate) fn delete_message(plan: &DeletePlan, bin: &str) -> String {
     let listed = match plan.files.split_last() {
         Some((last, [])) => last.clone(),
-        Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
+        Some((last, rest)) => tf(
+            Key::ListAnd,
+            &[("rest", &rest.join(t(Key::ListComma))), ("last", last)],
+        ),
         None => String::new(),
     };
     let folder = plan
         .folder
         .as_ref()
-        .map(|f| format!(", and the {f}/ folder, which has nothing else in it"))
+        .map(|f| tf(Key::EmptiedFolder, &[("folder", f)]))
         .unwrap_or_default();
-    let mut message = format!("This moves {listed}{folder} to the {bin}.");
+    let mut message = tf(
+        Key::DeleteMoves,
+        &[("files", &listed), ("folder", &folder), ("bin", &bin)],
+    );
     if !plan.users.is_empty() {
-        let verb = if plan.users.len() == 1 {
-            "includes"
+        let still = if plan.users.len() == 1 {
+            Key::StillIncludedOne
         } else {
-            "include"
+            Key::StillIncludedMany
         };
-        message.push(' ');
-        message.push_str(&plan.users.join(", "));
-        message.push_str(" still ");
-        message.push_str(verb);
-        message.push_str(" it, and won’t compile until that line is removed.");
+        message.push_str(&tf(
+            still,
+            &[("users", &plan.users.join(t(Key::ListComma)))],
+        ));
     }
     message
 }

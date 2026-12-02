@@ -171,7 +171,7 @@ impl GitHub {
             }
         }
         Err(GitError::Refused(
-            "Couldn’t find a free name for the repository on GitHub.".into(),
+            spectrum_core::notice_text(spectrum_core::notices::git::Key::NoFreeName).into(),
         ))
     }
 

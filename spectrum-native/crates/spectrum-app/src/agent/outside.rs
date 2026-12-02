@@ -12,7 +12,8 @@ use gpui_kit::{
 use spectrum_ai::agent::{ToolContext, ToolHost};
 use spectrum_ai::mcp::{ContextFn, Offer, OutsideTools, ToolsServer};
 use spectrum_theme::SpectrumTheme;
-use spectrum_ui::{PillButton, toggle};
+use spectrum_ui::i18n::agents::Key as T;
+use spectrum_ui::{PillButton, toggle, tr, tr_fill};
 
 use super::panel::AgentPanel;
 use super::view::{Tone, button, card_box};
@@ -116,7 +117,8 @@ impl AgentPanel {
                 match offered {
                     Ok(offer) => this.local.outside.offer = Some(offer),
                     Err(e) => {
-                        this.local.outside.error = Some(format!("Couldn’t offer the tools: {e}"));
+                        this.local.outside.error =
+                            Some(tr_fill(cx, T::CouldNotOffer, &[("error", &e)]));
                     }
                 }
                 cx.notify();
@@ -135,20 +137,26 @@ impl AgentPanel {
             self.local.outside.offer.is_some() || tools().offered(&self.outside_key()).is_some();
         button(
             "agent-local-outside",
-            if on {
-                "Another agent · on"
-            } else {
-                "Another agent"
-            },
+            tr(
+                cx,
+                if on {
+                    T::AnotherAgentOn
+                } else {
+                    T::AnotherAgent
+                },
+            ),
             Tone::Plain,
             theme,
         )
         .when(on, |b| b.bg(theme.green_soft).text_color(theme.green))
-        .tooltip(spectrum_ui::tip(if on {
-            "This project’s tools are offered to another agent"
-        } else {
-            "Use Spectrum’s tools from another agent"
-        }))
+        .tooltip(spectrum_ui::tip(tr(
+            cx,
+            if on {
+                T::ToolsOffered
+            } else {
+                T::UseToolsElsewhere
+            },
+        )))
         .on_click(cx.listener(|this, _, _, cx| {
             let open = !this.local.outside.open;
             this.set_outside_open(open, cx);
@@ -177,17 +185,19 @@ impl AgentPanel {
                             .flex_1()
                             .min_w_0()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child("Use from another agent"),
+                            .child(tr(cx, T::UseFromAnotherAgent)),
                     )
                     .child(
-                        button("agent-outside-done", "Done", Tone::Plain, theme).on_click(
+                        button("agent-outside-done", tr(cx, T::Done), Tone::Plain, theme).on_click(
                             cx.listener(|this, _, _, cx| this.set_outside_open(false, cx)),
                         ),
                     ),
             )
-            .child(div().text_color(theme.text_secondary).child(
-                "An agent you run yourself, such as Claude Code or Codex in a terminal or Cursor, can use Spectrum’s tools on this project: compile it, read its outline, labels and bibliography, search its text and the literature. That agent works on the project folder itself, outside Spectrum’s isolation.",
-            ))
+            .child(
+                div()
+                    .text_color(theme.text_secondary)
+                    .child(tr(cx, T::OutsideHelp)),
+            )
             .child(
                 div()
                     .flex()
@@ -196,7 +206,7 @@ impl AgentPanel {
                     .child(toggle(
                         "agent-outside-on",
                         state.offer.is_some(),
-                        "Offer this project’s tools",
+                        tr(cx, T::OfferTools),
                         move |on, _, cx: &mut App| {
                             let on = *on;
                             let _ = weak.update(cx, |this, cx| this.set_outside_offered(on, cx));
@@ -209,12 +219,15 @@ impl AgentPanel {
                             .flex()
                             .flex_col()
                             .gap(px(2.))
-                            .child(if state.busy {
-                                "Offering…"
-                            } else {
-                                "Offer this project’s tools"
-                            })
-                            .child(hint("Only to programs on this computer that have the secret below. The secret is new each time you turn this on, and ends when you turn it off or quit Spectrum.")),
+                            .child(tr(
+                                cx,
+                                if state.busy {
+                                    T::Offering
+                                } else {
+                                    T::OfferTools
+                                },
+                            ))
+                            .child(hint(tr(cx, T::OfferHint))),
                     ),
             );
         if let Some(offer) = &state.offer {
@@ -223,17 +236,15 @@ impl AgentPanel {
                 .child(code_box(
                     "agent-outside-claude",
                     offer.claude_command(),
-                    "Copy command",
+                    tr(cx, T::CopyCommand),
                     theme,
                 ))
-                .child(heading("Cursor and other agents", theme))
-                .child(hint(
-                    "The server’s entry for the agent’s MCP configuration file.",
-                ))
+                .child(heading(tr(cx, T::CursorAndOthers), theme))
+                .child(hint(tr(cx, T::McpEntryHint)))
                 .child(code_box(
                     "agent-outside-json",
                     offer.json_config(),
-                    "Copy configuration",
+                    tr(cx, T::CopyConfiguration),
                     theme,
                 ));
         }

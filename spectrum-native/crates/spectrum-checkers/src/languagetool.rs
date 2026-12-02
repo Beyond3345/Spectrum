@@ -3,6 +3,8 @@
 //! annotation, prose as text and markup as spaces read as what the masked prose has there. Starting
 //! and downloading a local server is not this crate's job.
 
+use spectrum_core::notices::checkers::Key as K;
+use spectrum_core::{notice_fill, notice_text};
 use std::ops::Range;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -365,26 +367,24 @@ impl LanguageTool {
             .await
             .map_err(|e| {
                 if e.is_timeout() {
-                    "LanguageTool took too long to answer.".to_owned()
+                    notice_text(K::LtTooSlow).to_owned()
                 } else {
-                    "LanguageTool stopped before it finished.".to_owned()
+                    notice_text(K::LtStoppedEarly).to_owned()
                 }
             })?;
         let status = response.status();
         let body = response
             .text()
             .await
-            .map_err(|_| "LanguageTool stopped before it finished.".to_owned())?;
+            .map_err(|_| notice_text(K::LtStoppedEarly).to_owned())?;
         if !status.is_success() {
             let detail: String = body.chars().take(200).collect();
-            return Err(format!(
-                "LanguageTool couldn’t check this ({}: {}).",
-                status.as_u16(),
-                detail.trim()
+            return Err(notice_fill(
+                K::LtCouldntCheck,
+                &[("status", &status.as_u16()), ("detail", &detail.trim())],
             ));
         }
-        serde_json::from_str(&body)
-            .map_err(|_| "LanguageTool gave an answer Spectrum couldn’t read.".to_owned())
+        serde_json::from_str(&body).map_err(|_| notice_text(K::LtUnreadable).to_owned())
     }
 }
 

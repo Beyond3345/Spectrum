@@ -80,8 +80,8 @@ pub(crate) fn agent_slot(id: &str) -> ToolbarSlot {
 }
 
 /// A state's chip, in words and colour.
-pub(crate) fn state_chip(theme: &SpectrumTheme, entry: &AgentEntry) -> AnyElement {
-    let (text, tone) = entry.state.chip();
+pub(crate) fn state_chip(theme: &SpectrumTheme, entry: &AgentEntry, cx: &App) -> AnyElement {
+    let (text, tone) = entry.state.chip(spectrum_ui::locale(cx));
     let (fg, bg) = match tone {
         AgentTone::Good => (theme.green, theme.green_soft),
         AgentTone::Warn => (theme.amber, theme.amber_soft),
@@ -102,7 +102,7 @@ pub(crate) fn state_chip(theme: &SpectrumTheme, entry: &AgentEntry) -> AnyElemen
 }
 
 /// The Windows notice for a Node-based agent, which runs with the user's normal access.
-pub(crate) fn unconfined_notice(theme: &SpectrumTheme) -> gpui_kit::Div {
+pub(crate) fn unconfined_notice(theme: &SpectrumTheme, cx: &App) -> gpui_kit::Div {
     div()
         .flex()
         .items_start()
@@ -118,7 +118,12 @@ pub(crate) fn unconfined_notice(theme: &SpectrumTheme) -> gpui_kit::Div {
                 .pt(px(1.))
                 .child(icon(IconName::TriangleAlert, 13., theme.amber)),
         )
-        .child(div().flex_1().min_w_0().child(words::UNCONFINED))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .child(words::unconfined(spectrum_ui::locale(cx))),
+        )
 }
 
 /// What an agent's key is called (`profile.key_word()`): in a menu, in its field, as its row.
@@ -381,7 +386,11 @@ impl SettingsView {
         let isolated = agents.isolated();
         // AG53: on Windows the row also says what local agents don't get there
         let sandbox = if agents.places().platform() == Platform::Windows {
-            tr_fill(cx, S::SandboxWindows, &[("limits", &words::WINDOWS_LIMITS)])
+            tr_fill(
+                cx,
+                S::SandboxWindows,
+                &[("limits", &words::windows_limits(spectrum_ui::locale(cx)))],
+            )
         } else {
             tr(cx, S::SandboxMac).to_owned()
         };
@@ -412,7 +421,7 @@ impl SettingsView {
             if members.is_empty() {
                 continue;
             }
-            out = out.child(setting_heading(theme, group.title()));
+            out = out.child(setting_heading(theme, group.title(spectrum_ui::locale(cx))));
             if group == Group::SetUp {
                 out = out.child(
                     div()
@@ -441,7 +450,10 @@ impl SettingsView {
         let open = self.state.agents.open == Some(id);
         let busy = self.state.agents.busy;
         let working = busy.filter(|(b, _)| *b == id).map(|(_, w)| w);
-        let line = working.map_or_else(|| words::status_line(entry), str::to_owned);
+        let line = working.map_or_else(
+            || words::status_line(entry, spectrum_ui::locale(cx)),
+            str::to_owned,
+        );
         let can_test = entry.supported && entry.found.is_some() && entry.profile.planned.is_none();
         let head = div()
             .flex()
@@ -479,7 +491,7 @@ impl SettingsView {
                                         S::NativeAcp
                                     }
                                 ),
-                                entry.profile.support().label()
+                                entry.profile.support().label(spectrum_ui::locale(cx))
                             ))),
                     )
                     .child(
@@ -489,7 +501,7 @@ impl SettingsView {
                             .child(line),
                     ),
             )
-            .child(state_chip(theme, entry))
+            .child(state_chip(theme, entry, cx))
             .when(can_test, |d| {
                 d.child(
                     PillButton::secondary(
@@ -531,7 +543,7 @@ impl SettingsView {
             .border_color(theme.border)
             .child(head);
         if entry.unconfined && entry.profile.unavailable().is_none() {
-            card = card.child(unconfined_notice(theme));
+            card = card.child(unconfined_notice(theme, cx));
         }
         if open {
             card = card.child(self.agent_form(entry, theme, window, cx));
@@ -563,7 +575,7 @@ impl SettingsView {
                 .into_any_element();
         }
         // the one next step
-        if let Some(step) = words::next_step(entry) {
+        if let Some(step) = words::next_step(entry, spectrum_ui::locale(cx)) {
             let mut control = div().flex().items_center().gap(px(6.));
             if let Some(code) = step.code.clone() {
                 control = control.child(
@@ -609,7 +621,13 @@ impl SettingsView {
         // the program
         let program = entry.found.as_ref().map_or_else(
             || tr(cx, S::ToolMissing).to_owned(),
-            |f| format!("{} · {}", words::source_text(entry), tilde(&f.program)),
+            |f| {
+                format!(
+                    "{} · {}",
+                    words::source_text(entry, spectrum_ui::locale(cx)),
+                    tilde(&f.program)
+                )
+            },
         );
         out = out.child(setting_row(
             theme,
@@ -648,13 +666,13 @@ impl SettingsView {
                     )
                 }),
         ));
-        let test = words::test_sentence(entry);
+        let test = words::test_sentence(entry, spectrum_ui::locale(cx));
         if !test.is_empty() {
             out = out.child(setting_row(theme, tr(cx, S::LastTest), test, false, div()));
         }
         // the adapter Spectrum pins
         if let Some(a) = p.adapter {
-            let offered = words::next_step(entry)
+            let offered = words::next_step(entry, spectrum_ui::locale(cx))
                 .and_then(|s| s.action)
                 .is_some_and(|a| matches!(a, Action::Install | Action::Update));
             let installed = match &entry.adapter_installed {

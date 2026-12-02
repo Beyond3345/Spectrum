@@ -1,6 +1,8 @@
 //! `LlmError`: every failure as the one plain sentence 2.8 showed, never a raw body.
 
 use serde_json::Value;
+use spectrum_core::notices::ai::Key as K;
+use spectrum_core::{notice_fill, notice_text};
 
 /// Why a call gave no answer. `Display` is the copy the assistant shows.
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
@@ -39,11 +41,34 @@ pub enum LlmError {
 }
 
 impl LlmError {
+    /// The copy (Display) in the UI's language, for the window; Display stays English for the logs and
+    /// anything a model reads.
+    pub fn words(&self) -> String {
+        let key = match self {
+            Self::NoKey => K::NoModel,
+            Self::BadKey => K::BadKey,
+            Self::Cancelled => K::Stopped,
+            Self::Timeout { host } => return notice_fill(K::Timeout, &[("host", host)]),
+            Self::Broken { host } => return notice_fill(K::Broken, &[("host", host)]),
+            Self::Provider(error) => return notice_fill(K::ProviderMidway, &[("error", error)]),
+            Self::Unreadable => K::Unreadable,
+            Self::CutOff => K::CutOff,
+            Self::OllamaSignIn => K::OllamaSignIn,
+            Self::Status { .. }
+            | Self::Unreachable { .. }
+            | Self::NoAnswer(_)
+            | Self::Ollama(_) => {
+                return self.to_string();
+            }
+        };
+        notice_text(key).to_owned()
+    }
+
     /// The error as the window shows it.
     pub fn notice(&self) -> spectrum_core::UserNotice {
         spectrum_core::UserNotice {
-            title: "The AI model didn’t answer".into(),
-            detail: self.to_string(),
+            title: notice_text(K::DidntAnswer).into(),
+            detail: self.words(),
             action: None,
         }
     }
@@ -59,11 +84,11 @@ pub(crate) fn spent_quota(text: &str) -> bool {
 /// A provider's non-2xx answer as one plain sentence.
 pub(crate) fn provider_error(status: u16, text: &str) -> String {
     match status {
-        401 | 403 => return "The API key was rejected. Check it in Settings › Providers.".into(),
-        404 => return "The endpoint or model wasn’t found. Check the endpoint in Settings › Providers and the model in Settings › Models.".into(),
+        401 | 403 => return notice_text(K::KeyRejected).into(),
+        404 => return notice_text(K::NotFound).into(),
         // a 429 is also how providers say the account has run out, which waiting never mends
-        429 if spent_quota(text) => return "The provider says this account has no quota or credit left. Check your plan and billing with the provider.".into(),
-        429 => return "The provider is limiting requests. Try again shortly.".into(),
+        429 if spent_quota(text) => return notice_text(K::NoQuota).into(),
+        429 => return notice_text(K::RateLimited).into(),
         _ => {}
     }
     let detail = serde_json::from_str::<Value>(text)
@@ -83,16 +108,19 @@ pub(crate) fn provider_error(status: u16, text: &str) -> String {
         })
         .unwrap_or_default();
     if detail.is_empty() {
-        format!("The model provider returned an error (HTTP {status}).")
+        notice_fill(K::ProviderHttp, &[("status", &status)])
     } else {
-        format!("The model provider returned an error (HTTP {status}): {detail}.")
+        notice_fill(
+            K::ProviderHttpDetail,
+            &[("status", &status), ("detail", &detail)],
+        )
     }
 }
 
 /// Why a request got no answer, from reqwest's error chain. Only name, refused and other point at a mistake in
 /// the endpoint, so only they say to check it.
 pub(crate) fn unreachable(err: &reqwest::Error, host: &str) -> (&'static str, String) {
-    use std::io::ErrorKind as K;
+    use std::io::ErrorKind as E;
     let mut chain = String::new();
     let mut kind = None;
     let mut source: Option<&(dyn std::error::Error + 'static)> = Some(err);
@@ -101,12 +129,12 @@ pub(crate) fn unreachable(err: &reqwest::Error, host: &str) -> (&'static str, St
         chain.push(' ');
         if let Some(io) = e.downcast_ref::<std::io::Error>() {
             kind = kind.or(match io.kind() {
-                K::ConnectionRefused => Some("refused"),
-                K::ConnectionReset | K::ConnectionAborted | K::BrokenPipe | K::UnexpectedEof => {
+                E::ConnectionRefused => Some("refused"),
+                E::ConnectionReset | E::ConnectionAborted | E::BrokenPipe | E::UnexpectedEof => {
                     Some("reset")
                 }
-                K::TimedOut => Some("timeout"),
-                K::HostUnreachable | K::NetworkUnreachable | K::NetworkDown => Some("network"),
+                E::TimedOut => Some("timeout"),
+                E::HostUnreachable | E::NetworkUnreachable | E::NetworkDown => Some("network"),
                 _ => None,
             });
         }
@@ -123,28 +151,16 @@ pub(crate) fn unreachable(err: &reqwest::Error, host: &str) -> (&'static str, St
             "other"
         }
     });
-    let message = match kind {
-        "name" => format!(
-            "The name {host} couldn’t be found. Check the endpoint in Settings › Providers, and your internet or VPN connection."
-        ),
-        "refused" => format!(
-            "{host} refused the connection. Check the endpoint in Settings › Providers, and that the server is running."
-        ),
-        "reset" => format!(
-            "The connection to {host} was dropped before it answered, which a VPN or an unsteady network can do. Try again."
-        ),
-        "timeout" => format!(
-            "Connecting to {host} timed out. Check your internet or VPN connection, then try again."
-        ),
-        "network" => {
-            format!("This computer has no route to {host}. Check your internet or VPN connection.")
-        }
-        "certificate" => format!(
-            "The secure connection to {host} failed because its certificate couldn’t be trusted. Check the endpoint; a VPN or proxy that inspects traffic can also cause this."
-        ),
-        _ => format!("Couldn’t reach {host}. Check the endpoint in Settings › Providers."),
+    let key = match kind {
+        "name" => K::NameNotFound,
+        "refused" => K::Refused,
+        "reset" => K::Reset,
+        "timeout" => K::ConnectTimeout,
+        "network" => K::NoRoute,
+        "certificate" => K::Certificate,
+        _ => K::CouldntReach,
     };
-    (kind, message)
+    (kind, notice_fill(key, &[("host", &host)]))
 }
 
 #[cfg(test)]

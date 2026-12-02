@@ -6,6 +6,8 @@
 //! one executable moves into place, by a rename within `engines`. A failed, stopped or tampered download leaves
 //! nothing behind.
 
+use spectrum_core::notices::compile::Key as K;
+use spectrum_core::{notice_fill, notice_text};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -113,10 +115,32 @@ impl DownloadError {
     pub fn notice(&self) -> UserNotice {
         match self {
             Self::Io { path, source, .. } => UserNotice::new(
-                "The engine couldn’t be installed",
+                notice_text(K::EngineCouldntInstall),
                 format!("{}: {source}", path.display()),
             ),
-            other => UserNotice::new("The engine wasn’t installed", other.to_string()),
+            other => UserNotice::new(notice_text(K::EngineNotInstalled), other.words()),
+        }
+    }
+
+    /// The user's copy (Display) in the UI's language; Display stays English for the logs.
+    pub fn words(&self) -> String {
+        match self {
+            Self::Unavailable { name, version } => {
+                notice_fill(K::DlUnavailable, &[("name", name), ("version", version)])
+            }
+            Self::BadVersion => notice_text(K::DlBadVersion).to_owned(),
+            Self::BuiltIn => notice_text(K::DlBuiltIn).to_owned(),
+            Self::Failed { name, version } => {
+                notice_fill(K::DlFailed, &[("name", name), ("version", version)])
+            }
+            Self::Cancelled => notice_text(K::DlCancelled).to_owned(),
+            Self::Checksum => notice_text(K::DlChecksum).to_owned(),
+            Self::Unreadable(name) => notice_fill(K::DlUnreadable, &[("name", name)]),
+            Self::NoProgram { name, program } => {
+                notice_fill(K::DlNoProgram, &[("name", name), ("program", program)])
+            }
+            Self::NoSlice(name) => notice_fill(K::DlNoSlice, &[("name", name)]),
+            Self::Io { .. } => self.to_string(),
         }
     }
 }

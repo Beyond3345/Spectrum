@@ -2,6 +2,8 @@
 //! key as typed, never for a chat or a completion, so the test costs nothing. `OpenRouter` and Ollama Cloud list in
 //! public, so the key is checked at their free key and balance requests.
 
+use spectrum_core::notices::ai::Key as K;
+use spectrum_core::{notice_fill, notice_text};
 use std::time::Duration;
 
 use serde_json::Value;
@@ -61,10 +63,6 @@ fn ids_of(text: &str) -> Option<Vec<String>> {
     Some(ids)
 }
 
-fn plural(n: usize) -> String {
-    format!("{n} model{}", if n == 1 { "" } else { "s" })
-}
-
 /// A GET with no redirects (the key never goes to another host), tried again twice when no answer came.
 async fn get(
     client: &reqwest::Client,
@@ -105,7 +103,7 @@ pub async fn test_connection(provider: &str, endpoint: &str, key: &str) -> Conne
     let chosen = preset(provider);
     let typed = endpoint.trim();
     if chosen.is_none() && typed.is_empty() {
-        return fail("Type the endpoint first.");
+        return fail(notice_text(K::TestTypeEndpoint));
     }
     let url = normalize_chat_endpoint(if typed.is_empty() {
         chosen.map_or("", |p| p.endpoint)
@@ -113,7 +111,7 @@ pub async fn test_connection(provider: &str, endpoint: &str, key: &str) -> Conne
         typed
     });
     let Ok(parsed) = reqwest::Url::parse(&url) else {
-        return fail("The endpoint isn’t a web address. Check it in Settings › Providers.");
+        return fail(notice_text(K::TestNotAddress));
     };
     let p = preset_for_endpoint(&url).or(chosen);
     let lower = url.to_ascii_lowercase();
@@ -136,10 +134,10 @@ pub async fn test_connection(provider: &str, endpoint: &str, key: &str) -> Conne
         None => parsed.host_str().unwrap_or("").to_owned(),
     };
     if key.is_empty() && !local && !lower.starts_with("http:") {
-        return fail("Paste the API key first.");
+        return fail(notice_text(K::TestPasteKey));
     }
     if bad_key(key) {
-        return fail("The API key has a character that can’t be sent. Paste it again.");
+        return fail(notice_text(K::BadKey));
     }
     let auth: Vec<(&str, String)> = if key.is_empty() {
         Vec::new()
@@ -180,14 +178,12 @@ pub async fn test_connection(provider: &str, endpoint: &str, key: &str) -> Conne
         _ => None,
     };
     let refused = |status: u16| {
-        fail(format!(
-            "{host} refused the key (HTTP {status}). Check that it was copied whole{}.",
-            if p.is_some_and(|p| !p.regions.is_empty()) {
-                " and made in this region"
-            } else {
-                ""
-            }
-        ))
+        let key = if p.is_some_and(|p| !p.regions.is_empty()) {
+            K::TestKeyRefusedRegion
+        } else {
+            K::TestKeyRefused
+        };
+        fail(notice_fill(key, &[("host", &host), ("status", &status)]))
     };
     let client = spectrum_core::net::http_client()
         .redirect(reqwest::redirect::Policy::none())
@@ -211,9 +207,9 @@ pub async fn test_connection(provider: &str, endpoint: &str, key: &str) -> Conne
     let (status, text, checked) = match asked.await {
         Ok(got) => got,
         Err(e) if e.is_timeout() => {
-            return fail(format!(
-                "{host} took longer than {} seconds to answer. Try again.",
-                TIMEOUT.as_secs()
+            return fail(notice_fill(
+                K::TestSlow,
+                &[("host", &host), ("seconds", &TIMEOUT.as_secs())],
             ));
         }
         Err(e) => return fail(unreachable(&e, &host).1),
@@ -229,24 +225,38 @@ pub async fn test_connection(provider: &str, endpoint: &str, key: &str) -> Conne
         };
     }
     if let Some(ids) = ids {
-        let listed = if ids.is_empty() {
-            "lists no models".to_owned()
-        } else {
-            format!("offers {}", plural(ids.len()))
+        // each answer as whole sentences: none, one or some models
+        let pick = |none, one, some| match ids.len() {
+            0 => none,
+            1 => one,
+            _ => some,
         };
-        let message = match (key.is_empty(), checked) {
-            (true, _) => format!("Connected to {host}, which {listed}."),
-            (false, Some(c)) if !(200..300).contains(&c) => format!(
-                "Connected to {host}, which {listed}. Spectrum couldn’t check the key (HTTP {c})."
+        let unchecked = checked.filter(|c| !(200..300).contains(c));
+        let key = match (key.is_empty(), unchecked, p) {
+            (true, _, _) => pick(K::TestNoModels, K::TestModelOne, K::TestModels),
+            (false, Some(_), _) => pick(
+                K::TestUncheckedNoModels,
+                K::TestUncheckedOne,
+                K::TestUnchecked,
             ),
-            (false, _) => match p {
-                Some(p) => format!(
-                    "Connected to {host}. It accepted the key, and {} {listed}.",
-                    p.name
-                ),
-                None => format!("Connected to {host}. It accepted the key and {listed}."),
-            },
+            (false, None, Some(_)) => {
+                pick(K::TestAcceptedNoModels, K::TestAcceptedOne, K::TestAccepted)
+            }
+            (false, None, None) => pick(
+                K::TestAcceptedPlainNoModels,
+                K::TestAcceptedPlainOne,
+                K::TestAcceptedPlain,
+            ),
         };
+        let message = notice_fill(
+            key,
+            &[
+                ("host", &host),
+                ("count", &ids.len()),
+                ("status", &unchecked.unwrap_or_default()),
+                ("provider", &p.map_or("", |p| p.name)),
+            ],
+        );
         return ConnectionTest {
             ok: true,
             message,
@@ -261,23 +271,15 @@ pub async fn test_connection(provider: &str, endpoint: &str, key: &str) -> Conne
         return refused(400);
     }
     if status == 429 {
-        return fail(format!(
-            "{host} answered, but it is limiting requests just now. Try again shortly."
-        ));
+        return fail(notice_fill(K::TestLimited, &[("host", &host)]));
     }
     if ok || [404, 405, 501].contains(&status) || (300..400).contains(&status) {
-        return fail(format!(
-            "{host} answered, but it has no model list at this address{}. The server was reached; Spectrum can’t check the key or the model further without sending a message.",
-            if ok {
-                String::new()
-            } else {
-                format!(" (HTTP {status})")
-            }
-        ));
+        let key = if ok { K::TestNoList } else { K::TestNoListHttp };
+        return fail(notice_fill(key, &[("host", &host), ("status", &status)]));
     }
-    let said = format!(
-        "{host} answered with an error. {}",
-        provider_error(status, &text)
+    let said = notice_fill(
+        K::TestError,
+        &[("host", &host), ("error", &provider_error(status, &text))],
     );
     fail(if key.len() >= 8 {
         said.replace(key, "[API key]")

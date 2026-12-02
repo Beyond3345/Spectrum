@@ -5,6 +5,8 @@
 use gpui_kit::{Context, IntoElement, ParentElement, SharedString, Styled, div, prelude::*, px};
 use serde::{Deserialize, Serialize};
 use spectrum_theme::SpectrumTheme;
+use spectrum_ui::i18n::agents::Key as T;
+use spectrum_ui::tr;
 
 use super::panel::AgentPanel;
 use super::panel::Next;
@@ -135,7 +137,7 @@ impl AgentPanel {
             let act = match running {
                 Some(stopping) => button(
                     SharedString::from(format!("agent-steer-{ix}")),
-                    "Steer now",
+                    tr(cx, T::SteerNow),
                     Tone::Plain,
                     theme,
                 )
@@ -145,7 +147,7 @@ impl AgentPanel {
                 .when(q.steering || stopping, |b| b.opacity(0.45)),
                 None => button(
                     SharedString::from(format!("agent-send-queued-{ix}")),
-                    "Send",
+                    tr(cx, T::Send),
                     Tone::Plain,
                     theme,
                 )
@@ -161,7 +163,8 @@ impl AgentPanel {
                         .flex_none()
                         .text_size(px(10.5))
                         .text_color(theme.text_tertiary)
-                        .child(if q.steering { "Steering" } else { "Queued" }),
+                        .whitespace_nowrap()
+                        .child(tr(cx, if q.steering { T::Steering } else { T::Queued })),
                 )
                 .child(
                     div()
@@ -175,7 +178,7 @@ impl AgentPanel {
                 .child(
                     button(
                         SharedString::from(format!("agent-unqueue-{ix}")),
-                        "Remove",
+                        tr(cx, T::Remove),
                         Tone::Plain,
                         theme,
                     )

@@ -53,14 +53,20 @@ pub fn kind_of(original: Option<&str>, deleted: bool) -> ChangeKind {
 }
 
 /// The tray's words: "1 file, +3 −1", "3 files, +12 −4".
-pub fn label(changes: &[TrayChange]) -> (String, usize, usize) {
+pub fn label(changes: &[TrayChange], locale: spectrum_ui::i18n::Locale) -> (String, usize, usize) {
+    use spectrum_ui::i18n::Message as _;
+    use spectrum_ui::i18n::agents::Key as T;
     let (added, removed) = changes
         .iter()
         .map(TrayChange::counts)
         .fold((0, 0), |(a, r), (x, y)| (a + x, r + y));
     let n = changes.len();
     (
-        format!("{n} {},", if n == 1 { "file" } else { "files" }),
+        if n == 1 {
+            T::TrayOneFile.text(locale).to_owned()
+        } else {
+            T::TrayFiles.fill(locale, &[("n", &n)])
+        },
         added,
         removed,
     )
@@ -114,7 +120,10 @@ mod tests {
             change("new.tex", ChangeKind::Created, "", "x\ny\n"),
             change("old.tex", ChangeKind::Deleted, "x\ny\n", ""),
         ];
-        assert_eq!(label(&changes), ("3 files,".into(), 4, 3));
+        assert_eq!(
+            label(&changes, spectrum_ui::i18n::Locale::EnAu),
+            ("3 files,".into(), 4, 3)
+        );
         assert_eq!(renames(&changes), [("new.tex".into(), "old.tex".into())]);
         let order: Vec<_> = ordered(changes).into_iter().map(|c| c.path).collect();
         assert_eq!(order, ["new.tex", "a.tex", "old.tex"]);

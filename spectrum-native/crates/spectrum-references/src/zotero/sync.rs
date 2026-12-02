@@ -3,6 +3,8 @@
 //! read whole and the entry has stayed the same since the last sync (or Spectrum just wrote it), entries taken
 //! out of the `.bib` come out of the collection (never out of the library). 2.8's `reconcile`.
 
+use spectrum_core::notices::references::Key as K;
+use spectrum_core::{notice_fill, notice_text};
 use std::collections::HashSet;
 use std::path::Path;
 use std::time::Duration;
@@ -14,7 +16,7 @@ use spectrum_core::settings::{read_project_settings, update_project_settings};
 
 use super::items::{ZoteroRef, item_identity, same_key, same_ref, same_work};
 use super::new_item::item_from_entry;
-use super::{API_OFF, Auth, KEY_REFUSED, LIB, LIBRARY, NOT_OPEN, Zotero, needs_ten};
+use super::{Auth, LIB, LIBRARY, Zotero, api_off, key_refused, needs_ten, not_open};
 use crate::bibtex::{BibEntry, parse_bib_entries, parsed_whole};
 use crate::dedupe::bib_identity;
 use crate::error::RefError;
@@ -119,9 +121,10 @@ impl Zotero {
             let why = out
                 .pointer("/failed/0/message")
                 .and_then(Value::as_str)
-                .unwrap_or("no reason given");
-            return Err(RefError::Zotero(format!(
-                "Zotero didn’t make the collection: {why}."
+                .unwrap_or(notice_text(K::NoReason));
+            return Err(RefError::Zotero(notice_fill(
+                K::ZoteroNoCollection,
+                &[("why", &why)],
             )));
         }
         Ok((
@@ -233,7 +236,7 @@ impl Zotero {
                 None => return Ok(()),
             }
         }
-        Err(RefError::Zotero("Zotero kept changing an item while Spectrum added it to the collection. It’s tried again next time.".into()))
+        Err(RefError::Zotero(notice_text(K::ZoteroKeptChanging).into()))
     }
 
     /// The library item that is this entry: by DOI, arXiv id, title and year, then citation key (the last only
@@ -284,10 +287,10 @@ impl Zotero {
         }
         let found = self.probe().await;
         if !found.running {
-            return Ok(SyncOutcome::Unreachable(NOT_OPEN.into()));
+            return Ok(SyncOutcome::Unreachable(not_open()));
         }
         if found.local_api != "on" {
-            return Ok(SyncOutcome::Unreachable(API_OFF.into()));
+            return Ok(SyncOutcome::Unreachable(api_off()));
         }
         if !found.writes {
             return Ok(SyncOutcome::ReadOnly(needs_ten(&found.version)));
@@ -295,7 +298,7 @@ impl Zotero {
         // the key is the database's that gave it: one Zotero answers for under another id is asked for again
         if auth.server_id != found.server_id {
             self.discard_key(&auth.key).await;
-            return Err(RefError::ZoteroKeyRefused(KEY_REFUSED.into()));
+            return Err(RefError::ZoteroKeyRefused(key_refused()));
         }
         let meta = read_meta(root)?.unwrap_or_default();
         if meta.template_draft.is_some() {
@@ -587,20 +590,17 @@ impl Zotero {
             }
         }
         let message = (counts.failed > 0).then(|| {
-            format!(
-                "Zotero didn’t take {} {}: {}.",
-                counts.failed,
-                if counts.failed == 1 {
-                    "entry"
-                } else {
-                    "entries"
-                },
-                if failure.is_empty() {
-                    "no reason given"
-                } else {
-                    &failure
-                }
-            )
+            let why = if failure.is_empty() {
+                notice_text(K::NoReason)
+            } else {
+                &failure
+            };
+            let key = if counts.failed == 1 {
+                K::ZoteroDidntTakeOne
+            } else {
+                K::ZoteroDidntTake
+            };
+            notice_fill(key, &[("count", &counts.failed), ("why", &why)])
         });
         // looked at again once typing has had a minute to stop
         Ok(SyncOutcome::Synced {

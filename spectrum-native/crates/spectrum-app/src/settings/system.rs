@@ -600,7 +600,7 @@ impl SettingsView {
                             for p in projects.iter().filter(|p| p.path.is_dir()) {
                                 match spectrum_git::history::delete_automatic(&p.path, days) {
                                     Ok(n) => removed += n,
-                                    Err(err) => failed = Some(err.to_string()),
+                                    Err(err) => failed = Some(err.words()),
                                 }
                             }
                             (removed, failed)

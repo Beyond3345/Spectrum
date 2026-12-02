@@ -17,7 +17,6 @@ pub use review::ReviewKey;
 pub use told::ProjectFn;
 
 use std::collections::HashMap;
-use std::fmt::Write as _;
 use std::ops::Range;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -34,7 +33,9 @@ use spectrum_ai::{
 };
 use spectrum_core::AppPaths;
 use spectrum_theme::SpectrumTheme;
+use spectrum_ui::i18n::agents::Key as T;
 use spectrum_ui::input::{InputEvent, InputState, TextareaState};
+use spectrum_ui::{Message as _, tr, tr_fill};
 
 use markdown::Block;
 
@@ -181,9 +182,10 @@ impl AssistantPanel {
             TextareaState::new(window, cx)
                 .auto_grow(1, 6)
                 .submit_on_enter(true)
-                .placeholder("Ask about this file, or pick a quick action above")
+                .placeholder(tr(cx, T::AssistantPlaceholder))
         });
-        let history_search = cx.new(|cx| InputState::new(window, cx).placeholder("Search chats"));
+        let history_search =
+            cx.new(|cx| InputState::new(window, cx).placeholder(tr(cx, T::SearchChats)));
         let subscriptions =
             vec![
                 cx.subscribe_in(&input, window, |this, _, event: &InputEvent, window, cx| {
@@ -283,7 +285,7 @@ impl AssistantPanel {
             return;
         }
         let Some(mut context) = (self.context)(cx) else {
-            self.say_error("Open a file first.", cx);
+            self.say_error(tr(cx, T::OpenFileFirst), cx);
             return;
         };
         if !self.use_selection {
@@ -295,7 +297,7 @@ impl AssistantPanel {
             .filter(|r| !context.text[r.clone()].trim().is_empty());
         context.selection.clone_from(&selection);
         if matches!(ask, Ask::ExplainLog | Ask::FixLog) && context.compile_log.trim().is_empty() {
-            self.say_error("There’s no compile log yet. Compile first.", cx);
+            self.say_error(tr(cx, T::NoCompileLog), cx);
             return;
         }
         self.fix_offer = false;
@@ -361,7 +363,7 @@ impl AssistantPanel {
             if let Some(entry) = self.entries.get_mut(running.entry) {
                 entry.preparing = false;
                 if entry.text.is_empty() {
-                    entry.text = "Stopped.".into();
+                    entry.text = tr(cx, T::Stopped).into();
                     entry.error = true;
                 }
             }
@@ -421,7 +423,7 @@ impl AssistantPanel {
             }
             StreamEvent::Error(error) => {
                 if error != LlmError::Cancelled {
-                    e.text = format!("Request failed: {error}");
+                    e.text = tr_fill(cx, T::RequestFailed, &[("error", &error.words())]);
                     e.error = true;
                     e.blocks = markdown::parse(&e.text);
                 }
@@ -466,9 +468,9 @@ impl AssistantPanel {
         let answer = assistant::parse_answer(&e.text);
         if answer.blocks.is_empty() {
             if running.ask.wants_edits() {
-                e.note = Some("The answer had no changes to offer.".into());
+                e.note = Some(tr(cx, T::NoChangesOffered).into());
             } else if e.text.trim().is_empty() {
-                e.text = "The model sent an empty answer.".into();
+                e.text = tr(cx, T::EmptyAnswer).into();
                 e.error = true;
                 e.blocks = markdown::parse(&e.text);
             }
@@ -496,36 +498,26 @@ impl AssistantPanel {
         let Some(e) = self.entries.get_mut(entry) else {
             return;
         };
-        let plural = |n: usize, one: &str, many: &str| {
-            if n == 1 {
-                format!("1 {one}")
-            } else {
-                format!("{n} {many}")
-            }
+        let said = |n: usize, one: T, many: T| {
+            (n > 0).then(|| {
+                tr_fill(
+                    cx,
+                    if n == 1 { one } else { many },
+                    &[("n", &n), ("file", &file)],
+                )
+            })
         };
-        let mut note = if placed > 0 {
-            format!(
-                "{} in {file}, shown in the editor to accept or reject.",
-                plural(placed, "change", "changes")
-            )
-        } else {
-            String::new()
+        let note = match (
+            said(placed, T::PlacedOne, T::PlacedMany),
+            said(unplaced, T::UnplacedOne, T::UnplacedMany),
+        ) {
+            (Some(first), Some(second)) => tr_fill(
+                cx,
+                T::TwoSentences,
+                &[("first", &first), ("second", &second)],
+            ),
+            (one, other) => one.or(other).unwrap_or_default(),
         };
-        if unplaced > 0 {
-            if !note.is_empty() {
-                note.push(' ');
-            }
-            let _ = write!(
-                note,
-                "{} couldn’t be placed: the text {} isn’t in {file} as it is now.",
-                plural(unplaced, "change", "changes"),
-                if unplaced == 1 {
-                    "it changes"
-                } else {
-                    "they change"
-                }
-            );
-        }
         e.note = Some(note);
         e.review = placed > 0;
         self.scroll.scroll_to_bottom();
@@ -547,9 +539,9 @@ impl AssistantPanel {
         };
         e.review = false;
         e.note = Some(match moved {
-            0 => "These changes are already settled.".into(),
-            1 => "1 change moved to the agent’s review, beside the PDF.".into(),
-            n => format!("{n} changes moved to the agent’s review, beside the PDF."),
+            0 => tr(cx, T::AlreadySettled).into(),
+            1 => tr(cx, T::MovedOne).into(),
+            n => tr_fill(cx, T::MovedMany, &[("n", &n)]),
         });
         cx.notify();
     }
@@ -622,14 +614,13 @@ pub(crate) fn hex_of(colour: gpui_kit::Hsla) -> String {
 
 /// The provider the settings name for each role, keys from the keystore (both read off the UI
 /// thread for every request, so a change in Settings counts at once).
-pub fn provider_source(paths: Option<AppPaths>) -> Source {
+pub fn provider_source(paths: Option<AppPaths>, locale: spectrum_ui::Locale) -> Source {
     Rc::new(move |role, request| {
         let paths = paths.clone();
         let (tx, rx) = futures::channel::mpsc::unbounded();
         let pump = crate::runtime::spawn_tokio(async move {
             let found = tokio::task::spawn_blocking(move || -> Result<_, String> {
-                let paths =
-                    paths.ok_or_else(|| "Spectrum couldn’t find its settings.".to_owned())?;
+                let paths = paths.ok_or_else(|| T::NoSettings.text(locale).to_owned())?;
                 let settings = spectrum_core::settings::load_app_settings(&paths.settings_file())
                     .map_err(|e| e.notice().detail)?;
                 let keys = spectrum_core::keystore::KeyStore::new(

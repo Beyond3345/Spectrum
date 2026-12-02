@@ -1,5 +1,7 @@
 //! Bytes from the system's random source: the keystore's salt and project ids.
 
+use crate::notice_fill;
+use crate::notices::Key as K;
 use std::fmt::Write;
 
 use crate::CoreError;
@@ -7,7 +9,7 @@ use crate::CoreError;
 pub(crate) fn bytes<const N: usize>() -> Result<[u8; N], CoreError> {
     let mut buf = [0u8; N];
     fill(&mut buf)
-        .map_err(|e| CoreError::Keystore(format!("The system’s random source failed: {e}.")))?;
+        .map_err(|e| CoreError::Keystore(notice_fill(K::RandomFailed, &[("error", &e)])))?;
     Ok(buf)
 }
 

@@ -225,7 +225,7 @@ impl SymbolStore {
                 }
                 _ if error.is_none() => {
                     error = Some(if page.error.is_empty() {
-                        "TeX did not draw every requested symbol.".to_owned()
+                        crate::i18n::t(spectrum_ui::i18n::diagram::Key::TexMissedSymbol).to_owned()
                     } else {
                         page.error
                     });

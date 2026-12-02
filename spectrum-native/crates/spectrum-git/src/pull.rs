@@ -3,6 +3,8 @@
 //! fast-forward), and only then the branch moved. On a file that changed meanwhile, what was written is put
 //! back and nothing moves.
 
+use spectrum_core::notice_fill;
+use spectrum_core::notices::git::Key as K;
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::Path;
@@ -145,15 +147,13 @@ fn plan_merge(
     let (mut decisions, mut copies, mut problems) = (Vec::new(), Vec::new(), Vec::new());
     let mut clashed = HashSet::new();
     for (a, b) in case_pairs {
-        problems.push(format!("“{a}” and “{b}” differ only in letter case, which macOS and Windows can’t keep apart. Rename one of them."));
+        problems.push(notice_fill(K::CaseClash, &[("a", &a), ("b", &b)]));
         clashed.insert(key_of(&a));
     }
     if cfg!(windows) {
         for rel in ours.keys().chain(theirs.keys()) {
             if unfit_on_windows(rel) && clashed.insert(key_of(rel)) {
-                problems.push(format!(
-                    "“{rel}” can’t be a file name on Windows. Rename it on your other computer."
-                ));
+                problems.push(notice_fill(K::NotAWindowsName, &[("path", rel)]));
             }
         }
     }
@@ -300,8 +300,9 @@ fn guard(root: &Path, rel: &str) -> Result<()> {
         if fs::symlink_metadata(&at).is_ok_and(|m| m.file_type().is_symlink())
             && !fs::canonicalize(&at).is_ok_and(|real| real.starts_with(&real_root))
         {
-            return Err(GitError::Refused(format!(
-                "“{rel}” is in a folder that links outside the project, so Spectrum won’t pull GitHub’s changes into it. Replace the link with a folder, or leave it out on GitHub too."
+            return Err(GitError::Refused(notice_fill(
+                K::LinkedFolder,
+                &[("path", &rel)],
             )));
         }
     }
@@ -373,8 +374,9 @@ fn write_decisions(
     {
         guard(root, rel)?;
         if links.iter().any(|l| key_of(rel).starts_with(l.as_str())) {
-            return Err(GitError::Refused(format!(
-                "“{rel}” is in a folder that links outside the project, so Spectrum won’t pull GitHub’s changes into it."
+            return Err(GitError::Refused(notice_fill(
+                K::LinkedFolderShort,
+                &[("path", &rel)],
             )));
         }
     }
@@ -548,9 +550,9 @@ fn write_tree(repo: &Repository, decisions: &[Decision], copies: &[Outcome]) -> 
             dir = match node {
                 Node::Dir(d) => d,
                 Node::File(..) => {
-                    return Err(GitError::Refused(format!(
-                        "“{}” is both a file and a folder.",
-                        x.rel
+                    return Err(GitError::Refused(notice_fill(
+                        K::FileAndFolder,
+                        &[("path", &x.rel)],
                     )));
                 }
             };

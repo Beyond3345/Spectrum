@@ -38,14 +38,16 @@ impl StudioId {
         Self::Graphs,
     ];
 
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::Circuits => "Circuits",
-            Self::Structures => "Structures & Mechanics",
-            Self::Maths => "Maths & Geometry",
-            Self::Plots => "Plots & Data",
-            Self::Graphs => "Graphs & Flow",
-        }
+    /// Its name in the UI's language.
+    pub fn name(self) -> &'static str {
+        use spectrum_ui::i18n::diagram::Key;
+        crate::i18n::t(match self {
+            Self::Circuits => Key::StudioCircuits,
+            Self::Structures => Key::StudioStructures,
+            Self::Maths => Key::StudioMaths,
+            Self::Plots => Key::StudioPlots,
+            Self::Graphs => Key::StudioGraphs,
+        })
     }
 
     /// Its calm hue: the plan's chips (Blueprints 9A–9E) are these toolbar pastels.

@@ -57,7 +57,7 @@ impl HomeView {
                         this.github.signed_out = true;
                         this.github.error = None;
                     }
-                    Err(err) => this.github.error = Some(err.to_string()),
+                    Err(err) => this.github.error = Some(err.words()),
                 }
                 cx.notify();
             });

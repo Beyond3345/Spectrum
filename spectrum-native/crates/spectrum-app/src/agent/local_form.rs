@@ -10,7 +10,9 @@ use gpui_kit::{
 };
 use serde_json::{Map, Value, json};
 use spectrum_theme::SpectrumTheme;
+use spectrum_ui::i18n::agents::Key as T;
 use spectrum_ui::input::{Input, InputState};
+use spectrum_ui::{tr, tr_fill};
 
 use super::local::Waiting;
 use super::panel::AgentPanel;
@@ -75,7 +77,7 @@ pub fn fields(params: &Value) -> Vec<Field> {
             .collect();
     }
     let questions = params["questions"].as_array().cloned().unwrap_or_else(|| {
-        vec![json!({ "id": "answer", "question": params["question"].as_str().unwrap_or("Your answer") })]
+        vec![json!({ "id": "answer", "question": params["question"].as_str().unwrap_or_default() })]
     });
     questions
         .iter()
@@ -87,7 +89,8 @@ pub fn fields(params: &Value) -> Vec<Field> {
             label: ["question", "text", "header"]
                 .iter()
                 .find_map(|k| q[*k].as_str())
-                .unwrap_or("Your answer")
+                // "": the form says "Your answer"
+                .unwrap_or_default()
                 .to_owned(),
             hint: None,
             kind: FieldKind::Text,
@@ -132,13 +135,12 @@ impl AgentPanel {
                     self.local.forms.inputs.entry(key)
                 {
                     let input = cx.new(|cx| {
-                        InputState::new(window, cx).placeholder(match f.kind {
-                            FieldKind::Choice { open: true, .. } => {
-                                "Choose, or type your own answer"
-                            }
-                            FieldKind::Choice { .. } => "Choose…",
+                        let hint = match f.kind {
+                            FieldKind::Choice { open: true, .. } => tr(cx, T::ChooseOrType),
+                            FieldKind::Choice { .. } => tr(cx, spectrum_ui::i18n::ui::Key::Choose),
                             _ => "",
-                        })
+                        };
+                        InputState::new(window, cx).placeholder(hint)
                     });
                     slot.insert(input);
                 }
@@ -190,9 +192,7 @@ impl AgentPanel {
                     .id(SharedString::from(format!("agent-form-url-{}", w.id)))
                     .text_size(px(11.5))
                     .text_color(theme.text_secondary)
-                    .child(format!(
-                        "Continue at {url}. Only go on if you trust this agent and website."
-                    ))
+                    .child(tr_fill(cx, T::ContinueAtUrl, &[("url", url)]))
                     .when(url.starts_with("https://"), |d| {
                         d.cursor_pointer()
                             .text_color(theme.accent)
@@ -206,7 +206,11 @@ impl AgentPanel {
                     .flex_col()
                     .gap(px(3.))
                     .text_size(px(11.5))
-                    .child(div().text_color(theme.text).child(f.label.clone()))
+                    .child(div().text_color(theme.text).child(if f.label.is_empty() {
+                        tr(cx, T::YourAnswer).to_owned()
+                    } else {
+                        f.label.clone()
+                    }))
                     .children(f.hint.clone().map(|h| {
                         div()
                             .text_size(px(10.5))
@@ -230,7 +234,7 @@ impl AgentPanel {
                                 on,
                                 theme,
                             )
-                            .child(if on { "Yes" } else { "No" })
+                            .child(tr(cx, if on { T::Yes } else { T::No }))
                             .on_click(cx.listener(
                                 move |this, _, _, cx| {
                                     let t = this.local.forms.ticks.entry(id.clone()).or_default();
@@ -283,11 +287,14 @@ impl AgentPanel {
                 .child(
                     button(
                         SharedString::from(format!("agent-form-submit-{}", w.id)),
-                        if url.is_some() {
-                            "I continued on the website"
-                        } else {
-                            "Submit"
-                        },
+                        tr(
+                            cx,
+                            if url.is_some() {
+                                T::ContinuedOnWebsite
+                            } else {
+                                T::Submit
+                            },
+                        ),
                         Tone::Apply,
                         theme,
                     )
@@ -296,7 +303,7 @@ impl AgentPanel {
                 .child(
                     button(
                         SharedString::from(format!("agent-form-decline-{}", w.id)),
-                        "Decline",
+                        tr(cx, T::Decline),
                         Tone::Plain,
                         theme,
                     )
@@ -307,7 +314,7 @@ impl AgentPanel {
                 .child(
                     button(
                         SharedString::from(format!("agent-form-cancel-{}", w.id)),
-                        "Cancel",
+                        tr(cx, spectrum_ui::i18n::ui::Key::Cancel),
                         Tone::Plain,
                         theme,
                     )

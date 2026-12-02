@@ -1,6 +1,8 @@
 //! A file opened from Finder or Explorer (2.8's `openFile`): the listed project it's in, or else the
 //! folder around it taken as a project.
 
+use crate::notices::Key as K;
+use crate::{notice_fill, notice_text};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -24,7 +26,7 @@ pub fn openable(path: &Path) -> bool {
 
 fn refused(detail: impl Into<String>) -> CoreError {
     CoreError::Refused {
-        title: "Couldn’t open that file".into(),
+        title: notice_text(K::CouldntOpenFile).into(),
         detail: detail.into(),
     }
 }
@@ -56,13 +58,11 @@ pub fn open_file(
     refused_folders: &[PathBuf],
 ) -> Result<(PathBuf, String), CoreError> {
     if !file.is_absolute() {
-        return Err(refused("Open a file using its full path."));
+        return Err(refused(notice_text(K::UseFullPath)));
     }
-    let file = crate::paths::real_path(file).map_err(|_| refused("That file doesn’t exist."))?;
+    let file = crate::paths::real_path(file).map_err(|_| refused(notice_text(K::FileMissing)))?;
     if !openable(&file) || !file.is_file() {
-        return Err(refused(
-            "Spectrum opens LaTeX, BibTeX, Typst and Markdown files.",
-        ));
+        return Err(refused(notice_text(K::OpensWhichFiles)));
     }
     let relative = |root: &Path| {
         file.strip_prefix(root).ok().map(|rel| {
@@ -126,10 +126,9 @@ pub fn open_file(
         }
         return Ok((root, rel));
     }
-    Err(refused(format!(
-        "Spectrum opens a file together with the folder it’s in, and “{}” can’t be a project. Move “{}” into a folder of its own.",
-        name_of(&own),
-        name_of(&file)
+    Err(refused(notice_fill(
+        K::FileNeedsFolder,
+        &[("folder", &name_of(&own)), ("file", &name_of(&file))],
     )))
 }
 

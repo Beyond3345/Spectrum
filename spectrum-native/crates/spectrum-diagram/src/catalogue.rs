@@ -9,6 +9,7 @@
 use crate::format::{
     DIAGRAM_FOLDER, DiagramLanguage, Drawing, diagram_file_text, drawn_text, read_diagram_file,
 };
+use crate::i18n;
 use crate::studio::{CodeContext, ComposerDefaults, StudioId, Studios, frame_version};
 use serde::Deserialize;
 use std::collections::{BTreeMap, HashSet};
@@ -218,9 +219,13 @@ pub fn sections_for(view: View) -> Vec<Section> {
             if !shown.is_empty() {
                 out.push(Section {
                     label: if view == View::All {
-                        format!("{} › {label}", category.label)
+                        format!(
+                            "{} › {}",
+                            i18n::catalogue(&category.label),
+                            i18n::catalogue(label)
+                        )
                     } else {
-                        label.clone()
+                        i18n::catalogue(label).to_owned()
                     },
                     id: group,
                     starters: shown,
@@ -265,7 +270,8 @@ fn matches<S: AsRef<str>>(query: &str, haystack: &[S]) -> bool {
         })
     };
     words.all(|word| {
-        if word.chars().count() > 3 {
+        // Chinese has no spaces between words, so any of it matches anywhere
+        if word.chars().count() > 3 || !word.is_ascii() {
             text.contains(word)
         } else {
             at_start(word)
@@ -311,22 +317,27 @@ pub struct Found {
 pub fn search(query: &str, styles_off: &[String]) -> Found {
     // by relevance: a match in the title, then in the blurb or aliases, then the rest
     let rank = |s: &Starter| {
-        let mut words = vec![s.title.as_str()];
+        let mut words = vec![s.title.as_str(), i18n::catalogue(&s.title)];
         if matches(query, &words) {
             return 0;
         }
         words.push(&s.blurb);
+        words.push(i18n::catalogue(&s.blurb));
         words.extend(s.aliases.iter().map(String::as_str));
         if matches(query, &words) { 1 } else { 2 }
     };
     let mut found: Vec<&Starter> = starters()
         .iter()
         .filter(|s| {
+            // the words in the UI's language too, so a search in Chinese finds them
             let mut words = vec![s.title.as_str(), s.blurb.as_str(), s.mode.as_str()];
+            words.extend([i18n::catalogue(&s.title), i18n::catalogue(&s.blurb)]);
             words.extend(s.aliases.iter().map(String::as_str));
             for group in std::iter::once(&s.home).chain(&s.also) {
                 words.push(group_label(group));
                 words.push(category_label(group));
+                words.push(i18n::catalogue(group_label(group)));
+                words.push(i18n::catalogue(category_label(group)));
             }
             words.extend(s.packages().iter().map(String::as_str));
             matches(query, &words)
@@ -336,7 +347,7 @@ pub fn search(query: &str, styles_off: &[String]) -> Found {
     // the Flowchart's shapes first, so "decision" opens the Flowchart before General drawing's shape
     let mut symbols = Vec::new();
     for (tool, label, aliases) in &DATA.flow_shapes {
-        let mut words = vec![label.as_str(), "flowchart shape"];
+        let mut words = vec![label.as_str(), i18n::catalogue(label), "flowchart shape"];
         words.extend(aliases.iter().map(String::as_str));
         if !matches(query, &words) {
             continue;
@@ -406,9 +417,6 @@ pub fn name_ok(name: &str) -> bool {
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
 }
-
-/// The copy under the name field when it isn't one.
-pub const NAME_HELP: &str = "Use letters, digits, - and _ only, starting with a letter or digit, so your document can find the file.";
 
 /// A free name to start with: `<base>-1`, `-2`… past the stems already in the diagrams folder
 /// (`taken`, lower case).
