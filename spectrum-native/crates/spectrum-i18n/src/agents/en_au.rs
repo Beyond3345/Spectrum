@@ -71,6 +71,12 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::DirectHelp => {
             "The agent can change your project straight away. A checkpoint is saved before each task. It reads AGENTS.md and the other instruction files there, which Isolated leaves out."
         }
+        // Local agents' forms
+        Key::YourAnswer => "Your answer",
+        Key::ChooseOrType => "Choose, or type your own answer",
+        Key::ContinueAtUrl => "Continue at {url}. Only go on if you trust this agent and website.",
+        Key::ContinuedOnWebsite => "I continued on the website",
+        Key::Submit => "Submit",
         // Threads and chats
         Key::ThreadNameBad => "That thread’s name isn’t one Spectrum makes.",
         Key::ThreadGone => "That thread isn’t there any more.",
@@ -151,5 +157,55 @@ pub(super) fn text(key: Key) -> &'static str {
             "The conversation is removed from this project. When the project is on GitHub, its history there keeps the earlier copies."
         }
         Key::Delete => "Delete",
+        // Local sessions and their unfinished applies
+        Key::Sessions => "Sessions",
+        Key::PutBackOne => "Put back 1 file as it was before the interrupted apply.",
+        Key::PutBackMany => "Put back {n} files as they were before the interrupted apply.",
+        Key::ApplyInterruptedOne => {
+            "Applying 1 file was interrupted ({names}). Recover what it held before, without overwriting newer edits?"
+        }
+        Key::ApplyInterruptedMany => {
+            "Applying {n} files was interrupted ({names}). Recover what they held before, without overwriting newer edits?"
+        }
+        Key::RecoverOne => "Recover 1 file",
+        Key::RecoverMany => "Recover {n} files",
+        Key::KeepAsTheyAre => "Keep as they are",
+        Key::NamesAndMore => "{names} and {n} more",
+        // Reviewing changes
+        Key::AtTheTop => "At the top",
+        Key::AfterLine => "After line {line}",
+        Key::OneLine => "Line {line}",
+        Key::LinesFromTo => "Lines {from} to {to}",
+        Key::TrayOneFile => "1 file,",
+        Key::TrayFiles => "{n} files,",
+        Key::LocalReviewKeys => "J K to move · A apply · R reject",
+        Key::ReviewKeys => "J K to move · A apply · R reject · E edit · Esc close",
+        Key::KindMoved => "Moved",
+        Key::KindNew => "New",
+        Key::KindChanged => "Changed",
+        Key::KindDelete => "Delete",
+        Key::Binary => "Binary · {size}",
+        Key::Bytes => "{n} bytes",
+        Key::WouldDeleteBin => {
+            "The agent would delete this file. It goes to the Bin, so you can get it back."
+        }
+        Key::WouldDeleteRecycleBin => {
+            "The agent would delete this file. It goes to the Recycle Bin, so you can get it back."
+        }
+        Key::MoveToBin => "Move to the Bin",
+        Key::MoveToRecycleBin => "Move to the Recycle Bin",
+        Key::KeepTheFile => "Keep the file",
+        Key::LineEndings => "Line endings: {from} → {to}",
+        Key::ReviewChanges => "Review changes",
+        Key::Changes => "Changes",
+        Key::PdfBeforeAfter => "PDF before and after",
+        Key::RejectAll => "Reject all",
+        Key::ApplyEdit => "Apply edit",
+        Key::KeepMine => "Keep mine",
+        Key::UseTheAgents => "Use the agent’s",
+        Key::TakeBoth => "Take both",
+        Key::Edit => "Edit",
+        Key::Accept => "Accept",
+        Key::YouChangedToo => "You changed these lines too since the agent read them.",
     }
 }

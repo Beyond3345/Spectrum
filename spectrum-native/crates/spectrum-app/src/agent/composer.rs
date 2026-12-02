@@ -52,7 +52,7 @@ impl AgentPanel {
         if self.tray.is_empty() {
             return None;
         }
-        let (label, added, removed) = super::tray::label(&self.tray);
+        let (label, added, removed) = super::tray::label(&self.tray, spectrum_ui::locale(cx));
         let overlaps = self.tray.iter().any(super::tray::TrayChange::overlaps);
         Some(
             div()

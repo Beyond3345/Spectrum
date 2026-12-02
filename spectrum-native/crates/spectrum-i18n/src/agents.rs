@@ -117,6 +117,17 @@ crate::area! {
         Mode,
         /// Under the composer when Direct is chosen.
         DirectHelp,
+        // Local agents' forms
+        /// A form field with no label.
+        YourAnswer,
+        /// A form's choice field that also takes words.
+        ChooseOrType,
+        /// A form that continues on a website.
+        ContinueAtUrl,
+        /// A website form's answer.
+        ContinuedOnWebsite,
+        /// A form's answer.
+        Submit,
         // Threads and chats
         /// Opening a thread whose file name Spectrum didn't make.
         ThreadNameBad,
@@ -262,5 +273,87 @@ crate::area! {
         DeleteChatDetail,
         /// Deleting a chat: the button.
         Delete,
+        // Local sessions and their unfinished applies
+        /// The Local agents row's past sessions menu.
+        Sessions,
+        /// After recovering an interrupted apply of one file.
+        PutBackOne,
+        /// After recovering an interrupted apply.
+        PutBackMany,
+        /// An interrupted apply of one file.
+        ApplyInterruptedOne,
+        /// An interrupted apply.
+        ApplyInterruptedMany,
+        /// An interrupted apply's button.
+        RecoverOne,
+        /// An interrupted apply's button.
+        RecoverMany,
+        /// An interrupted apply's button.
+        KeepAsTheyAre,
+        /// A list of files cut short: the first names and how many more.
+        NamesAndMore,
+        // Reviewing changes
+        /// Where a change is: before the file's first line.
+        AtTheTop,
+        /// Where a change is: lines added after a line.
+        AfterLine,
+        /// Where a change is: one line.
+        OneLine,
+        /// Where a change is: several lines.
+        LinesFromTo,
+        /// The changes tray, before +added −removed.
+        TrayOneFile,
+        /// The changes tray, before +added −removed.
+        TrayFiles,
+        /// A local review's keys.
+        LocalReviewKeys,
+        /// The review's keys.
+        ReviewKeys,
+        /// A file's tag in the review.
+        KindMoved,
+        /// A file's tag in the review.
+        KindNew,
+        /// A file's tag in the review.
+        KindChanged,
+        /// A file's tag in the review: the agent would delete it.
+        KindDelete,
+        /// A binary file in a local review.
+        Binary,
+        /// A small binary file's size.
+        Bytes,
+        /// A deletion in the review (macOS).
+        WouldDeleteBin,
+        /// A deletion in the review (Windows).
+        WouldDeleteRecycleBin,
+        /// A deletion's button (macOS).
+        MoveToBin,
+        /// A deletion's button (Windows).
+        MoveToRecycleBin,
+        /// A deletion's button.
+        KeepTheFile,
+        /// A change of line endings (LF, CRLF).
+        LineEndings,
+        /// The review's heading.
+        ReviewChanges,
+        /// The review's switch back from the PDF comparison.
+        Changes,
+        /// The review's switch to the PDF comparison.
+        PdfBeforeAfter,
+        /// The review's button.
+        RejectAll,
+        /// A hunk being edited: apply the edit.
+        ApplyEdit,
+        /// A hunk that overlaps the user's edits.
+        KeepMine,
+        /// A hunk that overlaps the user's edits.
+        UseTheAgents,
+        /// A hunk that overlaps the user's edits.
+        TakeBoth,
+        /// A hunk's Edit.
+        Edit,
+        /// A hunk's Accept.
+        Accept,
+        /// A hunk that overlaps the user's edits.
+        YouChangedToo,
     }
 }

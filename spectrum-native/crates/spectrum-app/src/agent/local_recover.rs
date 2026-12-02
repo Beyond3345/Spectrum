@@ -12,7 +12,9 @@ use gpui_kit::{
 use serde_json::Value;
 use spectrum_ai::workspace::{Mode, Recovery, Run, dismiss_recovery, recover_apply, recoveries};
 use spectrum_theme::SpectrumTheme;
-use spectrum_ui::{IconName, icon};
+use spectrum_ui::i18n::agents::Key as T;
+use spectrum_ui::i18n::{Locale, Message as _};
+use spectrum_ui::{IconName, icon, tr, tr_fill};
 
 use super::panel::AgentPanel;
 use super::transcript::Item;
@@ -127,15 +129,16 @@ impl AgentPanel {
                             .leftovers
                             .retain(|l| l.recovery.id != left.recovery.id);
                         if put_back {
+                            let n = left.recovery.files.len();
                             this.local.items.push(Item::Notice {
-                                text: format!(
-                                    "Put back {} as {} before the interrupted apply.",
-                                    files_word(left.recovery.files.len()),
-                                    if left.recovery.files.len() == 1 {
-                                        "it was"
+                                text: tr_fill(
+                                    cx,
+                                    if n == 1 {
+                                        T::PutBackOne
                                     } else {
-                                        "they were"
-                                    }
+                                        T::PutBackMany
+                                    },
+                                    &[("n", &n)],
                                 ),
                                 error: false,
                             });
@@ -171,17 +174,19 @@ impl AgentPanel {
                             .flex()
                             .items_start()
                             .gap(px(6.))
-                            .child(
-                                div()
-                                    .flex_none()
-                                    .pt(px(2.))
-                                    .child(icon(IconName::TriangleAlert, 13., theme.amber)),
-                            )
-                            .child(div().flex_1().min_w_0().child(format!(
-                                "Applying {} was interrupted ({}). Recover what {} held before, without overwriting newer edits?",
-                                files_word(n),
-                                names(&l.recovery.files),
-                                if n == 1 { "it" } else { "they" }
+                            .child(div().flex_none().pt(px(2.)).child(icon(
+                                IconName::TriangleAlert,
+                                13.,
+                                theme.amber,
+                            )))
+                            .child(div().flex_1().min_w_0().child(tr_fill(
+                                cx,
+                                if n == 1 {
+                                    T::ApplyInterruptedOne
+                                } else {
+                                    T::ApplyInterruptedMany
+                                },
+                                &[("n", &n), ("names", &names(&l.recovery.files, locale(cx)))],
                             ))),
                     )
                     .child(
@@ -192,7 +197,15 @@ impl AgentPanel {
                             .child(
                                 button(
                                     SharedString::from(format!("agent-recover-{recover}")),
-                                    format!("Recover {}", files_word(n)),
+                                    tr_fill(
+                                        cx,
+                                        if n == 1 {
+                                            T::RecoverOne
+                                        } else {
+                                            T::RecoverMany
+                                        },
+                                        &[("n", &n)],
+                                    ),
                                     Tone::Apply,
                                     theme,
                                 )
@@ -205,13 +218,15 @@ impl AgentPanel {
                             .child(
                                 button(
                                     SharedString::from(format!("agent-recover-keep-{keep}")),
-                                    "Keep as they are",
+                                    tr(cx, T::KeepAsTheyAre),
                                     Tone::Plain,
                                     theme,
                                 )
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.local_recover(&keep, false, cx);
-                                })),
+                                .on_click(cx.listener(
+                                    move |this, _, _, cx| {
+                                        this.local_recover(&keep, false, cx);
+                                    },
+                                )),
                             ),
                     )
                     .into_any_element()
@@ -220,20 +235,17 @@ impl AgentPanel {
     }
 }
 
-fn files_word(n: usize) -> String {
-    if n == 1 {
-        "1 file".into()
-    } else {
-        format!("{n} files")
-    }
+fn locale(cx: &gpui_kit::App) -> Locale {
+    spectrum_ui::locale(cx)
 }
 
 /// "main.tex, figure.png and 2 more".
-fn names(files: &[String]) -> String {
+fn names(files: &[String], locale: Locale) -> String {
     let shown: Vec<&str> = files.iter().take(2).map(String::as_str).collect();
+    let list = shown.join(T::ListSeparator.text(locale));
     match files.len() {
-        0..=2 => shown.join(", "),
-        n => format!("{} and {} more", shown.join(", "), n - 2),
+        0..=2 => list,
+        n => T::NamesAndMore.fill(locale, &[("names", &list), ("n", &(n - 2))]),
     }
 }
 
@@ -298,7 +310,7 @@ mod tests {
         found.sort();
         assert_eq!(found, [format!("a/{id}"), format!("b/{id2}")]);
         assert_eq!(
-            names(&["a".into(), "b".into(), "c".into()]),
+            names(&["a".into(), "b".into(), "c".into()], Locale::EnAu),
             "a, b and 1 more"
         );
     }

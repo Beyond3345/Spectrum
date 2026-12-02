@@ -72,6 +72,12 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::DirectHelp => {
             "代理程式可以直接修改你的專案，每項任務前都會儲存檢查點。它會讀取專案中的 AGENTS.md 和其他指示檔案，隔離模式則不會放入這些檔案。"
         }
+        // Local agents' forms
+        Key::YourAnswer => "你的回答",
+        Key::ChooseOrType => "選擇，或輸入你自己的回答",
+        Key::ContinueAtUrl => "前往 {url} 繼續。只有在你信任這個代理程式和網站時才繼續。",
+        Key::ContinuedOnWebsite => "我已在網站上繼續",
+        Key::Submit => "送出",
         // Threads and chats
         Key::ThreadNameBad => "這個對話串的名稱不是 Spectrum 產生的。",
         Key::ThreadGone => "這個對話串已不存在。",
@@ -148,5 +154,53 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
             "這段對話會從這個專案移除。專案在 GitHub 上時，那裡的歷史記錄會保留先前的副本。"
         }
         Key::Delete => "刪除",
+        // Local sessions and their unfinished applies
+        Key::Sessions => "工作階段",
+        Key::PutBackOne => "已將 1 個檔案還原為中斷的套用之前的狀態。",
+        Key::PutBackMany => "已將 {n} 個檔案還原為中斷的套用之前的狀態。",
+        Key::ApplyInterruptedOne => {
+            "套用 1 個檔案時中斷了（{names}）。要復原它先前的內容，且不覆寫較新的編輯嗎？"
+        }
+        Key::ApplyInterruptedMany => {
+            "套用 {n} 個檔案時中斷了（{names}）。要復原它們先前的內容，且不覆寫較新的編輯嗎？"
+        }
+        Key::RecoverOne => "復原 1 個檔案",
+        Key::RecoverMany => "復原 {n} 個檔案",
+        Key::KeepAsTheyAre => "保持現狀",
+        Key::NamesAndMore => "{names} 及另外 {n} 個",
+        // Reviewing changes
+        Key::AtTheTop => "檔案開頭",
+        Key::AfterLine => "第 {line} 行之後",
+        Key::OneLine => "第 {line} 行",
+        Key::LinesFromTo => "第 {from} 至 {to} 行",
+        Key::TrayOneFile => "1 個檔案，",
+        Key::TrayFiles => "{n} 個檔案，",
+        Key::LocalReviewKeys => "J K 移動 · A 套用 · R 拒絕",
+        Key::ReviewKeys => "J K 移動 · A 套用 · R 拒絕 · E 編輯 · Esc 關閉",
+        Key::KindMoved => "已移動",
+        Key::KindNew => "新增",
+        Key::KindChanged => "已變更",
+        Key::KindDelete => "刪除",
+        Key::Binary => "二進位檔 · {size}",
+        Key::Bytes => "{n} 位元組",
+        Key::WouldDeleteBin => "代理程式會刪除這個檔案。檔案會移到垃圾桶，所以你可以再找回來。",
+        Key::WouldDeleteRecycleBin => {
+            "代理程式會刪除這個檔案。檔案會移到資源回收筒，所以你可以再找回來。"
+        }
+        Key::MoveToBin => "移到垃圾桶",
+        Key::MoveToRecycleBin => "移到資源回收筒",
+        Key::KeepTheFile => "保留檔案",
+        Key::LineEndings => "行尾：{from} → {to}",
+        Key::ReviewChanges => "審閱變更",
+        Key::Changes => "變更",
+        Key::PdfBeforeAfter => "PDF 變更前後",
+        Key::RejectAll => "全部拒絕",
+        Key::ApplyEdit => "套用編輯",
+        Key::KeepMine => "保留我的",
+        Key::UseTheAgents => "使用代理程式的",
+        Key::TakeBoth => "兩者都保留",
+        Key::Edit => "編輯",
+        Key::Accept => "接受",
+        Key::YouChangedToo => "代理程式讀取這幾行之後，你也修改過它們。",
     })
 }
