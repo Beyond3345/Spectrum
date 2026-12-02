@@ -961,3 +961,63 @@ fn shaded_areas_render_for_curves_data_and_bands() {
         assert!(scene.items.iter().any(|item| item.id == id), "{id}");
     }
 }
+
+/// Every word the studio's tabs, tools, inspector and Style show has a `diagram::plots` key, so
+/// it shows in the UI's language; `x =` and the series' names (templates) stay as they are.
+#[test]
+fn every_plot_label_has_a_key() {
+    use crate::format::DiagramLanguage;
+    use crate::studio::{Field, FieldKind, Studio};
+    use spectrum_ui::i18n::{Locale, Message, diagram::plots::Key};
+    let has_key = |w: &str| {
+        matches!(w, "x =" | "y =")
+            || w.starts_with("Series ")
+            || Key::ALL.iter().any(|k| k.text(Locale::EnAu) == w)
+    };
+    let words = |fields: Vec<Field>| -> Vec<String> {
+        let mut out = Vec::new();
+        for field in fields {
+            out.push(field.label);
+            out.extend(field.fold.map(str::to_owned));
+            if let FieldKind::Choice(options) = field.kind {
+                out.extend(options.into_iter().map(|(_, label)| label));
+            }
+        }
+        out
+    };
+    let kinds = ["point", "tangent", "secant", "line", "area", "label"];
+    let model = PlotModel {
+        series: vec![Series {
+            expr: "x^2".into(),
+            ..Series::new("s1")
+        }],
+        annotations: kinds
+            .iter()
+            .map(|kind| Annotation {
+                id: (*kind).into(),
+                kind: AnnotationKind::from_key(kind).unwrap(),
+                series: "s1".into(),
+                ..Annotation::default()
+            })
+            .collect(),
+        ..PlotModel::default()
+    };
+    let drawing = crate::format::Drawing::new(
+        DiagramLanguage::Tikz,
+        Some("pgfplots"),
+        serde_json::Map::new(),
+        serde_json::to_value(&model).unwrap(),
+        &[],
+    );
+    let plots = super::Plots;
+    let mut shown = words(plots.style_fields(&drawing));
+    for id in kinds.iter().chain(&["s1"]) {
+        let inspector = plots.inspector(&drawing, &[(*id).to_owned()]).unwrap();
+        shown.push(inspector.title);
+        shown.extend(words(inspector.fields));
+    }
+    shown.extend(plots.tools(0).into_iter().map(|t| t.label));
+    shown.extend(plots.tabs().into_iter().map(str::to_owned));
+    let missing: Vec<String> = shown.into_iter().filter(|w| !has_key(w)).collect();
+    assert!(missing.is_empty(), "no plots key for {missing:?}");
+}

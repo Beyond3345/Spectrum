@@ -12,16 +12,18 @@ pub(crate) fn read(text: &str) -> Result<PlotModel, ParseError> {
     let mut grouped = text.contains("#grid(");
     while let Some((prefix, diagram)) = rest.split_once("lq.diagram") {
         let Some((body, after)) = group(diagram, '(') else {
-            return Err(ParseError::new(
-                "The Lilaq diagram is missing a closing parenthesis.",
-            ));
+            return Err(ParseError::new(crate::i18n::t(
+                spectrum_ui::i18n::diagram::plots::Key::LilaqUnclosed,
+            )));
         };
         grouped |= prefix.contains("grid(");
         panels.push(read_diagram(body));
         rest = after;
     }
     if panels.is_empty() {
-        return Err(ParseError::new("No Lilaq diagram found."));
+        return Err(ParseError::new(crate::i18n::t(
+            spectrum_ui::i18n::diagram::plots::Key::NoLilaq,
+        )));
     }
     if panels.len() == 1 && !grouped {
         return Ok(panels.remove(0));
