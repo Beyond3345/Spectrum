@@ -28,8 +28,8 @@ pub use engines::{
 };
 pub use error::CompileError;
 pub use log_parser::{
-    Diagnostic, DiagnosticKind, Severity, last_pass, parse_tex_log, parse_typst_diagnostics,
-    project_file,
+    Diagnostic, DiagnosticKind, Severity, find_char_occurrences, format_char_context, last_pass,
+    parse_tex_log, parse_typst_diagnostics, pinpoint_in_line, project_file,
 };
 pub use log_paths::copy_log_paths;
 pub use preview::{

@@ -2,11 +2,14 @@
 //! Tectonic) and Typst's.
 
 mod missing_char;
+mod pinpoint;
 mod tex;
 mod typst;
 
+use std::ops::Range;
 use std::path::PathBuf;
 
+pub use pinpoint::{find_char_occurrences, format_char_context, pinpoint_in_line};
 pub use tex::{last_pass, parse_tex_log, project_file};
 pub use typst::parse_typst_diagnostics;
 
@@ -51,6 +54,18 @@ pub struct Diagnostic {
 }
 
 impl Diagnostic {
+    /// If this is a TeX `Missing character:` warning, returns the exact offending Unicode
+    /// character (ignoring `nullfont` noise).
+    pub fn missing_char(&self) -> Option<char> {
+        missing_char::extract_char(&self.message)
+    }
+
+    /// Pinpoints the exact byte range of the offending character or token within `line`
+    /// (without trailing newline), if it can be located.
+    pub fn pinpoint_in_line(&self, line: &str) -> Option<Range<usize>> {
+        pinpoint::pinpoint_in_line(line, self)
+    }
+
     /// A plain-English interpretation of a cryptic TeX diagnostic (missing characters, unmatched
     /// braces/groups/delimiters), or `None` when the original message is already clear.
     pub fn interpreted_message(&self) -> Option<String> {

@@ -25,6 +25,8 @@ pub enum Jump {
     Range(Range<usize>),
     /// Text to select in a line (from 0), its bytes counted from the line's start: Search's In text.
     InLine { line: usize, range: Range<usize> },
+    /// Pinpoints and selects the exact offending character or token for a diagnostic.
+    Diagnostic(spectrum_compile::Diagnostic),
 }
 
 /// Which files a PDF's words are looked for in: the ones written in its document's markup.
@@ -242,6 +244,43 @@ impl WorkspaceView {
                         .offset_to_point(range.start)
                         .line;
                     editor.flash_line(line, colour, hold, cx);
+                }
+            }
+            Jump::Diagnostic(diagnostic) => {
+                let theme = cx.global::<SpectrumTheme>();
+                let diag_colour = if diagnostic.severity == spectrum_compile::Severity::Error {
+                    theme.red
+                } else {
+                    theme.amber
+                };
+                let hold =
+                    Duration::from_secs(u64::from(self.settings.sync_highlight_seconds.max(2)));
+                let target_range = {
+                    let buffer = editor.document().read(cx).buffer();
+                    super::marks::diagnostic_range(buffer, &diagnostic)
+                };
+                if let Some(range) = target_range {
+                    let line = editor
+                        .document()
+                        .read(cx)
+                        .buffer()
+                        .offset_to_point(range.start)
+                        .line;
+                    editor.set_selections(
+                        SelectionSet::new(vec![Selection::new(range.start, range.end)], 0),
+                        cx,
+                    );
+                    editor.flash_line(line, diag_colour, hold, cx);
+                } else if let Some(line) = diagnostic.line.map(|l| (l as usize).saturating_sub(1)) {
+                    let last = editor
+                        .document()
+                        .read(cx)
+                        .buffer()
+                        .len_lines()
+                        .saturating_sub(1);
+                    let clamped = line.min(last);
+                    editor.go_to_line(clamped, cx);
+                    editor.flash_line(clamped, diag_colour, hold, cx);
                 }
             }
         });

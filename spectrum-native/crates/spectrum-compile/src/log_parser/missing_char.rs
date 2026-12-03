@@ -53,6 +53,20 @@ fn tex_error_hint(message: &str) -> Option<String> {
     Some(format!("{trimmed} — {hint}"))
 }
 
+/// Extracts the exact Unicode character from a TeX `Missing character:` warning (skipping
+/// `nullfont` noise).
+pub(super) fn extract_char(message: &str) -> Option<char> {
+    let caps = MISSING_CHAR.captures(message.trim())?;
+    let font = clean_font(caps.name("font")?.as_str());
+    if font.eq_ignore_ascii_case("nullfont") {
+        return None;
+    }
+    caps.name("hex")
+        .and_then(|h| u32::from_str_radix(h.as_str(), 16).ok())
+        .and_then(char::from_u32)
+        .or_else(|| single_usable_char(caps.name("raw")?.as_str()))
+}
+
 /// If `message` is a TeX `Missing character:` warning, returns a clearer version naming the
 /// character, its `U+XXXX` codepoint, and how to fix it. Returns `None` for other messages or
 /// `nullfont` noise.
@@ -62,11 +76,7 @@ pub(super) fn interpret(message: &str) -> Option<String> {
     if font.eq_ignore_ascii_case("nullfont") {
         return None;
     }
-    let ch = caps
-        .name("hex")
-        .and_then(|h| u32::from_str_radix(h.as_str(), 16).ok())
-        .and_then(char::from_u32)
-        .or_else(|| single_usable_char(caps.name("raw")?.as_str()))?;
+    let ch = extract_char(message)?;
 
     let code = format!("U+{:04X}", ch as u32);
     if let Some((name, hint)) = known_char(ch) {
@@ -124,7 +134,7 @@ fn single_usable_char(raw: &str) -> Option<char> {
     }
 }
 
-fn is_invisible(ch: char) -> bool {
+pub(super) fn is_invisible(ch: char) -> bool {
     matches!(
         ch,
         '\u{00AD}'

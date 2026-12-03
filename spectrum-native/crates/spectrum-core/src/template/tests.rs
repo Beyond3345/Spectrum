@@ -242,7 +242,7 @@ fn editing_a_built_in_saves_marks_it_edited_and_restores() {
     assert!(
         draft
             .root
-            .starts_with(paths.data_dir.join("template-drafts"))
+            .starts_with(crate::paths::real_path(&paths.data_dir.join("template-drafts")).unwrap())
     );
     // Continue editing opens the same copy
     let again = templates.edit("doc").unwrap();

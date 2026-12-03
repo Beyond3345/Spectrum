@@ -160,8 +160,9 @@ impl Marks {
     }
 }
 
-/// The text a diagnostic underlines: from its column when it has one (Typst), else the command
-/// TeX stopped at when the line holds it, else the whole line without its indent.
+/// The text a diagnostic underlines: the exact character or token when it can be pinpointed
+/// (missing character, Typst column, TeX `l.N` token, unmatched brace/math/ref), else the whole
+/// line without its indent.
 pub(super) fn diagnostic_range(buffer: &Buffer, diagnostic: &Diagnostic) -> Option<Range<usize>> {
     let line = (diagnostic.line? as usize).checked_sub(1)?;
     if line >= buffer.len_lines() {
@@ -169,31 +170,17 @@ pub(super) fn diagnostic_range(buffer: &Buffer, diagnostic: &Diagnostic) -> Opti
     }
     let range = buffer.line_range(line);
     let text = buffer.slice(range.clone()).to_string();
-    let indent = text.len() - text.trim_start().len();
-    let end = range.start + text.trim_end().len();
-    let mut start = range.start + indent;
-    if let Some(column) = diagnostic.column {
-        // Typst counts characters from 0
-        let at = text
-            .char_indices()
-            .nth(column as usize)
-            .map_or(text.len(), |(i, _)| i);
-        start = (range.start + at).min(end);
-        let word = text[at.min(text.len())..]
-            .find(|c: char| c.is_whitespace())
-            .map_or(end, |len| range.start + at + len);
-        return (start < end).then_some(start..word.max(start + 1).min(end));
+    let line_body = text.trim_end_matches(['\r', '\n']);
+    if let Some(local) = diagnostic.pinpoint_in_line(line_body) {
+        let start = range.start + local.start;
+        let end = (range.start + local.end).min(range.end);
+        if start < end {
+            return Some(start..end);
+        }
     }
-    // TeX's `l.12 some text \badcommand`: the command at fault is last
-    if let Some(token) = diagnostic
-        .context
-        .as_deref()
-        .and_then(|c| c.split_whitespace().last())
-        .filter(|t| t.len() > 1)
-        && let Some(at) = text.rfind(token)
-    {
-        return Some(range.start + at..range.start + at + token.len());
-    }
+    let indent = line_body.len() - line_body.trim_start().len();
+    let end = range.start + line_body.trim_end().len();
+    let start = range.start + indent;
     (start < end).then_some(start..end)
 }
 

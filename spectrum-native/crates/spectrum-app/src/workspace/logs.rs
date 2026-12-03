@@ -179,18 +179,21 @@ impl WorkspaceView {
             Group::Warning => theme.amber,
             Group::BadBox => theme.text_tertiary,
         };
-        let place = match (&diagnostic.path, diagnostic.line) {
-            (Some(path), Some(line)) => format!("{}:{line}", super::compile::slashed(path)),
-            (Some(path), None) => super::compile::slashed(path),
+        let place = match (&diagnostic.path, diagnostic.line, diagnostic.column) {
+            (Some(path), Some(line), Some(col)) if interpreted => {
+                format!("{}:{line}:{}", super::compile::slashed(path), col + 1)
+            }
+            (Some(path), Some(line), _) => format!("{}:{line}", super::compile::slashed(path)),
+            (Some(path), None, _) => super::compile::slashed(path),
             // the log doesn't say which file: a guess would jump to the wrong place
-            (None, Some(line)) => tr_fill(cx, Key::LogsLine, &[("line", &line)]),
+            (None, Some(line), _) => tr_fill(cx, Key::LogsLine, &[("line", &line)]),
             _ => String::new(),
         };
         let target = diagnostic
             .path
             .clone()
             .zip(diagnostic.line)
-            .map(|(path, line)| (path, (line as usize).saturating_sub(1)));
+            .map(|(path, _)| (path, diagnostic.clone()));
         let hover = theme.bg_hover;
         // Blueprint 7's rows: the subtle surface, 8 px corners
         div()
@@ -272,8 +275,8 @@ impl WorkspaceView {
                 )
             })
             .on_click(cx.listener(move |this, _, window, cx| {
-                if let Some((path, line)) = &target {
-                    this.jump_to(path, Jump::Line(*line), window, cx);
+                if let Some((path, diag)) = &target {
+                    this.jump_to(path, Jump::Diagnostic(diag.clone()), window, cx);
                 }
             }))
     }
