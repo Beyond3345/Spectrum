@@ -248,7 +248,7 @@ mod tests {
 
     fn setup() -> (tempfile::TempDir, AppPaths, PathBuf, ProjectMeta) {
         let dir = tempfile::tempdir().unwrap();
-        let base = fs::canonicalize(dir.path()).unwrap();
+        let base = crate::paths::real_path(dir.path()).unwrap();
         let paths = AppPaths::new(base.join("data"), base.join("logs"), base.join("Spectrum"));
         let (root, meta) = create_project(
             &paths.registry_file(),
@@ -458,7 +458,7 @@ mod open_existing_tests {
         for path in [project, sibling] {
             assert_eq!(
                 check_open_folder(&paths, &path, &[], home, &[]).unwrap(),
-                fs::canonicalize(path).unwrap()
+                crate::paths::real_path(&path).unwrap()
             );
         }
     }

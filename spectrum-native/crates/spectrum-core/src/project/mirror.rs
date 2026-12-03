@@ -63,7 +63,7 @@ mod tests {
     #[test]
     fn detects_a_live_mirror_without_touching_its_record_or_base() {
         let dir = tempfile::tempdir().unwrap();
-        let root = fs::canonicalize(dir.path()).unwrap();
+        let root = crate::paths::real_path(dir.path()).unwrap();
         let local = root.join("local");
         let cloud = root.join("share/paper");
         let child = cloud.join("chapters");

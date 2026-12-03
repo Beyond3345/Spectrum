@@ -55,6 +55,15 @@ pub(super) fn publish(
                 backup: None,
             };
             if change.target.exists() {
+                if change.target.is_dir() {
+                    return Err(io::Error::new(
+                        io::ErrorKind::IsADirectory,
+                        format!(
+                            "cannot replace directory {} with a file",
+                            change.target.display()
+                        ),
+                    ));
+                }
                 let saved = backup.path().join(changes.len().to_string());
                 // Clear read-only flags and rename the existing file out of the way first:
                 // on Windows NTFS, renaming a running or Defender-scanned .exe/.dll on the

@@ -158,7 +158,7 @@ mod tests {
 
     fn setup() -> (tempfile::TempDir, PathBuf, PathBuf) {
         let tmp = tempfile::tempdir().unwrap();
-        let base = fs::canonicalize(tmp.path()).unwrap();
+        let base = crate::paths::real_path(tmp.path()).unwrap();
         let registry = base.join("data/registry.json");
         (tmp, base, registry)
     }
