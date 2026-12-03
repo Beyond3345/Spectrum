@@ -4,7 +4,7 @@ members = ["crates/*", "crates/spectrum-win-setup"]
 default-members = ["crates/spectrum-app"]
 
 [workspace.package]
-version = "3.0.6"
+version = "3.0.7"
 edition = "2024"
 rust-version = "1.99"
 license = "MIT"

@@ -2,6 +2,13 @@
 
 This file records the changes in Spectrum. Version 1.0.0 is the first release of the fork, so its entries are given relative to the last state of [OpenPrism](https://github.com/OpenDCAI/OpenPrism) in February 2026.
 
+## 3.0.7 (3 December 2026)
+
+### Added
+
+- Logs: automatically locates `Missing character:` warnings across project files even when TeX omits the file or line number, displaying `file:line:col` and a readable snippet with invisible characters marked visibly (e.g. `⟪U+200B⟫`)
+- Logs & Editor: pinpoints and highlights exact offending characters and tokens across LaTeX diagnostics (missing characters, TeX `l.N` tokens, extra/unclosed braces, bare `_`/`^` outside math, mismatched `\begin`/`\end`, and undefined `\ref`/`\cite` keys); clicking or double-clicking a log row flashes the line and selects the exact character/token for immediate editing or deletion
+
 ## 3.0.6 (3 December 2026)
 
 ### Added
