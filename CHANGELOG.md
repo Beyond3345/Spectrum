@@ -2,6 +2,18 @@
 
 This file records the changes in Spectrum. Version 1.0.0 is the first release of the fork, so its entries are given relative to the last state of [OpenPrism](https://github.com/OpenDCAI/OpenPrism) in February 2026.
 
+## 3.0.6 (3 December 2026)
+
+### Added
+
+- Logs: plain-English interpretation for TeX `Missing character:` warnings (including garbled invisible Unicode characters like `U+200B`, Unicode math symbols like `𝑇`/`ℝ`/`𝐱`, superscripts/subscripts, curly quotes/apostrophes, and CJK in Latin fonts) and cryptic brace/group/math errors (`Missing } inserted`, `Too many }'s`, `Extra \endgroup`, `Missing $ inserted`, `Runaway argument?`), plus TeX's `l.N ...` source snippet under each log row
+- Logs: added an **Original** toggle pill in the Logs bar to switch between interpreted and raw TeX messages, and a **Settings › Engines › Log error messages** preference (defaulting to Interpreted)
+- Logs: made the bottom Tools/Logs drawer vertically resizable (120–700 px)
+
+### Fixed
+
+- Insights: fixed a crash (`SIGABRT`) when opening Insights on documents containing multi-byte UTF-8 characters (such as `𝑇`, `U+200B`, curly quotes, or CJK text) inside `align`/`gather` environments or immediately after a backslash
+
 ## 3.0.5 (3 December 2026)
 
 ### Added
