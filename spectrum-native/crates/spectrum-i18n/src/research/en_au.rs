@@ -1056,6 +1056,7 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::LogsFilterWarnings => "Warnings {count}",
         Key::LogsFilterBoxes => "Boxes {count}",
         Key::LogsFixAllWithAi => "Fix all with AI",
+        Key::LogsOriginal => "Original",
         Key::LogsFullLog => "Full log",
         Key::LogsRawEmpty => "The whole log shows here after a compile.",
         Key::LogsEmptyCompiling => "The errors and warnings show here when it finishes.",

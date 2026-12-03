@@ -443,6 +443,13 @@ impl<'a> TexLog<'a> {
             self.push(&found);
             return end;
         }
+        if super::missing_char::interpret(line).is_some() {
+            let file = self.tex_file();
+            let mut found = Found::new(Severity::Warning, line);
+            found.file = file.as_deref();
+            self.push(&found);
+            return i;
+        }
         if let Some(boxed) = BOX.captures(line) {
             let file = self.tex_file();
             let mut found = Found::new(Severity::Warning, line);

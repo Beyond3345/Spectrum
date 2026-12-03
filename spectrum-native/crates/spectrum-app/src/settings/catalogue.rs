@@ -536,6 +536,19 @@ fn ui_languages(locale: Locale) -> Vec<(String, String)> {
         .collect()
 }
 
+fn log_error_modes(locale: Locale) -> Vec<(String, String)> {
+    vec![
+        (
+            "interpreted".to_owned(),
+            S::EnInterpretErrorsInterpreted.text(locale).to_owned(),
+        ),
+        (
+            "original".to_owned(),
+            S::EnInterpretErrorsOriginal.text(locale).to_owned(),
+        ),
+    ]
+}
+
 fn fonts(locale: Locale) -> Vec<(String, String)> {
     spectrum_theme::EDITOR_FONTS
         .iter()
@@ -944,6 +957,22 @@ pub fn fields(pane: Pane, locale: Locale) -> Vec<Field> {
                 "underlineBoxWarnings",
                 underline_box_warnings
             ),
+            Field {
+                label: S::EnInterpretErrors.text(locale),
+                help: S::EnInterpretErrorsHelp.text(locale),
+                keys: &["interpretLogErrors"],
+                kind: Kind::Choice(
+                    log_error_modes,
+                    |s| {
+                        if s.interpret_log_errors {
+                            "interpreted".to_owned()
+                        } else {
+                            "original".to_owned()
+                        }
+                    },
+                    |s, v| s.interpret_log_errors = v != "original",
+                ),
+            },
             heading("LaTeX"),
             choice!(
                 S::EnCompiler.text(locale),

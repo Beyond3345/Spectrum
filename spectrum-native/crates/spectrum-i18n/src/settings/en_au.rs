@@ -151,6 +151,12 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::EnOpenLogs => "Open Logs when a compile fails",
         Key::EnUnderlineBoxes => "Underline overfull and underfull boxes",
         Key::EnUnderlineBoxesHelp => "In the source too, not only listed in Logs",
+        Key::EnInterpretErrors => "Log error messages",
+        Key::EnInterpretErrorsHelp => {
+            "Explain missing characters and cryptic TeX errors in plain English by default"
+        }
+        Key::EnInterpretErrorsInterpreted => "Interpreted",
+        Key::EnInterpretErrorsOriginal => "Original",
         Key::EnCompiler => "Compiler",
         Key::EnCompilerHelp => "What a project compiles with until it chooses its own",
         Key::EnAutoCompile => "Auto compile",

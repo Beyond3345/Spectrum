@@ -231,19 +231,19 @@ fn line_ends(body: &str) -> Vec<(usize, usize)> {
     let mut depth = 0usize;
     let mut i = 0;
     while i < bytes.len() {
-        if body[i..].starts_with("\\begin") {
+        if bytes[i..].starts_with(b"\\begin") {
             depth += 1;
             i += 6;
-        } else if body[i..].starts_with("\\end") {
+        } else if bytes[i..].starts_with(b"\\end") {
             depth = depth.saturating_sub(1);
             i += 4;
-        } else if body[i..].starts_with("\\\\") {
+        } else if bytes[i..].starts_with(b"\\\\") {
             let mut after = i + 2;
             if bytes.get(after) == Some(&b'*') {
                 after += 1;
             }
             if bytes.get(after) == Some(&b'[')
-                && let Some(close) = body[after..].find(']')
+                && let Some(close) = bytes[after..].iter().position(|&b| b == b']')
             {
                 after += close + 1;
             }
@@ -252,9 +252,15 @@ fn line_ends(body: &str) -> Vec<(usize, usize)> {
             }
             i = after;
         } else if bytes[i] == b'\\' {
-            i += 2;
+            i += 1 + body
+                .get(i + 1..)
+                .and_then(|s| s.chars().next())
+                .map_or(0, char::len_utf8);
         } else {
-            i += 1;
+            i += body
+                .get(i..)
+                .and_then(|s| s.chars().next())
+                .map_or(1, char::len_utf8);
         }
     }
     out
@@ -483,7 +489,12 @@ pub(super) fn plain_text(tex: &str) -> String {
                             out.push(char::from(c));
                             i += 2;
                         }
-                        _ => i += 2,
+                        _ => {
+                            i += 1 + tex
+                                .get(i + 1..)
+                                .and_then(|s| s.chars().next())
+                                .map_or(0, char::len_utf8);
+                        }
                     }
                     continue;
                 }

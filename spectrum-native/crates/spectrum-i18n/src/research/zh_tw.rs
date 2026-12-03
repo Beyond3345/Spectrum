@@ -1011,6 +1011,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::LogsFilterWarnings => "警告 {count}",
         Key::LogsFilterBoxes => "盒子 {count}",
         Key::LogsFixAllWithAi => "全部用 AI 修正",
+        Key::LogsOriginal => "原始訊息",
         Key::LogsFullLog => "完整記錄",
         Key::LogsRawEmpty => "編譯後，完整記錄會顯示在這裡。",
         Key::LogsEmptyCompiling => "編譯完成後，錯誤與警告會顯示在這裡。",

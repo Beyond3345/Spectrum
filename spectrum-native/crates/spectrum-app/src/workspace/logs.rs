@@ -168,6 +168,7 @@ impl WorkspaceView {
     fn log_row(
         ix: usize,
         diagnostic: &Diagnostic,
+        interpreted: bool,
         theme: &SpectrumTheme,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
@@ -227,8 +228,24 @@ impl WorkspaceView {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .text_color(theme.text)
-                    .child(diagnostic.message.clone()),
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.))
+                    .child(
+                        div()
+                            .text_color(theme.text)
+                            .child(diagnostic.display_message(interpreted).into_owned()),
+                    )
+                    .when_some(diagnostic.context.clone(), |d, ctx| {
+                        d.child(
+                            div()
+                                .text_size(px(11.))
+                                .font_family(spectrum_theme::editor_font_family())
+                                .text_color(theme.text_tertiary)
+                                .truncate()
+                                .child(ctx),
+                        )
+                    }),
             )
             .child(
                 div()
@@ -368,6 +385,20 @@ impl WorkspaceView {
                     ),
                 )
             })
+            .when(!self.raw_log, |d| {
+                d.child(
+                    Self::pill(
+                        "log-original",
+                        tr(cx, Key::LogsOriginal).to_owned(),
+                        !self.log_interpreted,
+                        theme,
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.log_interpreted = !this.log_interpreted;
+                        cx.notify();
+                    })),
+                )
+            })
             .child(
                 Self::pill(
                     "log-raw",
@@ -458,11 +489,10 @@ impl WorkspaceView {
                         .child(format!("{} · {}", tr(cx, group.heading()), found.len()))
                         .into_any_element(),
                 );
-                rows.extend(
-                    found
-                        .into_iter()
-                        .map(|(ix, d)| Self::log_row(ix, d, theme, cx).into_any_element()),
-                );
+                let interpreted = self.log_interpreted;
+                rows.extend(found.into_iter().map(|(ix, d)| {
+                    Self::log_row(ix, d, interpreted, theme, cx).into_any_element()
+                }));
             }
             if rows.is_empty() {
                 let line = if self.compiling {

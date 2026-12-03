@@ -274,6 +274,14 @@ crate::area! {
         /// Engines › Underline boxes.
         EnUnderlineBoxesHelp,
         /// Engines.
+        EnInterpretErrors,
+        /// Engines › Log error messages.
+        EnInterpretErrorsHelp,
+        /// Engines › Log error messages choice.
+        EnInterpretErrorsInterpreted,
+        /// Engines › Log error messages choice.
+        EnInterpretErrorsOriginal,
+        /// Engines.
         EnCompiler,
         /// Engines › Compiler.
         EnCompilerHelp,

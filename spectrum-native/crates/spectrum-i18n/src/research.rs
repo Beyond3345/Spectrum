@@ -1785,6 +1785,8 @@ crate::area! {
         LogsFilterBoxes,
         /// Tools › Logs: Fix all with AI.
         LogsFixAllWithAi,
+        /// Tools › Logs: switch between interpreted and original engine errors.
+        LogsOriginal,
         /// Tools › Logs: the Full log switch.
         LogsFullLog,
         /// Tools › Logs: the full log before any compile.

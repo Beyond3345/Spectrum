@@ -89,6 +89,37 @@ pub mod resizable {
             )
         }))
     }
+
+    /// Stacked panes (e.g. editor/PDF above the Tools/Logs drawer): nothing drawn at rest;
+    /// hovering or dragging the gap shows a horizontal pill.
+    pub fn v_resizable(id: impl Into<ElementId>) -> ResizablePanelGroup {
+        gpui_kit::base::v_resizable(id).with_handle_appearance(Rc::new(|handle, _, cx| {
+            let theme = cx.global::<SpectrumTheme>();
+            let (length, colour) = match handle.state() {
+                ResizeHandleState::Idle => return Some(div().into_any_element()),
+                ResizeHandleState::Hovered => (28., theme.text_tertiary.opacity(0.6)),
+                _ => (44., theme.accent),
+            };
+            Some(
+                div()
+                    .flex_none()
+                    .h(px(1.))
+                    .w_full()
+                    .flex()
+                    .justify_center()
+                    .child(
+                        div()
+                            .flex_none()
+                            .mt(px(-1.))
+                            .h(px(3.))
+                            .w(px(length))
+                            .rounded_full()
+                            .bg(colour),
+                    )
+                    .into_any_element(),
+            )
+        }))
+    }
 }
 
 /// The window title bar: drags the window, leaves room for the traffic lights on macOS and draws

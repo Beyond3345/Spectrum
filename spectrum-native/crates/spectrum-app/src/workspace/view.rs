@@ -20,7 +20,7 @@ use spectrum_i18n::shell::Key as K;
 use spectrum_theme::{ColourStyle, SIDEBAR_WIDTH, SpectrumTheme, ToolbarSlot};
 use spectrum_ui::IconLabel as _;
 use spectrum_ui::menu::ContextMenuExt;
-use spectrum_ui::resizable::{h_resizable, resizable_panel};
+use spectrum_ui::resizable::{h_resizable, resizable_panel, v_resizable};
 use spectrum_ui::{
     IconButton, PalettePill, PillButton, Segmented, SpectrumIcon, SplitButton, TITLE_BAR_HEIGHT,
     TitleBar, Tone, icon, pane_bar, panel, shortcut_label, show_notice,
@@ -901,20 +901,30 @@ impl Render for WorkspaceView {
                     .visible(self.view != ViewMode::Editor)
                     .child(gap(self.pdf_pane(&theme, cx))),
             );
-        let main = div()
-            .size_full()
-            .flex()
-            .flex_col()
-            .child(div().flex_1().min_h_0().child(panes))
-            .when(self.tools_open, |d| {
-                d.child(
-                    div()
-                        .flex_none()
-                        .h(px(TOOLS_HEIGHT))
-                        .p(px(4.))
-                        .child(self.tools_panel(&theme, cx)),
-                )
-            });
+        let main = if self.tools_open {
+            div().size_full().child(
+                v_resizable("workspace-tools")
+                    .with_state(&self.tools_split)
+                    .child(
+                        resizable_panel()
+                            .size_range(px(180.)..px(10_000.))
+                            .child(div().size_full().child(panes)),
+                    )
+                    .child(
+                        resizable_panel()
+                            .size(px(TOOLS_HEIGHT))
+                            .size_range(px(120.)..px(700.))
+                            .child(
+                                div()
+                                    .size_full()
+                                    .p(px(4.))
+                                    .child(self.tools_panel(&theme, cx)),
+                            ),
+                    ),
+            )
+        } else {
+            div().size_full().child(panes)
+        };
         div()
             .id("workspace")
             .track_focus(&self.focus_handle)

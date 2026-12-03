@@ -160,6 +160,8 @@ pub struct WorkspaceView {
     panes: Entity<spectrum_ui::resizable::ResizableState>,
     /// The editor | PDF split, its width kept per project (2.8's layout `split`).
     split: Entity<spectrum_ui::resizable::ResizableState>,
+    /// The editor-and-PDF / Tools-drawer vertical split, so Logs/Review can be dragged taller.
+    tools_split: Entity<spectrum_ui::resizable::ResizableState>,
     /// The Outline docked at the sidebar's foot is expanded.
     outline_open: bool,
     /// A compile is running (Compile shows its progress ring).
@@ -216,6 +218,8 @@ pub struct WorkspaceView {
     /// The Logs tab's filter and its open sections.
     log_filter: logs::LogFilter,
     raw_log: bool,
+    /// Whether the Logs list shows interpreted error messages (true) or original TeX messages.
+    log_interpreted: bool,
     /// The maths and figure previews.
     previews: preview::Previews,
     pdf: Entity<PdfPanel>,
@@ -502,6 +506,7 @@ impl WorkspaceView {
             biber_download: None,
             log_filter: logs::LogFilter::All,
             raw_log: false,
+            log_interpreted: true,
             previews: preview::Previews::default(),
             pdf,
             pdf_doc: None,
@@ -544,6 +549,7 @@ impl WorkspaceView {
             sidebar_open: true,
             panes: cx.new(|_| spectrum_ui::resizable::ResizableState::default()),
             split,
+            tools_split: cx.new(|_| spectrum_ui::resizable::ResizableState::default()),
             outline_open: true,
             compiling: false,
             naming: None,
@@ -633,6 +639,9 @@ impl WorkspaceView {
             )
         };
         let recheck = checks(&self.settings) != checks(&settings);
+        if self.settings.interpret_log_errors != settings.interpret_log_errors {
+            self.log_interpreted = settings.interpret_log_errors;
+        }
         self.settings = settings;
         self.composers_use_settings(cx);
         self.todo_settings(cx);

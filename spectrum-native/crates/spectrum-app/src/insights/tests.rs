@@ -292,3 +292,10 @@ fn small_helpers() {
     assert_eq!(read_minutes(4280), 19);
     assert_eq!(with_numbers("\u{1}p:a,b\u{1}", &HashMap::new()), "?, ?");
 }
+
+#[test]
+fn latex_align_and_text_with_multibyte_utf8_never_panic() {
+    let main = "\\begin{document}\n\\section{Part e – Solution \\—}\n\\begin{align}\n  𝑇 &= 1 + \u{200B} \\text{中文} \\\\\n  y &= 2\n\\end{align}\n\\end{document}\n";
+    let i = scan_files("main.tex", &[("main.tex", main)]);
+    assert_eq!(i.equations.len(), 2);
+}

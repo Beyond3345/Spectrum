@@ -1,6 +1,7 @@
 //! Compile logs as diagnostics: the TeX engines' (pdfLaTeX, XeLaTeX, LuaLaTeX, Latexmk,
 //! Tectonic) and Typst's.
 
+mod missing_char;
 mod tex;
 mod typst;
 
@@ -47,6 +48,23 @@ pub struct Diagnostic {
     /// TeX's only: what it had read of the line when it stopped (its `l.N ...` line), the
     /// command at fault last.
     pub context: Option<String>,
+}
+
+impl Diagnostic {
+    /// A plain-English interpretation of a cryptic TeX diagnostic (missing characters, unmatched
+    /// braces/groups/delimiters), or `None` when the original message is already clear.
+    pub fn interpreted_message(&self) -> Option<String> {
+        missing_char::enrich(&self.message)
+    }
+
+    /// What the Logs panel displays: the interpreted explanation when `interpreted` is on and
+    /// available, else the original engine message.
+    pub fn display_message(&self, interpreted: bool) -> std::borrow::Cow<'_, str> {
+        if interpreted && let Some(explained) = self.interpreted_message() {
+            return std::borrow::Cow::Owned(explained);
+        }
+        std::borrow::Cow::Borrowed(&self.message)
+    }
 }
 
 /// Lines split as JavaScript's `split(/\r?\n/)` does.

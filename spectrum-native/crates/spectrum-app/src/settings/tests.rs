@@ -125,7 +125,7 @@ fn every_2_8_setting_has_a_row() {
         .collect();
     assert!(missing.is_empty(), "no Settings row for {missing:?}");
     // and no row names a key 2.8 doesn't have, save 3.0's own
-    let own = ["autoTidyAuxFiles", "uiLanguage"];
+    let own = ["autoTidyAuxFiles", "interpretLogErrors", "uiLanguage"];
     let unknown: Vec<&&str> = covered
         .iter()
         .filter(|k| !keys.iter().any(|x| x == *k) && !own.contains(k))
