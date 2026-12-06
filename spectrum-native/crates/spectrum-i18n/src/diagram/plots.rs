@@ -5,6 +5,7 @@
 //! `crate::i18n::words` finds the key with those words.
 
 mod en_au;
+mod zh_cn;
 mod zh_hk;
 mod zh_tw;
 

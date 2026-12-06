@@ -3,6 +3,7 @@
 //! Add a string as `notices.rs` says.
 
 mod en_au;
+mod zh_cn;
 mod zh_tw;
 crate::area! {
     /// A string of this area.

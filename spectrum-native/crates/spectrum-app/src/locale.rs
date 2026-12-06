@@ -10,7 +10,7 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU8, Ordering};
 
 static PINNED: OnceLock<Locale> = OnceLock::new();
-/// The locale last shown, for [`current`]: 0 = en-AU, 1 = zh-TW, 2 = zh-HK.
+/// The locale last shown, for [`current`]: 0 = en-AU, 1 = zh-TW, 2 = zh-HK, 3 = zh-CN.
 static CURRENT: AtomicU8 = AtomicU8::new(0);
 
 /// The locale last shown, for words made where there is no `App` (file actions on the background
@@ -19,6 +19,7 @@ pub fn current() -> Locale {
     match CURRENT.load(Ordering::Relaxed) {
         1 => Locale::ZhTw,
         2 => Locale::ZhHk,
+        3 => Locale::ZhCn,
         _ => Locale::EnAu,
     }
 }
@@ -28,6 +29,7 @@ fn remember(locale: Locale) {
         Locale::EnAu => 0,
         Locale::ZhTw => 1,
         Locale::ZhHk => 2,
+        Locale::ZhCn => 3,
     };
     CURRENT.store(code, Ordering::Relaxed);
 }

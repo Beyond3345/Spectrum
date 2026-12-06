@@ -26,6 +26,8 @@ const TIMEOUT: Duration = Duration::from_secs(30);
 /// This build's entry in a manifest's `platforms`.
 pub const TARGET: &str = if cfg!(windows) {
     "x86_64-pc-windows-msvc"
+} else if cfg!(target_os = "linux") {
+    "x86_64-unknown-linux-gnu"
 } else {
     "aarch64-apple-darwin"
 };

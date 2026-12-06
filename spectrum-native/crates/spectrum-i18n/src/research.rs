@@ -7,6 +7,7 @@
 //! terms and style: `GLOSSARY.md`.
 
 mod en_au;
+mod zh_cn;
 mod zh_hk;
 mod zh_tw;
 

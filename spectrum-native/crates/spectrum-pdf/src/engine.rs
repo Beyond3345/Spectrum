@@ -357,6 +357,8 @@ pub fn candidates() -> Vec<PathBuf> {
     }
     let triple = if cfg!(windows) {
         "x86_64-pc-windows-msvc"
+    } else if cfg!(target_os = "linux") {
+        "x86_64-unknown-linux-gnu"
     } else {
         "aarch64-apple-darwin"
     };

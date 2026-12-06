@@ -1,0 +1,110 @@
+\documentclass[aspectratio=169,11pt]{beamer} % 16:9 的投视频，符合大多数屏幕与投影机
+% Beamer 自己会加载 hyperref，也会处理段落间距，所以这里不加载 hyperref 和 parskip
+
+% References
+\usepackage{csquotes}                   % 引号随文件语言调整
+\usepackage[backend=biber,style=apa,natbib=true]{biblatex} % APA 第 7 版；以 Biber 编译
+\usepackage{xurl}                       % 参考文献里的长网址可以在页内换行
+\addbibresource{references.bib}
+
+% Look
+\usetheme{Madrid}                       % 内建主题：彩色标题栏，底部显示作者、标题与页码
+% \usecolortheme{seahorse}              % 取消注释可换成较柔和的配色；也可以试试 dolphin 或 whale
+\setbeamertemplate{navigation symbols}{} % 隐藏角落的小导览图示
+\usepackage{iftex}                      % 判断当前用的是哪一个 TeX 编译引擎
+\RequireXeTeX                           % xeCJK 需要 XeLaTeX；Spectrum 内建的 Tectonic 就是
+\usepackage{xeCJK}                      % 中文排版：中文字体、任两字之间可换行、中英文之间自动留空
+% 中文字体：用这台电脑上有的第一套，macOS、Windows 都不必另外安装；英文与数字仍用 Latin Modern
+\newcommand{\cjkfont}[1]{%               一套字体用在正文、无衬线与等宽字；中文没有斜体，斜体处也用正体
+  \setCJKmainfont[ItalicFont={#1}]{#1}\setCJKsansfont[ItalicFont={#1}]{#1}\setCJKmonofont{#1}}
+\IfFontExistsTF{PingFang SC}{\cjkfont{PingFang SC}}{%                 macOS：苹方
+  \IfFontExistsTF{Microsoft YaHei}{\cjkfont{Microsoft YaHei}}{% Windows：微软雅黑
+    \IfFontExistsTF{Noto Serif CJK SC}{\cjkfont{Noto Serif CJK SC}}{% Linux：思源宋体
+      \cjkfont{Noto Sans CJK SC}}}}                                   % Linux：思源黑体
+
+% Maths
+\usepackage{amsmath}                    % 多行公式、矩阵，以及公式中的 \text
+
+% Figures and tables
+\usepackage{booktabs}                   % \toprule、\midrule、\bottomrule，画出清爽的表格
+\renewcommand{\figurename}{图}
+\renewcommand{\tablename}{表}
+
+% Links: Beamer 会自己把标题与作者写进 PDF
+\hypersetup{                            % PDF 阅读器“文件信息”中显示的主旨与语言
+  pdfsubject = {简报主旨},
+  pdflang    = {zh-CN}
+}
+
+\title{简报标题}
+\subtitle{一句话说明这场简报}
+\author{你的名字}
+\institute[你的学校]{〇〇学系，你的学校} % [简称] 显示在页脚
+\date{\the\year 年 \the\month 月 \the\day 日}
+
+\begin{document}
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+\begin{frame}{大纲}
+  \tableofcontents
+\end{frame}
+
+\section{背景}
+
+\begin{frame}{为什么要谈这个题目}
+  \begin{itemize}
+    \item 每一页只讲一个重点，标题就是那个重点。
+    \pause
+    \item 条列写短句，细节留到口头说明。
+    \pause
+    \item 想强调的字可以\alert{用颜色标出来}。
+  \end{itemize}
+\end{frame}
+
+\section{方法}
+
+\begin{frame}{公式}
+  $n$ 笔资料的平均数是
+  \begin{equation*}
+    \bar{x} = \frac{1}{n} \sum_{i=1}^{n} x_i .
+  \end{equation*}
+  \begin{block}{重点}
+    投视频上的公式不必编号，口头说明时直接指着它就好。
+  \end{block}
+\end{frame}
+
+\begin{frame}{表格}
+  \centering
+  \begin{tabular}{l r r}
+    \toprule
+    组别   & 人数 & 平均分数 \\
+    \midrule
+    实验组 & 30   & 82.5     \\
+    对照组 & 30   & 76.1     \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{1em}
+  换成你自己的资料；引用来源时写 \texttt{\textbackslash parencite}，例如\parencite{MOE2008}。
+\end{frame}
+
+\section{结论}
+
+\begin{frame}{结论}
+  \begin{itemize}
+    \item 用一两句话重述最重要的发现。
+    \item 说明研究的限制与下一步。
+  \end{itemize}
+  \vfill
+  \centering
+  \Large 谢谢聆听，欢迎提问
+\end{frame}
+
+\begin{frame}[allowframebreaks]{参考文献}
+\printbibliography[heading=none]
+\end{frame}
+
+\end{document}

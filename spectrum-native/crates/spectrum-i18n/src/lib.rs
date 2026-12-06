@@ -39,6 +39,7 @@ macro_rules! area {
                     $crate::Locale::EnAu => Some(en_au::text(self)),
                     $crate::Locale::ZhTw => zh_tw::text(self),
                     $crate::Locale::ZhHk => $hk(self),
+                    $crate::Locale::ZhCn => zh_cn::text(self),
                 }
             }
         }
@@ -58,6 +59,7 @@ macro_rules! area {
                     $crate::Locale::EnAu => Some(en_au::text(self)),
                     $crate::Locale::ZhTw => zh_tw::text(self),
                     $crate::Locale::ZhHk => None,
+                    $crate::Locale::ZhCn => zh_cn::text(self),
                 }
             }
         }
@@ -114,14 +116,17 @@ pub enum UiLanguage {
     ZhTw,
     #[serde(rename = "zh-HK")]
     ZhHk,
+    #[serde(rename = "zh-CN")]
+    ZhCn,
 }
 
 impl UiLanguage {
-    pub const ALL: [UiLanguage; 4] = [
+    pub const ALL: [UiLanguage; 5] = [
         UiLanguage::Auto,
         UiLanguage::EnAu,
         UiLanguage::ZhTw,
         UiLanguage::ZhHk,
+        UiLanguage::ZhCn,
     ];
 
     /// The locale this choice shows: Auto asks `system` for the system's languages (BCP 47 tags,
@@ -132,6 +137,7 @@ impl UiLanguage {
             UiLanguage::EnAu => Locale::EnAu,
             UiLanguage::ZhTw => Locale::ZhTw,
             UiLanguage::ZhHk => Locale::ZhHk,
+            UiLanguage::ZhCn => Locale::ZhCn,
         }
     }
 }
@@ -143,27 +149,29 @@ pub enum Locale {
     EnAu,
     ZhTw,
     ZhHk,
+    ZhCn,
 }
 
 impl Locale {
-    pub const ALL: [Locale; 3] = [Locale::EnAu, Locale::ZhTw, Locale::ZhHk];
+    pub const ALL: [Locale; 4] = [Locale::EnAu, Locale::ZhTw, Locale::ZhHk, Locale::ZhCn];
 
     /// Where a key this locale's table leaves out is looked up next. A regional variant (zh-HK
     /// over zh-TW) supplies only the strings that differ.
     pub fn fallback(self) -> Option<Locale> {
         match self {
             Locale::EnAu => None,
-            Locale::ZhTw => Some(Locale::EnAu),
+            Locale::ZhTw | Locale::ZhCn => Some(Locale::EnAu),
             Locale::ZhHk => Some(Locale::ZhTw),
         }
     }
 
-    /// The BCP 47 tag: `en-AU`, `zh-TW`, `zh-HK`.
+    /// The BCP 47 tag: `en-AU`, `zh-TW`, `zh-HK`, `zh-CN`.
     pub fn tag(self) -> &'static str {
         match self {
             Locale::EnAu => "en-AU",
             Locale::ZhTw => "zh-TW",
             Locale::ZhHk => "zh-HK",
+            Locale::ZhCn => "zh-CN",
         }
     }
 
@@ -174,21 +182,23 @@ impl Locale {
             Locale::EnAu => "English (Australia)",
             Locale::ZhTw => "繁體中文（台灣）",
             Locale::ZhHk => "繁體中文（香港）",
+            Locale::ZhCn => "简体中文",
         }
     }
 
     /// What a file name carries for this locale, as the snapshots do: `""` for en-AU, `"-zh-tw"`,
-    /// `"-zh-hk"`.
+    /// `"-zh-hk"`, `"-zh-cn"`.
     pub fn file_suffix(self) -> &'static str {
         match self {
             Locale::EnAu => "",
             Locale::ZhTw => "-zh-tw",
             Locale::ZhHk => "-zh-hk",
+            Locale::ZhCn => "-zh-cn",
         }
     }
 
-    /// A tag Spectrum has a locale for (`zh-TW`, `zh_Hant_HK`, `en`, `EN-au`), `None` for one it
-    /// hasn't (French, Simplified Chinese).
+    /// A tag Spectrum has a locale for (`zh-TW`, `zh_Hant_HK`, `zh-CN`, `en`, `EN-au`), `None`
+    /// for one it hasn't (e.g. French).
     pub fn from_tag(tag: &str) -> Option<Locale> {
         let lower = tag.trim().to_ascii_lowercase().replace('_', "-");
         let mut parts = lower.split('-');
@@ -200,8 +210,10 @@ impl Locale {
             // Hong Kong / Macau Traditional Chinese and Cantonese
             "zh" if !has("hans") && ["hk", "mo"].iter().any(|r| has(r)) => Some(Locale::ZhHk),
             "yue" if !has("hans") => Some(Locale::ZhHk),
-            // Taiwan or generic Traditional script; plain `zh` is usually Simplified
+            // Taiwan or generic Traditional script
             "zh" if has("hant") || (!has("hans") && has("tw")) => Some(Locale::ZhTw),
+            // Simplified Chinese (zh-CN, zh-SG, zh-Hans*, bare zh)
+            "zh" => Some(Locale::ZhCn),
             _ => None,
         }
     }
@@ -343,7 +355,7 @@ pub(crate) mod checks {
     /// two Chinese characters, one space between Chinese and Latin letters, digits or a placeholder.
     pub(crate) fn zh_style<K: Message>(keys: &[K]) {
         for &key in keys {
-            for locale in [Locale::ZhTw, Locale::ZhHk] {
+            for locale in [Locale::ZhTw, Locale::ZhHk, Locale::ZhCn] {
                 let Some(text) = key.entry(locale) else {
                     continue;
                 };
@@ -395,9 +407,11 @@ mod tests {
             (&["en-AU", "zh-Hant-TW"], Locale::EnAu),
             (&["fr-FR", "zh-Hant-TW"], Locale::ZhTw),
             (&["fr-FR", "zh-Hant-HK"], Locale::ZhHk),
-            (&["zh-Hans-CN", "en-GB"], Locale::EnAu),
-            (&["zh-Hans-HK"], Locale::EnAu),
-            (&["zh"], Locale::EnAu),
+            (&["zh-Hans-CN", "en-GB"], Locale::ZhCn),
+            (&["zh-Hans-HK"], Locale::ZhCn),
+            (&["zh-CN"], Locale::ZhCn),
+            (&["zh-SG"], Locale::ZhCn),
+            (&["zh"], Locale::ZhCn),
             (&["ja-JP"], Locale::EnAu),
             (&[], Locale::EnAu),
         ] {
@@ -409,6 +423,7 @@ mod tests {
         );
         assert_eq!(UiLanguage::Auto.resolve(|| tags(&["zh-TW"])), Locale::ZhTw);
         assert_eq!(UiLanguage::Auto.resolve(|| tags(&["zh-HK"])), Locale::ZhHk);
+        assert_eq!(UiLanguage::Auto.resolve(|| tags(&["zh-CN"])), Locale::ZhCn);
     }
 
     #[cfg(any(target_os = "macos", windows))]
@@ -428,6 +443,7 @@ mod tests {
             (UiLanguage::EnAu, "\"en-AU\""),
             (UiLanguage::ZhTw, "\"zh-TW\""),
             (UiLanguage::ZhHk, "\"zh-HK\""),
+            (UiLanguage::ZhCn, "\"zh-CN\""),
         ] {
             assert_eq!(serde_json::to_string(&lang).unwrap(), json);
             assert_eq!(serde_json::from_str::<UiLanguage>(json).unwrap(), lang);
@@ -471,7 +487,7 @@ mod tests {
                 (Bad::HalfWidth, Locale::ZhTw) => Some("錯誤: 再試一次"),
                 (Bad::NoSpace, Locale::ZhTw) => Some("結束Spectrum"),
                 (Bad::SpaceInside, Locale::ZhTw) => Some("檔案 名稱"),
-                (_, Locale::ZhHk) => None,
+                (_, Locale::ZhHk | Locale::ZhCn) => None,
             }
         }
     }

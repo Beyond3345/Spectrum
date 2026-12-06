@@ -116,7 +116,7 @@ impl Template {
     /// Written in Traditional Chinese (Taiwan or Hong Kong): XeLaTeX with xeCJK, or Typst with
     /// `lang: "zh"`.
     fn is_zh_tw(&self) -> bool {
-        self.id.contains("zh-tw") || self.id.contains("zh-hk")
+        self.id.contains("zh-tw") || self.id.contains("zh-hk") || self.id.contains("zh-cn")
     }
 }
 
@@ -267,7 +267,9 @@ fn the_typst_and_markdown_starters_are_self_contained() {
             "typst-zh-tw-document",
             "typst-zh-tw-report",
             "typst-zh-hk-document",
-            "typst-zh-hk-report"
+            "typst-zh-hk-report",
+            "typst-zh-cn-document",
+            "typst-zh-cn-report"
         ]
     );
     let page = re(r#"#set page\(paper: "a4""#);
@@ -277,6 +279,9 @@ fn the_typst_and_markdown_starters_are_self_contained() {
     );
     let text_zh_hk = re(
         r#"#set text\(size: 11pt, lang: "zh", region: "HK", font: \("Libertinus Serif", "Noto Serif TC"\)\)"#,
+    );
+    let text_zh_cn = re(
+        r#"#set text\(size: 11pt, lang: "zh", region: "CN", font: \("Libertinus Serif", "Noto Serif SC"\)\)"#,
     );
     let document = re(r"(?m)^#set document\(");
     // a project file such as alt-text.typ may be imported: it is shipped with the template
@@ -293,6 +298,8 @@ fn the_typst_and_markdown_starters_are_self_contained() {
             assert!(text_zh_tw.is_match(&main), "{id}: Taiwan Chinese");
         } else if id.contains("zh-hk") {
             assert!(text_zh_hk.is_match(&main), "{id}: Hong Kong Chinese");
+        } else if id.contains("zh-cn") {
+            assert!(text_zh_cn.is_match(&main), "{id}: Simplified Chinese");
         } else {
             assert!(text.is_match(&main), "{id}: Australian English");
         }
@@ -440,6 +447,11 @@ fn check_zh_latex_style(id: &str, source: &str) {
                 "Noto Serif CJK HK",
             ],
             r"pdflang\s*=\s*\{zh-HK\}",
+        )
+    } else if id.contains("zh-cn") {
+        (
+            &["PingFang SC", "Microsoft YaHei", "Noto Serif CJK SC"],
+            r"pdflang\s*=\s*\{zh-CN\}",
         )
     } else {
         (

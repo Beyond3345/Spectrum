@@ -3,6 +3,7 @@
 //! Add a string as `diagram.rs` says; a template names its values `{like_this}` in every locale.
 
 mod en_au;
+mod zh_cn;
 mod zh_tw;
 
 crate::area! {

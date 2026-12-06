@@ -25,6 +25,8 @@ use crate::CompileError;
 /// The target triple whose assets this build uses (Mac builds are Apple silicon only).
 pub const TARGET: &str = if cfg!(windows) {
     "x86_64-pc-windows-msvc"
+} else if cfg!(target_os = "linux") {
+    "x86_64-unknown-linux-gnu"
 } else {
     "aarch64-apple-darwin"
 };
@@ -438,7 +440,14 @@ mod tests {
         let typst = m.typst.versions.iter().map(|v| &v.assets);
         for assets in releases.iter().map(|r| &r.assets).chain(typst) {
             let keys: Vec<_> = assets.keys().map(String::as_str).collect();
-            assert_eq!(keys, ["aarch64-apple-darwin", "x86_64-pc-windows-msvc"]);
+            assert_eq!(
+                keys,
+                [
+                    "aarch64-apple-darwin",
+                    "x86_64-pc-windows-msvc",
+                    "x86_64-unknown-linux-gnu"
+                ]
+            );
             for asset in assets.values() {
                 assert_eq!(asset.sha256.len(), 64);
                 assert!(asset.url.starts_with("https://"));
@@ -448,6 +457,8 @@ mod tests {
             m.tectonic.asset().unwrap().sha256,
             if cfg!(windows) {
                 "f61ce51f0b0ade1015b7de7ef368541c5424e9756ecbd0d7af97d6d48030845f"
+            } else if cfg!(target_os = "linux") {
+                "1a715688baf591e650c8aeb160ae934e181685eecbb38b317de30b269ac5d606"
             } else {
                 "a3f1cac7c5678f01661a92212f58480ae3b0634115d880dbc59e2953ded45667"
             }

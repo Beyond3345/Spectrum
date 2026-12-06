@@ -24,6 +24,8 @@ jobs:
             platform: mac
           - runner: windows-2025
             platform: windows
+          - runner: ubuntu-24.04
+            platform: linux
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     defaults:
@@ -39,6 +41,16 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: spectrum-native
+      - name: Install Linux build dependencies
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config cmake clang \
+            libxkbcommon-dev libxkbcommon-x11-dev \
+            libxcb1-dev libxcb-shape0-dev libxcb-xfixes0-dev \
+            libwayland-dev libfontconfig1-dev libvulkan-dev \
+            libasound2-dev libssl-dev libzstd-dev
       - name: Package native release
         env:
           PLATFORM: ${{ matrix.platform }}
@@ -71,7 +83,8 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           cargo xtask make-manifest --version "$version" --repo "$GITHUB_REPOSITORY" \
             --mac "dist/Spectrum_${version}_aarch64.app.tar.gz" \
-            --win "dist/Spectrum_${version}_x64-setup.exe" --out dist/latest.json
+            --win "dist/Spectrum_${version}_x64-setup.exe" \
+            --linux "dist/Spectrum_${version}_x86_64-linux.tar.gz" --out dist/latest.json
       - name: Sign update manifest
         working-directory: spectrum-native
         env:

@@ -12,7 +12,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 const DEFAULT_REPO: &str = "Beyond3345/Spectrum";
 const MAC: &str = "aarch64-apple-darwin";
 const WIN: &str = "x86_64-pc-windows-msvc";
-pub(crate) const USAGE: &str = "make-manifest --version <v> [--notes <file>] [--mac <tar.gz>] [--win <setup.exe>] [--repo <owner/repo>] --out <latest.json> [--sign]";
+const LINUX: &str = "x86_64-unknown-linux-gnu";
+pub(crate) const USAGE: &str = "make-manifest --version <v> [--notes <file>] [--mac <tar.gz>] [--win <setup.exe>] [--linux <tar.gz>] [--repo <owner/repo>] --out <latest.json> [--sign]";
 
 pub(crate) fn run_cli(args: &[String]) -> Result<()> {
     let mut options = std::collections::HashMap::new();
@@ -26,7 +27,7 @@ pub(crate) fn run_cli(args: &[String]) -> Result<()> {
         ensure!(
             matches!(
                 flag,
-                "--version" | "--notes" | "--mac" | "--win" | "--repo" | "--out"
+                "--version" | "--notes" | "--mac" | "--win" | "--linux" | "--repo" | "--out"
             ),
             "usage: cargo xtask {USAGE}"
         );
@@ -44,7 +45,7 @@ pub(crate) fn run_cli(args: &[String]) -> Result<()> {
         .transpose()
         .context("reading release notes")?;
     let repo = options.get("--repo").copied().unwrap_or(DEFAULT_REPO);
-    let assets = [("--mac", MAC), ("--win", WIN)]
+    let assets = [("--mac", MAC), ("--win", WIN), ("--linux", LINUX)]
         .into_iter()
         .filter_map(|(flag, target)| options.get(flag).map(|path| (target, Path::new(path))));
     let manifest = build(version, repo, notes.as_deref().unwrap_or_default(), assets)?;
@@ -113,7 +114,10 @@ fn build<'a>(
             }),
         );
     }
-    ensure!(!platforms.is_empty(), "provide --mac and/or --win");
+    ensure!(
+        !platforms.is_empty(),
+        "provide --mac, --win, and/or --linux"
+    );
     Ok(json!({
         "version": version,
         "publishedAt": timestamp(SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs())?,

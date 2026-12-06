@@ -481,6 +481,89 @@
       ],
       "author": "kourgeorge/arxiv-style",
       "featured": false
+    },
+    {
+      "id": "zh-cn-document",
+      "label": "Simple document (Simplified Chinese)",
+      "mainFile": "main.tex",
+      "category": "reports",
+      "description": "An 11 pt A4 Simplified Chinese article (xeCJK, Noto Serif CJK SC) with 25 mm margins and APA 7 references",
+      "tags": [
+        "Article",
+        "Simple",
+        "APA 7",
+        "Chinese"
+      ],
+      "author": "Spectrum",
+      "featured": true,
+      "language": "zh-CN"
+    },
+    {
+      "id": "zh-cn-report-thesis",
+      "label": "Report or thesis (Simplified Chinese)",
+      "mainFile": "main.tex",
+      "category": "reports",
+      "description": "Simplified Chinese thesis or long report with a title page, abstract, contents, chapters and a bibliography",
+      "tags": [
+        "Thesis",
+        "Report",
+        "Chapters",
+        "Bibliography",
+        "Chinese"
+      ],
+      "author": "Spectrum",
+      "featured": true,
+      "language": "zh-CN"
+    },
+    {
+      "id": "zh-cn-slides",
+      "label": "Slides (Beamer, Simplified Chinese)",
+      "mainFile": "main.tex",
+      "category": "slides",
+      "description": "16:9 Beamer talk in Simplified Chinese with maths, a chart and code listings",
+      "tags": [
+        "Beamer",
+        "Presentation",
+        "Lecture",
+        "Chinese"
+      ],
+      "author": "Spectrum",
+      "featured": true,
+      "language": "zh-CN"
+    },
+    {
+      "id": "typst-zh-cn-document",
+      "label": "Typst document (Simplified Chinese)",
+      "mainFile": "main.typ",
+      "category": "reports",
+      "description": "An 11 pt A4 Simplified Chinese Typst article (Noto Serif SC) with a figure, maths and APA 7 references",
+      "tags": [
+        "Typst",
+        "Article",
+        "Simple",
+        "APA 7",
+        "Chinese"
+      ],
+      "author": "Spectrum",
+      "featured": true,
+      "language": "zh-CN"
+    },
+    {
+      "id": "typst-zh-cn-report",
+      "label": "Typst report (Simplified Chinese)",
+      "mainFile": "main.typ",
+      "category": "reports",
+      "description": "Simplified Chinese Typst thesis or long report with a title page, abstract, contents and bibliography",
+      "tags": [
+        "Typst",
+        "Thesis",
+        "Report",
+        "Bibliography",
+        "Chinese"
+      ],
+      "author": "Spectrum",
+      "featured": true,
+      "language": "zh-CN"
     }
   ],
   "categories": [

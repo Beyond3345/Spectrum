@@ -13,6 +13,7 @@
 //! `cargo xtask package-windows [--version <v>] [--out <folder>]` builds the x64 installer.
 
 mod manifest;
+mod package_linux;
 #[cfg(target_os = "macos")]
 mod package_mac;
 mod package_win;
@@ -50,7 +51,7 @@ fn main() -> ExitCode {
             };
             let Some(target) = target else {
                 eprintln!(
-                    "usage: cargo xtask fetch-pdfium [--target aarch64-apple-darwin|x86_64-pc-windows-msvc]"
+                    "usage: cargo xtask fetch-pdfium [--target aarch64-apple-darwin|x86_64-pc-windows-msvc|x86_64-unknown-linux-gnu]"
                 );
                 return ExitCode::FAILURE;
             };
@@ -70,6 +71,9 @@ fn main() -> ExitCode {
         Some("package-windows") => {
             report(package_win::run_cli(&args[1..]).map_err(|e| e.context("package-windows")))
         }
+        Some("package-linux") => {
+            report(package_linux::run_cli(&args[1..]).map_err(|e| e.context("package-linux")))
+        }
         Some("update-key") if args.get(1).map(String::as_str) == Some("public") => {
             report(sign::public_key().and_then(|k| Ok(writeln!(std::io::stdout(), "{k}")?)))
         }
@@ -79,7 +83,7 @@ fn main() -> ExitCode {
         ),
         _ => {
             eprintln!(
-                "usage: cargo xtask check | check-windows | fetch-pdfium [--target <triple>] | package-mac [--version <v>] [--out <folder>] | package-windows [--version <v>] [--out <folder>] | update-key public | sign-manifest <latest.json> | {}",
+                "usage: cargo xtask check | check-windows | fetch-pdfium [--target <triple>] | package-mac [--version <v>] [--out <folder>] | package-windows [--version <v>] [--out <folder>] | package-linux [--version <v>] [--out <folder>] | update-key public | sign-manifest <latest.json> | {}",
                 manifest::USAGE
             );
             ExitCode::FAILURE

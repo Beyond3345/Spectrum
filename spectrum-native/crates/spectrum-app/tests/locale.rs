@@ -116,6 +116,29 @@ fn switching_the_language_redraws_every_window_without_a_restart(cx: &mut TestAp
         spectrum_theme::ui_font_family(Locale::ZhHk)
     );
 
+    // Settings › Appearance › Language: 简体中文
+    cx.update(|_, cx| {
+        settings.update(cx, |s, cx| {
+            s.change(|s| s.ui_language = UiLanguage::ZhCn, cx);
+        });
+    });
+    cx.run_until_parked();
+
+    assert_eq!(cx.update(|_, cx| spectrum_ui::locale(cx)), Locale::ZhCn);
+    let cn_words = menu_words(cx);
+    for word in ["文件", "新建项目…", "最小化", "设置…"] {
+        assert!(
+            cn_words.iter().any(|w| w == word),
+            "{word} isn't in {cn_words:?}"
+        );
+    }
+    assert_eq!(
+        cx.update(|_, cx| gpui_kit::component::Theme::global(cx)
+            .font_family
+            .to_string()),
+        spectrum_theme::ui_font_family(Locale::ZhCn)
+    );
+
     // and back
     cx.update(|_, cx| {
         settings.update(cx, |s, cx| {

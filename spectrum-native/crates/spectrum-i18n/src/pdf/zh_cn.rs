@@ -1,0 +1,72 @@
+//! 简体中文: `None` shows en-AU's words. Terms and style: GLOSSARY.md.
+
+use super::Key;
+
+// `None`: a key not translated here yet, shown in en-AU's words
+#[allow(clippy::match_same_arms, clippy::unnecessary_wraps)]
+pub(super) fn text(key: Key) -> Option<&'static str> {
+    Some(match key {
+        Key::NoPdfYet => "尚无 PDF",
+        Key::Pages => "页面",
+        Key::PageThumbnails => "页面缩略图",
+        Key::ToggleSidebar => "显示或隐藏侧边栏",
+        Key::ZoomOut => "缩小",
+        Key::ZoomIn => "放大",
+        Key::FitWidth => "符合宽度",
+        Key::FitPage => "符合页面",
+        Key::MoreActions => "更多 PDF 动作",
+        Key::FindInPdf => "在 PDF 中查找",
+        Key::TwoPageView => "双页显示",
+        Key::PresentationMode => "简报模式",
+        Key::Searching => "正在搜索…",
+        Key::NoMatches => "没有相符项目",
+        Key::FindCount => "第 {active} 个，共 {total} 个",
+        Key::FindCountMore => "第 {active} 个，共 {total}+ 个",
+        Key::PreviousMatch => "上一个相符项目",
+        Key::NextMatch => "下一个相符项目",
+        Key::CloseFind => "关闭查找",
+        Key::Contents => "目录",
+        Key::Notes => "附注",
+        Key::NoHeadings => "尚无标题。以 hyperref 制作的 PDF 会在这里列出自己的书签。",
+        Key::FromSource => "取自源代码。以 hyperref 制作的 PDF 会在这里列出自己的书签。",
+        Key::Copy => "复制",
+        Key::SelectAllOnPage => "全选此页",
+        Key::AddNoteHere => "在此加入附注",
+        Key::AddTodoHere => "在此加入待办事项",
+        Key::SendPageToAgent => "将此页传送给智能体",
+        Key::SendNoteToAgent => "将附注传送给智能体",
+        Key::RemoveNote => "移除附注",
+        Key::PageShort => "第 {page} 页",
+        Key::NoNotes => "此 PDF 没有附注。在页面上按右键即可加入。",
+        Key::SendToAgent => "传送给智能体",
+        Key::SendNotesTip => "将附注传送给智能体，每则都附上它在源代码中对应的位置",
+        Key::ClearAll => "全部清除",
+        Key::CompileToSee => "编译后即可在这里看到 PDF。",
+        Key::ErrorNoLibrary => "未安装 PDFium（已查找 {path}）；请运行 `cargo xtask fetch-pdfium`",
+        Key::ErrorLibrary => "无法从 {path} 加载 PDFium：{detail}",
+        Key::ErrorOpen => "无法打开 {path}：{detail}",
+        Key::ErrorRender => "无法绘制第 {page} 页：{detail}",
+        Key::ErrorText => "无法读取第 {page} 页的文字：{detail}",
+        Key::ErrorClosed => "PDF 已不再打开",
+        Key::LinkElsewhere => "这个链接指向另一份文件",
+        Key::LinkElsewhereDetail => "它的 PDF 不属于此项目；请从页面列打开。",
+        Key::NoDownloadsFolder => "找不到“下载项目”文件夹。",
+        Key::CopyFailed => "无法将 PDF 复制到该处。",
+        Key::DownloadFailed => "无法下载 PDF",
+        Key::DownloadPdf => "下载 PDF",
+        Key::Live => "实时",
+        Key::LiveStarting => "Tinymist 正在启动或已停止；它回应后就会显示实时预览。",
+        Key::LiveNeedsTinymist => {
+            "实时预览需要 Tinymist，但这台电脑尚未安装。请在“设置 › 编译引擎”中下载。"
+        }
+        Key::LiveLayoutFailed => "Tinymist 无法排版文件，当前显示上一次的排版。",
+        Key::LiveLayoutError => "Tinymist 无法排版文件：{error}",
+        Key::LiveShowing => "实时预览：输入时由 Tinymist 排版 {doc}",
+        Key::BackToPdf => "回到 PDF",
+        Key::MarkdownPreviewing => "输入时实时预览 {doc}",
+        Key::ShowPdf => "显示 PDF",
+        Key::HidePreview => "隐藏预览",
+        Key::ShowPreview => "显示预览",
+        Key::LineNotInPdf => "在 PDF 中找不到这一行。",
+    })
+}

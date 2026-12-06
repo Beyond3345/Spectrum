@@ -293,6 +293,58 @@ const TEMPLATES: &[Words] = &[
             "Typst 香港繁體中文論文或報告，含封面、摘要、目錄、章節與參考文獻",
         ),
     ),
+    (
+        "zh-cn-document",
+        ("Simple document (Simplified Chinese)", "中文文档（简体）"),
+        (
+            "An 11 pt A4 Simplified Chinese article (xeCJK, Noto Serif CJK SC) with 25 mm margins and APA 7 references",
+            "简体中文 A4 文章，已配置中文字体与 APA 7 参考文献",
+        ),
+    ),
+    (
+        "zh-cn-report-thesis",
+        (
+            "Report or thesis (Simplified Chinese)",
+            "中文报告／论文（简体）",
+        ),
+        (
+            "Simplified Chinese thesis or long report with a title page, abstract, contents, chapters and a bibliography",
+            "简体中文论文或报告，含封面、摘要、目录、章节与参考文献",
+        ),
+    ),
+    (
+        "zh-cn-slides",
+        (
+            "Slides (Beamer, Simplified Chinese)",
+            "中文演示文稿（简体）",
+        ),
+        (
+            "16:9 Beamer talk in Simplified Chinese with maths, a chart and code listings",
+            "简体中文 16:9 Beamer 演示文稿，含数学公式、表格与参考文献",
+        ),
+    ),
+    (
+        "typst-zh-cn-document",
+        (
+            "Typst document (Simplified Chinese)",
+            "Typst 中文文档（简体）",
+        ),
+        (
+            "An 11 pt A4 Simplified Chinese Typst article (Noto Serif SC) with a figure, maths and APA 7 references",
+            "简体中文 Typst A4 文章，含表格与 APA 7 参考文献",
+        ),
+    ),
+    (
+        "typst-zh-cn-report",
+        (
+            "Typst report (Simplified Chinese)",
+            "Typst 中文报告／论文（简体）",
+        ),
+        (
+            "Simplified Chinese Typst thesis or long report with a title page, abstract, contents and bibliography",
+            "Typst 简体中文论文或报告，含封面、摘要、目录、章节与参考文献",
+        ),
+    ),
 ];
 
 /// The gallery's sections: id, en-AU, zh-TW.
@@ -343,7 +395,7 @@ const TAGS: &[(&str, &str)] = &[
 /// `(en, zh)`'s words in `locale` when `given` is still `en`; otherwise `given`.
 fn pick<'a>(locale: Locale, (en, zh): (&'static str, &'static str), given: &'a str) -> &'a str {
     match locale {
-        Locale::ZhTw | Locale::ZhHk if given == en => zh,
+        Locale::ZhTw | Locale::ZhHk | Locale::ZhCn if given == en => zh,
         _ => given,
     }
 }

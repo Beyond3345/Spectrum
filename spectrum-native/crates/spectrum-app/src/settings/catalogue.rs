@@ -530,6 +530,7 @@ fn ui_languages(locale: Locale) -> Vec<(String, String)> {
                 UiLanguage::EnAu => Locale::EnAu.native_name(),
                 UiLanguage::ZhTw => Locale::ZhTw.native_name(),
                 UiLanguage::ZhHk => Locale::ZhHk.native_name(),
+                UiLanguage::ZhCn => Locale::ZhCn.native_name(),
             };
             (stored(lang), label.to_owned())
         })

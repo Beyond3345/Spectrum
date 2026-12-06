@@ -13,23 +13,37 @@ use std::sync::atomic::{AtomicBool, Ordering};
 /// fallback for its defaults.
 #[cfg(target_os = "macos")]
 pub(crate) const FONTS: (&str, &str) = (".AppleSystemUIFont", "SF Mono");
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
 pub(crate) const FONTS: (&str, &str) = ("Segoe UI", "Consolas");
+#[cfg(not(any(target_os = "macos", windows)))]
+pub(crate) const FONTS: (&str, &str) = ("DejaVu Sans", "DejaVu Sans Mono");
 
 /// Traditional Chinese (Taiwan) in the platform's own UI face for it: the system font would fall
 /// back to a Simplified Chinese face, whose glyphs differ.
 #[cfg(target_os = "macos")]
 const ZH_TW_FONT: &str = "PingFang TC";
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
 const ZH_TW_FONT: &str = "Microsoft JhengHei UI";
+#[cfg(not(any(target_os = "macos", windows)))]
+const ZH_TW_FONT: &str = "Noto Sans CJK TC";
 
 /// Traditional Chinese (Hong Kong): Chiron Hei HK when bundled beside the app (loaded lazily by
 /// [`register_zh_hk_fonts`]), else the platform's HK/TC UI face.
 const ZH_HK_FONT: &str = "Chiron Hei HK";
 #[cfg(target_os = "macos")]
 const ZH_HK_FALLBACK: &str = "PingFang HK";
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
 const ZH_HK_FALLBACK: &str = "Microsoft JhengHei UI";
+#[cfg(not(any(target_os = "macos", windows)))]
+const ZH_HK_FALLBACK: &str = "Noto Sans CJK HK";
+
+/// Simplified Chinese (Mainland) in the platform's own UI face.
+#[cfg(target_os = "macos")]
+const ZH_CN_FONT: &str = "PingFang SC";
+#[cfg(windows)]
+const ZH_CN_FONT: &str = "Microsoft YaHei UI";
+#[cfg(not(any(target_os = "macos", windows)))]
+const ZH_CN_FONT: &str = "Noto Sans CJK SC";
 
 static CHIRON_HK_LOADED: AtomicBool = AtomicBool::new(false);
 
@@ -75,6 +89,7 @@ pub fn ui_font_family(locale: Locale) -> &'static str {
                 ZH_HK_FALLBACK
             }
         }
+        Locale::ZhCn => ZH_CN_FONT,
     }
 }
 

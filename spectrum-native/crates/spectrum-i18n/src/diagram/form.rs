@@ -5,6 +5,7 @@
 //! those words here, or in `diagram::venn` for the Venn diagram's.
 
 mod en_au;
+mod zh_cn;
 mod zh_hk;
 mod zh_tw;
 
