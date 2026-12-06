@@ -2,6 +2,14 @@
 
 This file records the changes in Spectrum. Version 1.0.0 is the first release of the fork, so its entries are given relative to the last state of [OpenPrism](https://github.com/OpenDCAI/OpenPrism) in February 2026.
 
+## 3.0.8 (6 December 2026)
+
+### Added
+
+- Multi-language UI: added Simplified Chinese (`zh-CN`, 简体中文) across all 26 UI areas, with automatic system locale detection (`zh-CN`, `zh-SG`, `zh-Hans*`, `zh`), live switching in Settings › Appearance › Language, and platform UI fonts (`PingFang SC` on macOS, `Microsoft YaHei UI` on Windows, `Noto Sans CJK SC` on Linux)
+- Starter templates: added 5 Simplified Chinese (`zh-cn-*`) LaTeX and Typst templates (`zh-cn-document`, `zh-cn-report-thesis`, `zh-cn-slides`, `typst-zh-cn-document`, `typst-zh-cn-report`), listed first in the gallery under `zh-CN`
+- Linux: added `x86_64` Linux release packaging (`Spectrum_3.0.8_x86_64-linux.tar.gz`) with pinned Linux PDFium and bundled engines (`tectonic`, `typst`, `texlab`, `pandoc`), plus Linux CI and release workflow jobs
+
 ## 3.0.7 (3 December 2026)
 
 ### Added
