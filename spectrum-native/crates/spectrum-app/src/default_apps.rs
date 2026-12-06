@@ -255,6 +255,25 @@ mod imp {
     }
 }
 
+#[cfg(not(any(target_os = "macos", windows)))]
+mod imp {
+    use std::path::Path;
+
+    pub fn on_start(_data_dir: &Path) {}
+
+    pub fn opens(_exts: &[&str]) -> Option<bool> {
+        None
+    }
+
+    pub fn claim(_data_dir: &Path, _exts: &[&str]) -> Result<(), String> {
+        Err("Linux leaves default file associations to your desktop environment.".into())
+    }
+
+    pub fn release(data_dir: &Path, exts: &[&str]) -> Result<(), String> {
+        claim(data_dir, exts)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -496,6 +496,7 @@ impl Zotero {
 
     /// Zotero's window to the front, where the prompt waits. ponytail: Windows may not let a background program
     /// do it.
+    #[cfg(any(target_os = "macos", windows))]
     fn bring_forward(&self) {
         if self.http.endpoints.zotero != crate::http::Endpoints::default().zotero {
             return;
@@ -513,6 +514,9 @@ impl Zotero {
                 .spawn();
         }
     }
+
+    #[cfg(not(any(target_os = "macos", windows)))]
+    fn bring_forward(&self) {}
 
     /// A request that waits for the user in Zotero: Zotero comes forward, and Cancel (or ten minutes) ends it.
     pub(crate) async fn in_zotero(
