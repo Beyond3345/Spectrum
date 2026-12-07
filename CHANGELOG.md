@@ -2,6 +2,13 @@
 
 This file records the changes in Spectrum. Version 1.0.0 is the first release of the fork, so its entries are given relative to the last state of [OpenPrism](https://github.com/OpenDCAI/OpenPrism) in February 2026.
 
+## 3.0.9 (7 December 2026)
+
+### Fixed
+
+- GitHub: **Settings › GitHub** now verifies the stored token with GitHub in the background instead of showing a stale "Connected" state when a token has expired or been revoked
+- GitHub: any sync, pull, backup, or repository listing that receives HTTP `401` (`SignInAgain`) now clears the stale session so Home, Workspace, and Settings stay in sync and offer Sign In immediately (including in non-English UI locales)
+
 ## 3.0.8 (6 December 2026)
 
 ### Added
