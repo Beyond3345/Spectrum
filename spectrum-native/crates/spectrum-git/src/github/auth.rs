@@ -125,6 +125,39 @@ impl<'a, S: SecretStore> GitHubAuth<'a, S> {
         }
     }
 
+    /// Checks the stored token against GitHub when locally signed in. If GitHub rejects it
+    /// (401 / [`GitError::SignInAgain`]), clears the dead credentials so the UI asks to sign in
+    /// instead of showing a stale "Connected" state. Network errors leave local status intact so
+    /// offline work isn't disrupted.
+    pub async fn verify(&self, api: &str, web: &str) -> AuthStatus {
+        let status = self.status();
+        if !status.signed_in {
+            return status;
+        }
+        let Ok(token) = self.token() else {
+            return self.status();
+        };
+        let Ok(github) = GitHub::with_bases(api, web, token) else {
+            return status;
+        };
+        match github.user().await {
+            Ok(account) => {
+                let mut data = self.read();
+                data.insert(
+                    "user".into(),
+                    json!({ "login": account.login, "id": account.id, "name": account.name }),
+                );
+                let _ = self.write(&data);
+                self.status()
+            }
+            Err(GitError::SignInAgain) => {
+                let _ = self.sign_out();
+                self.status()
+            }
+            Err(_) => status,
+        }
+    }
+
     /// The commit author GitHub links to the account without showing its email; signed out, the computer.
     pub fn author(&self, machine_name: &str) -> Author {
         match self.account() {

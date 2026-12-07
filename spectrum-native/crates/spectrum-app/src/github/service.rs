@@ -48,6 +48,18 @@ pub fn research_merge() -> Arc<ResearchMerge> {
     })
 }
 
+/// Clears a stored GitHub session after GitHub rejects the token (401 / `SignInAgain`), so
+/// Settings, Home, and Workspace agree the user needs to sign in again.
+pub fn clear_session(data_dir: &std::path::Path) {
+    let paths = AppPaths {
+        data_dir: data_dir.to_path_buf(),
+        projects_dir: data_dir.to_path_buf(),
+        log_dir: data_dir.to_path_buf(),
+    };
+    let keys = KeyStore::new(SystemSecretStore::new(&paths));
+    let _ = GitHubAuth::new(&paths, &keys).sign_out();
+}
+
 /// The engine for the app's data folder.
 pub fn engine_for(paths: &AppPaths) -> Result<Engine, GitError> {
     let keys = KeyStore::new(SystemSecretStore::new(paths));

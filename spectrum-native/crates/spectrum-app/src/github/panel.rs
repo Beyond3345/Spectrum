@@ -323,7 +323,7 @@ impl GitHubPanel {
                 Some(at) => tr_fill(cx, Key::GitNotBackedUpSince, &[("when", &ago(at))]),
                 None => tr(cx, Key::GitNotBackedUpYet).to_owned(),
             };
-            let sign_in = problem.message.to_lowercase().contains("sign in");
+            let sign_in = problem.sign_in || problem.message.to_lowercase().contains("sign in");
             out.push(Self::card(
                 "github-problem",
                 IconName::TriangleAlert.into(),

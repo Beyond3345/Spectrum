@@ -130,6 +130,8 @@ pub struct Standing {
 pub struct Problem {
     /// It only waits (the connection, a file changing, a compile) and is tried again by itself.
     pub waiting: bool,
+    /// GitHub rejected or lacks credentials: show the Settings › GitHub sign-in action.
+    pub sign_in: bool,
     pub message: String,
     retry: Job,
 }
@@ -214,7 +216,8 @@ async fn work(engine: EngineFn, root: PathBuf, job: Job, auto: bool) -> Result<D
     if needs_account && !engine.signed_in {
         return Err(GitError::SignedOut);
     }
-    match job {
+    let data_dir = sync.data_dir.clone();
+    let result = match job {
         Job::BackUp { label, idle } => {
             let options = BackupOptions {
                 label,
@@ -259,7 +262,13 @@ async fn work(engine: EngineFn, root: PathBuf, job: Job, auto: bool) -> Result<D
                 url,
             })))
         }
+    };
+    if matches!(result, Err(GitError::SignInAgain))
+        && let Some(dir) = data_dir
+    {
+        let _ = tokio::task::spawn_blocking(move || service::clear_session(&dir)).await;
     }
+    result
 }
 
 /// A repository of the user's that is a Spectrum project, with the project here that it is (2.8's
@@ -375,6 +384,7 @@ impl Hub {
     ) {
         let problem = Problem {
             waiting,
+            sign_in: false,
             message: message.to_owned(),
             retry: Job::BackUp {
                 label: String::new(),
@@ -489,6 +499,7 @@ impl Hub {
                         root.to_path_buf(),
                         Problem {
                             waiting: err.is_waiting(),
+                            sign_in: matches!(err, GitError::SignedOut | GitError::SignInAgain),
                             message: err.words(),
                             retry,
                         },
@@ -649,7 +660,19 @@ impl Hub {
                 if !engine.signed_in {
                     return Err(GitError::SignedOut);
                 }
-                let repos = engine.sync.github.list_repo_projects().await?;
+                let data_dir = engine.sync.data_dir.clone();
+                let repos = match engine.sync.github.list_repo_projects().await {
+                    Ok(repos) => repos,
+                    Err(GitError::SignInAgain) => {
+                        if let Some(dir) = data_dir {
+                            let _ =
+                                tokio::task::spawn_blocking(move || service::clear_session(&dir))
+                                    .await;
+                        }
+                        return Err(GitError::SignInAgain);
+                    }
+                    Err(err) => return Err(err),
+                };
                 let sync = engine.sync;
                 blocking(move || {
                     let local: HashMap<String, PathBuf> =

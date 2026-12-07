@@ -35,13 +35,32 @@ impl SettingsView {
     pub(super) fn load_github(&mut self, cx: &mut Context<Self>) {
         let paths = self.paths.clone();
         cx.spawn(async move |this, cx| {
+            let local_paths = paths.clone();
             let status = cx
-                .background_spawn(async move { GitHubAuth::new(&paths, &keys(&paths)).status() })
+                .background_spawn(async move {
+                    GitHubAuth::new(&local_paths, &keys(&local_paths)).status()
+                })
                 .await;
+            let signed_in = status.signed_in;
             let _ = this.update(cx, |this, cx| {
                 this.state.github = Some(status);
                 cx.notify();
             });
+            if signed_in {
+                let verified = spawn_tokio(async move {
+                    let k = keys(&paths);
+                    GitHubAuth::new(&paths, &k)
+                        .verify(GITHUB_API, GITHUB_WEB)
+                        .await
+                })
+                .await;
+                if let Ok(verified) = verified {
+                    let _ = this.update(cx, |this, cx| {
+                        this.state.github = Some(verified);
+                        cx.notify();
+                    });
+                }
+            }
         })
         .detach();
     }

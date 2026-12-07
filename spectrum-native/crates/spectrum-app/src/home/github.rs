@@ -53,7 +53,8 @@ impl HomeView {
                         this.github.signed_out = false;
                         this.github.error = None;
                     }
-                    Err(GitError::SignedOut) => {
+                    Err(GitError::SignedOut | GitError::SignInAgain) => {
+                        this.github.rows = None;
                         this.github.signed_out = true;
                         this.github.error = None;
                     }
