@@ -516,6 +516,7 @@ impl Zotero {
     }
 
     #[cfg(not(any(target_os = "macos", windows)))]
+    #[allow(clippy::unused_self)]
     fn bring_forward(&self) {}
 
     /// A request that waits for the user in Zotero: Zotero comes forward, and Cancel (or ten minutes) ends it.
