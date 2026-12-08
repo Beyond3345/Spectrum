@@ -2,6 +2,12 @@
 
 This file records the changes in Spectrum. Version 1.0.0 is the first release of the fork, so its entries are given relative to the last state of [OpenPrism](https://github.com/OpenDCAI/OpenPrism) in February 2026.
 
+## 3.0.11 (8 December 2026)
+
+### Fixed
+
+- PDF Viewer: fixed a tile-cache eviction livelock on multi-page PDF reloads where incoming reload tiles evicted each other instead of the stale document's tiles once the 128 MB cache was full, causing the preview pane to stay frozen on the pre-edit page even though the PDF on disk had updated
+
 ## 3.0.10 (8 December 2026)
 
 ### Fixed
