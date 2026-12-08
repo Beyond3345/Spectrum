@@ -2,6 +2,12 @@
 
 This file records the changes in Spectrum. Version 1.0.0 is the first release of the fork, so its entries are given relative to the last state of [OpenPrism](https://github.com/OpenDCAI/OpenPrism) in February 2026.
 
+## 3.0.10 (8 December 2026)
+
+### Fixed
+
+- PDF Viewer: sized the toolbar's page-number input pill dynamically to fit the document's page count and removed duplicate outer padding so multi-digit page numbers are no longer clipped
+
 ## 3.0.9 (7 December 2026)
 
 ### Fixed
