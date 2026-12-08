@@ -76,8 +76,22 @@ async fn serve(routes: HashMap<String, Route>) -> (String, Arc<AtomicUsize>) {
     (base, hits)
 }
 
-/// An archive (`.tar.gz`, or `.zip` by tar's own zip writer) of `files` (path, contents), made by the platform's tar.
+/// An archive (`.tar.gz` via `tar`, or `.zip` via `zip`) of `files` (path, contents).
 fn archive(dir: &Path, name: &str, files: &[(&str, &[u8])]) -> Vec<u8> {
+    if Path::new(name).extension().is_some_and(|e| e == "zip") {
+        use std::io::Write as _;
+        let mut cursor = std::io::Cursor::new(Vec::new());
+        {
+            let mut zip = zip::ZipWriter::new(&mut cursor);
+            let opts = zip::write::SimpleFileOptions::default();
+            for (path, contents) in files {
+                zip.start_file(*path, opts).unwrap();
+                zip.write_all(contents).unwrap();
+            }
+            zip.finish().unwrap();
+        }
+        return cursor.into_inner();
+    }
     let src = dir.join(format!("{name}-src"));
     for (path, contents) in files {
         let file = src.join(path);
@@ -85,13 +99,14 @@ fn archive(dir: &Path, name: &str, files: &[(&str, &[u8])]) -> Vec<u8> {
         std::fs::write(file, contents).unwrap();
     }
     let out = dir.join(name);
-    let mut tar = std::process::Command::new("tar");
-    if Path::new(name).extension().is_some_and(|e| e == "zip") {
-        tar.args(["--format", "zip", "-cf"]);
-    } else {
-        tar.arg("-czf");
-    }
-    let status = tar.arg(&out).arg("-C").arg(&src).arg(".").status().unwrap();
+    let status = std::process::Command::new("tar")
+        .arg("-czf")
+        .arg(&out)
+        .arg("-C")
+        .arg(&src)
+        .arg(".")
+        .status()
+        .unwrap();
     assert!(status.success());
     std::fs::read(out).unwrap()
 }

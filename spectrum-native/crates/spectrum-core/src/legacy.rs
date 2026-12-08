@@ -150,14 +150,16 @@ pub fn find_storage(
     failed.map_or(Ok(None), Err)
 }
 
-#[cfg(test)]
+#[cfg(all(test, any(target_os = "macos", windows)))]
 pub(crate) use tests::fixture;
 
 #[cfg(test)]
 mod tests {
+    #[cfg(any(target_os = "macos", windows))]
     use super::*;
 
     /// 2.8's storage for this platform's format under `home` / `local_data`, holding `items`.
+    #[cfg(any(target_os = "macos", windows))]
     pub(crate) fn fixture(home: &Path, local_data: &Path, items: &[(&str, &str)]) {
         // each platform uses one of the two folders
         let _ = (home, local_data);
@@ -186,6 +188,7 @@ mod tests {
         }
     }
 
+    #[cfg(any(target_os = "macos", windows))]
     #[test]
     fn finds_and_reads_this_platforms_store() {
         let home = tempfile::tempdir().unwrap();

@@ -192,6 +192,7 @@ mod tests {
         assert!(!m.start().first_run_due(0));
     }
 
+    #[cfg(any(target_os = "macos", windows))]
     #[test]
     fn an_update_from_2_8_brings_the_settings_over_once_and_skips_the_page() {
         let m = machine();

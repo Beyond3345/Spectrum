@@ -32,6 +32,7 @@ fn open<'a>(
     tempfile::TempDir,
 ) {
     let dir = tempfile::tempdir().unwrap();
+    cx.executor().allow_parking();
     let base = std::fs::canonicalize(dir.path()).unwrap();
     let root: PathBuf = base.join("paper");
     for (rel, text) in files {
