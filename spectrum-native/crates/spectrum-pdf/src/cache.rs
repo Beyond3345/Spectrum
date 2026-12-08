@@ -254,4 +254,24 @@ mod tests {
         assert!(cache.is_empty() && cache.bytes() == 0);
         assert_eq!(cache.peak(), 10 * MB);
     }
+
+    #[test]
+    fn reload_focus_evicts_old_doc_instead_of_new_doc_tiles() {
+        let mut cache = TileCache::new(20 * MB);
+        // Fill the cache with tiles from DocId(1).
+        cache.insert(key(1, 14, 2000), 10, 10 * MB, focus(14));
+        cache.insert(key(1, 15, 2000), 11, 10 * MB, focus(14));
+        // Incoming reload (DocId(2)) focuses DocId(2) so its second tile evicts DocId(1), not
+        // DocId(2)'s first tile.
+        let reload_focus = Focus {
+            doc: key(2, 14, 2000).doc,
+            page: 14,
+            scale: 2000,
+            colour: PageColour::White,
+        };
+        cache.insert(key(2, 14, 2000), 20, 10 * MB, reload_focus);
+        cache.insert(key(2, 15, 2000), 21, 10 * MB, reload_focus);
+        assert!(cache.contains(&key(2, 14, 2000)));
+        assert!(cache.contains(&key(2, 15, 2000)));
+    }
 }

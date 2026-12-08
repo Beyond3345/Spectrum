@@ -665,7 +665,9 @@ impl PdfPanel {
 
     fn focus(&self, page: usize, bucket: u32) -> Option<Focus> {
         Some(Focus {
-            doc: self.shown.as_ref()?.id,
+            // While a reload is rendering in the background, focus the incoming document so its
+            // tiles evict the stale document's tiles instead of evicting each other.
+            doc: self.pending.as_ref().or(self.shown.as_ref())?.id,
             page: page as u32,
             scale: bucket,
             colour: self.colour,
@@ -884,9 +886,11 @@ impl Render for PdfPanel {
                         self.became_shown(cx);
                         (doc, layout) = (next, next_layout);
                         self.clamp_scroll(&layout);
+                        self.request(&doc, &layout, bucket, cx);
                     }
+                } else {
+                    self.request(&doc, &layout, bucket, cx);
                 }
-                self.request(&doc, &layout, bucket, cx);
             }
             let (_, h) = self.view_size();
             self.want_links(layout.visible(self.scroll.y, self.scroll.y + h), cx);
