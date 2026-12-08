@@ -94,7 +94,12 @@ impl PdfPanel {
                     )
                     .when(sidebar_on, |b| b.bg(theme.bg_selected)),
                 )
-                .child(
+                .child({
+                    // Input::new(...) carries its own horizontal padding (~24 px total), so size
+                    // the pill to fit every digit of the document's page count without clipping.
+                    let digits = u16::try_from(count.unwrap_or(1).max(1).to_string().len().max(2))
+                        .unwrap_or(4);
+                    let box_width = 32. + f32::from(digits) * 9.;
                     div()
                         .flex()
                         .flex_none()
@@ -102,9 +107,8 @@ impl PdfPanel {
                         .gap(px(4.))
                         .child(
                             div()
-                                .w(px(38.))
+                                .w(px(box_width))
                                 .h(px(22.))
-                                .px(px(4.))
                                 .flex()
                                 .items_center()
                                 .rounded(px(8.))
@@ -114,8 +118,8 @@ impl PdfPanel {
                                 .text_color(theme.text)
                                 .child(Input::new(&self.page_input).appearance(false)),
                         )
-                        .child(format!("/ {}", count.unwrap_or(0))),
-                )
+                        .child(format!("/ {}", count.unwrap_or(0)))
+                })
             })
             .when(!shown, |bar| {
                 bar.child(
