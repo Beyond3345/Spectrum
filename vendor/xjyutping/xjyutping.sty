@@ -13,7 +13,17 @@
 %% readings, 粵音資料集叢 and OpenCC: see README.md.  The history is in CHANGELOG.md.
 %% Versions follow Semantic Versioning 2.0.0.
 \NeedsTeXFormat{LaTeX2e}[2023-11-01]
-\ProvidesExplPackage{xjyutping}{2026-11-11}{2.0.0}
+% \ProcessKeyOptions and the other kernel commands used here need LaTeX
+% 2022-06-01 or later; an older format (TeX Live 2021, stock Tectonic) would
+% stop at the first of them with "Undefined control sequence".
+\@ifl@t@r\fmtversion{2022-06-01}{}
+  {%
+    \PackageError{xjyutping}{LaTeX 2022-06-01 or later is needed,
+      this is \fmtversion}{Update the TeX distribution (TeX Live 2022 or
+      later, MiKTeX updated in 2022 or later).}%
+    \endinput
+  }
+\ProvidesExplPackage{xjyutping}{2026-12-09}{2.0.1}
   {Add Jyutping to Chinese characters, traditional or simplified}
 
 \msg_new:nnn { xjyutping } { engine }
@@ -849,7 +859,9 @@
 
 % Lazy sounds (option lazy): the reading in #1 is rewritten unless it is
 % the user's (type u): ng5 -> m5, ngo5 -> o5, nei5 -> lei5, gwok3 -> gok3;
-% with lazy=all also gong2 -> gon2, gok3 -> got3.  Each result is cached.
+% with lazy=all also gong2 -> gon2, gok3 -> got3, after aa, a, o and oe
+% only (星 sing1, 色 sik1, 東 dung1 and 六 luk6 keep -ng and -k: the merger
+% does not reach i, u and e).  Each result is cached.
 \cs_new_protected:Npn \__xjyutping_lazy:N #1
   {
     \bool_lazy_or:nnF
@@ -865,9 +877,9 @@
             \regex_replace_once:nnN { \A ([gk]) w o } { \1 o } \l__xjyutping_lazy_out_tl
             \str_if_eq:VnT \l__xjyutping_lazy_tl { all }
               {
-                \regex_replace_once:nnN { ([aeiou]) ng ([1-6]) \Z } { \1 n \2 }
+                \regex_replace_once:nnN { (a|o|oe) ng ([1-6]) \Z } { \1 n \2 }
                   \l__xjyutping_lazy_out_tl
-                \regex_replace_once:nnN { ([aeiou]) k ([1-6]) \Z } { \1 t \2 }
+                \regex_replace_once:nnN { (a|o|oe) k ([1-6]) \Z } { \1 t \2 }
                   \l__xjyutping_lazy_out_tl
               }
             \cs_gset_eq:cN { xjp@lazy@ \l__xjyutping_lazy_tl @ #1 } \l__xjyutping_lazy_out_tl
@@ -1183,10 +1195,20 @@
     \int_compare:nNnTF { \tl_count:n {#1} } = { \seq_count:N \l__xjyutping_syl_seq }
       {
         \int_compare:nNnTF { \tl_count:n {#1} } = { 1 }
-          { \use:c { tl_ #3 set:cn } { xjp@u@ #1 } {#2} }
+          { \use:c { tl_ #3 set:ce } { xjp@u@ #1 } { \seq_item:Nn \l__xjyutping_syl_seq { 1 } } }
           {
             \tl_set:Ne \l__xjyutping_syl_tl
               { \seq_use:Nn \l__xjyutping_syl_seq { ~ } }
+            % a character missing from the data takes its syllable in the
+            % word as its reading, so that the word can be found in a run
+            \int_step_inline:nn { \tl_count:n {#1} }
+              {
+                \cs_if_exist:cF { xjp@c@ \tl_item:nn {#1} {##1} }
+                  {
+                    \use:c { tl_ #3 set:ce } { xjp@c@ \tl_item:nn {#1} {##1} }
+                      { \seq_item:Nn \l__xjyutping_syl_seq {##1} }
+                  }
+              }
             \__xjyutping_set_word:nn {#1} {#3}
             \tl_set:Ne \l__xjyutping_key_tl
               { \tl_map_function:nN {#1} \__xjyutping_fold_a:n }

@@ -3,7 +3,7 @@
 %% see README.md for the sources and their authors.
 %% Sources: OpenCC character and phrase tables (Apache-2.0), and the
 %%          sources of xjyutping-words.def.
-\ProvidesFile{xjyutping-simp.def}[2026/11/11 v2.0.0 xjyutping simplified-input data]
+\ProvidesFile{xjyutping-simp.def}[2026/12/09 v2.0.1 xjyutping simplified-input data]
 \xjp@SA 㐷傌;
 \xjp@SA 㐽偑;
 \xjp@SA 㑇㑳;
@@ -5068,6 +5068,8 @@
 \xjp@SW 松散=137,sung1 saan2;
 \xjp@SW 松晒=205,sung1 saai3;
 \xjp@SW 松松=139,sung1 sung1;
+\xjp@SW 松松哋=205,sung1 sung1 dei2;
+\xjp@SW 松松地=205,sung1 sung1 dei2;
 \xjp@SW 松松垮垮=142,sung1 sung1 kwaa1 kwaa1;
 \xjp@SW 松松散散=145,sung1 sung1 saan2 saan3;
 \xjp@SW 松松脆脆=150,sung1 sung1 ceoi3 ceoi3;

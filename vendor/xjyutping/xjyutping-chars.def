@@ -6,7 +6,7 @@
 %%          OpenCC HK/TW variant tables (Apache-2.0),
 %%          ToJyutping word list (CanCLID, BSD-2-Clause),
 %%          cantonese-books-data readings of characters (no licence stated).
-\ProvidesFile{xjyutping-chars.def}[2026/11/11 v2.0.0 xjyutping character data]
+\ProvidesFile{xjyutping-chars.def}[2026/12/09 v2.0.1 xjyutping character data]
 \xjp@C 〇ling4;
 \xjp@C 㐀jau1;
 \xjp@C 㐁dou6;
@@ -27596,6 +27596,7 @@
 \xjp@F 請ceng2;
 \xjp@F 女neoi2;
 \xjp@N 上得=soeng5;
+\xjp@N 上晒=soeng5;
 \xjp@N 下一=haa6;
 \xjp@N 下個=haa6;
 \xjp@N 下半=haa6;
@@ -27640,7 +27641,7 @@
 \xjp@N 呢千=ni1;
 \xjp@N 呢句=ni1;
 \xjp@N 呢只=ni1;
-\xjp@N 呢只不過=ne1;
+\xjp@N 呢只不=ne1;
 \xjp@N 呢只係=ne1;
 \xjp@N 呢只有=ne1;
 \xjp@N 呢只要=ne1;

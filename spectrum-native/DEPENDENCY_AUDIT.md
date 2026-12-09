@@ -36,7 +36,7 @@ Assets for the two targets:
 | AussieDic | 3.1.0 | 3.1.1 (2026-10-21) | upgrade | Re-run the licence and UTF-8 word checks. |
 | wooorm/dictionaries | 8cfea406b505 | 8cfea406b505 (2024-09-09) | keep | Head is unchanged. |
 | LibreOffice/dictionaries | 4f1df64b2e8e | 79195b017e6d (2026-11-24) | upgrade | Re-read the licence file of each of the 21 tags. |
-| xjyutping | 2.0.0 (vendor/) | 2.0.0, head 6dd2264 (2026-11-11) | keep | Git blob hashes of all six vendored files match upstream HEAD. Upstream has no tags. |
+| xjyutping | 2.0.1 (vendor/) | 2.0.1, head b454e6b (2026-12-09) | updated | Git blob hashes of all six vendored files match upstream HEAD. Upstream has no tags. |
 
 ## Fonts & vendored assets
 
