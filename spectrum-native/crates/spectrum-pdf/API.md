@@ -7,7 +7,7 @@ the crate; the ledger links here.
 
 
 - PDFium: `cargo xtask fetch-pdfium [--target <triple>]` → `target/pdfium/<triple>/` (pins and SHA-256 in
-  `assets/pdfium.json`, chromium/8125). `find_library()` / `candidates()`: `$SPECTRUM_PDFIUM`, `../Frameworks`
+  `assets/pdfium.json`, chromium/8179). `find_library()` / `candidates()`: `$SPECTRUM_PDFIUM`, `../Frameworks`
   (macOS bundle), beside the exe, then that cache. Tests needing it print "skipped" without it; CI fetches it.
 - `PdfEngine::shared()` (or `start(lib)`): one `pdfium` thread per process owns every document (crossbeam queue);
   clone the handle freely. `.open(path) -> Future<Result<PdfDoc { id: DocId, path, pages: Vec<PageSize> }>>` (reads

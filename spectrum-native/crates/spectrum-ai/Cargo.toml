@@ -12,7 +12,6 @@ spectrum-core.workspace = true
 spectrum-compile.workspace = true
 spectrum-git.workspace = true
 spectrum-i18n.workspace = true
-spectrum-win-sandbox.workspace = true
 base64.workspace = true
 chrono.workspace = true
 eventsource-stream.workspace = true
@@ -33,6 +32,7 @@ tracing.workspace = true
 libc.workspace = true
 
 [target.'cfg(windows)'.dependencies]
+spectrum-win-sandbox.workspace = true
 windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
 
 [dev-dependencies]

@@ -111,9 +111,12 @@ pub(crate) fn present(
             }
         })
     });
-    if let Err(err) = opened {
-        tracing::warn!(%err, "presentation mode couldn't open its window");
-    }
+    cx.spawn(async move |_| {
+        if let Err(err) = opened.await {
+            tracing::warn!(%err, "presentation mode couldn't open its window");
+        }
+    })
+    .detach();
 }
 
 impl PresentationView {

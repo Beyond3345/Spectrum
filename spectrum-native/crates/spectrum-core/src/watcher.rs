@@ -6,7 +6,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::Duration;
 
 use notify::{RecommendedWatcher, RecursiveMode};
-use notify_debouncer_mini::{DebounceEventResult, Debouncer, new_debouncer};
+use notify_debouncer_mini::{DebounceEventResult, DebouncedEventBatch, Debouncer, new_debouncer};
 
 use crate::CoreError;
 use crate::project::is_hidden_path;
@@ -18,7 +18,7 @@ pub enum FsEvent {
     Changed(PathBuf),
     /// Gone (or renamed from here).
     Removed(PathBuf),
-    /// The watch itself failed; the caller should rescan the folder.
+    /// The watch failed, or the system dropped changes; the caller should rescan the folder.
     Error(String),
 }
 
@@ -59,7 +59,12 @@ impl ProjectWatcher {
 
 fn forward(roots: &[PathBuf], tx: &Sender<FsEvent>, result: DebounceEventResult) {
     let events = match result {
-        Ok(events) => events,
+        Ok(DebouncedEventBatch::Events(events)) => events,
+        // the batch is non-exhaustive: Rescan, and anything later, means look again
+        Ok(_) => {
+            let _ = tx.send(FsEvent::Error("changes were missed".to_owned()));
+            return;
+        }
         Err(err) => {
             tracing::warn!(%err, "file watch failed");
             let _ = tx.send(FsEvent::Error(err.to_string()));
@@ -88,6 +93,13 @@ fn forward(roots: &[PathBuf], tx: &Sender<FsEvent>, result: DebounceEventResult)
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn missed_changes_ask_for_a_rescan() {
+        let (tx, rx) = mpsc::channel();
+        forward(&[], &tx, Ok(DebouncedEventBatch::Rescan));
+        assert!(matches!(rx.try_recv(), Ok(FsEvent::Error(_))));
+    }
 
     fn next_matching(rx: &Receiver<FsEvent>, want: impl Fn(&FsEvent) -> bool) -> Option<FsEvent> {
         let deadline = std::time::Instant::now() + Duration::from_secs(10);

@@ -503,6 +503,7 @@ def f(x):
             eprintln!("snapshot: skipped (set SPECTRUM_SNAPSHOT=1 to render)");
             return;
         }
+        spectrum_core::keystore::close_system_store();
         // every window in the asked-for language, whatever its settings say
         if let Some(locale) = snapshot_locale() {
             spectrum_app::locale::pin(locale);

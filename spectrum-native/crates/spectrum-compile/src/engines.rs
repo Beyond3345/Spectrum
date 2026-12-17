@@ -428,7 +428,7 @@ mod tests {
         assert_eq!(m.pandoc.release.version, "3.14");
         assert_eq!(m.biber.version, "2.17");
         assert_eq!(m.texlab.version, "5.26.0");
-        assert_eq!(m.tinymist.release.version, "0.15.12");
+        assert_eq!(m.tinymist.release.version, "0.15.14");
         assert_eq!(m.tinymist.typst, "0.15.1");
         let releases = [
             &m.tectonic,

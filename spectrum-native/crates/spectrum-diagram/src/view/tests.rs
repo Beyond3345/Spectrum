@@ -110,12 +110,12 @@ fn composer_with_stub<'a>(
         typst_built_in: true,
     };
     let file = file.map(str::to_owned);
-    let (window, view) = cx.update(|cx| {
+    let opened = cx.update(|cx| {
         gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
             cx.new(|cx| ComposerView::new(options, file, window, cx))
         })
-        .unwrap()
     });
+    let (window, view) = cx.foreground_executor().block_test(opened).unwrap();
     let cx = VisualTestContext::from_window(window, cx).into_mut();
     cx.run_until_parked();
     (view, cx)

@@ -71,7 +71,7 @@ list in your report under "Windows hand tests"; it goes into `WINDOWS_TEST_CHECK
 ## Gate
 
 `cargo xtask check` (fmt, clippy with `-D warnings`, tests) must pass before every commit. Also
-`cargo tree -d -i gpui-pre` must show one version and no plain `gpui` package.
+`cargo tree -i gpui` must show one version, and `Cargo.lock` must have no `gpui-pre` or `gpui-fast`.
 
 ## Crates
 

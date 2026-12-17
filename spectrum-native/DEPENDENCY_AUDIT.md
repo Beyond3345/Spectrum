@@ -2,6 +2,8 @@
 
 Checked 2026-11-28 against GitHub releases, crates.io, npm and Maven Central. Targets: aarch64-apple-darwin and x86_64-pc-windows-msvc only (Mac x64 assets dropped). SHA-256 values are the digests GitHub publishes for the release asset, not ones computed here.
 
+The tables are as they stood for 3.0. [What 3.1.0 changed](#the-310-bump-2026-12-17) is at the end and wins where the two differ; `Cargo.toml` and `assets/*.json` are the truth.
+
 ## Engines & servers
 
 | Component | 2.8 pin | Latest stable (date) | Action | Notes |
@@ -173,3 +175,21 @@ Engines: Tectonic 0.17.0, Typst 0.15.1, Pandoc 3.14, Biber 2.17 (locked), TexLab
 - Aligned to versions already in the tree so nothing builds twice: notify 8.2.2 with
   notify-debouncer-mini 0.7.0 (gpui-component), similar 2.7.0 (gpui-component), base64 0.22.1 (usvg),
   zstd 0.13.6 (zip).
+
+## The 3.1.0 bump (2026-12-17)
+
+gpui-kit 1.0.0 (2026-12-14) is the first kit on Zed's official GPUI, so the pins that waited for it moved together.
+
+| Component | 3.0 | 3.1.0 | Notes |
+|---|---|---|---|
+| Rust | 1.99 | 1.100.1 | GPUI 0.3.0's macros use `trim_prefix`, stable in 1.100. |
+| gpui-kit | 0.11.0 | 1.0.0 | API stable for 1.x. Opening a window is async. |
+| GPUI | gpui-pre 0.3.14 | gpui and gpui_platform 0.3.0 | Pinned to what the kit names. |
+| tree-sitter | 0.26.13 | 0.27.3 | The kit needs 0.27. The grammars are unchanged. |
+| resvg | 0.46.0 | 0.49.0 | GPUI's version, so there is one usvg. |
+| notify / debouncer-mini | 8.2.2 / 0.7.0 | 9.0.0 / 0.8.0 | The debouncer now says when the system dropped changes. |
+| pdfium-render / PDFium | 0.9.6 / 8125 | 0.9.7 / 8179 | 0.9.7 has the 8179 bindings. |
+| Tinymist | 0.15.10 | 0.15.14 | Still Typst 0.15.1. |
+| rmcp, tokio, serde, serde_json, rusqlite | | 3.15.0, 1.54.2, 1.0.230, 1.0.157, 0.44.0 | |
+
+Left as they are: harper-core 3.2.0 (the newest), and base64, similar, zip and zstd, held to the versions the kit, usvg and harper-core already build.

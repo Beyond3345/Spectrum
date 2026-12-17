@@ -333,46 +333,65 @@ impl WorkspaceView {
                 }
             })
         });
-        match opened {
-            Ok((composer, view)) => {
-                let _ = composer.update(cx, |_, window, cx| {
-                    window.set_window_title(&view.read(cx).title());
-                    window.activate_window();
+        cx.spawn_in(window, async move |this, cx| {
+            let opened = opened.await;
+            let window = opened.as_ref().ok().map(|(composer, _)| *composer);
+            let kept = this.update_in(cx, |this, window, cx| match opened {
+                Ok((composer, view)) => this.composer_opened(composer, &view, main, loads, cx),
+                Err(error) => {
+                    tracing::error!(%error, "can't open a composer window");
+                    let notice = UserNotice::new("Couldn’t open the diagram composer", "");
+                    show_notice(window, cx, &notice, Tone::Error);
+                }
+            });
+            // the project was left while its composer was opening
+            if let (Err(_), Some(composer)) = (kept, window) {
+                let _ = composer.update(cx, |_, window, _| window.remove_window());
+            }
+        })
+        .detach();
+    }
+
+    /// The composer's window is up: name it, bring it forward and follow what it does.
+    fn composer_opened(
+        &mut self,
+        composer: AnyWindowHandle,
+        view: &Entity<ComposerView>,
+        main: AnyWindowHandle,
+        loads: Task<(HashSet<String>, HashSet<String>)>,
+        cx: &mut Context<Self>,
+    ) {
+        let _ = composer.update(cx, |_, window, cx| {
+            window.set_window_title(&view.read(cx).title());
+            window.activate_window();
+        });
+        let shown = view.downgrade();
+        cx.spawn(async move |_, cx| {
+            let (packages, libraries) = loads.await;
+            let _ = composer.update(cx, |_, _, cx| {
+                let _ = shown.update(cx, |v, cx| {
+                    v.set_project_loads(packages, libraries, cx);
                 });
-                let shown = view.downgrade();
-                cx.spawn(async move |_, cx| {
-                    let (packages, libraries) = loads.await;
-                    let _ = composer.update(cx, |_, _, cx| {
-                        let _ = shown.update(cx, |v, cx| {
-                            v.set_project_loads(packages, libraries, cx);
-                        });
+            });
+        })
+        .detach();
+        let subscription = cx.subscribe(view, move |_, view, event, cx| {
+            // the composer's window is being updated now: the workspace's turn comes after
+            let (view, event) = (view.downgrade(), event.clone());
+            cx.spawn(async move |this, cx| {
+                let _ = main.update(cx, |_, window, cx| {
+                    let _ = this.update(cx, |this, cx| {
+                        this.on_composer_event(composer, &view, event, window, cx);
                     });
-                })
-                .detach();
-                let subscription = cx.subscribe(&view, move |_, view, event, cx| {
-                    // the composer's window is being updated now: the workspace's turn comes after
-                    let (view, event) = (view.downgrade(), event.clone());
-                    cx.spawn(async move |this, cx| {
-                        let _ = main.update(cx, |_, window, cx| {
-                            let _ = this.update(cx, |this, cx| {
-                                this.on_composer_event(composer, &view, event, window, cx);
-                            });
-                        });
-                    })
-                    .detach();
                 });
-                self.composers.open.push(Open {
-                    window: composer,
-                    view: view.downgrade(),
-                    _subscription: subscription,
-                });
-            }
-            Err(error) => {
-                tracing::error!(%error, "can't open a composer window");
-                let notice = UserNotice::new("Couldn’t open the diagram composer", "");
-                show_notice(window, cx, &notice, Tone::Error);
-            }
-        }
+            })
+            .detach();
+        });
+        self.composers.open.push(Open {
+            window: composer,
+            view: view.downgrade(),
+            _subscription: subscription,
+        });
     }
 
     fn on_composer_event(

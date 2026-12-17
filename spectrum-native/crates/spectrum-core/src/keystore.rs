@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::Sha256;
 
-pub use system::SystemSecretStore;
+pub use system::{SystemSecretStore, close_system_store};
 
 use crate::{CoreError, random};
 

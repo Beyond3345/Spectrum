@@ -290,7 +290,7 @@ fn injections(
     let mut wanted = Vec::new();
     while let Some(m) = found.next() {
         let (mut lang, mut content) = (None, None);
-        for c in m.captures {
+        for c in m.captures() {
             if c.index == 0 {
                 lang = injected(&buffer.slice(c.node.byte_range()).to_string());
             } else {
@@ -332,7 +332,7 @@ fn captures(
     cursor.set_byte_range(range);
     let mut found = cursor.captures(&query.query, root, RopeText(buffer.rope()));
     while let Some((m, index)) = found.next() {
-        let capture = m.captures[*index];
+        let capture = m.captures()[*index];
         if let Some(Some(role)) = query.roles.get(capture.index as usize) {
             out.push((capture.node.byte_range(), *role, capture.node.id()));
         }
@@ -362,7 +362,7 @@ fn markdown_inline(
     cursor.set_byte_range(range.clone());
     let mut found = cursor.captures(inline_nodes, tree.root_node(), RopeText(buffer.rope()));
     while let Some((m, index)) = found.next() {
-        ranges.push(m.captures[*index].node.range());
+        ranges.push(m.captures()[*index].node.range());
     }
     if ranges.is_empty() {
         return;

@@ -480,6 +480,10 @@ impl WorkspaceView {
         cx: &mut Context<Self>,
     ) {
         let (FsEvent::Changed(abs) | FsEvent::Removed(abs)) = event else {
+            // changes were missed: any open file may be stale
+            for rel in self.docs.iter().map(|d| d.rel.clone()).collect::<Vec<_>>() {
+                self.reread(rel, window, cx);
+            }
             return;
         };
         // the watcher may spell the root the long way (/private/var for /var)
@@ -494,6 +498,11 @@ impl WorkspaceView {
         let Some(rel) = rel.filter(|rel| self.doc_index(rel).is_some()) else {
             return;
         };
+        self.reread(rel, window, cx);
+    }
+
+    /// Reads an open file again and takes what changed.
+    fn reread(&self, rel: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         let abs = self.root.join(&rel);
         cx.spawn_in(window, async move |this, cx| {
             // read whatever the event said: a save through a rename reports the file gone, then back

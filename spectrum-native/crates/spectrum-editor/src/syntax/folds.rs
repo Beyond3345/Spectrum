@@ -97,7 +97,7 @@ fn node_fold(buffer: &Buffer, node: Node<'_>, whole: bool) -> Option<FoldRange> 
     let closer = node
         .child_count()
         .checked_sub(1)
-        .and_then(|last| node.child(u32::try_from(last).ok()?))
+        .and_then(|last| node.child(last))
         .filter(|c| {
             !whole && c.start_position().row == end_line && c.start_position().row > start_line
         });

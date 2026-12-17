@@ -178,7 +178,7 @@ fn main() -> ExitCode {
         let waiting = !named.is_empty();
         let services = paths.clone();
         startup_phase(started, "window options ready");
-        let opened = gpui_kit::open_window(options, cx, |window, cx| {
+        let opened = gpui_kit::open_window(options, cx, move |window, cx| {
             startup_phase(started, "native window created");
             // the close button quits, writing changed files first
             window.on_window_should_close(cx, |_, cx| {
@@ -194,9 +194,17 @@ fn main() -> ExitCode {
                 shell
             })
         });
-        match opened {
-            Ok((handle, shell)) => {
-                // GPUI draws the initial frame before open_window returns.
+        cx.spawn(async move |cx| {
+            let (handle, shell) = match opened.await {
+                Ok(opened) => opened,
+                Err(err) => {
+                    tracing::error!(%err, "can't open the window");
+                    cx.update(|cx| cx.quit());
+                    return;
+                }
+            };
+            cx.update(|cx| {
+                // GPUI draws the initial frame before open_window's task is done.
                 tracing::info!(elapsed_us = started.elapsed().as_micros(), "window open");
                 // the menu bar, once Home is on screen
                 spectrum_app::menus::show(cx);
@@ -209,20 +217,14 @@ fn main() -> ExitCode {
                     });
                     spectrum_app::update::start(&services, cx);
                 });
-                cx.spawn(async move |cx| {
-                    while let Some(paths) = opened_rx.next().await {
-                        let _ = handle.update(cx, |_, window, cx| {
-                            shell.update(cx, |shell, cx| shell.open_paths(paths, window, cx));
-                        });
-                    }
-                })
-                .detach();
+            });
+            while let Some(paths) = opened_rx.next().await {
+                let _ = handle.update(cx, |_, window, cx| {
+                    shell.update(cx, |shell, cx| shell.open_paths(paths, window, cx));
+                });
             }
-            Err(err) => {
-                tracing::error!(%err, "can't open the window");
-                cx.quit();
-            }
-        }
+        })
+        .detach();
     });
     ExitCode::SUCCESS
 }

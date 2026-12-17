@@ -167,23 +167,23 @@
     }
   },
   "tinymist": {
-    "version": "0.15.12",
+    "version": "0.15.14",
     "typst": "0.15.1",
     "assets": {
       "aarch64-apple-darwin": {
-        "url": "https://github.com/Myriad-Dreamin/tinymist/releases/download/v0.15.12/tinymist-aarch64-apple-darwin.tar.gz",
-        "sha256": "5f77362580b0bfc8a31b47718dfe3f426ce854d59f04030ade398f1926167b06",
-        "size": 30842684
+        "url": "https://github.com/Myriad-Dreamin/tinymist/releases/download/v0.15.14/tinymist-aarch64-apple-darwin.tar.gz",
+        "sha256": "2fb28a4d3e31e0e5502cb9243561a94f594bfbd6a3caeed0ead71d2fbbc41669",
+        "size": 30843356
       },
       "x86_64-pc-windows-msvc": {
-        "url": "https://github.com/Myriad-Dreamin/tinymist/releases/download/v0.15.12/tinymist-x86_64-pc-windows-msvc.zip",
-        "sha256": "7dfa68a764363bf825871c7d0ea302b6590a33b5b3ae43585e34d04296e987b1",
-        "size": 30079432
+        "url": "https://github.com/Myriad-Dreamin/tinymist/releases/download/v0.15.14/tinymist-x86_64-pc-windows-msvc.zip",
+        "sha256": "be57e4a5776ebebc231e9562f67454bf65f77633f5c29951e9c4dba9a83a99d1",
+        "size": 30080018
       },
       "x86_64-unknown-linux-gnu": {
-        "url": "https://github.com/Myriad-Dreamin/tinymist/releases/download/v0.15.12/tinymist-x86_64-unknown-linux-gnu.tar.gz",
-        "sha256": "95f98715f2bc3ecff528124dd691db074c15de1fe0ed2dfa8be43dda6dbbb967",
-        "size": 32968708
+        "url": "https://github.com/Myriad-Dreamin/tinymist/releases/download/v0.15.14/tinymist-x86_64-unknown-linux-gnu.tar.gz",
+        "sha256": "579f2c647097190906b0bc2a4b6b118331bf461addcb644676fc1d6e0571f7c6",
+        "size": 32971580
       }
     }
   }

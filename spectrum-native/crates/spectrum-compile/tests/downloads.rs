@@ -409,7 +409,7 @@ async fn a_2_8_install_is_found_and_reused() {
         engines.join("biber").join(program("biber")),
         engines
             .join("tinymist")
-            .join("0.15.12")
+            .join("0.15.14")
             .join(program("tinymist")),
         engines.join("typst").join("0.12.0").join(program("typst")),
         engines.join("pandoc").join(program("pandoc")),
@@ -430,7 +430,7 @@ async fn a_2_8_install_is_found_and_reused() {
     assert_eq!(hits.load(Ordering::SeqCst), 0);
     let list = downloader.list().await;
     assert_eq!(list.biber.installed.as_deref(), Some("2.17"));
-    assert_eq!(list.tinymist.installed.as_deref(), Some("0.15.12"));
+    assert_eq!(list.tinymist.installed.as_deref(), Some("0.15.14"));
     assert_eq!(list.typst.installed, ["0.12.0"]);
     assert!(list.pandoc.found.unwrap().from_download);
     assert!(s.engines.tinymist().is_some());

@@ -1268,3 +1268,13 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
      data. Tests fail when a shown label has no key. Generated code, symbols, units and TikZ arrow names stay as written.
 394. **Gallery cards clamp descriptions to two lines with an ellipsis** (was a hard cut), and long zh-TW labels use
      `min_w` + `whitespace_nowrap` rather than fixed widths.
+
+## 3.1.0: official GPUI
+
+395. **gpui-kit 1.0.0 on the official GPUI 0.3.0, as one bump** with the crates that waited for it (DEPENDENCY_AUDIT.md, "The
+     3.1.0 bump"). Needs Rust 1.100. Opening a window is async now: the composer's window closes itself if the project
+     was left before it opened.
+396. **clippy's `map_unwrap_or` is allowed**: 1.100 widened it to code that reads better as it is.
+397. **When the system drops file changes, every open file is read again** (notify 9's rescan), as if each had changed.
+398. **The snapshot tests close the system key store** (`keystore::close_system_store`): Settings › Agents read the
+     developer's real keys, and macOS asked for the keychain password.

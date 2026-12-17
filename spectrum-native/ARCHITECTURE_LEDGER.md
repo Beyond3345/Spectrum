@@ -24,7 +24,7 @@ What exists, so no session duplicates it. Update at the end of every session. Ke
 | spectrum-i18n | pure lib | — (serde; objc2-foundation on macOS, windows-sys on Windows) |
 | spectrum-theme | GPUI lib | i18n |
 | spectrum-ui | GPUI lib | theme |
-| spectrum-editor | GPUI lib | core, theme, ui (ropey, gpui-pre as `gpui`; never gpui-kit, not even for tests) |
+| spectrum-editor | GPUI lib | core, theme, ui (ropey, the official `gpui`; never gpui-kit, not even for tests) |
 
 | spectrum-ui | GPUI lib | theme, core (UserNotice) |
 | spectrum-editor | GPUI lib | core, theme, ui |

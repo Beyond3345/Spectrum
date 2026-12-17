@@ -2,6 +2,20 @@
 
 use super::SecretStore;
 use crate::{AppPaths, CoreError};
+use std::sync::atomic::{AtomicBool, Ordering};
+
+static CLOSED: AtomicBool = AtomicBool::new(false);
+
+/// For test programs that run the whole app (the snapshots): from now on this process finds no saved keys
+/// and saves none. A Mac has one login keychain whatever the data folder, so without this they would read
+/// the person's own keys, and macOS would stop to ask about it.
+pub fn close_system_store() {
+    CLOSED.store(true, Ordering::Relaxed);
+}
+
+fn closed() -> bool {
+    CLOSED.load(Ordering::Relaxed)
+}
 
 /// The keys' store on this system. Not exercised by tests, which must never touch the real keychain.
 pub struct SystemSecretStore {
@@ -25,6 +39,9 @@ impl SecretStore for SystemSecretStore {
         use security_framework::passwords::get_generic_password;
         // errSecItemNotFound
         const NOT_FOUND: i32 = -25_300;
+        if closed() {
+            return Ok(None);
+        }
         match get_generic_password(super::KEYCHAIN_SERVICE, super::KEYCHAIN_ACCOUNT) {
             Ok(bytes) => Ok(Some(String::from_utf8_lossy(&bytes).trim().to_owned())),
             Err(err) if err.code() == NOT_FOUND => Ok(None),
@@ -36,6 +53,9 @@ impl SecretStore for SystemSecretStore {
     }
 
     fn write(&self, text: &str) -> Result<(), CoreError> {
+        if closed() {
+            return Ok(());
+        }
         security_framework::passwords::set_generic_password(
             super::KEYCHAIN_SERVICE,
             super::KEYCHAIN_ACCOUNT,
@@ -55,6 +75,9 @@ impl SecretStore for SystemSecretStore {
 impl SecretStore for SystemSecretStore {
     fn read(&self) -> Result<Option<String>, CoreError> {
         use base64::Engine;
+        if closed() {
+            return Ok(None);
+        }
         let sealed = match std::fs::read_to_string(&self.file) {
             Ok(text) => text,
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -75,6 +98,9 @@ impl SecretStore for SystemSecretStore {
 
     fn write(&self, text: &str) -> Result<(), CoreError> {
         use base64::Engine;
+        if closed() {
+            return Ok(());
+        }
         let sealed = crate::win32::protect(text.as_bytes()).map_err(|e| {
             CoreError::Keystore(crate::notice_fill(
                 crate::notices::Key::KeysSaveFailed,
@@ -88,7 +114,7 @@ impl SecretStore for SystemSecretStore {
 #[cfg(not(any(target_os = "macos", windows)))]
 impl SecretStore for SystemSecretStore {
     fn read(&self) -> Result<Option<String>, CoreError> {
-        Err(no_store())
+        if closed() { Ok(None) } else { Err(no_store()) }
     }
 
     fn write(&self, _text: &str) -> Result<(), CoreError> {
