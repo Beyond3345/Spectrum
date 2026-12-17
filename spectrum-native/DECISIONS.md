@@ -1295,3 +1295,8 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
 407. **OpenCC's tables are 1.1.9 merged with 1.4.2**: every character of both, every Traditional form of both, and 1.1.9's
      answer where 1.4.2 only adds "or itself" to a Traditional character, which would stop it telling the scripts apart.
      雇 (雇主) is no longer taken for a stray Simplified character. `chinese_forms.txt` is derived from the merged tables.
+408. **The Windows installer can be built on a Mac**, shaders included. GPUI 0.3's release builds want `fxc.exe`, which only
+     runs on Windows, so its 16 compiled shaders are kept in `assets/windows-shaders/<renderer version>`, and
+     `package-windows` stops when there are none for the locked version. `compile.sh` there makes a new set (Docker, Wine,
+     Microsoft's own `fxc.exe`). The three Visual C++ DLLs come from the previous release's installer, through
+     `SPECTRUM_VCRUNTIME140`. The result still has to be started on a real Windows computer.

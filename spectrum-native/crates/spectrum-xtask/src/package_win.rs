@@ -151,11 +151,30 @@ impl Options {
     }
 }
 
+/// GPUI's compiled shaders for the locked renderer: `fxc.exe`, which makes them, only runs on Windows.
+fn shaders(root: &Path) -> Result<PathBuf> {
+    let lock = fs::read_to_string(root.join("Cargo.lock"))?;
+    let version = lock
+        .split_once("name = \"gpui_renderer_d3d11\"\nversion = \"")
+        .and_then(|(_, rest)| rest.split_once('"'))
+        .context("gpui_renderer_d3d11 is missing from Cargo.lock")?
+        .0;
+    let folder = root.join("assets/windows-shaders").join(version);
+    ensure!(
+        folder.join("quad_vs.cso").is_file(),
+        "No compiled shaders for gpui_renderer_d3d11 {version}: run assets/windows-shaders/compile.sh"
+    );
+    Ok(folder)
+}
+
 fn build(root: &Path, target_dir: &Path, version: &str, native: bool) -> Result<()> {
     let cargo_build = || -> Result<Command> {
         let mut cargo = command(env!("CARGO"));
         if !native {
             cargo.arg("xwin").env("XWIN_ACCEPT_LICENSE", "1");
+            if std::env::var_os("GPUI_SHADERS_DIR").is_none() {
+                cargo.env("GPUI_SHADERS_DIR", shaders(root)?);
+            }
             let llvm = Path::new("/opt/homebrew/opt/llvm/bin");
             if llvm.is_dir() {
                 let old = std::env::var_os("PATH").unwrap_or_default();

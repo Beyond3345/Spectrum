@@ -201,7 +201,10 @@ fn undecided_pieces_inherit_and_runs_come_out_by_language() {
 #[test]
 fn the_merged_tables_keep_both_versions_characters() {
     // 雇 is written in Traditional text too
-    assert!(stray_simplified("這位雇主發現問題").is_empty());
+    assert_eq!(
+        stray_simplified("這位雇主發現問題"),
+        Vec::<std::ops::Range<usize>>::new()
+    );
     // 祕 and 陞 only in 1.1.9, 舖 and 遶 only in 1.4.2
     assert_eq!(chinese_forms("祕陞舖遶"), (0, 4));
 }
