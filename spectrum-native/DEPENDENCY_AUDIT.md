@@ -192,4 +192,21 @@ gpui-kit 1.0.0 (2026-12-14) is the first kit on Zed's official GPUI, so the pins
 | Tinymist | 0.15.10 | 0.15.14 | Still Typst 0.15.1. |
 | rmcp, tokio, serde, serde_json, rusqlite | | 3.15.0, 1.54.2, 1.0.230, 1.0.157, 0.44.0 | |
 
-Left as they are: harper-core 3.2.0 (the newest), and base64, similar, zip and zstd, held to the versions the kit, usvg and harper-core already build.
+| base64, zstd, fancy-regex | 0.22.1, 0.13.6, 0.20.2 | 0.23.1, 0.14.5, 0.21.0 | Nothing held these back any more. |
+| Everything else | | newest compatible | `cargo update`: cc, chrono, sha2, tar, tracing, trash, rustls, libgit2 and the rest. |
+
+Held back, checked 2026-12-17:
+
+| Component | Here | Newest | Why |
+|---|---|---|---|
+| resvg | 0.49.0 | 0.51.0 | GPUI renders with 0.49. |
+| similar | 2.7.0 | 3.3.0 | gpui-component builds 2.7. |
+| parking_lot, windows, windows-sys | 0.12.5, 0.62.2, 0.61.2 | 0.13.0, 0.101.0, 0.101.0 | GPUI builds these. |
+| zip | 8.6.0 | 9.9.0 | harper-core builds 8.6. |
+| harper-core | 3.2.0 | 3.2.0 on crates.io | GitHub has 3.4.0, not published as a crate yet. |
+| PDFium | 8179 | 8206 | 8179 is the newest pdfium-render 0.9.7 has bindings for. |
+| Biber | 2.17 | 2.24 | The only one that reads the biblatex in Tectonic's bundle. |
+| AussieDic | 3.1.0 | 3.1.1 | 3.1.1 drops Australian words (Balmain, Barossa, Chatswood, AFL). |
+| OpenCC tables | 1.1.9 | 1.4.2 | 1.4.2 drops about 900 characters that tell Traditional Chinese apart (祕, 甦, 陞). |
+
+Already newest: Tectonic 0.17.0, Typst 0.15.1, Pandoc 3.14, TexLab 5.26.0, LanguageTool 6.8, xjyutping 2.0.1 (b454e6b), the SCOWL dictionaries, the bundled and downloadable fonts, and Rust 1.100.1.

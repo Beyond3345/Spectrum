@@ -6,7 +6,7 @@ at commit `968f8619cc4f42bcb53883d41ae2b2285dda5977` (the grammar TexLab uses; A
 is a modified version of [Aerijo/tree-sitter-bibtex](https://github.com/Aerijo/tree-sitter-bibtex).
 
 Vendored because the crate depends on tree-sitter ^0.22, and tree-sitter's `links` key allows only
-one version in a build; Spectrum uses 0.26.13. `../../build.rs` compiles it with `cc`, and
+one version in a build; Spectrum uses 0.27.3. `../../build.rs` compiles it with `cc`, and
 `src/syntax/language.rs` binds `tree_sitter_bibtex` through `tree-sitter-language`.
 
 Licence: MIT, as the crate declares (`license = "MIT"`); see `LICENSE`.

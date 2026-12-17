@@ -2,6 +2,25 @@
 
 This file records the changes in Spectrum. Version 1.0.0 is the first release of the fork, so its entries are given relative to the last state of [OpenPrism](https://github.com/OpenDCAI/OpenPrism) in February 2026.
 
+## 3.1.0 (unreleased)
+
+### Added
+
+- **Compile** shows a tick for a moment after a compile you started works; automatic compiles stay quiet
+- The copy buttons for an agent's set-up command, a reference and the outside-agent command show a tick once copied
+
+### Changed
+
+- Every "working" spinner now turns, and buttons darken while pressed
+- Sheets fade in instead of appearing abruptly. All motion follows the system's Reduce Motion setting
+- A tab's × and the small buttons in Research take clicks over a bigger area, at the same size on screen
+- Built on the official GPUI 0.3 and gpui-kit 1.0, with PDFium 8179 and Tinymist 0.15.14
+
+### Fixed
+
+- When many files change at once and the system drops some of the changes, open files are read again instead of going stale
+- The Insert figure sheet no longer cuts its source box short in dark mode
+
 ## 3.0.11 (8 December 2026)
 
 ### Fixed
