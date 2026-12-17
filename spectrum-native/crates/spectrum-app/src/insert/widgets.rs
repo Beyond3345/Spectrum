@@ -17,7 +17,7 @@ pub(crate) fn chip(
     tint: Hsla,
     theme: &SpectrumTheme,
 ) -> Stateful<Div> {
-    let hover = theme.bg_hover;
+    let (hover, pressed) = (theme.bg_hover, theme.bg_selected);
     div()
         .id(id)
         .flex_none()
@@ -43,6 +43,7 @@ pub(crate) fn chip(
                     .border_color(theme.border)
                     .text_color(theme.text)
                     .hover(move |s| s.bg(hover))
+                    .active(move |s| s.bg(pressed))
             }
         })
         .child(label.into())

@@ -307,7 +307,7 @@ impl WorkspaceView {
         on: bool,
         theme: &SpectrumTheme,
     ) -> gpui_kit::Stateful<gpui_kit::Div> {
-        let hover = theme.bg_hover;
+        let (hover, pressed) = (theme.bg_hover, theme.bg_selected);
         div()
             .id(id)
             .h(px(22.))
@@ -325,6 +325,7 @@ impl WorkspaceView {
             .when(!on, |d| {
                 d.text_color(theme.text_secondary)
                     .hover(move |s| s.bg(hover))
+                    .active(move |s| s.bg(pressed))
             })
             .child(label)
     }

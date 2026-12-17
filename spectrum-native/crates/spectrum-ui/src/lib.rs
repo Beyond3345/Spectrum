@@ -14,7 +14,7 @@ mod palette;
 mod rows;
 mod sheet;
 
-pub use buttons::{IconButton, SplitButton, prism_bar};
+pub use buttons::{CopyButton, IconButton, SplitButton, TICK, prism_bar};
 pub use controls::{
     FileRow, PalettePill, Segmented, card, key_tag, pane_bar, panel, sidebar_tab_name, sidebar_tabs,
 };

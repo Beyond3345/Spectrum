@@ -1,11 +1,11 @@
 //! The pastel toolbar button, the Calm Slate Compile split button (plan Section 3B, Snippet B) and
 //! the prism bar for brand moments.
 
-use crate::{Icon, IconLabel, SpectrumIcon, alpha, icon};
+use crate::{Icon, IconLabel, IconName, SpectrumIcon, alpha, icon};
 use gpui_kit::{
-    Animation, AnimationExt as _, AnyElement, App, ClickEvent, ElementId, FontWeight, Hsla,
-    IntoElement, ParentElement, RenderOnce, SharedString, Styled, Transformation, Window, div,
-    linear_color_stop, linear_gradient, percentage, prelude::*, px, svg, transparent_black,
+    Animation, AnimationExt as _, AnyElement, App, ClickEvent, ClipboardItem, ElementId,
+    FontWeight, Hsla, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Task, Window,
+    div, ease_out_quint, linear_color_stop, linear_gradient, prelude::*, px, transparent_black,
 };
 use spectrum_theme::{SpectrumTheme, ToolbarSlot};
 use std::rc::Rc;
@@ -26,6 +26,7 @@ pub struct IconButton {
     active_bg: Hsla,
     active: bool,
     size: f32,
+    compact: bool,
     tooltip: Option<SharedString>,
     on_click: Option<ClickHandler>,
 }
@@ -77,6 +78,7 @@ impl IconButton {
             active_bg,
             active: false,
             size: 28.,
+            compact: false,
             tooltip: None,
             on_click: None,
         }
@@ -93,6 +95,12 @@ impl IconButton {
         self
     }
 
+    /// For a dense row: a 10 px icon in 18 px of room that still takes clicks 24 px across.
+    pub fn compact(mut self) -> Self {
+        self.compact = true;
+        self.size(24.)
+    }
+
     pub fn tooltip(mut self, text: impl Into<SharedString>) -> Self {
         self.tooltip = Some(text.into());
         self
@@ -106,11 +114,17 @@ impl IconButton {
 
 impl RenderOnce for IconButton {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
-        let hover = self.hover;
+        let (hover, pressed) = (self.hover, alpha(self.fg, 0.2));
+        let glyph = if self.compact {
+            10.
+        } else {
+            (self.size * 0.57).round()
+        };
         div()
             .id(self.id)
             .occlude()
             .size(px(self.size))
+            .when(self.compact, |d| d.m(px(-3.)))
             .flex_none()
             .flex()
             .items_center()
@@ -128,8 +142,9 @@ impl RenderOnce for IconButton {
                 self.rest
             })
             .hover(move |s| s.bg(hover))
+            .active(move |s| s.bg(pressed))
             .cursor_pointer()
-            .child(icon(self.icon, (self.size * 0.57).round(), self.fg))
+            .child(icon(self.icon, glyph, self.fg))
             .when_some(self.tooltip, IconLabel::icon_label)
             .when_some(self.on_click, |d, f| {
                 d.on_click(move |e, w, cx| f(e, w, cx))
@@ -166,7 +181,8 @@ pub fn prism_bar(theme: &SpectrumTheme) -> gpui_kit::Div {
 }
 
 /// The Compile split button: a solid Calm Slate pill (`theme.accent_muted`) with a semibold
-/// label, a run part and a menu chevron. While compiling, a turning ring replaces the play icon.
+/// label, a run part and a menu chevron. While compiling, a turning ring replaces the play icon; a
+/// tick does for a moment once it worked.
 #[derive(IntoElement)]
 pub struct SplitButton {
     id: ElementId,
@@ -174,6 +190,7 @@ pub struct SplitButton {
     fill: Hsla,
     ink: Hsla,
     compiling: bool,
+    done: bool,
     on_click: Option<ClickHandler>,
     on_menu: Option<ClickHandler>,
 }
@@ -190,6 +207,7 @@ impl SplitButton {
             fill: theme.accent_muted,
             ink: theme.accent_muted_label,
             compiling: false,
+            done: false,
             on_click: None,
             on_menu: None,
         }
@@ -198,6 +216,12 @@ impl SplitButton {
     /// Shows the subtle in-progress ring.
     pub fn compiling(mut self, compiling: bool) -> Self {
         self.compiling = compiling;
+        self
+    }
+
+    /// Shows the tick that says it worked.
+    pub fn done(mut self, done: bool) -> Self {
+        self.done = done;
         self
     }
 
@@ -212,22 +236,92 @@ impl SplitButton {
     }
 }
 
-/// The run part's leading glyph: play, or a slowly turning ring while compiling.
-fn run_glyph(compiling: bool, ink: Hsla) -> AnyElement {
-    if !compiling {
-        return icon(SpectrumIcon::Compile, 11., ink).into_any_element();
+/// The run part's leading glyph: play, a turning ring while compiling, then a tick. All are one size,
+/// so the label never moves.
+fn run_glyph(compiling: bool, done: bool, ink: Hsla) -> AnyElement {
+    if compiling {
+        icon(SpectrumIcon::Spinner, 11., ink.opacity(0.85))
+    } else if done {
+        tick(11., ink)
+    } else {
+        icon(SpectrumIcon::Compile, 11., ink)
     }
-    svg()
-        .path(SpectrumIcon::Spinner.path())
+}
+
+/// A tick that fades in: what was asked for is done.
+fn tick(size: f32, colour: Hsla) -> AnyElement {
+    div()
         .flex_none()
-        .size(px(11.))
-        .text_color(ink.opacity(0.85))
+        .debug_selector(|| "tick".into())
+        .child(icon(SpectrumIcon::Check, size, colour))
         .with_animation(
-            "compiling",
-            Animation::new(Duration::from_millis(1100)).repeat(),
-            |s, delta| s.with_transformation(Transformation::rotate(percentage(delta))),
+            "tick",
+            Animation::new(Duration::from_millis(160)).with_easing(ease_out_quint()),
+            gpui_kit::Styled::opacity,
         )
         .into_any_element()
+}
+
+/// How long a tick stays before the button is itself again.
+pub const TICK: Duration = Duration::from_millis(1400);
+
+/// A button that copies `text` and says so in place: `draw` gets the glyph to show (the copy icon, or a
+/// tick just after a click), at the size and colour asked for, and the click to attach.
+#[derive(IntoElement)]
+pub struct CopyButton {
+    key: ElementId,
+    text: String,
+    glyph: (f32, Hsla),
+    draw: Draw,
+}
+
+type Draw = Box<dyn FnOnce(AnyElement, ClickHandler) -> AnyElement>;
+
+impl CopyButton {
+    pub fn new(
+        key: impl Into<ElementId>,
+        text: impl Into<String>,
+        size: f32,
+        colour: Hsla,
+        draw: impl FnOnce(AnyElement, ClickHandler) -> AnyElement + 'static,
+    ) -> Self {
+        Self {
+            key: key.into(),
+            text: text.into(),
+            glyph: (size, colour),
+            draw: Box::new(draw),
+        }
+    }
+}
+
+/// Copied just now: the task that forgets it.
+type Copied = Option<Task<()>>;
+
+impl RenderOnce for CopyButton {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let copied = window.use_keyed_state(self.key, cx, |_, _| Copied::None);
+        let (size, colour) = self.glyph;
+        let glyph = if copied.read(cx).is_some() {
+            tick(size, colour)
+        } else {
+            icon(IconName::Copy, size, colour)
+        };
+        let text = self.text;
+        let click: ClickHandler = Rc::new(move |_, _, cx| {
+            cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
+            copied.update(cx, |state, cx| {
+                *state = Some(cx.spawn(async move |this, cx| {
+                    cx.background_executor().timer(TICK).await;
+                    let _ = this.update(cx, |state: &mut Copied, cx| {
+                        *state = None;
+                        cx.notify();
+                    });
+                }));
+                cx.notify();
+            });
+        });
+        (self.draw)(glyph, click)
+    }
 }
 
 impl RenderOnce for SplitButton {
@@ -238,7 +332,10 @@ impl RenderOnce for SplitButton {
             spectrum_i18n::ui::Key::MenuOptions,
             &[("name", &self.label)],
         ));
-        let press = |d: gpui_kit::Stateful<gpui_kit::Div>| d.hover(|s| s.bg(ink.opacity(0.1)));
+        let press = |d: gpui_kit::Stateful<gpui_kit::Div>| {
+            d.hover(|s| s.bg(ink.opacity(0.1)))
+                .active(|s| s.bg(ink.opacity(0.22)))
+        };
         div()
             .id(self.id)
             .occlude()
@@ -262,7 +359,7 @@ impl RenderOnce for SplitButton {
                     .pr(px(9.))
                     .rounded_l_full()
                     .cursor_pointer()
-                    .child(run_glyph(self.compiling, ink))
+                    .child(run_glyph(self.compiling, self.done, ink))
                     .child(self.label)
                     .when_some(self.on_click, |d, f| {
                         d.on_click(move |e, w, cx| f(e, w, cx))
@@ -282,5 +379,49 @@ impl RenderOnce for SplitButton {
                     .icon_label(menu_tip)
                     .when_some(self.on_menu, |d, f| d.on_click(move |e, w, cx| f(e, w, cx))),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, reason = "test helpers")]
+
+    use super::*;
+    use gpui_kit::{Context, Modifiers, Render, TestAppContext, point};
+
+    struct Copying;
+
+    impl Render for Copying {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            CopyButton::new(
+                "copy",
+                "\\cite{knuth}",
+                11.,
+                gpui_kit::black(),
+                |glyph, copy| {
+                    div()
+                        .id("copy")
+                        .size(px(40.))
+                        .child(glyph)
+                        .on_click(move |e, window, cx| copy(e, window, cx))
+                        .into_any_element()
+                },
+            )
+        }
+    }
+
+    #[gpui_kit::test]
+    fn a_copy_ticks_then_the_button_is_itself_again(cx: &mut TestAppContext) {
+        let (_, cx) = cx.add_window_view(|_, _| Copying);
+        assert!(cx.debug_bounds("tick").is_none());
+        cx.simulate_click(point(px(20.), px(20.)), Modifiers::default());
+        assert_eq!(
+            cx.read_from_clipboard().and_then(|c| c.text()).as_deref(),
+            Some("\\cite{knuth}")
+        );
+        assert!(cx.debug_bounds("tick").is_some());
+        cx.executor().advance_clock(TICK);
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("tick").is_none());
     }
 }

@@ -1269,7 +1269,7 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
 394. **Gallery cards clamp descriptions to two lines with an ellipsis** (was a hard cut), and long zh-TW labels use
      `min_w` + `whitespace_nowrap` rather than fixed widths.
 
-## 3.1.0: official GPUI
+## 3.1.0: official GPUI, then feedback and motion
 
 395. **gpui-kit 1.0.0 on the official GPUI 0.3.0, as one bump** with the crates that waited for it (DEPENDENCY_AUDIT.md, "The
      3.1.0 bump"). Needs Rust 1.100. Opening a window is async now: the composer's window closes itself if the project
@@ -1278,3 +1278,14 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
 397. **When the system drops file changes, every open file is read again** (notify 9's rescan), as if each had changed.
 398. **The snapshot tests close the system key store** (`keystore::close_system_store`): Settings › Agents read the
      developer's real keys, and macOS asked for the keychain password.
+399. **Motion is feedback, not decoration.** Nothing animates on typing, switching tabs, the palette or the file tree.
+     GPUI ends every animation at once under Reduce Motion, and none blocks input.
+400. **The spinner turns wherever it is drawn** (`icon()` does it), at 30 frames a second to spare the battery. A still one
+     read as stuck.
+401. **Pressing a button darkens it at once**, with no bounce (GPUI can't scale an element, and these are used all day).
+402. **The Compile button ticks for 1.4 s after a compile someone asked for.** Auto-compile stays quiet: it would tick every
+     few seconds.
+403. **Copy buttons tick in place** (`CopyButton`), the label unchanged, so there is no new string and nothing moves.
+404. **Small targets grow in the space around them, not on screen**: a tab's × takes clicks across the tab's end, and
+     Research's 18 px buttons (`IconButton::compact`) across 24 px.
+405. **Sheets come in over 160 ms** (backdrop, then panel, up 8 px) and leave at once.

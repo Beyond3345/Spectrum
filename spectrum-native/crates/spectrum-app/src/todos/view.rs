@@ -650,7 +650,7 @@ pub(super) fn pill(
     label: impl Into<SharedString>,
     theme: &SpectrumTheme,
 ) -> gpui_kit::Stateful<gpui_kit::Div> {
-    let hover = theme.bg_hover;
+    let (hover, pressed) = (theme.bg_hover, theme.bg_selected);
     div()
         .id(id)
         .flex_none()
@@ -669,6 +669,7 @@ pub(super) fn pill(
         .font_weight(FontWeight::MEDIUM)
         .text_color(theme.text)
         .hover(move |s| s.bg(hover))
+        .active(move |s| s.bg(pressed))
         .cursor_pointer()
         .child(label.into())
 }

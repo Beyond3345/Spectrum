@@ -46,12 +46,13 @@ pub(crate) fn tag_button(
     on: bool,
     f: impl Fn(&ClickEvent, &mut gpui_kit::Window, &mut gpui_kit::App) + 'static,
 ) -> Stateful<Div> {
-    let hover = theme.bg_hover;
+    let (hover, pressed) = (theme.bg_hover, theme.bg_selected);
     tag(theme, label, on)
         .id(id)
         .occlude()
         .cursor_pointer()
         .hover(move |s| s.bg(hover))
+        .active(move |s| s.bg(pressed))
         .on_click(f)
 }
 

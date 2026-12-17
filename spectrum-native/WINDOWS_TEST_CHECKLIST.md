@@ -481,6 +481,13 @@ GitHub signed in), so the upgrade path is real. Tick each box; note anything odd
 - [ ] A very wide equation scales down inside the card.
 - [ ] Near the bottom of the window, the popover shows above the line.
 
+## 3.1.0: official GPUI and motion
+
+- [ ] The app starts, opens a project, and the Diagram Composer and presentation windows open and close as before.
+- [ ] Text, CJK included, draws as sharp as in 3.0 at 100%, 125% and 150%.
+- [ ] Typing with a Chinese IME, then clicking elsewhere mid-composition, keeps what was typed.
+- [ ] With Settings › Accessibility › Visual effects › Animation effects off, spinners stand still and sheets appear at once.
+
 ## Traditional Chinese UI (zh-TW)
 
 Set Windows' display language to 中文（台灣）, or pick 介面語言 › 中文（台灣） in Settings › Appearance.

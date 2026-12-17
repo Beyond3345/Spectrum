@@ -6,14 +6,14 @@
 use std::sync::{Arc, OnceLock};
 
 use gpui_kit::{
-    AnyElement, App, ClipboardItem, Context, FontWeight, IntoElement, ParentElement, SharedString,
-    Styled, div, prelude::*, px,
+    AnyElement, App, Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, div,
+    prelude::*, px,
 };
 use spectrum_ai::agent::{ToolContext, ToolHost};
 use spectrum_ai::mcp::{ContextFn, Offer, OutsideTools, ToolsServer};
 use spectrum_theme::SpectrumTheme;
 use spectrum_ui::i18n::agents::Key as T;
-use spectrum_ui::{PillButton, toggle, tr, tr_fill};
+use spectrum_ui::{CopyButton, PillButton, toggle, tr, tr_fill};
 
 use super::panel::AgentPanel;
 use super::view::{Tone, button, card_box};
@@ -276,7 +276,6 @@ fn code_box(
     label: &'static str,
     theme: &SpectrumTheme,
 ) -> impl IntoElement {
-    let copied = code.clone();
     div()
         .flex()
         .flex_col()
@@ -291,16 +290,18 @@ fn code_box(
                 .text_size(px(11.))
                 .font_family(spectrum_theme::editor_font_family())
                 .text_color(theme.text)
-                .child(SharedString::from(code)),
+                .child(SharedString::from(code.clone())),
         )
-        .child(
-            div()
-                .flex()
-                .justify_end()
-                .child(
-                    PillButton::secondary(id, label).on_click(move |_, _, cx: &mut App| {
-                        cx.write_to_clipboard(ClipboardItem::new_string(copied.clone()));
-                    }),
-                ),
-        )
+        .child(div().flex().justify_end().child(CopyButton::new(
+            id,
+            code,
+            13.,
+            theme.text_secondary,
+            move |glyph, copy| {
+                PillButton::secondary(id, label)
+                    .glyph(glyph)
+                    .on_click(move |e, window, cx| copy(e, window, cx))
+                    .into_any_element()
+            },
+        )))
 }

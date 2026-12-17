@@ -20,7 +20,7 @@ use spectrum_i18n::settings::Key as S;
 use spectrum_theme::{RADIUS_CARD, SpectrumTheme, ToolbarSlot};
 use spectrum_ui::input::Input;
 use spectrum_ui::{
-    IconName, PillButton, SpectrumIcon, Tone, choice_menu, confirm, field_box, icon,
+    CopyButton, IconName, PillButton, SpectrumIcon, Tone, choice_menu, confirm, field_box, icon,
     setting_heading, setting_row, toggle, tr, tr_fill,
 };
 use std::rc::Rc;
@@ -578,15 +578,20 @@ impl SettingsView {
         if let Some(step) = words::next_step(entry, spectrum_ui::locale(cx)) {
             let mut control = div().flex().items_center().gap(px(6.));
             if let Some(code) = step.code.clone() {
-                control = control.child(
-                    PillButton::secondary(
-                        SharedString::from(format!("agent-copy-{id}")),
-                        tr(cx, S::CopyCommand),
-                    )
-                    .on_click(move |_, _, cx: &mut App| {
-                        cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(code.clone()));
-                    }),
-                );
+                let key = SharedString::from(format!("agent-copy-{id}"));
+                let label = tr(cx, S::CopyCommand);
+                control = control.child(CopyButton::new(
+                    key.clone(),
+                    code,
+                    13.,
+                    theme.text_secondary,
+                    move |glyph, copy| {
+                        PillButton::secondary(key, label)
+                            .glyph(glyph)
+                            .on_click(move |e, window, cx| copy(e, window, cx))
+                            .into_any_element()
+                    },
+                ));
             }
             if let Some(action) = step.action.filter(|a| *a != Action::Key) {
                 let label = match action {

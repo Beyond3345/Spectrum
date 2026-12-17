@@ -6,8 +6,8 @@
 //! Two columns when there's room, one under the other when not.
 
 use gpui_kit::{
-    AnyElement, ClipboardItem, Context, FontWeight, IntoElement, ParentElement, Render, Styled,
-    Window, div, prelude::*, px,
+    AnyElement, Context, FontWeight, IntoElement, ParentElement, Render, Styled, Window, div,
+    prelude::*, px,
 };
 use spectrum_i18n::research::Key as R;
 use spectrum_i18n::{Locale, Message as _};
@@ -19,7 +19,9 @@ use spectrum_theme::{SpectrumTheme, ToolbarSlot, editor_font_family};
 use spectrum_ui::IconLabel as _;
 use spectrum_ui::input::{Input, Textarea};
 use spectrum_ui::menu::PopupMenuItem;
-use spectrum_ui::{PillButton, SpectrumIcon, card, icon, locale, menu_button, tr, tr_fill};
+use spectrum_ui::{
+    CopyButton, PillButton, SpectrumIcon, card, icon, locale, menu_button, tr, tr_fill,
+};
 
 use super::card::label_of;
 use super::{ReferenceHelper, ReferencesEvent};
@@ -1104,13 +1106,23 @@ impl ReferenceHelper {
             .border_t_1()
             .border_color(theme.border)
             .child(div().flex_1().min_w(px(0.)).child(types))
-            .child(
-                tag(("copy", ix), tr(cx, R::RefCopy), Look::Plain, theme).on_click(
-                    move |_, _, cx| {
-                        cx.write_to_clipboard(ClipboardItem::new_string(copy.clone()));
-                    },
-                ),
-            )
+            .child(CopyButton::new(
+                ("copy", ix),
+                copy,
+                11.,
+                theme.text_secondary,
+                {
+                    let button = tag(("copy", ix), "", Look::Plain, theme);
+                    let label = tr(cx, R::RefCopy);
+                    move |glyph, copy| {
+                        button
+                            .child(glyph)
+                            .child(label)
+                            .on_click(move |e, window, cx| copy(e, window, cx))
+                            .into_any_element()
+                    }
+                },
+            ))
             .child(
                 PillButton::primary(("add", ix), primary)
                     .disabled(self.busy || problems.any())

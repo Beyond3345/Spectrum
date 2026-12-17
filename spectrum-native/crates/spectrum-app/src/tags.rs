@@ -3,7 +3,7 @@
 
 use gpui_kit::{
     ElementId, FontWeight, Hsla, InteractiveElement as _, IntoElement, ParentElement, SharedString,
-    Styled, div, px,
+    StatefulInteractiveElement as _, Styled, div, px,
 };
 use spectrum_theme::{Calm, SpectrumTheme, ToolbarSlot, editor_font_family};
 
@@ -38,7 +38,7 @@ pub(crate) fn tag(
         .font_family(editor_font_family())
         .font_weight(FontWeight::SEMIBOLD)
         .text_size(px(11.));
-    let hover = theme.bg_hover;
+    let (hover, pressed) = (theme.bg_hover, theme.bg_selected);
     let styled = match look {
         Look::Plain => base
             .border_color(theme.border)
@@ -60,6 +60,7 @@ pub(crate) fn tag(
     styled
         .cursor_pointer()
         .hover(move |s| s.bg(hover))
+        .active(move |s| s.bg(pressed))
         .child(label.into())
 }
 

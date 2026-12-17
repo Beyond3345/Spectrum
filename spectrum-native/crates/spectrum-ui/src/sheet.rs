@@ -2,14 +2,15 @@
 //! buttons, the header's Spectrum mark, and the pastel a user's choice (a folder or tag colour) is drawn in.
 
 use crate::buttons::ClickHandler;
-use crate::{SpectrumIcon, icon};
+use crate::{Icon, SpectrumIcon, icon};
 use gpui_kit::{
-    AnyElement, App, ClickEvent, Div, ElementId, FontWeight, Hsla, IntoElement, MouseButton,
-    ParentElement, RenderOnce, SharedString, Stateful, Styled, Window, div, prelude::*, px, rgb,
-    white,
+    Animation, AnimationExt as _, AnyElement, App, ClickEvent, Div, ElementId, FontWeight, Hsla,
+    IntoElement, MouseButton, ParentElement, RenderOnce, SharedString, Stateful, Styled, Window,
+    div, prelude::*, px, rgb, white,
 };
 use spectrum_theme::{RADIUS_CONTROL, RADIUS_PANEL, SpectrumTheme, ToolbarSlot};
 use std::rc::Rc;
+use std::time::Duration;
 
 /// A toolbar pastel at full hue in both colour styles: for what the user picked (a folder's or a tag's
 /// colour), which Simple style mustn't take away.
@@ -63,7 +64,7 @@ pub fn spectrum_mark(theme: &SpectrumTheme, size: f32) -> Div {
 /// A sheet: the backdrop (a click on it calls `on_dismiss`) and the panel with its title row. Put the
 /// body and the actions in with `.child`. The panel is at most 640 px tall and never taller than the window
 /// leaves it: a body that should scroll rather than push its actions off the window is `flex_1().min_h_0()`
-/// with `overflow_y_scroll`.
+/// with `overflow_y_scroll`. It comes in once, the screen behind stepping back as the panel settles.
 pub fn sheet(
     id: impl Into<ElementId>,
     theme: &SpectrumTheme,
@@ -82,42 +83,60 @@ pub fn sheet(
         .items_start()
         .pt(px(64.))
         .pb(px(16.))
-        .bg(gpui_kit::black().opacity(if theme.is_dark() { 0.3 } else { 0.12 }))
         .on_mouse_down(MouseButton::Left, move |_, window, cx| {
             on_dismiss(window, cx);
         })
         .child(
-            // the window's height bounds the wrapper, the wrapper shrinks the panel
-            div().max_h_full().flex().flex_col().child(
-                div()
-                    .id("sheet-panel")
-                    .occlude()
-                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .w(px(width))
-                    .max_h(px(640.))
-                    .min_h_0()
-                    .flex()
-                    .flex_col()
-                    .bg(theme.bg_panel)
-                    .text_color(theme.text)
-                    .border_1()
-                    .border_color(theme.border_strong)
-                    .rounded(px(RADIUS_PANEL))
-                    .shadow_lg()
-                    .overflow_hidden()
-                    .child(
-                        div()
-                            .flex_none()
-                            .px(px(20.))
-                            .pt(px(16.))
-                            .pb(px(10.))
-                            .text_size(px(15.))
-                            .font_weight(FontWeight::BOLD)
-                            .child(title.into()),
-                    )
-                    .child(body),
-            ),
+            div()
+                .absolute()
+                .inset_0()
+                .bg(gpui_kit::black().opacity(if theme.is_dark() { 0.3 } else { 0.12 }))
+                .with_animation("sheet-backdrop", entrance(), Styled::opacity),
         )
+        .child(
+            // the window's height bounds the wrapper, the wrapper shrinks the panel
+            div()
+                .max_h_full()
+                .flex()
+                .flex_col()
+                .child(
+                    div()
+                        .id("sheet-panel")
+                        .occlude()
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .w(px(width))
+                        .max_h(px(640.))
+                        .min_h_0()
+                        .flex()
+                        .flex_col()
+                        .bg(theme.bg_panel)
+                        .text_color(theme.text)
+                        .border_1()
+                        .border_color(theme.border_strong)
+                        .rounded(px(RADIUS_PANEL))
+                        .shadow_lg()
+                        .overflow_hidden()
+                        .child(
+                            div()
+                                .flex_none()
+                                .px(px(20.))
+                                .pt(px(16.))
+                                .pb(px(10.))
+                                .text_size(px(15.))
+                                .font_weight(FontWeight::BOLD)
+                                .child(title.into()),
+                        )
+                        .child(body),
+                )
+                .with_animation("sheet-entrance", entrance(), |d, at| {
+                    d.relative().top(px(8. * (1. - at))).opacity(at)
+                }),
+        )
+}
+
+/// A sheet's way in: quick to start and slow to settle.
+fn entrance() -> Animation {
+    Animation::new(Duration::from_millis(160)).with_easing(gpui_kit::ease_out_quint())
 }
 
 /// A sheet's footer: its buttons, right-aligned.
@@ -138,7 +157,8 @@ pub fn sheet_actions(buttons: impl IntoIterator<Item = AnyElement>) -> Div {
 pub struct PillButton {
     id: ElementId,
     label: SharedString,
-    icon: Option<SpectrumIcon>,
+    icon: Option<Icon>,
+    glyph: Option<AnyElement>,
     kind: Kind,
     disabled: bool,
     on_click: Option<ClickHandler>,
@@ -157,6 +177,7 @@ impl PillButton {
             id: id.into(),
             label: label.into(),
             icon: None,
+            glyph: None,
             kind,
             disabled: false,
             on_click: None,
@@ -175,8 +196,14 @@ impl PillButton {
         Self::new(id, label, Kind::Danger)
     }
 
-    pub fn icon(mut self, icon: SpectrumIcon) -> Self {
-        self.icon = Some(icon);
+    pub fn icon(mut self, icon: impl Into<Icon>) -> Self {
+        self.icon = Some(icon.into());
+        self
+    }
+
+    /// A glyph drawn already (a [`crate::CopyButton`]'s), in the icon's place.
+    pub fn glyph(mut self, glyph: AnyElement) -> Self {
+        self.glyph = Some(glyph);
         self
     }
 
@@ -199,10 +226,10 @@ impl RenderOnce for PillButton {
             Kind::Secondary => (theme.bg_panel, theme.text, theme.border_strong),
             Kind::Danger => (theme.bg_panel, theme.red, theme.border_strong),
         };
-        let hover = if self.kind == Kind::Primary {
-            bg.opacity(0.9)
+        let (hover, pressed) = if self.kind == Kind::Primary {
+            (bg.opacity(0.9), bg.opacity(0.75))
         } else {
-            theme.bg_subtle
+            (theme.bg_subtle, theme.bg_selected)
         };
         div()
             .id(self.id)
@@ -227,9 +254,12 @@ impl RenderOnce for PillButton {
             })
             .when(self.disabled, |d| d.opacity(0.45))
             .when(!self.disabled, |d| {
-                d.cursor_pointer().hover(move |s| s.bg(hover))
+                d.cursor_pointer()
+                    .hover(move |s| s.bg(hover))
+                    .active(move |s| s.bg(pressed))
             })
             .when_some(self.icon, |d, glyph| d.child(icon(glyph, 14., fg)))
+            .children(self.glyph)
             .child(self.label)
             .when_some(self.on_click.filter(|_| !self.disabled), |d, f| {
                 d.on_click(move |e, w, cx| f(e, w, cx))

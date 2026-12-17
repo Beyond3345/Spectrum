@@ -863,7 +863,7 @@ impl ResearchPanel {
                     )
                     .child(
                         IconButton::plain(("session-delete", ix), SpectrumIcon::Trash, theme)
-                            .size(18.)
+                            .compact()
                             .tooltip(tr(cx, R::ResearchDeleteSession))
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 cx.stop_propagation();
@@ -1023,7 +1023,7 @@ impl ResearchPanel {
                             .child(div().flex_1())
                             .child(
                                 IconButton::plain(("claim-todo", ix), SpectrumIcon::Todo, theme)
-                                    .size(18.)
+                                    .compact()
                                     .tooltip(tr(cx, R::ResearchAddTodo))
                                     .on_click(cx.listener(move |_, _, _, cx| {
                                         cx.emit(ResearchEvent::AddTodo {
@@ -1035,7 +1035,7 @@ impl ResearchPanel {
                             )
                             .child(
                                 IconButton::plain(("claim-delete", ix), SpectrumIcon::Trash, theme)
-                                    .size(18.)
+                                    .compact()
                                     .tooltip(tr(cx, R::ResearchDelete))
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         this.delete_claim(&id, cx);

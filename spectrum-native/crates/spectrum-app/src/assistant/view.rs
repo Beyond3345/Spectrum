@@ -42,6 +42,7 @@ fn pill(
         .text_color(theme.text_secondary)
         .cursor_pointer()
         .hover(move |s| s.bg(calm.hover))
+        .active(move |s| s.bg(calm.active))
         .child(icon(glyph, 13., calm.fg))
         .child(label)
 }

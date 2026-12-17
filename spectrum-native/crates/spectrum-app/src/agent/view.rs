@@ -76,7 +76,7 @@ pub(super) fn button(
     tone: Tone,
     theme: &SpectrumTheme,
 ) -> gpui_kit::Stateful<gpui_kit::Div> {
-    let hover = theme.bg_hover;
+    let (hover, pressed) = (theme.bg_hover, theme.bg_selected);
     let base = div()
         .id(gpui_kit::ElementId::Name(id.into()))
         .flex_none()
@@ -91,17 +91,20 @@ pub(super) fn button(
     match tone {
         Tone::Apply => base
             .bg(theme.green_soft)
+            .active(|s| s.opacity(0.7))
             .text_color(theme.green)
             .font_family(spectrum_theme::editor_font_family()),
         Tone::Reject => base
             .bg(theme.red_soft)
+            .active(|s| s.opacity(0.7))
             .text_color(theme.red)
             .font_family(spectrum_theme::editor_font_family()),
         Tone::Plain => base
             .border_1()
             .border_color(theme.border)
             .text_color(theme.text_secondary)
-            .hover(move |s| s.bg(hover)),
+            .hover(move |s| s.bg(hover))
+            .active(move |s| s.bg(pressed)),
     }
 }
 

@@ -39,6 +39,7 @@ pub(super) fn chip(
                 .border_color(theme.border)
                 .text_color(theme.text_tertiary)
                 .hover(move |s| s.bg(calm.hover))
+                .active(move |s| s.bg(calm.active))
         })
 }
 

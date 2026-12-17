@@ -458,6 +458,7 @@ impl WorkspaceView {
         self.compile_id += 1;
         let id = self.compile_id;
         self.compiling = true;
+        self.just_compiled = None;
         self.edited = false;
         self.live.clear();
         self.live_engine = None;
@@ -662,6 +663,16 @@ impl WorkspaceView {
         self.log = outcome.log;
         self.refresh_insights(cx);
         if outcome.status == CompileStatus::Succeeded {
+            // a compile while typing says nothing: it would tick every few seconds
+            if !auto {
+                self.just_compiled = Some(cx.spawn(async move |this, cx| {
+                    cx.background_executor().timer(spectrum_ui::TICK).await;
+                    let _ = this.update(cx, |this, cx| {
+                        this.just_compiled = None;
+                        cx.notify();
+                    });
+                }));
+            }
             let as_you_type = (self.options.auto_compile - 0.3).abs() < f64::EPSILON;
             self.checkpoint_after_compile(auto, as_you_type, window, cx);
         }

@@ -166,6 +166,8 @@ pub struct WorkspaceView {
     outline_open: bool,
     /// A compile is running (Compile shows its progress ring).
     compiling: bool,
+    /// A compile someone asked for has just worked: the task that takes the button's tick away.
+    just_compiled: Option<Task<()>>,
     naming: Option<Naming>,
     watcher: Option<ProjectWatcher>,
     /// Reads the project, then follows the watcher; dropped with the view.
@@ -552,6 +554,7 @@ impl WorkspaceView {
             tools_split: cx.new(|_| spectrum_ui::resizable::ResizableState::default()),
             outline_open: true,
             compiling: false,
+            just_compiled: None,
             naming: None,
             watcher: None,
             load_task: None,

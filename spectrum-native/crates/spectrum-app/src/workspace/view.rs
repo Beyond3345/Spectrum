@@ -257,6 +257,7 @@ impl WorkspaceView {
                     theme,
                 )
                 .compiling(self.compiling)
+                .done(self.just_compiled.is_some())
                 .on_click({
                     let compiling = self.compiling;
                     move |_, window, cx| {
@@ -473,7 +474,6 @@ impl WorkspaceView {
                 .id(("tab", ix))
                 .h(px(24.))
                 .pl(px(9.))
-                .pr(px(3.))
                 .flex()
                 .flex_none()
                 .items_center()
@@ -504,17 +504,28 @@ impl WorkspaceView {
                     d.child(div().size(px(6.)).rounded_full().bg(theme.text_tertiary))
                 })
                 .child(
+                    // the × keeps its 18 px circle; the tab's whole end takes the click
                     div()
                         .id(("tab-close", ix))
-                        .size(px(18.))
+                        .group("tab-close")
+                        .h_full()
+                        .w(px(25.))
+                        .ml(px(-4.))
                         .flex()
                         .items_center()
                         .justify_center()
-                        .rounded_full()
-                        .text_size(px(14.))
-                        .text_color(theme.text_tertiary)
-                        .hover(move |s| s.bg(hover))
-                        .child("×")
+                        .child(
+                            div()
+                                .size(px(18.))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .rounded_full()
+                                .text_size(px(14.))
+                                .text_color(theme.text_tertiary)
+                                .group_hover("tab-close", move |s| s.bg(hover))
+                                .child("×"),
+                        )
                         .icon_label(tr(cx, K::CmdCloseTab))
                         .on_click(cx.listener(move |this, _, window, cx| {
                             cx.stop_propagation();

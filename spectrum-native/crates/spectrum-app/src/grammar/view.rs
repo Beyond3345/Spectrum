@@ -28,10 +28,15 @@ fn pill(
     theme: &SpectrumTheme,
 ) -> gpui_kit::Stateful<gpui_kit::Div> {
     let calm = theme.toolbar(ToolbarSlot::Grammar);
-    let (bg, fg, hover) = if fix {
-        (calm.active, calm.text, calm.hover)
+    let (bg, fg, hover, pressed) = if fix {
+        (calm.active, calm.text, calm.hover, calm.fg.opacity(0.25))
     } else {
-        (theme.bg_panel, theme.text_secondary, theme.bg_hover)
+        (
+            theme.bg_panel,
+            theme.text_secondary,
+            theme.bg_hover,
+            theme.bg_selected,
+        )
     };
     div()
         .id(id.into())
@@ -49,6 +54,7 @@ fn pill(
         .font_weight(FontWeight::MEDIUM)
         .text_color(fg)
         .hover(move |s| s.bg(hover))
+        .active(move |s| s.bg(pressed))
         .cursor_pointer()
         .child(div().truncate().child(label.into()))
 }

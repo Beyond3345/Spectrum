@@ -143,6 +143,14 @@ fn preview_settled(view: &Entity<ComposerView>, cx: &mut VisualTestContext) {
     panic!("the preview was still compiling after five seconds");
 }
 
+/// Typing stops long enough for the preview to compile. The spinner redraws while the clock moves, so
+/// PDFium's thread can answer before it gets there: parking is allowed first.
+fn typing_rests(view: &Entity<ComposerView>, cx: &mut VisualTestContext) {
+    cx.executor().allow_parking();
+    cx.executor().advance_clock(Duration::from_millis(800));
+    preview_settled(view, cx);
+}
+
 #[gpui_kit::test]
 fn a_2_8_file_opens_on_the_canvas_and_previews_without_being_written(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
@@ -215,8 +223,7 @@ fn typing_in_code_saves_and_compiles_once_it_rests(cx: &mut TestAppContext) {
     });
     assert_eq!(stub.jobs.lock().unwrap().len(), 1, "not until typing rests");
 
-    cx.executor().advance_clock(Duration::from_millis(800));
-    preview_settled(&view, cx);
+    typing_rests(&view, cx);
     assert_eq!(stub.jobs.lock().unwrap().len(), 2);
     assert_eq!(*saved.lock().unwrap(), ["diagrams/flow.tex"]);
     let on_disk = std::fs::read_to_string(&file).unwrap();
@@ -518,8 +525,7 @@ fn mermaid_compiles_on_open_and_refreshes_from_saved_edits(cx: &mut TestAppConte
     });
     cx.run_until_parked();
     assert_eq!(stub.mermaid_jobs.lock().unwrap().len(), 1);
-    cx.executor().advance_clock(Duration::from_millis(800));
-    preview_settled(&view, cx);
+    typing_rests(&view, cx);
     let jobs = stub.mermaid_jobs.lock().unwrap();
     assert_eq!(jobs.len(), 2);
     assert!(jobs[1].0.contains("%% added"));

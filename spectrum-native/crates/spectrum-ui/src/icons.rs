@@ -2,8 +2,12 @@
 //! `currentColor`) and the asset source that serves them beside the kit's Lucide set. GPUI draws an
 //! SVG as a mask, so every icon takes its colour from `text_color`.
 
-use gpui_kit::{AssetSource, IntoElement, Result, SharedString, Styled, px, svg};
+use gpui_kit::{
+    Animation, AnimationExt as _, AnyElement, AssetSource, IntoElement, Result, SharedString,
+    Styled, Transformation, percentage, px, svg,
+};
 use std::borrow::Cow;
+use std::time::Duration;
 
 use crate::IconName;
 
@@ -192,13 +196,27 @@ impl From<IconName> for Icon {
     }
 }
 
-/// An icon at `size` px in `colour`.
-pub fn icon(name: impl Into<Icon>, size: f32, colour: gpui_kit::Hsla) -> impl IntoElement {
-    svg()
-        .path(name.into().path())
+/// An icon at `size` px in `colour`. The spinner turns wherever it is drawn (at 30 frames a second, so
+/// a long agent run doesn't redraw at the display's full rate), unless the system reduces motion.
+pub fn icon(name: impl Into<Icon>, size: f32, colour: gpui_kit::Hsla) -> AnyElement {
+    let name = name.into();
+    let glyph = svg()
+        .path(name.path())
         .flex_none()
         .size(px(size))
-        .text_color(colour)
+        .text_color(colour);
+    if name != Icon::Line(SpectrumIcon::Spinner) {
+        return glyph.into_any_element();
+    }
+    glyph
+        .with_animation(
+            "spinner",
+            Animation::new(Duration::from_millis(1100))
+                .repeat_synced()
+                .with_max_fps(30.),
+            |s, turn| s.with_transformation(Transformation::rotate(percentage(turn))),
+        )
+        .into_any_element()
 }
 
 /// A folder symbol (an SF Symbol name from `spectrum_core::folders::FOLDER_SYMBOLS`), drawn with its
