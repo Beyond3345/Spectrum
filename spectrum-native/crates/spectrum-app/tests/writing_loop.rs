@@ -255,6 +255,15 @@ fn latex_loop_edit_save_compile_and_jump(cx: &mut TestAppContext) {
 
     // compile: the PDF loads, nothing to report
     assert_eq!(t.compile(), CompileStatus::Succeeded);
+    // the button ticks, for a moment only
+    assert!(t.cx.debug_bounds("tick").is_some());
+    t.cx.executor().advance_clock(spectrum_ui::TICK);
+    t.cx.run_until_parked();
+    assert!(t.cx.debug_bounds("tick").is_none());
+    // and not at all for an automatic compile
+    t.update(|w, window, cx| w.compile(true, window, cx));
+    t.wait("the automatic compile", |w, _| !w.is_compiling());
+    assert!(t.cx.debug_bounds("tick").is_none());
     t.wait("the PDF", |w, cx| w.pdf().read(cx).page().is_some());
     assert_eq!(t.pdf_pages(), Some(1));
     assert!(t.cx.read(|cx| t.workspace.read(cx).diagnostics().is_empty()));
