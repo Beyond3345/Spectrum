@@ -1279,7 +1279,8 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
 398. **The snapshot tests close the system key store** (`keystore::close_system_store`): Settings › Agents read the
      developer's real keys, and macOS asked for the keychain password.
 399. **Motion is feedback, not decoration.** Nothing animates on typing, switching tabs, the palette or the file tree.
-     GPUI ends every animation at once under Reduce Motion, and none blocks input.
+     GPUI ends every animation at once under Reduce Motion, which is read at launch and whenever the window comes forward,
+     and none blocks input.
 400. **The spinner turns wherever it is drawn** (`icon()` does it), at 30 frames a second to spare the battery. A still one
      read as stuck.
 401. **Pressing a button darkens it at once**, with no bounce (GPUI can't scale an element, and these are used all day).

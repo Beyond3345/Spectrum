@@ -504,6 +504,8 @@ impl ShellView {
                 .is_some_and(|at| at.elapsed() < std::time::Duration::from_secs(30));
             if window.is_window_active() {
                 crate::settings::apply::refresh_transparency(cx);
+                // the kit reads Reduce Motion only at launch on macOS and Windows
+                gpui_kit::base::apply_system_reduce_motion(cx);
                 if !recent {
                     this.follow_settings(false, std::time::Duration::ZERO, window, cx);
                     if let Screen::Workspace(w) = &this.screen {

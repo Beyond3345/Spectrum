@@ -204,6 +204,8 @@ mod mac {
     fn set_theme(cx: &mut VisualTestAppContext, mode: ThemeMode, style: ColourStyle) {
         cx.update(|cx| {
             spectrum_app::init(mode, style, cx);
+            // an offscreen window draws no second frame, so a sheet's entrance would stay at its first
+            cx.set_reduce_motion(true);
             if let Some(locale) = snapshot_locale() {
                 spectrum_ui::set_locale(locale, cx);
             }
