@@ -1,3 +1,4 @@
+# OpenCC 1.1.9 with what 1.4.2 adds, merged for Spectrum (DECISIONS.md 407)
 僞	偽
 啓	啟
 喫	吃
@@ -6,7 +7,9 @@
 峯	峰
 幺	么
 擡	抬
+梁	梁
 棱	稜
+樑	梁 樑
 檐	簷
 污	汙
 泄	洩
@@ -36,4 +39,5 @@
 鍼	針
 鮎	鯰
 麪	麵
+麼	麼 么
 齶	顎

@@ -199,6 +199,14 @@ fn undecided_pieces_inherit_and_runs_come_out_by_language() {
 }
 
 #[test]
+fn the_merged_tables_keep_both_versions_characters() {
+    // 雇 is written in Traditional text too
+    assert!(stray_simplified("這位雇主發現問題").is_empty());
+    // 祕 and 陞 only in 1.1.9, 舖 and 遶 only in 1.4.2
+    assert_eq!(chinese_forms("祕陞舖遶"), (0, 4));
+}
+
+#[test]
 fn stray_simplified_characters_in_traditional_text() {
     // 這 and 個 are Traditional; 发 is Simplified only
     let text = "這個問題发生了";

@@ -36,7 +36,7 @@
     },
     {
       "name": "Spectrum Australian supplement",
-      "version": "45d13f089623",
+      "version": "d4c3c45a3b0d",
       "source": "dictionaries/spectrum-extra-au.dic"
     }
   ],
@@ -57,6 +57,6 @@
     "aussiedic/AussieDic.dic": "de0113ade41d20c5a5d4c5eb6673c30e4991a52358f21b980372973eda9e6ff8",
     "aussiedic/LICENSE": "230184f60bae2feaf244f10a8bac053c8ff33a183bcc365b4d8b876d2b7f4809",
     "spectrum-extra.dic": "74150ebdbf3e637b4254e7975a1ae2d61b681830f0d9f6f1aa698a41455edf2c",
-    "spectrum-extra-au.dic": "45d13f08962364f591f038f998ebc6ce1eb2e14988839c0ebf2ebcca7b62f3ce"
+    "spectrum-extra-au.dic": "d4c3c45a3b0dcb6d894ef17df66a37679da6b0aceb0373505a3f2a195a388447"
   }
 }

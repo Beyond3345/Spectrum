@@ -1289,3 +1289,8 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
 404. **Small targets grow in the space around them, not on screen**: a tab's × takes clicks across the tab's end, and
      Research's 18 px buttons (`IconButton::compact`) across 24 px.
 405. **Sheets come in over 160 ms** (backdrop, then panel, up 8 px) and leave at once.
+406. **AussieDic stays at 3.1.0.** Nearly everything 3.1.1 adds is a misspelling, which Spectrum would then accept; its few real
+     names went into `spectrum-extra-au.dic`.
+407. **OpenCC's tables are 1.1.9 merged with 1.4.2**: every character of both, every Traditional form of both, and 1.1.9's
+     answer where 1.4.2 only adds "or itself" to a Traditional character, which would stop it telling the scripts apart.
+     雇 (雇主) is no longer taken for a stray Simplified character. `chinese_forms.txt` is derived from the merged tables.

@@ -206,7 +206,7 @@ Held back, checked 2026-12-17:
 | harper-core | 3.2.0 | 3.2.0 on crates.io | GitHub has 3.4.0, not published as a crate yet. |
 | PDFium | 8179 | 8206 | 8179 is the newest pdfium-render 0.9.7 has bindings for. |
 | Biber | 2.17 | 2.24 | The only one that reads the biblatex in Tectonic's bundle. |
-| AussieDic | 3.1.0 | 3.1.1 | 3.1.1 drops Australian words (Balmain, Barossa, Chatswood, AFL). |
-| OpenCC tables | 1.1.9 | 1.4.2 | 1.4.2 drops about 900 characters that tell Traditional Chinese apart (祕, 甦, 陞). |
+| AussieDic | 3.1.0 | 3.1.1 | Of the 1,626 words 3.1.1 would add, nearly all are misspellings (accomodate, cemetary), and it drops Australian ones (Balmain, AFL). Its 13 real names are in `spectrum-extra-au.dic`. |
+| OpenCC tables | 1.1.9 merged with 1.4.2 | 1.4.2 | 1.4.2 alone drops about 900 characters that tell Traditional Chinese apart (祕, 甦, 陞). |
 
 Already newest: Tectonic 0.17.0, Typst 0.15.1, Pandoc 3.14, TexLab 5.26.0, LanguageTool 6.8, xjyutping 2.0.1 (b454e6b), the SCOWL dictionaries, the bundled and downloadable fonts, and Rust 1.100.1.

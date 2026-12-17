@@ -19,6 +19,7 @@ This file records the changes in Spectrum. Version 1.0.0 is the first release of
 ### Fixed
 
 - When many files change at once and the system drops some of the changes, open files are read again instead of going stale
+- Traditional Chinese text with 雇 (as in 雇主) is no longer flagged as containing a Simplified character, and nine more characters, such as 舖 and 遶, count as Traditional
 - The Insert figure sheet no longer cuts its source box short in dark mode
 
 ## 3.0.11 (8 December 2026)

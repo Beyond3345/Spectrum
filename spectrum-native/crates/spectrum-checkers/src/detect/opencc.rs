@@ -1,4 +1,4 @@
-//! Traditional and Simplified Chinese from `OpenCC` 1.1.9's character tables (Apache-2.0, `assets/opencc/LICENSE`),
+//! Traditional and Simplified Chinese from `OpenCC` 1.1.9's character tables, with what 1.4.2 adds (Apache-2.0, `assets/opencc/LICENSE`),
 //! as 2.8's `detect.js`.
 
 use std::collections::{HashMap, HashSet};

@@ -1,5 +1,5 @@
 //! The bundled font for a .md's Chinese, Japanese or Korean text, as 2.8's `cjkFont` and `typstCjkFont` chose it.
-//! Traditional and Simplified characters come from `OpenCC` 1.1.9's tables (Apache 2.0), as 2.8's `language/detect.js`
+//! Traditional and Simplified characters come from `OpenCC` 1.1.9's tables with what 1.4.2 adds (Apache 2.0), as 2.8's `language/detect.js`
 //! read them: `chinese_forms.txt` holds the characters that are Simplified in every standard (not a Hong Kong or
 //! Taiwan form either) on its first line, and those that are Traditional only on its second.
 
