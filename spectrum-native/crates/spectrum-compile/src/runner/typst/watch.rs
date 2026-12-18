@@ -246,7 +246,23 @@ fn stop(root: &Path, watcher: &Arc<Watcher>) {
     watcher.kill();
 }
 
+/// Stops every watcher as the program exits. It only tries the locks, so a thread holding one can't hold up the exit.
+#[cfg(unix)]
+pub(super) fn stop_at_exit() {
+    let Ok(map) = WATCHERS.try_lock() else {
+        return;
+    };
+    for watcher in map.values() {
+        if let Ok(mut child) = watcher.child.try_lock()
+            && let Some(child) = child.as_mut()
+        {
+            let _ = child.start_kill();
+        }
+    }
+}
+
 fn start(spec: &Spec<'_>, key: String) -> std::io::Result<Arc<Watcher>> {
+    super::on_exit::register();
     let dir = spec.dir.join(format!(
         "{}-{}",
         std::process::id(),

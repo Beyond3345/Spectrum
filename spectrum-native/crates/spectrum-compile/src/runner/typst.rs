@@ -3,6 +3,7 @@
 //! [`export`] writes the other formats.
 
 mod export;
+mod on_exit;
 mod watch;
 
 use spectrum_core::notices::compile::Key as K;

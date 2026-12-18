@@ -256,3 +256,68 @@ async fn markdown_typst_goes_through_the_kept_typst_too() {
     );
     stop_typst_watch(Some(&setup.project()));
 }
+
+/// Starts a kept Typst and ends without stopping it; run by the test below in a program of its own.
+#[cfg(unix)]
+#[tokio::test]
+#[ignore = "run by a_program_that_ends_leaves_no_typst_running"]
+async fn starts_a_kept_typst_and_ends() {
+    let setup = Setup::new(&[("main.typ", "= Kept\n")]);
+    let made = setup.run(&setup.app_request("main.typ")).await;
+    assert_eq!(made.status, CompileStatus::Succeeded, "{}", made.log);
+    // the folder's own name: the path may or may not start with /private
+    let root = setup
+        .dir
+        .path()
+        .file_name()
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .to_owned();
+    assert!(running(&root), "no kept Typst for {root}");
+    println!("kept Typst under {root}");
+}
+
+#[cfg(unix)]
+fn running(under: &str) -> bool {
+    let found = std::process::Command::new("pgrep")
+        .args(["-f", &format!("typst watch --root .*/{under}/")])
+        .output()
+        .unwrap();
+    !found.stdout.is_empty()
+}
+
+#[cfg(unix)]
+#[test]
+fn a_program_that_ends_leaves_no_typst_running() {
+    if !Setup::new(&[]).has("typst") {
+        return;
+    }
+    let out = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--ignored",
+            "--exact",
+            "starts_a_kept_typst_and_ends",
+            "--nocapture",
+        ])
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        out.status.success(),
+        "{text}{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let root = text
+        .lines()
+        .find_map(|l| l.strip_prefix("kept Typst under "))
+        .unwrap_or_else(|| panic!("{text}"));
+    let started = Instant::now();
+    while running(root) {
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "Typst still running under {root}"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
