@@ -177,7 +177,7 @@ fn natbib_to_biblatex_and_back() {
         out,
         "\\documentclass{article}
 \\usepackage{amsmath}
-\\usepackage[backend=biber,style=authoryear]{biblatex}
+\\usepackage[backend=biber,style=authoryear,natbib=true]{biblatex}
 \\addbibresource{refs.bib}
 \\addbibresource{extra.bib}
 \\begin{document}
@@ -355,4 +355,54 @@ fn a_switch_to_bibtex_leaves_no_biblatex_command() {
         !to_natbib.contains("\\parencite"),
         "\\parencite is undefined:\n{to_natbib}"
     );
+}
+
+#[test]
+fn citation_commands_follow_the_package() {
+    let text = "\\documentclass{article}
+\\usepackage[style=apa]{biblatex}
+\\newcommand{\\parencite}{x}
+\\addbibresource{r.bib}
+\\begin{document}
+\\Textcite{a} and \\parencite[see][p.~2]{b}, \\autocite*{c}. % \\textcite{d}
+\\footcite{e} \\parencites{f}{g} \\cite{h}
+\\printbibliography
+\\end{document}
+";
+    let done = switch_standard(text, DocLanguage::Latex, CitationStandard::Ieee, false, &[])
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert!(
+        done.text.contains(
+            "\\Citet{a} and \\citep[see][p.~2]{b}, \\citeyearpar{c}. % \\textcite{d}\n\\footcite{e} \\parencites{f}{g} \\cite{h}\n"
+        ),
+        "{}",
+        done.text
+    );
+    assert!(done.text.contains("\\newcommand{\\parencite}{x}"));
+    assert!(
+        done.summary
+            .ends_with("natbib has no \\parencites, \\footcite: change them by hand."),
+        "{}",
+        done.summary
+    );
+
+    // chapters' commands aren't seen: natbib's keep working, biblatex's are named
+    let chapters = NATBIB.replace(
+        "Text \\citep{knuth}.",
+        "\\setcitestyle{square}\n\\input{one}",
+    );
+    let out = latex(&chapters, CitationStandard::Apa7, true);
+    assert!(
+        out.contains("natbib=true") && !out.contains("\\setcitestyle"),
+        "{out}"
+    );
+    let back = switch_standard(
+        &BIBLATEX.replace("Text", "\\include{one}"),
+        DocLanguage::Latex,
+        CitationStandard::Apa7,
+        false,
+        &[],
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    assert!(back.summary.contains("In the files it includes"));
 }
