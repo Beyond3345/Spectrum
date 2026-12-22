@@ -709,7 +709,9 @@ fn recompile_all_builds_every_document(cx: &mut TestAppContext) {
         w.recompile_all(window, cx);
     });
     t.wait("the last document", |w, _| {
-        w.last_compile().is_some_and(|l| l.doc == Path::new("c.tex")) && !w.is_compiling()
+        w.last_compile()
+            .is_some_and(|l| l.doc == Path::new("c.tex"))
+            && !w.is_compiling()
     });
     for pdf in ["a.pdf", "b.pdf", "c.pdf"] {
         assert!(t.root.join(pdf).exists(), "{pdf} wasn't built");

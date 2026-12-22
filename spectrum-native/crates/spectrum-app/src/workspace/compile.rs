@@ -12,8 +12,8 @@ use futures::future::Shared;
 use gpui_kit::{App, Context, Global, Task, Window};
 use spectrum_compile::{
     BibTool, CompileEvent, CompileOutcome, CompileRequest, CompileStatus, Diagnostic,
-    EngineManifest, Engines, LatexEngine, MarkdownEngine, Runner, Severity, Toolchain, Trust, bundled_dir,
-    system_search_path, tectonic_online, warm_up_tectonic, with_tex_folder,
+    EngineManifest, Engines, LatexEngine, MarkdownEngine, Runner, Severity, Toolchain, Trust,
+    bundled_dir, system_search_path, tectonic_online, warm_up_tectonic, with_tex_folder,
 };
 use spectrum_core::settings::{self, CompileDefaults, CompileEngine, LiveOutput};
 use spectrum_core::{AppPaths, UserNotice};
@@ -42,7 +42,9 @@ pub(super) fn new_runner(cx: &mut App) -> Arc<Runner> {
 pub(crate) fn close_all(cx: &mut App) -> Vec<Arc<Runner>> {
     let all = std::mem::take(&mut cx.default_global::<Runners>().0);
     let open: Vec<_> = all.iter().filter_map(Weak::upgrade).collect();
-    open.iter().for_each(|r| r.close());
+    for runner in &open {
+        runner.close();
+    }
     open
 }
 

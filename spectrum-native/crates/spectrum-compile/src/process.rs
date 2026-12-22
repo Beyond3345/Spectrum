@@ -670,11 +670,7 @@ mod tests {
     #[ignore = "run by a_program_that_exits_leaves_nothing_running"]
     fn exits_with_a_program_running() {
         let runtime = tokio::runtime::Runtime::new().unwrap();
-        runtime.spawn(grandchild_after(
-            "sleep 30 &",
-            Duration::from_mins(1),
-            None,
-        ));
+        runtime.spawn(grandchild_after("sleep 30 &", Duration::from_mins(1), None));
         std::thread::sleep(Duration::from_secs(1));
         let pids: Vec<String> = unix::RUNNING
             .lock()

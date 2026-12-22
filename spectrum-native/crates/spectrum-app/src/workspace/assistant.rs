@@ -447,7 +447,11 @@ impl WorkspaceView {
 
     /// A file or folder was renamed: the changes offered in it are listed under its new name.
     pub(super) fn offers_renamed(&mut self, from: &Path, to: &Path) {
-        for o in self.assistant.iter_mut().flat_map(|a| a.offered.values_mut()) {
+        for o in self
+            .assistant
+            .iter_mut()
+            .flat_map(|a| a.offered.values_mut())
+        {
             if let Some(now) = after_move(&o.rel, from, to) {
                 o.rel = now;
             }
