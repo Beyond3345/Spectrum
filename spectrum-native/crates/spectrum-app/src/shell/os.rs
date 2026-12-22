@@ -65,17 +65,28 @@ impl ShellView {
     }
 
     /// Writes the open project's changed files now; the ones that couldn't be written, with why.
-    pub(crate) fn flush(&mut self, cx: &mut Context<Self>) -> Vec<(PathBuf, String)> {
-        match &self.screen {
+    /// Settings, when open, first takes the field being typed in and writes its changes.
+    pub(crate) fn flush(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<(PathBuf, String)> {
+        let mut failed = match &self.screen {
             Screen::Workspace(w) => w.update(cx, crate::workspace::WorkspaceView::flush_now),
             _ => Vec::new(),
+        };
+        if let Some(settings) = self.settings() {
+            if let Err(err) = settings.update(cx, |s, cx| s.flush_now(window, cx)) {
+                failed.push((self.paths.settings_file(), err.to_string()));
+            }
         }
+        failed
     }
 
     /// Before the project closes (Home, another project, the setup page): its changed files are
     /// written. False, with "Changes weren't saved" said, when one couldn't be: the project stays.
     pub(super) fn leave_project(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let failed = self.flush(cx);
+        let failed = self.flush(window, cx);
         if failed.is_empty() {
             return true;
         }

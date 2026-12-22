@@ -606,6 +606,18 @@ fn escape_keeps_the_text_still_being_typed(cx: &mut gpui_kit::TestAppContext) {
     instructions_kept(cx, |cx, _| cx.dispatch_action(super::CloseSettings));
 }
 
+/// settings-11, quitting: the text is in the file before the quit goes on, with nothing waited for.
+#[gpui_kit::test]
+fn quitting_keeps_the_text_still_being_typed(cx: &mut gpui_kit::TestAppContext) {
+    instructions_kept(cx, |cx, view| {
+        let file = cx.read(|cx| view.upgrade().unwrap().read(cx).paths.settings_file());
+        let failed = cx.cx.update(crate::quit::flush_all);
+        assert_eq!(failed, Vec::new());
+        let saved = load_app_settings(&file).unwrap().default_instructions;
+        assert_eq!(saved, "Write plainly.", "not written by the time the app quits");
+    });
+}
+
 /// A skill of the user's own with a text file and a picture, its files open in Settings.
 fn own_skill(
     t: &mut crate::workspace::tests::Loop<'_>,

@@ -467,6 +467,8 @@ pub struct ShellView {
     screen_sub: Option<Subscription>,
     palette_sub: Option<Subscription>,
     settings: Option<(Entity<SettingsView>, Subscription)>,
+    /// The Settings last closed, see [`Self::close_settings`].
+    closed_settings: Option<(Entity<SettingsView>, Subscription)>,
     /// Keeps the window's size and place once it rests (session 10a).
     keep_bounds: Task<()>,
     _appearance: Subscription,
@@ -526,6 +528,7 @@ impl ShellView {
             screen_sub: None,
             palette_sub: None,
             settings: None,
+            closed_settings: None,
             keep_bounds: os::idle(),
             _appearance: appearance,
             _bounds: bounds,
@@ -828,6 +831,7 @@ impl ShellView {
         let view = if let Some((view, _)) = &self.settings {
             view.clone()
         } else {
+            self.closed_settings = None;
             let view = cx.new(|cx| SettingsView::new(self.paths.clone(), window, cx));
             let sub = cx.subscribe_in(&view, window, Self::on_settings);
             self.settings = Some((view.clone(), sub));
@@ -885,7 +889,13 @@ impl ShellView {
     }
 
     fn close_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.settings = None;
+        // Done, Escape and Home leave the focus in the field being typed in: its text is taken first.
+        // The closed view is kept until Settings opens again, so what it is still saving (a key on
+        // its way to the keychain) is heard and applied.
+        self.closed_settings = self.settings.take();
+        if let Some((view, _)) = &self.closed_settings {
+            view.update(cx, |v, cx| v.commit_typed(window, cx));
+        }
         if let Some(focus) = self.screen_focus(cx) {
             focus.focus(window, cx);
         }

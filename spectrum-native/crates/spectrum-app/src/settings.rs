@@ -29,7 +29,7 @@ use catalogue::{Band, Field, Kind, Pane, Section};
 use gpui_kit::{
     AnyElement, App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable,
     FontWeight, IntoElement, ParentElement, Render, ScrollHandle, SharedString, Styled,
-    Subscription, Task, Window, div, prelude::*, px,
+    Subscription, Window, div, prelude::*, px,
 };
 pub(crate) use lists::tag_colour;
 use spectrum_core::settings::{AppSettings, update_app_settings};
@@ -42,6 +42,7 @@ use spectrum_ui::{
 };
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 gpui_kit::actions!(settings, [CloseSettings]);
 
@@ -63,6 +64,21 @@ pub enum SettingsEvent {
 /// What a text field does with its text when Return is pressed or it loses focus.
 type Commit = Rc<dyn Fn(&mut SettingsView, String, &mut Window, &mut Context<SettingsView>)>;
 
+/// Changes made in Settings that aren't in `settings.json` yet, in the order they were made.
+type Unwritten = Arc<Mutex<Vec<Box<dyn Fn(&mut AppSettings) + Send + Sync>>>>;
+
+/// Writes the changes not yet in the file. They are taken under the file's lock, so writes started
+/// together still land in order, and one that finds nothing left writes nothing.
+fn write_changes(file: &std::path::Path, unwritten: &Unwritten) -> Result<(), spectrum_core::CoreError> {
+    update_app_settings(file, |settings| {
+        let changes = std::mem::take(&mut *unwritten.lock().unwrap_or_else(PoisonError::into_inner));
+        for change in changes {
+            change(settings);
+        }
+    })
+    .map(drop)
+}
+
 pub struct SettingsView {
     pub(crate) paths: AppPaths,
     pub(crate) settings: AppSettings,
@@ -73,9 +89,11 @@ pub struct SettingsView {
     found: Option<Vec<(Pane, Vec<usize>)>>,
     inputs: HashMap<SharedString, Entity<InputState>>,
     areas: HashMap<SharedString, Entity<TextareaState>>,
+    /// Each field's commit by its id, for [`Self::commit_typed`].
+    commits: HashMap<SharedString, Commit>,
     /// The panes' own state: what was looked up, what is being edited.
     pub(crate) state: system::PaneState,
-    saving: Option<Task<()>>,
+    unwritten: Unwritten,
     focus_handle: FocusHandle,
     scroll: ScrollHandle,
     subscriptions: Vec<Subscription>,
@@ -117,8 +135,9 @@ impl SettingsView {
             found: None,
             inputs: HashMap::new(),
             areas: HashMap::new(),
+            commits: HashMap::new(),
             state: system::PaneState::default(),
-            saving: None,
+            unwritten: Unwritten::default(),
             focus_handle,
             scroll: ScrollHandle::new(),
             subscriptions,
@@ -139,6 +158,7 @@ impl SettingsView {
     /// Shows `pane`, looking up what it shows (tools, downloads, accounts) in the background.
     pub fn show(&mut self, pane: Pane, window: &mut Window, cx: &mut Context<Self>) {
         if self.pane != pane {
+            self.commit_typed(window, cx);
             self.pane = pane;
             self.inputs.clear();
             self.areas.clear();
@@ -177,37 +197,66 @@ impl SettingsView {
     }
 
     /// Changes the settings: here at once, then in `settings.json` (in order, one write after another),
-    /// and tells the shell so it applies them.
+    /// and tells the shell so it applies them. The write goes on when Settings is closed meanwhile.
     pub fn change(
         &mut self,
         f: impl Fn(&mut AppSettings) + Send + Sync + 'static,
         cx: &mut Context<Self>,
     ) {
         f(&mut self.settings);
-        let file = self.paths.settings_file();
-        let before = self.saving.take();
-        self.saving = Some(cx.spawn(async move |this, cx| {
-            if let Some(before) = before {
-                before.await;
-            }
+        self.unwritten
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(Box::new(f));
+        let (file, unwritten) = (self.paths.settings_file(), self.unwritten.clone());
+        cx.spawn(async move |_, cx| {
             let saved = cx
-                .background_spawn(async move { update_app_settings(&file, f) })
+                .background_spawn(async move { write_changes(&file, &unwritten) })
                 .await;
             if let Err(err) = saved {
                 tracing::warn!(%err, "can't save the settings");
-                let _ = this.update(cx, |_, cx| {
-                    cx.defer(move |cx| {
-                        if let Some(window) = cx.active_window() {
-                            let _ = window.update(cx, |_, window, cx| {
-                                show_notice(window, cx, &err.notice(), Tone::Error);
-                            });
-                        }
-                    });
+                let _ = cx.update(|cx| {
+                    if let Some(window) = cx.active_window() {
+                        let _ = window.update(cx, |_, window, cx| {
+                            show_notice(window, cx, &err.notice(), Tone::Error);
+                        });
+                    }
                 });
             }
-        }));
+        })
+        .detach();
         cx.emit(SettingsEvent::Changed(Box::new(self.settings.clone())));
         cx.notify();
+    }
+
+    /// Hands the text of the field being typed in to its commit, as leaving the field does. Done,
+    /// Escape, Home and quitting don't take the focus out of it first.
+    pub(crate) fn commit_typed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let inputs = self.inputs.iter().map(|(id, i)| {
+            let i = i.read(cx);
+            (id, i.focus_handle(cx), i.value().to_string())
+        });
+        let areas = self.areas.iter().map(|(id, a)| {
+            let a = a.read(cx);
+            (id, a.focus_handle(cx), a.value().to_string())
+        });
+        let typed = inputs
+            .chain(areas)
+            .find(|(_, focus, _)| focus.is_focused(window))
+            .and_then(|(id, _, text)| Some((self.commits.get(id)?.clone(), text)));
+        if let Some((commit, text)) = typed {
+            commit(self, text, window, cx);
+        }
+    }
+
+    /// Quitting: the field being typed in is committed and every change written, on this thread.
+    pub(crate) fn flush_now(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<(), spectrum_core::CoreError> {
+        self.commit_typed(window, cx);
+        write_changes(&self.paths.settings_file(), &self.unwritten)
     }
 
     /// Another computer's settings were taken in (the settings repository): shown here at once. They
@@ -248,6 +297,7 @@ impl SettingsView {
                 .masked(masked)
                 .default_value(value)
         });
+        self.commits.insert(id.clone(), commit.clone());
         let subscription =
             cx.subscribe_in(&input, window, move |this, input, event, window, cx| {
                 if matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
@@ -281,6 +331,7 @@ impl SettingsView {
                 .placeholder(placeholder)
                 .default_value(value)
         });
+        self.commits.insert(id.clone(), commit.clone());
         let subscription = cx.subscribe_in(&area, window, move |this, area, event, window, cx| {
             if matches!(event, InputEvent::Blur) {
                 let text = area.read(cx).value().to_string();

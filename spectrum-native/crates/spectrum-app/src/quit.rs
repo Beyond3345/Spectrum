@@ -25,7 +25,7 @@ pub fn flush_all(cx: &mut App) -> Vec<(PathBuf, String)> {
             if let Ok(shell) = view.clone().downcast::<ShellView>() {
                 shell.update(cx, |shell, cx| {
                     shell.keep_window_state(window, cx);
-                    failed.extend(shell.flush(cx));
+                    failed.extend(shell.flush(window, cx));
                 });
             } else if let Ok(composer) = view.downcast::<spectrum_diagram::ComposerView>() {
                 composer.update(cx, |composer, _| composer.flush());
