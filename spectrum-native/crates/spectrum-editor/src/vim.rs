@@ -132,6 +132,58 @@ struct FindChar {
     till: bool,
 }
 
+/// How much text a Visual selection covered, so `.` can cover as much from the cursor.
+#[derive(Clone, Copy, Debug)]
+struct Extent {
+    mode: VimMode,
+    /// Line breaks between its ends.
+    lines: usize,
+    /// Characters from its start, or from its last line's start when it has several lines.
+    chars: usize,
+}
+
+impl Extent {
+    fn of(text: &str, mode: VimMode, a: usize, b: usize) -> Self {
+        let (start, end) = (a.min(b), a.max(b));
+        let mut at = start.max(m::line_start(text, end));
+        let mut chars = 0;
+        while at < end {
+            at = m::next(text, at);
+            chars += 1;
+        }
+        Self {
+            mode,
+            lines: m::line_index(text, end) - m::line_index(text, start),
+            chars,
+        }
+    }
+
+    /// Its last character when it starts at `at`: no further than the last line, or that line's end.
+    fn end_from(self, text: &str, at: usize) -> usize {
+        let line = (m::line_index(text, at) + self.lines).min(m::line_count(text) - 1);
+        let mut to = if self.lines == 0 {
+            at
+        } else {
+            m::line_offset(text, line)
+        };
+        let last = m::last_char(text, to);
+        for _ in 0..self.chars {
+            if to >= last {
+                break;
+            }
+            to = m::next(text, to);
+        }
+        to.max(at)
+    }
+}
+
+/// A change as `.` repeats it: its keys, and the selection they were pressed on.
+#[derive(Clone, Debug, Default)]
+struct Change {
+    over: Option<Extent>,
+    keys: Vec<String>,
+}
+
 /// One editor's Vim state.
 #[derive(Debug)]
 pub struct Vim {
@@ -154,9 +206,9 @@ pub struct Vim {
     command: Option<String>,
     /// What the pill says after a command: its words and the command or pattern they name.
     pub(crate) message: Option<(T, String)>,
-    /// The keys of the change being made, and of the last one, for `.`.
-    recording: Vec<String>,
-    last_change: Vec<String>,
+    /// The change being made, and the last one, for `.`.
+    recording: Change,
+    last_change: Change,
     replaying: bool,
     /// Text a `"+` yank or delete puts on the system clipboard, sent with the key's ops.
     to_clipboard: Option<String>,
@@ -179,8 +231,8 @@ impl Default for Vim {
             cursor: 0,
             command: None,
             message: None,
-            recording: Vec::new(),
-            last_change: Vec::new(),
+            recording: Change::default(),
+            last_change: Change::default(),
             replaying: false,
             to_clipboard: None,
         }
@@ -250,11 +302,13 @@ impl Vim {
             return self.command_key(key, ctx);
         }
         self.message = None;
-        if !matches!(self.mode, VimMode::Visual | VimMode::VisualLine) {
+        let (mode, anchor, head) = (self.mode, self.anchor, self.cursor);
+        let visual = matches!(mode, VimMode::Visual | VimMode::VisualLine);
+        if !visual {
             self.cursor = ctx.cursor.min(m::last_char(ctx.text, ctx.cursor));
-            if !self.replaying {
-                self.recording.push(key.to_owned());
-            }
+        }
+        if !self.replaying {
+            self.recording.keys.push(key.to_owned());
         }
         let mut out = Outcome {
             consumed: true,
@@ -266,17 +320,30 @@ impl Vim {
         }
         if pass {
             out.consumed = false;
-            if self.recording.last().is_some_and(|k| k == key) {
-                self.recording.pop();
+            if self.recording.keys.last().is_some_and(|k| k == key) {
+                self.recording.keys.pop();
+            }
+        }
+        let changes = |op: &Op| matches!(op, Op::Edit { .. } | Op::BeginGroup);
+        if visual && !self.replaying && out.ops.iter().any(changes) {
+            let over = Some(Extent::of(ctx.text, mode, anchor, head));
+            if self.mode == VimMode::Insert {
+                self.recording.over = over;
+            } else {
+                // `J` has kept its keys already
+                if !self.recording.keys.is_empty() {
+                    self.last_change = std::mem::take(&mut self.recording);
+                }
+                self.last_change.over = over;
             }
         }
         if self.operator.is_none()
             && self.awaiting == Await::None
             && self.count.is_none()
             && self.register.is_none()
-            && self.mode == VimMode::Normal
+            && self.mode != VimMode::Insert
         {
-            self.recording.clear();
+            self.recording = Change::default();
         }
         out
     }
@@ -286,7 +353,7 @@ impl Vim {
         if key == "escape" || key == "ctrl-[" {
             self.mode = VimMode::Normal;
             if !self.replaying {
-                self.recording.push("escape".into());
+                self.recording.keys.push("escape".into());
                 self.last_change = std::mem::take(&mut self.recording);
             }
             out.consumed = true;
@@ -311,7 +378,7 @@ impl Vim {
                 _ => {}
             }
         } else if key == "backspace" || key == "enter" || key.chars().count() == 1 {
-            self.recording.push(key.to_owned());
+            self.recording.keys.push(key.to_owned());
         }
         out
     }
@@ -569,10 +636,14 @@ impl Vim {
                 self.reset_pending();
             }
             "." => {
-                if !self.last_change.is_empty() {
-                    out.replay = self.last_change.clone();
+                out.replay.clone_from(&self.last_change.keys);
+                // a change made to a selection is made to as much text from the cursor
+                if let Some(over) = self.last_change.over.filter(|_| !visual) {
+                    self.anchor = self.cursor;
+                    self.cursor = over.end_from(text, self.cursor);
+                    self.mode = over.mode;
                 }
-                self.recording.clear();
+                self.recording = Change::default();
                 self.reset_pending();
             }
             "v" | "V" => {
