@@ -54,6 +54,18 @@ fn an_article_before_a_formula_is_left_alone() {
             report.lints
         );
     }
+    for (text, kind) in [
+        ("In a \\(d\\)-dimensional space.", DocKind::Latex),
+        ("This is a $k$-element set.", DocKind::Typst),
+        ("This is a $k$-element set.", DocKind::Markdown),
+    ] {
+        let report = check(&checker, text, kind, &GrammarOptions::default());
+        assert!(report.lints.iter().all(|l| l.rule != "AnA"), "{report:?}");
+    }
+    // a wrong article before a word is still found, inside markup too
+    let text = "This is a \\emph{apple} with $x$.";
+    let report = check(&checker, text, DocKind::Latex, &GrammarOptions::default());
+    assert!(report.lints.iter().any(|l| l.rule == "AnA"), "{report:?}");
 }
 
 #[test]

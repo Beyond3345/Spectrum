@@ -52,6 +52,17 @@ pub(crate) fn paragraphs(prose: &str) -> Vec<Range<usize>> {
         .collect()
 }
 
+/// Whether what follows `end` in the source, once the blanks are passed, is a formula, code or a
+/// printed name: the prose holds nothing, or a stand-in, there, so how it is said (an $n$, a $k$) is unknown.
+pub(crate) fn formula_follows(source: &str, prose: &str, end: usize) -> bool {
+    let rest = prose.get(end..).unwrap_or_default();
+    let next = end + rest.len() - rest.trim_start().len();
+    source
+        .get(end..next)
+        .is_none_or(|gap| gap.contains(['$', '`']) || gap.contains("\\("))
+        || source.as_bytes().get(next) != prose.as_bytes().get(next)
+}
+
 /// A regex that matches nothing, for a pattern that failed to compile (they are constants, tested).
 pub(crate) fn never() -> Regex {
     Regex::new(r"[^\s\S]").unwrap_or_else(|_| unreachable!("a constant pattern"))
