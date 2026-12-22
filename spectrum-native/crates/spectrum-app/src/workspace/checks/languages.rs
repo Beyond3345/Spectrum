@@ -107,6 +107,9 @@ fn spelling_lint(range: Range<usize>, message: String, tag: &str, suggestions: V
     }
 }
 
+/// The script English is written in, as [`script_of`] and the catalogue name it.
+const LATIN: &str = "Latin";
+
 /// Spelling by paragraph, each in its language. A word in another script goes to the first listed
 /// language of its script, as 2.8.
 pub(super) fn spell_by_language(
@@ -116,37 +119,42 @@ pub(super) fn spell_by_language(
     runs: &LanguageRuns,
     languages: &[String],
 ) -> Vec<Lint> {
-    let english_at = |at: usize| {
-        runs.pieces
-            .iter()
-            .any(|(r, l)| r.contains(&at) && Dialect::from_tag(l).is_some())
-    };
-    let mut out: Vec<Lint> = match &checkers.speller {
-        Some(speller)
-            if runs
-                .pieces
-                .iter()
-                .any(|(_, l)| Dialect::from_tag(l).is_some()) =>
-        {
-            speller
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .check(text, kind)
-                .into_iter()
-                .filter(|l| english_at(l.range.start))
-                .collect()
-        }
-        _ => Vec::new(),
-    };
     let catalogue = Catalogue::bundled();
+    let script_in = |tag: &str| catalogue.entry(tag).and_then(|e| e.script.as_deref());
     let first_of_script = |script: Option<&str>| {
         languages
             .iter()
-            .find(|t| catalogue.entry(t).and_then(|e| e.script.as_deref()) == script)
+            .find(|t| script_in(t.as_str()) == script)
             .cloned()
     };
+    // the pieces whose Latin words are English: the English ones, and the ones in another script when
+    // English is the first Latin language listed
+    let latin_is_english =
+        first_of_script(Some(LATIN)).is_some_and(|t| Dialect::from_tag(&t).is_some());
+    let takes_english = |lang: &str| {
+        Dialect::from_tag(lang).is_some()
+            || (latin_is_english && !lang.is_empty() && script_in(lang) != Some(LATIN))
+    };
+    let english_at = |at: usize| {
+        runs.pieces
+            .iter()
+            .any(|(r, l)| r.contains(&at) && takes_english(l))
+    };
+    let mut out: Vec<Lint> = match &checkers.speller {
+        Some(speller) if runs.pieces.iter().any(|(_, l)| takes_english(l)) => speller
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .check(text, kind)
+            .into_iter()
+            .filter(|l| {
+                english_at(l.range.start)
+                    && matches!(script_of(&text[l.range.clone()]), None | Some(LATIN))
+            })
+            .collect(),
+        _ => Vec::new(),
+    };
     for (range, lang) in &runs.pieces {
-        if lang.is_empty() || Dialect::from_tag(lang).is_some() {
+        if lang.is_empty() {
             continue;
         }
         let piece = &runs.prose[range.clone()];
@@ -162,7 +170,7 @@ pub(super) fn spell_by_language(
                 ));
             }
         }
-        let own_script = catalogue.entry(lang).and_then(|e| e.script.as_deref());
+        let own_script = script_in(lang);
         for word in prose_words(piece) {
             let w = &piece[word.clone()];
             if skip_word(w) {
@@ -174,7 +182,7 @@ pub(super) fn spell_by_language(
             } else {
                 first_of_script(script)
             };
-            // English words in another language's paragraph are left to the English speller's paragraphs
+            // English words are the English speller's, above
             let Some(target) = target.filter(|t| Dialect::from_tag(t).is_none()) else {
                 continue;
             };

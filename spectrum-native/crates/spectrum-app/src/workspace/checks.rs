@@ -621,8 +621,8 @@ mod tests {
             others: Mutex::new(HashMap::new()),
             data_dir: None,
         };
-        let marked = |text: &str, languages: [&str; 2]| {
-            let languages = languages.map(str::to_owned);
+        let marked = |text: &str, languages: &[&str]| {
+            let languages: Vec<String> = languages.iter().map(|&l| l.to_owned()).collect();
             let runs = language_runs(&checkers, text, DocKind::Plain, &languages);
             languages::spell_by_language(&checkers, text, DocKind::Plain, &runs, &languages)
                 .into_iter()
@@ -630,9 +630,17 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         let english = "We looked at the mistaek in the second chapter of this report.";
-        assert_eq!(marked(english, ["en-AU", "zh-TW"]), ["mistaek"]);
+        assert_eq!(marked(english, &["en-AU", "zh-TW"]), ["mistaek"]);
         let chinese = "我們研究了這個問題的歷史，並且提出一個新的 mistaek 方法來解決。";
-        assert_eq!(marked(chinese, ["en-AU", "zh-TW"]), ["mistaek"]);
+        assert_eq!(marked(chinese, &["en-AU", "zh-TW"]), ["mistaek"]);
+        // a word in a third script isn't English, in either paragraph
+        let russian = "We looked at the слово in the second chapter of this mistaek report.";
+        assert_eq!(marked(russian, &["en-AU", "ru"]), ["mistaek"]);
+        // English isn't the first Latin language listed: its dictionary isn't the one to ask
+        assert_eq!(
+            marked(chinese, &["de", "en-AU", "zh-TW"]),
+            Vec::<String>::new()
+        );
     }
 
     #[test]
