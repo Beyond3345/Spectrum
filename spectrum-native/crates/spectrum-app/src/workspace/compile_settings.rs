@@ -310,16 +310,15 @@ impl WorkspaceView {
         if docs.is_empty() {
             return;
         }
-        // compiled in order: the queue is popped from its end
+        // compiled in order: the list is popped from its end
         docs.reverse();
         let first = docs.pop();
-        self.recompile_queue = docs;
         self.compile_menu = false;
         self.compile_with(
             CompileAsk {
                 doc: first,
                 whole: true,
-                fresh: false,
+                then: docs,
                 ..CompileAsk::default()
             },
             window,

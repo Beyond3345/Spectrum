@@ -698,6 +698,24 @@ fn stop_ends_recompile_all(cx: &mut TestAppContext) {
     assert!(built.is_empty(), "built after Stop: {built:?}");
 }
 
+#[gpui_kit::test]
+fn recompile_all_builds_every_document(cx: &mut TestAppContext) {
+    let mut t = open(&[("a.tex", FINE), ("b.tex", FINE), ("c.tex", FINE)], cx);
+    if !use_tex(&mut t) {
+        return;
+    }
+    t.update(|w, window, cx| {
+        w.menu_info.docs = vec!["a.tex".into(), "b.tex".into(), "c.tex".into()];
+        w.recompile_all(window, cx);
+    });
+    t.wait("the last document", |w, _| {
+        w.last_compile().is_some_and(|l| l.doc == Path::new("c.tex")) && !w.is_compiling()
+    });
+    for pdf in ["a.pdf", "b.pdf", "c.pdf"] {
+        assert!(t.root.join(pdf).exists(), "{pdf} wasn't built");
+    }
+}
+
 /// workspace-08: a mistake in the first document, and the user goes to it.
 #[gpui_kit::test]
 fn going_to_a_mistake_forgets_the_rest_of_recompile_all(cx: &mut TestAppContext) {

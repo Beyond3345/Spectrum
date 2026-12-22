@@ -259,6 +259,8 @@ pub struct CompileAsk {
     pub whole: bool,
     /// The syntax check has passed or was answered "Compile anyway".
     pub checked: bool,
+    /// Recompile all: the documents to build after this one, the next one last.
+    pub then: Vec<PathBuf>,
 }
 
 /// A project's own compile choices over the app's defaults (2.8's `effectiveCompile`): halt on
@@ -483,6 +485,8 @@ impl WorkspaceView {
         }
         self.compile_id += 1;
         let id = self.compile_id;
+        // a compile of its own ends a Recompile all it stops
+        self.recompile_queue.clone_from(&ask.then);
         self.compiling = true;
         self.just_compiled = None;
         self.edited = false;
@@ -587,8 +591,9 @@ impl WorkspaceView {
         }));
     }
 
-    /// Stops the compile running.
+    /// Stops the compile running, and Recompile all with it.
     pub fn stop_compile(&mut self, cx: &mut Context<Self>) {
+        self.recompile_queue.clear();
         self.runner.cancel();
         cx.notify();
     }
@@ -704,11 +709,13 @@ impl WorkspaceView {
         }
         // Recompile all: the next document in line
         if let Some(next) = self.recompile_queue.pop() {
+            let then = std::mem::take(&mut self.recompile_queue);
             self.compile_with(
                 CompileAsk {
                     doc: Some(next),
                     whole: true,
                     checked: true,
+                    then,
                     ..CompileAsk::default()
                 },
                 window,
