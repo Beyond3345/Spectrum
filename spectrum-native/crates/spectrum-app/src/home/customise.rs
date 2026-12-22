@@ -123,7 +123,7 @@ impl CustomiseView {
         &self,
         window: &mut Window,
         cx: &mut Context<Self>,
-        f: impl FnOnce(&mut spectrum_core::folders::ProjectFolders) + Send + 'static,
+        f: impl Fn(&mut spectrum_core::folders::ProjectFolders) + Send + 'static,
     ) {
         if let Some(home) = self.home.upgrade() {
             home.update(cx, |home, cx| home.change_tree(window, cx, f));
@@ -138,7 +138,7 @@ impl CustomiseView {
 
     fn mark(&self, mark: FolderMark, window: &mut Window, cx: &mut Context<Self>) {
         let id = self.folder.clone();
-        self.change(window, cx, move |t| t.set_mark(&id, mark));
+        self.change(window, cx, move |t| t.set_mark(&id, mark.clone()));
     }
 
     fn close(&self, window: &mut Window, cx: &mut Context<Self>) {

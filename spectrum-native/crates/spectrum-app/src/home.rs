@@ -207,11 +207,20 @@ impl HomeView {
                 .background_executor()
                 .spawn({
                     let paths = paths.clone();
-                    async move { load_projects(&paths) }
+                    // the folders and tag colours too: another computer's may have just arrived
+                    async move {
+                        let settings = load_app_settings(&paths.settings_file());
+                        (load_projects(&paths), settings)
+                    }
                 })
                 .await;
+            let (loaded, settings) = loaded;
             let Ok(projects) = this.update_in(cx, |this, window, cx| {
                 this.loaded = true;
+                if let Ok(settings) = settings {
+                    this.tree = ProjectFolders::clean(&settings.project_folders);
+                    this.tag_colours = settings.tag_colours;
+                }
                 cx.notify();
                 match loaded {
                     Ok(projects) => {
@@ -352,43 +361,46 @@ impl HomeView {
             .detach();
     }
 
-    /// Changes the folder tree here and in the settings file.
+    /// Changes the folder tree here and in the settings file. The change is made to the file's own
+    /// tree, not written over it, so folders that arrived from another computer or window stay.
     pub(crate) fn change_tree(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
-        f: impl FnOnce(&mut ProjectFolders) + Send + 'static,
+        f: impl Fn(&mut ProjectFolders) + Send + 'static,
     ) {
         f(&mut self.tree);
-        let tree = self.tree.clone();
         let file = self.paths.settings_file();
         cx.notify();
-        // ponytail: the whole tree is written as this window has it; a second window's change in between
-        // is lost, as when 2.8 synced the tree between computers (newest wins)
         self.background(
             window,
             cx,
-            move || folders::update_folders(&file, |t| *t = tree),
-            |_, _, _, _| {},
+            move || folders::update_folders(&file, f),
+            |this, saved, _, cx| {
+                this.tree = saved;
+                cx.notify();
+            },
         );
     }
 
-    /// Changes the tag colours here and in the settings file.
+    /// Changes the tag colours here and in the settings file, as [`Self::change_tree`] does.
     pub(crate) fn change_tag_colours(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
-        f: impl FnOnce(&mut BTreeMap<String, String>),
+        f: impl Fn(&mut BTreeMap<String, String>) + Send + 'static,
     ) {
         f(&mut self.tag_colours);
-        let colours = self.tag_colours.clone();
         let file = self.paths.settings_file();
         cx.notify();
         self.background(
             window,
             cx,
-            move || update_app_settings(&file, |s| s.tag_colours = colours),
-            |_, _, _, _| {},
+            move || update_app_settings(&file, |s| f(&mut s.tag_colours)),
+            |this, saved, _, cx| {
+                this.tag_colours = saved.tag_colours;
+                cx.notify();
+            },
         );
     }
 

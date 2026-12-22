@@ -271,7 +271,7 @@ impl HomeView {
             if let Some(colour) = c.remove(&o)
                 && !c.contains_key(&n)
             {
-                c.insert(n, colour);
+                c.insert(n.clone(), colour);
             }
         });
         if self.place == Place::Tag(old.to_owned()) {

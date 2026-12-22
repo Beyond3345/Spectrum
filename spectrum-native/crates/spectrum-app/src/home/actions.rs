@@ -256,7 +256,7 @@ impl HomeView {
                     move |this, w, cx| {
                         let t = t.clone();
                         this.change_tag_colours(w, cx, move |c| {
-                            c.insert(t, colour.to_owned());
+                            c.insert(t.clone(), colour.to_owned());
                         });
                     },
                 )
