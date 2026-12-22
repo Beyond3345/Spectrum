@@ -54,6 +54,14 @@ impl Transaction {
         }
     }
 
+    /// Puts `text` in place of `range`, which must lie on characters inside the document, and leaves
+    /// the cursor after it. The end is counted in the text as it goes in, with its CRLFs made LF.
+    pub fn replace(range: Range<usize>, text: &str) -> Self {
+        let edit = Edit::new(range, text);
+        let end = edit.range.start + edit.text.len();
+        Self::new(vec![edit]).with_selections(SelectionSet::cursor(end))
+    }
+
     /// Types `text` over every selection and leaves a cursor after each insertion.
     /// The selections must lie on characters inside the document ([`SelectionSet::clip`]).
     pub fn insert(selections: &SelectionSet, text: &str) -> Self {
@@ -155,7 +163,9 @@ impl Document {
             }
             changes.push(self.buffer.replace(range, &edit.text));
         }
-        let after = tx.selections.unwrap_or_else(|| selections.map(&changes));
+        let mut after = tx.selections.unwrap_or_else(|| selections.map(&changes));
+        // what the caller worked out may lie past the end; the view slices the text with it
+        after.clip(&self.buffer);
         if !changes.is_empty() {
             self.history
                 .record(&changes, selections, &after, tx.kind, now);

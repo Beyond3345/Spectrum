@@ -16,7 +16,7 @@ use spectrum_theme::{RADIUS_CARD, SpectrumTheme, ToolbarSlot};
 use spectrum_ui::{SpectrumIcon, icon};
 
 use super::EditorView;
-use crate::{Edit, EditKind, Selection, SelectionSet, Transaction};
+use crate::{Selection, Transaction};
 
 /// How long the pointer rests on text before its hover is asked for.
 pub const HOVER_DELAY: Duration = Duration::from_millis(450);
@@ -236,10 +236,7 @@ impl EditorView {
             }
         };
         let range = self.document.read(cx).buffer().clip_range(range);
-        let tx = Transaction::new(vec![Edit::new(range.clone(), &text)])
-            .with_selections(SelectionSet::cursor(range.start + text.len()))
-            .with_kind(EditKind::Other);
-        self.edit_own(tx, cx);
+        self.edit_own(Transaction::replace(range, &text), cx);
         self.document.update(cx, |d, _| d.break_undo_group());
     }
 

@@ -203,10 +203,7 @@ impl EditorView {
         }
         let text = self.document.read(cx).buffer().text();
         let with = matcher.replacement(&text, primary.clone(), replacement);
-        let end = primary.start + with.len();
-        let tx = Transaction::new(vec![Edit::new(primary, &with)])
-            .with_selections(Selection::cursor(end).into());
-        self.edit_own(tx, cx);
+        self.edit_own(Transaction::replace(primary, &with), cx);
         self.document.update(cx, |d, _| d.break_undo_group());
         self.find_next(true, cx);
     }

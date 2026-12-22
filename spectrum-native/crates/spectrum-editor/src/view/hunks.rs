@@ -10,7 +10,7 @@ use gpui::{App, Context, Pixels, ShapedLine, SharedString, TextRun, Window, px};
 
 use super::EditorView;
 use crate::layout::{LineLayout, Look, shape_line};
-use crate::{Bias, Buffer, Change, Edit, EditKind, SelectionSet, Transaction};
+use crate::{Bias, Buffer, Change, Transaction};
 
 /// An edit offered in place: `range` (whole lines; empty for lines put in at a line start) would
 /// become `text` (whole lines). The range follows edits until the block is set again or removed.
@@ -123,12 +123,8 @@ impl EditorView {
         self.remove_hunk(id, cx);
         let buffer = self.document.read(cx).buffer();
         let range = buffer.clip_range(block.range.clone());
-        let end = range.start + block.text.len();
         self.document.update(cx, |d, _| d.break_undo_group());
-        let tx = Transaction::new(vec![Edit::new(range, &block.text)])
-            .with_kind(EditKind::Other)
-            .with_selections(SelectionSet::cursor(end));
-        self.edit(tx, cx);
+        self.edit(Transaction::replace(range, &block.text), cx);
         self.document.update(cx, |d, _| d.break_undo_group());
         true
     }
@@ -194,10 +190,7 @@ impl EditorView {
         };
         self.cache.forget_lines();
         cx.emit(GhostEvent::Accepted);
-        let end = ghost.offset + ghost.text.len();
-        let tx = Transaction::new(vec![Edit::new(ghost.offset..ghost.offset, &ghost.text)])
-            .with_kind(EditKind::Other)
-            .with_selections(SelectionSet::cursor(end));
+        let tx = Transaction::replace(ghost.offset..ghost.offset, &ghost.text);
         self.edit(tx, cx);
         true
     }

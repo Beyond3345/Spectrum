@@ -8,6 +8,7 @@ use gpui::{App, Context, Global};
 use spectrum_core::AppSettings;
 
 use super::EditorView;
+use crate::buffer::normalise;
 use crate::snippets::{UserSnippet, clean_snippets, default_snippets, expand, trigger_before};
 use crate::typing::{
     Typed, bracket_backspace, bracket_input, close_environment, continue_list, delete_pair,
@@ -299,15 +300,12 @@ impl EditorView {
             .chars()
             .take_while(|c| *c == ' ' || *c == '\t')
             .collect();
-        let Ok(expansion) = expand(body, &indent) else {
+        // the fields are offsets, so the body is read as it will stand in the text
+        let Ok(expansion) = expand(&normalise(body), &indent) else {
             return false;
         };
         let start = range.start;
-        let end = start + expansion.text.len();
-        let tx = Transaction::new(vec![Edit::new(range, &expansion.text)])
-            .with_selections(SelectionSet::cursor(end))
-            .with_kind(EditKind::Other);
-        self.edit_own(tx, cx);
+        self.edit_own(Transaction::replace(range, &expansion.text), cx);
         self.document.update(cx, |d, _| d.break_undo_group());
         let fields: Vec<Vec<Range<usize>>> = expansion
             .fields
