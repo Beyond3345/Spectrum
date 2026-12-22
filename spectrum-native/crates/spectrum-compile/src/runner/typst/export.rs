@@ -268,10 +268,10 @@ async fn export_in(
     let written = std::fs::create_dir_all(out).and_then(|()| {
         if let [one] = made.as_slice() {
             let target = out.join(format!("{base}.{extension}"));
-            std::fs::copy(one, &target).map(|_| target)
+            files::replace_file(&target, |to| std::fs::copy(one, to).map(drop)).map(|()| target)
         } else {
             let target = out.join(format!("{base}-{extension}.zip"));
-            zip_pages(&made, &target).map(|()| target)
+            files::replace_file(&target, |to| zip_pages(&made, to)).map(|()| target)
         }
     });
     match written {

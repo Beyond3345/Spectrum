@@ -99,11 +99,18 @@ fn kept_source(root: &Path, main_rel: &str, text: &str) -> std::io::Result<PathB
         .join(spectrum_core::project::APP_DIR)
         .join("compile")
         .join(name);
-    if std::fs::read_to_string(&file).ok().as_deref() != Some(text) {
+    // a link there (a cloned project can bring one to any file) is never the kept text: it is replaced
+    let kept = !file.is_symlink() && std::fs::read_to_string(&file).ok().as_deref() == Some(text);
+    if !kept {
         if let Some(dir) = file.parent() {
             std::fs::create_dir_all(dir)?;
         }
-        std::fs::write(&file, text)?;
+        if !files::folder_in_project(root, &file) {
+            return Err(std::io::Error::other(
+                "the kept source isn’t in the project",
+            ));
+        }
+        files::replace_file(&file, |to| std::fs::write(to, text))?;
     }
     Ok(file)
 }
@@ -327,5 +334,39 @@ mod tests {
             kept_source(dir.path(), "main.typ", "b").unwrap(),
             dir.path().join(".spectrum/compile/main.typ")
         );
+    }
+
+    /// compile-01: a cloned project can hold the kept source, or its folder, as a link to anything of the user's.
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_kept_source_is_replaced_and_never_written_through() {
+        use std::os::unix::fs::symlink;
+        let dir = tempfile::tempdir().unwrap();
+        let (root, outside) = (dir.path().join("project"), dir.path().join("outside"));
+        let kept = root.join(".spectrum/compile");
+        std::fs::create_dir_all(&kept).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(outside.join("own.txt"), "the user's own").unwrap();
+        symlink(outside.join("own.txt"), kept.join("main.typ")).unwrap();
+        let file = kept_source(&root, "main.typ", "= New\n").unwrap();
+        assert_eq!(
+            std::fs::read_to_string(outside.join("own.txt")).unwrap(),
+            "the user's own"
+        );
+        assert!(!file.is_symlink());
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "= New\n");
+        // the same text as the linked file holds is still no reason to keep the link
+        std::fs::remove_file(&file).unwrap();
+        symlink(outside.join("own.txt"), &file).unwrap();
+        assert!(
+            !kept_source(&root, "main.typ", "the user's own")
+                .unwrap()
+                .is_symlink()
+        );
+        // a folder that leads out of the project
+        std::fs::remove_dir_all(&kept).unwrap();
+        symlink(&outside, &kept).unwrap();
+        assert!(kept_source(&root, "main.typ", "= New\n").is_err());
+        assert!(!outside.join("main.typ").exists());
     }
 }
