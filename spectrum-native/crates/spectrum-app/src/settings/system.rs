@@ -527,9 +527,11 @@ impl SettingsView {
                 tr(cx, S::SetupAgain),
                 tr(cx, S::SetupAgainHelp),
                 false,
-                PillButton::secondary("about-setup", tr(cx, S::Show)).on_click(
-                    cx.listener(|_, _, _, cx| cx.emit(super::SettingsEvent::ShowSetupPage)),
-                ),
+                PillButton::secondary("about-setup", tr(cx, S::Show)).on_click(cx.listener(
+                    |this, _, window, cx| {
+                        this.leave(super::SettingsEvent::ShowSetupPage, window, cx);
+                    },
+                )),
             ))
             .into_any_element()
     }

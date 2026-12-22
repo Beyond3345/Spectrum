@@ -6,7 +6,7 @@
 use super::SettingsView;
 use crate::instructions::skill_store;
 use gpui_kit::{
-    AnyElement, AppContext as _, Context, Entity, FontWeight, IntoElement, ParentElement,
+    AnyElement, App, AppContext as _, Context, Entity, FontWeight, IntoElement, ParentElement,
     SharedString, Styled, Window, div, prelude::*, px,
 };
 use spectrum_ai::StoreError;
@@ -216,12 +216,60 @@ impl SettingsView {
         );
     }
 
+    /// The open file of one of the user's own skills, as `skill/file`, when its text isn't saved.
+    pub(crate) fn unsaved_skill_file(&self, cx: &App) -> Option<PathBuf> {
+        match &self.state.skills.view {
+            SkillView::Files {
+                skill,
+                path,
+                saved: Some(saved),
+                ..
+            } if skill.source == SkillSource::Own
+                && self.areas.contains_key("skill-file")
+                && *saved != self.typed("skill-file", cx) =>
+            {
+                Some(PathBuf::from(&skill.id).join(path))
+            }
+            _ => None,
+        }
+    }
+
+    /// Runs `then` once the open skill file's unsaved text may go: at once when it has none,
+    /// otherwise when "Discard your changes?" is answered Discard. Every way out of the file asks here.
+    pub(super) fn leaving_skill_file(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        then: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) {
+        if self.unsaved_skill_file(cx).is_none() {
+            then(self, window, cx);
+            return;
+        }
+        let this = cx.entity().downgrade();
+        let (title, detail, ok) = (
+            tr(cx, S::SkDiscardAsk).into(),
+            tr(cx, S::SkDiscardDetail).into(),
+            tr(cx, S::SkDiscard).into(),
+        );
+        spectrum_ui::confirm(window, cx, title, detail, ok, move |window, cx| {
+            let _ = this.update(cx, |this, cx| then(this, window, cx));
+        });
+    }
+
+    /// Shows another file of the skill, asking first when the open one has unsaved text.
     pub(super) fn open_skill_file(
         &mut self,
         path: String,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.leaving_skill_file(window, cx, move |this, window, cx| {
+            this.read_skill_file(path.clone(), window, cx);
+        });
+    }
+
+    fn read_skill_file(&mut self, path: String, window: &mut Window, cx: &mut Context<Self>) {
         let SkillView::Files { skill, .. } = &self.state.skills.view else {
             return;
         };
@@ -246,7 +294,14 @@ impl SettingsView {
     }
 
     pub(super) fn save_skill_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let SkillView::Files { skill, path, .. } = &self.state.skills.view else {
+        // a file that couldn't be shown (a picture, one over 1 MB) has no text here to save
+        let SkillView::Files {
+            skill,
+            path,
+            saved: Some(_),
+            ..
+        } = &self.state.skills.view
+        else {
             return;
         };
         let (id, rel) = (skill.id.clone(), path.clone());
@@ -867,28 +922,12 @@ impl SettingsView {
         let nothing: super::Commit = Rc::new(|_, _, _, _| {});
         let text = saved.clone().unwrap_or_default();
         let area = self.textarea("skill-file", &text, "", nothing, window, cx);
-        let back = cx.listener(move |this, _, window, cx| {
-            let changed = own
-                && matches!(&this.state.skills.view, SkillView::Files { saved: Some(saved), .. }
-                    if *saved != this.typed("skill-file", cx));
-            let leave = |this: &mut Self, cx: &mut Context<Self>| {
+        let back = cx.listener(|this, _, window, cx| {
+            this.leaving_skill_file(window, cx, |this, _, cx| {
                 this.state.skills.view = SkillView::List;
                 this.forget_fields("skill-file");
                 cx.notify();
-            };
-            if changed {
-                let this = cx.entity().downgrade();
-                let (title, detail, ok) = (
-                    tr(cx, S::SkDiscardAsk).into(),
-                    tr(cx, S::SkDiscardDetail).into(),
-                    tr(cx, S::SkDiscard).into(),
-                );
-                spectrum_ui::confirm(window, cx, title, detail, ok, move |_, cx| {
-                    let _ = this.update(cx, |this, cx| leave(this, cx));
-                });
-            } else {
-                leave(this, cx);
-            }
+            });
         });
         let mut list = div()
             .id("skill-file-list")
@@ -985,7 +1024,7 @@ impl SettingsView {
                             }),
                     ),
             )
-            .when(own, |d| {
+            .when(own && saved.is_some(), |d| {
                 d.child(
                     div()
                         .flex()

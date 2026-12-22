@@ -64,14 +64,27 @@ pub enum SettingsEvent {
 /// What a text field does with its text when Return is pressed or it loses focus.
 type Commit = Rc<dyn Fn(&mut SettingsView, String, &mut Window, &mut Context<SettingsView>)>;
 
+/// Whether a field belongs to a form with its own Save (a skill's file, a new skill, a snippet, a
+/// persona). What is typed there isn't in the settings yet, so it stays when the other fields are
+/// made afresh, until its form is saved or left.
+fn is_form(id: &str) -> bool {
+    ["skill-", "snippet-", "persona-"]
+        .iter()
+        .any(|form| id.starts_with(form))
+}
+
 /// Changes made in Settings that aren't in `settings.json` yet, in the order they were made.
 type Unwritten = Arc<Mutex<Vec<Box<dyn Fn(&mut AppSettings) + Send + Sync>>>>;
 
 /// Writes the changes not yet in the file. They are taken under the file's lock, so writes started
 /// together still land in order, and one that finds nothing left writes nothing.
-fn write_changes(file: &std::path::Path, unwritten: &Unwritten) -> Result<(), spectrum_core::CoreError> {
+fn write_changes(
+    file: &std::path::Path,
+    unwritten: &Unwritten,
+) -> Result<(), spectrum_core::CoreError> {
     update_app_settings(file, |settings| {
-        let changes = std::mem::take(&mut *unwritten.lock().unwrap_or_else(PoisonError::into_inner));
+        let changes =
+            std::mem::take(&mut *unwritten.lock().unwrap_or_else(PoisonError::into_inner));
         for change in changes {
             change(settings);
         }
@@ -160,8 +173,7 @@ impl SettingsView {
         if self.pane != pane {
             self.commit_typed(window, cx);
             self.pane = pane;
-            self.inputs.clear();
-            self.areas.clear();
+            self.refresh_fields();
             self.scroll.set_offset(gpui_kit::point(px(0.), px(0.)));
             self.load(pane, window, cx);
         }
@@ -184,7 +196,7 @@ impl SettingsView {
                 && !found.iter().any(|(p, _)| *p == self.pane)
             {
                 self.pane = *first;
-                self.inputs.clear();
+                self.refresh_fields();
             }
             self.found = Some(found);
         }
@@ -267,10 +279,16 @@ impl SettingsView {
         cx.notify();
     }
 
-    /// Settings were replaced as a whole (restore defaults): the fields read them afresh.
+    /// Another pane is shown, or the settings were replaced as a whole (restore defaults, another
+    /// computer's): the fields read them afresh. A form's fields stay ([`is_form`]).
     pub(crate) fn refresh_fields(&mut self) {
-        self.inputs.clear();
-        self.areas.clear();
+        self.inputs.retain(|id, _| is_form(id));
+        self.areas.retain(|id, _| is_form(id));
+    }
+
+    /// Done, Escape and Home: asks first when a skill's file has text that isn't saved.
+    fn leave(&mut self, event: SettingsEvent, window: &mut Window, cx: &mut Context<Self>) {
+        self.leaving_skill_file(window, cx, move |_, _, cx| cx.emit(event.clone()));
     }
 
     /// A text field for `id`, made once with `value`; Return or leaving it hands its text to `commit`.
@@ -660,24 +678,27 @@ impl Render for SettingsView {
                     .child(
                         IconButton::plain("settings-home", SpectrumIcon::Home, &theme)
                             .tooltip(tr(cx, spectrum_i18n::shell::Key::TipProjects))
-                            .on_click(
-                                cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::ShowProjects)),
-                            ),
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.leave(SettingsEvent::ShowProjects, window, cx);
+                            })),
                     )
                     .child(icon(SpectrumIcon::Settings, 14., theme.text_tertiary))
                     .child(tr(cx, S::Title)),
             )
-            .child(
-                div().pr(px(10.)).child(
-                    spectrum_ui::PillButton::secondary("settings-done", tr(cx, S::Done))
-                        .on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::Close))),
+            .child(div().pr(px(10.)).child(
+                spectrum_ui::PillButton::secondary("settings-done", tr(cx, S::Done)).on_click(
+                    cx.listener(|this, _, window, cx| {
+                        this.leave(SettingsEvent::Close, window, cx);
+                    }),
                 ),
-            );
+            ));
         div()
             .id("settings")
             .track_focus(&self.focus_handle)
             .key_context("Settings")
-            .on_action(cx.listener(|_, _: &CloseSettings, _, cx| cx.emit(SettingsEvent::Close)))
+            .on_action(cx.listener(|this, _: &CloseSettings, window, cx| {
+                this.leave(SettingsEvent::Close, window, cx);
+            }))
             .absolute()
             .inset_0()
             .flex()

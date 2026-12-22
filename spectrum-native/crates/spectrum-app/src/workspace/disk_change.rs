@@ -65,7 +65,11 @@ impl WorkspaceView {
             .iter()
             .find(|a| made.skipped.contains(&super::compile::slashed(&a.rel)));
         if let Some(ask) = left_out {
-            return Err(tr_fill(cx, K::ChangedOnDisk, &[("name", &name_of(&ask.rel))]));
+            return Err(tr_fill(
+                cx,
+                K::ChangedOnDisk,
+                &[("name", &name_of(&ask.rel))],
+            ));
         }
         self.disk_ask.clear();
         Ok(())

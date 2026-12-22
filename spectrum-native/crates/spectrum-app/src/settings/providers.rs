@@ -416,9 +416,8 @@ pub fn draft(s: &AppSettings, next: Option<&'static Preset>) -> Connection {
 /// another host, or the same host without https. A provider's own regions are one place, so the
 /// Region menu can try a key in each, and a key typed before any address goes with the first.
 fn leaves_host(p: Option<&Preset>, from: &str, to: &str) -> bool {
-    let own = |e: &str| {
-        p.is_some_and(|p| p.endpoint == e || p.regions.iter().any(|r| r.endpoint == e))
-    };
+    let own =
+        |e: &str| p.is_some_and(|p| p.endpoint == e || p.regions.iter().any(|r| r.endpoint == e));
     let https = |e: &str| e.trim().to_lowercase().starts_with("https:");
     let from_host = host_of(from);
     !from_host.is_empty()
@@ -459,8 +458,8 @@ pub fn set_creds(
     let on_main = within(&main, &s.llm_endpoint);
     let before = s.clone();
     // the key stays behind when the address moves to another host and no key came with it
-    let moved = key.is_none()
-        && endpoint.is_some_and(|e| leaves_host(conn.preset(), &conn.endpoint, e));
+    let moved =
+        key.is_none() && endpoint.is_some_and(|e| leaves_host(conn.preset(), &conn.endpoint, e));
     if on_main {
         if let Some(e) = endpoint {
             main_endpoint(s, e);
@@ -796,19 +795,29 @@ mod tests {
         // a connection kept for later
         let mut s = openai_key();
         let card = draft(&s, None);
-        set_creds(&mut s, &card, Some("https://a.host/v1"), Some("spectrum-key:a"));
+        set_creds(
+            &mut s,
+            &card,
+            Some("https://a.host/v1"),
+            Some("spectrum-key:a"),
+        );
         let conn = connections(&s)
             .into_iter()
             .find(|c| c.id == CUSTOM)
             .unwrap_or_else(|| draft(&s, None));
         assert_eq!(conn.key, "spectrum-key:a");
         set_creds(&mut s, &conn, Some("https://b.host/v1"), None);
-        assert_eq!(s.provider_saved[CUSTOM].key, "", "the kept connection's key");
+        assert_eq!(
+            s.provider_saved[CUSTOM].key, "",
+            "the kept connection's key"
+        );
         // kept: another path on the host, http to https, a key typed before the address, a region
         assert!(!leaves_host(None, "https://a.host/v1", "https://a.host/v2"));
         assert!(!leaves_host(None, "http://a.host/v1", "https://a.host/v1"));
         assert!(!leaves_host(None, "", "https://a.host/v1"));
-        let regional = spectrum_ai::presets().iter().find(|p| !p.regions.is_empty());
+        let regional = spectrum_ai::presets()
+            .iter()
+            .find(|p| !p.regions.is_empty());
         let region = regional.and_then(|p| p.regions.first());
         assert!(region.is_some(), "a provider with regions");
         if let (Some(p), Some(r)) = (regional, region) {

@@ -65,7 +65,8 @@ impl ShellView {
     }
 
     /// Writes the open project's changed files now; the ones that couldn't be written, with why.
-    /// Settings, when open, first takes the field being typed in and writes its changes.
+    /// Settings, when open, first takes the field being typed in and writes its changes; a skill's
+    /// file with unsaved text counts as not saved.
     pub(crate) fn flush(
         &mut self,
         window: &mut Window,
@@ -78,6 +79,11 @@ impl ShellView {
         if let Some(settings) = self.settings() {
             if let Err(err) = settings.update(cx, |s, cx| s.flush_now(window, cx)) {
                 failed.push((self.paths.settings_file(), err.to_string()));
+            }
+            // a skill's file has its own Save
+            if let Some(file) = settings.read(cx).unsaved_skill_file(cx) {
+                let why = spectrum_ui::tr(cx, spectrum_i18n::settings::Key::NotSaved);
+                failed.push((file, why.to_owned()));
             }
         }
         failed

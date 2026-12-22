@@ -614,7 +614,10 @@ fn quitting_keeps_the_text_still_being_typed(cx: &mut gpui_kit::TestAppContext) 
         let failed = cx.cx.update(crate::quit::flush_all);
         assert_eq!(failed, Vec::new());
         let saved = load_app_settings(&file).unwrap().default_instructions;
-        assert_eq!(saved, "Write plainly.", "not written by the time the app quits");
+        assert_eq!(
+            saved, "Write plainly.",
+            "not written by the time the app quits"
+        );
     });
 }
 
@@ -681,4 +684,32 @@ fn save_never_empties_a_file_it_could_not_show(cx: &mut gpui_kit::TestAppContext
     t.cx.update(|window, cx| view.update(cx, |v, cx| v.save_skill_file(window, cx)));
     t.pause();
     assert_eq!(std::fs::read(dir.join("logo.png")).unwrap(), before);
+}
+
+/// settings-12 (a): another pane and back, and another computer's settings arriving.
+#[gpui_kit::test]
+fn a_forms_text_stays_when_the_other_fields_are_made_afresh(cx: &mut gpui_kit::TestAppContext) {
+    let mut t = crate::workspace::tests::open(&[("one.tex", "one\n")], cx);
+    let (view, _) = own_skill(&mut t);
+    t.cx.update(|window, cx| {
+        view.update(cx, |v, cx| {
+            let area = v.areas.get("skill-file").cloned().unwrap();
+            area.update(cx, |a, cx| a.set_value("typed", window, cx));
+            v.show(Pane::Appearance, window, cx);
+            v.show(Pane::Skills, window, cx);
+            let arrived = v.settings().clone();
+            v.take_settings(arrived, cx);
+        });
+    });
+    t.pause();
+    let still = t.cx.read(|cx| view.read(cx).typed("skill-file", cx));
+    assert_eq!(still, "typed");
+    let unsaved = t.cx.read(|cx| view.read(cx).unsaved_skill_file(cx));
+    assert_eq!(unsaved, Some("my-skill/SKILL.md".into()));
+    // quitting stops and names it
+    let failed = t.cx.cx.update(crate::quit::flush_all);
+    assert_eq!(
+        failed,
+        [("my-skill/SKILL.md".into(), "Not saved".to_owned())]
+    );
 }
