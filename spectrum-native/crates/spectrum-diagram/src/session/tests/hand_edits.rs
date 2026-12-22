@@ -5,15 +5,15 @@ use super::*;
 use serde_json::json;
 
 /// A drawing as its file, opened.
-fn drawn(language: DiagramLanguage, pkg: Option<&str>, style: Value, model: Value) -> Session {
+fn drawn(language: DiagramLanguage, pkg: Option<&str>, style: &Value, model: &Value) -> Session {
     drawn_file(language, pkg, style, model, false)
 }
 
 fn drawn_file(
     language: DiagramLanguage,
     pkg: Option<&str>,
-    style: Value,
-    model: Value,
+    style: &Value,
+    model: &Value,
     crlf: bool,
 ) -> Session {
     let mut json =
@@ -80,12 +80,12 @@ fn lines_with(session: &Session, part: &str) -> usize {
 
 // ─── circuits ───
 
-fn circuit(elements: Value) -> Session {
+fn circuit(elements: &Value) -> Session {
     drawn(
         DiagramLanguage::Tikz,
         Some("circuitikz"),
-        json!({}),
-        json!({ "elements": elements, "junctions": [] }),
+        &json!({}),
+        &json!({ "elements": elements, "junctions": [] }),
     )
 }
 
@@ -166,7 +166,7 @@ fn undo_and_redo_keep_each_steps_hand_written_lines() {
 /// diagram-a-07
 #[test]
 fn a_sub_circuit_keeps_the_annotations_picked_with_its_parts() {
-    let mut session = circuit(json!([
+    let mut session = circuit(&json!([
         resistor(),
         { "id": "e2", "kind": "annotation", "shape": "rectangle",
           "points": [{ "x": -1, "y": 2 }, { "x": 10, "y": -9 }] }
@@ -182,7 +182,7 @@ fn a_sub_circuit_keeps_the_annotations_picked_with_its_parts() {
 /// diagram-a-08
 #[test]
 fn a_hand_written_line_inside_a_sub_circuit_is_kept() {
-    let mut session = circuit(json!([
+    let mut session = circuit(&json!([
         resistor(),
         { "id": "e2", "kind": "path", "type": "capacitor", "a": { "x": 20, "y": 0 },
           "b": { "x": 28, "y": 0 }, "label": { "text": "C_1" } }
@@ -206,7 +206,7 @@ fn a_hand_written_line_inside_a_sub_circuit_is_kept() {
 /// diagram-a-08: the lines stay in the block's definition, where they were typed.
 #[test]
 fn hand_written_lines_stay_where_they_were_typed_in_a_sub_circuit() {
-    let mut session = circuit(json!([
+    let mut session = circuit(&json!([
         resistor(),
         { "id": "e2", "kind": "path", "type": "capacitor", "a": { "x": 20, "y": 0 },
           "b": { "x": 28, "y": 0 }, "label": { "text": "C_1" } }
@@ -237,7 +237,7 @@ fn hand_written_lines_stay_where_they_were_typed_in_a_sub_circuit() {
 #[test]
 fn a_percent_sign_in_a_circuit_label_is_not_a_comment() {
     for value in ["±5%", "100 kΩ 5%"] {
-        let mut session = circuit(json!([resistor()]));
+        let mut session = circuit(&json!([resistor()]));
         set(&mut session, "e1", "value", value);
         let line = session
             .code()
@@ -282,7 +282,7 @@ fn a_turned_sub_circuit_prints_as_its_turned_parts() {
         { "id": "e3", "kind": "path", "type": "resistor", "a": { "part": "e1", "pin": "G" },
           "b": { "x": -8, "y": 3 }, "label": { "text": "R_1" } }
     ]);
-    let mut block = circuit(elements);
+    let mut block = circuit(&elements);
     let ids = ["e1".into(), "e2".into(), "e3".into()];
     let made = block.run(&ids, "group").unwrap();
     block.run(&made, "turn").unwrap();
@@ -381,17 +381,17 @@ fn a_commutative_diagrams_row_is_not_written_twice() {
 
 // ─── plots ───
 
-fn plot(series: Value) -> Session {
+fn plot(series: &Value) -> Session {
     drawn(
         DiagramLanguage::Tikz,
         Some("pgfplots"),
-        json!({}),
-        json!({ "series": series, "annotations": [] }),
+        &json!({}),
+        &json!({ "series": series, "annotations": [] }),
     )
 }
 
 fn parabola() -> Session {
-    plot(json!([{ "id": "s1", "expr": "x^2", "from": "0", "to": "3" }]))
+    plot(&json!([{ "id": "s1", "expr": "x^2", "from": "0", "to": "3" }]))
 }
 
 /// Every plot in the axis, and one axis.
@@ -426,13 +426,13 @@ fn an_axis_option_typed_by_hand_survives_a_title() {
 /// diagram-b-11
 #[test]
 fn small_numbers_in_a_plot_are_written_as_typed() {
-    let session = plot(json!([{ "id": "s1", "expr": "x^2", "from": "0", "to": "0.0005" }]));
+    let session = plot(&json!([{ "id": "s1", "expr": "x^2", "from": "0", "to": "0.0005" }]));
     assert!(
         session.code().contains("domain=0:0.0005"),
         "{}",
         session.code()
     );
-    let session = plot(json!([{ "id": "s1", "source": "signal", "signal": "sine",
+    let session = plot(&json!([{ "id": "s1", "source": "signal", "signal": "sine",
         "amplitude": "0.0002", "period": "0.0004", "from": "0", "to": "0.002" }]));
     assert!(!session.code().contains("x/0)"), "{}", session.code());
 }
@@ -440,7 +440,7 @@ fn small_numbers_in_a_plot_are_written_as_typed() {
 /// diagram-b-10
 #[test]
 fn every_field_a_series_shows_changes_the_plot() {
-    let mut session = plot(json!([{ "id": "s1", "source": "points", "points": "1, 2\n3, 4" }]));
+    let mut session = plot(&json!([{ "id": "s1", "source": "points", "points": "1, 2\n3, 4" }]));
     let id = ["s1".to_owned()];
     let fields = {
         let (studio, drawing) = (session.studio().unwrap(), session.drawing().unwrap());
@@ -474,8 +474,8 @@ fn beam(crlf: bool) -> Session {
     drawn_file(
         DiagramLanguage::Tikz,
         Some("structures"),
-        json!({ "figures": 3 }),
-        json!({
+        &json!({ "figures": 3 }),
+        &json!({
             "nodes": [
                 { "id": "A", "x": 0, "y": 0, "name": "A" },
                 { "id": "B", "x": 8, "y": 0, "name": "B" }
@@ -536,8 +536,8 @@ fn vectors() -> Session {
     drawn(
         DiagramLanguage::Tikz,
         Some("vectors"),
-        json!({}),
-        json!({
+        &json!({}),
+        &json!({
             "panels": [{ "id": "g1", "shift": 0 }],
             "points": [point("v1", "O", 0, 0), point("v2", "A", 4, 1), point("v3", "B", 1, 3)],
             "items": [{ "id": "i1", "kind": "vector", "a": "v1", "b": "v2" }]
@@ -584,8 +584,8 @@ fn two_boxes() -> Session {
     drawn(
         DiagramLanguage::Tikz,
         Some("tikz"),
-        json!({}),
-        json!({
+        &json!({}),
+        &json!({
             "boxes": [shape("n1", 0), shape("n2", 16)],
             "links": [{ "id": "e1", "from": "n1", "to": "n2", "fromSide": "r", "toSide": "l",
                 "route": "straight", "heads": "end" }]

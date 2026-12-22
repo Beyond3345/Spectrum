@@ -691,6 +691,12 @@ pub fn block_key(block: &str, key: &str) -> String {
     format!("{block}/{key}")
 }
 
+/// The key is of a line inside one of the model's blocks.
+fn in_block(model: &CircuitModel, key: &str) -> bool {
+    let name = key.split_once('/').map(|(name, _)| name);
+    name.is_some_and(|name| model.subcircuits.iter().any(|def| def.name == name))
+}
+
 /// The circuit as code. `raw`: lines [`super::parse`] kept, put back after the element each
 /// followed (`""`: before every element; an element that has gone: at the end).
 pub fn circuit_code(model: &CircuitModel, style: CircuitStyle, raw: &[RawBlock]) -> DiagramCode {
@@ -779,14 +785,9 @@ pub fn circuit_code(model: &CircuitModel, style: CircuitStyle, raw: &[RawBlock])
         }
     }
     // lines that followed something no longer drawn; a block's own are in its definition
-    let in_block = |key: &str| {
-        let name = key.split_once('/').map(|(name, _)| name);
-        name.is_some_and(|name| model.subcircuits.iter().any(|def| def.name == name))
-    };
     for block in raw {
         if let Anchor::In(key) = &block.anchor
-            && !placed.contains(key.as_str())
-            && !in_block(key)
+            && !(placed.contains(key.as_str()) || in_block(model, key))
         {
             body.push(block.text.trim_end_matches('\n').to_owned());
         }
