@@ -566,7 +566,7 @@ impl TableTool {
                             .font_weight(FontWeight::BOLD)
                             .child(column_label(c + 1)),
                     )
-                    .children(choices.iter().map(|letter| {
+                    .children(choices.iter().enumerate().map(|(k, letter)| {
                         let on = current == *letter;
                         let colour = if *letter == "S" { theme.green } else { tint };
                         let shown = match *letter {
@@ -577,7 +577,7 @@ impl TableTool {
                         let letter = (*letter).to_owned();
                         let selector = format!("align-{c}-{letter}");
                         div()
-                            .id(("align", c * 10 + shown.len()))
+                            .id(("align", c * 10 + k))
                             .debug_selector(|| selector)
                             .px(px(3.))
                             .rounded(px(4.))
