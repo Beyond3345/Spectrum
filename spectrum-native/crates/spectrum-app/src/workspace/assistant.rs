@@ -21,6 +21,7 @@ use spectrum_ui::{Tone, show_notice, tr, tr_fill};
 
 use super::WorkspaceView;
 use super::compile::slashed;
+use super::files::after_move;
 use crate::actions::{SuggestCompletion, ToggleAssistant};
 use crate::assistant::{AssistantEvent, AssistantPanel, Source, provider_source};
 
@@ -54,8 +55,6 @@ pub(super) struct Assistant {
     applying: VecDeque<(Entity<EditorView>, u64)>,
     /// Accepts from the review's E: the new text is selected to edit once it is in (AX3).
     edit_after: HashSet<u64>,
-    /// Editors whose Accept and Reject are followed, by file.
-    watched: HashMap<PathBuf, Subscription>,
     /// The compile after an Accept, watched for Fix with AI.
     fix_watch: Option<(u64, Subscription)>,
     pub(super) suggest: super::suggest::Suggest,
@@ -197,7 +196,6 @@ impl WorkspaceView {
             checkpointed: HashSet::new(),
             applying: VecDeque::new(),
             edit_after: HashSet::new(),
-            watched: HashMap::new(),
             fix_watch: None,
             suggest: super::suggest::Suggest::default(),
             _subscriptions: vec![subscription],
@@ -424,16 +422,39 @@ impl WorkspaceView {
                 e.go_to_line(line, cx);
             }
         });
-        a.watched
-            .entry(rel)
-            .or_insert_with(|| cx.subscribe_in(&editor, window, Self::on_hunk_event));
         a.panel.update(cx, |p, cx| {
             p.note_edits(answer, placed.edits.len(), placed.unplaced, &name, cx);
         });
         self.sync_review_count(cx);
     }
 
-    fn on_hunk_event(
+    /// A tab closed: the changes offered in it went with its editor.
+    pub(super) fn offers_closed(&mut self, rel: &Path, cx: &mut Context<Self>) {
+        let Some(a) = &mut self.assistant else {
+            return;
+        };
+        let gone: Vec<u64> = a
+            .offered
+            .iter()
+            .filter(|(_, o)| o.rel == rel)
+            .map(|(id, _)| *id)
+            .collect();
+        for id in gone {
+            a.settle(id, cx);
+        }
+        self.sync_review_count(cx);
+    }
+
+    /// A file or folder was renamed: the changes offered in it are listed under its new name.
+    pub(super) fn offers_renamed(&mut self, from: &Path, to: &Path) {
+        for o in self.assistant.iter_mut().flat_map(|a| a.offered.values_mut()) {
+            if let Some(now) = after_move(&o.rel, from, to) {
+                o.rel = now;
+            }
+        }
+    }
+
+    pub(super) fn on_hunk_event(
         &mut self,
         editor: &Entity<EditorView>,
         event: &HunkEvent,

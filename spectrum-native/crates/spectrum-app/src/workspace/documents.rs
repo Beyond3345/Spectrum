@@ -254,6 +254,8 @@ impl WorkspaceView {
             // the dirty mark on the tab
             cx.observe(&document, |_, _, cx| cx.notify()),
             cx.subscribe_in(&editor, window, Self::on_language_event),
+            // Accept and Reject on the Assistant's changes in it
+            cx.subscribe_in(&editor, window, Self::on_hunk_event),
             // a pasted or dropped image goes to Insert figure
             cx.subscribe_in(&editor, window, Self::on_image_event),
         ];
@@ -541,6 +543,7 @@ impl WorkspaceView {
         self.write_back_marks(ix, cx);
         self.doc_closed(ix);
         let closed = self.docs.remove(ix);
+        self.offers_closed(&closed.rel, cx);
         if self.open_file.as_ref() == Some(&closed.rel) {
             let next = self.docs.get(ix.min(self.docs.len().saturating_sub(1)));
             if let Some(next) = next.map(|d| d.rel.clone()) {
@@ -560,6 +563,7 @@ impl WorkspaceView {
                 doc.rel = now;
             }
         }
+        self.offers_renamed(from, to);
     }
 
     /// A change the watcher saw. An open file that changed is read again; one that went, alone or
