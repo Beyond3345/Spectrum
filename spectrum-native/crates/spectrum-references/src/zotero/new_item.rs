@@ -98,7 +98,7 @@ fn split_names(value: &str) -> Vec<String> {
                 let rest = &value[i..];
                 let trimmed = rest.trim_start();
                 if trimmed.len() >= 4
-                    && trimmed[..3].eq_ignore_ascii_case("and")
+                    && trimmed.as_bytes()[..3].eq_ignore_ascii_case(b"and")
                     && trimmed.as_bytes()[3].is_ascii_whitespace()
                 {
                     names.push(value[start..i].to_owned());
