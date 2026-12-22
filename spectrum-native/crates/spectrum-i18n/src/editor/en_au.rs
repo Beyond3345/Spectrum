@@ -147,6 +147,7 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::NothingToRename => "There’s nothing to rename here.",
         Key::NothingRenamed => "Nothing was renamed: {error}",
         Key::RenameCheckpointFailed => "its checkpoint couldn’t be saved ({error})",
+        Key::RenameTextChanged => "a file it changes was edited or closed meanwhile. Try again",
         Key::Renamed => "Renamed",
         Key::RenamedOnePlace => "1 place in 1 file.",
         Key::RenamedPlacesOneFile => "{places} places in 1 file.",

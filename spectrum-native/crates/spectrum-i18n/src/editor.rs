@@ -284,6 +284,8 @@ crate::area! {
         NothingRenamed,
         /// Why nothing was renamed: the checkpoint.
         RenameCheckpointFailed,
+        /// Why nothing was renamed: a file in it was closed or typed in meanwhile.
+        RenameTextChanged,
         /// The notice after a rename.
         Renamed,
         /// That notice's detail: one place.

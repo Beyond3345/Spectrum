@@ -10,7 +10,7 @@ use gpui_kit::{
     AnyElement, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Styled as _,
     Subscription, Window, div, px,
 };
-use spectrum_editor::{EditKind, Transaction};
+use spectrum_editor::{EditKind, SharedDocument, Transaction};
 use spectrum_lsp::lsp_types::{TextEdit, Uri};
 use spectrum_theme::SpectrumTheme;
 use spectrum_ui::i18n::editor::Key as T;
@@ -28,36 +28,43 @@ pub(super) struct RenameSheet {
     _subscription: Subscription,
 }
 
-/// What the server asked to change in one closed file: its new text, and its old to put back.
+/// A closed file the rename changed, and its old text to put back.
+#[derive(Debug)]
 struct Written {
     abs: PathBuf,
     old: String,
 }
 
-/// Writes every closed file's new text; on a failure, puts back the ones written and says why.
-fn write_all(changes: Vec<(PathBuf, Vec<TextEdit>)>) -> Result<usize, String> {
-    let mut written: Vec<Written> = Vec::new();
-    let undo = |written: &[Written]| {
-        for w in written {
-            let _ = spectrum_core::write_atomic(&w.abs, w.old.as_bytes());
+/// An open file's text as the server was asked about it: its positions fit this version only.
+type Asked = (Entity<SharedDocument>, u64);
+
+fn put_back(written: &[Written]) {
+    for w in written {
+        if let Err(err) = spectrum_core::write_atomic(&w.abs, w.old.as_bytes()) {
+            tracing::error!(file = %w.abs.display(), %err, "a rename wasn't undone");
         }
-    };
+    }
+}
+
+/// Writes every closed file's new text; on a failure, puts back the ones written and says why.
+fn write_all(changes: Vec<(PathBuf, Vec<TextEdit>)>) -> Result<Vec<Written>, String> {
+    let mut written: Vec<Written> = Vec::new();
     for (abs, edits) in changes {
         let old = match std::fs::read_to_string(&abs) {
             Ok(old) => old,
             Err(err) => {
-                undo(&written);
+                put_back(&written);
                 return Err(format!("{}: {err}", abs.display()));
             }
         };
         let new = apply_text_edits(&old, &edits);
         if let Err(err) = spectrum_core::write_atomic(&abs, new.as_bytes()) {
-            undo(&written);
+            put_back(&written);
             return Err(format!("{}: {err}", abs.display()));
         }
         written.push(Written { abs, old });
     }
-    Ok(written.len())
+    Ok(written)
 }
 
 impl WorkspaceView {
@@ -142,12 +149,13 @@ impl WorkspaceView {
         };
         let server = server.clone();
         let at = position(self.docs[ix].document.read(cx).buffer(), offset);
+        let asked = self.asked_texts(cx);
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
             let answer = spawn_tokio(async move { server.rename(&uri, at, &name).await }).await;
             let _ = this.update_in(cx, |this, window, cx| match answer {
                 Ok(Ok(Some(edit))) => {
-                    this.apply_rename(workspace_changes(edit), label, window, cx);
+                    this.apply_rename(workspace_changes(edit), asked, label, window, cx);
                 }
                 Ok(Ok(None)) => this.rename_failed(tr(cx, T::NothingToRename).into(), cx),
                 Ok(Err(err)) => this.rename_failed(err.to_string(), cx),
@@ -165,11 +173,20 @@ impl WorkspaceView {
         cx.notify();
     }
 
+    fn asked_texts(&self, cx: &gpui_kit::App) -> Vec<Asked> {
+        self.docs
+            .iter()
+            .map(|d| (d.document.clone(), d.document.read(cx).document().version()))
+            .collect()
+    }
+
     /// Saves the open files and a "Before rename" checkpoint (2.8 renamed nothing without it),
-    /// then writes the closed files and edits the open ones.
+    /// then writes the closed files and edits the open ones. An open file closed or typed in since
+    /// the server was `asked` stops it: nothing is renamed.
     fn apply_rename(
         &mut self,
         changes: Vec<(Uri, Vec<TextEdit>)>,
+        asked: Vec<Asked>,
         label: String,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -182,7 +199,7 @@ impl WorkspaceView {
                 continue;
             };
             match self.doc_index(&rel) {
-                Some(ix) => open.push((ix, edits)),
+                Some(ix) => open.push((self.docs[ix].document.clone(), edits)),
                 None => closed.push((self.root.join(&rel), edits)),
             }
         }
@@ -211,13 +228,39 @@ impl WorkspaceView {
                 })
                 .await;
             let _ = this.update_in(cx, |this, window, cx| {
-                if let Err(err) = written {
-                    this.rename_failed(tr_fill(cx, T::NothingRenamed, &[("error", &err)]), cx);
-                    return;
-                }
+                let editors: Option<Vec<_>> = open
+                    .into_iter()
+                    .map(|(document, edits)| {
+                        let (_, version) = asked.iter().find(|(d, _)| *d == document)?;
+                        let doc = this.docs.iter().find(|d| d.document == document)?;
+                        (document.read(cx).document().version() == *version)
+                            .then(|| (doc.editor.clone(), edits))
+                    })
+                    .collect();
+                let editors = match (written, editors) {
+                    (Ok(_), Some(editors)) => Ok(editors),
+                    (Ok(written), None) => {
+                        put_back(&written);
+                        Err(tr(cx, T::RenameTextChanged).to_owned())
+                    }
+                    (Err(err), _) => Err(err),
+                };
+                let editors = match editors {
+                    Ok(editors) => editors,
+                    Err(err) => {
+                        let why = tr_fill(cx, T::NothingRenamed, &[("error", &err)]);
+                        if this.lang.rename.is_none() {
+                            // the sheet was dismissed: a notice says it
+                            let notice = spectrum_core::UserNotice::new(why, "");
+                            show_notice(window, cx, &notice, Tone::Error);
+                        } else {
+                            this.rename_failed(why, cx);
+                        }
+                        return;
+                    }
+                };
                 // the closed files are safely written: the open ones change in the editor
-                for (ix, edits) in open {
-                    let editor = this.docs[ix].editor.clone();
+                for (editor, edits) in editors {
                     editor.update(cx, |editor, cx| {
                         let edits = editor_edits(editor.document().read(cx).buffer(), &edits);
                         let selections = editor.selections().clone();
@@ -333,8 +376,73 @@ mod tests {
         let result = write_all(vec![(a.clone(), vec![edit(0, 7, 10)]), (missing, vec![])]);
         assert!(result.is_err());
         assert_eq!(std::fs::read_to_string(&a).unwrap(), "\\label{old}\r\n");
-        assert_eq!(write_all(vec![(a.clone(), vec![edit(0, 7, 10)])]), Ok(1));
+        let written = write_all(vec![(a.clone(), vec![edit(0, 7, 10)])]);
+        assert_eq!(written.map(|w| w.len()), Ok(1));
         // CRLF stays CRLF
         assert_eq!(std::fs::read_to_string(&a).unwrap(), "\\label{new}\r\n");
+    }
+
+    /// workspace-16: `meanwhile` happens while the checkpoint is made.
+    fn renamed(
+        cx: &mut gpui_kit::TestAppContext,
+        meanwhile: impl FnOnce(&mut crate::workspace::tests::Loop<'_>),
+    ) -> [String; 3] {
+        use std::path::Path;
+        let mut t = crate::workspace::tests::open(
+            &[
+                ("one.tex", "\\ref{old}\n"),
+                ("two.tex", "\\ref{old}\n"),
+                ("three.tex", "\\ref{old}\n"),
+            ],
+            cx,
+        );
+        t.update(|w, window, cx| w.close_tab(Path::new("three.tex"), window, cx));
+        let changes = ["two.tex", "three.tex"].map(|rel| {
+            let uri = spectrum_lsp::file_uri(&t.root.join(rel)).unwrap();
+            let at = |character| spectrum_lsp::lsp_types::Position { line: 0, character };
+            let edit = TextEdit {
+                range: spectrum_lsp::lsp_types::Range {
+                    start: at(5),
+                    end: at(8),
+                },
+                new_text: "new".into(),
+            };
+            (uri, vec![edit])
+        });
+        t.update(|w, window, cx| {
+            let asked = w.asked_texts(cx);
+            w.apply_rename(changes.into(), asked, "Rename".into(), window, cx);
+        });
+        meanwhile(&mut t);
+        for _ in 0..50 {
+            t.cx.run_until_parked();
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        t.pause();
+        ["one.tex", "two.tex", "three.tex"].map(|rel| t.disk(rel))
+    }
+
+    #[gpui_kit::test]
+    fn a_rename_reaches_open_and_closed_files(cx: &mut gpui_kit::TestAppContext) {
+        assert_eq!(
+            renamed(cx, |_| {}),
+            ["\\ref{old}\n", "\\ref{new}\n", "\\ref{new}\n"]
+        );
+    }
+
+    #[gpui_kit::test]
+    fn a_tab_closed_during_a_rename_changes_no_other_file(cx: &mut gpui_kit::TestAppContext) {
+        let close = |t: &mut crate::workspace::tests::Loop<'_>| {
+            t.update(|w, window, cx| w.close_tab(std::path::Path::new("two.tex"), window, cx));
+        };
+        assert_eq!(renamed(cx, close), ["\\ref{old}\n"; 3], "nothing renamed");
+    }
+
+    #[gpui_kit::test]
+    fn typing_during_a_rename_stops_it(cx: &mut gpui_kit::TestAppContext) {
+        assert_eq!(
+            renamed(cx, |t| t.type_in("two.tex", "typed ")),
+            ["\\ref{old}\n", "typed \\ref{old}\n", "\\ref{old}\n"]
+        );
     }
 }

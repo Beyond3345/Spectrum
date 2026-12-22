@@ -148,6 +148,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::NothingToRename => "這裡沒有可重新命名的項目。",
         Key::NothingRenamed => "沒有重新命名任何項目：{error}",
         Key::RenameCheckpointFailed => "無法儲存檢查點（{error}）",
+        Key::RenameTextChanged => "要修改的檔案在這段時間被編輯或關閉了，請再試一次",
         Key::Renamed => "已重新命名",
         Key::RenamedOnePlace => "1 個檔案中的 1 處。",
         Key::RenamedPlacesOneFile => "1 個檔案中的 {places} 處。",
