@@ -333,11 +333,14 @@ impl WorkspaceView {
         };
         let store = self.synctex.clone().filter(|_| markup(&doc) == "latex");
         let lines = self.pdf.read(cx).page_lines(page);
+        let frame = self.pdf.read(cx).page_frame(page);
         let sources = self.sources_like(&doc, cx);
         let name = slashed(&doc);
         cx.spawn_in(window, async move |this, cx| {
             let hit = match store {
                 Some(store) => {
+                    // SyncTeX counts on the sheet TeX set, before the page was turned or cropped
+                    let (x, y) = frame.await.map_or((x, y), |f| f.to_tex(x, y));
                     cx.background_executor()
                         .spawn(async move {
                             store
@@ -439,9 +442,24 @@ impl WorkspaceView {
                         store.view(&doc_name, &file_name, i64::try_from(line).unwrap_or(0) + 1)
                     })
                     .await;
+                let boxes = match boxes {
+                    Ok(boxes) => {
+                        let mut placed = Vec::new();
+                        for b in boxes.iter().map(page_box) {
+                            let frame =
+                                this.read_with(cx, |this, cx| this.pdf.read(cx).page_frame(b.page));
+                            let frame = match frame {
+                                Ok(frame) => frame.await,
+                                Err(_) => None,
+                            };
+                            placed.push(frame.map_or(b, |f| f.from_tex(&b)));
+                        }
+                        Ok(placed)
+                    }
+                    Err(err) => Err(err),
+                };
                 let _ = this.update_in(cx, |this, window, cx| match boxes {
                     Ok(boxes) => {
-                        let boxes = boxes.iter().map(page_box).collect();
                         this.jump_notice = None;
                         this.pdf
                             .update(cx, |pdf, cx| pdf.pulse(boxes, colour, hold, cx));

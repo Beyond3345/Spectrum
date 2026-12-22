@@ -97,7 +97,7 @@ fn scale_of(matrix: &PdfMatrix) -> f32 {
 const DEEPEST: u8 = 8;
 
 struct Reader<'a> {
-    height: f32,
+    frame: crate::frame::PageFrame,
     text: Option<PdfPageText<'a>>,
     marks: Vec<PageMark>,
 }
@@ -106,7 +106,7 @@ impl Reader<'_> {
     /// A point of an object under `matrix`, from the page's top left.
     fn at(&self, matrix: &PdfMatrix, x: PdfPoints, y: PdfPoints) -> (f32, f32) {
         let (x, y) = matrix.apply_to_points(x, y);
-        (x.value, self.height - y.value)
+        self.frame.point(x.value, y.value)
     }
 
     fn object(&mut self, object: &PdfPageObject<'_>, outer: &PdfMatrix, depth: u8) {
@@ -175,13 +175,13 @@ impl Reader<'_> {
             if text.trim().is_empty() {
                 return;
             }
-            let bounds = bounds.transform(*outer);
+            let drawn = self.frame.rect(0, &bounds.transform(*outer).to_rect());
             self.marks.push(PageMark::Text(PageWord {
                 text,
-                x: bounds.left().value,
-                y: self.height - bounds.top().value,
-                width: bounds.width().value,
-                height: bounds.height().value,
+                x: drawn.x,
+                y: drawn.y,
+                width: drawn.width,
+                height: drawn.height,
                 size: word.scaled_font_size().value * scale_of(outer),
                 colour: word.fill_color().map_or([0, 0, 0, 255], rgba),
             }));
@@ -203,7 +203,7 @@ impl Reader<'_> {
 pub(crate) fn read(loaded: &PdfPage<'_>, page: u32) -> Result<PageVectors, PdfError> {
     let (width, height) = (loaded.width().value, loaded.height().value);
     let mut reader = Reader {
-        height,
+        frame: crate::frame::frame(loaded, page as usize)?,
         // a page without text still reads its paths
         text: loaded.text().ok(),
         marks: Vec::new(),

@@ -25,7 +25,9 @@ the crate; the ledger links here.
   (tiles in view ± half a view, nearest first); `Zoom::stepped(scale, n)` (×1.1, 2.8's).
 - `PdfPanel::new(window, cx)`: `.open(path)` (also reloads, no flash), `.set_page_colour`, `.set_zoom`/`.zoom()`,
   `.page() -> Option<(page, count)>`, `.cache_bytes()`, `.release_textures(cx)` (call when hidden/minimised).
-  `.path()`, `.page_lines(page) -> Option<Future<Result<Vec<TextLine>>>>`, `.pulse(Vec<PageBox>, colour, hold, cx)`
+  `.path()`, `.page_lines(page) -> Option<Future<Result<Vec<TextLine>>>>`,
+  `.page_frame(page) -> Future<Option<PageFrame>>` (`to_tex`, `from_tex`: between SyncTeX's sheet and the page as
+  it is turned and cropped; also `PdfEngine::frame`; every box this crate gives is already on the page as drawn), `.pulse(Vec<PageBox>, colour, hold, cx)`
   (scrolls to the first box, holds, fades over 0.5 s; no boxes clears it), `.pulsing()`.
   `PdfPanelEvent::{Loaded { pages }, Failed(PdfError), ZoomChanged(Zoom), DoubleClicked { page, x, y }}` (page 0-based,
   points from its top left). Actions (`pdf`): ZoomIn, ZoomOut,

@@ -443,6 +443,16 @@ impl PdfPanel {
         Some(engine.lines(self.shown.as_ref()?.id, page as u32))
     }
 
+    /// How a page (0-based) is turned and cropped; `None` with no PDF, or a page that can't be read.
+    pub fn page_frame(
+        &self,
+        page: usize,
+    ) -> impl Future<Output = Option<crate::PageFrame>> + Send + use<> {
+        let frame = self.engine.as_ref().ok().zip(self.shown.as_ref());
+        let frame = frame.map(|(engine, doc)| engine.frame(doc.id, page as u32));
+        async move { frame?.await.ok() }
+    }
+
     /// Scrolls to the first of `boxes` and marks them all in `colour` for `hold`, then lets them
     /// fade: where a line of the source landed (SyncTeX's forward jump). No boxes clears it.
     pub fn pulse(

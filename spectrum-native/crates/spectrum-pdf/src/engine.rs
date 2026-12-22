@@ -143,6 +143,11 @@ enum Job {
         u32,
         oneshot::Sender<Result<crate::vectors::PageVectors, PdfError>>,
     ),
+    Frame(
+        DocId,
+        u32,
+        oneshot::Sender<Result<crate::frame::PageFrame, PdfError>>,
+    ),
     Close(DocId),
 }
 
@@ -251,6 +256,17 @@ impl PdfEngine {
     ) -> impl Future<Output = Result<Vec<Bitmap>, PdfError>> + Send + 'static {
         let (reply, answer) = oneshot::channel();
         let _ = self.jobs.send(Job::Render(request, reply));
+        async move { answer.await.map_err(|_| PdfError::Closed)? }
+    }
+
+    /// How a page (0-based) is turned and cropped, for places SyncTeX gives or is asked about.
+    pub fn frame(
+        &self,
+        doc: DocId,
+        page: u32,
+    ) -> impl Future<Output = Result<crate::frame::PageFrame, PdfError>> + Send + use<> {
+        let (reply, answer) = oneshot::channel();
+        let _ = self.jobs.send(Job::Frame(doc, page, reply));
         async move { answer.await.map_err(|_| PdfError::Closed)? }
     }
 
@@ -466,7 +482,7 @@ fn actor(library: &Path, queue: &Receiver<Job>, ready: oneshot::Sender<Result<()
                         page: page + 1,
                         detail: d,
                     })?;
-                    Ok(crate::nav::links(doc, &loaded, page as usize))
+                    crate::nav::links(doc, &loaded, page as usize)
                 });
                 let _ = reply.send(result);
             }
@@ -484,6 +500,19 @@ fn actor(library: &Path, queue: &Receiver<Job>, ready: oneshot::Sender<Result<()
                     }
                     out.truncate(MAX_MATCHES);
                     Ok(out)
+                });
+                let _ = reply.send(result);
+            }
+            Job::Frame(id, page, reply) => {
+                if reply.is_canceled() {
+                    continue;
+                }
+                let result = docs.get(&id).ok_or(PdfError::Closed).and_then(|doc| {
+                    let loaded = load_page(doc, page, |d| PdfError::Text {
+                        page: page + 1,
+                        detail: d,
+                    })?;
+                    crate::frame::frame(&loaded, page as usize)
                 });
                 let _ = reply.send(result);
             }
@@ -559,22 +588,21 @@ fn lines(doc: &PdfDocument<'_>, page: u32) -> Result<Vec<TextLine>, PdfError> {
         page: page + 1,
         detail,
     };
-    let index = i32::try_from(page).map_err(|e| fail(e.to_string()))?;
-    let page = doc.pages().get(index).map_err(|e| fail(e.to_string()))?;
-    let height = page.height().value;
+    let index = page as usize;
+    let page = load_page(doc, page, fail)?;
+    let frame = crate::frame::frame(&page, index)?;
     let text = page.text().map_err(|e| fail(e.to_string()))?;
     let runs = text
         .segments()
         .iter()
         .map(|segment| {
-            let bounds = segment.bounds();
+            let drawn = frame.rect(index, &segment.bounds());
             TextLine {
                 text: segment.text(),
-                x: bounds.left().value,
-                // PDF's y runs up from the page's foot
-                y: height - bounds.top().value,
-                width: bounds.width().value,
-                height: bounds.height().value,
+                x: drawn.x,
+                y: drawn.y,
+                width: drawn.width,
+                height: drawn.height,
             }
         })
         .collect();

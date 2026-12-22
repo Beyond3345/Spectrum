@@ -303,3 +303,131 @@ fn reads_a_tikz_figures_paths_and_text_y_down() {
     let (x, y) = (word("x").unwrap(), word("y").unwrap());
     assert!(y.y < x.y && (x.size - 10.9091).abs() < 0.01);
 }
+
+/// compile-06: on turned and cropped pages, the letters, links, matches and places are where the page is drawn.
+#[test]
+fn turned_and_cropped_pages_have_their_text_where_it_is_drawn() {
+    use spectrum_pdf::{LinkTarget, PageBox};
+    let Some(engine) = engine() else { return };
+    let doc = block_on(engine.open(fixture().with_file_name("turned.pdf"))).unwrap();
+    let inside = |b: &PageBox, x: f32, y: f32, slack: f32| {
+        x >= b.x - slack
+            && x <= b.x + b.width + slack
+            && y >= b.y - slack
+            && y <= b.y + b.height + slack
+    };
+    let found = block_on(engine.search(doc.id, "zebra")).unwrap();
+    assert_eq!(found.len(), 5);
+    let outline = block_on(engine.outline(doc.id)).unwrap();
+    for page in 0..5u32 {
+        let index = page as usize;
+        let request = full(&doc, page, 2., PageColour::White);
+        let drawn = block_on(engine.render(request)).unwrap().remove(0);
+        let mut ink = Vec::new();
+        for y in 0..drawn.rect.height {
+            for x in 0..drawn.rect.width {
+                if pixel(&drawn.bgra, drawn.rect.width, x, y)
+                    .iter()
+                    .all(|c| *c < 90)
+                {
+                    ink.push((x as f32 / 2., y as f32 / 2.));
+                }
+            }
+        }
+        assert!(ink.len() > 200, "page {page}");
+        let letters = block_on(engine.letters(doc.id, page)).unwrap();
+        let boxes: Vec<PageBox> = letters.iter().filter_map(|(_, b)| *b).collect();
+        let missed = ink
+            .iter()
+            .filter(|(x, y)| !boxes.iter().any(|b| inside(b, *x, *y, 1.)))
+            .count();
+        assert_eq!(
+            missed,
+            0,
+            "page {page}: ink of {} outside every letter",
+            ink.len()
+        );
+        // the word marked has ink all through it
+        let word = found[index][0];
+        assert_eq!(word.page, index);
+        let marked = ink
+            .iter()
+            .filter(|(x, y)| inside(&word, *x, *y, 0.))
+            .count();
+        assert!(marked > 60, "page {page}: {marked} in {word:?}");
+        let lines = block_on(engine.lines(doc.id, page)).unwrap();
+        let line = lines.iter().find(|l| l.text.contains("zebra")).unwrap();
+        let middle = word.y + word.height / 2.;
+        assert!(
+            line.y <= middle && middle <= line.y + line.height,
+            "page {page}: {line:?}"
+        );
+        // the bookmark goes to its heading (LaTeX itself writes a wrong place for one in a \parbox, as on page 5)
+        if page == 4 {
+            continue;
+        }
+        let heading = lines
+            .iter()
+            .find(|l| l.text.contains(&outline[index].title))
+            .unwrap();
+        let y = outline[index].target.unwrap().y.unwrap();
+        assert!(
+            (heading.y - y).abs() < 25.,
+            "page {page}: {y} for {heading:?}"
+        );
+    }
+    // the link is on the number it is made of, and goes to its heading
+    let links = block_on(engine.links(doc.id, 1)).unwrap();
+    let [link] = links.as_slice() else {
+        panic!("{links:?}")
+    };
+    let letters = block_on(engine.letters(doc.id, 1)).unwrap();
+    let number = letters
+        .iter()
+        .rfind(|(c, b)| *c == '1' && b.is_some_and(|b| b.x < 400.))
+        .and_then(|(_, b)| *b)
+        .unwrap();
+    assert!(
+        inside(
+            &link.area,
+            number.x + number.width / 2.,
+            number.y + number.height / 2.,
+            0.
+        ),
+        "{link:?} {number:?}"
+    );
+    assert!(matches!(link.target, LinkTarget::Page(t) if t.page == 0));
+
+    // SyncTeX counts on the sheet TeX set: the turned page's top left is its foot, the cropped one's is cut off
+    let near = |a: (f32, f32), b: (f32, f32)| (a.0 - b.0).abs() < 0.1 && (a.1 - b.1).abs() < 0.1;
+    let tall = 595.28;
+    for (page, at) in [
+        (0, (51., 60.)),
+        (1, (60., tall - 51.)),
+        (3, (91., tall - 580. + 60.)),
+    ] {
+        let frame = block_on(engine.frame(doc.id, page)).unwrap();
+        assert!(
+            near(frame.to_tex(51., 60.), at),
+            "{:?}",
+            frame.to_tex(51., 60.)
+        );
+        let back = frame.from_tex(&PageBox {
+            page: page as usize,
+            x: at.0,
+            y: at.1,
+            width: 10.,
+            height: 0.,
+        });
+        let turned = page == 1;
+        assert!(near((back.x, back.y), (51., 60.)), "{back:?}");
+        assert!(near(
+            (back.width, back.height),
+            if turned { (0., 10.) } else { (10., 0.) }
+        ));
+    }
+    engine.close(doc.id);
+    let facts = block_on(engine.facts(fixture().with_file_name("turned.pdf"))).unwrap();
+    let outside: Vec<bool> = facts.pages.iter().map(|p| p.outside).collect();
+    assert_eq!(outside[..3], [false; 3]);
+}
