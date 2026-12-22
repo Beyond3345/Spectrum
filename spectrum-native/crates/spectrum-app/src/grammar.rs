@@ -288,6 +288,8 @@ pub struct GrammarPanel {
     coverage: Vec<Coverage>,
     /// Edited during a check whose results were mapped onto the text as it now is.
     changed: bool,
+    /// The edits made while a check runs: its results are for the text before them.
+    during: Vec<Change>,
     active: Option<usize>,
     /// The checked file's text, for the sentence around each issue.
     document: Option<Entity<SharedDocument>>,
@@ -313,6 +315,7 @@ impl GrammarPanel {
             issues: Vec::new(),
             coverage: Vec::new(),
             changed: false,
+            during: Vec::new(),
             active: None,
             document: None,
             style: false,
@@ -358,12 +361,14 @@ impl GrammarPanel {
         self.issues.clear();
         self.coverage.clear();
         self.changed = false;
+        self.during.clear();
         self.active = None;
         cx.notify();
     }
 
     pub fn finish(&mut self, result: GrammarResult, changed: bool, cx: &mut Context<Self>) {
         self.issues = result.issues;
+        follow(&mut self.issues, &std::mem::take(&mut self.during));
         self.coverage = result.coverage;
         self.changed = changed;
         self.state = State::Done;
@@ -377,6 +382,9 @@ impl GrammarPanel {
 
     /// The checked file was edited.
     pub fn follow(&mut self, changes: &[Change], cx: &mut Context<Self>) {
+        if matches!(self.state, State::Checking { .. }) {
+            self.during.extend_from_slice(changes);
+        }
         follow(&mut self.issues, changes);
         cx.notify();
     }
