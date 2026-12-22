@@ -110,8 +110,10 @@ impl Running {
             terminate_group(pid);
         }
         if let Some(watchdog) = self.watchdog.take() {
-            tokio::spawn(async move {
-                tokio::time::sleep(grace).await;
+            // a thread, not a task: a session is also dropped on the window's thread, which has no runtime;
+            // if none can start, the watchdog is dropped, and kills, at once
+            let _ = std::thread::Builder::new().spawn(move || {
+                std::thread::sleep(grace);
                 drop(watchdog);
             });
         }
