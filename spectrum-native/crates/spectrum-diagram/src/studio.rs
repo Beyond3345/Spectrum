@@ -384,6 +384,13 @@ pub trait Studio: Send + Sync {
         context: &CodeContext,
     ) -> Result<DiagramCode, StudioError>;
 
+    /// Hand-written lines are kept as the difference from the picture the drawing writes by itself
+    /// (`studios::kit::handwork`), so the frame moves them onto the new picture when the drawing
+    /// changes. `false` for a studio whose raw blocks follow its own anchors.
+    fn keeps_differences(&self) -> bool {
+        false
+    }
+
     /// Code back onto the canvas. `picture` is the standalone document's body for TikZ (between
     /// `\begin{document}` and `\end{document}`) and the whole text for Typst and Mermaid.
     /// `current`: the drawing shown now, for what code doesn't say (a text box's size).

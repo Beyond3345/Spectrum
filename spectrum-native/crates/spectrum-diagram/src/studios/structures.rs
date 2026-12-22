@@ -90,6 +90,10 @@ fn solved(drawing: &Drawing) -> String {
 }
 
 impl Studio for Structures {
+    fn keeps_differences(&self) -> bool {
+        true
+    }
+
     fn id(&self) -> StudioId {
         StudioId::Structures
     }

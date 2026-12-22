@@ -15,6 +15,7 @@ use crate::studio::{
     Anchor, CodeContext, FieldKind, FieldValue, ParseError, RawBlock, Studio, Studios,
     frame_version, raw_lines,
 };
+use crate::studios::kit::handwork::{carried, picture_of};
 use crate::units::UnitWriter;
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -293,6 +294,25 @@ impl Session {
         self.changed = true;
     }
 
+    /// Before the drawing becomes `next`: lines kept as the difference from the picture it writes
+    /// by itself are moved onto the picture `next` writes, so a line changed by hand follows the
+    /// drawing's line and isn't written beside it.
+    fn carry(&mut self, studio: &dyn Studio, next: &Drawing) {
+        let kept = |block: &RawBlock| matches!(block.anchor, Anchor::In(_));
+        if !studio.keeps_differences() || !self.raw.iter().any(kept) {
+            return;
+        }
+        // ponytail: the picture is written three times a change while hand edits are kept; keep
+        // the last own picture beside `raw` if a drag over a large structure ever stutters
+        let own = |drawing: &Drawing| {
+            let code = studio.to_code(drawing, &[], &self.context).ok()?;
+            Some(picture_of(&code.body))
+        };
+        if let (Some(before), Some(after)) = (self.drawing.as_ref().and_then(own), own(next)) {
+            self.raw = carried(&before, &after, &self.raw);
+        }
+    }
+
     /// A change to the drawing from the canvas, the inspector or a menu: `change` says whether it
     /// changed anything. Refused while the code doesn't read back.
     fn edit<R>(
@@ -305,6 +325,7 @@ impl Session {
         let studio = self.studio.clone()?;
         let mut drawing = self.drawing.clone()?;
         let done = change(studio.as_ref(), &mut drawing)?;
+        self.carry(studio.as_ref(), &drawing);
         self.drawing = Some(drawing);
         self.rewrite();
         Some(done)

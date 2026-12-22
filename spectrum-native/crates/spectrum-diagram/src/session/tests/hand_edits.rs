@@ -534,3 +534,55 @@ fn indenting_a_flowcharts_lines_leaves_it_on_the_canvas() {
     session.reparse();
     assert_eq!(session.scene().items.len(), boxes);
 }
+
+// ─── a line changed by hand, then by the canvas ───
+
+/// diagram-a-15, diagram-b-09, diagram-b-23: what was typed into a line stays in it when the
+/// canvas changes the same line, and the line is there once.
+#[test]
+fn what_was_typed_into_a_line_stays_when_the_canvas_changes_the_line() {
+    let mut session = starter("commutative-square");
+    typed(
+        &mut session,
+        "\\arrow[r, \"f\"]",
+        "\\arrow[r, \"f\" description]",
+    );
+    set(&mut session, "c2", "text", "B'");
+    let row = "A \\arrow[r, \"f\" description] \\arrow[d, \"g\"'] & B' \\arrow[d, \"h\"] \\\\\n";
+    assert!(session.code().contains(row), "{}", session.code());
+
+    let mut session = parabola();
+    typed(&mut session, "samples=100", "samples=100, very thick");
+    set(&mut session, "s1", "expr", "x^3");
+    let plot = "\\addplot+[domain=0:3, samples=100, very thick, no markers] {x^3};\n";
+    assert!(session.code().contains(plot), "{}", session.code());
+    typed(&mut session, "grid=major", "grid=major, clip=false");
+    assert!(session.set_style("title", &FieldValue::Text("T".into())));
+    let code = session.code();
+    assert!(code.contains("title={T}") && code.contains("clip=false") && code.contains(plot));
+
+    let mut session = vectors();
+    typed(
+        &mut session,
+        "\\coordinate (A) at (4,1);",
+        "\\coordinate (A) at (-3, .5);",
+    );
+    typed(
+        &mut session,
+        "\\draw[->] (O) -- (A);",
+        "% mine\n  \\draw[->, red] (O) -- (A);",
+    );
+    moved(&mut session, "v2", 4., 0.);
+    set(&mut session, "v2", "name", "Z");
+    let code = session.code();
+    assert!(code.contains("\\coordinate (Z) at (1, .5);\n"), "{code}");
+    assert!(code.contains("% mine\n  \\draw[->, red] (O) -- (Z);\n"));
+    // the vector goes, the note typed above it stays, and the code still reads back
+    assert!(session.remove(&["i1".into()]));
+    assert_eq!(lines_with(&session, "(O) -- "), 0, "{}", session.code());
+    assert_eq!(lines_with(&session, "% mine"), 1);
+    let written = session.code().to_owned();
+    session.reparse();
+    assert_eq!(session.code(), written);
+    assert!(session.can_draw());
+}

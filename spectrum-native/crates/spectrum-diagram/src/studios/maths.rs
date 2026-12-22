@@ -46,6 +46,10 @@ fn is_form(drawing: &Drawing) -> bool {
 }
 
 impl Studio for Maths {
+    fn keeps_differences(&self) -> bool {
+        true
+    }
+
     fn id(&self) -> StudioId {
         StudioId::Maths
     }

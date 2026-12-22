@@ -28,7 +28,10 @@ the crate; the ledger links here.
   Vec<PaletteGroup { label, parts: Vec<Part { tool, label, glyph, aliases }> }>`, `gesture(&mut drawing, &Gesture)`,
   `inspector(drawing, selection) -> Option<Inspector { title, fields }>`, `set_field`, `style_fields` / `set_style`
   (the header's Style; shown in the inspector while nothing is selected), `status(drawing) -> Option<String>` (a line at
-  the inspector's foot: Structures' "Live solver: …"), `copy` / `paste` / `remove`. Every method is pure; the frame does the rest.
+  the inspector's foot: Structures' "Live solver: …"), `copy` / `paste` / `remove`, `keeps_differences()` (`true`
+  when its raw blocks are `kit::handwork`'s difference from the picture the drawing writes: the frame then moves them
+  onto the new picture at every canvas change, so a line changed by hand follows the drawing's line and keeps what
+  was typed into it). Every method is pure; the frame does the rest.
   `Field { id, label, kind: FieldKind::{Text, Value, Number, Choice, Toggle}, value: FieldValue }`: names and letters
   are `Text` fields (editable, their defaults from `ComposerDefaults::from_settings`), typed values are `Value`
   (siunitx by default). `Studios::{new, get, for_drawing, recognise}`, `frame_version(drawing)`, `StudioId::{name,

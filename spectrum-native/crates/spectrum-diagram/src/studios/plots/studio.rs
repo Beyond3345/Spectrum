@@ -308,6 +308,10 @@ fn annotation_fields(model: &PlotModel, ann: &Annotation) -> Vec<Field> {
 }
 
 impl Studio for Plots {
+    fn keeps_differences(&self) -> bool {
+        true
+    }
+
     fn id(&self) -> StudioId {
         StudioId::Plots
     }
