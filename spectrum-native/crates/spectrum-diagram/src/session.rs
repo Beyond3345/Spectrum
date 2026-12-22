@@ -8,7 +8,7 @@
 
 use crate::format::{
     DiagramCode, DiagramLanguage, Drawing, diagram_file_text, drawn_text, js_json,
-    read_diagram_file, tikz_document,
+    read_diagram_file, tikz_document, unix,
 };
 use crate::scene::{Gesture, Scene};
 use crate::studio::{
@@ -18,6 +18,7 @@ use crate::studio::{
 use crate::studios::kit::handwork::{carried, picture_of};
 use crate::units::UnitWriter;
 use serde_json::{Value, json};
+use spectrum_editor::LineEnding;
 use std::sync::Arc;
 
 /// The composer's two views of a diagram.
@@ -72,6 +73,9 @@ pub struct Session {
     /// (2.0's siunitx) or a writer's change (labels kept clear) is written back as it was.
     as_opened: Option<String>,
     opened: Opened,
+    /// The file's own line break. Here the text has `\n` only, so a file checked out with CRLF
+    /// reads and draws like any other; it is written back with its own.
+    ending: LineEnding,
     history: History,
 }
 
@@ -115,7 +119,8 @@ impl Session {
         studios: &Studios,
         context: CodeContext,
     ) -> Self {
-        let read = read_diagram_file(text);
+        // Git for Windows checks a file out with CRLF line ends: still the text the drawing wrote
+        let read = read_diagram_file(&unix(text));
         let mut session = Self {
             language,
             studios: studios.clone(),
@@ -130,6 +135,7 @@ impl Session {
             changed: false,
             as_opened: Some(text.to_owned()),
             opened: Opened::Code,
+            ending: LineEnding::detect(text),
             history: History::default(),
         };
         let mark = read.mark.map(|m| format!("{m}\n")).unwrap_or_default();
@@ -262,6 +268,13 @@ impl Session {
         if let Some(text) = self.as_opened.as_ref().filter(|_| !self.changed) {
             return text.clone();
         }
+        match self.ending {
+            LineEnding::Lf => self.written(),
+            LineEnding::CrLf => self.written().replace('\n', "\r\n"),
+        }
+    }
+
+    fn written(&self) -> String {
         let with_tail = || {
             if !self.tail.is_empty() && !self.code.ends_with('\n') {
                 format!("{}\n{}", self.code, self.tail)
@@ -389,10 +402,11 @@ impl Session {
 
     /// Text typed or pasted in the Code tab. Call [`Session::reparse`] once the typing rests.
     pub fn type_code(&mut self, text: &str) {
+        let text = unix(text);
         if text == self.code {
             return;
         }
-        text.clone_into(&mut self.code);
+        self.code = text.into_owned();
         self.hand = true;
         self.changed = true;
     }

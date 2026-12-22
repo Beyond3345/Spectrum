@@ -351,6 +351,15 @@ pub fn read_diagram_file(text: &str) -> DiagramText {
     }
 }
 
+/// Text with `\n` line breaks, as the composer keeps it and the Code tab's editor shows it.
+pub(crate) fn unix(text: &str) -> std::borrow::Cow<'_, str> {
+    if text.contains('\r') {
+        text.replace("\r\n", "\n").replace('\r', "\n").into()
+    } else {
+        text.into()
+    }
+}
+
 /// The first 16 hex digits of the text's SHA-256.
 pub fn hash_of(text: &str) -> String {
     let digest = Sha256::digest(text.as_bytes());

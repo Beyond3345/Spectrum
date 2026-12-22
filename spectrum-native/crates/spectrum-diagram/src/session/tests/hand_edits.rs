@@ -438,6 +438,31 @@ fn a_file_with_windows_line_endings_is_drawn_like_any_other() {
     assert_eq!(windows.code().replace('\r', ""), unix.code());
 }
 
+/// diagram-a-05, diagram-b-18
+#[test]
+fn a_file_with_windows_line_endings_opens_on_the_canvas_and_keeps_its_endings() {
+    let mut windows = beam(true);
+    assert_eq!(windows.opened(), Opened::Drawn);
+    assert_eq!(windows.first_tab(), Tab::Draw);
+    assert!(!windows.code().contains('\r'));
+    // text from a Windows clipboard is the same text
+    let pasted = windows.code().replace('\n', "\r\n");
+    windows.type_code(&pasted);
+    assert!(!windows.is_changed() && !windows.edited_by_hand());
+
+    assert!(windows.set_field(&["f".into()], "value", &FieldValue::Number(20.)));
+    assert_eq!(windows.raw_lines(), 0, "no line of it is hand-written");
+    let saved = windows.file_text();
+    assert!(saved.contains("\r\n"));
+    assert!(
+        !saved.replace("\r\n", "").contains(['\r', '\n']),
+        "every line ends as the file's did"
+    );
+    let again = open(&saved, "diagrams/beam.tex");
+    assert_eq!(again.opened(), Opened::Drawn);
+    assert_eq!(again.file_text(), saved);
+}
+
 // ─── vectors ───
 
 fn vectors() -> Session {
