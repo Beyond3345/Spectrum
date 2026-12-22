@@ -227,7 +227,7 @@ impl SettingsView {
                 .await;
             if let Err(err) = saved {
                 tracing::warn!(%err, "can't save the settings");
-                let _ = cx.update(|cx| {
+                cx.update(|cx| {
                     if let Some(window) = cx.active_window() {
                         let _ = window.update(cx, |_, window, cx| {
                             show_notice(window, cx, &err.notice(), Tone::Error);

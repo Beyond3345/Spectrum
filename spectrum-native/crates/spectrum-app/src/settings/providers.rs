@@ -420,9 +420,10 @@ fn leaves_host(p: Option<&Preset>, from: &str, to: &str) -> bool {
         |e: &str| p.is_some_and(|p| p.endpoint == e || p.regions.iter().any(|r| r.endpoint == e));
     let https = |e: &str| e.trim().to_lowercase().starts_with("https:");
     let from_host = host_of(from);
-    !from_host.is_empty()
-        && !(own(from) && own(to))
-        && (host_of(to) != from_host || (https(from) && !https(to)))
+    if from_host.is_empty() || (own(from) && own(to)) {
+        return false;
+    }
+    host_of(to) != from_host || (https(from) && !https(to))
 }
 
 /// The main model's endpoint as typed: another provider's address switches to that provider.
