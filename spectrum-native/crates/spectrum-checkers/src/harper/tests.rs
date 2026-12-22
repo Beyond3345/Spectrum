@@ -288,4 +288,12 @@ fn a_chinese_word_or_emoji_is_never_offered_for_removal() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:?}");
+    // a real mistake beside a Chinese word is still found
+    let report = check(
+        &checker,
+        "We read the the paper 模型 today.",
+        DocKind::Plain,
+        &GrammarOptions::default(),
+    );
+    assert!(report.lints.iter().any(|l| l.fixable), "{report:?}");
 }
