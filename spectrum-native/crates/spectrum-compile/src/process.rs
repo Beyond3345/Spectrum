@@ -678,7 +678,7 @@ mod tests {
             .iter()
             .map(ToString::to_string)
             .collect();
-        println!("running {}", pids.join(" "));
+        println!("left as it exits: {}", pids.join(" "));
         // as the app's quit does: nothing is dropped
         std::process::exit(0);
     }
@@ -698,8 +698,11 @@ mod tests {
         let text = String::from_utf8_lossy(&out.stdout);
         let pid = text
             .lines()
-            .find_map(|l| l.split_once("running ").map(|(_, pid)| pid.trim()))
-            .filter(|pid| !pid.is_empty())
+            .find_map(|l| {
+                l.split_once("left as it exits: ")
+                    .map(|(_, pid)| pid.trim())
+            })
+            .filter(|pid| pid.parse::<u32>().is_ok())
             .unwrap_or_else(|| panic!("{text}"));
         std::thread::sleep(Duration::from_millis(200));
         assert!(!alive(pid), "{pid} runs on");
