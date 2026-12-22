@@ -470,7 +470,10 @@ impl<'a> Writer<'a> {
 
     /// A reusable block as a TikZ pic: its pins as coordinates named `-pin`, then its parts and
     /// wires in the block's own frame. The pic's scope keeps their names to itself.
-    pub fn subcircuit_definition(&self, def: &SubCircuit) -> Vec<String> {
+    ///
+    /// `raw`: the hand-written lines kept under the block's name ([`block_key`]) go back after the
+    /// element each followed, as in the picture.
+    pub fn subcircuit_definition(&self, def: &SubCircuit, raw: &[RawBlock]) -> Vec<String> {
         let inner = CircuitModel {
             elements: def.elements.clone(),
             junctions: def.junctions.clone(),
@@ -489,31 +492,57 @@ impl<'a> Writer<'a> {
                 coordinate(pin.at)
             ));
         }
+        let mut kept: Vec<(&str, &str)> = raw
+            .iter()
+            .filter_map(|block| match &block.anchor {
+                Anchor::In(key) => {
+                    let after = key.strip_prefix(def.name.as_str())?.strip_prefix('/')?;
+                    Some((after, block.text.trim_end_matches('\n')))
+                }
+                _ => None,
+            })
+            .collect();
+        let mut after = |body: &mut Vec<String>, id: &str| {
+            kept.retain(|(key, text)| {
+                if *key == id {
+                    body.push((*text).to_owned());
+                }
+                *key != id
+            });
+        };
+        after(&mut body, "");
         for el in &inner.elements {
             if let Element::Node(node) = el {
                 body.push(writer.node_line(node));
+                after(&mut body, &node.id);
             }
         }
         for el in &inner.elements {
             match el {
                 Element::Path(path) => body.push(writer.path_line(path)),
                 Element::SubCircuit(sub) => body.push(writer.subcircuit_line(sub)),
-                _ => {}
+                _ => continue,
             }
+            after(&mut body, el.id());
         }
         for el in &inner.elements {
             if let Element::Wire(wire) = el
                 && wire.points.len() > 1
             {
                 body.push(writer.wire_line(wire));
+                after(&mut body, &wire.id);
             }
         }
         for junction in &inner.junctions {
             body.push(writer.junction_line(junction));
         }
+        after(&mut body, AFTER_JUNCTIONS);
         for a in inner.annotations().filter(|a| !a.points.is_empty()) {
             body.push(annotate::code(a));
+            after(&mut body, &a.id);
         }
+        // lines that followed something no longer in the block
+        body.extend(kept.iter().map(|(_, text)| (*text).to_owned()));
         body.push("}}".to_owned());
         body
     }
@@ -571,7 +600,7 @@ impl<'a> Writer<'a> {
     /// The other sets' pictures this drawing uses, Spectrum's own circuitikz shapes its parts and
     /// options use, and the fill patterns its annotations use: declared in the picture, as
     /// `\includestandalone` leaves the drawing's preamble behind. With them, the sets used.
-    fn definitions(&self) -> (Vec<String>, Vec<sets::SetTex>) {
+    fn definitions(&self, raw: &[RawBlock]) -> (Vec<String>, Vec<sets::SetTex>) {
         let model = self.model;
         let used: HashSet<&str> = model
             .all_elements()
@@ -640,7 +669,7 @@ impl<'a> Writer<'a> {
         );
         // the reusable blocks, after what their parts are drawn with
         for def in &model.subcircuits {
-            definitions.extend(self.subcircuit_definition(def));
+            definitions.extend(self.subcircuit_definition(def, raw));
         }
         (definitions, used_sets)
     }
@@ -656,13 +685,19 @@ struct Line<'a> {
 /// Where hand-written lines after the junction dots are kept.
 pub const AFTER_JUNCTIONS: &str = "junctions";
 
+/// Where a hand-written line inside a reusable block's definition is kept: the block's name, then
+/// the key it would have in a picture (no id or name has a `/`).
+pub fn block_key(block: &str, key: &str) -> String {
+    format!("{block}/{key}")
+}
+
 /// The circuit as code. `raw`: lines [`super::parse`] kept, put back after the element each
 /// followed (`""`: before every element; an element that has gone: at the end).
 pub fn circuit_code(model: &CircuitModel, style: CircuitStyle, raw: &[RawBlock]) -> DiagramCode {
     let mut writer = Writer::new(model, style);
     let signs = has_signs(model, &writer.style);
     let (picture, ctikz) = style_code(&writer.style, signs);
-    let (definitions, used_sets) = writer.definitions();
+    let (definitions, used_sets) = writer.definitions(raw);
     let annotations: Vec<&Annotation> = model
         .annotations()
         .filter(|a| !a.points.is_empty())
@@ -743,10 +778,15 @@ pub fn circuit_code(model: &CircuitModel, style: CircuitStyle, raw: &[RawBlock])
             placed.insert(line.after);
         }
     }
-    // lines that followed something no longer drawn
+    // lines that followed something no longer drawn; a block's own are in its definition
+    let in_block = |key: &str| {
+        let name = key.split_once('/').map(|(name, _)| name);
+        name.is_some_and(|name| model.subcircuits.iter().any(|def| def.name == name))
+    };
     for block in raw {
         if let Anchor::In(key) = &block.anchor
             && !placed.contains(key.as_str())
+            && !in_block(key)
         {
             body.push(block.text.trim_end_matches('\n').to_owned());
         }

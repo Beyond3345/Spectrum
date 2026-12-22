@@ -5,7 +5,7 @@
 
 mod lines;
 
-use super::code::{AFTER_JUNCTIONS, Writer, has_signs, maths, style_code};
+use super::code::{AFTER_JUNCTIONS, Writer, block_key, has_signs, maths, style_code};
 use super::labels::pin_texts;
 use super::model::{
     CircuitModel, Element, End, Mark, NodePart, PathPart, SubCircuit, SubCircuitPin, Wire,
@@ -779,10 +779,15 @@ fn definition_name(line: &str) -> Option<&str> {
 }
 
 /// The reusable blocks the picture defines, read first so its instances can be read, and the
-/// body with their lines blanked: they are written again from what is read here.
-fn read_blocks<'a>(lines: &[&'a str], style: &CircuitStyle) -> (Vec<SubCircuit>, Vec<&'a str>) {
+/// body with their lines blanked: they are written again from what is read here, with the lines
+/// of each that aren't the canvas's kept under the block's name.
+fn read_blocks<'a>(
+    lines: &[&'a str],
+    style: &CircuitStyle,
+) -> (Vec<SubCircuit>, Vec<&'a str>, Vec<RawBlock>) {
     let mut body = lines.to_vec();
     let mut definitions: Vec<SubCircuit> = Vec::new();
+    let mut raw: Vec<RawBlock> = Vec::new();
     let mut i = 0;
     while i < body.len() {
         let Some(name) = definition_name(body[i]).map(str::to_owned) else {
@@ -828,6 +833,12 @@ fn read_blocks<'a>(lines: &[&'a str], style: &CircuitStyle) -> (Vec<SubCircuit>,
         reader.join(paths, wires);
         reader.hold();
         reader.check();
+        for mut block in reader.raw_blocks() {
+            if let Anchor::In(key) = &block.anchor {
+                block.anchor = Anchor::In(block_key(&name, key));
+            }
+            raw.push(block);
+        }
         let model = reader.model;
         definitions.push(SubCircuit {
             name,
@@ -842,7 +853,7 @@ fn read_blocks<'a>(lines: &[&'a str], style: &CircuitStyle) -> (Vec<SubCircuit>,
         }
         i = end + 1;
     }
-    (definitions, body)
+    (definitions, body, raw)
 }
 
 /// The picture looks like one this studio writes.
@@ -901,7 +912,7 @@ pub fn parse(
         }
     }
     // a block's definition is read before the instances that place it, and left out of the body
-    let (definitions, body) = read_blocks(&all[first..end], &style);
+    let (definitions, body, in_blocks) = read_blocks(&all[first..end], &style);
     let mut reader = Reader {
         lines: body,
         known,
@@ -930,7 +941,8 @@ pub fn parse(
     if ctikz_line != ctikz_keys && ctikz_line != with && ctikz_line != without {
         return Err(ParseError::new(t(K::CtikzsetNotCanvas)).at(begin + 2));
     }
-    let raw = reader.raw_blocks();
+    let mut raw = in_blocks;
+    raw.extend(reader.raw_blocks());
     let mut model = reader.model;
     model.subcircuits = reader.definitions;
     Ok(Parsed {

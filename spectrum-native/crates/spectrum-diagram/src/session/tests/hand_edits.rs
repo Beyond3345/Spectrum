@@ -203,6 +203,36 @@ fn a_hand_written_line_inside_a_sub_circuit_is_kept() {
     );
 }
 
+/// diagram-a-08: the lines stay in the block's definition, where they were typed.
+#[test]
+fn hand_written_lines_stay_where_they_were_typed_in_a_sub_circuit() {
+    let mut session = circuit(json!([
+        resistor(),
+        { "id": "e2", "kind": "path", "type": "capacitor", "a": { "x": 20, "y": 0 },
+          "b": { "x": 28, "y": 0 }, "label": { "text": "C_1" } }
+    ]));
+    session.run(&["e1".into()], "group").unwrap();
+    typed(
+        &mut session,
+        "\\draw (0,0) to[R",
+        "% my note\n\\draw[very thick, red] (0,0) arc (0:90:1);\n\\draw (0,0) to[R",
+    );
+    typed(&mut session, "}}\n", "% after the parts\n}}\n");
+    let written = session.code().to_owned();
+    assert!(session.can_draw());
+    assert_eq!(session.raw_lines(), 3, "{written}");
+    moved(&mut session, "e2", 0., 4.);
+    assert_ne!(session.code(), written);
+    moved(&mut session, "e2", 0., -4.);
+    assert_eq!(session.code(), written);
+    // undo takes the typed lines back out of the block, redo puts them in again
+    session.commit();
+    assert!(session.undo());
+    assert!(!session.code().contains("% after the parts"));
+    assert!(session.redo());
+    assert_eq!(session.code(), written);
+}
+
 /// diagram-a-09
 #[test]
 fn a_percent_sign_in_a_circuit_label_is_not_a_comment() {
