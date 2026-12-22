@@ -224,7 +224,7 @@ impl AgentPanel {
             steer,
             began: Instant::now(),
             stopping: false,
-            _task: task,
+            task,
         });
         self.save_thread(cx);
         self.scroll.scroll_to_bottom();
@@ -255,6 +255,28 @@ impl AgentPanel {
             running.stopping = true;
             cx.notify();
         }
+    }
+
+    /// The project closes: what runs is stopped, and the panel stays until each turn has ended, so what it
+    /// did is in the thread (with Continue) or in the local session's transcript.
+    pub(crate) fn leave(&mut self, cx: &mut Context<Self>) {
+        self.stop(cx);
+        let mut turns = self.local_leave(cx);
+        if let Some(running) = &mut self.running {
+            turns.push(std::mem::replace(
+                &mut running.task,
+                gpui_kit::Task::ready(()),
+            ));
+        }
+        if turns.is_empty() {
+            return;
+        }
+        let panel = cx.entity();
+        cx.spawn(async move |_, _| {
+            futures::future::join_all(turns).await;
+            drop(panel);
+        })
+        .detach();
     }
 
     /// Continue a run that ended before its answer.

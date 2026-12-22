@@ -128,7 +128,7 @@ pub(super) struct Running {
     pub steer: SteerQueue,
     pub began: Instant,
     pub stopping: bool,
-    pub(super) _task: Task<()>,
+    pub(super) task: Task<()>,
 }
 
 /// A plan waiting for approval: its steps as the user left them.

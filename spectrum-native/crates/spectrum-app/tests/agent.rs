@@ -575,6 +575,50 @@ fn leaving_the_project_ends_the_agents_request(cx: &mut TestAppContext) {
     request_ends(false, cx);
 }
 
+/// The turn that was running is in the thread's file, stopped, so it can go on when the project is opened again.
+#[gpui_kit::test]
+fn leaving_the_project_keeps_what_the_turn_did(cx: &mut TestAppContext) {
+    let mut s = open(cx, Vec::new());
+    let calls = Arc::new(Mutex::new((0, 0)));
+    let model: Arc<dyn Model> = Arc::new(Waits(calls.clone()));
+    let (workspace, panel) = (s.workspace.clone(), s.panel.clone());
+    let id = s.cx.update(|_, cx| {
+        workspace.update(cx, |w, cx| w.set_agent_model(model, cx));
+        panel.update(cx, |p, cx| p.send_message("Fix the typo", cx));
+        panel.read(cx).thread().id.clone()
+    });
+    s.wait("the request", move |_, _| calls.lock().unwrap().0 == 1);
+    drop((workspace, panel));
+    let (shell, root) = (s.shell.clone(), s.root.clone());
+    s.cx.update(|window, cx| shell.update(cx, |s, cx| s.show_home(window, cx)));
+    // the test's own handles keep nothing alive
+    let Setup {
+        cx,
+        workspace,
+        panel,
+        _dir,
+        ..
+    } = s;
+    drop((workspace, panel));
+    let stopped = || {
+        std::fs::read_dir(root.join(".spectrum/chats")).is_ok_and(|d| {
+            d.flatten()
+                .filter(|f| f.file_name().to_string_lossy().contains(&id))
+                .filter_map(|f| std::fs::read_to_string(f.path()).ok())
+                .any(|text| text.contains("\"stopped\""))
+        })
+    };
+    for _ in 0..100 {
+        cx.executor().advance_clock(Duration::from_millis(50));
+        cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(20));
+        if stopped() {
+            return;
+        }
+    }
+    panic!("the stopped turn isn't in the thread's file");
+}
+
 /// panels-12: past the size a thread file may have, nothing is saved; the user must hear of it.
 #[gpui_kit::test]
 fn a_thread_too_long_to_save_says_so(cx: &mut TestAppContext) {

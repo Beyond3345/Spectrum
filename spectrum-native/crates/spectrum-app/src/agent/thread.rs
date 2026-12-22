@@ -403,6 +403,8 @@ pub fn save(
     locale: Locale,
 ) -> Result<Thread, String> {
     let file = chat_file(root, &thread.id, locale)?;
+    // a turn can end after its project was closed and moved or deleted: the folder isn't made again
+    std::fs::metadata(root).map_err(|e| e.to_string())?;
     let mut thread = thread.clone();
     if let Ok(disk) = std::fs::read(&file).map(|b| serde_json::from_slice::<Thread>(&b))
         && let Ok(disk) = disk

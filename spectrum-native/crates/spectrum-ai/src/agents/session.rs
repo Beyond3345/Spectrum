@@ -447,6 +447,14 @@ impl Control {
         }
     }
 
+    /// Cuts the running agent off, for one that didn't end its turn on [`Self::stop`]: the turn fails and
+    /// the session ends its process. Nothing when no agent runs.
+    pub fn close(&self) {
+        if let Some((connection, ..)) = self.0.lock().as_ref() {
+            connection.close();
+        }
+    }
+
     /// Answers a permission, a form or a plan the agent waits on.
     pub fn answer(&self, request_id: &str, answer: &Value) -> Result<(), String> {
         let client = self

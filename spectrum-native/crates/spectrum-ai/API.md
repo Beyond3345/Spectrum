@@ -146,7 +146,7 @@ the crate; the ledger links here.
   `Instructions::withheld` says).
 - `LocalSession`: `take_events() -> UnboundedReceiver<AcpEvent>`, `prompt(Prompt { task, context, persona, earlier }) ->
   TurnEnd { outcome: Outcome::{Completed, Interrupted, Failed, SignIn}, words, changes, usage }`, `set_option(config_id | "__mode",
-  value) -> { configOptions, modes }` (remembered for the next session), `menus()`, `control() -> Control` (`stop()`, `answer(id,
+  value) -> { configOptions, modes }` (remembered for the next session), `menus()`, `control() -> Control` (`stop()`, `close()` cuts it off, `answer(id,
   &Value)` from another task while a turn runs), `stop()`. A persona goes in the agent's system prompt where it takes one, else
   the new session's first message (`session::persona_in_message`).
 - `AgentEntry { profile, state: State, set_up, command, args, runtime_paths, key_env, key_envs, has_key, can_import, supported,

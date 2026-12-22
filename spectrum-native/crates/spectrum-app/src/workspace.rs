@@ -403,7 +403,7 @@ fn open_project(root: &Path, settings_file: Option<&Path>) -> Opened {
 }
 
 impl WorkspaceView {
-    /// The split kept as it's dragged, and a closed project's compile and kept Typst stopped with it.
+    /// The split kept as it's dragged, and a closed project's compile, agent and kept Typst stopped with it.
     fn layout_subscriptions(
         split: &Entity<spectrum_ui::resizable::ResizableState>,
         cx: &mut Context<Self>,
@@ -415,8 +415,11 @@ impl WorkspaceView {
                     this.remember_view(cx);
                 },
             ),
-            cx.on_release(|this: &mut Self, _| {
+            cx.on_release(|this: &mut Self, cx| {
                 this.runner.close();
+                if let Some(agent) = this.agent() {
+                    agent.update(cx, crate::agent::AgentPanel::leave);
+                }
                 spectrum_compile::stop_typst_watch(Some(&this.root));
             }),
         ]

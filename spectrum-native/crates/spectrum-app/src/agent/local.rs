@@ -36,6 +36,9 @@ pub(super) type Shared = Arc<tokio::sync::Mutex<LocalSession>>;
 /// it again, going on with the same session where it can (AG34).
 const IDLE: std::time::Duration = std::time::Duration::from_mins(5);
 
+/// How long an agent told to stop has to end its turn itself, once its session is left.
+const STOP_GRACE: std::time::Duration = std::time::Duration::from_secs(5);
+
 /// Something the agent waits on: a permission, a plan, a form, or a host it was refused.
 #[derive(Debug, Clone)]
 pub(super) struct Waiting {
@@ -340,6 +343,17 @@ async fn start_session(w: StartWith) -> Result<LocalSession, String> {
     .and_then(|r| r)
 }
 
+/// Stops an agent nobody will hear any more: asked to end its turn, then cut off if it hasn't.
+fn end_agent(control: Control, cx: &App) {
+    control.stop();
+    let grace = cx.background_executor().timer(STOP_GRACE);
+    cx.background_spawn(async move {
+        grace.await;
+        control.close();
+    })
+    .detach();
+}
+
 impl AgentPanel {
     pub(super) fn agents_here(&self, cx: &App) -> Option<spectrum_ai::agents::LocalAgents> {
         let paths = cx.try_global::<crate::shell::Paths>()?;
@@ -502,7 +516,7 @@ impl AgentPanel {
     /// Ends the session: the next message starts a new one.
     pub(super) fn local_new_session(&mut self, cx: &mut Context<Self>) {
         if let Some(control) = self.local.control.take() {
-            control.stop();
+            end_agent(control, cx);
         }
         // the session ends its agent when dropped, once a turn running lets go of it
         drop(self.local.session.take());
@@ -531,6 +545,20 @@ impl AgentPanel {
             self.local.busy = Some(tr(cx, T::Stopping));
             cx.notify();
         }
+    }
+
+    /// The project closes: the agent is stopped. Its turn, when one runs, to wait for; one whose agent is
+    /// still starting ends here, and the agent with it.
+    pub(super) fn local_leave(&mut self, cx: &mut Context<Self>) -> Vec<Task<()>> {
+        let turn = self.local.turn.take();
+        let Some(control) = self.local.control.take() else {
+            return Vec::new();
+        };
+        if self.local.busy.is_none() {
+            return Vec::new();
+        }
+        end_agent(control, cx);
+        turn.into_iter().collect()
     }
 
     /// The turn's request: the task, the context the chips say, the chat's persona (AG45).
