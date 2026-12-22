@@ -4,7 +4,7 @@
 //! Fix with AI offered when that fails (`offerFixAfterApply`). Review side by side moves an answer's hunks to the
 //! agent's review (A4). AI autocomplete is `suggest.rs`'s.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 
 use gpui_kit::{
@@ -36,8 +36,12 @@ struct Offered {
     /// The text it replaces, as it was when offered: Accept refuses if that changed since.
     original: String,
     /// The answer it came from: its first Accept saves the checkpoint.
-    answer: usize,
+    answer: Answer,
 }
+
+/// An answer: its chat (the panel counts them as they start) and its message there. A new chat's
+/// answers have the old one's numbers again.
+type Answer = (u64, usize);
 
 pub(super) struct Assistant {
     pub panel: Entity<AssistantPanel>,
@@ -45,9 +49,9 @@ pub(super) struct Assistant {
     offered: HashMap<u64, Offered>,
     next_id: u64,
     /// Answers whose checkpoint is saved.
-    checkpointed: HashSet<usize>,
-    /// Accepts waiting for their checkpoint.
-    applying: HashSet<u64>,
+    checkpointed: HashSet<Answer>,
+    /// Accepts waiting for a checkpoint, in order: the first one's is being made.
+    applying: VecDeque<(Entity<EditorView>, u64)>,
     /// Accepts from the review's E: the new text is selected to edit once it is in (AX3).
     edit_after: HashSet<u64>,
     /// Editors whose Accept and Reject are followed, by file.
@@ -63,9 +67,16 @@ impl Assistant {
     fn settle(&mut self, id: u64, cx: &mut gpui_kit::App) {
         if let Some(o) = self.offered.remove(&id)
             && !self.offered.values().any(|x| x.answer == o.answer)
+            // an earlier chat's answer is no longer in the panel
+            && o.answer.0 == self.panel.read(cx).chat_no
         {
-            self.panel.update(cx, |p, cx| p.edits_settled(o.answer, cx));
+            self.panel
+                .update(cx, |p, cx| p.edits_settled(o.answer.1, cx));
         }
+    }
+
+    fn waits(&self, id: u64) -> bool {
+        self.applying.iter().any(|(_, waiting)| *waiting == id)
     }
 }
 
@@ -184,7 +195,7 @@ impl WorkspaceView {
             offered: HashMap::new(),
             next_id: 1,
             checkpointed: HashSet::new(),
-            applying: HashSet::new(),
+            applying: VecDeque::new(),
             edit_after: HashSet::new(),
             watched: HashMap::new(),
             fix_watch: None,
@@ -287,9 +298,10 @@ impl WorkspaceView {
         let Some(a) = &self.assistant else {
             return;
         };
+        let answer = (a.panel.read(cx).chat_no, answer);
         let mut ids: BTreeMap<PathBuf, Vec<u64>> = BTreeMap::new();
         for (id, o) in &a.offered {
-            if o.answer == answer && !a.applying.contains(id) {
+            if o.answer == answer && !a.waits(*id) {
                 ids.entry(o.rel.clone()).or_default().push(*id);
             }
         }
@@ -335,7 +347,8 @@ impl WorkspaceView {
             }
         }
         if let Some(a) = &self.assistant {
-            a.panel.update(cx, |p, cx| p.edits_moved(answer, moved, cx));
+            a.panel
+                .update(cx, |p, cx| p.edits_moved(answer.1, moved, cx));
         }
         if changes.is_empty() {
             return;
@@ -382,6 +395,7 @@ impl WorkspaceView {
             return;
         };
         let mut shown = editor.read(cx).hunk_blocks().to_vec();
+        let chat = a.panel.read(cx).chat_no;
         for edit in &placed.edits {
             let id = a.next_id;
             a.next_id += 1;
@@ -390,7 +404,7 @@ impl WorkspaceView {
                 Offered {
                     rel: rel.clone(),
                     original: text[edit.range.clone()].to_owned(),
-                    answer,
+                    answer: (chat, answer),
                 },
             );
             shown.push(HunkBlock {
@@ -450,7 +464,7 @@ impl WorkspaceView {
         match *event {
             HunkEvent::Reject(id) => a.settle(id, cx),
             HunkEvent::Accept(id) => {
-                if a.applying.contains(&id) {
+                if a.waits(id) {
                     return;
                 }
                 let Some(offered) = a.offered.get(&id) else {
@@ -478,27 +492,44 @@ impl WorkspaceView {
                     show_notice(window, cx, &notice, Tone::Info);
                     return;
                 }
-                let every = self.settings.checkpoint_every_apply;
-                let needs = every || !a.checkpointed.contains(&offered.answer);
-                if needs {
-                    a.checkpointed.insert(offered.answer);
-                    a.applying.insert(id);
-                    self.checkpoint_then_apply(editor.clone(), id, window, cx);
-                } else {
+                if !self.settings.checkpoint_every_apply && a.checkpointed.contains(&offered.answer)
+                {
                     self.apply(editor, id, window, cx);
+                    return;
+                }
+                // behind an Accept whose checkpoint is being made, it waits for that one
+                a.applying.push_back((editor.clone(), id));
+                if a.applying.len() == 1 {
+                    self.checkpoint_then_apply(window, cx);
                 }
             }
         }
     }
 
-    /// Saves the open files, then the checkpoint, then makes the edit.
-    fn checkpoint_then_apply(
-        &mut self,
-        editor: Entity<EditorView>,
-        id: u64,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    /// For the first Accept that waits: saves the open files, then the checkpoint, then makes the
+    /// edit, and goes on to the next. One whose answer has its checkpoint by now is made at once.
+    fn checkpoint_then_apply(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let every = self.settings.checkpoint_every_apply;
+        let (editor, id, answer) = loop {
+            let Some(a) = &mut self.assistant else {
+                return;
+            };
+            let Some((editor, id)) = a.applying.front().cloned() else {
+                return;
+            };
+            match a.offered.get(&id).map(|o| o.answer) {
+                Some(answer) if every || !a.checkpointed.contains(&answer) => {
+                    break (editor, id, answer);
+                }
+                answer => {
+                    a.applying.pop_front();
+                    // rejected while it waited: nothing to make
+                    if answer.is_some() {
+                        self.apply(&editor, id, window, cx);
+                    }
+                }
+            }
+        };
         let saved = self.save_all(window, cx);
         let root = self.root.clone();
         cx.spawn_in(window, async move |this, cx| {
@@ -514,18 +545,19 @@ impl WorkspaceView {
                 })
                 .await;
             let _ = this.update_in(cx, |this, window, cx| {
-                if let Some(a) = &mut this.assistant {
-                    a.applying.remove(&id);
-                }
+                let Some(a) = &mut this.assistant else {
+                    return;
+                };
                 if let Err(err) = made {
-                    // 2.8 applied nothing without its checkpoint
+                    // 2.8 applied nothing without its checkpoint: every waiting edit stays offered
+                    a.applying.clear();
                     show_notice(window, cx, &err.notice(), Tone::Error);
-                    if let Some(a) = &mut this.assistant {
-                        a.checkpointed.clear();
-                    }
                     return;
                 }
+                a.applying.pop_front();
+                a.checkpointed.insert(answer);
                 this.apply(&editor, id, window, cx);
+                this.checkpoint_then_apply(window, cx);
             });
         })
         .detach();

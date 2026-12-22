@@ -52,8 +52,16 @@ impl Loop<'_> {
 
     /// The last question's answer: `old` becomes `new`.
     fn answer(&mut self, calls: &Calls, old: &str, new: &str) {
+        self.answer_all(calls, &[(old, new)]);
+    }
+
+    /// The last question's answer, with an edit for each pair.
+    fn answer_all(&mut self, calls: &Calls, edits: &[(&str, &str)]) {
         let tx = calls.borrow().last().unwrap().clone();
-        let text = format!("Here.\n<<<<<<< SEARCH\n{old}\n=======\n{new}\n>>>>>>> REPLACE\n");
+        let mut text = String::from("Here.\n");
+        for (old, new) in edits {
+            text += &format!("<<<<<<< SEARCH\n{old}\n=======\n{new}\n>>>>>>> REPLACE\n");
+        }
         tx.unbounded_send(StreamEvent::TextDelta(text)).unwrap();
         tx.unbounded_send(StreamEvent::Stop {
             reason: StopReason::EndTurn,
@@ -125,6 +133,38 @@ fn a_new_chats_first_accept_saves_its_own_checkpoint(cx: &mut TestAppContext) {
     t.accept();
     assert!(t.wait_text("main.tex", "TWO"));
     assert_eq!(count(&t), 2, "the second chat's Accept saved no checkpoint");
+}
+
+/// workspace-32
+#[gpui_kit::test]
+fn a_second_quick_accept_waits_for_the_answers_checkpoint(cx: &mut TestAppContext) {
+    let mut t = open(&[("main.tex", TEXT)], cx);
+    let calls = t.assistant();
+    t.ask();
+    t.answer_all(&calls, &[("one", "ONE"), ("two", "TWO")]);
+    let editor = t.update(|w, _, _| w.editor()).unwrap();
+    t.cx.update(|_, cx| {
+        editor.update(cx, |e, cx| {
+            let ids: Vec<u64> = e.hunk_blocks().iter().map(|b| b.id).collect();
+            assert_eq!(ids.len(), 2);
+            for id in ids {
+                e.press_hunk(HunkEvent::Accept(id), cx);
+            }
+        });
+    });
+    // nothing has run yet: the checkpoint isn't made
+    assert_eq!(
+        t.text("main.tex"),
+        TEXT,
+        "an edit was made before the checkpoint"
+    );
+    assert!(t.wait_text("main.tex", "ONE") && t.wait_text("main.tex", "TWO"));
+    let made = spectrum_git::history::list(&t.root).unwrap_or_default();
+    let before: Vec<_> = made
+        .iter()
+        .filter(|c| c.label == "Before AI changes")
+        .collect();
+    assert_eq!(before.len(), 1, "one checkpoint for the answer");
 }
 
 /// panels-11

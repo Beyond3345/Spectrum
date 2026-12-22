@@ -137,6 +137,9 @@ pub struct AssistantPanel {
     changes: usize,
     input: Entity<TextareaState>,
     pub(crate) entries: Vec<Entry>,
+    /// Counts the chats shown: with it the workspace tells one chat's answers from the next one's,
+    /// which have the same numbers.
+    pub(crate) chat_no: u64,
     running: Option<Running>,
     /// Send the selection with the message (2.8's chip, on by default).
     use_selection: bool,
@@ -204,6 +207,7 @@ impl AssistantPanel {
             changes: 0,
             input,
             entries: Vec::new(),
+            chat_no: 0,
             running: None,
             use_selection: true,
             context,
@@ -374,6 +378,7 @@ impl AssistantPanel {
     pub fn new_chat(&mut self, cx: &mut Context<Self>) {
         self.stop(cx);
         self.entries.clear();
+        self.chat_no += 1;
         self.fix_offer = false;
         self.spent = 0.;
         let model = self.chats.thread.model.take();
