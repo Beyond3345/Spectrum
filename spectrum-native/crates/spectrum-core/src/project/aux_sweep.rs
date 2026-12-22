@@ -4,7 +4,9 @@
 //!
 //! A file is moved only when it ends in a working-file extension and a `.tex` with its stem sits beside
 //! it, so a data file that happens to end in `.log` or `.out` stays. Skipped: files changed in the last
-//! 2 s (a compiler may still be writing), locked or in use, links, and files Git tracks.
+//! 2 s (a compiler may still be writing), locked or in use, links, and files Git tracks. A `.bbl` is a
+//! working file only in a project with a `.bib`: without one it is the paper's reference list (arXiv
+//! sources ship `main.bbl` alone), which stays, and one an earlier sweep took comes back.
 
 mod git_index;
 
@@ -126,8 +128,12 @@ pub fn sweep_external_aux(root: &Path) -> Result<SweepReport, CoreError> {
 }
 
 fn sweep_at(root: &Path, now: SystemTime) -> Result<SweepReport, CoreError> {
-    let mut found = Vec::new();
-    walk(root, Path::new(""), &mut found)?;
+    let (mut found, mut has_bib) = (Vec::new(), false);
+    walk(root, Path::new(""), &mut found, &mut has_bib)?;
+    if !has_bib {
+        found.retain(|rel| !is_bbl(rel));
+        put_back_bbl(root);
+    }
     let mut report = SweepReport::default();
     if found.is_empty() {
         return Ok(report);
@@ -178,8 +184,47 @@ fn sweep_at(root: &Path, now: SystemTime) -> Result<SweepReport, CoreError> {
     Ok(report)
 }
 
-/// Working files under `rel`, not looking inside the app's folder, `.git`, build folders or links.
-fn walk(root: &Path, rel: &Path, out: &mut Vec<PathBuf>) -> Result<(), CoreError> {
+fn is_bbl(rel: &Path) -> bool {
+    rel.extension().is_some_and(|e| e == "bbl")
+}
+
+/// Puts each `.bbl` in `tex-build` back beside its `.tex` where no `.bbl` is: 3.1.0 swept a paper's own
+/// reference list away with the working files, and the compile never looks in `tex-build`.
+fn put_back_bbl(root: &Path) {
+    let aux = aux_dir(root);
+    let mut stack = vec![PathBuf::new()];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = fs::read_dir(aux.join(&dir)) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let rel = dir.join(entry.file_name());
+            let home = root.join(&rel);
+            match entry.file_type() {
+                Ok(kind) if kind.is_dir() => stack.push(rel),
+                Ok(kind)
+                    if kind.is_file()
+                        && is_bbl(&rel)
+                        && home.with_extension("tex").is_file()
+                        && fs::symlink_metadata(&home).is_err() =>
+                {
+                    let back = fs::rename(aux.join(&rel), &home);
+                    tracing::info!(file = %rel.display(), ok = back.is_ok(), "a swept .bbl put back");
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+/// Working files under `rel`, not looking inside the app's folder, `.git`, build folders or links; `has_bib`
+/// is set when a `.bib` is among the files.
+fn walk(
+    root: &Path,
+    rel: &Path,
+    out: &mut Vec<PathBuf>,
+    has_bib: &mut bool,
+) -> Result<(), CoreError> {
     let dir = root.join(rel);
     let entries = match fs::read_dir(&dir) {
         Ok(entries) => entries,
@@ -200,8 +245,10 @@ fn walk(root: &Path, rel: &Path, out: &mut Vec<PathBuf>) -> Result<(), CoreError
         };
         if kind.is_dir() {
             if !hidden_name(&name, EntryKind::Dir) {
-                walk(root, &rel.join(&name), out)?;
+                walk(root, &rel.join(&name), out, has_bib)?;
             }
+        } else if name.to_ascii_lowercase().ends_with(".bib") {
+            *has_bib = true;
         } else if let Some(stem) = AUX_EXTENSIONS.iter().find_map(|ext| name.strip_suffix(ext))
             && !stem.is_empty()
             && names.contains(&format!("{stem}.tex"))
@@ -431,5 +478,39 @@ mod tests {
         fs::write(root.join("main.bbl"), "\\begin{thebibliography}{1}").unwrap();
         assert_eq!(sweep(root).moved, Vec::<PathBuf>::new());
         assert!(root.join("main.bbl").exists());
+    }
+
+    /// B-023: a `.bbl` 3.1.0 swept from a project with no `.bib` comes back beside its `.tex`; one BibTeX
+    /// made from a `.bib` is still a working file.
+    #[test]
+    fn a_swept_bbl_comes_back_when_the_project_has_no_bib() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        for (rel, text) in [
+            ("main.tex", "x"),
+            ("ch/two.tex", "x"),
+            ("ch/two.bbl", "its own"),
+            (".spectrum/tex-build/main.bbl", "swept"),
+            (".spectrum/tex-build/main.aux", "aux"),
+            (".spectrum/tex-build/ch/two.bbl", "older"),
+            (".spectrum/tex-build/gone.bbl", "no gone.tex"),
+        ] {
+            fs::create_dir_all(root.join(rel).parent().unwrap()).unwrap();
+            fs::write(root.join(rel), text).unwrap();
+        }
+        assert_eq!(sweep(root), SweepReport::default());
+        assert_eq!(fs::read_to_string(root.join("main.bbl")).unwrap(), "swept");
+        assert_eq!(
+            fs::read_to_string(root.join("ch/two.bbl")).unwrap(),
+            "its own"
+        );
+        assert!(aux_dir(root).join("main.aux").exists() && !root.join("gone.bbl").exists());
+
+        fs::write(root.join("ch/Refs.BIB"), "@book{a}").unwrap();
+        assert_eq!(
+            sweep(root).moved,
+            [PathBuf::from("ch/two.bbl"), PathBuf::from("main.bbl")]
+        );
+        assert_eq!(sweep(root), SweepReport::default(), "and they stay swept");
     }
 }
