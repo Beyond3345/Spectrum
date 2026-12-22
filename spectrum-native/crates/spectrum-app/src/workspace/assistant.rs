@@ -402,8 +402,7 @@ impl WorkspaceView {
             }
             return;
         };
-        let go = self.editing_place(cx)
-            == self.assistant.as_ref().and_then(|a| a.asked_at.clone());
+        let go = self.editing_place(cx) == self.assistant.as_ref().and_then(|a| a.asked_at.clone());
         if go && self.open_file.as_deref() != Some(rel.as_path()) {
             self.open(&rel, window, cx);
         }

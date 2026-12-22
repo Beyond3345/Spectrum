@@ -128,15 +128,16 @@ impl SettingsView {
             spectrum_core::settings::load_app_settings(&paths.settings_file()).unwrap_or_default();
         let placeholder = tr(cx, S::SearchPanes);
         let search = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder));
-        let subscriptions =
-            vec![
-                cx.subscribe_in(&search, window, |this, input, event: &InputEvent, window, cx| {
-                    if matches!(event, InputEvent::Change) {
-                        let query = input.read(cx).value().to_string();
-                        this.set_query(&query, window, cx);
-                    }
-                }),
-            ];
+        let subscriptions = vec![cx.subscribe_in(
+            &search,
+            window,
+            |this, input, event: &InputEvent, window, cx| {
+                if matches!(event, InputEvent::Change) {
+                    let query = input.read(cx).value().to_string();
+                    this.set_query(&query, window, cx);
+                }
+            },
+        )];
         let focus_handle = cx.focus_handle();
         focus_handle.focus(window, cx);
         let mut this = Self {
