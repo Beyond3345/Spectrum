@@ -529,8 +529,8 @@ impl WorkspaceView {
         }
     }
 
-    /// A change the watcher saw. An open file that changed is read again; one that went is
-    /// marked in its tab.
+    /// A change the watcher saw. An open file that changed is read again; one that went, alone or
+    /// with its folder, is marked in its tab.
     pub(super) fn on_fs_event(
         &mut self,
         event: &FsEvent,
@@ -553,10 +553,14 @@ impl WorkspaceView {
                 abs.strip_prefix(real).ok()
             })
             .map(Path::to_path_buf);
-        let Some(rel) = rel.filter(|rel| self.doc_index(rel).is_some()) else {
+        let Some(rel) = rel else {
             return;
         };
-        self.reread(rel, window, cx);
+        // a folder renamed or deleted is reported alone, without the files in it
+        let inside = self.docs.iter().filter(|d| d.rel.starts_with(&rel));
+        for rel in inside.map(|d| d.rel.clone()).collect::<Vec<_>>() {
+            self.reread(rel, window, cx);
+        }
     }
 
     /// Reads an open file again and takes what changed.
