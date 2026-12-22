@@ -3,7 +3,7 @@
 //! kept verbatim as a raw block after the element it followed.
 
 use super::super::model::{CircuitModel, Element, End, Mark, NodePart, PathPart, Wire};
-use super::{AFTER, BEFORE};
+use super::{AFTER, BEFORE, Writer, ZAP};
 use crate::draw::P;
 use crate::i18n::t;
 use crate::studio::{Anchor, ParseError, Parsed, RawBlock};
@@ -388,6 +388,44 @@ fn element(call: &Call, id: &str) -> Option<Element> {
     Some(Element::Path(path))
 }
 
+/// A line without the spaces Typst's code doesn't read: those outside strings, markup and maths.
+fn spaceless(line: &str) -> String {
+    let (mut quote, mut markup, mut maths, mut escaped) = (false, 0_u32, false, false);
+    let mut out = String::new();
+    for c in line.trim().trim_end_matches(';').chars() {
+        if c.is_whitespace() && !quote && markup == 0 && !maths {
+            continue;
+        }
+        out.push(c);
+        match c {
+            _ if escaped => escaped = false,
+            '\\' => escaped = true,
+            '"' => quote = !quote,
+            '[' if !quote => markup += 1,
+            ']' if !quote => markup = markup.saturating_sub(1),
+            '$' if !quote => maths = !maths,
+            _ => {}
+        }
+    }
+    out
+}
+
+/// Whether the canvas writes this element as the line it was read from. A line that says more
+/// than the canvas knows (`stroke: 2pt`, a pin for a wire's end, markup in a text) is kept as
+/// it is instead: read as the element, it would lose that at the next canvas change.
+fn written_as(element: &Element, line: &str) -> bool {
+    let model = CircuitModel {
+        elements: vec![element.clone()],
+        junctions: Vec::new(),
+        subcircuits: Vec::new(),
+    };
+    let line = spaceless(line);
+    ZAP.iter().any(|(_, version)| {
+        let written = Writer::new(&model, version).element_line(element);
+        written.is_some_and(|written| spaceless(&written) == line)
+    })
+}
+
 /// The raw lines, each after the element it followed (or before any, at the picture's start).
 fn blocks(raw: &[(String, String)]) -> Vec<RawBlock> {
     let mut blocks: Vec<RawBlock> = Vec::new();
@@ -449,6 +487,7 @@ pub fn parse(picture: &str, current: Option<&CircuitModel>) -> Result<Parsed, Pa
         }
         if let Some(rest) = trimmed.strip_prefix("cetz.draw.circle(")
             && let Some(at) = rest.find(')').map(|end| &rest[..=end]).and_then(point)
+            && spaceless(&Writer::junction_line(at)) == spaceless(trimmed)
         {
             model.junctions.push(End::Point(at));
             last.clear();
@@ -467,7 +506,7 @@ pub fn parse(picture: &str, current: Option<&CircuitModel>) -> Result<Parsed, Pa
                     .is_some_and(|arg| string(arg).is_some()));
         let id = model.new_id();
         match (is_block_content, element(&call, &id)) {
-            (false, Some(element)) => {
+            (false, Some(element)) if written_as(&element, trimmed) => {
                 element.id().clone_into(&mut last);
                 model.elements.push(element);
             }

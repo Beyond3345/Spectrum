@@ -69,6 +69,8 @@ impl StudioId {
             "structures" => Self::Structures,
             "vectors" | "tikz-cd" => Self::Maths,
             "pgfplots" => Self::Plots,
+            // every Typst drawing has fletcher's mode: a circuit's model (Zap) is told by its parts
+            "fletcher" if model.get("elements").is_some_and(Value::is_array) => Self::Circuits,
             "tikz" | "fletcher" | "mermaid" => Self::Graphs,
             "form" => match model.get("preset").and_then(Value::as_str)? {
                 "mohr" | "gate" | "manometer" | "tank" | "floating" => Self::Structures,

@@ -328,6 +328,39 @@ fn a_saved_zap_circuit_opens_on_the_canvas_again() {
     assert!(again.drawable());
 }
 
+/// diagram-a-13: a line that says more than the canvas writes stays as it is, whole.
+#[test]
+fn zap_lines_the_canvas_cannot_write_back_stay_as_typed() {
+    let kept = [
+        "  resistor(\"R1\", (0, 0), (2, 0), label: [$R_1$], stroke: 2pt)",
+        "  wire((2, 0), (2, 2), \"R1.out\")",
+        "  cetz.draw.content((1, 3), [#text(fill: red)[hello]])",
+        "  cetz.draw.circle((1, 1), radius: 0.5, stroke: red)",
+    ];
+    // and a line spaced another way is still the canvas's
+    let text = ZAP.replace(
+        kept[0],
+        &format!("{}\n  inductor(\"L1\",(0,2),( 2,2 ));", kept.join("\n")),
+    );
+    let mut session = open(&text, "diagrams/zap.typ");
+    assert_eq!(session.scene().items.len(), 2, "{}", session.code());
+    assert_eq!(session.raw_lines(), kept.len());
+    let id = session.scene().items.last().unwrap().id.clone();
+    moved(&mut session, &id, 0., 4.);
+    for line in kept {
+        let line = format!("{line}\n");
+        assert!(session.code().contains(&line), "{}", session.code());
+    }
+    assert!(
+        session
+            .code()
+            .contains("inductor(\"L1\", (0, 2), (2, 2))\n")
+    );
+    let again = open(&session.file_text(), "diagrams/zap.typ");
+    assert_eq!(again.code(), session.code());
+    assert_eq!(again.scene().items.len(), 2);
+}
+
 /// diagram-a-15
 #[test]
 fn a_commutative_diagrams_row_is_not_written_twice() {
