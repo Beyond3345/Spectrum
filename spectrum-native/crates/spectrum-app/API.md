@@ -334,7 +334,10 @@ the crate; the ledger links here.
   macOS full screen; Home and the workspace title bars use it).
 - `quit::{quit (call deferred), flush_all, on_app_quit, failure_text}`; `WorkspaceView::flush_now(cx)` writes changed files on the UI
   thread. The shell flushes before leaving a project (Home, another project, the setup page, the theme preview) and stays when a
-  write fails ("Changes weren’t saved").
+  write fails ("Changes weren’t saved"). Also reported as not saved (audit 3.1): a file deleted outside that has unsaved text, a
+  file still asked about ("changed on disk") whose checkpoint couldn't be made (otherwise the checkpoint is saved and the file
+  written), and a skill's file with unsaved text in Settings. `ShellView::flush(window, cx)` first has Settings commit the field
+  being typed in and write its changes (`SettingsView::{commit_typed, flush_now}`).
 - `warm::{display_and_gpu, fonts, skip_window_restoration}`: start-up work off the first frame's path (`main` only): the window
   server connection and GPU list, the frameworks AppKit opens at launch (`LinkServices`, `WritingToolsUI`), Home's font families on spare threads; no AppKit window restoration (registration domain).
 - `locale::{apply(settings, cx), resolve(UiLanguage), pin(Locale)}` (i18n-core): the UI's language from `uiLanguage` (Auto: the
