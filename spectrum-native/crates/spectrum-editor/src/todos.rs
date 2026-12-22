@@ -145,7 +145,9 @@ fn latex(text: &str) -> Vec<Todo> {
         }) else {
             continue;
         };
-        if at > 0 && bytes[at - 1] == b'\\' || defined_here(&code[at.saturating_sub(40)..at]) {
+        if at > 0 && bytes[at - 1] == b'\\'
+            || defined_here(&code[code.floor_char_boundary(at.saturating_sub(40))..at])
+        {
             continue;
         }
         let mut after = &rest[kind.len()..];
