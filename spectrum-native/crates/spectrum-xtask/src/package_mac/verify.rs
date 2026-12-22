@@ -12,6 +12,18 @@ use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
+/// Files the app can't do without, in `Contents/Resources`.
+const RESOURCES: [&str; 8] = [
+    "icon.icns",
+    "THIRD_PARTY_NOTICES.md",
+    "assets/engines.json",
+    "assets/checkers.lock.json",
+    "assets/update-key.pub",
+    "licences/texlab-GPL-3.0.txt",
+    "xjyutping/xjyutping.sty",
+    "fonts/cjk/NotoSerifTC-Regular.otf",
+];
+
 pub fn verify(dmg: &Path, archive: &Path, version: &str) -> Result<()> {
     let tmp = verification_dir()?;
     let mount = tmp.join("mount");
@@ -252,14 +264,7 @@ fn verify_bundle_resources(app: &Path, plist: &serde_json::Value) -> Result<()> 
         "unexpected bundle icon"
     );
     let resources = app.join("Contents/Resources");
-    for name in [
-        "icon.icns",
-        "THIRD_PARTY_NOTICES.md",
-        "assets/engines.json",
-        "assets/checkers.lock.json",
-        "assets/update-key.pub",
-        "licences/texlab-GPL-3.0.txt",
-    ] {
+    for name in RESOURCES {
         ensure!(
             resources.join(name).is_file(),
             "missing bundled resource {name}"
@@ -370,6 +375,8 @@ fn launch(app: &Path, tmp: &Path) -> Result<String> {
         .env_remove("SPECTRUM_ENGINES")
         .env_remove("SPECTRUM_DICTIONARIES")
         .env_remove("SPECTRUM_TEMPLATES")
+        .env_remove("SPECTRUM_XJYUTPING")
+        .env_remove("SPECTRUM_FONTS_DIR")
         .stdout(Stdio::null())
         .stderr(std::fs::File::create(&log_path)?)
         .spawn()?;
@@ -404,6 +411,8 @@ fn launch(app: &Path, tmp: &Path) -> Result<String> {
         format!("pdfium=Some(\"{exe_dir}/../Frameworks/libpdfium.dylib\")"),
         format!("dictionaries=Some(\"{exe_dir}/../Resources/dictionaries\")"),
         format!("templates={exe_dir}/../Resources/templates"),
+        format!("xjyutping=Some(\"{exe_dir}/../Resources/xjyutping\")"),
+        format!("cjk_fonts=Some(\"{exe_dir}/../Resources/fonts/cjk\")"),
     ];
     wanted.extend(
         ENGINES
@@ -414,7 +423,7 @@ fn launch(app: &Path, tmp: &Path) -> Result<String> {
         ensure!(line.contains(want.as_str()), "wanted {want} in: {line}");
     }
     Ok(format!(
-        "window open; PDFium, {}, dictionaries and templates from the bundle",
+        "window open; PDFium, {}, dictionaries, templates, xjyutping and CJK fonts from the bundle",
         ENGINES.join(", ")
     ))
 }
@@ -496,17 +505,9 @@ mod tests {
         let contents = app.join("Contents");
         let resources = contents.join("Resources");
         fs::create_dir_all(contents.join("MacOS")).unwrap();
-        fs::create_dir_all(resources.join("assets")).unwrap();
-        fs::create_dir_all(resources.join("licences")).unwrap();
         fs::copy("/usr/bin/true", contents.join("MacOS/spectrum")).unwrap();
-        for name in [
-            "icon.icns",
-            "THIRD_PARTY_NOTICES.md",
-            "assets/engines.json",
-            "assets/checkers.lock.json",
-            "assets/update-key.pub",
-            "licences/texlab-GPL-3.0.txt",
-        ] {
+        for name in RESOURCES {
+            fs::create_dir_all(resources.join(name).parent().unwrap()).unwrap();
             fs::write(resources.join(name), "fixture").unwrap();
         }
         let version = "3.0.0-beta.2";

@@ -18,8 +18,9 @@ use spectrum_i18n::{Locale, Message};
 /// No XeLaTeX or LuaLaTeX was found (`pick_engine`'s only error; the words are the research area's).
 const ENGINE_ERROR: &str = "no XeLaTeX or LuaLaTeX";
 
-/// A folder Spectrum carries: `$<var>`, the app bundle's `Resources/<bundled>`, beside the executable, else this
-/// checkout's (`<repo>`), when it holds `probe`.
+/// A folder Spectrum carries: `$<var>`, the app bundle's `Resources/<bundled>`, beside the executable, else (in
+/// a debug build) this checkout's (`<repo>`), when it holds `probe`. A release build never looks in the checkout: a
+/// package that lacks the folder would work on the Mac that built it and nowhere else.
 fn resource(var: &str, bundled: &str, repo: &str, probe: &str) -> Option<PathBuf> {
     let has = |d: &Path| d.join(probe).is_file();
     if let Some(dir) = std::env::var_os(var).map(PathBuf::from) {
@@ -33,13 +34,14 @@ fn resource(var: &str, bundled: &str, repo: &str, probe: &str) -> Option<PathBuf
         .chain(
             Path::new(env!("CARGO_MANIFEST_DIR"))
                 .ancestors()
+                .filter(|_| cfg!(debug_assertions))
                 .map(|a| a.join(repo)),
         );
     candidates.into_iter().find(|d| has(d))
 }
 
 /// Spectrum's copy of xjyutping.
-pub(super) fn bundled_xjyutping() -> Option<PathBuf> {
+pub(crate) fn bundled_xjyutping() -> Option<PathBuf> {
     resource(
         "SPECTRUM_XJYUTPING",
         "xjyutping",
