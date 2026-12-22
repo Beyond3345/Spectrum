@@ -314,7 +314,7 @@ impl WorkspaceView {
             return Task::ready(true);
         }
         // held until the user says which text to keep
-        if self.disk_ask.as_ref().is_some_and(|a| a.rel == doc.rel) {
+        if self.disk_ask.iter().any(|a| a.rel == doc.rel) {
             return Task::ready(false);
         }
         let (text, version) = (state.buffer().file_text(), state.document().version());
@@ -411,9 +411,11 @@ impl WorkspaceView {
 
     /// Writes every changed open file now, on this thread (quitting, leaving the project: session
     /// 10a). Returns the files that aren't saved, with why: ones that couldn't be written, and ones
-    /// deleted outside, which only Save puts back.
+    /// deleted outside, which only Save puts back. A file still asked about ("changed on disk") is
+    /// written once a checkpoint has the text on disk.
     pub fn flush_now(&mut self, cx: &mut Context<Self>) -> Vec<(PathBuf, String)> {
         let mut failed = Vec::new();
+        let no_checkpoint = self.checkpoint_asked(cx).err();
         let deleted = tr(cx, K::TabDeleted);
         for doc in &mut self.docs {
             let state = doc.document.read(cx);
@@ -422,6 +424,12 @@ impl WorkspaceView {
             }
             if doc.deleted {
                 failed.push((doc.rel.clone(), deleted.to_owned()));
+                continue;
+            }
+            if let Some(why) = &no_checkpoint
+                && self.disk_ask.iter().any(|a| a.rel == doc.rel)
+            {
+                failed.push((doc.rel.clone(), why.clone()));
                 continue;
             }
             let text = state.buffer().file_text();

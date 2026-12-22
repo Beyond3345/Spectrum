@@ -304,7 +304,8 @@ pub struct WorkspaceView {
     import_offer: bool,
     jyutping: jyutping::Open,
     /// An open file changed on disk while it had unsaved changes here: which to keep.
-    disk_ask: Option<disk_change::DiskAsk>,
+    /// Files that changed on disk with unsaved text here, each asked about; the sheet shows the first.
+    disk_ask: Vec<disk_change::DiskAsk>,
     /// Check grammar in the PDF's place, and the project's own language list (session 5d).
     grammar: Option<grammar::Grammar>,
     project_languages: Option<Vec<String>>,
@@ -581,7 +582,7 @@ impl WorkspaceView {
             convert: None,
             import_offer: false,
             jyutping: None,
-            disk_ask: None,
+            disk_ask: Vec::new(),
             grammar: None,
             project_languages: None,
             todos,

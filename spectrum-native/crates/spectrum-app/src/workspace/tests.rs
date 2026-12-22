@@ -191,7 +191,7 @@ fn a_tab_held_by_the_changed_on_disk_question_stays_open(cx: &mut TestAppContext
     let mut t = open(&[("one.tex", "one\n")], cx);
     t.type_in("one.tex", "typed ");
     t.changed_outside("one.tex", "theirs\n");
-    assert!(t.update(|w, _, _| w.disk_ask.is_some()), "asked");
+    assert!(t.update(|w, _, _| !w.disk_ask.is_empty()), "asked");
     // as the menu bar's Close Tab, which the sheet doesn't cover
     t.cx.dispatch_action(crate::actions::CloseTab);
     t.pause();
@@ -240,7 +240,7 @@ fn quitting_while_changed_on_disk_is_asked_keeps_the_other_text(cx: &mut TestApp
     let mut t = open(&[("one.tex", "one\n")], cx);
     t.type_in("one.tex", "typed ");
     t.changed_outside("one.tex", "theirs\n");
-    assert!(t.update(|w, _, _| w.disk_ask.is_some()), "asked");
+    assert!(t.update(|w, _, _| !w.disk_ask.is_empty()), "asked");
     t.update(|w, _, cx| w.flush_now(cx));
     assert!(
         t.disk("one.tex") == "theirs\n" || t.checkpoint_has("one.tex", "theirs\n"),

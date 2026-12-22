@@ -37,8 +37,9 @@ fn checkpoint_label(rel: &Path) -> String {
 
 impl WorkspaceView {
     pub(super) fn ask_disk_change(&mut self, rel: PathBuf, theirs: String, cx: &mut Context<Self>) {
-        // a second change while asked: the newest text on disk is what's offered
-        self.disk_ask = Some(DiskAsk {
+        // each file has its own question; a second change to one offers its newest text on disk
+        self.disk_ask.retain(|a| a.rel != rel);
+        self.disk_ask.push(DiskAsk {
             rel,
             theirs,
             compare: None,
@@ -46,8 +47,32 @@ impl WorkspaceView {
         cx.notify();
     }
 
+    /// Before quitting or leaving writes over files still asked about: one checkpoint with their
+    /// text on disk, as Keep mine makes. `Err` says why there is none, and they stay unwritten.
+    pub(super) fn checkpoint_asked(&mut self, cx: &App) -> Result<(), String> {
+        let Some(first) = self.disk_ask.first() else {
+            return Ok(());
+        };
+        let made = spectrum_git::history::create(
+            &self.root,
+            &checkpoint_label(&first.rel),
+            spectrum_git::history::Reason::Manual,
+        )
+        .map_err(|err| err.words())?;
+        // a file the checkpoint couldn't take in (a link out of the project) has no copy there
+        let left_out = self
+            .disk_ask
+            .iter()
+            .find(|a| made.skipped.contains(&super::compile::slashed(&a.rel)));
+        if let Some(ask) = left_out {
+            return Err(tr_fill(cx, K::ChangedOnDisk, &[("name", &name_of(&ask.rel))]));
+        }
+        self.disk_ask.clear();
+        Ok(())
+    }
+
     fn disk_compare(&mut self, cx: &mut Context<Self>) {
-        let Some(ask) = &self.disk_ask else {
+        let Some(ask) = self.disk_ask.first() else {
             return;
         };
         let Some(ix) = self.doc_index(&ask.rel) else {
@@ -55,16 +80,15 @@ impl WorkspaceView {
         };
         let mine = self.docs[ix].document.read(cx).buffer().text();
         let lines = compare(&mine, &ask.theirs);
-        if let Some(ask) = &mut self.disk_ask {
-            ask.compare = Some(lines);
-        }
+        self.disk_ask[0].compare = Some(lines);
         cx.notify();
     }
 
     fn disk_use_theirs(&mut self, cx: &mut Context<Self>) {
-        let Some(ask) = self.disk_ask.take() else {
+        if self.disk_ask.is_empty() {
             return;
-        };
+        }
+        let ask = self.disk_ask.remove(0);
         if let Some(ix) = self.doc_index(&ask.rel) {
             replace_text(&self.docs[ix].document.clone(), &ask.theirs, cx);
         }
@@ -72,9 +96,10 @@ impl WorkspaceView {
     }
 
     fn disk_keep_mine(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(ask) = self.disk_ask.take() else {
+        if self.disk_ask.is_empty() {
             return;
-        };
+        }
+        let ask = self.disk_ask.remove(0);
         let root = self.root.clone();
         let label = checkpoint_label(&ask.rel);
         cx.notify();
@@ -93,7 +118,10 @@ impl WorkspaceView {
                 if let Err(err) = made {
                     // 2.8 wrote nothing over theirs without its checkpoint: asked again
                     show_notice(window, cx, &err.notice(), Tone::Error);
-                    this.disk_ask = Some(ask);
+                    // unless it changed again meanwhile and is asked about already
+                    if !this.disk_ask.iter().any(|a| a.rel == ask.rel) {
+                        this.disk_ask.insert(0, ask);
+                    }
                     cx.notify();
                     return;
                 }
@@ -111,7 +139,7 @@ impl WorkspaceView {
         theme: &SpectrumTheme,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let ask = self.disk_ask.as_ref()?;
+        let ask = self.disk_ask.first()?;
         let name = name_of(&ask.rel);
         let this = cx.entity().downgrade();
         // dismissing keeps the question: the file stays unsaved until it's answered
