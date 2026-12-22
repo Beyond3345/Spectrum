@@ -14,7 +14,7 @@ use gpui_kit::{
 use spectrum_ai::assistant::{Context as AskContext, SearchReplace, place};
 use spectrum_compile::CompileStatus;
 use spectrum_core::UserNotice;
-use spectrum_editor::{EditorView, HunkBlock, HunkEvent};
+use spectrum_editor::{EditorView, HunkBlock, HunkEvent, SelectionSet};
 use spectrum_theme::SpectrumTheme;
 use spectrum_ui::i18n::agents::Key as T;
 use spectrum_ui::{Tone, show_notice, tr, tr_fill};
@@ -57,9 +57,14 @@ pub(super) struct Assistant {
     edit_after: HashSet<u64>,
     /// The compile after an Accept, watched for Fix with AI.
     fix_watch: Option<(u64, Subscription)>,
+    /// Where the user was in the editor when the last question was sent.
+    asked_at: Option<EditingPlace>,
     pub(super) suggest: super::suggest::Suggest,
     _subscriptions: Vec<Subscription>,
 }
+
+/// The open file, its text's version and its selections.
+type EditingPlace = (PathBuf, u64, SelectionSet);
 
 impl Assistant {
     /// An offered edit taken away; once none of its answer's are left, the answer offers no review.
@@ -196,6 +201,7 @@ impl WorkspaceView {
             checkpointed: HashSet::new(),
             applying: VecDeque::new(),
             edit_after: HashSet::new(),
+            asked_at: None,
             fix_watch: None,
             suggest: super::suggest::Suggest::default(),
             _subscriptions: vec![subscription],
@@ -243,6 +249,12 @@ impl WorkspaceView {
         cx: &mut Context<Self>,
     ) {
         match event {
+            AssistantEvent::Asked => {
+                let place = self.editing_place(cx);
+                if let Some(a) = &mut self.assistant {
+                    a.asked_at = place;
+                }
+            }
             AssistantEvent::Close => self.set_assistant_open(false, window, cx),
             AssistantEvent::OpenFile(rel) => self.open(Path::new(rel), window, cx),
             AssistantEvent::ShowInstructions => self.show_instructions(window, cx),
@@ -360,7 +372,15 @@ impl WorkspaceView {
         }
     }
 
-    /// Places an answer's edits in its file as it is now and shows them in the editor.
+    fn editing_place(&self, cx: &gpui_kit::App) -> Option<EditingPlace> {
+        let doc = self.active()?;
+        let version = doc.document.read(cx).buffer().version();
+        let selections = doc.editor.read(cx).selections().clone();
+        Some((doc.rel.clone(), version, selections))
+    }
+
+    /// Places an answer's edits in its file as it is now and shows them in the editor. The editor goes to
+    /// the first one only if the user has left it alone since the question; else the review bar leads there.
     fn offer_edits(
         &mut self,
         answer: usize,
@@ -382,7 +402,9 @@ impl WorkspaceView {
             }
             return;
         };
-        if self.open_file.as_deref() != Some(rel.as_path()) {
+        let go = self.editing_place(cx)
+            == self.assistant.as_ref().and_then(|a| a.asked_at.clone());
+        if go && self.open_file.as_deref() != Some(rel.as_path()) {
             self.open(&rel, window, cx);
         }
         let (editor, text) = {
@@ -417,7 +439,7 @@ impl WorkspaceView {
         let first = placed.edits.first().map(|e| e.range.end);
         editor.update(cx, |e, cx| {
             e.set_hunk_blocks(shown, cx);
-            if let Some(at) = first {
+            if let Some(at) = first.filter(|_| go) {
                 let line = e.document().read(cx).buffer().offset_to_point(at).line;
                 e.go_to_line(line, cx);
             }

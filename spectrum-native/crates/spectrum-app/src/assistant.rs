@@ -52,6 +52,8 @@ pub type ContextFn = Rc<dyn Fn(&App) -> Option<AskContext>>;
 pub type SelectionFn = Rc<dyn Fn(&App) -> Option<String>>;
 
 pub enum AssistantEvent {
+    /// A question was sent: whether the editor is used from here on decides if its answer may move there.
+    Asked,
     /// The answer of message `entry` holds edits for the file at `path`: place them in the file as
     /// it is now (in the selection first, where one was sent).
     Edits {
@@ -358,6 +360,7 @@ impl AssistantPanel {
             cancel,
             _task: task,
         });
+        cx.emit(AssistantEvent::Asked);
         self.scroll.scroll_to_bottom();
         cx.notify();
     }
