@@ -12,7 +12,7 @@ use futures::future::Shared;
 use gpui_kit::{App, Context, Global, Task, Window};
 use spectrum_compile::{
     BibTool, CompileEvent, CompileOutcome, CompileRequest, CompileStatus, Diagnostic,
-    EngineManifest, Engines, LatexEngine, MarkdownEngine, Severity, Toolchain, Trust, bundled_dir,
+    EngineManifest, Engines, LatexEngine, MarkdownEngine, Runner, Severity, Toolchain, Trust, bundled_dir,
     system_search_path, tectonic_online, warm_up_tectonic, with_tex_folder,
 };
 use spectrum_core::settings::{self, CompileDefaults, CompileEngine, LiveOutput};
@@ -20,8 +20,31 @@ use spectrum_core::{AppPaths, UserNotice};
 use spectrum_i18n::shell::Key as K;
 use spectrum_ui::{Tone, show_notice, tr, tr_fill};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use std::time::Duration;
+
+/// The open projects' runners, for quitting: a window being updated can't be asked for its workspace.
+#[derive(Default)]
+struct Runners(Vec<Weak<Runner>>);
+
+impl Global for Runners {}
+
+/// A project's own runner.
+pub(super) fn new_runner(cx: &mut App) -> Arc<Runner> {
+    let runner = Arc::new(Runner::new());
+    let all = &mut cx.default_global::<Runners>().0;
+    all.retain(|r| r.strong_count() > 0);
+    all.push(Arc::downgrade(&runner));
+    runner
+}
+
+/// The app is quitting: every project's compile is cancelled and none starts after. The runners, to wait for.
+pub(crate) fn close_all(cx: &mut App) -> Vec<Arc<Runner>> {
+    let all = std::mem::take(&mut cx.default_global::<Runners>().0);
+    let open: Vec<_> = all.iter().filter_map(Weak::upgrade).collect();
+    open.iter().for_each(|r| r.close());
+    open
+}
 
 /// Lines of live output kept for the PDF's place.
 const LIVE_LINES: usize = 400;

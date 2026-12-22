@@ -84,7 +84,7 @@ use std::time::Duration;
 
 pub(crate) use checks::dictionaries_dir;
 pub use compile::{CompileAsk, LastCompile, set_toolchain};
-pub(crate) use compile::{engines_dir, forget_toolchain, latex_engine, toolchain};
+pub(crate) use compile::{close_all, engines_dir, forget_toolchain, latex_engine, toolchain};
 pub use compile_settings::MenuInfo;
 pub use documents::Preview;
 pub use files::FileKind;
@@ -398,7 +398,7 @@ fn open_project(root: &Path, settings_file: Option<&Path>) -> Opened {
 }
 
 impl WorkspaceView {
-    /// The split kept as it's dragged, and a closed project's kept Typst stopped with it.
+    /// The split kept as it's dragged, and a closed project's compile and kept Typst stopped with it.
     fn layout_subscriptions(
         split: &Entity<spectrum_ui::resizable::ResizableState>,
         cx: &mut Context<Self>,
@@ -411,6 +411,7 @@ impl WorkspaceView {
                 },
             ),
             cx.on_release(|this: &mut Self, _| {
+                this.runner.close();
                 spectrum_compile::stop_typst_watch(Some(&this.root));
             }),
         ]
@@ -521,7 +522,7 @@ impl WorkspaceView {
             cache_dir,
             settings: AppSettings::default(),
             options: CompileDefaults::default(),
-            runner: Arc::new(Runner::new()),
+            runner: compile::new_runner(cx),
             synctex: None,
             compile_id: 0,
             compile_task: None,

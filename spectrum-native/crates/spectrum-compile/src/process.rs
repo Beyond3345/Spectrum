@@ -149,13 +149,26 @@ pub(crate) fn kill_group(pid: u32) {
     }
 }
 
-/// Kills the group when dropped, so a compile future dropped mid-pass leaves nothing running.
+/// Kills the group when dropped, so a compile future dropped mid-pass leaves nothing running; on a Mac or Linux
+/// also when this program exits with the group still running (`unix::kill_at_exit`).
 struct GroupGuard(Option<u32>);
+
+impl GroupGuard {
+    fn new(pid: Option<u32>) -> Self {
+        #[cfg(unix)]
+        if let Some(pid) = pid {
+            unix::kill_at_exit(pid);
+        }
+        Self(pid)
+    }
+}
 
 impl Drop for GroupGuard {
     fn drop(&mut self) {
         if let Some(pid) = self.0.take() {
             kill_group(pid);
+            #[cfg(unix)]
+            unix::ended(pid);
         }
     }
 }
@@ -261,7 +274,7 @@ pub(crate) async fn run(
             CompileError::io("couldn't start", &program, e)
         }
     })?;
-    let mut guard = GroupGuard(child.id());
+    let mut guard = GroupGuard::new(child.id());
     if let (Some(input), Some(mut pipe)) = (spawn.stdin, child.stdin.take()) {
         // a program that never reads it closes the pipe first
         tokio::spawn(async move {
@@ -649,6 +662,51 @@ mod tests {
         assert!(exit.timed_out && !exit.stopped);
         tokio::time::sleep(Duration::from_millis(200)).await;
         assert!(!alive(&pid));
+    }
+
+    /// Starts a program and exits with it running; run by the test below in a program of its own.
+    #[cfg(unix)]
+    #[test]
+    #[ignore = "run by a_program_that_exits_leaves_nothing_running"]
+    fn exits_with_a_program_running() {
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        runtime.spawn(grandchild_after(
+            "sleep 30 &",
+            Duration::from_mins(1),
+            None,
+        ));
+        std::thread::sleep(Duration::from_secs(1));
+        let pids: Vec<String> = unix::RUNNING
+            .lock()
+            .unwrap()
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+        println!("running {}", pids.join(" "));
+        // as the app's quit does: nothing is dropped
+        std::process::exit(0);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_program_that_exits_leaves_nothing_running() {
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--ignored",
+                "--exact",
+                "process::tests::exits_with_a_program_running",
+                "--nocapture",
+            ])
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&out.stdout);
+        let pid = text
+            .lines()
+            .find_map(|l| l.split_once("running ").map(|(_, pid)| pid.trim()))
+            .filter(|pid| !pid.is_empty())
+            .unwrap_or_else(|| panic!("{text}"));
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(!alive(pid), "{pid} runs on");
     }
 
     #[cfg(unix)]

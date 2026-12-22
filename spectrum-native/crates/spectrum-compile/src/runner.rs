@@ -344,6 +344,8 @@ impl CompileOutcome {
 pub struct Runner {
     current: std::sync::Mutex<Option<CancelToken>>,
     slot: tokio::sync::Mutex<()>,
+    /// Cancelled by [`Runner::close`].
+    closed: CancelToken,
 }
 
 impl Runner {
@@ -356,6 +358,18 @@ impl Runner {
         if let Some(token) = self.lock().as_ref() {
             token.cancel();
         }
+    }
+
+    /// The project closed or the app is quitting: the compile running is cancelled, and one on its way here doesn't
+    /// start.
+    pub fn close(&self) {
+        self.closed.cancel();
+        self.cancel();
+    }
+
+    /// Waits for the compile running to wind down.
+    pub async fn idle(&self) {
+        drop(self.slot.lock().await);
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Option<CancelToken>> {
@@ -373,6 +387,10 @@ impl Runner {
         let token = CancelToken::new();
         if let Some(old) = self.lock().replace(token.clone()) {
             old.cancel();
+        }
+        // looked at once the token is in place, so a close either finds the token or is seen here
+        if self.closed.is_cancelled() {
+            token.cancel();
         }
         let _slot = self.slot.lock().await;
         let outcome = compile(toolchain, request, events, &token).await;
