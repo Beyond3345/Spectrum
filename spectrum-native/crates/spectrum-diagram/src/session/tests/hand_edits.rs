@@ -139,6 +139,30 @@ fn redraw_from_the_canvas_can_be_undone() {
     );
 }
 
+/// diagram-a-04: a step back is the drawing with the hand-written lines it had then.
+#[test]
+fn undo_and_redo_keep_each_steps_hand_written_lines() {
+    let mut session = vectors();
+    let opened = session.code().to_owned();
+    typed(
+        &mut session,
+        "\\draw[->] (O) -- (A);",
+        "\\draw[->, red] (O) -- (A);",
+    );
+    session.commit();
+    let red = session.code().to_owned();
+    moved(&mut session, "v2", 4., 0.);
+    session.commit();
+    let after = session.code().to_owned();
+    assert!(after.contains("red") && after != red);
+    assert!(session.undo());
+    assert_eq!(session.code(), red);
+    assert!(session.undo());
+    assert_eq!(session.code(), opened);
+    assert!(session.redo() && session.redo() && !session.redo());
+    assert_eq!(session.code(), after);
+}
+
 /// diagram-a-07
 #[test]
 fn a_sub_circuit_keeps_the_annotations_picked_with_its_parts() {

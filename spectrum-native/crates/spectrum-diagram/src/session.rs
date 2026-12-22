@@ -42,11 +42,15 @@ pub enum Opened {
 
 const UNDO_STEPS: usize = 200;
 
+/// An undo step: the drawing's style and model, and the hand-written lines kept with them (a
+/// part whose line was changed by hand is in those lines, not in the drawing).
+type Step = (String, Vec<RawBlock>);
+
 #[derive(Default)]
 struct History {
-    past: Vec<String>,
-    future: Vec<String>,
-    now: String,
+    past: Vec<Step>,
+    future: Vec<Step>,
+    now: Step,
 }
 
 pub struct Session {
@@ -160,7 +164,7 @@ impl Session {
             }
         }
         session.changed = rewritten;
-        session.history.now = session.drawing.as_ref().map(snapshot).unwrap_or_default();
+        session.history.now = session.step_now().unwrap_or_default();
         session
     }
 
@@ -497,10 +501,10 @@ impl Session {
             return false;
         }
         self.hand = self.compose_pure(studio.as_ref(), &drawing) != Some(self.code.clone());
-        self.history.now = snapshot(&drawing);
         self.studio = Some(studio);
         self.drawing = Some(drawing);
         self.raw = raw;
+        self.history.now = self.step_now().unwrap_or_default();
         true
     }
 
@@ -509,21 +513,27 @@ impl Session {
         Some(self.compose(&code, &[]))
     }
 
-    /// Redraw from the canvas: the code as the drawing alone writes it, hand-written lines gone.
+    /// Redraw from the canvas: the code as the drawing alone writes it, hand-written lines gone
+    /// (Undo brings them back as they were last read).
     pub fn redraw(&mut self) {
         if !self.drawable() {
             return;
         }
+        self.commit();
         self.raw.clear();
         self.rewrite();
     }
 
     // ─── undo: snapshots of the drawing, taken once a change has rested ───
 
+    fn step_now(&self) -> Option<Step> {
+        Some((snapshot(self.drawing.as_ref()?), self.raw.clone()))
+    }
+
     /// Keeps the drawing as an undo step if it changed since the last one. The view calls this
     /// 400 ms after the last change, as 2.8 did, so a drag is one step.
     pub fn commit(&mut self) {
-        let Some(now) = self.drawing.as_ref().map(snapshot) else {
+        let Some(now) = self.step_now() else {
             return;
         };
         if now == self.history.now {
@@ -540,11 +550,7 @@ impl Session {
     pub fn can_undo(&self) -> bool {
         self.can_draw()
             && (!self.history.past.is_empty()
-                || self
-                    .drawing
-                    .as_ref()
-                    .map(snapshot)
-                    .is_some_and(|s| s != self.history.now))
+                || self.step_now().is_some_and(|s| s != self.history.now))
     }
 
     pub fn can_redo(&self) -> bool {
@@ -566,9 +572,11 @@ impl Session {
             return false;
         };
         onto.push(std::mem::replace(&mut history.now, to.clone()));
+        let (to, raw) = to;
         let Ok(Value::Object(mut kept)) = serde_json::from_str::<Value>(&to) else {
             return false;
         };
+        self.raw = raw;
         if let Some(drawing) = &mut self.drawing {
             if let Some(Value::Object(style)) = kept.remove("style") {
                 drawing.set_style(style);
