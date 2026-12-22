@@ -211,13 +211,11 @@ pub fn bib_records(files: &[BibFile]) -> Vec<BibRecord> {
 
 fn base_name(p: &str) -> String {
     let p = p.trim().replace('\\', "/");
-    let name = p.rsplit('/').next().unwrap_or("");
-    let name = if name.len() > 4 && name[name.len() - 4..].eq_ignore_ascii_case(".bib") {
-        &name[..name.len() - 4]
-    } else {
-        name
-    };
-    name.to_lowercase()
+    let name = p.rsplit('/').next().unwrap_or("").to_lowercase();
+    match name.strip_suffix(".bib") {
+        Some(stem) if !stem.is_empty() => stem.to_owned(),
+        _ => name,
+    }
 }
 
 static LATEX_BIB: LazyLock<Regex> =
