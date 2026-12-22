@@ -1,7 +1,7 @@
 //! An open file changed on disk (another app, a pull) while it has unsaved changes here: 2.8's
 //! banner as a sheet. Compare shows what differs; Use theirs takes the text on disk as one undo
 //! step, so yours is a ⌘Z away; Keep mine first saves a checkpoint with the text on disk, then
-//! saves yours over it. Until the user says, the file isn't saved.
+//! saves yours over it. Until the user says, and until that checkpoint is made, the file isn't saved.
 
 use super::WorkspaceView;
 use super::documents::replace_text;
@@ -21,6 +21,9 @@ pub(super) struct DiskAsk {
     theirs: String,
     /// Shown after Compare: yours (−) against theirs (+).
     compare: Option<Vec<CompareLine>>,
+    /// Keep mine was chosen and its checkpoint is being made: no longer shown, but the file is
+    /// still held, or a save in that time would put yours where the checkpoint looks for theirs.
+    keeping: bool,
 }
 
 fn name_of(rel: &Path) -> String {
@@ -43,6 +46,7 @@ impl WorkspaceView {
             rel,
             theirs,
             compare: None,
+            keeping: false,
         });
         cx.notify();
     }
@@ -75,37 +79,44 @@ impl WorkspaceView {
         Ok(())
     }
 
+    /// The question showing: the first not answered yet.
+    fn asked(&self) -> Option<usize> {
+        self.disk_ask.iter().position(|a| !a.keeping)
+    }
+
     fn disk_compare(&mut self, cx: &mut Context<Self>) {
-        let Some(ask) = self.disk_ask.first() else {
+        let Some(at) = self.asked() else {
             return;
         };
+        let ask = &self.disk_ask[at];
         let Some(ix) = self.doc_index(&ask.rel) else {
             return;
         };
         let mine = self.docs[ix].document.read(cx).buffer().text();
         let lines = compare(&mine, &ask.theirs);
-        self.disk_ask[0].compare = Some(lines);
+        self.disk_ask[at].compare = Some(lines);
         cx.notify();
     }
 
     fn disk_use_theirs(&mut self, cx: &mut Context<Self>) {
-        if self.disk_ask.is_empty() {
+        let Some(at) = self.asked() else {
             return;
-        }
-        let ask = self.disk_ask.remove(0);
+        };
+        let ask = self.disk_ask.remove(at);
         if let Some(ix) = self.doc_index(&ask.rel) {
             replace_text(&self.docs[ix].document.clone(), &ask.theirs, cx);
         }
         cx.notify();
     }
 
-    fn disk_keep_mine(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.disk_ask.is_empty() {
+    pub(super) fn disk_keep_mine(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(at) = self.asked() else {
             return;
-        }
-        let ask = self.disk_ask.remove(0);
+        };
+        self.disk_ask[at].keeping = true;
+        let rel = self.disk_ask[at].rel.clone();
         let root = self.root.clone();
-        let label = checkpoint_label(&ask.rel);
+        let label = checkpoint_label(&rel);
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
             let made = cx
@@ -119,17 +130,22 @@ impl WorkspaceView {
                 })
                 .await;
             let _ = this.update_in(cx, |this, window, cx| {
+                // gone when the file changed again and is asked about afresh, or a quit wrote it
+                let at = this.disk_ask.iter().position(|a| a.keeping && a.rel == rel);
                 if let Err(err) = made {
                     // 2.8 wrote nothing over theirs without its checkpoint: asked again
                     show_notice(window, cx, &err.notice(), Tone::Error);
-                    // unless it changed again meanwhile and is asked about already
-                    if !this.disk_ask.iter().any(|a| a.rel == ask.rel) {
-                        this.disk_ask.insert(0, ask);
+                    if let Some(at) = at {
+                        this.disk_ask[at].keeping = false;
                     }
                     cx.notify();
                     return;
                 }
-                if let Some(ix) = this.doc_index(&ask.rel) {
+                let Some(at) = at else {
+                    return;
+                };
+                this.disk_ask.remove(at);
+                if let Some(ix) = this.doc_index(&rel) {
                     this.save(ix, window, cx).detach();
                 }
             });
@@ -143,7 +159,7 @@ impl WorkspaceView {
         theme: &SpectrumTheme,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let ask = self.disk_ask.first()?;
+        let ask = &self.disk_ask[self.asked()?];
         let name = name_of(&ask.rel);
         let this = cx.entity().downgrade();
         // dismissing keeps the question: the file stays unsaved until it's answered

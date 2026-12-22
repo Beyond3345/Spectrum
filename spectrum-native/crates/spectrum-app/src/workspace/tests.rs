@@ -249,6 +249,43 @@ fn quitting_while_changed_on_disk_is_asked_keeps_the_other_text(cx: &mut TestApp
     );
 }
 
+/// workspace-13: Keep mine answered, its checkpoint not made yet, and something saves (here a quit).
+#[gpui_kit::test]
+fn keep_mine_keeps_their_text_until_its_checkpoint_is_made(cx: &mut TestAppContext) {
+    let mut t = open(&[("one.tex", "one\n")], cx);
+    t.type_in("one.tex", "typed ");
+    t.changed_outside("one.tex", "theirs\n");
+    t.update(WorkspaceView::disk_keep_mine);
+    // an autosave or a compile's save in this time waits
+    t.update(|w, window, cx| w.save_all(window, cx)).detach();
+    assert_eq!(t.disk("one.tex"), "theirs\n");
+    // a quit doesn't: it makes the checkpoint itself first
+    t.update(|w, _, cx| w.flush_now(cx));
+    t.pause();
+    assert!(
+        t.checkpoint_has("one.tex", "theirs\n"),
+        "no checkpoint has their text"
+    );
+    assert_eq!(t.disk("one.tex"), "typed one\n");
+    assert!(t.update(|w, _, _| w.disk_ask.is_empty()), "answered");
+}
+
+/// workspace-13, with nothing else happening: the checkpoint, then the save.
+#[gpui_kit::test]
+fn keep_mine_saves_once_its_checkpoint_is_made(cx: &mut TestAppContext) {
+    let mut t = open(&[("one.tex", "one\n")], cx);
+    t.type_in("one.tex", "typed ");
+    t.changed_outside("one.tex", "theirs\n");
+    t.update(WorkspaceView::disk_keep_mine);
+    // a save in this time waits
+    t.update(|w, window, cx| w.save_all(window, cx)).detach();
+    assert_eq!(t.disk("one.tex"), "theirs\n");
+    t.wait("the question to go", |w, _| w.disk_ask.is_empty());
+    t.pause();
+    assert!(t.checkpoint_has("one.tex", "theirs\n"));
+    assert_eq!(t.disk("one.tex"), "typed one\n");
+}
+
 /// workspace-04
 #[gpui_kit::test]
 fn each_file_changed_on_disk_is_asked_about(cx: &mut TestAppContext) {
