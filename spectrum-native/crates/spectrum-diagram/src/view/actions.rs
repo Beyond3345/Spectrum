@@ -155,6 +155,7 @@ impl ComposerView {
             find,
             fields: Vec::new(),
             fields_for: String::new(),
+            fields_of: Vec::new(),
             field_subscriptions: Vec::new(),
             folds: std::collections::BTreeMap::new(),
             clipboard: None,

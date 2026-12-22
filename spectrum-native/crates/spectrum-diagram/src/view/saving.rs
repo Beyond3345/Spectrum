@@ -39,6 +39,7 @@ impl ComposerView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Task<bool> {
+        self.take_typed(window, cx);
         let root = self.options.root.clone();
         let Some(editor) = self.editor_mut() else {
             return Task::ready(true);
@@ -233,6 +234,7 @@ impl ComposerView {
             return;
         };
         self_stop(editor);
+        editor.take_typed();
         if editor.gone || !editor.session.is_changed() {
             return;
         }
