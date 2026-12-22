@@ -41,6 +41,9 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::LinkedFolderShort => {
             "“{path}” is in a folder that links outside the project, so Spectrum won’t pull GitHub’s changes into it."
         }
+        Key::NotAProjectPath => {
+            "GitHub’s copy has a file named “{path}”, which can’t go in a project. Nothing was pulled."
+        }
         Key::FileAndFolder => "“{path}” is both a file and a folder.",
         Key::SymbolicLink => {
             "“{item}” is a symbolic link, which sync apps don’t copy. Put what it points to in its place, then try again."

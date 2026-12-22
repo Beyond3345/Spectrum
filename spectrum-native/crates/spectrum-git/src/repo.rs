@@ -113,6 +113,22 @@ pub(crate) fn kept_out(rel: &str) -> bool {
             .any(|p| HIDDEN.contains(p) && *p != ".spectrum")
 }
 
+/// A path no checkout writes (git's own `verify_path`): a part that is empty, only dots and spaces, or the
+/// repository's folder in any spelling a disk takes for `.git`: another case, HFS+'s ignored characters, NTFS's
+/// trailing dots and spaces, a `:stream` or the short name `git~1`.
+pub(crate) fn not_a_checkout_path(rel: &str) -> bool {
+    let ignored = |c: &char| matches!(c, '\u{200c}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{206a}'..='\u{206f}' | '\u{feff}');
+    rel.split('/').any(|part| {
+        let folded: String = part
+            .chars()
+            .filter(|c| !ignored(c))
+            .flat_map(char::to_lowercase)
+            .collect();
+        let name = folded.split(':').next().unwrap_or_default();
+        matches!(name.trim_end_matches(['.', ' ']), "" | ".git" | "git~1")
+    })
+}
+
 /// A name Windows can't give a file: `<>:"|?*\`, a control character, a trailing dot or space, a device's.
 pub(crate) fn unfit_on_windows(rel: &str) -> bool {
     static RESERVED: LazyLock<Option<Regex>> = LazyLock::new(|| {

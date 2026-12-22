@@ -6,6 +6,9 @@ use super::Key;
 pub(super) fn text(key: Key) -> Option<&'static str> {
     match key {
         Key::OutsideProject => Some("該路徑不在項目內。"),
+        Key::NotAProjectPath => {
+            Some("GitHub 上的版本有一個名為「{path}」的檔案，無法放進項目，因此沒有拉取任何內容。")
+        }
         Key::LinkFirst => Some("這個項目在 GitHub 上是 {owner}/{repo}。請先在這裡連結它。"),
         Key::NotListed => Some("「{name}」不在項目清單中。"),
         Key::NotAProject => Some("這個資料夾不是 Spectrum 項目。"),
