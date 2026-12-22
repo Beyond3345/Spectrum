@@ -430,6 +430,24 @@ fn an_older_save_never_lands_after_a_newer_one(cx: &mut TestAppContext) {
     );
 }
 
+/// workspace-11: a save whose task was dropped after its write is told of by the watcher.
+#[gpui_kit::test]
+fn the_editors_own_text_on_disk_is_not_asked_about(cx: &mut TestAppContext) {
+    let mut t = open(&[("main.tex", "one\n")], cx);
+    t.type_in("main.tex", "typed ");
+    let text = t.text("main.tex");
+    t.changed_outside("main.tex", &text);
+    let (asked, dirty) = t.update(|w, _, cx| {
+        let ix = w.doc_index(Path::new("main.tex")).unwrap();
+        (
+            !w.disk_ask.is_empty(),
+            w.docs[ix].document.read(cx).document().is_dirty(),
+        )
+    });
+    assert!(!asked, "asked about the text the editor has");
+    assert!(!dirty, "it is saved: the disk has it");
+}
+
 /// workspace-14: a save between the rename on disk and the tab following it.
 #[gpui_kit::test]
 fn a_save_during_a_rename_goes_to_the_new_name(cx: &mut TestAppContext) {

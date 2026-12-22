@@ -666,6 +666,16 @@ impl WorkspaceView {
             cx.notify();
             return;
         }
+        // the editor's own text: a save whose task was dropped after its write (another compile or
+        // search replaced it). It is saved, and there is nothing to ask.
+        if doc.document.read(cx).buffer().file_text() == text {
+            doc.disk = hash;
+            doc.document.update(cx, SharedDocument::mark_saved);
+            self.disk_ask.retain(|a| a.rel != rel || a.keeping);
+            self.doc_saved(ix, cx);
+            cx.notify();
+            return;
+        }
         doc.disk = hash;
         let document = doc.document.clone();
         if !document.read(cx).document().is_dirty() {

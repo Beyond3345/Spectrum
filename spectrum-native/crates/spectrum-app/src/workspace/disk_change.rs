@@ -23,7 +23,7 @@ pub(super) struct DiskAsk {
     compare: Option<Vec<CompareLine>>,
     /// Keep mine was chosen and its checkpoint is being made: no longer shown, but the file is
     /// still held, or a save in that time would put yours where the checkpoint looks for theirs.
-    keeping: bool,
+    pub keeping: bool,
 }
 
 fn name_of(rel: &Path) -> String {
