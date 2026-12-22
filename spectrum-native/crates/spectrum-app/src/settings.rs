@@ -130,10 +130,10 @@ impl SettingsView {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder));
         let subscriptions =
             vec![
-                cx.subscribe_in(&search, window, |this, input, event: &InputEvent, _, cx| {
+                cx.subscribe_in(&search, window, |this, input, event: &InputEvent, window, cx| {
                     if matches!(event, InputEvent::Change) {
                         let query = input.read(cx).value().to_string();
-                        this.set_query(&query, cx);
+                        this.set_query(&query, window, cx);
                     }
                 }),
             ];
@@ -184,10 +184,10 @@ impl SettingsView {
     pub fn search_for(&mut self, query: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.search
             .update(cx, |s, cx| s.set_value(query.to_owned(), window, cx));
-        self.set_query(query, cx);
+        self.set_query(query, window, cx);
     }
 
-    fn set_query(&mut self, query: &str, cx: &mut Context<Self>) {
+    fn set_query(&mut self, query: &str, window: &mut Window, cx: &mut Context<Self>) {
         if query.trim().is_empty() {
             self.found = None;
         } else {
@@ -195,8 +195,7 @@ impl SettingsView {
             if let Some((first, _)) = found.first()
                 && !found.iter().any(|(p, _)| *p == self.pane)
             {
-                self.pane = *first;
-                self.refresh_fields();
+                self.show(*first, window, cx);
             }
             self.found = Some(found);
         }
