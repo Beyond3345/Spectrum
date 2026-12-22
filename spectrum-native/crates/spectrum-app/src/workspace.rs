@@ -149,6 +149,8 @@ pub struct WorkspaceView {
     /// The row a drag over the tree is on, and what a drop there would do.
     tree_drop: Option<(PathBuf, tree_drag::DropHint)>,
     loaded: bool,
+    /// A file asked for before the project was read (Finder, Explorer); it opens in the main file's place.
+    open_first: Option<PathBuf>,
     open_file: Option<PathBuf>,
     /// The tree's cursor: the row picked by a click or the arrow keys.
     selected: Option<PathBuf>,
@@ -547,6 +549,7 @@ impl WorkspaceView {
             file_order: file_order::FileOrder::new(),
             tree_drop: None,
             loaded: false,
+            open_first: None,
             open_file: None,
             selected: None,
             expanded,
@@ -837,8 +840,12 @@ impl WorkspaceView {
         self.todo_settings(cx);
         self.read_view_memory(window, cx);
         self.set_tree(opened.tree.map(|t| (t, opened.order)), window, cx);
+        let asked = self.open_first.take();
+        let asked = asked.filter(|rel| self.items.iter().any(|i| &i.rel == rel && !i.is_dir()));
+        if let Some(first) = asked.or_else(|| self.main_file.clone()) {
+            self.open(&first, window, cx);
+        }
         if let Some(main) = self.main_file.clone() {
-            self.open(&main, window, cx);
             // the PDF of an earlier compile shows until the next one
             if let Some(pdf) = opened.pdf {
                 self.pdf_doc = Some(main);

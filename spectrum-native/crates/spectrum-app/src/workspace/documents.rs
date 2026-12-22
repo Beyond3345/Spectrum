@@ -149,11 +149,15 @@ impl WorkspaceView {
         self.preview.as_ref()
     }
 
-    /// Opens a file in the editor slot, opening the folders above it in the tree.
+    /// Opens a file in the editor slot, opening the folders above it in the tree. While the project is
+    /// still being read, once it is.
     pub fn open(&mut self, rel: &Path, window: &mut Window, cx: &mut Context<Self>) {
         self.selected = Some(rel.to_path_buf());
         self.reveal(rel, cx);
         cx.notify();
+        if !self.loaded {
+            self.open_first = Some(rel.to_path_buf());
+        }
         if self.items.iter().any(|i| i.rel == rel && !i.is_dir()) {
             self.show_file(rel, window, cx);
         }
