@@ -14,7 +14,7 @@ use spectrum_core::project::read_meta;
 use tokio::sync::Mutex;
 
 use crate::ai::{DATA_RULE, Model, extract_json, untrusted};
-use crate::bibtex::{BibEntry, parse_bib_entries};
+use crate::bibtex::{BibEntry, parse_bib_entries, parse_whole_entries, text_between};
 use crate::csl::{Record, base_key, identity_of, record_to_draft, summary_of, unique_key};
 use crate::dedupe::{
     Identity, bib_identity, build_bib_index, find_duplicate, front_matter_bibliography,
@@ -577,19 +577,29 @@ async fn split_with_model(text: &str, model: &Model) -> Option<Vec<Item>> {
 /// the model asked to split free text when one is set up.
 pub async fn split_input(text: &str, model: Option<&Model>) -> Vec<Item> {
     if BIBTEX_PASTE.is_match(text) {
-        let entries = parse_bib_entries(text);
+        let entries = parse_whole_entries(text);
         if !entries.is_empty() {
-            return entries
+            let mut items: Vec<(usize, Item)> = entries
                 .into_iter()
-                .map(|e| Item {
-                    entry: Some(e.clone()),
-                    ..Item::new(
-                        ItemKind::Bibtex,
-                        &format!("@{}{{{}, …}}", e.kind, e.key),
-                        &e.key,
-                    )
+                .map(|e| {
+                    let label = format!("@{}{{{}, …}}", e.kind, e.key);
+                    let mut item = Item::new(ItemKind::Bibtex, &label, &e.key);
+                    let at = e.at;
+                    item.entry = Some(e);
+                    (at, item)
                 })
                 .collect();
+            // the DOIs, links and citations pasted beside them; other words there are a file's own notes
+            for (at, beside) in text_between(text) {
+                items.extend(
+                    split_lines(&beside)
+                        .into_iter()
+                        .filter(|i| i.kind != ItemKind::Query)
+                        .map(|i| (at, i)),
+                );
+            }
+            items.sort_by_key(|(at, _)| *at);
+            return items.into_iter().map(|(_, item)| item).collect();
         }
     }
     if RIS_PASTE.is_match(text) {

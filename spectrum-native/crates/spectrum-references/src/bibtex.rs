@@ -576,6 +576,78 @@ pub fn parse_bib_entries(text: &str) -> Vec<BibEntry> {
         .collect()
 }
 
+/// `month = jan`: the names every BibTeX style defines.
+const MONTHS: [(&str, &str); 12] = [
+    ("jan", "January"),
+    ("feb", "February"),
+    ("mar", "March"),
+    ("apr", "April"),
+    ("may", "May"),
+    ("jun", "June"),
+    ("jul", "July"),
+    ("aug", "August"),
+    ("sep", "September"),
+    ("oct", "October"),
+    ("nov", "November"),
+    ("dec", "December"),
+];
+
+/// Whether `value` is one of BibTeX's own month names, which stands without braces.
+pub fn is_month_name(value: &str) -> bool {
+    MONTHS.iter().any(|(m, _)| value.eq_ignore_ascii_case(m))
+}
+
+/// [`parse_bib_entries`] with each value whole: the `@string` names `text` defines written out and parts
+/// joined with `#` put together. A month's own name (`jan`) stays when it is the whole value. An entry the
+/// lossless reader can't read is as the lenient one has it.
+pub fn parse_whole_entries(text: &str) -> Vec<BibEntry> {
+    let bib = Bibliography::parse(text);
+    let own = bib.strings();
+    let mut all = own.clone();
+    all.extend(MONTHS.map(|(m, name)| (m.to_owned(), name.to_owned())));
+    let mut entries = parse_bib_entries(text);
+    for entry in &mut entries {
+        let Some(exact) = bib.entries().find(|e| e.offset == entry.at) else {
+            continue;
+        };
+        for (name, value) in &mut entry.fields {
+            if let Some(field) = exact.field(name) {
+                let strings = if is_month_name(&field.raw) {
+                    &own
+                } else {
+                    &all
+                };
+                *value = squash(&field.value(strings));
+            }
+        }
+    }
+    entries
+}
+
+/// What stands outside every entry, `@string` and the like, with where it starts; an entry that can't be
+/// read is left out, and so are lines commented with `%`.
+pub fn text_between(text: &str) -> Vec<(usize, String)> {
+    let mut at = 0;
+    let mut out = Vec::new();
+    for item in &Bibliography::parse(text).items {
+        at += match item {
+            Item::Text(t) => {
+                if !ANY_HEAD.is_match(t) {
+                    let lines: Vec<&str> = t
+                        .lines()
+                        .filter(|l| !l.trim_start().starts_with('%'))
+                        .collect();
+                    out.push((at, lines.join("\n")));
+                }
+                t.len()
+            }
+            Item::Special { raw, .. } => raw.len(),
+            Item::Entry(e) | Item::Strings(e) => e.to_string().len(),
+        };
+    }
+    out
+}
+
 static ANY_HEAD: LazyLock<Regex> = LazyLock::new(|| re(r"@\s*([A-Za-z]+)\s*[{(]"));
 
 /// Whether every entry of a `.bib` was read: one per `@head`, and every brace closed (2.8's `parsedWhole`).

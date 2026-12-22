@@ -17,7 +17,7 @@ use spectrum_core::settings::{read_project_settings, update_project_settings};
 use super::items::{ZoteroRef, item_identity, same_key, same_ref, same_work};
 use super::new_item::item_from_entry;
 use super::{Auth, LIB, LIBRARY, Zotero, api_off, key_refused, needs_ten, not_open};
-use crate::bibtex::{BibEntry, parse_bib_entries, parsed_whole};
+use crate::bibtex::{BibEntry, parse_whole_entries, parsed_whole};
 use crate::dedupe::bib_identity;
 use crate::error::RefError;
 use crate::http::encode_component;
@@ -316,7 +316,7 @@ impl Zotero {
         let entries: Vec<BibItem> = bibs
             .iter()
             .flat_map(|b| {
-                parse_bib_entries(&b.text)
+                parse_whole_entries(&b.text)
                     .into_iter()
                     .map(move |e| (b.file.clone(), e))
             })
