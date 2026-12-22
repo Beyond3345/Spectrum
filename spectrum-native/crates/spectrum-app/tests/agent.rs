@@ -574,3 +574,37 @@ fn stop_ends_the_agents_request(cx: &mut TestAppContext) {
 fn leaving_the_project_ends_the_agents_request(cx: &mut TestAppContext) {
     request_ends(false, cx);
 }
+
+/// panels-12: past the size a thread file may have, nothing is saved; the user must hear of it.
+#[gpui_kit::test]
+fn a_thread_too_long_to_save_says_so(cx: &mut TestAppContext) {
+    saved_or_told(cx, 1_200_000);
+}
+
+/// The control: a shorter one is saved.
+#[gpui_kit::test]
+fn a_long_thread_is_saved(cx: &mut TestAppContext) {
+    saved_or_told(cx, 100_000);
+}
+
+fn saved_or_told(cx: &mut TestAppContext, words: usize) {
+    use gpui_kit::component::WindowExt as _;
+    let mut s = open(cx, vec![Reply::Text("Read it.")]);
+    let long = "word ".repeat(words);
+    s.send(&long);
+    for _ in 0..100 {
+        s.cx.executor().advance_clock(Duration::from_millis(20));
+        s.cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let id = s.cx.read(|cx| s.panel.read(cx).thread().id.clone());
+    let saved = std::fs::read_dir(s.root.join(".spectrum/chats")).is_ok_and(|d| {
+        d.flatten()
+            .any(|f| f.file_name().to_string_lossy().contains(&id))
+    });
+    let told = s.cx.update(|window, cx| window.notifications(cx).len());
+    assert!(
+        saved || told > 0,
+        "the thread isn't saved, and nothing says so"
+    );
+}

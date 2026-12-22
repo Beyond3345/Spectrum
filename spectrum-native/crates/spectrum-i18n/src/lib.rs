@@ -79,6 +79,12 @@ macro_rules! area {
                 $crate::checks::placeholders(<super::$name as $crate::Message>::ALL);
             }
 
+            /// content-01, from the 3.1 audit.
+            #[test]
+            fn simplified_chinese_uses_mainland_words() {
+                $crate::checks::mainland_words(<super::$name as $crate::Message>::ALL);
+            }
+
             #[test]
             fn zh_follows_the_glossary_style() {
                 $crate::checks::zh_style(<super::$name as $crate::Message>::ALL);
@@ -349,6 +355,37 @@ pub(crate) mod checks {
 
     fn is_cjk(c: char) -> bool {
         matches!(c, '\u{3400}'..='\u{4dbf}' | '\u{4e00}'..='\u{9fff}' | '\u{f900}'..='\u{faff}')
+    }
+
+    /// Taiwan's words for computing, written in simplified characters.
+    pub(crate) fn mainland_words<K: Message>(keys: &[K]) {
+        const TAIWAN: [&str; 16] = [
+            "连线",
+            "透过",
+            "原始档",
+            "建置",
+            "设置档",
+            "函式",
+            "讯号",
+            "类比",
+            "磁碟",
+            "二进位",
+            "影像",
+            "指导教授",
+            "网路",
+            "伺服器",
+            "萤幕",
+            "资料夹",
+        ];
+        let found: Vec<String> = keys
+            .iter()
+            .filter_map(|&key| {
+                let text = key.entry(Locale::ZhCn)?;
+                let word = TAIWAN.iter().find(|w| text.contains(**w))?;
+                Some(format!("{key:?} ({word})"))
+            })
+            .collect();
+        assert!(found.is_empty(), "{} strings: {found:?}", found.len());
     }
 
     /// GLOSSARY.md's rules a test can see: full-width punctuation next to Chinese, no space between

@@ -121,6 +121,10 @@ impl RenderOnce for IconButton {
             (self.size * 0.57).round()
         };
         div()
+            .debug_selector({
+                let id = self.id.to_string();
+                move || id
+            })
             .id(self.id)
             .occlude()
             .size(px(self.size))

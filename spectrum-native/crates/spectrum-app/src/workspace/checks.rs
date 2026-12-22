@@ -609,6 +609,32 @@ mod tests {
         assert_eq!(squiggles[1].squiggle.kind, SquiggleKind::Error);
     }
 
+    /// checkers-07, from the 3.1 audit.
+    #[test]
+    fn a_word_goes_to_the_listed_language_of_its_script() {
+        let dictionaries = dictionaries_dir().unwrap();
+        let speller = EnglishSpeller::open(&dictionaries, Dialect::default()).unwrap();
+        let checkers = Checkers {
+            speller: Some(Mutex::new(speller)),
+            grammar: GrammarChecker::new(Some(&dictionaries)),
+            detector: Detector::new(),
+            others: Mutex::new(HashMap::new()),
+            data_dir: None,
+        };
+        let marked = |text: &str, languages: [&str; 2]| {
+            let languages = languages.map(str::to_owned);
+            let runs = language_runs(&checkers, text, DocKind::Plain, &languages);
+            languages::spell_by_language(&checkers, text, DocKind::Plain, &runs, &languages)
+                .into_iter()
+                .map(|l| text[l.range].to_owned())
+                .collect::<Vec<_>>()
+        };
+        let english = "We looked at the mistaek in the second chapter of this report.";
+        assert_eq!(marked(english, ["en-AU", "zh-TW"]), ["mistaek"]);
+        let chinese = "我們研究了這個問題的歷史，並且提出一個新的 mistaek 方法來解決。";
+        assert_eq!(marked(chinese, ["en-AU", "zh-TW"]), ["mistaek"]);
+    }
+
     #[test]
     fn files_go_to_their_server() {
         assert_eq!(

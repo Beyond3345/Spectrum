@@ -411,3 +411,45 @@ fn the_run_is_undone_only_when_its_checks_come_out_worse_and_says_what_it_did() 
         "The AI model tidied 1 of 3 flagged parts; 2 stay as converted, with a TODO comment, and 2 more were left for another time. It stopped: The model didn’t answer within two minutes."
     );
 }
+
+/// convert-b-01, from the 3.1 audit: numbers, Chinese, pictures and addresses are content too.
+#[test]
+fn an_answer_that_changes_numbers_chinese_pictures_or_addresses_is_refused() {
+    let passed: Vec<&str> = [
+        (
+            "a number changed",
+            "#table(columns: 2, [Year], [Sales], [2020], [1045.2])",
+            "#table(columns: 2, [Year], [Sales], [2020], [9999])",
+            Target::Typst,
+        ),
+        (
+            "Chinese dropped",
+            "#align(center)[Title 毕业论文 张三]",
+            "#align(center)[Title]",
+            Target::Typst,
+        ),
+        (
+            "a picture dropped",
+            "\\begin{titlepage}\\includegraphics{logo.png} Title\\end{titlepage}",
+            "\\begin{titlepage}Title\\end{titlepage}",
+            Target::Latex,
+        ),
+        (
+            "an address changed",
+            "See #link(\"https://a.org/x\")[our site] now.",
+            "See #link(\"https://b.org/y\")[our site] now.",
+            Target::Typst,
+        ),
+        (
+            "text hidden",
+            "Hello brave world.",
+            "#hide[Hello brave world.]",
+            Target::Typst,
+        ),
+    ]
+    .into_iter()
+    .filter(|(_, before, after, to)| ok(after, before, *to, "").is_none())
+    .map(|(what, ..)| what)
+    .collect();
+    assert!(passed.is_empty(), "accepted: {passed:?}");
+}

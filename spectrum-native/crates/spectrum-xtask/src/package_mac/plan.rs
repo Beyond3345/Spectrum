@@ -223,6 +223,30 @@ mod tests {
         assert_eq!(dest_of(Source::Repo("templates")), "Resources/templates");
     }
 
+    /// core-b-05, from the 3.1 audit: `jyutping_compile::resource` looks for it there, and the Windows and
+    /// Linux packages carry it.
+    #[test]
+    fn the_jyutping_package_is_in_the_app() {
+        let items = layout();
+        assert!(
+            items.iter().any(|i| i.dest == "Resources/xjyutping"),
+            "no Resources/xjyutping"
+        );
+    }
+
+    /// settings-02, from the 3.1 audit: the Bin goes through Finder, which a hardened app may only
+    /// ask for with this entitlement (or the app moves files there without Finder).
+    #[test]
+    fn a_hardened_app_that_asks_finder_may() {
+        let bin = include_str!("../../../spectrum-app/src/file_ops.rs");
+        let home = include_str!("../../../spectrum-app/src/home/actions.rs");
+        assert!(
+            ENTITLEMENTS.contains("com.apple.security.automation.apple-events")
+                || !(bin.contains("trash::delete(") || home.contains("trash::delete(")),
+            "trash::delete asks Finder, and the app isn't entitled to"
+        );
+    }
+
     #[test]
     fn layout_has_each_place_once_and_stays_inside_contents() {
         let items = layout();

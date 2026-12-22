@@ -202,4 +202,51 @@ mod tests {
         let found: Vec<&str> = paragraphs(prose).into_iter().map(|r| &prose[r]).collect();
         assert_eq!(found, ["One two.\nthree\n", "\nFour.\n"]);
     }
+
+    /// The words of `source` the checkers still see.
+    fn seen(source: &str, kind: DocKind) -> Vec<&str> {
+        prose_words(&mask(source, kind))
+            .into_iter()
+            .map(|r| &source[r])
+            .collect()
+    }
+
+    /// checkers-04, from the 3.1 audit.
+    #[test]
+    fn a_half_open_interval_or_a_quote_in_a_comment_hides_only_its_own_call() {
+        for source in [
+            "#figure(image(\"a.png\"), caption: [Values in $[0, 1)$ are kept.])\n\nThe rest is read.\n",
+            "#table(\n  columns: 2, // 2\" wide\n  [a], [b],\n)\n\nThe rest is read.\n",
+        ] {
+            let words = seen(source, DocKind::Typst);
+            assert!(
+                words.ends_with(&["The", "rest", "is", "read"]),
+                "{source}{words:?}"
+            );
+        }
+    }
+
+    /// checkers-05, from the 3.1 audit.
+    #[test]
+    fn a_price_in_markdown_is_not_the_start_of_maths() {
+        let words = seen(
+            "It costs $5 to run.\n\nThe rest is read.\n",
+            DocKind::Markdown,
+        );
+        assert!(words.ends_with(&["The", "rest", "is", "read"]), "{words:?}");
+    }
+
+    /// checkers-06, from the 3.1 audit.
+    #[test]
+    fn typst_code_over_several_lines_is_not_prose() {
+        for source in [
+            "#set page(\n  paper: \"a4\",\n  numbering: \"1\",\n)\nHello.\n",
+            "#let note(body) = {\n  set text(fill: rgb(\"aabbcc\"))\n  block(inset: 8pt, body)\n}\nHello.\n",
+            "#show heading: it => {\n  set align(center)\n  smallcaps(it.body)\n}\nHello.\n",
+        ] {
+            assert_eq!(seen(source, DocKind::Typst), ["Hello"], "{source}");
+        }
+        let words = seen("We tested #product and the rest is read.\n", DocKind::Typst);
+        assert!(words.ends_with(&["rest", "is", "read"]), "{words:?}");
+    }
 }

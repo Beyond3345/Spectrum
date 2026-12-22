@@ -1,0 +1,467 @@
+//! What a conversion must keep, both ways: regressions the 3.1 audit found (its ids are beside
+//! each test). With pandoc, the built-in Typst and a LaTeX engine; skipped when they aren't here.
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "tests"
+)]
+
+#[path = "support.rs"]
+mod support;
+
+use spectrum_convert::{Conversion, ConvertError, latex_to_typst, typst_to_latex};
+use std::path::Path;
+use support::Tools;
+use tempfile::TempDir;
+use tokio::sync::Semaphore;
+
+/// Each conversion launches several real compilers.
+static SLOTS: Semaphore = Semaphore::const_new(3);
+
+struct Converted {
+    result: Conversion,
+    text: String,
+    notes: String,
+    _staging: TempDir,
+}
+
+/// One small picture, so the documents compile.
+fn pictures(root: &Path) {
+    const PNG: &[u8] = &[
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52, 0,
+        0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 0x1f, 0x15, 0xc4, 0x89, 0, 0, 0, 0x0d, 0x49, 0x44,
+        0x41, 0x54, 0x78, 0x9c, 0x63, 0xf8, 0xcf, 0xc0, 0xf0, 0x1f, 0, 5, 0, 1, 0xff, 0x89, 0x99,
+        0x3d, 0x1d, 0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+    ];
+    for name in ["a.png", "b.png"] {
+        std::fs::write(root.join(name), PNG).unwrap();
+    }
+    std::fs::write(
+        root.join("refs.bib"),
+        "@book{smith,author={Smith, Ann},title={One},year={2020},publisher={P}}\n\
+         @book{jones,author={Jones, Bob},title={Two},year={2021},publisher={P}}\n",
+    )
+    .unwrap();
+}
+
+async fn converted(main: &str, source: &str, tools: &Tools) -> Result<Converted, ConvertError> {
+    let root = tempfile::tempdir().unwrap();
+    pictures(root.path());
+    std::fs::write(root.path().join(main), source).unwrap();
+    let staging = tempfile::tempdir().unwrap();
+    let (from, to, options) = (root.path(), staging.path(), &tools.options);
+    let result = if main.ends_with(".tex") {
+        latex_to_typst(from, main, to, options, &|_| {}).await?
+    } else {
+        typst_to_latex(from, main, to, options, &|_| {}).await?
+    };
+    let read = |rel: &str| std::fs::read_to_string(staging.path().join(rel)).unwrap();
+    Ok(Converted {
+        text: read(&result.main_file),
+        notes: read("conversion/notes.md"),
+        result,
+        _staging: staging,
+    })
+}
+
+/// A LaTeX document with this body, converted to Typst.
+async fn to_typst(packages: &str, body: &str) -> Option<Result<Converted, ConvertError>> {
+    let _slot = SLOTS.acquire().await.unwrap();
+    let tools = match support::tools() {
+        Ok(tools) => tools,
+        Err(reason) => {
+            support::skipped(&reason);
+            return None;
+        }
+    };
+    let source = format!(
+        "\\documentclass{{article}}\n{packages}\n\\begin{{document}}\n\\section{{Start}}\n{body}\n\\end{{document}}\n"
+    );
+    Some(converted("main.tex", &source, &tools).await)
+}
+
+/// A Typst document converted to LaTeX.
+async fn to_latex(source: &str) -> Option<Result<Converted, ConvertError>> {
+    let _slot = SLOTS.acquire().await.unwrap();
+    let tools = match support::latex_tools() {
+        Ok(tools) => tools,
+        Err(reason) => {
+            support::skipped(&reason);
+            return None;
+        }
+    };
+    Some(converted("main.typ", source, &tools).await)
+}
+
+/// The conversion, or an early return where the tools aren't here.
+macro_rules! converted {
+    ($made:expr) => {
+        match $made.await {
+            Some(made) => match made {
+                Ok(made) => made,
+                Err(error) => panic!("nothing was converted: {error}"),
+            },
+            None => return,
+        }
+    };
+}
+
+// ─── LaTeX to Typst ───
+
+/// convert-01
+#[tokio::test(flavor = "multi_thread")]
+async fn a_figure_keeps_both_its_pictures() {
+    let made = converted!(to_typst(
+        "\\usepackage{graphicx}",
+        "\\begin{figure}[ht]\n\\includegraphics[width=0.4\\textwidth]{a.png}\n\\includegraphics[width=0.4\\textwidth]{b.png}\n\\caption{Both}\\label{fig:both}\n\\end{figure}\nSee Figure~\\ref{fig:both}.",
+    ));
+    assert!(
+        made.text.contains("a.png") && made.text.contains("b.png"),
+        "ok={}, but a picture is gone:\n{}",
+        made.result.checks.ok,
+        made.text
+    );
+}
+
+/// convert-02
+#[tokio::test(flavor = "multi_thread")]
+async fn pseudocode_in_the_algorithmic_packages_capitals_is_kept() {
+    let made = converted!(to_typst(
+        "\\usepackage{algorithm,algorithmic}",
+        "\\begin{algorithm}\n\\caption{Old}\n\\begin{algorithmic}\n\\STATE wombat\n\\IF{$x > 0$}\n\\STATE quokka\n\\ENDIF\n\\end{algorithmic}\n\\end{algorithm}",
+    ));
+    assert!(
+        made.text.contains("wombat") && made.text.contains("quokka"),
+        "ok={}, words {:?}:\n{}",
+        made.result.checks.ok,
+        made.result.checks.words,
+        made.text
+    );
+}
+
+/// convert-02
+#[tokio::test(flavor = "multi_thread")]
+async fn pseudocode_of_algorithm2e_is_kept_or_noted() {
+    let made = converted!(to_typst(
+        "\\usepackage{algorithm2e}",
+        "\\begin{algorithm}\n\\KwIn{Some wombat}\n\\While{not done}{feed the quokka\\;}\n\\caption{Reading}\n\\end{algorithm}",
+    ));
+    assert!(
+        made.text.contains("quokka"),
+        "gone from the text; the notes:\n{1}\n{0}",
+        made.text,
+        made.notes
+    );
+}
+
+/// convert-03
+#[tokio::test(flavor = "multi_thread")]
+async fn an_address_with_a_percent_sign_converts() {
+    let made = converted!(to_typst(
+        "\\usepackage{hyperref}",
+        "See \\url{https://a.com/x%20y} for more text.\n\nSecond paragraph.",
+    ));
+    assert!(made.text.contains("https://a.com/x%20y"), "{}", made.text);
+}
+
+/// convert-04
+#[tokio::test(flavor = "multi_thread")]
+async fn code_in_minted_keeps_its_percent_signs() {
+    let made = converted!(to_typst(
+        "\\usepackage{minted}",
+        "\\begin{minted}{python}\nx = 5 % 3\nprint(\"%d items\" % n)\n\\end{minted}",
+    ));
+    assert!(
+        made.text.contains("x = 5 % 3") && made.text.contains("print(\"%d items\" % n)"),
+        "{}",
+        made.text
+    );
+}
+
+/// convert-05
+#[tokio::test(flavor = "multi_thread")]
+async fn chinese_straight_after_a_citation_is_not_part_of_its_key() {
+    let made = converted!(to_typst(
+        "\\usepackage[backend=biber]{biblatex}\n\\addbibresource{refs.bib}",
+        "如\\cite{smith}所示。\n\\printbibliography",
+    ));
+    assert!(
+        made.result.checks.compiles && !made.text.contains("@smith所示"),
+        "{:?}\n{}",
+        made.result.checks.diagnostics,
+        made.text
+    );
+}
+
+/// convert-06
+#[tokio::test(flavor = "multi_thread")]
+async fn two_chinese_labels_stay_two_labels() {
+    let made = converted!(to_typst(
+        "",
+        "\\section{引言}\\label{sec:引言}\n見第 \\ref{sec:方法} 節。\n\\section{方法}\\label{sec:方法}\n說明。",
+    ));
+    let labels: std::collections::BTreeSet<&str> = made
+        .text
+        .split('<')
+        .skip(1)
+        .filter_map(|t| t.split_once('>'))
+        .map(|(label, _)| label)
+        .filter(|label| label.starts_with("sec"))
+        .collect();
+    assert_eq!(labels.len(), 2, "{labels:?} in\n{}", made.text);
+}
+
+/// convert-07 and convert-08
+const TABLE_WITH_A_SOURCE: &str = "\\begin{table}\\centering\n\\begin{tabular}{ll}a & b\\\\\\end{tabular}\n\\caption{T}\nSource: Bureau of Statistics\n\\end{table}";
+
+/// convert-07: `ok` is what the sheet's "everything came through" goes by.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_conversion_that_lost_words_is_not_ok() {
+    let made = converted!(to_typst("", TABLE_WITH_A_SOURCE));
+    let checks = &made.result.checks;
+    assert!(
+        checks.words.lost.is_empty() || !checks.ok,
+        "ok, with {:?}",
+        checks.words
+    );
+}
+
+/// convert-08
+#[tokio::test(flavor = "multi_thread")]
+async fn a_source_line_under_a_table_is_kept() {
+    let made = converted!(to_typst("", TABLE_WITH_A_SOURCE));
+    assert!(made.text.contains("Bureau of Statistics"), "{}", made.text);
+}
+
+/// convert-08
+#[tokio::test(flavor = "multi_thread")]
+async fn a_source_line_under_a_picture_is_kept() {
+    let made = converted!(to_typst(
+        "\\usepackage{graphicx}",
+        "\\begin{figure}\\centering\n\\includegraphics{a.png}\n\\caption{T}\nSource: Bureau of Statistics\n\\end{figure}",
+    ));
+    assert!(made.text.contains("Bureau of Statistics"), "{}", made.text);
+}
+
+/// convert-09
+#[tokio::test(flavor = "multi_thread")]
+async fn subfloats_keep_their_captions_and_pictures() {
+    let made = converted!(to_typst(
+        "\\usepackage{graphicx,subfig}",
+        "\\begin{figure}\n\\subfloat[Left words]{\\includegraphics{a.png}\\label{fig:l}}\n\\subfloat[Right words]{\\includegraphics{b.png}}\n\\caption{Pair}\n\\end{figure}",
+    ));
+    for part in ["Left words", "Right words", "a.png", "b.png"] {
+        assert!(made.text.contains(part), "{part} is gone:\n{}", made.text);
+    }
+}
+
+/// convert-b-16
+#[tokio::test(flavor = "multi_thread")]
+async fn everyday_maths_commands_do_not_stop_typst() {
+    for maths in [
+        "\\bm{x}",
+        "\\boxed{E=mc^2}",
+        "\\lvert x \\rvert",
+        "\\text{say \"hi\"}",
+    ] {
+        let made = converted!(to_typst(
+            "\\usepackage{amsmath,bm}",
+            &format!("Here ${maths}$.")
+        ));
+        assert!(
+            made.result.checks.compiles,
+            "{maths}: {:?}",
+            made.result.checks.diagnostics
+        );
+    }
+}
+
+/// convert-b-17
+#[tokio::test(flavor = "multi_thread")]
+async fn limits_is_not_printed_as_a_word() {
+    let made = converted!(to_typst("", "Here $\\prod\\limits_{i=1}^n a_i$."));
+    assert!(
+        !made.text.contains("product limits_") && !made.text.contains(" limits "),
+        "{}",
+        made.text
+    );
+}
+
+/// convert-b-18
+#[tokio::test(flavor = "multi_thread")]
+async fn a_power_on_a_fraction_stays_on_the_whole_of_it() {
+    let made = converted!(to_typst("", "Here $\\frac{a}{b}^2$."));
+    assert!(!made.text.contains("a/b^2"), "{}", made.text);
+}
+
+/// convert-b-22
+#[tokio::test(flavor = "multi_thread")]
+async fn circled_operators_and_aleph_compile() {
+    for maths in ["a \\otimes b", "a \\odot b", "a \\ominus b", "\\aleph"] {
+        let made = converted!(to_typst(
+            "\\usepackage{amssymb}",
+            &format!("Here ${maths}$.")
+        ));
+        assert!(
+            made.result.checks.compiles,
+            "{maths}: {:?}",
+            made.result.checks.diagnostics
+        );
+    }
+}
+
+// ─── Typst to LaTeX ───
+
+/// convert-b-02
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chapter_of_chinese_lost_is_seen_by_the_word_check() {
+    let _slot = SLOTS.acquire().await.unwrap();
+    let tools = match support::tools() {
+        Ok(tools) => tools,
+        Err(reason) => return support::skipped(&reason),
+    };
+    let body = "\\documentclass{article}\n\\begin{document}\n\\section{引言}\n這是第一章的內容。\n\\section{方法}\n這是第二章的內容。\n\\end{document}\n";
+    let made = converted("main.tex", body, &tools).await.unwrap();
+    let edited = tempfile::tempdir().unwrap();
+    support::copy_dir(made._staging.path(), edited.path());
+    let (kept, _) = made.text.split_once("方法").unwrap();
+    std::fs::write(edited.path().join("main.typ"), kept).unwrap();
+    let words = made
+        .result
+        .recheck(edited.path(), &tools.options)
+        .await
+        .words;
+    assert!(
+        words.coverage < 0.95,
+        "a chapter is gone, and the check says {words:?}"
+    );
+}
+
+/// convert-b-03
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chinese_typst_document_becomes_latex_that_can_write_chinese() {
+    let made = converted!(to_latex(
+        "#set text(lang: \"zh\")\n= 引言\n这是中文正文。\n"
+    ));
+    assert!(
+        made.result.checks.compiles,
+        "{:?}",
+        made.result.checks.diagnostics.first()
+    );
+}
+
+/// convert-b-04
+#[tokio::test(flavor = "multi_thread")]
+async fn each_citations_page_stays_with_its_own_source() {
+    let made = converted!(to_latex(
+        "Seen @smith[p. 5] @jones[p. 9] before.\n#bibliography(\"refs.bib\")\n"
+    ));
+    assert!(
+        made.text.contains('9') && !made.text.contains("[p. 5]{smith,jones}"),
+        "{}",
+        made.text
+    );
+    assert!(
+        made.text.contains("p. 9") || made.text.contains("[9]"),
+        "{}",
+        made.text
+    );
+}
+
+/// The columns of the first `tabular` in the LaTeX.
+fn columns(text: &str) -> usize {
+    let spec = text
+        .split_once("\\begin{tabular}{")
+        .map(|(_, t)| t.split_once("}\n").map_or(t, |(spec, _)| spec))
+        .unwrap_or_default();
+    spec.chars().filter(|c| "lcrpX".contains(*c)).count()
+}
+
+/// convert-b-06
+#[tokio::test(flavor = "multi_thread")]
+async fn a_table_of_equal_columns_keeps_them() {
+    for spec in ["(auto,) * 3", "n"] {
+        let made = converted!(to_latex(&format!(
+            "#let n = 3\n#table(columns: {spec}, [Aa], [Bb], [Cc], [Dd], [Ee], [Ff])\n"
+        )));
+        assert_eq!(columns(&made.text), 3, "columns: {spec}\n{}", made.text);
+    }
+}
+
+/// convert-b-07
+#[tokio::test(flavor = "multi_thread")]
+async fn a_table_filled_from_a_variable_does_not_stop_the_conversion() {
+    let made = converted!(to_latex(
+        "#let rows = ([Aa], [Bb], [Cc], [Dd])\nBefore the table.\n\n#table(columns: 2, ..rows)\n"
+    ));
+    assert!(made.text.contains("Before the table"), "{}", made.text);
+}
+
+/// convert-b-08
+#[tokio::test(flavor = "multi_thread")]
+async fn two_pictures_named_beside_the_document_are_found() {
+    let made = converted!(to_latex(
+        "#figure(grid(columns: 2, image(\"a.png\"), image(\"b.png\")), caption: [Two])\n"
+    ));
+    assert!(
+        !made.text.contains("Picture not converted"),
+        "{}",
+        made.notes
+    );
+}
+
+/// convert-b-09
+#[tokio::test(flavor = "multi_thread")]
+async fn two_tables_side_by_side_are_kept() {
+    let made = converted!(to_latex(
+        "#grid(columns: 2, [#figure(table(columns: 2, [cat], [dog]), caption: [A])], [#figure(table(columns: 2, [fox], [hen]), caption: [B])])\n"
+    ));
+    for word in ["cat", "dog", "fox", "hen"] {
+        assert!(made.text.contains(word), "{word} is gone:\n{}", made.text);
+    }
+}
+
+/// convert-b-10
+#[tokio::test(flavor = "multi_thread")]
+async fn figures_and_lists_in_a_grid_compile() {
+    for source in [
+        "#grid(columns: 2, figure(image(\"a.png\"), caption: [A]), figure(image(\"b.png\"), caption: [B]))\n",
+        "#grid(columns: (1fr, 1fr), [Some words.\n- one\n- two\n], [Other words.])\n",
+    ] {
+        let made = converted!(to_latex(source));
+        assert!(
+            made.result.checks.compiles,
+            "{source}{:?}",
+            made.result.checks.diagnostics.first()
+        );
+    }
+}
+
+/// convert-b-11
+#[tokio::test(flavor = "multi_thread")]
+async fn pseudocode_in_another_style_keeps_its_lines() {
+    for (what, body) in [
+        ("numbered", "1. Feed the wombat\n2. Feed the quokka"),
+        (
+            "a plain sentence",
+            "First feed the wombat.\n\n+ Feed the quokka",
+        ),
+        (
+            "a list in brackets",
+            "#enum[Feed the wombat][Feed the quokka]",
+        ),
+    ] {
+        let made = converted!(to_latex(&format!(
+            "#figure(kind: \"algorithm\", supplement: [Algorithm], [\n{body}\n], caption: [Zoo])\n"
+        )));
+        assert!(
+            made.text.contains("wombat") && made.text.contains("quokka"),
+            "{what}: words {:?}, notes:\n{}\n{}",
+            made.result.checks.words,
+            made.notes,
+            made.text
+        );
+    }
+}

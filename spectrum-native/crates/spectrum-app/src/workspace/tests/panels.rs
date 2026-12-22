@@ -1,0 +1,363 @@
+//! What the 3.1 audit found in the panels beside the editor: the Assistant's offers and checkpoints, Review's
+//! runs, a research task's skill, and the files a watcher tells of.
+
+use super::{Loop, open};
+use crate::review::Check;
+use futures::StreamExt as _;
+use futures::channel::mpsc::UnboundedSender;
+use gpui_kit::{Resource, TestAppContext, px, size};
+use spectrum_ai::assistant::{Ask, QuickAction};
+use spectrum_ai::{AssistantMessage, StopReason, StreamEvent};
+use spectrum_core::watcher::FsEvent;
+use spectrum_editor::{HunkEvent, SelectionSet};
+use spectrum_references::review::Group;
+use spectrum_theme::ToolsTab;
+use std::cell::RefCell;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+
+type Calls = Rc<RefCell<Vec<UnboundedSender<StreamEvent>>>>;
+
+impl Loop<'_> {
+    /// The Assistant, open, answering what [`Loop::answer`] says.
+    fn assistant(&mut self) -> Calls {
+        let calls: Calls = Rc::default();
+        let sink = calls.clone();
+        self.update(|w, window, cx| {
+            w.set_assistant_source(Rc::new(move |_, _| {
+                let (tx, rx) = futures::channel::mpsc::unbounded();
+                sink.borrow_mut().push(tx);
+                rx.boxed()
+            }));
+            w.set_assistant_open(true, window, cx);
+        });
+        calls
+    }
+
+    fn ask(&mut self) {
+        let panel = self.update(|w, _, _| w.assistant()).unwrap();
+        self.cx.update(|_, cx| {
+            panel.update(cx, |p, cx| {
+                p.send(
+                    Ask::Quick {
+                        action: QuickAction::Polish,
+                        note: String::new(),
+                    },
+                    cx,
+                );
+            });
+        });
+        self.cx.run_until_parked();
+    }
+
+    /// The last question's answer: `old` becomes `new`.
+    fn answer(&mut self, calls: &Calls, old: &str, new: &str) {
+        let tx = calls.borrow().last().unwrap().clone();
+        let text = format!("Here.\n<<<<<<< SEARCH\n{old}\n=======\n{new}\n>>>>>>> REPLACE\n");
+        tx.unbounded_send(StreamEvent::TextDelta(text)).unwrap();
+        tx.unbounded_send(StreamEvent::Stop {
+            reason: StopReason::EndTurn,
+            message: AssistantMessage {
+                text: String::new(),
+                tool_calls: Vec::new(),
+                replay: None,
+            },
+        })
+        .unwrap();
+        tx.close_channel();
+        self.cx.run_until_parked();
+    }
+
+    /// Accepts the first change shown in the open file.
+    fn accept(&mut self) {
+        let editor = self.update(|w, _, _| w.editor()).unwrap();
+        self.cx.update(|_, cx| {
+            editor.update(cx, |e, cx| {
+                let id = e.hunk_blocks()[0].id;
+                e.press_hunk(HunkEvent::Accept(id), cx);
+            });
+        });
+    }
+
+    fn wait_text(&mut self, rel: &str, has: &str) -> bool {
+        for _ in 0..200 {
+            self.cx.run_until_parked();
+            if self.text(rel).contains(has) {
+                return true;
+            }
+            self.cx
+                .executor()
+                .advance_clock(std::time::Duration::from_millis(50));
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        false
+    }
+
+    fn told(&mut self, event: FsEvent) {
+        self.update(|w, window, cx| w.on_fs_event(&event, window, cx));
+        self.cx.run_until_parked();
+    }
+}
+
+const TEXT: &str = "one\ntwo\nthree\nfour\n";
+
+/// panels-07
+#[gpui_kit::test]
+fn a_new_chats_first_accept_saves_its_own_checkpoint(cx: &mut TestAppContext) {
+    let mut t = open(&[("main.tex", TEXT)], cx);
+    let calls = t.assistant();
+    let count = |t: &Loop| {
+        spectrum_git::history::list(&t.root)
+            .unwrap_or_default()
+            .iter()
+            .filter(|c| c.label == "Before AI changes")
+            .count()
+    };
+    t.ask();
+    t.answer(&calls, "one", "ONE");
+    t.accept();
+    assert!(t.wait_text("main.tex", "ONE"));
+    assert_eq!(count(&t), 1);
+    let panel = t.update(|w, _, _| w.assistant()).unwrap();
+    t.cx.update(|_, cx| panel.update(cx, |p, cx| p.new_chat(cx)));
+    t.ask();
+    t.answer(&calls, "two", "TWO");
+    t.accept();
+    assert!(t.wait_text("main.tex", "TWO"));
+    assert_eq!(count(&t), 2, "the second chat's Accept saved no checkpoint");
+}
+
+/// panels-11
+#[gpui_kit::test]
+fn an_answer_leaves_the_cursor_where_the_user_is_typing(cx: &mut TestAppContext) {
+    let mut t = open(&[("other.tex", "mine\n"), ("main.tex", TEXT)], cx);
+    let calls = t.assistant();
+    t.open_file("main.tex");
+    t.ask();
+    // the user goes on writing in another file
+    t.open_file("other.tex");
+    t.type_in("other.tex", "typed ");
+    t.answer(&calls, "three", "THREE");
+    let file = t.update(|w, _, _| w.open_file().map(Path::to_path_buf));
+    assert_eq!(
+        file,
+        Some(PathBuf::from("other.tex")),
+        "the answer took the user to its file"
+    );
+}
+
+/// panels-11, in the file asked about
+#[gpui_kit::test]
+fn an_answer_leaves_the_cursor_in_the_line_being_typed(cx: &mut TestAppContext) {
+    let mut t = open(&[("main.tex", TEXT)], cx);
+    let calls = t.assistant();
+    t.ask();
+    t.type_in("main.tex", "typed ");
+    let editor = t.update(|w, _, _| w.editor()).unwrap();
+    let cursor = |t: &mut Loop| t.cx.read(|cx| editor.read(cx).selections().clone());
+    let before = cursor(&mut t);
+    assert_eq!(before, SelectionSet::cursor("typed ".len()));
+    t.answer(&calls, "three", "THREE");
+    assert_eq!(cursor(&mut t), before, "the cursor moved to the change");
+}
+
+/// workspace-24
+#[gpui_kit::test]
+fn accept_works_in_a_tab_closed_and_opened_again(cx: &mut TestAppContext) {
+    let mut t = open(&[("main.tex", TEXT)], cx);
+    let calls = t.assistant();
+    t.ask();
+    t.answer(&calls, "one", "ONE");
+    t.update(|w, window, cx| w.close_tab(Path::new("main.tex"), window, cx));
+    t.pause();
+    t.open_file("main.tex");
+    t.ask();
+    t.answer(&calls, "two", "TWO");
+    let offered = t.update(|w, _, _| w.offered_in(Path::new("main.tex")));
+    t.accept();
+    assert!(
+        t.wait_text("main.tex", "TWO"),
+        "Accept did nothing ({offered} changes still counted, one shown)"
+    );
+}
+
+/// panels-10: as Research's "Draft related work", before the Agent was opened in this project.
+#[gpui_kit::test]
+fn a_research_tasks_skill_is_picked_the_first_time(cx: &mut TestAppContext) {
+    let mut t = open(&[("main.tex", TEXT)], cx);
+    let mut give = |t: &mut Loop| {
+        t.update(|w, window, cx| {
+            w.set_agent_open(true, window, cx);
+            let panel = w.agent().unwrap();
+            panel.update(cx, |p, cx| {
+                p.take_task(
+                    "Draft it",
+                    "spectrum-related-work",
+                    None,
+                    false,
+                    None,
+                    window,
+                    cx,
+                );
+            });
+        });
+        for _ in 0..60 {
+            t.cx.run_until_parked();
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        t.update(|w, _, cx| {
+            w.agent()
+                .unwrap()
+                .read(cx)
+                .picked_skill()
+                .map(str::to_owned)
+        })
+    };
+    let first = give(&mut t);
+    let second = give(&mut t);
+    assert_eq!(second.as_deref(), Some("spectrum-related-work"));
+    assert_eq!(first, second, "the first task went without its skill");
+}
+
+/// panels-09
+#[gpui_kit::test]
+fn a_check_waiting_for_its_compile_ends_when_another_is_run(cx: &mut TestAppContext) {
+    waiting_check(cx, true);
+}
+
+/// The control: run alone, it goes on once the other compile ends.
+#[gpui_kit::test]
+fn a_check_waiting_for_its_compile_goes_on_after_it(cx: &mut TestAppContext) {
+    waiting_check(cx, false);
+}
+
+fn waiting_check(cx: &mut TestAppContext, another: bool) {
+    const DOC: &str = "\\documentclass{article}\n\\begin{document}\nHi.\n\\end{document}\n";
+    let mut t = open(&[("main.tex", DOC)], cx);
+    t.update(|w, window, cx| w.set_tools_tab(ToolsTab::Review, window, cx));
+    t.wait("Review", |w, _| w.review_panel().is_some());
+    let panel = t.update(|w, _, _| w.review_panel().cloned()).unwrap();
+    let (pdf, source) = (
+        Check::Group(Group::Accessibility),
+        Check::Group(Group::References),
+    );
+    // another compile is under way, so the PDF half waits
+    t.update(|w, _, cx| w.set_compiling(true, cx));
+    let run = |t: &mut Loop, check| {
+        t.cx.update(|_, cx| panel.update(cx, |p, cx| p.run(vec![check], cx)));
+    };
+    run(&mut t, pdf);
+    let waits = panel.clone();
+    t.wait("the source half", move |_, cx| {
+        let p = waits.read(cx);
+        p.running(pdf) && p.results().groups.contains_key(&Group::Accessibility)
+    });
+    if another {
+        run(&mut t, source);
+        let done = panel.clone();
+        t.wait("References", move |_, cx| !done.read(cx).running(source));
+    }
+    t.update(|w, _, cx| w.set_compiling(false, cx));
+    let started = t.update(|w, _, _| w.compile_id);
+    for _ in 0..200 {
+        if t.update(|w, _, _| w.compile_id != started) {
+            break;
+        }
+        t.cx.run_until_parked();
+        t.cx.executor()
+            .advance_clock(std::time::Duration::from_millis(50));
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    let (running, compiled) =
+        t.update(|w, _, cx| (panel.read(cx).running(pdf), w.compile_id != started));
+    assert!(
+        !running || compiled,
+        "Accessibility says Running… with nothing working on it"
+    );
+}
+
+/// workspace-15
+#[gpui_kit::test]
+fn a_folder_renamed_outside_is_noticed_for_its_open_files(cx: &mut TestAppContext) {
+    let mut t = open(&[("chapters/one.tex", "one\n")], cx);
+    std::fs::rename(t.root.join("chapters"), t.root.join("parts")).unwrap();
+    // what macOS reports: the two folders, no file
+    let (gone, new) = (t.root.join("chapters"), t.root.join("parts"));
+    t.told(FsEvent::Changed(gone.clone()));
+    t.told(FsEvent::Removed(gone));
+    t.told(FsEvent::Changed(new));
+    t.pause();
+    let marked = t.update(|w, _, _| w.is_deleted(Path::new("chapters/one.tex")));
+    t.type_in("chapters/one.tex", "typed ");
+    t.pause();
+    assert!(
+        !t.root.join("chapters").exists(),
+        "the autosave made the old folder again (marked as deleted: {marked})"
+    );
+}
+
+/// workspace-26
+#[gpui_kit::test]
+fn a_picture_drawn_again_is_shown_again(cx: &mut TestAppContext) {
+    let mut t = open(&[("main.tex", TEXT)], cx);
+    let file = t.root.join("plot.png");
+    image::RgbaImage::new(3, 3).save(&file).unwrap();
+    t.wait("the picture in the tree", |w, _| {
+        w.items.iter().any(|i| i.rel == Path::new("plot.png"))
+    });
+    let source = Resource::Path(file.clone().into());
+    // the width of the picture as the preview's `img` has it
+    let width = |t: &mut Loop| {
+        for _ in 0..100 {
+            let found = t.cx.update(|_, cx| {
+                cx.fetch_asset::<gpui_kit::ImgResourceLoader>(&source)
+                    .map(|image| image.unwrap().size(0).width.0)
+            });
+            if let Some(width) = found {
+                return width;
+            }
+            t.cx.run_until_parked();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        panic!("the picture never loaded");
+    };
+    t.update(|w, window, cx| w.open(Path::new("plot.png"), window, cx));
+    t.cx.run_until_parked();
+    assert!(
+        t.cx.update(|_, cx| cx.has_asset::<gpui_kit::ImgResourceLoader>(&source)),
+        "the preview loaded it"
+    );
+    assert_eq!(width(&mut t), 3);
+    image::RgbaImage::new(7, 7).save(&file).unwrap();
+    t.told(FsEvent::Changed(file));
+    t.pause();
+    t.update(|w, window, cx| {
+        w.open(Path::new("main.tex"), window, cx);
+        w.open(Path::new("plot.png"), window, cx);
+    });
+    t.pause();
+    assert_eq!(width(&mut t), 7, "the old picture is still shown");
+}
+
+/// visual-01
+#[gpui_kit::test]
+fn every_toolbar_button_can_be_reached_in_a_small_window(cx: &mut TestAppContext) {
+    let mut t = open(&[("main.tex", TEXT)], cx);
+    let reachable = |t: &mut Loop| {
+        let pane = t.cx.debug_bounds("editor-toolbar").unwrap();
+        ["Insert", "Tools", "Assistant", "Agent"].map(|name| {
+            let button = t.cx.debug_bounds(name);
+            (
+                name,
+                button
+                    .is_some_and(|b| pane.contains(&b.origin) && pane.contains(&b.bottom_right())),
+            )
+        })
+    };
+    let wide = reachable(&mut t);
+    assert!(wide.iter().all(|b| b.1), "in a wide window: {wide:?}");
+    t.cx.simulate_resize(size(px(860.), px(520.)));
+    t.cx.run_until_parked();
+    let small = reachable(&mut t);
+    assert!(small.iter().all(|b| b.1), "in a small window: {small:?}");
+}

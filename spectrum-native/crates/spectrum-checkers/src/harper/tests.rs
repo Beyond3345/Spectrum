@@ -37,6 +37,25 @@ fn lazy_until_the_first_check() {
     );
 }
 
+/// checkers-03, from the 3.1 audit: "p-value" is said "pee", not "ex".
+#[test]
+fn an_article_before_a_formula_is_left_alone() {
+    let checker = GrammarChecker::new(Some(&dictionaries()));
+    for text in [
+        "We report a $p$-value of 0.05.",
+        "This is a $k$-means model.",
+        "Take a $2\\times2$ matrix here.",
+    ] {
+        let tex = format!("\\begin{{document}}\n{text}\n\\end{{document}}");
+        let report = check(&checker, &tex, DocKind::Latex, &GrammarOptions::default());
+        assert!(
+            report.lints.iter().all(|l| l.rule != "AnA"),
+            "{text} {:?}",
+            report.lints
+        );
+    }
+}
+
 #[test]
 fn australian_no_oxford_comma_positions_in_the_source() {
     let checker = GrammarChecker::new(Some(&dictionaries()));

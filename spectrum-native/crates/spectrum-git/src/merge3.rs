@@ -448,4 +448,28 @@ mod tests {
             Some(want)
         );
     }
+
+    /// core-b-01, from the 3.1 audit: an insertion that begins with a copy of the line after it.
+    #[test]
+    fn lines_added_by_one_side_go_where_it_put_them() {
+        let bib = "@article{a,\n  year = 2020,\n  note = {x},\n}\n@article{c,\n  year = 2022,\n}\n";
+        let added = "@article{a,\n  year = 2020,\n}\n@article{n,\n  year = 2024,\n}\n@article{c,\n  year = 2022,\n}\n";
+        assert_eq!(merge3(bib, bib, added).as_deref(), Some(added));
+        assert_eq!(
+            merge3(bib, &bib.replace("2022", "2023"), added),
+            Some(added.replace("2022", "2023"))
+        );
+        let short = "B1\n}\n\\item\nB2\n";
+        let theirs = "}\nT3\n}\n\\item\nB2\n";
+        assert_eq!(merge3(short, short, theirs).as_deref(), Some(theirs));
+    }
+
+    /// core-b-01: "slice index starts at 2 but ends at 1".
+    #[test]
+    fn an_insertion_after_its_own_sides_change_does_not_panic() {
+        let base = "\\item\n}\n\nB1\nb\n}\n";
+        let ours = "\nO2\n\nB1\nb\n}";
+        let theirs = "T3\n\\item\n}\n\nT4\nb\n}\n";
+        assert!(std::panic::catch_unwind(|| merge3(base, ours, theirs)).is_ok());
+    }
 }

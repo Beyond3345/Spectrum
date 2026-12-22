@@ -757,6 +757,7 @@ impl WorkspaceView {
             .overflow_hidden()
             .child(
                 pane_bar(theme)
+                    .debug_selector(|| "editor-toolbar".into())
                     .child(insert)
                     .children(warm[1..].iter().copied().map(button))
                     .child(div().flex_1())

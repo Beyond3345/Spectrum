@@ -250,4 +250,26 @@ mod tests {
         assert_eq!(d.hunks[0].old, 2..3);
         assert_eq!(d.hunks[0].words.len(), 2);
     }
+
+    /// core-b-04, from the 3.1 audit: the hunks, applied to the old text, give the new one.
+    #[test]
+    fn the_hunks_rebuild_the_new_text() {
+        let rebuilt = |old: &str, new: &str| {
+            let mut out = String::new();
+            let mut at = 0;
+            for h in diff_text(old, new).hunks {
+                out.push_str(old.get(at..h.old.start).unwrap_or("<out of order>"));
+                out.push_str(&new[h.new]);
+                at = h.old.end;
+            }
+            out + &old[at..]
+        };
+        let old = "B1\nB2\nB3\nb\nB4\n";
+        let new = "B1\nB2\nb\nN5\nb\nB4\n";
+        assert_eq!(rebuilt(old, new), new);
+        // a paragraph written over a sentence, above a blank line that was there
+        let old = "One.\nTODO\n\nTwo.\n";
+        let new = "One.\n\nNew paragraph.\n\nTwo.\n";
+        assert_eq!(rebuilt(old, new), new);
+    }
 }

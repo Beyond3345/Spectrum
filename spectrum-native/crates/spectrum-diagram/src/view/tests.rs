@@ -16,7 +16,9 @@ use crate::studio::{
     Sheet, Studio, StudioError, StudioId, Studios, Tool,
 };
 use futures::future::BoxFuture;
-use gpui_kit::{AppContext as _, Entity, TestAppContext, VisualTestContext, WindowOptions};
+use gpui_kit::{
+    AppContext as _, Entity, Focusable as _, TestAppContext, VisualTestContext, WindowOptions,
+};
 use serde_json::Value;
 use spectrum_theme::{ColourStyle, SpectrumTheme, ThemeMode};
 use std::path::Path;
@@ -476,6 +478,119 @@ fn a_circuit_opens_on_the_canvas_with_its_folds_commands_and_symbol_sets(cx: &mu
         saved.contains("v={$v_C$}") || saved.contains("v_={$v_C$}"),
         "{saved}"
     );
+}
+
+/// The resistor ladder open on the canvas, with its first two resistors' ids.
+fn ladder<'a>(
+    cx: &'a mut TestAppContext,
+    root: &Path,
+) -> (Entity<ComposerView>, Vec<String>, &'a mut VisualTestContext) {
+    std::fs::create_dir_all(root.join("diagrams")).unwrap();
+    let text = crate::catalogue::starter("rc-ladder")
+        .and_then(crate::catalogue::Starter::file_text)
+        .unwrap();
+    std::fs::write(root.join("diagrams/ladder.tex"), text).unwrap();
+    let (view, _, cx) = composer(cx, root, Some("diagrams/ladder.tex"));
+    (view, vec!["t4".into(), "t6".into()], cx)
+}
+
+/// diagram-a-02: the audit of 3.1.
+#[gpui_kit::test]
+fn a_value_typed_in_the_inspector_is_kept_when_the_canvas_is_clicked(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let (view, resistors, cx) = ladder(cx, dir.path());
+    cx.update(|_, cx| view.update(cx, |v, cx| v.select(&resistors[..1], cx)));
+    cx.run_until_parked();
+    let (input, at) = cx.update(|_, cx| {
+        let editor = view.read(cx).editor().unwrap();
+        let input = editor
+            .fields
+            .iter()
+            .find(|f| f.id == "value")
+            .unwrap()
+            .input
+            .clone();
+        // the middle of the other resistor, on the screen
+        let other = editor.scene.item(&resistors[1]).unwrap().bounds;
+        let grid = editor.grid();
+        let (x, y) = editor.view.to_screen(&grid, other.centre());
+        let at = editor.pane.origin + gpui_kit::point(gpui_kit::px(x), gpui_kit::px(y));
+        (input, at)
+    });
+    cx.update(|window, cx| {
+        input.read(cx).focus_handle(cx).focus(window, cx);
+    });
+    cx.run_until_parked();
+    cx.simulate_input("10 kΩ");
+    cx.read(|cx| assert_eq!(input.read(cx).value().as_ref(), "10 kΩ", "typed"));
+    cx.simulate_click(at, gpui_kit::Modifiers::none());
+    cx.run_until_parked();
+    cx.update(|_, cx| {
+        let editor = view.read(cx).editor().unwrap();
+        assert_ne!(
+            editor.selection,
+            resistors[..1],
+            "the click moved the selection"
+        );
+        assert!(
+            editor.session.code().contains("\\qty{10}{\\kilo\\ohm}"),
+            "the value typed is gone:\n{}",
+            editor.session.code()
+        );
+    });
+}
+
+/// diagram-a-03: the audit of 3.1.
+#[gpui_kit::test]
+fn undoing_a_canvas_change_keeps_what_was_typed_in_code_before_it(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let (view, _, cx) = ladder(cx, dir.path());
+    let rests = |cx: &mut VisualTestContext| {
+        cx.executor().advance_clock(Duration::from_secs(2));
+        preview_settled(&view, cx);
+    };
+    cx.executor().allow_parking();
+    cx.update(|window, cx| {
+        view.update(cx, |v, cx| v.set_tab(Tab::Code, window, cx));
+        let code = view.read(cx).editor().unwrap().code_view.clone();
+        code.update(cx, |c, cx| {
+            let at = c.document().read(cx).buffer().text().find("R_1$").unwrap() + 2;
+            c.set_selections(
+                spectrum_editor::SelectionSet::new(
+                    vec![spectrum_editor::Selection::new(at, at + 1)],
+                    0,
+                ),
+                cx,
+            );
+            c.type_text("9", cx);
+        });
+    });
+    rests(cx);
+    cx.update(|window, cx| {
+        view.update(cx, |v, cx| {
+            v.set_tab(Tab::Draw, window, cx);
+            let session = &mut v.editor_mut().unwrap().session;
+            assert!(session.code().contains("{$R_9$}") && session.can_draw());
+            session
+                .gesture(&Gesture::Move {
+                    ids: vec!["t2".into()],
+                    dx: 1.,
+                    dy: 0.,
+                })
+                .unwrap();
+            v.changed(window, cx);
+        });
+    });
+    rests(cx);
+    cx.update(|window, cx| {
+        view.update(cx, |v, cx| {
+            v.step(true, window, cx);
+            assert!(
+                v.session().unwrap().code().contains("{$R_9$}"),
+                "the typing was undone with the move"
+            );
+        });
+    });
 }
 
 const MERMAID_SOURCE: &str = "flowchart LR\n  A --> B\n";

@@ -1,0 +1,536 @@
+//! What the canvas writes after the code was changed by hand, and values the writers got wrong:
+//! regressions the 3.1 audit found (its ids are beside each test).
+
+use super::*;
+use serde_json::json;
+
+/// A drawing as its file, opened.
+fn drawn(language: DiagramLanguage, pkg: Option<&str>, style: Value, model: Value) -> Session {
+    drawn_file(language, pkg, style, model, false)
+}
+
+fn drawn_file(
+    language: DiagramLanguage,
+    pkg: Option<&str>,
+    style: Value,
+    model: Value,
+    crlf: bool,
+) -> Session {
+    let mut json =
+        json!({ "language": language.id(), "style": style, "model": model, "version": 1 });
+    if let Some(pkg) = pkg {
+        json["pkg"] = json!(pkg);
+    }
+    let drawing = Drawing::from_json(&json.to_string()).unwrap();
+    let studios = built_in();
+    let code = studios
+        .for_drawing(&drawing)
+        .unwrap()
+        .to_code(&drawing, &[], &CodeContext::default())
+        .unwrap();
+    let mut text = diagram_file_text(&drawing, &drawn_text(language, &code), None);
+    if crlf {
+        text = text.replace('\n', "\r\n");
+    }
+    Session::open(&text, language, &studios, CodeContext::default())
+}
+
+fn starter(id: &str) -> Session {
+    let text = crate::catalogue::starter(id).unwrap().file_text().unwrap();
+    Session::open(
+        text,
+        DiagramLanguage::Tikz,
+        &built_in(),
+        CodeContext::default(),
+    )
+}
+
+/// `from` typed over as `to` in the Code tab, and read back.
+fn typed(session: &mut Session, from: &str, to: &str) {
+    assert!(
+        session.code().contains(from),
+        "{from} isn't in:\n{}",
+        session.code()
+    );
+    let code = session.code().replacen(from, to, 1);
+    session.type_code(&code);
+    session.reparse();
+}
+
+fn moved(session: &mut Session, id: &str, dx: f32, dy: f32) {
+    session
+        .gesture(&Gesture::Move {
+            ids: vec![id.into()],
+            dx,
+            dy,
+        })
+        .unwrap();
+}
+
+fn set(session: &mut Session, id: &str, field: &str, value: &str) {
+    assert!(
+        session.set_field(&[id.into()], field, &FieldValue::Text(value.into())),
+        "{field} of {id}"
+    );
+}
+
+fn lines_with(session: &Session, part: &str) -> usize {
+    session.code().lines().filter(|l| l.contains(part)).count()
+}
+
+// ─── circuits ───
+
+fn circuit(elements: Value) -> Session {
+    drawn(
+        DiagramLanguage::Tikz,
+        Some("circuitikz"),
+        json!({}),
+        json!({ "elements": elements, "junctions": [] }),
+    )
+}
+
+fn resistor() -> Value {
+    json!({ "id": "e1", "kind": "path", "type": "resistor", "a": { "x": 0, "y": 0 },
+        "b": { "x": 8, "y": 0 }, "label": { "text": "R_1" } })
+}
+
+/// diagram-a-01
+#[test]
+fn a_document_class_changed_by_hand_stays_the_first_line() {
+    let mut session = starter("rc-ladder");
+    typed(&mut session, "border=2pt", "border=5pt");
+    moved(&mut session, "t2", 1., 0.);
+    assert!(
+        session
+            .code()
+            .starts_with("\\documentclass[border=5pt]{standalone}\n"),
+        "{}",
+        session.code()
+    );
+}
+
+/// diagram-a-04
+#[test]
+fn undo_does_not_bring_a_part_back_beside_its_hand_written_line() {
+    let mut session = starter("rc-ladder");
+    typed(&mut session, "\\draw (0,2) to[R", "\\draw[red] (0,2) to[R");
+    session.commit();
+    moved(&mut session, "t2", 1., 0.);
+    session.commit();
+    while session.undo() {}
+    assert_eq!(lines_with(&session, "l={$R_1$}"), 1, "{}", session.code());
+}
+
+/// diagram-a-04
+#[test]
+fn redraw_from_the_canvas_can_be_undone() {
+    let mut session = starter("rc-ladder");
+    typed(
+        &mut session,
+        "\\end{circuitikz}",
+        "\\draw[red] (0,0) -- (1,1);\n\\end{circuitikz}",
+    );
+    session.commit();
+    session.redraw();
+    session.undo();
+    assert!(
+        session.code().contains("\\draw[red]"),
+        "the hand-written line is gone for good"
+    );
+}
+
+/// diagram-a-07
+#[test]
+fn a_sub_circuit_keeps_the_annotations_picked_with_its_parts() {
+    let mut session = circuit(json!([
+        resistor(),
+        { "id": "e2", "kind": "annotation", "shape": "rectangle",
+          "points": [{ "x": -1, "y": 2 }, { "x": 10, "y": -9 }] }
+    ]));
+    session.run(&["e1".into(), "e2".into()], "group").unwrap();
+    let model = session.drawing().unwrap().model().to_string();
+    assert!(
+        model.contains("\"annotation\""),
+        "the frame is in neither the block nor the drawing: {model}"
+    );
+}
+
+/// diagram-a-08
+#[test]
+fn a_hand_written_line_inside_a_sub_circuit_is_kept() {
+    let mut session = circuit(json!([
+        resistor(),
+        { "id": "e2", "kind": "path", "type": "capacitor", "a": { "x": 20, "y": 0 },
+          "b": { "x": 28, "y": 0 }, "label": { "text": "C_1" } }
+    ]));
+    session.run(&["e1".into()], "group").unwrap();
+    typed(
+        &mut session,
+        "\\draw (0,0) to[R",
+        "% my note\n\\draw[red] (0,0) circle (3pt);\n\\draw (0,0) to[R",
+    );
+    if session.can_draw() {
+        moved(&mut session, "e2", 0., 4.);
+    }
+    assert!(
+        session.code().contains("% my note") && session.code().contains("circle (3pt)"),
+        "{}",
+        session.code()
+    );
+}
+
+/// diagram-a-09
+#[test]
+fn a_percent_sign_in_a_circuit_label_is_not_a_comment() {
+    for value in ["±5%", "100 kΩ 5%"] {
+        let mut session = circuit(json!([resistor()]));
+        set(&mut session, "e1", "value", value);
+        let line = session
+            .code()
+            .lines()
+            .find(|l| l.contains("to[R"))
+            .unwrap()
+            .to_owned();
+        assert!(!line.replace("\\%", "").contains('%'), "{value}: {line}");
+    }
+}
+
+/// A TikZ document's page, in points; `None` without pdfLaTeX.
+fn page(code: &str) -> Option<(f32, f32)> {
+    let dir = tempfile::tempdir().unwrap();
+    let source = format!("\\pdfobjcompresslevel=0\n{code}");
+    std::fs::write(dir.path().join("t.tex"), source).unwrap();
+    let run = std::process::Command::new("pdflatex")
+        .args(["-interaction=batchmode", "-halt-on-error", "t.tex"])
+        .current_dir(dir.path())
+        .output()
+        .ok()?;
+    assert!(run.status.success(), "pdfLaTeX refused:\n{code}");
+    let pdf = std::fs::read(dir.path().join("t.pdf")).unwrap();
+    let pdf = String::from_utf8_lossy(&pdf);
+    let (_, size) = pdf.split_once("/MediaBox [")?;
+    let mut sides = size
+        .split(']')
+        .next()?
+        .split_whitespace()
+        .skip(2)
+        .filter_map(|n| n.parse().ok());
+    Some((sides.next()?, sides.next()?))
+}
+
+/// diagram-a-06: a turned block prints as its parts do when it is taken apart on the canvas.
+#[test]
+fn a_turned_sub_circuit_prints_as_its_turned_parts() {
+    let elements = json!([
+        { "id": "e1", "kind": "node", "type": "nmos", "at": { "x": 4, "y": 4 }, "name": "M1" },
+        { "id": "e2", "kind": "wire", "points": [{ "part": "e1", "pin": "D" }, { "x": 4, "y": 12 }],
+          "routes": ["--"] },
+        { "id": "e3", "kind": "path", "type": "resistor", "a": { "part": "e1", "pin": "G" },
+          "b": { "x": -8, "y": 3 }, "label": { "text": "R_1" } }
+    ]);
+    let mut block = circuit(elements);
+    let ids = ["e1".into(), "e2".into(), "e3".into()];
+    let made = block.run(&ids, "group").unwrap();
+    block.run(&made, "turn").unwrap();
+    let Some(printed) = page(block.code()) else {
+        eprintln!("skipped: needs pdfLaTeX");
+        return;
+    };
+    block.run(&made, "expand").unwrap();
+    let parts = page(block.code()).unwrap();
+    assert!(
+        (printed.0 - parts.0).abs() < 6. && (printed.1 - parts.1).abs() < 6.,
+        "the block prints {printed:?} pt, its parts {parts:?} pt"
+    );
+}
+
+const ZAP: &str = r#"#import "@preview/zap:0.6.0"
+#set page(width: auto, height: auto, margin: 4pt) if sys.inputs.at("spectrum-diagram", default: "") == "standalone"
+#zap.circuit({
+  import zap: *
+  resistor("R1", (0, 0), (2, 0), label: [$R_1$], stroke: 2pt)
+  capacitor("C1", (4, 0), (6, 0))
+})
+"#;
+
+/// diagram-a-13
+#[test]
+fn a_zap_circuits_own_options_survive_a_canvas_change() {
+    let mut session = open(ZAP, "diagrams/zap.typ");
+    assert!(session.drawable(), "it opens on the canvas");
+    let id = session.scene().items.last().unwrap().id.clone();
+    moved(&mut session, &id, 0., 4.);
+    assert!(session.code().contains("stroke: 2pt"), "{}", session.code());
+}
+
+/// diagram-a-13
+#[test]
+fn a_saved_zap_circuit_opens_on_the_canvas_again() {
+    let mut session = open(ZAP, "diagrams/zap.typ");
+    let id = session.scene().items.last().unwrap().id.clone();
+    moved(&mut session, &id, 0., 4.);
+    let again = open(&session.file_text(), "diagrams/zap.typ");
+    assert_ne!(again.opened(), Opened::NoStudio);
+    assert!(again.drawable());
+}
+
+/// diagram-a-15
+#[test]
+fn a_commutative_diagrams_row_is_not_written_twice() {
+    let mut session = starter("commutative-square");
+    typed(
+        &mut session,
+        "\\arrow[r, \"f\"]",
+        "\\arrow[r, \"f\" description]",
+    );
+    set(&mut session, "c2", "text", "B'");
+    assert_eq!(
+        lines_with(&session, "\\arrow[d, \"g\"'"),
+        1,
+        "{}",
+        session.code()
+    );
+}
+
+// ─── plots ───
+
+fn plot(series: Value) -> Session {
+    drawn(
+        DiagramLanguage::Tikz,
+        Some("pgfplots"),
+        json!({}),
+        json!({ "series": series, "annotations": [] }),
+    )
+}
+
+fn parabola() -> Session {
+    plot(json!([{ "id": "s1", "expr": "x^2", "from": "0", "to": "3" }]))
+}
+
+/// Every plot in the axis, and one axis.
+fn plots_are_whole(session: &Session) {
+    let code = session.code();
+    assert_eq!(code.matches("\\begin{axis}").count(), 1, "{code}");
+    let end = code.find("\\end{axis}").unwrap();
+    assert!(
+        !code[end..].contains("\\addplot"),
+        "a plot outside the axis:\n{code}"
+    );
+}
+
+/// diagram-b-09
+#[test]
+fn a_plots_option_typed_by_hand_survives_a_change_to_its_expression() {
+    let mut session = parabola();
+    typed(&mut session, "samples=100", "samples=100, very thick");
+    set(&mut session, "s1", "expr", "x^3");
+    plots_are_whole(&session);
+}
+
+/// diagram-b-09
+#[test]
+fn an_axis_option_typed_by_hand_survives_a_title() {
+    let mut session = parabola();
+    typed(&mut session, "grid=major", "grid=major, clip=false");
+    assert!(session.set_style("title", &FieldValue::Text("T".into())));
+    plots_are_whole(&session);
+}
+
+/// diagram-b-11
+#[test]
+fn small_numbers_in_a_plot_are_written_as_typed() {
+    let session = plot(json!([{ "id": "s1", "expr": "x^2", "from": "0", "to": "0.0005" }]));
+    assert!(
+        session.code().contains("domain=0:0.0005"),
+        "{}",
+        session.code()
+    );
+    let session = plot(json!([{ "id": "s1", "source": "signal", "signal": "sine",
+        "amplitude": "0.0002", "period": "0.0004", "from": "0", "to": "0.002" }]));
+    assert!(!session.code().contains("x/0)"), "{}", session.code());
+}
+
+/// diagram-b-10
+#[test]
+fn every_field_a_series_shows_changes_the_plot() {
+    let mut session = plot(json!([{ "id": "s1", "source": "points", "points": "1, 2\n3, 4" }]));
+    let id = ["s1".to_owned()];
+    let fields = {
+        let (studio, drawing) = (session.studio().unwrap(), session.drawing().unwrap());
+        studio.inspector(drawing, &id).unwrap().fields
+    };
+    let mut idle = Vec::new();
+    for field in fields.iter().filter(|f| f.kind == FieldKind::Text) {
+        let before = session.code().to_owned();
+        session.set_field(&id, &field.id, &FieldValue::Text("7".into()));
+        if session.code() == before {
+            idle.push(field.id.as_str());
+        }
+    }
+    assert!(idle.is_empty(), "these do nothing: {idle:?}");
+}
+
+/// diagram-b-10
+#[test]
+fn a_plots_series_can_be_added_from_the_canvas() {
+    let session = parabola();
+    let (studio, drawing) = (session.studio().unwrap(), session.drawing().unwrap());
+    assert!(
+        !studio.commands(drawing, &["s1".into()]).is_empty(),
+        "no command for a series: none can be added, removed or changed in kind"
+    );
+}
+
+// ─── structures ───
+
+fn beam(crlf: bool) -> Session {
+    drawn_file(
+        DiagramLanguage::Tikz,
+        Some("structures"),
+        json!({ "figures": 3 }),
+        json!({
+            "nodes": [
+                { "id": "A", "x": 0, "y": 0, "name": "A" },
+                { "id": "B", "x": 8, "y": 0, "name": "B" }
+            ],
+            "parts": [
+                { "id": "m", "kind": "member", "a": "A", "b": "B" },
+                { "id": "s1", "kind": "support", "node": "A", "type": "pin" },
+                { "id": "s2", "kind": "support", "node": "B", "type": "roller" },
+                { "id": "f", "kind": "force", "on": { "member": "m", "at": 2 }, "value": 10, "angle": -90 }
+            ]
+        }),
+        crlf,
+    )
+}
+
+/// diagram-b-18
+#[test]
+fn a_file_with_windows_line_endings_is_drawn_like_any_other() {
+    let (mut unix, mut windows) = (beam(false), beam(true));
+    for session in [&mut unix, &mut windows] {
+        assert!(session.set_field(&["f".into()], "value", &FieldValue::Number(20.)));
+    }
+    assert_eq!(windows.code().replace('\r', ""), unix.code());
+}
+
+// ─── vectors ───
+
+fn vectors() -> Session {
+    let point = |id: &str, name: &str, x: i32, y: i32| {
+        json!({ "id": id, "name": name, "x": x, "y": y, "panel": "g1", "dot": true,
+            "label": { "text": format!("${name}$") } })
+    };
+    drawn(
+        DiagramLanguage::Tikz,
+        Some("vectors"),
+        json!({}),
+        json!({
+            "panels": [{ "id": "g1", "shift": 0 }],
+            "points": [point("v1", "O", 0, 0), point("v2", "A", 4, 1), point("v3", "B", 1, 3)],
+            "items": [{ "id": "i1", "kind": "vector", "a": "v1", "b": "v2" }]
+        }),
+    )
+}
+
+/// diagram-b-23
+#[test]
+fn a_coordinate_typed_by_hand_gives_way_when_its_point_is_moved() {
+    let mut session = vectors();
+    typed(
+        &mut session,
+        "\\coordinate (A) at (4,1);",
+        "\\coordinate (A) at (-3, .5);",
+    );
+    moved(&mut session, "v2", 4., 0.);
+    assert_eq!(
+        lines_with(&session, "\\coordinate (A)"),
+        1,
+        "{}",
+        session.code()
+    );
+}
+
+/// diagram-b-23
+#[test]
+fn a_vector_coloured_by_hand_goes_when_it_is_deleted() {
+    let mut session = vectors();
+    typed(
+        &mut session,
+        "\\draw[->] (O) -- (A);",
+        "\\draw[->, red] (O) -- (A);",
+    );
+    if session.remove(&["i1".into()]) {
+        assert_eq!(lines_with(&session, "(O) -- (A)"), 0, "{}", session.code());
+    }
+}
+
+// ─── flowcharts ───
+
+fn two_boxes() -> Session {
+    let shape = |id: &str, x: i32| json!({ "id": id, "shape": "rectangle", "x": x, "y": 0, "w": 8, "h": 4, "text": "Text" });
+    drawn(
+        DiagramLanguage::Tikz,
+        Some("tikz"),
+        json!({}),
+        json!({
+            "boxes": [shape("n1", 0), shape("n2", 16)],
+            "links": [{ "id": "e1", "from": "n1", "to": "n2", "fromSide": "r", "toSide": "l",
+                "route": "straight", "heads": "end" }]
+        }),
+    )
+}
+
+/// diagram-b-27
+#[test]
+fn a_new_box_never_takes_the_name_of_one_kept_as_code() {
+    let mut session = two_boxes();
+    typed(
+        &mut session,
+        "align=center] (n2)",
+        "align=center, fill=yellow] (n2)",
+    );
+    session
+        .gesture(&Gesture::Place {
+            tool: "shape:diamond".into(),
+            at: Pt::new(30., 10.),
+        })
+        .unwrap();
+    assert_eq!(lines_with(&session, "] (n2) at"), 1, "{}", session.code());
+}
+
+/// diagram-b-27
+#[test]
+fn deleting_a_box_leaves_no_kept_arrow_to_it() {
+    let mut session = two_boxes();
+    typed(
+        &mut session,
+        "align=center] (n1)",
+        "align=center, fill=yellow] (n1)",
+    );
+    assert!(session.remove(&["n2".into()]));
+    assert_eq!(lines_with(&session, "n2"), 0, "{}", session.code());
+}
+
+/// diagram-b-28
+#[test]
+fn a_flowchart_box_has_a_fill_field() {
+    let session = two_boxes();
+    let (studio, drawing) = (session.studio().unwrap(), session.drawing().unwrap());
+    for picked in [vec!["n1".to_owned()], vec!["n1".into(), "n2".into()]] {
+        let fields = studio.inspector(drawing, &picked).unwrap().fields;
+        let ids: Vec<_> = fields.iter().map(|f| f.id.as_str()).collect();
+        assert!(ids.contains(&"fill"), "{} picked: {ids:?}", picked.len());
+    }
+}
+
+/// diagram-b-28
+#[test]
+fn indenting_a_flowcharts_lines_leaves_it_on_the_canvas() {
+    let mut session = two_boxes();
+    let boxes = session.scene().items.len();
+    let code = session.code().replace("\\node", "  \\node");
+    session.type_code(&code);
+    session.reparse();
+    assert_eq!(session.scene().items.len(), boxes);
+}

@@ -1,6 +1,8 @@
 //! Code ↔ canvas on the minimal mode, and the plan's done check: a 2.8 file that nothing changed
 //! is written back byte for byte, and a hand-edited body opens in code mode.
 
+mod hand_edits;
+
 use super::*;
 use crate::format::tests::fixtures;
 use crate::scene::Pt;
