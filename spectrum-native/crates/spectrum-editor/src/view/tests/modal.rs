@@ -126,3 +126,24 @@ fn vim_deletes_nothing_the_user_no_longer_sees_selected(cx: &mut TestAppContext)
         text(&view, cx)
     );
 }
+
+/// editor-05: text selected with the mouse is Visual mode, at once and for the next key.
+#[gpui::test]
+fn vim_takes_a_mouse_selection_as_visual(cx: &mut TestAppContext) {
+    let (view, cx) = editor("alpha beta\ngamma delta", cx);
+    keys_on(KeyMode::Vim, cx);
+    cx.simulate_keystrokes("j");
+    let (from, to) = (at(&view, cx, 0), at(&view, cx, 6));
+    cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::none());
+    assert_eq!(spans(&view, cx), [(0, 6)]);
+    assert_eq!(mode(&view, cx), Some(VimMode::Visual));
+    cx.simulate_keystrokes("d");
+    assert_eq!(text(&view, cx), "beta\ngamma delta");
+    // Vim's undo leaves a cursor, not the selection
+    cx.simulate_keystrokes("u");
+    assert_eq!(text(&view, cx), "alpha beta\ngamma delta");
+    assert_eq!(spans(&view, cx), [(0, 0)]);
+    assert_eq!(mode(&view, cx), Some(VimMode::Normal));
+}

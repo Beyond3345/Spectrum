@@ -189,9 +189,11 @@ impl EditorView {
     fn vim_key(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let mut vim = self.vim.take().unwrap_or_default();
         let text = self.document.read(cx).buffer().text();
+        let Selection { anchor, head } = self.selections.primary();
         let ctx = Ctx {
             text: &text,
-            cursor: self.selections.primary().head,
+            anchor,
+            cursor: head,
             clipboard: cx.read_from_clipboard().and_then(|c| c.text()),
             page: self.screen_lines,
         };
@@ -209,6 +211,22 @@ impl EditorView {
         }
         cx.notify();
         outcome.consumed
+    }
+
+    /// After the mouse selected: the mode on the pill is Visual for text, Normal for a click.
+    pub(crate) fn vim_follows_mouse(&mut self, cx: &mut Context<Self>) {
+        let Some(vim) = self.vim.as_mut() else {
+            return;
+        };
+        let Selection { anchor, head } = self.selections.primary();
+        vim.follow(&Ctx {
+            text: &self.document.read(cx).buffer().text(),
+            anchor,
+            cursor: head,
+            clipboard: None,
+            page: self.screen_lines,
+        });
+        cx.notify();
     }
 
     fn set_replaying(&mut self, on: bool) {
@@ -229,8 +247,16 @@ impl EditorView {
                     .with_kind(EditKind::Other);
                 self.edit_own(tx, cx);
             }
-            Op::Undo => self.undo(cx),
-            Op::Redo => self.redo(cx),
+            Op::Undo | Op::Redo => {
+                if op == Op::Undo {
+                    self.undo(cx);
+                } else {
+                    self.redo(cx);
+                }
+                // the selection the change was made to comes back; Vim leaves the cursor at its start
+                let start = self.selections.primary().start();
+                self.set_selections(SelectionSet::cursor(start), cx);
+            }
             Op::BeginGroup => self.document.update(cx, |d, _| {
                 d.break_undo_group();
                 d.begin_undo_group();

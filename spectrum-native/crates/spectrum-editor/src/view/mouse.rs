@@ -191,8 +191,10 @@ impl EditorView {
         }
     }
 
-    pub(crate) fn mouse_up(&mut self) {
-        self.drag = None;
+    pub(crate) fn mouse_up(&mut self, cx: &mut Context<Self>) {
+        if let Some(Drag::Select { .. }) = self.drag.take() {
+            self.vim_follows_mouse(cx);
+        }
     }
 
     pub(crate) fn scroll_wheel(

@@ -271,7 +271,7 @@ impl EditorElement {
         let view = self.view.clone();
         window.on_mouse_event(move |_: &MouseUpEvent, phase, _, cx| {
             if phase == DispatchPhase::Bubble {
-                view.update(cx, |view, _| view.mouse_up());
+                view.update(cx, |view, cx| view.mouse_up(cx));
             }
         });
         let (view, hitbox, line_height) = (
