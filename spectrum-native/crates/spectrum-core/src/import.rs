@@ -48,8 +48,13 @@ pub fn arxiv_id(input: &str) -> Option<String> {
                 .unwrap_or_default()
                 .trim_end_matches('/')
         });
-    if id.len() > 4 && id[id.len() - 4..].eq_ignore_ascii_case(".pdf") {
-        id = &id[..id.len() - 4];
+    if let Some((stem, end)) = id
+        .len()
+        .checked_sub(4)
+        .and_then(|at| id.split_at_checked(at))
+        && end.eq_ignore_ascii_case(".pdf")
+    {
+        id = stem;
     }
     let digits = id.bytes().rev().take_while(u8::is_ascii_digit).count();
     if digits > 0
