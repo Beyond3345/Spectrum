@@ -121,7 +121,7 @@ pub fn write_atomic_linked(path: &Path, data: &[u8]) -> Result<(), CoreError> {
 
 /// `fs::rename`, retried for a few seconds on Windows, which refuses while a virus scanner, the search
 /// indexer or a sync client holds the target open for a moment after each write.
-pub(crate) fn rename_over(from: &Path, to: &Path) -> io::Result<()> {
+pub fn rename_over(from: &Path, to: &Path) -> io::Result<()> {
     #[cfg(windows)]
     if let Ok(meta) = fs::symlink_metadata(to) {
         let mut perms = meta.permissions();

@@ -51,7 +51,8 @@ the crate; the ledger links here.
 - `write_atomic(path, bytes)`: a temp file in the same folder, then a rename, keeping the file's permissions. A link
   at `path` is replaced, never followed (a cloned project can bring a link to anything): the default for every write.
   `write_atomic_linked(path, bytes)` keeps a link and writes the file it names: only for text the person put into
-  that open file themselves (the editor's save while `SharedDocument::all_own`).
+  that open file themselves (the editor's save while `SharedDocument::all_own`). `rename_over(from, to)`: the rename
+  alone, retried for a few seconds on Windows while a scanner or a sync client holds the target.
 - `secret()`: 32 bytes from the system's random source as hex (fin-d: the outside agents' bearer secret).
 
 ## Home's data, templates, Universe, imports (session 1d)

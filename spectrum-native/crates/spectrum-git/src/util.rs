@@ -41,13 +41,17 @@ pub(crate) fn temp_beside(path: &Path) -> PathBuf {
     path.with_file_name(name)
 }
 
-/// Writes through a temp file beside `path` and a rename, so no reader sees half a file. Makes the folders.
+/// Writes through a temp file beside `path` and a rename, so no reader sees half a file. Makes the folders. A
+/// link at `path` is replaced, never followed, and the rename gets the few seconds Windows may need.
+// ponytail: not flushed to the disk before the rename, as a save is: a checkpoint or a restore writes a file
+// for each of the project's, and on a Mac a flush each made 1,000 files take 5 s. A stored file a crash cut
+// off is stored again (`history::store`), and the lists go through `write_json`.
 pub(crate) fn write_atomic(path: &Path, data: &[u8]) -> Result<()> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).map_err(|e| GitError::io("create", dir, e))?;
     }
     let tmp = temp_beside(path);
-    let done = fs::write(&tmp, data).and_then(|()| fs::rename(&tmp, path));
+    let done = fs::write(&tmp, data).and_then(|()| spectrum_core::rename_over(&tmp, path));
     if let Err(err) = done {
         let _ = fs::remove_file(&tmp);
         return Err(GitError::io("write", path, err));
@@ -55,10 +59,11 @@ pub(crate) fn write_atomic(path: &Path, data: &[u8]) -> Result<()> {
     Ok(())
 }
 
-/// JSON as 2.8's `writeJsonAtomic` writes it: two-space indent.
+/// JSON as 2.8's `writeJsonAtomic` writes it: two-space indent. These are the lists everything else is read
+/// from (a checkpoint's files, the index), so they go through the app's safe writer, flushed before the rename.
 pub(crate) fn write_json(path: &Path, value: &serde_json::Value) -> Result<()> {
     let text = serde_json::to_vec_pretty(value).unwrap_or_default();
-    write_atomic(path, &text)
+    Ok(spectrum_core::write_atomic(path, &text)?)
 }
 
 /// The file's bytes, `None` when it isn't there.

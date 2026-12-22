@@ -361,3 +361,31 @@ fn a_restore_never_writes_through_a_link_out_of_the_project() {
     assert!(root.join("refs.bib").is_symlink());
     assert_eq!(read(root, "shared/refs.bib").unwrap(), b"@book{a}\n");
 }
+
+/// core-15: a stored file a power cut left empty or cut off is written again by the next checkpoint that
+/// holds the same content, not kept as it is for good.
+#[test]
+fn a_stored_file_cut_off_by_a_crash_is_stored_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let text = b"\\documentclass{article}\n".repeat(40);
+    write(root, "a.tex", &text);
+    write(root, "b.tex", b"one\n");
+    history::create(root, "", Reason::Manual).unwrap();
+    let name = sha(&text);
+    let object = root
+        .join(".spectrum/history/objects")
+        .join(&name[..2])
+        .join(format!("{name}.gz"));
+    let whole = fs::read(&object).unwrap();
+    for cut in [0, whole.len() / 2] {
+        fs::write(&object, &whole[..cut]).unwrap();
+        write(root, "b.tex", format!("cut at {cut}\n").as_bytes());
+        let id = history::create(root, "", Reason::Manual)
+            .unwrap()
+            .checkpoint
+            .id;
+        let read = history::read_file(root, id, "a.tex");
+        assert!(read.is_ok_and(|bytes| bytes == text), "cut at {cut}");
+    }
+}
