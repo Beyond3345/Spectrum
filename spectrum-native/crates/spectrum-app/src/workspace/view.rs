@@ -759,8 +759,19 @@ impl WorkspaceView {
                 pane_bar(theme)
                     .debug_selector(|| "editor-toolbar".into())
                     .child(insert)
-                    .children(warm[1..].iter().copied().map(button))
-                    .child(div().flex_1())
+                    // one row's height: in a narrow pane the ones that don't fit wrap out of sight, last
+                    // first. Insert's menu has them all.
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .h(px(28.))
+                            .overflow_hidden()
+                            .flex()
+                            .flex_wrap()
+                            .gap(px(4.))
+                            .children(warm[1..].iter().copied().map(button)),
+                    )
                     .children(cool.iter().copied().map(button)),
             )
             .when(!self.docs.is_empty(), |d| {

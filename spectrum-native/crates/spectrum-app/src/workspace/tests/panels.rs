@@ -407,4 +407,12 @@ fn every_toolbar_button_can_be_reached_in_a_small_window(cx: &mut TestAppContext
     t.cx.run_until_parked();
     let small = reachable(&mut t);
     assert!(small.iter().all(|b| b.1), "in a small window: {small:?}");
+    // the others show whole or not at all (Insert's menu has them)
+    let row = t.cx.debug_bounds("Insert").unwrap();
+    let end = t.cx.debug_bounds("Assistant").unwrap().left();
+    for name in ["Figure", "Table", "Diagram", "Jyutping"] {
+        let b = t.cx.debug_bounds(name).unwrap();
+        let shown = b.top() < row.bottom();
+        assert!(!shown || b.right() <= end, "{name} is cut off");
+    }
 }
