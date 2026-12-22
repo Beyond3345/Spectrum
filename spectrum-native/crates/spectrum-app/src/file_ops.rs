@@ -171,10 +171,17 @@ pub fn rename(root: &Path, from: &Path, to: &Path) -> Result<PathBuf, UserNotice
     let title = || named(K::CouldntRename, &shown(from));
     let source = fs::symlink_metadata(&abs_from).map_err(|e| io_notice(title(), &e))?;
     if fs::symlink_metadata(&abs_to).is_ok() {
-        let same = matches!(
-            (fs::canonicalize(&abs_from), fs::canonicalize(&abs_to)),
-            (Ok(a), Ok(b)) if a == b
-        );
+        // the same file under another letter case, which a disk that ignores case finds under both
+        // names. A link and the file it points at also resolve to one file, but are two.
+        // ponytail: a change of accent form only (é as one character or as two) counts as taken;
+        // compare the names normalised if that is ever wanted
+        let lower = |p: &Path| p.file_name().map(|n| n.to_string_lossy().to_lowercase());
+        let same = abs_from.parent() == abs_to.parent()
+            && lower(&abs_from) == lower(&abs_to)
+            && matches!(
+                (fs::canonicalize(&abs_from), fs::canonicalize(&abs_to)),
+                (Ok(a), Ok(b)) if a == b
+            );
         if !same {
             return Err(UserNotice::new(title(), t(K::NameTaken)));
         }
@@ -1100,5 +1107,13 @@ mod tests {
             "the file was replaced by a link to itself"
         );
         assert!(done.is_err(), "the name is taken");
+        // and the other way round: the link stays a link
+        assert!(rename(root, Path::new("real.tex"), Path::new("link.tex")).is_err());
+        assert!(
+            fs::symlink_metadata(root.join("link.tex"))
+                .unwrap()
+                .is_symlink()
+        );
+        assert!(root.join("real.tex").is_file());
     }
 }
