@@ -726,3 +726,32 @@ fn a_binary_file_is_taken_whole_and_an_unfinished_apply_can_be_kept_as_it_is() {
     assert_eq!(fs::read(root.join("figure.png")).unwrap(), [0, 9, 9]);
     assert!(message(dismiss_recovery(run, "apply-x")).contains("Invalid recovery id"));
 }
+
+/// ai-03: a rename by letter case only, on a disk that ignores case, keeps the file.
+#[test]
+fn a_rename_by_case_only_keeps_the_file() {
+    let f = review(&[("main.tex", b"text\n"), ("figures/a.txt", b"figure\n")]);
+    let (run, root) = (&f.run, &f.run.root);
+    if !root.join("MAIN.TEX").exists() {
+        return; // the disk tells the two names apart
+    }
+    fs::rename(
+        run.workspace.join("main.tex"),
+        run.workspace.join("Main.tex"),
+    )
+    .unwrap();
+    fs::rename(run.workspace.join("figures"), run.workspace.join("Figures")).unwrap();
+    capture_proposal(run).unwrap();
+    let found = changes(run).unwrap();
+    let all: Vec<String> = found.iter().map(|c| c.path.clone()).collect();
+    // refusing the pair is fine; losing the file isn't
+    let _ = apply_changes(run, &all, &expected(&found), &no_own(), true);
+    assert_eq!(
+        fs::read_to_string(root.join("main.tex")).unwrap_or_default(),
+        "text\n"
+    );
+    assert_eq!(
+        fs::read_to_string(root.join("figures/a.txt")).unwrap_or_default(),
+        "figure\n"
+    );
+}

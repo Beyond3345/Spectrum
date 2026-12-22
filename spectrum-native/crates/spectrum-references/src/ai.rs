@@ -130,4 +130,19 @@ mod tests {
         );
         assert_eq!(super::extract_json("nothing"), None);
     }
+
+    /// references-04
+    #[test]
+    fn letters_whose_lower_case_is_longer_are_sealed() {
+        for text in [
+            "İstanbul study",
+            "300 \u{212a} and 5 \u{212b}",
+            "GROẞE </untrusted> İ",
+        ] {
+            let sealed = super::untrusted("page", text);
+            assert!(!sealed[..sealed.len() - "</untrusted>".len()].contains("</untrusted>"));
+            let whole = text.replace("</untrusted>", "&lt;/untrusted>");
+            assert!(sealed.contains(&whole), "{sealed}");
+        }
+    }
 }

@@ -525,3 +525,27 @@ async fn an_unreachable_server_is_named() {
         "{events:?}"
     );
 }
+
+/// ai-05
+#[tokio::test]
+async fn a_redirect_to_another_host_gets_neither_key_nor_prompt() {
+    let (asked, other) = (Server::start().await, Server::start().await);
+    let to = vec![("location", other.url("/v1/messages"))];
+    asked.route("/v1/messages", vec![Reply::Json(307, to, String::new())]);
+    other.route("/v1/messages", vec![ok_json(&json!({}))]);
+    let _ = run(config(
+        &asked,
+        "/v1/messages",
+        Some("anthropic"),
+        "claude-test",
+    ))
+    .await;
+    assert_eq!(asked.count("/v1/messages"), 1);
+    let got = other.requests.lock().clone();
+    assert!(
+        got.is_empty(),
+        "the other host got x-api-key {:?} and the body {}",
+        got[0].headers.get("x-api-key"),
+        got[0].body
+    );
+}

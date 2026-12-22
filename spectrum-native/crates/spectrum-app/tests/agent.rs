@@ -393,3 +393,184 @@ fn an_import_offers_to_tidy_it_with_the_agent(cx: &mut TestAppContext) {
     let again = s.cx.read(|cx| shell.read(cx).workspace()).unwrap();
     assert!(!s.cx.read(|cx| again.read(cx).import_offered()));
 }
+
+/// panels-01: the tray was read when the turn ended; what the user writes after that stays, whichever way
+/// the change is accepted.
+fn typed_after_the_turn(cx: &mut TestAppContext, open_file: bool, review: bool) {
+    const MINE: &str = "My own words.\n";
+    let mut s = open(
+        cx,
+        vec![
+            Reply::Call(
+                "edit_file",
+                json!({ "path": "notes.txt", "old": "A sentense with a typo.", "new": "A sentence with a typo." }),
+            ),
+            Reply::Text("Fixed the typo."),
+        ],
+    );
+    let workspace = s.workspace.clone();
+    if open_file {
+        // once the tree lists it
+        while s.cx.read(|cx| workspace.read(cx).editor().is_none()) {
+            s.cx.update(|window, cx| {
+                workspace.update(cx, |w, cx| {
+                    w.open(std::path::Path::new("notes.txt"), window, cx);
+                });
+            });
+            s.cx.run_until_parked();
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+    s.send("Fix the typo");
+    s.wait("the tray", |p, _| p.tray().len() == 1);
+    if open_file {
+        let editor = s.cx.read(|cx| workspace.read(cx).editor()).unwrap();
+        s.cx.update(|_, cx| {
+            editor.update(cx, |e, cx| {
+                e.set_selections(spectrum_editor::SelectionSet::cursor(NOTES.len()), cx);
+                e.type_text(MINE, cx);
+            });
+        });
+    } else {
+        std::fs::write(s.root.join("notes.txt"), format!("{NOTES}{MINE}")).unwrap();
+    }
+    // time enough for a watcher or an autosave to tell the tray
+    s.wait("the text on disk", |_, root| {
+        read(root, "notes.txt").contains(MINE)
+    });
+    for _ in 0..50 {
+        s.cx.executor().advance_clock(Duration::from_millis(100));
+        s.cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let panel = s.panel.clone();
+    s.cx.update(|window, cx| {
+        panel.update(cx, |p, cx| {
+            if review {
+                p.open_review(window, cx);
+                p.apply_hunk(0, 0, None, cx);
+            } else {
+                p.settle_all(true, cx);
+            }
+        });
+    });
+    s.wait("the write", |p, root| {
+        p.tray().is_empty() && read(root, "notes.txt").contains("sentence")
+    });
+    assert_eq!(
+        read(&s.root, "notes.txt"),
+        format!("First line.\nA sentence with a typo.\nLast line.\n{MINE}")
+    );
+}
+
+#[gpui_kit::test]
+fn apply_all_keeps_what_was_typed_since_the_turn(cx: &mut TestAppContext) {
+    typed_after_the_turn(cx, true, false);
+}
+
+#[gpui_kit::test]
+fn apply_all_keeps_what_was_synced_since_the_turn(cx: &mut TestAppContext) {
+    typed_after_the_turn(cx, false, false);
+}
+
+#[gpui_kit::test]
+fn accepting_a_change_keeps_what_was_typed_since_the_turn(cx: &mut TestAppContext) {
+    typed_after_the_turn(cx, true, true);
+}
+
+/// A model that never answers, and says when its request ends.
+struct Waits(Arc<Mutex<(usize, usize)>>);
+
+struct Ended(Arc<Mutex<(usize, usize)>>);
+
+impl Drop for Ended {
+    fn drop(&mut self) {
+        self.0.lock().unwrap().1 += 1;
+    }
+}
+
+impl Model for Waits {
+    fn stream(&self, request: Request) -> EventStream {
+        self.0.lock().unwrap().0 += 1;
+        let ended = Ended(self.0.clone());
+        // as the real client: the stream ends when the request is cancelled
+        futures::stream::once(async move {
+            request.cancel.cancelled().await;
+            drop(ended);
+            StreamEvent::Stop {
+                reason: StopReason::EndTurn,
+                message: AssistantMessage {
+                    text: String::new(),
+                    tool_calls: Vec::new(),
+                    replay: None,
+                },
+            }
+        })
+        .boxed()
+    }
+
+    fn key(&self) -> String {
+        "test\nwaits".into()
+    }
+
+    fn name(&self) -> String {
+        "waits".into()
+    }
+
+    fn reads_images(&self) -> BoxFuture<'_, bool> {
+        Box::pin(async { false })
+    }
+}
+
+/// panels-08; `stop` presses Stop instead, which shows the request does end.
+fn request_ends(stop: bool, cx: &mut TestAppContext) {
+    let mut s = open(cx, Vec::new());
+    let calls = Arc::new(Mutex::new((0, 0)));
+    let model: Arc<dyn Model> = Arc::new(Waits(calls.clone()));
+    let (workspace, panel) = (s.workspace.clone(), s.panel.clone());
+    s.cx.update(|_, cx| {
+        workspace.update(cx, |w, cx| w.set_agent_model(model, cx));
+        panel.update(cx, |p, cx| p.send_message("Fix the typo", cx));
+    });
+    let asked = calls.clone();
+    s.wait("the request", move |_, _| asked.lock().unwrap().0 == 1);
+    if stop {
+        s.cx.update(|_, cx| panel.update(cx, |p, cx| p.stop(cx)));
+    } else {
+        drop((workspace, panel));
+        let shell = s.shell.clone();
+        s.cx.update(|window, cx| shell.update(cx, |s, cx| s.show_home(window, cx)));
+        assert!(s.cx.read(|cx| shell.read(cx).workspace().is_none()));
+    }
+    // the test's own handles keep nothing alive
+    let Setup {
+        cx,
+        workspace,
+        panel,
+        _dir,
+        ..
+    } = s;
+    drop((workspace, panel));
+    for _ in 0..100 {
+        cx.executor().advance_clock(Duration::from_millis(50));
+        cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(20));
+        if calls.lock().unwrap().1 == 1 {
+            return;
+        }
+    }
+    panic!(
+        "the model's request goes on: (started, ended) = {:?}",
+        *calls.lock().unwrap()
+    );
+}
+
+#[gpui_kit::test]
+fn stop_ends_the_agents_request(cx: &mut TestAppContext) {
+    request_ends(true, cx);
+}
+
+#[gpui_kit::test]
+fn leaving_the_project_ends_the_agents_request(cx: &mut TestAppContext) {
+    request_ends(false, cx);
+}

@@ -1084,4 +1084,21 @@ mod tests {
             PathBuf::from("figs/a.tex")
         );
     }
+
+    /// patterns-01
+    #[cfg(unix)]
+    #[test]
+    fn a_link_renamed_to_its_files_name_leaves_the_file() {
+        let dir = project();
+        let root = dir.path();
+        fs::write(root.join("real.tex"), "the text").unwrap();
+        std::os::unix::fs::symlink(root.join("real.tex"), root.join("link.tex")).unwrap();
+        let done = rename(root, Path::new("link.tex"), Path::new("real.tex"));
+        assert_eq!(
+            fs::read_to_string(root.join("real.tex")).ok().as_deref(),
+            Some("the text"),
+            "the file was replaced by a link to itself"
+        );
+        assert!(done.is_err(), "the name is taken");
+    }
 }

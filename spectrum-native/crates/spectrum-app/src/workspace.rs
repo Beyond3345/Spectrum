@@ -50,6 +50,9 @@ mod usages;
 mod view;
 mod words;
 
+#[cfg(test)]
+pub(crate) mod tests;
+
 use crate::actions::{MoveFileToBin, NewFile, NewFolder, RefreshFiles, RenameFile, ToggleSidebar};
 use crate::file_ops;
 use crate::locale::per_os;

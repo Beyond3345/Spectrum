@@ -239,4 +239,12 @@ mod tests {
         ));
         assert!(matches!(fail(&base, "what?"), CoreError::BadArxivId));
     }
+
+    /// core-02
+    #[test]
+    fn a_chinese_title_is_no_arxiv_id() {
+        for typed in ["论文", "量子计算", "arxiv.org/abs/论文", "Le café"] {
+            assert_eq!(arxiv_id(typed), None, "{typed}");
+        }
+    }
 }

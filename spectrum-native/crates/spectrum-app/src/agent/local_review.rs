@@ -658,4 +658,141 @@ mod tests {
         assert_eq!(write, Some(Some("x\nB\n".into())));
         assert_eq!(left, None);
     }
+
+    const BEFORE: &str = "a\nb\nc\nd\ne\n";
+
+    fn change(kind: ChangeKind, proposed: Option<&str>) -> Change {
+        Change {
+            path: "one.tex".into(),
+            kind,
+            binary: false,
+            before_hash: Some(spectrum_ai::workspace::file_hash(BEFORE.as_bytes())),
+            after_hash: proposed.map(|p| spectrum_ai::workspace::file_hash(p.as_bytes())),
+            size: 0,
+            original: Some(BEFORE.into()),
+            proposed: Some(proposed.unwrap_or_default().into()),
+        }
+    }
+
+    fn agent(t: &mut crate::workspace::tests::Loop<'_>) -> gpui_kit::Entity<AgentPanel> {
+        t.update(|w, window, cx| w.set_agent_open(true, window, cx));
+        t.cx.run_until_parked();
+        t.update(|w, _, _| w.agent())
+            .unwrap_or_else(|| panic!("the agent opens"))
+    }
+
+    /// ai-02
+    #[gpui_kit::test]
+    fn apply_all_keeps_what_was_typed_while_the_agent_worked(cx: &mut gpui_kit::TestAppContext) {
+        let mut t = crate::workspace::tests::open(&[("one.tex", BEFORE)], cx);
+        let panel = agent(&mut t);
+        t.type_in("one.tex", "typed ");
+        t.pause();
+        t.cx.update(|_, cx| {
+            panel.update(cx, |p, cx| {
+                p.local.changes = vec![change(ChangeKind::Modified, Some("a\nb\nc\nd\nE\n"))];
+                p.local_apply(cx);
+            });
+        });
+        t.pause();
+        assert_eq!(t.text("one.tex"), "typed a\nb\nc\nd\nE\n");
+    }
+
+    /// panels-02
+    #[gpui_kit::test]
+    fn a_hunk_applied_keeps_what_is_typed_and_not_saved(cx: &mut gpui_kit::TestAppContext) {
+        let mut t = crate::workspace::tests::open(&[("one.tex", BEFORE)], cx);
+        let panel = agent(&mut t);
+        t.type_in("one.tex", "typed ");
+        t.cx.update(|_, cx| {
+            panel.update(cx, |p, cx| {
+                let c = change(ChangeKind::Modified, Some("a\nb\nc\nd\nE\n"));
+                p.show_local_review(vec![c], cx);
+            });
+        });
+        t.cx.run_until_parked();
+        t.cx.update(|_, cx| panel.update(cx, |p, cx| p.local_hunk(0, 0, true, cx)));
+        t.pause();
+        assert_eq!(t.text("one.tex"), "typed a\nb\nc\nd\nE\n");
+    }
+
+    /// panels-02: typed (and saved) while the review is open.
+    #[gpui_kit::test]
+    fn a_hunk_applied_keeps_what_was_typed_during_the_review(cx: &mut gpui_kit::TestAppContext) {
+        let mut t = crate::workspace::tests::open(&[("one.tex", BEFORE)], cx);
+        let panel = agent(&mut t);
+        t.cx.update(|_, cx| {
+            panel.update(cx, |p, cx| {
+                let c = change(ChangeKind::Modified, Some("a\nb\nc\nd\nE\n"));
+                p.show_local_review(vec![c], cx);
+            });
+        });
+        t.cx.run_until_parked();
+        t.type_in("one.tex", "typed ");
+        t.pause();
+        t.cx.update(|_, cx| panel.update(cx, |p, cx| p.local_hunk(0, 0, true, cx)));
+        t.pause();
+        assert_eq!(t.text("one.tex"), "typed a\nb\nc\nd\nE\n");
+    }
+
+    /// panels-04
+    #[gpui_kit::test(iterations = 5)]
+    fn two_quick_accepts_both_stay(cx: &mut gpui_kit::TestAppContext) {
+        two_accepts(false, cx);
+    }
+
+    #[gpui_kit::test]
+    fn two_slow_accepts_both_stay(cx: &mut gpui_kit::TestAppContext) {
+        two_accepts(true, cx);
+    }
+
+    fn two_accepts(slow: bool, cx: &mut gpui_kit::TestAppContext) {
+        let mut t = crate::workspace::tests::open(&[("one.tex", BEFORE)], cx);
+        let panel = agent(&mut t);
+        t.cx.update(|_, cx| {
+            panel.update(cx, |p, cx| {
+                let c = change(ChangeKind::Modified, Some("A\nb\nc\nd\nE\n"));
+                p.show_local_review(vec![c], cx);
+            });
+        });
+        t.cx.run_until_parked();
+        t.cx.update(|_, cx| panel.update(cx, |p, cx| p.local_hunk(0, 0, true, cx)));
+        if slow {
+            t.pause();
+        }
+        t.cx.update(|_, cx| panel.update(cx, |p, cx| p.local_hunk(0, 0, true, cx)));
+        t.pause();
+        assert_eq!(t.text("one.tex"), "A\nb\nc\nd\nE\n");
+    }
+
+    /// panels-05
+    #[cfg(unix)]
+    #[gpui_kit::test]
+    fn a_change_that_could_not_be_written_is_still_there(cx: &mut gpui_kit::TestAppContext) {
+        use std::os::unix::fs::PermissionsExt as _;
+        let mut t =
+            crate::workspace::tests::open(&[("main.tex", "x\n"), ("ch/one.tex", BEFORE)], cx);
+        t.update(|w, window, cx| w.close_tab(std::path::Path::new("ch/one.tex"), window, cx));
+        t.pause();
+        let panel = agent(&mut t);
+        let folder = t.root.join("ch");
+        let mode = |m| std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(m));
+        mode(0o555).unwrap_or_else(|e| panic!("{e}"));
+        t.cx.update(|_, cx| {
+            panel.update(cx, |p, cx| {
+                let mut c = change(ChangeKind::Modified, Some("a\nb\nc\nd\nE\n"));
+                c.path = "ch/one.tex".into();
+                p.local.changes = vec![c];
+                p.local_apply(cx);
+            });
+        });
+        t.pause();
+        mode(0o755).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(t.disk("ch/one.tex"), BEFORE, "the write failed");
+        let left = t.cx.read(|cx| {
+            let p = panel.read(cx);
+            p.local.changes.len() + p.local.review.as_ref().map_or(0, Vec::len)
+        });
+        assert_eq!(left, 1, "the change is gone though nothing was written");
+    }
 }

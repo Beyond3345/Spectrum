@@ -675,3 +675,48 @@ fn a_persona_goes_in_the_first_message_only_where_the_agent_takes_no_system_prom
     );
     assert_eq!(persona_in_message(None, true, &none), None);
 }
+
+/// ai-01: the app drops a session on its own thread, which has no Tokio runtime.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_connected_session_dropped_outside_the_runtime_ends_its_agent() {
+    // answers initialize and session/new, then waits
+    const AGENT: &str = r#"#!/bin/sh
+while read -r line; do
+  id=$(printf '%s' "$line" | /usr/bin/sed -n 's/.*"id":\([0-9]*\).*/\1/p')
+  case "$line" in
+    *'"initialize"'*) printf '{"jsonrpc":"2.0","id":%s,"result":{"protocolVersion":1,"authMethods":[]}}\n' "$id" ;;
+    *'"session/new"'*) printf '{"jsonrpc":"2.0","id":%s,"result":{"sessionId":"s1"}}\n' "$id" ;;
+  esac
+done
+"#;
+    let dir = tempfile::tempdir().unwrap();
+    let base = std::fs::canonicalize(dir.path()).unwrap();
+    let program = file(&base.join("tools/gemini"), AGENT);
+    let root = base.join("project");
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(root.join("main.tex"), "x").unwrap();
+    file(
+        &base.join("data/agents/config.json"),
+        &json!({ "gemini": { "command": program } }).to_string(),
+    );
+    let agents =
+        LocalAgents::new(base.join("data"), Arc::new(Keys::default())).with_places(mac(&base));
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let session = runtime
+        .block_on(agents.start(super::session::Start {
+            agent_id: "gemini".into(),
+            root,
+            run_dir: base.join("data/agents/runs/r1"),
+            mode: crate::workspace::Mode::Isolated,
+            persona: None,
+            preset: BTreeMap::new(),
+            skills: Vec::new(),
+            withheld: Arc::new(|_| Vec::new()),
+        }))
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert!(session.is_connected());
+    // New session in the panel, on the UI thread
+    let dropped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| drop(session)));
+    assert!(dropped.is_ok(), "dropping the session panicked");
+}

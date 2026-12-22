@@ -726,4 +726,60 @@ mod tests {
         set_hidden(&mut s, "openai", "a", false);
         assert!(s.hidden_models.is_empty());
     }
+
+    /// settings-09: a key goes only to the host it was entered for.
+    #[test]
+    fn a_new_host_never_gets_the_old_hosts_key() {
+        let mut sent = Vec::new();
+        for (from, to) in [
+            ("https://a.host/v1", "https://b.host/v1"),
+            ("https://a.host/v1", "http://a.host/v1"),
+        ] {
+            let mut s = AppSettings {
+                llm_provider: CUSTOM.into(),
+                llm_endpoint: from.into(),
+                llm_api_key: "spectrum-key:a".into(),
+                ..AppSettings::default()
+            };
+            let conn = connections(&s)[0].clone();
+            assert_eq!(conn.id, CUSTOM);
+            set_creds(&mut s, &conn, Some(to), None);
+            assert_eq!(s.llm_endpoint, to);
+            if !s.llm_api_key.is_empty() {
+                sent.push(to);
+            }
+        }
+        assert!(sent.is_empty(), "A's key goes to {sent:?}");
+    }
+
+    /// settings-10: the key field's commit keeps the connection as it was when the field was drawn.
+    #[test]
+    fn a_key_typed_after_the_address_goes_with_it() {
+        // 1: a new install
+        let mut s = AppSettings {
+            llm_api_key: String::new(),
+            ..AppSettings::default()
+        };
+        connect(&mut s, None);
+        let drawn = connections(&s)[0].clone();
+        set_creds(&mut s, &drawn, Some("https://a.host/v1"), None);
+        set_creds(&mut s, &drawn, None, Some("spectrum-key:a"));
+        let first = connections(&s)[0].clone();
+        // 2: a second provider
+        let mut s = openai_key();
+        let drawn = draft(&s, None);
+        set_creds(&mut s, &drawn, Some("https://a.host/v1"), None);
+        set_creds(&mut s, &drawn, None, Some("spectrum-key:a"));
+        let second = connections(&s)
+            .into_iter()
+            .find(|c| c.id == CUSTOM)
+            .unwrap_or_else(|| draft(&s, None));
+        assert_eq!(
+            [
+                (first.endpoint.as_str(), first.key.as_str()),
+                (second.endpoint.as_str(), second.key.as_str())
+            ],
+            [("https://a.host/v1", "spectrum-key:a"); 2]
+        );
+    }
 }

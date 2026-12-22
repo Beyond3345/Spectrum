@@ -270,3 +270,22 @@ pub fn item_from_entry(entry: &BibEntry) -> Value {
     }
     Value::Object(item)
 }
+
+#[cfg(test)]
+mod tests {
+    /// references-02
+    #[test]
+    fn names_with_accents_are_split() {
+        for (list, names) in [
+            ("Silva, João", vec!["Silva, João"]),
+            (
+                "Hans Krüger and Björk Blöndal",
+                vec!["Hans Krüger", "Björk Blöndal"],
+            ),
+            ("Smith, Zoë and others", vec!["Smith, Zoë"]),
+            ("Niels Bjørn", vec!["Niels Bjørn"]),
+        ] {
+            assert_eq!(super::split_names(list), names, "{list}");
+        }
+    }
+}

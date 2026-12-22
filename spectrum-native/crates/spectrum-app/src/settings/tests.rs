@@ -486,3 +486,187 @@ fn shortcut_and_kind_words_match_their_labels() {
         ".sty、.cls 與 .clo"
     );
 }
+
+/// Settings open over a project in a temporary folder. Never the GitHub, Agents, Zotero or a key field here:
+/// those read the real keychain.
+fn settings_view(
+    pane: Pane,
+    t: &mut crate::workspace::tests::Loop<'_>,
+) -> gpui_kit::Entity<super::SettingsView> {
+    let shell = t.shell.clone();
+    t.cx.update(|window, cx| shell.update(cx, |s, cx| s.show_settings(Some(pane), window, cx)));
+    t.cx.run_until_parked();
+    t.cx.read(|cx| shell.read(cx).settings()).unwrap()
+}
+
+/// settings-08
+#[gpui_kit::test]
+fn a_pane_found_by_search_loads(cx: &mut gpui_kit::TestAppContext) {
+    use spectrum_compile::{EngineManifest, Engines, Toolchain};
+    let mut t = crate::workspace::tests::open(&[("one.tex", "one\n")], cx);
+    let data = t.root.with_file_name("data");
+    let paths = spectrum_core::AppPaths::new(data.clone(), data.join("logs"), data.join("s"));
+    let engines = Engines::new(
+        &paths,
+        None,
+        "/usr/bin".into(),
+        &EngineManifest::bundled().unwrap(),
+    );
+    t.cx.update(|_, cx| crate::workspace::set_toolchain(Toolchain::new(engines, &data), cx));
+    let mut loaded = Vec::new();
+    for by_search in [false, true] {
+        let view = settings_view(Pane::Appearance, &mut t);
+        t.cx.update(|window, cx| {
+            view.update(cx, |v, cx| {
+                v.state.engines = None;
+                if by_search {
+                    v.search_for("pandoc", window, cx);
+                } else {
+                    v.show(Pane::Engines, window, cx);
+                }
+                assert_eq!(v.pane(), Pane::Engines);
+            });
+        });
+        for _ in 0..200 {
+            t.cx.run_until_parked();
+            if t.cx.read(|cx| view.read(cx).state.engines.is_some()) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        loaded.push(t.cx.read(|cx| view.read(cx).state.engines.is_some()));
+        // back to the start for the search
+        t.cx.update(|window, cx| {
+            view.update(cx, |v, cx| v.show(Pane::Appearance, window, cx));
+        });
+    }
+    assert_eq!(loaded, [true, true], "from the rail, from the search");
+}
+
+/// settings-11: typed, then `leave`.
+fn instructions_kept(
+    cx: &mut gpui_kit::TestAppContext,
+    leave: impl Fn(&mut gpui_kit::VisualTestContext, &gpui_kit::WeakEntity<super::SettingsView>),
+) {
+    use gpui_kit::Focusable as _;
+    let mut t = crate::workspace::tests::open(&[("one.tex", "one\n")], cx);
+    let view = settings_view(Pane::Personas, &mut t);
+    let area =
+        t.cx.read(|cx| view.read(cx).areas.values().next().cloned())
+            .unwrap();
+    t.cx.update(|window, cx| {
+        // only the front window's fields hear that they lost the focus
+        window.activate_window();
+        let focus = area.read(cx).focus_handle(cx);
+        focus.focus(window, cx);
+    });
+    t.cx.run_until_parked();
+    t.cx.simulate_input("Write plainly.");
+    let typed = t.cx.read(|cx| area.read(cx).value().to_string());
+    assert_eq!(typed, "Write plainly.");
+    // no handle of the test's keeps the view, which hears the field
+    drop(area);
+    let view = {
+        let weak = view.downgrade();
+        drop(view);
+        weak
+    };
+    leave(t.cx, &view);
+    t.pause();
+    let file = t.root.with_file_name("data").join("settings.json");
+    let saved = load_app_settings(&file).unwrap().default_instructions;
+    assert_eq!(saved, "Write plainly.", "the typed text is gone");
+}
+
+/// The control: leaving the field alone saves it.
+#[gpui_kit::test]
+fn leaving_the_field_keeps_its_text(cx: &mut gpui_kit::TestAppContext) {
+    instructions_kept(cx, |cx, view| {
+        cx.update(|window, cx| {
+            let focus = view.upgrade().unwrap().read(cx).focus_handle.clone();
+            focus.focus(window, cx);
+        });
+    });
+}
+
+#[gpui_kit::test]
+fn done_keeps_the_text_still_being_typed(cx: &mut gpui_kit::TestAppContext) {
+    instructions_kept(cx, |cx, _| {
+        // Done, at the right of the title bar
+        let at = gpui_kit::point(
+            gpui_kit::px(1280. - 30.),
+            gpui_kit::px(spectrum_ui::TITLE_BAR_HEIGHT / 2.),
+        );
+        cx.simulate_click(at, gpui_kit::Modifiers::default());
+    });
+}
+
+#[gpui_kit::test]
+fn escape_keeps_the_text_still_being_typed(cx: &mut gpui_kit::TestAppContext) {
+    instructions_kept(cx, |cx, _| cx.dispatch_action(super::CloseSettings));
+}
+
+/// A skill of the user's own with a text file and a picture, its files open in Settings.
+fn own_skill(
+    t: &mut crate::workspace::tests::Loop<'_>,
+) -> (gpui_kit::Entity<super::SettingsView>, std::path::PathBuf) {
+    let view = settings_view(Pane::Appearance, t);
+    let dir = t.root.with_file_name("data").join("skills/own/my-skill");
+    std::fs::create_dir_all(&dir).unwrap();
+    let skill = "---\nname: my-skill\ndescription: Mine.\n---\nDo it.\n";
+    std::fs::write(dir.join("SKILL.md"), skill).unwrap();
+    std::fs::write(dir.join("notes.md"), "Notes.\n").unwrap();
+    std::fs::write(dir.join("logo.png"), [0x89, b'P', b'N', b'G', 0xff, 0]).unwrap();
+    t.cx.update(|window, cx| view.update(cx, |v, cx| v.show(Pane::Skills, window, cx)));
+    for _ in 0..200 {
+        t.cx.run_until_parked();
+        if t.cx.read(|cx| {
+            view.read(cx)
+                .skills()
+                .is_some_and(|l| l.iter().any(|s| s.id == "my-skill"))
+        }) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    t.cx.update(|window, cx| view.update(cx, |v, cx| v.open_skill("my-skill", window, cx)));
+    t.pause();
+    (view, dir)
+}
+
+/// settings-12 (a): Back asks about unsaved text; choosing another file should too.
+#[gpui_kit::test]
+fn another_file_of_a_skill_never_drops_unsaved_text(cx: &mut gpui_kit::TestAppContext) {
+    let mut t = crate::workspace::tests::open(&[("one.tex", "one\n")], cx);
+    let (view, dir) = own_skill(&mut t);
+    t.cx.update(|window, cx| {
+        view.update(cx, |v, cx| {
+            let area = v.areas.get("skill-file").cloned().unwrap();
+            area.update(cx, |a, cx| a.set_value("typed", window, cx));
+            assert_eq!(v.typed("skill-file", cx), "typed");
+            v.open_skill_file("notes.md".into(), window, cx);
+        });
+    });
+    t.pause();
+    let still = t.cx.read(|cx| view.read(cx).typed("skill-file", cx));
+    let on_disk = std::fs::read_to_string(dir.join("SKILL.md")).unwrap();
+    assert!(
+        t.cx.has_pending_prompt() || still == "typed" || on_disk == "typed",
+        "the edits went without a question; the field holds {still:?}"
+    );
+}
+
+/// settings-12 (b)
+#[gpui_kit::test]
+fn save_never_empties_a_file_it_could_not_show(cx: &mut gpui_kit::TestAppContext) {
+    let mut t = crate::workspace::tests::open(&[("one.tex", "one\n")], cx);
+    let (view, dir) = own_skill(&mut t);
+    let before = std::fs::read(dir.join("logo.png")).unwrap();
+    t.cx.update(|window, cx| {
+        view.update(cx, |v, cx| v.open_skill_file("logo.png".into(), window, cx));
+    });
+    t.pause();
+    t.cx.update(|window, cx| view.update(cx, |v, cx| v.save_skill_file(window, cx)));
+    t.pause();
+    assert_eq!(std::fs::read(dir.join("logo.png")).unwrap(), before);
+}

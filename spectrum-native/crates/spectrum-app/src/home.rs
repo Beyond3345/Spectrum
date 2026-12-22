@@ -563,3 +563,47 @@ pub(crate) fn kind_icon(kind: Kind) -> SpectrumIcon {
         Kind::Markdown => SpectrumIcon::EngineMarkdown,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests")]
+    use super::*;
+    use spectrum_theme::{ColourStyle, ThemeMode};
+
+    /// settings-01: folders made on another computer arrive while Home shows.
+    #[gpui_kit::test]
+    fn a_folder_change_keeps_folders_that_just_arrived(cx: &mut gpui_kit::TestAppContext) {
+        cx.executor().allow_parking();
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path().to_path_buf();
+        let paths = AppPaths::new(data.clone(), data.join("logs"), data.join("Spectrum"));
+        let file = paths.settings_file();
+        cx.update(|cx| crate::init(ThemeMode::Light, ColourStyle::Spectrum, cx));
+        let mut home = None;
+        let window = cx.add_window(|window, cx| {
+            let view = cx.new(|cx| HomeView::new(paths, window, cx));
+            home = Some(view.clone());
+            gpui_kit::base::Root::new(view, window, cx)
+        });
+        let home = home.unwrap();
+        let cx = gpui_kit::VisualTestContext::from_window(window.into(), cx).into_mut();
+        cx.run_until_parked();
+        // as `use_followed` does once the settings repository's are taken in
+        folders::update_folders(&file, |t| drop(t.add("From A", None))).unwrap();
+        cx.update(|window, cx| home.update(cx, |h, cx| h.reload(window, cx)));
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            home.update(cx, |h, cx| {
+                h.change_tree(window, cx, |t| drop(t.add("From B", None)));
+            });
+        });
+        cx.run_until_parked();
+        let tree = folders::load_folders(&file).unwrap();
+        let names: Vec<&str> = tree
+            .children(None)
+            .iter()
+            .map(|f| f.name.as_str())
+            .collect();
+        assert_eq!(names, ["From A", "From B"]);
+    }
+}

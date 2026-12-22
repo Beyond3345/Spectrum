@@ -398,3 +398,25 @@ fn escape_with_nothing_pending_goes_to_the_editor() {
     vim.key("d", &ctx);
     assert_eq!(vim.pending(), "2d");
 }
+
+/// editor-03
+#[test]
+fn find_on_an_empty_line_does_nothing() {
+    for keys in ["fx", "tx", "dfx", "fo;", "fo,"] {
+        let mut d = Doc::new("one\n\ntwo");
+        d.keys("j");
+        assert_eq!(d.cursor, 4);
+        d.keys(keys);
+        assert_eq!((d.cursor, d.text.as_str()), (4, "one\n\ntwo"), "{keys}");
+    }
+}
+
+/// editor-04
+#[test]
+fn dot_after_changing_a_selection_types_no_commands() {
+    let mut d = Doc::new("dig one two three");
+    d.keys("wviwcdog<esc>");
+    assert_eq!(d.text, "dig dog two three");
+    d.keys("w.");
+    assert_eq!(d.text, "dig dog dog three");
+}

@@ -141,3 +141,46 @@ fn a_changed_shortcut_replaces_the_default(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("ctrl-/ ctrl-b ctrl-u");
     assert_eq!(text(&view, cx), "\\textbf{}x");
 }
+
+/// editor-06
+#[gpui::test]
+fn a_whole_line_moved_to_the_end_keeps_its_selection_in_the_text(cx: &mut TestAppContext) {
+    let (view, cx) = editor("a\nb\nc", cx);
+    select(&view, cx, 2, 4);
+    cx.dispatch_action(MoveLinesDown);
+    assert_eq!(text(&view, cx), "a\nc\nb");
+    let len = text(&view, cx).len();
+    assert!(
+        spans(&view, cx).iter().all(|s| s.0 <= len && s.1 <= len),
+        "{:?} in a text of {len}",
+        spans(&view, cx)
+    );
+}
+
+/// editor-06: the crash that follows.
+#[gpui::test]
+fn select_next_after_moving_the_last_line_works(cx: &mut TestAppContext) {
+    let (view, cx) = editor("a\nb\nc", cx);
+    select(&view, cx, 2, 4);
+    cx.dispatch_action(MoveLinesDown);
+    cx.dispatch_action(SelectNextMatch);
+    assert_eq!(text(&view, cx), "a\nc\nb");
+}
+
+/// editor-06: text inserted with Windows line ends.
+#[gpui::test]
+fn text_with_crlf_leaves_the_cursor_at_its_end(cx: &mut TestAppContext) {
+    let (view, cx) = editor("", cx);
+    cx.update(|_, cx| {
+        view.update(cx, |v, cx| {
+            v.insert_at_cursor(
+                "one\r\ntwo\r\n",
+                crate::insert::InsertLayout::Inline,
+                None,
+                cx,
+            )
+        });
+    });
+    assert_eq!(text(&view, cx), "one\ntwo\n");
+    assert_eq!(spans(&view, cx), [(8, 8)]);
+}

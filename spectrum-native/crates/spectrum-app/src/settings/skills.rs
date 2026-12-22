@@ -216,7 +216,12 @@ impl SettingsView {
         );
     }
 
-    fn open_skill_file(&mut self, path: String, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_skill_file(
+        &mut self,
+        path: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let SkillView::Files { skill, .. } = &self.state.skills.view else {
             return;
         };
@@ -240,7 +245,7 @@ impl SettingsView {
         );
     }
 
-    fn save_skill_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn save_skill_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let SkillView::Files { skill, path, .. } = &self.state.skills.view else {
             return;
         };

@@ -271,4 +271,24 @@ mod tests {
             }]
         );
     }
+
+    /// ai-09
+    #[test]
+    fn a_block_ending_in_a_letter_of_several_bytes_is_placed() {
+        for end in ["。", "é", "”", "—"] {
+            let text = format!("Before.\nOld words{end}\nAfter.\n");
+            let block = SearchReplace {
+                search: format!("Old words{end}"),
+                replace: format!("New words{end}"),
+            };
+            let placed = place(&text, &[block], None);
+            assert_eq!(
+                placed.edits,
+                vec![ProposedEdit {
+                    range: 8..8 + "Old words\n".len() + end.len(),
+                    text: format!("New words{end}\n")
+                }]
+            );
+        }
+    }
 }

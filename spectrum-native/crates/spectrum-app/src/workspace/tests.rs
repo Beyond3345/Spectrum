@@ -1,0 +1,714 @@
+//! Typed text is never lost: closing, quitting, a change on disk, a move, an agent's Apply and a grammar fix,
+//! each in a real workspace over a project in a temporary folder.
+#![allow(clippy::unwrap_used, reason = "test helpers")]
+
+use super::WorkspaceView;
+use crate::agent::{AgentPanelEvent, ApplyRequest};
+use crate::shell::ShellView;
+use gpui_kit::base::Root;
+use gpui_kit::{AppContext as _, Entity, TestAppContext, VisualTestContext, px, size};
+use spectrum_core::AppPaths;
+use spectrum_editor::SelectionSet;
+use spectrum_theme::{ColourStyle, ThemeMode};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+pub(crate) struct Loop<'a> {
+    pub cx: &'a mut VisualTestContext,
+    pub shell: Entity<ShellView>,
+    pub workspace: Entity<WorkspaceView>,
+    pub root: PathBuf,
+    base: PathBuf,
+    _dir: tempfile::TempDir,
+}
+
+/// A project of `files` open in the workspace; the first one is the open file.
+pub(crate) fn open<'a>(files: &[(&str, &str)], cx: &'a mut TestAppContext) -> Loop<'a> {
+    open_in("project", files, cx)
+}
+
+fn open_in<'a>(place: &str, files: &[(&str, &str)], cx: &'a mut TestAppContext) -> Loop<'a> {
+    cx.executor().allow_parking();
+    let _ = crate::runtime::init();
+    let dir = tempfile::tempdir().unwrap();
+    let base = std::fs::canonicalize(dir.path()).unwrap();
+    let root = base.join(place);
+    for (rel, text) in files {
+        let file = root.join(rel);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+    }
+    let data = base.join("data");
+    std::fs::create_dir_all(&data).unwrap();
+    std::fs::write(
+        data.join("settings.json"),
+        r#"{"compileAfterApply": false}"#,
+    )
+    .unwrap();
+    let paths = AppPaths::new(data.clone(), data.join("logs"), base.join("Spectrum"));
+    cx.update(|cx| crate::init(ThemeMode::Light, ColourStyle::Spectrum, cx));
+    let mut shell = None;
+    let window = cx.add_window(|window, cx| {
+        let view = cx.new(|cx| ShellView::new(paths, window, cx));
+        shell = Some(view.clone());
+        Root::new(view, window, cx)
+    });
+    let shell = shell.unwrap();
+    let cx = VisualTestContext::from_window(window.into(), cx).into_mut();
+    cx.simulate_resize(size(px(1280.), px(800.)));
+    let project = root.clone();
+    cx.update(|window, cx| shell.update(cx, |s, cx| s.open_project(project, window, cx)));
+    let workspace = cx.read(|cx| shell.read(cx).workspace()).unwrap();
+    let mut t = Loop {
+        cx,
+        shell,
+        workspace,
+        root,
+        base,
+        _dir: dir,
+    };
+    for (rel, _) in files.iter().rev() {
+        if !rel.starts_with('.') {
+            t.open_file(rel);
+        }
+    }
+    t
+}
+
+impl Loop<'_> {
+    pub fn wait(&mut self, what: &str, done: impl Fn(&WorkspaceView, &gpui_kit::App) -> bool) {
+        for _ in 0..600 {
+            self.cx.run_until_parked();
+            let workspace = self.workspace.clone();
+            if self.cx.read(|cx| done(workspace.read(cx), cx)) {
+                return;
+            }
+            self.cx.executor().advance_clock(Duration::from_millis(10));
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        panic!("timed out waiting for {what}");
+    }
+
+    pub fn update<R>(
+        &mut self,
+        f: impl FnOnce(
+            &mut WorkspaceView,
+            &mut gpui_kit::Window,
+            &mut gpui_kit::Context<WorkspaceView>,
+        ) -> R,
+    ) -> R {
+        let workspace = self.workspace.clone();
+        self.cx
+            .update(|window, cx| workspace.update(cx, |w, cx| f(w, window, cx)))
+    }
+
+    pub fn open_file(&mut self, rel: &str) {
+        let file = PathBuf::from(rel);
+        self.wait("the file in the tree", move |w, _| {
+            w.items.iter().any(|i| i.rel == file)
+        });
+        self.update(|w, window, cx| w.open(Path::new(rel), window, cx));
+        let rel = PathBuf::from(rel);
+        self.wait("the file to open", move |w, _| {
+            w.open_file() == Some(rel.as_path()) && w.editor().is_some()
+        });
+    }
+
+    /// Types at the start of an open file.
+    pub fn type_in(&mut self, rel: &str, text: &str) {
+        self.update(|w, _, cx| {
+            let ix = w.doc_index(Path::new(rel)).unwrap();
+            let editor = w.docs[ix].editor.clone();
+            editor.update(cx, |e, cx| {
+                e.set_selections(SelectionSet::cursor(0), cx);
+                e.type_text(text, cx);
+            });
+        });
+    }
+
+    /// An open file's text in its editor.
+    pub fn text(&mut self, rel: &str) -> String {
+        self.update(|w, _, cx| {
+            let ix = w.doc_index(Path::new(rel)).unwrap();
+            w.docs[ix].document.read(cx).buffer().text()
+        })
+    }
+
+    pub fn disk(&self, rel: &str) -> String {
+        std::fs::read_to_string(self.root.join(rel)).unwrap_or_default()
+    }
+
+    /// Lets the autosave's pause pass and its write finish.
+    pub fn pause(&mut self) {
+        self.cx.run_until_parked();
+        self.cx.executor().advance_clock(Duration::from_secs(3));
+        self.cx.run_until_parked();
+    }
+
+    /// Another program writes the file, and the watcher's reread arrives.
+    fn changed_outside(&mut self, rel: &str, text: &str) {
+        std::fs::write(self.root.join(rel), text).unwrap();
+        let event = spectrum_core::watcher::FsEvent::Changed(self.root.join(rel));
+        self.update(|w, window, cx| w.on_fs_event(&event, window, cx));
+        self.cx.run_until_parked();
+    }
+
+    /// Whether a checkpoint holds `text` as the file's.
+    fn checkpoint_has(&self, rel: &str, text: &str) -> bool {
+        spectrum_git::history::list(&self.root)
+            .unwrap_or_default()
+            .iter()
+            .any(|c| {
+                spectrum_git::history::read_file(&self.root, c.id, rel)
+                    .is_ok_and(|b| b == text.as_bytes())
+            })
+    }
+}
+
+/// workspace-01
+#[cfg(unix)]
+#[gpui_kit::test]
+fn a_tab_whose_save_fails_stays_open(cx: &mut TestAppContext) {
+    use std::os::unix::fs::PermissionsExt as _;
+    let mut t = open(&[("ch/one.tex", "one\n")], cx);
+    let folder = t.root.join("ch");
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o555)).unwrap();
+    t.type_in("ch/one.tex", "typed ");
+    t.update(|w, window, cx| w.close_tab(Path::new("ch/one.tex"), window, cx));
+    t.pause();
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(t.disk("ch/one.tex"), "one\n", "the save failed");
+    let open = t.update(|w, _, cx| {
+        w.doc_index(Path::new("ch/one.tex"))
+            .is_some_and(|ix| w.docs[ix].document.read(cx).document().is_dirty())
+    });
+    assert!(open, "the tab closed and the typed text is nowhere");
+}
+
+/// workspace-01, with no disk fault: the "changed on disk" question holds the file.
+#[gpui_kit::test]
+fn a_tab_held_by_the_changed_on_disk_question_stays_open(cx: &mut TestAppContext) {
+    let mut t = open(&[("one.tex", "one\n")], cx);
+    t.type_in("one.tex", "typed ");
+    t.changed_outside("one.tex", "theirs\n");
+    assert!(t.update(|w, _, _| w.disk_ask.is_some()), "asked");
+    // as the menu bar's Close Tab, which the sheet doesn't cover
+    t.cx.dispatch_action(crate::actions::CloseTab);
+    t.pause();
+    let kept = t.update(|w, _, _| w.doc_index(Path::new("one.tex")).is_some());
+    assert!(
+        kept || t.disk("one.tex").contains("typed"),
+        "the tab closed and the typed text is nowhere"
+    );
+}
+
+/// workspace-02
+#[gpui_kit::test]
+fn quitting_says_a_file_deleted_outside_has_unsaved_text(cx: &mut TestAppContext) {
+    let mut t = open(&[("one.tex", "one\n")], cx);
+    std::fs::remove_file(t.root.join("one.tex")).unwrap();
+    t.wait("the deleted mark", |w, _| {
+        w.is_deleted(Path::new("one.tex"))
+    });
+    t.type_in("one.tex", "typed ");
+    t.pause();
+    let failed = t.update(|w, _, cx| w.flush_now(cx));
+    assert!(
+        !failed.is_empty() || t.disk("one.tex").contains("typed"),
+        "nothing reported, nothing written: quitting drops the text"
+    );
+}
+
+/// workspace-02
+#[gpui_kit::test]
+fn closing_a_file_deleted_outside_asks_about_its_unsaved_text(cx: &mut TestAppContext) {
+    let mut t = open(&[("one.tex", "one\n")], cx);
+    std::fs::remove_file(t.root.join("one.tex")).unwrap();
+    t.wait("the deleted mark", |w, _| {
+        w.is_deleted(Path::new("one.tex"))
+    });
+    t.type_in("one.tex", "typed ");
+    t.update(|w, window, cx| w.close_tab(Path::new("one.tex"), window, cx));
+    t.pause();
+    let kept = t.update(|w, _, _| w.doc_index(Path::new("one.tex")).is_some());
+    assert!(kept, "the tab closed without a question");
+}
+
+/// workspace-03
+#[gpui_kit::test]
+fn quitting_while_changed_on_disk_is_asked_keeps_the_other_text(cx: &mut TestAppContext) {
+    let mut t = open(&[("one.tex", "one\n")], cx);
+    t.type_in("one.tex", "typed ");
+    t.changed_outside("one.tex", "theirs\n");
+    assert!(t.update(|w, _, _| w.disk_ask.is_some()), "asked");
+    t.update(|w, _, cx| w.flush_now(cx));
+    assert!(
+        t.disk("one.tex") == "theirs\n" || t.checkpoint_has("one.tex", "theirs\n"),
+        "their text is neither on disk nor in a checkpoint: {:?}",
+        t.disk("one.tex")
+    );
+}
+
+/// workspace-04
+#[gpui_kit::test]
+fn each_file_changed_on_disk_is_asked_about(cx: &mut TestAppContext) {
+    let mut t = open(&[("one.tex", "one\n"), ("two.tex", "two\n")], cx);
+    t.type_in("one.tex", "typed ");
+    t.type_in("two.tex", "typed ");
+    t.changed_outside("one.tex", "their one\n");
+    t.changed_outside("two.tex", "their two\n");
+    t.pause();
+    assert_eq!(t.disk("two.tex"), "their two\n", "still asked about");
+    assert!(
+        t.disk("one.tex") == "their one\n" || t.checkpoint_has("one.tex", "their one\n"),
+        "one.tex was saved over their text unasked: {:?}",
+        t.disk("one.tex")
+    );
+}
+
+/// editor-02
+#[gpui_kit::test]
+fn vim_text_typed_after_an_autosave_is_saved_too(cx: &mut TestAppContext) {
+    let mut t = open(&[("one.tex", "one\n")], cx);
+    t.cx.update(|_, cx| cx.set_global(spectrum_editor::KeyMode::Vim));
+    t.cx.run_until_parked();
+    t.cx.simulate_keystrokes("i");
+    t.cx.simulate_input("first ");
+    t.pause();
+    assert_eq!(t.disk("one.tex"), "first one\n", "the first pause saves");
+    t.cx.simulate_input("second ");
+    t.pause();
+    assert_eq!(t.text("one.tex"), "first second one\n");
+    let failed = t.update(|w, _, cx| w.flush_now(cx));
+    assert!(failed.is_empty());
+    assert_eq!(
+        t.disk("one.tex"),
+        "first second one\n",
+        "neither the pause nor quitting saved the rest"
+    );
+}
+
+/// editor-02
+#[gpui_kit::test]
+fn a_composition_committed_after_an_autosave_is_saved(cx: &mut TestAppContext) {
+    use gpui_kit::EntityInputHandler as _;
+    let mut t = open(&[("one.tex", "one\n")], cx);
+    let editor = t.update(|w, _, _| w.editor().unwrap());
+    t.cx.update(|window, cx| {
+        editor.update(cx, |e, cx| {
+            e.set_selections(SelectionSet::cursor(0), cx);
+            e.replace_and_mark_text_in_range(None, "ni hao", None, window, cx);
+        });
+    });
+    t.pause();
+    t.cx.update(|window, cx| {
+        editor.update(cx, |e, cx| {
+            e.replace_text_in_range(None, "你好", window, cx);
+        });
+    });
+    t.pause();
+    assert_eq!(t.text("one.tex"), "你好one\n");
+    t.update(WorkspaceView::save_active);
+    t.pause();
+    assert_eq!(t.disk("one.tex"), "你好one\n", "the committed characters");
+}
+
+/// workspace-07, core-04
+#[cfg(unix)]
+#[gpui_kit::test]
+fn saving_a_linked_file_writes_the_file_it_links_to(cx: &mut TestAppContext) {
+    let mut t = open(&[("main.tex", "main\n")], cx);
+    let shared = t.base.join("shared.bib");
+    std::fs::write(&shared, "@book{a}\n").unwrap();
+    std::os::unix::fs::symlink(&shared, t.root.join("refs.bib")).unwrap();
+    t.update(WorkspaceView::refresh);
+    t.open_file("refs.bib");
+    t.type_in("refs.bib", "% typed\n");
+    t.pause();
+    assert_eq!(t.disk("refs.bib"), "% typed\n@book{a}\n");
+    assert_eq!(
+        std::fs::read_to_string(&shared).unwrap(),
+        "% typed\n@book{a}\n",
+        "the shared file"
+    );
+    assert!(t.root.join("refs.bib").is_symlink());
+}
+
+/// workspace-10: an autosave's write that is still waiting when the app quits or leaves the project.
+#[gpui_kit::test]
+fn an_older_save_never_lands_after_a_newer_one(cx: &mut TestAppContext) {
+    let mut t = open(&[("one.tex", "one\n")], cx);
+    t.type_in("one.tex", "older ");
+    t.update(WorkspaceView::save_active);
+    t.type_in("one.tex", "newer ");
+    let failed = t.update(|w, _, cx| w.flush_now(cx));
+    assert!(failed.is_empty());
+    assert_eq!(t.disk("one.tex"), "newer older one\n");
+    t.cx.run_until_parked();
+    assert_eq!(
+        t.disk("one.tex"),
+        "newer older one\n",
+        "the older write landed last"
+    );
+}
+
+/// workspace-14: a save between the rename on disk and the tab following it.
+#[gpui_kit::test]
+fn a_save_during_a_rename_goes_to_the_new_name(cx: &mut TestAppContext) {
+    let mut t = open(&[("old.tex", "one\n")], cx);
+    t.update(|w, window, cx| {
+        w.move_path("old.tex".into(), "new.tex".into(), None, window, cx);
+    });
+    t.type_in("old.tex", "typed ");
+    // on until the file has its new name on disk, the tab still the old one
+    while t.root.join("old.tex").exists() {
+        assert!(t.cx.executor().tick(), "the rename ran");
+    }
+    let held = t.update(|w, _, _| w.doc_index(Path::new("old.tex")).is_some());
+    assert!(held, "the tab has yet to follow");
+    // what the autosave does when its pause ends here
+    t.update(WorkspaceView::save_active);
+    t.pause();
+    t.pause();
+    assert!(
+        !t.root.join("old.tex").exists(),
+        "the old file came back: {:?}",
+        t.disk("old.tex")
+    );
+    assert_eq!(t.disk("new.tex"), "typed one\n");
+}
+
+/// workspace-27
+#[gpui_kit::test]
+fn text_typed_while_apply_makes_its_checkpoint_stays(cx: &mut TestAppContext) {
+    let mut t = open(&[("one.tex", "one\ntwo\n")], cx);
+    t.update(|w, window, cx| w.set_agent_open(true, window, cx));
+    let panel = t.update(|w, _, _| w.agent().unwrap());
+    t.cx.update(|_, cx| {
+        panel.update(cx, |_, cx| {
+            cx.emit(AgentPanelEvent::Apply(ApplyRequest {
+                writes: vec![("one.tex".into(), Some("one\nTWO\n".into()))],
+                bytes: Vec::new(),
+                checkpoint: true,
+            }));
+        });
+    });
+    t.type_in("one.tex", "typed ");
+    t.pause();
+    let text = t.text("one.tex");
+    assert!(text.contains("typed"), "the typed text went: {text:?}");
+}
+
+/// panels-03: a file too long to check again keeps the results, which must follow what was typed meanwhile.
+#[gpui_kit::test]
+fn a_grammar_fix_lands_where_the_mistake_is_now(cx: &mut TestAppContext) {
+    use crate::grammar::GrammarEvent;
+    let filler = "% nothing to check on this line\n".repeat(7_000);
+    let text = format!("She has an cat.\n\n{filler}");
+    let mut t = open(&[("one.tex", &text)], cx);
+    t.update(|w, window, cx| w.set_grammar_open(true, window, cx));
+    t.type_in("one.tex", "Today ");
+    t.wait("the check", |w, cx| {
+        w.grammar().is_some_and(|g| !g.read(cx).issues().is_empty())
+    });
+    let panel = t.update(|w, _, _| w.grammar().cloned().unwrap());
+    let (id, flagged) = t.cx.read(|cx| {
+        let issue = panel.read(cx).issues()[0].clone();
+        let now = &panel_text(&t.workspace, cx)[issue.lint.range.clone()];
+        (issue.id, now.to_owned())
+    });
+    t.cx.update(|_, cx| panel.update(cx, |_, cx| cx.emit(GrammarEvent::Apply(id, 0))));
+    t.cx.run_until_parked();
+    let line = t.text("one.tex").lines().next().unwrap().to_owned();
+    assert_eq!(line, "Today She has a cat.", "flagged {flagged:?}");
+}
+
+fn panel_text(workspace: &Entity<WorkspaceView>, cx: &gpui_kit::App) -> String {
+    workspace.read(cx).docs[0].document.read(cx).buffer().text()
+}
+
+/// workspace-28
+#[gpui_kit::test]
+fn move_to_this_computer_takes_what_is_typed_while_it_copies(cx: &mut TestAppContext) {
+    const PROJECT: &str = r#"{"id":"p1","name":"Paper","createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:00.000Z"}"#;
+    let mut t = open_in(
+        "home/Dropbox/Paper",
+        &[("one.tex", "one\n"), (".spectrum/project.json", PROJECT)],
+        cx,
+    );
+    let (home, data, root) = (t.base.join("home"), t.base.join("data"), t.root.clone());
+    let meta = spectrum_core::project::read_meta(&root).unwrap().unwrap();
+    spectrum_core::project::register(&data.join("registry.json"), &root, &meta).unwrap();
+    let engine: crate::github::EngineFn = std::sync::Arc::new(move || {
+        Ok(crate::github::Engine {
+            sync: spectrum_git::ProjectSync {
+                github: spectrum_git::github::GitHub::with_bases(
+                    "http://127.0.0.1:9",
+                    "http://127.0.0.1:9",
+                    "token",
+                )
+                .unwrap(),
+                author: spectrum_git::Author {
+                    name: "The Octocat".into(),
+                    email: "583231+octocat@users.noreply.github.com".into(),
+                },
+                machine_name: "Mac".into(),
+                home: home.clone(),
+                sync_roots: vec![spectrum_core::paths::SyncRoot {
+                    path: home.join("Dropbox"),
+                    provider: spectrum_core::paths::SyncProvider::Dropbox,
+                }],
+                data_dir: None,
+                research_merge: None,
+            },
+            signed_in: false,
+        })
+    });
+    t.cx.update(|_, cx| {
+        crate::github::set_engine(engine, cx);
+    });
+    t.update(WorkspaceView::move_here);
+    t.cx.run_until_parked();
+    for _ in 0..5 {
+        t.pause();
+    }
+    // the question's Move button, without letting the copy it starts run yet
+    t.cx.update(|window, cx| {
+        use gpui_kit::component::WindowExt as _;
+        assert!(window.has_active_dialog(cx), "the question is up");
+        let confirm = gpui_kit::component::dialog::Confirm { secondary: false };
+        window.dispatch_action(Box::new(confirm), cx);
+    });
+    // typing goes on while the files are copied
+    while !t.base.join("Spectrum/Paper/one.tex").exists() {
+        assert!(t.cx.executor().tick(), "the copy runs");
+    }
+    t.type_in("one.tex", "typed ");
+    let (shell, old) = (t.shell.clone(), t.workspace.entity_id());
+    for _ in 0..300 {
+        t.pause();
+        let now =
+            t.cx.read(|cx| shell.read(cx).workspace().map(|w| w.entity_id()));
+        if now.is_some_and(|id| id != old) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let new = std::fs::read_to_string(t.base.join("Spectrum/Paper/one.tex")).unwrap();
+    assert_eq!(
+        new,
+        "typed one\n",
+        "the old folder holds {:?}",
+        t.disk("one.tex")
+    );
+}
+
+/// workspace-05: Finder or Explorer hands over a chapter of a project that isn't showing.
+#[gpui_kit::test]
+fn a_file_opened_from_finder_shows_and_not_the_main_file(cx: &mut TestAppContext) {
+    const DOC: &str = "\\documentclass{article}\n\\begin{document}\nx\n\\end{document}\n";
+    let mut t = open(&[("one.tex", "one\n")], cx);
+    let other = t.base.join("other");
+    std::fs::create_dir_all(other.join("chapters")).unwrap();
+    std::fs::create_dir_all(other.join(".spectrum")).unwrap();
+    std::fs::write(
+        other.join(".spectrum/project.json"),
+        r#"{"id":"p2","name":"Other","mainFile":"main.tex"}"#,
+    )
+    .unwrap();
+    std::fs::write(other.join("main.tex"), DOC).unwrap();
+    let chapter = other.join("chapters/intro.tex");
+    std::fs::write(&chapter, "An introduction.\n").unwrap();
+    let shell = t.shell.clone();
+    t.cx.update(|window, cx| shell.update(cx, |s, cx| s.open_paths(vec![chapter], window, cx)));
+    for _ in 0..200 {
+        t.cx.run_until_parked();
+        let now = t.cx.read(|cx| shell.read(cx).workspace());
+        if let Some(w) = now.filter(|w| t.cx.read(|cx| w.read(cx).root() == other)) {
+            t.workspace = w;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    t.wait("an open file", |w, _| w.loaded && w.editor().is_some());
+    t.pause();
+    let shown = t.update(|w, _, _| w.open_file().map(Path::to_path_buf));
+    assert_eq!(shown.as_deref(), Some(Path::new("chapters/intro.tex")));
+}
+
+/// workspace-06
+#[gpui_kit::test]
+fn renaming_the_main_file_keeps_it_the_main_file(cx: &mut TestAppContext) {
+    const DOC: &str =
+        "\\documentclass{article}\n\\begin{document}\n\\input{chapter}\n\\end{document}\n";
+    const PROJECT: &str = r#"{"id":"p1","name":"Paper","mainFile":"main.tex"}"#;
+    let mut t = open(
+        &[
+            ("chapter.tex", "A chapter.\n"),
+            ("main.tex", DOC),
+            (".spectrum/project.json", PROJECT),
+        ],
+        cx,
+    );
+    t.update(|w, _, _| assert_eq!(w.compile_target(), Some("main.tex".into())));
+    t.update(|w, window, cx| {
+        w.move_path("main.tex".into(), "paper.tex".into(), None, window, cx);
+    });
+    t.wait("the rename", |w, _| {
+        w.items.iter().any(|i| i.rel == Path::new("paper.tex"))
+    });
+    t.pause();
+    let target = t.update(|w, _, _| w.compile_target());
+    let again = super::open_project(&t.root, None).main_file;
+    assert_eq!(
+        (target, again.as_deref()),
+        (Some("paper.tex".into()), Some("paper.tex")),
+        "what Compile builds, and the main file when the project opens again"
+    );
+}
+
+/// This computer's TeX, with nothing downloaded.
+fn use_tex(t: &mut Loop<'_>) -> bool {
+    use spectrum_compile::{EngineManifest, Engines, Toolchain, find_executable, unix_search_path};
+    let path = std::env::var("PATH").unwrap_or_default();
+    let path: std::ffi::OsString =
+        unix_search_path(&path, &std::env::var("HOME").unwrap_or_default()).into();
+    if find_executable("pdflatex", &path).is_none() {
+        eprintln!("skipped: pdflatex isn't installed on this computer");
+        return false;
+    }
+    let data = t.base.join("data");
+    let paths = AppPaths::new(data.clone(), data.join("logs"), t.base.join("Spectrum"));
+    let engines = Engines::new(&paths, None, path, &EngineManifest::bundled().unwrap());
+    t.cx.update(|_, cx| super::set_toolchain(Toolchain::new(engines, &data), cx));
+    true
+}
+
+const FINE: &str = "\\documentclass{article}\n\\begin{document}\nx\n\\end{document}\n";
+const FOREVER: &str =
+    "\\documentclass{article}\n\\begin{document}\n\\loop\\iftrue\\repeat\n\\end{document}\n";
+
+/// workspace-08
+#[gpui_kit::test]
+fn stop_ends_recompile_all(cx: &mut TestAppContext) {
+    let mut t = open(&[("a.tex", FOREVER), ("b.tex", FINE), ("c.tex", FINE)], cx);
+    if !use_tex(&mut t) {
+        return;
+    }
+    t.update(|w, window, cx| {
+        w.menu_info.docs = vec!["a.tex".into(), "b.tex".into(), "c.tex".into()];
+        w.recompile_all(window, cx);
+    });
+    t.wait("the first document's compile", |w, _| {
+        w.is_compiling() && w.live_engine.is_some()
+    });
+    t.update(|w, _, cx| w.stop_compile(cx));
+    t.wait("the stop", |w, _| w.last_compile().is_some());
+    for _ in 0..300 {
+        t.cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let built: Vec<&str> = ["b.pdf", "c.pdf"]
+        .into_iter()
+        .filter(|f| t.root.join(f).exists())
+        .collect();
+    assert!(built.is_empty(), "built after Stop: {built:?}");
+}
+
+/// workspace-08: a mistake in the first document, and the user goes to it.
+#[gpui_kit::test]
+fn going_to_a_mistake_forgets_the_rest_of_recompile_all(cx: &mut TestAppContext) {
+    let broken =
+        "\\documentclass{article}\n\\begin{document}\n\\begin{itemize}\nx\n\\end{document}\n";
+    let mut t = open(&[("a.tex", broken), ("b.tex", FINE), ("c.tex", FINE)], cx);
+    if !use_tex(&mut t) {
+        return;
+    }
+    t.update(|w, window, cx| {
+        w.menu_info.docs = vec!["a.tex".into(), "b.tex".into()];
+        w.recompile_all(window, cx);
+    });
+    t.wait("the question", |w, _| w.syntax_question().is_some());
+    t.update(|w, window, cx| w.syntax_go(0, window, cx));
+    // later, an ordinary compile of another document
+    t.update(|w, window, cx| {
+        let ask = super::compile::CompileAsk {
+            doc: Some("c.tex".into()),
+            auto: true,
+            ..Default::default()
+        };
+        w.compile_with(ask, window, cx);
+    });
+    t.wait("the compile", |w, _| {
+        w.last_compile().is_some() && !w.is_compiling()
+    });
+    assert!(t.root.join("c.pdf").exists());
+    assert!(
+        !t.root.join("b.pdf").exists(),
+        "the leftover list ran by itself"
+    );
+}
+
+/// The TeX programs still running for this test's folder.
+#[cfg(unix)]
+fn tex_running(base: &Path) -> bool {
+    std::process::Command::new("/usr/bin/pgrep")
+        .args(["-f", &format!("pdflatex.*{}", base.display())])
+        .output()
+        .is_ok_and(|o| o.status.success())
+}
+
+/// compile-05: `quit` quits the app, else the project closes to Home.
+#[cfg(unix)]
+fn compile_ends_with(quit: bool, cx: &mut TestAppContext) {
+    let mut t = open(&[("a.tex", FOREVER)], cx);
+    if !use_tex(&mut t) {
+        return;
+    }
+    let runner = t.update(|w, window, cx| {
+        w.compile(true, window, cx);
+        w.runner.clone()
+    });
+    for _ in 0..500 {
+        t.cx.run_until_parked();
+        if tex_running(&t.base) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(tex_running(&t.base), "the compile started");
+    // no handle of the test's keeps the workspace
+    let Loop {
+        cx,
+        shell,
+        workspace,
+        base,
+        _dir,
+        ..
+    } = t;
+    let gone = workspace.downgrade();
+    drop(workspace);
+    if quit {
+        cx.update(|_, cx| drop(crate::quit::on_app_quit(cx)));
+    } else {
+        cx.update(|window, cx| shell.update(cx, |s, cx| s.show_home(window, cx)));
+        cx.run_until_parked();
+        assert!(gone.upgrade().is_none(), "the workspace is closed");
+    }
+    std::thread::sleep(Duration::from_secs(3));
+    let left = tex_running(&base);
+    runner.cancel();
+    assert!(!left, "pdflatex runs on");
+}
+
+#[cfg(unix)]
+#[gpui_kit::test]
+fn quitting_ends_a_compile(cx: &mut TestAppContext) {
+    compile_ends_with(true, cx);
+}
+
+#[cfg(unix)]
+#[gpui_kit::test]
+fn closing_the_project_ends_its_compile(cx: &mut TestAppContext) {
+    compile_ends_with(false, cx);
+}

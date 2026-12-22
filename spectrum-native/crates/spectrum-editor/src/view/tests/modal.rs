@@ -85,3 +85,44 @@ fn emacs_moves_kills_and_yanks(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("ctrl-x h");
     assert_eq!(spans(&view, cx), [(0, 16)]);
 }
+
+/// editor-03, through the window's keys.
+#[gpui::test]
+fn vim_find_on_an_empty_line_does_nothing(cx: &mut TestAppContext) {
+    let (view, cx) = editor("one\n\ntwo", cx);
+    keys_on(KeyMode::Vim, cx);
+    cx.simulate_keystrokes("j f x");
+    assert_eq!(spans(&view, cx), [(4, 4)]);
+}
+
+/// editor-05: a cut in Visual mode, then any Vim key.
+#[gpui::test]
+fn vim_goes_on_from_the_real_cursor_after_a_cut_in_visual(cx: &mut TestAppContext) {
+    let (view, cx) = editor("one\ntwo three", cx);
+    keys_on(KeyMode::Vim, cx);
+    cx.simulate_keystrokes("j w v $");
+    cx.dispatch_action(Cut);
+    let left = text(&view, cx);
+    assert!(left.starts_with("one\ntwo ") && left.len() < 13, "{left}");
+    cx.simulate_keystrokes("k");
+    let len = text(&view, cx).len();
+    assert!(spans(&view, cx).iter().all(|s| s.0 <= len && s.1 <= len));
+}
+
+/// editor-05: a click elsewhere in Visual mode, then `d`.
+#[gpui::test]
+fn vim_deletes_nothing_the_user_no_longer_sees_selected(cx: &mut TestAppContext) {
+    let (view, cx) = editor("alpha beta\ngamma delta", cx);
+    keys_on(KeyMode::Vim, cx);
+    cx.simulate_keystrokes("v e");
+    assert_eq!(spans(&view, cx), [(0, 5)]);
+    let there = at(&view, cx, 17);
+    cx.simulate_click(there, Modifiers::default());
+    assert_eq!(spans(&view, cx), [(17, 17)], "the click moved the cursor");
+    cx.simulate_keystrokes("d");
+    assert!(
+        text(&view, cx).starts_with("alpha beta"),
+        "`d` deleted the old selection: {:?}",
+        text(&view, cx)
+    );
+}

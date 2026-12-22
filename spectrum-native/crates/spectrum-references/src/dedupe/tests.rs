@@ -183,3 +183,12 @@ fn records_carry_the_entry_they_duplicate() {
     );
     assert_eq!(recs[0].fields, ["title", "year", "doi"]);
 }
+
+/// references-03
+#[test]
+fn a_bibliography_named_in_chinese_is_found() {
+    for name in ["文献", "参考文献", "文献.bib", "références"] {
+        let stem = name.trim_end_matches(".bib");
+        assert_eq!(base_name(name), stem);
+    }
+}

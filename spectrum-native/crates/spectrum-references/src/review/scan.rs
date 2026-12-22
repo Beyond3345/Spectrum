@@ -543,4 +543,18 @@ mod tests {
             .collect();
         assert_eq!(kinds, [("TODO", "tidy this", 6), ("todo", "check", 7)]);
     }
+
+    /// editor-01's second place, references-01
+    #[test]
+    fn a_todo_after_chinese_is_found() {
+        for shift in 0..3 {
+            let src = format!(
+                "{}我们的方法在所有数据集上都取得了更好的结果。\\todo{{补充}}\n",
+                "x".repeat(shift)
+            );
+            let todos = scan_todos(&[("main.tex".into(), src)]);
+            assert_eq!(todos.len(), 1);
+            assert_eq!(todos[0].text, "补充");
+        }
+    }
 }

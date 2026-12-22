@@ -334,3 +334,25 @@ fn one_edit_covers_only_what_changed() {
     assert_eq!(one_edit("same", "same"), (4..4, String::new()));
     assert_eq!(one_edit("a€b", "a€€b"), (4..4, "€".to_owned()));
 }
+
+/// references-05: natbib's commands need biblatex's `natbib=true`; biblatex's mean nothing to natbib.
+#[test]
+fn a_switch_leaves_no_citation_command_undefined() {
+    let to_biblatex = live(&latex(NATBIB, CitationStandard::Apa7, true));
+    assert!(to_biblatex.contains("{biblatex}"), "{to_biblatex}");
+    assert!(
+        !to_biblatex.contains("\\citep") || to_biblatex.contains("natbib"),
+        "\\citep is undefined:\n{to_biblatex}"
+    );
+}
+
+/// references-05, the other way.
+#[test]
+fn a_switch_to_bibtex_leaves_no_biblatex_command() {
+    let to_natbib = live(&latex(BIBLATEX, CitationStandard::Apa7, false));
+    assert!(to_natbib.contains("\\bibliographystyle"), "{to_natbib}");
+    assert!(
+        !to_natbib.contains("\\parencite"),
+        "\\parencite is undefined:\n{to_natbib}"
+    );
+}

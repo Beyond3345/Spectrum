@@ -241,3 +241,32 @@ fn a_long_file_goes_in_parts_at_file_positions_and_cancels_between_them() {
     );
     assert_eq!(next.lints.len(), 1);
 }
+
+/// checkers-01
+#[test]
+fn a_chinese_word_or_emoji_is_never_offered_for_removal() {
+    let checker = GrammarChecker::new(None);
+    let mut wrong = Vec::new();
+    for text in [
+        "We use the model 模型, which is new.",
+        "This is great 😀, thanks.",
+        "The term 注意力, meaning attention, is common.",
+    ] {
+        for (kind, text) in [
+            (DocKind::Plain, text.to_owned()),
+            (
+                DocKind::Latex,
+                format!("\\begin{{document}}\n{text}\n\\end{{document}}\n"),
+            ),
+        ] {
+            let report = check(&checker, &text, kind, &GrammarOptions::default());
+            for l in report.lints {
+                let marked = &text[l.range.clone()];
+                if !marked.is_ascii() && l.fixable {
+                    wrong.push((marked.to_owned(), l.rule, l.suggestions));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:?}");
+}

@@ -424,4 +424,45 @@ mod tests {
             Some("not base64 at all!")
         );
     }
+
+    /// Two stores over one keychain, as Settings and the MCP engine have.
+    impl SecretStore for std::sync::Arc<FakeStore> {
+        fn read(&self) -> Result<Option<String>, CoreError> {
+            FakeStore::read(self)
+        }
+        fn write(&self, text: &str) -> Result<(), CoreError> {
+            FakeStore::write(self, text)
+        }
+    }
+
+    /// core-01
+    #[test]
+    fn a_key_saved_by_another_store_survives_a_later_change() {
+        let keychain = std::sync::Arc::new(FakeStore::default());
+        // the MCP engine's, kept for the app's life
+        let servers = KeyStore::new(keychain.clone());
+        let one = BTreeMap::from([("TOKEN".to_owned(), "one".to_owned())]);
+        servers.hold_values("mcp:a", &one).unwrap();
+        // Settings saves an API key with a store of its own
+        let refs = KeyStore::new(keychain.clone())
+            .store_keys(&["sk-new".into()], &[], 1)
+            .unwrap();
+        // the user then changes a server's variable
+        let two = BTreeMap::from([("TOKEN".to_owned(), "two".to_owned())]);
+        servers.hold_values("mcp:a", &two).unwrap();
+        let sent = KeyStore::new(keychain).with_keys(json!(refs[0]));
+        assert_eq!(sent.ok(), Some(json!("sk-new")), "the saved key is gone");
+    }
+
+    /// core-01: a store kept for long sees a key another one saved.
+    #[test]
+    fn a_kept_store_sees_a_key_saved_since() {
+        let keychain = std::sync::Arc::new(FakeStore::default());
+        let kept = KeyStore::new(keychain.clone());
+        kept.held_values("mcp:a").unwrap();
+        let refs = KeyStore::new(keychain)
+            .store_keys(&["sk-new".into()], &[], 1)
+            .unwrap();
+        assert_eq!(kept.with_keys(json!(refs[0])).ok(), Some(json!("sk-new")));
+    }
 }

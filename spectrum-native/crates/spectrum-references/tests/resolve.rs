@@ -570,3 +570,30 @@ async fn targets_previews_and_commits() {
             .is_err()
     );
 }
+
+/// references-06
+#[tokio::test]
+async fn pasted_bibtex_keeps_its_strings_joined_values_and_the_lines_beside_it() {
+    let (server, _) = mock().await;
+    let resolver = Resolver::new(Http::new(Endpoints::local(&server.base)));
+    let dir = project(&[("references.bib", "")]);
+    let pasted = "@string{jacm = \"Journal of the ACM\"}\n@article{Doe2020,\n  author = {Doe, Jane},\n  title = {Pasted Widgets},\n  journal = jacm,\n  note = \"Part one\" # \", part two\",\n  month = jan,\n  year = 2020\n}\n\n10.1234/journal.1\n";
+    let out = resolve_references(&resolver, dir.path(), pasted, "", None, false)
+        .await
+        .unwrap();
+    let written = std::fs::read_to_string(dir.path().join("references.bib")).unwrap();
+    let mut wrong = Vec::new();
+    if !written.contains("Journal of the ACM") {
+        wrong.push("the journal's name is lost");
+    }
+    if !written.contains("part two") {
+        wrong.push("the second half of the note is lost");
+    }
+    if written.contains("{jan}") {
+        wrong.push("the month is the text \"jan\"");
+    }
+    if !out.results.iter().any(|r| r.doi.contains("journal.1")) {
+        wrong.push("the DOI beside the BibTeX is dropped");
+    }
+    assert!(wrong.is_empty(), "{wrong:?}\n{written}");
+}

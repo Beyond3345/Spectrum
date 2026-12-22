@@ -349,4 +349,19 @@ mod tests {
     fn percent_signs_in_typst_are_not_comments() {
         assert_eq!(scan(Language::Typst, "#set text(width: 80%) TODO\n"), []);
     }
+
+    /// editor-01
+    #[test]
+    fn a_todo_after_chinese_or_accents_is_found() {
+        for before in ["一二三四五六七八九十一二三四五六七八九十", "é"] {
+            for shift in 0..3 {
+                let text = format!("{}{}\\todo{{補上}}\n", "x".repeat(shift), before.repeat(20));
+                assert_eq!(
+                    scan(Language::Latex, &text),
+                    vec![(0, "todo", "補上".to_owned())],
+                    "{text}"
+                );
+            }
+        }
+    }
 }

@@ -169,3 +169,31 @@ fn rows_pasted_grow_the_grid(cx: &mut TestAppContext) {
     assert_eq!(values.len(), 4);
     assert_eq!(values[3], ["", "", "1", "2"]);
 }
+
+/// panels-06
+#[gpui_kit::test]
+fn each_alignment_button_takes_a_click(cx: &mut TestAppContext) {
+    let (panel, cx) = tool(cx, Language::Latex);
+    cx.simulate_resize(gpui_kit::size(gpui_kit::px(1280.), gpui_kit::px(900.)));
+    cx.run_until_parked();
+    let mut wrong = Vec::new();
+    for letter in ["r", "c", "l", "S"] {
+        let selector: &'static str = match letter {
+            "r" => "align-0-r",
+            "c" => "align-0-c",
+            "S" => "align-0-S",
+            _ => "align-0-l",
+        };
+        let button = cx.debug_bounds(selector).unwrap();
+        cx.simulate_click(button.center(), gpui_kit::Modifiers::default());
+        cx.run_until_parked();
+        let chosen = panel.read_with(cx, |p, _| p.table.chosen.first().cloned().flatten());
+        if chosen.as_deref() != Some(letter) {
+            wrong.push((letter, chosen));
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "clicked, and what the column has: {wrong:?}"
+    );
+}

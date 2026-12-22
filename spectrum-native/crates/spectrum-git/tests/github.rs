@@ -611,3 +611,52 @@ async fn the_settings_repository_is_made_private_and_carries_personas_and_skills
     let (mine, _) = mac.sync_personas(&[a.clone(), b.clone()]).unwrap();
     assert_eq!(mine, vec![a, starter]);
 }
+
+/// patterns-09: a file held while an update to a skill arrives (a virus scanner on Windows; here an ACL that
+/// lets the old folder move aside and stops the new one moving in).
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn a_failed_skill_update_never_deletes_the_skill_elsewhere() {
+    let dir = tempfile::tempdir().unwrap();
+    let tmp = std::fs::canonicalize(dir.path()).unwrap();
+    let gh = GitHub::with_bases("http://127.0.0.1:9", "file:///nowhere", "ghp_token").unwrap();
+    let author = Author {
+        name: "The Octocat".into(),
+        email: "583231+octocat@users.noreply.github.com".into(),
+    };
+    let machine = spectrum_git::Machine {
+        id: "mac-id".into(),
+        name: "mac".into(),
+    };
+    let repo = spectrum_git::SettingsRepo::new(&tmp.join("mac"), gh, "octocat", author, machine);
+    let own = tmp.join("mac/skills/own");
+    write(&own, "my-skill/SKILL.md", "old");
+    repo.sync_skills(&own).unwrap();
+    // the other computer's version, as a pull brings it
+    let there = repo.dir.join("skills/my-skill");
+    std::fs::write(there.join("files/SKILL.md"), "new").unwrap();
+    let mut item: Value =
+        serde_json::from_slice(&std::fs::read(there.join("skill.json")).unwrap()).unwrap();
+    // `printf new | shasum`
+    item["files"]["SKILL.md"] = json!("c2a6b03f190dfb2b4aa91f8af8d477a9bc3401dc");
+    std::fs::write(there.join("skill.json"), item.to_string()).unwrap();
+    let acl = |args: &[&str]| {
+        let done = std::process::Command::new("/bin/chmod")
+            .args(args)
+            .arg(&own)
+            .status();
+        assert!(done.unwrap().success());
+    };
+    acl(&["+a", "everyone deny delete,directory_inherit,only_inherit"]);
+    let first = repo.sync_skills(&own);
+    acl(&["-R", "-N"]);
+    assert!(first.is_err(), "the new folder couldn't move in");
+    let _ = repo.sync_skills(&own);
+    let item: Value =
+        serde_json::from_slice(&std::fs::read(there.join("skill.json")).unwrap()).unwrap();
+    assert_ne!(
+        item["deleted"], true,
+        "every other computer deletes the skill"
+    );
+    assert!(own.join("my-skill/SKILL.md").is_file(), "gone here too");
+}

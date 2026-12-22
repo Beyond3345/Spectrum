@@ -575,8 +575,10 @@ impl TableTool {
                             other => other.to_uppercase(),
                         };
                         let letter = (*letter).to_owned();
+                        let selector = format!("align-{c}-{letter}");
                         div()
                             .id(("align", c * 10 + shown.len()))
+                            .debug_selector(|| selector)
                             .px(px(3.))
                             .rounded(px(4.))
                             .cursor_pointer()

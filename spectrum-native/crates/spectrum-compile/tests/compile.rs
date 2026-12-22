@@ -353,3 +353,170 @@ async fn an_untrusted_compile_is_confined_and_a_trusted_one_is_not() {
     assert!(outcome.pdf.is_some(), "{}", outcome.log);
     assert!(escape.exists());
 }
+
+/// compile-01: a cloned repository can hold `main.pdf` as a link to any file of the user's.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_linked_pdf_never_overwrites_the_file_it_links_to() {
+    let setup = Setup::new();
+    if !setup.has("pdflatex") {
+        return;
+    }
+    let outside = setup.dir.path().join("outside.txt");
+    std::fs::write(&outside, "the user's own").unwrap();
+    std::os::unix::fs::symlink(&outside, setup.project().join("main.pdf")).unwrap();
+    let (outcome, _) = setup
+        .run(&setup.request("main.tex", LatexEngine::PdfLatex))
+        .await;
+    assert!(outcome.pdf.is_some(), "{}", outcome.log);
+    let after = std::fs::read(&outside).unwrap();
+    assert!(
+        after == b"the user's own",
+        "a file outside the project was overwritten with {} bytes",
+        after.len()
+    );
+}
+
+/// compile-03: Finder's name for a second copy, and a chapter in a folder with brackets.
+#[tokio::test]
+async fn errors_in_files_with_brackets_in_their_names_are_listed() {
+    let setup = Setup::new();
+    if !setup.has("pdflatex") {
+        return;
+    }
+    let bad = "Text\n\\nosuchcommand\n";
+    let doc = |body: &str| {
+        format!("\\documentclass{{article}}\n\\begin{{document}}\n{body}\n\\end{{document}}\n")
+    };
+    let project = setup.project();
+    std::fs::write(project.join("main (1).tex"), doc(bad)).unwrap();
+    std::fs::create_dir_all(project.join("Draft (old)")).unwrap();
+    std::fs::write(project.join("Draft (old)/one.tex"), bad).unwrap();
+    std::fs::write(
+        project.join("whole.tex"),
+        doc("\\input{\"Draft (old)/one\"}"),
+    )
+    .unwrap();
+    let mut seen = Vec::new();
+    for main in ["main (1).tex", "whole.tex"] {
+        let (outcome, _) = setup.run(&setup.request(main, LatexEngine::PdfLatex)).await;
+        assert_eq!(outcome.status, CompileStatus::Failed, "{}", outcome.log);
+        assert!(outcome.log.contains("Undefined control sequence"));
+        let errors = outcome.diagnostics.iter();
+        seen.extend(
+            errors
+                .filter(|d| d.severity == Severity::Error)
+                .map(|d| (d.path.clone().unwrap_or_default(), d.line.unwrap_or(0))),
+        );
+    }
+    assert_eq!(
+        seen,
+        [
+            (PathBuf::from("main (1).tex"), 4),
+            (PathBuf::from("Draft (old)/one.tex"), 2)
+        ]
+    );
+}
+
+/// compile-04: pdfTeX and LuaTeX break log lines at 79 bytes, not letters.
+#[tokio::test]
+async fn long_names_with_accents_or_chinese_keep_their_errors() {
+    let setup = Setup::new();
+    if !setup.has("pdflatex") {
+        return;
+    }
+    let names = [
+        "第三章-线性变换与矩阵表示的基本性质及其应用.tex",
+        "chapitre-deuxième-les-propriétés-générales-des-applications-linéaires-étendues.tex",
+    ];
+    let mut seen = Vec::new();
+    for (i, name) in names.iter().enumerate() {
+        std::fs::write(setup.project().join(name), "Text\n\\nosuchcommand\n").unwrap();
+        let main = format!("whole{i}.tex");
+        let doc = format!(
+            "\\documentclass{{article}}\n\\begin{{document}}\n\\input{{{name}}}\n\\end{{document}}\n"
+        );
+        std::fs::write(setup.project().join(&main), doc).unwrap();
+        let (outcome, _) = setup
+            .run(&setup.request(&main, LatexEngine::PdfLatex))
+            .await;
+        let Some(error) = outcome
+            .diagnostics
+            .iter()
+            .find(|d| d.severity == Severity::Error)
+        else {
+            seen.push((PathBuf::new(), 0, false));
+            continue;
+        };
+        seen.push((
+            error.path.clone().unwrap_or_default(),
+            error.line.unwrap_or(0),
+            error.message.contains("nosuchcommand"),
+        ));
+    }
+    assert_eq!(
+        seen,
+        [
+            (PathBuf::from(names[0]), 2, true),
+            (PathBuf::from(names[1]), 2, true)
+        ]
+    );
+}
+
+/// compile-07: every pass prints over 200 kB, so the last pass is past what the log keeps.
+#[tokio::test]
+async fn a_long_log_still_reports_the_last_pass() {
+    let setup = Setup::new();
+    if !setup.has("pdflatex") {
+        return;
+    }
+    let doc = r"\documentclass{article}
+\begin{document}
+See \ref{there}.
+\newcount\n \loop\ifnum\n<3000 \advance\n by 1 \typeout{A line of a long document's log, number \the\n, padded to be long.}\repeat
+See \ref{nowhere}.
+\section{There}\label{there}
+\end{document}
+";
+    std::fs::write(setup.project().join("long.tex"), doc).unwrap();
+    let (outcome, _) = setup
+        .run(&setup.request("long.tex", LatexEngine::PdfLatex))
+        .await;
+    assert_eq!(outcome.status, CompileStatus::Succeeded);
+    let warnings: Vec<&str> = outcome
+        .diagnostics
+        .iter()
+        .map(|d| d.message.as_str())
+        .collect();
+    assert!(
+        !warnings.iter().any(|w| w.contains("there'")),
+        "a warning from an early pass: {warnings:?}"
+    );
+    assert!(
+        warnings.iter().any(|w| w.contains("nowhere")),
+        "{warnings:?}"
+    );
+}
+
+/// compile-07: Tectonic exits with 0 past errors, so the log is all that says so.
+#[tokio::test]
+async fn a_long_tectonic_log_with_an_error_at_its_end_is_a_failure() {
+    let setup = Setup::new();
+    if !setup.has("tectonic") {
+        return;
+    }
+    let boxes = "\\noindent\\hbox to 1pt{An overfull box}\n\n".repeat(4000);
+    let doc = format!(
+        "\\documentclass{{article}}\n\\begin{{document}}\n{boxes}\\nosuchcommand\n\\end{{document}}\n"
+    );
+    std::fs::write(setup.project().join("long.tex"), doc).unwrap();
+    let (outcome, _) = setup
+        .run(&setup.request("long.tex", LatexEngine::Tectonic))
+        .await;
+    assert_eq!(
+        outcome.status,
+        CompileStatus::Failed,
+        "{} bytes of log, no failure",
+        outcome.log.len()
+    );
+}

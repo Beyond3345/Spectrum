@@ -421,4 +421,15 @@ mod tests {
         sweep_external_aux(root).unwrap();
         assert!(!old.exists());
     }
+
+    /// core-03: arXiv sources ship `main.bbl` and no `.bib`.
+    #[test]
+    fn a_bbl_with_no_bib_in_the_project_stays() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        fs::write(root.join("main.tex"), "\\bibliography{refs}").unwrap();
+        fs::write(root.join("main.bbl"), "\\begin{thebibliography}{1}").unwrap();
+        assert_eq!(sweep(root).moved, Vec::<PathBuf>::new());
+        assert!(root.join("main.bbl").exists());
+    }
 }

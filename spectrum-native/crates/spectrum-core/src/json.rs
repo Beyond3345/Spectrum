@@ -166,4 +166,17 @@ mod tests {
             Err(CoreError::Unreadable { .. })
         ));
     }
+
+    /// core-04, workspace-07
+    #[cfg(unix)]
+    #[test]
+    fn writing_through_a_link_keeps_the_link() {
+        let dir = tempfile::tempdir().unwrap();
+        let (shared, link) = (dir.path().join("shared.bib"), dir.path().join("refs.bib"));
+        fs::write(&shared, "old").unwrap();
+        std::os::unix::fs::symlink(&shared, &link).unwrap();
+        write_atomic(&link, b"new").unwrap();
+        assert_eq!(fs::read_to_string(&shared).unwrap(), "new");
+        assert!(link.is_symlink());
+    }
 }
