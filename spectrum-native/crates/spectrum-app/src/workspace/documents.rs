@@ -429,15 +429,33 @@ impl WorkspaceView {
         failed
     }
 
-    /// Closes a tab, saving the file first.
+    /// Closes a tab, saving the file first. A tab whose text couldn't be written stays open.
     pub fn close_tab(&mut self, rel: &Path, window: &mut Window, cx: &mut Context<Self>) {
         let Some(ix) = self.doc_index(rel) else {
             return;
         };
-        if !self.docs[ix].deleted {
-            self.save(ix, window, cx).detach();
+        let doc = &self.docs[ix];
+        if doc.deleted || !doc.document.read(cx).document().is_dirty() {
+            self.drop_doc(ix, window, cx);
+            return;
         }
-        self.drop_doc(ix, window, cx);
+        let document = doc.document.downgrade();
+        let save = self.save(ix, window, cx);
+        cx.spawn_in(window, async move |this, cx| {
+            if !save.await {
+                return;
+            }
+            let _ = this.update_in(cx, |this, window, cx| {
+                // found again, as tabs may have moved; one typed into meanwhile stays
+                let ix = this.docs.iter().position(|d| {
+                    d.document.downgrade() == document && !d.document.read(cx).document().is_dirty()
+                });
+                if let Some(ix) = ix {
+                    this.drop_doc(ix, window, cx);
+                }
+            });
+        })
+        .detach();
     }
 
     /// Takes a file out of the tabs without saving it (it was closed, or moved to the Bin).
