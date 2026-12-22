@@ -75,7 +75,7 @@ impl EditorView {
                 Edit::new(range, "")
             })
             .collect();
-        self.edit(Transaction::new(edits), cx);
+        self.edit_own(Transaction::new(edits), cx);
     }
 
     /// `moveLineUp` / `moveLineDown`: each block of lines trades places with the line beside it.
@@ -116,7 +116,7 @@ impl EditorView {
             edits.push(Edit::new(span, &text));
         }
         let selections = self.selections_through(&deltas);
-        self.edit(Transaction::new(edits).with_selections(selections), cx);
+        self.edit_own(Transaction::new(edits).with_selections(selections), cx);
     }
 
     /// `copyLineUp` / `copyLineDown`: each block of lines is repeated; the selections go with the
@@ -137,7 +137,7 @@ impl EditorView {
             }
         }
         let selections = self.selections_through(&deltas);
-        self.edit(Transaction::new(edits).with_selections(selections), cx);
+        self.edit_own(Transaction::new(edits).with_selections(selections), cx);
     }
 
     /// The selections, each moved by its own block's delta plus the text the blocks before it
@@ -214,7 +214,7 @@ impl EditorView {
                 }
             }
         }
-        self.edit(Transaction::new(edits), cx);
+        self.edit_own(Transaction::new(edits), cx);
     }
 
     /// 2.8's `wrapIn`: each selection becomes `\cmd{…}` with its text still selected; a cursor
@@ -235,7 +235,7 @@ impl EditorView {
         let tx = Transaction::new(edits)
             .with_selections(SelectionSet::new(selections, primary))
             .with_kind(EditKind::Other);
-        self.edit(tx, cx);
+        self.edit_own(tx, cx);
     }
 
     /// `selectNextOccurrence`: with a cursor, selects its word; then adds the next match of the

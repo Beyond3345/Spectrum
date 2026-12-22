@@ -11,12 +11,24 @@ use crate::display::TAB_SIZE;
 use crate::{Applied, Buffer, Edit, EditKind, Selection, SelectionSet, Transaction};
 
 impl EditorView {
-    /// Applies a transaction as this view and takes the selections it leaves.
+    /// Applies a transaction as this view and takes the selections it leaves. For a change the app makes (an
+    /// AI edit, a rename, a format): the document then no longer counts as all the person's own
+    /// ([`crate::SharedDocument::all_own`]).
     pub fn edit(&mut self, tx: Transaction, cx: &mut Context<Self>) -> Applied {
         let origin = Some(cx.entity_id());
         let applied = self
             .document
             .update(cx, |d, cx| d.apply(tx, &self.selections, origin, cx));
+        self.edited(&applied, cx);
+        applied
+    }
+
+    /// [`Self::edit`] for what the person does here themselves: typing, the clipboard, a pick from a menu.
+    pub(crate) fn edit_own(&mut self, tx: Transaction, cx: &mut Context<Self>) -> Applied {
+        let origin = Some(cx.entity_id());
+        let applied = self
+            .document
+            .update(cx, |d, cx| d.apply_own(tx, &self.selections, origin, cx));
         self.edited(&applied, cx);
         applied
     }
@@ -61,12 +73,12 @@ impl EditorView {
         let tx = Transaction::new(edits)
             .with_selections(SelectionSet::new(cursors, primary))
             .with_kind(kind);
-        self.edit(tx, cx);
+        self.edit_own(tx, cx);
     }
 
     /// Types `text` over every selection. The input handler and paste come through here.
     pub fn type_text(&mut self, text: &str, cx: &mut Context<Self>) {
-        self.edit(Transaction::insert(&self.selections, text), cx);
+        self.edit_own(Transaction::insert(&self.selections, text), cx);
     }
 
     pub(crate) fn delete(&mut self, forward: bool, word: bool, cx: &mut Context<Self>) {
@@ -179,7 +191,7 @@ impl EditorView {
                 (remove > 0).then(|| Edit::new(range.start..range.start + remove, ""))
             })
             .collect();
-        self.edit(Transaction::new(edits), cx);
+        self.edit_own(Transaction::new(edits), cx);
     }
 
     pub(crate) fn undo(&mut self, cx: &mut Context<Self>) {
@@ -242,7 +254,7 @@ impl EditorView {
         cx.write_to_clipboard(ClipboardItem::new_string(text));
         if cut {
             let edits = ranges.into_iter().map(|r| Edit::new(r, "")).collect();
-            self.edit(Transaction::new(edits), cx);
+            self.edit_own(Transaction::new(edits), cx);
         }
     }
 

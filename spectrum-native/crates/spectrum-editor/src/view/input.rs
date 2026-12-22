@@ -74,7 +74,7 @@ impl EditorView {
         let tx = Transaction::new(edits)
             .with_selections(SelectionSet::new(cursors, primary))
             .with_kind(EditKind::Insert);
-        self.edit(tx, cx);
+        self.edit_own(tx, cx);
         starts
     }
 

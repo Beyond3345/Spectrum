@@ -316,3 +316,48 @@ fn a_name_that_is_not_utf8_is_skipped_not_fatal() {
     assert_eq!(created.skipped.len(), 1);
     assert_eq!(created.checkpoint.summary["files"], json!(["a.tex"]));
 }
+
+/// B-013: a restore follows a link only to a file inside the project. A file that has become a link out of
+/// it since the checkpoint (a pull or a cloned project can bring one) is replaced, and nothing is written or
+/// deleted through a folder that links out.
+#[cfg(unix)]
+#[test]
+fn a_restore_never_writes_through_a_link_out_of_the_project() {
+    use std::os::unix::fs::symlink;
+    let outside = tempfile::tempdir().unwrap();
+    write(outside.path(), "own.txt", b"the user's own\n");
+    write(outside.path(), "figs/plot.tex", b"theirs\n");
+    write(outside.path(), "figs/new.tex", b"theirs too\n");
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "notes.tex", b"notes\n");
+    write(root, "figs/plot.tex", b"plot\n");
+    write(root, "shared/refs.bib", b"@book{a}\n");
+    symlink("shared/refs.bib", root.join("refs.bib")).unwrap();
+    let id = history::create(root, "", Reason::Manual)
+        .unwrap()
+        .checkpoint
+        .id;
+
+    fs::remove_file(root.join("notes.tex")).unwrap();
+    symlink(outside.path().join("own.txt"), root.join("notes.tex")).unwrap();
+    fs::remove_dir_all(root.join("figs")).unwrap();
+    symlink(outside.path().join("figs"), root.join("figs")).unwrap();
+    write(root, "shared/refs.bib", b"@book{b}\n");
+    history::restore(root, id, None).unwrap();
+
+    assert_eq!(
+        read(outside.path(), "own.txt").unwrap(),
+        b"the user's own\n"
+    );
+    assert_eq!(read(outside.path(), "figs/plot.tex").unwrap(), b"theirs\n");
+    assert_eq!(
+        read(outside.path(), "figs/new.tex").unwrap(),
+        b"theirs too\n"
+    );
+    assert_eq!(read(root, "notes.tex").unwrap(), b"notes\n");
+    assert!(!root.join("notes.tex").is_symlink());
+    // a link inside the project keeps its target
+    assert!(root.join("refs.bib").is_symlink());
+    assert_eq!(read(root, "shared/refs.bib").unwrap(), b"@book{a}\n");
+}

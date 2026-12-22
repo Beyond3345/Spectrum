@@ -104,7 +104,7 @@ impl EditorView {
         let tx = Transaction::new(edits)
             .with_selections(SelectionSet::new(cursors, primary))
             .with_kind(kind);
-        self.edit(tx, cx);
+        self.edit_own(tx, cx);
     }
 
     /// What the keyboard types: [`EditorView::type_text`] with 2.8's smart typing first (paired
@@ -173,7 +173,7 @@ impl EditorView {
                 self.selections.primary_index(),
             ))
             .with_kind(EditKind::Other);
-        self.edit(tx, cx);
+        self.edit_own(tx, cx);
     }
 
     /// Return: carries a list on, else a line break that keeps the indent.
@@ -307,7 +307,7 @@ impl EditorView {
         let tx = Transaction::new(vec![Edit::new(range, &expansion.text)])
             .with_selections(SelectionSet::cursor(end))
             .with_kind(EditKind::Other);
-        self.edit(tx, cx);
+        self.edit_own(tx, cx);
         self.document.update(cx, |d, _| d.break_undo_group());
         let fields: Vec<Vec<Range<usize>>> = expansion
             .fields

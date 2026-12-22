@@ -393,7 +393,7 @@ impl EditorView {
         let tx = crate::Transaction::new(vec![crate::Edit::new(range, &insert)])
             .with_selections(selection)
             .with_kind(crate::EditKind::Other);
-        self.edit(tx, cx);
+        self.edit_own(tx, cx);
         self.document.update(cx, |d, _| d.break_undo_group());
         cx.notify();
         start..end

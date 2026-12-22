@@ -100,6 +100,20 @@ pub(crate) fn join(root: &Path, rel: &str) -> Result<PathBuf> {
     Ok(out)
 }
 
+/// Where a write to `abs` (a path under `root`) goes: the file a link there names when that file is inside the
+/// project, else `abs` itself, where the write replaces a link. `None` when a folder on the way links out of
+/// the project: nothing is written or deleted there. A pull or a cloned project can bring a link to anywhere.
+pub(crate) fn write_target(root: &Path, abs: &Path) -> Option<PathBuf> {
+    let real_root = fs::canonicalize(root).ok()?;
+    if let Ok(real) = fs::canonicalize(abs)
+        && real.starts_with(&real_root)
+    {
+        return Some(real);
+    }
+    let folder = abs.parent()?.ancestors().find(|p| p.exists())?;
+    (fs::canonicalize(folder).ok()?.starts_with(&real_root)).then(|| abs.to_path_buf())
+}
+
 pub(crate) fn now_ms() -> i64 {
     chrono::Utc::now().timestamp_millis()
 }
@@ -202,4 +216,42 @@ pub(crate) fn locked<T>(path: &Path, f: impl FnOnce() -> T) -> T {
     let lock = lock_for(path);
     let _held = lock.lock().unwrap_or_else(PoisonError::into_inner);
     f()
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    /// B-013: a pull's rollback, a checkpoint's store and the ignore file replace a link, and a restore's
+    /// target is the linked file only inside the project.
+    #[test]
+    fn a_write_replaces_a_link_and_a_target_stays_in_the_project() {
+        use std::os::unix::fs::symlink;
+        let outside = tempfile::tempdir().unwrap();
+        let own = outside.path().join("own.txt");
+        fs::write(&own, "the user's own").unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let notes = root.join("notes.tex");
+        symlink(&own, &notes).unwrap();
+        symlink(outside.path(), root.join("out")).unwrap();
+        fs::write(root.join("real.bib"), "").unwrap();
+        symlink("real.bib", root.join("refs.bib")).unwrap();
+
+        assert_eq!(write_target(root, &notes), Some(notes.clone()));
+        assert_eq!(write_target(root, &root.join("out/own.txt")), None);
+        assert_eq!(write_target(root, &root.join("out/new/a.tex")), None);
+        assert_eq!(
+            write_target(root, &root.join("refs.bib")),
+            fs::canonicalize(root.join("real.bib")).ok()
+        );
+        assert_eq!(
+            write_target(root, &root.join("new/a.tex")),
+            Some(root.join("new/a.tex"))
+        );
+
+        write_atomic(&notes, b"new").unwrap();
+        assert_eq!(fs::read_to_string(&own).unwrap(), "the user's own");
+        assert!(!notes.is_symlink());
+    }
 }

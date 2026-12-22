@@ -492,6 +492,10 @@ pub fn restore(root: &Path, id: u64, rel: Option<&str>) -> Result<Restored> {
                 continue;
             }
             let abs = join(root, &rel)?;
+            // nor is a path that leaves the project through a link
+            let Some(target) = crate::util::write_target(root, &abs) else {
+                continue;
+            };
             if files.contains_key(&rel) && !tracked_set.contains(&rel) && abs.exists() {
                 let name = abs.file_name().and_then(|n| n.to_str()).unwrap_or_default();
                 let ext = extname(name);
@@ -512,11 +516,8 @@ pub fn restore(root: &Path, id: u64, rel: Option<&str>) -> Result<Restored> {
                 kept_aside.push(rel_aside);
             }
             match files.get(&rel) {
-                Some(sha) => {
-                    // a link keeps its target
-                    let target = fs::canonicalize(&abs).unwrap_or(abs);
-                    crate::util::write_atomic(&target, &read_object(root, sha)?)?;
-                }
+                // a link to a file inside the project keeps its target
+                Some(sha) => crate::util::write_atomic(&target, &read_object(root, sha)?)?,
                 None => match fs::remove_file(&abs) {
                     Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
                         return Err(GitError::io("delete", &abs, e));

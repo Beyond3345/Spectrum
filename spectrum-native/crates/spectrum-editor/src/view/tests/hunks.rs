@@ -4,8 +4,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use super::*;
-use crate::view::actions::{Cancel, Tab, Undo};
-use crate::{GhostEvent, GhostText, HunkBlock, HunkEvent};
+use crate::view::actions::{Cancel, Paste, Tab, Undo};
+use crate::{Edit, GhostEvent, GhostText, HunkBlock, HunkEvent, Transaction};
 
 const TEXT: &str = "one\ntwo\nthree\n";
 
@@ -185,4 +185,58 @@ fn review_keys_step_between_blocks_and_find_the_one_at_the_caret(cx: &mut TestAp
     assert!(!step(true, cx), "nothing after the last");
     assert!(step(false, cx));
     assert_eq!((line(cx), at(cx)), (1, Some(1)));
+}
+
+/// B-013: what the person does in the editor is their own text; an accepted AI block, taken ghost text and an
+/// edit the app makes are not, until the next save. A save writes through a link only what is all their own.
+#[gpui::test]
+fn only_what_the_person_does_here_is_their_own_text(cx: &mut TestAppContext) {
+    let (view, cx) = editor(TEXT, cx);
+    let own =
+        |cx: &mut VisualTestContext| cx.read(|cx| view.read(cx).document().read(cx).all_own());
+    let saved = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| {
+            view.update(cx, |v, cx| {
+                v.document.update(cx, SharedDocument::mark_saved);
+            });
+        });
+    };
+    set_cursor(&view, cx, 0);
+    cx.simulate_input("typed ");
+    cx.write_to_clipboard(ClipboardItem::new_string("pasted ".into()));
+    cx.dispatch_action(Paste);
+    cx.dispatch_action(Tab);
+    cx.dispatch_action(Undo);
+    assert_eq!(text(&view, cx), format!("typed pasted {TEXT}"));
+    assert!(own(cx), "typing, the clipboard and undo");
+
+    offer(&view, cx);
+    cx.update(|_, cx| view.update(cx, |v, cx| v.apply_hunk(7, cx)));
+    assert!(!own(cx), "an accepted block");
+    cx.simulate_input("more ");
+    assert!(!own(cx), "typing after it doesn't make it theirs");
+    saved(cx);
+    assert!(own(cx));
+
+    let end = cx.read(|cx| view.read(cx).selections().primary().head);
+    cx.update(|_, cx| {
+        view.update(cx, |v, cx| {
+            let ghost = GhostText {
+                offset: end,
+                text: " ghost".into(),
+            };
+            v.set_ghost_text(Some(ghost), cx);
+        });
+    });
+    cx.dispatch_action(Tab);
+    assert!(text(&view, cx).contains(" ghost"));
+    assert!(!own(cx), "ghost text");
+    saved(cx);
+
+    cx.update(|_, cx| {
+        view.update(cx, |v, cx| {
+            v.edit(Transaction::new(vec![Edit::new(0..0, "theirs ")]), cx)
+        })
+    });
+    assert!(!own(cx), "an edit the app makes");
 }

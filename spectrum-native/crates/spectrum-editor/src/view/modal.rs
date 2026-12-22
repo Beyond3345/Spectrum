@@ -227,7 +227,7 @@ impl EditorView {
                 let tx = Transaction::new(edits)
                     .with_selections(SelectionSet::cursor(cursor))
                     .with_kind(EditKind::Other);
-                self.edit(tx, cx);
+                self.edit_own(tx, cx);
             }
             Op::Undo => self.undo(cx),
             Op::Redo => self.redo(cx),
@@ -342,7 +342,7 @@ impl EditorView {
                 let head = self.selections.primary().head;
                 let tx = Transaction::new(vec![Edit::new(head..head, "\n")])
                     .with_selections(SelectionSet::cursor(head));
-                self.edit(tx, cx);
+                self.edit_own(tx, cx);
             }
             "ctrl-t" => self.transpose(cx),
             "alt-u" | "alt-l" | "alt-c" => self.case_word(key, cx),
@@ -378,7 +378,7 @@ impl EditorView {
         cx.write_to_clipboard(ClipboardItem::new_string(text));
         let tx = Transaction::new(vec![Edit::new(range.clone(), "")])
             .with_selections(SelectionSet::cursor(range.start));
-        self.edit(tx, cx);
+        self.edit_own(tx, cx);
         self.emacs.killing = true;
     }
 
@@ -404,7 +404,7 @@ impl EditorView {
         );
         let tx = Transaction::new(vec![Edit::new(start..end, &format!("{b}{a}"))])
             .with_selections(SelectionSet::cursor(end));
-        self.edit(tx, cx);
+        self.edit_own(tx, cx);
     }
 
     /// `M-u` `M-l` `M-c`: the word after the cursor in capitals, small letters, or capitalised.
@@ -432,7 +432,7 @@ impl EditorView {
         };
         let tx = Transaction::new(vec![Edit::new(head..end, &changed)])
             .with_selections(SelectionSet::cursor(head + changed.len()));
-        self.edit(tx, cx);
+        self.edit_own(tx, cx);
     }
 
     /// The mode pill over the editor's bottom right: Vim's mode with what is pending or typed

@@ -239,7 +239,7 @@ impl EditorView {
         let tx = Transaction::new(vec![Edit::new(range.clone(), &text)])
             .with_selections(SelectionSet::cursor(range.start + text.len()))
             .with_kind(EditKind::Other);
-        self.edit(tx, cx);
+        self.edit_own(tx, cx);
         self.document.update(cx, |d, _| d.break_undo_group());
     }
 

@@ -8,7 +8,8 @@ the crate; the ledger links here.
 
 - `history`: checkpoints in 2.8's `.spectrum/history` (not git; 2.8 and 1.7.0 checkpoints list, 2.8 lists ours).
   `list`, `create(root, label, Reason) -> Created { checkpoint, unchanged, skipped }`, `restore(root, id, Option<rel>)
-  -> Restored { safety, kept_aside }`, `rename`, `delete`, `delete_automatic(days)`, `changes(id)`, `compare(from, to)`,
+  -> Restored { safety, kept_aside }` (a link keeps its target only inside the project; a path through a folder that
+  links out of it is left alone), `rename`, `delete`, `delete_automatic(days)`, `changes(id)`, `compare(from, to)`,
   `compare_with_current(id)` → `Vec<FileChange { path, status, added, removed, binary }>`, `read_file`, `file_diff`.
   `Reason::{Manual, BeforeAi, BeforeRestore, BeforeTransfer, Compile}` (a compile's replaces the last within 10 min).
 - `diff_text(old, new) -> TextChanges { hunks, added, removed }`, `diff_bytes -> FileDiff::{Text, Binary}`;

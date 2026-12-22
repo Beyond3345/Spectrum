@@ -48,9 +48,10 @@ the crate; the ledger links here.
   (`.spectrum/tex-build`, migrating an old `.spectrum/aux`); `names::{sync_safe, is_reserved_device, NameProblem}`: the one check for file and folder names; `project::open_folder(registry, folder)`. `AppPaths::{setup_file, legacy_storage_file, network_file}`.
 - `keystore`: `KeyStore<S: SecretStore>` (`store_keys`, `with_keys`, `held_values`, `hold_values`),
   `SystemSecretStore::new(&AppPaths)` (Keychain / DPAPI), `key_ref`, `ref_id`.
-- `write_atomic(path, bytes)`: a temp file in the same folder, then a rename, keeping the file's permissions (the
-  editor's saves use it). A link stays a link and the bytes go to the file it names, except under a `.spectrum`
-  folder, where a link is replaced (the app's own files; a cloned project can bring a link to anything).
+- `write_atomic(path, bytes)`: a temp file in the same folder, then a rename, keeping the file's permissions. A link
+  at `path` is replaced, never followed (a cloned project can bring a link to anything): the default for every write.
+  `write_atomic_linked(path, bytes)` keeps a link and writes the file it names: only for text the person put into
+  that open file themselves (the editor's save while `SharedDocument::all_own`).
 - `secret()`: 32 bytes from the system's random source as hex (fin-d: the outside agents' bearer secret).
 
 ## Home's data, templates, Universe, imports (session 1d)

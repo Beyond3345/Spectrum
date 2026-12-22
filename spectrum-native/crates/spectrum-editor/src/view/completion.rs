@@ -369,7 +369,7 @@ impl EditorView {
         let tx = Transaction::new(vec![Edit::new(start..head, &text)])
             .with_selections(SelectionSet::cursor(start + text.len()))
             .with_kind(EditKind::Insert);
-        self.edit(tx, cx);
+        self.edit_own(tx, cx);
         self.show_completions(false, cx);
     }
 
@@ -391,7 +391,7 @@ impl EditorView {
                 let tx = Transaction::new(vec![Edit::new(range.clone(), text)])
                     .with_selections(SelectionSet::cursor(range.start + text.len()))
                     .with_kind(EditKind::Other);
-                self.edit(tx, cx);
+                self.edit_own(tx, cx);
             }
             CompletionInsert::Snippet(body) => {
                 if !self.insert_snippet_body(body, range.clone(), cx) {
@@ -399,7 +399,7 @@ impl EditorView {
                     let tx = Transaction::new(vec![Edit::new(range.clone(), body)])
                         .with_selections(Selection::cursor(range.start + body.len()).into())
                         .with_kind(EditKind::Other);
-                    self.edit(tx, cx);
+                    self.edit_own(tx, cx);
                 }
             }
         }

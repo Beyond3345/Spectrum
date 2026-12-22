@@ -65,6 +65,18 @@ fn extension(rel: &Path) -> String {
         .unwrap_or_default()
 }
 
+/// A save. Text that is all the person's own (`own`: `SharedDocument::all_own`) goes to the file a link
+/// names, so a `.bib` shared between projects gets it. With anything else in it (an AI change, a rename) a
+/// link is replaced by the file, as every write the app makes itself does: a cloned project can link to
+/// any file.
+fn write_saved(abs: &Path, text: &str, own: bool) -> Result<(), spectrum_core::CoreError> {
+    if own {
+        spectrum_core::write_atomic_linked(abs, text.as_bytes())
+    } else {
+        spectrum_core::write_atomic(abs, text.as_bytes())
+    }
+}
+
 /// Replaces a document's text with a file's, changing only what differs so the cursor and the
 /// scroll stay where they can, and marks it saved.
 pub(super) fn replace_text(document: &Entity<SharedDocument>, new: &str, cx: &mut gpui_kit::App) {
@@ -317,6 +329,7 @@ impl WorkspaceView {
             return Task::ready(false);
         }
         let (text, version) = (state.buffer().file_text(), state.document().version());
+        let own = state.all_own();
         let (abs, hash) = (self.root.join(&doc.rel), text_hash(&text));
         // an instruction file saved as typed here is the user's own: approved (session 6g)
         let told = spectrum_ai::instructions::read_by(&super::compile::slashed(&doc.rel))
@@ -325,7 +338,7 @@ impl WorkspaceView {
         cx.spawn_in(window, async move |this, cx| {
             let written = cx
                 .background_executor()
-                .spawn(async move { spectrum_core::write_atomic(&abs, text.as_bytes()) })
+                .spawn(async move { write_saved(&abs, &text, own) })
                 .await;
             this.update_in(cx, |this, window, cx| {
                 let ix = this
@@ -418,7 +431,7 @@ impl WorkspaceView {
                 continue;
             }
             let text = state.buffer().file_text();
-            match spectrum_core::write_atomic(&self.root.join(&doc.rel), text.as_bytes()) {
+            match write_saved(&self.root.join(&doc.rel), &text, state.all_own()) {
                 Ok(()) => {
                     doc.disk = text_hash(&text);
                     doc.document.update(cx, SharedDocument::mark_saved);
