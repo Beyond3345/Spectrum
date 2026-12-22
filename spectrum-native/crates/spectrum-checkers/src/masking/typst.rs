@@ -2,11 +2,25 @@
 //! `[…]`), labels, references and URLs are blanked. Headings keep their text, without `=`.
 
 use super::{
-    Out, at, at_line_start, find, find_byte, line_end, math_stop, raw_stop, starts_url, url_stop,
+    Out, at, at_line_start, char_len, find, find_byte, line_end, math_stop, paragraph_end,
+    raw_stop, starts_url, url_stop,
 };
 
-fn is_name(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-')
+/// Index just past the name at `i`: letters of any script, digits, `_` and `-`, as Typst has them.
+fn name_stop(s: &[u8], i: usize, to: usize) -> usize {
+    let mut j = i;
+    while j < to {
+        let next = to.min(j + char_len(s[j]));
+        let part_of_name = std::str::from_utf8(&s[j..next]).is_ok_and(|c| {
+            c.chars()
+                .all(|c| c.is_alphanumeric() || matches!(c, '_' | '-'))
+        });
+        if !part_of_name {
+            break;
+        }
+        j = next;
+    }
+    j
 }
 
 fn is_label(b: u8) -> bool {
@@ -22,8 +36,31 @@ fn string_stop(s: &[u8], i: usize, end: usize) -> usize {
     end.min(j + 1)
 }
 
-/// Index of the closer of the balanced group at `i`, skipping escapes, strings, raw and content blocks.
-fn group_close(s: &[u8], i: usize, open: u8, close: u8, end: usize) -> Option<usize> {
+/// Index just past the comment, raw text, maths, URL or (in code) string starting at `i`, if one does.
+/// Raw text or maths nobody closed (it is being typed) ends with its paragraph.
+fn opaque_stop(s: &[u8], i: usize, end: usize, code: bool) -> Option<usize> {
+    match s[i] {
+        b'/' if at(s, i + 1) == b'/' => Some(end.min(line_end(s, i))),
+        b'/' if at(s, i + 1) == b'*' => find(s, b"*/", i + 2).map(|c| end.min(c + 2)),
+        b'`' => Some(raw_stop(s, i, end).unwrap_or_else(|| paragraph_end(s, i, end))),
+        b'$' => Some(math_stop(s, i, end).unwrap_or_else(|| paragraph_end(s, i, end))),
+        b'"' if code => Some(string_stop(s, i, end)),
+        b'h' if !code && starts_url(s, i) => Some(url_stop(s, i, end)),
+        _ => None,
+    }
+}
+
+/// Index of the closer of the balanced `(…)`, `{…}` or `[…]` at `i`. Escapes, comments, raw text,
+/// maths and strings are skipped, and so are the groups of the other kind: content in code, and code
+/// in content (after a `#`).
+fn group_close(s: &[u8], i: usize, end: usize) -> Option<usize> {
+    let open = s[i];
+    let code = open != b'[';
+    let close = match open {
+        b'(' => b')',
+        b'{' => b'}',
+        _ => b']',
+    };
     let mut depth = 0i32;
     let mut j = i;
     while j < end {
@@ -32,12 +69,8 @@ fn group_close(s: &[u8], i: usize, open: u8, close: u8, end: usize) -> Option<us
             j += 2;
             continue;
         }
-        if open == b'(' && ch == b'"' {
-            j = string_stop(s, j, end);
-            continue;
-        }
-        if open == b'(' && ch == b'`' {
-            j = raw_stop(s, j, end);
+        if let Some(stop) = opaque_stop(s, j, end, code) {
+            j = stop;
             continue;
         }
         if ch == open {
@@ -47,8 +80,13 @@ fn group_close(s: &[u8], i: usize, open: u8, close: u8, end: usize) -> Option<us
             if depth == 0 {
                 return Some(j);
             }
-        } else if open == b'(' && ch == b'[' {
-            j = group_close(s, j, b'[', b']', end)?;
+        } else if code && ch == b'[' {
+            j = group_close(s, j, end)?;
+        } else if !code && ch == b'#' {
+            let k = name_stop(s, j + 1, end);
+            if k < end && matches!(s[k], b'(' | b'{') {
+                j = group_close(s, k, end)?;
+            }
         }
         j += 1;
     }
@@ -61,108 +99,134 @@ struct Typst<'a> {
 }
 
 impl Typst<'_> {
-    /// Blanks a call's `(…)` group but keeps content blocks in it, masking their prose in turn.
-    fn mask_args(&mut self, open: usize, to: usize) -> usize {
+    /// Blanks one piece of code at `j` (a comment, a string, a group, or a byte) and returns where the
+    /// next starts. The prose of a content block in it is kept.
+    fn code(&mut self, j: usize, to: usize) -> usize {
         let s = self.s;
-        let close = group_close(s, open, b'(', b')', to);
-        let stop = close.map_or(to, |c| to.min(c + 1));
+        if let Some(stop) = opaque_stop(s, j, to, true) {
+            self.out.blank(j, stop);
+            return stop;
+        }
+        match s[j] {
+            b'(' | b'{' => self.code_group(j, to),
+            b'[' => self.content_block(j, to),
+            b'#' => self.mask_call(j, to),
+            _ => {
+                self.out.blank(j, j + 1);
+                j + 1
+            }
+        }
+    }
+
+    /// Blanks the `(…)` or `{…}` at `open`, to the end of the paragraph when it isn't closed.
+    fn code_group(&mut self, open: usize, to: usize) -> usize {
+        let close = group_close(self.s, open, to);
+        let stop = close.unwrap_or_else(|| paragraph_end(self.s, open, to));
+        self.out.blank(open, open + 1);
         let mut j = open + 1;
         while j < stop {
-            match s[j] {
-                b'"' => {
-                    let next = stop.min(string_stop(s, j, stop));
-                    self.out.blank(j, next);
-                    j = next;
-                    continue;
-                }
-                b'`' => {
-                    let next = stop.min(raw_stop(s, j, stop));
-                    self.out.blank(j, next);
-                    j = next;
-                    continue;
-                }
-                b'[' => {
-                    if let Some(inner) =
-                        group_close(s, j, b'[', b']', stop).filter(|&inner| inner > j)
-                    {
-                        self.out.blank(j, j + 1);
-                        self.mask_content(j + 1, inner);
-                        self.out.blank(inner, inner + 1);
-                        j = inner + 1;
-                        continue;
-                    }
-                }
-                b'#' => {
-                    j = self.mask_call(j, stop);
-                    continue;
-                }
-                _ => {}
-            }
-            self.out.blank(j, j + 1);
-            j += 1;
+            j = self.code(j, stop);
         }
-        self.out.blank(open, open + 1);
-        if let Some(close) = close {
+        close.map_or(stop, |close| {
             self.out.blank(close, close + 1);
-        }
-        stop
+            close + 1
+        })
+    }
+
+    /// Blanks the brackets of the `[…]` at `open` and masks its prose; only the `[` when it isn't closed.
+    fn content_block(&mut self, open: usize, to: usize) -> usize {
+        self.out.blank(open, open + 1);
+        let Some(close) = group_close(self.s, open, to) else {
+            return open + 1;
+        };
+        self.mask_content(open + 1, close);
+        self.out.blank(close, close + 1);
+        close + 1
     }
 
     fn spaces(&self, mut k: usize, to: usize) -> usize {
-        while k < to && matches!(self.s[k], b' ' | b'\t') {
+        while k < to && self.s[k].is_ascii_whitespace() {
             k += 1;
         }
         k
     }
 
-    /// Blanks `#name` and its arguments; the content blocks after or inside it stay prose.
-    fn mask_call(&mut self, i: usize, to: usize) -> usize {
+    /// `let`, `set`, `show` and the like: code up to the end of the line or a `;`. A line that ends
+    /// in the middle of an expression goes on with the next.
+    fn statement(&mut self, mut j: usize, to: usize) -> usize {
         let s = self.s;
-        let mut j = i + 1;
-        while j < to && is_name(s[j]) {
-            j += 1;
+        let mut last = b' ';
+        while j < to {
+            match s[j] {
+                b'\n' if !matches!(last, b'=' | b'>' | b':' | b',' | b'+') => break,
+                b';' => {
+                    self.out.blank(j, j + 1);
+                    return j + 1;
+                }
+                b'/' if matches!(at(s, j + 1), b'/' | b'*') => {}
+                b if !b.is_ascii_whitespace() => last = b,
+                _ => {}
+            }
+            j = self.code(j, to);
         }
-        self.out.blank(i, j);
-        let mut k = self.spaces(j, to);
-        let mut handled = false;
-        if at(s, k) == b'(' {
-            handled = true;
-            k = self.mask_args(k, to);
-        }
-        // a chained field or method, as in #datetime.today().display(…)
-        while at(s, k) == b'.' {
-            let mut next = k + 1;
-            while next < to && (s[next].is_ascii_alphanumeric() || matches!(s[next], b'_' | b'-')) {
-                next += 1;
-            }
-            if next == k + 1 {
-                break;
-            }
-            self.out.blank(k, next);
-            k = self.spaces(next, to);
-            if at(s, k) == b'(' {
-                handled = true;
-                k = self.mask_args(k, to);
+        j
+    }
+
+    /// `if`, `for` and `while`: code up to the end of the body, and of each `else` after it.
+    fn control(&mut self, mut j: usize, to: usize) -> usize {
+        let s = self.s;
+        while j < to && s[j] != b'\n' {
+            let body = matches!(s[j], b'{' | b'[');
+            j = self.code(j, to);
+            if body {
+                let k = self.spaces(j, to);
+                if name_stop(s, k, to) != k + 4 || !s[k..].starts_with(b"else") {
+                    break;
+                }
+                self.out.blank(k, k + 4);
+                j = k + 4;
             }
         }
-        loop {
-            k = self.spaces(k, to);
-            if at(s, k) != b'[' {
-                break;
+        j
+    }
+
+    /// Blanks the `#` at `i` and the code after it; the content blocks in or after it stay prose.
+    fn mask_call(&mut self, i: usize, to: usize) -> usize {
+        self.out.blank(i, i + 1);
+        self.expression(i + 1, to)
+    }
+
+    fn expression(&mut self, j: usize, to: usize) -> usize {
+        let s = self.s;
+        let name = name_stop(s, j, to);
+        self.out.blank(j, name);
+        match &s[j..name] {
+            b"let" | b"set" | b"show" | b"import" | b"include" | b"return" => {
+                return self.statement(name, to);
             }
-            let Some(inner) = group_close(s, k, b'[', b']', to) else {
-                break;
+            b"if" | b"for" | b"while" => return self.control(name, to),
+            b"context" => return self.expression(self.spaces(name, to), to),
+            _ => {}
+        }
+        // its arguments, content blocks, and chained fields or methods, as in
+        // #datetime.today().display(…)
+        let mut k = name;
+        while k < to {
+            k = match s[k] {
+                b'(' => self.code_group(k, to),
+                b'{' if k == j => self.code_group(k, to),
+                b'"' if k == j => self.code(k, to),
+                b'[' => self.content_block(k, to),
+                b'.' if k > j => {
+                    let next = name_stop(s, k + 1, to);
+                    if next == k + 1 {
+                        break;
+                    }
+                    self.out.blank(k, next);
+                    next
+                }
+                _ => break,
             };
-            handled = true;
-            self.out.blank(k, k + 1);
-            self.mask_content(k + 1, inner);
-            self.out.blank(inner, inner + 1);
-            k = inner + 1;
-        }
-        if !handled {
-            let stop = to.min(line_end(s, j));
-            self.out.blank(j, stop);
-            return stop;
         }
         k
     }
@@ -172,20 +236,7 @@ impl Typst<'_> {
         let mut i = from;
         while i < to {
             let ch = s[i];
-            if s[i..].starts_with(b"//") {
-                let stop = to.min(line_end(s, i));
-                self.out.blank(i, stop);
-                i = stop;
-            } else if s[i..].starts_with(b"/*") {
-                let stop = find(s, b"*/", i + 2).map_or(to, |c| to.min(c + 2));
-                self.out.blank(i, stop);
-                i = stop;
-            } else if ch == b'`' {
-                let stop = to.min(raw_stop(s, i, to));
-                self.out.blank(i, stop);
-                i = stop;
-            } else if ch == b'$' {
-                let stop = math_stop(s, i, to);
+            if let Some(stop) = opaque_stop(s, i, to, false) {
                 self.out.blank(i, stop);
                 i = stop;
             } else if let Some(close) = (ch == b'<')
@@ -204,10 +255,6 @@ impl Typst<'_> {
                 while j < to && is_label(s[j]) {
                     j += 1;
                 }
-                self.out.blank(i, j);
-                i = j;
-            } else if ch == b'h' && starts_url(s, i) {
-                let j = url_stop(s, i, to);
                 self.out.blank(i, j);
                 i = j;
             } else if ch == b'=' && at_line_start(s, i) {
@@ -274,6 +321,55 @@ mod tests {
             "month", "repr",
         ] {
             assert!(!kept.contains(&word), "{word} is masked");
+        }
+    }
+
+    #[test]
+    fn code_ends_where_typst_ends_it() {
+        for (source, kept) in [
+            // the text of content blocks in code is prose, and so is what follows the code
+            (
+                "#if big [Large one] else if x {\n [Mid]\n} else [Small] and on.",
+                "Large one Mid Small and on",
+            ),
+            ("#for x in (1, 2) [Row #x here] after", "Row here after"),
+            (
+                "#let intro = [\n  Some words.\n\n  More.\n]\nAfter",
+                "Some words More After",
+            ),
+            ("#let total =\n  sum(a)\nAfter", "After"),
+            ("#import \"lib.typ\": *\nAfter", "After"),
+            ("#set text(red); After", "After"),
+            (
+                "#show: doc => conf(\n  title: [The title],\n  doc,\n)\nAfter",
+                "The title After",
+            ),
+            (
+                "#{\n  let x = \"a ] b\" // it's } here\n  [Shown]\n}\nAfter",
+                "Shown After",
+            ),
+            ("#context counter(page).get() pages", "pages"),
+            // a bare name is only itself, in any script, and spaces end a call
+            (
+                "We ran #product. The #术语(1) and #版本, then #name (see below).",
+                "We ran The and then see below",
+            ),
+            // brackets in strings, comments, raw text and maths close nothing
+            (
+                "#note[In $[0, 1)$ and `]` or #f(\"]\") it // ]\n holds] and on",
+                "In and or it holds and on",
+            ),
+            (
+                "#link(\"https://a.b/(c\")[The site] or https://a.b/c now",
+                "The site or now",
+            ),
+            // a group nobody has closed yet hides its paragraph, not the file
+            ("#figure(\n  image(\"a.png\"),\n\nAfter", "After"),
+            ("Maths $x + y\n\nAfter", "Maths After"),
+        ] {
+            let masked = mask(source);
+            same_shape(source, &masked);
+            assert_eq!(words(&masked).join(" "), kept, "{source}");
         }
     }
 }

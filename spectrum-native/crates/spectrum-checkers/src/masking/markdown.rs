@@ -7,7 +7,8 @@ use regex::bytes::Regex;
 
 use super::latex::{SPECS, Spec, group_end};
 use super::{
-    Out, at, at_line_start, find, find_byte, line_end, math_stop, raw_stop, starts_url, url_stop,
+    Out, at, at_line_start, find, find_byte, line_end, math_stop, paragraph_end, raw_stop,
+    starts_url, url_stop,
 };
 
 fn re(pattern: &str) -> Regex {
@@ -48,6 +49,20 @@ fn paren_stop(s: &[u8], open: usize, end: usize) -> usize {
         j += 1;
     }
     end
+}
+
+/// Index just past the maths starting at `i`, by Pandoc's rule, so a price isn't one: no space after the
+/// opening `$`, none before the closing one and no digit after it, and no blank line between.
+fn dollar_stop(s: &[u8], i: usize, end: usize) -> Option<usize> {
+    let end = paragraph_end(s, i, end);
+    if at(s, i + 1) == b'$' {
+        return math_stop(s, i, end);
+    }
+    if at(s, i + 1).is_ascii_whitespace() {
+        return None;
+    }
+    let close = (i + 2..end).find(|&j| s[j] == b'$' && s[j - 1] != b'\\')?;
+    (!s[close - 1].is_ascii_whitespace() && !at(s, close + 1).is_ascii_digit()).then_some(close + 1)
 }
 
 /// Whether the character before `i` is a letter, digit or underscore.
@@ -106,13 +121,19 @@ pub(super) fn mask(source: &str) -> String {
         let ch = s[i];
         let rest = &s[i..];
         if ch == b'`' {
-            let stop = raw_stop(s, i, n);
+            // three or more are a fence (in a quote or a list), which blank lines don't end
+            let run = rest.iter().take_while(|&&b| b == b'`').count();
+            let end = if run < 3 { paragraph_end(s, i, n) } else { n };
+            let stop = raw_stop(s, i, end).unwrap_or(i + run);
             out.blank(i, stop);
             i = stop;
         } else if ch == b'$' {
-            let stop = math_stop(s, i, n);
-            out.blank(i, stop);
-            i = stop;
+            if let Some(stop) = dollar_stop(s, i, n) {
+                out.blank(i, stop);
+                i = stop;
+            } else {
+                i += if at(s, i + 1) == b'$' { 2 } else { 1 };
+            }
         } else if rest.starts_with(b"<!--") {
             let stop = find(s, b"-->", i + 4).map_or(n, |c| c + 3);
             out.blank(i, stop);
@@ -254,6 +275,30 @@ mod tests {
             "example",
         ] {
             assert!(!kept.contains(&word), "{word} is masked");
+        }
+    }
+
+    #[test]
+    fn a_dollar_or_backtick_alone_is_only_a_character() {
+        for (source, kept) in [
+            (
+                "From $5 to $10, or $5-$10 with $y$, or 5$ each.",
+                "From to or with or each",
+            ),
+            (
+                "With $x^2$ and $$a\n+ b$$ and \\$5 left.",
+                "With and and left",
+            ),
+            (
+                "A stray ` here.\n\nThe `code` rest.",
+                "A stray here The rest",
+            ),
+            ("Open $$ here.\n\nThe rest$$.", "Open here The rest"),
+            ("> ```\n> code\n\n> more\n> ```\n\nAfter.", "After"),
+        ] {
+            let masked = mask(source);
+            same_shape(source, &masked);
+            assert_eq!(words(&masked).join(" "), kept, "{source}");
         }
     }
 

@@ -163,20 +163,33 @@ fn starts_url(s: &[u8], i: usize) -> bool {
     s[i..].starts_with(b"http://") || s[i..].starts_with(b"https://")
 }
 
-/// Index just past the raw text (or fenced block) whose backticks start at `i`.
-fn raw_stop(s: &[u8], i: usize, end: usize) -> usize {
-    let run = s[i..].iter().take_while(|&&b| b == b'`').count();
-    find(s, &s[i..i + run], i + run).map_or(end, |close| end.min(close + run))
+/// The end of the paragraph `i` is in: the last newline before a blank line, or `to`.
+fn paragraph_end(s: &[u8], i: usize, to: usize) -> usize {
+    let mut end = line_end(s, i);
+    while end < to {
+        let next = line_end(s, end + 1);
+        if s[end + 1..next].iter().all(u8::is_ascii_whitespace) {
+            break;
+        }
+        end = next;
+    }
+    to.min(end)
 }
 
-/// Index just past `$…$` or `$$…$$` starting at `i` (a `\$` doesn't close).
-fn math_stop(s: &[u8], i: usize, end: usize) -> usize {
+/// Index just past the raw text (or fenced block) whose backticks start at `i`; None when it has no end.
+fn raw_stop(s: &[u8], i: usize, end: usize) -> Option<usize> {
+    let run = s[i..].iter().take_while(|&&b| b == b'`').count();
+    find(s, &s[i..i + run], i + run)
+        .map(|close| close + run)
+        .filter(|&stop| stop <= end)
+}
+
+/// Index just past `$…$` or `$$…$$` starting at `i` (a `\$` doesn't close); None when it has no end.
+fn math_stop(s: &[u8], i: usize, end: usize) -> Option<usize> {
     let delim: &[u8] = if at(s, i + 1) == b'$' { b"$$" } else { b"$" };
-    let mut j = i + delim.len();
-    while j < end && !(s[j..].starts_with(delim) && s[j - 1] != b'\\') {
-        j += 1;
-    }
-    end.min(j + delim.len())
+    (i + delim.len()..end)
+        .find(|&j| s[j..].starts_with(delim) && s[j - 1] != b'\\')
+        .map(|j| end.min(j + delim.len()))
 }
 
 #[cfg(test)]
