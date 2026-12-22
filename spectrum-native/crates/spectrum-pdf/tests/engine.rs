@@ -319,6 +319,7 @@ fn turned_and_cropped_pages_have_their_text_where_it_is_drawn() {
     let found = block_on(engine.search(doc.id, "zebra")).unwrap();
     assert_eq!(found.len(), 5);
     let outline = block_on(engine.outline(doc.id)).unwrap();
+    let px = |n: u32| f32::from(u16::try_from(n).unwrap());
     for page in 0..5u32 {
         let index = page as usize;
         let request = full(&doc, page, 2., PageColour::White);
@@ -330,7 +331,7 @@ fn turned_and_cropped_pages_have_their_text_where_it_is_drawn() {
                     .iter()
                     .all(|c| *c < 90)
                 {
-                    ink.push((x as f32 / 2., y as f32 / 2.));
+                    ink.push((px(x) / 2., px(y) / 2.));
                 }
             }
         }

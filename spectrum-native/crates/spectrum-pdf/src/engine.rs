@@ -14,7 +14,9 @@ use crate::nav::{MAX_MATCHES, OutlineEntry, PdfLink};
 use crate::text::{PageBox, TextLine, join_lines};
 use crossbeam_channel::{Receiver, Sender, unbounded};
 use futures::channel::oneshot;
-use pdfium_render::prelude::{PdfBitmap, PdfBitmapFormat, PdfDocument, PdfRenderConfig, Pdfium};
+use pdfium_render::prelude::{
+    PdfBitmap, PdfBitmapFormat, PdfDocument, PdfPage, PdfRenderConfig, Pdfium,
+};
 use std::collections::HashMap;
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -439,12 +441,8 @@ fn actor(library: &Path, queue: &Receiver<Job>, ready: oneshot::Sender<Result<()
                 if reply.is_canceled() {
                     continue;
                 }
-                let result = docs.get(&id).ok_or(PdfError::Closed).and_then(|doc| {
-                    let loaded = load_page(doc, page, |d| PdfError::Text {
-                        page: page + 1,
-                        detail: d,
-                    })?;
-                    crate::nav::page_letters(&loaded, page as usize)
+                let result = on_page(&docs, id, page, |_, loaded| {
+                    crate::nav::page_letters(loaded, page as usize)
                 });
                 let _ = reply.send(result);
             }
@@ -452,12 +450,8 @@ fn actor(library: &Path, queue: &Receiver<Job>, ready: oneshot::Sender<Result<()
                 if reply.is_canceled() {
                     continue;
                 }
-                let result = docs.get(&id).ok_or(PdfError::Closed).and_then(|doc| {
-                    let loaded = load_page(doc, page, |d| PdfError::Text {
-                        page: page + 1,
-                        detail: d,
-                    })?;
-                    crate::vectors::read(&loaded, page)
+                let result = on_page(&docs, id, page, |_, loaded| {
+                    crate::vectors::read(loaded, page)
                 });
                 let _ = reply.send(result);
             }
@@ -477,12 +471,8 @@ fn actor(library: &Path, queue: &Receiver<Job>, ready: oneshot::Sender<Result<()
                 if reply.is_canceled() {
                     continue;
                 }
-                let result = docs.get(&id).ok_or(PdfError::Closed).and_then(|doc| {
-                    let loaded = load_page(doc, page, |d| PdfError::Text {
-                        page: page + 1,
-                        detail: d,
-                    })?;
-                    crate::nav::links(doc, &loaded, page as usize)
+                let result = on_page(&docs, id, page, |doc, loaded| {
+                    crate::nav::links(doc, loaded, page as usize)
                 });
                 let _ = reply.send(result);
             }
@@ -507,12 +497,8 @@ fn actor(library: &Path, queue: &Receiver<Job>, ready: oneshot::Sender<Result<()
                 if reply.is_canceled() {
                     continue;
                 }
-                let result = docs.get(&id).ok_or(PdfError::Closed).and_then(|doc| {
-                    let loaded = load_page(doc, page, |d| PdfError::Text {
-                        page: page + 1,
-                        detail: d,
-                    })?;
-                    crate::frame::frame(&loaded, page as usize)
+                let result = on_page(&docs, id, page, |_, loaded| {
+                    crate::frame::frame(loaded, page as usize)
                 });
                 let _ = reply.send(result);
             }
@@ -574,11 +560,26 @@ fn open<'a>(pdfium: &'a Pdfium, path: &Path) -> Result<(PdfDocument<'a>, Vec<Pag
     Ok((doc, pages))
 }
 
+/// What `read` makes of one page of an open document.
+fn on_page<T>(
+    docs: &HashMap<DocId, PdfDocument<'_>>,
+    id: DocId,
+    page: u32,
+    read: impl FnOnce(&PdfDocument<'_>, &PdfPage<'_>) -> Result<T, PdfError>,
+) -> Result<T, PdfError> {
+    let doc = docs.get(&id).ok_or(PdfError::Closed)?;
+    let loaded = load_page(doc, page, |detail| PdfError::Text {
+        page: page + 1,
+        detail,
+    })?;
+    read(doc, &loaded)
+}
+
 fn load_page<'a>(
     doc: &'a PdfDocument<'_>,
     page: u32,
     fail: impl Fn(String) -> PdfError,
-) -> Result<pdfium_render::prelude::PdfPage<'a>, PdfError> {
+) -> Result<PdfPage<'a>, PdfError> {
     let index = i32::try_from(page).map_err(|e| fail(e.to_string()))?;
     doc.pages().get(index).map_err(|e| fail(e.to_string()))
 }

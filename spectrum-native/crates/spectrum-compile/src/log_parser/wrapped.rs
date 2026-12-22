@@ -1,7 +1,7 @@
 //! TeX breaks its log's lines at 79 columns, through paths, messages and line numbers. The compile asks TeX Live
 //! not to (`max_print_line` in `runner/latex.rs`), as a line that ends at column 79 of itself can't be told from
-//! a broken one; `MiKTeX`, Tectonic and logs from elsewhere still have broken lines. pdfTeX and LuaTeX count
-//! bytes, XeTeX (and so Tectonic) UTF-16 units. A break inside a letter is gone already: `process::lines` takes
+//! a broken one; `MiKTeX`, Tectonic and logs from elsewhere still have broken lines. pdfTeX and `LuaTeX` count
+//! bytes, `XeTeX` (and so Tectonic) UTF-16 units. A break inside a letter is gone already: `process::lines` takes
 //! it out, as half a letter can't be read, so a line can stand for several of TeX's.
 
 /// Where TeX breaks its lines.
@@ -150,18 +150,18 @@ mod tests {
             ("note: Running TeX ...", false),
         ] {
             let long = long.repeat(3);
-            let mut log = vec![banner.to_owned()];
-            log.extend(
+            let mut lines = vec![banner.to_owned()];
+            lines.extend(
                 Wrapping {
                     broken: true,
                     bytes,
                 }
                 .wrap(&long),
             );
-            assert!(log.len() > 3, "{banner}: {log:?}");
-            log.push("next".to_owned());
+            assert!(lines.len() > 3, "{banner}: {lines:?}");
+            lines.push("next".to_owned());
             assert_eq!(
-                join(log.iter().map(String::as_str)),
+                join(lines.iter().map(String::as_str)),
                 [banner, &long, "next"],
                 "{banner}"
             );
