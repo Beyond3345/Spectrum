@@ -418,7 +418,7 @@ async fn errors_in_files_with_brackets_in_their_names_are_listed() {
     );
 }
 
-/// compile-04: pdfTeX and LuaTeX break log lines at 79 bytes, not letters.
+/// compile-04: `pdfTeX` and `LuaTeX` break log lines at 79 bytes, not letters.
 #[tokio::test]
 async fn long_names_with_accents_or_chinese_keep_their_errors() {
     let setup = Setup::new();
