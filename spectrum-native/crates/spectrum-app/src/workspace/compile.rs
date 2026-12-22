@@ -440,12 +440,7 @@ impl WorkspaceView {
     )]
     pub fn compile_with(&mut self, ask: CompileAsk, window: &mut Window, cx: &mut Context<Self>) {
         let auto = ask.auto;
-        // nothing writes the project while it is copied to this computer
-        if self.moving() {
-            if !auto {
-                let notice = UserNotice::new(tr(cx, spectrum_i18n::research::Key::GitMoving), "");
-                show_notice(window, cx, &notice, Tone::Info);
-            }
+        if self.waits_for_move(auto, window, cx) {
             return;
         }
         let Some(main) = ask.doc.clone().or_else(|| self.compile_target()) else {

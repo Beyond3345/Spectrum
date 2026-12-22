@@ -60,7 +60,14 @@ impl Loop<'_> {
         let tx = calls.borrow().last().unwrap().clone();
         let mut text = String::from("Here.\n");
         for (old, new) in edits {
-            text += &format!("<<<<<<< SEARCH\n{old}\n=======\n{new}\n>>>>>>> REPLACE\n");
+            text += &[
+                "<<<<<<< SEARCH\n",
+                old,
+                "\n=======\n",
+                new,
+                "\n>>>>>>> REPLACE\n",
+            ]
+            .concat();
         }
         tx.unbounded_send(StreamEvent::TextDelta(text)).unwrap();
         tx.unbounded_send(StreamEvent::Stop {

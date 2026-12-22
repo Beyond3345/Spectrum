@@ -257,7 +257,7 @@ fn keep_mine_keeps_their_text_until_its_checkpoint_is_made(cx: &mut TestAppConte
     t.changed_outside("one.tex", "theirs\n");
     t.update(WorkspaceView::disk_keep_mine);
     // an autosave or a compile's save in this time waits
-    t.update(|w, window, cx| w.save_all(window, cx)).detach();
+    t.update(WorkspaceView::save_all).detach();
     assert_eq!(t.disk("one.tex"), "theirs\n");
     // a quit doesn't: it makes the checkpoint itself first
     t.update(|w, _, cx| w.flush_now(cx));
@@ -278,7 +278,7 @@ fn keep_mine_saves_once_its_checkpoint_is_made(cx: &mut TestAppContext) {
     t.changed_outside("one.tex", "theirs\n");
     t.update(WorkspaceView::disk_keep_mine);
     // a save in this time waits
-    t.update(|w, window, cx| w.save_all(window, cx)).detach();
+    t.update(WorkspaceView::save_all).detach();
     assert_eq!(t.disk("one.tex"), "theirs\n");
     t.wait("the question to go", |w, _| w.disk_ask.is_empty());
     t.pause();

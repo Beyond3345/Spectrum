@@ -171,6 +171,15 @@ impl WorkspaceView {
         self.github.moving
     }
 
+    /// A compile asked for while the project is copied: it writes nothing there meanwhile, and says so
+    /// unless it was automatic.
+    pub(super) fn waits_for_move(&self, auto: bool, window: &mut Window, cx: &mut App) -> bool {
+        if self.github.moving && !auto {
+            say(window, cx, tr(cx, Key::GitMoving), Tone::Info);
+        }
+        self.github.moving
+    }
+
     fn project(&self) -> Project {
         Project {
             root: self.root.clone(),
