@@ -6,7 +6,9 @@
 use super::files::{FileKind, kind_of};
 use super::marks::Marks;
 use super::{ViewMode, WorkspaceView};
-use gpui_kit::{AppContext, Context, Entity, Focusable, Subscription, Task, Window};
+use gpui_kit::{
+    AppContext, Context, Entity, Focusable, ImgResourceLoader, Resource, Subscription, Task, Window,
+};
 use spectrum_core::UserNotice;
 use spectrum_core::watcher::FsEvent;
 use spectrum_editor::{
@@ -112,6 +114,11 @@ pub(super) fn replace_text(document: &Entity<SharedDocument>, new: &str, cx: &mu
     });
 }
 
+/// Whether GPUI can draw a picture with this extension.
+fn drawable(ext: &str) -> bool {
+    matches!(ext, "png" | "jpg" | "jpeg" | "gif" | "svg" | "webp" | "bmp")
+}
+
 impl WorkspaceView {
     pub(super) fn doc_index(&self, rel: &Path) -> Option<usize> {
         self.docs.iter().position(|d| d.rel == rel)
@@ -188,12 +195,8 @@ impl WorkspaceView {
             return;
         }
         let abs = self.root.join(rel);
-        // what GPUI can draw; an .eps or .tif gets the plain card
-        let drawable = matches!(
-            ext.as_str(),
-            "png" | "jpg" | "jpeg" | "gif" | "svg" | "webp" | "bmp"
-        );
-        if kind_of(rel) == FileKind::Image && drawable {
+        // an .eps or .tif gets the plain card
+        if kind_of(rel) == FileKind::Image && drawable(&ext) {
             self.preview = Some(Preview::Image(abs));
             self.active_changed(window, cx);
             return;
@@ -575,7 +578,8 @@ impl WorkspaceView {
         cx: &mut Context<Self>,
     ) {
         let (FsEvent::Changed(abs) | FsEvent::Removed(abs)) = event else {
-            // changes were missed: any open file may be stale
+            // changes were missed: any open file or picture may be stale
+            self.forget_pictures(Path::new(""), cx);
             for rel in self.docs.iter().map(|d| d.rel.clone()).collect::<Vec<_>>() {
                 self.reread(rel, window, cx);
             }
@@ -593,11 +597,30 @@ impl WorkspaceView {
         let Some(rel) = rel else {
             return;
         };
+        self.forget_pictures(&rel, cx);
         // a folder renamed or deleted is reported alone, without the files in it
         let inside = self.docs.iter().filter(|d| d.rel.starts_with(&rel));
         for rel in inside.map(|d| d.rel.clone()).collect::<Vec<_>>() {
             self.reread(rel, window, cx);
         }
+    }
+
+    /// Drops the picture at `rel` (or those in it) from GPUI's cache, which otherwise keeps the first one read
+    /// until the app quits; what shows it reads it again.
+    fn forget_pictures(&self, rel: &Path, cx: &mut Context<Self>) {
+        let listed = self.items.iter().filter(|i| !i.is_dir()).map(|i| &*i.rel);
+        // one that has just come isn't in the list yet, but may have been asked for already
+        let changed = listed.filter(|f| f.starts_with(rel) && *f != rel);
+        for file in changed.chain([rel]).filter(|f| drawable(&extension(f))) {
+            let source = Resource::Path(self.root.join(file).into());
+            // its texture goes too: the new picture gets one of its own. (One that wasn't cached starts
+            // loading here, which the removal stops.)
+            if let Some(Ok(old)) = cx.fetch_asset::<ImgResourceLoader>(&source) {
+                cx.drop_image(old, None);
+            }
+            cx.remove_asset::<ImgResourceLoader>(&source);
+        }
+        cx.notify();
     }
 
     /// Reads an open file again and takes what changed.
