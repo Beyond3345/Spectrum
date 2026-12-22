@@ -70,9 +70,21 @@ pub(crate) fn write_pretty<T: Serialize>(path: &Path, value: &T) -> Result<(), C
 }
 
 /// Writes through a temp file in the same folder and a rename, so readers never see half a file. Keeps the
-/// file's permissions.
+/// file's permissions. A file of the user's that is a link (a `.bib` shared between projects) stays a link:
+/// the text goes to the file it names. Under a project's `.spectrum` folder a link is replaced instead: those
+/// files are the app's own, and a cloned project can bring a link there to any file.
 pub fn write_atomic(path: &Path, data: &[u8]) -> Result<(), CoreError> {
     static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let own = path
+        .components()
+        .any(|c| c.as_os_str() == crate::project::APP_DIR);
+    // a link that leads nowhere is replaced, as before
+    let linked = if !own && path.is_symlink() {
+        fs::canonicalize(path).ok()
+    } else {
+        None
+    };
+    let path = linked.as_deref().unwrap_or(path);
     let dir = path.parent().unwrap_or(Path::new("."));
     fs::create_dir_all(dir).map_err(|e| CoreError::io("couldn't create", dir, e))?;
     let mut tmp_name = path.file_name().unwrap_or_default().to_os_string();
@@ -178,5 +190,26 @@ mod tests {
         write_atomic(&link, b"new").unwrap();
         assert_eq!(fs::read_to_string(&shared).unwrap(), "new");
         assert!(link.is_symlink());
+    }
+
+    /// The other half of core-04: the app's own files in a project are never written through a link (a cloned
+    /// project can hold `.spectrum/settings.json` as a link to any file), and a link to nothing is replaced.
+    #[cfg(unix)]
+    #[test]
+    fn the_apps_own_files_replace_a_link() {
+        use std::os::unix::fs::symlink;
+        let dir = tempfile::tempdir().unwrap();
+        let (outside, own) = (dir.path().join("outside.txt"), dir.path().join(".spectrum"));
+        fs::write(&outside, "the user's own").unwrap();
+        fs::create_dir_all(&own).unwrap();
+        symlink(&outside, own.join("settings.json")).unwrap();
+        write_atomic(&own.join("settings.json"), b"{}").unwrap();
+        assert_eq!(fs::read_to_string(&outside).unwrap(), "the user's own");
+        assert!(!own.join("settings.json").is_symlink());
+        let dangling = dir.path().join("gone.bib");
+        symlink(dir.path().join("nowhere.bib"), &dangling).unwrap();
+        write_atomic(&dangling, b"new").unwrap();
+        assert!(!dangling.is_symlink());
+        assert!(!dir.path().join("nowhere.bib").exists());
     }
 }

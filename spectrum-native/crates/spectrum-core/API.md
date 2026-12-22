@@ -49,7 +49,8 @@ the crate; the ledger links here.
 - `keystore`: `KeyStore<S: SecretStore>` (`store_keys`, `with_keys`, `held_values`, `hold_values`),
   `SystemSecretStore::new(&AppPaths)` (Keychain / DPAPI), `key_ref`, `ref_id`.
 - `write_atomic(path, bytes)`: a temp file in the same folder, then a rename, keeping the file's permissions (the
-  editor's saves use it).
+  editor's saves use it). A link stays a link and the bytes go to the file it names, except under a `.spectrum`
+  folder, where a link is replaced (the app's own files; a cloned project can bring a link to anything).
 - `secret()`: 32 bytes from the system's random source as hex (fin-d: the outside agents' bearer secret).
 
 ## Home's data, templates, Universe, imports (session 1d)
