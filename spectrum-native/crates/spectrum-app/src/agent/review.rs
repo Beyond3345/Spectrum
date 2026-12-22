@@ -99,11 +99,12 @@ impl AgentPanel {
         };
         let path = f.path.clone();
         let settled = hunks::settle(&f.review, choice);
+        let base = f.review.mine.concat();
         let left = Some((settled.original, settled.proposed));
         match settled.content {
             Some(content) => {
                 let every = Self::every_apply(cx);
-                self.write_change(path, Some(content), left, every, cx);
+                self.write_change(path, Some(content), base, left, every, cx);
             }
             None => self.settle_change(&path, left, cx),
         }
@@ -151,17 +152,17 @@ impl AgentPanel {
 
     /// A deletion, whole: to the Bin, or the file kept.
     fn settle_deletion(&mut self, file: usize, apply: bool, cx: &mut Context<Self>) {
-        let Some(path) = self
+        let Some((path, base)) = self
             .review
             .as_ref()
             .and_then(|r| r.files.get(file))
-            .map(|f| f.path.clone())
+            .map(|f| (f.path.clone(), f.review.mine.concat()))
         else {
             return;
         };
         if apply {
             let every = Self::every_apply(cx);
-            self.write_change(path, None, None, every, cx);
+            self.write_change(path, None, base, None, every, cx);
         } else {
             self.settle_change(&path, None, cx);
         }

@@ -376,15 +376,18 @@ the crate; the ledger links here.
 - `agent::AgentPanel::new(root, AgentContextFn, window, cx)`: `set_project`, `set_model(Arc<dyn Model>)` (tests),
   `set_toolchain`, `send_message(text)`, `set_message(text)` (Send to agent: the box filled, not sent), `attach(pictures)`,
   `stop`, `open_thread(id)`, `new_thread`, `thread()`, `tray()`, `reviewing()`, `open_review`, `apply_hunk(file, hunk,
-  lines)`, `reject_hunk`, `settle_all(apply)`, `applied(result)` (the workspace's answer to `Apply`), `refresh_tray`
-  (deferred), `offer_fix`, `dot() -> Option<Dot::{Running, Waiting, Review}>`. Emits `AgentPanelEvent::{ShowPdf,
-  OpenFile, ShowInstructions, Apply(ApplyRequest { writes: Vec<(path, Option<text>)>, checkpoint }), Restore(id),
-  AddTodos(texts), Changed}`. Turns run on Tokio (`agent/run.rs`); the conversation is kept an hour for Continue.
+  lines)`, `reject_hunk`, `settle_all(apply)`, `applied(result)` and `local_applied(result)` (the workspace's answer to
+  `Apply`, the second for a request with `local`), `refresh_tray` (deferred), `offer_fix`,
+  `dot() -> Option<Dot::{Running, Waiting, Review}>`. Emits `AgentPanelEvent::{ShowPdf, OpenFile, ShowInstructions,
+  Apply(ApplyRequest { writes: Vec<Write { path, content, base }>, bytes, checkpoint, local }), Restore(id),
+  AddTodos(texts), Changed}`. `Write::base` is the file's text the content was worked out from. Turns run on Tokio (`agent/run.rs`); the conversation is kept an hour for Continue.
 - Workspace: `agent()`, `agent_open()`, `set_agent_open`, `agent_dot`, `set_agent_model`, `send_to_agent(text, pictures)`;
-  action `spectrum::ToggleAgent` (the toolbar's Agent button, with its dot). The panel shows in the PDF's place. Apply:
-  save all → "Before AI changes" checkpoint (one per sitting, or each with `checkpointEveryApply`) → open files edited in
-  their editor (one undo step) and saved, others written atomically, deletions to the Bin → compile and Fix with AI per
-  `compileAfterApply` / `offerFixAfterApply`. Send to agent: Review rows, the PDF page menu, a to-do's ··· menu
+  action `spectrum::ToggleAgent` (the toolbar's Agent button, with its dot). The panel shows in the PDF's place. Apply
+  (one at a time, in the order asked): save all → "Before AI changes" checkpoint (one per sitting, or each with
+  `checkpointEveryApply`) → open files edited in their editor (one undo step) and saved, others written atomically,
+  deletions to the Bin → compile and Fix with AI per `compileAfterApply` / `offerFixAfterApply`. A file that is no
+  longer its `Write::base` gets the change moved onto its text as it is (`workspace/agent.rs` `onto`); where both
+  changed the same lines, or the file was to be deleted, nothing is written, a notice says so and the change stays. Send to agent: Review rows, the PDF page menu, a to-do's ··· menu
   (`TodosEvent::SendToAgent(id)`).
 - Tests: `agent/*/tests.rs`, `agent/run.rs`, `tests/agent.rs` (scripted model); snapshots `agent-{start,thread,review}-
   {default,narrow}-{light,dark}` (`SPECTRUM_SNAPSHOT_ONLY=agent`).

@@ -67,6 +67,9 @@ pub(super) struct LocalState {
     /// The changes under review, hunk by hunk, and whether this review wrote anything yet.
     pub(super) review: Option<Vec<super::local_review::LocalFile>>,
     pub(super) review_written: bool,
+    /// Applies the workspace hasn't answered yet, oldest first: the files each settles whole once written,
+    /// with the project's file as it then is.
+    pub(super) applying: std::collections::VecDeque<Vec<(String, Option<Vec<u8>>)>>,
     /// Applies this project's sessions left unfinished (AG32).
     pub(super) leftovers: Vec<super::local_recover::Leftover>,
     /// The hunk J and K move between in that review: (file, hunk) (AX3).

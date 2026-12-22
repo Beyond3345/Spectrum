@@ -387,9 +387,14 @@ fn text_typed_while_apply_makes_its_checkpoint_stays(cx: &mut TestAppContext) {
     t.cx.update(|_, cx| {
         panel.update(cx, |_, cx| {
             cx.emit(AgentPanelEvent::Apply(ApplyRequest {
-                writes: vec![("one.tex".into(), Some("one\nTWO\n".into()))],
+                writes: vec![crate::agent::Write {
+                    path: "one.tex".into(),
+                    content: Some("one\nTWO\n".into()),
+                    base: Some("one\ntwo\n".into()),
+                }],
                 bytes: Vec::new(),
                 checkpoint: true,
+                local: false,
             }));
         });
     });

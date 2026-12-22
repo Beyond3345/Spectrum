@@ -9,12 +9,13 @@ use std::path::Path;
 use std::sync::Arc;
 
 use gpui_kit::{
-    AppContext as _, Context, Entity, IntoElement, ParentElement, Styled, Subscription, Window,
-    div, prelude::*, px,
+    AppContext as _, Context, Entity, IntoElement, ParentElement, Styled, Subscription, Task,
+    Window, div, prelude::*, px,
 };
 use spectrum_ai::agent::{Model, Picture};
 use spectrum_compile::CompileStatus;
 use spectrum_core::todos::{Placement, TodoLink};
+use spectrum_editor::insert::change_between;
 use spectrum_editor::{EditKind, Transaction};
 use spectrum_theme::SpectrumTheme;
 use spectrum_ui::i18n::agents::Key as T;
@@ -25,7 +26,7 @@ use super::compile::slashed;
 use crate::actions::ToggleAgent;
 use crate::agent::handoff::{Located, located_prompt, page_prompt};
 use crate::agent::thread::CheckpointMark;
-use crate::agent::{AgentContext, AgentPanel, AgentPanelEvent, ApplyRequest, Dot};
+use crate::agent::{AgentContext, AgentPanel, AgentPanelEvent, ApplyRequest, Dot, Write, hunks};
 
 const CHECKPOINT_LABEL: &str = "Before AI changes";
 
@@ -34,6 +35,8 @@ pub(super) struct Agent {
     pub open: bool,
     /// The compile after an apply, watched for Fix with AI.
     fix_watch: Option<Subscription>,
+    /// The apply being written, and those waiting behind it.
+    applying: Task<()>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -161,6 +164,7 @@ impl WorkspaceView {
             panel,
             open: false,
             fix_watch: None,
+            applying: Task::ready(()),
             _subscriptions: vec![subscription],
         });
     }
@@ -248,13 +252,22 @@ impl WorkspaceView {
     }
 
     /// Saves the open files, then the checkpoint asked for, then writes: open files change in their editor
-    /// (one undo step) and are saved, others are written atomically, deletions go to the Bin.
+    /// (one undo step) and are saved, others are written atomically, deletions go to the Bin. One apply at a
+    /// time, in the order asked, as a second one may be worked out from the first one's text.
     fn apply_agent(&mut self, request: ApplyRequest, window: &mut Window, cx: &mut Context<Self>) {
-        let saved = self.save_all(window, cx);
-        let root = self.root.clone();
-        cx.spawn_in(window, async move |this, cx| {
+        let Some(agent) = &mut self.agent else {
+            return;
+        };
+        let before = std::mem::replace(&mut agent.applying, Task::ready(()));
+        let (root, local) = (self.root.clone(), request.local);
+        let apply = cx.spawn_in(window, async move |this, cx| {
+            before.await;
+            let Ok(saved) = this.update_in(cx, WorkspaceView::save_all) else {
+                return;
+            };
             saved.await;
-            let mark = if request.checkpoint {
+            let mut mark = None;
+            if request.checkpoint {
                 let root = root.clone();
                 let made = cx
                     .background_executor()
@@ -267,102 +280,120 @@ impl WorkspaceView {
                     })
                     .await;
                 match made {
-                    Ok(created) => Some(CheckpointMark {
-                        id: created.checkpoint.id,
-                        number: created.checkpoint.number,
-                        label: created.checkpoint.label,
-                        created_at: created.checkpoint.created_at,
-                    }),
+                    Ok(created) => {
+                        mark = Some(CheckpointMark {
+                            id: created.checkpoint.id,
+                            number: created.checkpoint.number,
+                            label: created.checkpoint.label,
+                            created_at: created.checkpoint.created_at,
+                        });
+                    }
                     Err(err) => {
                         // 2.8 applied nothing without its checkpoint
                         let _ = this.update_in(cx, |this, window, cx| {
                             show_notice(window, cx, &err.notice(), Tone::Error);
-                            this.agent_applied(Err(err.to_string()), cx);
+                            this.agent_applied(local, Err(err.to_string()), cx);
                         });
                         return;
                     }
                 }
-            } else {
-                None
-            };
-            let Ok(disk) = this.update_in(cx, |this, _, cx| this.write_open_docs(&request.writes, cx))
-            else {
-                return;
-            };
-            let disk = disk
-                .into_iter()
-                .map(|(path, text)| (path, text.map(String::into_bytes)))
-                .chain(request.bytes.into_iter().map(|(path, b)| (path, Some(b))))
-                .collect();
-            let root2 = root.clone();
+            }
             let locale = cx
                 .update(|_, cx| spectrum_ui::locale(cx))
                 .unwrap_or_default();
-            let written = cx
-                .background_executor()
-                .spawn(async move { write_closed(&root2, disk, locale) })
-                .await;
-            let _ = this.update_in(cx, |this, window, cx| {
-                if let Err(err) = written {
+            let Ok(open) = this.update_in(cx, |this, _, cx| this.write_open_docs(&request.writes, locale, cx))
+            else {
+                return;
+            };
+            let written = match open {
+                Ok(disk) => {
+                    cx.background_executor()
+                        .spawn(async move { write_closed(&root, disk, request.bytes, locale) })
+                        .await
+                }
+                Err(err) => Err(err),
+            };
+            if let Err(err) = written {
+                let _ = this.update_in(cx, |this, window, cx| {
                     tracing::warn!(title = %err.title, detail = %err.detail, "agent change not written");
                     show_notice(window, cx, &err, Tone::Error);
-                    this.agent_applied(Err(err.detail.clone()), cx);
-                    return;
+                    this.agent_applied(local, Err(err.detail.clone()), cx);
+                });
+                return;
+            }
+            let Ok(flushed) = this.update_in(cx, WorkspaceView::save_all) else {
+                return;
+            };
+            flushed.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.agent_applied(local, Ok(mark), cx);
+                this.refresh(window, cx);
+                if this.settings.compile_after_apply {
+                    this.compile(true, window, cx);
+                    if this.settings.offer_fix_after_apply {
+                        this.watch_agent_fix(window, cx);
+                    }
                 }
-                let flushed = this.save_all(window, cx);
-                cx.spawn_in(window, async move |this, cx| {
-                    flushed.await;
-                    let _ = this.update_in(cx, |this, window, cx| {
-                        this.agent_applied(Ok(mark), cx);
-                        this.refresh(window, cx);
-                        if this.settings.compile_after_apply {
-                            this.compile(true, window, cx);
-                            if this.settings.offer_fix_after_apply {
-                                this.watch_agent_fix(window, cx);
-                            }
-                        }
-                    });
-                })
-                .detach();
             });
-        })
-        .detach();
+        });
+        if let Some(agent) = &mut self.agent {
+            agent.applying = apply;
+        }
     }
 
     fn agent_applied(
         &mut self,
+        local: bool,
         result: Result<Option<CheckpointMark>, String>,
         cx: &mut Context<Self>,
     ) {
         if let Some(a) = &self.agent {
-            a.panel.update(cx, |p, cx| p.applied(result, cx));
+            a.panel.update(cx, |p, cx| {
+                if local {
+                    p.local_applied(result.map(drop), cx);
+                } else {
+                    p.applied(result, cx);
+                }
+            });
         }
     }
 
-    /// Writes into the open files' editors; returns the rest for the disk.
+    /// Writes into the open files' editors, each change moved onto the text as it is now; returns the rest
+    /// for the disk. Nothing is written when an open file's change no longer fits.
     fn write_open_docs(
         &mut self,
-        writes: &[(String, Option<String>)],
+        writes: &[Write],
+        locale: spectrum_ui::Locale,
         cx: &mut Context<Self>,
-    ) -> Vec<(String, Option<String>)> {
+    ) -> Result<Vec<Write>, spectrum_core::UserNotice> {
         let mut disk = Vec::new();
-        for (path, content) in writes {
-            match (content, self.doc_index(Path::new(path))) {
-                (Some(text), Some(ix)) if !self.docs[ix].deleted => {
-                    let editor = self.docs[ix].editor.clone();
-                    editor.update(cx, |editor, cx| {
-                        let len = editor.document().read(cx).buffer().len();
-                        editor.edit(
-                            Transaction::new(vec![spectrum_editor::Edit::new(0..len, text)])
-                                .with_kind(EditKind::Other),
-                            cx,
-                        );
-                    });
+        let mut edits = Vec::new();
+        for write in writes {
+            let ix = self.doc_index(Path::new(&write.path));
+            match ix.filter(|&ix| write.content.is_some() && !self.docs[ix].deleted) {
+                Some(ix) => {
+                    let now = self.docs[ix].document.read(cx).buffer().text();
+                    let text = onto(write, Some(&now), locale)?.unwrap_or_default();
+                    edits.push((ix, now, text));
                 }
-                _ => disk.push((path.clone(), content.clone())),
+                None => disk.push(write.clone()),
             }
         }
-        disk
+        for (ix, now, text) in edits {
+            if text == now {
+                continue;
+            }
+            // only what differs is replaced, so marks and the cursor outside it stay
+            let (range, insert) = change_between(&now, &text);
+            self.docs[ix].editor.clone().update(cx, |editor, cx| {
+                editor.edit(
+                    Transaction::new(vec![spectrum_editor::Edit::new(range, &insert)])
+                        .with_kind(EditKind::Other),
+                    cx,
+                );
+            });
+        }
+        Ok(disk)
     }
 
     /// Offers Fix with AI in the agent if the compile just started fails (AG30).
@@ -694,30 +725,117 @@ fn page_png_blocking(pdf: &Path, page: usize) -> Option<Vec<u8>> {
     futures::executor::block_on(handle).ok()?.ok()
 }
 
-/// Writes closed files atomically and moves deletions to the Bin; stops at the first failure.
+/// What to write for `write` when the file holds `now` (`None`: no file): its content as it is while the file
+/// is still the text the change was worked out from, else the change moved onto `now`. Refused where both
+/// changed the same lines, and for a file to delete that has changed.
+fn onto(
+    write: &Write,
+    now: Option<&str>,
+    locale: spectrum_ui::Locale,
+) -> Result<Option<String>, spectrum_core::UserNotice> {
+    use spectrum_ui::Message as _;
+    let now = now.unwrap_or_default();
+    let (Some(base), content) = (&write.base, &write.content) else {
+        return Ok(write.content.clone());
+    };
+    if base == now {
+        return Ok(content.clone());
+    }
+    let moved = content.as_ref().and_then(|content| {
+        let review = hunks::review(base, now, content);
+        (review.hunks.iter().all(|h| h.base.is_none())).then(|| hunks::target(&review))
+    });
+    match moved {
+        Some(text) => Ok(Some(text)),
+        None => Err(spectrum_core::UserNotice::new(
+            T::PartChanged.text(locale),
+            write.path.clone(),
+        )),
+    }
+}
+
+/// Writes closed files atomically, each read first so its change lands on the text it holds now, and moves
+/// deletions to the Bin; stops at the first failure.
 fn write_closed(
     root: &Path,
-    writes: Vec<(String, Option<Vec<u8>>)>,
+    writes: Vec<Write>,
+    bytes: Vec<(String, Vec<u8>)>,
     locale: spectrum_ui::Locale,
 ) -> Result<(), spectrum_core::UserNotice> {
     use spectrum_ui::Message as _;
-    for (path, content) in writes {
-        let rel = Path::new(&path);
-        match content {
-            Some(bytes) => {
-                let abs = crate::file_ops::editable(root, rel)?;
-                if let Some(dir) = abs.parent() {
-                    std::fs::create_dir_all(dir).map_err(|e| {
-                        spectrum_core::UserNotice::new(
-                            T::CouldNotWrite.fill(locale, &[("path", &path)]),
-                            e.to_string(),
-                        )
-                    })?;
-                }
-                spectrum_core::write_atomic(&abs, &bytes).map_err(|e| e.notice())?;
-            }
-            None => crate::file_ops::move_to_bin(root, rel)?,
+    let changed =
+        |path: &str| spectrum_core::UserNotice::new(T::PartChanged.text(locale), path.to_owned());
+    let put = |path: &str, bytes: &[u8]| {
+        let abs = crate::file_ops::editable(root, Path::new(path))?;
+        if let Some(dir) = abs.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| {
+                spectrum_core::UserNotice::new(
+                    T::CouldNotWrite.fill(locale, &[("path", &path)]),
+                    e.to_string(),
+                )
+            })?;
+        }
+        spectrum_core::write_atomic(&abs, bytes).map_err(|e| e.notice())
+    };
+    for write in writes {
+        let abs = crate::file_ops::editable(root, Path::new(&write.path))?;
+        let now = match std::fs::read(&abs).map(String::from_utf8) {
+            Ok(Ok(text)) => Some(text),
+            // no longer text: a change worked out from text leaves it as it is
+            Ok(Err(_)) if write.base.is_some() => return Err(changed(&write.path)),
+            _ => None,
+        };
+        match onto(&write, now.as_deref(), locale)? {
+            Some(text) if now.as_deref() == Some(text.as_str()) => {}
+            Some(text) => put(&write.path, text.as_bytes())?,
+            None => crate::file_ops::move_to_bin(root, Path::new(&write.path))?,
         }
     }
+    for (path, bytes) in bytes {
+        put(&path, &bytes)?;
+    }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_change_lands_on_the_file_as_it_is_now_or_not_at_all() {
+        let locale = spectrum_ui::Locale::EnAu;
+        let write = |content: Option<&str>, base: Option<&str>| Write {
+            path: "a.tex".into(),
+            content: content.map(str::to_owned),
+            base: base.map(str::to_owned),
+        };
+        let change = write(Some("one\nTWO\n"), Some("one\ntwo\n"));
+        let moved = |w: &Write, now| onto(w, now, locale).ok().flatten();
+        assert_eq!(
+            moved(&change, Some("one\ntwo\n")).as_deref(),
+            Some("one\nTWO\n")
+        );
+        // typed elsewhere since: kept
+        assert_eq!(
+            moved(&change, Some("mine\none\ntwo\n")).as_deref(),
+            Some("mine\none\nTWO\n")
+        );
+        // the same line changed since, or the file gone: nothing to write
+        assert!(onto(&change, Some("one\nmine\n"), locale).is_err());
+        assert!(onto(&change, None, locale).is_err());
+        // a new file where one has appeared meanwhile
+        assert!(onto(&write(Some("x\n"), Some("")), Some("theirs\n"), locale).is_err());
+        assert_eq!(
+            moved(&write(Some("x\n"), Some("")), None).as_deref(),
+            Some("x\n")
+        );
+        // a deletion only of the file as it was shown
+        assert_eq!(
+            onto(&write(None, Some("old\n")), Some("old\n"), locale),
+            Ok(None)
+        );
+        assert!(onto(&write(None, Some("old\n")), Some("old\nmore\n"), locale).is_err());
+        // not compared
+        assert_eq!(onto(&write(None, None), Some("any"), locale), Ok(None));
+    }
 }

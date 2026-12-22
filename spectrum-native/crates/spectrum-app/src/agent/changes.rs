@@ -4,7 +4,7 @@
 use gpui_kit::{App, AppContext as _, Context, Window};
 
 use super::hunks::Sitting;
-use super::panel::{AgentPanel, AgentPanelEvent, ApplyRequest};
+use super::panel::{AgentPanel, AgentPanelEvent, ApplyRequest, Write};
 use super::thread::{self, ChangeStatus, CheckpointMark, Meta};
 use super::tray::{self, TrayChange};
 
@@ -116,6 +116,8 @@ impl AgentPanel {
         }
         self.sitting = Sitting::default();
         self.review = Some(super::review::ReviewState::new(&self.tray, cx));
+        // the tray was read when the turn ended: the review follows the files as they are now
+        self.refresh_tray(cx);
         window.focus(&self.focus_handle, cx);
         cx.notify();
     }
@@ -126,12 +128,14 @@ impl AgentPanel {
         cx.notify();
     }
 
-    /// Writes a file's settled change (`content`; `None` with `delete` sends the file to the Bin), keeping
-    /// what is left of the change (`left`: original and proposed) once the workspace has written it.
+    /// Writes a file's settled change (`content`, worked out from the file as `base`; `None` sends the file
+    /// to the Bin), keeping what is left of the change (`left`: original and proposed) once the workspace
+    /// has written it.
     pub(super) fn write_change(
         &mut self,
         path: String,
         content: Option<String>,
+        base: String,
         left: Option<(String, String)>,
         every: bool,
         cx: &mut Context<Self>,
@@ -142,9 +146,14 @@ impl AgentPanel {
         let checkpoint = self.sitting.due(every);
         self.applying = Some((vec![path.clone()], left));
         cx.emit(AgentPanelEvent::Apply(ApplyRequest {
-            writes: vec![(path, content)],
+            writes: vec![Write {
+                path,
+                content,
+                base: Some(base),
+            }],
             bytes: Vec::new(),
             checkpoint,
+            local: false,
         }));
     }
 
@@ -232,10 +241,12 @@ impl AgentPanel {
         let writes = self
             .tray
             .iter()
-            .map(|c| {
-                let content = (c.kind != tray::ChangeKind::Deleted)
-                    .then(|| super::hunks::target(&c.review()));
-                (c.path.clone(), content)
+            .map(|c| Write {
+                path: c.path.clone(),
+                content: (c.kind != tray::ChangeKind::Deleted)
+                    .then(|| super::hunks::target(&c.review())),
+                // the tray's copy may be old by now: the workspace compares it with the file as it writes
+                base: Some(c.current.clone().unwrap_or_default()),
             })
             .collect();
         let every = Self::every_apply(cx);
@@ -247,6 +258,7 @@ impl AgentPanel {
             writes,
             bytes: Vec::new(),
             checkpoint,
+            local: false,
         }));
     }
 

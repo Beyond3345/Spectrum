@@ -60,14 +60,28 @@ pub enum Dot {
     Review,
 }
 
-/// Files to write for an apply: `None` moves the file to the Bin.
+/// One file of an apply.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Write {
+    pub path: String,
+    /// `None` moves the file to the Bin.
+    pub content: Option<String>,
+    /// The file's text `content` was worked out from ("" for no file). A file that differs from it by the
+    /// time of the write gets the change moved onto its text as it is then; where both changed the same
+    /// lines, or the file is to go to the Bin, nothing is written. `None`: not compared (a binary file).
+    pub base: Option<String>,
+}
+
+/// Files to write for an apply.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ApplyRequest {
-    pub writes: Vec<(String, Option<String>)>,
+    pub writes: Vec<Write>,
     /// Files written whole as they are (a local agent's binary files), never open in an editor.
     pub bytes: Vec<(String, Vec<u8>)>,
     /// Save a "Before AI changes" checkpoint first (one per review sitting, or each time).
     pub checkpoint: bool,
+    /// A local agent's: its review hears how the apply went.
+    pub local: bool,
 }
 
 pub enum AgentPanelEvent {

@@ -13,7 +13,7 @@ use spectrum_ui::i18n::agents::Key as T;
 use spectrum_ui::{tr, tr_fill};
 
 use super::hunks::{self, Choice};
-use super::panel::{AgentPanel, AgentPanelEvent, ApplyRequest};
+use super::panel::{AgentPanel, AgentPanelEvent, ApplyRequest, Write};
 use super::transcript::Item;
 use super::view::{Tone, button};
 
@@ -30,6 +30,13 @@ pub struct LocalFile {
 }
 
 impl LocalFile {
+    /// What a write of this file was worked out from: its text as the review has it (a binary file isn't compared).
+    fn base(&self) -> Option<String> {
+        self.binary
+            .is_none()
+            .then(|| self.current.clone().unwrap_or_default())
+    }
+
     fn review(&self) -> hunks::Review {
         hunks::review(
             &self.original,
@@ -93,14 +100,18 @@ pub fn choose(
 }
 
 impl AgentPanel {
-    /// Review: the changes taken apart, the project's files read off the UI thread.
+    /// Review: the changes taken apart, against the open files' text, the others read off the UI thread.
     pub(super) fn local_review_open(&mut self, cx: &mut Context<Self>) {
         let changes = self.local.changes.clone();
+        let texts = (self.context)(cx).open_texts;
         let root = self.root.clone();
         cx.spawn(async move |this, cx| {
             let files = cx
                 .background_spawn(async move {
-                    files_of(&changes, |rel| std::fs::read_to_string(root.join(rel)).ok())
+                    files_of(&changes, |rel| {
+                        let open = texts.get(rel).cloned();
+                        open.or_else(|| std::fs::read_to_string(root.join(rel)).ok())
+                    })
                 })
                 .await;
             let _ = this.update(cx, |this, cx| {
@@ -118,7 +129,7 @@ impl AgentPanel {
         self.local_review_open(cx);
     }
 
-    /// Writes what a choice gave, then makes a file settled whole the base of the agent's copy.
+    /// Writes what a choice gave; a file settled whole becomes the base of the agent's copy, once written.
     #[allow(
         clippy::option_option,
         reason = "nothing to write, a file to write, or a deletion"
@@ -133,43 +144,92 @@ impl AgentPanel {
         let Some(file) = self.local.review.as_ref().and_then(|f| f.get(ix)).cloned() else {
             return;
         };
-        if let Some(content) = &write {
-            self.local_write(vec![(file.path.clone(), content.clone())], Vec::new(), cx);
-        }
-        if let Some(left) = left {
-            if let Some(files) = &mut self.local.review {
-                files[ix] = left;
+        let whole = left.is_none();
+        // the review goes on from the choice at once; the change itself stays until it is written
+        if let Some(files) = &mut self.local.review {
+            match left {
+                Some(left) => files[ix] = left,
+                None => drop(files.remove(ix)),
             }
-            cx.notify();
-        } else {
-            // the copy's base: the file as the project holds it now
-            let now = match write {
-                Some(content) => content,
-                None => file.current,
-            };
-            self.local_done(&file.path, now.map(String::into_bytes), cx);
         }
+        match write {
+            Some(content) => {
+                // the copy's base: the file as the project holds it now
+                let now = content.clone().map(String::into_bytes);
+                let settled = whole.then(|| (file.path.clone(), now));
+                let write = Write {
+                    base: file.base(),
+                    path: file.path,
+                    content,
+                };
+                self.local_write(vec![write], Vec::new(), settled.into_iter().collect(), cx);
+            }
+            None if whole => {
+                self.local_done(&file.path, file.current.map(String::into_bytes), cx);
+            }
+            None => {}
+        }
+        cx.notify();
+    }
+
+    /// The workspace wrote (or didn't write) the oldest apply still waiting.
+    pub fn local_applied(&mut self, result: Result<(), String>, cx: &mut Context<Self>) {
+        let Some(settled) = self.local.applying.pop_front() else {
+            return;
+        };
+        match result {
+            Ok(()) => {
+                for (path, now) in settled {
+                    self.local_done(&path, now, cx);
+                }
+            }
+            Err(err) => {
+                tracing::warn!(%err, "change not applied");
+                // the changes stay, the next write saves its checkpoint again, and an open review is read
+                // again from the files as they are
+                self.local.review_written = false;
+                if self.local.review.is_some() {
+                    self.local_review_open(cx);
+                }
+            }
+        }
+        cx.notify();
     }
 
     /// Apply all: the turn's changes through the workspace, which saves a checkpoint first; a binary file's bytes
     /// read off the UI thread first, each checked as the engine checks them. What was applied becomes the base of
     /// the agent's copy (AG34).
     pub(super) fn local_apply(&mut self, cx: &mut Context<Self>) {
+        // one Apply all at a time: the changes stay listed until the workspace has written them
+        if !self.local.applying.is_empty() {
+            return;
+        }
         self.local.review = None;
-        let (binary, text): (Vec<Change>, Vec<Change>) = std::mem::take(&mut self.local.changes)
-            .into_iter()
+        let (binary, text): (Vec<Change>, Vec<Change>) = self
+            .local
+            .changes
+            .iter()
+            .cloned()
             .partition(|c| c.binary && c.kind != ChangeKind::Deleted);
-        let mut writes: Vec<(String, Option<String>)> = text
+        let mut writes: Vec<Write> = text
             .into_iter()
-            .filter_map(|c| match (c.kind, c.proposed) {
-                (ChangeKind::Deleted, _) => Some((c.path, None)),
-                (_, Some(text)) => Some((c.path, Some(text))),
-                _ => None,
+            .filter_map(|c| {
+                let content = match (c.kind, c.proposed) {
+                    (ChangeKind::Deleted, _) => None,
+                    (_, Some(text)) => Some(text),
+                    _ => return None,
+                };
+                // the agent started from `original`: what was typed or synced since is kept by the workspace
+                let base = (!c.binary).then(|| c.original.unwrap_or_default());
+                Some(Write {
+                    path: c.path,
+                    content,
+                    base,
+                })
             })
             .collect();
         let session = self.local_session().filter(|_| !binary.is_empty());
         let Some(session) = session else {
-            self.local.changes.extend(binary);
             self.local_apply_writes(writes, Vec::new(), cx);
             return;
         };
@@ -188,20 +248,20 @@ impl AgentPanel {
             .await
         });
         cx.spawn(async move |this, cx| {
-            let Ok(Ok(read)) = read.await else {
-                return;
-            };
+            // nothing read: the text changes are still applied, the binary files stay listed
+            let read = read.await.ok().and_then(Result::ok).unwrap_or_default();
             let _ = this.update(cx, |this, cx| {
                 let mut bytes = Vec::new();
                 for (change, read) in read {
                     match read {
                         Ok(Some(b)) => bytes.push((change.path, b)),
-                        Ok(None) => writes.push((change.path, None)),
+                        Ok(None) => writes.push(Write {
+                            path: change.path,
+                            content: None,
+                            base: None,
+                        }),
                         // left to review
-                        Err(text) => {
-                            this.local.items.push(Item::Notice { text, error: true });
-                            this.local.changes.push(change);
-                        }
+                        Err(text) => this.local.items.push(Item::Notice { text, error: true }),
                     }
                 }
                 this.local_apply_writes(writes, bytes, cx);
@@ -212,47 +272,45 @@ impl AgentPanel {
 
     fn local_apply_writes(
         &mut self,
-        writes: Vec<(String, Option<String>)>,
+        writes: Vec<Write>,
         bytes: Vec<(String, Vec<u8>)>,
         cx: &mut Context<Self>,
     ) {
         if !(writes.is_empty() && bytes.is_empty()) {
-            if let Some(session) = self.local_session() {
-                let settled: Vec<(String, Option<Vec<u8>>)> = writes
-                    .iter()
-                    .map(|(p, t)| (p.clone(), t.clone().map(String::into_bytes)))
-                    .chain(bytes.iter().map(|(p, b)| (p.clone(), Some(b.clone()))))
-                    .collect();
-                cx.background_spawn(crate::runtime::spawn_tokio(async move {
-                    let s = session.lock().await;
-                    for (path, now) in settled {
-                        let _ = s.settle(&path, now).await;
-                    }
-                }))
-                .detach();
-            }
+            // settled once written: a failed write leaves them listed
+            let settled = writes
+                .iter()
+                .map(|w| (w.path.clone(), w.content.clone().map(String::into_bytes)))
+                .chain(bytes.iter().map(|(p, b)| (p.clone(), Some(b.clone()))))
+                .collect();
+            self.local.applying.push_back(settled);
             cx.emit(AgentPanelEvent::Apply(ApplyRequest {
                 writes,
                 bytes,
                 checkpoint: true,
+                local: true,
             }));
         }
         cx.notify();
     }
 
-    /// Writes through the workspace, a checkpoint before this review's first write.
+    /// Writes through the workspace, a checkpoint before this review's first write; `settled`: the files this
+    /// settles whole, each with the project's file as it then is.
     fn local_write(
         &mut self,
-        writes: Vec<(String, Option<String>)>,
+        writes: Vec<Write>,
         bytes: Vec<(String, Vec<u8>)>,
+        settled: Vec<(String, Option<Vec<u8>>)>,
         cx: &mut Context<Self>,
     ) {
         let checkpoint = !self.local.review_written;
         self.local.review_written = true;
+        self.local.applying.push_back(settled);
         cx.emit(AgentPanelEvent::Apply(ApplyRequest {
             writes,
             bytes,
             checkpoint,
+            local: true,
         }));
     }
 
@@ -305,16 +363,25 @@ impl AgentPanel {
                 Err(e) => Err(e.to_string()),
             };
             let _ = this.update(cx, |this, cx| match read {
-                Ok(bytes) => {
-                    if apply {
-                        let (writes, bytes) = match &bytes {
-                            Some(b) => (Vec::new(), vec![(path.clone(), b.clone())]),
-                            None => (vec![(path.clone(), None)], Vec::new()),
-                        };
-                        this.local_write(writes, bytes, cx);
+                Ok(bytes) if apply => {
+                    let (writes, files) = match &bytes {
+                        Some(b) => (Vec::new(), vec![(path.clone(), b.clone())]),
+                        None => (
+                            vec![Write {
+                                path: path.clone(),
+                                content: None,
+                                base: None,
+                            }],
+                            Vec::new(),
+                        ),
+                    };
+                    if let Some(files) = &mut this.local.review {
+                        files.retain(|f| f.path != path);
                     }
-                    this.local_done(&path, bytes, cx);
+                    this.local_write(writes, files, vec![(path, bytes)], cx);
+                    cx.notify();
                 }
+                Ok(bytes) => this.local_done(&path, bytes, cx),
                 Err(text) => {
                     this.local.items.push(Item::Notice { text, error: true });
                     cx.notify();

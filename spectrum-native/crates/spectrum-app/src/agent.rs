@@ -28,4 +28,6 @@ mod view;
 
 pub(crate) use panel::{effort_of, effort_word};
 
-pub use panel::{AgentContext, AgentContextFn, AgentPanel, AgentPanelEvent, ApplyRequest, Dot};
+pub use panel::{
+    AgentContext, AgentContextFn, AgentPanel, AgentPanelEvent, ApplyRequest, Dot, Write,
+};
