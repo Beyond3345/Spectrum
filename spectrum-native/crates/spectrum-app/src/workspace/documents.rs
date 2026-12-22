@@ -12,6 +12,7 @@ use spectrum_core::watcher::FsEvent;
 use spectrum_editor::{
     DocumentEvent, Edit, EditorView, Language, SelectionSet, SharedDocument, Transaction,
 };
+use spectrum_i18n::settings::Key as S;
 use spectrum_i18n::shell::Key as K;
 use spectrum_ui::{Tone, show_notice, tr, tr_fill};
 use std::hash::{Hash, Hasher};
@@ -409,12 +410,18 @@ impl WorkspaceView {
     }
 
     /// Writes every changed open file now, on this thread (quitting, leaving the project: session
-    /// 10a), not ones deleted outside. Returns the files that couldn't be written, with why.
+    /// 10a). Returns the files that aren't saved, with why: ones that couldn't be written, and ones
+    /// deleted outside, which only Save puts back.
     pub fn flush_now(&mut self, cx: &mut Context<Self>) -> Vec<(PathBuf, String)> {
         let mut failed = Vec::new();
+        let deleted = tr(cx, K::TabDeleted);
         for doc in &mut self.docs {
             let state = doc.document.read(cx);
-            if doc.deleted || !state.document().is_dirty() {
+            if !state.document().is_dirty() {
+                continue;
+            }
+            if doc.deleted {
+                failed.push((doc.rel.clone(), deleted.to_owned()));
                 continue;
             }
             let text = state.buffer().file_text();
@@ -435,11 +442,36 @@ impl WorkspaceView {
             return;
         };
         let doc = &self.docs[ix];
-        if doc.deleted || !doc.document.read(cx).document().is_dirty() {
+        if !doc.document.read(cx).document().is_dirty() {
             self.drop_doc(ix, window, cx);
             return;
         }
         let document = doc.document.downgrade();
+        if doc.deleted {
+            // nothing on disk has its text: closing asks first (Save, which puts it back, is ⌘S)
+            let this = cx.entity().downgrade();
+            let title = tr_fill(cx, K::DeletedOutside, &[("name", &name_of(&doc.rel))]);
+            let (detail, button) = (tr(cx, S::SkDiscardDetail), tr(cx, S::SkDiscard));
+            spectrum_ui::confirm(
+                window,
+                cx,
+                title,
+                detail.to_owned(),
+                button.to_owned(),
+                move |window, cx| {
+                    let _ = this.update(cx, |this, cx| {
+                        let ix = this
+                            .docs
+                            .iter()
+                            .position(|d| d.document.downgrade() == document);
+                        if let Some(ix) = ix {
+                            this.drop_doc(ix, window, cx);
+                        }
+                    });
+                },
+            );
+            return;
+        }
         let save = self.save(ix, window, cx);
         cx.spawn_in(window, async move |this, cx| {
             if !save.await {
