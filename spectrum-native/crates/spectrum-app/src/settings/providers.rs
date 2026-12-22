@@ -396,13 +396,13 @@ pub fn connect(s: &mut AppSettings, next: Option<&'static Preset>) {
 /// The card a provider gets while it is being connected, before it has a key.
 pub fn draft(s: &AppSettings, next: Option<&'static Preset>) -> Connection {
     let id = next.map_or(CUSTOM, |p| p.id).to_owned();
-    let endpoint = next.map_or_else(String::new, |p| {
-        s.provider_saved
-            .get(p.id)
-            .map(|k| k.endpoint.clone())
-            .filter(|e| !e.is_empty())
-            .unwrap_or_else(|| p.endpoint.to_owned())
-    });
+    // the address already typed (another server's too), else the provider's own
+    let endpoint = s
+        .provider_saved
+        .get(&id)
+        .map(|k| k.endpoint.clone())
+        .filter(|e| !e.is_empty())
+        .unwrap_or_else(|| next.map_or_else(String::new, |p| p.endpoint.to_owned()));
     Connection {
         at: format!("saved:{id}"),
         id,
@@ -410,6 +410,21 @@ pub fn draft(s: &AppSettings, next: Option<&'static Preset>) -> Connection {
         key: String::new(),
         uses: Vec::new(),
     }
+}
+
+/// A card's connection as the settings have it now. A field keeps the one it was drawn with, and its address or
+/// region may have changed since: what is typed next goes with the address the card shows.
+pub fn now(s: &AppSettings, drawn: &Connection) -> Connection {
+    connections(s)
+        .into_iter()
+        .find(|c| c.at == drawn.at)
+        .unwrap_or_else(|| {
+            if drawn.at.starts_with("saved:") {
+                draft(s, drawn.preset())
+            } else {
+                drawn.clone()
+            }
+        })
 }
 
 /// Whether a key entered for the address `from` must stay behind when the address becomes `to`:
@@ -838,13 +853,15 @@ mod tests {
         connect(&mut s, None);
         let drawn = connections(&s)[0].clone();
         set_creds(&mut s, &drawn, Some("https://a.host/v1"), None);
-        set_creds(&mut s, &drawn, None, Some("spectrum-key:a"));
+        let card = now(&s, &drawn);
+        set_creds(&mut s, &card, None, Some("spectrum-key:a"));
         let first = connections(&s)[0].clone();
         // 2: a second provider
         let mut s = openai_key();
         let drawn = draft(&s, None);
         set_creds(&mut s, &drawn, Some("https://a.host/v1"), None);
-        set_creds(&mut s, &drawn, None, Some("spectrum-key:a"));
+        let card = now(&s, &drawn);
+        set_creds(&mut s, &card, None, Some("spectrum-key:a"));
         let second = connections(&s)
             .into_iter()
             .find(|c| c.id == CUSTOM)
@@ -855,6 +872,23 @@ mod tests {
                 (second.endpoint.as_str(), second.key.as_str())
             ],
             [("https://a.host/v1", "spectrum-key:a"); 2]
+        );
+        // 3: a region chosen, then the key
+        let regional = spectrum_ai::presets()
+            .iter()
+            .find(|p| !p.regions.is_empty() && p.id != "openai");
+        assert!(regional.is_some(), "a provider with regions");
+        let Some(p) = regional else { return };
+        let region = p.regions[0].endpoint;
+        let mut s = openai_key();
+        let drawn = draft(&s, Some(p));
+        set_creds(&mut s, &drawn, Some(region), None);
+        let card = now(&s, &drawn);
+        set_creds(&mut s, &card, None, Some("spectrum-key:a"));
+        let saved = &s.provider_saved[p.id];
+        assert_eq!(
+            (saved.endpoint.as_str(), saved.key.as_str()),
+            (region, "spectrum-key:a")
         );
     }
 }

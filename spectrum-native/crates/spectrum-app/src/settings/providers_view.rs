@@ -524,7 +524,11 @@ impl SettingsView {
                       text: String,
                       window: &mut Window,
                       cx: &mut Context<Self>| {
-                    let target = target.clone();
+                    // left empty on the way to the address: the card stays
+                    if text.trim().is_empty() {
+                        return;
+                    }
+                    let target = providers::now(&v.settings, &target);
                     save_key(
                         v,
                         text,
@@ -570,6 +574,7 @@ impl SettingsView {
             let values: Vec<String> = options.iter().map(|(e, _)| e.clone()).collect();
             let this = cx.entity().downgrade();
             let target = conn.clone();
+            let address = format!("provider-endpoint-{ix}");
             out = out.child(setting_row(
                 theme,
                 tr(cx, S::Region),
@@ -582,8 +587,10 @@ impl SettingsView {
                     selected,
                     move |i, _, cx: &mut App| {
                         if let Some(e) = values.get(i).cloned() {
-                            let target = target.clone();
                             let _ = this.update(cx, |v, cx| {
+                                let target = providers::now(&v.settings, &target);
+                                // it shows the address, which is the region's from now on
+                                v.forget_fields(&address);
                                 v.change(
                                     move |s| providers::set_creds(s, &target, Some(&e), None),
                                     cx,
@@ -597,8 +604,8 @@ impl SettingsView {
         let target = conn.clone();
         let commit = Rc::new(
             move |v: &mut SettingsView, text: String, _: &mut Window, cx: &mut Context<Self>| {
+                let target = providers::now(&v.settings, &target);
                 if text.trim() != target.endpoint {
-                    let target = target.clone();
                     v.change(
                         move |s| providers::set_creds(s, &target, Some(text.trim()), None),
                         cx,
