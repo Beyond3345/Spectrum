@@ -409,6 +409,8 @@ the crate; the ledger links here.
   `engine_for(&AppPaths) -> Engine { sync: ProjectSync, signed_in }` is the real one (token from the keystore, never logged).
 - `github::flow::{run(Project, Job, After, window, cx), move_here, sync_from_menu}`: a task with its questions (Link's preview,
   many deletions at once, an existing backup, a sync app's folder), from the tab, Home's menu or Home's GitHub view.
+  `move_here` calls `after` with `Outcome::Moving` when the copy begins (not an end: `Moved` or `Stopped` follows); the workspace
+  holds its saves and compiles until then and writes what was typed meanwhile into the new folder (`write_into`).
 - `GitHubPanel` (Tools › GitHub): `standing()`, `set_standing`, `read`; emits `GitHubPanelEvent`. Workspace:
   `github_panel()`, `sync_with_github`, `back_up_to_github`, `github_run(Job)`, `move_here`, `conflict_copies()`, `compare_copy`,
   `ask_use_copy`, `use_copy`, `delete_copy` (Use this copy saves a checkpoint first; Delete copy goes to the Bin), the

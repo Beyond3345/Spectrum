@@ -20,6 +20,9 @@ use super::{Done, Job, count, hub, pull_summary};
 pub enum Outcome {
     Pulled(PullResult),
     BackedUp,
+    /// Move to this computer was agreed to and the copy begins: until `Moved` or `Stopped` follows,
+    /// nothing may write the project. Not an end: another call follows.
+    Moving,
     /// Moved to this computer: the project's new folder.
     Moved(PathBuf),
     Done,
@@ -227,11 +230,13 @@ pub fn ask_move(
 }
 
 /// The copy itself: every file compared, then the project listed from its new folder. Nothing may be
-/// compiling or writing the project meanwhile (the caller's part).
+/// compiling or writing the project meanwhile: `after` hears `Outcome::Moving` first, so the project's
+/// window can hold its saves.
 pub fn move_here(project: Project, after: After, window: &mut Window, cx: &mut App) {
     let Some(paths) = cx.try_global::<crate::shell::Paths>().map(|p| p.0.clone()) else {
         return;
     };
+    after(&Outcome::Moving, window, cx);
     let engine = hub(cx).read(cx).engine();
     let root = project.root.clone();
     let locale = locale(cx);

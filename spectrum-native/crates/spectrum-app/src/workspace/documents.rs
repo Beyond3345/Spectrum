@@ -313,8 +313,9 @@ impl WorkspaceView {
         if !state.document().is_dirty() && !doc.deleted {
             return Task::ready(true);
         }
-        // held until the user says which text to keep
-        if self.disk_ask.iter().any(|a| a.rel == doc.rel) {
+        // held until the user says which text to keep, and while the project is copied to this
+        // computer (its new folder gets the text then: `write_into`)
+        if self.disk_ask.iter().any(|a| a.rel == doc.rel) || self.moving() {
             return Task::ready(false);
         }
         let (text, version) = (state.buffer().file_text(), state.document().version());
@@ -442,6 +443,25 @@ impl WorkspaceView {
             }
         }
         failed
+    }
+
+    /// The project was copied to `root` (Move to this computer) while saves were held: every open
+    /// file whose text the copy doesn't have is written there. The editors stay as they are; this
+    /// workspace is left for the new folder's next.
+    pub(super) fn write_into(&self, root: &Path, window: &mut Window, cx: &mut Context<Self>) {
+        for doc in self.docs.iter().filter(|d| !d.deleted) {
+            let state = doc.document.read(cx);
+            // also a save that landed in the old folder after its file was copied
+            let copied =
+                std::fs::read_to_string(root.join(&doc.rel)).map(|there| text_hash(&there));
+            if !state.document().is_dirty() && copied.is_ok_and(|there| there == doc.disk) {
+                continue;
+            }
+            let text = state.buffer().file_text();
+            if let Err(err) = spectrum_core::write_atomic(&root.join(&doc.rel), text.as_bytes()) {
+                show_notice(window, cx, &err.notice(), Tone::Error);
+            }
+        }
     }
 
     /// Closes a tab, saving the file first. A tab whose text couldn't be written stays open.

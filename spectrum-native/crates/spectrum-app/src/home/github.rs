@@ -91,16 +91,22 @@ impl HomeView {
     /// After a task: the repositories and the projects are read again.
     fn github_after(cx: &mut Context<Self>) -> After {
         let this = cx.entity().downgrade();
-        Rc::new(move |_: &Outcome, window: &mut Window, cx: &mut App| {
-            let _ = this.update(cx, |this, cx| {
-                this.github.busy = None;
-                this.reload(window, cx);
-                if this.place == Place::GitHub {
-                    this.load_github(cx);
+        Rc::new(
+            move |outcome: &Outcome, window: &mut Window, cx: &mut App| {
+                // not an end yet
+                if matches!(outcome, Outcome::Moving) {
+                    return;
                 }
-                cx.notify();
-            });
-        })
+                let _ = this.update(cx, |this, cx| {
+                    this.github.busy = None;
+                    this.reload(window, cx);
+                    if this.place == Place::GitHub {
+                        this.load_github(cx);
+                    }
+                    cx.notify();
+                });
+            },
+        )
     }
 
     fn open_github_settings(window: &mut Window, cx: &mut App) {

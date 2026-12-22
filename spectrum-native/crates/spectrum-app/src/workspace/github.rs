@@ -53,7 +53,8 @@ pub(super) struct GitHubGlue {
     sheet: Option<Sheet>,
     /// A copy is being used or deleted.
     copy_busy: bool,
-    /// Moving to this computer.
+    /// Being copied to this computer: saves and compiles wait, as a file written meanwhile would be
+    /// left out of the copy or stop it.
     moving: bool,
     /// Leaving the project backs it up.
     release: Option<Subscription>,
@@ -165,6 +166,11 @@ impl WorkspaceView {
         self.github_run(job, window, cx);
     }
 
+    /// Whether the project is being copied to this computer (Move to this computer, after the yes).
+    pub(super) fn moving(&self) -> bool {
+        self.github.moving
+    }
+
     fn project(&self) -> Project {
         Project {
             root: self.root.clone(),
@@ -176,19 +182,32 @@ impl WorkspaceView {
     /// computer opens from its new folder.
     fn github_after(cx: &mut Context<Self>) -> After {
         let this = cx.entity().downgrade();
-        Rc::new(move |outcome: &Outcome, _: &mut Window, cx: &mut App| {
-            let _ = this.update(cx, |this, cx| {
-                this.github.moving = false;
-                if let Outcome::Moved(root) = outcome {
-                    cx.emit(WorkspaceEvent::Switch(crate::switcher::SwitchTo::Project(
-                        root.clone(),
-                    )));
-                } else if let Some(panel) = this.github_panel().cloned() {
-                    panel.update(cx, GitHubPanel::read);
-                }
-                cx.notify();
-            });
-        })
+        Rc::new(
+            move |outcome: &Outcome, window: &mut Window, cx: &mut App| {
+                let _ = this.update(cx, |this, cx| {
+                    if matches!(outcome, Outcome::Moving) {
+                        this.github.moving = true;
+                        return;
+                    }
+                    let held = std::mem::take(&mut this.github.moving);
+                    if let Outcome::Moved(root) = outcome {
+                        // what was typed while it was copied goes with it
+                        this.write_into(root, window, cx);
+                        cx.emit(WorkspaceEvent::Switch(crate::switcher::SwitchTo::Project(
+                            root.clone(),
+                        )));
+                    } else {
+                        if held {
+                            this.save_all(window, cx).detach();
+                        }
+                        if let Some(panel) = this.github_panel().cloned() {
+                            panel.update(cx, GitHubPanel::read);
+                        }
+                    }
+                    cx.notify();
+                });
+            },
+        )
     }
 
     /// Saves the open files, then runs `job` through the hub with the questions it may need (Link's
@@ -546,7 +565,6 @@ impl WorkspaceView {
             say(window, cx, line, Tone::Error);
             return;
         }
-        self.github.moving = true;
         let saved = self.save_all(window, cx);
         let (project, after) = (self.project(), Self::github_after(cx));
         cx.spawn_in(window, async move |_, cx| {
