@@ -448,6 +448,25 @@ fn the_editors_own_text_on_disk_is_not_asked_about(cx: &mut TestAppContext) {
     assert!(!dirty, "it is saved: the disk has it");
 }
 
+/// checkers-12: Cancel shows at once, whatever the check waits for.
+#[gpui_kit::test]
+fn cancelling_a_grammar_check_shows_at_once(cx: &mut TestAppContext) {
+    let mut t = open(&[("main.tex", "one\n")], cx);
+    let panel = t.update(|w, window, cx| {
+        w.set_grammar_open(true, window, cx);
+        w.grammar().cloned().unwrap()
+    });
+    let state = |t: &mut Loop| t.cx.read(|cx| panel.read(cx).state().clone());
+    assert!(matches!(
+        state(&mut t),
+        crate::grammar::State::Checking { .. }
+    ));
+    t.cx.update(|_, cx| panel.update(cx, |_, cx| cx.emit(crate::grammar::GrammarEvent::Cancel)));
+    assert_eq!(state(&mut t), crate::grammar::State::Cancelled);
+    t.cx.run_until_parked();
+    assert_eq!(state(&mut t), crate::grammar::State::Cancelled, "and stays");
+}
+
 /// workspace-14: a save between the rename on disk and the tab following it.
 #[gpui_kit::test]
 fn a_save_during_a_rename_goes_to_the_new_name(cx: &mut TestAppContext) {

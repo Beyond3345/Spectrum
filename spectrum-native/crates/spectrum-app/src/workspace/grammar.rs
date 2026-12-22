@@ -17,8 +17,8 @@ use spectrum_checkers::catalogue::{Catalogue, DictionaryState, dictionary_state}
 use spectrum_checkers::detect::LanguageRuns;
 use spectrum_checkers::install::{LanguageToolPins, installed_java, languagetool_folder};
 use spectrum_checkers::{
-    Dialect, DocKind, GrammarOptions, LanguageTool, LanguageToolOptions, Lint, OxfordComma,
-    ServerError, languagetool_on,
+    Dialect, DocKind, GrammarOptions, GrammarReport, LanguageTool, LanguageToolOptions, Lint,
+    OxfordComma, ServerError, languagetool_on,
 };
 use spectrum_core::settings::{self, EnglishGrammar};
 use spectrum_editor::{Change, Edit, SharedDocument, Squiggle, SquiggleKind, Transaction};
@@ -76,6 +76,13 @@ pub(super) struct Grammar {
     cancel: Arc<AtomicBool>,
     task: Task<()>,
     _subscription: Subscription,
+}
+
+/// The project closed: the check ends with it.
+impl Drop for Grammar {
+    fn drop(&mut self) {
+        self.cancel.store(true, Ordering::Relaxed);
+    }
 }
 
 /// The settings a check reads.
@@ -303,6 +310,21 @@ fn spelt(data: &Path, lang: &str) -> bool {
     })
 }
 
+/// `work`'s result, or `None` as soon as the check is cancelled: `work` is dropped then, and with it the
+/// request under way or the server still starting.
+async fn unless_cancelled<T>(work: impl Future<Output = T>, cancel: &AtomicBool) -> Option<T> {
+    let cancelled = async {
+        // ponytail: looks at the flag ten times a second; a token if Harper ever takes one too
+        while !cancel.load(Ordering::Relaxed) {
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+    };
+    tokio::select! {
+        done = work => Some(done),
+        () = cancelled => None,
+    }
+}
+
 /// One language's runs through the local LanguageTool: `(lints, parts, done, failure)`, or why it couldn't
 /// check at all.
 #[allow(clippy::too_many_arguments)]
@@ -332,15 +354,20 @@ async fn languagetool_check(
     };
     let (server, cancel, text, kind) = (server.clone(), cancel.clone(), ask.text.clone(), ask.kind);
     let answer = spawn_tokio(async move {
-        let java = installed_java(&data, &pins);
-        let url = server
-            .ensure(java.as_deref(), &languagetool_folder(&data, &pins))
-            .await?;
-        let report = LanguageTool::new(url)
-            .check(&text, kind, &options, &cancel)
-            .await;
-        server.touch().await;
-        Ok::<_, ServerError>(report)
+        let work = async {
+            let java = installed_java(&data, &pins);
+            let url = server
+                .ensure(java.as_deref(), &languagetool_folder(&data, &pins))
+                .await?;
+            let report = LanguageTool::new(url)
+                .check(&text, kind, &options, &cancel)
+                .await;
+            server.touch().await;
+            Ok::<_, ServerError>(report)
+        };
+        unless_cancelled(work, &cancel)
+            .await
+            .unwrap_or_else(|| Ok(GrammarReport::default()))
     })
     .await;
     match answer {
@@ -581,15 +608,11 @@ impl WorkspaceView {
         let task_cancel = cancel.clone();
         let task = cx.spawn_in(window, async move |this, cx| {
             let checkers = loading.await;
-            let result = check(checkers, ask, task_cancel.clone(), server, background).await;
+            let result = check(checkers, ask, task_cancel, server, background).await;
             let _ = this.update_in(cx, |this, window, cx| {
                 let Some(panel) = this.grammar().cloned() else {
                     return;
                 };
-                if task_cancel.load(Ordering::Relaxed) {
-                    panel.update(cx, |p, cx| p.fail(State::Cancelled, cx));
-                    return;
-                }
                 let now = weak_doc.upgrade().map(|d| {
                     let d = d.read(cx);
                     (d.document().version(), d.buffer().len())
@@ -667,9 +690,12 @@ impl WorkspaceView {
             GrammarEvent::IgnoreRule(id) => self.ignore_grammar_rule(*id, window, cx),
             GrammarEvent::Recheck => self.run_grammar_check(window, cx),
             GrammarEvent::Cancel => {
-                if let Some(g) = &self.grammar {
+                // its task ends here; what it waits for sees the flag
+                if let Some(g) = &mut self.grammar {
                     g.cancel.store(true, Ordering::Relaxed);
+                    g.task = Task::ready(());
                 }
+                panel.update(cx, |p, cx| p.fail(State::Cancelled, cx));
             }
             GrammarEvent::Close => self.set_grammar_open(false, window, cx),
             GrammarEvent::OpenSettings => {
@@ -828,5 +854,32 @@ mod tests {
         let data = tempfile::tempdir().unwrap();
         assert!(spelt(data.path(), "en-AU"), "bundled");
         assert!(!spelt(data.path(), "de"), "not downloaded");
+    }
+
+    /// checkers-12: a server that never answers.
+    #[test]
+    fn a_cancelled_check_lets_go_of_what_it_waits_for() {
+        crate::runtime::init().unwrap();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let flag = cancel.clone();
+        let (alive, gone) = std::sync::mpsc::channel::<()>();
+        crate::runtime::spawn_detached(async move {
+            let work = async {
+                let _alive = alive;
+                std::future::pending::<()>().await;
+            };
+            assert_eq!(unless_cancelled(work, &flag).await, None);
+        });
+        let wait = std::time::Duration::from_millis(300);
+        assert_eq!(
+            gone.recv_timeout(wait),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+        );
+        cancel.store(true, Ordering::Relaxed);
+        assert_eq!(
+            gone.recv_timeout(std::time::Duration::from_secs(5)),
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected),
+            "the work is dropped"
+        );
     }
 }
