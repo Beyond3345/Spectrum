@@ -234,3 +234,36 @@ fn an_answer_that_isnt_a_review_says_so(cx: &mut TestAppContext) {
         );
     });
 }
+
+/// panels-09: the document changed while its citations were looked up.
+#[gpui_kit::test]
+fn verify_ends_when_another_document_is_shown(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    crate::runtime::init().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    // no citations, so nothing is asked of the network
+    std::fs::write(
+        dir.path().join("main.tex"),
+        "\\begin{document}\\end{document}",
+    )
+    .unwrap();
+    let (panel, _, cx) = panel(cx, dir.path().to_path_buf());
+    panel.update(cx, |p, cx| {
+        p.run(vec![Check::Verify], cx);
+        p.start_verify(cx);
+        p.set_doc(Some("other.tex".into()), cx);
+    });
+    for _ in 0..200 {
+        cx.run_until_parked();
+        if !cx.read(|cx| panel.read(cx).running(Check::Verify)) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let (running, kept) = cx.read(|cx| {
+        let p = panel.read(cx);
+        (p.running(Check::Verify), p.results().exist.is_some())
+    });
+    assert!(!running, "Verify citations says Running… for good");
+    assert!(!kept, "main.tex's results shown for other.tex");
+}

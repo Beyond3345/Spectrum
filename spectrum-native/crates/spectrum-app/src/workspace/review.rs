@@ -31,8 +31,9 @@ const COMPILE_POLL: Duration = Duration::from_millis(200);
 #[derive(Default)]
 pub(super) struct Review {
     panel: Option<(Entity<ReviewPanel>, Subscription)>,
-    /// The groups' run; dropping it stops it.
-    task: Option<Task<()>>,
+    /// The groups' runs, one for each press of Run (a check waiting for its compile goes on while another
+    /// is run); dropping them stops them.
+    tasks: Vec<Task<()>>,
     /// TexLab's diagnostics for every project file, by project path, for References and assets.
     texlab: HashMap<String, Vec<TexlabDiagnostic>>,
     /// A model check for the AI review's Run.
@@ -261,7 +262,7 @@ impl WorkspaceView {
     ) {
         match event {
             ReviewEvent::Run(checks) => self.run_review(panel.clone(), checks, window, cx),
-            ReviewEvent::Stop => self.review.task = None,
+            ReviewEvent::Stop => self.review.tasks.clear(),
             ReviewEvent::Jump { file, line } => {
                 self.jump_to(
                     Path::new(file),
@@ -612,6 +613,6 @@ impl WorkspaceView {
                 }
             });
         });
-        self.review.task = Some(task);
+        self.review.tasks.push(task);
     }
 }

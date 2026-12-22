@@ -18,7 +18,10 @@ use spectrum_ui::tr;
 impl ReviewPanel {
     /// Verify citations, for the document Run reviews.
     pub(crate) fn start_verify(&mut self, cx: &mut Context<Self>) {
-        let Some(doc) = self.doc.clone() else { return };
+        let Some(doc) = self.doc.clone() else {
+            self.end(Check::Verify, cx);
+            return;
+        };
         let expected_doc = doc.clone();
         let root = self.root.clone();
         let paths = cx.try_global::<crate::shell::Paths>().map(|p| p.0.clone());
@@ -50,6 +53,9 @@ impl ReviewPanel {
             let _ = this.update(cx, |this, cx| {
                 if this.doc.as_deref() == Some(expected_doc.as_str()) {
                     this.set_verified(verified, cx);
+                } else {
+                    // another document is reviewed now: these results aren't its
+                    this.end(Check::Verify, cx);
                 }
             });
         }));
@@ -57,7 +63,10 @@ impl ReviewPanel {
 
     /// The AI review, told what the checks found (`findings`).
     pub(crate) fn start_ai(&mut self, findings: Vec<Finding>, cx: &mut Context<Self>) {
-        let Some(doc) = self.doc.clone() else { return };
+        let Some(doc) = self.doc.clone() else {
+            self.end(Check::Ai, cx);
+            return;
+        };
         let root = self.root.clone();
         let source = self.source.clone();
         let effort = cx
