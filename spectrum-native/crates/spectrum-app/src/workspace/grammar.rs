@@ -13,7 +13,7 @@ use crate::grammar::{
 };
 use crate::runtime::spawn_tokio;
 use gpui_kit::{AppContext, Context, Entity, Subscription, Task, WeakEntity, Window};
-use spectrum_checkers::catalogue::Catalogue;
+use spectrum_checkers::catalogue::{Catalogue, DictionaryState, dictionary_state};
 use spectrum_checkers::detect::LanguageRuns;
 use spectrum_checkers::install::{LanguageToolPins, installed_java, languagetool_folder};
 use spectrum_checkers::{
@@ -293,6 +293,16 @@ async fn check(
     result
 }
 
+/// Whether a dictionary here spells `lang`, so LanguageTool leaves its spelling alone.
+fn spelt(data: &Path, lang: &str) -> bool {
+    Catalogue::bundled().entry(lang).is_some_and(|e| {
+        matches!(
+            dictionary_state(data, e),
+            DictionaryState::Bundled | DictionaryState::Downloaded
+        )
+    })
+}
+
 /// One language's runs through the local LanguageTool: `(lints, parts, done, failure)`, or why it couldn't
 /// check at all.
 #[allow(clippy::too_many_arguments)]
@@ -316,9 +326,7 @@ async fn languagetool_check(
     let options = LanguageToolOptions {
         language: code,
         disabled_rules: ignored.get(lang).cloned().unwrap_or_default(),
-        spelt: Catalogue::bundled()
-            .entry(lang)
-            .is_some_and(|e| e.spelling.is_some()),
+        spelt: spelt(&data, lang),
         style: ask.harper.style,
         runs: Some(runs.runs_of(lang)),
     };
@@ -812,5 +820,13 @@ mod tests {
         assert!(stored.contains("\"languages\""), "{stored}");
         set_project_languages(dir.path(), None).unwrap();
         assert_eq!(project_languages(dir.path()), None);
+    }
+
+    /// checkers-11
+    #[test]
+    fn languagetool_spells_what_no_dictionary_here_does() {
+        let data = tempfile::tempdir().unwrap();
+        assert!(spelt(data.path(), "en-AU"), "bundled");
+        assert!(!spelt(data.path(), "de"), "not downloaded");
     }
 }
