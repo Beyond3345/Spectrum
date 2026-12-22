@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use super::super::files::sibling;
+use super::super::files::{copy_made, sibling};
 use super::super::{CompileRequest, Job, LatexEngine, Trust};
 use super::kept::{self, KEPT_MARKER, Others, files_in, under};
 use super::read_text;
@@ -193,7 +193,7 @@ impl Held {
     /// to the last good build's after a build with errors.
     pub(super) fn hand_over(&self, run_dir: &Path, base: &str) {
         for name in [format!("{base}.pdf"), format!("{base}.synctex.gz")] {
-            let _ = std::fs::copy(self.dir.join(&name), run_dir.join(&name));
+            let _ = copy_made(&self.dir.join(&name), &run_dir.join(&name));
         }
     }
 }

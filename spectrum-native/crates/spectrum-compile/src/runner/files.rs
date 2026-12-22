@@ -205,6 +205,18 @@ pub(crate) fn replace_file(
     placed
 }
 
+/// `std::fs::copy` of a file a compile made, only when it is a regular file. A compile confined to its folders
+/// can't read a private file, but it can leave a link to one under the name of its PDF, and this copy isn't
+/// confined: the file would land in the project, where a sync or a push takes it off the computer.
+// ponytail: looked at, then copied by name; open it without following links if a compile's processes ever
+// outlive it
+pub(crate) fn copy_made(from: &Path, to: &Path) -> std::io::Result<()> {
+    if !std::fs::symlink_metadata(from)?.is_file() {
+        return Err(std::io::Error::other("it isn’t a file the compile wrote"));
+    }
+    std::fs::copy(from, to).map(drop)
+}
+
 /// Copies the build's PDF beside the source, the only file a compile writes in the project (a sync client would
 /// copy anything else to the other computer). On failure the log says why and the copy stays as it was.
 pub(crate) fn copy_pdf(root: &Path, pdf: &Path, target: &Path) -> Result<PathBuf, String> {
@@ -217,7 +229,7 @@ pub(crate) fn copy_pdf(root: &Path, pdf: &Path, target: &Path) -> Result<PathBuf
             "[spectrum warning] {name} wasn’t updated: it isn’t in the project."
         ));
     }
-    replace_file(target, |to| std::fs::copy(pdf, to).map(drop))
+    replace_file(target, |to| copy_made(pdf, to))
         .map(|()| target.to_path_buf())
         .map_err(|e| {
         if cfg!(windows) && e.kind() == std::io::ErrorKind::PermissionDenied {
@@ -332,5 +344,22 @@ mod tests {
         let warning = copy_pdf(&root, &built, &root.join("chapters/one.pdf")).unwrap_err();
         assert!(warning.contains("isn’t in the project"), "{warning}");
         assert!(!outside.join("one.pdf").exists());
+    }
+
+    /// compile-02: a confined compile can't read a private file, but can leave a link to it for a PDF.
+    #[cfg(unix)]
+    #[test]
+    fn a_link_a_compile_left_for_its_pdf_is_not_copied() {
+        let dir = tempfile::tempdir().unwrap();
+        let (root, build) = (dir.path().join("project"), dir.path().join("build"));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::create_dir_all(&build).unwrap();
+        let private = dir.path().join("private.txt");
+        std::fs::write(&private, "a secret").unwrap();
+        std::os::unix::fs::symlink(&private, build.join("main.pdf")).unwrap();
+        let target = root.join("main.pdf");
+        assert!(copy_pdf(&root, &build.join("main.pdf"), &target).is_err());
+        assert!(!target.exists(), "{:?}", std::fs::read_to_string(&target));
+        assert_eq!(std::fs::read_dir(&root).unwrap().count(), 0);
     }
 }
