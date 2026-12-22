@@ -47,6 +47,20 @@ fn the_standalone_document() {
         tikz_document(&bare, "\\tikzset{mine/.style={red}}"),
         "\\documentclass[border=2pt]{standalone}\n\\tikzset{mine/.style={red}}\n\\begin{document}\nx\n\\end{document}\n"
     );
+    // a class line of the user's own stays above the packages (diagram-a-01), options over lines too
+    for class in [
+        "\\documentclass[border=5pt]{standalone}\n",
+        "% mine\n\\documentclass[\n  border={1pt 2pt},\n]{standalone}\n",
+        "\\documentclass[tikz]\n{standalone}\n",
+    ] {
+        let kept = format!("{class}\\tikzset{{mine/.style={{red}}}}\n");
+        assert_eq!(
+            tikz_document(&code(), &kept),
+            format!(
+                "{class}\\usepackage{{circuitikz}}\n\\usetikzlibrary{{arrows.meta,positioning}}\n\\tikzset{{mine/.style={{red}}}}\n\\begin{{document}}\n\\begin{{circuitikz}}\n\\draw (0,0) to[R] (2,0);\n\\end{{circuitikz}}\n\\end{{document}}\n"
+            )
+        );
+    }
 }
 
 #[test]

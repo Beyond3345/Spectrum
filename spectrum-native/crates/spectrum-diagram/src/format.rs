@@ -416,18 +416,42 @@ pub fn loads_of(text: &str) -> (Vec<String>, Vec<String>) {
     (names("\\usepackage"), names("\\usetikzlibrary"))
 }
 
+/// Where a preamble's `\documentclass[…]{…}` ends, the line it is on included; 0 when it has none.
+/// Whatever stands above the class (`\PassOptionsToPackage`, a comment) goes with it.
+fn after_class(preamble: &str) -> usize {
+    let (mut at, mut class) = (0, None);
+    for line in preamble.split_inclusive('\n') {
+        if class.is_none() && line.trim_start().starts_with("\\documentclass") {
+            class = Some(at);
+        }
+        at += line.len();
+        if let Some(start) = class {
+            let command = &preamble[start..at];
+            let count = |c: char| command.matches(c).count();
+            // its options may be on lines of their own
+            if count('{') > 0 && count('{') == count('}') && count('[') == count(']') {
+                return at;
+            }
+        }
+    }
+    class.map_or(0, |_| preamble.len())
+}
+
 /// The standalone document a TikZ diagram compiles as, and `\includestandalone` takes the picture
 /// from. `preamble` is whole lines kept from a hand edit, written before `\begin{document}`: a
-/// class, package or library it loads itself isn't loaded twice.
+/// class, package or library it loads itself isn't loaded twice, and its class stays first.
 pub fn tikz_document(code: &DiagramCode, preamble: &str) -> String {
     let (own_packages, own_libraries) = loads_of(preamble);
+    let (class, preamble) = preamble.split_at(after_class(preamble));
     let mut out = String::new();
-    if !preamble
-        .lines()
-        .any(|l| l.trim_start().starts_with("\\documentclass"))
-    {
+    if class.is_empty() {
         // crop the whole picture; standalone's tikz option would miss wrappers such as circuitikz
         out.push_str("\\documentclass[border=2pt]{standalone}\n");
+    } else {
+        out.push_str(class);
+        if !class.ends_with('\n') {
+            out.push('\n');
+        }
     }
     for name in code.packages.iter().filter(|n| !own_packages.contains(n)) {
         let _ = writeln!(out, "\\usepackage{{{name}}}");
