@@ -181,7 +181,8 @@ pub(super) fn find_char(
         } else {
             from
         };
-        text[from..end]
+        // an empty line has nothing after the cursor
+        text.get(from..end)?
             .match_indices(target)
             .nth(count - 1)
             .map(|(i, _)| from + i)?
