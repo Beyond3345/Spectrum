@@ -6,7 +6,7 @@
 
 use super::WorkspaceView;
 use super::file_order;
-use super::files::FileItem;
+use super::files::{FileItem, after_move, main_after_move};
 use crate::file_ops;
 use crate::todos::DragGhost;
 use gpui_kit::{
@@ -239,20 +239,20 @@ impl WorkspaceView {
         task.detach();
     }
 
-    /// Open tabs, to-dos and the file showing follow a rename or move.
+    /// Open tabs, to-dos, the file showing, the main file and the PDF's document follow a rename or move.
     fn followed_move(&mut self, from: &Path, to: &Path, cx: &mut Context<Self>) {
         self.doc_renamed(from, to);
         self.todos_follow_rename(from, to, cx);
-        if let Some(rest) = self
-            .open_file
-            .as_ref()
-            .and_then(|f| f.strip_prefix(from).ok())
-        {
-            self.open_file = Some(if rest.as_os_str().is_empty() {
-                to.to_path_buf()
-            } else {
-                to.join(rest)
-            });
+        for file in [&mut self.open_file, &mut self.pdf_doc] {
+            if let Some(now) = file.as_ref().and_then(|f| after_move(f, from, to)) {
+                *file = Some(now);
+            }
         }
+        let main = self.main_file.as_deref();
+        if let Some(main) = main.and_then(|m| main_after_move(m, from, to)) {
+            self.main_file = Some(main);
+        }
+        // the to-dos name pages by the main file
+        self.todo_settings(cx);
     }
 }

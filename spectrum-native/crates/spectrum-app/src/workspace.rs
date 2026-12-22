@@ -357,7 +357,10 @@ fn open_project(root: &Path, settings_file: Option<&Path>) -> Opened {
     tidy_aux(root, settings_file);
     let meta = project::read_meta(root).ok().flatten();
     let tree = project::scan_tree(root).map_err(|e| e.notice());
-    let main_file = meta.as_ref().and_then(|m| m.main_file.clone()).or_else(|| {
+    // one renamed or deleted outside the app is looked for again
+    let stored = meta.as_ref().and_then(|m| m.main_file.clone());
+    let stored = stored.filter(|main| root.join(main).is_file());
+    let main_file = stored.or_else(|| {
         let ignore: [String; 0] = [];
         project::detect_main_file(root, &ignore).ok().flatten()
     });

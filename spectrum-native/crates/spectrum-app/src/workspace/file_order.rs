@@ -95,8 +95,8 @@ pub fn after_move(
     }
 }
 
-/// Applies `after_move` to the order in `project.json` (read again, so a pull's change isn't lost)
-/// and writes it back; the order as saved. A project without `project.json` keeps none. Blocking.
+/// Applies `after_move` to the order in `project.json` (read again, so a pull's change isn't lost), and the
+/// move to its main file, and writes it back; the order as saved. A project without `project.json` keeps none. Blocking.
 pub fn record_move(
     root: &Path,
     from: &Path,
@@ -117,6 +117,13 @@ pub fn record_move(
         for (key, names) in &order {
             meta.file_order.insert(key.clone(), names.clone().into());
         }
+    }
+    let main = meta.main_file.as_deref().map(Path::new);
+    let main = main.and_then(|m| super::files::main_after_move(m, from, to));
+    if let Some(main) = &main {
+        meta.main_file = Some(slashed(main));
+    }
+    if order != before || main.is_some() {
         write_meta(root, &meta).map_err(|e| e.notice())?;
     }
     Ok(order)
@@ -278,6 +285,20 @@ mod tests {
         assert_eq!(json["fileOrder"]["odd"], 7);
         assert_eq!(json["later"], true);
         assert_eq!(json["name"], "P");
+        // the main file follows its folder, but not to a name no document has
+        let main = |from: &str, to: &str| {
+            record_move(root, Path::new(from), Path::new(to), None).unwrap();
+            read_meta(root).unwrap().unwrap().main_file
+        };
+        let mut meta = read_meta(root).unwrap().unwrap();
+        meta.main_file = Some("paper/main.tex".into());
+        write_meta(root, &meta).unwrap();
+        assert_eq!(main("pap", "x").as_deref(), Some("paper/main.tex"));
+        assert_eq!(main("paper", "a/b").as_deref(), Some("a/b/main.tex"));
+        assert_eq!(
+            main("a/b/main.tex", "a/b/main.txt").as_deref(),
+            Some("a/b/main.tex")
+        );
         // no project.json: nothing kept, nothing written
         let bare = tempfile::tempdir().unwrap();
         assert!(

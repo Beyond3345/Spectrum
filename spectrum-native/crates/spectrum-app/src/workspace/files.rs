@@ -73,6 +73,23 @@ pub fn is_main_document(rel: &Path) -> bool {
     )
 }
 
+/// Where `rel` is once `from` (it, or a folder above it) became `to`; `None`: the move leaves it where it is.
+pub fn after_move(rel: &Path, from: &Path, to: &Path) -> Option<PathBuf> {
+    let rest = rel.strip_prefix(from).ok()?;
+    // joining nothing would end the path with a slash
+    Some(if rest.as_os_str().is_empty() {
+        to.to_path_buf()
+    } else {
+        to.join(rest)
+    })
+}
+
+/// [`after_move`] for the project's main file, which can't become something that isn't a document; `None` too
+/// when nothing moved (a drop in the same folder).
+pub fn main_after_move(main: &Path, from: &Path, to: &Path) -> Option<PathBuf> {
+    after_move(main, from, to).filter(|now| now != main && is_main_document(now))
+}
+
 fn name_of(rel: &Path) -> String {
     rel.file_name()
         .map(|n| n.to_string_lossy().into_owned())
