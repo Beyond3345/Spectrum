@@ -412,6 +412,20 @@ pub fn draft(s: &AppSettings, next: Option<&'static Preset>) -> Connection {
     }
 }
 
+/// Whether a key entered for the address `from` must stay behind when the address becomes `to`:
+/// another host, or the same host without https. A provider's own regions are one place, so the
+/// Region menu can try a key in each, and a key typed before any address goes with the first.
+fn leaves_host(p: Option<&Preset>, from: &str, to: &str) -> bool {
+    let own = |e: &str| {
+        p.is_some_and(|p| p.endpoint == e || p.regions.iter().any(|r| r.endpoint == e))
+    };
+    let https = |e: &str| e.trim().to_lowercase().starts_with("https:");
+    let from_host = host_of(from);
+    !from_host.is_empty()
+        && !(own(from) && own(to))
+        && (host_of(to) != from_host || (https(from) && !https(to)))
+}
+
 /// The main model's endpoint as typed: another provider's address switches to that provider.
 fn main_endpoint(s: &mut AppSettings, value: &str) {
     let current = preset_of(s);
@@ -423,6 +437,9 @@ fn main_endpoint(s: &mut AppSettings, value: &str) {
             && !trimmed.is_empty()
             && !trimmed.to_lowercase().starts_with("https:"));
     if same {
+        if leaves_host(current, &s.llm_endpoint, value) {
+            s.llm_api_key.clear();
+        }
         value.clone_into(&mut s.llm_endpoint);
     } else {
         use_preset(s, next, Some(value));
@@ -441,6 +458,9 @@ pub fn set_creds(
     let main = main_id(s);
     let on_main = within(&main, &s.llm_endpoint);
     let before = s.clone();
+    // the key stays behind when the address moves to another host and no key came with it
+    let moved = key.is_none()
+        && endpoint.is_some_and(|e| leaves_host(conn.preset(), &conn.endpoint, e));
     if on_main {
         if let Some(e) = endpoint {
             main_endpoint(s, e);
@@ -467,6 +487,8 @@ pub fn set_creds(
         }
         if let Some(new) = key {
             new.clone_into(key_f);
+        } else if moved {
+            key_f.clear();
         }
     }
     let kept = before
@@ -482,7 +504,9 @@ pub fn set_creds(
                 model: kept.model.clone(),
                 key: key.map_or_else(
                     || {
-                        if kept.key.is_empty() {
+                        if moved {
+                            String::new()
+                        } else if kept.key.is_empty() {
                             conn.key.clone()
                         } else {
                             kept.key.clone()
@@ -750,6 +774,47 @@ mod tests {
             }
         }
         assert!(sent.is_empty(), "A's key goes to {sent:?}");
+    }
+
+    /// settings-09, the other places a connection is held, and what may keep its key.
+    #[test]
+    fn a_key_stays_with_its_host_in_every_place() {
+        // a quick model on its own server
+        let mut s = AppSettings {
+            references_provider: CUSTOM.into(),
+            references_endpoint: "https://a.host/v1".into(),
+            references_api_key: "spectrum-key:a".into(),
+            ..openai_key()
+        };
+        let conn = connections(&s)
+            .into_iter()
+            .find(|c| c.id == CUSTOM)
+            .unwrap_or_else(|| draft(&s, None));
+        set_creds(&mut s, &conn, Some("https://b.host/v1"), None);
+        assert_eq!(s.references_endpoint, "https://b.host/v1");
+        assert_eq!(s.references_api_key, "", "the quick model's key");
+        // a connection kept for later
+        let mut s = openai_key();
+        let card = draft(&s, None);
+        set_creds(&mut s, &card, Some("https://a.host/v1"), Some("spectrum-key:a"));
+        let conn = connections(&s)
+            .into_iter()
+            .find(|c| c.id == CUSTOM)
+            .unwrap_or_else(|| draft(&s, None));
+        assert_eq!(conn.key, "spectrum-key:a");
+        set_creds(&mut s, &conn, Some("https://b.host/v1"), None);
+        assert_eq!(s.provider_saved[CUSTOM].key, "", "the kept connection's key");
+        // kept: another path on the host, http to https, a key typed before the address, a region
+        assert!(!leaves_host(None, "https://a.host/v1", "https://a.host/v2"));
+        assert!(!leaves_host(None, "http://a.host/v1", "https://a.host/v1"));
+        assert!(!leaves_host(None, "", "https://a.host/v1"));
+        let regional = spectrum_ai::presets().iter().find(|p| !p.regions.is_empty());
+        let region = regional.and_then(|p| p.regions.first());
+        assert!(region.is_some(), "a provider with regions");
+        if let (Some(p), Some(r)) = (regional, region) {
+            assert!(!leaves_host(Some(p), p.endpoint, r.endpoint));
+            assert!(leaves_host(Some(p), p.endpoint, "https://b.host/v1"));
+        }
     }
 
     /// settings-10: the key field's commit keeps the connection as it was when the field was drawn.
