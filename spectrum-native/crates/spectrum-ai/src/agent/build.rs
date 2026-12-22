@@ -46,7 +46,7 @@ impl ToolContext {
 pattern!(TEX_START, r"^This is [A-Za-z-]*TeX, Version ");
 pattern!(
     FILE_LINE,
-    r"^(?:\./)?[^\s:]+\.(?:tex|sty|cls|bib|bbl):\d+: "
+    r"^(?:\./)?[^\s:()][^:]*\.(?:tex|sty|cls|bib|bbl):\d+: "
 );
 pattern!(TYPST_ERROR, r"^(?:\S*\.typ|<stdin>):\d+:\d+: error: ");
 pattern!(UNDEFINED, r"(?:Citation|Reference) .* undefined");
@@ -305,6 +305,14 @@ pub type SharedToolchain = Arc<Toolchain>;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn errors_in_files_with_spaces_and_brackets_are_listed() {
+        let found = log_errors(
+            "This is pdfTeX, Version 3.14\n./main (1).tex:4: Undefined control sequence.\n./Draft (old)/a b.tex:2: Missing $ inserted.",
+        );
+        assert_eq!(found["errors"].as_array().unwrap().len(), 2, "{found}");
+    }
 
     #[test]
     fn the_log_reader_takes_the_last_pass_and_says_each_error_with_its_line() {

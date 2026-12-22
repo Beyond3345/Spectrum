@@ -10,14 +10,14 @@ use regex::Regex;
 use super::{Diagnostic, DiagnosticKind, Severity, joined_lines};
 use crate::regex;
 
-// a Windows path starts with its drive, C:/...
+// a Windows path starts with its drive, C:/...; a name can have brackets (a second copy is "main (1).tex")
 static LOCATED: LazyLock<Regex> = LazyLock::new(|| {
-    regex(r"^(?:\./)?((?:[A-Za-z]:)?[^\s:()][^:()\n]*\.[A-Za-z]{2,4}):([0-9]+):\s*(.*)$")
+    regex(r"^(?:\./)?((?:[A-Za-z]:)?[^\s:()][^:\n]*\.[A-Za-z]{2,4}):([0-9]+):\s*(.*)$")
 });
 static TECTONIC: LazyLock<Regex> = LazyLock::new(|| regex(r"^(error|warning):\s*(.*)$"));
 // Tectonic names \input files as written, without ".tex": "warning: sections/intro:2: ..."
 static TECTONIC_LOCATED: LazyLock<Regex> =
-    LazyLock::new(|| regex(r"^(?:\./)?((?:[A-Za-z]:)?[^\s:()][^:()\n]*):([0-9]+):\s*(.*)$"));
+    LazyLock::new(|| regex(r"^(?:\./)?((?:[A-Za-z]:)?[^\s:()][^:\n]*):([0-9]+):\s*(.*)$"));
 static TECTONIC_SKIP: LazyLock<Regex> = LazyLock::new(|| regex("its output follows|^caused by"));
 // A TeX pass runs from its banner to "Transcript written on" (Tectonic: to its next "note:")
 static PASS_START: LazyLock<Regex> = LazyLock::new(|| {
@@ -95,27 +95,39 @@ pub fn last_pass(log: &str) -> Vec<String> {
         .collect()
 }
 
-/// The path of the file a `(` opens: the shortest run of non-bracket characters ending in a
-/// TeX file extension and followed by a space, a bracket or the line's end.
+/// The path of the file a `(` opens: the shortest run that ends in a TeX file extension and is followed by a
+/// space, a bracket or the line's end. A path can have brackets of its own, in pairs (`./main (1).tex`), but not
+/// one that opens a file; `LuaTeX` puts a name with spaces in quotes.
 fn file_after(rest: &str) -> Option<&str> {
-    let run = &rest[..rest.find(['(', ')']).unwrap_or(rest.len())];
-    let ends = run
-        .char_indices()
-        .map(|(k, _)| k)
-        .skip(1)
-        .chain([run.len()]);
-    for end in ends {
-        let followed =
-            rest[end..].chars().next().is_none_or(char::is_whitespace) || end == run.len();
-        let candidate = &run[..end];
-        let named = candidate
-            .rsplit_once('.')
-            .is_some_and(|(_, ext)| FILE_EXTENSIONS.contains(&ext));
-        if followed && named {
-            return Some(candidate);
+    let named = |path: &str| {
+        path.rsplit_once('.')
+            .is_some_and(|(_, ext)| FILE_EXTENSIONS.contains(&ext))
+    };
+    if let Some(quoted) = rest.strip_prefix('"') {
+        return quoted.split_once('"').map(|(p, _)| p).filter(|p| named(p));
+    }
+    let path = is_path(rest);
+    let mut depth = 0;
+    for (at, c) in rest.char_indices().chain([(rest.len(), '\n')]) {
+        let ends = c.is_whitespace() || matches!(c, '(' | ')');
+        if depth == 0 && ends && named(&rest[..at]) {
+            return Some(&rest[..at]);
+        }
+        match c {
+            '(' if path && !is_path(&rest[at + 1..]) => depth += 1,
+            ')' if depth > 0 => depth -= 1,
+            '(' | ')' => return None,
+            _ => {}
         }
     }
     None
+}
+
+/// Whether `text` starts as TeX prints a file's path: from the folder it runs in, or in full.
+fn is_path(text: &str) -> bool {
+    text.starts_with("./")
+        || text.starts_with('/')
+        || matches!(text.as_bytes(), [drive, b':', b'/' | b'\\', ..] if drive.is_ascii_alphabetic())
 }
 
 /// Follows TeX's `(file ... )` nesting through one line (`None`: a bracket that isn't a file).
@@ -290,9 +302,11 @@ impl<'a> TexLog<'a> {
         let lines: &'a [String] = self.lines;
         let line = lines[i].as_str();
         if line.trim().is_empty() {
-            if self.echo == Echo::Box {
-                self.echo = Echo::Lines(0);
-            }
+            self.echo = match self.echo {
+                Echo::Box => Echo::Lines(0),
+                // the line after `l.N ...` is only spaces when TeX had read all of it
+                Echo::Lines(n) => Echo::Lines(n.saturating_sub(1)),
+            };
             return i;
         }
         self.early_line = early;
@@ -565,6 +579,17 @@ mod tests {
         assert_eq!(file_after("./a.tex.bak (x"), None);
         assert_eq!(file_after("./a b.tex more"), Some("./a b.tex"));
         assert_eq!(file_after("x.sty)"), Some("x.sty"));
+        // brackets in the names themselves, as pdfTeX and LuaTeX print them
+        let mut files = Vec::new();
+        track_files(
+            "(./main (1).tex (./Draft (old)/one.tex) (\"./b (2).tex\" (./(new)/two.tex (see x",
+            &mut files,
+        );
+        let open = ["./main (1).tex", "./b (2).tex", "./(new)/two.tex"];
+        assert_eq!(files[..3], open.map(|f| Some(f.to_owned())));
+        assert_eq!(files[3..], [None]);
+        // a bracket that isn't a file doesn't take the one inside it for its own
+        assert_eq!(file_after("/usr/share (./x.tex) y.tex"), None);
     }
 
     #[test]
