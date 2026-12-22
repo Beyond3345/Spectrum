@@ -60,7 +60,6 @@ impl WorkspaceView {
         if let Some(a) = &self.agent {
             a.panel.update(cx, |p, cx| {
                 p.new_thread(cx);
-                // picked straight away, not through take_task: the skills list may not be read yet
                 told::pick_skill(p, IMPORT_SKILL.to_owned(), window, cx);
                 p.set_message(PROMPT, window, cx);
             });

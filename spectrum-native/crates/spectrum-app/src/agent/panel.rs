@@ -439,7 +439,7 @@ impl AgentPanel {
                 self.thread.persona = self.told.persona.as_ref().map(|p| p.id.clone());
             }
         }
-        if self.told.skills.iter().any(|s| s.id == skill) {
+        if told::may_pick(&self.told, skill) {
             told::pick_skill(self, skill.to_owned(), window, cx);
         }
         self.plan_first = plan;

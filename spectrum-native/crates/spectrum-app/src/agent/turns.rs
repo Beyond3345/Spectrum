@@ -52,7 +52,7 @@ impl AgentPanel {
         let Some(task) = super::view::TASKS.get(ix) else {
             return;
         };
-        let has = self.told.skills.iter().any(|s| s.id == task.skill);
+        let has = told::may_pick(&self.told, task.skill);
         self.set_message(task.prompt, window, cx);
         if has {
             told::pick_skill(self, task.skill.to_owned(), window, cx);

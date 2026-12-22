@@ -221,6 +221,12 @@ pub(crate) fn typed_changed<T: Telling>(this: &mut T, cx: &mut Context<T>) {
     }
 }
 
+/// Whether a task's skill can be picked: it is on in this project, or the list isn't read yet, as in a panel
+/// just opened (picking says so when it turns out to be off).
+pub(crate) fn may_pick(told: &Told, skill: &str) -> bool {
+    !skill.is_empty() && (told.skills.is_empty() || told.skills.iter().any(|s| s.id == skill))
+}
+
 /// Picks a skill for the next request: its instructions are read now, off the UI thread.
 pub(crate) fn pick_skill<T: Telling>(
     this: &mut T,
