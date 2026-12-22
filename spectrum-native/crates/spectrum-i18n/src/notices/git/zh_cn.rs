@@ -42,6 +42,9 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::LinkedFolderShort => {
             "“{path}”位于链接到项目以外的文件夹中，因此 Spectrum 不会将 GitHub 的变更拉取到其中。"
         }
+        Key::NotAProjectPath => {
+            "GitHub 上的版本有一个名为“{path}”的文件，无法放进项目，因此没有拉取任何内容。"
+        }
         Key::FileAndFolder => "“{path}”同时是文件也是文件夹。",
         Key::SymbolicLink => {
             "“{item}”是符号链接，同步 App 不会复制它。请将它指向的内容放在原处，然后再试一次。"

@@ -159,10 +159,12 @@ pub fn place(text: &str, blocks: &[SearchReplace], within: Option<&Range<usize>>
             placed.unplaced += 1;
             continue;
         };
-        let (start, end) = (
-            line_start(text, found.start),
-            line_end(text, found.end.saturating_sub(1).max(found.start)),
-        );
+        let start = line_start(text, found.start);
+        let end = if text[..found.end].ends_with('\n') {
+            found.end
+        } else {
+            line_end(text, found.end)
+        };
         if taken.iter().any(|t| t.start < end && start < t.end) {
             placed.unplaced += 1;
             continue;

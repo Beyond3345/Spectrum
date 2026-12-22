@@ -23,7 +23,7 @@ pub mod watcher;
 mod win32;
 
 pub use error::{CoreError, UserNotice};
-pub use json::write_atomic;
+pub use json::{rename_over, write_atomic, write_atomic_linked};
 pub use locale::{notice_fill, notice_locale, notice_text, notices, set_notice_locale};
 pub use paths::AppPaths;
 pub use random::secret;

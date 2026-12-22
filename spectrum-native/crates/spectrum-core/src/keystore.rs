@@ -95,7 +95,12 @@ fn valid_key(value: &str) -> bool {
     len > 0 && len <= 8192 && !value.contains(['\r', '\n', '\0'])
 }
 
-/// The keys, read once from the store and kept; changes go one at a time.
+/// One change at a time across every `KeyStore` of the app: each reads the store, then writes all of it.
+static CHANGING: Mutex<()> = Mutex::new(());
+
+/// The keys, read from the store and kept for reading. The app has several of these over the one store (one
+/// for each key saved in Settings, one kept for the MCP servers), so a change reads the store again first, and
+/// so does a reference this one doesn't know.
 pub struct KeyStore<S: SecretStore> {
     store: S,
     cache: Mutex<Option<KeyFile>>,
@@ -141,6 +146,12 @@ impl<S: SecretStore> KeyStore<S> {
             .ok_or_else(|| store_error(notice_text(K::KeysNotLoaded)))
     }
 
+    /// The store as it is now, whatever was read before.
+    fn reload<'a>(&self, cache: &'a mut Option<KeyFile>) -> Result<&'a mut KeyFile, CoreError> {
+        *cache = None;
+        self.load(cache)
+    }
+
     fn save(&self, cache: &mut Option<KeyFile>, next: KeyFile) -> Result<(), CoreError> {
         let json =
             serde_json::to_vec(&next).map_err(|_| store_error(notice_text(K::KeysNotSaved)))?;
@@ -167,7 +178,8 @@ impl<S: SecretStore> KeyStore<S> {
         }
         let kept: HashSet<&str> = keep.iter().filter_map(|r| ref_id(r)).collect();
         let mut cache = self.cache.lock();
-        let current = self.load(&mut cache)?.clone();
+        let _one = CHANGING.lock();
+        let current = self.reload(&mut cache)?.clone();
         let ids: Vec<String> = values.iter().map(|v| key_id(&current.salt, v)).collect();
         let mut keys = BTreeMap::new();
         for (id, value) in ids.iter().zip(values) {
@@ -234,8 +246,11 @@ impl<S: SecretStore> KeyStore<S> {
             return Ok(value);
         }
         let mut cache = self.cache.lock();
-        let file = self.load(&mut cache)?;
-        swap(value, &file.keys)
+        match swap(value.clone(), &self.load(&mut cache)?.keys) {
+            // another store may have saved the key since this one read
+            Err(_) => swap(value, &self.reload(&mut cache)?.keys),
+            swapped => swapped,
+        }
     }
 
     /// Values Spectrum holds under a name of its own (an MCP server's environment variables): never given a
@@ -262,7 +277,8 @@ impl<S: SecretStore> KeyStore<S> {
         values: &BTreeMap<String, String>,
     ) -> Result<(), CoreError> {
         let mut cache = self.cache.lock();
-        let current = self.load(&mut cache)?.clone();
+        let _one = CHANGING.lock();
+        let current = self.reload(&mut cache)?.clone();
         let mut held = current.held.clone().unwrap_or_default();
         if values.is_empty() {
             held.remove(name);

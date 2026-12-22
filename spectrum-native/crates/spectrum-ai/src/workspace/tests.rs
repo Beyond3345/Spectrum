@@ -755,3 +755,41 @@ fn a_rename_by_case_only_keeps_the_file() {
         "figure\n"
     );
 }
+
+/// B-012: such a file is listed once, under the project's name, with the agent's text.
+#[test]
+fn a_file_renamed_by_case_and_changed_is_one_change() {
+    let f = review(&[("main.tex", b"text\n"), ("figures/a.txt", b"figure\n")]);
+    let (run, root) = (&f.run, &f.run.root);
+    if !root.join("MAIN.TEX").exists() {
+        return; // the disk tells the two names apart
+    }
+    fs::remove_file(run.workspace.join("main.tex")).unwrap();
+    fs::write(run.workspace.join("Main.tex"), "theirs\n").unwrap();
+    fs::rename(run.workspace.join("figures"), run.workspace.join("Figures")).unwrap();
+    capture_proposal(run).unwrap();
+    let found = changes(run).unwrap();
+    let listed: Vec<_> = found.iter().map(|c| (c.path.as_str(), c.kind)).collect();
+    assert_eq!(listed, [("main.tex", ChangeKind::Modified)]);
+    assert_eq!(found[0].proposed.as_deref(), Some("theirs\n"));
+    let chosen = paths(&["main.tex"]);
+    let applied = apply_changes(run, &chosen, &expected(&found), &no_own(), true).unwrap();
+    assert_eq!(
+        fs::read_to_string(root.join("main.tex")).unwrap(),
+        "theirs\n"
+    );
+    assert_eq!(
+        fs::read_to_string(root.join("figures/a.txt")).unwrap(),
+        "figure\n"
+    );
+    // settled as the app settles it: the review then holds the file once
+    let bytes = applied[0].bytes.as_deref();
+    let mut draft = |rel: &str, bytes: Option<&[u8]>| -> Result<()> {
+        Ok(fs::write(
+            run.workspace.join(rel),
+            bytes.unwrap_or_default(),
+        )?)
+    };
+    rebase_change(run, "main.tex", bytes, &mut draft, bytes).unwrap();
+    assert_eq!(changes(run).unwrap().len(), 0);
+}

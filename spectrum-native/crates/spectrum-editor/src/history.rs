@@ -95,6 +95,12 @@ impl History {
         };
         match self.undo.back_mut() {
             Some(last) if joins => {
+                // a save in the middle of a group (autosave while Vim inserts or an input method composes) marked
+                // this step: with more in it, the step is no longer the saved text
+                if last.id == self.saved_id {
+                    self.last_id += 1;
+                    last.id = self.last_id;
+                }
                 last.steps.extend(changes.iter().map(Step::from));
                 last.after = after.clone();
                 last.last_edit = now;

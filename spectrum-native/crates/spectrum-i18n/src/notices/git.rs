@@ -50,6 +50,8 @@ crate::area! {
         LinkedFolder,
         /// Pull: the same, shorter.
         LinkedFolderShort,
+        /// Pull: GitHub's copy names the folder above or the repository's own folder.
+        NotAProjectPath,
         /// Pull: a path both a file and a folder.
         FileAndFolder,
         /// Moving a project: a symbolic link.

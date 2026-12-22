@@ -420,3 +420,30 @@ fn dot_after_changing_a_selection_types_no_commands() {
     d.keys("w.");
     assert_eq!(d.text, "dig dog dog three");
 }
+
+/// editor-04: `.` takes as much text as the selection the change was made to.
+#[test]
+fn dot_repeats_a_change_to_a_selection() {
+    let after = |text: &str, keys: &str| {
+        let mut d = Doc::new(text);
+        d.keys(keys);
+        d.text.clone()
+    };
+    // characters, deleted, replaced, and counted as characters in Chinese
+    assert_eq!(after("abcdef", "vlx."), "ef");
+    assert_eq!(after("abcdef", "vlrzll."), "zzzzef");
+    assert_eq!(after("一二三四五", "vlx."), "五");
+    // no further than the line's end
+    assert_eq!(after("abc de\nfg", "vllxl."), " \nfg");
+    // lines, and a selection over a line break
+    assert_eq!(after("a\nb\nc\nd\ne", "Vjd."), "e");
+    assert_eq!(after("a\nb\nc\nd", "VjJj."), "a b\nc d");
+    assert_eq!(after("a\nb\nc", "V>j."), "    a\n    b\nc");
+    assert_eq!(after("abc\ndef\nghi\njkl", "vjx."), "hi\njkl");
+    // past the last line it stops at the end
+    assert_eq!(after("a\nb\nc", "Vjd."), "");
+    // a yank or a move in Visual mode is no change: `.` repeats the one before
+    assert_eq!(after("abcdef", "xvly."), "cdef");
+    // a named register comes back with the change
+    assert_eq!(after("one two six", "\"ayiwwviw\"apw."), "one one one");
+}

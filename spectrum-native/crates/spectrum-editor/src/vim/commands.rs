@@ -139,7 +139,7 @@ impl Vim {
 
     /// A finished command: a change is kept for `.`.
     pub(super) fn after_command(&mut self) {
-        if self.mode == VimMode::Normal && !self.replaying && !self.recording.is_empty() {
+        if self.mode == VimMode::Normal && !self.replaying && !self.recording.keys.is_empty() {
             self.last_change = std::mem::take(&mut self.recording);
         }
         self.reset_pending();

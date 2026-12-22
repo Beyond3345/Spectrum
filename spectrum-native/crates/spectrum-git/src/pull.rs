@@ -22,8 +22,8 @@ use crate::merge_rules::{
 };
 use crate::merge3::merge_text;
 use crate::repo::{
-    Author, branch_of, head_oid, kept_out, open, remote_head, reset_paths, tree_files,
-    unfit_on_windows,
+    Author, branch_of, head_oid, kept_out, not_a_checkout_path, open, remote_head, reset_paths,
+    tree_files, unfit_on_windows,
 };
 use crate::util::{is_text, key_of, secret_looking, sha256_hex, write_atomic};
 
@@ -141,6 +141,13 @@ fn plan_merge(
     side: SideFn,
     research: Option<&ResearchMerge>,
 ) -> Result<Plan> {
+    // the files are written here, with none of a checkout's checks on where a path leads
+    if let Some(rel) = theirs.keys().find(|rel| not_a_checkout_path(rel)) {
+        return Err(GitError::Refused(notice_fill(
+            K::NotAProjectPath,
+            &[("path", rel)],
+        )));
+    }
     let read = |oid: Oid| -> Result<Vec<u8>> { Ok(repo.find_blob(oid)?.content().to_vec()) };
     let names = |m: &Files| m.keys().cloned().collect::<Vec<_>>();
     let (files, case_pairs) = respell_keys(&names(base), &names(ours), &names(theirs));

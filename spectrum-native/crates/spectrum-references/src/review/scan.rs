@@ -406,7 +406,7 @@ pub(crate) fn scan_todos(files: &[(String, String)]) -> Vec<Todo> {
                     continue;
                 };
                 let at = whole.start();
-                if DEFINED.is_match(&code[at.saturating_sub(40)..at]) {
+                if DEFINED.is_match(&code[code.floor_char_boundary(at.saturating_sub(40))..at]) {
                     continue;
                 }
                 let Some(arg) = argument(&code, whole.end()) else {

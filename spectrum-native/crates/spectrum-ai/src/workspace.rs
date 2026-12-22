@@ -199,6 +199,12 @@ pub(crate) fn is_binary(bytes: &[u8]) -> bool {
 /// The changes to review: the saved proposal against the baseline, every proposed file checked against its
 /// hash. A file an isolated copy holds back (`run.withheld`) is none: what the agent writes by that name is not
 /// offered, so it can never replace or delete the user's file. Empty before a proposal is taken.
+///
+/// A file the agent renamed by letter case only (`main.tex` to `Main.tex`, or its folder) is one file where the
+/// project's disk ignores case: it is listed under the project's name, changed if its text changed, never as a
+/// new file and a deleted one, which applied one after the other would delete it.
+// ponytail: the rename itself is not offered, the project keeps its spelling; add a Renamed kind (rename, then
+// write) if agents' case renames should reach the project
 pub fn changes(run: &Run) -> Result<Vec<Change>> {
     let before = manifest(&run.dir, "baseline.json")?;
     let listed = match manifest(&run.dir, "proposal.json") {
@@ -227,13 +233,26 @@ pub fn changes(run: &Run) -> Result<Vec<Change>> {
         .chain(listed.keys())
         .map(String::as_str)
         .collect();
+    // the project's name of each such file, and the agent's
+    let mut respelt: BTreeMap<&str, &str> = BTreeMap::new();
+    if ignores_case(&run.root) {
+        let gone = before.keys().filter(|rel| !listed.contains_key(*rel));
+        let folded: BTreeMap<String, &str> =
+            gone.map(|rel| (rel.to_lowercase(), rel.as_str())).collect();
+        for theirs in listed.keys().filter(|rel| !before.contains_key(*rel)) {
+            if let Some(ours) = folded.get(&theirs.to_lowercase()) {
+                respelt.entry(ours).or_insert(theirs);
+            }
+        }
+    }
     let mut found = Vec::new();
     for rel in paths {
-        if held.contains(rel) {
+        if held.contains(rel) || respelt.values().any(|theirs| *theirs == rel) {
             continue;
         }
-        let bytes = after.get(rel);
-        let next = listed.get(rel);
+        let theirs = respelt.get(rel).copied().unwrap_or(rel);
+        let bytes = after.get(theirs);
+        let next = listed.get(theirs);
         if before.get(rel) == next {
             continue;
         }
@@ -260,6 +279,29 @@ pub fn changes(run: &Run) -> Result<Vec<Change>> {
         });
     }
     Ok(found)
+}
+
+/// Whether the disk `dir` is on takes names that differ only by letter case for one file, as a Mac's and
+/// Windows' do: `dir` is found by its own name in the other case, and no second folder has that name.
+fn ignores_case(dir: &Path) -> bool {
+    let Ok(real) = std::fs::canonicalize(dir) else {
+        return false;
+    };
+    let name = real.file_name().unwrap_or_default().to_string_lossy();
+    let flip = |c: char| {
+        if c.is_lowercase() {
+            c.to_ascii_uppercase()
+        } else {
+            c.to_ascii_lowercase()
+        }
+    };
+    let other: String = name.chars().map(flip).collect();
+    if other == name {
+        return cfg!(any(target_os = "macos", windows));
+    }
+    let listed = real.parent().and_then(|p| std::fs::read_dir(p).ok());
+    std::fs::symlink_metadata(real.with_file_name(&other)).is_ok()
+        && !listed.is_some_and(|mut l| l.any(|e| e.is_ok_and(|e| *e.file_name() == *other)))
 }
 
 /// Reads the agent's copy back as the proposal the user reviews, each file with its SHA-256.
@@ -315,10 +357,15 @@ pub fn rebase_change(
     if proposal.get(rel).cloned() != hash_of(bytes) {
         write_draft(rel, bytes)?;
     }
+    let one_name = ignores_case(&run.dir);
     for (folder, held) in [("proposal", bytes), ("baseline", baseline)] {
         let file = safe_join(&run.dir.join(folder), rel)?;
         let name = format!("{folder}.json");
         let mut hashes = manifest(&run.dir, &name)?;
+        // the same file under the agent's spelling (see `changes`)
+        if one_name {
+            hashes.retain(|path, _| path == rel || path.to_lowercase() != rel.to_lowercase());
+        }
         match held {
             None => {
                 remove_file(&file)?;

@@ -38,10 +38,11 @@ the crate; the ledger links here.
 - View (2c): `init(cx)` (default keys under `KEY_CONTEXT` "Editor"; the first `EditorView` warms the highlight queries). `SharedDocument::new(text,
   Option<Language>, cx)` is one open file shared by its views: `document()`, `buffer()`, `syntax()`, `scopes()`, `folds()`,
   `apply(tx, &selections, origin, cx)`, `undo`, `redo`, `break_undo_group`, `begin_undo_group` / `end_undo_group`,
-  `mark_saved`; emits `DocumentEvent::{Edited { changes, origin }, Parsed, FoldsChanged}`.
+  `mark_saved`, `all_own()` (every change since the last save is the person's own: typed, pasted or picked in an
+  editor; false after `apply`, `EditorView::edit`, `apply_hunk` or taken ghost text, so after any AI change); emits `DocumentEvent::{Edited { changes, origin }, Parsed, FoldsChanged}`.
 - `EditorView::new(Entity<SharedDocument>, window, cx)` (Focusable; emits `EditorEvent::{Edited, SelectionsChanged}`):
   `document()`, `selections()`, `set_selections`, `go_to_line(line)`, `caret_bounds(offset)` (window rectangle, for
-  popovers), `edit(Transaction)`, `type_text`, `move_cursors(Motion, extend, window, cx)`, `scroll_by(px)`,
+  popovers), `edit(Transaction)` (a change the app makes: not the person's own, see `all_own`), `type_text`, `move_cursors(Motion, extend, window, cx)`, `scroll_by(px)`,
   `top_line()` (4c), `toggle_fold(line)`, `fold_all`, `unfold_all`, `is_folded`, `flash_line(line, colour, hold)` (held, then a 600 ms fade). Layers set from outside, following edits until set again:
   `set_diff_hunks(Vec<DiffHunk { lines, kind: HunkKind }>)`, `set_search_matches(ranges, active)`,
   `set_squiggles(Vec<Squiggle { range, kind: SquiggleKind }>)`, `set_line_markers(Vec<LineMarker { line, kind: MarkerKind }>)`,

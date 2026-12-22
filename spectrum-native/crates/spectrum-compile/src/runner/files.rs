@@ -165,6 +165,58 @@ pub(crate) fn fresh_dir(dir: &Path) -> Result<(), String> {
         .map_err(|e| notice_fill(K::BuildNotMade, &[("path", &dir.display()), ("error", &e)]))
 }
 
+/// Whether `target`'s folder, with every link in it followed, is inside the project.
+pub(crate) fn folder_in_project(root: &Path, target: &Path) -> bool {
+    let real = |p: &Path| std::fs::canonicalize(p).ok();
+    matches!(
+        (real(root), target.parent().and_then(real)),
+        (Some(root), Some(dir)) if dir.starts_with(&root)
+    )
+}
+
+/// Puts a file Spectrum makes at `target` without following a link there (a cloned project can hold `main.pdf`
+/// as a link to any file of the user's): `fill` writes a new file beside the target, which is then moved over
+/// it. That replaces a link, never the file it names, and no reader sees half a file.
+pub(crate) fn replace_file(
+    target: &Path,
+    fill: impl Fn(&Path) -> std::io::Result<()>,
+) -> std::io::Result<()> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    let tmp = sibling(target, &format!(".{}.{n}.tmp", std::process::id()));
+    // what a stopped run left under that name goes, a link too
+    let _ = std::fs::remove_file(&tmp);
+    let placed = fill(&tmp)
+        .and_then(|()| std::fs::rename(&tmp, target))
+        .or_else(|e| {
+            // Windows won't replace a file a viewer holds open: the bytes go into the file itself, as they did
+            // before, unless it is a link
+            let held = cfg!(windows) && e.kind() == std::io::ErrorKind::PermissionDenied;
+            if held && !target.is_symlink() {
+                fill(target)
+            } else {
+                Err(e)
+            }
+        });
+    if placed.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    placed
+}
+
+/// `std::fs::copy` of a file a compile made, only when it is a regular file. A compile confined to its folders
+/// can't read a private file, but it can leave a link to one under the name of its PDF, and this copy isn't
+/// confined: the file would land in the project, where a sync or a push takes it off the computer.
+// ponytail: looked at, then copied by name; open it without following links if a compile's processes ever
+// outlive it
+pub(crate) fn copy_made(from: &Path, to: &Path) -> std::io::Result<()> {
+    if !std::fs::symlink_metadata(from)?.is_file() {
+        return Err(std::io::Error::other("it isn’t a file the compile wrote"));
+    }
+    std::fs::copy(from, to).map(drop)
+}
+
 /// Copies the build's PDF beside the source, the only file a compile writes in the project (a sync client would
 /// copy anything else to the other computer). On failure the log says why and the copy stays as it was.
 pub(crate) fn copy_pdf(root: &Path, pdf: &Path, target: &Path) -> Result<PathBuf, String> {
@@ -172,12 +224,14 @@ pub(crate) fn copy_pdf(root: &Path, pdf: &Path, target: &Path) -> Result<PathBuf
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
-    if relative_under(root, target).is_none() {
+    if relative_under(root, target).is_none() || !folder_in_project(root, target) {
         return Err(format!(
             "[spectrum warning] {name} wasn’t updated: it isn’t in the project."
         ));
     }
-    std::fs::copy(pdf, target).map(|_| target.to_path_buf()).map_err(|e| {
+    replace_file(target, |to| copy_made(pdf, to))
+        .map(|()| target.to_path_buf())
+        .map_err(|e| {
         if cfg!(windows) && e.kind() == std::io::ErrorKind::PermissionDenied {
             format!("[spectrum warning] {name} is open in another program, so the copy next to the source wasn’t updated.")
         } else {
@@ -264,5 +318,48 @@ mod tests {
         std::fs::write(out.join("old.aux"), "x").unwrap();
         fresh_dir(&out).unwrap();
         assert_eq!(std::fs::read_dir(&out).unwrap().count(), 0);
+    }
+
+    /// compile-01: `main.pdf` as a link to a file outside the project, and a linked folder.
+    #[cfg(unix)]
+    #[test]
+    fn the_pdf_copy_replaces_a_link_and_never_leaves_the_project() {
+        use std::os::unix::fs::symlink;
+        let dir = tempfile::tempdir().unwrap();
+        let (root, outside) = (dir.path().join("project"), dir.path().join("outside"));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        let (built, own) = (dir.path().join("built.pdf"), outside.join("own.txt"));
+        std::fs::write(&built, "%PDF new").unwrap();
+        std::fs::write(&own, "the user's own").unwrap();
+        let target = root.join("main.pdf");
+        symlink(&own, &target).unwrap();
+        assert_eq!(copy_pdf(&root, &built, &target), Ok(target.clone()));
+        assert_eq!(std::fs::read_to_string(&own).unwrap(), "the user's own");
+        assert!(!target.is_symlink());
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "%PDF new");
+        // nothing but the PDF is left beside the source
+        assert_eq!(std::fs::read_dir(&root).unwrap().count(), 1);
+        symlink(&outside, root.join("chapters")).unwrap();
+        let warning = copy_pdf(&root, &built, &root.join("chapters/one.pdf")).unwrap_err();
+        assert!(warning.contains("isn’t in the project"), "{warning}");
+        assert!(!outside.join("one.pdf").exists());
+    }
+
+    /// compile-02: a confined compile can't read a private file, but can leave a link to it for a PDF.
+    #[cfg(unix)]
+    #[test]
+    fn a_link_a_compile_left_for_its_pdf_is_not_copied() {
+        let dir = tempfile::tempdir().unwrap();
+        let (root, build) = (dir.path().join("project"), dir.path().join("build"));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::create_dir_all(&build).unwrap();
+        let private = dir.path().join("private.txt");
+        std::fs::write(&private, "a secret").unwrap();
+        std::os::unix::fs::symlink(&private, build.join("main.pdf")).unwrap();
+        let target = root.join("main.pdf");
+        assert!(copy_pdf(&root, &build.join("main.pdf"), &target).is_err());
+        assert!(!target.exists(), "{:?}", std::fs::read_to_string(&target));
+        assert_eq!(std::fs::read_dir(&root).unwrap().count(), 0);
     }
 }

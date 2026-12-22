@@ -308,6 +308,28 @@ fn dirty_follows_the_saved_step_through_undo_and_redo() {
     assert!(!t.doc.is_dirty());
 }
 
+/// editor-02: a Vim insert or an input method's composition is one group, and autosave lands inside it.
+#[test]
+fn text_typed_in_a_group_after_a_save_is_not_saved() {
+    let mut t = Typist::new("", 0);
+    t.doc.begin_undo_group();
+    t.type_text("first ");
+    t.doc.mark_saved();
+    assert!(!t.doc.is_dirty());
+    t.type_text("second");
+    assert!(t.doc.is_dirty(), "typed after the save, in the same group");
+    t.doc.end_undo_group();
+    assert!(t.doc.is_dirty());
+    // the saved text was a part of the step, so neither end of the step is clean
+    assert!(t.undo());
+    assert_eq!(t.text(), "");
+    assert!(t.doc.is_dirty());
+    assert!(t.redo());
+    assert!(t.doc.is_dirty());
+    t.doc.mark_saved();
+    assert!(!t.doc.is_dirty());
+}
+
 #[test]
 fn the_version_only_goes_up() {
     let mut t = Typist::new("", 0);

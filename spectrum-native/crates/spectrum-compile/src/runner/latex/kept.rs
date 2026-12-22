@@ -53,7 +53,8 @@ fn kept_file(rel: &str) -> bool {
         .any(|ext| lower.ends_with(ext))
 }
 
-/// The files under `dir`, each from it, with `/`.
+/// The files under `dir`, each from it, with `/`. Only regular files: a compile confined to its folders can't
+/// read a private file, but it can leave a link to one, which a copy made here, unconfined, would read.
 pub(super) fn files_in(dir: &Path) -> Vec<String> {
     fn walk(dir: &Path, rel: &Path, out: &mut Vec<String>) {
         let Ok(entries) = std::fs::read_dir(dir) else {
@@ -61,10 +62,10 @@ pub(super) fn files_in(dir: &Path) -> Vec<String> {
         };
         for entry in entries.flatten() {
             let rel = rel.join(entry.file_name());
-            if entry.file_type().is_ok_and(|t| t.is_dir()) {
-                walk(&entry.path(), &rel, out);
-            } else {
-                out.push(slashed(&rel));
+            match entry.file_type() {
+                Ok(kind) if kind.is_dir() => walk(&entry.path(), &rel, out),
+                Ok(kind) if kind.is_file() => out.push(slashed(&rel)),
+                _ => {}
             }
         }
     }
@@ -537,6 +538,9 @@ mod tests {
         ] {
             std::fs::write(out.join(name), text).unwrap();
         }
+        // compile-02: a link a confined compile left is never read by the copy, which isn't confined
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(out.join("main.log"), out.join("chapters/two.aux")).unwrap();
         let mut others = Others::new();
         others.insert("notes.aux".into(), modified(&out.join("notes.aux")));
         keep_build(

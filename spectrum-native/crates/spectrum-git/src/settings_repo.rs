@@ -158,32 +158,43 @@ fn copy_dir(src: &Path, dest: &Path, keep: &dyn Fn(&Path) -> bool) -> Result<()>
 }
 
 /// `dir`'s files replaced by `src`'s through a folder beside it; the files of `dir` the repository never
-/// takes are this computer's alone and go across into the new one.
+/// takes are this computer's alone and go across into the new one. When the new folder can't be made or moved
+/// in, `dir` is left as it was: a skill missing here would read as deleted, and go from every computer.
+// ponytail: a crash between the two moves still leaves the old folder aside (`<id>.….tmp`); look for it at
+// the start of a sync if that is ever seen
 #[allow(clippy::items_after_statements)]
 fn replace_folder(src: &Path, dir: &Path) -> Result<()> {
-    let staged = crate::util::temp_beside(dir);
-    copy_dir(src, &staged, &|_| true)?;
-    fn keep_own(dir: &Path, staged: &Path, rel: &Path) {
+    fn keep_own(dir: &Path, staged: &Path, rel: &Path) -> Result<()> {
         for e in fs::read_dir(dir.join(rel)).into_iter().flatten().flatten() {
             let item = rel.join(e.file_name());
+            let (from, to) = (dir.join(&item), staged.join(&item));
             if e.file_type().is_ok_and(|t| t.is_dir()) {
-                keep_own(dir, staged, &item);
-            } else if stays(&dir.join(&item)) && !staged.join(&item).exists() {
-                if let Some(parent) = staged.join(&item).parent() {
-                    let _ = fs::create_dir_all(parent);
-                }
-                let _ = fs::copy(dir.join(&item), staged.join(&item));
+                keep_own(dir, staged, &item)?;
+            } else if stays(&from) && !to.exists() {
+                // the old folder holds the only copy, so it stays unless this one is made
+                to.parent()
+                    .map_or(Ok(()), fs::create_dir_all)
+                    .and_then(|()| fs::copy(&from, &to))
+                    .map_err(|err| GitError::io("copy", &from, err))?;
             }
         }
+        Ok(())
     }
-    keep_own(dir, &staged, Path::new(""));
+    let staged = crate::util::temp_beside(dir);
     let old = crate::util::temp_beside(&staged);
-    if dir.exists() {
-        fs::rename(dir, &old).map_err(|e| GitError::io("move", dir, e))?;
-    }
-    fs::rename(&staged, dir).map_err(|e| GitError::io("move", &staged, e))?;
-    let _ = fs::remove_dir_all(old);
-    Ok(())
+    let moved = copy_dir(src, &staged, &|_| true)
+        .and_then(|()| keep_own(dir, &staged, Path::new("")))
+        .and_then(|()| {
+            if dir.exists() {
+                fs::rename(dir, &old).map_err(|e| GitError::io("move", dir, e))?;
+            }
+            fs::rename(&staged, dir).map_err(|e| {
+                let _ = fs::rename(&old, dir);
+                GitError::io("move", &staged, e)
+            })
+        });
+    let _ = fs::remove_dir_all(if moved.is_ok() { &old } else { &staged });
+    moved
 }
 
 impl SettingsRepo {

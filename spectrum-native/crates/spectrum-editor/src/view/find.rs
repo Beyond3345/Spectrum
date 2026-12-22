@@ -206,7 +206,7 @@ impl EditorView {
         let end = primary.start + with.len();
         let tx = Transaction::new(vec![Edit::new(primary, &with)])
             .with_selections(Selection::cursor(end).into());
-        self.edit(tx, cx);
+        self.edit_own(tx, cx);
         self.document.update(cx, |d, _| d.break_undo_group());
         self.find_next(true, cx);
     }
@@ -231,7 +231,7 @@ impl EditorView {
         let count = edits.len();
         if count > 0 {
             self.document.update(cx, |d, _| d.break_undo_group());
-            self.edit(Transaction::new(edits), cx);
+            self.edit_own(Transaction::new(edits), cx);
             self.document.update(cx, |d, _| d.break_undo_group());
         }
         count

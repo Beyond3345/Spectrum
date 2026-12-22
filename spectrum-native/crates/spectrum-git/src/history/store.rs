@@ -331,9 +331,21 @@ pub(super) fn read_object(root: &Path, sha: &str) -> Result<Vec<u8>> {
     Ok(out)
 }
 
+/// Whether `file` is there as gzip wrote it for `len` bytes: gzip ends with that length. A file a crash or a
+/// power cut left empty or cut off ends in something else, and is stored again.
+fn stored_whole(file: &Path, len: usize) -> bool {
+    use std::io::{Seek, SeekFrom};
+    let mut end = [0; 4];
+    let read = fs::File::open(file).and_then(|mut f| {
+        f.seek(SeekFrom::End(-4))?;
+        f.read_exact(&mut end)
+    });
+    read.is_ok() && u64::from(u32::from_le_bytes(end)) == len as u64 & 0xffff_ffff
+}
+
 fn store_object(root: &Path, sha: &str, bytes: &[u8]) -> Result<()> {
     let target = object_path(root, sha);
-    if target.exists() {
+    if stored_whole(&target, bytes.len()) {
         return Ok(());
     }
     let mut enc = GzEncoder::new(Vec::new(), Compression::default());

@@ -464,3 +464,73 @@ fn spectrum_leaves_a_busy_or_unusual_repository_alone() {
     fs::write(p.a.join(".gitattributes"), "*.pdf filter=lfs").unwrap();
     assert!(crate::repo::refusal(&p.a).unwrap().contains("LFS"));
 }
+
+/// core-b-02: Spectrum writes a pull's files itself, so a tree from GitHub that names the folder above or the
+/// repository's own folder (in any spelling this disk takes for it) must be refused before anything is written.
+#[test]
+fn a_tree_that_names_the_repository_or_the_folder_above_is_not_pulled() {
+    for bad in ["..", ".GIT", ".git", "ch/..", ".git "] {
+        let p = pair(&[("main.tex", b"a\n")]);
+        let r = Repository::open_bare(&p.remote).unwrap();
+        let head = r
+            .find_commit(r.refname_to_id("refs/heads/main").unwrap())
+            .unwrap();
+        // a tree no git writes: the object as bytes
+        let raw = |entries: &[(String, String, Oid)]| {
+            let mut bytes = Vec::new();
+            for (mode, name, oid) in entries {
+                bytes.extend(format!("{mode} {name}\0").bytes());
+                bytes.extend(oid.as_bytes());
+            }
+            r.odb()
+                .unwrap()
+                .write(git2::ObjectType::Tree, &bytes)
+                .unwrap()
+        };
+        let entry = |name: &str, oid| ("40000".to_owned(), name.to_owned(), oid);
+        let blob = r.blob(b"[core]\n\tpager = theirs\n").unwrap();
+        let mut at = raw(&[("100644".into(), "config".into(), blob)]);
+        let mut names: Vec<&str> = bad.split('/').collect();
+        let top = names.remove(0);
+        for name in names.into_iter().rev() {
+            at = raw(&[entry(name, at)]);
+        }
+        let mut root: Vec<_> = head
+            .tree()
+            .unwrap()
+            .iter()
+            .map(|e| {
+                (
+                    format!("{:o}", e.filemode()),
+                    e.name().unwrap().to_owned(),
+                    e.id(),
+                )
+            })
+            .collect();
+        root.push(entry(top, at));
+        let tree = r.find_tree(raw(&root)).unwrap();
+        let who = git2::Signature::now("Octo Cat", "7+octo@users.noreply.github.com").unwrap();
+        r.commit(
+            Some("refs/heads/main"),
+            &who,
+            &who,
+            "theirs",
+            &tree,
+            &[&head],
+        )
+        .unwrap();
+
+        fetch_origin(&p.b, None).unwrap();
+        assert!(merge(&p.b, false).is_err(), "{bad:?} was pulled");
+        let above = p.b.parent().unwrap();
+        assert!(
+            !above.join("config").exists(),
+            "{bad:?}: written above the project"
+        );
+        assert!(
+            !read(&p.b, ".git/config").unwrap().contains("theirs"),
+            "{bad:?}: written into the repository"
+        );
+        assert!(!p.b.join("ch").exists(), "{bad:?}");
+    }
+}

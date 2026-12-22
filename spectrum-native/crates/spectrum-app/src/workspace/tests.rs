@@ -3,7 +3,7 @@
 #![allow(clippy::unwrap_used, reason = "test helpers")]
 
 use super::WorkspaceView;
-use crate::agent::{AgentPanelEvent, ApplyRequest};
+use crate::agent::{AgentPanelEvent, ApplyRequest, Write};
 use crate::shell::ShellView;
 use gpui_kit::base::Root;
 use gpui_kit::{AppContext as _, Entity, TestAppContext, VisualTestContext, px, size};
@@ -369,6 +369,47 @@ fn saving_a_linked_file_writes_the_file_it_links_to(cx: &mut TestAppContext) {
         "the shared file"
     );
     assert!(t.root.join("refs.bib").is_symlink());
+}
+
+/// B-013: a cloned project can hold a link to any file of the person's. An AI change to it, open or closed,
+/// replaces the link and never reaches that file, nor does what they type into it afterwards.
+#[cfg(unix)]
+#[gpui_kit::test]
+fn an_ai_change_never_reaches_the_file_a_link_names(cx: &mut TestAppContext) {
+    let mut t = open(&[("main.tex", "main\n")], cx);
+    let own = t.base.join("own.txt");
+    std::fs::write(&own, "the user's own\n").unwrap();
+    for name in ["notes.tex", "closed.tex"] {
+        std::os::unix::fs::symlink(&own, t.root.join(name)).unwrap();
+    }
+    t.update(WorkspaceView::refresh);
+    t.open_file("notes.tex");
+    t.update(|w, window, cx| w.set_agent_open(true, window, cx));
+    let panel = t.update(|w, _, _| w.agent().unwrap());
+    let change = |name: &str| Write {
+        path: name.to_owned(),
+        content: Some("theirs\n".to_owned()),
+        base: Some("the user's own\n".to_owned()),
+    };
+    t.cx.update(|_, cx| {
+        panel.update(cx, |_, cx| {
+            cx.emit(AgentPanelEvent::Apply(ApplyRequest {
+                writes: vec![change("notes.tex"), change("closed.tex")],
+                bytes: Vec::new(),
+                checkpoint: false,
+                local: false,
+            }));
+        });
+    });
+    t.pause();
+    t.type_in("notes.tex", "typed ");
+    t.pause();
+    let failed = t.update(|w, _, cx| w.flush_now(cx));
+    assert_eq!(failed, Vec::new());
+    assert_eq!(std::fs::read_to_string(&own).unwrap(), "the user's own\n");
+    assert_eq!(t.disk("notes.tex"), "typed theirs\n");
+    assert_eq!(t.disk("closed.tex"), "theirs\n");
+    assert!(!t.root.join("notes.tex").is_symlink() && !t.root.join("closed.tex").is_symlink());
 }
 
 /// workspace-10: an autosave's write that is still waiting when the app quits or leaves the project.

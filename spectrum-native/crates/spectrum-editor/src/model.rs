@@ -39,6 +39,8 @@ pub struct SharedDocument {
     syntax_epoch: u64,
     /// A background parse is running; its result catches up with edits made meanwhile.
     parsing: bool,
+    /// Text has gone in since the last save that the person didn't put there in an editor themselves.
+    not_own: bool,
     _parse: Task<()>,
     _folds: Task<()>,
 }
@@ -57,6 +59,7 @@ impl SharedDocument {
             folds: Rc::from([]),
             syntax_epoch: 0,
             parsing: false,
+            not_own: false,
             _parse: Task::ready(()),
             _folds: Task::ready(()),
         };
@@ -127,8 +130,21 @@ impl SharedDocument {
         self.syntax_epoch
     }
 
-    /// Makes a transaction for the view `origin`, whose selections `selections` are.
+    /// Makes a transaction for the view `origin`, whose selections `selections` are. For a change the app
+    /// makes (an AI edit, a rename, a file's new text): [`Self::all_own`] is false until the next save.
     pub fn apply(
+        &mut self,
+        tx: Transaction,
+        selections: &SelectionSet,
+        origin: Option<EntityId>,
+        cx: &mut Context<Self>,
+    ) -> Applied {
+        self.not_own = true;
+        self.apply_own(tx, selections, origin, cx)
+    }
+
+    /// [`Self::apply`] for what the person does in an editor themselves.
+    pub(crate) fn apply_own(
         &mut self,
         tx: Transaction,
         selections: &SelectionSet,
@@ -166,8 +182,16 @@ impl SharedDocument {
         self.document.end_undo_group();
     }
 
+    /// Whether every change since the last save is the person's own: typed, pasted or picked in an editor.
+    /// False once anything else has changed the text (an AI change accepted, a rename, a format), which a
+    /// save must then never write through a link (`spectrum_core::write_atomic_linked`).
+    pub fn all_own(&self) -> bool {
+        !self.not_own
+    }
+
     pub fn mark_saved(&mut self, cx: &mut Context<Self>) {
         self.document.mark_saved();
+        self.not_own = false;
         cx.notify();
     }
 

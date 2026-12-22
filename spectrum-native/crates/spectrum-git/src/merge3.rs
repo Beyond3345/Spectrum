@@ -35,7 +35,7 @@ fn hunks<'a>(base: &[&str], other: &[&'a str], side: u8) -> Option<Vec<H<'a>>> {
     let mut found: Vec<H<'a>> = Vec::new();
     let mut changed = 0;
     let mut open = false;
-    for op in ops {
+    for op in crate::diff::placed(&ops) {
         match op {
             DiffOp::Equal { .. } => open = false,
             DiffOp::Delete {
@@ -471,5 +471,24 @@ mod tests {
         let ours = "\nO2\n\nB1\nb\n}";
         let theirs = "T3\n\\item\n}\n\nT4\nb\n}\n";
         assert!(std::panic::catch_unwind(|| merge3(base, ours, theirs)).is_ok());
+    }
+
+    /// core-b-01: what any merge must keep, over seeded random texts whose lines repeat.
+    #[test]
+    fn a_side_that_changed_nothing_gives_the_other_side() {
+        let mut seed = 0x5eed_0001;
+        for _ in 0..20_000 {
+            let text = |seed: &mut u64| crate::diff::random_text(seed);
+            let (base, a, b) = (text(&mut seed), text(&mut seed), text(&mut seed));
+            assert_eq!(merge3(&base, &base, &a).as_ref(), Some(&a), "from {base:?}");
+            assert_eq!(merge3(&base, &a, &base).as_ref(), Some(&a), "from {base:?}");
+            assert_eq!(merge3(&base, &a, &a).as_ref(), Some(&a), "from {base:?}");
+            // two sides that both changed: either order is the same answer, and nothing panics
+            assert_eq!(
+                merge3(&base, &a, &b),
+                merge3(&base, &b, &a),
+                "{base:?} {a:?} {b:?}"
+            );
+        }
     }
 }

@@ -100,6 +100,36 @@ fn words(old: &str, new: &str, old_base: usize, new_base: usize) -> Vec<WordChan
     out
 }
 
+/// The ops with every insertion and deletion placed where the ops before it end. similar slides a change down
+/// past lines that repeat and moves only its own side's index, so an `Insert`'s `old_index` and a `Delete`'s
+/// `new_index` can still name the place before the slide.
+pub(crate) fn placed(ops: &[DiffOp]) -> Vec<DiffOp> {
+    let (mut old, mut new) = (0, 0);
+    ops.iter()
+        .map(|op| {
+            let op = match *op {
+                DiffOp::Insert {
+                    new_index, new_len, ..
+                } => DiffOp::Insert {
+                    old_index: old,
+                    new_index,
+                    new_len,
+                },
+                DiffOp::Delete {
+                    old_index, old_len, ..
+                } => DiffOp::Delete {
+                    old_index,
+                    old_len,
+                    new_index: new,
+                },
+                op => op,
+            };
+            (old, new) = (op.old_range().end, op.new_range().end);
+            op
+        })
+        .collect()
+}
+
 /// The line diff of two texts, with word changes inside each changed hunk.
 pub fn diff_text(old: &str, new: &str) -> TextChanges {
     let diff = TextDiff::configure()
@@ -110,8 +140,8 @@ pub fn diff_text(old: &str, new: &str) -> TextChanges {
     let new_lines: Vec<&str> = diff.new_slices().to_vec();
     let (os, ns) = (line_starts(&old_lines), line_starts(&new_lines));
     let mut out = TextChanges::default();
-    for op in diff.ops() {
-        let (kind, o, n) = match *op {
+    for op in placed(diff.ops()) {
+        let (kind, o, n) = match op {
             DiffOp::Equal { .. } => continue,
             DiffOp::Delete {
                 old_index,
@@ -189,6 +219,29 @@ pub fn diff_bytes(old: &[u8], new: &[u8]) -> FileDiff {
 pub(crate) fn count_lines(old: &str, new: &str) -> (usize, usize) {
     let d = diff_text(old, new);
     (d.added, d.removed)
+}
+
+/// A text of a few lines that repeat, and a next state for `seed`: what the seeded diff and merge tests are made of.
+#[cfg(test)]
+pub(crate) fn random_text(seed: &mut u64) -> String {
+    let mut next = || {
+        // xorshift64
+        *seed ^= *seed << 13;
+        *seed ^= *seed >> 7;
+        *seed ^= *seed << 17;
+        usize::try_from(*seed % 1000).unwrap_or(0)
+    };
+    let lines = [
+        "}\n", "\n", "\\item\n", "b\n", "B1\n", "B2\n", "B3\n", "T4\n",
+    ];
+    let mut text: String = (0..next() % 8)
+        .map(|_| lines[next() % lines.len()])
+        .collect();
+    if next() % 5 == 0 {
+        // a last line without its newline
+        text.pop();
+    }
+    text
 }
 
 #[cfg(test)]
@@ -271,5 +324,10 @@ mod tests {
         let old = "One.\nTODO\n\nTwo.\n";
         let new = "One.\n\nNew paragraph.\n\nTwo.\n";
         assert_eq!(rebuilt(old, new), new);
+        let mut seed = 0x5eed_0004;
+        for _ in 0..20_000 {
+            let (old, new) = (random_text(&mut seed), random_text(&mut seed));
+            assert_eq!(rebuilt(&old, &new), new, "from {old:?}");
+        }
     }
 }

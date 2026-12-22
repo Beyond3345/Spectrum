@@ -511,7 +511,7 @@ pub(crate) fn place_if_unchanged(
         let _ = fs::remove_file(&tmp);
         return Ok(false);
     }
-    fs::rename(&tmp, &dest).map_err(|e| {
+    spectrum_core::rename_over(&tmp, &dest).map_err(|e| {
         let _ = fs::remove_file(&tmp);
         GitError::io("write", &dest, e)
     })?;

@@ -2,7 +2,9 @@
 
 use std::ops::Range;
 
-use super::{Ctx, FindChar, Kind, Operator, Outcome, T, Target, Vim, VimMode, cursor, motion as m};
+use super::{
+    Change, Ctx, FindChar, Kind, Operator, Outcome, T, Target, Vim, VimMode, cursor, motion as m,
+};
 
 impl Vim {
     /// The motion a key names, from the cursor, with the count.
@@ -218,7 +220,7 @@ impl Vim {
             out.ops.push(cursor(self.cursor));
         }
         self.reset_pending();
-        self.recording.clear();
+        self.recording = Change::default();
     }
 
     /// A text object at the cursor: `w`, `W`, a bracket or a quote.
