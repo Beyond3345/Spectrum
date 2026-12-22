@@ -411,7 +411,11 @@ pub fn save(
     {
         thread = merge(disk, thread);
     }
-    let data = serde_json::to_vec(&thread).map_err(|e| e.to_string())?;
+    let mut data = serde_json::to_vec(&thread).map_err(|e| e.to_string())?;
+    if data.len() > MAX_CHAT_BYTES {
+        shed_settled(&mut thread.messages);
+        data = serde_json::to_vec(&thread).map_err(|e| e.to_string())?;
+    }
     if data.len() > MAX_CHAT_BYTES {
         return Err(T::ThreadTooLarge.text(locale).into());
     }
@@ -420,6 +424,43 @@ pub fn save(
     }
     spectrum_core::write_atomic(&file, &data).map_err(|e| e.notice().detail)?;
     Ok(thread)
+}
+
+/// Makes a thread smaller. A change that is no longer open (it has a status, or its file is changed or
+/// closed again further on) keeps only what became of it, as [`close_changes`] leaves one: its texts are
+/// never read again, and a long file proposed turn after turn is what fills a thread's file.
+fn shed_settled(messages: &mut [ChatMessage]) {
+    // where each file is last spoken of
+    let mut last = std::collections::HashMap::new();
+    for (ix, m) in messages.iter().enumerate() {
+        let Some(meta) = &m.meta else { continue };
+        let closed = meta.closed.iter().map(|c| &c.file_path);
+        for path in meta.changes.iter().map(|c| &c.file_path).chain(closed) {
+            last.insert(path.clone(), ix);
+        }
+    }
+    for (ix, m) in messages.iter_mut().enumerate() {
+        let Some(meta) = m.meta.as_mut() else {
+            continue;
+        };
+        let changes = std::mem::take(&mut meta.changes);
+        let paths: Vec<String> = changes.iter().map(|c| c.file_path.clone()).collect();
+        for (at, c) in changes.into_iter().enumerate() {
+            // of a file changed twice in one message, the second is the one read
+            if paths[at + 1..].contains(&c.file_path) {
+                continue;
+            }
+            let closed = meta.closed.iter().any(|x| x.file_path == c.file_path);
+            if c.status.is_none() && !closed && last.get(&c.file_path) == Some(&ix) {
+                meta.changes.push(c);
+            } else if !closed {
+                meta.closed.push(Closed {
+                    status: c.status.unwrap_or(ChangeStatus::Superseded),
+                    file_path: c.file_path,
+                });
+            }
+        }
+    }
 }
 
 /// The disk's copy with this one's messages it lacks after its own (2.8's `mergeChat`, by date and words).

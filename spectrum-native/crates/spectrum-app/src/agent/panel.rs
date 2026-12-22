@@ -16,6 +16,7 @@ use gpui_kit::{
 use serde_json::Value;
 use spectrum_ai::agent::{Model, Picture};
 use spectrum_ai::{CancellationToken, Effort, EffortLevel};
+use spectrum_core::UserNotice;
 use spectrum_ui::i18n::agents::Key as T;
 use spectrum_ui::input::{InputEvent, TextareaState};
 use spectrum_ui::tr;
@@ -96,6 +97,8 @@ pub enum AgentPanelEvent {
     AddTodos(Vec<String>),
     /// Running, waiting or changes to review changed: the Agent button's dot.
     Changed,
+    /// Something to tell the user that the panel has no place for (a thread that can't be saved or opened).
+    Failed(UserNotice),
 }
 
 /// Which context goes with the next message (AG8).
@@ -174,6 +177,8 @@ pub struct AgentPanel {
     pub(super) tray: Vec<TrayChange>,
     pub(super) tray_task: Task<()>,
     pub(super) open_task: Task<()>,
+    /// The thread the user was last told isn't saved: said once a thread, and again after a save that worked.
+    told_unsaved: Option<String>,
     pub(super) review: Option<super::review::ReviewState>,
     /// Open the review once the tray is read (the Assistant's changes, A4).
     pub(super) review_on_read: bool,
@@ -322,6 +327,7 @@ impl AgentPanel {
             tray: Vec::new(),
             tray_task: Task::ready(()),
             open_task: Task::ready(()),
+            told_unsaved: None,
             review: None,
             review_on_read: false,
             compare: None,
@@ -562,7 +568,10 @@ impl AgentPanel {
                         this.thread = t;
                         this.after_switch(cx);
                     }
-                    Err(err) => tracing::warn!(%err, "thread not opened"),
+                    Err(err) => {
+                        tracing::warn!(%err, "thread not opened");
+                        cx.emit(AgentPanelEvent::Failed(UserNotice::new(err, "")));
+                    }
                 }
             });
         });
@@ -608,7 +617,7 @@ impl AgentPanel {
             self.thread.title = thread::title_of(&first.content);
         }
         let (root, copy, base) = (self.root.clone(), self.thread.clone(), self.base.clone());
-        let locale = spectrum_ui::locale(cx);
+        let (locale, id) = (spectrum_ui::locale(cx), self.thread.id.clone());
         cx.spawn(async move |this, cx| {
             let saved = cx
                 .background_spawn(
@@ -623,9 +632,20 @@ impl AgentPanel {
                             this.thread.messages = saved.messages;
                         }
                     }
+                    if this.told_unsaved.as_ref() == Some(&saved.id) {
+                        this.told_unsaved = None;
+                    }
                     this.load_threads(false, cx);
                 }
-                Err(err) => tracing::warn!(%err, "thread not saved"),
+                Err(err) => {
+                    tracing::warn!(%err, "thread not saved");
+                    // every save from here on fails the same way: said once
+                    if this.told_unsaved.as_ref() != Some(&id) {
+                        let title = tr(cx, spectrum_ui::i18n::notices::Key::CouldntSave);
+                        cx.emit(AgentPanelEvent::Failed(UserNotice::new(title, err)));
+                        this.told_unsaved = Some(id);
+                    }
+                }
             });
         })
         .detach();

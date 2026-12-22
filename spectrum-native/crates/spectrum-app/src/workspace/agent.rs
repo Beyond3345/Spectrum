@@ -248,6 +248,7 @@ impl WorkspaceView {
                 show_notice(window, cx, &notice, Tone::Success);
             }
             AgentPanelEvent::Changed => cx.notify(),
+            AgentPanelEvent::Failed(notice) => show_notice(window, cx, notice, Tone::Error),
         }
     }
 

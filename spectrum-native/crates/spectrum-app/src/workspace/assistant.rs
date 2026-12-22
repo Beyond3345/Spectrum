@@ -274,6 +274,7 @@ impl WorkspaceView {
             } => self.offer_edits(*entry, path, blocks, selection.as_ref(), window, cx),
             AssistantEvent::Review(key) => self.assistant_review(*key, window, cx),
             AssistantEvent::ReviewEdits(entry) => self.review_assistant_edits(*entry, window, cx),
+            AssistantEvent::Failed(notice) => show_notice(window, cx, notice, Tone::Error),
         }
     }
 

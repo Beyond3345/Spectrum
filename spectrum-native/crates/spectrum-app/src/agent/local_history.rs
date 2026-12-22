@@ -134,7 +134,9 @@ impl AgentPanel {
         };
         cx.background_spawn(crate::runtime::spawn_tokio(async move {
             let dir = session.lock().await.run.dir.clone();
-            if let Err(err) = tokio::task::spawn_blocking(move || save(&dir, &history)).await {
+            let kept = tokio::task::spawn_blocking(move || save(&dir, &history)).await;
+            // the write's own failure too, not only a task that died
+            if let Err(err) = kept.map_err(std::io::Error::other).and_then(|kept| kept) {
                 tracing::warn!(%err, "local session not kept");
             }
         }))

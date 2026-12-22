@@ -18,7 +18,7 @@ use spectrum_ui::{
     tr_fill,
 };
 
-use super::{AssistantPanel, Entry};
+use super::{AssistantEvent, AssistantPanel, Entry};
 use crate::agent::thread::{self, ChatMessage, Summary, Thread};
 use crate::agent::{effort_of, effort_word};
 
@@ -43,6 +43,8 @@ pub(crate) struct Chats {
     pub settings_effort: Effort,
     /// History's popover is open (A7).
     history_open: bool,
+    /// The chat the user was last told isn't saved.
+    told_unsaved: Option<String>,
 }
 
 impl Chats {
@@ -145,7 +147,7 @@ impl AssistantPanel {
         }
         t.updated_at = now;
         let (chat, base) = (t.clone(), self.chats.base.clone());
-        let locale = spectrum_ui::locale(cx);
+        let (locale, id) = (spectrum_ui::locale(cx), t.id.clone());
         cx.spawn(async move |this, cx| {
             let saved = cx
                 .background_spawn(
@@ -154,11 +156,25 @@ impl AssistantPanel {
                 .await;
             let _ = this.update(cx, |this, cx| {
                 match saved {
-                    Ok(t) if t.id == this.chats.thread.id => {
-                        this.chats.base = Some(t.updated_at.clone());
+                    Ok(t) => {
+                        if this.chats.told_unsaved.as_ref() == Some(&t.id) {
+                            this.chats.told_unsaved = None;
+                        }
+                        if t.id == this.chats.thread.id {
+                            this.chats.base = Some(t.updated_at.clone());
+                        }
                     }
-                    Ok(_) => {}
-                    Err(e) => tracing::warn!(%e, "the Assistant's chat wasn't saved"),
+                    Err(e) => {
+                        tracing::warn!(%e, "the Assistant's chat wasn't saved");
+                        // every save from here on fails the same way: said once
+                        if this.chats.told_unsaved.as_ref() != Some(&id) {
+                            let title = tr(cx, spectrum_ui::i18n::notices::Key::CouldntSave);
+                            cx.emit(AssistantEvent::Failed(spectrum_core::UserNotice::new(
+                                title, e,
+                            )));
+                            this.chats.told_unsaved = Some(id);
+                        }
+                    }
                 }
                 this.list_chats(cx);
             });

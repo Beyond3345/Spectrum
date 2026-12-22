@@ -77,6 +77,8 @@ pub enum AssistantEvent {
     ReviewEdits(usize),
     /// A review key on the review bar, for the changes shown in the editor (AX3).
     Review(ReviewKey),
+    /// The chat couldn't be saved: a notice, once a chat.
+    Failed(spectrum_core::UserNotice),
 }
 
 /// One message of the chat.

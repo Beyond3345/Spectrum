@@ -95,7 +95,7 @@ the crate; the ledger links here.
 - `assistant::AssistantPanel::new(ContextFn, SelectionFn, Source, window, cx)`: `send(Ask)`, `stop`, `new_chat`, `set_typst`,
   `note_edits`, `offer_fix`, `is_running`, `focus_input`, `set_root(project)` (its chats in `.spectrum/chats`, History, the
   Model and effort menu kept per chat); emits `AssistantEvent::{Edits { entry, path, blocks, selection }, Close,
-  ShowReferences, AgentTask(prompt), ContinueInAgent(chat id)}`. `agent::thread::{list_chats, delete}` for the Assistant's chats.
+  ShowReferences, AgentTask(prompt), ContinueInAgent(chat id), Failed(UserNotice)}` (`Failed`: the chat couldn't be saved, once a chat). `agent::thread::{list_chats, delete}` for the Assistant's chats.
 - `WorkspaceView::zotero_follow(cx)`: the Zotero collection brought up to the `.bib` (open, focus, `.bib` save; Z5).
 - `SettingsView::show_connection_test(at, ConnectionTest, cx)` (snapshots).
   Its header (Blueprint 5) carries the Assistant / References Helper tabs, the last request's effort and the chat's cost.
@@ -383,7 +383,8 @@ the crate; the ledger links here.
   `Apply`, the second for a request with `local`), `refresh_tray` (deferred), `offer_fix`,
   `dot() -> Option<Dot::{Running, Waiting, Review}>`. Emits `AgentPanelEvent::{ShowPdf, OpenFile, ShowInstructions,
   Apply(ApplyRequest { writes: Vec<Write { path, content, base }>, bytes, checkpoint, local }), Restore(id),
-  AddTodos(texts), Changed}`. `Write::base` is the file's text the content was worked out from. Turns run on Tokio (`agent/run.rs`); the conversation is kept an hour for Continue.
+  AddTodos(texts), Changed, Failed(UserNotice)}` (`Failed`: the thread couldn't be saved, once a thread, or opened; the workspace shows it).
+  `thread::save` sheds the texts of changes no longer open before it refuses a thread over `MAX_CHAT_BYTES`. `Write::base` is the file's text the content was worked out from. Turns run on Tokio (`agent/run.rs`); the conversation is kept an hour for Continue.
 - Workspace: `agent()`, `agent_open()`, `set_agent_open`, `agent_dot`, `set_agent_model`, `send_to_agent(text, pictures)`;
   action `spectrum::ToggleAgent` (the toolbar's Agent button, with its dot). The panel shows in the PDF's place. Apply
   (one at a time, in the order asked): save all → "Before AI changes" checkpoint (one per sitting, or each with

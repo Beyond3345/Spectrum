@@ -191,3 +191,44 @@ fn plan_resume_and_replies() {
     assert!(turn_reply(false, "", true, false, Locale::EnAu).1);
     assert!(new_id().contains('-'));
 }
+
+/// panels-12: a thread past the size its file may have sheds the texts of changes that are no longer open
+/// before it gives up, and what is open stays as it was.
+#[test]
+fn a_thread_too_large_sheds_the_texts_of_settled_changes() {
+    let dir = tempfile::tempdir().unwrap();
+    let long = "word ".repeat(300_000);
+    let applied = StoredChange {
+        status: Some(ChangeStatus::Applied),
+        ..change("done.tex", &long, "new")
+    };
+    let mut thread = Thread {
+        id: new_id(),
+        agent: true,
+        messages: vec![
+            ChatMessage::new(true, "Fix it", None),
+            // the same file proposed again and again, a settled one, and one message with a file twice
+            reply(vec![change("main.tex", &long, "first"), applied]),
+            reply(vec![change("main.tex", &long, "second")]),
+            reply(vec![
+                change("main.tex", &long, "third"),
+                change("main.tex", &long, "fourth"),
+                change("other.tex", "a", "b"),
+            ]),
+        ],
+        ..Thread::default()
+    };
+    thread.updated_at = now();
+    let open = open_changes(&thread.messages);
+    assert_eq!(open.len(), 2);
+    assert!(serde_json::to_vec(&thread).unwrap().len() > MAX_CHAT_BYTES);
+    let saved = save(dir.path(), &thread, None, Locale::EnAu).expect("saved once it shed them");
+    assert_eq!(open_changes(&saved.messages), open);
+    let loaded = load(dir.path(), &thread.id, Locale::EnAu).unwrap();
+    assert_eq!(open_changes(&loaded.messages), open);
+    assert_eq!(loaded.messages.len(), 4);
+
+    // nothing to shed: it still says so
+    thread.messages[0].content = "word ".repeat(1_200_000);
+    assert!(save(dir.path(), &thread, None, Locale::EnAu).is_err());
+}
