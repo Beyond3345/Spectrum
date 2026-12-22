@@ -45,6 +45,9 @@ the crate; the ledger links here.
   `edited_by_hand()`, `paused()`, `raw_lines()`, `is_changed()` / `mark_saved()`, `gesture`, `set_field`, `set_style`,
   `copy` / `paste` / `remove`, `type_code(text)` then `reparse()`, `redraw()` (Redraw from the canvas), `commit()`,
   `undo()` / `redo()`. Lines the studio doesn't read are kept verbatim (N21); nothing is written unless something changed.
+  An undo step is the drawing with the lines kept then, and `redraw()` takes a step first. The text is held with `\n`
+  line breaks (a CRLF file reads as the same text, `type_code` too) and `file_text()` writes the file's own back.
+  `StudioId::for_mode`: a Typst drawing whose model has `elements` is a Zap circuit's (Circuits), any other is Graphs'.
 - Preview: `PreviewCompiler` (`compile(PreviewJob { root, rel, language, typst_version }) -> BoxFuture<PreviewOutcome {
   pdf, errors: Vec<PreviewError { line, message }>, log, failure, stopped }>`, `stop()`): the app's is
   `workspace::composer`'s over `Runner`; tests use a stub.
