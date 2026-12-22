@@ -535,7 +535,7 @@ fn request_ends(stop: bool, cx: &mut TestAppContext) {
     let asked = calls.clone();
     s.wait("the request", move |_, _| asked.lock().unwrap().0 == 1);
     if stop {
-        s.cx.update(|_, cx| panel.update(cx, |p, cx| p.stop(cx)));
+        s.cx.update(|_, cx| panel.update(cx, AgentPanel::stop));
     } else {
         drop((workspace, panel));
         let shell = s.shell.clone();

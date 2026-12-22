@@ -93,8 +93,8 @@ impl Loop<'_> {
         false
     }
 
-    fn told(&mut self, event: FsEvent) {
-        self.update(|w, window, cx| w.on_fs_event(&event, window, cx));
+    fn told(&mut self, event: &FsEvent) {
+        self.update(|w, window, cx| w.on_fs_event(event, window, cx));
         self.cx.run_until_parked();
     }
 }
@@ -119,7 +119,7 @@ fn a_new_chats_first_accept_saves_its_own_checkpoint(cx: &mut TestAppContext) {
     assert!(t.wait_text("main.tex", "ONE"));
     assert_eq!(count(&t), 1);
     let panel = t.update(|w, _, _| w.assistant()).unwrap();
-    t.cx.update(|_, cx| panel.update(cx, |p, cx| p.new_chat(cx)));
+    t.cx.update(|_, cx| panel.update(cx, crate::assistant::AssistantPanel::new_chat));
     t.ask();
     t.answer(&calls, "two", "TWO");
     t.accept();
@@ -185,7 +185,7 @@ fn accept_works_in_a_tab_closed_and_opened_again(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_research_tasks_skill_is_picked_the_first_time(cx: &mut TestAppContext) {
     let mut t = open(&[("main.tex", TEXT)], cx);
-    let mut give = |t: &mut Loop| {
+    let give = |t: &mut Loop| {
         t.update(|w, window, cx| {
             w.set_agent_open(true, window, cx);
             let panel = w.agent().unwrap();
@@ -283,9 +283,9 @@ fn a_folder_renamed_outside_is_noticed_for_its_open_files(cx: &mut TestAppContex
     std::fs::rename(t.root.join("chapters"), t.root.join("parts")).unwrap();
     // what macOS reports: the two folders, no file
     let (gone, new) = (t.root.join("chapters"), t.root.join("parts"));
-    t.told(FsEvent::Changed(gone.clone()));
-    t.told(FsEvent::Removed(gone));
-    t.told(FsEvent::Changed(new));
+    t.told(&FsEvent::Changed(gone.clone()));
+    t.told(&FsEvent::Removed(gone));
+    t.told(&FsEvent::Changed(new));
     t.pause();
     let marked = t.update(|w, _, _| w.is_deleted(Path::new("chapters/one.tex")));
     t.type_in("chapters/one.tex", "typed ");
@@ -329,7 +329,7 @@ fn a_picture_drawn_again_is_shown_again(cx: &mut TestAppContext) {
     );
     assert_eq!(width(&mut t), 3);
     image::RgbaImage::new(7, 7).save(&file).unwrap();
-    t.told(FsEvent::Changed(file));
+    t.told(&FsEvent::Changed(file));
     t.pause();
     t.update(|w, window, cx| {
         w.open(Path::new("main.tex"), window, cx);

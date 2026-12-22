@@ -280,7 +280,7 @@ fn vim_text_typed_after_an_autosave_is_saved_too(cx: &mut TestAppContext) {
     t.pause();
     assert_eq!(t.text("one.tex"), "first second one\n");
     let failed = t.update(|w, _, cx| w.flush_now(cx));
-    assert!(failed.is_empty());
+    assert_eq!(failed, Vec::new());
     assert_eq!(
         t.disk("one.tex"),
         "first second one\n",
@@ -342,7 +342,7 @@ fn an_older_save_never_lands_after_a_newer_one(cx: &mut TestAppContext) {
     t.update(WorkspaceView::save_active);
     t.type_in("one.tex", "newer ");
     let failed = t.update(|w, _, cx| w.flush_now(cx));
-    assert!(failed.is_empty());
+    assert_eq!(failed, Vec::new());
     assert_eq!(t.disk("one.tex"), "newer older one\n");
     t.cx.run_until_parked();
     assert_eq!(
