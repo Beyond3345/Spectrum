@@ -69,7 +69,7 @@ the crate; the ledger links here.
 
 ## Compile extras (session 3d; `workspace/{compile,compile_menu,compile_settings,logs,preview,jyutping_compile}.rs`)
 
-- `compile_with(CompileAsk { doc, auto, fresh, whole, checked }, window, cx)`; `compile(auto)` wraps it. A
+- `compile_with(CompileAsk { doc, auto, fresh, whole, checked, then }, window, cx)`; `compile(auto)` wraps it. A
   non-automatic LaTeX compile with the syntax check on goes to TexLab's first error and asks "Compile anyway?".
   `LastCompile` adds `doc`, `biber_missing`, `only`, `linked`. Compile is Stop while it runs.
 - Menu: `toggle_compile_menu` (reads `MenuInfo { docs, trusted, recipe, typst, typst_built_in }` off the UI
