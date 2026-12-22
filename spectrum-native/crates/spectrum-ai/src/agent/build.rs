@@ -54,19 +54,7 @@ pattern!(UNDEFINED, r"(?:Citation|Reference) .* undefined");
 /// `file:line: message` for each error in a log (of its last pass, for a LaTeX log of several), how many
 /// warnings it has, and the citations and references it calls undefined.
 pub fn log_errors(log: &str) -> Value {
-    // TeX breaks its lines at 79 characters
-    let mut all: Vec<String> = Vec::new();
-    let mut carry = String::new();
-    for line in log.split('\n') {
-        let line = line.strip_suffix('\r').unwrap_or(line);
-        carry.push_str(line);
-        if line.chars().count() != 79 {
-            all.push(std::mem::take(&mut carry));
-        }
-    }
-    if !carry.is_empty() {
-        all.push(carry);
-    }
+    let all = spectrum_compile::joined_lines(log);
     // a LaTeX log holds every pass of the compile, and a citation or reference undefined in the first is often
     // found by the last: how the document stands is what the last pass says
     let last = all

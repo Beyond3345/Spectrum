@@ -63,6 +63,7 @@ the crate; the ledger links here.
 
 - `parse_tex_log(log, root) -> Vec<Diagnostic>`: pdfLaTeX/XeLaTeX/LuaLaTeX/Latexmk/Tectonic logs,
   errors first. `last_pass(log) -> Vec<String>` (unwrapped lines of the last TeX pass, for Preflight).
+  `joined_lines(log)`: the log's lines with TeX's breaks at 79 columns taken out, counted as its engine does.
   `project_file(file, main_file, files) -> String` (a log location as a project file).
 - `parse_typst_diagnostics(log, project_root, cwd) -> Vec<Diagnostic>`: `--diagnostic-format short`
   and the default human format.

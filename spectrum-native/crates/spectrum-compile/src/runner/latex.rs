@@ -157,11 +157,9 @@ fn before(dirs: &[&Path], name: &str) -> OsString {
         .into()
 }
 
-/// TeX breaks its log's lines at 79 characters.
+/// The log with the breaks TeX puts in its lines taken out.
 fn unwrap_log(log: &str) -> String {
-    crate::regex(r"(?m)^(.{79})\r?\n")
-        .replace_all(log, "$1")
-        .into_owned()
+    crate::joined_lines(log).join("\n")
 }
 
 /// A pass's log asking for another (LaTeX's labels, hyperref's outlines, natbib's citations), but not
@@ -356,6 +354,8 @@ async fn build_with(
     if request.trust == super::Trust::Trusted {
         env.set("openout_any", "a");
     }
+    // whole lines in the log (TeX Live; log_parser/wrapped.rs), however long the names in them
+    env.set("max_print_line", "10000");
     // on a Mac every program of the compile runs confined, unless the user trusts the project
     let profile = confine(job, engine, &mut env, out_dir, &tmp_dir, biber.as_deref()).await;
     let confined = profile.is_some();

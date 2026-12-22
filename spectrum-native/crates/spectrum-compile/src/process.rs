@@ -333,21 +333,77 @@ pub(crate) async fn run(
 }
 
 async fn lines(stream: impl AsyncRead + Unpin, tx: mpsc::UnboundedSender<String>) {
+    let send = |line: &[u8]| {
+        let text = String::from_utf8_lossy(line);
+        tx.send(text.trim_end_matches(['\n', '\r']).to_owned())
+            .is_ok()
+    };
     let mut reader = BufReader::new(stream);
     let mut buf = Vec::new();
     loop {
-        buf.clear();
-        match reader.read_until(b'\n', &mut buf).await {
-            Ok(0) | Err(_) => return,
-            Ok(_) => {
-                let text = String::from_utf8_lossy(&buf);
-                let text = text.trim_end_matches(['\n', '\r']);
-                if tx.send(text.to_owned()).is_err() {
-                    return;
-                }
+        let read = reader.fill_buf().await.unwrap_or_default();
+        if read.is_empty() {
+            if !buf.is_empty() {
+                send(&buf);
             }
+            return;
+        }
+        let ends = read.iter().position(|b| *b == b'\n').map(|at| at + 1);
+        let n = ends.unwrap_or(read.len());
+        buf.extend_from_slice(&read[..n]);
+        reader.consume(n);
+        while let Some(at) = next_file(&buf) {
+            if !send(&buf[..at]) {
+                return;
+            }
+            buf.drain(..=at);
+        }
+        if ends.is_none() {
+            continue;
+        }
+        if let Some(end) = broken_letter(&buf) {
+            buf.truncate(end);
+        } else {
+            if !send(&buf) {
+                return;
+            }
+            buf.clear();
         }
     }
+}
+
+/// The space before the next file or page in a line of the files TeX opens and the pages it writes, once the line
+/// has TeX's usual width. TeX was asked not to break its lines, and this one can go on for a whole pass: taken
+/// in pieces, it says how far the compile is, and can be read in the log.
+fn next_file(line: &[u8]) -> Option<usize> {
+    let first = line.iter().find(|b| **b != b' ')?;
+    if !b"()[<{".contains(first) {
+        return None;
+    }
+    let from = crate::log_parser::wrapped::WIDTH;
+    let rest = line.get(from..)?;
+    let opens = |next: &[u8]| match next {
+        [b' ', b'(', b'/' | b'"', ..] | [b' ', b'(', b'.', b'/', ..] => true,
+        [b' ', b'(', drive, b':', ..] => drive.is_ascii_alphabetic(),
+        [b' ', b'[', page, ..] => page.is_ascii_digit(),
+        _ => false,
+    };
+    (0..rest.len())
+        .find(|at| opens(&rest[*at..]))
+        .map(|at| from + at)
+}
+
+/// Where a line ends that pdfTeX or `LuaTeX` broke inside a letter, as they break lines at 79 bytes
+/// (`log_parser::wrapped`).
+fn broken_letter(line: &[u8]) -> Option<usize> {
+    let line = line.strip_suffix(b"\n")?;
+    let line = line.strip_suffix(b"\r").unwrap_or(line);
+    let n = line.len();
+    let half = |k: usize| {
+        std::str::from_utf8(&line[n - k..])
+            .is_err_and(|e| e.valid_up_to() == 0 && e.error_len().is_none())
+    };
+    (n > 0 && n.is_multiple_of(crate::log_parser::wrapped::WIDTH) && (1..=3).any(half)).then_some(n)
 }
 
 fn name_of(program: &Path) -> String {
@@ -508,6 +564,38 @@ mod tests {
         };
         assert_eq!(working_dir(Path::new(&long)), PathBuf::from(expected));
         assert_eq!(working_dir(Path::new("/short")), PathBuf::from("/short"));
+    }
+
+    #[tokio::test]
+    async fn a_letter_broken_over_two_lines_is_whole_again() {
+        let out = |bytes: Vec<u8>| async move {
+            let (tx, mut rx) = mpsc::unbounded_channel();
+            lines(bytes.as_slice(), tx).await;
+            let mut all = Vec::new();
+            while let Some(line) = rx.recv().await {
+                all.push(line);
+            }
+            all
+        };
+        // as pdfTeX breaks it: 79 bytes to a line, whatever they are
+        let text = format!("x{}", "变é".repeat(60));
+        let broken: Vec<u8> = text.as_bytes().chunks(79).collect::<Vec<_>>().join(&b'\n');
+        let got = out(broken).await;
+        assert_eq!(got.concat(), text);
+        // a line of files and pages comes in pieces, each before a file or a page; a message doesn't
+        let files = "(./main.tex (/texmf/article.cls) (/texmf/a.sty) (/texmf/b.sty) (/texmf/c.sty (x) [y] z";
+        let pages = " [1] [2] (./main.aux)";
+        assert_eq!(
+            out(format!("{files}{pages}\n").into_bytes()).await,
+            [files, "[1] [2] (./main.aux)"]
+        );
+        let said = format!("LaTeX Warning: {}{pages}", "x".repeat(80));
+        assert_eq!(out(said.clone().into_bytes()).await, [said]);
+        // other half letters stay as they are, and nothing is lost at the end
+        assert_eq!(out(b"caf\xe9\nb".to_vec()).await, ["caf\u{fffd}", "b"]);
+        let mut cut = vec![b'x'; 78];
+        cut.extend(b"\xe5\n");
+        assert_eq!(out(cut).await, [format!("{}\u{fffd}", "x".repeat(78))]);
     }
 
     #[cfg(unix)]

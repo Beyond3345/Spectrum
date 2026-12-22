@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use super::{Diagnostic, DiagnosticKind, Severity, lines};
+use super::{Diagnostic, DiagnosticKind, Severity, joined_lines};
 use crate::regex;
 
 // a Windows path starts with its drive, C:/...
@@ -57,26 +57,6 @@ const FILE_EXTENSIONS: [&str; 11] = [
     "tex", "sty", "cls", "cfg", "def", "clo", "fd", "ltx", "bbl", "aux", "toc",
 ];
 
-/// TeX hard-wraps its log at 79 characters (paths, messages, even line numbers); glue the
-/// pieces back. Counts UTF-16 units, as 2.8 did.
-fn unwrap(log: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut carry = String::new();
-    for line in lines(log) {
-        carry.push_str(line);
-        if line.encode_utf16().count() == 79
-            && !(line.starts_with("[spectrum") || line.starts_with("Compiled "))
-        {
-            continue;
-        }
-        out.push(std::mem::take(&mut carry));
-    }
-    if !carry.is_empty() {
-        out.push(carry);
-    }
-    out
-}
-
 /// Lines of every TeX pass but the last: their warnings are repeats or stale ("Citation ...
 /// undefined" before BibTeX ran).
 fn earlier_passes(lines: &[String]) -> Vec<bool> {
@@ -106,7 +86,7 @@ fn earlier_passes(lines: &[String]) -> Vec<bool> {
 /// The log's lines with TeX's wrapping undone, without the passes before the last (Preflight
 /// reads what `parse_tex_log` leaves out).
 pub fn last_pass(log: &str) -> Vec<String> {
-    let lines = unwrap(log);
+    let lines = joined_lines(log);
     let early = earlier_passes(&lines);
     lines
         .into_iter()
@@ -525,7 +505,7 @@ pub fn parse_tex_log(log: &str, root: &Path) -> Vec<Diagnostic> {
     if log.is_empty() {
         return Vec::new();
     }
-    let lines = unwrap(log);
+    let lines = joined_lines(log);
     let early = earlier_passes(&lines);
     let mut parse = TexLog {
         lines: &lines,

@@ -83,18 +83,7 @@ fn tectonic_status(output: &[String]) -> String {
 /// pdfLaTeX's, `XeLaTeX`'s, `LuaLaTeX`'s and latexmk's: the latest program to start and, in a TeX pass, what
 /// it's reading.
 fn tex_status(output: &[String]) -> String {
-    // TeX breaks its lines at 79 characters, paths too
-    let mut lines: Vec<String> = Vec::new();
-    let mut carry = String::new();
-    for line in output {
-        carry.push_str(line);
-        if line.chars().count() != 79 {
-            lines.push(std::mem::take(&mut carry));
-        }
-    }
-    if !carry.is_empty() {
-        lines.push(carry);
-    }
+    let lines = crate::log_parser::wrapped::join(output.iter().map(String::as_str));
     let banner = crate::regex(r"^This is (pdfTeX|XeTeX|LuaHBTeX|LuaTeX|e-TeX|TeX), Version");
     let marks: [(&str, Say); 9] = [
         (r"^This is BibTeX\b", |_| running("BibTeX")),
