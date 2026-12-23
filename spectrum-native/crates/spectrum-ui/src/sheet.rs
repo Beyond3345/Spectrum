@@ -496,9 +496,11 @@ mod tests {
                     this.passed.push(event.keystroke.key.clone());
                 }))
                 .child(
-                    IconButton::plain("icon", SpectrumIcon::Check, &theme).on_click(press("icon")),
+                    IconButton::plain("icon", SpectrumIcon::Check, &theme)
+                        .tooltip("Icon")
+                        .on_click(press("icon")),
                 )
-                .child(IconButton::plain("dead", SpectrumIcon::Check, &theme))
+                .child(IconButton::plain("dead", SpectrumIcon::Check, &theme).tooltip("Dead"))
                 .child(PillButton::primary("pill", "Pill").on_click(press("pill")))
                 .child(
                     PillButton::primary("off", "Off")
