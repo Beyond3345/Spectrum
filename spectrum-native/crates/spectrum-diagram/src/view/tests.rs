@@ -645,7 +645,7 @@ fn a_diagram_that_cannot_be_kept_says_so_and_stays_open(cx: &mut TestAppContext)
     allow(0o755);
     let (file, why) = failed.expect("the app's quit hears of it");
     assert_eq!(file, folder.join("ladder.tex"));
-    assert!(!why.is_empty());
+    assert_ne!(why, "");
     assert!(!closes, "the window stays");
     let said = cx.update(|_, cx| cx.global::<spectrum_ui::LastNotice>().0.title.clone());
     assert_eq!(said, "Couldn’t save ladder.tex");

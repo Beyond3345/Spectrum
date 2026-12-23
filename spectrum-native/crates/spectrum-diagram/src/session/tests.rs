@@ -293,7 +293,7 @@ fn a_canvas_change_right_after_typing_keeps_what_was_typed() {
     let broken = before.replace("{Go};", "{Go;");
     session.type_code(&broken);
     assert_eq!(session.gesture(&nudge), None);
-    assert!(session.paste(&clip).is_empty());
+    assert_eq!(session.paste(&clip), Vec::<String>::new());
     assert_eq!(session.code(), broken);
     assert!(session.paused().is_some());
 }

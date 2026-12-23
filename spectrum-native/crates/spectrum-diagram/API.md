@@ -60,7 +60,7 @@ the crate; the ledger links here.
 - `ComposerView::new(ComposerOptions { root, settings_file, studios, compiler, typst_version, typst_document,
   typst_built_in }, file: Option<String>, window, cx)`: the window's root (the gallery for `None`). `open(rel)`,
   `file()`, `title()`, `tab()`, `set_tab(Tab::{Draw, Code})`, `session()`, `preview_state()`, `save(overwrite) ->
-  Task<bool>`, `flush()` (also on release and on quit), `use_settings(&AppSettings)`. Emits `ComposerEvent::{Saved(rel),
+  Task<bool>`, `flush() -> Option<(PathBuf, String)>` (also on release and on quit; `Some`: the file that could be neither written nor kept in a copy, and why), `use_settings(&AppSettings)`. Emits `ComposerEvent::{Saved(rel),
   Insert { rel, language }, OpenSettings, Showing(Option<rel>)}`. `bind_keys(cx)`, `KEY_CONTEXT`.
 - Tests: `cargo test -p spectrum-diagram` (format round-trips on 2.8's compat fixtures and all 92 starters, code ↔
   canvas, the view with a stub compiler); `SPECTRUM_SNAPSHOT=1 cargo test -p spectrum-diagram --test snapshot` writes
