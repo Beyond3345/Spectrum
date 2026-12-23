@@ -720,6 +720,13 @@ pub(crate) fn merge_origin(root: &Path, o: &MergeOptions) -> Result<PullResult> 
         .collect();
     let written = write_decisions(root, &repo, &plan.decisions, &plan.copies, &|rel| {
         kept(rel) || uncommitted.contains(&key_of(rel))
+    })
+    .map_err(|err| match err {
+        // the settings repository's: there is no checkpoint to point to
+        GitError::HalfDone { why, files } if !o.checkpoint => {
+            GitError::SettingsHalfDone { why, files }
+        }
+        err => err,
     })?;
     let tree = write_tree(&repo, &plan.decisions, &plan.copies)?;
     let theirs_commit = repo.find_commit(theirs)?;

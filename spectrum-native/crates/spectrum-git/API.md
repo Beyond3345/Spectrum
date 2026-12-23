@@ -34,3 +34,4 @@ the crate; the ledger links here.
   `move_here(..) -> Moved { root, files, left_in, left }` (a sync app's folder copied into the projects folder, every file checked).
 - `SettingsRepo::new(data_dir, github, login, author, Machine)`: `sync(own_skills)`, `sync_personas(&[Value])`, `sync_skills`.
 - `GitError` (Display = user copy, `.notice()`, `.is_waiting()`; `InSyncFolder`: a cloud app syncs the folder); https for libgit2 is our reqwest transport (`transport.rs`).
+- `GitError::SettingsHalfDone { why, files }`: `HalfDone` for the settings repository, which has no checkpoint to name.

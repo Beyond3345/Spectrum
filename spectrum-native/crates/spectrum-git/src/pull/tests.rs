@@ -47,6 +47,10 @@ fn commit(root: &Path) -> crate::repo::Committed {
 }
 
 fn merge(root: &Path, allow_deletions: bool) -> Result<PullResult> {
+    merge_with(root, allow_deletions, true)
+}
+
+fn merge_with(root: &Path, allow_deletions: bool, checkpoint: bool) -> Result<PullResult> {
     merge_origin(
         root,
         &MergeOptions {
@@ -56,7 +60,7 @@ fn merge(root: &Path, allow_deletions: bool) -> Result<PullResult> {
             base: None,
             side: &|_| None,
             message: "Pull from GitHub",
-            checkpoint: true,
+            checkpoint,
             research: None,
         },
     )
@@ -573,17 +577,27 @@ fn a_folder_with_its_own_repository_is_left_out_and_named() {
 #[cfg(unix)]
 #[test]
 fn a_pull_that_cant_put_a_file_back_names_it() {
-    let long = format!("{}.tex", "n".repeat(246));
-    let p = pair(&[("b.tex", b"b\n"), (&long, b"long\n")]);
-    fs::remove_file(p.a.join(&long)).unwrap();
-    write(&p.a, "b.tex", b"A's b\n");
-    sync(&p.a);
-    commit(&p.b);
-    fetch_origin(&p.b, None).unwrap();
-    write(&p.b, "b.tex", b"typed meanwhile\n");
-    let err = merge(&p.b, false).unwrap_err();
-    assert!(!p.b.join(&long).exists(), "the test's premise");
-    assert!(!err.is_waiting(), "{err}");
-    assert!(err.to_string().contains(&long), "{err}");
-    assert!(err.words().contains(&long), "{}", err.words());
+    // a project's pull takes a checkpoint first; the settings repository's doesn't, so it mustn't name one
+    for checkpoint in [true, false] {
+        let long = format!("{}.tex", "n".repeat(246));
+        let p = pair(&[("b.tex", b"b\n"), (&long, b"long\n")]);
+        fs::remove_file(p.a.join(&long)).unwrap();
+        write(&p.a, "b.tex", b"A's b\n");
+        sync(&p.a);
+        commit(&p.b);
+        fetch_origin(&p.b, None).unwrap();
+        write(&p.b, "b.tex", b"typed meanwhile\n");
+        let err = merge_with(&p.b, false, checkpoint).unwrap_err();
+        assert!(!p.b.join(&long).exists(), "the test's premise");
+        assert!(!err.is_waiting(), "{err}");
+        assert!(err.to_string().contains(&long), "{err}");
+        assert!(err.words().contains(&long), "{}", err.words());
+        for words in [err.to_string(), err.words()] {
+            assert_eq!(
+                words.contains("Before pull from GitHub"),
+                checkpoint,
+                "{words}"
+            );
+        }
+    }
 }

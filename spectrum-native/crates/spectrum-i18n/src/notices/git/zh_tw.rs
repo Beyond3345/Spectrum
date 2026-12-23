@@ -99,6 +99,9 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::PullHalfDone => {
             "從 GitHub 拉取時中途停止（{error}），而且無法將這些檔案還原成原本的內容：{files}。檢查點「Before pull from GitHub」保留了它們原本的內容。"
         }
+        Key::SettingsHalfDone => {
+            "從 GitHub 取回設定時中途停止（{error}），而且無法將這些檔案還原成原本的內容：{files}。GitHub 上的設定沒有更動。"
+        }
         Key::LeftCase => {
             "「{path}」與另一個檔案只有大小寫不同，macOS 和 Windows 無法區分。請重新命名其中一個"
         }

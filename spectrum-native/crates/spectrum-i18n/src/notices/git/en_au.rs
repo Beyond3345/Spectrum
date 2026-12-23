@@ -106,6 +106,9 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::PullHalfDone => {
             "The pull from GitHub stopped part-way ({error}), and these files couldn’t be put back as they were: {files}. The checkpoint “Before pull from GitHub” has them as they were."
         }
+        Key::SettingsHalfDone => {
+            "Taking in the settings from GitHub stopped part-way ({error}), and these files couldn’t be put back as they were: {files}. The settings on GitHub are unchanged."
+        }
         Key::LeftCase => {
             "“{path}” and another file differ only in letter case, which macOS and Windows can’t keep apart. Rename one of them"
         }

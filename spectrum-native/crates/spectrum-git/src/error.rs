@@ -43,6 +43,11 @@ pub enum GitError {
         "The pull from GitHub stopped part-way ({why}), and these files couldn’t be put back as they were: {files}. The checkpoint “Before pull from GitHub” has them as they were."
     )]
     HalfDone { why: String, files: String },
+    /// As [`Self::HalfDone`] in the settings repository, which takes no checkpoints.
+    #[error(
+        "Taking in the settings from GitHub stopped part-way ({why}), and these files couldn’t be put back as they were: {files}. The settings on GitHub are unchanged."
+    )]
+    SettingsHalfDone { why: String, files: String },
     /// A compile or an agent is changing the project's files; the pull waits for it.
     #[error("Waiting for a compile or an agent to finish before pulling from GitHub.")]
     Busy,
@@ -109,6 +114,9 @@ impl GitError {
             }
             Self::HalfDone { why, files } => {
                 return notice_fill(K::PullHalfDone, &[("error", why), ("files", files)]);
+            }
+            Self::SettingsHalfDone { why, files } => {
+                return notice_fill(K::SettingsHalfDone, &[("error", why), ("files", files)]);
             }
             Self::WouldDelete(1) => K::WouldDeleteOne,
             Self::WouldDelete(count) => return notice_fill(K::WouldDelete, &[("count", count)]),

@@ -116,6 +116,8 @@ crate::area! {
         RefusalLfs,
         /// A pull stopped part-way for `{error}` and `{files}` couldn't be put back.
         PullHalfDone,
+        /// The same in the settings repository, which has no checkpoints.
+        SettingsHalfDone,
         /// Backup note: a file left out for its case.
         LeftCase,
         /// Backup note: a file left out as a secret.
