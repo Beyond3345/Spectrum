@@ -65,7 +65,7 @@ the crate; the ledger links here.
   presets `mohr`, `gate`, `manometer`, `tank`, `floating` on its Mohr's Circle and Fluid Statics sub-tabs) and
   `studios::maths::Maths` (2.8's `vectors` mode, and the Form presets `conic`, `transformation` on Conics & Warp; Venn
   and `tikz-cd` are 9e's). Shared, crate-private: `studios::kit` (numbers as 2.8's JavaScript wrote them, `jsmath`'s
-  V8 `hypot` and `atan2`, colours, `label_tex` / `label_text`: every label written into TeX and read back, `labels` kept clear of the drawing, `handwork`: typed code kept as a diff from a
+  V8 `hypot` and `atan2`, colours, `label_tex` / `label_text`: every label written into TeX and read back, `typst_colour`: a colour as typed, for Typst, `spaceless`: two lines compared without their spacing, `labels` kept clear of the drawing, `handwork`: typed code kept as a diff from a
   computed picture) and `studios::form` (the Form frame a studio hands a `form` drawing to). 9c may reuse `kit`.
 - `Session::file_text()` of a file nothing has changed since it was opened is that file's own text.
 - 9d's fixtures, written by 2.8's own code (`tests/fixtures/dump/*.ts`, `node build.mjs <name>` there):
@@ -125,7 +125,8 @@ the crate; the ledger links here.
     its import line, `i`/`u`/`f` decorations, `siunitx`-style values as Typst maths, blocks flattened), `parse(
     picture, current) -> Result<Parsed, ParseError>`, `looks_like_zap(picture)`. Wires, resistors, capacitors,
     inductors, sources, diodes, transistors, op-amps, gates, ground and supplies, nodes and text map to Zap symbols;
-    a part Zap hasn't is a labelled CeTZ box; an annotation is left out. A line the reader doesn't know is kept as a
+    a part Zap hasn't is a labelled CeTZ box; an annotation is left out, and a Zap drawing's palette has no
+    Annotate. Labels are TeX in the drawing and Typst maths in the code (`typst::maths`, both ways). A line the reader doesn't know is kept as a
     raw block (`Anchor::In("")` inside the picture, `"<"` before it, `">"` after) and put back where it was.
     `Circuits::to_code`/`parse`/`output` ("Typst (Zap)")/`draws` follow `DiagramLanguage::Typst`.
 - Tests: `cargo test -p spectrum-diagram circuits` (writer, reader, edits, label layout, no overlapping labels,
