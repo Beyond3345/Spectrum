@@ -242,14 +242,7 @@ fn accent_end(source: &str, i: usize) -> Option<usize> {
         k
     };
     let mut end = i + 1;
-    if !is_letter(next) {
-        // right before its letter: `\= Second` is a tab stop
-        let on = at(s, i + 2);
-        if !b"\"'`^~=.".contains(&next) || on == b' ' || on == b'\t' {
-            return None;
-        }
-        end += 1;
-    } else {
+    if is_letter(next) {
         while is_letter(at(s, end)) {
             end += 1;
         }
@@ -270,6 +263,13 @@ fn accent_end(source: &str, i: usize) -> Option<usize> {
         if name.len() != 1 || !LETTER_ACCENTS.contains(&name[0]) {
             return None;
         }
+    } else {
+        // right before its letter: `\= Second` is a tab stop
+        let on = at(s, i + 2);
+        if !b"\"'`^~=.".contains(&next) || on == b' ' || on == b'\t' {
+            return None;
+        }
+        end += 1;
     }
     let on = spaces(end);
     if at(s, on) == b'{' {

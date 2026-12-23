@@ -373,7 +373,7 @@ const TEMPLATES: &[Words] = &[
             "中文文档（简体）",
         ),
         (
-            "An 11 pt A4 Simplified Chinese article (xeCJK, Noto Serif CJK SC) with 25 mm margins and APA 7 references",
+            "An 11 pt A4 Simplified Chinese article (xeCJK, Noto Serif SC) with 25 mm margins and APA 7 references",
             "簡體中文 A4 文章，已設定中文字型與 APA 7 參考文獻",
             "简体中文 A4 文章，已配置中文字体与 APA 7 参考文献",
         ),
@@ -490,7 +490,7 @@ const HONG_KONG: &[(&str, &str)] = &[
 ];
 
 /// The text's words in `locale` when `given` is still its en-AU ones; otherwise `given`.
-fn pick<'a>(locale: Locale, (en, tw, cn): Text, given: &'a str) -> &'a str {
+fn pick(locale: Locale, (en, tw, cn): Text, given: &str) -> &str {
     if given != en {
         return given;
     }

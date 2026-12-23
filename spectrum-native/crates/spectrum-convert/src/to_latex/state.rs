@@ -148,7 +148,7 @@ pub(crate) enum Kind {
         blank: bool,
         body: usize,
     },
-    /// Text or a picture in the middle or on the right: `center` or `flushright`.
+    /// A picture in the middle or on the right: `center` or `flushright`.
     Aligned {
         env: &'static str,
         body: usize,

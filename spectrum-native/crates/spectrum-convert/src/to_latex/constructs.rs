@@ -177,14 +177,20 @@ fn title_block(call: &Call<'_>, st: &mut State, ctx: &mut Ctx) -> Option<Kind> {
     Some(Kind::Maketitle { lines })
 }
 
-/// Anything else set in the middle or on the right, which pandoc would write on the left.
+/// A picture set in the middle or on the right, which pandoc would write on the left.
 fn aligned(call: &Call<'_>, st: &mut State, ctx: &mut Ctx) -> Option<Kind> {
     let env = match align_of(call.positional(0)).h.as_deref() {
         Some("center") => "center",
         Some("right") => "flushright",
         _ => return None,
     };
-    let body = piece(st, ctx, PieceOf::Node(body_of(call, 1)?));
+    let body = body_of(call, 1)?;
+    let is_picture =
+        |n: &Node| call_of(Some(n)).is_some_and(|c| c.name.as_deref() == Some("image"));
+    if find_all(body, &mut |n, _| is_picture(n)).is_empty() {
+        return None;
+    }
+    let body = piece(st, ctx, PieceOf::Node(body));
     Some(Kind::Aligned { env, body })
 }
 
