@@ -138,7 +138,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::EnOpenLogs => "編譯失敗時開啟記錄",
         Key::EnUnderlineBoxes => "為過滿與欠滿的方框加上底線",
         Key::EnUnderlineBoxesHelp => "也在原始碼中標示，而不只列在記錄中",
-        Key::EnInterpretErrors => "記錄錯誤訊息",
+        Key::EnInterpretErrors => "記錄中的錯誤訊息",
         Key::EnInterpretErrorsHelp => "預設為缺少字元與常見 TeX 錯誤顯示白話說明",
         Key::EnInterpretErrorsInterpreted => "白話說明",
         Key::EnInterpretErrorsOriginal => "原始訊息",
