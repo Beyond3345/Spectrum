@@ -502,8 +502,10 @@ mod tests {
     use spectrum_compile::{Diagnostic, DiagnosticKind};
 
     /// A compiler that answers at once: no engine in these tests.
+    #[cfg(unix)]
     struct NoEngine;
 
+    #[cfg(unix)]
     impl PreviewCompiler for NoEngine {
         fn compile(&self, _: PreviewJob) -> BoxFuture<'static, PreviewOutcome> {
             Box::pin(async { PreviewOutcome::default() })
