@@ -281,9 +281,9 @@ impl HomeView {
         theme: &spectrum_theme::SpectrumTheme,
         cx: &mut Context<Self>,
     ) -> impl gpui_kit::IntoElement + use<> {
-        use gpui_kit::{FontWeight, ParentElement, Styled, div, white};
+        use gpui_kit::{FontWeight, ParentElement, Styled, div};
         let entity = cx.entity();
-        let fill = theme.accent_muted;
+        let (fill, ink) = (theme.accent_muted, theme.accent_muted_label);
         menu_button(
             "home-new",
             div()
@@ -294,10 +294,10 @@ impl HomeView {
                 .gap(px(5.))
                 .rounded(px(spectrum_theme::RADIUS_CONTROL))
                 .bg(fill)
-                .text_color(white())
+                .text_color(ink)
                 .text_size(px(12.))
                 .font_weight(FontWeight::SEMIBOLD)
-                .child(icon(SpectrumIcon::Insert, 13., white()))
+                .child(icon(SpectrumIcon::Insert, 13., ink))
                 .child(tr(cx, K::NewButton)),
             move |menu, _, cx| {
                 menu.min_w(px(220.))

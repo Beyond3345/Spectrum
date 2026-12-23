@@ -40,7 +40,8 @@ the crate; the ledger links here.
   `ColourStyle` {Spectrum, Simple}, `PRISM`, (scope bars: `EditorColours::scope_bar`), `RADIUS_PANEL/CARD/CONTROL`, `SIDEBAR_WIDTH`.
 - Accent (11a): `Accent::{CalmSlate, Colour(rgb)}` (`from_setting(value, custom)`), `ACCENTS` (2.8's values and colours; "system" is
   Calm Slate, the plan's own tokens, since GPUI can't read the system accent), `SpectrumTheme::set_accent(accent, cx)` (Compile's fill and
-  label, focus ring, selection; `apply` keeps it), `accent_choice()`.
+  label, focus ring, selection; `apply` keeps it), `accent_choice()`. `accent` is made darker or lighter until it reads as words at 4.5:1;
+  `accent_muted` is the colour as chosen. `ink_on(fill)`: white or near-black, whichever reads better on `fill`.
 - To-dos (11c): `TODO_HUES` (11 calm `(light, dark)` pairs in 2.8's wheel order, Red … Purple), `SpectrumTheme::todo_hue(ix)`
   (the dot and group colour, the same in both colour styles), `todo_wash(ix)` (the editor's highlight).
 - i18n-core: `ui_font_family(Locale) -> &'static str`, the one place a locale picks the UI face (en-AU: the plan's

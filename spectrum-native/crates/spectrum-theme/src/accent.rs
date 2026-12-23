@@ -46,11 +46,38 @@ impl Accent {
     }
 }
 
-/// Whether dark text reads better than white on `c`.
-fn light_fill(c: Hsla) -> bool {
+/// WCAG relative luminance of an opaque colour.
+fn luminance(c: Hsla) -> f32 {
     let c = c.to_rgb();
-    0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b > 0.6
+    let lin = |v: f32| {
+        if v <= 0.040_45 {
+            v / 12.92
+        } else {
+            ((v + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b)
 }
+
+/// WCAG contrast of `fg` on `bg`, a tint laid over the opaque `base`.
+pub(crate) fn contrast(fg: Hsla, bg: Hsla, base: Hsla) -> f32 {
+    let (a, b) = (luminance(fg), luminance(base.blend(bg)));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
+/// White or near-black, whichever reads better on `fill`.
+pub fn ink_on(fill: Hsla) -> Hsla {
+    let inks = [hex(0xff_ffff), hex(0x0d_0d10)];
+    let ratio = |ink| contrast(ink, fill, fill);
+    if ratio(inks[0]) >= ratio(inks[1]) {
+        inks[0]
+    } else {
+        inks[1]
+    }
+}
+
+/// The least contrast words need with what is behind them (WCAG 1.4.3).
+const WORDS: f32 = 4.5;
 
 impl SpectrumTheme {
     /// Sets the accent and redraws every window; [`SpectrumTheme::apply`] keeps it.
@@ -64,6 +91,28 @@ impl SpectrumTheme {
 
     pub fn accent_choice(&self) -> Accent {
         self.accent
+    }
+
+    /// `colour` for words, icons and rings: darker in light mode, or lighter in dark, until it reads on every
+    /// surface and on its own soft fill.
+    fn readable(&self, colour: Hsla) -> Hsla {
+        let soft = self.colours.accent_soft;
+        let surfaces = [self.bg_panel, self.bg_app, self.bg_subtle];
+        let reads = |c: &Hsla| {
+            surfaces.iter().all(|s| {
+                [*s, soft]
+                    .iter()
+                    .all(|fill| contrast(*c, *fill, *s) >= WORDS)
+            })
+        };
+        let end = if self.dark { 1. } else { 0. };
+        (0..=100_u8)
+            .map(|step| Hsla {
+                l: colour.l + (end - colour.l) * f32::from(step) / 100.,
+                ..colour
+            })
+            .find(reads)
+            .unwrap_or(self.text)
     }
 
     /// Puts `accent` over the plan's tokens, restored first so a change back to Calm Slate undoes it.
@@ -81,14 +130,10 @@ impl SpectrumTheme {
         self.accent = accent;
         if let Accent::Colour(rgb) = accent {
             let colour = hex(rgb);
-            self.colours.accent = colour;
             self.colours.accent_soft = tint(colour, if self.dark { 0.16 } else { 0.12 });
             self.accent_muted = colour;
-            self.accent_muted_label = if light_fill(colour) {
-                hex(0x0d_0d10)
-            } else {
-                hex(0xff_ffff)
-            };
+            self.accent_muted_label = ink_on(colour);
+            self.colours.accent = self.readable(colour);
         }
         self.colours.accent_soft = self.surface_fill(self.colours.accent_soft);
     }
@@ -98,6 +143,40 @@ impl SpectrumTheme {
 mod tests {
     use super::*;
     use crate::{ColourStyle, ThemeMode};
+
+    /// editor-13: every colour offered, and a few of a person's own, in both modes.
+    #[test]
+    fn every_accent_can_be_read() {
+        let own = [0x00_0000, 0xff_ffff, 0x00_00ff, 0x80_8080, 0x11_2233].map(Accent::Colour);
+        let offered = ACCENTS.iter().filter_map(|(_, _, c)| c.map(Accent::Colour));
+        for accent in offered.chain(own) {
+            for mode in [ThemeMode::Light, ThemeMode::Dark] {
+                let mut theme =
+                    SpectrumTheme::new(mode, ColourStyle::Spectrum, WindowAppearance::Light);
+                theme.recolour(accent);
+                let label = contrast(theme.accent_muted_label, theme.accent_muted, theme.bg_app);
+                // the best there is on a middling red is 4.4
+                assert!(label >= 4.3, "{accent:?} label {label:.2}");
+                for surface in [theme.bg_panel, theme.bg_app, theme.bg_subtle] {
+                    for fill in [surface, theme.accent_soft] {
+                        let word = contrast(theme.colours.accent, fill, surface);
+                        assert!(word >= 4.5, "{accent:?} {mode:?} word {word:.2}");
+                    }
+                }
+            }
+        }
+        let mut theme = SpectrumTheme::new(
+            ThemeMode::Dark,
+            ColourStyle::Spectrum,
+            WindowAppearance::Light,
+        );
+        theme.recolour(Accent::from_setting("yellow", ""));
+        assert_eq!(
+            theme.colours.accent,
+            hex(0xff_c600),
+            "one that reads stays itself"
+        );
+    }
 
     #[test]
     fn calm_slate_keeps_the_plan_tokens_and_others_recolour() {

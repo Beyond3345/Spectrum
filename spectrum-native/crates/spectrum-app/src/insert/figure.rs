@@ -729,7 +729,7 @@ impl FigureTool {
                             .px(px(4.))
                             .rounded(px(4.))
                             .bg(tint)
-                            .text_color(gpui_kit::white())
+                            .text_color(spectrum_theme::ink_on(tint))
                             .text_size(px(9.))
                             .font_family(editor_font_family())
                             .font_weight(FontWeight::BOLD)

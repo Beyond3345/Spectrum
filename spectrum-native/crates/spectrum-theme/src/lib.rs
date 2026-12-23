@@ -9,7 +9,7 @@ mod kit;
 mod palette;
 mod tokens;
 
-pub use accent::{ACCENTS, Accent};
+pub use accent::{ACCENTS, Accent, ink_on};
 pub use editor::{
     DEFAULT_FONT_SIZE, EDITOR_FONTS, EDITOR_THEMES, EditorColours, EditorFont, EditorPrefs,
     EditorTheme, cursor_blink_interval, editor_font_family, parse_hex,
@@ -107,9 +107,9 @@ fn tint(colour: Hsla, alpha: f32) -> Hsla {
     Hsla { a: alpha, ..colour }
 }
 
-/// The light theme's green and amber for words, deepened from the plan's tokens.
-const GREEN_TEXT: u32 = 0x1a_6b2c;
-const AMBER_TEXT: u32 = 0x7a_5000;
+/// Green and amber for words (light, dark), deepened and lightened from the plan's tokens.
+const GREEN_TEXT: (u32, u32) = (0x1a_6b2c, 0x58_dc9c);
+const AMBER_TEXT: (u32, u32) = (0x7a_5000, 0xef_bd68);
 
 /// The plan's "12% tinted background when active"; hover sits a little under it.
 const CALM_ACTIVE: f32 = 0.12;
@@ -223,18 +223,15 @@ impl SpectrumTheme {
         self.dark
     }
 
-    /// Green for words. The light theme's `green` is for icons, dots and fills: as small text it is 2.7 to 3.5:1.
+    /// Green for words. The `green` token is for icons, dots and fills: as small text on its own soft fill it is
+    /// under 4.5:1.
     pub fn green_text(&self) -> Hsla {
-        self.text_hue(self.green, GREEN_TEXT)
+        self.pick(GREEN_TEXT)
     }
 
     /// Amber for words, as [`Self::green_text`].
     pub fn amber_text(&self) -> Hsla {
-        self.text_hue(self.amber, AMBER_TEXT)
-    }
-
-    fn text_hue(&self, token: Hsla, light: u32) -> Hsla {
-        if self.dark { token } else { hex(light) }
+        self.pick(AMBER_TEXT)
     }
 
     fn pick(&self, (light, dark): (u32, u32)) -> Hsla {
@@ -324,8 +321,9 @@ impl SpectrumTheme {
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
+mod tests {
     use super::*;
+    use accent::contrast;
 
     #[test]
     fn system_follows_appearance() {
@@ -412,25 +410,6 @@ pub(crate) mod tests {
         }
     }
 
-    /// WCAG relative luminance of an opaque colour.
-    pub(crate) fn luminance(c: Hsla) -> f32 {
-        let c = c.to_rgb();
-        let lin = |v: f32| {
-            if v <= 0.040_45 {
-                v / 12.92
-            } else {
-                ((v + 0.055) / 1.055).powf(2.4)
-            }
-        };
-        0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b)
-    }
-
-    /// WCAG contrast of `fg` on `bg`, a tint laid over the opaque `base`.
-    pub(crate) fn contrast(fg: Hsla, bg: Hsla, base: Hsla) -> f32 {
-        let (a, b) = (luminance(fg), luminance(base.blend(bg)));
-        (a.max(b) + 0.05) / (a.min(b) + 0.05)
-    }
-
     fn both() -> [SpectrumTheme; 2] {
         [ThemeMode::Light, ThemeMode::Dark]
             .map(|m| SpectrumTheme::new(m, ColourStyle::Spectrum, WindowAppearance::Light))
@@ -463,33 +442,28 @@ pub(crate) mod tests {
     }
 
     /// Status words in green and amber: 4.5:1 plain and on their soft fill, over every surface
-    /// they sit on, at rest, under the pointer and in a chosen row. The light theme only: the dark one keeps its
-    /// tokens, whose pills fall short in a hovered or chosen row (amber 3.58:1 at worst, green 4.22:1).
+    /// they sit on, at rest, under the pointer and in a chosen row.
     #[test]
     fn green_and_amber_words_meet_4_5_to_1() {
-        let [light, dark] = both();
-        for (word, hue, soft) in [
-            (light.green_text(), light.green, light.green_soft),
-            (light.amber_text(), light.amber, light.amber_soft),
-        ] {
-            for surface in [light.bg_panel, light.bg_app, light.bg_subtle] {
-                for state in [surface, light.bg_hover, light.bg_selected] {
-                    let base = surface.blend(state);
-                    for fill in [base, soft] {
-                        let ratio = contrast(word, fill, base);
-                        assert!(ratio >= 4.5, "{fill:?} {ratio:.2}");
+        for theme in both() {
+            for (word, hue, soft) in [
+                (theme.green_text(), theme.green, theme.green_soft),
+                (theme.amber_text(), theme.amber, theme.amber_soft),
+            ] {
+                for surface in [theme.bg_panel, theme.bg_app, theme.bg_subtle] {
+                    for state in [surface, theme.bg_hover, theme.bg_selected] {
+                        let base = surface.blend(state);
+                        for fill in [base, soft] {
+                            let ratio = contrast(word, fill, base);
+                            assert!(ratio >= 4.5, "dark={} {fill:?} {ratio:.2}", theme.dark);
+                        }
                     }
+                    // the table studio's S: a chip on the bar itself, never in a chosen row
+                    let ratio = contrast(word, tint(hue, 0.16), surface);
+                    assert!(ratio >= 4.5, "dark={} chip {ratio:.2}", theme.dark);
                 }
-                // the table studio's S: a chip on the bar itself, never in a chosen row
-                let ratio = contrast(word, tint(hue, 0.16), surface);
-                assert!(ratio >= 4.5, "chip {ratio:.2}");
             }
         }
-        assert!(contrast(light.green, light.green_soft, light.bg_subtle) < 4.5);
-        assert_eq!(
-            (dark.green_text(), dark.amber_text()),
-            (dark.green, dark.amber)
-        );
     }
 
     /// Sidebar and Tools tab labels are text: 4.5:1 on the tab track, the chosen chip and the file tint.

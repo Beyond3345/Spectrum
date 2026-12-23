@@ -85,7 +85,7 @@ pub(crate) fn tick(
                 .items_center()
                 .justify_center()
                 .when(on, |d| {
-                    d.child(icon(SpectrumIcon::Check, 10., gpui_kit::white()))
+                    d.child(icon(SpectrumIcon::Check, 10., theme.accent_muted_label))
                 }),
         )
         .min_w_0()

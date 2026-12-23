@@ -185,7 +185,11 @@ impl CustomiseView {
                                     tint,
                                 )),
                                 Some(_) => d.bg(tint).when(on, |d| {
-                                    d.child(icon(SpectrumIcon::Check, 11., gpui_kit::white()))
+                                    d.child(icon(
+                                        SpectrumIcon::Check,
+                                        11.,
+                                        spectrum_theme::ink_on(tint),
+                                    ))
                                 }),
                             }),
                     )

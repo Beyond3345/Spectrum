@@ -8,7 +8,7 @@ mod status;
 use gpui_kit::{
     AnyElement, App, Context, EventEmitter, FocusHandle, Focusable, FontWeight, Hsla, IntoElement,
     ParentElement, PathPromptOptions, Render, SharedString, Styled, Window, div, img, prelude::*,
-    px, white,
+    px,
 };
 use spectrum_core::{AppPaths, project};
 use spectrum_i18n::shell::Key as K;
@@ -497,7 +497,7 @@ impl FirstRunView {
             .rounded_full()
             .bg(fill)
             .hover(move |s| s.bg(fill.opacity(0.9)))
-            .text_color(white())
+            .text_color(theme.accent_muted_label)
             .text_size(px(14.))
             .font_weight(FontWeight::SEMIBOLD)
             .cursor_pointer()

@@ -21,7 +21,7 @@ fn spectrum_sits_on_the_plans_code_surface() {
     assert_eq!(dark.command, Hsla::from(rgba(Tokens::DARK.green)));
 }
 
-use crate::tests::contrast;
+use crate::accent::contrast;
 
 /// Every text colour of the new Spectrum themes reads at 4.5:1 on the code surface and on the
 /// current line.
