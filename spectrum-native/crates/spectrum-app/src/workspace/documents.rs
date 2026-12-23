@@ -678,10 +678,16 @@ impl WorkspaceView {
     }
 
     /// A file was renamed in the tree: its tab follows.
-    pub(super) fn doc_renamed(&mut self, from: &Path, to: &Path) {
-        for doc in &mut self.docs {
-            if let Some(now) = super::files::after_move(&doc.rel, from, to) {
-                doc.rel = now;
+    pub(super) fn doc_renamed(
+        &mut self,
+        from: &Path,
+        to: &Path,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        for ix in 0..self.docs.len() {
+            if let Some(now) = super::files::after_move(&self.docs[ix].rel, from, to) {
+                self.doc_moved(ix, now, window, cx);
             }
         }
         self.offers_renamed(from, to);

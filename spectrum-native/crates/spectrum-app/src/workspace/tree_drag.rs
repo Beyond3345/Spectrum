@@ -228,7 +228,7 @@ impl WorkspaceView {
                 match done {
                     Ok(order) => {
                         if from != to {
-                            this.followed_move(&from, &to, cx);
+                            this.followed_move(&from, &to, window, cx);
                         }
                         if let Err(notice) = order {
                             show_notice(window, cx, &notice, Tone::Error);
@@ -250,8 +250,14 @@ impl WorkspaceView {
     }
 
     /// Open tabs, to-dos, the file showing, the main file and the PDF's document follow a rename or move.
-    fn followed_move(&mut self, from: &Path, to: &Path, cx: &mut Context<Self>) {
-        self.doc_renamed(from, to);
+    fn followed_move(
+        &mut self,
+        from: &Path,
+        to: &Path,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.doc_renamed(from, to, window, cx);
         self.todos_follow_rename(from, to, cx);
         for file in [&mut self.open_file, &mut self.pdf_doc] {
             if let Some(now) = file.as_ref().and_then(|f| after_move(f, from, to)) {

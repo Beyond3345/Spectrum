@@ -45,3 +45,47 @@ fn another_english_changes_the_spelling_check(cx: &mut TestAppContext) {
     });
     t.wait("the American check", |w, _| !marked(w));
 }
+
+/// workspace-22
+#[cfg(unix)]
+#[gpui_kit::test]
+fn the_language_server_follows_a_rename(cx: &mut TestAppContext) {
+    let mut t = open(&[("old.txt", "Some text.\n")], cx);
+    let script = t.base.join("server.py");
+    std::fs::write(&script, format!("#!/usr/bin/env python3{SERVER}")).unwrap();
+    let mode = std::os::unix::fs::PermissionsExt::from_mode(0o755);
+    std::fs::set_permissions(&script, mode).unwrap();
+    let config = ServerConfig::texlab(script, t.root.clone());
+    let started = crate::runtime::spawn_tokio(LanguageServer::start(config));
+    let Ok(Ok((server, events))) = futures::executor::block_on(started) else {
+        eprintln!("skipped: no python3 on this computer");
+        return;
+    };
+    t.update(|w, window, cx| w.server_started(ServerKind::TexLab, server, events, window, cx));
+
+    // plain text becomes LaTeX: coloured, and the server hears of it
+    t.update(|w, window, cx| w.move_path("old.txt".into(), "a.tex".into(), None, window, cx));
+    t.wait("the server to have the file", |w, _| {
+        server_said(w, "didOpen")
+    });
+    t.update(|w, _, cx| {
+        let language = w.docs[0]
+            .document
+            .read(cx)
+            .syntax()
+            .map(spectrum_editor::Syntax::language);
+        assert_eq!(language, Some(spectrum_editor::Language::Latex));
+    });
+    // and under its next name it hears of the typing
+    t.update(|w, window, cx| w.move_path("a.tex".into(), "b.tex".into(), None, window, cx));
+    t.wait("the move", |w, _| w.docs[0].rel == Path::new("b.tex"));
+    t.type_in("b.tex", "More. ");
+    t.wait("the server to hear of the typing", |w, _| {
+        server_said(w, "didChange")
+    });
+    // text again: nothing of the server's stays
+    t.update(|w, window, cx| w.move_path("b.tex".into(), "c.txt".into(), None, window, cx));
+    t.wait("the server's marks to go", |w, _| {
+        w.docs[0].rel == Path::new("c.txt") && w.docs[0].marks.lsp.is_empty()
+    });
+}
