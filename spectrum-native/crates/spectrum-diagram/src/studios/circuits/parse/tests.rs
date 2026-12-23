@@ -33,6 +33,8 @@ fn every_case_2_8_wrote_reads_back_and_is_written_the_same() {
             .unwrap_or_else(|e| panic!("{name}: {e}"));
         let model = CircuitModel::read(&parsed.model).unwrap_or_else(|e| panic!("{name}: {e}"));
         let written = circuit_code(&model, was_style.clone(), &parsed.raw);
+        // but for its bare `Ω`, which stopped pdfLaTeX (B-314)
+        let body = &body.replace('Ω', "\\ensuremath{\\Omega}");
         if parsed.raw.is_empty() {
             for (got, want) in written.body.lines().zip(body.lines()) {
                 assert_eq!(got, want, "{name}");
@@ -74,6 +76,19 @@ fn every_case_2_8_wrote_reads_back_and_is_written_the_same() {
     }
     // only what the canvas doesn't draw is kept as lines: a part 2.8 didn't know
     assert_eq!(kept, ["nodes"], "{kept:?}");
+}
+
+#[test]
+fn an_ohm_sign_reads_back_bare_or_as_its_command() {
+    for value in ["10 kΩ", "10 k\\ensuremath{\\Omega}"] {
+        let body = format!(
+            "\\begin{{circuitikz}}[american, american inductors, american resistors, american voltages, voltage dir=noold]\n\\ctikzset{{label/align=smart, diode=empty, bipoles/length=1.4cm}}\n\\draw (0,0) to[R, l={{$R$}}, a={{${value}$}}] (2,0);\n\\end{{circuitikz}}"
+        );
+        let parsed = parse(&body, None).unwrap_or_else(|e| panic!("{e}"));
+        assert!(parsed.raw.is_empty(), "{value}: {:?}", parsed.raw);
+        let model = parsed.model.to_string();
+        assert!(model.contains("10 kΩ"), "{model}");
+    }
 }
 
 #[test]

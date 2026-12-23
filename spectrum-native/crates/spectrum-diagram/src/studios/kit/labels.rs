@@ -140,7 +140,7 @@ const CLEARANCE: f64 = 0.04;
 /// The width of a label's text in cm: about 1.7 mm a letter or digit at `\footnotesize`, more for
 /// a minus or an equals sign.
 fn text_width(tex: &str) -> f64 {
-    let text = units_as_text(tex).replace("\\,", " ");
+    let text = units_as_text(&super::without_signs(tex)).replace("\\,", " ");
     // what shows: no $ \ { } ^, and no _ that has something after it on its line
     let chars: Vec<char> = text.chars().collect();
     let mut visible = Vec::with_capacity(chars.len());

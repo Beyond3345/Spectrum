@@ -197,10 +197,60 @@ pub(crate) fn escape_tex(text: &str, chars: &str) -> String {
     }
 }
 
+const fn greek(c: char) -> bool {
+    matches!(c, '\u{370}'..='\u{3ff}' | '\u{1f00}'..='\u{1fff}')
+}
+
+/// A letter or sign pdfLaTeX's fonts don't have as a character (Ω, θ, ≤, →), as the command that prints
+/// it: `\ensuremath{\Omega}`, which text and maths both take. A Greek word stays as typed, for a
+/// document that is set in Greek.
+pub(crate) fn with_signs(text: &str) -> String {
+    if text.is_ascii() {
+        return text.to_owned();
+    }
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len());
+    let mut at = 0;
+    while at < chars.len() {
+        let run = chars[at..].iter().take_while(|c| greek(**c)).count();
+        let end = at + run.max(1);
+        for c in &chars[at..end] {
+            match crate::draw::text::sign_name(*c).filter(|_| run <= 2) {
+                Some(name) => out.extend(["\\ensuremath{\\", name, "}"]),
+                None => out.push(*c),
+            }
+        }
+        at = end;
+    }
+    out
+}
+
+/// [`with_signs`] undone: the signs as characters.
+pub(crate) fn without_signs(written: &str) -> String {
+    let mut out = String::with_capacity(written.len());
+    let mut rest = written;
+    while let Some((before, after)) = rest.split_once("\\ensuremath{\\") {
+        out.push_str(before);
+        let sign = after
+            .split_once('}')
+            .and_then(|(name, after)| Some((crate::draw::text::sign_of(name)?, after)));
+        if let Some((sign, after)) = sign {
+            out.push(sign);
+            rest = after;
+        } else {
+            out.push_str("\\ensuremath{\\");
+            rest = after;
+        }
+    }
+    out + rest
+}
+
 /// A label as typed, safe to write between braces: what would end the group or the line early (a
 /// bare `%`, `#` or `&`, a brace or `$` with no partner, a `\` with nothing after it) gets its
-/// backslash. TeX the label brings of its own is left alone, so escaping twice changes nothing.
+/// backslash, and a sign pdfLaTeX has no character for its command. TeX the label brings of its own is
+/// left alone, so escaping twice changes nothing.
 pub(crate) fn label_tex(text: &str) -> String {
+    let text = &with_signs(text);
     let table = text.contains("\\begin{");
     let mut escape = Vec::new();
     let mut open = Vec::new();
@@ -236,7 +286,8 @@ pub(crate) fn label_tex(text: &str) -> String {
 /// A label as it was typed, from what [`label_tex`] wrote; TeX it wouldn't have written stays.
 pub(crate) fn label_text(written: &str) -> String {
     let mut plain = String::with_capacity(written.len());
-    let mut chars = written.chars().peekable();
+    let signs = without_signs(written);
+    let mut chars = signs.chars().peekable();
     while let Some(c) = chars.next() {
         if c != '\\' {
             plain.push(c);
@@ -691,6 +742,14 @@ mod tests {
             ("C:\\", "C:\\ "),
             ("\\frac{a}{b}", "\\frac{a}{b}"),
             ("50\\%", "50\\%"),
+            // pdfLaTeX has no character for these (B-314)
+            (
+                "R ≈ 10 Ω?",
+                "R \\ensuremath{\\approx} 10 \\ensuremath{\\Omega}?",
+            ),
+            ("$k\u{2126}$", "$k\\ensuremath{\\Omega}$"),
+            ("θμ", "\\ensuremath{\\theta}\\ensuremath{\\mu}"),
+            ("Ταχύτητα → 90°", "Ταχύτητα \\ensuremath{\\to} 90°"),
             (
                 "$\\begin{matrix}a & b\\end{matrix}$",
                 "$\\begin{matrix}a & b\\end{matrix}$",
@@ -701,6 +760,8 @@ mod tests {
             assert_eq!(label_tex(&label_text(written)), written, "{typed}");
         }
         assert_eq!(label_text("R\\#1 \\{x"), "R#1 {x");
+        assert_eq!(label_text("5\\%\\ensuremath{\\Omega}"), "5%Ω");
+        assert_eq!(label_text("\\ensuremath{\\foo}"), "\\ensuremath{\\foo}");
         assert_eq!(label_text("$\\{1, 2\\}$"), "$\\{1, 2\\}$");
     }
 }

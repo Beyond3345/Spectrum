@@ -12,7 +12,7 @@ use super::parse::spacing::settled;
 use crate::draw::colour::from_tikz;
 use crate::format::{DiagramCode, js_number, js_round};
 use crate::studio::{Anchor, RawBlock};
-use crate::studios::kit::{is_typed_colour, label_tex, tikz_colour};
+use crate::studios::kit::{is_typed_colour, label_tex, tikz_colour, without_signs};
 use crate::units::maths_packages;
 
 /// A length or coordinate for TikZ: at most three decimals, no trailing zeros, never "-0".
@@ -117,7 +117,7 @@ const TILDE: &str = "\\textasciitilde{}";
 
 /// A text as it was typed, from what [`tex_text`] wrote for it.
 pub(super) fn text_of(written: &str) -> String {
-    let named = written
+    let named = without_signs(written)
         .replace(CARET, "^")
         .replace(TILDE, "~")
         .replace(BACKSLASH, "\\");
@@ -629,6 +629,7 @@ mod tests {
             ("ends \\", "ends \\textbackslash{}"),
             ("$2x_1$ and $ y $", "$2x_1$ and $ y $"),
             ("\\textbf{a} \\'e", "\\textbf{a} \\'e"),
+            ("R ≥ 5 Ω", "R \\ensuremath{\\ge} 5 \\ensuremath{\\Omega}"),
         ] {
             assert_eq!(tex_text(typed), written, "{typed}");
             assert_eq!(text_of(written), typed, "{written}");

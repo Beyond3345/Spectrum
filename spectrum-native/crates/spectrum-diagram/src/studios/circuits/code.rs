@@ -898,9 +898,17 @@ mod tests {
     use super::*;
     use serde_json::{Map, Value};
 
+    /// 2.8's cases, but for its bare `Ω`, which stopped pdfLaTeX (B-314).
     pub(crate) fn fixture() -> Value {
-        serde_json::from_str(include_str!("../../../tests/fixtures/circuits.json"))
-            .unwrap_or(Value::Null)
+        let mut fixture: Value =
+            serde_json::from_str(include_str!("../../../tests/fixtures/circuits.json"))
+                .unwrap_or(Value::Null);
+        for case in fixture["cases"].as_array_mut().into_iter().flatten() {
+            if let Some(body) = case["code"]["body"].as_str() {
+                case["code"]["body"] = body.replace('Ω', "\\ensuremath{\\Omega}").into();
+            }
+        }
+        fixture
     }
 
     #[test]

@@ -15,7 +15,7 @@ use crate::draw::annotate::{self, anchor_for};
 use crate::draw::{P, sets};
 use crate::i18n::t;
 use crate::studio::{Anchor, ParseError, Parsed, RawBlock};
-use crate::studios::kit::label_text;
+use crate::studios::kit::{label_text, with_signs};
 use crate::units::units_as_text;
 use lines::{Coord, PathLine, WireLine};
 use serde_json::{Map, Value};
@@ -812,9 +812,10 @@ fn definition_name(line: &str) -> Option<&str> {
 
 /// The reusable blocks the picture defines, read first so its instances can be read, and the
 /// body with their lines blanked: they are written again from what is read here, with the lines
-/// of each that aren't the canvas's kept under the block's name.
+/// of each that aren't the canvas's kept under the block's name. `typed`: the same lines as typed.
 fn read_blocks<'a>(
-    lines: &[&'a str],
+    typed: &[&'a str],
+    lines: &'a [String],
     style: &CircuitStyle,
 ) -> (Vec<SubCircuit>, Vec<&'a str>, Vec<RawBlock>) {
     let mut body: Vec<&str> = lines.iter().map(|line| line.trim()).collect();
@@ -851,7 +852,7 @@ fn read_blocks<'a>(
             }
         }
         let mut reader = Reader {
-            typed: lines[i + 1..end].to_vec(),
+            typed: typed[i + 1..end].to_vec(),
             lines: inner,
             known: HashMap::new(),
             definitions: definitions.clone(),
@@ -931,7 +932,15 @@ pub fn parse(
     let first = begin + 1 + usize::from(ctikz.is_some());
 
     // a block's definition is read before the instances that place it, and left out of the body
-    let (definitions, body, in_blocks) = read_blocks(&all[first..end], &style);
+    // a sign typed as a character, as 2.8 wrote it, reads as the command the writer has for it
+    let signed: Vec<String> = all[first..end]
+        .iter()
+        .map(|line| match line.trim_start().starts_with('%') {
+            true => (*line).to_owned(),
+            false => with_signs(line),
+        })
+        .collect();
+    let (definitions, body, in_blocks) = read_blocks(&all[first..end], &signed, &style);
     let mut known: HashMap<String, Vec<&Element>> = HashMap::new();
     if let Some((model, style)) = current {
         let mut writer = Writer::new(model, style.clone());
