@@ -284,6 +284,16 @@ crate::area! {
         NoCaption,
         /// A column with no name.
         ColumnN,
+        /// Under a colour typed in the inspector.
+        NotAColour,
+        /// The colour well, to a screen reader.
+        AnyColour,
+        /// An optional column of a data file.
+        NoColumn,
+        /// Under a data file.
+        NoDataFiles,
+        /// Under a data file.
+        NoColumns,
         /// Import refused.
         ChooseTable,
         /// Import refused.

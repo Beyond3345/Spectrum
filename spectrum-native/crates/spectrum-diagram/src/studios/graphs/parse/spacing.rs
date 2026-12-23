@@ -1,5 +1,7 @@
-//! A line's own spacing set as this studio writes it, so a line that was only indented or spaced
-//! another way is still read as the drawing's.
+//! A line's own spacing and the order of its look set as this studio writes them, so a line that was
+//! only indented, spaced another way or given `fill=yellow` at its end is still read as the drawing's.
+
+use super::{DASHES, options};
 
 /// Whether the writer has a space between `last` and `c` inside `within`'s brackets (`None`:
 /// along the path itself); `typed`: the line has one.
@@ -58,9 +60,77 @@ pub(super) fn spaced(line: &str) -> String {
     out
 }
 
+/// The line in the writer's spacing, with its fill, dashes and thickness where the writer has them.
+pub(in crate::studios::graphs) fn settled(line: &str) -> String {
+    let line = spaced(line);
+    ordered(&line).unwrap_or(line)
+}
+
+fn ordered(line: &str) -> Option<String> {
+    let node = line.starts_with("\\node[");
+    let head = if node { "\\node[" } else { "\\draw[" };
+    let rest = line.strip_prefix(head)?;
+    // a label's own options are inside braces
+    let mut depth = 0i32;
+    let close = rest.char_indices().find_map(|(i, c)| {
+        match c {
+            '{' => depth += 1,
+            '}' => depth -= 1,
+            ']' if depth == 0 => return Some(i),
+            _ => {}
+        }
+        None
+    })?;
+    let mut list = options(&rest[..close]);
+    let look = |o: &str| match o {
+        _ if o.starts_with("fill=") => Some(if node { 0 } else { 4 }),
+        _ if DASHES.contains(&o) => Some(2),
+        _ if o.starts_with("line width=") => Some(3),
+        _ => None,
+    };
+    if node {
+        // a takeoff's fill is its own colour, and a plain label has no line
+        if !list.iter().any(|o| *o == "draw" || o.starts_with("draw=")) {
+            return None;
+        }
+        let (mut looks, others): (Vec<&str>, Vec<&str>) =
+            list.into_iter().partition(|o| look(o).is_some());
+        looks.sort_by_key(|o| look(o));
+        let at = others.iter().position(|o| o.starts_with("minimum "))?;
+        list = others;
+        list.splice(at..at, looks);
+    } else {
+        list.sort_by_key(|o| look(o).unwrap_or(1));
+    }
+    Some(format!("{head}{}{}", list.join(", "), &rest[close..]))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_look_typed_anywhere_is_where_the_studio_writes_it() {
+        for (typed, written) in [
+            (
+                "\\node[draw, rectangle, minimum width=2cm, align=center, line width=0.8pt, dashed, fill=red!20] (n1) at (1,2) {[a, b]};",
+                "\\node[draw, rectangle, fill=red!20, dashed, line width=0.8pt, minimum width=2cm, align=center] (n1) at (1,2) {[a, b]};",
+            ),
+            (
+                "\\draw[dotted, -{Stealth}, draw=red] (n1) -- (n2);",
+                "\\draw[-{Stealth}, draw=red, dotted] (n1) -- (n2);",
+            ),
+        ] {
+            assert_eq!(settled(typed), written);
+            assert_eq!(settled(written), written);
+        }
+        for own in [
+            "\\node[fill=red, circle, inner sep=0pt, minimum size=1.2mm, align=center] (n1) at (1,2) {};",
+            "\\node[draw, rectangle, minimum width=2cm, label={[anchor=north west]north west:{A, fill=x}}, align=center] (n1) at (1,2) {};",
+        ] {
+            assert_eq!(settled(own), own);
+        }
+    }
 
     #[test]
     fn a_line_spaced_another_way_is_the_line_the_studio_writes() {

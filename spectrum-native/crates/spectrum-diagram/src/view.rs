@@ -27,11 +27,13 @@ use gpui_kit::{
     App, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, KeyBinding,
     ParentElement, Pixels, Point, Render, Styled, Subscription, Task, Window, div, prelude::*, px,
 };
+use import_table::DataFile;
 use serde_json::Value;
 use spectrum_core::settings::{AppSettings, ComposerGrid};
 use spectrum_editor::{EditorView, SharedDocument};
 use spectrum_theme::SpectrumTheme;
-use spectrum_ui::input::InputState;
+use spectrum_ui::color_picker::ColorPickerState;
+use spectrum_ui::input::{InputState, TextareaState};
 use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -211,6 +213,8 @@ pub(crate) struct FieldInput {
     pub input: Entity<InputState>,
     /// A value typed here that Return or leaving the box hasn't taken yet.
     pub typed: Option<String>,
+    /// What a colour's box was left with, when it isn't one.
+    pub refused: Option<String>,
 }
 
 /// One open diagram.
@@ -240,6 +244,12 @@ pub(crate) struct Editor {
     pub find: Entity<InputState>,
     /// The inspector's text boxes, and what they were made for (the selection and its fields).
     pub fields: Vec<FieldInput>,
+    /// Its boxes of several lines, and the wells of its colours, by field.
+    pub areas: Vec<(String, Entity<TextareaState>)>,
+    pub wells: Vec<(String, Entity<ColorPickerState>)>,
+    /// The project's data files, once a field asked for one.
+    pub data: Option<Vec<DataFile>>,
+    pub data_task: Option<Task<()>>,
     pub fields_for: String,
     /// The selection the boxes were made for: a value still in one of them is its.
     pub fields_of: Vec<String>,
@@ -406,11 +416,7 @@ impl ComposerView {
     /// Selects these items of the open drawing (the ones it has), as a click on each would.
     pub fn select(&mut self, ids: &[String], cx: &mut Context<Self>) {
         if let Some(editor) = self.editor_mut() {
-            editor.selection = ids
-                .iter()
-                .filter(|id| editor.scene.item(id).is_some())
-                .cloned()
-                .collect();
+            editor.selection = ids.iter().filter(|id| editor.shows(id)).cloned().collect();
             editor.fields_for.clear();
         }
         cx.notify();

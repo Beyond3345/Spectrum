@@ -142,6 +142,9 @@ pub enum Anchor {
     /// The studio's own place: an element's id it follows, `""` for the start of the picture, or
     /// any key the studio's `parse` and `to_code` agree on.
     In(String),
+    /// The lines of the element with this id as they were typed, spacing and all, where the canvas
+    /// draws them: written in place of the studio's own while they still say the same.
+    As(String),
 }
 
 /// Lines a studio's `parse` didn't read, kept verbatim (N21): whole lines with their line breaks.
@@ -151,9 +154,12 @@ pub struct RawBlock {
     pub text: String,
 }
 
-/// How many lines the blocks keep, for the "+ N raw lines preserved" badge.
+/// How many lines the blocks keep that the canvas doesn't draw, for the note that says so.
 pub fn raw_lines(raw: &[RawBlock]) -> usize {
-    raw.iter().map(|b| b.text.lines().count()).sum()
+    raw.iter()
+        .filter(|b| !matches!(b.anchor, Anchor::As(_)))
+        .map(|b| b.text.lines().count())
+        .sum()
 }
 
 /// Code read back onto the canvas.
@@ -304,6 +310,18 @@ pub enum FieldKind {
     /// One of these, as `(value, label)`.
     Choice(Vec<(String, String)>),
     Toggle,
+    /// Text of several lines, taken as it is typed.
+    Lines,
+    /// A colour: these swatches as `(value, label)`, or any other, picked or typed as `#rrggbb`,
+    /// an xcolor name or a mix (`blue!15`).
+    Colour(Vec<(String, String)>),
+    /// One of the project's data files. The frame lists them.
+    File,
+    /// A column of a data file, by its name or its number; `optional`: it can be none.
+    Column {
+        file: String,
+        optional: bool,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -326,6 +344,15 @@ impl FieldValue {
 /// The fold of the Style a studio lists a drawing's symbol sets under (a toggle each): the
 /// palette then ends with "Symbol sets…", which opens it.
 pub const SETS_FOLD: &str = "Symbol sets";
+
+/// What the inspector says about a field besides its label.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FieldHint {
+    /// A line under the field; empty: none.
+    pub note: String,
+    /// What an empty box says ("Auto").
+    pub placeholder: &'static str,
+}
 
 /// What's selected, for the inspector panel: Blueprint 9's `SELECTED: RESISTOR` and its rows.
 #[derive(Clone, Debug, PartialEq)]
@@ -456,6 +483,13 @@ pub trait Studio: Send + Sync {
         None
     }
 
+    /// The parts of the drawing as `(id, name)`, for the menu at the top of the inspector: where a
+    /// part is picked that is hard to click, or that draws nothing yet. The first is shown with
+    /// nothing selected. Empty: no menu.
+    fn items(&self, _drawing: &Drawing) -> Vec<(String, String)> {
+        Vec::new()
+    }
+
     /// What can be done to the selection besides its fields: Turn, Flip. The inspector shows them
     /// as buttons and the canvas answers their keys.
     fn commands(&self, _drawing: &Drawing, _selection: &[String]) -> Vec<Command> {
@@ -476,6 +510,16 @@ pub trait Studio: Send + Sync {
     fn gesture(&self, drawing: &mut Drawing, gesture: &Gesture) -> Option<Vec<String>>;
 
     fn inspector(&self, drawing: &Drawing, selection: &[String]) -> Option<Inspector>;
+
+    /// The note under a field and what its empty box says. An empty `selection` is the Style.
+    fn hint(&self, _drawing: &Drawing, _selection: &[String], _field: &str) -> FieldHint {
+        FieldHint::default()
+    }
+
+    /// Whether the selection's fold opens by itself; `None`: when something in it isn't empty.
+    fn opens_fold(&self, _drawing: &Drawing, _selection: &[String]) -> Option<bool> {
+        None
+    }
 
     /// A field of the inspector changed. `false`: the value isn't one the field takes.
     fn set_field(

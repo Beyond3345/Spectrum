@@ -4,11 +4,9 @@
 
 mod en_au;
 mod zh_cn;
-mod zh_hk;
 mod zh_tw;
 
 crate::area! {
-    zh_hk;
     /// A string of this part of the composer.
     pub enum Key {
         /// The header's sub-tab.
@@ -96,9 +94,9 @@ crate::area! {
         /// A row of the inspector, or one of its choices.
         Shape,
         /// A row of the inspector, or one of its choices.
-        Width,
+        WidthCm,
         /// A row of the inspector, or one of its choices.
-        Height,
+        HeightCm,
         /// A row of the inspector, or one of its choices.
         WrapTheText,
         /// A row of the inspector, or one of its choices.
@@ -161,6 +159,30 @@ crate::area! {
         OnTheLeft,
         /// A row of the inspector, or one of its choices.
         OnTheRight,
+        /// A row of the inspector: a box's fill colour.
+        Fill,
+        /// A row of the inspector: the colour of an outline or an arrow.
+        LineColour,
+        /// A row of the inspector: a label's colour, when only labels are picked.
+        TextColour,
+        /// The colour with none chosen.
+        Black,
+        /// A row of the inspector.
+        Dashes,
+        /// Dashes: none.
+        Solid,
+        /// Dashes: dashed.
+        Dashed,
+        /// Dashes: dotted.
+        Dotted,
+        /// A row of the inspector: how thick the line is.
+        Thickness,
+        /// Thickness: the usual.
+        Thin,
+        /// Thickness: thick.
+        Thick,
+        /// Thickness: very thick.
+        VeryThick,
         /// A command on the selection (an inspector button).
         TurnLeft,
         /// A command on the selection (an inspector button).

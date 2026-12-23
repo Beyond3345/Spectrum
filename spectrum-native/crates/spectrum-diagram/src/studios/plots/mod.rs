@@ -4,6 +4,7 @@ mod annotations;
 mod canvas;
 pub mod code;
 pub mod eval;
+pub(crate) mod form;
 pub mod import;
 pub mod model;
 pub mod parse;

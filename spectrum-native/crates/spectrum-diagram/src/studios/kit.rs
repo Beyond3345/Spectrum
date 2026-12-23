@@ -332,6 +332,21 @@ pub(crate) fn is_colour(value: &str) -> bool {
     })
 }
 
+/// A colour as someone types it (`Red`, `1F4E9C`, `#abc`, `blue !15`), as it is kept; `None` when
+/// it isn't one. Nothing typed is no colour of its own.
+pub(crate) fn typed_colour(text: &str) -> Option<String> {
+    let text: String = text.split_whitespace().collect::<String>().to_lowercase();
+    if text.is_empty() || is_colour(&text) {
+        return Some(text);
+    }
+    let digits = text.strip_prefix('#').unwrap_or(&text);
+    let long = match digits.len() {
+        3 => digits.chars().flat_map(|c| [c, c]).collect(),
+        _ => digits.to_owned(),
+    };
+    Some(format!("#{long}")).filter(|hex| is_hex(hex))
+}
+
 /// `#rrggbb` as an xcolor colour written in place, so the picture needs no `\definecolor`.
 pub(crate) fn latex_colour(hex: &str) -> String {
     let part = |at: usize| {
@@ -534,6 +549,18 @@ mod tests {
         }
         for bad in ["RoyalBlue", "thick", "blue!", "blue!1000", "#12345", ""] {
             assert!(!is_colour(bad), "{bad}");
+        }
+        for (typed, kept) in [
+            (" Red ", "red"),
+            ("1F4E9C", "#1f4e9c"),
+            ("#abc", "#aabbcc"),
+            ("blue !15", "blue!15"),
+            ("", ""),
+        ] {
+            assert_eq!(typed_colour(typed).as_deref(), Some(kept), "{typed}");
+        }
+        for bad in ["RoyalBlue", "#12", "#ggg", "12345é"] {
+            assert_eq!(typed_colour(bad), None, "{bad}");
         }
         assert_eq!(tikz_colour("#ff8000"), "{rgb,255:red,255;green,128;blue,0}");
         assert_eq!(tikz_colour("blue!15"), "blue!15");

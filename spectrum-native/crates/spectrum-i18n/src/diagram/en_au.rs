@@ -80,8 +80,8 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::ClickAPart => {
             "Click a part to change it, or pick one on the left and click the canvas to place it."
         }
-        Key::RawLinePreserved => "+ 1 raw line preserved",
-        Key::RawLinesPreserved => "+ {n} raw lines preserved",
+        Key::RawLinePreserved => "1 line is kept as code. The canvas doesn’t show it.",
+        Key::RawLinesPreserved => "{n} lines are kept as code. The canvas doesn’t show them.",
         Key::Output => "Output: {output}",
         Key::FindAPart => "Find a part…",
         Key::LiveTypst => "live, through Typst",
@@ -148,6 +148,15 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::FigureReady => "The figure is ready in Insert figure.",
         Key::NoCaption => "No caption",
         Key::ColumnN => "Column {n}",
+        Key::NotAColour => {
+            "Not a colour. Type #1f4e9c, a name such as red, or a mix such as blue!15."
+        }
+        Key::AnyColour => "Any colour",
+        Key::NoColumn => "None",
+        Key::NoDataFiles => "No .csv, .tsv, .dat or .txt files in the project.",
+        Key::NoColumns => {
+            "No columns found. A .csv is read split by commas or semicolons, a .tsv by tabs and other files by spaces."
+        }
         Key::ChooseTable => "Choose a table first.",
         Key::PlotWaitsForCode => "This plot can’t take changes until its code reads back.",
         Key::PlotHandLines => {

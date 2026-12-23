@@ -219,6 +219,16 @@ impl Series {
                 self.from.clear();
                 self.to.clear();
             }
+            Source::Surface => {
+                self.expr = "x^2+y^2".into();
+                self.from = "-2".into();
+                self.to = "2".into();
+                self.samples = 25.;
+            }
+            Source::Histogram if self.points.is_empty() => {
+                self.points = "1, 2, 2, 3, 3, 3, 4, 4, 5".into();
+                self.bins = Some(5);
+            }
             _ => {}
         }
         self.source = source;

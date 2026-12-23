@@ -46,6 +46,17 @@ impl Editor {
             t(Key::Saved)
         }
     }
+
+    /// Whether the drawing has conventions of its own: the inspector shows them when nothing is
+    /// selected.
+    fn styled(&self) -> bool {
+        self.session.can_draw()
+            && self
+                .session
+                .studio()
+                .zip(self.session.drawing())
+                .is_some_and(|(s, d)| !s.style_fields(d).is_empty())
+    }
 }
 
 impl ComposerView {
@@ -171,25 +182,13 @@ impl ComposerView {
         }
         // Every diagram language (TikZ, Typst, Mermaid) compiles a preview now (9e DC48).
         let compiles = true;
-        // the drawing's own conventions: the inspector shows them when nothing is selected
-        let styled = editor
-            .session
-            .studio()
-            .zip(editor.session.drawing())
-            .is_some_and(|(s, d)| !s.style_fields(d).is_empty());
-        if styled && editor.session.can_draw() {
+        if roomy && editor.styled() {
             right = right.child(tag_button(
                 theme,
                 "style",
                 t(Key::Style),
                 false,
-                cx.listener(|this, _, window, cx| {
-                    if let Some(editor) = this.editor_mut() {
-                        editor.selection.clear();
-                        editor.fields_for.clear();
-                    }
-                    this.set_tab(Tab::Draw, window, cx);
-                }),
+                cx.listener(|this, _, window, cx| this.show_style(window, cx)),
             ));
         }
         if roomy {
@@ -221,8 +220,16 @@ impl ComposerView {
             .child(Self::more_menu(editor, roomy, compiles, theme, cx))
     }
 
+    fn show_style(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(editor) = self.editor_mut() {
+            editor.selection.clear();
+            editor.fields_for.clear();
+        }
+        self.set_tab(Tab::Draw, window, cx);
+    }
+
     /// Everything else the header does: the selection's edits, Export, Settings and Delete, and
-    /// in a narrow window Compile and Save too.
+    /// in a narrow window Style, Compile and Save too.
     fn more_menu(
         editor: &Editor,
         roomy: bool,
@@ -241,6 +248,7 @@ impl ComposerView {
             .session
             .studio()
             .is_some_and(|s| s.id() == StudioId::Plots);
+        let styled = editor.styled();
         let importable = plots && editor.session.can_draw();
         spectrum_ui::icon_menu_button(
             "composer-more",
@@ -259,6 +267,9 @@ impl ComposerView {
                         )
                     };
                 if !roomy {
+                    if styled {
+                        menu = menu.item(item(t(Key::Style), true, Self::show_style));
+                    }
                     if compiles {
                         menu = menu.item(item(t(Key::Compile), true, super::ComposerView::compile));
                     }

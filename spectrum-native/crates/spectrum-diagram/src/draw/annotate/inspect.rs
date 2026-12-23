@@ -103,12 +103,23 @@ fn choice(id: &str, label: Key, options: Options, value: Option<&String>) -> Fie
 
 /// A colour's swatches, after the fallback, and the colour itself when it's typed.
 pub(crate) fn colours(id: &str, label: &str, fallback: &str, value: Option<&String>) -> Field {
+    colours_of(&swatches(), id, label, fallback, value)
+}
+
+/// [`colours`] with swatches of its own.
+pub(crate) fn colours_of(
+    swatches: &[&str],
+    id: &str,
+    label: &str,
+    fallback: &str,
+    value: Option<&String>,
+) -> Field {
     let mut options = vec![(String::new(), fallback.to_owned())];
-    options.extend(swatches().into_iter().map(|s| (s.to_owned(), s.to_owned())));
+    options.extend(swatches.iter().map(|s| ((*s).to_owned(), (*s).to_owned())));
     if let Some(v) = value.filter(|v| !options.iter().any(|(o, _)| o == *v)) {
         options.push((v.clone(), v.clone()));
     }
-    field(id, label, FieldKind::Choice(options), text(value))
+    field(id, label, FieldKind::Colour(options), text(value))
 }
 
 /// The rows the annotation's shape takes, in 2.8's order.
@@ -316,7 +327,7 @@ pub fn set_field(a: &mut Annotation, field: &str, value: &FieldValue) -> bool {
                 a.size = ((size - 0.5).abs() > 1e-9).then_some(size);
             }
         }
-        (FieldKind::Choice(options), FieldValue::Text(t)) if matches!(field, "colour" | "fill") => {
+        (FieldKind::Colour(options), FieldValue::Text(t)) => {
             let typed = t.trim();
             if !typed.is_empty() && !is_colour(typed) && !options.iter().any(|(o, _)| o == typed) {
                 return false;

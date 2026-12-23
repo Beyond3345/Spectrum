@@ -5,7 +5,12 @@ use super::*;
 use serde_json::json;
 
 /// A drawing as its file, opened.
-fn drawn(language: DiagramLanguage, pkg: Option<&str>, style: &Value, model: &Value) -> Session {
+pub(super) fn drawn(
+    language: DiagramLanguage,
+    pkg: Option<&str>,
+    style: &Value,
+    model: &Value,
+) -> Session {
     drawn_file(language, pkg, style, model, false)
 }
 
@@ -250,10 +255,13 @@ fn a_percent_sign_in_a_circuit_label_is_not_a_comment() {
 }
 
 /// A TikZ document's page, in points; `None` without pdfLaTeX.
-fn page(code: &str) -> Option<(f32, f32)> {
+pub(super) fn page(code: &str) -> Option<(f32, f32)> {
     let dir = tempfile::tempdir().unwrap();
     let source = format!("\\pdfobjcompresslevel=0\n{code}");
     std::fs::write(dir.path().join("t.tex"), source).unwrap();
+    // what a plot's data series reads
+    let data = "t;v;e\n0;1;0.1\n1;3;0.2\n2;4;0.1\n";
+    std::fs::write(dir.path().join("data.csv"), data).unwrap();
     let run = std::process::Command::new("pdflatex")
         .args(["-interaction=batchmode", "-halt-on-error", "t.tex"])
         .current_dir(dir.path())
@@ -621,7 +629,7 @@ fn an_object_with_brackets_bars_or_a_matrix_compiles_and_reads_back() {
 
 // ─── plots ───
 
-fn plot(series: &Value) -> Session {
+pub(super) fn plot(series: &Value) -> Session {
     drawn(
         DiagramLanguage::Tikz,
         Some("pgfplots"),
@@ -796,7 +804,15 @@ fn no_kind_of_series_shows_a_field_that_does_nothing() {
             let before = session.code().to_owned();
             let value = match &field.kind {
                 FieldKind::Toggle => FieldValue::On(field.value != FieldValue::On(true)),
-                FieldKind::Choice(_) => FieldValue::Text("dashed".into()),
+                // any option it doesn't have; the list of a fit's series can be one long
+                FieldKind::Choice(options) => {
+                    let now = field.value.text();
+                    match options.iter().find(|(v, _)| *v != now) {
+                        Some((v, _)) => FieldValue::Text(v.clone()),
+                        None => continue,
+                    }
+                }
+                FieldKind::Colour(_) => FieldValue::Text("teal".into()),
                 _ if field.id == "from" => FieldValue::Text("0.5".into()),
                 _ => FieldValue::Text("7".into()),
             };
@@ -952,7 +968,7 @@ fn a_new_box_never_takes_the_name_of_one_kept_as_code() {
     typed(
         &mut session,
         "align=center] (n2)",
-        "align=center, fill=yellow] (n2)",
+        "align=center, fill=mine] (n2)",
     );
     session
         .gesture(&Gesture::Place {
@@ -970,7 +986,7 @@ fn deleting_a_box_leaves_no_kept_arrow_to_it() {
     typed(
         &mut session,
         "align=center] (n1)",
-        "align=center, fill=yellow] (n1)",
+        "align=center, fill=mine] (n1)",
     );
     assert!(session.remove(&["n2".into()]));
     assert_eq!(lines_with(&session, "n2"), 0, "{}", session.code());
@@ -1027,6 +1043,190 @@ fn a_flowchart_spaced_another_way_stays_on_the_canvas() {
         }
         assert!(session.raw_lines() == 0, "{}", session.code());
     }
+}
+
+/// diagram-b-28: every line of the picture indented, and an arrow spaced another way. A canvas
+/// change writes its own line again and leaves the others as typed.
+#[test]
+fn a_canvas_change_keeps_the_spacing_of_the_other_lines() {
+    let model = two_boxes().drawing().unwrap().model().clone();
+    let typst = drawn(DiagramLanguage::Typst, None, &json!({}), &model);
+    let cases = [
+        (
+            two_boxes(),
+            "\\begin{tikzpicture}",
+            "\\draw[-{Stealth}] (n1.east)",
+            "\\draw [-{Stealth}](n1.east)",
+        ),
+        (typst, "#diagram(", "edge(<n1>, ", "edge( <n1>,"),
+    ];
+    for (mut session, open, edge, edge_typed) in cases {
+        let whole = session.scene().items.len();
+        let own = session.code().to_owned();
+        let (above, picture) = own.split_once(open).unwrap();
+        let (picture, below) = match picture.split_once("\\end{document}") {
+            Some((picture, _)) => (picture, "\\end{document}\n"),
+            None => (picture, ""),
+        };
+        let picture = format!("{open}{picture}").replace(edge, edge_typed);
+        let indented = format!("\t{}\n", picture.trim_end().replace('\n', "\n\t"));
+        let code = format!("{above}{indented}{below}");
+        session.type_code(&code);
+        assert!(session.reparse(), "{:?}", session.paused());
+        assert_eq!(
+            (session.scene().items.len(), session.raw_lines()),
+            (whole, 0)
+        );
+
+        moved(&mut session, "n1", 0., 4.);
+        let now: Vec<&str> = session.code().lines().collect();
+        assert_eq!(now.len(), code.lines().count(), "{}", session.code());
+        let changed: Vec<_> = code.lines().zip(&now).filter(|(a, b)| a != *b).collect();
+        assert_eq!(changed.len(), 1, "only n1's own line: {changed:?}");
+        // it reads back as it stands
+        let now = session.code().to_owned();
+        assert!(session.reparse());
+        assert_eq!(session.code(), now);
+        // and Redraw writes the studio's own spacing
+        moved(&mut session, "n1", 0., -4.);
+        session.redraw();
+        assert_eq!(session.code(), own);
+    }
+}
+
+/// diagram-b-28
+#[test]
+fn a_fill_typed_in_the_code_is_on_the_canvas() {
+    for colour in ["yellow", "red!20", "#ffee00"] {
+        let mut session = two_boxes();
+        let whole = session.scene().items.len();
+        let written = crate::studios::kit::tikz_colour(colour);
+        let line = format!("align=center, fill={written}] (n1)");
+        typed(&mut session, "align=center] (n1)", &line);
+        assert_eq!(session.scene().items.len(), whole, "{}", session.code());
+        assert_eq!(
+            session.drawing().unwrap().model()["boxes"][0]["fill"],
+            colour
+        );
+        // as typed while the box is as it was, then once, in the studio's own order
+        moved(&mut session, "n2", 0., 4.);
+        assert!(session.code().contains(&line), "{}", session.code());
+        moved(&mut session, "n1", 0., 4.);
+        assert_eq!(
+            lines_with(&session, &format!("rectangle, fill={written}, ")),
+            1
+        );
+        assert_eq!(
+            (lines_with(&session, "(n1) at"), session.raw_lines()),
+            (1, 0)
+        );
+    }
+}
+
+/// diagram-b-28: fill, line colour, dashes and thickness, for one item and for many at once, in
+/// TikZ and in Typst.
+#[test]
+fn a_flowcharts_look_is_set_for_one_or_many() {
+    let text = |t: &str| FieldValue::Text(t.into());
+    let model = two_boxes().drawing().unwrap().model().clone();
+    let typst = drawn(DiagramLanguage::Typst, None, &json!({}), &model);
+    let all: Vec<String> = ["n1", "n2", "e1"].map(String::from).into();
+    for (mut session, fill, line) in [
+        (
+            two_boxes(),
+            "fill=blue!15",
+            "draw=red, dashed, line width=0.8pt",
+        ),
+        (
+            typst,
+            "fill: rgb(\"#d9d9ff\")",
+            "stroke: (paint: rgb(\"#ff0000\"), thickness: 0.8pt",
+        ),
+    ] {
+        let value = |session: &Session, picked: &[String], id: &str| {
+            let studio = session.studio().unwrap();
+            let fields = studio
+                .inspector(session.drawing().unwrap(), picked)
+                .unwrap()
+                .fields;
+            fields
+                .into_iter()
+                .find(|f| f.id == id)
+                .map(|f| f.value.text())
+        };
+        assert!(session.set_field(&all[..1], "fill", &text("blue!15")));
+        assert_eq!(
+            value(&session, &all[..1], "fill").as_deref(),
+            Some("blue!15")
+        );
+        // two boxes that differ choose neither
+        let both = value(&session, &all[..2], "fill").unwrap();
+        assert!(!both.is_empty() && both != "blue!15");
+        assert_eq!(
+            value(&session, &all[2..], "fill"),
+            None,
+            "an arrow has no fill"
+        );
+        for (field, to) in [
+            ("fill", "blue!15"),
+            ("stroke", "red"),
+            ("dash", "dashed"),
+            ("width", "0.8"),
+        ] {
+            assert!(session.set_field(&all, field, &text(to)), "{field}");
+            assert_eq!(value(&session, &all, field).as_deref(), Some(to), "{field}");
+        }
+        assert_eq!(lines_with(&session, fill), 2, "{}", session.code());
+        if line.starts_with("draw") {
+            assert_eq!(lines_with(&session, "dashed, line width=0.8pt"), 3);
+        } else {
+            assert_eq!(lines_with(&session, line), 3, "{}", session.code());
+            assert_eq!(lines_with(&session, "\"-->\""), 1);
+        }
+        // what it wrote reads back to the same drawing, names of colours included
+        let json = |s: &Session| crate::format::js_json(s.drawing().unwrap().model());
+        let (code, model) = (session.code().to_owned(), json(&session));
+        session.type_code(&format!("{code} "));
+        session.type_code(&code);
+        assert!(session.reparse());
+        assert_eq!(json(&session), model);
+        assert_eq!(session.raw_lines(), 0);
+        for (field, to) in [
+            ("fill", ""),
+            ("stroke", ""),
+            ("dash", "solid"),
+            ("width", ""),
+        ] {
+            assert!(session.set_field(&all, field, &text(to)), "{field}");
+        }
+        for word in ["blue", "d9d9ff", "red", "ff0000", "dashed", "-->", "0.8pt"] {
+            assert_eq!(lines_with(&session, word), 0, "{word}: {}", session.code());
+        }
+        assert!(!session.set_field(&all, "fill", &text("RoyalBlue")));
+    }
+}
+
+/// diagram-b-28
+#[test]
+fn a_flowchart_boxs_size_is_in_centimetres() {
+    let mut session = two_boxes();
+    let studio = session.studio().unwrap();
+    let fields = studio
+        .inspector(session.drawing().unwrap(), &["n1".into()])
+        .unwrap()
+        .fields;
+    let width = fields.iter().find(|f| f.id == "w").unwrap();
+    assert_eq!(
+        (width.label.as_str(), &width.value),
+        ("Width (cm)", &FieldValue::Number(2.))
+    );
+    assert!(session.set_field(&["n1".into()], "w", &FieldValue::Number(3.)));
+    assert_eq!(
+        lines_with(&session, "minimum width=3cm"),
+        1,
+        "{}",
+        session.code()
+    );
 }
 
 /// The same for a circuit's lines and a commutative diagram's.

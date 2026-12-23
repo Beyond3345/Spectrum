@@ -9,6 +9,40 @@ use crate::studio::{Anchor, RawBlock};
 use regex::Regex;
 use serde_json::{Value, json};
 
+/// An element's lines as they were typed (each without its line break), while they still say what
+/// the studio would write.
+pub(super) fn typed_as(
+    raw: &[RawBlock],
+    id: &str,
+    own: &[String],
+    says: impl Fn(&[&str], &[String]) -> bool,
+) -> Option<Vec<String>> {
+    raw.iter()
+        .filter(|block| matches!(&block.anchor, Anchor::As(k) if k == id))
+        .map(|block| block.text.lines().collect::<Vec<_>>())
+        .find(|typed| says(typed, own))
+        .map(|typed| typed.into_iter().map(str::to_owned).collect())
+}
+
+/// Keeps a line of the picture's own that is `own` but for its indent (the blocks' `key`).
+pub(super) fn keep_indent(raw: &mut Vec<RawBlock>, key: &str, line: &str, own: &str) {
+    if line.trim_end_matches(['\n', '\r']) != own && line.trim() == own.trim() {
+        raw.push(RawBlock {
+            anchor: Anchor::As(key.to_owned()),
+            text: line.to_owned(),
+        });
+    }
+}
+
+/// The line `own` with the indent [`keep_indent`] kept.
+pub(super) fn indented(raw: &[RawBlock], key: &str, own: &str) -> String {
+    let same = |typed: &[&str], own: &[String]| matches!((typed, own), ([typed], [own]) if typed.trim() == own.trim());
+    let mut line = typed_as(raw, key, &[own.to_owned()], same)
+        .map_or_else(|| own.to_owned(), |lines| lines.concat());
+    line.push('\n');
+    line
+}
+
 /// The names the lines give nodes: `\node[…] (n2)`, `node (a)`, `\coordinate (p)`; in fletcher
 /// `name: <n2>`.
 fn names(text: &str, tikz: bool) -> Vec<String> {
@@ -117,7 +151,11 @@ pub(super) fn settle(
 ) -> Vec<(String, String)> {
     let tikz = after.language() == DiagramLanguage::Tikz;
     let (was, mut now) = (box_ids(before.model()), box_ids(after.model()));
-    let kept: Vec<String> = raw.iter().flat_map(|b| names(&b.text, tikz)).collect();
+    let kept: Vec<String> = raw
+        .iter()
+        .filter(|b| !matches!(b.anchor, Anchor::As(_)))
+        .flat_map(|b| names(&b.text, tikz))
+        .collect();
 
     let mut renamed = Vec::new();
     let clash = |id: &&String| !was.contains(id) && kept.contains(id);

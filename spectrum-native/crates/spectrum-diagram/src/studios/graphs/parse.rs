@@ -4,13 +4,14 @@
 //! verbatim, after the element it followed.
 
 mod edge;
-mod spacing;
+pub(super) mod spacing;
 
 use self::edge::read_edge;
-use self::spacing::spaced;
+use self::spacing::settled;
 use super::geometry::{MATHS_SHAPES, ROUND_SHAPES, drawing_order};
+use super::kept::keep_indent;
 use super::model::{CM_PER_UNIT, FlowBox, FlowModel, Side, box_json, link_json, new_shape, plain};
-use super::tikz::{AFTER, BEFORE, CLOSE, OPEN, box_lines, compass, hex_colour, num, text_of};
+use super::tikz::{AFTER, BEFORE, CLOSE, OPEN, box_lines, colour_of, compass, num, text_of};
 use crate::i18n::t;
 use crate::studio::{Anchor, ParseError, Parsed, RawBlock};
 use regex::Regex;
@@ -151,7 +152,7 @@ fn read_node<'a>(line: &'a str, current: Option<&FlowModel>) -> Option<(FlowBox,
             options.iter().find_map(|o| cm(o, "minimum height="))? / CM_PER_UNIT,
         )
     };
-    let colour = |key: &str| find(key).and_then(hex_colour);
+    let colour = |key: &str| find(key).and_then(colour_of);
     let text = if MATHS_SHAPES.contains(&shape) {
         strip_maths(written).to_owned()
     } else if let Some(caption) = caption.or(below) {
@@ -243,7 +244,7 @@ fn read_box(lines: &[&str], current: Option<&FlowModel>) -> Option<(FlowBox, usi
         let colour = |key: &str| {
             look.iter()
                 .find_map(|o| o.strip_prefix(key))
-                .and_then(hex_colour)
+                .and_then(colour_of)
         };
         for (shape, dir) in [("manualInput", None), ("offPage", None), ("gain", None)]
             .into_iter()
@@ -398,10 +399,21 @@ fn generated_command(line: &str) -> bool {
     line.starts_with(r"\node") || line.starts_with(r"\draw")
 }
 
+/// Keeps an element's lines as typed where they aren't, to the letter, what the studio writes.
+fn keep_typed(raw: &mut Vec<RawBlock>, id: &str, typed: &[&str], written: &[&str]) {
+    let same = |(typed, written): (&&str, &&str)| typed.trim_end_matches(['\n', '\r']) == *written;
+    if !typed.iter().zip(written).all(same) {
+        raw.push(RawBlock {
+            anchor: Anchor::As(id.to_owned()),
+            text: typed.concat(),
+        });
+    }
+}
+
 /// Whether the picture has a box written the way this studio writes one.
 pub(super) fn looks_like_a_flowchart(picture: &str) -> bool {
     let lines = picture.lines().filter(|l| generated_command(l));
-    let lines: Vec<String> = lines.map(spaced).collect();
+    let lines: Vec<String> = lines.map(settled).collect();
     let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
     (0..lines.len()).any(|i| read_box(&lines[i..], None).is_some())
 }
@@ -424,7 +436,9 @@ pub(super) fn parse(picture: &str, current: Option<&Value>) -> Result<Parsed, Pa
         .ok_or_else(|| ParseError::new(t(K::NeedsEnd)).at(lines.len()))?;
     let mut raw: Vec<RawBlock> = Vec::new();
     // an opening line with options, or anything before it, stands in for the one this studio writes
-    if open > 0 || lines[open].trim_end_matches(['\n', '\r']) != OPEN {
+    if open == 0 && lines[open].trim() == OPEN {
+        keep_indent(&mut raw, BEFORE, lines[open], OPEN);
+    } else {
         for line in &lines[..=open] {
             keep(&mut raw, BEFORE, line);
         }
@@ -436,7 +450,7 @@ pub(super) fn parse(picture: &str, current: Option<&Value>) -> Result<Parsed, Pa
         .iter()
         .enumerate()
         .filter(|(_, line)| generated_command(line))
-        .map(|(i, line)| (i, spaced(line)))
+        .map(|(i, line)| (i, settled(line)))
         .unzip();
     let candidates: Vec<&str> = written.iter().map(String::as_str).collect();
     let mut next = 0;
@@ -447,6 +461,11 @@ pub(super) fn parse(picture: &str, current: Option<&Value>) -> Result<Parsed, Pa
                 && model.find(&read.id).is_none()
             {
                 anchor.clone_from(&read.id);
+                let own: Vec<&str> = indices[next..next + count]
+                    .iter()
+                    .map(|i| body[*i])
+                    .collect();
+                keep_typed(&mut raw, &read.id, &own, &candidates[next..next + count]);
                 for (step, pair) in indices[next..next + count].windows(2).enumerate() {
                     let key = format!("{}@{}", read.id, step + 1);
                     for raw_line in &body[pair[0] + 1..pair[1]] {
@@ -460,6 +479,7 @@ pub(super) fn parse(picture: &str, current: Option<&Value>) -> Result<Parsed, Pa
             }
             if let Some(read) = read_edge(candidates[next], &model, current.as_ref()) {
                 anchor.clone_from(&read.id);
+                keep_typed(&mut raw, &read.id, &body[i..=i], &candidates[next..=next]);
                 model.links.push(read);
             } else {
                 keep(&mut raw, &anchor, body[i]);
@@ -484,10 +504,11 @@ pub(super) fn parse(picture: &str, current: Option<&Value>) -> Result<Parsed, Pa
                 .sort_by_key(|b| current.boxes.iter().position(|old| old.id == b.id));
         }
     }
-    if lines[close].trim_end_matches(['\n', '\r']) != CLOSE {
+    if lines[close].trim() != CLOSE {
         // the closing line never changes, so anything else on it isn't ours to rewrite
         return Err(ParseError::new(t(K::EndOwnLine)).at(close + 1));
     }
+    keep_indent(&mut raw, AFTER, lines[close], CLOSE);
     for line in &lines[close + 1..] {
         keep(&mut raw, AFTER, line);
     }

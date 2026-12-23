@@ -17,9 +17,11 @@ use super::geometry::{
     BEND, MATHS_SHAPES, ROUND_SHAPES, SIGN_AT, band_of, drawing_order, holds, polygon_of,
     state_shape,
 };
+use super::kept::{indented, typed_as};
 use super::model::{CM_PER_UNIT, FlowBox, FlowModel, Link, Side, along, path_points, plain};
 use crate::format::DiagramCode;
 use crate::studio::{Anchor, RawBlock, StudioError};
+use crate::studios::kit::typst_colour;
 use serde_json::{Map, Value, json};
 
 pub use self::parse::parse;
@@ -140,10 +142,19 @@ fn stroke_of_box(b: &FlowBox, dash: bool) -> Option<String> {
     )
 }
 
+/// A colour as Typst takes it: an xcolor name or mix (`red!20`) worked out, as Typst's own differ.
+fn paint(colour: &str) -> String {
+    if colour.starts_with('#') {
+        format!("rgb(\"{colour}\")")
+    } else {
+        typst_colour(colour)
+    }
+}
+
 fn stroke_of_parts(stroke: Option<&str>, width: Option<f64>, dash: Option<&str>) -> Option<String> {
     let mut parts = Vec::new();
     if let Some(stroke) = stroke.filter(|s| !s.is_empty()) {
-        parts.push(format!("paint: rgb(\"{stroke}\")"));
+        parts.push(format!("paint: {}", paint(stroke)));
     }
     if let Some(width) = width.filter(|w| *w != 0.) {
         parts.push(format!("thickness: {}pt", super::tikz::num(width)));
@@ -271,7 +282,7 @@ fn box_text(b: &FlowBox) -> String {
         .as_deref()
         .filter(|stroke| plain && !stroke.is_empty())
     {
-        Some(stroke) => format!("text(fill: rgb(\"{stroke}\")){text}"),
+        Some(stroke) => format!("text(fill: {}){text}", paint(stroke)),
         None => text,
     }
 }
@@ -342,7 +353,7 @@ fn node_options(b: &FlowBox, version: &str) -> Vec<String> {
     if dot {
         options.push(
             match b.stroke.as_deref().filter(|stroke| !stroke.is_empty()) {
-                Some(stroke) => format!("fill: rgb(\"{stroke}\")"),
+                Some(stroke) => format!("fill: {}", paint(stroke)),
                 None => "fill: black".into(),
             },
         );
@@ -357,7 +368,7 @@ fn node_options(b: &FlowBox, version: &str) -> Vec<String> {
         && !dot
         && let Some(fill) = b.fill.as_deref().filter(|fill| !fill.is_empty())
     {
-        options.push(format!("fill: rgb(\"{fill}\")"));
+        options.push(format!("fill: {}", paint(fill)));
     }
     options.push(format!("name: <{}>", b.id));
     options
@@ -565,6 +576,18 @@ pub fn code(
     Ok(code_of(&model, raw, typst_version))
 }
 
+/// An element's lines, as typed where they still say the same.
+fn push_element(body: &mut String, raw: &[RawBlock], id: &str, own: &[String]) {
+    let says =
+        |typed: &[&str], own: &[String]| typed.len() == own.len() && parse::reads_back(own, typed);
+    let lines = typed_as(raw, id, own, says)
+        .unwrap_or_else(|| own.iter().map(|line| format!("  {line},")).collect());
+    for line in lines {
+        body.push_str(&line);
+        body.push('\n');
+    }
+}
+
 /// The writer itself, on the model read.
 pub(super) fn code_of(model: &FlowModel, raw: &[RawBlock], typst_version: &str) -> DiagramCode {
     let version = fletcher_for(typst_version);
@@ -575,30 +598,20 @@ pub(super) fn code_of(model: &FlowModel, raw: &[RawBlock], typst_version: &str) 
     } else {
         body.push_str(&opening);
     }
-    body.push_str(OPEN);
-    body.push('\n');
+    body.push_str(&indented(raw, BEFORE, OPEN));
     let options = raw_at(raw, OPTIONS);
     if options.is_empty() {
-        body.push_str(NODE_STROKE);
-        body.push('\n');
+        body.push_str(&indented(raw, OPTIONS, NODE_STROKE));
     } else {
         body.push_str(&options);
     }
     body.push_str(&raw_at(raw, ""));
     for b in drawing_order(&model.boxes) {
-        for line in node_lines(b, version) {
-            body.push_str("  ");
-            body.push_str(&line);
-            body.push_str(",\n");
-        }
+        push_element(&mut body, raw, &b.id, &node_lines(b, version));
         body.push_str(&raw_at(raw, &b.id));
     }
     for link in &model.links {
-        for line in edge_lines(link, model) {
-            body.push_str("  ");
-            body.push_str(&line);
-            body.push_str(",\n");
-        }
+        push_element(&mut body, raw, &link.id, &edge_lines(link, model));
         body.push_str(&raw_at(raw, &link.id));
     }
     // a kept line is never dropped: one whose element is gone ends the picture
@@ -614,8 +627,7 @@ pub(super) fn code_of(model: &FlowModel, raw: &[RawBlock], typst_version: &str) 
             }
         }
     }
-    body.push_str(CLOSE);
-    body.push('\n');
+    body.push_str(&indented(raw, AFTER, CLOSE));
     body.push_str(&raw_at(raw, AFTER));
     DiagramCode {
         body,

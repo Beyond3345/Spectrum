@@ -46,10 +46,17 @@ pub(crate) fn tag_button(
     on: bool,
     f: impl Fn(&ClickEvent, &mut gpui_kit::Window, &mut gpui_kit::App) + 'static,
 ) -> Stateful<Div> {
-    let (hover, pressed) = (theme.bg_hover, theme.bg_selected);
+    let (hover, pressed, focus) = (theme.bg_hover, theme.bg_selected, theme.accent);
     tag(theme, label, on)
         .id(id)
         .occlude()
+        .tab_index(0)
+        .role(gpui_kit::Role::Button)
+        .focus_visible(move |s| s.border_color(focus))
+        // a click leaves the keys with the drawing
+        .on_mouse_down(gpui_kit::MouseButton::Left, |_, window, _| {
+            window.prevent_default();
+        })
         .cursor_pointer()
         .hover(move |s| s.bg(hover))
         .active(move |s| s.bg(pressed))
@@ -76,7 +83,9 @@ pub(crate) fn chip(
     let _ = theme;
     div()
         .flex()
-        .min_w_0()
+        // in a narrow window its name gives way, down to the icon
+        .min_w(px(25.))
+        .overflow_hidden()
         .items_center()
         .gap(px(4.))
         .px(px(7.))
@@ -87,7 +96,7 @@ pub(crate) fn chip(
         .text_size(px(11.))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(hue)
-        .child(icon(glyph, 11., hue))
+        .child(div().flex_none().child(icon(glyph, 11., hue)))
         .child(div().min_w_0().truncate().child(label.into()))
 }
 
@@ -123,7 +132,7 @@ pub(crate) fn banner(
         .children(actions)
 }
 
-fn hex(colour: Hsla) -> String {
+pub(crate) fn hex(colour: Hsla) -> String {
     let c = Rgba::from(colour);
     #[allow(
         clippy::cast_possible_truncation,

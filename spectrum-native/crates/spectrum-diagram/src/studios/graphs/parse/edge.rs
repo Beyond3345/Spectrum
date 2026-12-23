@@ -4,7 +4,7 @@ use super::{DASHES, options};
 use crate::studios::graphs::model::{
     FlowBox, FlowModel, Link, Side, along, facing, next_id, path_points,
 };
-use crate::studios::graphs::tikz::{hex_colour, link_line, loop_angles, text_of};
+use crate::studios::graphs::tikz::{colour_of, link_line, loop_angles, text_of};
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -210,7 +210,7 @@ fn read_link(source: &str, id: &str, model: &FlowModel, old: Option<&Link>) -> O
                 stroke: look
                     .iter()
                     .find_map(|o| o.strip_prefix("draw="))
-                    .and_then(hex_colour),
+                    .and_then(colour_of),
                 dash: DASHES
                     .iter()
                     .find(|d| look.contains(d))

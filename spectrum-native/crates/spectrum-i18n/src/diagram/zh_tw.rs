@@ -83,8 +83,8 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::SelectedHeading => "已選取：{name}",
         Key::NothingSelected => "未選取任何項目",
         Key::ClickAPart => "按一下零件即可修改，或從左側選一個零件，再按一下畫布放置。",
-        Key::RawLinePreserved => "+ 1 行原始程式碼已保留",
-        Key::RawLinesPreserved => "+ {n} 行原始程式碼已保留",
+        Key::RawLinePreserved => "有 1 行保留為程式碼，畫布上不會顯示。",
+        Key::RawLinesPreserved => "有 {n} 行保留為程式碼，畫布上不會顯示。",
         Key::Output => "輸出：{output}",
         Key::FindAPart => "尋找零件⋯",
         Key::LiveTypst => "即時，透過 Typst",
@@ -145,6 +145,13 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::FigureReady => "圖片已在「插入圖片」中準備好。",
         Key::NoCaption => "沒有標題",
         Key::ColumnN => "第 {n} 欄",
+        Key::NotAColour => "這不是顏色。請輸入 #1f4e9c、red 之類的名稱，或 blue!15 之類的混色。",
+        Key::AnyColour => "任何顏色",
+        Key::NoColumn => "無",
+        Key::NoDataFiles => "專案中沒有 .csv、.tsv、.dat 或 .txt 檔案。",
+        Key::NoColumns => {
+            "找不到欄位。.csv 以逗號或分號分隔讀取，.tsv 以定位字元分隔，其他檔案以空格分隔。"
+        }
         Key::ChooseTable => "請先選擇一個表格。",
         Key::PlotWaitsForCode => "這個繪圖在程式碼讀回之前無法修改。",
         Key::PlotHandLines => {

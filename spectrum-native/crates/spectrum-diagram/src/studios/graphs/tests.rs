@@ -664,7 +664,7 @@ fn names_are_fields_and_follow_into_the_code() {
         "shape",
         &FieldValue::Text("diamond".into())
     ));
-    assert!(Graphs.set_field(&mut drawing, &selection, "w", &FieldValue::Number(11.)));
+    assert!(Graphs.set_field(&mut drawing, &selection, "w", &FieldValue::Number(2.75)));
     assert_eq!(drawing.model()["boxes"][0]["w"], 12.0, "widths go in twos");
     assert!(!Graphs.set_field(
         &mut drawing,

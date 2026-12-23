@@ -20,7 +20,7 @@ pub use canvas::item;
 pub use code::{code, text_keys};
 pub use edit::{flipped, moved, reshape, turned};
 pub(crate) use geometry::anchor_for;
-pub(crate) use inspect::colours as colour_field;
+pub(crate) use inspect::{colours as colour_field, colours_of};
 pub use inspect::{fields, set_field, title};
 pub use parse::parse;
 pub use tools::{PresetItem, drawn, palette, preset, tool_kind};

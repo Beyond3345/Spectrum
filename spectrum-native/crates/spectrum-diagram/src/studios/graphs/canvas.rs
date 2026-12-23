@@ -6,9 +6,11 @@ use super::model::{
     FLETCHER_SHAPES, FlowBox, FlowModel, Link, SHAPES, Side, along, curve_controls, path_points,
     plain,
 };
+use crate::draw::colour::paint;
 use crate::i18n::words;
 use crate::scene::{Dash, Item, Paint, Port, Pt, Rect, Scene, Shape, Stroke};
 use crate::studio::{PaletteGroup, Part};
+use crate::studios::kit::colour_paint;
 use crate::units::units_as_text;
 use spectrum_ui::i18n::diagram::graphs::Key as K;
 
@@ -27,7 +29,7 @@ fn pt(p: (f64, f64)) -> Pt {
 /// TikZ's default line is 0.4 pt; the canvas draws that at 1.4 px and others in proportion.
 fn stroke_of(stroke: Option<&str>, dash: Option<&str>, width: Option<f64>) -> Stroke {
     Stroke {
-        paint: stroke.and_then(Paint::hex).unwrap_or(Paint::Ink),
+        paint: paint(stroke.unwrap_or_default()),
         width: width.map_or(1.4, |w| (f(w) / 0.4 * 1.4).clamp(0.8, 6.)),
         dash: match dash {
             Some(d) if d.contains("dot") => Dash::Dotted,
@@ -247,13 +249,10 @@ fn shape_extras(b: &FlowBox, rect: Rect, stroke: Stroke) -> Vec<Shape> {
 fn box_item(b: &FlowBox) -> Item {
     let rect = Rect::new(f(b.x), f(b.y), f(b.w), f(b.h));
     let mut shapes = Vec::new();
-    let colour = b
-        .stroke
-        .as_deref()
-        .and_then(Paint::hex)
-        .unwrap_or(Paint::Ink);
+    let colour = paint(b.stroke.as_deref().unwrap_or_default());
+    let fill = b.fill.as_deref().filter(|fill| !fill.is_empty());
+    let fill = fill.map(colour_paint);
     if !plain(&b.shape) {
-        let fill = b.fill.as_deref().and_then(Paint::hex);
         let stroke = stroke_of(b.stroke.as_deref(), b.dash.as_deref(), b.width);
         shapes.extend(outline(&b.shape, rect, fill, stroke, b.dir));
         shapes.extend(shape_extras(b, rect, stroke));
@@ -272,7 +271,12 @@ fn box_item(b: &FlowBox) -> Item {
             at: caption,
             text: units_as_text(&b.text),
             size: 12.,
-            paint: if plain(&b.shape) { colour } else { Paint::Ink },
+            paint: match fill {
+                _ if plain(&b.shape) => colour,
+                // it prints black on a fill, so a dark canvas keeps it black there
+                Some(_) if b.shape != "stack" => Paint::Rgb(0, 0, 0),
+                _ => Paint::Ink,
+            },
             backed: false,
         });
     }
