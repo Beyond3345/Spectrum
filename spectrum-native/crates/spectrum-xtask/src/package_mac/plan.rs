@@ -241,9 +241,12 @@ mod tests {
     fn a_hardened_app_that_asks_finder_may() {
         let bin = include_str!("../../../spectrum-app/src/file_ops.rs");
         let home = include_str!("../../../spectrum-app/src/home/actions.rs");
+        let diagram = include_str!("../../../spectrum-diagram/src/files.rs");
         assert!(
             ENTITLEMENTS.contains("com.apple.security.automation.apple-events")
-                || !(bin.contains("trash::delete(") || home.contains("trash::delete(")),
+                || ![bin, home, diagram]
+                    .iter()
+                    .any(|code| code.contains("trash::delete(")),
             "trash::delete asks Finder, and the app isn't entitled to"
         );
     }

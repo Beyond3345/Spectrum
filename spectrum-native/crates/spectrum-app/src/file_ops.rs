@@ -256,7 +256,7 @@ pub(crate) fn to_bin(path: &Path) -> Result<(), trash::Error> {
                 .map_err(|e| refused(e.to_string()))
         }
         None if cfg!(test) => Err(refused("a test must call bin_into first".into())),
-        None => trash::delete(path),
+        None => spectrum_diagram::to_system_bin(path),
     }
 }
 

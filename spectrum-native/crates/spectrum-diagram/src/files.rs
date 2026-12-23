@@ -239,12 +239,31 @@ pub(crate) fn delete_message(plan: &DeletePlan, bin: &str) -> String {
     message
 }
 
+/// The system Bin. On a Mac the file goes there directly, as 2.8 did with macOS's own `trash`: the `trash` crate's
+/// default asks Finder to delete it, which a signed app may do only with the Apple events entitlement and the
+/// user's leave to control Finder. What it costs: Finder may not offer Put Back.
+fn system_bin() -> trash::TrashContext {
+    #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
+    let mut bin = trash::TrashContext::default();
+    #[cfg(target_os = "macos")]
+    {
+        use trash::macos::{DeleteMethod, TrashContextExtMacos as _};
+        bin.set_delete_method(DeleteMethod::NsFileManager);
+    }
+    bin
+}
+
+/// Moves a file or folder to the system Bin: the one way every part of the app does it.
+pub fn to_system_bin(path: &Path) -> Result<(), trash::Error> {
+    system_bin().delete(path)
+}
+
 /// Moves the plan's files to the Bin, then its folder if nothing was put there meanwhile.
 pub(crate) fn delete(root: &Path, plan: &DeletePlan) -> Result<(), String> {
     for file in &plan.files {
         let path = abs(root, file);
         if path.exists() {
-            trash::delete(&path).map_err(|e| e.to_string())?;
+            to_system_bin(&path).map_err(|e| e.to_string())?;
         }
     }
     if let Some(folder) = &plan.folder {
@@ -257,6 +276,17 @@ pub(crate) fn delete(root: &Path, plan: &DeletePlan) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// settings-02: asking Finder needs an entitlement and the user's leave.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_bin_is_reached_without_finder() {
+        use trash::macos::{DeleteMethod, TrashContextExtMacos as _};
+        assert!(matches!(
+            system_bin().delete_method(),
+            DeleteMethod::NsFileManager
+        ));
+    }
 
     fn project() -> tempfile::TempDir {
         let dir = tempfile::tempdir().unwrap();

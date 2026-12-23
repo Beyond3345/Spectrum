@@ -17,6 +17,7 @@ pub mod studios;
 pub mod units;
 mod view;
 
+pub use files::to_system_bin;
 pub use format::{
     DIAGRAM_FOLDER, DiagramCode, DiagramLanguage, Drawing, has_drawing, read_diagram_file,
 };

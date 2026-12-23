@@ -11,6 +11,7 @@ the crate; the ledger links here.
   edited }`, `has_drawing(text)`, `hash_of`, `loads_of(text) -> (packages, libraries)`, `tikz_document`, `drawn_text`,
   `with_last_line`, `diagram_file_text(drawing, drawn, edited)`, `for_physics`, `js_json` (JSON as JS writes it). A 2.8
   file that nothing changed is written back byte for byte.
+- `to_system_bin(path)`: the one way a file goes to the system Bin (a Mac without Finder); the app's `file_ops` uses it.
 - Units (`units`, N19 and DC14): `si_unit("kΩ")`, `UnitWriter` (typed `10 kΩ` → `\qty{10}{\kilo\ohm}`; siunitx typed in
   passes through), `units_as_text` (for the canvas), `maths_packages(texts)` (siunitx in every figure that uses it).
 - Catalogue (`catalogue`, from `assets/diagram/*.json`, dumped from 2.8 by `tools/composer_dump`): `categories()`,
