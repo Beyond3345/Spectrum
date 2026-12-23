@@ -363,10 +363,10 @@ impl ComposerView {
                 }),
             ],
         };
-        // the close button: a diagram that can't be written or kept stays open, and says so
+        // the close button: a diagram that can't be written or kept stays open, and asks
         let this = cx.weak_entity();
         window.on_window_should_close(cx, move |window, cx| {
-            this.update(cx, |this, cx| this.flush_or_say(window, cx))
+            this.update(cx, |this, cx| this.close_or_ask(window, cx))
                 .unwrap_or(true)
         });
         match file {

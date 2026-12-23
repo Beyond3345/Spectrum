@@ -674,6 +674,7 @@ impl WorkspaceView {
                 Err(err) => failed.push((doc.rel.clone(), err.to_string())),
             }
         }
+        failed.extend(self.flush_composers(cx));
         failed
     }
 

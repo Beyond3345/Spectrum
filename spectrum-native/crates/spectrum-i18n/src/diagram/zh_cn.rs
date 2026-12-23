@@ -127,6 +127,8 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::Bin => "回收站",
         Key::RecycleBin => "回收站",
         Key::CouldntSave => "无法保存 {name}",
+        Key::ClosingLosesChanges => "{reason}\n\n如果现在关闭窗口，上次保存之后的变更将会丢失。",
+        Key::CloseWithoutSaving => "关闭而不保存",
         Key::SaveMermaidFirst => "渲染前请先保存当前的 Mermaid 源代码。",
         Key::MermaidChangedOnDisk => "磁盘上的 Mermaid 源代码已变更。请重新加载后再渲染一次。",
         Key::CouldntWriteMermaid => "无法写入 Mermaid 图片",

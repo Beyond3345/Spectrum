@@ -435,6 +435,24 @@ impl WorkspaceView {
         }
     }
 
+    /// Writes every open diagram now, or keeps it in a copy beside its file; the ones that could be
+    /// neither written nor kept, with why (leaving the project and quitting stop for them).
+    pub(super) fn flush_composers(&self, cx: &mut Context<Self>) -> Vec<(PathBuf, String)> {
+        let mut failed = Vec::new();
+        for (_, view) in self.composers.views().collect::<Vec<_>>() {
+            let Some((file, why)) = view.update(cx, |composer, cx| {
+                // its window shows what happened to the file
+                cx.notify();
+                composer.flush()
+            }) else {
+                continue;
+            };
+            let rel = file.strip_prefix(&self.root).unwrap_or(&file);
+            failed.push((rel.to_path_buf(), why));
+        }
+        failed
+    }
+
     /// Settings changed: the open composers' canvases, tool keys and defaults follow.
     pub(super) fn composers_use_settings(&self, cx: &mut Context<Self>) {
         for (_, view) in self.composers.views().collect::<Vec<_>>() {
@@ -482,6 +500,88 @@ impl WorkspaceView {
 mod tests {
     use super::*;
     use spectrum_compile::{Diagnostic, DiagnosticKind};
+
+    /// A compiler that answers at once: no engine in these tests.
+    struct NoEngine;
+
+    impl PreviewCompiler for NoEngine {
+        fn compile(&self, _: PreviewJob) -> BoxFuture<'static, PreviewOutcome> {
+            Box::pin(async { PreviewOutcome::default() })
+        }
+    }
+
+    /// B-333: Home, another project and the setup page all go through the workspace's
+    /// `flush_now`, as quitting does.
+    #[cfg(unix)]
+    #[gpui_kit::test]
+    fn a_project_is_not_left_while_its_diagram_cannot_be_saved(cx: &mut gpui_kit::TestAppContext) {
+        use std::os::unix::fs::PermissionsExt as _;
+        let mut t = crate::workspace::tests::open(&[("one.tex", "one\n")], cx);
+        let folder = t.root.join("diagrams");
+        std::fs::create_dir_all(&folder).unwrap();
+        let ladder = spectrum_diagram::catalogue::starter("rc-ladder")
+            .and_then(spectrum_diagram::catalogue::Starter::file_text)
+            .unwrap();
+        std::fs::write(folder.join("ladder.tex"), ladder).unwrap();
+        let options = ComposerOptions {
+            root: t.root.clone(),
+            settings_file: None,
+            studios: spectrum_diagram::studios::built_in(),
+            compiler: Arc::new(NoEngine),
+            typst_version: String::new(),
+            typst_document: false,
+            typst_built_in: true,
+        };
+        t.update(|w, window, cx| {
+            let (main, file) = (window.window_handle(), Some("diagrams/ladder.tex".into()));
+            let loads = Task::ready((HashSet::new(), HashSet::new()));
+            w.open_composer_window(options, file, main, loads, window, cx);
+        });
+        t.wait("the composer", |w, cx| {
+            let mut views = w.composers.views();
+            views.any(|(_, view)| view.read(cx).session().is_some())
+        });
+        let (composer, view) = t.update(|w, _, _| w.composers.views().next().unwrap());
+        // a resistor is deleted, and the file changes outside before that is saved
+        let mut drawing = gpui_kit::VisualTestContext::from_window(composer, t.cx);
+        drawing.update(|window, cx| {
+            view.update(cx, |v, cx| {
+                v.select(&["t4".into()], cx);
+                v.set_tab(spectrum_diagram::Tab::Draw, window, cx);
+            });
+        });
+        drawing.run_until_parked();
+        drawing.simulate_keystrokes("backspace");
+        let changed = |cx: &gpui_kit::App| {
+            view.read(cx)
+                .session()
+                .is_some_and(spectrum_diagram::Session::is_changed)
+        };
+        assert!(t.cx.read(changed), "the test changed nothing");
+        std::fs::write(folder.join("ladder.tex"), "changed outside").unwrap();
+        let allow = |mode| {
+            std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(mode)).unwrap();
+        };
+        allow(0o555);
+        let shell = t.shell.clone();
+        t.cx.update(|window, cx| shell.update(cx, |s, cx| s.show_home(window, cx)));
+        t.cx.run_until_parked();
+        allow(0o755);
+        let said = t.cx.pending_prompt();
+        let stayed = t.cx.read(|cx| shell.read(cx).workspace().is_some());
+        assert!(stayed, "the project was left");
+        assert!(t.cx.read(changed), "the drawing is gone");
+        let (title, detail) = said.expect("it says why");
+        assert_eq!(title, "Changes weren’t saved");
+        assert!(detail.starts_with("“diagrams/ladder.tex”: "), "{detail}");
+        t.cx.simulate_prompt_answer("OK");
+        // once a copy can be kept beside the file, the project is left
+        t.cx.update(|window, cx| shell.update(cx, |s, cx| s.show_home(window, cx)));
+        t.cx.run_until_parked();
+        assert!(t.cx.read(|cx| shell.read(cx).workspace().is_none()));
+        let kept = std::fs::read_dir(&folder).unwrap().count();
+        assert_eq!(kept, 2, "the file and the copy of the drawing");
+    }
 
     fn job(language: DiagramLanguage) -> PreviewJob {
         PreviewJob {

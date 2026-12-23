@@ -8,7 +8,7 @@ use crate::i18n::{t, tf};
 use crate::preview::{PreviewJob, PreviewStatus, draw_mermaid, draw_page, page_png};
 use crate::studios::graphs::mermaid::Picture;
 use futures::FutureExt as _;
-use gpui_kit::{AppContext as _, Context, Task, Window};
+use gpui_kit::{AppContext as _, Context, PromptButton, PromptLevel, Task, Window};
 use spectrum_core::{UserNotice, write_atomic};
 use spectrum_ui::i18n::diagram::Key;
 use spectrum_ui::{Tone, show_notice};
@@ -298,6 +298,41 @@ impl ComposerView {
         let notice = UserNotice::new(tf(Key::CouldntSave, &[("name", &name)]), why);
         show_notice(window, cx, &notice, Tone::Error);
         cx.notify();
+        false
+    }
+
+    /// The close button: [`Self::flush`], and where the drawing couldn't be written or kept the
+    /// window stays and asks, since nothing else would let it go. Only "Close without saving"
+    /// closes it then; Return and Escape keep it.
+    pub(crate) fn close_or_ask(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some((file, why)) = self.flush() else {
+            return true;
+        };
+        cx.notify();
+        let name = file.file_name().unwrap_or_default().to_string_lossy();
+        let answer = window.prompt(
+            PromptLevel::Critical,
+            &tf(Key::CouldntSave, &[("name", &name)]),
+            Some(&tf(Key::ClosingLosesChanges, &[("reason", &why)])),
+            &[
+                PromptButton::ok(t(Key::Cancel)),
+                PromptButton::new(t(Key::CloseWithoutSaving)),
+            ],
+            cx,
+        );
+        cx.spawn_in(window, async move |this, cx| {
+            if answer.await != Ok(1) {
+                return;
+            }
+            let _ = this.update_in(cx, |this, window, _| {
+                // nothing writes it on the way out
+                if let Some(editor) = this.editor_mut() {
+                    editor.gone = true;
+                }
+                window.remove_window();
+            });
+        })
+        .detach();
         false
     }
 

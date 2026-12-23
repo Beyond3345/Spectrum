@@ -660,6 +660,47 @@ fn a_diagram_that_cannot_be_kept_says_so_and_stays_open(cx: &mut TestAppContext)
     assert_eq!(kept_copies(dir.path()).len(), 1);
 }
 
+/// B-333: the window that can't save or keep its drawing asks, and closes only when told to.
+#[cfg(unix)]
+#[gpui_kit::test]
+fn a_diagram_that_cannot_be_kept_closes_only_when_told_to(cx: &mut TestAppContext) {
+    use std::os::unix::fs::PermissionsExt as _;
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("diagrams");
+    let (view, resistors, cx) = ladder(cx, dir.path());
+    typing_a_value(&view, &resistors[..1], "10", cx);
+    std::fs::write(folder.join("ladder.tex"), "changed outside").unwrap();
+    let allow =
+        |mode| std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(mode)).unwrap();
+    let windows = cx.windows().len();
+    allow(0o555);
+    let closes = cx.update(|window, cx| view.update(cx, |v, cx| v.close_or_ask(window, cx)));
+    let asked = cx.pending_prompt();
+    cx.simulate_prompt_answer("Cancel");
+    cx.run_until_parked();
+    let stayed = cx.windows().len();
+    let changed = cx.update(|_, cx| view.read(cx).editor().unwrap().session.is_changed());
+    // the close button again, and this time the other answer
+    let closes_again = cx.update(|window, cx| view.update(cx, |v, cx| v.close_or_ask(window, cx)));
+    allow(0o755);
+    cx.simulate_prompt_answer("Close without saving");
+    cx.run_until_parked();
+    assert!(!closes && !closes_again, "it closed without asking");
+    let (title, detail) = asked.expect("a question");
+    assert_eq!(title, "Couldn’t save ladder.tex");
+    assert!(
+        detail.ends_with("your changes since the last save are lost."),
+        "{detail}"
+    );
+    assert_eq!(stayed, windows, "Cancel closed it");
+    assert!(changed, "Cancel dropped the drawing");
+    assert_eq!(cx.windows().len(), windows - 1, "the window is still open");
+    // and nothing was written on the way out, though by now it could be
+    assert_eq!(kept_copies(dir.path()).len(), 0);
+    let on_disk = std::fs::read_to_string(folder.join("ladder.tex")).unwrap();
+    assert_eq!(on_disk, "changed outside");
+}
+
 /// diagram-a-03: the audit of 3.1.
 #[gpui_kit::test]
 fn undoing_a_canvas_change_keeps_what_was_typed_in_code_before_it(cx: &mut TestAppContext) {

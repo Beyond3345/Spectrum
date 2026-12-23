@@ -252,6 +252,10 @@ crate::area! {
         RecycleBin,
         /// A notice.
         CouldntSave,
+        /// Under it when the window was being closed and the drawing couldn't be kept either.
+        ClosingLosesChanges,
+        /// That question's other button.
+        CloseWithoutSaving,
         /// The preview's failure.
         SaveMermaidFirst,
         /// A notice's detail.

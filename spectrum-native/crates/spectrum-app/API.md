@@ -346,7 +346,8 @@ the crate; the ledger links here.
   thread. The shell flushes before leaving a project (Home, another project, the setup page, the theme preview) and stays when a
   write fails ("Changes weren’t saved"). Also reported as not saved (audit 3.1): a file deleted outside that has unsaved text, a
   file still asked about ("changed on disk") whose checkpoint couldn't be made (otherwise the checkpoint is saved and the file
-  written), and a skill's file with unsaved text in Settings. `ShellView::flush(window, cx)` first has Settings commit the field
+  written), a skill's file with unsaved text in Settings, and an open diagram that could be neither written nor kept in a copy
+  (`flush_now` asks the project's composer windows too, so every way of leaving and quitting hears of it). `ShellView::flush(window, cx)` first has Settings commit the field
   being typed in and write its changes (`SettingsView::{commit_typed, flush_now}`).
 - `warm::{display_and_gpu, fonts, skip_window_restoration}`: start-up work off the first frame's path (`main` only): the window
   server connection and GPU list, the frameworks AppKit opens at launch (`LinkServices`, `WritingToolsUI`), Home's font families on spare threads; no AppKit window restoration (registration domain).

@@ -130,6 +130,10 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::Bin => "Bin",
         Key::RecycleBin => "Recycle Bin",
         Key::CouldntSave => "Couldn’t save {name}",
+        Key::ClosingLosesChanges => {
+            "{reason}\n\nIf you close the window now, your changes since the last save are lost."
+        }
+        Key::CloseWithoutSaving => "Close without saving",
         Key::SaveMermaidFirst => "Save the current Mermaid source before rendering.",
         Key::MermaidChangedOnDisk => {
             "The Mermaid source changed on disk. Reload it and render again."

@@ -129,6 +129,8 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::Bin => "垃圾桶",
         Key::RecycleBin => "資源回收筒",
         Key::CouldntSave => "無法儲存 {name}",
+        Key::ClosingLosesChanges => "{reason}\n\n如果現在關閉視窗，上次儲存之後的變更將會遺失。",
+        Key::CloseWithoutSaving => "關閉而不儲存",
         Key::SaveMermaidFirst => "轉譯前請先儲存目前的 Mermaid 原始碼。",
         Key::MermaidChangedOnDisk => "磁碟上的 Mermaid 原始碼已變更。請重新載入後再轉譯一次。",
         Key::CouldntWriteMermaid => "無法寫入 Mermaid 圖片",
