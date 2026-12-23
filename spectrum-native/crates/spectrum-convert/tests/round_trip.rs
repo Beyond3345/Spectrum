@@ -80,7 +80,7 @@ fn expect_nothing_lost(checks: &Checks, what: &str) {
         "{what} words {}",
         checks.words.coverage
     );
-    assert!(checks.ok, "{what}");
+    assert!(checks.ok, "{what}: {checks:?}");
 }
 
 /// The project in folder there and back again.

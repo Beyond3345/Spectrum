@@ -131,7 +131,7 @@ impl Labels {
         for (place, label) in same.into_iter().chain(changed) {
             let plain = plain_label(label);
             let name = std::iter::once(plain.clone())
-                .chain((2..).map(|n| format!("{plain}-{n}")))
+                .chain((2..=taken.len() + 2).map(|n| format!("{plain}-{n}")))
                 .find(|name| !taken.contains(name))
                 .unwrap_or(plain);
             taken.insert(name.clone());

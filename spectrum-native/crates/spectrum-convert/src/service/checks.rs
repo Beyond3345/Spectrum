@@ -335,7 +335,20 @@ pub(crate) fn latex_prose(text: &str, texts: &[String]) -> String {
             .iter()
             .map(|e| (e.start, e.end))
             .collect();
-    let mut out = blank(text, &literals(text));
+    // \href keeps its command and braces: with them gone, the link's text would be taken for one
+    // more argument of a command before it, `\hspace{1em} \href{…}{text}`
+    let typed: Vec<(usize, usize)> = literals(text)
+        .into_iter()
+        .flat_map(|(start, end)| {
+            if !text[start..].starts_with(r"\href") {
+                return vec![(start, end)];
+            }
+            let after = start + r"\href".len();
+            let open = optional_arg(text, after).map_or(after, |o| o.end);
+            vec![(after, open), (open + 1, end - 1)]
+        })
+        .collect();
+    let mut out = blank(text, &typed);
     out = blank(&out, &pictures);
     out = RULE_TRIM
         .replace_all(&out, |c: &regex::Captures<'_>| " ".repeat(c[0].len()))
@@ -427,6 +440,16 @@ pub(crate) fn last_pass(log: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_links_text_is_prose_and_its_address_is_not() {
+        for link in [
+            r"\hspace{1em} \href{https://a.au/b%20c}{Jane}",
+            r"\href[x=y]{mailto:j}{Jane}",
+        ] {
+            assert_eq!(prose_words(&latex_prose(link, &[])).len(), 1, "{link}");
+        }
+    }
 
     #[test]
     fn counts_with_repeats() {
