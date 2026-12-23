@@ -530,3 +530,28 @@ fn an_answer_read_from_its_start_isnt_pulled_to_its_end(cx: &mut TestAppContext)
     );
 }
 
+/// panels-21
+#[gpui_kit::test]
+fn a_stopped_answer_and_a_failed_ones_question_are_kept(cx: &mut TestAppContext) {
+    let mut t = open(&[("main.tex", TEXT)], cx);
+    let calls = t.assistant();
+    let panel = t.update(|w, _, _| w.assistant()).unwrap();
+    t.ask();
+    t.stream(&calls, "Half an answer");
+    t.cx.update(|_, cx| panel.update(cx, crate::assistant::AssistantPanel::stop));
+    assert!(t.wait_kept("Half an answer"), "the stopped answer is lost");
+    t.cx.update(|_, cx| panel.update(cx, crate::assistant::AssistantPanel::new_chat));
+
+    let question = |t: &mut Loop<'_>, text: &str| {
+        let ask = Ask::Chat(text.into());
+        t.cx.update(|_, cx| panel.update(cx, |p, cx| p.send(ask, cx)));
+        t.cx.run_until_parked();
+    };
+    question(&mut t, "Why is it so?");
+    let tx = calls.borrow().last().unwrap().clone();
+    tx.unbounded_send(StreamEvent::Error(spectrum_ai::LlmError::Unreadable))
+        .unwrap();
+    tx.close_channel();
+    assert!(t.wait_kept("Why is it so?"), "the failed question is lost");
+}
+

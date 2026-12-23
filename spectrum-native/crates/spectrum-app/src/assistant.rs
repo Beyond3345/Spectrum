@@ -370,19 +370,28 @@ impl AssistantPanel {
         cx.notify();
     }
 
-    /// Stops the answer being written; what it said so far stays.
+    /// Stops the answer being written; the question and what it said so far stay, in the kept chat too.
     pub fn stop(&mut self, cx: &mut Context<Self>) {
-        if let Some(running) = self.running.take() {
-            running.cancel.cancel();
-            if let Some(entry) = self.entries.get_mut(running.entry) {
-                entry.preparing = false;
-                if entry.text.is_empty() {
-                    entry.text = tr(cx, T::Stopped).into();
-                    entry.error = true;
-                }
-            }
-            cx.notify();
+        if self.cut_off(cx) {
+            self.save_chat(cx);
         }
+    }
+
+    /// Stops the answer being written, if one is.
+    fn cut_off(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(running) = self.running.take() else {
+            return false;
+        };
+        running.cancel.cancel();
+        if let Some(entry) = self.entries.get_mut(running.entry) {
+            entry.preparing = false;
+            if entry.text.is_empty() {
+                entry.text = tr(cx, T::Stopped).into();
+                entry.error = true;
+            }
+        }
+        cx.notify();
+        true
     }
 
     pub fn new_chat(&mut self, cx: &mut Context<Self>) {
@@ -471,11 +480,13 @@ impl AssistantPanel {
             return;
         };
         e.preparing = false;
-        if e.error {
+        let failed = e.error;
+        // a failed answer's question too
+        self.save_chat(cx);
+        if failed {
             cx.notify();
             return;
         }
-        self.save_chat(cx);
         let Some(e) = self.entries.get_mut(entry) else {
             return;
         };
