@@ -451,6 +451,7 @@ impl WorkspaceView {
         self.mark_compile(ix, cx);
         self.schedule_check(ix, Duration::ZERO, window, cx);
         self.start_servers(window, cx);
+        self.grammar_reopened(ix, window, cx);
         self.land(window, cx);
     }
 

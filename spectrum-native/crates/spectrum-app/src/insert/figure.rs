@@ -966,6 +966,23 @@ impl FigureTool {
             }))
     }
 
+    /// The label an empty box gives in the document.
+    fn automatic_label(&self, context: &FloatsContext, cx: &App) -> String {
+        let first = match self.picked.first().map(|p| &p.source) {
+            Some(Source::Project(rel)) => rel.clone(),
+            Some(Source::New(image)) => {
+                let taken = context.files.iter().map(|f| f.to_lowercase()).collect();
+                unique_name(&image.name, &taken, "figures")
+            }
+            None => return "fig:name".into(),
+        };
+        if self.several(context) && self.layout != Layout::Separate {
+            figure_set_label(&value(&self.caption, cx), &first)
+        } else {
+            figure_label(&first)
+        }
+    }
+
     pub(super) fn right(
         &self,
         context: &FloatsContext,
@@ -975,11 +992,7 @@ impl FigureTool {
         let typst = context.language == Some(Language::Typst);
         let markdown = context.language == Some(Language::Markdown);
         let alt_ready = !value(&self.alt, cx).is_empty();
-        let auto_label = match self.picked.first().map(|p| &p.source) {
-            Some(Source::Project(rel)) => figure_label(rel),
-            Some(Source::New(image)) => figure_label(&image.name),
-            None => "fig:name".into(),
-        };
+        let auto_label = self.automatic_label(context, cx);
         div()
             .flex()
             .flex_col()

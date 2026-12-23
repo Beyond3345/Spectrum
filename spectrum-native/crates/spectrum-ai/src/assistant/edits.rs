@@ -26,11 +26,13 @@ pub struct ProposedEdit {
     pub text: String,
 }
 
-/// The edits placed in the file, and how many blocks couldn't be.
+/// The edits placed in the file, how many blocks couldn't be, and how many of those placed are at the first of
+/// several places with their text.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Placed {
     pub edits: Vec<ProposedEdit>,
     pub unplaced: usize,
+    pub repeated: usize,
 }
 
 fn marker(line: &str, ch: char, word: &str) -> bool {
@@ -119,8 +121,8 @@ fn line_end(text: &str, at: usize) -> usize {
 }
 
 /// Where `search` is in `text`: as written, or else with other spaces at the ends of its lines.
-/// Inside `within` first when there are several.
-fn find(text: &str, search: &str, within: Option<&Range<usize>>) -> Option<Range<usize>> {
+/// Inside `within` first when there are several; whether it was only the first of several is told too.
+fn find(text: &str, search: &str, within: Option<&Range<usize>>) -> Option<(Range<usize>, bool)> {
     let exact: Vec<Range<usize>> = text
         .match_indices(search)
         .map(|(at, m)| at..at + m.len())
@@ -138,11 +140,13 @@ fn find(text: &str, search: &str, within: Option<&Range<usize>>) -> Option<Range
     } else {
         exact
     };
-    found
+    let mut inside = found
         .iter()
-        .find(|r| within.is_some_and(|w| r.start < w.end && w.start < r.end))
-        .or_else(|| found.first())
-        .cloned()
+        .filter(|r| within.is_some_and(|w| r.start < w.end && w.start < r.end));
+    match inside.next() {
+        Some(first) => Some((first.clone(), inside.next().is_some())),
+        None => found.first().map(|r| (r.clone(), found.len() > 1)),
+    }
 }
 
 /// Places blocks in the file as line hunks (a block's change is diffed line by line, so each
@@ -152,7 +156,7 @@ pub fn place(text: &str, blocks: &[SearchReplace], within: Option<&Range<usize>>
     let mut taken: Vec<Range<usize>> = Vec::new();
     for block in blocks {
         let search = block.search.trim_matches('\n');
-        let Some(found) = (!search.trim().is_empty())
+        let Some((found, repeated)) = (!search.trim().is_empty())
             .then(|| find(text, search, within))
             .flatten()
         else {
@@ -170,6 +174,7 @@ pub fn place(text: &str, blocks: &[SearchReplace], within: Option<&Range<usize>>
             continue;
         }
         taken.push(start..end);
+        placed.repeated += usize::from(repeated);
         let old = &text[start..end];
         let mut new = format!(
             "{}{}{}",
@@ -255,6 +260,9 @@ mod tests {
             replace: "w".into(),
         }];
         assert_eq!(place(text, &missing, None).unplaced, 1);
+        // in the file twice, and nothing says which: the first, and it is told
+        assert_eq!(placed.repeated, 0);
+        assert_eq!(place(text, &blocks, None).repeated, 1);
     }
 
     #[test]

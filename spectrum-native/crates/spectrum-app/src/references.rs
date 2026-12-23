@@ -515,7 +515,7 @@ impl ReferenceHelper {
             return;
         };
         let draft: Draft = card.draft(cx);
-        let locator = card.locator(cx);
+        let (locator, id) = (card.locator(cx), card.key.entity_id());
         let input = card.result.input.clone();
         let (root, bib, style) = (self.root.clone(), self.bib_file.clone(), self.style());
         self.busy = true;
@@ -555,9 +555,8 @@ impl ReferenceHelper {
                                         &[("key", &key), ("file", &resolved.bib_file)],
                                     )
                                 };
-                                if ix < this.cards.len() {
-                                    this.cards.remove(ix);
-                                }
+                                // by the card itself: others may have come or gone meanwhile
+                                this.cards.retain(|c| c.key.entity_id() != id);
                                 this.keys.push(key.to_lowercase());
                                 if !added.is_empty() {
                                     cx.emit(ReferencesEvent::BibWritten { added });

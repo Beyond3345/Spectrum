@@ -162,3 +162,62 @@ fn a_lookup_drops_nothing_still_open(cx: &mut gpui_kit::TestAppContext) {
         assert_eq!((h.cards.len(), h.others.len()), (2, 1));
     });
 }
+
+/// panels-31: Add takes its own card away, wherever it is by the time the entry is written.
+#[gpui_kit::test]
+fn an_added_card_goes_though_the_others_moved(cx: &mut gpui_kit::TestAppContext) {
+    use gpui_kit::{AppContext as _, VisualTestContext};
+    use spectrum_theme::{ColourStyle, ThemeMode};
+
+    cx.executor().allow_parking();
+    let _ = crate::runtime::init();
+    cx.update(|cx| crate::init(ThemeMode::Light, ColourStyle::Spectrum, cx));
+    let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+    let root = dir.path().to_path_buf();
+    let mut made = None;
+    let window = cx.add_window(|window, cx| {
+        let h = cx.new(|cx| super::ReferenceHelper::new(root, None, window, cx));
+        made = Some(h.clone());
+        gpui_kit::base::Root::new(h, window, cx)
+    });
+    let helper = made.unwrap_or_else(|| panic!("no helper"));
+    let cx = VisualTestContext::from_window(window.into(), cx).into_mut();
+    helper.update_in(cx, |h, window, cx| {
+        h.new_of_kind("book", window, cx);
+        h.new_of_kind("misc", window, cx);
+    });
+    let settle = |cx: &mut VisualTestContext, done: &dyn Fn(&super::ReferenceHelper) -> bool| {
+        for _ in 0..400 {
+            cx.run_until_parked();
+            if cx.read(|cx| done(helper.read(cx))) {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        panic!("timed out");
+    };
+    settle(cx, &|h| h.cards.len() == 2);
+    let last = helper.update_in(cx, |h, window, cx| {
+        let card = &h.cards[1];
+        card.key.update(cx, |i, cx| i.set_value("mine", window, cx));
+        for (name, field) in &card.fields {
+            if name == "title" {
+                field.update(cx, |i, cx| i.set_value("A title", window, cx));
+            }
+        }
+        let id = card.key.entity_id();
+        h.add(1, false, cx);
+        // the one before it is dismissed meanwhile
+        h.cards.remove(0);
+        id
+    });
+    settle(cx, &|h| !h.busy);
+    let (left, status) = cx.read(|cx| {
+        let h = helper.read(cx);
+        (
+            h.cards.iter().any(|c| c.key.entity_id() == last),
+            h.status.clone(),
+        )
+    });
+    assert!(!left, "the added card is still there: {status}");
+}

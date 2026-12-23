@@ -163,7 +163,8 @@ pub struct AssistantPanel {
     fix_offer: bool,
     /// The effort of the last request and what this chat has cost (Blueprint 5's header status).
     effort: Option<spectrum_ai::Effort>,
-    spent: f64,
+    /// What the answers that came with a cost add up to.
+    spent: Option<f64>,
     scroll: ScrollHandle,
     /// The persona, a `/` skill and the project's notes (session 6g).
     told: told::Told,
@@ -229,7 +230,7 @@ impl AssistantPanel {
             maths: HashMap::new(),
             fix_offer: false,
             effort: None,
-            spent: 0.,
+            spent: None,
             scroll: ScrollHandle::new(),
             told: told::Told::default(),
             chats: chats::Chats::default(),
@@ -402,7 +403,7 @@ impl AssistantPanel {
         self.entries.clear();
         self.chat_no += 1;
         self.fix_offer = false;
-        self.spent = 0.;
+        self.spent = None;
         let model = self.chats.thread.model.take();
         let effort = self.chats.thread.effort.take();
         // a new chat keeps the model and effort chosen last
@@ -455,7 +456,11 @@ impl AssistantPanel {
                     e.blocks = markdown::parse(&e.text);
                 }
             }
-            StreamEvent::Usage(usage) => self.spent += usage.cost.unwrap_or(0.),
+            StreamEvent::Usage(usage) => {
+                if let Some(cost) = usage.cost {
+                    *self.spent.get_or_insert(0.) += cost;
+                }
+            }
             StreamEvent::ReasoningDelta(_)
             | StreamEvent::ToolCall(_)
             | StreamEvent::Retrying { .. } => {}
@@ -522,6 +527,7 @@ impl AssistantPanel {
         entry: usize,
         placed: usize,
         unplaced: usize,
+        repeated: usize,
         file: &str,
         cx: &mut Context<Self>,
     ) {
@@ -537,17 +543,21 @@ impl AssistantPanel {
                 )
             })
         };
-        let note = match (
+        let note = [
             said(placed, T::PlacedOne, T::PlacedMany),
+            said(repeated, T::RepeatedOne, T::RepeatedMany),
             said(unplaced, T::UnplacedOne, T::UnplacedMany),
-        ) {
-            (Some(first), Some(second)) => tr_fill(
+        ]
+        .into_iter()
+        .flatten()
+        .reduce(|first, second| {
+            tr_fill(
                 cx,
                 T::TwoSentences,
                 &[("first", &first), ("second", &second)],
-            ),
-            (one, other) => one.or(other).unwrap_or_default(),
-        };
+            )
+        })
+        .unwrap_or_default();
         e.note = Some(note);
         e.review = placed > 0;
         crate::foot::follow(&self.scroll);

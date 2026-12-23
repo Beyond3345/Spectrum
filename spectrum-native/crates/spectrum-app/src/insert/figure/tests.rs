@@ -281,3 +281,34 @@ fn new_images_never_take_a_name_that_is_there(cx: &mut TestAppContext) {
         "Saved 2 images in figures/ and inserted the figure."
     );
 }
+
+/// panels-31: "Automatic: …" under the Label box is the label that goes in.
+#[gpui_kit::test]
+fn the_automatic_label_shown_is_the_one_inserted(cx: &mut TestAppContext) {
+    let (panel, cx) = tool(cx, Language::Latex);
+    pick(&panel, cx, &["figures/a.png", "figures/b.pdf"], Layout::Sub);
+    for layout in [Layout::Sub, Layout::Separate, Layout::Single] {
+        for caption in ["Two views.", ""] {
+            panel.update_in(cx, |p, window, cx| {
+                p.figure.set_layout(layout, window, cx);
+                p.set_figure_text(caption, "", "Alt.", &["Front.", "Side."], window, cx);
+            });
+            let shown = cx.update(|_, cx| {
+                let p = panel.read(cx);
+                p.figure.automatic_label(&p.context, cx)
+            });
+            let text = generated(&panel, cx).text;
+            // the figure's own label: after its parts', or on the first of separate figures
+            let mut labels = text
+                .split("\\label{")
+                .skip(1)
+                .filter_map(|l| l.split('}').next());
+            let own = if layout == Layout::Separate {
+                labels.next()
+            } else {
+                labels.last()
+            };
+            assert_eq!(own, Some(shown.as_str()), "{text}");
+        }
+    }
+}

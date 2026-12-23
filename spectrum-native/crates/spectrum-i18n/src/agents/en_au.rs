@@ -618,5 +618,16 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::Reading => "Reading…",
         Key::ProjectInstructions => "Project instructions",
         Key::ThreadTooLarge => "This thread is too large to save (over 5 MB). Start a new thread.",
+        Key::PictureLeftOut => "Not every picture was added",
+        Key::PictureUnreadable => "A picture is a PNG, JPEG, WebP or GIF of up to 5 MB.",
+        Key::PicturesTooMany => "Up to 4 pictures go with a message.",
+        Key::Added => "Added",
+        Key::EffortOnly => "Effort: {effort}",
+        Key::RepeatedOne => {
+            "The text of 1 change is in {file} more than once: check that it’s in the right place."
+        }
+        Key::RepeatedMany => {
+            "The text of {n} changes is in {file} more than once: check that they’re in the right place."
+        }
     }
 }

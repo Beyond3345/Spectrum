@@ -24,7 +24,7 @@ pub mod transcript;
 pub mod tray;
 mod turns;
 pub mod usage;
-mod view;
+pub(crate) mod view;
 
 pub(crate) use panel::{effort_of, effort_word};
 

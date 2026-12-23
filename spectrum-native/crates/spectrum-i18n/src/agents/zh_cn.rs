@@ -591,5 +591,14 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::Reading => "正在读取…",
         Key::ProjectInstructions => "项目指示",
         Key::ThreadTooLarge => "这个对话太大，无法保存（超过 5 MB）。请开始新的对话。",
+        Key::PictureLeftOut => "有图片未加入",
+        Key::PictureUnreadable => "图片必须是不超过 5 MB 的 PNG、JPEG、WebP 或 GIF。",
+        Key::PicturesTooMany => "一条消息最多可附 4 张图片。",
+        Key::Added => "已加入",
+        Key::EffortOnly => "推理强度：{effort}",
+        Key::RepeatedOne => "有 1 项变更的文字在“{file}”中出现不止一次：请确认它放在正确的位置。",
+        Key::RepeatedMany => {
+            "有 {n} 项变更的文字在“{file}”中出现不止一次：请确认它们放在正确的位置。"
+        }
     })
 }

@@ -985,5 +985,19 @@ crate::area! {
         ProjectInstructions,
         /// A thread that couldn't be saved.
         ThreadTooLarge,
+        /// A picture for the message that was left out.
+        PictureLeftOut,
+        /// Why a picture was left out.
+        PictureUnreadable,
+        /// Why a picture was left out.
+        PicturesTooMany,
+        /// In place of Add, once pressed.
+        Added,
+        /// The header while no cost is known.
+        EffortOnly,
+        /// A change whose text is in the file more than once.
+        RepeatedOne,
+        /// Changes whose text is in the file more than once.
+        RepeatedMany,
     }
 }

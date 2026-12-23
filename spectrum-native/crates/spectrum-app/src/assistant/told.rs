@@ -234,10 +234,12 @@ pub(crate) fn pick_skill<T: Telling>(
     window: &mut Window,
     cx: &mut Context<T>,
 ) {
-    this.told_mut().slash = None;
-    this.told_input()
-        .clone()
-        .update(cx, |i, cx| i.set_value("", window, cx));
+    // the `/` typed to find it goes; words typed for the message stay
+    if this.told_mut().slash.take().is_some() {
+        this.told_input()
+            .clone()
+            .update(cx, |i, cx| i.set_value("", window, cx));
+    }
     let Some(paths) = cx.try_global::<crate::shell::Paths>().map(|p| p.0.clone()) else {
         return;
     };

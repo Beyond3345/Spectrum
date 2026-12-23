@@ -317,6 +317,11 @@ pub(crate) fn tex_to_typst(tex: &str) -> Option<String> {
     Some(out.replace(" _(", "_(").replace(" ^(", "^("))
 }
 
+/// `text` as a Typst string, which nothing in it can end.
+fn quoted(text: &str) -> String {
+    format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
 fn command(name: &str, reader: &mut Reader, out: &mut String) -> Option<()> {
     let arg = |reader: &mut Reader| reader.argument().and_then(tex_to_typst);
     match name {
@@ -331,11 +336,11 @@ fn command(name: &str, reader: &mut Reader, out: &mut String) -> Option<()> {
         "sqrt" if reader.optional().is_some() => return None,
         "text" | "textrm" | "mbox" | "textit" | "textbf" => {
             let text = reader.argument()?;
-            let _ = write!(out, " \"{}\" ", text.replace('"', "\\\""));
+            let _ = write!(out, " {} ", quoted(text));
         }
         "mathrm" | "operatorname" => {
             let text = reader.argument()?;
-            let _ = write!(out, " upright(\"{}\") ", text.replace('"', "\\\""));
+            let _ = write!(out, " upright({}) ", quoted(text));
         }
         "\\" => out.push_str(" \\ "),
         "begin" => {
@@ -476,6 +481,8 @@ mod tests {
                 "mat(delim: \"(\", a, b; c, d)",
             ),
             (r"\mathbb{R}^n", "bb(R)^(n)"),
+            // a backslash before the quote doesn't end the string
+            (r#"\text{x\" + y}"#, r#""x\\\" + y""#),
         ];
         for (tex, typst) in cases {
             assert_eq!(tex_to_typst(tex).as_deref(), Some(typst), "{tex}");

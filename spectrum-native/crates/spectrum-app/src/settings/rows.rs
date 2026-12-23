@@ -51,13 +51,33 @@ pub(crate) fn forget_keys(view: &SettingsView, before: &[String], cx: &mut Conte
         return;
     }
     let paths = view.paths.clone();
-    cx.background_spawn(async move {
-        let store = KeyStore::new(SystemSecretStore::new(&paths));
-        if let Err(err) = store.forget(&gone, &keep) {
-            tracing::warn!(%err, "a forgotten key is still in the keychain");
-        }
-    })
-    .detach();
+    crate::saving::save_or_say(cx, move || {
+        KeyStore::new(SystemSecretStore::new(&paths))
+            .forget(&gone, &keep)
+            .map_err(|err| err.notice())
+    });
+}
+
+/// A colour as typed, as `#rrggbb` (or with its opacity, `#rrggbbaa`): the `#` can be left out and three
+/// digits stand for six.
+pub(super) fn typed_colour(typed: &str) -> Option<String> {
+    let hex = typed.trim().trim_start_matches('#').to_lowercase();
+    let hex = if hex.len() == 3 {
+        hex.chars().flat_map(|c| [c, c]).collect()
+    } else {
+        hex
+    };
+    let colour = format!("#{hex}");
+    spectrum_theme::parse_hex(&colour).map(|_| colour)
+}
+
+/// Says a colour typed isn't one.
+pub(super) fn not_a_colour(window: &mut Window, cx: &mut App) {
+    let notice = spectrum_core::UserNotice::new(
+        spectrum_ui::tr(cx, S::NotAColour),
+        spectrum_ui::tr(cx, S::NotAColourDetail),
+    );
+    spectrum_ui::show_notice(window, cx, &notice, spectrum_ui::Tone::Error);
 }
 
 /// Keeps `key` in the keychain (DPAPI on Windows) and returns its reference. Blocking: background only.
@@ -264,6 +284,7 @@ pub(super) fn field_row(
                     if text != get(&v.settings) {
                         v.change(move |s| set(s, text.clone()), cx);
                     }
+                    v.change(move |s| set(s, text.clone()), cx);
                 },
             );
             let input = view.input(

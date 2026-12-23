@@ -71,7 +71,14 @@ fn svg_to_png(bytes: &[u8]) -> Result<Vec<u8>, String> {
 /// A HEIC photo as JPEG: macOS reads HEIC with `sips`; Windows has no reader Spectrum can use.
 #[cfg(target_os = "macos")]
 fn heic_to_jpeg(bytes: &[u8]) -> Result<Vec<u8>, String> {
-    let dir = std::env::temp_dir().join(format!("spectrum-heic-{}", std::process::id()));
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    // a folder each: several pictures are read at once
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    let dir = std::env::temp_dir().join(format!(
+        "spectrum-heic-{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let (input, output) = (dir.join("in.heic"), dir.join("out.jpg"));
     std::fs::write(&input, bytes).map_err(|e| e.to_string())?;

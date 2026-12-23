@@ -52,13 +52,10 @@ impl AgentPanel {
         let Some(task) = super::view::TASKS.get(ix) else {
             return;
         };
-        let has = told::may_pick(&self.told, task.skill);
-        self.set_message(task.prompt, window, cx);
-        if has {
+        if told::may_pick(&self.told, task.skill) {
             told::pick_skill(self, task.skill.to_owned(), window, cx);
-            self.input
-                .update(cx, |i, cx| i.set_value(task.prompt.to_owned(), window, cx));
         }
+        self.set_message(task.prompt, window, cx);
     }
 
     /// Sends a message to the thread and runs a turn.
@@ -509,12 +506,8 @@ impl AgentPanel {
     pub(super) fn plan_to_todos(&mut self, cx: &mut Context<Self>) {
         let (plan, open, _) = thread::plan_of(&self.thread.messages);
         if open {
-            cx.emit(AgentPanelEvent::AddTodos(
-                plan.into_iter()
-                    .filter(|p| p.status != "completed")
-                    .map(|p| p.content)
-                    .collect(),
-            ));
+            let steps = plan.into_iter().filter(|p| p.status != "completed");
+            self.add_todos(steps.map(|p| p.content).collect(), cx);
         }
     }
 }

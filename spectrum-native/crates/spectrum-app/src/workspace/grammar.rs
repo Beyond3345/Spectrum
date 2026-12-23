@@ -503,8 +503,9 @@ impl WorkspaceView {
 
     fn checked_doc(&self) -> Option<usize> {
         let g = self.grammar.as_ref()?;
-        let rel = g.rel.as_ref()?;
-        self.docs.iter().position(|d| &d.rel == rel)
+        // the text that was checked, not its file: closed and opened again, it is another
+        let document = g.document.as_ref()?.upgrade()?;
+        self.docs.iter().position(|d| d.document == document)
     }
 
     /// The panel's issues as the checked file's underlines.
@@ -638,6 +639,25 @@ impl WorkspaceView {
         }
     }
 
+    /// The checked file is open again after its tab was closed: its issues are of a text that is gone, so
+    /// it is checked again.
+    pub(super) fn grammar_reopened(
+        &mut self,
+        ix: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let rel = &self.docs[ix].rel;
+        let checked = self.grammar.as_ref().and_then(|g| g.rel.as_ref());
+        if self.grammar_open()
+            && checked == Some(rel)
+            && self.open_file.as_ref() == Some(rel)
+            && self.checked_doc().is_none()
+        {
+            self.run_grammar_check(window, cx);
+        }
+    }
+
     /// The checked file was edited: the list and its underlines follow.
     pub(super) fn grammar_edited(&mut self, ix: usize, changes: &[Change], cx: &mut Context<Self>) {
         if !self.grammar_open() || self.checked_doc() != Some(ix) {
@@ -653,6 +673,14 @@ impl WorkspaceView {
         let Some(panel) = self.grammar().cloned() else {
             return;
         };
+        // its tab was closed: opened, it is checked again
+        if matches!(event, GrammarEvent::Select(_) | GrammarEvent::Apply(..))
+            && self.checked_doc().is_none()
+            && let Some(rel) = self.grammar.as_ref().and_then(|g| g.rel.clone())
+        {
+            self.open(&rel, window, cx);
+            return;
+        }
         match event {
             GrammarEvent::Select(id) => {
                 let (Some(issue), Some(ix)) =

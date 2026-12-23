@@ -593,5 +593,14 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::Reading => "正在讀取⋯",
         Key::ProjectInstructions => "專案指示",
         Key::ThreadTooLarge => "這個對話串太大，無法儲存（超過 5 MB）。請開始新的對話串。",
+        Key::PictureLeftOut => "有圖片沒有加入",
+        Key::PictureUnreadable => "圖片必須是不超過 5 MB 的 PNG、JPEG、WebP 或 GIF。",
+        Key::PicturesTooMany => "一則訊息最多可附 4 張圖片。",
+        Key::Added => "已加入",
+        Key::EffortOnly => "推理強度：{effort}",
+        Key::RepeatedOne => "有 1 項變更的文字在「{file}」中出現不止一次：請確認它放在正確的位置。",
+        Key::RepeatedMany => {
+            "有 {n} 項變更的文字在「{file}」中出現不止一次：請確認它們放在正確的位置。"
+        }
     })
 }

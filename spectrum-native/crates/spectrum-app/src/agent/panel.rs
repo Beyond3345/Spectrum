@@ -189,6 +189,11 @@ pub struct AgentPanel {
     pub(super) effort: Effort,
     pub(super) chips: Chips,
     pub(super) pictures: Vec<Picture>,
+    /// The message box as a task from elsewhere left it ([`Self::set_message`]).
+    placed: String,
+    /// Suggested to-dos and lines to remember the user has added, by their words: their Add is spent.
+    // ponytail: kept while the panel is open; a thread opened again after a restart offers them again
+    pub(super) added: BTreeSet<String>,
     /// A research session sent with the next message (Research's tasks, RS9), as the agent reads it.
     pub(super) research: Option<String>,
     /// Messages sent while it works (AG15), kept in the thread's file.
@@ -344,6 +349,8 @@ impl AgentPanel {
             effort: Effort::Default,
             chips: Chips::default(),
             pictures: Vec::new(),
+            placed: String::new(),
+            added: BTreeSet::new(),
             research: None,
             queue: Vec::new(),
             plan: PlanDraft::default(),
@@ -435,8 +442,16 @@ impl AgentPanel {
     pub fn set_message(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.tab = Tab::Spectrum;
         self.review = None;
+        // the user's own words stay under it; a task put there before and left as it was goes
+        let typed = self.message(cx);
+        let box_text = if typed.trim().is_empty() || typed == self.placed {
+            text.to_owned()
+        } else {
+            format!("{text}\n\n{typed}")
+        };
+        self.placed.clone_from(&box_text);
         self.input
-            .update(cx, |i, cx| i.set_value(text.to_owned(), window, cx));
+            .update(cx, |i, cx| i.set_value(box_text, window, cx));
         told::typed_changed(self, cx);
         self.focus_input(window, cx);
         cx.notify();
@@ -491,14 +506,9 @@ impl AgentPanel {
 
     /// Pictures that go with the next message (a page sent from the PDF), up to four.
     pub fn attach(&mut self, pictures: Vec<Picture>, cx: &mut Context<Self>) {
-        if pictures.is_empty() {
-            return;
+        if !pictures.is_empty() {
+            self.take_pictures(pictures, cx);
         }
-        let mut all = std::mem::take(&mut self.pictures);
-        all.extend(pictures);
-        all.truncate(spectrum_ai::agent::MAX_ATTACHED);
-        self.pictures = spectrum_ai::agent::checked_images(all).unwrap_or_default();
-        cx.notify();
     }
 
     /// The document didn't build after applied changes: offer Fix with AI (AG30).
@@ -612,7 +622,13 @@ impl AgentPanel {
             return;
         }
         self.open_task = Task::ready(());
-        self.thread = new_thread();
+        // it keeps the model, effort and persona chosen last, as the Assistant's new chat does
+        self.thread = Thread {
+            model: self.thread.model.take(),
+            effort: self.thread.effort.take(),
+            persona: self.told.persona.as_ref().map(|p| p.id.clone()),
+            ..new_thread()
+        };
         self.base = None;
         self.after_switch(cx);
     }
@@ -620,6 +636,8 @@ impl AgentPanel {
     pub(super) fn after_switch(&mut self, cx: &mut Context<Self>) {
         if let Some(effort) = self.thread.effort.as_deref().and_then(effort_of) {
             self.effort = effort;
+        } else {
+            self.read_models(cx);
         }
         self.queue = super::queue::read(&self.thread, self.running.is_some());
         self.kept = Kept::default();
@@ -740,13 +758,25 @@ impl AgentPanel {
         .detach();
     }
 
-    /// Adds pictures up to the limit, leaving out any that isn't a picture the agent can read.
+    /// Adds pictures up to the limit, leaving out any that isn't a picture the agent can read, and says so.
     pub(super) fn take_pictures(&mut self, new: Vec<Picture>, cx: &mut Context<Self>) {
-        self.pictures.extend(
-            new.into_iter()
-                .filter(|p| spectrum_ai::agent::checked_images(vec![p.clone()]).is_ok()),
-        );
+        let (good, bad): (Vec<_>, Vec<_>) = new
+            .into_iter()
+            .partition(|p| spectrum_ai::agent::checked_images(vec![p.clone()]).is_ok());
+        self.pictures.extend(good);
+        let over = self.pictures.len() > spectrum_ai::agent::MAX_ATTACHED;
         self.pictures.truncate(spectrum_ai::agent::MAX_ATTACHED);
+        if over || !bad.is_empty() {
+            let why = if bad.is_empty() {
+                T::PicturesTooMany
+            } else {
+                T::PictureUnreadable
+            };
+            cx.emit(AgentPanelEvent::Failed(UserNotice::new(
+                tr(cx, T::PictureLeftOut),
+                tr(cx, why),
+            )));
+        }
         cx.notify();
     }
 
@@ -807,12 +837,25 @@ impl AgentPanel {
             Effort::Fast => "fast".into(),
             Effort::Level(l) => l.as_str().into(),
         });
+        self.save_thread(cx);
         cx.notify();
     }
 
     /// The context chips' state for the composer.
     pub(super) fn context_now(&self, cx: &App) -> AgentContext {
         (self.context)(cx)
+    }
+
+    /// Suggested to-dos go to the To-dos tab, each once.
+    pub(super) fn add_todos(&mut self, texts: Vec<String>, cx: &mut Context<Self>) {
+        let new: Vec<String> = texts
+            .into_iter()
+            .filter(|t| self.added.insert(t.clone()))
+            .collect();
+        if !new.is_empty() {
+            cx.emit(AgentPanelEvent::AddTodos(new));
+            cx.notify();
+        }
     }
 
     /// A suggested line kept for the project's memory (AG20: only Add writes).
@@ -823,15 +866,19 @@ impl AgentPanel {
         ) else {
             return;
         };
+        self.added.insert(line.clone());
+        cx.notify();
+        let text = line.clone();
         cx.spawn(async move |this, cx| {
             let added = cx
                 .background_spawn(async move {
-                    spectrum_ai::memory::Memory::new(&paths.data_dir, &project.id).add(&line)
+                    spectrum_ai::memory::Memory::new(&paths.data_dir, &project.id).add(&text)
                 })
                 .await;
             if let Err(err) = added {
                 tracing::warn!(%err, "memory line not added");
                 cx.update(|cx| crate::saving::say(&err.notice(), cx));
+                let _ = this.update(cx, |this, _| this.added.remove(&line));
             }
             let _ = this.update(cx, |_, cx| told::refresh(cx));
         })
@@ -919,6 +966,121 @@ pub(super) fn pasted(item: &gpui_kit::ClipboardItem) -> (Vec<Picture>, Vec<PathB
 #[cfg(test)]
 mod tests {
     use gpui_kit::{ClipboardItem, Image, ImageFormat};
+
+    use super::*;
+    use gpui_kit::{TestAppContext, VisualTestContext};
+    use spectrum_theme::{ColourStyle, ThemeMode};
+    use std::cell::RefCell;
+
+    /// A panel on an empty project, and what it told the workspace.
+    fn panel(
+        cx: &mut TestAppContext,
+    ) -> (
+        Entity<AgentPanel>,
+        Rc<RefCell<Vec<String>>>,
+        tempfile::TempDir,
+        &mut VisualTestContext,
+    ) {
+        cx.update(|cx| crate::init(ThemeMode::Light, ColourStyle::Spectrum, cx));
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().to_path_buf();
+        let (panel, cx) = cx.add_window_view(|window, cx| {
+            AgentPanel::new(root, Rc::new(|_| AgentContext::default()), window, cx)
+        });
+        let told: Rc<RefCell<Vec<String>>> = Rc::default();
+        let sink = told.clone();
+        cx.update(|_, cx| {
+            cx.subscribe(&panel, move |_, event, _| match event {
+                AgentPanelEvent::Failed(n) => sink.borrow_mut().push(n.detail.clone()),
+                AgentPanelEvent::AddTodos(t) => sink.borrow_mut().extend(t.clone()),
+                _ => {}
+            })
+            .detach();
+        });
+        cx.run_until_parked();
+        (panel, told, dir, cx)
+    }
+
+    /// panels-31
+    #[gpui_kit::test]
+    fn one_bad_picture_leaves_the_others_and_is_told(cx: &mut TestAppContext) {
+        let (panel, told, _dir, cx) = panel(cx);
+        let good = || picture("image/png", &[1, 2, 3], None);
+        panel.update(cx, |p, cx| {
+            p.attach(vec![good(), picture("image/tiff", &[1], None)], cx);
+            assert_eq!(p.pictures.len(), 1, "the good one went too");
+        });
+        assert!(told.take()[0].contains("PNG"));
+        panel.update(cx, |p, cx| {
+            p.attach((0..5).map(|_| good()).collect(), cx);
+            assert_eq!(p.pictures.len(), 4);
+        });
+        assert!(told.take()[0].contains("Up to 4"));
+    }
+
+    /// panels-31: what the header shows is what the thread's file says.
+    #[gpui_kit::test]
+    fn a_new_threads_file_has_the_persona_and_effort_shown(cx: &mut TestAppContext) {
+        let (panel, _, dir, cx) = panel(cx);
+        let say = |p: &mut AgentPanel, cx: &mut Context<AgentPanel>| {
+            p.thread.messages = vec![thread::ChatMessage::new(true, "Hello", None)];
+            p.save_thread(cx);
+        };
+        let high = Effort::Level(EffortLevel::High);
+        panel.update(cx, |p, cx| {
+            say(p, cx);
+            p.told.persona = Some(spectrum_ai::personas::Persona {
+                id: "reviewer".into(),
+                name: "Reviewer".into(),
+                colour: "blue".into(),
+                prompt: "Read it.".into(),
+            });
+            p.persona_picked(cx);
+            p.set_effort(high, cx);
+        });
+        cx.run_until_parked();
+        let read = |id: &str| thread::load(dir.path(), id, spectrum_ui::Locale::EnAu).unwrap();
+        let first = panel.update(cx, |p, _| p.thread.id.clone());
+        assert_eq!(read(&first).effort.as_deref(), Some("high"));
+        panel.update(cx, |p, cx| {
+            p.new_thread(cx);
+            assert_eq!(p.effort, high);
+            say(p, cx);
+        });
+        cx.run_until_parked();
+        let second = panel.update(cx, |p, _| p.thread.id.clone());
+        assert_ne!(first, second);
+        let kept = read(&second);
+        assert_eq!(kept.persona.as_deref(), Some("reviewer"));
+        assert_eq!(kept.effort.as_deref(), Some("high"));
+    }
+
+    /// panels-31
+    #[gpui_kit::test]
+    fn a_task_from_elsewhere_keeps_what_was_typed(cx: &mut TestAppContext) {
+        let (panel, _, _dir, cx) = panel(cx);
+        panel.update_in(cx, |p, window, cx| {
+            p.input
+                .update(cx, |i, cx| i.set_value("my own words", window, cx));
+            p.take_task("Fix it.", "a-skill", None, false, None, window, cx);
+            assert_eq!(p.message(cx), "Fix it.\n\nmy own words");
+            // a task nobody touched gives way to the next
+            p.input.update(cx, |i, cx| i.set_value("", window, cx));
+            p.set_message("One.", window, cx);
+            p.set_message("Two.", window, cx);
+            assert_eq!(p.message(cx), "Two.");
+        });
+    }
+
+    /// panels-31
+    #[gpui_kit::test]
+    fn a_suggested_todo_is_added_once(cx: &mut TestAppContext) {
+        let (panel, told, _dir, cx) = panel(cx);
+        for _ in 0..2 {
+            panel.update(cx, |p, cx| p.add_todos(vec!["Check the units".into()], cx));
+        }
+        assert_eq!(told.take(), ["Check the units"]);
+    }
 
     #[test]
     fn a_pasted_picture_is_kept_and_text_is_left_to_the_box() {

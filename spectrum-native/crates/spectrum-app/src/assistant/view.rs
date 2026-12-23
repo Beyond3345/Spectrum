@@ -86,14 +86,16 @@ impl AssistantPanel {
                         .rounded_full()
                         .bg(theme.green),
                 )
-                .child(div().min_w_0().truncate().child(tr_fill(
-                    cx,
-                    T::EffortStatus,
-                    &[
-                        ("effort", &tr(cx, effort)),
-                        ("cost", &format!("{:.2}", self.spent)),
-                    ],
-                )))
+                .child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .child(crate::agent::view::effort_status(
+                            tr(cx, effort),
+                            self.spent,
+                            cx,
+                        )),
+                )
         });
         div()
             .flex_none()

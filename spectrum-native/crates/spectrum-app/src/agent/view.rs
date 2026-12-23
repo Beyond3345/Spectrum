@@ -4,7 +4,7 @@
 //! changes tray; the message box with its chips, pictures, Plan and effort, and Send or Stop.
 
 use gpui_kit::{
-    AnyElement, Context, FontWeight, HighlightStyle, IntoElement, ParentElement, Render,
+    AnyElement, App, Context, FontWeight, HighlightStyle, IntoElement, ParentElement, Render,
     SharedString, Styled, StyledText, Window, div, prelude::*, px,
 };
 use serde_json::Value;
@@ -143,7 +143,38 @@ fn todo_text(todo: &Value) -> String {
         .map_or_else(|| todo.to_string(), str::to_owned)
 }
 
+/// "Effort: High • $0.12", or the effort alone while no answer came with its cost.
+pub(crate) fn effort_status(effort: &str, spent: Option<f64>, cx: &App) -> String {
+    match spent {
+        Some(spent) => tr_fill(
+            cx,
+            T::EffortStatus,
+            &[("effort", &effort), ("cost", &format!("{spent:.2}"))],
+        ),
+        None => tr_fill(cx, T::EffortOnly, &[("effort", &effort)]),
+    }
+}
+
 impl AgentPanel {
+    /// Add on a suggested to-do or line; once pressed, "Added".
+    fn add_button(
+        &self,
+        id: String,
+        text: String,
+        add: fn(&mut Self, String, &mut Context<Self>),
+        theme: &SpectrumTheme,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        if self.added.contains(&text) {
+            return muted(SpectrumIcon::Check, theme.green, tr(cx, T::Added), theme)
+                .flex_none()
+                .into_any_element();
+        }
+        button(id, tr(cx, T::Add), Tone::Plain, theme)
+            .on_click(cx.listener(move |this, _, _, cx| add(this, text.clone(), cx)))
+            .into_any_element()
+    }
+
     #[allow(clippy::too_many_lines, reason = "the header's tabs, status and menus")]
     fn header(&self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let agent = theme.toolbar(ToolbarSlot::Agent);
@@ -172,13 +203,13 @@ impl AgentPanel {
             theme.eff_xhigh,
             theme.eff_max,
         ][slot.min(5)];
-        let spent: f64 = self
+        let spent: Option<f64> = self
             .thread
             .messages
             .iter()
             .filter_map(|m| m.meta.as_ref()?.usage?.cost)
-            // from 0, not `sum`'s −0
-            .fold(0., |a, c| a + c);
+            // none known isn't $0.00: the usage row under this has the estimate
+            .reduce(|a, c| a + c);
         let status =
             div()
                 .min_w_0()
@@ -197,11 +228,7 @@ impl AgentPanel {
                 .child(div().min_w_0().truncate().child(if self.running.is_some() {
                     tr(cx, T::Working).to_owned()
                 } else {
-                    tr_fill(
-                        cx,
-                        T::EffortStatus,
-                        &[("effort", &tr(cx, word)), ("cost", &format!("{spent:.2}"))],
-                    )
+                    effort_status(tr(cx, word), spent, cx)
                 }));
         let weak = cx.entity().downgrade();
         let threads = self.threads.clone();
@@ -544,17 +571,13 @@ impl AgentPanel {
                         T::SuggestedTodo,
                         &[("text", &text)],
                     )))
-                    .child(
-                        button(
-                            format!("agent-todo-{ix}"),
-                            tr(cx, T::Add),
-                            Tone::Plain,
-                            theme,
-                        )
-                        .on_click(cx.listener(move |_, _, _, cx| {
-                            cx.emit(AgentPanelEvent::AddTodos(vec![add.clone()]));
-                        })),
-                    )
+                    .child(self.add_button(
+                        format!("agent-todo-{ix}"),
+                        add,
+                        |this, add, cx| this.add_todos(vec![add], cx),
+                        theme,
+                        cx,
+                    ))
                     .into_any_element()
             }
             Item::Instruction(line) => {
@@ -572,17 +595,13 @@ impl AgentPanel {
                         T::RememberLine,
                         &[("line", line)],
                     )))
-                    .child(
-                        button(
-                            format!("agent-remember-{ix}"),
-                            tr(cx, T::Add),
-                            Tone::Plain,
-                            theme,
-                        )
-                        .on_click(
-                            cx.listener(move |this, _, _, cx| this.remember(add.clone(), cx)),
-                        ),
-                    )
+                    .child(self.add_button(
+                        format!("agent-remember-{ix}"),
+                        add,
+                        Self::remember,
+                        theme,
+                        cx,
+                    ))
                     .into_any_element()
             }
             Item::Plan(_) | Item::Question(_) => return None,

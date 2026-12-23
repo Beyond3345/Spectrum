@@ -158,12 +158,24 @@ impl InstructionsSheet {
         cx: &mut Context<Self>,
         f: impl FnOnce(&ProjectLink, &AppPaths) -> Result<(), StoreError> + Send + 'static,
     ) {
+        self.run_then(window, cx, f, |_, _, _| {});
+    }
+
+    /// [`Self::run`], then `kept` once the change is saved: what was typed goes only then.
+    fn run_then(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        f: impl FnOnce(&ProjectLink, &AppPaths) -> Result<(), StoreError> + Send + 'static,
+        kept: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) {
         let (link, paths) = (self.link.clone(), self.paths.clone());
         cx.spawn_in(window, async move |this, cx| {
             let done = cx.background_spawn(async move { f(&link, &paths) }).await;
             let _ = this.update_in(cx, |this, window, cx| {
-                if let Err(err) = done {
-                    show_notice(window, cx, &err.notice(), Tone::Error);
+                match done {
+                    Ok(()) => kept(this, window, cx),
+                    Err(err) => show_notice(window, cx, &err.notice(), Tone::Error),
                 }
                 this.reload(cx);
                 cx.emit(InstructionsEvent::Changed);
@@ -172,15 +184,36 @@ impl InstructionsSheet {
         .detach();
     }
 
+    #[cfg(test)]
+    pub(crate) fn type_line(&mut self, line: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let line = line.to_owned();
+        self.adding
+            .update(cx, |i, cx| i.set_value(line, window, cx));
+        self.add_line(window, cx);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn typed_line(&self, cx: &App) -> String {
+        self.adding.read(cx).value().to_string()
+    }
+
     fn add_line(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let text = self.adding.read(cx).value().to_string();
         if text.trim().is_empty() {
             return;
         }
-        self.adding.update(cx, |i, cx| i.set_value("", window, cx));
-        self.run(window, cx, move |link, paths| {
-            link.memory(paths).add(&text).map(|_| ())
-        });
+        let typed = text.clone();
+        self.run_then(
+            window,
+            cx,
+            move |link, paths| link.memory(paths).add(&text).map(|_| ()),
+            move |this, window, cx| {
+                // unless the next one is being typed already
+                if this.adding.read(cx).value() == typed.as_str() {
+                    this.adding.update(cx, |i, cx| i.set_value("", window, cx));
+                }
+            },
+        );
     }
 
     fn edit_line(&mut self, line: &MemoryLine, window: &mut Window, cx: &mut Context<Self>) {
@@ -193,10 +226,7 @@ impl InstructionsSheet {
             move |this, input, event: &InputEvent, window, cx| {
                 if matches!(event, InputEvent::PressEnter { .. }) {
                     let (id, text) = (id.clone(), input.read(cx).value().to_string());
-                    this.editing = None;
-                    this.run(window, cx, move |link, paths| {
-                        link.memory(paths).edit(&id, &text).map(|_| ())
-                    });
+                    this.save_line(id, text, window, cx);
                 }
             },
         );
@@ -204,6 +234,21 @@ impl InstructionsSheet {
         input.update(cx, |i, cx| i.focus(window, cx));
         self.editing = Some((line.id.clone(), input));
         cx.notify();
+    }
+
+    /// The edit box closes once its words are kept: a refused line stays in it.
+    fn save_line(&mut self, id: String, text: String, window: &mut Window, cx: &mut Context<Self>) {
+        let line = id.clone();
+        self.run_then(
+            window,
+            cx,
+            move |link, paths| link.memory(paths).edit(&id, &text).map(|_| ()),
+            move |this, _, _| {
+                if this.editing.as_ref().is_some_and(|(id, _)| *id == line) {
+                    this.editing = None;
+                }
+            },
+        );
     }
 
     fn choose(
@@ -335,13 +380,11 @@ impl InstructionsSheet {
                         tr(cx, T::Save),
                     )
                     .on_click(cx.listener(move |this, _, window, cx| {
-                        let Some((_, input)) = this.editing.take() else {
+                        let Some((_, input)) = &this.editing else {
                             return;
                         };
-                        let (id, text) = (id.clone(), input.read(cx).value().to_string());
-                        this.run(window, cx, move |link, paths| {
-                            link.memory(paths).edit(&id, &text).map(|_| ())
-                        });
+                        let text = input.read(cx).value().to_string();
+                        this.save_line(id.clone(), text, window, cx);
                     })),
                 )
             } else {

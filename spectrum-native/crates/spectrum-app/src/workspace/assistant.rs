@@ -397,8 +397,9 @@ impl WorkspaceView {
             .unwrap_or_default();
         let Some(ix) = self.doc_index(&rel) else {
             if let Some(a) = &self.assistant {
-                a.panel
-                    .update(cx, |p, cx| p.note_edits(answer, 0, blocks.len(), &name, cx));
+                a.panel.update(cx, |p, cx| {
+                    p.note_edits(answer, 0, blocks.len(), 0, &name, cx);
+                });
             }
             return;
         };
@@ -444,7 +445,14 @@ impl WorkspaceView {
             }
         });
         a.panel.update(cx, |p, cx| {
-            p.note_edits(answer, placed.edits.len(), placed.unplaced, &name, cx);
+            p.note_edits(
+                answer,
+                placed.edits.len(),
+                placed.unplaced,
+                placed.repeated,
+                &name,
+                cx,
+            );
         });
         self.sync_review_count(cx);
     }
