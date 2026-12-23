@@ -21,7 +21,7 @@ use check::CheckFile;
 pub(crate) use check::Recheck;
 use pictures::compile_pictures;
 use record::{Record, picture_line};
-use sources::{source_class, swap_extension, tex_sources};
+use sources::{content_of_body, source_class, swap_extension, tex_sources};
 
 use super::Conversion;
 use super::common::{Kept, bib_keys, conversion_record, keep_regions};
@@ -32,8 +32,8 @@ use crate::js::trim;
 use crate::regions::{Region, RegionFile, finish_regions, region_note};
 use crate::tex::{project_files, read_rel, safe_join};
 use crate::to_latex::{
-    Ctx, State, assemble_latex, babel_of, cjk_in, latex_preamble, mark_typst_input, out_path,
-    prepare_typst, re, typst_facts, typst_path,
+    Ctx, Picture, State, assemble_latex, babel_of, cjk_in, latex_preamble, mark_typst_input,
+    out_path, prepare_typst, re, typst_facts, typst_path,
 };
 use crate::typst_read::{Uses, typst_uses};
 
@@ -112,9 +112,11 @@ fn copy_kept_files(
     staging: &Path,
     files: &BTreeSet<String>,
     bib_path: &str,
+    pictures: &[Picture],
 ) -> Result<(), ConvertError> {
     for rel in files {
-        let drawing = rel.starts_with("diagrams/");
+        let drawing = rel.starts_with("diagrams/")
+            || pictures.iter().any(|p| p.include.as_ref() == Some(rel));
         if swap_extension(rel, ".typ", "").is_some() && !drawing {
             continue;
         }
@@ -383,7 +385,13 @@ pub async fn typst_to_latex(
         .prefix("spectrum-convert-work-")
         .tempdir()
         .map_err(|e| ConvertError::io("The conversion’s work folder", e))?;
-    copy_kept_files(root, staging, &files, &project.bib_path)?;
+    copy_kept_files(
+        root,
+        staging,
+        &files,
+        &project.bib_path,
+        &project.ctx.pictures,
+    )?;
     if !trim(&project.bib_text).is_empty() {
         let bib = format!("{}\n", trim(&project.bib_text));
         write(staging, "references.bib", bib.as_bytes())?;
@@ -446,6 +454,13 @@ pub async fn typst_to_latex(
             .collect(),
         labels: ctx.labels.clone(),
         theorems: ctx.facts.theorems.iter().map(|(n, _)| n.clone()).collect(),
+        drawn: ctx
+            .pictures
+            .iter()
+            .filter(|p| p.ok)
+            .filter_map(|p| p.body.as_deref())
+            .map(content_of_body)
+            .collect(),
     };
     let checks = recheck.check(staging, &latex, options).await;
     let record = Record::new(doc, &bib_path, &prepared, &texts, &ctx, &regions, &checks);

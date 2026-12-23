@@ -204,6 +204,7 @@ fn figures_group(ctx: &Ctx, pictures: &[&TexSource]) -> Vec<String> {
     let used = &ctx.used;
     let packages = [
         ("graphicx", "\\includegraphics, for photos and saved plots"),
+        ("float", "figures and tables kept in their column: [H]"),
         (
             "subcaption",
             "sub-figures (a), (b), each with its own caption and label",

@@ -14,7 +14,7 @@ use super::facts::{Definition, is_statement, package_of, read_statement, set_rul
 use super::figures::figure_record;
 use super::inline::inline_call;
 use super::jsre::re;
-use super::state::{Block, Ctx, Kind, State};
+use super::state::{Block, Ctx, Kind, State, rooted};
 use crate::floats::TableEnv;
 use crate::typst_read::{
     Call, Node, SyntaxKind, call_of, find_all, markup_of, markup_text, significant, string_of,
@@ -22,7 +22,7 @@ use crate::typst_read::{
 
 /// How deep the document's own values may hold one another. 2.8 followed them without end, so two
 /// that hold each other stopped the conversion.
-const VALUE_DEPTH: usize = 32;
+pub(super) const VALUE_DEPTH: usize = 32;
 
 /// An embedded expression, `#…` with its hash at `nodes[i]`, as pandoc's input, and the index
 /// past it. top: in a file's own markup, where the comments on lines of their own inside an
@@ -279,18 +279,43 @@ fn embedded_call(
     (format!("#{code}{}", if semicolon { ";" } else { "" }), next)
 }
 
-/// What LaTeX can't have, compiled by Typst into a picture: in its line, or a block of its own.
-fn picture_of(node: &Node, inline: bool, what: String, st: &mut State, ctx: &mut Ctx) -> String {
+/// What LaTeX can't have, as a picture Typst compiles: in its line, or a block of its own.
+pub(super) fn picture(node: &Node, inline: bool, what: String, st: &State, ctx: &mut Ctx) -> Kind {
     ctx.pictures.push(super::state::Picture {
-        body: Some(node.text().to_owned()),
+        body: Some(rooted(node, &st.file)),
         file: st.file.clone(),
         what: Some(what),
         ..Default::default()
     });
-    let record = Kind::Picture {
+    Kind::Picture {
         picture: ctx.pictures.len() - 1,
         inline,
-    };
+    }
+}
+
+/// A table or a grid (`what`) whose cells only Typst can work out, as a picture.
+pub(super) fn drawn(what: &str, node: &Node, st: &State, ctx: &mut Ctx) -> Kind {
+    drawn_note(what, node, st, ctx);
+    picture(
+        node,
+        false,
+        format!("a {what} the document works out"),
+        st,
+        ctx,
+    )
+}
+
+pub(super) fn drawn_note(what: &str, node: &Node, st: &State, ctx: &mut Ctx) {
+    ctx.note(
+        st,
+        node.text(),
+        format!("Typst works out the cells of this {what} as it compiles, so the LaTeX has it as a picture."),
+    );
+}
+
+/// A [`picture`] held in its place.
+fn picture_of(node: &Node, inline: bool, what: String, st: &mut State, ctx: &mut Ctx) -> String {
+    let record = picture(node, inline, what, st, ctx);
     if inline {
         st.inline_block(record)
     } else {

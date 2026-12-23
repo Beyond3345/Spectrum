@@ -4,13 +4,18 @@
 
 use std::collections::BTreeSet;
 use std::path::Path;
+use std::sync::LazyLock;
+
+use regex::Regex;
 
 use super::sources::{content_of_body, swap_extension};
 use crate::js::number;
 use crate::service::Note;
 use crate::service::compile::{ConvertOptions, compile_scratch};
 use crate::tex::safe_join;
-use crate::to_latex::Ctx;
+use crate::to_latex::{Ctx, re};
+
+static SHARES: LazyLock<Regex> = LazyLock::new(|| re(r"\dfr\b|\b(?:width|columns):[^,\n]*\d%"));
 
 /// The Typst file that draws a picture on a page of its own.
 fn wrapper_text(ctx: &Ctx, at: usize) -> String {
@@ -51,7 +56,13 @@ fn wrapper_text(ctx: &Ctx, at: usize) -> String {
     } else {
         lines.extend(facts.packages.iter().map(|p| p.text.clone()));
         lines.extend(facts.definitions.iter().cloned());
-        lines.push(content_of_body(picture.body.as_deref().unwrap_or("")));
+        let body = content_of_body(picture.body.as_deref().unwrap_or(""));
+        // a share of the line is a share of nothing on a page as wide as its content
+        lines.push(if SHARES.is_match(&body) {
+            format!("#block(width: 160mm)[\n{body}\n]")
+        } else {
+            body
+        });
     }
     lines.push(String::new());
     lines.join("\n")

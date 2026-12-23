@@ -28,6 +28,7 @@ mod tables;
 #[cfg(test)]
 mod tests;
 mod units;
+mod values;
 
 pub(crate) use assemble::assemble_latex;
 pub(crate) use emit::prepare_typst;

@@ -2,15 +2,18 @@
 //! conversion (the facts, the pictures, the notes).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
+
+use regex::Regex;
 
 use super::facts::Facts;
+use super::jsre::re;
 use super::preamble::Cjk;
 use crate::floats::{FigureAlign, FigureSize, TableModel};
 use crate::regions::RegionDraft;
 use crate::service::Note;
 use crate::service::common::line_of;
-use crate::typst_read::{Node, SyntaxKind};
+use crate::typst_read::{Node, SyntaxKind, args_of, find_all, string_of};
 
 /// An alignment, `center + horizon` or `right`: across the page left, center, right or none
 /// given, and down it top, horizon or bottom.
@@ -68,6 +71,8 @@ pub(crate) enum Layout {
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Figure {
     pub layout: Layout,
+    /// The float it is in: `figure`, or `table` or `algorithm` for a picture of one.
+    pub env: &'static str,
     pub caption: Option<usize>,
     pub placement: String,
 }
@@ -160,6 +165,12 @@ pub(crate) enum Kind {
         align: String,
         cells: Vec<usize>,
     },
+    /// A grid whose cells hold blocks, side by side: each column's share of the line.
+    Columns {
+        widths: Vec<f64>,
+        align: String,
+        cells: Vec<usize>,
+    },
 }
 
 impl Kind {
@@ -186,6 +197,7 @@ impl Kind {
             Self::Include { .. } => "include",
             Self::Sides { .. } => "sides",
             Self::Grid { .. } => "grid",
+            Self::Columns { .. } => "columns",
         }
     }
 }
@@ -417,6 +429,50 @@ pub(crate) fn typst_path(name: &str, from: &str) -> String {
     }
 }
 
+/// Code of the file `from` that means the same in a file anywhere in the project: the files it
+/// reads named from the root.
+pub(crate) fn rooted(node: &Node, from: &str) -> String {
+    let base = node.start;
+    let mut out = String::with_capacity(node.text().len());
+    let mut last = 0;
+    let names = find_all(node, &mut |n, parent| {
+        n.is(SyntaxKind::Str)
+            && parent.is_some_and(|p| match p.kind {
+                SyntaxKind::ModuleInclude | SyntaxKind::ModuleImport => true,
+                SyntaxKind::Args => READS.is_match(&p.source()[..p.start]) && first_in(p, n),
+                _ => false,
+            })
+    });
+    for name in names {
+        let Some(path) = string_of(Some(name)).filter(|p| !p.starts_with(['/', '@'])) else {
+            continue;
+        };
+        let path = typst_path(&path, from)
+            .replace('\\', "\\\\")
+            .replace('"', "\\\"");
+        out.push_str(&node.text()[last..name.start - base]);
+        out.push_str(&format!("\"/{path}\""));
+        last = name.end - base;
+    }
+    out.push_str(&node.text()[last..]);
+    out
+}
+
+/// Typst's functions whose first argument is a file.
+static READS: LazyLock<Regex> = LazyLock::new(|| {
+    re(r"(?:^|\.\.|[^\w.-])(?:image|read|csv|json|yaml|toml|xml|cbor|plugin|bibliography)$")
+});
+
+/// Whether node is the first positional argument of args.
+fn first_in(args: &Node, node: &Node) -> bool {
+    args_of(Some(args))
+        .0
+        .iter()
+        .find(|a| a.name.is_none())
+        .and_then(|a| a.value)
+        .is_some_and(|v| v.start == node.start)
+}
+
 /// A Typst file's converted one: `chapters/a.typ` as `chapters/a.tex`.
 pub(crate) fn out_path(rel: &str) -> String {
     let cut = rel.len().saturating_sub(4);
@@ -425,4 +481,28 @@ pub(crate) fn out_path(rel: &str) -> String {
         _ => rel,
     };
     format!("{stem}.tex")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::typst_read::parse_typst;
+
+    // convert-b-08
+    #[test]
+    fn the_files_a_drawing_reads_are_named_from_the_root() {
+        let read = |code: &str| {
+            let root = parse_typst(&format!("#{code}"));
+            rooted(&root.children[1], "chapters/one.typ")
+        };
+        assert_eq!(
+            read("grid(image(\"a.png\", alt: \"b.png\"), image(\"../c.png\"), [\"d.png\"])"),
+            "grid(image(\"/chapters/a.png\", alt: \"b.png\"), image(\"/c.png\"), [\"d.png\"])"
+        );
+        assert_eq!(
+            read("table(..csv(\"d.csv\").flatten(), image(\"/e.png\"), read-me(\"f\"))"),
+            "table(..csv(\"/chapters/d.csv\").flatten(), image(\"/e.png\"), read-me(\"f\"))"
+        );
+        assert_eq!(read("include \"g.typ\""), "include \"/chapters/g.typ\"");
+    }
 }

@@ -8,9 +8,11 @@ use super::assemble::Assembler;
 use super::jsre::{fre, re};
 use super::state::{AlgLine, Align, Block, Kind, Table, TitleItem};
 use crate::floats::{TableEnv, table_latex};
-use crate::js::{replace_all, trim};
+use crate::js::{number, replace_all, round, trim};
 use crate::latex_read::escape_tex_text;
 
+static FLOAT_PLACE: LazyLock<Regex> =
+    LazyLock::new(|| re(r"\\begin\{(figure|table|algorithm)\}\[[^\]]*\]"));
 static SIZE: LazyLock<Regex> = LazyLock::new(|| re(r"^(\d*\.?\d+)(pt|em)$"));
 
 /// The LaTeX size command nearest a Typst text size (12pt, 1.2em) in a document of base pt; empty
@@ -182,6 +184,11 @@ impl Assembler<'_> {
                 align,
                 cells,
             } => self.grid(*columns, align, cells),
+            Kind::Columns {
+                widths,
+                align,
+                cells,
+            } => self.columns(widths, align, cells),
         }
     }
 
@@ -292,6 +299,42 @@ impl Assembler<'_> {
             "\\noindent\\begin{{tabular}}{{@{{}}{align}@{{}}}}\n{}\n\\end{{tabular}}",
             rows.join("\n")
         )
+    }
+
+    /// Columns side by side, each a minipage, which holds lists, floats and paragraphs.
+    fn columns(&mut self, widths: &[f64], align: &str, cells: &[usize]) -> String {
+        let mut rows = Vec::new();
+        for row in cells.chunks(widths.len().max(1)) {
+            let row: Vec<String> = row
+                .iter()
+                .enumerate()
+                .map(|(k, n)| {
+                    let text = self.piece_text(Some(*n));
+                    // a float can't leave a minipage, so it stays where it is
+                    let text = FLOAT_PLACE.replace_all(&text, "\\begin{$1}[H]");
+                    if text.contains("[H]") {
+                        self.ctx.used.add("float");
+                    }
+                    let side = match align.chars().nth(k) {
+                        Some('c') => "\\centering\n",
+                        Some('r') => "\\raggedleft\n",
+                        _ => "",
+                    };
+                    let text = if trim(&text).is_empty() {
+                        "\\mbox{}"
+                    } else {
+                        &*text
+                    };
+                    format!(
+                        "\\begin{{minipage}}[t]{{{}\\linewidth}}\n{side}{}\n\\end{{minipage}}",
+                        number(round(widths[k] * 1000.0) / 1000.0),
+                        trim(text)
+                    )
+                })
+                .collect();
+            rows.push(format!("\\noindent\n{}", row.join("\\hfill\n")));
+        }
+        rows.join("\n\\par\\medskip\n")
     }
 
     fn equation(

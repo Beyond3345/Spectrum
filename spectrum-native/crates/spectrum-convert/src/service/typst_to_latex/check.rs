@@ -39,6 +39,8 @@ pub(crate) struct Recheck {
     pub(super) labels: Vec<String>,
     /// The names the document gives its theorem-like environments.
     pub(super) theorems: Vec<String>,
+    /// What Typst drew into the pictures, whose words the LaTeX has there.
+    pub(super) drawn: Vec<String>,
 }
 
 /// What the LaTeX compile said: each error of its log, that no PDF came of it, and the warnings
@@ -223,7 +225,10 @@ impl Recheck {
         let typst = OUTLINE.replace_all(&typst, " ");
         let typst = UNIT.replace_all(&typst, |m: &Captures<'_>| m[1].to_owned());
         let before = words_of(&mask_typst(&typst));
-        let after = words_of(&latex_prose(&out, &TEXT_COMMANDS.map(str::to_owned)));
+        let mut after = words_of(&latex_prose(&out, &TEXT_COMMANDS.map(str::to_owned)));
+        for drawn in &self.drawn {
+            after.extend(words_of(&mask_typst(&typst_prose(drawn))));
+        }
         WordCheck {
             coverage: coverage(&before, &after),
             lowest_section: None,
@@ -298,6 +303,7 @@ mod tests {
             }],
             labels: Vec::new(),
             theorems: Vec::new(),
+            drawn: Vec::new(),
         };
         let words = check.words(
             "\\section{Results}\nSee \\cref{fig:a,fig:b} for \\qty{4.7}{\\kilo\\ohm}, as the \\textbf{theorem} of Euclid says.\n\\begin{figure}[ht]\\end{figure}",

@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use super::jsre::re;
-use super::state::{Ctx, State};
+use super::state::{Ctx, State, rooted};
 use crate::js::{fixed, trim};
 use crate::typst_read::{
     Call, Node, SyntaxKind, args_of, call_of, callee_name, find_all, markup_of, markup_text,
@@ -474,7 +474,7 @@ fn read_set(node: &Node, facts: &mut Facts) {
 
 /// A `#let` read into the facts: a theorem-like environment, a house definition, or one of the
 /// document's own.
-fn read_let(node: &Node, facts: &mut Facts) {
+fn read_let(node: &Node, file: &str, facts: &mut Facts) {
     let parts = significant(node);
     let bound = parts.get(1).copied().filter(|b| b.is(SyntaxKind::Ident));
     let like =
@@ -508,7 +508,7 @@ fn read_let(node: &Node, facts: &mut Facts) {
     }
     // every definition goes with the pictures, which Typst compiles; the document's own are
     // expanded where they are used
-    facts.definitions.push(format!("#{}", node.text()));
+    facts.definitions.push(format!("#{}", rooted(node, file)));
     if let Some(definition) = definition {
         facts.functions.insert(definition.name.clone(), definition);
     }
@@ -550,7 +550,7 @@ pub(crate) fn read_statement(node: &Node, st: &State, ctx: &mut Ctx) {
                 });
             }
         }
-        SyntaxKind::LetBinding => read_let(node, &mut ctx.facts),
+        SyntaxKind::LetBinding => read_let(node, &st.file, &mut ctx.facts),
         _ => {}
     }
 }
