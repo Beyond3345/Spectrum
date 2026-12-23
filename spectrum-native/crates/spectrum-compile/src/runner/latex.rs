@@ -228,6 +228,7 @@ async fn confine(
     build_dir: &Path,
     tmp_dir: &Path,
     biber: Option<&Path>,
+    sources: &[&Path],
 ) -> Option<String> {
     let request = job.request;
     if request.trust == super::Trust::Trusted {
@@ -244,6 +245,8 @@ async fn confine(
         runs: std::iter::once(program_of(job, engine))
             .chain(biber.map(Path::to_path_buf))
             .collect(),
+        project_only: (request.trust == super::Trust::Untrusted)
+            .then(|| sources.iter().map(|dir| dir.to_path_buf()).collect()),
     };
     match sandbox.apply(env, confine).await {
         Ok(profile) => profile,
@@ -265,6 +268,7 @@ async fn confine(
     _build_dir: &Path,
     _tmp_dir: &Path,
     _biber: Option<&Path>,
+    _sources: &[&Path],
 ) -> Option<String> {
     None
 }
@@ -357,7 +361,18 @@ async fn build_with(
     // whole lines in the log (TeX Live; log_parser/wrapped.rs), however long the names in them
     env.set("max_print_line", "10000");
     // on a Mac every program of the compile runs confined, unless the user trusts the project
-    let profile = confine(job, engine, &mut env, out_dir, &tmp_dir, biber.as_deref()).await;
+    // an agent's draft reads these and the project, not the user's other files
+    let sources: Vec<&Path> = with_tex.iter().chain(&font_dirs).copied().collect();
+    let profile = confine(
+        job,
+        engine,
+        &mut env,
+        out_dir,
+        &tmp_dir,
+        biber.as_deref(),
+        &sources,
+    )
+    .await;
     let confined = profile.is_some();
     let build = Build {
         env,

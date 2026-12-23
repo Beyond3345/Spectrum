@@ -244,6 +244,8 @@ impl Plan {
             || request.draft
             || request.only_file.is_some()
             || request.source_copy.is_some()
+            // an agent's draft: its format would be made with the user's reach (make.rs)
+            || request.trust == super::super::Trust::Untrusted
             || from_markdown
             || recipe
         {

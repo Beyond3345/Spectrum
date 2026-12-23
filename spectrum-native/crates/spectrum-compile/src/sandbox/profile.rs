@@ -25,6 +25,18 @@ const TEX_PROGRAMS: [&str; 12] = [
 /// What TeX's scripts are written in, as `#!/usr/bin/env …` finds each first on the PATH, and Ghostscript, which
 /// repstopdf turns an .eps figure into a PDF with.
 const INTERPRETERS: [&str; 3] = ["perl", "python3", "gs"];
+/// Where a user's own TeX files and fonts are in the home folder, which an agent's draft still reads.
+pub(super) const HOME_TEX: [&str; 9] = [
+    "Library/Fonts",
+    "Library/texmf",
+    "Library/texlive",
+    "Library/Application Support/MiKTeX",
+    "texmf",
+    ".fonts",
+    ".fontconfig",
+    ".cache/fontconfig",
+    ".config/fontconfig",
+];
 /// What a compile never reads in the home folder: the usual stores of keys and sign-ins.
 const HOME_STORES: [&str; 18] = [
     ".ssh",
@@ -78,6 +90,9 @@ pub(super) struct ProfileParts<'a> {
     pub(super) tectonic: bool,
     /// Behind the user's proxy: the port of Spectrum's gate, Tectonic's only way out.
     pub(super) gate_port: Option<u16>,
+    /// An agent's draft: nothing of the user's is read but `readable`, `writable`, what `may` run (the TeX
+    /// installation) and these.
+    pub(super) only: Option<&'a [PathBuf]>,
 }
 
 fn subpaths(list: &[PathBuf]) -> String {
@@ -124,6 +139,22 @@ pub(super) fn profile_of(parts: &ProfileParts<'_>) -> String {
 (allow network-outbound (remote udp "*:53") (literal "/private/var/run/mDNSResponder"))"#
             .to_owned(),
     };
+    // the home folder, other disks and every program's temp files; the system and what is installed stay read
+    let (kept_out, own) = match parts.only {
+        Some(more) => (
+            format!(
+                "\n(deny file-read* (subpath {}) (subpath \"/Users\") (subpath \"/Volumes\") (subpath \"/private/tmp\") (subpath \"/private/var/tmp\") (subpath \"/private/var/folders\"))",
+                q(&parts.home)
+            ),
+            format!(
+                " {} {} {}",
+                subpaths(parts.writable),
+                subpaths(more),
+                parts.may.join(" ")
+            ),
+        ),
+        None => (String::new(), String::new()),
+    };
     format!(
         r#"(version 1)
 (deny default)
@@ -131,9 +162,9 @@ pub(super) fn profile_of(parts: &ProfileParts<'_>) -> String {
 (allow process-info* (target same-sandbox))
 (allow signal (target same-sandbox))
 (allow process-exec (regex {tools}) {may})
-(allow file-read*)
+(allow file-read*){kept_out}
 (deny file-read* (subpath {data}))
-(allow file-read* {readable})
+(allow file-read* {readable}{own})
 (deny file-read* {stores} (regex {home_keys}))
 (allow file-read-metadata)
 (allow file-write* {writable} {made})
@@ -309,6 +340,7 @@ mod tests {
             may: &["(literal \"/x/tectonic\")".to_owned()],
             tectonic: false,
             gate_port: None,
+            only: None,
         });
         assert!(text.starts_with("(version 1)\n(deny default)\n"));
         assert!(text.contains(r#"(deny file-read* (subpath "/Users/a/Library/Application Support/com.beyond3345.spectrum"))"#));
@@ -330,6 +362,7 @@ mod tests {
             may: &[],
             tectonic: true,
             gate_port,
+            only: None,
         };
         let direct = profile_of(&parts(None));
         assert!(direct.contains(r#"(remote tcp "*:443")"#));

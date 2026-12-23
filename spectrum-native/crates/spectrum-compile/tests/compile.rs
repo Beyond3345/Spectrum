@@ -314,6 +314,67 @@ async fn a_newer_compile_cancels_the_running_one() {
     assert!(started.elapsed() < Duration::from_secs(30));
 }
 
+/// ai-12: an agent's draft is text nobody approved, so its compile reads the project and TeX and nothing
+/// else of the user's; the user's own compile of the same text reads what the user can.
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn an_agents_draft_reads_the_project_and_nothing_else_of_the_users() {
+    let setup = Setup::new();
+    let private = setup.dir.path().join("private.txt");
+    std::fs::write(&private, "PRIVATE-NOTE\n").unwrap();
+    std::fs::write(setup.project().join("own.txt"), "OWN-NOTE\n").unwrap();
+    // what the document could read goes into got.txt in its build folder (Tectonic's log has no \typeout)
+    let read = |file: &str| {
+        format!(
+            "\\openin\\r={{{file}}}\\ifeof\\r\\immediate\\write\\w{{KEPT OUT}}\\else\\read\\r to\\x\\immediate\\write\\w{{GOT \\x}}\\fi\\closein\\r\n"
+        )
+    };
+    let lua = |file: &str| {
+        format!(
+            "\\immediate\\write\\w{{\\directlua{{local f = io.open([[{file}]]) tex.sprint(f and 'LUA GOT '..f:read('l') or 'LUA KEPT OUT')}}}}\n"
+        )
+    };
+    let got = setup.dir.path().join("build/draft.tex/got.txt");
+    for engine in [
+        LatexEngine::PdfLatex,
+        LatexEngine::XeLatex,
+        LatexEngine::LuaLatex,
+        LatexEngine::Tectonic,
+    ] {
+        if !setup.has(engine.name()) {
+            continue;
+        }
+        let mut doc = format!(
+            "\\documentclass{{article}}\\newread\\r\\newwrite\\w\\begin{{document}}\\immediate\\openout\\w=got.txt\n{}{}",
+            read(&private.to_string_lossy()),
+            read("own.txt")
+        );
+        if engine == LatexEngine::LuaLatex {
+            doc.push_str(&lua(&private.to_string_lossy()));
+        }
+        doc.push_str("\\immediate\\closeout\\w x\\end{document}\n");
+        std::fs::write(setup.project().join("draft.tex"), doc).unwrap();
+        let mut request = setup.request("draft.tex", engine);
+        request.cache_dir = None;
+        let (own, _) = setup.run(&request).await;
+        let read = std::fs::read_to_string(&got).unwrap_or_default();
+        assert!(read.contains("GOT PRIVATE-NOTE"), "{engine:?}: {read} {}", own.log);
+        request.trust = spectrum_compile::Trust::Untrusted;
+        let (draft, _) = setup.run(&request).await;
+        let read = std::fs::read_to_string(&got).unwrap_or_default();
+        assert!(draft.pdf.is_some(), "{engine:?}: {}", draft.log);
+        assert!(read.contains("GOT OWN-NOTE"), "{engine:?}: {read} {}", draft.log);
+        assert!(!read.contains("PRIVATE-NOTE"), "{engine:?}: {read}");
+    }
+    // the TeX a Markdown draft is turned into is written beside the build folder, and is read
+    if setup.has("pandoc") && setup.has("pdflatex") {
+        let mut request = setup.request("notes.md", LatexEngine::PdfLatex);
+        request.trust = spectrum_compile::Trust::Untrusted;
+        let (draft, _) = setup.run(&request).await;
+        assert!(draft.pdf.is_some(), "{}", draft.log);
+    }
+}
+
 /// An untrusted document's Lua can't make a folder outside its build folder (TeX's restricted mode and, on a
 /// Mac, the sandbox stop it); a trusted one's can. The sandbox alone is proved in `sandbox.rs`.
 #[cfg(target_os = "macos")]

@@ -275,6 +275,7 @@ async fn confine(plan: &Plan, env: &mut Env, work: &Path, tmp: &Path) -> Option<
         tectonic: false,
         root: &plan.root,
         runs: Vec::new(),
+        project_only: None,
     };
     sandbox.apply(env, request).await.ok().flatten()
 }

@@ -47,6 +47,9 @@ pub(crate) struct ConfineRequest<'a> {
     pub(crate) root: &'a Path,
     /// Programs by their full path it may run besides TeX's: the built-in Tectonic, Spectrum's Biber.
     pub(crate) runs: Vec<PathBuf>,
+    /// An agent's draft, which nobody has read: it reads the project, these folders (where its sources and
+    /// Spectrum's own TeX files and fonts are) and TeX, not the user's other files. `None`: the user's compile.
+    pub(crate) project_only: Option<Vec<PathBuf>>,
 }
 
 /// The hosts Tectonic downloads its bundle from (the relay hands on to the data host).
@@ -117,6 +120,7 @@ impl CompileSandbox {
                     may: &[],
                     tectonic: true,
                     gate_port: None,
+                    only: Some(&[]),
                 });
                 match output(Path::new(SANDBOX_EXEC), &["-p", &text, "/usr/bin/true"]).await {
                     Some((true, _, _)) => Confinement::Yes,
@@ -216,6 +220,14 @@ impl CompileSandbox {
             Some(open) => (open.0)().await,
             None => None,
         };
+        let only = request.project_only.map(|sources| {
+            profile::HOME_TEX
+                .iter()
+                .map(|dir| home.join(dir))
+                .chain(installation.texmf_var.clone())
+                .chain(sources.iter().map(|dir| real(dir)))
+                .collect::<Vec<PathBuf>>()
+        });
         let text = profile::profile_of(&profile::ProfileParts {
             home: &home,
             data: &data,
@@ -225,6 +237,7 @@ impl CompileSandbox {
             may: &may,
             tectonic: request.tectonic,
             gate_port,
+            only: only.as_deref(),
         });
         let mut env: Vec<(&'static str, std::ffi::OsString)> =
             vec![("TMPDIR", real(request.tmp).into_os_string())];
@@ -562,6 +575,7 @@ mod tests {
                 tectonic,
                 root: base,
                 runs: vec![],
+                project_only: None,
             };
             sandbox.apply(env, request).await.unwrap().unwrap()
         }
@@ -626,6 +640,7 @@ mod tests {
                     tectonic: false,
                     root: &root,
                     runs: vec![],
+                    project_only: None,
                 },
             )
             .await
