@@ -87,7 +87,8 @@ the crate; the ledger links here.
   `run` (Turn, Flip: buttons in the inspector, each with its plain key over the canvas; the frame also runs
   `"settle"` when a drag of the selection or of a handle ends, for a studio whose items take hold of what they are
   dropped on), `sheets` / `sheet_drawn` (TeX a canvas wants drawn: `Sheet { key, tex }` → `DrawnSheet { pages, log }`
-  of vector shapes, compiled by `PreviewCompiler::draw_sheet`), `data_files(drawing)` / `data_file_read(file, text or
+  of vector shapes, compiled by `PreviewCompiler::draw_sheet`; `sheets_failed(drawing)` is
+  the banner's reason and `retry_sheets` its Try again), `data_files(drawing)` / `data_file_read(file, text or
   why not)` (a plot's data files: the frame reads each, and again at every compile), `use_settings(&AppSettings)` (called when the composer
   opens and when Settings change). `Field.fold`: rows with the same fold sit under one heading, open when something
   in them is set, or as `opens_fold(drawing, selection)` says. `hint(drawing, selection, field) -> FieldHint { note,
@@ -106,7 +107,7 @@ the crate; the ledger links here.
     `reshape`, `is_behind`, `uses_arrows`, `patterns_used`, `pattern_definition`, `uses_2_5`, `text_keys`.
     `annotate::parse::read::{Cursor, grid, split}` (crate-wide) read a line of TikZ.
   - `draw::symbols`: `SymbolStore` (`sheets(options, wanted)`, `drawn(key, sheet)`, `symbol(options, id) ->
-    Arc<Symbol { shapes, outline, pins, length }>`, `error()`), `SymbolRequest`, `SymbolKind::{Path, Node, Pic}`:
+    Arc<Symbol { shapes, outline, pins, length }>`, `failure(options, id)`, `retry()`), `SymbolRequest`, `SymbolKind::{Path, Node, Pic}`:
     parts drawn by the user's own TeX, one page each, kept as vector shapes.
   - `draw::sets` (the symbol sets' TeX: `set(id)`, `pic_definition`, `shape_definitions(keys)`, `fluid_levels`, …),
     `draw::colour` (`tikz_colour`, `from_tikz`, `paint`, `tint`, `is_colour`).

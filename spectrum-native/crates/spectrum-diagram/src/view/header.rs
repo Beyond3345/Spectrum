@@ -395,6 +395,26 @@ impl ComposerView {
                 ],
             ));
         }
+        let shown = session.studio().zip(session.drawing());
+        if let Some(why) = shown.and_then(|(studio, drawing)| studio.sheets_failed(drawing)) {
+            out.push(banner(
+                theme,
+                true,
+                tf(Key::SymbolsNotDrawn, &[("why", &why)]),
+                vec![button(
+                    "retry-symbols",
+                    t(Key::TryAgain),
+                    |this, _, cx| {
+                        if let Some(studio) = this.editor().and_then(|e| e.session.studio()) {
+                            studio.retry_sheets();
+                        }
+                        this.ask_sheets(cx);
+                        cx.notify();
+                    },
+                    cx,
+                )],
+            ));
+        }
         if !session.drawable() {
             let why = match (session.opened(), editor.parent_studio(), session.language()) {
                 (_, _, DiagramLanguage::Mermaid) => t(Key::MermaidAsText).to_owned(),

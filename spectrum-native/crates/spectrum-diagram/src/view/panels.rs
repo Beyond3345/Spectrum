@@ -705,10 +705,9 @@ impl ComposerView {
                 None => command.label.clone(),
             };
             let id = command.id.clone();
-            let name = format!("command-{id}");
             tag_button(
                 theme,
-                SharedString::from(name.clone()),
+                SharedString::from(format!("command-{id}")),
                 label,
                 false,
                 cx.listener(move |this, _, window, cx| {
@@ -718,7 +717,6 @@ impl ComposerView {
             )
             // a long one takes a second line
             .max_w_full()
-            .debug_selector(|| name)
         });
         // a plot's axes are picked for their fields, and can't go
         let shown = editor.session.studio().zip(editor.session.drawing());

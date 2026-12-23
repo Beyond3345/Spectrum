@@ -47,8 +47,11 @@ pub(crate) fn tag_button(
     f: impl Fn(&ClickEvent, &mut gpui_kit::Window, &mut gpui_kit::App) + 'static,
 ) -> Stateful<Div> {
     let (hover, pressed, focus) = (theme.bg_hover, theme.bg_selected, theme.accent);
+    let id = id.into();
+    let name = id.to_string();
     tag(theme, label, on)
         .id(id)
+        .debug_selector(|| name)
         .occlude()
         .tab_index(0)
         .role(gpui_kit::Role::Button)

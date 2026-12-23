@@ -370,6 +370,10 @@ crate::area! {
         SetReady,
         /// Drawing the symbols fails.
         TexMissedSymbol,
+        /// Banner over a circuit TeX couldn't draw the symbols of; `why` is a sentence.
+        SymbolsNotDrawn,
+        /// Button of that banner.
+        TryAgain,
         /// The canvas waits for TikZ code without its document lines.
         NeedsDocumentLines,
         /// The canvas waits for code its studio doesn't read.

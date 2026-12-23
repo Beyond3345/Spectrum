@@ -294,6 +294,20 @@ impl Studio for Circuits {
         self.symbols.drawn(key, sheet);
     }
 
+    fn sheets_failed(&self, drawing: &Drawing) -> Option<String> {
+        let model = read(drawing).ok()?;
+        let options = style_of(drawing).symbol_options();
+        model.elements.iter().find_map(|el| {
+            let part = el.catalogue().filter(|p| p.draws_symbol())?;
+            let id = request(part, el.options()).id;
+            self.symbols.failure(&options, &id)
+        })
+    }
+
+    fn retry_sheets(&self) {
+        self.symbols.retry();
+    }
+
     fn scene(&self, drawing: &Drawing) -> Scene {
         let Ok(model) = read(drawing) else {
             return Scene::default();

@@ -289,7 +289,7 @@ mod tests {
         let drawn = futures::executor::block_on(draw(Arc::new(made), sheet)).unwrap();
         assert_eq!(drawn.pages.len(), 2);
         store.drawn(&key, Ok(&drawn));
-        assert_eq!(store.error(), None);
+        assert_eq!(store.failure("american", "resistor"), None);
 
         let resistor = store.symbol("american", "resistor").unwrap();
         assert!(resistor.shapes.len() >= 2, "its leads and zigzag");

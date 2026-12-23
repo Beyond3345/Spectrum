@@ -199,6 +199,8 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::CheckingPreamble => "正在檢查你的導言區⋯",
         Key::ClashesWith => "與導言區中的 {with} 衝突",
         Key::SetReady => "就緒",
+        Key::SymbolsNotDrawn => "部分符號在此只顯示為虛線框。{why}",
+        Key::TryAgain => "再試一次",
         Key::TexMissedSymbol => "TeX 沒有繪製所有要求的符號。",
         Key::NeedsDocumentLines => {
             "檔案需要將 \\begin{document} 與 \\end{document} 各自放在單獨一行。"

@@ -62,7 +62,8 @@ struct Inner {
     asked: HashSet<(String, String)>,
     /// Sheets out: key → the style's options and the requests, a page each.
     out: HashMap<String, (String, Vec<SymbolRequest>)>,
-    error: Option<String>,
+    /// Asked for and not drawn, with why (user copy).
+    failed: HashMap<(String, String), String>,
 }
 
 /// Every symbol drawn so far, by style. One per studio, shared by its drawings.
@@ -164,9 +165,20 @@ impl SymbolStore {
         self.0.read().ok()?.symbols.get(options)?.get(id).cloned()
     }
 
-    /// Why the last sheet couldn't be drawn (user copy), until one is.
-    pub fn error(&self) -> Option<String> {
-        self.0.read().ok()?.error.clone()
+    /// Why TeX couldn't draw a symbol in this style (user copy).
+    pub fn failure(&self, options: &str, id: &str) -> Option<String> {
+        let key = (options.to_owned(), id.to_owned());
+        self.0.read().ok()?.failed.get(&key).cloned()
+    }
+
+    /// Lets [`Self::sheets`] ask again for what couldn't be drawn: once the user says so, as
+    /// asking at every change would compile at every change.
+    pub fn retry(&self) {
+        if let Ok(mut inner) = self.0.write() {
+            for key in std::mem::take(&mut inner.failed).into_keys() {
+                inner.asked.remove(&key);
+            }
+        }
     }
 
     /// The sheets to compile for these parts in this style: those not drawn or asked for yet.
@@ -209,31 +221,29 @@ impl SymbolStore {
         let sheet = match sheet {
             Ok(sheet) => sheet,
             Err(why) => {
-                inner.error = Some(why.to_owned());
+                let failed = parts
+                    .into_iter()
+                    .map(|p| ((options.clone(), p.id), why.to_owned()));
+                inner.failed.extend(failed);
                 return;
             }
         };
-        let mut error = None;
-        for (part, page) in parts.iter().zip(tex::read_pages(&parts, &sheet.log, "TeX")) {
-            match sheet.pages.get(page.page - 1) {
-                Some(drawn) if page.error.is_empty() => {
-                    inner
-                        .symbols
-                        .entry(options.clone())
-                        .or_default()
-                        .insert(part.id.clone(), Arc::new(symbol(part, &page, drawn)));
-                }
-                _ if error.is_none() => {
-                    error = Some(if page.error.is_empty() {
-                        crate::i18n::t(spectrum_ui::i18n::diagram::Key::TexMissedSymbol).to_owned()
-                    } else {
-                        page.error
-                    });
-                }
-                _ => {}
+        let missed = crate::i18n::t(spectrum_ui::i18n::diagram::Key::TexMissedSymbol);
+        let mut pages = tex::read_pages(&parts, &sheet.log, "TeX").into_iter();
+        for part in &parts {
+            let page = pages.next();
+            let drawn = page.as_ref().and_then(|p| sheet.pages.get(p.page - 1));
+            let error = page.as_ref().map_or("", |p| p.error.as_str());
+            if let (Some(page), Some(drawn), "") = (&page, drawn, error) {
+                let symbol = Arc::new(symbol(part, page, drawn));
+                let style = inner.symbols.entry(options.clone()).or_default();
+                style.insert(part.id.clone(), symbol);
+            } else {
+                let why = if error.is_empty() { missed } else { error };
+                let key = (options.clone(), part.id.clone());
+                inner.failed.insert(key, why.to_owned());
             }
         }
-        inner.error = error;
     }
 }
 
@@ -293,7 +303,7 @@ mod tests {
         );
         let symbol = store.symbol("american", "resistor");
         let symbol = symbol.as_deref();
-        assert_eq!(store.error(), None);
+        assert_eq!(store.failure("american", "resistor"), None);
         let length = symbol.and_then(|s| s.length).unwrap_or_default();
         assert!((length - 2.).abs() < 0.01, "{length}");
         let Some(Shape::Path {
@@ -323,8 +333,13 @@ mod tests {
         let store = SymbolStore::new();
         let sheets = store.sheets("american", &[resistor()]);
         store.drawn(&sheets[0].key, Err("pdfLaTeX isn’t installed."));
-        assert_eq!(store.error().as_deref(), Some("pdfLaTeX isn’t installed."));
+        let why = store.failure("american", "resistor");
+        assert_eq!(why.as_deref(), Some("pdfLaTeX isn’t installed."));
         assert!(store.symbol("american", "resistor").is_none());
         assert_eq!(store.sheets("american", &[resistor()]).len(), 0);
+        // until the user has installed it, and says so
+        store.retry();
+        assert_eq!(store.failure("american", "resistor"), None);
+        assert_eq!(store.sheets("american", &[resistor()]).len(), 1);
     }
 }

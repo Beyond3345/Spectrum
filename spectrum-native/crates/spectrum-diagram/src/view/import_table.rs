@@ -472,7 +472,7 @@ impl ComposerView {
             ..ImportSheet::loading()
         });
         let root = self.options.root.clone();
-        let open = self.open_document.clone();
+        let open = self.open_document.as_ref().and_then(|ask| ask(cx));
         let scanning = cx.background_spawn(async move {
             let open = open
                 .as_ref()

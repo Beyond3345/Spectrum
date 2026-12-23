@@ -286,6 +286,8 @@ pub(crate) enum Screen {
     Editor(Box<Editor>),
 }
 
+type OpenDocument = Box<dyn Fn(&App) -> Option<(String, String)>>;
+
 pub struct ComposerView {
     focus_handle: FocusHandle,
     pub(crate) options: ComposerOptions,
@@ -294,9 +296,9 @@ pub struct ComposerView {
     /// The tool a new drawing opens with, when the gallery found it through one of its symbols.
     pub(crate) first_tool: Option<String>,
     pub(crate) thumbs: widgets::Thumbs,
-    /// The editor's document as it is there, unsaved changes and all: Import table… lists its
-    /// tables first. Set by the app through `ComposerView::set_open_document`.
-    pub(crate) open_document: Option<(String, String)>,
+    /// Asks for the editor's document as it is there, unsaved changes and all: Import table… lists
+    /// its tables first. Set by the app through `ComposerView::set_open_document`.
+    pub(crate) open_document: Option<OpenDocument>,
     /// The packages and TikZ libraries the project's preamble loads, for the Symbol sets rows' clash
     /// notes (DC24); `None` until the app has read them.
     pub(crate) project_loads: Option<(HashSet<String>, HashSet<String>)>,
@@ -376,10 +378,14 @@ impl ComposerView {
         )
     }
 
-    /// The project document open in the editor, as it is there (unsaved changes and all), so
-    /// Import table… lists its tables first. None when no document is open.
-    pub fn set_open_document(&mut self, document: Option<(String, String)>) {
-        self.open_document = document;
+    /// How to ask for the project document open in the editor (its path from the root and its text,
+    /// unsaved changes and all; none open: `None`). Import table… asks each time it opens, and
+    /// lists its tables first.
+    pub fn set_open_document(
+        &mut self,
+        document: impl Fn(&App) -> Option<(String, String)> + 'static,
+    ) {
+        self.open_document = Some(Box::new(document));
     }
 
     /// The packages and TikZ libraries the project's preamble loads (empty for a project that isn't

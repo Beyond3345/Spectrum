@@ -208,6 +208,8 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::CheckingPreamble => "Checking your preamble…",
         Key::ClashesWith => "Clashes with {with} in your preamble",
         Key::SetReady => "Ready",
+        Key::SymbolsNotDrawn => "Some symbols are only dashed boxes here. {why}",
+        Key::TryAgain => "Try again",
         Key::TexMissedSymbol => "TeX did not draw every requested symbol.",
         Key::NeedsDocumentLines => {
             "The file needs \\begin{document} and \\end{document} on lines of their own."

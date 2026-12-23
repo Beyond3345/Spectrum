@@ -459,6 +459,14 @@ pub trait Studio: Send + Sync {
     /// for the scene again.
     fn sheet_drawn(&self, _key: &str, _sheet: Result<&DrawnSheet, &str>) {}
 
+    /// Why a symbol this drawing has couldn't be drawn (user copy).
+    fn sheets_failed(&self, _drawing: &Drawing) -> Option<String> {
+        None
+    }
+
+    /// The user asked to try again: what couldn't be drawn is in [`Studio::sheets`] once more.
+    fn retry_sheets(&self) {}
+
     /// The data files this drawing's canvas draws from, as paths from the project's root. The
     /// frame reads each, and again whenever it compiles.
     fn data_files(&self, _drawing: &Drawing) -> Vec<String> {

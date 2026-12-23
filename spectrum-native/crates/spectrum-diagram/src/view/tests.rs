@@ -1179,3 +1179,56 @@ fn a_click_on_a_curve_of_a_group_shows_its_fields_and_its_axes_change_the_code(
         assert!(code_of(&view, cx).contains(value), "{field}");
     }
 }
+
+#[gpui_kit::test]
+fn a_symbol_tex_cannot_draw_says_why_and_is_tried_again_when_asked(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let (view, cx) = starter(cx, dir.path(), "common-emitter");
+    let failed = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| {
+            let session = &view.read(cx).editor().unwrap().session;
+            let (studio, drawing) = (session.studio().unwrap(), session.drawing().unwrap());
+            studio.sheets_failed(drawing)
+        })
+    };
+    assert_eq!(failed(cx).as_deref(), Some("No TeX in this test."));
+    // the banner's button asks again
+    let at = cx.debug_bounds("retry-symbols").unwrap().center();
+    cx.simulate_click(at, gpui_kit::Modifiers::default());
+    cx.run_until_parked();
+    assert_eq!(failed(cx).as_deref(), Some("No TeX in this test."));
+    // nothing is asked for until then, so a change doesn't compile them all again
+    let asked = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| {
+            let session = &view.read(cx).editor().unwrap().session;
+            let (studio, drawing) = (session.studio().unwrap(), session.drawing().unwrap());
+            studio.sheets(drawing).len()
+        })
+    };
+    assert_eq!(asked(cx), 0);
+    cx.update(|_, cx| {
+        let session = &view.read(cx).editor().unwrap().session;
+        session.studio().unwrap().retry_sheets();
+    });
+    assert!(asked(cx) > 0);
+}
+
+#[gpui_kit::test]
+fn import_table_lists_the_document_as_it_is_when_the_sheet_opens(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let (view, cx) = starter(cx, dir.path(), "plot");
+    let text = std::rc::Rc::new(std::cell::RefCell::new(String::new()));
+    let open = text.clone();
+    cx.update(|_, cx| {
+        view.update(cx, |view, _| {
+            view.set_open_document(move |_| Some(("notes.md".into(), open.borrow().clone())));
+        });
+    });
+    // typed after the composer opened
+    *text.borrow_mut() = "| Year | Sales |\n| --- | --- |\n| 2021 | 10 |\n".into();
+    cx.update(|_, cx| view.update(cx, ComposerView::open_import_table));
+    cx.run_until_parked();
+    cx.update(|window, cx| view.update(cx, |view, cx| view.apply_import(window, cx)));
+    cx.run_until_parked();
+    assert!(code_of(&view, cx).contains("2021"));
+}
