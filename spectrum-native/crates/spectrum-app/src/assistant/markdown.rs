@@ -13,6 +13,8 @@ use gpui_kit::{
 use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 use spectrum_editor::{Buffer, HighlightRole, HighlightSpan, Language, Syntax};
 use spectrum_theme::{SpectrumTheme, editor_font_family};
+use spectrum_ui::{CopyButton, IconLabel as _};
+
 use crate::memo::{Memo, memo};
 
 /// How a stretch of a paragraph looks.
@@ -574,18 +576,98 @@ fn code_highlights(
         .collect()
 }
 
-/// Draws blocks; `maths` says how each display formula looks now.
+/// A quiet button that copies `text`, named `label` for its tooltip and for assistive tools.
+pub(crate) fn copy_button(
+    id: String,
+    text: String,
+    label: &'static str,
+    theme: &SpectrumTheme,
+) -> CopyButton {
+    let hover = theme.bg_hover;
+    let id = SharedString::from(id);
+    CopyButton::new(
+        id.clone(),
+        text,
+        12.,
+        theme.text_tertiary,
+        move |glyph, copy| {
+            let name = id.to_string();
+            div()
+                .id(id)
+                .debug_selector(move || name)
+                .size(px(24.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(7.))
+                .cursor_pointer()
+                .hover(move |s| s.bg(hover))
+                .child(glyph)
+                .icon_label(label)
+                .on_click(move |e, window, cx| copy(e, window, cx))
+                .into_any_element()
+        },
+    )
+}
+
+/// Draws blocks; `maths` says how each display formula looks now, and `copy` is the name of the button that
+/// copies a code block, in an answer.
 pub(crate) fn render(
     id: &str,
     blocks: &[Block],
     theme: &SpectrumTheme,
     maths: &dyn Fn(&str) -> MathsView,
+    copy: Option<&'static str>,
 ) -> Vec<AnyElement> {
     blocks
         .iter()
         .enumerate()
-        .map(|(ix, block)| render_block(&format!("{id}-{ix}"), block, theme, maths))
+        .map(|(ix, block)| render_block(&format!("{id}-{ix}"), block, theme, maths, copy))
         .collect()
+}
+
+fn code_block(
+    id: &str,
+    lang: &str,
+    text: &str,
+    theme: &SpectrumTheme,
+    copy: Option<&'static str>,
+) -> AnyElement {
+    let code = div()
+        .id(SharedString::from(id.to_owned()))
+        .p(px(8.))
+        .rounded(px(10.))
+        .bg(theme.bg_code)
+        .border_1()
+        .border_color(theme.bg_code_border)
+        .font_family(editor_font_family())
+        .text_size(px(12.))
+        .overflow_x_scroll()
+        .child(
+            StyledText::new(text.to_owned()).with_highlights(code_highlights(lang, text, theme)),
+        );
+    let Some(label) = copy else {
+        return code.into_any_element();
+    };
+    div()
+        .relative()
+        // room for the button beside a line as long as the panel is wide
+        .child(code.pr(px(32.)))
+        .child(
+            div()
+                .absolute()
+                .top(px(4.))
+                .right(px(4.))
+                .rounded(px(7.))
+                .bg(theme.bg_code)
+                .child(copy_button(
+                    format!("{id}-copy"),
+                    text.to_owned(),
+                    label,
+                    theme,
+                )),
+        )
+        .into_any_element()
 }
 
 fn render_block(
@@ -593,6 +675,7 @@ fn render_block(
     block: &Block,
     theme: &SpectrumTheme,
     maths: &dyn Fn(&str) -> MathsView,
+    copy: Option<&'static str>,
 ) -> AnyElement {
     match block {
         Block::Paragraph(inline) => match with_maths(id, inline, theme, maths) {
@@ -633,24 +716,11 @@ fn render_block(
                             .flex()
                             .flex_col()
                             .gap(px(4.))
-                            .children(render(&format!("{id}-{n}"), item, theme, maths)),
+                            .children(render(&format!("{id}-{n}"), item, theme, maths, copy)),
                     )
             }))
             .into_any_element(),
-        Block::Code { lang, text } => div()
-            .id(SharedString::from(id.to_owned()))
-            .p(px(8.))
-            .rounded(px(10.))
-            .bg(theme.bg_code)
-            .border_1()
-            .border_color(theme.bg_code_border)
-            .font_family(editor_font_family())
-            .text_size(px(12.))
-            .overflow_x_scroll()
-            .child(
-                StyledText::new(text.clone()).with_highlights(code_highlights(lang, text, theme)),
-            )
-            .into_any_element(),
+        Block::Code { lang, text } => code_block(id, lang, text, theme, copy),
         Block::Quote(blocks) => div()
             .pl(px(10.))
             .border_l_2()
@@ -659,7 +729,7 @@ fn render_block(
             .flex()
             .flex_col()
             .gap(px(4.))
-            .children(render(id, blocks, theme, maths))
+            .children(render(id, blocks, theme, maths, copy))
             .into_any_element(),
         Block::Table { head, rows } => {
             let row = |cells: &[Inline], n: usize, header: bool| {

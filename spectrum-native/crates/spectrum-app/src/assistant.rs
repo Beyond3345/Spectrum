@@ -91,6 +91,8 @@ pub(crate) struct Entry {
     pub text: String,
     /// The answer's words as blocks, kept up to date while it streams.
     pub blocks: Vec<Block>,
+    /// Those words as written, without the edits: what Copy copies.
+    pub prose: String,
     /// Blocks of edits still being written.
     pub preparing: bool,
     pub error: bool,
@@ -108,6 +110,7 @@ impl Entry {
             user: true,
             text,
             blocks: Vec::new(),
+            prose: String::new(),
             preparing: false,
             error: false,
             cut: false,
@@ -467,6 +470,7 @@ impl AssistantPanel {
         let answer = assistant::parse_answer(&e.text);
         e.preparing = answer.open_block;
         e.blocks = markdown::parse(&answer.prose);
+        e.prose = answer.prose;
         for tex in markdown::display_maths(&e.blocks) {
             self.draw_maths(tex, cx);
         }

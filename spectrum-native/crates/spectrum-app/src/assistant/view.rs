@@ -294,6 +294,8 @@ impl AssistantPanel {
             .into_any_element();
         }
         let maths = |tex: &str| self.maths_view(tex, theme);
+        let copy = tr(cx, spectrum_ui::i18n::shell::Key::Copy);
+        let done = self.running.as_ref().is_none_or(|r| r.entry != ix);
         let thinking = e.text.is_empty() && self.running.as_ref().is_some_and(|r| r.entry == ix);
         div()
             .flex()
@@ -305,6 +307,7 @@ impl AssistantPanel {
                 &e.blocks,
                 theme,
                 &maths,
+                Some(copy),
             ))
             .when(thinking, |d| {
                 d.child(muted(
@@ -329,6 +332,14 @@ impl AssistantPanel {
             })
             .when_some(e.note.clone(), |d, note| {
                 d.child(muted(SpectrumIcon::Check.into(), theme.green, note.into()))
+            })
+            .when(done && !e.prose.trim().is_empty(), |d| {
+                d.child(div().flex().child(markdown::copy_button(
+                    format!("m{ix}-copy"),
+                    e.prose.trim().to_owned(),
+                    copy,
+                    theme,
+                )))
             })
             .into_any_element()
     }

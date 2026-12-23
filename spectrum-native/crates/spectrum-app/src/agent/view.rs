@@ -469,7 +469,8 @@ impl AgentPanel {
                     .into_any_element()
             }
             Item::Assistant(text) => {
-                let blocks = markdown::parse(text);
+                let blocks = markdown::parsed(text);
+                let copy = tr(cx, spectrum_ui::i18n::shell::Key::Copy);
                 div()
                     .flex()
                     .flex_col()
@@ -480,7 +481,14 @@ impl AgentPanel {
                         &blocks,
                         theme,
                         &|_| markdown::MathsView::Source,
+                        Some(copy),
                     ))
+                    .child(div().flex().child(markdown::copy_button(
+                        format!("agent-m{ix}-copy"),
+                        text.trim().to_owned(),
+                        copy,
+                        theme,
+                    )))
                     .into_any_element()
             }
             Item::Thought(text) => {

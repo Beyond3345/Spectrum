@@ -555,3 +555,33 @@ fn a_stopped_answer_and_a_failed_ones_question_are_kept(cx: &mut TestAppContext)
     assert!(t.wait_kept("Why is it so?"), "the failed question is lost");
 }
 
+/// panels-29
+#[gpui_kit::test]
+fn an_answer_and_its_code_can_be_copied(cx: &mut TestAppContext) {
+    let mut t = open(&[("main.tex", TEXT)], cx);
+    let calls = t.assistant();
+    t.ask();
+    t.stream(&calls, "Use this:\n\n```latex\n\\alpha\n```\n");
+    let tx = calls.borrow().last().unwrap().clone();
+    tx.unbounded_send(StreamEvent::Stop {
+        reason: StopReason::EndTurn,
+        message: AssistantMessage {
+            text: String::new(),
+            tool_calls: Vec::new(),
+            replay: None,
+        },
+    })
+    .unwrap();
+    tx.close_channel();
+    t.cx.run_until_parked();
+    t.cx.update(|window, cx| window.draw(cx).clear(cx));
+    let mut copied = |id: &'static str| {
+        let button = t.cx.debug_bounds(id).unwrap_or_else(|| panic!("no {id}"));
+        t.cx.simulate_click(button.center(), gpui_kit::Modifiers::default());
+        let item = t.cx.update(|_, cx| cx.read_from_clipboard());
+        item.and_then(|i| i.text()).unwrap_or_default()
+    };
+    assert_eq!(copied("m1-1-copy").trim_end(), "\\alpha");
+    assert_eq!(copied("m1-copy"), "Use this:\n\n```latex\n\\alpha\n```");
+}
+

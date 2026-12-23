@@ -543,9 +543,13 @@ impl SettingsView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let blocks = crate::assistant::markdown::parse(NOTICES);
-        let body = crate::assistant::markdown::render("licences", &blocks, theme, &|_| {
-            crate::assistant::markdown::MathsView::Source
-        });
+        let body = crate::assistant::markdown::render(
+            "licences",
+            &blocks,
+            theme,
+            &|_| crate::assistant::markdown::MathsView::Source,
+            None,
+        );
         let this = cx.entity().downgrade();
         sheet(
             "licences",
