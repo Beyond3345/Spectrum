@@ -33,6 +33,9 @@ use sha2::{Digest, Sha256};
 use tokio_util::sync::CancellationToken;
 
 use crate::agent::ExtraTool;
+use crate::agents::WINDOWS_WORKER;
+use crate::agents::discover::Places;
+use crate::agents::launch::is_node;
 use crate::network::{GateOptions, host_allowed};
 use crate::sandbox::{AgentChild, SpawnOptions, WindowsTier, spawn_agent_process};
 
@@ -156,8 +159,8 @@ fn hash_of(tools: &[Tool]) -> String {
 pub struct McpServers {
     data_dir: PathBuf,
     variables: Arc<dyn VariableStore>,
-    /// Windows: `spectrum-win-sandbox.exe`.
-    pub windows_worker: Option<PathBuf>,
+    /// Windows: `spectrum-win-sandbox.exe`. Without it no stdio server starts.
+    windows_worker: Option<PathBuf>,
     running: tokio::sync::Mutex<HashMap<String, Arc<Running>>>,
     /// name → the hosts it asked for and was refused, since Spectrum started.
     refused: Arc<Mutex<HashMap<String, Vec<String>>>>,
@@ -169,7 +172,7 @@ impl McpServers {
         Arc::new(Self {
             data_dir,
             variables,
-            windows_worker: None,
+            windows_worker: Places::system().beside(WINDOWS_WORKER),
             running: tokio::sync::Mutex::new(HashMap::new()),
             refused: Arc::new(Mutex::new(HashMap::new())),
         })
@@ -310,12 +313,21 @@ impl McpServers {
         }
     }
 
-    /// Starts a stdio server inside isolation: its own home and an empty folder, never the project.
-    async fn start_program(self: &Arc<Self>, server: &McpServer) -> Result<Running, McpError> {
+    /// How a stdio server is started: its own home and an empty folder, never the project. `asked` gets the
+    /// hosts its gate refuses.
+    ///
+    /// Windows has no gate for one: only the restricted tier reaches a gate, and there a program also reaches
+    /// every port of this computer and may read what every account here may. An `AppContainer` reaches public
+    /// addresses only and reads only its folders, which is what Settings says of it, as in 2.8. The user's proxy
+    /// is on the gate's far side, so a server there connects without it.
+    fn spawn_options(
+        self: &Arc<Self>,
+        server: &McpServer,
+        env: &BTreeMap<String, String>,
+        asked: &Arc<Mutex<Vec<String>>>,
+        windows: bool,
+    ) -> SpawnOptions {
         let dir = self.data_dir.join("mcp").join(&server.name);
-        for sub in ["home/tmp", "work"] {
-            std::fs::create_dir_all(dir.join(sub))?;
-        }
         // a script or folder the command line names is read where it is (the folder that holds it, read-only)
         let mut named: Vec<PathBuf> = Vec::new();
         for arg in server
@@ -328,12 +340,13 @@ impl McpServers {
                 named.push(parent.to_path_buf());
             }
         }
-        let env = config::variables_of(&self.data_dir, &*self.variables, server);
-        let asked = Arc::new(Mutex::new(Vec::new()));
-        let proxy = spectrum_core::net::current_proxy();
         // its own list, as it is at each connection
-        let gate = if server.any_host {
-            proxy.is_some().then(GateOptions::default)
+        let gate = if windows {
+            None
+        } else if server.any_host {
+            spectrum_core::net::current_proxy()
+                .is_some()
+                .then(GateOptions::default)
         } else {
             let (servers, name) = (self.clone(), server.name.clone());
             let (seen, refused, told) = (asked.clone(), self.refused.clone(), server.name.clone());
@@ -362,9 +375,17 @@ impl McpServers {
             proxy: Some(Arc::new(spectrum_core::net::current_proxy)),
             ..g
         });
-        let mut child = spawn_agent_process(SpawnOptions {
+        let mut args = server.args.clone();
+        if windows && is_node(Path::new(&server.command)) {
+            // Node looks at every folder above its script to find its real path, which isolation refuses there
+            args.splice(
+                0..0,
+                ["--preserve-symlinks", "--preserve-symlinks-main"].map(str::to_owned),
+            );
+        }
+        SpawnOptions {
             command: server.command.clone(),
-            args: server.args.clone(),
+            args,
             workspace: dir.join("work"),
             home: dir.join("home"),
             runtime_paths: named,
@@ -372,11 +393,21 @@ impl McpServers {
             gate,
             local_ports: server.ports.clone(),
             windows_worker: self.windows_worker.clone(),
-            windows_tier: WindowsTier::Restricted,
+            windows_tier: WindowsTier::AppContainer,
             ..SpawnOptions::default()
-        })
-        .await
-        .map_err(|e| McpError::Invalid(e.to_string()))?;
+        }
+    }
+
+    /// Starts a stdio server inside isolation.
+    async fn start_program(self: &Arc<Self>, server: &McpServer) -> Result<Running, McpError> {
+        let env = config::variables_of(&self.data_dir, &*self.variables, server);
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let options = self.spawn_options(server, &env, &asked, cfg!(windows));
+        std::fs::create_dir_all(options.home.join("tmp"))?;
+        std::fs::create_dir_all(&options.workspace)?;
+        let mut child = spawn_agent_process(options)
+            .await
+            .map_err(|e| McpError::Invalid(e.to_string()))?;
         let stderr = Arc::new(Mutex::new(String::new()));
         if let Some(err) = child.stderr.take() {
             let kept = stderr.clone();

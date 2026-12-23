@@ -69,6 +69,14 @@ impl Places {
         }
     }
 
+    /// A program of Spectrum's own, beside its executable.
+    pub(crate) fn beside(&self, name: &str) -> Option<PathBuf> {
+        self.bundled
+            .as_ref()
+            .map(|dir| dir.join(name))
+            .filter(|p| p.is_file())
+    }
+
     fn var(&self, name: &str) -> Option<PathBuf> {
         self.vars
             .get(name)

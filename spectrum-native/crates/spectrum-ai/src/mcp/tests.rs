@@ -446,3 +446,60 @@ async fn a_server_is_added_off_with_a_checked_name_command_hosts_ports_and_varia
     servers.remove("ok").await.unwrap();
     assert_eq!(servers.list().len(), 0);
 }
+
+/// ai-10: on Windows a server was refused before it started, as nothing ever named the worker; and it has to run
+/// as Settings says: public addresses only, nothing on this computer, no file but its own.
+#[test]
+fn a_command_on_windows_runs_in_the_app_container_and_never_unisolated() {
+    let dir = tempfile::tempdir().unwrap();
+    let worker = dir.path().join(WINDOWS_WORKER);
+    let beside = |bundled: &std::path::Path| {
+        Places {
+            bundled: Some(bundled.to_path_buf()),
+            ..Places::system()
+        }
+        .beside(WINDOWS_WORKER)
+    };
+    assert_eq!(beside(dir.path()), None);
+    std::fs::write(&worker, b"MZ").unwrap();
+    assert_eq!(beside(dir.path()), Some(worker.clone()));
+
+    let servers = Arc::new(McpServers {
+        data_dir: dir.path().to_path_buf(),
+        variables: Arc::new(Store::default()),
+        windows_worker: Some(worker.clone()),
+        running: tokio::sync::Mutex::default(),
+        refused: Arc::default(),
+    });
+    let server: McpServer = serde_json::from_value(json!({
+        "name": "ok", "command": "node", "args": ["C:\\s\\server.js"], "hosts": ["api.example.com"]
+    }))
+    .unwrap();
+    let options = |server: &McpServer, windows| {
+        servers.spawn_options(server, &BTreeMap::new(), &Arc::default(), windows)
+    };
+    for any_host in [false, true] {
+        let server = McpServer {
+            any_host,
+            ..server.clone()
+        };
+        let made = options(&server, true);
+        assert_eq!(made.windows_worker.as_ref(), Some(&worker));
+        assert_eq!(made.windows_tier, WindowsTier::AppContainer);
+        // with a gate the worker would take the weaker, restricted tier
+        assert!(made.gate.is_none());
+        assert!(!made.offline);
+        assert_eq!(
+            made.args,
+            [
+                "--preserve-symlinks",
+                "--preserve-symlinks-main",
+                "C:\\s\\server.js"
+            ]
+        );
+    }
+    // a Mac's server is still held to its list
+    let mac = options(&server, false);
+    assert!(mac.gate.is_some_and(|g| g.hosts.is_some()));
+    assert_eq!(mac.args, server.args);
+}

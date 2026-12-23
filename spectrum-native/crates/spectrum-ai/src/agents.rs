@@ -44,6 +44,9 @@ pub struct LocalAgents {
     pub(crate) tools: Option<PathBuf>,
 }
 
+/// The worker that isolates programs on Windows, beside Spectrum's own program.
+pub(crate) const WINDOWS_WORKER: &str = "spectrum-win-sandbox.exe";
+
 fn held_name(id: &str) -> String {
     format!("agent:{id}")
 }
@@ -52,16 +55,9 @@ impl LocalAgents {
     /// `keys`: where agents' keys are kept (the key store).
     pub fn new(data_dir: PathBuf, keys: Arc<dyn VariableStore>) -> Self {
         let places = Places::system();
-        let beside = |name: &str| {
-            places
-                .bundled
-                .as_ref()
-                .map(|d| d.join(name))
-                .filter(|p| p.is_file())
-        };
         Self {
-            windows_worker: beside("spectrum-win-sandbox.exe"),
-            tools: beside(if cfg!(windows) {
+            windows_worker: places.beside(WINDOWS_WORKER),
+            tools: places.beside(if cfg!(windows) {
                 "spectrum-tools.exe"
             } else {
                 "spectrum-tools"
