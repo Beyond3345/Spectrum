@@ -865,6 +865,62 @@ fn indenting_a_flowcharts_lines_leaves_it_on_the_canvas() {
     assert_eq!(session.scene().items.len(), boxes);
 }
 
+/// diagram-b-28: spacing alone, in TikZ and in Typst, takes nothing off the canvas, and the next
+/// change writes each line once.
+#[test]
+fn a_flowchart_spaced_another_way_stays_on_the_canvas() {
+    let model = two_boxes().drawing().unwrap().model().clone();
+    let typst = drawn(DiagramLanguage::Typst, None, &json!({}), &model);
+    let tikz = [
+        ("\\node[draw, ", "\t\\node [draw,"),
+        ("(1,-0.5) {", "( 1, -0.5 ){"),
+        ("(n1.east) -- (n2.west);", "(n1.east)--(n2.west) ;  "),
+    ];
+    let fletcher = [
+        ("  node((1cm, ", "node( (1cm,"),
+        ("name: <n2>", "name:<n2>"),
+        ("edge(<n1>, <n2>, ", "edge(<n1>,<n2>,"),
+    ];
+    for (mut session, changes) in [(two_boxes(), tikz), (typst, fletcher)] {
+        let whole = session.scene().items.len();
+        for (from, to) in changes {
+            typed(&mut session, from, to);
+            assert_eq!(session.scene().items.len(), whole, "{}", session.code());
+        }
+        moved(&mut session, "n1", 0., 4.);
+        for part in ["(n1) at", "(n1.east)", "name: <n1>", "edge("] {
+            assert!(lines_with(&session, part) <= 1, "{}", session.code());
+        }
+        assert!(session.raw_lines() == 0, "{}", session.code());
+    }
+}
+
+/// The same for a circuit's lines and a commutative diagram's.
+#[test]
+fn indenting_a_circuit_or_a_square_leaves_it_on_the_canvas() {
+    for id in ["rc-ladder", "commutative-square"] {
+        let mut session = starter(id);
+        let whole = session.scene().items.len();
+        let (above, picture) = session.code().split_once("\\begin{document}\n").unwrap();
+        let lines: Vec<&str> = picture.lines().collect();
+        let (last, first) = (lines.len() - 2, lines[0]);
+        let inside = lines[1..last].join(" \n\t");
+        let code = format!(
+            "{above}\\begin{{document}}\n{first}\n\t{inside}\n{}\n{}\n",
+            lines[last],
+            lines[last + 1]
+        );
+        session.type_code(&code);
+        session.reparse();
+        assert_eq!(
+            session.scene().items.len(),
+            whole,
+            "{id}: {}",
+            session.code()
+        );
+    }
+}
+
 // ─── a line changed by hand, then by the canvas ───
 
 /// diagram-a-15, diagram-b-09, diagram-b-23: what was typed into a line stays in it when the

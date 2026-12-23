@@ -7,6 +7,7 @@ use super::{AFTER, BEFORE, Writer, ZAP};
 use crate::draw::P;
 use crate::i18n::t;
 use crate::studio::{Anchor, ParseError, Parsed, RawBlock};
+use crate::studios::kit::spaceless;
 use serde_json::Map;
 use spectrum_ui::i18n::diagram::circuits::Key as K;
 
@@ -386,28 +387,6 @@ fn element(call: &Call, id: &str) -> Option<Element> {
         path.mirror = scale.contains("y: -1");
     }
     Some(Element::Path(path))
-}
-
-/// A line without the spaces Typst's code doesn't read: those outside strings, markup and maths.
-fn spaceless(line: &str) -> String {
-    let (mut quote, mut markup, mut maths, mut escaped) = (false, 0_u32, false, false);
-    let mut out = String::new();
-    for c in line.trim().trim_end_matches(';').chars() {
-        if c.is_whitespace() && !quote && markup == 0 && !maths {
-            continue;
-        }
-        out.push(c);
-        match c {
-            _ if escaped => escaped = false,
-            '\\' => escaped = true,
-            '"' => quote = !quote,
-            '[' if !quote => markup += 1,
-            ']' if !quote => markup = markup.saturating_sub(1),
-            '$' if !quote => maths = !maths,
-            _ => {}
-        }
-    }
-    out
 }
 
 /// Whether the canvas writes this element as the line it was read from. A line that says more

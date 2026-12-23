@@ -177,6 +177,9 @@ struct Read {
 }
 
 struct Reader<'a> {
+    /// The lines as they were typed, for those kept as they are.
+    typed: Vec<&'a str>,
+    /// The same without their indent, which the canvas doesn't write: what is read.
     lines: Vec<&'a str>,
     /// What the drawing writes now, by its text: an unchanged line keeps its element's id and
     /// what the code doesn't say of it.
@@ -188,8 +191,8 @@ struct Reader<'a> {
     style: CircuitStyle,
     model: CircuitModel,
     read: Vec<Read>,
-    /// Lines kept as they are: `(line, the element it follows)`.
-    raw: Vec<(usize, String)>,
+    /// The lines kept as they are.
+    raw: Vec<usize>,
     /// A part's name in the code → its id.
     names: HashMap<String, String>,
     junctions: Vec<(usize, Coord)>,
@@ -360,7 +363,7 @@ impl<'a> Reader<'a> {
                 .get(line)
                 .and_then(|list| list.first())
                 .is_some_and(|el| matches!(el, Element::Annotation(_)));
-            let took = if line.trim().is_empty() || DEFINITIONS.contains(line) {
+            let took = if line.trim().is_empty() || DEFINITIONS.contains(self.typed[i]) {
                 Some(1)
             } else if let Some(at) = lines::junction(line) {
                 self.junctions.push((i, at));
@@ -371,8 +374,7 @@ impl<'a> Reader<'a> {
             } else if let Some(count) = lines::turned_block(&self.lines[i..]) {
                 // whole or not at all: its parts are drawn in a frame of their own
                 self.subcircuit(i).or_else(|| {
-                    self.raw
-                        .extend((i..i + count).map(|j| (j, self.lines[j].to_owned())));
+                    self.raw.extend(i..i + count);
                     Some(count)
                 })
             } else if line.starts_with("\\node") || line.starts_with("\\pic") {
@@ -397,7 +399,7 @@ impl<'a> Reader<'a> {
                     |r| matches!(&r.element, Element::Annotation(a) if r.first == i && !annotate::is_behind(a)),
                 );
             if took.is_none() {
-                self.raw.push((i, line.to_owned()));
+                self.raw.push(i);
             }
             i += took.unwrap_or(1);
         }
@@ -467,8 +469,7 @@ impl<'a> Reader<'a> {
             else {
                 let gone = self.read.remove(at);
                 self.names.retain(|_, named| *named != id);
-                self.raw
-                    .push((gone.first, self.lines[gone.first].to_owned()));
+                self.raw.push(gone.first);
                 continue;
             };
             let read_ends = PathPart {
@@ -487,7 +488,7 @@ impl<'a> Reader<'a> {
             let was = self.known(line);
             let points: Option<Vec<End>> = read.points.iter().map(|c| self.end(c)).collect();
             let Some(points) = points else {
-                self.raw.push((i, line.to_owned()));
+                self.raw.push(i);
                 continue;
             };
             let id = self.id_for(was, None);
@@ -569,7 +570,7 @@ impl<'a> Reader<'a> {
         for (i, end) in junctions {
             match end {
                 Some(end) => self.model.junctions.push(end),
-                None => self.raw.push((i, self.lines[i].to_owned())),
+                None => self.raw.push(i),
             }
         }
     }
@@ -620,7 +621,7 @@ impl<'a> Reader<'a> {
             let gone = self.read.remove(at);
             self.names.retain(|_, id| id != gone.element.id());
             for i in gone.first..gone.first + gone.count {
-                self.raw.push((i, self.lines[i].to_owned()));
+                self.raw.push(i);
             }
             let id = gone.element.id().to_owned();
             self.read.retain_mut(|read| {
@@ -632,17 +633,16 @@ impl<'a> Reader<'a> {
                 let holds = ends.iter().any(|end| end.part() == Some(id.as_str()));
                 if holds {
                     for i in read.first..read.first + read.count {
-                        self.raw.push((i, self.lines[i].to_owned()));
+                        self.raw.push(i);
                     }
                 }
                 !holds
             });
-            let lines = &self.lines;
             let raw = &mut self.raw;
             self.junctions.retain(|(i, at)| {
                 let holds = matches!(at, Coord::Anchor(inside) if !self.names.keys().any(|n| inside.starts_with(n.as_str())));
                 if holds {
-                    raw.push((*i, lines[*i].to_owned()));
+                    raw.push(*i);
                 }
                 !holds
             });
@@ -651,10 +651,11 @@ impl<'a> Reader<'a> {
 
     /// The kept lines as blocks, each after the element whose lines come before it.
     fn raw_blocks(&mut self) -> Vec<RawBlock> {
-        self.raw.sort_by_key(|(i, _)| *i);
-        self.raw.dedup_by_key(|(i, _)| *i);
+        self.raw.sort_unstable();
+        self.raw.dedup();
         let mut blocks: Vec<RawBlock> = Vec::new();
-        for (i, line) in &self.raw {
+        for i in &self.raw {
+            let line = self.typed[*i];
             let element = self
                 .read
                 .iter()
@@ -816,7 +817,7 @@ fn read_blocks<'a>(
     lines: &[&'a str],
     style: &CircuitStyle,
 ) -> (Vec<SubCircuit>, Vec<&'a str>, Vec<RawBlock>) {
-    let mut body = lines.to_vec();
+    let mut body: Vec<&str> = lines.iter().map(|line| line.trim()).collect();
     let mut definitions: Vec<SubCircuit> = Vec::new();
     let mut raw: Vec<RawBlock> = Vec::new();
     let mut i = 0;
@@ -850,6 +851,7 @@ fn read_blocks<'a>(
             }
         }
         let mut reader = Reader {
+            typed: lines[i + 1..end].to_vec(),
             lines: inner,
             known: HashMap::new(),
             definitions: definitions.clone(),
@@ -920,7 +922,7 @@ pub fn parse(
         .unwrap_or(options);
     let ctikz = all[begin + 1..end]
         .first()
-        .and_then(|line| line.strip_prefix("\\ctikzset{")?.strip_suffix('}'));
+        .and_then(|line| line.trim().strip_prefix("\\ctikzset{")?.strip_suffix('}'));
     let was = current.map_or_else(
         || CircuitStyle::read(&Map::new()),
         |(_, style)| style.clone(),
@@ -947,6 +949,7 @@ pub fn parse(
         }
     }
     let mut reader = Reader {
+        typed: all[first..end].to_vec(),
         lines: body,
         known,
         definitions,
@@ -970,7 +973,7 @@ pub fn parse(
     if all[begin] != written {
         return Err(ParseError::new(t(K::OptionsNotCanvas)).at(begin + 1));
     }
-    let ctikz_line = all.get(begin + 1).copied().unwrap_or_default();
+    let ctikz_line = all.get(begin + 1).map_or("", |line| line.trim());
     let (with, without) = (style_code(&style, true).1, style_code(&style, false).1);
     if ctikz_line != ctikz_keys && ctikz_line != with && ctikz_line != without {
         return Err(ParseError::new(t(K::CtikzsetNotCanvas)).at(begin + 2));

@@ -285,6 +285,28 @@ fn is_hex(value: &str) -> bool {
     value.len() == 7 && value.starts_with('#') && value[1..].bytes().all(|b| b.is_ascii_hexdigit())
 }
 
+/// A line without the spaces Typst's code doesn't read: those outside strings, markup and maths.
+pub(crate) fn spaceless(line: &str) -> String {
+    let (mut quote, mut markup, mut maths, mut escaped) = (false, 0_u32, false, false);
+    let mut out = String::new();
+    for c in line.trim().trim_end_matches(';').chars() {
+        if c.is_whitespace() && !quote && markup == 0 && !maths {
+            continue;
+        }
+        out.push(c);
+        match c {
+            _ if escaped => escaped = false,
+            '\\' => escaped = true,
+            '"' => quote = !quote,
+            '[' if !quote => markup += 1,
+            ']' if !quote => markup = markup.saturating_sub(1),
+            '$' if !quote => maths = !maths,
+            _ => {}
+        }
+    }
+    out
+}
+
 /// A colour the code can write as it is: `#rrggbb`, or xcolor's own names with their mixes
 /// (`blue!15`, `red!30!yellow`); never a name xcolor alone doesn't have, or a word that's no colour.
 pub(crate) fn is_colour(value: &str) -> bool {

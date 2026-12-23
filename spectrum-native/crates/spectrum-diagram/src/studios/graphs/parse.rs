@@ -1,11 +1,13 @@
 //! A flowchart's TikZ read back onto the canvas (N21). Each line is read as a box or an arrow and
-//! then written again: only a line that comes back exactly as it was typed is taken as the
-//! drawing's, so nothing is ever quietly rewritten. Every other line is kept verbatim, after the
-//! element it followed.
+//! then written again: only a line that comes back as it was typed, spaces between its words aside,
+//! is taken as the drawing's, so nothing it says is ever quietly rewritten. Every other line is kept
+//! verbatim, after the element it followed.
 
 mod edge;
+mod spacing;
 
 use self::edge::read_edge;
+use self::spacing::spaced;
 use super::geometry::{MATHS_SHAPES, ROUND_SHAPES, drawing_order};
 use super::model::{CM_PER_UNIT, FlowBox, FlowModel, Side, box_json, link_json, new_shape, plain};
 use super::tikz::{AFTER, BEFORE, CLOSE, OPEN, box_lines, compass, hex_colour, num, text_of};
@@ -392,12 +394,15 @@ fn keep(raw: &mut Vec<RawBlock>, key: &str, line: &str) {
 }
 
 fn generated_command(line: &str) -> bool {
+    let line = line.trim_start();
     line.starts_with(r"\node") || line.starts_with(r"\draw")
 }
 
 /// Whether the picture has a box written the way this studio writes one.
 pub(super) fn looks_like_a_flowchart(picture: &str) -> bool {
-    let lines: Vec<_> = picture.lines().filter(|l| generated_command(l)).collect();
+    let lines = picture.lines().filter(|l| generated_command(l));
+    let lines: Vec<String> = lines.map(spaced).collect();
+    let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
     (0..lines.len()).any(|i| read_box(&lines[i..], None).is_some())
 }
 
@@ -427,16 +432,13 @@ pub(super) fn parse(picture: &str, current: Option<&Value>) -> Result<Parsed, Pa
     let mut model = FlowModel::default();
     let mut anchor = String::new();
     let body = &lines[open + 1..close];
-    let trimmed: Vec<_> = body
+    let (indices, written): (Vec<_>, Vec<_>) = body
         .iter()
-        .map(|line| line.trim_end_matches(['\n', '\r']))
-        .collect();
-    let (indices, candidates): (Vec<_>, Vec<_>) = trimmed
-        .iter()
-        .copied()
         .enumerate()
         .filter(|(_, line)| generated_command(line))
+        .map(|(i, line)| (i, spaced(line)))
         .unzip();
+    let candidates: Vec<&str> = written.iter().map(String::as_str).collect();
     let mut next = 0;
     let mut i = 0;
     while i < body.len() {
@@ -456,7 +458,7 @@ pub(super) fn parse(picture: &str, current: Option<&Value>) -> Result<Parsed, Pa
                 i = indices[next - 1] + 1;
                 continue;
             }
-            if let Some(read) = read_edge(trimmed[i], &model, current.as_ref()) {
+            if let Some(read) = read_edge(candidates[next], &model, current.as_ref()) {
                 anchor.clone_from(&read.id);
                 model.links.push(read);
             } else {

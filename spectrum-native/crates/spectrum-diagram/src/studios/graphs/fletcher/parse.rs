@@ -1,7 +1,7 @@
 //! A fletcher diagram read back onto the canvas: each line is read as a box or an arrow and then
-//! written again, and only a line that comes back exactly as it was typed is taken as the
-//! drawing's, so nothing is quietly rewritten. Every other line is kept verbatim after the element
-//! it followed (N21), as the TikZ parser does.
+//! written again, and only a line that comes back as it was typed, spaces between its words aside,
+//! is taken as the drawing's, so nothing it says is quietly rewritten. Every other line is kept
+//! verbatim after the element it followed (N21), as the TikZ parser does.
 
 mod node;
 mod pieces;
@@ -17,6 +17,7 @@ use super::{
 use crate::format::Drawing;
 use crate::i18n::t;
 use crate::studio::{Anchor, ParseError, Parsed, RawBlock};
+use crate::studios::kit::spaceless;
 use serde_json::json;
 use spectrum_ui::i18n::diagram::graphs::Key as K;
 
@@ -25,9 +26,9 @@ fn line_of(line: &str) -> &str {
     line.trim_end_matches(['\n', '\r'])
 }
 
-/// An element's own words, without the indent it sits at.
+/// An element's own words, without the indent it sits at or spaces after it.
 pub(super) fn element_line(line: &str) -> &str {
-    line_of(line).trim_start()
+    line_of(line).trim()
 }
 
 /// The fletcher version the picture's import line loads, so its boxes are read as they were
@@ -138,8 +139,8 @@ pub(super) fn reads_back(lines: &[String], group: &[&str]) -> bool {
     !lines.is_empty()
         && lines.len() <= group.len()
         && lines.iter().enumerate().all(|(i, line)| {
-            let written = element_line(group[i]);
-            written.strip_suffix(',').unwrap_or(written) == line
+            let written = spaceless(group[i]);
+            written.strip_suffix(',').unwrap_or(&written) == spaceless(line)
         })
 }
 
