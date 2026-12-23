@@ -411,7 +411,7 @@ pub async fn latex_to_typst(
         .cloned()
         .collect();
     let kept = ctx.files.iter().filter(|rel| keeps(rel, &docs));
-    let uncopied = copy_files(root, staging, kept);
+    let uncopied = copy_files(root, staging, &inline_inputs(root, doc, true), kept);
     ctx.notes.extend(uncopied);
     if !trim(&bib_text).is_empty() {
         write(staging, "refs.bib", format!("{}\n", trim(&bib_text)))?;

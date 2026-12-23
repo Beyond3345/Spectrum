@@ -452,7 +452,9 @@ pub async fn typst_to_latex(
         .tempdir()
         .map_err(ConvertError::work_folder)?;
     let kept = kept_files(&files, &project.bib_paths, &project.ctx.pictures);
-    let uncopied = copy_files(root, staging, kept);
+    let sources = project.files.iter().filter_map(|f| read_rel(root, &f.src));
+    let document = sources.collect::<Vec<_>>().join("\n");
+    let uncopied = copy_files(root, staging, &document, kept);
     project.ctx.notes.extend(uncopied);
     if !trim(&project.bib_text).is_empty() {
         let bib = format!("{}\n", trim(&project.bib_text));

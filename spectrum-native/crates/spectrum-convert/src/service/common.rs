@@ -2,6 +2,7 @@
 //! a preamble's commands, a .bib file's keys, where a snippet is, and the time. 2.8's
 //! `convertService.js`.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::LazyLock;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -153,12 +154,20 @@ pub(crate) fn bib_keys(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// Copies files the new project keeps, and notes each one that couldn't be.
+/// Copies files the new project keeps, and notes each one that couldn't be. A link may lead out of the
+/// project, to a folder its author never saw: of what is there only the files `document` names are copied.
 pub(crate) fn copy_files<'a>(
     root: &Path,
     staging: &Path,
+    document: &str,
     files: impl IntoIterator<Item = &'a String>,
 ) -> Vec<Note> {
+    let own = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+    let away = |rel: &str| {
+        safe_join(root, rel)
+            .and_then(|path| path.canonicalize().ok())
+            .is_some_and(|path| !path.starts_with(&own))
+    };
     let copy = |rel: &str| {
         let outside = || std::io::Error::from(std::io::ErrorKind::InvalidInput);
         let from = safe_join(root, rel).ok_or_else(outside)?;
@@ -168,17 +177,41 @@ pub(crate) fn copy_files<'a>(
         }
         std::fs::copy(from, to)
     };
-    files
-        .into_iter()
-        .filter_map(|rel| {
-            let error = copy(rel).err()?;
-            Some(Note::new(
+    let mut left = BTreeSet::new();
+    let mut notes = Vec::new();
+    for rel in files {
+        if away(rel) && !names(document, rel) {
+            // the link it was reached through
+            let ends = rel.match_indices('/').map(|(at, _)| at);
+            let link = ends.map(|at| &rel[..at]).find(|dir| away(dir));
+            left.insert(link.unwrap_or(rel));
+        } else if let Err(error) = copy(rel) {
+            notes.push(Note::new(
                 rel,
                 None,
                 format!("Spectrum couldn’t copy this file to the new project: {error}."),
-            ))
+            ));
+        }
+    }
+    notes.extend(left.into_iter().map(|link| {
+        Note::new(
+            link,
+            None,
+            "This is a link to a place outside the project. Only the files there that the document names were copied.",
+        )
+    }));
+    notes
+}
+
+/// Whether the document has the file's name, with or without its ending, as a whole name.
+fn names(document: &str, rel: &str) -> bool {
+    let stem = Path::new(rel).file_stem().and_then(|s| s.to_str());
+    stem.is_some_and(|stem| {
+        document.match_indices(stem).any(|(at, _)| {
+            document[..at].ends_with(['/', '{', '"', ','])
+                && document[at + stem.len()..].starts_with(['.', '}', '"', ','])
         })
-        .collect()
+    })
 }
 
 /// The line of snippet's first characters (60 at most, trimmed) in source, or None.

@@ -791,6 +791,12 @@ async fn an_oddly_named_file_and_a_linked_folder_do_not_stop_a_conversion() {
         |to: &Path, rel: &str| std::os::unix::fs::symlink(to, root.path().join(rel)).unwrap();
     link(away.path(), "figs");
     link(root.path(), "loop");
+    // private things beside a linked picture, and a folder the document doesn't use at all
+    let private = tempfile::tempdir().unwrap();
+    std::fs::write(away.path().join("bank.png"), "x").unwrap();
+    std::fs::write(private.path().join("id_rsa"), "x").unwrap();
+    link(private.path(), "keys");
+    link(&private.path().join("id_rsa"), "one.dat");
     link(Path::new("/nowhere/at/all"), "broken.txt");
     for main in ["main.typ", "main.tex"] {
         let made = converted_at(root.path(), main, &tools).await.unwrap();
@@ -804,6 +810,19 @@ async fn an_oddly_named_file_and_a_linked_folder_do_not_stop_a_conversion() {
         let note = made.result.notes.iter().find(|n| n.file == "broken.txt");
         assert!(note.is_some(), "{}", made.notes);
         assert!(!made.staging.path().join("loop").exists());
+        for (kept_out, link) in [
+            ("figs/bank.png", "figs"),
+            ("keys/id_rsa", "keys"),
+            ("one.dat", "one.dat"),
+        ] {
+            assert!(!made.staging.path().join(kept_out).exists(), "{kept_out}");
+            let note = made.result.notes.iter().find(|n| n.file == link);
+            assert!(
+                note.is_some_and(|n| n.text.contains("outside the project")),
+                "{link}: {}",
+                made.notes
+            );
+        }
     }
 }
 
