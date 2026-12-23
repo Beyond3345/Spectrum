@@ -43,13 +43,18 @@ pub struct Price {
 }
 
 impl Price {
-    /// What `usage` cost at this price (2.8's `costOf`): cached input at the cache price, the rest at full price.
+    /// What `usage` cost at this price: input read from the cache and input stored in it at their own prices, the
+    /// rest at full price (2.8's `costOf` left the storing out).
     #[allow(clippy::cast_precision_loss)]
     pub fn cost(&self, usage: &Usage) -> f64 {
         let cached = usage.cache_read.min(usage.input) as f64;
+        let stored = usage
+            .cache_write
+            .min(usage.input - usage.cache_read.min(usage.input)) as f64;
         let input = usage.input as f64;
-        ((input - cached) * self.input
+        ((input - cached - stored) * self.input
             + cached * self.cache_read.unwrap_or(self.input)
+            + stored * self.cache_write.unwrap_or(self.input)
             + usage.output as f64 * self.output)
             / 1e6
     }
@@ -311,6 +316,32 @@ impl PriceCache {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn input_stored_in_the_cache_has_its_own_price() {
+        let price = Price {
+            input: 4.,
+            output: 20.,
+            cache_read: Some(0.4),
+            cache_write: Some(5.),
+            context: None,
+        };
+        let usage = Usage {
+            input: 1_000_000,
+            output: 0,
+            cache_read: 500_000,
+            cache_write: 400_000,
+            cost: None,
+        };
+        // 100k at 4, 500k at 0.4 and 400k at 5 a million
+        assert!((price.cost(&usage) - 2.6).abs() < 1e-9);
+        // counts that don't add up never charge for more than the input there was
+        let odd = Usage {
+            cache_write: 900_000,
+            ..usage
+        };
+        assert!((price.cost(&odd) - 2.7).abs() < 1e-9);
+    }
 
     #[test]
     fn names_normalise_as_in_2_8() {

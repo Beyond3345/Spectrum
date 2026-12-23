@@ -152,8 +152,12 @@ fn same_secret(a: &str, b: &str) -> bool {
 
 async fn accept(listener: TcpListener, tools: Weak<OutsideTools>) {
     loop {
-        let Ok((stream, _)) = listener.accept().await else {
-            continue;
+        let stream = match listener.accept().await {
+            Ok((stream, _)) => stream,
+            Err(e) => {
+                crate::network::accept_failed(&e).await;
+                continue;
+            }
         };
         let Some(tools) = tools.upgrade() else {
             return;

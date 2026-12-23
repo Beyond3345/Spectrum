@@ -163,6 +163,12 @@ impl Gate {
     }
 }
 
+/// Waits before a listener asks again: with no file handles left `accept` fails at once, every time.
+pub(crate) async fn accept_failed(err: &std::io::Error) {
+    tracing::warn!(%err, "a connection couldn't be accepted");
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+}
+
 /// Opens a gate on a port of this computer the system picks.
 pub async fn open_gate(options: GateOptions) -> std::io::Result<Gate> {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
@@ -175,7 +181,13 @@ pub async fn open_gate(options: GateOptions) -> std::io::Result<Gate> {
         loop {
             tokio::select! {
                 accepted = listener.accept() => {
-                    let Ok((client, _)) = accepted else { continue };
+                    let client = match accepted {
+                        Ok((client, _)) => client,
+                        Err(e) => {
+                            accept_failed(&e).await;
+                            continue;
+                        }
+                    };
                     counter.fetch_add(1, Ordering::Relaxed);
                     let options = options.clone();
                     tunnels.spawn(async move {

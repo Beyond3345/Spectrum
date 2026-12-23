@@ -10,6 +10,9 @@ use serde_json::{Value, json};
 use super::registry::{MAX_READ, MAX_READ_LIMIT};
 use crate::workspace::{agent_hidden, safe_join};
 
+/// The largest file read into memory; a page of a bigger one would cost all of it, each time.
+const MAX_FILE: u64 = 32 * 1024 * 1024;
+
 /// A proposal the thread still holds open, which a turn goes on from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OpenDraft {
@@ -155,7 +158,14 @@ impl Proposals {
     }
 
     fn on_disk(&self, rel: &str) -> std::io::Result<String> {
-        std::fs::read_to_string(safe_join(&self.root, rel).map_err(std::io::Error::other)?)
+        let file = safe_join(&self.root, rel).map_err(std::io::Error::other)?;
+        if std::fs::metadata(&file)?.len() > MAX_FILE {
+            return Err(std::io::Error::other(format!(
+                "{rel} is over {} MB, too large to read. Find what you need in it with search_text.",
+                MAX_FILE / 1024 / 1024
+            )));
+        }
+        std::fs::read_to_string(file)
     }
 
     /// The file as the agent has it now.
@@ -175,21 +185,19 @@ impl Proposals {
         line: Option<usize>,
         limit: Option<usize>,
     ) -> Result<String, String> {
-        let chars: Vec<char> = self.current(rel)?.chars().collect();
+        let content = self.current(rel)?;
+        let count = content.chars().count();
         // a line to start at, as a search or a compile error names one
         let start = match line.filter(|l| *l > 0) {
-            Some(line) => chars
-                .iter()
-                .enumerate()
-                .filter(|(_, c)| **c == '\n')
-                .nth(line.saturating_sub(2))
-                .map_or(if line > 1 { chars.len() } else { 0 }, |(i, _)| {
-                    if line > 1 { i + 1 } else { 0 }
-                }),
+            Some(1) => 0,
+            Some(line) => content
+                .match_indices('\n')
+                .nth(line - 2)
+                .map_or(count, |(i, _)| content[..=i].chars().count()),
             None => offset.unwrap_or(0),
         };
-        let from = start.min(chars.len());
-        let to = chars.len().min(
+        let from = start.min(count);
+        let to = count.min(
             from + limit
                 .filter(|l| *l > 0)
                 .unwrap_or(MAX_READ)
@@ -198,17 +206,17 @@ impl Proposals {
         // read in order from the start, the file is whole once its end is reached
         let had = self.partial.get(rel).copied().unwrap_or(0);
         let seen = if from <= had { to.max(had) } else { had };
-        if seen < chars.len() {
+        if seen < count {
             self.partial.insert(rel.to_owned(), seen);
         } else {
             self.partial.remove(rel);
         }
-        let mut text: String = chars[from..to].iter().collect();
-        if to < chars.len() {
+        let mut text: String = content.chars().skip(from).take(to - from).collect();
+        if to < count {
             let _ = write!(
                 text,
                 "\n[Characters {from} to {to} of {}. Read on with read_file {{ path, offset: {to} }}. Until you have read it all, change this file with edit_file, not propose_patch.]",
-                chars.len()
+                count
             );
         }
         Ok(text)
@@ -377,4 +385,34 @@ fn copy_tree(from: &Path, to: &Path, prefix: &str) -> std::io::Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+
+    #[test]
+    fn a_page_is_cut_by_characters_and_a_huge_file_isnt_read() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.tex"), "一二\n三四\n五六").unwrap();
+        std::fs::File::create(dir.path().join("log.csv"))
+            .unwrap()
+            .set_len(MAX_FILE + 1)
+            .unwrap();
+        let mut p = Proposals::new(dir.path(), &[], HashMap::new(), false);
+        assert!(
+            p.read("a.tex", Some(1), None, Some(3))
+                .unwrap()
+                .starts_with("二\n三\n[")
+        );
+        assert_eq!(
+            p.read("a.tex", None, Some(1), None).unwrap(),
+            "一二\n三四\n五六"
+        );
+        assert_eq!(p.read("a.tex", None, Some(3), None).unwrap(), "五六");
+        assert_eq!(p.read("a.tex", None, Some(9), None).unwrap(), "");
+        let err = p.read("log.csv", Some(5), None, None).unwrap_err();
+        assert!(err.contains("search_text"), "{err}");
+    }
 }
