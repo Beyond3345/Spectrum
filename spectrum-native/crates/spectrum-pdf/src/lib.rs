@@ -40,4 +40,5 @@ pub use vectors::{PageMark, PagePath, PageVectors, PageWord, PathStep, PathStrok
 pub use view::{
     Accessory, CloseFind, Copy, Find, FirstPage, FitPage, FitWidth, LastPage, NextPage, NoteMark,
     PdfPanel, PdfPanelEvent, PreviousPage, SelectAll, SidebarTab, ZoomIn, ZoomOut, bind_keys,
+    drop_textures,
 };

@@ -796,9 +796,11 @@ impl PdfPanel {
     }
 }
 
-// A window under update is temporarily absent from App's window map. Defer until it is
-// back so page swaps, zoom and hides remove the images from that window's atlas too.
-fn drop_textures(images: Vec<Image>, cx: &mut gpui_kit::App) {
+/// Frees pictures no longer shown from the windows' atlases, which GPUI leaves to the app.
+///
+/// A window under update is temporarily absent from App's window map. Defer until it is
+/// back so page swaps, zoom and hides remove the images from that window's atlas too.
+pub fn drop_textures(images: Vec<Image>, cx: &mut gpui_kit::App) {
     if !images.is_empty() {
         cx.defer(move |cx| {
             for image in images {

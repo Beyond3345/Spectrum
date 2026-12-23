@@ -28,8 +28,8 @@ mod universe;
 use crate::actions::{GoUpFolder, NewProject, OpenProject, ShowCommandPalette, ToggleSidebar};
 use gpui_kit::{
     App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight,
-    IntoElement, ParentElement, Render, RenderImage, SharedString, Styled, Subscription, Window,
-    div, prelude::*, px,
+    IntoElement, ParentElement, Render, SharedString, Styled, Subscription, Window, div,
+    prelude::*, px,
 };
 pub use projects::{
     Item, Kind, ProjectCard, home_order, load_projects, new_project, new_project_in, newest_in,
@@ -66,9 +66,8 @@ use spectrum_ui::{
     show_notice, spectrum_mark,
 };
 use spectrum_ui::{tr, tr_fill};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 /// A folder as people say it: `~/Documents/Spectrum`, not the full home path.
 pub(crate) fn tilde(path: &Path) -> String {
@@ -105,7 +104,6 @@ pub struct HomeView {
     loaded: bool,
     search: Entity<InputState>,
     icon_size: Entity<SliderState>,
-    thumbs: HashMap<String, Arc<RenderImage>>,
     sheet: Option<sheets::Sheet>,
     /// The multi-selection (P11) and the item its ⇧-clicks run from.
     selected: Vec<folders::Item>,
@@ -185,7 +183,6 @@ impl HomeView {
             loaded: false,
             search,
             icon_size,
-            thumbs: HashMap::new(),
             sheet: None,
             selected: Vec::new(),
             anchor: None,
@@ -235,12 +232,13 @@ impl HomeView {
             }) else {
                 return;
             };
+            let shown = cx.update(|_, cx| thumbs::shown(cx)).unwrap_or_default();
             let thumbs = cx
                 .background_executor()
-                .spawn(thumbs::load_thumbnails(paths, projects))
+                .spawn(thumbs::load_thumbnails(paths, projects, shown))
                 .await;
-            let _ = this.update(cx, |this, cx| {
-                this.thumbs = thumbs.into_iter().collect();
+            let _ = this.update(cx, |_, cx| {
+                thumbs::show(thumbs, cx);
                 cx.notify();
             });
         })

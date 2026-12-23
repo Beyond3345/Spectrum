@@ -447,8 +447,8 @@ impl HomeView {
         #[allow(clippy::cast_possible_truncation)]
         let scale = self.prefs.icon_size.clamp(0.75, 2.) as f32;
         let width = 176. * scale;
-        let thumb: AnyElement = match self.thumbs.get(&p.id) {
-            Some(image) => img(ImageSource::Render(image.clone()))
+        let thumb: AnyElement = match super::thumbs::of(&p.id, cx) {
+            Some(image) => img(ImageSource::Render(image))
                 .size_full()
                 .object_fit(ObjectFit::Cover)
                 .into_any_element(),
