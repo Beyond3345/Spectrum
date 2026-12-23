@@ -173,7 +173,7 @@ impl Resolver {
                         e.crossref,
                         BOOK_TYPES
                             .iter()
-                            .map(|t| format!(",type:{t}"))
+                            .flat_map(|t| [",type:", t])
                             .collect::<String>()
                     ))
                     .await
