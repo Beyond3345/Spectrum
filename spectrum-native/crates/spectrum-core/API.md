@@ -46,7 +46,7 @@ the crate; the ledger links here.
   `clean_host(s)`, `host_allowed`, `gate_env(port)`.
 - `project::sweep_external_aux(root) -> SweepReport { moved, skipped: (rel, SkipReason) }` into `aux_dir(root)`
   (`.spectrum/tex-build`, migrating an old `.spectrum/aux`; a `.bbl` only in a project with a `.bib`, else it stays and a swept one comes back); `names::{sync_safe, is_reserved_device, NameProblem}`: the one check for file and folder names; `project::open_folder(registry, folder)`. `AppPaths::{setup_file, legacy_storage_file, network_file}`.
-- `keystore`: `KeyStore<S: SecretStore>` (`store_keys`, `with_keys`, `held_values`, `hold_values`),
+- `keystore`: `KeyStore<S: SecretStore>` (`store_keys`, `forget`, `with_keys`, `held_values`, `hold_values`),
   `SystemSecretStore::new(&AppPaths)` (Keychain / DPAPI), `key_ref`, `ref_id`.
 - `write_atomic(path, bytes)`: a temp file in the same folder, then a rename, keeping the file's permissions. A link
   at `path` is replaced, never followed (a cloned project can bring a link to anything): the default for every write.

@@ -490,7 +490,9 @@ impl SettingsView {
                         .disabled(block.is_some())
                         .on_click(cx.listener(move |this, _, _, cx| {
                             let conn = conn.clone();
+                            let before = super::rows::key_refs(&this.settings);
                             this.change(move |s| providers::disconnect(s, &conn), cx);
+                            super::rows::forget_keys(this, &before, cx);
                         }));
                         div()
                             .id(SharedString::from(format!("provider-off-tip-{ix}")))

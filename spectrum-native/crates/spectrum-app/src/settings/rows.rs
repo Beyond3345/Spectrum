@@ -36,6 +36,30 @@ pub(crate) fn key_refs(settings: &AppSettings) -> Vec<String> {
     out
 }
 
+/// The references in `before` that `after` no longer holds.
+pub(crate) fn dropped_refs(before: &[String], after: &[String]) -> Vec<String> {
+    let gone = before.iter().filter(|r| !after.contains(r));
+    gone.cloned().collect()
+}
+
+/// After Forget or Disconnect: the keys the settings named `before` and no longer name leave the keychain
+/// too, off the UI thread. Only their references went before, and the keys stayed for good.
+pub(crate) fn forget_keys(view: &SettingsView, before: &[String], cx: &mut Context<SettingsView>) {
+    let keep = key_refs(&view.settings);
+    let gone = dropped_refs(before, &keep);
+    if gone.is_empty() {
+        return;
+    }
+    let paths = view.paths.clone();
+    cx.background_spawn(async move {
+        let store = KeyStore::new(SystemSecretStore::new(&paths));
+        if let Err(err) = store.forget(&gone, &keep) {
+            tracing::warn!(%err, "a forgotten key is still in the keychain");
+        }
+    })
+    .detach();
+}
+
 /// Keeps `key` in the keychain (DPAPI on Windows) and returns its reference. Blocking: background only.
 pub(crate) fn store_key(paths: &AppPaths, key: &str, keep: &[String]) -> Result<String, CoreError> {
     let now = std::time::SystemTime::now()
@@ -321,7 +345,9 @@ pub(super) fn field_row(
                         )
                         .on_click(move |_, _, cx| {
                             let _ = this.update(cx, |v, cx| {
+                                let before = key_refs(&v.settings);
                                 v.change(move |s| set(s, String::new()), cx);
+                                forget_keys(v, &before, cx);
                                 v.refresh_fields();
                             });
                         }),
