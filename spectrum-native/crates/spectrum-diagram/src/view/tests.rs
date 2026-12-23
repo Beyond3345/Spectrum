@@ -1040,3 +1040,41 @@ fn a_flowcharts_colour_is_typed_in_the_inspector(cx: &mut TestAppContext) {
         "{code}"
     );
 }
+
+/// A starter of the gallery open on the canvas.
+fn starter<'a>(
+    cx: &'a mut TestAppContext,
+    root: &Path,
+    name: &str,
+) -> (Entity<ComposerView>, &'a mut VisualTestContext) {
+    let text = crate::catalogue::starter(name)
+        .and_then(crate::catalogue::Starter::file_text)
+        .unwrap();
+    std::fs::write(root.join("starter.tex"), text).unwrap();
+    let (view, _, cx) = composer(cx, root, Some("starter.tex"));
+    (view, cx)
+}
+
+#[gpui_kit::test]
+fn a_long_choice_keeps_its_chevron_and_a_long_command_stays_in_the_panel(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let (view, cx) = starter(cx, dir.path(), "gate");
+    let long = "Hinge at the top edge (A), stop at the bottom (B)";
+    let panel = cx.debug_bounds("composer-inspector").unwrap();
+    let chevron = cx.debug_bounds("chevron-field-hinge").expect(long);
+    assert!(chevron.right() < panel.right(), "{chevron:?} in {panel:?}");
+    drop(view);
+
+    let (view, cx) = starter(cx, dir.path(), "vector-projections");
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            let editor = view.editor().unwrap();
+            let all: Vec<String> = editor.scene.items.iter().map(|i| i.id.clone()).collect();
+            view.select(&all, cx);
+        });
+    });
+    cx.run_until_parked();
+    let panel = cx.debug_bounds("composer-inspector").unwrap();
+    let button = cx.debug_bounds("command-mirror:x").unwrap();
+    assert!(button.right() < panel.right(), "{button:?} in {panel:?}");
+}

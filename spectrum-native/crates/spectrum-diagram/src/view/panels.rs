@@ -462,9 +462,12 @@ impl ComposerView {
                 div()
                     .w_full()
                     .text_center()
-                    .truncate()
+                    // what tells two parts apart is often the end of the name
+                    .line_clamp(2)
+                    .text_ellipsis()
                     .child(part.label.clone()),
             )
+            .tooltip(spectrum_ui::tip(part.label.clone()))
             .on_click(cx.listener(move |this, _, _, cx| this.pick_tool(&tool, cx)))
             .into_any_element()
     }
@@ -702,9 +705,10 @@ impl ComposerView {
                 None => command.label.clone(),
             };
             let id = command.id.clone();
+            let name = format!("command-{id}");
             tag_button(
                 theme,
-                SharedString::from(format!("command-{}", command.id)),
+                SharedString::from(name.clone()),
                 label,
                 false,
                 cx.listener(move |this, _, window, cx| {
@@ -712,6 +716,9 @@ impl ComposerView {
                     this.run_command(&id, window, cx);
                 }),
             )
+            // a long one takes a second line
+            .max_w_full()
+            .debug_selector(|| name)
         });
         // a plot's axes are picked for their fields, and can't go
         let shown = editor.session.studio().zip(editor.session.drawing());
@@ -1126,6 +1133,7 @@ impl ComposerView {
             .text;
         let mut panel = div()
             .id("composer-inspector")
+            .debug_selector(|| "composer-inspector".into())
             .w(px(INSPECTOR_WIDTH))
             .flex_none()
             .h_full()
