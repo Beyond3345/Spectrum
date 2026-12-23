@@ -857,6 +857,24 @@ fn recompile_all_builds_every_document(cx: &mut TestAppContext) {
     }
 }
 
+/// workspace-19: Stop before the engine has started.
+#[gpui_kit::test]
+fn stop_ends_a_compile_that_is_still_being_prepared(cx: &mut TestAppContext) {
+    let mut t = open(&[("a.tex", FOREVER)], cx);
+    if !use_tex(&mut t) {
+        return;
+    }
+    t.update(|w, window, cx| {
+        w.compile(true, window, cx);
+        w.stop_compile(cx);
+    });
+    t.wait("the stop", |w, _| {
+        !w.is_compiling()
+            && w.last_compile()
+                .is_some_and(|l| l.status == spectrum_compile::CompileStatus::Stopped)
+    });
+}
+
 /// workspace-08: a mistake in the first document, and the user goes to it.
 #[gpui_kit::test]
 fn going_to_a_mistake_forgets_the_rest_of_recompile_all(cx: &mut TestAppContext) {

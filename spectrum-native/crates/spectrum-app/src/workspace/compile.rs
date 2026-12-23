@@ -9,7 +9,7 @@ use crate::runtime::spawn_tokio;
 use crate::shell::Paths;
 use futures::FutureExt as _;
 use futures::future::Shared;
-use gpui_kit::{App, Context, Global, Task, Window};
+use gpui_kit::{App, AppContext as _, AsyncApp, Context, Global, Task, WeakEntity, Window};
 use spectrum_compile::{
     BibTool, CompileEvent, CompileOutcome, CompileRequest, CompileStatus, Diagnostic,
     EngineManifest, Engines, LatexEngine, MarkdownEngine, Runner, Severity, Toolchain, Trust,
@@ -501,6 +501,8 @@ impl WorkspaceView {
         let saved = self.save_all(window, cx);
         let toolchain = toolchain(cx);
         let runner = self.runner.clone();
+        // from here on Stop finds it, while its files are saved and the engines looked for as well
+        let begun = runner.begin();
         let store = self.synctex.clone();
         let tex_folder = self.settings.tex_folder.clone();
         let paths = cx.try_global::<Paths>().map(|p| p.0.clone());
@@ -514,34 +516,25 @@ impl WorkspaceView {
             // a project from before 2.1: its diagrams and images go to the new folders first (CE52)
             let moved = cx.background_executor().spawn(layout).await;
             let _ = this.update_in(cx, |this, window, cx| this.layout_moved(moved, window, cx));
-            let Some(toolchain) = toolchain.await else {
+            let ready = tokio::select! {
+                found = toolchain => Some(found),
+                () = begun.cancelled() => None,
+            };
+            let Some(toolchain) = ready else {
+                let stopped = CompileOutcome::stopped(plain.engine.name(), String::new());
                 let _ = this.update_in(cx, |this, window, cx| {
-                    this.compiling = false;
-                    let notice = UserNotice::new(
-                        tr(cx, K::CmCouldntCompile),
-                        tr(cx, spectrum_i18n::settings::Key::EnginesUnreadable),
-                    );
-                    show_notice(window, cx, &notice, Tone::Error);
-                    cx.notify();
+                    this.compiled(id, &job_main, stopped, auto, window, cx);
                 });
                 return;
             };
-            let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<CompileEvent>();
-            let pump_to = this.clone();
-            let pump = cx.spawn(async move |cx| {
-                // a chatty engine prints thousands of lines: one redraw for each batch
-                while let Some(first) = rx.recv().await {
-                    let mut batch = vec![first];
-                    while batch.len() < 256
-                        && let Ok(next) = rx.try_recv()
-                    {
-                        batch.push(next);
-                    }
-                    let sent = pump_to.update(cx, |this, cx| this.compile_events(id, batch, cx));
-                    if sent.is_err() {
-                        break;
-                    }
-                }
+            let Some(toolchain) = toolchain else {
+                let _ = this.update_in(cx, Self::engines_unreadable);
+                return;
+            };
+            let (tx, rx) = tokio::sync::mpsc::unbounded_channel::<CompileEvent>();
+            let pump = cx.spawn({
+                let this = this.clone();
+                async move |cx| Self::pump_events(this, id, rx, cx).await
             });
             let outcome = spawn_tokio(async move {
                 let mut request = plain;
@@ -565,8 +558,13 @@ impl WorkspaceView {
                         return CompileOutcome::refused(request.engine.name(), error);
                     }
                 };
-                let mermaid = draw_markdown_mermaid(&request).await;
-                let mut outcome = runner.compile(&tools, &request, Some(tx)).await;
+                let mermaid = tokio::select! {
+                    drawn = draw_markdown_mermaid(&request) => drawn,
+                    () = begun.cancelled() => Vec::new(),
+                };
+                let mut outcome = runner
+                    .compile_begun(begun, &tools, &request, Some(tx))
+                    .await;
                 outcome.diagnostics.extend(mermaid);
                 // SyncTeX's file is kept before any jump can ask for it
                 if let (Some(store), Some(built)) = (&store, &outcome.synctex) {
@@ -598,6 +596,38 @@ impl WorkspaceView {
         self.recompile_queue.clear();
         self.runner.cancel();
         cx.notify();
+    }
+
+    fn engines_unreadable(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.compiling = false;
+        let notice = UserNotice::new(
+            tr(cx, K::CmCouldntCompile),
+            tr(cx, spectrum_i18n::settings::Key::EnginesUnreadable),
+        );
+        show_notice(window, cx, &notice, Tone::Error);
+        cx.notify();
+    }
+
+    /// Hands a compile's events to the workspace as they come.
+    async fn pump_events(
+        this: WeakEntity<Self>,
+        id: u64,
+        mut rx: tokio::sync::mpsc::UnboundedReceiver<CompileEvent>,
+        cx: &mut AsyncApp,
+    ) {
+        // a chatty engine prints thousands of lines: one redraw for each batch
+        while let Some(first) = rx.recv().await {
+            let mut batch = vec![first];
+            while batch.len() < 256
+                && let Ok(next) = rx.try_recv()
+            {
+                batch.push(next);
+            }
+            let sent = this.update(cx, |this, cx| this.compile_events(id, batch, cx));
+            if sent.is_err() {
+                break;
+            }
+        }
     }
 
     fn compile_events(&mut self, id: u64, events: Vec<CompileEvent>, cx: &mut Context<Self>) {

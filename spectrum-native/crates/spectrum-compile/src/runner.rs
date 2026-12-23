@@ -324,7 +324,7 @@ impl CompileOutcome {
         Self::failed(engine, error, String::new())
     }
 
-    fn stopped(engine: &str, log: String) -> Self {
+    pub fn stopped(engine: &str, log: String) -> Self {
         Self {
             status: CompileStatus::Stopped,
             ..Self::failed(engine, notice_text(K::CompileStopped), log)
@@ -385,6 +385,13 @@ impl Runner {
         request: &CompileRequest,
         events: Option<mpsc::UnboundedSender<CompileEvent>>,
     ) -> CompileOutcome {
+        let token = self.begin();
+        self.compile_begun(token, toolchain, request, events).await
+    }
+
+    /// The compile about to be prepared, for [`Runner::compile_begun`]: [`Runner::cancel`] and a newer compile
+    /// stop it from here on. The one running is cancelled.
+    pub fn begin(&self) -> CancelToken {
         let token = CancelToken::new();
         if let Some(old) = self.lock().replace(token.clone()) {
             old.cancel();
@@ -393,6 +400,17 @@ impl Runner {
         if self.closed.is_cancelled() {
             token.cancel();
         }
+        token
+    }
+
+    /// Runs the compile `token` stands for ([`Runner::begin`]).
+    pub async fn compile_begun(
+        &self,
+        token: CancelToken,
+        toolchain: &Toolchain,
+        request: &CompileRequest,
+        events: Option<mpsc::UnboundedSender<CompileEvent>>,
+    ) -> CompileOutcome {
         let _slot = self.slot.lock().await;
         let outcome = compile(toolchain, request, events, &token).await;
         // a later compile may have put its own token there already
