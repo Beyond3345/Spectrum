@@ -31,7 +31,9 @@ the crate; the ledger links here.
   the inspector's foot: Structures' "Live solver: …"), `copy` / `paste` / `remove`, `keeps_differences()` (`true`
   when its raw blocks are `kit::handwork`'s difference from the picture the drawing writes: the frame then moves them
   onto the new picture at every canvas change, so a line changed by hand follows the drawing's line and keeps what
-  was typed into it). Every method is pure; the frame does the rest.
+  was typed into it), `settle(before, &mut after, &mut raw) -> Vec<(old id, new id)>` (called after every canvas change
+  while there are raw blocks, for a studio whose blocks follow its own anchors: Graphs gives a new box a name the kept
+  lines don't use and drops their arrows to a box that has gone). Every method is pure; the frame does the rest.
   `Field { id, label, kind: FieldKind::{Text, Value, Number, Choice, Toggle}, value: FieldValue }`: names and letters
   are `Text` fields (editable, their defaults from `ComposerDefaults::from_settings`), typed values are `Value`
   (siunitx by default). `Studios::{new, get, for_drawing, recognise}`, `frame_version(drawing)`, `StudioId::{name,
@@ -63,7 +65,7 @@ the crate; the ledger links here.
   presets `mohr`, `gate`, `manometer`, `tank`, `floating` on its Mohr's Circle and Fluid Statics sub-tabs) and
   `studios::maths::Maths` (2.8's `vectors` mode, and the Form presets `conic`, `transformation` on Conics & Warp; Venn
   and `tikz-cd` are 9e's). Shared, crate-private: `studios::kit` (numbers as 2.8's JavaScript wrote them, `jsmath`'s
-  V8 `hypot` and `atan2`, colours, `labels` kept clear of the drawing, `handwork`: typed code kept as a diff from a
+  V8 `hypot` and `atan2`, colours, `label_tex` / `label_text`: every label written into TeX and read back, `labels` kept clear of the drawing, `handwork`: typed code kept as a diff from a
   computed picture) and `studios::form` (the Form frame a studio hands a `form` drawing to). 9c may reuse `kit`.
 - `Session::file_text()` of a file nothing has changed since it was opened is that file's own text.
 - 9d's fixtures, written by 2.8's own code (`tests/fixtures/dump/*.ts`, `node build.mjs <name>` there):
@@ -115,7 +117,8 @@ the crate; the ledger links here.
     shape_of) -> Option<Vec<String>>`, `flattened(model, shape_of) -> Option<CircuitModel>` (blocks taken apart,
     depth first), `next_name(model)`. CircuiTikZ writes a block as `\tikzset{spectrum/subcircuit/<name>/.pic={`
     with `\coordinate (-pin)` for each pin, and an instance as `\pic (S1) at (x,y) {spectrum/subcircuit/<name>};`;
-    its pins are `(S1-pin)`.
+    its pins are `(S1-pin)`. A turned or flipped instance is that line in a scope that defines the block's pic again
+    from its turned parts, so labels stay readable.
   - `studios::circuits::typst`: the drawing as Zap (`@preview/zap`) + CeTZ Typst code, and its reader.
     `zap_for(typst_version) -> "0.6.0" | "0.4.0"` (from each release's `typst.toml` compiler; 0.6 needs Typst 0.14,
     0.4 Typst 0.13), `code(model, raw, typst_version) -> Result<DiagramCode, StudioError>` (the whole Typst picture,

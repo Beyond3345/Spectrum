@@ -762,6 +762,13 @@ fn in_block(model: &CircuitModel, key: &str) -> bool {
     name.is_some_and(|name| model.subcircuits.iter().any(|def| def.name == name))
 }
 
+fn annotation_line(a: &Annotation) -> Line<'_> {
+    Line {
+        after: &a.id,
+        text: annotate::code(a),
+    }
+}
+
 /// The circuit as code. `raw`: lines [`super::parse`] kept, put back after the element each
 /// followed (`""`: before every element; an element that has gone: at the end).
 pub fn circuit_code(model: &CircuitModel, style: CircuitStyle, raw: &[RawBlock]) -> DiagramCode {
@@ -770,18 +777,13 @@ pub fn circuit_code(model: &CircuitModel, style: CircuitStyle, raw: &[RawBlock])
     let signs = has_signs(model, &writer.style);
     let (picture, ctikz) = style_code(&writer.style, signs);
     let (definitions, used_sets) = writer.definitions();
-    let annotations: Vec<&Annotation> = model
+    let (behind, over): (Vec<&Annotation>, Vec<&Annotation>) = model
         .annotations()
         .filter(|a| !a.points.is_empty())
-        .collect();
+        .partition(|a| annotate::is_behind(a));
     let mut lines: Vec<Line> = Vec::new();
     // a liquid or solid fill first, behind the parts drawn in it
-    for a in annotations.iter().filter(|a| annotate::is_behind(a)) {
-        lines.push(Line {
-            after: &a.id,
-            text: annotate::code(a),
-        });
-    }
+    lines.extend(behind.into_iter().map(annotation_line));
     // nodes first, so wires and parts can reach their anchors
     for el in &model.elements {
         if let Element::Node(node) = el {
@@ -825,12 +827,7 @@ pub fn circuit_code(model: &CircuitModel, style: CircuitStyle, raw: &[RawBlock])
         });
     }
     // annotations last, over the circuit
-    for a in annotations.iter().filter(|a| !annotate::is_behind(a)) {
-        lines.push(Line {
-            after: &a.id,
-            text: annotate::code(a),
-        });
-    }
+    lines.extend(over.into_iter().map(annotation_line));
 
     let kept = |key: &str| -> Vec<String> {
         raw.iter()

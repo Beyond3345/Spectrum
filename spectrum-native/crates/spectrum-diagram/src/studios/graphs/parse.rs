@@ -251,7 +251,7 @@ fn read_box(lines: &[&str], current: Option<&FlowModel>) -> Option<(FlowBox, usi
             b.shape = shape.into();
             b.dir = dir;
             if shape == "gain" {
-                b.text = strip_maths(written).to_owned();
+                strip_maths(written).clone_into(&mut b.text);
             }
             b.stroke = colour("draw=");
             b.fill = colour("fill=");

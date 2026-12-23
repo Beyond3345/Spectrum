@@ -223,14 +223,13 @@ fn mirrored(path: &mut PathPart) {
     if let Some(mark) = path.label.as_mut().filter(|_| label) {
         mark.side = (mark.side.as_deref() != Some("_")).then(|| "_".to_owned());
     }
-    for mark in [&mut path.voltage, &mut path.current, &mut path.flow] {
-        if let Some(mark) = mark {
-            mark.side = match mark.side.as_deref() {
-                Some("^") => Some("_".to_owned()),
-                Some("_") => Some("^".to_owned()),
-                _ => mark.side.take(),
-            };
-        }
+    let marks = [&mut path.voltage, &mut path.current, &mut path.flow];
+    for mark in marks.into_iter().flatten() {
+        mark.side = match mark.side.as_deref() {
+            Some("^") => Some("_".to_owned()),
+            Some("_") => Some("^".to_owned()),
+            _ => mark.side.take(),
+        };
     }
 }
 
