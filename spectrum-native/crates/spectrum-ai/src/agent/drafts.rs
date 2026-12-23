@@ -215,8 +215,7 @@ impl Proposals {
         if to < count {
             let _ = write!(
                 text,
-                "\n[Characters {from} to {to} of {}. Read on with read_file {{ path, offset: {to} }}. Until you have read it all, change this file with edit_file, not propose_patch.]",
-                count
+                "\n[Characters {from} to {to} of {count}. Read on with read_file {{ path, offset: {to} }}. Until you have read it all, change this file with edit_file, not propose_patch.]"
             );
         }
         Ok(text)

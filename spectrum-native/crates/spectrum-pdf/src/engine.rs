@@ -410,26 +410,7 @@ fn actor(library: &Path, queue: &Receiver<Job>, ready: oneshot::Sender<Result<()
     let mut next = 0;
     // a search reads its document a page at a time, while nothing else is asked for
     let mut searches: VecDeque<Search> = VecDeque::new();
-    loop {
-        let job = if let Some(search) = searches.front_mut() {
-            match queue.try_recv() {
-                Ok(job) => job,
-                Err(TryRecvError::Disconnected) => return,
-                Err(TryRecvError::Empty) => {
-                    if search.step(&docs)
-                        && let Some(done) = searches.pop_front()
-                    {
-                        done.answer();
-                    }
-                    continue;
-                }
-            }
-        } else {
-            match queue.recv() {
-                Ok(job) => job,
-                Err(_) => return,
-            }
-        };
+    while let Some(job) = next_job(queue, &mut searches, &docs) {
         match job {
             Job::Open {
                 path,
@@ -520,6 +501,28 @@ fn actor(library: &Path, queue: &Receiver<Job>, ready: oneshot::Sender<Result<()
             }
         }
     }
+}
+
+/// The next job, reading on in the first search while none is waiting; `None` when every handle is gone.
+fn next_job(
+    queue: &Receiver<Job>,
+    searches: &mut VecDeque<Search>,
+    docs: &HashMap<DocId, PdfDocument<'_>>,
+) -> Option<Job> {
+    while let Some(search) = searches.front_mut() {
+        match queue.try_recv() {
+            Ok(job) => return Some(job),
+            Err(TryRecvError::Disconnected) => return None,
+            Err(TryRecvError::Empty) => {
+                if search.step(docs)
+                    && let Some(done) = searches.pop_front()
+                {
+                    done.answer();
+                }
+            }
+        }
+    }
+    queue.recv().ok()
 }
 
 /// A search under way: the page it reads next and what it has found.

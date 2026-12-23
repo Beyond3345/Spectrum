@@ -653,6 +653,44 @@ impl WorkspaceView {
         }
     }
 
+    /// The preview, the open file, or what there is instead.
+    fn editor_body(&self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> AnyElement {
+        if let Some(preview) = &self.preview {
+            self.preview_pane(preview, theme, cx)
+        } else if let Some(doc) = self.active() {
+            div()
+                .id("editor-area")
+                .size_full()
+                // a double-click (2.8) or Cmd/Ctrl-click shows the line in the PDF; the editor
+                // has moved the cursor there by the time this runs
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|_, event: &MouseDownEvent, window, cx| {
+                        if event.click_count == 2 || event.modifiers.secondary(cx) {
+                            cx.defer_in(window, Self::show_in_pdf);
+                        }
+                    }),
+                )
+                .child(doc.editor.clone())
+                .context_menu(self.editor_menu(doc, cx))
+                .into_any_element()
+        } else {
+            let title = self.open_file.as_ref().map_or_else(
+                || tr(cx, K::NoFileOpen).to_owned(),
+                |f| f.to_string_lossy().replace('\\', "/"),
+            );
+            let line = tr(
+                cx,
+                if self.open_file.is_some() {
+                    K::Opening
+                } else {
+                    K::ChooseAFile
+                },
+            );
+            slot(theme, SpectrumIcon::FileText, title, line).into_any_element()
+        }
+    }
+
     pub(super) fn editor_pane(
         &self,
         theme: &SpectrumTheme,
@@ -667,6 +705,7 @@ impl WorkspaceView {
         .into_iter()
         .flatten()
         .collect();
+        let body = self.editor_body(theme, cx);
         let tools_open = self.tools_open;
         let assistant_open = self.assistant_open();
         let insights_open = self.insights_open();
@@ -721,40 +760,6 @@ impl WorkspaceView {
             )
         };
         let (warm, cool) = TOOLBAR.split_at(5);
-        let body = if let Some(preview) = &self.preview {
-            self.preview_pane(preview, theme, cx)
-        } else if let Some(doc) = self.active() {
-            div()
-                .id("editor-area")
-                .size_full()
-                // a double-click (2.8) or Cmd/Ctrl-click shows the line in the PDF; the editor
-                // has moved the cursor there by the time this runs
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(|_, event: &MouseDownEvent, window, cx| {
-                        if event.click_count == 2 || event.modifiers.secondary(cx) {
-                            cx.defer_in(window, Self::show_in_pdf);
-                        }
-                    }),
-                )
-                .child(doc.editor.clone())
-                .context_menu(self.editor_menu(doc, cx))
-                .into_any_element()
-        } else {
-            let title = self.open_file.as_ref().map_or_else(
-                || tr(cx, K::NoFileOpen).to_owned(),
-                |f| f.to_string_lossy().replace('\\', "/"),
-            );
-            let line = tr(
-                cx,
-                if self.open_file.is_some() {
-                    K::Opening
-                } else {
-                    K::ChooseAFile
-                },
-            );
-            slot(theme, SpectrumIcon::FileText, title, line).into_any_element()
-        };
         panel(theme)
             .size_full()
             .flex()

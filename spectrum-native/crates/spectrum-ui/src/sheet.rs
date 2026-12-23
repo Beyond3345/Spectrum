@@ -546,9 +546,7 @@ mod tests {
         }
     }
 
-    fn buttons<'a>(
-        cx: &'a mut TestAppContext,
-    ) -> (gpui_kit::Entity<Buttons>, &'a mut VisualTestContext) {
+    fn buttons(cx: &mut TestAppContext) -> (gpui_kit::Entity<Buttons>, &mut VisualTestContext) {
         cx.update(|cx| {
             gpui_kit::init(cx);
             cx.set_global(SpectrumTheme::new(

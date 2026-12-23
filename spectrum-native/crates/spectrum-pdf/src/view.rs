@@ -885,20 +885,9 @@ impl Render for PdfPanel {
         .size_full();
 
         let mut pages = Vec::new();
-        let locale = spectrum_ui::locale(cx);
-        let message = match (&self.engine, &self.shown) {
-            (Err(e), _) => Some(e.message(locale)),
-            (Ok(_), None) => self.error.as_ref().map(|e| e.message(locale)),
-            (Ok(_), Some(_)) => None,
-        };
-        let empty = (self.shown.is_none() && message.is_none()).then(|| {
-            let inside = match self.empty.clone() {
-                Some(draw) => draw(window, cx),
-                None => spectrum_ui::tr(cx, spectrum_ui::i18n::pdf::Key::CompileToSee)
-                    .into_any_element(),
-            };
-            message_box(inside, &theme)
-        });
+        let message = self.what_went_wrong(cx);
+        let empty = (self.shown.is_none() && message.is_none())
+            .then(|| message_box(self.nothing_open(window, cx), &theme));
         if let Some(mut doc) = self.shown.clone()
             && self.viewport.size.width > px(0.)
         {
@@ -997,6 +986,25 @@ impl Render for PdfPanel {
 }
 
 impl PdfPanel {
+    fn what_went_wrong(&self, cx: &App) -> Option<String> {
+        let locale = spectrum_ui::locale(cx);
+        match (&self.engine, &self.shown) {
+            (Err(e), _) => Some(e.message(locale)),
+            (Ok(_), None) => self.error.as_ref().map(|e| e.message(locale)),
+            (Ok(_), Some(_)) => None,
+        }
+    }
+
+    /// What the pane says with no PDF open.
+    fn nothing_open(&self, window: &mut Window, cx: &mut App) -> AnyElement {
+        match self.empty.clone() {
+            Some(draw) => draw(window, cx),
+            None => {
+                spectrum_ui::tr(cx, spectrum_ui::i18n::pdf::Key::CompileToSee).into_any_element()
+            }
+        }
+    }
+
     /// The pages in view: paper, then any tiles held for them (other scales or colours first,
     /// stretched), then this scale's tiles on top.
     #[allow(clippy::many_single_char_names)]

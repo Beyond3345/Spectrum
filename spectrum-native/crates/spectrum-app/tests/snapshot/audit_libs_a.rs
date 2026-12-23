@@ -33,9 +33,9 @@ pub(super) fn screens(cx: &mut VisualTestAppContext, paths: &AppPaths, dir: &Pat
             })
             .unwrap();
             save(cx, window, &name("message"));
-            cx.update(|cx| workspace.update(cx, |w, cx| w.toggle_compile_menu(cx)));
+            cx.update(|cx| workspace.update(cx, spectrum_app::workspace::WorkspaceView::toggle_compile_menu));
             save(cx, window, &name("message-menu"));
-            cx.update(|cx| workspace.update(cx, |w, cx| w.toggle_compile_menu(cx)));
+            cx.update(|cx| workspace.update(cx, spectrum_app::workspace::WorkspaceView::toggle_compile_menu));
             // the keys' ring, on the PDF pane's Compile
             cx.update_window(window.into(), |_, window, cx| {
                 window.activate_window();

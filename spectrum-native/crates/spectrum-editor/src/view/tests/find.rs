@@ -188,7 +188,7 @@ fn the_keys_reach_the_bars_buttons_after_its_fields(cx: &mut TestAppContext) {
     cx.simulate_input("DOMAIN");
     cx.run_until_parked();
     assert_eq!(matches(&view, cx).0, 3);
-    let next = |cx: &mut VisualTestContext| cx.update(|window, cx| window.focus_next(cx));
+    let next = |cx: &mut VisualTestContext| cx.update(gpui::Window::focus_next);
     next(cx);
     cx.simulate_input("range");
     next(cx);

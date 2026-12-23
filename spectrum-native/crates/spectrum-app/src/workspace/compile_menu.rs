@@ -562,7 +562,8 @@ impl WorkspaceView {
                 });
             };
             cx.defer(move |cx| aside(MENU_WIDTH + 20., cx));
-            cx.on_release(move |_, cx| aside(NOTICE_RIGHT, cx)).detach();
+            cx.on_release(move |(), cx| aside(NOTICE_RIGHT, cx))
+                .detach();
         });
         card(theme)
             .id("compile-menu-card")

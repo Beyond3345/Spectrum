@@ -177,6 +177,23 @@ impl FindBar {
         }
     }
 
+    fn count(&self, theme: &SpectrumTheme, cx: &App) -> gpui::Div {
+        let status = &self.status;
+        let found = status.error.is_none() && (status.total > 0 || status.replaced.is_some());
+        div()
+            .flex_none()
+            .min_w(px(72.))
+            .whitespace_nowrap()
+            .text_size(px(11.))
+            .text_right()
+            .text_color(if found {
+                theme.text_secondary
+            } else {
+                theme.text_tertiary
+            })
+            .child(self.count_label(cx))
+    }
+
     /// The language changed while the bar is open: the fields' hints follow it.
     fn follow_language(&self, window: &mut Window, cx: &mut Context<Self>) {
         for (input, key) in [(&self.find, T::FindField), (&self.replace, T::Replace)] {
@@ -321,8 +338,6 @@ impl Render for FindBar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<SpectrumTheme>().clone();
         self.follow_language(window, cx);
-        let count = self.count_label(cx);
-        let failed = self.status.error.is_some() || self.status.total == 0;
         let find_row = div()
             .flex()
             .flex_wrap()
@@ -361,20 +376,7 @@ impl Render for FindBar {
                 cx,
                 |b| b.regex = !b.regex,
             ))
-            .child(
-                div()
-                    .flex_none()
-                    .min_w(px(72.))
-                    .whitespace_nowrap()
-                    .text_size(px(11.))
-                    .text_right()
-                    .text_color(if failed {
-                        theme.text_tertiary
-                    } else {
-                        theme.text_secondary
-                    })
-                    .child(count),
-            )
+            .child(self.count(&theme, cx))
             .child(
                 icon_button(
                     "find-previous",
