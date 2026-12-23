@@ -7,6 +7,9 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
     match key {
         Key::LocalAgents => Some("本地代理程式"),
         Key::NoLocalAgent => Some("尚未設定本地代理程式"),
+        Key::WindowsOpenCode => Some(
+            "OpenCode 2 會在自行選擇的連接埠上啟動本地伺服器，而 Windows 的隔離不會開放這個連接埠。它在 Mac 上可以使用。",
+        ),
         Key::OneFileChangedInProject => Some("已在你的項目中變更 1 個檔案：{files}"),
         Key::FilesChangedInProject => Some("已在你的項目中變更 {n} 個檔案：{files}"),
         Key::LocalAgentsTab => Some("本地代理程式"),
