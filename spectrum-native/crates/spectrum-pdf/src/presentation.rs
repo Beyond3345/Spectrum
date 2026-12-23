@@ -4,12 +4,12 @@
 //! leaving the PDF pane at the page reached. The page before stays until the next is drawn.
 
 use crate::colour::PageColour;
-use crate::engine::{PdfDoc, PdfEngine, PixelRect, RenderRequest, page_pixels};
-use crate::view::{Image, PdfPanel, to_image};
+use crate::engine::{DocId, PdfDoc, PdfEngine, PixelRect, RenderRequest, page_pixels};
+use crate::view::{Image, PdfPanel, PdfPanelEvent, to_image};
 use gpui_kit::{
     App, AppContext, Bounds, Context, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent,
-    MouseButton, ParentElement, Render, Styled, Task, WeakEntity, Window, WindowBounds,
-    WindowOptions, canvas, div, img, px,
+    MouseButton, ParentElement, Render, Styled, Subscription, Task, WeakEntity, Window,
+    WindowBounds, WindowOptions, canvas, div, img, px,
 };
 use std::path::PathBuf;
 
@@ -44,18 +44,25 @@ fn moved(page: usize, count: usize, by: Move) -> usize {
     }
 }
 
+/// A page (0-based) of a PDF at a size in pixels.
+type Want = (DocId, usize, (u32, u32));
+
 pub struct PresentationView {
     focus: FocusHandle,
     engine: Option<PdfEngine>,
+    path: PathBuf,
     doc: Option<PdfDoc>,
     page: usize,
     colour: PageColour,
-    /// The page drawn, its image and the window size it was drawn for.
-    shown: Option<(usize, Image, (u32, u32))>,
-    drawing: Option<(usize, (u32, u32))>,
+    /// The page drawn and its image.
+    shown: Option<(Want, Image)>,
+    drawing: Option<Want>,
+    /// What couldn't be drawn, not asked for again until something changes.
+    failed: Option<Want>,
     size: Bounds<gpui_kit::Pixels>,
     panel: WeakEntity<PdfPanel>,
-    _tasks: Vec<Task<()>>,
+    opening: Option<Task<()>>,
+    _subscriptions: Vec<Subscription>,
     render_task: Option<Task<()>>,
 }
 
@@ -82,33 +89,41 @@ pub(crate) fn present(
         cx.new(|cx| {
             let focus = cx.focus_handle();
             focus.focus(window, cx);
-            let engine = PdfEngine::shared().ok();
-            let mut tasks = Vec::new();
-            if let Some(engine) = &engine {
-                let opening = engine.open(path);
-                tasks.push(cx.spawn(async move |this, cx| {
-                    if let Ok(doc) = opening.await {
-                        let _ = this.update(cx, |view: &mut PresentationView, cx| {
-                            view.page = view.page.min(doc.pages.len().saturating_sub(1));
-                            view.doc = Some(doc);
-                            cx.notify();
-                        });
-                    }
-                }));
+            let mut subscriptions = Vec::new();
+            // a compile while it shows: the new PDF, at the same page
+            if let Some(panel) = panel.upgrade() {
+                subscriptions.push(cx.subscribe(
+                    &panel,
+                    |view: &mut PresentationView, panel, event, cx| {
+                        if matches!(event, PdfPanelEvent::Loaded { .. })
+                            && panel.read(cx).path() == Some(view.path.as_path())
+                        {
+                            view.open(cx);
+                        }
+                    },
+                ));
             }
-            PresentationView {
+            // however the window closes
+            cx.on_release(|view: &mut PresentationView, _| view.close_doc())
+                .detach();
+            let mut view = PresentationView {
                 focus,
-                engine,
+                engine: PdfEngine::shared().ok(),
+                path,
                 doc: None,
                 page,
                 colour,
                 shown: None,
                 drawing: None,
+                failed: None,
                 size: Bounds::default(),
                 panel,
-                _tasks: tasks,
+                opening: None,
+                _subscriptions: subscriptions,
                 render_task: None,
-            }
+            };
+            view.open(cx);
+            view
         })
     });
     cx.spawn(async move |_| {
@@ -120,15 +135,34 @@ pub(crate) fn present(
 }
 
 impl PresentationView {
+    /// Opens the PDF as it is now; the one showing stays until it is open.
+    fn open(&mut self, cx: &mut Context<Self>) {
+        let Some(engine) = &self.engine else { return };
+        let opening = engine.open(self.path.clone());
+        self.opening = Some(cx.spawn(async move |this, cx| {
+            if let Ok(doc) = opening.await {
+                let _ = this.update(cx, |view, cx| {
+                    view.close_doc();
+                    view.page = view.page.min(doc.pages.len().saturating_sub(1));
+                    view.doc = Some(doc);
+                    cx.notify();
+                });
+            }
+        }));
+    }
+
+    fn close_doc(&mut self) {
+        if let (Some(engine), Some(doc)) = (&self.engine, self.doc.take()) {
+            engine.close(doc.id);
+        }
+    }
+
     fn go(&mut self, by: Move, window: &mut Window, cx: &mut Context<Self>) {
         let count = self.doc.as_ref().map_or(1, |d| d.pages.len());
         self.page = moved(self.page, count, by);
         if by == Move::End {
             let page = self.page;
             let _ = self.panel.update(cx, |p, cx| p.go_to_page(page, cx));
-            if let (Some(engine), Some(doc)) = (&self.engine, &self.doc) {
-                engine.close(doc.id);
-            }
             window.remove_window();
             return;
         }
@@ -150,12 +184,10 @@ impl PresentationView {
         let size = doc.pages[self.page];
         let scale = (w / size.width).min(h / size.height) * scale_factor;
         let pixels = page_pixels(size, scale);
-        let want = (self.page, pixels);
-        if self
-            .shown
-            .as_ref()
-            .is_some_and(|(p, _, s)| (*p, *s) == want)
+        let want = (doc.id, self.page, pixels);
+        if self.shown.as_ref().is_some_and(|(shown, _)| *shown == want)
             || self.drawing == Some(want)
+            || self.failed == Some(want)
         {
             return;
         }
@@ -175,10 +207,13 @@ impl PresentationView {
         self.render_task = Some(cx.spawn(async move |this, cx| {
             let bitmap = rendering.await.ok().and_then(|mut b| b.pop());
             let _ = this.update(cx, |view, cx| {
-                if let Some(image) = bitmap.and_then(to_image)
-                    && let Some((_, old, _)) = view.shown.replace((want.0, image, want.1))
-                {
-                    cx.drop_image(old, None);
+                match bitmap.and_then(to_image) {
+                    Some(image) => {
+                        if let Some((_, old)) = view.shown.replace((want, image)) {
+                            cx.drop_image(old, None);
+                        }
+                    }
+                    None => view.failed = Some(want),
                 }
                 view.drawing = None;
                 cx.notify();
@@ -206,7 +241,7 @@ impl Render for PresentationView {
         .size_full();
         let count = self.doc.as_ref().map_or(0, |d| d.pages.len());
         let scale = window.scale_factor();
-        let page = self.shown.as_ref().map(|(_, image, (w, h))| {
+        let page = self.shown.as_ref().map(|((_, _, (w, h)), image)| {
             img(image.clone())
                 .w(px(*w as f32 / scale))
                 .h(px(*h as f32 / scale))

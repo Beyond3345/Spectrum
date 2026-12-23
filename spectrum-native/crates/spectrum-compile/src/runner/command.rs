@@ -173,11 +173,12 @@ pub(crate) fn without_comments(tex: &str) -> String {
 
 /// biblatex with Biber (`backend=bibtex` runs BibTeX instead), which for Tectonic's biblatex must be Biber 2.17.
 pub(crate) fn needs_biber(tex: &str) -> bool {
+    let tex = without_comments(tex);
     crate::regex(
         r"\\addbibresource\b|\\(?:usepackage|RequirePackage)(?:\s*\[[^\]]*\])?\s*\{biblatex\}",
     )
-    .is_match(&without_comments(tex))
-        && !crate::regex(r"backend\s*=\s*bibtex").is_match(tex)
+    .is_match(&tex)
+        && !crate::regex(r"backend\s*=\s*bibtex").is_match(&tex)
 }
 
 /// "Auto": a `% !TEX program = xelatex` comment's engine, else `XeLaTeX` for documents that need Unicode fonts and
@@ -189,7 +190,7 @@ pub(crate) fn auto_order(tex: &str) -> Vec<LatexEngine> {
     let unicode = crate::regex(
         r"\\usepackage(\[[^\]]*\])?\{(fontspec|xeCJK|ctex|unicode-math|polyglossia)\}|\\documentclass(\[[^\]]*\])?\{ctex",
     )
-    .is_match(tex);
+    .is_match(&without_comments(tex));
     let (first, second) = if unicode {
         (LatexEngine::XeLatex, LatexEngine::LuaLatex)
     } else {
@@ -412,6 +413,9 @@ mod tests {
         assert!(needs_biber(r"\addbibresource{refs.bib}"));
         assert!(!needs_biber(r"% \usepackage{biblatex}"));
         assert!(!needs_biber(r"\usepackage[backend=bibtex]{biblatex}"));
+        // a line that is commented out changes nothing
+        assert!(needs_biber("\\usepackage{biblatex}\n% backend=bibtex\n"));
+        assert_eq!(auto_order("% \\usepackage{fontspec}\n"), auto_order("x"));
         assert!(!needs_biber(r"\bibliography{refs}"));
     }
 

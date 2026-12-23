@@ -12,12 +12,12 @@ use crate::colour::PageColour;
 use crate::facts::PdfFacts;
 use crate::nav::{MAX_MATCHES, OutlineEntry, PdfLink};
 use crate::text::{PageBox, TextLine, join_lines};
-use crossbeam_channel::{Receiver, Sender, unbounded};
+use crossbeam_channel::{Receiver, Sender, TryRecvError, unbounded};
 use futures::channel::oneshot;
 use pdfium_render::prelude::{
     PdfBitmap, PdfBitmapFormat, PdfDocument, PdfPage, PdfRenderConfig, Pdfium,
 };
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
@@ -408,7 +408,28 @@ fn actor(library: &Path, queue: &Receiver<Job>, ready: oneshot::Sender<Result<()
     let _ = ready.send(Ok(()));
     let mut docs: HashMap<DocId, PdfDocument<'_>> = HashMap::new();
     let mut next = 0;
-    for job in queue {
+    // a search reads its document a page at a time, while nothing else is asked for
+    let mut searches: VecDeque<Search> = VecDeque::new();
+    loop {
+        let job = if let Some(search) = searches.front_mut() {
+            match queue.try_recv() {
+                Ok(job) => job,
+                Err(TryRecvError::Disconnected) => return,
+                Err(TryRecvError::Empty) => {
+                    if search.step(&docs)
+                        && let Some(done) = searches.pop_front()
+                    {
+                        done.answer();
+                    }
+                    continue;
+                }
+            }
+        } else {
+            match queue.recv() {
+                Ok(job) => job,
+                Err(_) => return,
+            }
+        };
         match job {
             Job::Open {
                 path,
@@ -477,21 +498,13 @@ fn actor(library: &Path, queue: &Receiver<Job>, ready: oneshot::Sender<Result<()
                 let _ = reply.send(result);
             }
             Job::Search(id, query, reply) => {
-                if reply.is_canceled() {
-                    continue;
-                }
-                let result = docs.get(&id).ok_or(PdfError::Closed).and_then(|doc| {
-                    let mut out = Vec::new();
-                    for (index, page) in doc.pages().iter().enumerate() {
-                        if reply.is_canceled() || out.len() >= MAX_MATCHES {
-                            break;
-                        }
-                        out.extend(crate::nav::search_page(&page, index, &query)?);
-                    }
-                    out.truncate(MAX_MATCHES);
-                    Ok(out)
+                searches.push_back(Search {
+                    doc: id,
+                    query,
+                    page: 0,
+                    found: Ok(Vec::new()),
+                    reply,
                 });
-                let _ = reply.send(result);
             }
             Job::Frame(id, page, reply) => {
                 if reply.is_canceled() {
@@ -506,6 +519,52 @@ fn actor(library: &Path, queue: &Receiver<Job>, ready: oneshot::Sender<Result<()
                 docs.remove(&id);
             }
         }
+    }
+}
+
+/// A search under way: the page it reads next and what it has found.
+struct Search {
+    doc: DocId,
+    query: String,
+    page: u32,
+    found: Result<Vec<Vec<PageBox>>, PdfError>,
+    reply: oneshot::Sender<Result<Vec<Vec<PageBox>>, PdfError>>,
+}
+
+impl Search {
+    /// Reads one page; true when there is no more to read.
+    fn step(&mut self, docs: &HashMap<DocId, PdfDocument<'_>>) -> bool {
+        let Some(doc) = docs.get(&self.doc) else {
+            self.found = Err(PdfError::Closed);
+            return true;
+        };
+        let Ok(found) = &mut self.found else {
+            return true;
+        };
+        if self.reply.is_canceled()
+            || found.len() >= MAX_MATCHES
+            || i64::from(self.page) >= i64::from(doc.pages().len())
+        {
+            return true;
+        }
+        let index = self.page as usize;
+        let page = on_page(docs, self.doc, self.page, |_, page| {
+            crate::nav::search_page(page, index, &self.query)
+        });
+        // one page that can't be read doesn't hide what the others have
+        match page {
+            Ok(more) => found.extend(more),
+            Err(e) => tracing::warn!("Find couldn't read page {}: {e}", self.page + 1),
+        }
+        self.page += 1;
+        false
+    }
+
+    fn answer(self) {
+        let _ = self.reply.send(self.found.map(|mut found| {
+            found.truncate(MAX_MATCHES);
+            found
+        }));
     }
 }
 

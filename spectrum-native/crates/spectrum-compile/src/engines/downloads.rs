@@ -201,16 +201,14 @@ pub struct OnDemand {
 pub struct Downloader {
     engines: Engines,
     manifest: EngineManifest,
-    locks: [Mutex<()>; 4],
 }
+
+/// One an engine, for every [`Downloader`]: Settings and a compile each have their own.
+static LOCKS: [Mutex<()>; 4] = [const { Mutex::const_new(()) }; 4];
 
 impl Downloader {
     pub fn new(engines: Engines, manifest: EngineManifest) -> Self {
-        Self {
-            engines,
-            manifest,
-            locks: Default::default(),
-        }
+        Self { engines, manifest }
     }
 
     /// The built-in and downloaded engines and what can be downloaded. Runs pandoc for its version.
@@ -326,7 +324,7 @@ impl Downloader {
         cancel: &CancelToken,
     ) -> Result<PathBuf, DownloadError> {
         let (version, asset) = self.release(engine)?;
-        let _held = self.locks[engine.lock()].lock().await;
+        let _held = LOCKS[engine.lock()].lock().await;
         let target = self.target(engine);
         if *engine != EngineDownload::Pandoc && target.is_file() {
             return Ok(target);
@@ -418,6 +416,10 @@ pub async fn fetch_asset(
                 .await
                 .map_err(|e| DownloadError::io("couldn't write", part, e))?;
             received += bytes.len() as u64;
+            // more than the file is: not it, and nothing to fill the disk with
+            if asset.size.is_some_and(|size| received > size) {
+                return Err(DownloadError::Checksum);
+            }
             if let Some(events) = &events {
                 let _ = events.send(DownloadEvent { received, total });
             }
@@ -490,7 +492,7 @@ impl Downloader {
                 return Err(DownloadError::BadVersion);
             }
         }
-        let _held = self.locks[engine.lock()].lock().await;
+        let _held = LOCKS[engine.lock()].lock().await;
         let dir = self.engines.downloads.join(engine.program());
         let dir = match engine {
             EngineDownload::Typst(v) => dir.join(v),
