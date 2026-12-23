@@ -32,7 +32,7 @@ table writers. Depends on spectrum-core, spectrum-compile, spectrum-checkers (ma
   Vec<FileChange { file, original, proposed }>, error }` (`.summary()` is 2.8's line). `ask: &Ask` is one model call
   (system, user) -> `Result<String, String>`; the app wires the quick model. Every answer is checked (`read_answer`,
   `check_replacement`) and compiled in a copy; the edits come back in `changes` for review and are never written; the
-  TODO comments and the notes are. `region_at`, `replace_region`, `user_message`, `worse`, `MAX_REGIONS`, `MAX_ANSWERS`.
+  TODO comments and the notes are (a file changed since the run read it gets no TODO, and the notes say so). `region_at`, `replace_region`, `user_message`, `worse`, `MAX_REGIONS`, `MAX_ANSWERS`.
 - `ConvertError::{Refused, Tool, Io}`: Display is user copy; `.notice() -> UserNotice`.
 - Composer flowcharts are compiled to PDFs until session 9b rewrites them.
 

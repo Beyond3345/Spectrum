@@ -383,7 +383,8 @@ fn read(dir: &Path, rel: &str) -> Result<String, ConvertError> {
 }
 
 fn write(dir: &Path, rel: &str, text: &str) -> Result<(), ConvertError> {
-    std::fs::write(dir.join(rel), text).map_err(|e| ConvertError::io(format!("Writing {rel}"), e))
+    spectrum_core::write_atomic(&dir.join(rel), text.as_bytes())
+        .map_err(|e| ConvertError::io(format!("Writing {rel}"), std::io::Error::other(e)))
 }
 
 /// A run's state between its regions.
@@ -524,6 +525,8 @@ pub async fn tidy_regions(
         }
     }
     let mut texts = originals.clone();
+    // as read, to tell at the end whether a file was changed meanwhile
+    let read_at_start = originals.clone();
 
     let count = regions.len().min(MAX_REGIONS);
     let mut outcomes: Vec<TidiedRegion> = Vec::new();
@@ -591,9 +594,17 @@ pub async fn tidy_regions(
             }
         }
     }
+    // only a file that got a TODO comment is written, and only if it is still as it was read: the new
+    // project is in the library already, and text typed into it while the model worked stays
+    let mut changed = Vec::new();
     for (rel, text) in &originals {
-        if read(root, rel)? != *text {
+        if read_at_start.get(rel) == Some(text) {
+            continue;
+        }
+        if read_at_start.get(rel) == Some(&read(root, rel)?) {
             write(root, rel, text)?;
+        } else {
+            changed.push(rel.as_str());
         }
     }
 
@@ -613,6 +624,6 @@ pub async fn tidy_regions(
         regions: outcomes,
         error,
     };
-    notes::write_notes(root, request.model, &tidy, undone)?;
+    notes::write_notes(root, request.model, &tidy, undone, &changed)?;
     Ok(tidy)
 }

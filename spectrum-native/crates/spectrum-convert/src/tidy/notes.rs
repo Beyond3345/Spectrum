@@ -45,6 +45,7 @@ pub(super) fn write_notes(
     model: &str,
     tidy: &Tidy,
     undone: bool,
+    changed: &[&str],
 ) -> Result<(), ConvertError> {
     let answers = |n: usize| format!("{n} answer{}", if n == 1 { "" } else { "s" });
     let line = |o: &TidiedRegion| {
@@ -80,6 +81,9 @@ pub(super) fn write_notes(
     lines.extend(tidy.regions.iter().map(line));
     if undone {
         lines.extend([String::new(), "With every edit in, the document no longer passed the checks it passed when converted, so none of them is offered.".into()]);
+    }
+    for file in changed {
+        lines.extend([String::new(), format!("{file} was changed while the AI model was working, so Spectrum wrote nothing into it: its regions left as converted have no TODO comment.")]);
     }
     if let Some(error) = &tidy.error {
         lines.extend([String::new(), format!("The run stopped: {error}")]);

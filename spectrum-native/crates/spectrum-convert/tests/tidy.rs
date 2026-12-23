@@ -320,3 +320,36 @@ async fn a_run_stops_after_20_regions_or_at_its_token_limit_and_the_model_unreac
         "only the TODO comment"
     );
 }
+
+#[tokio::test]
+async fn text_typed_into_the_new_project_while_the_run_goes_on_is_not_written_over() {
+    let tools = match support::tools() {
+        Ok(t) => t,
+        Err(why) => return support::skipped(&why),
+    };
+    // an answer that passes (nothing to write), and one that leaves a TODO comment to write
+    for (answer, todo) in [(block(GOOD, "r1"), false), ("SKIP r1".to_owned(), true)] {
+        let main = main_typ();
+        let dir = project(&main);
+        let typed = format!("{main}\nA sentence typed while the model was working.\n");
+        let (path, text) = (dir.path().join("main.typ"), typed.clone());
+        let ask: Box<Ask> = Box::new(move |_: String, _: String| -> AskFuture {
+            std::fs::write(&path, &text).unwrap();
+            let answer = answer.clone();
+            Box::pin(async move { Ok(answer) })
+        });
+        let tidy = run(dir.path(), &[title_region()], &tools, &ask, TOKEN_LIMIT).await;
+        assert_eq!(
+            read(dir.path(), "main.typ"),
+            typed,
+            "{:?}",
+            tidy.regions[0].result
+        );
+        assert_eq!(
+            read(dir.path(), "conversion/notes.md")
+                .contains("main.typ was changed while the AI model was working"),
+            todo,
+            "the notes say why there is no TODO comment"
+        );
+    }
+}
