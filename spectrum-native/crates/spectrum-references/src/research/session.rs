@@ -9,7 +9,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use tokio::sync::Mutex;
 
-use super::sources::{SearchContext, source};
+use super::sources::{PER_SOURCE, SearchContext, source};
 use super::{ResearchResult, ResearchRun, ResearchSession, SourceRun, mark_in_bib, merge_results};
 use crate::add::{Resolved, Status, resolve_items};
 use crate::ai::{DATA_RULE, Model, extract_json, untrusted};
@@ -367,6 +367,7 @@ pub async fn search_research(
                             && in_years(r, query)
                             && (query.preprints || r.preprint != Some(true))
                     })
+                    .take(PER_SOURCE)
                     .collect();
                 run.per_source.insert(
                     id,

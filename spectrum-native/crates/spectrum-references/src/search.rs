@@ -137,6 +137,17 @@ impl SearchConfig {
         })
     }
 
+    /// These connections without a `llm` one its model can't search for (no key, or no web search of its own):
+    /// it is the default whether or not a model is set up. `None` when nothing is left.
+    pub(crate) fn usable(&self) -> Option<Self> {
+        let model_searches = spectrum_ai::web_search::request(&self.model, "").is_ok();
+        let mut config = self.clone();
+        config
+            .connections
+            .retain(|c| c.provider != "llm" || model_searches);
+        (!config.connections.is_empty()).then_some(config)
+    }
+
     /// Known providers once each, the default first.
     pub fn ordered(&self) -> Vec<Connection> {
         let mut out: Vec<Connection> = Vec::new();

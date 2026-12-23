@@ -1,5 +1,5 @@
 //! Find citations for selection (2.8's `citationService.js`): the passage turned into one to three search
-//! queries by the quick model, candidates found through the search connections (OpenAlex without any), and the
+//! queries by the quick model, candidates found through the search connections (OpenAlex without any that answers), and the
 //! model's pick of those that support the passage. Without a model it is a plain, unranked search of the
 //! passage's words, and a model that was asked and failed is said, not hidden.
 
@@ -65,24 +65,31 @@ fn from_record(rec: &Record, summary: &str) -> (Suggestion, String) {
     )
 }
 
+/// What the search connections find for a query, else what OpenAlex does (it needs no key), with the
+/// connections' error.
 async fn candidates(
     resolver: &Resolver,
     search: Option<&SearchConfig>,
     query: &str,
-) -> Result<Vec<(Suggestion, String)>, RefError> {
-    match search.filter(|c| !c.connections.is_empty()) {
-        Some(config) => Ok(web_search(resolver, config, query, 6)
-            .await?
-            .iter()
-            .map(|h| from_record(&h.rec, &h.summary))
-            .collect()),
-        None => Ok(
-            search_openalex(&resolver.http, query, 6, "", "", (None, None), true)
-                .await?
-                .iter()
+) -> Result<(Vec<(Suggestion, String)>, Option<RefError>), RefError> {
+    let failed = match search {
+        Some(config) => match web_search(resolver, config, query, 6).await {
+            Ok(hits) => {
+                let found = hits.iter().map(|h| from_record(&h.rec, &h.summary));
+                return Ok((found.collect(), None));
+            }
+            Err(e) => Some(e),
+        },
+        None => None,
+    };
+    match search_openalex(&resolver.http, query, 6, "", "", (None, None), true).await {
+        Ok(hits) => Ok((
+            hits.iter()
                 .map(|h| from_record(&h.rec, &h.summary))
                 .collect(),
-        ),
+            failed,
+        )),
+        Err(e) => Err(failed.unwrap_or(e)),
     }
 }
 
@@ -140,9 +147,12 @@ pub async fn suggest_citations(
     }
     let mut found: Vec<(Suggestion, String)> = Vec::new();
     let mut last_error = None;
+    let mut search_failure = None;
+    let search = search.and_then(SearchConfig::usable);
     for q in &queries {
-        match candidates(resolver, search, q).await {
-            Ok(list) => {
+        match candidates(resolver, search.as_ref(), q).await {
+            Ok((list, failed)) => {
+                search_failure = search_failure.or(failed);
                 for c in list {
                     let id = c.0.title.to_lowercase();
                     if !c.0.title.is_empty()
@@ -198,13 +208,21 @@ pub async fn suggest_citations(
             Err(e) => failure = Some(e),
         }
     }
-    Ok(Suggested {
-        queries,
-        papers,
-        note: failure.map(|f| {
+    let notes: Vec<String> = [
+        failure.map(|f| {
             format!(
                 "The model couldn’t be asked, so these are a plain search of the passage’s words, unranked. {f}"
             )
         }),
+        search_failure
+            .map(|e| format!("Your search connections gave nothing, so OpenAlex was searched. {e}")),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    Ok(Suggested {
+        queries,
+        papers,
+        note: (!notes.is_empty()).then(|| notes.join(" ")),
     })
 }

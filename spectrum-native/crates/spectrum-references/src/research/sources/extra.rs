@@ -82,6 +82,27 @@ pub(super) fn doi(raw: &str) -> String {
     }
 }
 
+/// How many to ask a service that takes no years for: a search with years keeps only what is in them, so its
+/// ten best could all be left out.
+pub(super) fn per_unfiltered(cx: &SearchContext<'_>) -> usize {
+    if cx.year_from.is_some() || cx.year_to.is_some() {
+        PER_SOURCE * 10
+    } else {
+        PER_SOURCE
+    }
+}
+
+/// `field:[from TO to]`, the range Lucene and Solr read; `None` without years.
+fn year_range(field: &str, cx: &SearchContext<'_>) -> Option<String> {
+    (cx.year_from.is_some() || cx.year_to.is_some()).then(|| {
+        format!(
+            "{field}:[{} TO {}]",
+            cx.year_from.unwrap_or(1000),
+            cx.year_to.unwrap_or(3000)
+        )
+    })
+}
+
 pub(super) fn per() -> String {
     PER_SOURCE.to_string()
 }
@@ -193,13 +214,22 @@ pub(crate) static INSPIRE: JsonSource = JsonSource {
     parse: parse_inspire,
 };
 
-fn inspire_url(e: &Endpoints, q: &str, _: &SearchContext<'_>) -> String {
+fn inspire_url(e: &Endpoints, q: &str, cx: &SearchContext<'_>) -> String {
     let size = per();
+    let term = if cx.year_from.is_some() || cx.year_to.is_some() {
+        format!(
+            "({q}) and date {}->{}",
+            cx.year_from.unwrap_or(1000),
+            cx.year_to.unwrap_or(3000)
+        )
+    } else {
+        q.to_owned()
+    };
     format!(
         "{}/api/literature?{}",
         e.inspire,
         query(&[
-            ("q", q),
+            ("q", term.as_str()),
             ("size", size.as_str()),
             (
                 "fields",
@@ -263,12 +293,12 @@ pub(crate) static DOAJ: JsonSource = JsonSource {
     parse: parse_doaj,
 };
 
-fn doaj_url(e: &Endpoints, q: &str, _: &SearchContext<'_>) -> String {
+fn doaj_url(e: &Endpoints, q: &str, cx: &SearchContext<'_>) -> String {
     format!(
         "{}/api/search/articles/{}?pageSize={}",
         e.doaj,
         encode_component(q),
-        PER_SOURCE
+        per_unfiltered(cx)
     )
 }
 
@@ -309,8 +339,8 @@ pub(crate) static ERIC: JsonSource = JsonSource {
     parse: parse_eric,
 };
 
-fn eric_url(e: &Endpoints, q: &str, _: &SearchContext<'_>) -> String {
-    let rows = per();
+fn eric_url(e: &Endpoints, q: &str, cx: &SearchContext<'_>) -> String {
+    let rows = per_unfiltered(cx).to_string();
     format!(
         "{}/?{}",
         e.eric,
@@ -359,21 +389,22 @@ pub(crate) static HAL: JsonSource = JsonSource {
     parse: parse_hal,
 };
 
-fn hal_url(e: &Endpoints, q: &str, _: &SearchContext<'_>) -> String {
+fn hal_url(e: &Endpoints, q: &str, cx: &SearchContext<'_>) -> String {
     let rows = per();
-    format!(
-        "{}/search/?{}",
-        e.hal,
-        query(&[
-            ("q", q),
-            ("wt", "json"),
-            ("rows", rows.as_str()),
-            (
-                "fl",
-                "title_s,authFullName_s,producedDateY_i,journalTitle_s,doiId_s,arxivId_s,uri_s,abstract_s,docType_s,fileMain_s"
-            )
-        ])
-    )
+    let years = year_range("producedDateY_i", cx);
+    let mut params = vec![
+        ("q", q),
+        ("wt", "json"),
+        ("rows", rows.as_str()),
+        (
+            "fl",
+            "title_s,authFullName_s,producedDateY_i,journalTitle_s,doiId_s,arxivId_s,uri_s,abstract_s,docType_s,fileMain_s",
+        ),
+    ];
+    if let Some(years) = &years {
+        params.push(("fq", years));
+    }
+    format!("{}/search/?{}", e.hal, query(&params))
 }
 
 pub fn parse_hal(data: &Value) -> Vec<ResearchResult> {
@@ -407,12 +438,14 @@ pub(crate) static DATACITE: JsonSource = JsonSource {
     parse: parse_datacite,
 };
 
-fn datacite_url(e: &Endpoints, q: &str, _: &SearchContext<'_>) -> String {
+fn datacite_url(e: &Endpoints, q: &str, cx: &SearchContext<'_>) -> String {
     let size = per();
+    let term = year_range("publicationYear", cx)
+        .map_or_else(|| q.to_owned(), |years| format!("({q}) AND {years}"));
     format!(
         "{}/dois?{}",
         e.datacite,
-        query(&[("query", q), ("page[size]", size.as_str())])
+        query(&[("query", term.as_str()), ("page[size]", size.as_str())])
     )
 }
 
@@ -457,13 +490,15 @@ pub(crate) static OPEN_LIBRARY: JsonSource = JsonSource {
     parse: parse_open_library,
 };
 
-fn open_library_url(e: &Endpoints, q: &str, _: &SearchContext<'_>) -> String {
+fn open_library_url(e: &Endpoints, q: &str, cx: &SearchContext<'_>) -> String {
     let limit = per();
+    let term = year_range("first_publish_year", cx)
+        .map_or_else(|| q.to_owned(), |years| format!("{q} {years}"));
     format!(
         "{}/search.json?{}",
         e.openlibrary,
         query(&[
-            ("q", q),
+            ("q", term.as_str()),
             ("limit", limit.as_str()),
             (
                 "fields",
