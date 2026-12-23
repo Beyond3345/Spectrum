@@ -473,6 +473,22 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    /// core-11: a newer Spectrum's choice in a group is left out alone, not with the rest of the group.
+    #[test]
+    fn one_unknown_choice_keeps_the_rest_of_its_group() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("settings.json");
+        let stored = json!({
+            "compileDefaults": { "autoCompile": 5, "engine": "future", "haltOnError": true, "kept": 1 }
+        });
+        std::fs::write(&file, stored.to_string()).unwrap();
+        let read = load_app_settings(&file).unwrap().compile_defaults;
+        assert!((read.auto_compile - 5.).abs() < f64::EPSILON);
+        assert_eq!(read.engine, CompileEngine::default());
+        assert!(read.halt_on_error);
+        assert_eq!(read.extra["kept"], 1);
+    }
+
     #[test]
     fn unknown_fields_survive_and_bad_ones_fall_back() {
         let dir = tempfile::tempdir().unwrap();

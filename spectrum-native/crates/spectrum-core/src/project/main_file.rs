@@ -91,13 +91,17 @@ pub fn conflict_copies(paths: &[String], machine_names: &[String]) -> HashMap<St
                 .strip_suffix('-')
                 .filter(|_| trimmed.len() < stem.len());
             for s in [Some(stem), numbered].into_iter().flatten() {
-                let lower = s.to_lowercase();
                 for n in &names {
-                    if lower.ends_with(&format!("-{n}")) && s.len() > n.len() {
-                        let candidate = at(&s[..s.len() - n.len() - 1]);
-                        if files.contains(candidate.as_str()) {
-                            original = Some(candidate);
-                        }
+                    // a letter's lower case can be longer than it (İ), so the cut is looked for in `s` itself
+                    let tail = format!("-{n}");
+                    let cut = s
+                        .match_indices('-')
+                        .map(|(i, _)| i)
+                        .find(|&i| i > 0 && s[i..].to_lowercase() == tail);
+                    if let Some(candidate) = cut.map(|i| at(&s[..i]))
+                        && files.contains(candidate.as_str())
+                    {
+                        original = Some(candidate);
                     }
                 }
             }
@@ -289,6 +293,15 @@ mod tests {
             detect_main_file(root, &[]).unwrap().as_deref(),
             Some("main-DESKTOP-AB12CD.tex")
         );
+    }
+
+    /// core-14: İ has a longer lower case, so the cut can't be counted in the lower-cased name's bytes.
+    #[test]
+    fn a_computer_name_whose_lower_case_is_longer_is_cut_off_whole() {
+        let paths = ["笔记.tex", "笔记-İbrahim.tex", "-İbrahim.tex"].map(String::from);
+        let copies = conflict_copies(&paths, &["İbrahim".into()]);
+        assert_eq!(copies.len(), 1);
+        assert_eq!(copies["笔记-İbrahim.tex"], "笔记.tex");
     }
 
     #[test]

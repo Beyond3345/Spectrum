@@ -193,7 +193,19 @@ fn move_files(
 
 fn move_no_replace(from: &Path, to: &Path) -> io::Result<()> {
     // A hard link claims the name atomically and retains the file's attributes.
-    fs::hard_link(from, to)?;
+    match fs::hard_link(from, to) {
+        Ok(()) => {}
+        Err(e)
+            if matches!(
+                e.kind(),
+                io::ErrorKind::AlreadyExists | io::ErrorKind::NotFound
+            ) =>
+        {
+            return Err(e);
+        }
+        // exFAT, FAT and many network shares have no hard links
+        Err(_) => copy_new(from, to)?,
+    }
     if let Err(error) = fs::remove_file(from) {
         let _ = fs::remove_file(to);
         return Err(error);
@@ -201,10 +213,37 @@ fn move_no_replace(from: &Path, to: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// A copy of `from` at `to`, a name nothing has yet.
+fn copy_new(from: &Path, to: &Path) -> io::Result<()> {
+    let mut source = fs::File::open(from)?;
+    let mut target = fs::File::create_new(to)?;
+    let copied = io::copy(&mut source, &mut target).and_then(|_| target.sync_all());
+    if copied.is_err() {
+        drop(target);
+        let _ = fs::remove_file(to);
+    }
+    copied
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::project::ProjectMeta;
+
+    #[test]
+    fn a_volume_without_hard_links_gets_a_copy_and_never_over_a_file() {
+        let dir = tempfile::tempdir().unwrap();
+        put(dir.path(), "a.tex", "drawing");
+        let (from, to) = (dir.path().join("a.tex"), dir.path().join("b.tex"));
+        copy_new(&from, &to).unwrap();
+        assert_eq!(fs::read_to_string(&to).unwrap(), "drawing");
+        fs::write(&from, "other").unwrap();
+        assert_eq!(
+            copy_new(&from, &to).unwrap_err().kind(),
+            io::ErrorKind::AlreadyExists
+        );
+        assert_eq!(fs::read_to_string(&to).unwrap(), "drawing");
+    }
 
     fn put(root: &Path, rel: &str, body: &str) {
         let file = root.join(rel);

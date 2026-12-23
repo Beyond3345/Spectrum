@@ -47,14 +47,34 @@ pub(crate) fn lenient<T: Serialize + DeserializeOwned + Default>(map: Map<String
         Ok(Value::Object(base)) => base,
         _ => Map::new(),
     };
+    let parses = |base: &Map<String, Value>| {
+        serde_json::from_value::<T>(Value::Object(base.clone())).is_ok()
+    };
     for (key, value) in map {
-        let previous = base.insert(key.clone(), value);
-        if serde_json::from_value::<T>(Value::Object(base.clone())).is_err() {
-            tracing::warn!(field = %key, "settings field of the wrong type; keeping the default");
-            match previous {
-                Some(previous) => base.insert(key, previous),
-                None => base.remove(&key),
-            };
+        let previous = base.insert(key.clone(), value.clone());
+        if parses(&base) {
+            continue;
+        }
+        tracing::warn!(field = %key, "settings field of the wrong type; keeping the default");
+        match previous {
+            // a group: only the fields in it that don't fit are left out (a newer Spectrum's choice)
+            Some(Value::Object(mut group)) => {
+                for (inner, value) in value.as_object().into_iter().flatten() {
+                    let before = group.clone();
+                    group.insert(inner.clone(), value.clone());
+                    base.insert(key.clone(), Value::Object(group.clone()));
+                    if !parses(&base) {
+                        group = before;
+                    }
+                }
+                base.insert(key, Value::Object(group));
+            }
+            Some(previous) => {
+                base.insert(key, previous);
+            }
+            None => {
+                base.remove(&key);
+            }
         }
     }
     serde_json::from_value(Value::Object(base)).unwrap_or_default()
