@@ -98,7 +98,14 @@ fn every_recorded_call_matches_2_8() {
     for case in cases {
         let fun = case["fn"].as_str().unwrap();
         let got = call(fun, case["args"].as_array().unwrap());
-        if !same(&got, &case["out"]) {
+        // B-169: 2.8 left a typed ~ as it was, which Typst prints as a space
+        let kept = |value: &Value| match value {
+            Value::String(text) if fun.to_lowercase().contains("typst") => {
+                Value::String(text.replace("\\~", "~"))
+            }
+            other => other.clone(),
+        };
+        if !same(&kept(&got), &kept(&case["out"])) {
             failures.push(format!(
                 "{} {fun}({})\n  want {}\n  got  {got}",
                 case["src"], case["args"], case["out"]
@@ -195,4 +202,47 @@ fn booktabs_table_in_a_float() {
         "\\end{table}",
     ];
     assert_eq!(floats::table_latex(&model), want.join("\n"));
+}
+
+// B-169: each of these was refused by LaTeX or Typst, or lost its sign
+#[test]
+fn typed_text_that_would_not_compile_is_written_so_that_it_does() {
+    let table = TableModel {
+        align: vec!["l".into(), "l".into()],
+        cells: vec![
+            vec!["Voltage \\\\ [V]".into(), "$a$$b$ and $5".into()],
+            vec!["One \\\\ *two".into(), "wide \\\\[2pt] gap".into()],
+        ],
+        caption: "About ~50%".into(),
+        label: "tab:my table".into(),
+        breaks: true,
+        escape: true,
+        float: true,
+        ..TableModel::default()
+    };
+    let latex = floats::table_latex(&table);
+    for part in [
+        "\\makecell{Voltage \\\\ {}[V]} & $a$$b$ and \\$5",
+        "\\makecell{One \\\\ {}*two} & \\makecell{wide \\\\[2pt] gap}",
+        "\\textasciitilde{}50\\%",
+    ] {
+        assert!(latex.contains(part), "{part}\n{latex}");
+    }
+    let typst = floats::table_typst(&table);
+    assert!(typst.contains("caption: [About \\~50%]"), "{typst}");
+    assert!(typst.ends_with(" <tab:my-table>"), "{typst}");
+    let figure = floats::figure_latex(&FigureOptions {
+        path: "figures/50% duty #2.png".into(),
+        label: "fig:50% duty".into(),
+        ..FigureOptions::default()
+    });
+    assert!(
+        figure.contains("{figures/50\\csname @percentchar\\endcsname \\space duty \\csname c_hash_str\\endcsname 2.png}"),
+        "{figure}"
+    );
+    assert!(figure.contains("\\label{fig:50- duty}"), "{figure}");
+    if let Ok(dir) = std::env::var("FLOATS_OUT") {
+        std::fs::write(format!("{dir}/f.tex"), format!("{latex}\n{figure}")).unwrap();
+        std::fs::write(format!("{dir}/f.typ"), typst).unwrap();
+    }
 }

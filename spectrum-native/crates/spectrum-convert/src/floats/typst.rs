@@ -90,16 +90,22 @@ pub fn typst_text(text: &str, markup: bool) -> String {
         return trim(text).into();
     }
     let line = one_line(text);
+    // a typed ~ is a character, ~50%, where Typst has a space that doesn't break; as in
+    // `escape_cell`, one before a command is LaTeX's tie
+    let typed = |text: &str| {
+        let text = escape_markup(text).replace('~', "\\~");
+        text.replace("\\~\\\\", "~\\\\")
+    };
     let mut out = String::new();
     let mut at = 0;
     for found in MATHS.find_iter(&line) {
         // ponytail: a pattern that hits fancy-regex's backtrack limit leaves the rest as text
         let Ok(found) = found else { break };
-        out.push_str(&escape_markup(&line[at..found.start()]));
+        out.push_str(&typed(&line[at..found.start()]));
         out.push_str(&typst_maths(found.as_str()));
         at = found.end();
     }
-    out.push_str(&escape_markup(&line[at..]));
+    out.push_str(&typed(&line[at..]));
     escape_marker(&out)
 }
 
@@ -149,7 +155,12 @@ fn typst_label(label: &str) -> String {
     if label.is_empty() {
         String::new()
     } else {
-        format!(" <{label}>")
+        // a space or any other mark ends a label's name in Typst
+        let name = label.replace(
+            |c: char| !(c.is_alphanumeric() || matches!(c, '_' | '-' | ':' | '.')),
+            "-",
+        );
+        format!(" <{}>", name.trim_end_matches([':', '.']))
     }
 }
 

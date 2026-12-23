@@ -37,14 +37,6 @@ impl Node {
     pub(crate) fn is(&self, kind: SyntaxKind) -> bool {
         self.kind == kind
     }
-
-    /// This node's place among its parent's children.
-    pub(crate) fn index_in(&self, parent: &Node) -> Option<usize> {
-        parent
-            .children
-            .iter()
-            .position(|c| c.start == self.start && c.end == self.end && c.kind == self.kind)
-    }
 }
 
 /// The syntax tree of a Typst file, its root a Markup node.

@@ -8,6 +8,7 @@ use super::Labels;
 use super::facts::Facts;
 use super::re::{re, replace_first, test};
 use super::state::State;
+use crate::floats::plain_path;
 use crate::js::{json_string, trim};
 use crate::regions::RegionDraft;
 use crate::service::Note;
@@ -141,8 +142,8 @@ impl Ctx {
     /// An image the document names, as a file of the project Typst can read; None (and a note)
     /// when there is none.
     pub(crate) fn image(&mut self, st: &State, src: &str) -> Option<String> {
-        let name = trim(src);
-        let name = name.strip_prefix("./").unwrap_or(name);
+        let name = plain_path(trim(src));
+        let name = name.strip_prefix("./").unwrap_or(&name);
         let mut dirs = self.main_dirs();
         for path in &self.facts.graphics_paths {
             for dir in [join(&self.main_dir, path), path.clone()] {

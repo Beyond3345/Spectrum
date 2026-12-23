@@ -1,12 +1,19 @@
 //! A LaTeX table: tabular, tabularx or xltabular, with booktabs or ruled lines, merged cells, S columns and notes.
 
-use super::figures::{label_line, placed, placement_of};
+use std::sync::LazyLock;
+
+use super::figures::{label_line, latex_label, placed, placement_of};
 use super::tables::{
     escape_cell, fit_merges, fit_part_rules, free_runs, header_rows, is_number, merge_at,
     number_format, table_notes, table_rules,
 };
 use super::{TableEnv, TableLines, TableModel};
-use crate::js::{one_line, trim};
+use crate::js::{fancy, one_line, trim};
+
+// a \\ and the [ or * that opens its next line, but not a typed length: \\[2pt]
+static AFTER_BREAK: LazyLock<fancy_regex::Regex> = LazyLock::new(|| {
+    fancy(r"(\\\\\s*)(?=[\[*])(?!\[\s*-?[0-9.]+\s*(?:pt|mm|cm|in|ex|em|bp|pc|sp)\s*\])")
+});
 
 fn indented(lines: &[String]) -> impl Iterator<Item = String> + '_ {
     lines.iter().map(|line| format!("    {line}"))
@@ -69,6 +76,8 @@ pub fn table_latex(m: &TableModel) -> String {
     let text = |value: &str| {
         let t = latex(value);
         if m.breaks && t.contains("\\\\") {
+            // \\ there would take a [V] after it as a length and a * as its star, as a row's does
+            let t = AFTER_BREAK.replace_all(&t, "$1{}");
             format!("\\makecell{{{t}}}")
         } else {
             t
@@ -190,7 +199,7 @@ pub fn table_latex(m: &TableModel) -> String {
             let label = if label.is_empty() {
                 String::new()
             } else {
-                format!("\\label{{{label}}}")
+                format!("\\label{{{}}}", latex_label(label))
             };
             inside.push(format!("\\caption{{{caption}}}{label} \\\\"));
         }

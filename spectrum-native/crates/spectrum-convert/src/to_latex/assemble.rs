@@ -8,7 +8,8 @@ use regex::{Captures, Regex};
 use super::inline_code::inline_code;
 use super::jsre::re;
 use super::regions::region;
-use super::state::{Ctx, Kind, State};
+use super::state::{Ctx, Kind, State, typst_path};
+use crate::floats::graphics_path;
 use crate::js::{is_space, trim};
 
 /// One file's LaTeX being put together: pandoc's pieces, by number, with the file's pre-pass and
@@ -18,6 +19,10 @@ pub(super) struct Assembler<'a> {
     pub st: &'a State,
     pub ctx: &'a mut Ctx,
 }
+
+static PICTURE: LazyLock<Regex> =
+    LazyLock::new(|| re(r"(\\includegraphics\[[^\]]*keepaspectratio\])\{([^{}]+)\}"));
+static ESCAPED: LazyLock<Regex> = LazyLock::new(|| re(r"\\([%#&_$])"));
 
 const START: &str = "SPXPIECESTART";
 const END: &str = "SPXPIECEEND";
@@ -237,7 +242,13 @@ impl Assembler<'_> {
 /// The file's LaTeX: pandoc's text with the pieces taken out, each block in its token's place,
 /// each inline token's LaTeX in its place.
 pub(crate) fn assemble_latex(latex: &str, st: &State, ctx: &mut Ctx) -> String {
-    let (pieces, text) = take_pieces(&tidy(latex));
+    // pandoc's pictures, those of no figure: named from the project's folder, and without the
+    // escapes of text, which \includegraphics can't read
+    let latex = PICTURE.replace_all(latex, |m: &Captures<'_>| {
+        let path = typst_path(&ESCAPED.replace_all(&m[2], "$1"), &st.file);
+        format!("{}{{{}}}", &m[1], graphics_path(&path))
+    });
+    let (pieces, text) = take_pieces(&tidy(&latex));
     let mut a = Assembler { pieces, st, ctx };
     // the title block's text, which \maketitle and the preamble print
     if let Some(title) = st.title_piece {

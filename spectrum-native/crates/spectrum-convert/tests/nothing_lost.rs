@@ -36,7 +36,7 @@ fn pictures(root: &Path) {
         0x41, 0x54, 0x78, 0x9c, 0x63, 0xf8, 0xcf, 0xc0, 0xf0, 0x1f, 0, 5, 0, 1, 0xff, 0x89, 0x99,
         0x3d, 0x1d, 0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
     ];
-    for name in ["a.png", "b.png"] {
+    for name in ["a.png", "b.png", "50% duty.png", "a#2.png"] {
         std::fs::write(root.join(name), PNG).unwrap();
     }
     std::fs::write(
@@ -990,4 +990,31 @@ async fn multiplied_units_and_words_after_a_number_stay_what_they_are() {
     ));
     let made = "Has 16~bits, 3~mins, 4 cats, 5~mask, \\qty{2}{\\metre\\squared\\kelvin}, \\qty{7}{\\newton\\metre} and \\qty{8}{\\kilo\\hertz}.";
     assert!(words.text.contains(made), "{}", words.text);
+}
+
+// B-169, and a picture of no figure, which was looked for where LaTeX runs
+#[tokio::test(flavor = "multi_thread")]
+async fn a_picture_is_found_both_ways_whatever_its_name_and_folder() {
+    let made = converted!(project(
+        "main.typ",
+        &[
+            (
+                "main.typ",
+                "= A\n\n#figure(image(\"50% duty.png\"), caption: [One])\n\nText.\n\n#image(\"/a#2.png\", width: 3cm)\n\n#include \"parts/one.typ\"\n"
+            ),
+            (
+                "parts/one.typ",
+                "#image(\"../b.png\")\n\n#image(\"/50% duty.png\")\n"
+            ),
+        ]
+    ));
+    assert!(made.result.checks.ok, "{}\n{}", made.notes, made.text);
+    let back = converted!(project(
+        "main.tex",
+        &[("main.tex", &made.text), ("parts/one.tex", "Text.")]
+    ));
+    assert!(back.result.checks.ok, "{}\n{}", back.notes, back.text);
+    for image in ["image(\"/50% duty.png\"", "image(\"/a#2.png\""] {
+        assert!(back.text.contains(image), "{image}\n{}", back.text);
+    }
 }

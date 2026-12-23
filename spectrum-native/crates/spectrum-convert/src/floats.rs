@@ -15,6 +15,7 @@ pub use figures::{
     diagram_image_latex, diagram_latex, figure_latex, figure_set_latex, graphics_options,
     panel_width, placement_of, width_arg,
 };
+pub(crate) use figures::{graphics_path, plain_path};
 pub use markdown::{figure_markdown, table_markdown};
 pub use table_latex::table_latex;
 pub use tables::{
