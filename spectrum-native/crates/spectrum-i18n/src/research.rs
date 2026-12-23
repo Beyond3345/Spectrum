@@ -2002,6 +2002,8 @@ crate::area! {
         ConvertTheorems,
         /// Convert sheet checks: how much of the text came through.
         ConvertWords,
+        /// Convert sheet checks: the words that didn't come through, a list.
+        ConvertWordsLost,
         /// Convert sheet: an error before converting.
         ConvertFoldersUnknown,
         /// Convert sheet: an error before converting.

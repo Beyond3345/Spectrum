@@ -43,7 +43,8 @@ the crate; the ledger links here.
 - Citation Standard: `CitationStandard` (9; `label`, `biblatex_style`, `bibtex_style` (MLA none), `typst_style`, `numeric`),
   `detect_setup(text, DocLanguage) -> BibSetup { standard, style, biblatex, bib_files }`, `switch_standard(text, DocLanguage, to,
   biblatex, bibs) -> Switched { text, summary }` (rewrites biblatex/natbib/plain BibTeX or Typst `#bibliography`, takes out the
-  old standard's code), `one_edit(old, new) -> (range, text)` for one undo step.
+  old standard's code; citation commands stay defined: `natbib=true`, or `\parencite` to `\citep`; `summary` names what is left
+  to do by hand), `one_edit(old, new) -> (range, text)` for one undo step.
 - `Zotero::new(http, data_dir)` (`zotero.json`, 2.8's file), `.with_keys(Arc<dyn VariableStore>)` (the key in the keystore under
   `zotero`, moved there from 2.8's file on first read; the file keeps `serverId`): `status`, `authorise`, `cancel_prompt`,
   `forget_key`, `search_library`, `import_refs`, `pick_citation`, `sync_collection(root, &SyncOptions) -> SyncOutcome`;

@@ -22,7 +22,8 @@ table writers. Depends on spectrum-core, spectrum-compile, spectrum-checkers (ma
   tidying's safety net).
 - `Checks { compiles, diagnostics: Vec<CheckMessage>, labels: LabelCheck, references/citations:
   UseCheck, equations: Count, floats: BTreeMap<kind, Count> (FLOAT_KINDS), words: WordCheck,
-  undefined_references, ok }`, with `floats_in_order()`.
+  undefined_references, ok }`, with `floats_in_order()`. `ok` also needs `words.lost` empty; the words count each Chinese,
+  Japanese or Thai character, and no numbers.
 - `Note { file, line, text }`: what was approximated.
 - `Region { id, kind, file, from, original }`: a part marked `spectrum:region` for tidying.
 - AI tidying (`spectrum_convert::tidy`, 2.8's `convertTidy.js`, LT3): `tidy_regions(&TidyRequest { root, main_file, regions,

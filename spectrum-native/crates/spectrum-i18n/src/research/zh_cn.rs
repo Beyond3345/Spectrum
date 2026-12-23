@@ -1125,6 +1125,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::ConvertTheoremMany => "{count} 个定理",
         Key::ConvertTheorems => "定理",
         Key::ConvertWords => "保留了 {percent}% 的文字",
+        Key::ConvertWordsLost => "缺少的文字：{words}",
         Key::ConvertFoldersUnknown => "尚未取得 Spectrum 的文件夹位置。",
         Key::ConvertNoEngines => "Spectrum 无法读取编译引擎列表。",
         Key::ConvertMadeToast => "已建立“{name}”。",

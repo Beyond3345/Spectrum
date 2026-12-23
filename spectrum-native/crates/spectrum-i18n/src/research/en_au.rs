@@ -1178,6 +1178,7 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::ConvertTheoremMany => "{count} theorems",
         Key::ConvertTheorems => "theorems",
         Key::ConvertWords => "{percent} per cent of the words",
+        Key::ConvertWordsLost => "Missing words: {words}",
         Key::ConvertFoldersUnknown => "Spectrum’s folders aren’t known yet.",
         Key::ConvertNoEngines => "Spectrum couldn’t read its list of engines.",
         Key::ConvertMadeToast => "Made {name}.",

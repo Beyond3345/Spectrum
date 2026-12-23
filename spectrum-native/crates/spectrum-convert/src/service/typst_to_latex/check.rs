@@ -183,6 +183,7 @@ impl Recheck {
         result.ok = result.compiles
             && !undefined
             && result.labels.missing.is_empty()
+            && result.words.lost.is_empty()
             && result.references.kept == result.references.source
             && result.citations.kept == result.citations.source
             && result.citations.invented.as_ref().is_none_or(Vec::is_empty)
