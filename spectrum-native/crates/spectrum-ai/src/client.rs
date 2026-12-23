@@ -483,6 +483,9 @@ async fn read_stream(
             });
         };
         // a keep-alive or a line that isn't JSON is passed over
+        if event.data == "[DONE]" {
+            parser.done();
+        }
         if event.data.is_empty() || event.data == "[DONE]" {
             continue;
         }

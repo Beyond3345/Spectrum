@@ -326,6 +326,80 @@ async fn a_tool_call_cut_off_at_the_limit_never_runs() {
     assert_eq!(events.last(), Some(&StreamEvent::Error(LlmError::CutOff)));
 }
 
+/// ai-07: a gateway's time limit or a proxy closes the stream cleanly, half-way through a tool call.
+#[tokio::test]
+async fn a_tool_call_in_a_stream_that_ends_early_never_runs() {
+    let s = Server::start().await;
+    let chat = r#"data: {"choices":[{"delta":{"role":"assistant","tool_calls":[{"index":0,"id":"call_a","type":"function","function":{"name":"compile","arguments":""}}]},"index":0,"finish_reason":null}]}
+
+data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\"main\":\"cha"}}]},"index":0,"finish_reason":null}]}
+
+"#;
+    let messages = r#"event: message_start
+data: {"type":"message_start","message":{"id":"msg_1","role":"assistant","content":[],"usage":{"input_tokens":10,"output_tokens":1}}}
+
+event: content_block_start
+data: {"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_01","name":"compile","input":{}}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"main\":\"cha"}}
+
+"#;
+    s.route("/chat/completions", vec![Reply::Sse(chat.into())]);
+    s.route("/v1/messages", vec![Reply::Sse(messages.into())]);
+    for (path, provider, model) in [
+        ("/chat/completions", "deepseek", "deepseek-flash"),
+        ("/v1/messages", "anthropic", "claude-test"),
+    ] {
+        let events = run(config(&s, path, Some(provider), model)).await;
+        assert_eq!(calls(&events), [], "{provider}");
+        assert_eq!(
+            events.last(),
+            Some(&StreamEvent::Error(LlmError::CutOff)),
+            "{provider}"
+        );
+    }
+}
+
+/// ai-07: text that stopped arriving is not a finished answer, and a tool call's place in the list is
+/// never taken from the stream as a size.
+#[tokio::test]
+async fn an_answer_that_ends_early_is_marked_cut_off_and_a_huge_index_is_passed_over() {
+    let s = Server::start().await;
+    let chat = r#"data: {"choices":[{"delta":{"role":"assistant","content":"Half an ans"},"index":0,"finish_reason":null}]}
+
+data: {"choices":[{"delta":{"tool_calls":[{"index":4000000000,"id":"call_a","type":"function","function":{"name":"compile","arguments":"{}"}}]},"index":0,"finish_reason":null}]}
+
+"#;
+    let messages = r#"event: content_block_start
+data: {"type":"content_block_start","index":4000000000,"content_block":{"type":"tool_use","id":"toolu_01","name":"compile","input":{}}}
+
+event: content_block_start
+data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Half an ans"}}
+
+"#;
+    s.route("/chat/completions", vec![Reply::Sse(chat.into())]);
+    s.route("/v1/messages", vec![Reply::Sse(messages.into())]);
+    for (path, provider, model) in [
+        ("/chat/completions", "deepseek", "deepseek-flash"),
+        ("/v1/messages", "anthropic", "claude-test"),
+    ] {
+        let events = run(config(&s, path, Some(provider), model)).await;
+        assert_eq!(calls(&events), [], "{provider}");
+        let Some(StreamEvent::Stop { reason, message }) = events.last() else {
+            panic!("{provider}: {events:?}")
+        };
+        assert_eq!(
+            (*reason, message.text.as_str()),
+            (StopReason::MaxTokens, "Half an ans"),
+            "{provider}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn cancelling_stops_a_stream_that_hangs() {
     let s = Server::start().await;
