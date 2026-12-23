@@ -598,8 +598,10 @@ impl EditorView {
         let map_range =
             |range: &Range<usize>| map(range.start, Bias::Right)..map(range.end, Bias::Left);
         let cells = self.cells();
+        // the find bar may have found them again already, in the text as it is now
+        let found_again = self.found_in(self.document.read(cx).buffer().version());
         let d = &mut self.decorations;
-        for range in &mut d.search_matches {
+        for range in d.search_matches.iter_mut().filter(|_| !found_again) {
             *range = map_range(range);
         }
         for squiggle in &mut d.squiggles {

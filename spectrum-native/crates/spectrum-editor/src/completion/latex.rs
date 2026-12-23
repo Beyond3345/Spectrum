@@ -333,10 +333,28 @@ pub fn scan_tex(file: &str, src: &str) -> TexScan {
             }
         }
     }
-    scan.labels = LABEL
+    // a listing's or a slide's `label=` option is a label too (minted's is a caption)
+    static OPTION: LazyLock<Regex> = LazyLock::new(|| {
+        re(
+            r"(?:\\begin\s*\{(?:lstlisting|frame)\}|\\lstinputlisting)\s*(?:<[^>]*>\s*)?\[((?:[^\[\]{}]|\{[^{}]*\})*)\]",
+        )
+    });
+    static OPTION_LABEL: LazyLock<Regex> =
+        LazyLock::new(|| re(r"(?:^|,)\s*label\s*=\s*(?:\{([^{}#\\]+)\}|([^,{}#\\]+))"));
+    let mut labels: Vec<(usize, String)> = LABEL
         .captures_iter(&src)
-        .map(|c| c[1].trim().to_owned())
+        .filter_map(|c| c.get(1))
+        .map(|m| (m.start(), m.as_str().trim().to_owned()))
         .collect();
+    for options in OPTION.captures_iter(&src).filter_map(|c| c.get(1)) {
+        if let Some(c) = OPTION_LABEL.captures(options.as_str())
+            && let Some(m) = c.get(1).or_else(|| c.get(2))
+        {
+            labels.push((options.start(), m.as_str().trim().to_owned()));
+        }
+    }
+    labels.sort_by_key(|(at, _)| *at);
+    scan.labels = labels.into_iter().map(|(_, label)| label).collect();
     for caps in NEWCOMMAND.captures_iter(&src) {
         if let Some(name) = defined_name(&caps, &src) {
             let n: usize = caps
@@ -802,6 +820,17 @@ fn name_of(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
 }
 
+/// A project path as written from `dir` (empty, or ending in a slash), where TeX runs.
+fn from_folder(dir: &str, path: &str) -> String {
+    let shared = dir
+        .split_inclusive('/')
+        .zip(path.split_inclusive('/'))
+        .take_while(|(a, b)| a == b)
+        .map(|(a, _)| a.len())
+        .sum::<usize>();
+    "../".repeat(dir[shared..].matches('/').count()) + &path[shared..]
+}
+
 fn arg_items(
     command: &str,
     project: &ProjectWords,
@@ -839,9 +868,9 @@ fn arg_items(
             .filter_map(|p| {
                 let lower = p.to_ascii_lowercase();
                 let ext = exts.iter().find(|e| lower.ends_with(*e))?;
-                let path = p.strip_prefix(dir).unwrap_or(p);
+                let path = from_folder(dir, p);
                 let label = if keep_ext {
-                    path
+                    path.as_str()
                 } else {
                     &path[..path.len() - ext.len()]
                 };

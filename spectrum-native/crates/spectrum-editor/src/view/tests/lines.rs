@@ -197,3 +197,18 @@ fn a_snippet_with_crlf_selects_its_fields(cx: &mut TestAppContext) {
     assert_eq!(text(&view, cx), "one\ntwo\n");
     assert_eq!(spans(&view, cx), [(4, 7)]);
 }
+
+#[gpui::test]
+fn the_next_match_goes_on_past_the_ones_selected(cx: &mut TestAppContext) {
+    let (view, cx) = editor("cat cat cat cat", cx);
+    // the first and the last are selected already
+    let two = vec![Selection::new(0, 3), Selection::new(12, 15)];
+    cx.update(|_, cx| {
+        view.update(cx, |v, cx| v.set_selections(SelectionSet::new(two, 1), cx));
+    });
+    cx.dispatch_action(SelectNextMatch);
+    assert_eq!(spans(&view, cx), [(0, 3), (4, 7), (12, 15)]);
+    cx.dispatch_action(SelectNextMatch);
+    cx.dispatch_action(SelectNextMatch);
+    assert_eq!(spans(&view, cx), [(0, 3), (4, 7), (8, 11), (12, 15)]);
+}

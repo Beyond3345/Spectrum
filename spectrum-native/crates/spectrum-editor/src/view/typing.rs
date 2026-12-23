@@ -63,15 +63,27 @@ pub(crate) struct SnippetSession {
 }
 
 impl SnippetSession {
-    /// Typing at either edge of a field grows it.
+    /// Typing at either edge of the field at the cursor grows it; the ones it touches make way.
     pub fn map(&mut self, changes: &[Change]) {
-        for range in self.fields.iter_mut().flatten() {
-            let (mut start, mut end) = (range.start, range.end);
-            for change in changes {
-                start = change.map_offset(start, Bias::Left);
-                end = change.map_offset(end, Bias::Right);
+        for (ix, field) in self.fields.iter_mut().enumerate() {
+            let (left, right) = if ix == self.active {
+                (Bias::Left, Bias::Right)
+            } else {
+                (Bias::Right, Bias::Left)
+            };
+            for range in field {
+                let (mut start, mut end) = (range.start, range.end);
+                for change in changes {
+                    start = change.map_offset(start, left);
+                    end = change.map_offset(end, right);
+                }
+                // an empty field where the text went in: before or after it, as in Tab's order
+                *range = if start > end && ix < self.active {
+                    end..end
+                } else {
+                    start..end.max(start)
+                };
             }
-            *range = start..end.max(start);
         }
     }
 }

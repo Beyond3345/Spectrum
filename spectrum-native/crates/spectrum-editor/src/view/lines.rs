@@ -271,11 +271,16 @@ impl EditorView {
             .map(Selection::end)
             .max()
             .unwrap_or(0);
+        let taken = |at: usize| {
+            self.selections
+                .iter()
+                .any(|s| at < s.end() && s.start() < at + needle.len())
+        };
         let found = text[last..]
-            .find(&needle)
-            .map(|i| i + last)
-            .or_else(|| text.find(&needle))
-            .filter(|at| !self.selections.iter().any(|s| s.start() == *at));
+            .match_indices(&needle)
+            .map(|(i, _)| i + last)
+            .chain(text.match_indices(&needle).map(|(i, _)| i))
+            .find(|at| !taken(*at));
         if let Some(at) = found {
             let mut selections = self.selections.clone();
             selections.add(Selection::new(at, at + needle.len()));

@@ -385,3 +385,20 @@ fn the_library_is_asked_after_three_letters_and_listed_last() {
         .collect();
     assert_eq!(order, ["vasquez", "vaswani2017"]);
 }
+
+#[test]
+fn files_are_named_from_the_main_files_folder_and_options_label() {
+    let project = ProjectWords {
+        files: ["paper/img/a.png", "figures/b.png", "paper/main.tex"]
+            .map(str::to_owned)
+            .to_vec(),
+        main_file: "paper/main.tex".into(),
+        ..ProjectWords::default()
+    };
+    let req = request(&format!("{DOC}\\includegraphics{{|}}"), Language::Latex);
+    let items = complete(&req, &project);
+    assert_eq!(labels(&items), ["img/a.png", "../figures/b.png"]);
+
+    let src = "\\begin{lstlisting}[language=C, label={lst:a}, caption=x]\n\\end{lstlisting}\n\\label{b}\n\\begin{frame}<1>[fragile,label=intro]{T}\n\\begin{minted}[label=Shown]{c}";
+    assert_eq!(scan_tex("m.tex", src).labels, ["lst:a", "b", "intro"]);
+}

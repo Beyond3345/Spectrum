@@ -20,6 +20,8 @@ crate::area! {
         FindCount,
         /// The find bar's count with no current match.
         FoundCount,
+        /// The find bar just after Replace all: how many it replaced.
+        ReplacedCount,
         /// The find bar when nothing matches.
         NoResults,
         /// The Go to line field's title.

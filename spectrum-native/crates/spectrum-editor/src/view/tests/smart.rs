@@ -191,3 +191,20 @@ fn word_moves_keep_accents_with_their_letters(cx: &mut TestAppContext) {
     cx.dispatch_action(DeleteWordLeft);
     assert_eq!(text(&view, cx), "a  👨‍👩‍👧 b");
 }
+
+#[gpui::test]
+fn snippet_fields_that_touch_keep_to_themselves(cx: &mut TestAppContext) {
+    let (view, cx) = editor("", cx);
+    cx.update(|_, cx| {
+        view.update(cx, |v, cx| {
+            assert!(v.insert_snippet_body("${1}${2};${3}", 0..0, cx));
+        });
+    });
+    cx.simulate_input("ab");
+    cx.simulate_keystrokes("tab");
+    assert_eq!(spans(&view, cx), [(2, 2)], "nothing of the first field");
+    cx.simulate_input("cd");
+    assert_eq!(text(&view, cx), "abcd;");
+    cx.simulate_keystrokes("shift-tab");
+    assert_eq!(spans(&view, cx), [(0, 2)], "without the second's text");
+}

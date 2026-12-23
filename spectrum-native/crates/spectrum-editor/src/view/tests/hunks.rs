@@ -240,3 +240,18 @@ fn only_what_the_person_does_here_is_their_own_text(cx: &mut TestAppContext) {
     });
     assert!(!own(cx), "an edit the app makes");
 }
+
+#[gpui::test]
+fn a_block_is_shaped_again_for_a_new_theme(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        spectrum_theme::init(cx);
+        SpectrumTheme::apply(ThemeMode::Light, ColourStyle::Spectrum, cx);
+    });
+    let (view, cx) = editor(TEXT, cx);
+    offer(&view, cx);
+    let shaped = |cx: &mut VisualTestContext| cx.read(|cx| view.read(cx).blocks.first());
+    let light = shaped(cx).unwrap();
+    cx.update(|_, cx| SpectrumTheme::apply(ThemeMode::Dark, ColourStyle::Spectrum, cx));
+    cx.run_until_parked();
+    assert!(!Rc::ptr_eq(&light, &shaped(cx).unwrap()));
+}

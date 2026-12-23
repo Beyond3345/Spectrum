@@ -7,6 +7,7 @@ pub(super) fn text(key: Key) -> &'static str {
     match key {
         Key::FindCount => "{active} of {total}",
         Key::FoundCount => "{total} found",
+        Key::ReplacedCount => "{total} replaced",
         Key::NoResults => "No results",
         Key::GoToLine => "Go to line",
         Key::FindField => "Find",

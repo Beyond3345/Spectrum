@@ -52,6 +52,8 @@ pub(crate) struct FindStatus {
     /// The current match, from 0.
     pub active: Option<usize>,
     pub error: Option<String>,
+    /// How many Replace all has just replaced.
+    pub replaced: Option<usize>,
 }
 
 pub(crate) struct FindBar {
@@ -141,6 +143,11 @@ impl FindBar {
         }
     }
 
+    #[cfg(test)]
+    pub fn replaced(&self) -> Option<usize> {
+        self.status.replaced
+    }
+
     pub fn set_status(&mut self, status: FindStatus, cx: &mut Context<Self>) {
         if self.status != status {
             self.status = status;
@@ -154,6 +161,9 @@ impl FindBar {
         }
         if self.find.read(cx).value().is_empty() {
             return SharedString::default();
+        }
+        if let Some(count) = self.status.replaced.filter(|count| *count > 0) {
+            return tr_fill(cx, T::ReplacedCount, &[("total", &count)]).into();
         }
         match (self.status.total, self.status.active) {
             (0, _) => tr(cx, T::NoResults).into(),

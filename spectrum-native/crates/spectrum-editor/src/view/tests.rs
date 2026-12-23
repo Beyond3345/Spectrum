@@ -333,6 +333,16 @@ fn the_clipboard_takes_lines_and_gives_each_cursor_its_own(cx: &mut TestAppConte
     cx.dispatch_action(Paste);
     assert_eq!(text(&view, cx), "one\ntwo\nthree");
 
+    // whole lines go in above the cursor's line, wherever the cursor is in it
+    set_cursor(&view, cx, 5);
+    cx.dispatch_action(Copy);
+    set_cursor(&view, cx, 10);
+    cx.dispatch_action(Paste);
+    assert_eq!(text(&view, cx), "one\ntwo\ntwo\nthree");
+    assert_eq!(spans(&view, cx), [(14, 14)]);
+    cx.dispatch_action(Undo);
+    assert_eq!(text(&view, cx), "one\ntwo\nthree");
+
     // two lines copied, two cursors: one line each
     cx.write_to_clipboard(ClipboardItem::new_string("A\r\nB".into()));
     cx.update(|_, cx| {

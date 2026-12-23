@@ -12,6 +12,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
     Some(match key {
         Key::FindCount => "第 {active} 個，共 {total} 個",
         Key::FoundCount => "找到 {total} 個",
+        Key::ReplacedCount => "已取代 {total} 個",
         Key::NoResults => "沒有結果",
         Key::GoToLine => "前往行",
         Key::FindField => "尋找",

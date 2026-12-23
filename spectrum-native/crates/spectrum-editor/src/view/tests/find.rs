@@ -200,3 +200,62 @@ fn the_keys_reach_the_bars_buttons_after_its_fields(cx: &mut TestAppContext) {
     assert_eq!(matches(&view, cx).0, 0, "no capitals in the text");
     assert_eq!(text(&view, cx), TEXT, "nothing went into the editor");
 }
+
+#[gpui::test]
+fn line_starts_are_walked_and_replace_all_says_how_many(cx: &mut TestAppContext) {
+    let (view, cx) = finder(cx);
+    cx.dispatch_action(Find);
+    let starts = SearchQuery {
+        text: "^".into(),
+        regex: true,
+        ..SearchQuery::default()
+    };
+    search(&view, cx, starts);
+    set_cursor(&view, cx, 3);
+    let step = |cx: &mut VisualTestContext, forward| {
+        cx.update(|_, cx| view.update(cx, |v, cx| v.find_next(forward, cx)));
+        spans(&view, cx)
+    };
+    assert_eq!(step(cx, true), [(24, 24)]);
+    assert_eq!(
+        step(cx, true),
+        [(0, 0)],
+        "round the end, not the same place again"
+    );
+    assert_eq!(step(cx, false), [(24, 24)]);
+    cx.update(|_, cx| view.update(cx, |v, cx| v.replace_all("% ", cx)));
+    assert_eq!(
+        text(&view, cx),
+        "% A domain, its co-domain\n% and the domain of f."
+    );
+    cx.run_until_parked();
+    let replaced = |cx: &mut VisualTestContext| {
+        cx.read(|cx| view.read(cx).find.bar.clone().unwrap().read(cx).replaced())
+    };
+    assert_eq!(replaced(cx), Some(2));
+    assert_eq!(step(cx, true).len(), 1);
+    cx.run_until_parked();
+    assert_eq!(replaced(cx), None, "gone with the next step");
+}
+
+#[gpui::test]
+fn the_matches_after_a_replace_are_where_they_are(cx: &mut TestAppContext) {
+    let (view, cx) = finder(cx);
+    cx.dispatch_action(Find);
+    let domain = SearchQuery {
+        text: "domain".into(),
+        ..SearchQuery::default()
+    };
+    search(&view, cx, domain);
+    let shown = cx.update(|_, cx| {
+        view.update(cx, |v, cx| {
+            v.replace_next("set", cx);
+            v.replace_next("set", cx);
+        });
+        // the document's event has come; the search it starts has not finished
+        view.read(cx).decorations().search_matches.clone()
+    });
+    assert_eq!(shown, [14..20, 29..35]);
+    let after = cx.read(|cx| view.read(cx).decorations().search_matches.clone());
+    assert_eq!(after, [14..20, 29..35]);
+}

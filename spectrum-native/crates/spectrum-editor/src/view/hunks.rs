@@ -6,11 +6,12 @@
 use std::ops::Range;
 use std::rc::Rc;
 
-use gpui::{App, Context, Pixels, ShapedLine, SharedString, TextRun, Window, px};
+use gpui::{App, Context, ShapedLine, SharedString, TextRun, Window, px};
 
 use super::EditorView;
 use crate::layout::{LineLayout, Look, shape_line};
 use crate::{Bias, Buffer, Change, Transaction};
+use spectrum_theme::{ColourStyle, SpectrumTheme, ThemeMode};
 
 /// An edit offered in place: `range` (whole lines; empty for lines put in at a line start) would
 /// become `text` (whole lines). The range follows edits until the block is set again or removed.
@@ -54,11 +55,18 @@ impl BlockLayout {
     }
 }
 
-/// The blocks shaped for the last wrap width.
+/// The blocks shaped for the last look (width, font, colours) and language.
 #[derive(Default)]
 pub(crate) struct BlockCache {
-    wrap: Option<Pixels>,
+    key: Option<(Look, ThemeMode, ColourStyle, &'static str)>,
     shaped: Vec<Rc<BlockLayout>>,
+}
+
+#[cfg(test)]
+impl BlockCache {
+    pub fn first(&self) -> Option<Rc<BlockLayout>> {
+        self.shaped.first().cloned()
+    }
 }
 
 /// The line a block is drawn under: the last line it replaces, or the line before the place it
@@ -217,9 +225,12 @@ impl EditorView {
         if self.decorations.hunks.is_empty() {
             return Vec::new();
         }
-        if self.blocks.wrap != Some(look.wrap_width) {
+        let theme = cx.global::<SpectrumTheme>();
+        let accept = spectrum_ui::tr(cx, spectrum_ui::i18n::editor::Key::Accept);
+        let key = Some((look.clone(), theme.mode, theme.style, accept));
+        if self.blocks.key != key {
             self.blocks = BlockCache {
-                wrap: Some(look.wrap_width),
+                key,
                 shaped: Vec::new(),
             };
         }

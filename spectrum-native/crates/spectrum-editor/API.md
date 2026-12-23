@@ -140,3 +140,4 @@ the crate; the ledger links here.
   Vec<SyntaxProblem { kind: ProblemKind::{MissingBrace, UnexpectedBrace, MismatchedEnvironment}, offset, line, message }>`
   (the tree skips comments, `\iffalse` and code environments; braces and `\begin`/`\end` paired by depth, nothing after
   `\end{document}`), `code_environments(text)` (the project's `\lstnewenvironment`, tcolorbox, fancyvrb and minted ones).
+- `set_bottom_corners(px)`: rounds the text's bottom corners when nothing is under it in its panel. `EditorView::replace_all` returns the count, and the find bar says "{n} replaced" until the next step. An anchored pattern (`^`, `$`) finds places: empty matches, one a line.

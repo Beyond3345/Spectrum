@@ -21,6 +21,8 @@ pub(crate) struct Find {
     error: Option<String>,
     /// The buffer version the matches were found in.
     version: Option<u64>,
+    /// How many Replace all replaced, and the buffer version it left.
+    replaced: Option<(usize, u64)>,
     _task: Option<Task<()>>,
     _subscription: Option<Subscription>,
 }
@@ -75,6 +77,11 @@ impl EditorView {
         window.focus(&self.focus_handle(cx), cx);
     }
 
+    /// Whether the matches shown are those of this version of the text.
+    pub(super) fn found_in(&self, version: u64) -> bool {
+        self.find.version == Some(version)
+    }
+
     pub fn is_finding(&self) -> bool {
         self.find.bar.is_some()
     }
@@ -82,6 +89,7 @@ impl EditorView {
     /// Searches for `query` (an empty one clears the matches).
     pub fn set_search_query(&mut self, query: SearchQuery, cx: &mut Context<Self>) {
         self.find.query = query;
+        self.find.replaced = None;
         match self.find.query.matcher() {
             None => {
                 self.find.matcher = None;
@@ -154,6 +162,11 @@ impl EditorView {
             total: self.decorations.search_matches.len(),
             active: self.decorations.active_match,
             error: self.find.error.clone(),
+            replaced: self
+                .find
+                .replaced
+                .filter(|(_, version)| *version == self.document.read(cx).buffer().version())
+                .map(|(count, _)| count),
         };
         // the bar may be what sent the event this answers; tell it after
         cx.defer(move |cx| bar.update(cx, |bar, cx| bar.set_status(status, cx)));
@@ -175,17 +188,20 @@ impl EditorView {
             } else {
                 primary.end()
             };
-            let next = matches.partition_point(|m| m.start < from);
+            // a place (`^`) the cursor is at is behind it
+            let next =
+                matches.partition_point(|m| m.start < from || (m.is_empty() && m.start == from));
             if next == matches.len() { 0 } else { next }
         } else {
             let to = primary.start();
             matches
-                .partition_point(|m| m.end <= to)
+                .partition_point(|m| m.end <= to && m.start < to)
                 .checked_sub(1)
                 .unwrap_or(matches.len() - 1)
         };
         let found = matches[at].clone();
         self.decorations.active_match = Some(at);
+        self.find.replaced = None;
         self.set_selections(Selection::new(found.start, found.end).into(), cx);
         self.push_find_status(cx);
     }
@@ -231,6 +247,8 @@ impl EditorView {
             self.edit_own(Transaction::new(edits), cx);
             self.document.update(cx, |d, _| d.break_undo_group());
         }
+        self.find.replaced = Some((count, self.document.read(cx).buffer().version()));
+        self.push_find_status(cx);
         count
     }
 }

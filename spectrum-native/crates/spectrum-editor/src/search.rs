@@ -60,15 +60,22 @@ impl SearchQuery {
 }
 
 impl Matcher {
-    /// Every match in `text`, in order; empty matches are skipped. With whole word, a match must
-    /// not continue a word at either end.
+    /// Every match in `text`, in order. Empty matches are places: they count only when an anchored
+    /// pattern (`^`, `$`) finds nothing else, not for `x*` between the letters. With whole word, a
+    /// match must not continue a word at either end.
     pub fn find_all(&self, text: &str) -> Vec<Range<usize>> {
-        self.regex
+        let mut found: Vec<_> = self
+            .regex
             .find_iter(text)
             .map(|m| m.range())
-            .filter(|r| !r.is_empty())
             .filter(|r| !self.whole_word || Self::stands_alone(text, r))
-            .collect()
+            .collect();
+        if found.iter().any(|r| !r.is_empty()) {
+            found.retain(|r| !r.is_empty());
+        } else if !self.regex.as_str().contains(['^', '$']) {
+            found.clear();
+        }
+        found
     }
 
     fn stands_alone(text: &str, range: &Range<usize>) -> bool {
@@ -200,6 +207,18 @@ mod tests {
             ..query("^%.*$")
         };
         assert_eq!(find(&line, "a\n% note\nb"), [2..8], "^ and $ are per line");
+        let place = |p: &str| {
+            find(
+                &SearchQuery {
+                    regex: true,
+                    ..query(p)
+                },
+                "a\n\nb",
+            )
+        };
+        assert_eq!(place("^"), [0..0, 2..2, 3..3], "every line's start");
+        assert_eq!(place("$"), [1..1, 2..2, 4..4], "every line's end");
+        assert_eq!(place("^$"), [2..2], "the empty line");
         let bad = SearchQuery {
             regex: true,
             ..query("(")

@@ -10,6 +10,9 @@ use super::{EditorEvent, EditorView};
 use crate::display::TAB_SIZE;
 use crate::{Applied, Buffer, Edit, EditKind, Selection, SelectionSet, Transaction};
 
+/// Marks a clipboard item copied with nothing selected: whole lines, pasted as lines.
+const WHOLE_LINES: &str = "spectrum-whole-lines";
+
 impl EditorView {
     /// Applies a transaction as this view and takes the selections it leaves. For a change the app makes (an
     /// AI edit, a rename, a format): the document then no longer counts as all the person's own
@@ -354,7 +357,11 @@ impl EditorView {
         if whole_lines && !text.ends_with('\n') {
             text.push('\n');
         }
-        cx.write_to_clipboard(ClipboardItem::new_string(text));
+        cx.write_to_clipboard(if whole_lines {
+            ClipboardItem::new_string_with_metadata(text, WHOLE_LINES.to_owned())
+        } else {
+            ClipboardItem::new_string(text)
+        });
         if cut {
             let edits = ranges.into_iter().map(|r| Edit::new(r, "")).collect();
             self.edit_own(Transaction::new(edits), cx);
@@ -403,7 +410,29 @@ impl EditorView {
         let text = text.replace("\r\n", "\n").replace('\r', "\n");
         let lines: Vec<&str> = text.split('\n').collect();
         let count = self.selections.len();
-        if count > 1 && lines.len() == count {
+        let whole_lines = item.metadata().is_some_and(|m| m == WHOLE_LINES)
+            && self.selections.iter().all(Selection::is_empty);
+        if whole_lines {
+            // above the cursor's line, which the cursor stays in; one line for each line's cursor
+            // when as many were copied
+            let buffer = self.document.read(cx).buffer();
+            let mut starts: Vec<usize> = self
+                .selections
+                .iter()
+                .map(|s| line_at(buffer, s.head).start)
+                .collect();
+            starts.dedup();
+            let own = lines.len() == starts.len() + 1;
+            let edits = starts
+                .iter()
+                .enumerate()
+                .map(|(ix, at)| {
+                    let line = own.then(|| format!("{}\n", lines[ix]));
+                    Edit::new(*at..*at, line.as_ref().unwrap_or(&text))
+                })
+                .collect();
+            self.edit_own(Transaction::new(edits), cx);
+        } else if count > 1 && lines.len() == count {
             let starts: Vec<usize> = self.selections.iter().map(Selection::start).collect();
             self.replace_each(EditKind::Other, cx, |s, _| {
                 let at = starts.partition_point(|start| *start < s.start());
