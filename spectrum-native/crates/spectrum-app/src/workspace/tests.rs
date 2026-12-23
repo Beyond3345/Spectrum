@@ -430,6 +430,26 @@ fn an_older_save_never_lands_after_a_newer_one(cx: &mut TestAppContext) {
     );
 }
 
+/// workspace-12: a change the watcher never tells of (a network drive) isn't written over by a save.
+#[gpui_kit::test]
+fn a_save_asks_about_a_change_the_watcher_missed(cx: &mut TestAppContext) {
+    let mut t = open(&[("one.tex", "one\n"), ("two.tex", "two\n")], cx);
+    std::fs::write(t.root.join("one.tex"), "theirs\n").unwrap();
+    t.type_in("one.tex", "typed ");
+    t.update(|w, window, cx| w.save_all(window, cx)).detach();
+    t.cx.run_until_parked();
+    assert_eq!(t.disk("one.tex"), "theirs\n", "written over");
+    assert!(t.update(|w, _, _| !w.disk_ask.is_empty()), "asked");
+    // and quitting: their text is in a checkpoint before it is written over
+    std::fs::write(t.root.join("two.tex"), "their two\n").unwrap();
+    t.type_in("two.tex", "typed ");
+    let failed = t.update(|w, _, cx| w.flush_now(cx));
+    assert_eq!(failed, Vec::new());
+    assert_eq!(t.disk("two.tex"), "typed two\n");
+    assert!(t.checkpoint_has("two.tex", "their two\n"), "no copy of it");
+    assert!(t.checkpoint_has("one.tex", "theirs\n"));
+}
+
 /// workspace-11: a save whose task was dropped after its write is told of by the watcher.
 #[gpui_kit::test]
 fn the_editors_own_text_on_disk_is_not_asked_about(cx: &mut TestAppContext) {

@@ -90,26 +90,48 @@ pub(super) struct Written {
     hash: Option<u64>,
 }
 
+/// What became of a save.
+enum Wrote {
+    Yes,
+    /// Not made: a newer text is written already.
+    Newer,
+    /// Not made: the file has this text, which nobody here read or wrote.
+    Changed(String),
+}
+
+/// The text at `abs` when it is neither `text` nor one read or written here last (`known`, hashed). The
+/// watcher tells of most changes, but not of another computer's on a network drive, nor when it couldn't start.
+fn changed_outside(abs: &Path, text: &str, known: [Option<u64>; 2]) -> Option<String> {
+    let theirs = String::from_utf8(std::fs::read(abs).ok()?).ok()?;
+    let hash = Some(text_hash(&theirs));
+    (theirs != text && !known.contains(&hash)).then_some(theirs)
+}
+
 /// One write of an open file at a time, and never an older text after a newer one: a save still
-/// waiting for a slow disk when a later save or the quit's write is done isn't made at all. `Ok(false)`
-/// is that case. Quitting so waits for a write under way.
+/// waiting for a slow disk when a later save or the quit's write is done isn't made at all. Quitting
+/// so waits for a write under way. Nor is a text written over one that came from outside (`disk`:
+/// `OpenDoc::disk` as the save began).
 fn write_in_turn(
     turn: &Mutex<Written>,
     abs: &Path,
     text: &str,
     own: bool,
     version: u64,
-) -> Result<bool, spectrum_core::CoreError> {
+    disk: u64,
+) -> Result<Wrote, spectrum_core::CoreError> {
     let mut last = turn.lock().unwrap_or_else(PoisonError::into_inner);
     if last.version > version {
-        return Ok(false);
+        return Ok(Wrote::Newer);
+    }
+    if let Some(theirs) = changed_outside(abs, text, [Some(disk), last.hash]) {
+        return Ok(Wrote::Changed(theirs));
     }
     write_saved(abs, text, own)?;
     *last = Written {
         version,
         hash: Some(text_hash(text)),
     };
-    Ok(true)
+    Ok(Wrote::Yes)
 }
 
 /// The hash of the newest text written, for `OpenDoc::disk`: `ours` unless a newer write is done.
@@ -301,8 +323,8 @@ impl WorkspaceView {
             cx.subscribe_in(&editor, window, Self::on_image_event),
         ];
         editor.focus_handle(cx).focus(window, cx);
-        // a CRLF file's text is LF in memory; hashing what a save would write keeps the two alike
-        let disk = text_hash(&document.read(cx).buffer().file_text());
+        // as read, line endings and all: a save compares the file with it before writing
+        let disk = text_hash(text);
         self.docs.push(OpenDoc {
             rel,
             document,
@@ -389,11 +411,11 @@ impl WorkspaceView {
         let told = spectrum_ai::instructions::read_by(&super::compile::slashed(&doc.rel))
             .map(|_| (super::compile::slashed(&doc.rel), text.clone()));
         let document = doc.document.downgrade();
-        let turn = doc.written.clone();
+        let (turn, disk) = (doc.written.clone(), doc.disk);
         cx.spawn_in(window, async move |this, cx| {
             let written = cx
                 .background_executor()
-                .spawn(async move { write_in_turn(&turn, &abs, &text, own, version) })
+                .spawn(async move { write_in_turn(&turn, &abs, &text, own, version, disk) })
                 .await;
             this.update_in(cx, |this, window, cx| {
                 let ix = this
@@ -402,10 +424,17 @@ impl WorkspaceView {
                     .position(|d| d.document.downgrade() == document);
                 match (written, ix) {
                     // a newer text was written meanwhile: saved if nothing was typed since that
-                    (Ok(false), Some(ix)) => {
+                    (Ok(Wrote::Newer), Some(ix)) => {
                         !this.docs[ix].document.read(cx).document().is_dirty()
                     }
-                    (Ok(true), Some(ix)) => {
+                    // asked about, as when the watcher tells of it
+                    (Ok(Wrote::Changed(theirs)), Some(ix)) => {
+                        let rel = this.docs[ix].rel.clone();
+                        this.disk_changed(&rel, Ok(theirs.into_bytes()), window, cx);
+                        false
+                    }
+                    (Ok(Wrote::Changed(_)), None) => false,
+                    (Ok(Wrote::Yes), Some(ix)) => {
                         let doc = &mut this.docs[ix];
                         doc.disk = newest(&doc.written, hash);
                         doc.deleted = false;
@@ -486,6 +515,23 @@ impl WorkspaceView {
     /// written once a checkpoint has the text on disk.
     pub fn flush_now(&mut self, cx: &mut Context<Self>) -> Vec<(PathBuf, String)> {
         let mut failed = Vec::new();
+        // a change the watcher didn't tell of is asked about first, so the checkpoint takes it too
+        for ix in 0..self.docs.len() {
+            let doc = &self.docs[ix];
+            let state = doc.document.read(cx);
+            if !state.document().is_dirty() || doc.deleted {
+                continue;
+            }
+            let (abs, text) = (self.root.join(&doc.rel), state.buffer().file_text());
+            let last = doc.written.lock().unwrap_or_else(PoisonError::into_inner);
+            let theirs = changed_outside(&abs, &text, [Some(doc.disk), last.hash]);
+            drop(last);
+            if let Some(theirs) = theirs {
+                let rel = doc.rel.clone();
+                self.docs[ix].disk = text_hash(&theirs);
+                self.ask_disk_change(rel, theirs, cx);
+            }
+        }
         let no_checkpoint = self.checkpoint_asked(cx).err();
         let deleted = tr(cx, K::TabDeleted);
         for doc in &mut self.docs {
@@ -514,7 +560,12 @@ impl WorkspaceView {
                 };
                 abs = self.root.join(now);
             }
-            match write_in_turn(&doc.written, &abs, &text, state.all_own(), version) {
+            match write_in_turn(&doc.written, &abs, &text, state.all_own(), version, doc.disk) {
+                // it changed again this instant: not written over
+                Ok(Wrote::Changed(_)) => {
+                    let why = tr_fill(cx, K::ChangedOnDisk, &[("name", &name_of(&doc.rel))]);
+                    failed.push((doc.rel.clone(), why));
+                }
                 Ok(_) => {
                     doc.disk = text_hash(&text);
                     doc.document.update(cx, SharedDocument::mark_saved);
