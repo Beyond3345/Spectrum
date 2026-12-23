@@ -10,7 +10,7 @@ use super::solve::{Status, solve};
 use super::symbols::{pic_definition, pic_name};
 use crate::format::DiagramCode;
 use crate::studio::ComposerDefaults;
-use crate::studios::kit::{at, colour_option, escape_tex, num, tikz_colour, width_option};
+use crate::studios::kit::{at, colour_option, label_tex, num, tikz_colour, width_option};
 use crate::units::maths_packages;
 use serde_json::{Map, Value, json};
 use std::f64::consts::PI;
@@ -154,9 +154,7 @@ fn item_tikz(item: &Item) -> String {
                 "\\node{} at {} {{{}}};",
                 bracket(&[anchor, colour_option(colour.as_deref(), "color")]),
                 at(label.at),
-                // ponytail: the 2.8 fixture ("loads of every kind") has a bare % here, so % still
-                // needs its backslash typed; `label_tex` once that expectation is settled
-                escape_tex(&label.tex, "&#")
+                label_tex(&label.tex)
             )
         }
         Item::Dot { at: place, r, open } => format!(

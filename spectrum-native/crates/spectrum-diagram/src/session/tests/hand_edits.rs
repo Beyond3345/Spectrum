@@ -303,7 +303,7 @@ fn plain_characters_in_a_label_print_in_every_studio() {
     assert_eq!(texts(&circuit), drawn, "{}", circuit.code());
 
     let mut beam = beam(false);
-    set(&mut beam, "f", "label", "Beam & load #2");
+    set(&mut beam, "f", "label", "50% of & load #2");
 
     let mut vectors = vectors();
     set(&mut vectors, "v2", "label", "50% & more #1 }");
