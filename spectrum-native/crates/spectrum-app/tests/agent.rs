@@ -741,7 +741,7 @@ fn the_review_shows_its_cursor_and_keeps_a_half_typed_edit(cx: &mut TestAppConte
         s.cx.run_until_parked();
         std::thread::sleep(Duration::from_millis(10));
     }
-    s.cx.simulate_keystrokes("ctrl-enter");
+    s.cx.simulate_keystrokes("secondary-enter");
     s.wait("the edit saved", |_, root| {
         read(root, "notes.txt").contains("Mine: ")
     });

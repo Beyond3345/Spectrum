@@ -18,6 +18,8 @@ use spectrum_ui::i18n::agents::Key as T;
 use spectrum_ui::input::{Textarea, TextareaState};
 use spectrum_ui::{IconName, tr, tr_fill};
 
+use crate::actions::ApplyHunkEdit;
+
 use super::hunks::{self, Choice, Hunk, Review};
 use super::panel::AgentPanel;
 use super::tray::{ChangeKind, TrayChange};
@@ -228,7 +230,8 @@ impl AgentPanel {
         cx.notify();
     }
 
-    fn save_edit(&mut self, cx: &mut Context<Self>) {
+    fn save_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus(&self.focus_handle, cx);
         let Some(review) = &mut self.review else {
             return;
         };
@@ -265,16 +268,12 @@ impl AgentPanel {
             return;
         };
         if review.editing.is_some() {
-            // the edit's own keys: Escape puts it away, ⌘/Ctrl-Return applies it; focus goes back
-            // to the review so its keys work again (2.8's closeEdit)
-            let apply = keys.key == "enter" && (keys.modifiers.platform || keys.modifiers.control);
-            if keys.key == "escape" && !keys.modifiers.modified() {
-                review.editing = None;
-            } else if apply {
-                self.save_edit(cx);
-            } else {
+            // the edit's own keys: Escape puts it away, ⌘/Ctrl-Return applies it ([`ApplyHunkEdit`]); focus
+            // goes back to the review so its keys work again (2.8's closeEdit)
+            if keys.key != "escape" || keys.modifiers.modified() {
                 return;
             }
+            review.editing = None;
             window.focus(&self.focus_handle, cx);
             cx.stop_propagation();
             cx.notify();
@@ -658,12 +657,8 @@ impl AgentPanel {
         if editing.is_some() {
             actions = actions
                 .child(
-                    button(id("save"), tr(cx, T::ApplyEdit), Tone::Apply, theme).on_click(
-                        cx.listener(|this, _, window, cx| {
-                            this.save_edit(cx);
-                            window.focus(&this.focus_handle, cx);
-                        }),
-                    ),
+                    button(id("save"), tr(cx, T::ApplyEdit), Tone::Apply, theme)
+                        .on_click(cx.listener(|this, _, window, cx| this.save_edit(window, cx))),
                 )
                 .child(
                     button(
@@ -728,6 +723,10 @@ impl AgentPanel {
         let body = match editing {
             Some(input) => div()
                 .p(px(8.))
+                .key_context("AgentEdit")
+                .on_action(
+                    cx.listener(|this, _: &ApplyHunkEdit, window, cx| this.save_edit(window, cx)),
+                )
                 .child(Textarea::new(&input))
                 .into_any_element(),
             None => div()

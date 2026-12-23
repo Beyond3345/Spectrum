@@ -25,6 +25,8 @@ gpui_kit::actions!(
         RefreshFiles,
         CompileProject,
         CompileOpenDocument,
+        /// ⌘/Ctrl-Return in the edit box of the agent's review.
+        ApplyHunkEdit,
         RecompileFromScratch,
         RecompileAll,
         StopCompile,
@@ -113,6 +115,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new(keys!("\\"), ToggleSidebar, Some("Workspace")),
         KeyBinding::new(keys!("enter"), CompileProject, Some("Workspace")),
         KeyBinding::new(keys!("shift-enter"), CompileOpenDocument, Some("Workspace")),
+        // nearer the edit box than the workspace, so it comes before Compile there
+        KeyBinding::new(keys!("enter"), ApplyHunkEdit, Some("AgentEdit")),
         // 2.8's Save and view keys
         KeyBinding::new(keys!("s"), SaveFile, Some("Workspace")),
         // 2.8's Save checkpoint (the shortcut table's saveVersion)
