@@ -6,8 +6,8 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use super::embedded::drawn;
 use super::emit::{PieceOf, is_aligned, line_end, piece};
-use super::facts::listed;
 use super::figures::{figure_record, grid_record};
 use super::jsre::re;
 use super::state::{Align, Ctx, Kind, State, TitleItem};
@@ -149,15 +149,6 @@ pub(crate) fn align_of(node: Option<&Node>) -> Align {
     }
 }
 
-/// A count of columns: `columns: 3`, or `(1fr, auto, 1fr)`; fallback for anything else.
-pub(crate) fn column_count(node: Option<&Node>, fallback: usize) -> usize {
-    match node {
-        Some(n) if n.is(SyntaxKind::Int) => n.text().parse().unwrap_or(fallback),
-        Some(n) if n.is(SyntaxKind::Array) => listed(n).len(),
-        _ => fallback,
-    }
-}
-
 static OUTLINE_IMAGE: LazyLock<Regex> = LazyLock::new(|| re(r"kind:\s*image"));
 static OUTLINE_TABLE: LazyLock<Regex> = LazyLock::new(|| re(r"kind:\s*table"));
 static COUNTER_UPDATE: LazyLock<Regex> = LazyLock::new(|| re(r"^counter\([\s\S]*\)\.update\("));
@@ -245,7 +236,9 @@ pub(crate) fn construct(call: &Call<'_>, st: &mut State, ctx: &mut Ctx) -> Optio
     match name {
         "figure" => figure_record(call, st, ctx),
         "grid" => Some(grid_record(call, st, ctx)),
-        "table" => Some(table_record(call, None, st, ctx)),
+        "table" => Some(
+            table_record(call, None, st, ctx).unwrap_or_else(|| drawn("table", call.node, st, ctx)),
+        ),
         "math.equation" => {
             let maths = call
                 .args

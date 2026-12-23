@@ -12,6 +12,7 @@ use super::emit::{PieceOf, piece};
 use super::facts::listed;
 use super::jsre::re;
 use super::state::{Ctx, Kind, State, Table};
+use super::values::{columns, written_out};
 use crate::floats::{TableEnv, TableLines, TableMerge, TableModel, TablePartRule, table_edges};
 use crate::js::trim;
 use crate::typst_read::{Call, CallArg, Node, SyntaxKind, call_of, markup_of};
@@ -180,25 +181,6 @@ fn plain(cell: &Cell<'_>) -> String {
     MINUS.replace(&cell.markup, "-").into_owned()
 }
 
-/// Each column's width: `columns: 3`, or `(1fr, auto, 1fr)`; one column for anything else.
-fn column_widths(columns: Option<&Node>) -> Vec<String> {
-    let widths: Vec<String> = match columns {
-        Some(c) if c.is(SyntaxKind::Int) => {
-            vec!["auto".to_owned(); c.text().parse().unwrap_or(1)]
-        }
-        Some(c) if c.is(SyntaxKind::Array) => {
-            listed(c).iter().map(|w| w.text().to_owned()).collect()
-        }
-        _ => Vec::new(),
-    };
-    if widths.is_empty() {
-        // no columns at all is one column, as Typst lays it out
-        vec!["auto".to_owned()]
-    } else {
-        widths
-    }
-}
-
 /// Each column's alignment, as its first word: one for all, or one a column.
 fn column_aligns(align: Option<&Node>, cols: usize) -> Vec<String> {
     let word = |node: Option<&Node>| {
@@ -215,14 +197,21 @@ fn column_aligns(align: Option<&Node>, cols: usize) -> Vec<String> {
     }
 }
 
-/// A Typst table as the table tool's model. float: the figure it is in.
+/// A Typst table as the table tool's model, or None when only Typst can tell its columns or its
+/// cells. float: the figure it is in.
 pub(crate) fn table_record(
     call: &Call<'_>,
     float: Option<Float>,
     st: &mut State,
     ctx: &mut Ctx,
-) -> Kind {
-    let widths = column_widths(call.named("columns"));
+) -> Option<Kind> {
+    let written = written_out(call, &ctx.facts)?;
+    let call = &call_of(Some(&written))?;
+    let mut widths = columns(call.named("columns"), &ctx.facts)?;
+    if widths.is_empty() {
+        // no columns at all is one column, as Typst lays it out
+        widths.push("auto".to_owned());
+    }
     let cols = widths.len();
     let aligns = column_aligns(call.named("align"), cols);
     let mut layout = Layout {
@@ -313,10 +302,10 @@ pub(crate) fn table_record(
         ..TableModel::default()
     };
     let (caption, notes) = float.map(|f| (f.caption, f.notes)).unwrap_or_default();
-    Kind::Table(Box::new(Table {
+    Some(Kind::Table(Box::new(Table {
         model,
         cells,
         caption,
         notes,
-    }))
+    })))
 }

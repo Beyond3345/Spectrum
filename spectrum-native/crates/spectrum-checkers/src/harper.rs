@@ -19,7 +19,7 @@ use harper_core::{DictWordMetadata, Document};
 use parking_lot::Mutex;
 use regex::Regex;
 
-use crate::masking::{mask, never, paragraphs};
+use crate::masking::{formula_follows, mask, never, paragraphs};
 use crate::{Dialect, DocKind, Fix, Lint, LintSource};
 
 /// Harper reads a long file in parts of about this many characters.
@@ -339,6 +339,9 @@ impl GrammarChecker {
             .map(|f| f.lint)
             // the checker sometimes reacts to the blanks left where markup was
             .filter(|l| l.range.is_empty() || !base[l.range.clone()].trim().is_empty())
+            // and to those left where a Chinese term or an emoji was, which its fix would delete
+            .filter(|l| l.suggestions.is_empty() || !OTHER_SCRIPT.is_match(&base[l.range.clone()]))
+            .filter(|l| l.rule != "AnA" || !formula_follows(source, &prose, l.range.end))
             .map(|mut l| {
                 l.fixable = source.get(l.range.clone()) == base.get(l.range.clone());
                 l

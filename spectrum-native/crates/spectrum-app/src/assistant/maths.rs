@@ -60,7 +60,7 @@ const SYMBOLS: &[(&str, &str)] = &[
     ("sim", "tilde.op"),
     ("propto", "prop"),
     ("infty", "infinity"),
-    ("partial", "diff"),
+    ("partial", "partial"),
     ("nabla", "nabla"),
     ("sum", "sum"),
     ("prod", "product"),
@@ -83,7 +83,7 @@ const SYMBOLS: &[(&str, &str)] = &[
     ("subseteq", "subset.eq"),
     ("supset", "supset"),
     ("cup", "union"),
-    ("cap", "sect"),
+    ("cap", "inter"),
     ("forall", "forall"),
     ("exists", "exists"),
     ("emptyset", "emptyset"),
@@ -99,13 +99,13 @@ const SYMBOLS: &[(&str, &str)] = &[
     (":", "med"),
     ("!", ""),
     (" ", " "),
-    ("langle", "angle.l"),
-    ("rangle", "angle.r"),
+    ("langle", "chevron.l"),
+    ("rangle", "chevron.r"),
     ("|", "||"),
     ("mid", "|"),
     ("circ", "compose"),
     ("prime", "prime"),
-    ("hbar", "planck.reduce"),
+    ("hbar", "planck"),
     ("ell", "ell"),
     ("{", "\\{"),
     ("}", "\\}"),
@@ -141,8 +141,8 @@ const SYMBOLS: &[(&str, &str)] = &[
     ("angle", "angle"),
     ("star", "star"),
     ("ast", "ast"),
-    ("oplus", "plus.circle"),
-    ("otimes", "times.circle"),
+    ("oplus", "plus.o"),
+    ("otimes", "times.o"),
     ("ll", "<<"),
     ("gg", ">>"),
     ("lfloor", "floor.l"),
@@ -481,6 +481,26 @@ mod tests {
             assert_eq!(tex_to_typst(tex).as_deref(), Some(typst), "{tex}");
         }
         assert_eq!(tex_to_typst(r"\weird{x}"), None);
+    }
+
+    // the same names as the converter's (convert-b-22): Typst drops old ones
+    #[test]
+    fn every_symbol_is_one_typst_knows() {
+        let Some(typst) = std::env::var_os("PATH")
+            .and_then(|path| spectrum_compile::find_executable("typst", &path))
+        else {
+            return;
+        };
+        let all: Vec<String> = SYMBOLS
+            .iter()
+            .map(|(_, symbol)| format!("$ {symbol} $"))
+            .chain(WRAPS.iter().map(|(_, wrap)| format!("$ {wrap}(x) $")))
+            .collect();
+        render(
+            &typst,
+            &format!("#set page(height: auto)\n{}", all.join("\n")),
+        )
+        .unwrap();
     }
 
     #[test]

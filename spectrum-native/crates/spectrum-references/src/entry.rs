@@ -5,6 +5,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use crate::bibtex::is_month_name;
 use crate::text::{fold_ascii, re};
 
 /// An entry before it is written: its type as the card names it, its key ('' for the suggested one) and its
@@ -488,7 +489,13 @@ pub fn format_entry(draft: &Draft, style: Style) -> String {
     let width = f.iter().map(|(n, _)| n.chars().count()).max().unwrap_or(0);
     let lines: Vec<String> = f
         .iter()
-        .map(|(n, v)| format!("  {n:<width$} = {{{v}}},"))
+        .map(|(n, v)| {
+            if n == "month" && is_month_name(v) {
+                format!("  {n:<width$} = {v},")
+            } else {
+                format!("  {n:<width$} = {{{v}}},")
+            }
+        })
         .collect();
     format!("@{head}{{{},\n{}\n}}", draft.key, lines.join("\n"))
 }

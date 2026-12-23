@@ -54,6 +54,18 @@ fn an_article_before_a_formula_is_left_alone() {
             report.lints
         );
     }
+    for (text, kind) in [
+        ("In a \\(d\\)-dimensional space.", DocKind::Latex),
+        ("This is a $k$-element set.", DocKind::Typst),
+        ("This is a $k$-element set.", DocKind::Markdown),
+    ] {
+        let report = check(&checker, text, kind, &GrammarOptions::default());
+        assert!(report.lints.iter().all(|l| l.rule != "AnA"), "{report:?}");
+    }
+    // a wrong article before a word is still found, inside markup too
+    let text = "This is a \\emph{apple} with $x$.";
+    let report = check(&checker, text, DocKind::Latex, &GrammarOptions::default());
+    assert!(report.lints.iter().any(|l| l.rule == "AnA"), "{report:?}");
 }
 
 #[test]
@@ -288,4 +300,12 @@ fn a_chinese_word_or_emoji_is_never_offered_for_removal() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:?}");
+    // a real mistake beside a Chinese word is still found
+    let report = check(
+        &checker,
+        "We read the the paper 模型 today.",
+        DocKind::Plain,
+        &GrammarOptions::default(),
+    );
+    assert!(report.lints.iter().any(|l| l.fixable), "{report:?}");
 }

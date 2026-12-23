@@ -45,6 +45,60 @@ const NATBIB_SHAPES: &[&str] = &[
     "sort&compress",
 ];
 
+/// natbib's own citation commands, which biblatex knows only with `natbib=true`.
+const NATBIB_COMMANDS: &[&str] = &[
+    "citet",
+    "Citet",
+    "citep",
+    "Citep",
+    "citealt",
+    "Citealt",
+    "citealp",
+    "Citealp",
+    "citeyearpar",
+    "citetext",
+    "defcitealias",
+    "citetalias",
+    "citepalias",
+];
+
+/// biblatex's citation commands with their natbib equals (plain, and with `*`, which leaves the author out).
+const BIBLATEX_COMMANDS: &[(&str, &str, &str)] = &[
+    ("parencite", "citep", "citeyearpar"),
+    ("Parencite", "Citep", "citeyearpar"),
+    ("autocite", "citep", "citeyearpar"),
+    ("Autocite", "Citep", "citeyearpar"),
+    ("smartcite", "citep", "citeyearpar"),
+    ("Smartcite", "Citep", "citeyearpar"),
+    ("textcite", "citet", "citet"),
+    ("Textcite", "Citet", "Citet"),
+];
+
+/// biblatex's citation commands natbib has nothing like.
+const BIBLATEX_ONLY: &[&str] = &[
+    "parencites",
+    "Parencites",
+    "textcites",
+    "Textcites",
+    "autocites",
+    "Autocites",
+    "smartcites",
+    "cites",
+    "Cites",
+    "footcite",
+    "footcites",
+    "footcitetext",
+    "supercite",
+    "supercites",
+    "fullcite",
+    "footfullcite",
+    "citetitle",
+    "citedate",
+    "citeurl",
+    "volcite",
+    "pvolcite",
+];
+
 /// The text with comments blanked, byte for byte, so offsets still match.
 fn mask(text: &str) -> Vec<u8> {
     let b = text.as_bytes();
@@ -334,12 +388,21 @@ pub(super) fn detect(text: &str) -> BibSetup {
     }
 }
 
+/// Whether the document reads other files, whose citation commands aren't seen here.
+fn has_parts(m: &[u8]) -> bool {
+    ["input", "include", "subfile"]
+        .iter()
+        .any(|n| !find(m, n, 1).is_empty())
+}
+
 /// The edits being gathered, and what they took out.
 struct Plan<'a> {
     text: &'a str,
     m: &'a [u8],
     edits: Vec<(Range<usize>, String)>,
     removed: Vec<String>,
+    /// What is left for the user to do.
+    by_hand: Vec<String>,
     /// The first citation package's line taken out: where a new package goes.
     spot: Option<usize>,
 }
@@ -399,6 +462,42 @@ impl Plan<'_> {
             for c in &found.options {
                 self.remove(c, "\\ExecuteBibliographyOptions");
             }
+        }
+    }
+
+    /// biblatex's citation commands as natbib's; the ones it has nothing like are named for the user.
+    fn natbib_commands(&mut self) {
+        // a use, not \newcommand{\parencite}: a star, options or a key follow
+        let used = |name: &str| -> Vec<(Range<usize>, bool)> {
+            find(self.m, name, 0)
+                .iter()
+                .filter_map(|c| {
+                    let end = c.range.start + 1 + name.len();
+                    let star = self.m.get(end) == Some(&b'*');
+                    let next = skip_space(self.m, end + usize::from(star));
+                    matches!(self.m.get(next), Some(b'[' | b'{' | b'('))
+                        .then(|| (c.range.start..end + usize::from(star), star))
+                })
+                .collect()
+        };
+        let mut edits = Vec::new();
+        for (name, plain, starred) in BIBLATEX_COMMANDS {
+            for (range, star) in used(name) {
+                edits.push((range, format!("\\{}", if star { starred } else { plain })));
+            }
+        }
+        let left: Vec<String> = BIBLATEX_ONLY
+            .iter()
+            .filter(|n| !used(n).is_empty())
+            .map(|n| format!("\\{n}"))
+            .collect();
+        self.edits.extend(edits);
+        if !left.is_empty() {
+            self.by_hand.push(format!(
+                "natbib has no {}: change {} by hand.",
+                left.join(", "),
+                if left.len() == 1 { "it" } else { "them" }
+            ));
         }
     }
 
@@ -474,8 +573,8 @@ fn names_or(found: &[String], bibs: &[String]) -> Vec<String> {
 }
 
 /// biblatex's options for `style`: its `style=` replaced, `citestyle=`/`bibstyle=` dropped, `backend=biber`; the
-/// rest kept in order.
-fn biblatex_options(old: &str, style: &str) -> String {
+/// rest kept in order. `natbib` adds `natbib=true`.
+fn biblatex_options(old: &str, style: &str, natbib: bool) -> String {
     let mut out = Vec::new();
     let (mut has_backend, mut has_style) = (false, false);
     for o in split_list(old) {
@@ -500,6 +599,9 @@ fn biblatex_options(old: &str, style: &str) -> String {
         front.push(format!("style={style}"));
     }
     front.extend(out);
+    if natbib && !front.iter().any(|o| key_of(o) == "natbib") {
+        front.push("natbib=true".to_owned());
+    }
     front.join(",")
 }
 
@@ -531,6 +633,7 @@ pub(super) fn switch(
         m: &m,
         edits: Vec::new(),
         removed: Vec::new(),
+        by_hand: Vec::new(),
         spot: None,
     };
     if biblatex {
@@ -558,6 +661,10 @@ pub(super) fn switch(
             plan.removed.join(", ")
         )
     };
+    let summary = std::iter::once(summary)
+        .chain(plan.by_hand)
+        .collect::<Vec<_>>()
+        .join(" ");
     Ok(Switched { text: new, summary })
 }
 
@@ -580,6 +687,16 @@ fn to_biblatex(plan: &mut Plan<'_>, found: &Found, to: CitationStandard, files: 
         plan.remove(c, "\\bibliographystyle");
     }
     plan.drop_stale(found, false);
+    // natbib's own set-up commands, which biblatex has no use for
+    for (name, args) in [("setcitestyle", 1), ("bibpunct", 6)] {
+        for c in &find(plan.m, name, args) {
+            plan.remove(c, &format!("\\{name}"));
+        }
+    }
+    let natbib = NATBIB_COMMANDS
+        .iter()
+        .any(|n| !find(plan.m, n, 0).is_empty())
+        || (found.package("natbib").is_some() && has_parts(plan.m));
     let resources: String = if found.resources.is_empty() {
         files.iter().fold(String::new(), |mut s, f| {
             let _ = writeln!(s, "\\addbibresource{{{f}}}");
@@ -590,7 +707,7 @@ fn to_biblatex(plan: &mut Plan<'_>, found: &Found, to: CitationStandard, files: 
     };
     if let Some(p) = kept {
         let old = p.cmd.opts.clone().map_or("", |r| &text[r]);
-        let opts = biblatex_options(old, style);
+        let opts = biblatex_options(old, style, natbib);
         if opts != old {
             let name = text[p.cmd.range.start + 1..]
                 .split(['[', '{', ' ', '\n'])
@@ -611,7 +728,7 @@ fn to_biblatex(plan: &mut Plan<'_>, found: &Found, to: CitationStandard, files: 
     } else {
         let line = format!(
             "\\usepackage[{}]{{biblatex}}\n{resources}",
-            biblatex_options("", style)
+            biblatex_options("", style, natbib)
         );
         plan.place_package(found, line);
     }
@@ -654,6 +771,13 @@ fn to_bibtex(
         plan.remove(c, "\\addbibresource");
     }
     plan.drop_stale(found, true);
+    plan.natbib_commands();
+    if found.package("biblatex").is_some() && has_parts(plan.m) {
+        plan.by_hand.push(
+            "In the files it includes, change \\parencite and \\autocite to \\citep, and \\textcite to \\citet."
+                .into(),
+        );
+    }
     let opts_line = |old: &str| natbib_options(old, to.numeric());
     match kept {
         Some(p) => {

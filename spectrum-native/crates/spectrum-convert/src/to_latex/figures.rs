@@ -6,15 +6,17 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use super::algorithm::algorithm_record;
-use super::constructs::{align_of, body_of, column_count, filled, split_at};
+use super::constructs::{align_of, body_of, filled, split_at};
+use super::embedded::{drawn, drawn_note};
 use super::emit::{PieceOf, label_after, piece};
 use super::jsre::re;
-use super::state::{Ctx, Figure, Kind, Layout, Panel, Picture, State};
+use super::state::{Ctx, Figure, Kind, Layout, Panel, Picture, State, rooted, typst_path};
 use super::tables::{Float, table_record};
+use super::values::{columns, written_out};
 use crate::floats::{FigureAlign, FigureSize, SizeMode};
 use crate::js::{is_space, trim};
 use crate::typst_read::{
-    Call, Node, SyntaxKind, call_of, find_all, markup_of, significant, string_of,
+    Call, Node, SyntaxKind, call_of, find_all, markup_of, parse_typst, significant, string_of,
 };
 
 /// The listings language of a Typst raw block's.
@@ -45,13 +47,6 @@ fn listings_language(lang: &str) -> Option<&'static str> {
 
 static SCALE: LazyLock<Regex> = LazyLock::new(|| re(r"^(\d+(?:\.\d+)?)%$"));
 static LENGTH_MM: LazyLock<Regex> = LazyLock::new(|| re(r"^(\d*\.?\d+)(mm|cm|in|pt)$"));
-static LEADING_SLASHES: LazyLock<Regex> = LazyLock::new(|| re(r"^/+"));
-
-/// A path as the project has it, without the `/` Typst starts it with.
-pub(crate) fn from_root(path: &str) -> String {
-    LEADING_SLASHES.replace(path, "").into_owned()
-}
-
 fn number(text: &str) -> f64 {
     text.parse().unwrap_or(f64::NAN)
 }
@@ -68,8 +63,9 @@ fn mm(value: Option<&str>) -> Option<f64> {
     Some(number(&m[1]) * per)
 }
 
-/// A Typst image call's path and its size as the table tool's `FigureSize`, or None.
-fn image_of(node: Option<&Node>) -> Option<(String, Option<FigureSize>)> {
+/// The path, from the project's folder, of a Typst image call in the file `from`, and its size as
+/// the table tool's `FigureSize`; or None.
+fn image_of(node: Option<&Node>, from: &str) -> Option<(String, Option<FigureSize>)> {
     let outer = call_of(node);
     let scaled = outer
         .as_ref()
@@ -126,7 +122,7 @@ fn image_of(node: Option<&Node>) -> Option<(String, Option<FigureSize>)> {
             (None, None) => None,
         }
     };
-    Some((from_root(&path), size))
+    Some((typst_path(&path, from), size))
 }
 
 /// The panels made with name (subfigure or figure) in a grid's cell: each one's path, caption and
@@ -142,7 +138,7 @@ fn panels_of(holder: Option<&Node>, name: &str, st: &mut State, ctx: &mut Ctx) -
         else {
             continue;
         };
-        let path = image_of(call.positional(0)).map(|(path, _)| path);
+        let path = image_of(call.positional(0), &st.file).map(|(path, _)| path);
         let caption = call
             .named("caption")
             .map(|c| piece(st, ctx, PieceOf::Node(c)));
@@ -222,10 +218,11 @@ pub(crate) fn figure_record(call: &Call<'_>, st: &mut State, ctx: &mut Ctx) -> O
     }
     .to_owned();
     let kind = call.named("kind");
-    if string_of(kind).as_deref().or(kind.map(Node::text)) == Some("algorithm") {
-        return Some(algorithm_record(body, caption, placement, st, ctx));
+    let algorithm = string_of(kind).as_deref().or(kind.map(Node::text)) == Some("algorithm");
+    if algorithm && let Some(kind) = algorithm_record(body, caption, &placement, st, ctx) {
+        return Some(kind);
     }
-    if body.is(SyntaxKind::Raw) {
+    if body.is(SyntaxKind::Raw) && !algorithm {
         let m = RAW_BLOCK.captures(trim(body.text()));
         ctx.used.add("code");
         let lang = m
@@ -242,11 +239,12 @@ pub(crate) fn figure_record(call: &Call<'_>, st: &mut State, ctx: &mut Ctx) -> O
     let figure = |layout| {
         Some(Kind::Figure(Figure {
             layout,
+            env: "figure",
             caption,
             placement: placement.clone(),
         }))
     };
-    if let Some((path, size)) = image_of(Some(body)) {
+    if let Some((path, size)) = image_of(Some(body), &st.file) {
         return figure(Layout::Image { path, size });
     }
     let float = |notes| Float {
@@ -258,8 +256,9 @@ pub(crate) fn figure_record(call: &Call<'_>, st: &mut State, ctx: &mut Ctx) -> O
     if let Some(table) = inner
         .as_ref()
         .filter(|c| c.name.as_deref() == Some("table"))
+        && let Some(kind) = table_record(table, Some(float(Vec::new())), st, ctx)
     {
-        return Some(table_record(table, Some(float(Vec::new())), st, ctx));
+        return Some(kind);
     }
     // notes under a table, in the figure's content: [ #table(...) #text(size: 0.9em)[#super[a] ...] ]
     let content: &[Node] = markup_of(Some(body)).map_or(&[], |m| &m.children);
@@ -271,7 +270,9 @@ pub(crate) fn figure_record(call: &Call<'_>, st: &mut State, ctx: &mut Ctx) -> O
         && let Some(table) = call_of(Some(&content[at]))
     {
         let notes = table_notes(&content[at + 1..], st, ctx);
-        return Some(table_record(&table, Some(float(notes)), st, ctx));
+        if let Some(kind) = table_record(&table, Some(float(notes)), st, ctx) {
+            return Some(kind);
+        }
     }
     let subfigures =
         |n: &Node, _| call_of(Some(n)).is_some_and(|c| c.name.as_deref() == Some("subfigure"));
@@ -288,14 +289,17 @@ pub(crate) fn figure_record(call: &Call<'_>, st: &mut State, ctx: &mut Ctx) -> O
             Some("horizon") => FigureAlign::Centre,
             _ => FigureAlign::Bottom,
         };
-        let columns = column_count(grid.named("columns"), panels.len());
+        let columns = columns(grid.named("columns"), &ctx.facts)
+            .filter(|widths| !widths.is_empty())
+            .map_or(panels.len(), |widths| widths.len());
         return figure(Layout::Sub {
             panels,
             columns,
             align,
         });
     }
-    // anything else is drawn in Typst: a composer diagram or shapes, compiled to a picture
+    // anything else is drawn in Typst: a composer diagram, shapes or a table only Typst can work
+    // out, compiled to a picture
     let include = body
         .is(SyntaxKind::ModuleInclude)
         .then(|| string_of(body.children.iter().find(|c| c.is(SyntaxKind::Str))))
@@ -303,19 +307,45 @@ pub(crate) fn figure_record(call: &Call<'_>, st: &mut State, ctx: &mut Ctx) -> O
         .filter(|i| !i.is_empty());
     ctx.pictures.push(match include {
         Some(include) => Picture {
-            include: Some(from_root(&include)),
+            include: Some(typst_path(&include, &st.file)),
             file: st.file.clone(),
             ..Picture::default()
         },
         None => Picture {
-            body: Some(body.text().to_owned()),
+            body: Some(rooted(body, &st.file)),
             file: st.file.clone(),
             ..Picture::default()
         },
     });
-    figure(Layout::Picture {
-        picture: ctx.pictures.len() - 1,
-    })
+    let env = float_env(kind, body);
+    if env != "figure" {
+        drawn_note(env, body, st, ctx);
+    }
+    Some(Kind::Figure(Figure {
+        layout: Layout::Picture {
+            picture: ctx.pictures.len() - 1,
+        },
+        env,
+        caption,
+        placement,
+    }))
+}
+
+/// The LaTeX float of a figure drawn as a picture, which numbers it as Typst does: by its kind,
+/// else by what it holds.
+fn float_env(kind: Option<&Node>, body: &Node) -> &'static str {
+    let holds_table = || {
+        !find_all(body, &mut |n, _| {
+            call_of(Some(n)).is_some_and(|c| c.name.as_deref() == Some("table"))
+        })
+        .is_empty()
+    };
+    match kind.map(Node::text) {
+        Some("table") => "table",
+        Some("\"algorithm\"") => "algorithm",
+        None | Some("auto") if holds_table() => "table",
+        _ => "figure",
+    }
 }
 
 static SIDES: LazyLock<Regex> = LazyLock::new(|| re(r"^\(\s*1fr\s*,\s*auto\s*\)$"));
@@ -340,34 +370,149 @@ fn side_lines(cell: &Node) -> Vec<Option<PieceOf<'_>>> {
     }
 }
 
-/// A grid of separate figures, a CV-style line of text with something on the right, or a plain
-/// grid as a tabular.
+/// The panels a grid's cell is when it holds nothing but figures of an image: in brackets,
+/// `[#figure(image("a.png")) <a>]`, or the call itself.
+fn only_panels(cell: &Node, st: &mut State, ctx: &mut Ctx) -> Option<Vec<Panel>> {
+    let is_panel = |node: &Node| {
+        call_of(Some(node)).is_some_and(|c| {
+            c.name.as_deref() == Some("figure")
+                && c.named("kind").is_none()
+                && image_of(c.positional(0), "").is_some()
+        })
+    };
+    if is_panel(cell) {
+        // read as if in brackets
+        let markup = parse_typst(&format!("#{}", cell.text()));
+        return Some(panels_of(Some(&markup), "figure", st, ctx));
+    }
+    let inside = significant(markup_of(Some(cell))?);
+    let only = inside.iter().all(|n| {
+        is_panel(n)
+            || matches!(
+                n.kind,
+                SyntaxKind::Hash | SyntaxKind::Label | SyntaxKind::Parbreak | SyntaxKind::Semicolon
+            )
+    });
+    (only && inside.iter().any(|n| is_panel(n))).then(|| panels_of(Some(cell), "figure", st, ctx))
+}
+
+/// Whether a cell holds what can't go in a cell of a tabular: a float, a list, display maths, a
+/// listing or more than one paragraph.
+fn holds_blocks(cell: &Node) -> bool {
+    !find_all(cell, &mut |n, _| match n.kind {
+        SyntaxKind::ListItem
+        | SyntaxKind::EnumItem
+        | SyntaxKind::TermItem
+        | SyntaxKind::Heading => true,
+        SyntaxKind::Parbreak => n.start > 0 && !trim(&n.source()[n.end..cell.end - 1]).is_empty(),
+        SyntaxKind::Raw => n.text().contains('\n'),
+        SyntaxKind::Equation => n.text().starts_with("$ ") || n.text().starts_with("$\n"),
+        SyntaxKind::FuncCall => call_of(Some(n)).is_some_and(|c| {
+            matches!(
+                c.name.as_deref(),
+                Some("figure" | "table" | "grid" | "list" | "enum" | "terms")
+            )
+        }),
+        _ => false,
+    })
+    .is_empty()
+}
+
+/// How much text a line of a tabular's cell holds before it should wrap.
+const LONG_CELL: usize = 40;
+
+/// Each column's share of the line, from its `1fr`, `40mm`, `30%` or `auto`.
+fn shares(widths: &[String]) -> Vec<f64> {
+    // ponytail: an A4 page's 160 mm of text, and auto as wide as 1fr; read the page's own size if
+    // columns of another paper come out wrong
+    let fixed: Vec<Option<f64>> = widths
+        .iter()
+        .map(|w| {
+            w.strip_suffix('%')
+                .map(|share| number(share) / 100.0)
+                .or_else(|| mm(Some(w)).map(|mm| mm / 160.0))
+                .filter(|share| share.is_finite() && *share > 0.0)
+        })
+        .collect();
+    let parts = |w: &String| {
+        w.strip_suffix("fr")
+            .and_then(|n| n.parse::<f64>().ok())
+            .filter(|n| *n > 0.0)
+            .unwrap_or(1.0)
+    };
+    #[allow(clippy::cast_precision_loss, reason = "a handful of columns")]
+    let gaps = 0.02 * (widths.len().saturating_sub(1)) as f64;
+    let left = (1.0 - gaps - fixed.iter().flatten().sum::<f64>()).max(0.1);
+    let all: f64 = widths
+        .iter()
+        .zip(&fixed)
+        .filter(|(_, f)| f.is_none())
+        .map(|(w, _)| parts(w))
+        .sum();
+    widths
+        .iter()
+        .zip(&fixed)
+        .map(|(w, f)| f.unwrap_or_else(|| left * parts(w) / all))
+        .collect()
+}
+
+/// A grid of separate figures, a CV-style line of text with something on the right, columns side
+/// by side, or a plain grid as a tabular; a picture when only Typst can tell its cells.
 pub(crate) fn grid_record(call: &Call<'_>, st: &mut State, ctx: &mut Ctx) -> Kind {
+    let written = written_out(call, &ctx.facts);
+    let widths = columns(call.named("columns"), &ctx.facts);
+    // a cell over several columns or rows needs Typst's own layout
+    let merged = find_all(call.node, &mut |n, _| {
+        call_of(Some(n)).is_some_and(|c| {
+            c.name.as_deref() == Some("grid.cell")
+                && (c.named("colspan").is_some() || c.named("rowspan").is_some())
+        })
+    });
+    let (Some(written), Some(mut widths), true) = (written, widths, merged.is_empty()) else {
+        return drawn("grid", call.node, st, ctx);
+    };
+    let Some(call) = call_of(Some(&written)) else {
+        return Kind::Raw {
+            latex: String::new(),
+        };
+    };
+    if widths.is_empty() {
+        widths.push("auto".to_owned());
+    }
+    let given = call.named("columns");
     let cells: Vec<&Node> = call
         .args
         .iter()
         .filter(|a| a.name.is_none())
         .filter_map(|a| a.value)
         .collect();
-    let figure_in = |cell: &&Node| {
-        let nodes = markup_of(Some(cell)).map(significant).unwrap_or_default();
-        nodes.first().is_some_and(|n| n.is(SyntaxKind::Hash))
-            && call_of(nodes.get(1).copied()).is_some_and(|c| c.name.as_deref() == Some("figure"))
-    };
-    if !cells.is_empty() && cells.iter().all(figure_in) {
-        let mut panels = Vec::new();
-        for cell in &cells {
-            panels.extend(panels_of(Some(cell), "figure", st, ctx));
-        }
-        let columns = panels.len();
+    let panels: Option<Vec<Vec<Panel>>> = cells
+        .iter()
+        .map(|cell| only_panels(cell, st, ctx))
+        .collect();
+    if let Some(panels) = panels.filter(|p| !p.is_empty()) {
+        let panels = panels.concat();
+        let columns = panels.len().min(widths.len());
         return Kind::Figure(Figure {
             layout: Layout::Separate { panels, columns },
+            env: "figure",
             caption: None,
             placement: "ht".to_owned(),
         });
     }
-    let columns = call.named("columns");
-    if let ([left, right], Some(columns)) = (cells.as_slice(), columns)
+    let long = |cell: &Node| {
+        cell_markup(cell).is_some_and(|m| {
+            split_at(&m.children, |n| n.is(SyntaxKind::Linebreak))
+                .into_iter()
+                .any(|line| {
+                    let text: usize = line.iter().map(|n| n.text().chars().count()).sum();
+                    text > LONG_CELL
+                })
+        })
+    };
+    let shared = widths.iter().any(|w| w.ends_with("fr"));
+    let blocks = cells.iter().any(|c| holds_blocks(c));
+    if let ([left, right], Some(columns), false) = (cells.as_slice(), given, blocks)
         && columns.is(SyntaxKind::Array)
         && SIDES.is_match(columns.text())
     {
@@ -392,18 +537,48 @@ pub(crate) fn grid_record(call: &Call<'_>, st: &mut State, ctx: &mut Ctx) -> Kin
             _ => 'l',
         }
     };
-    let count = column_count(columns, 1);
+    let count = widths.len();
     let mut aligns: String = cells.iter().take(count).map(align).collect();
     while aligns.len() < count {
         aligns.push('l');
     }
+    let wraps = cells.iter().any(|c| long(c));
     let cells = cells
         .iter()
         .map(|c| piece(st, ctx, PieceOf::Node(cell_markup(c).unwrap_or(c))))
         .collect();
+    if blocks || (shared && wraps) {
+        return Kind::Columns {
+            widths: shares(&widths),
+            align: aligns,
+            cells,
+        };
+    }
     Kind::Grid {
         columns: count,
         align: aligns,
         cells,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // convert-b-10
+    #[test]
+    fn columns_share_the_line() {
+        let read = |widths: &[&str]| {
+            let widths: Vec<String> = widths.iter().map(|w| (*w).to_owned()).collect();
+            shares(&widths)
+                .iter()
+                .map(|s| format!("{s:.2}"))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(read(&["1fr", "1fr"]), ["0.49", "0.49"]);
+        assert_eq!(read(&["2fr", "auto"]), ["0.65", "0.33"]);
+        assert_eq!(read(&["40mm", "1fr"]), ["0.25", "0.73"]);
+        assert_eq!(read(&["30%", "1fr"]), ["0.30", "0.68"]);
+        assert_eq!(read(&["auto"]), ["1.00"]);
     }
 }

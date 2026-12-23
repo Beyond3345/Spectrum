@@ -88,3 +88,20 @@ fn parsed_whole_spots_half_written_files() {
     ));
     assert!(!parsed_whole("@article{, title = {x}}"));
 }
+
+#[test]
+fn whole_entries_have_their_strings_and_joined_parts() {
+    let text = "@string{jt = \"Tests\"}\n@article{A, journal = \"J. of \" # jt, month = jan, year = 2020}\n10.1/x\n% 10.1/no\n@article{B, month = \"3~\" # mar, journal = other}\n@article{Broken, title = {x}, 10.1/also\n";
+    let e = parse_whole_entries(text);
+    assert_eq!(e[0].get("journal"), "J. of Tests");
+    assert_eq!((e[0].get("month"), e[0].get("year")), ("jan", "2020"));
+    assert_eq!(e[1].get("month"), "3~March");
+    assert_eq!(e[1].get("journal"), "other");
+    assert_eq!(e[2].get("title"), "x");
+    let between: Vec<_> = text_between(text)
+        .into_iter()
+        .map(|(at, t)| (at > e[0].at && at < e[1].at, t.trim().to_owned()))
+        .filter(|(_, t)| !t.is_empty())
+        .collect();
+    assert_eq!(between, [(true, "10.1/x".to_owned())]);
+}

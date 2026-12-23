@@ -16,8 +16,9 @@ use crate::latex_read::escape_tex_text;
 
 static PICTURE_INDENT: LazyLock<Regex> = LazyLock::new(|| re(r"\n([ \t]+)\\end\{[^}]*\}$"));
 
-/// A figure float around one line: the image, a box in its place, or TikZ.
+/// A float around one line: the image, a box in its place, or TikZ.
 fn float(
+    env: &str,
     placement: &str,
     indent: &str,
     inside: &str,
@@ -25,7 +26,7 @@ fn float(
     label: Option<&str>,
 ) -> String {
     let mut lines = vec![
-        format!("\\begin{{figure}}[{placement}]"),
+        format!("\\begin{{{env}}}[{placement}]"),
         format!("{indent}\\centering"),
         format!("{indent}{inside}"),
         format!("{indent}\\caption{{{caption}}}"),
@@ -33,7 +34,7 @@ fn float(
     if let Some(l) = label.filter(|l| !l.is_empty()) {
         lines.push(format!("{indent}\\label{{{l}}}"));
     }
-    lines.push("\\end{figure}".to_owned());
+    lines.push(format!("\\end{{{env}}}"));
     lines.join("\n")
 }
 
@@ -80,7 +81,7 @@ impl Assembler<'_> {
                 let indent = PICTURE_INDENT
                     .captures(picture)
                     .map_or("  ", |m| m.get(1).map_or("  ", |g| g.as_str()));
-                return float(placement, indent, picture, &caption, label_name);
+                return float(figure.env, placement, indent, picture, &caption, label_name);
             }
             if let Some(standalone) = source.standalone.as_deref().filter(|s| !s.is_empty()) {
                 self.ctx.used.add(format!("picture:{key}"));
@@ -123,7 +124,10 @@ impl Assembler<'_> {
                         escape_tex_text(p.as_ref().map_or("", |p| &p.typ))
                     ),
                 };
-                return float(placement, "  ", &inside, &caption, label_name);
+                if figure.env == "algorithm" {
+                    self.ctx.used.add("algorithm");
+                }
+                return float(figure.env, placement, "  ", &inside, &caption, label_name);
             }
             Layout::Sub {
                 panels,

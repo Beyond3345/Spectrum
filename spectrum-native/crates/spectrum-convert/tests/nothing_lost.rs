@@ -312,6 +312,55 @@ async fn circled_operators_and_aleph_compile() {
     }
 }
 
+/// convert-b-22: every command the maths tables have a symbol for, with the Typst the app runs.
+#[tokio::test(flavor = "multi_thread")]
+async fn every_maths_symbol_compiles_and_none_is_deprecated() {
+    let tables = [
+        include_str!("../src/maths/symbols_a.rs"),
+        include_str!("../src/maths/symbols_b.rs"),
+        include_str!("../src/maths/house.rs"),
+    ]
+    .concat();
+    let names: Vec<&str> = tables
+        .lines()
+        .filter_map(|l| l.strip_prefix("    (\"")?.split_once("\", \""))
+        .map(|(name, _)| name)
+        .filter(|n| n.chars().all(|c| c.is_ascii_alphabetic()))
+        // \hspace takes a length, and \middle a \left
+        .filter(|n| !["hspace", "middle"].contains(n))
+        .collect();
+    assert!(names.len() > 900, "{}", names.len());
+    let body: Vec<String> = names.iter().map(|n| format!("$\\{n}{{x}}$")).collect();
+    let made = converted!(to_typst("\\usepackage{amsmath}", &body.join("\n")));
+    let checks = &made.result.checks;
+    assert!(
+        checks.compiles && checks.diagnostics.is_empty(),
+        "{:?}",
+        checks.diagnostics
+    );
+    assert!(
+        !made.notes.contains("Spectrum has no Typst"),
+        "{}",
+        made.notes
+    );
+}
+
+/// convert-b-16: a command nothing knows costs one word and a note, not the document.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_unknown_maths_command_is_noted_and_the_rest_compiles() {
+    let made = converted!(to_typst(
+        "",
+        "Here $a \\wombat b$ and ${\\color{nocolour} c}$."
+    ));
+    assert!(
+        made.result.checks.compiles && made.notes.contains("\\wombat"),
+        "{:?}\n{}",
+        made.result.checks.diagnostics,
+        made.notes
+    );
+    assert!(made.notes.contains("nocolour"), "{}", made.notes);
+}
+
 // ─── Typst to LaTeX ───
 
 /// convert-b-02

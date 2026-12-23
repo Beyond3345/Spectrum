@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use spectrum_checkers::{DocKind, mask, prose_words};
 
 use super::unknown::{SETTING, arguments_at, text_args};
-use crate::js::regex;
+use crate::js::{regex, trim};
 use crate::latex_read::{environments, math_spans};
 
 /// A compile message the checks report.
@@ -151,6 +151,46 @@ static ROW_BREAK: LazyLock<fancy_regex::Regex> =
 static NONUMBER: LazyLock<fancy_regex::Regex> =
     LazyLock::new(|| crate::js::fancy(r"\\(?:nonumber|notag)(?![A-Za-z])"));
 
+static PAGE: LazyLock<Regex> = LazyLock::new(|| regex(r"\[([^\]]*)\]"));
+
+/// What each citation command of the LaTeX is given, as `[p. 5]{a}`: every source's of one such as
+/// `\parencites[p. 5]{a}[p. 9]{b}`.
+fn citations(latex: &str) -> impl Iterator<Item = &str> {
+    static CITE: LazyLock<Regex> = LazyLock::new(|| {
+        regex(concat!(
+            r"\\[A-Za-z]*cites((?:(?:\s*\[[^\]]*\])*\s*\{[^}]*\})+)",
+            r"|\\[A-Za-z]*cite[A-Za-z]*\*?((?:\s*\[[^\]]*\])*\s*\{[^}]*\})"
+        ))
+    });
+    CITE.captures_iter(latex)
+        .filter_map(|m| Some(m.get(1).or(m.get(2))?.as_str()))
+}
+
+/// The keys the LaTeX cites, in order.
+pub(crate) fn cited_keys(latex: &str) -> Vec<String> {
+    static KEYS: LazyLock<Regex> = LazyLock::new(|| regex(r"\{([^}]*)\}"));
+    let mut out = Vec::new();
+    for sources in citations(latex) {
+        for keys in KEYS.captures_iter(&PAGE.replace_all(sources, "")) {
+            out.extend(
+                keys[1]
+                    .split(',')
+                    .map(|key| trim(key).to_owned())
+                    .filter(|key| !key.is_empty() && key != "*"),
+            );
+        }
+    }
+    out
+}
+
+/// The pages the LaTeX's citations give, `p. 5` or `ch. 2`, a line each.
+pub(crate) fn cited_pages(latex: &str) -> String {
+    citations(latex)
+        .flat_map(|sources| PAGE.captures_iter(sources))
+        .flat_map(|m| ["\n".to_owned(), m[1].to_owned()])
+        .collect()
+}
+
 /// A LaTeX text's numbered display maths lines.
 pub(crate) fn numbered_equations(text: &str) -> usize {
     let mut count = 0;
@@ -234,14 +274,27 @@ pub(crate) fn latex_floats(text: &str, theorems: &[String]) -> BTreeMap<String, 
     ])
 }
 
-/// The words of masked prose, lower case, longer than one letter: a lone letter is a variable more
-/// often than a word.
+/// The characters of the scripts written without spaces, which the spell checker's words leave out.
+static UNSPACED: LazyLock<Regex> = LazyLock::new(|| {
+    regex(r"[\p{Han}\p{Hiragana}\p{Katakana}\p{Thai}\p{Lao}\p{Khmer}\p{Myanmar}]")
+});
+
+/// The words of masked prose, lower case, longer than one letter (a lone letter is a variable more
+/// often than a word), and each Chinese, Japanese or Thai character, in the order they come. Not its
+/// numbers: a quantity is prose on one side and `\qty` or maths on the other.
 pub(crate) fn words_of(masked: &str) -> Vec<String> {
-    prose_words(masked)
+    let mut found: Vec<(usize, String)> = prose_words(masked)
         .into_iter()
-        .map(|r| masked[r].to_lowercase())
-        .filter(|w| w.chars().count() > 1)
-        .collect()
+        .map(|r| (r.start, masked[r].to_lowercase()))
+        .filter(|(_, w)| w.chars().count() > 1)
+        .chain(
+            UNSPACED
+                .find_iter(masked)
+                .map(|m| (m.start(), m.as_str().to_owned())),
+        )
+        .collect();
+    found.sort_by_key(|(at, _)| *at);
+    found.into_iter().map(|(_, word)| word).collect()
 }
 
 /// Typst masked for the word check.
@@ -388,6 +441,14 @@ mod tests {
         assert!((coverage(&s(&["x", "y"]), &s(&["x"])) - 0.5).abs() < 1e-9);
     }
 
+    // convert-b-04
+    #[test]
+    fn each_source_of_a_run_is_cited() {
+        let text = r"\parencites[p. 5]{a}[see][9]{b} \cite{c, d}{e} \citep*[x]{f}\nocite{*}";
+        assert_eq!(cited_keys(text), ["a", "b", "c", "d", "f"]);
+        assert_eq!(cited_pages(text), "\np. 5\nsee\n9\nx");
+    }
+
     #[test]
     fn numbered_lines_figures_and_floats() {
         let text = "\\begin{align}a\\\\ b \\nonumber \\\\ c_{x\\\\y}\\end{align}\\begin{equation}e\\end{equation}";
@@ -416,5 +477,9 @@ mod tests {
             &["fbox".to_owned()],
         );
         assert_eq!(words_of(&masked), vec!["press", "reset", "and", "now"]);
+        assert_eq!(
+            words_of("用 BERT 模型。かな"),
+            vec!["用", "bert", "模", "型", "か", "な"]
+        );
     }
 }

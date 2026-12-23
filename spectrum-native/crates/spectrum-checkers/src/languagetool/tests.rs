@@ -211,6 +211,34 @@ async fn a_check_sends_its_fields_and_maps_each_match_back_into_the_file() {
     assert!(!second.contains_key("disabledCategories"));
 }
 
+/// checkers-03: LanguageTool reads a formula as "x" too.
+#[tokio::test]
+async fn an_article_before_a_formula_is_left_alone() {
+    let (server, _) = serve(Arc::new(|form| {
+        let sent: serde_json::Value = serde_json::from_str(&form["data"]).unwrap();
+        assert_eq!(sent["annotation"][0]["text"], "a ");
+        let found = |offset: usize| {
+            serde_json::json!({ "offset": offset, "length": 1, "message": "Use an.",
+                "replacements": [{ "value": "an" }], "rule": { "id": "EN_A_VS_AN" } })
+        };
+        (
+            200,
+            serde_json::json!({ "matches": [found(0), found(15)] }).to_string(),
+        )
+    }))
+    .await;
+    let report = LanguageTool::new(&server)
+        .check(
+            "a $k$-mean and a apple",
+            DocKind::Latex,
+            &LanguageToolOptions::default(),
+            &AtomicBool::new(false),
+        )
+        .await;
+    let found: Vec<_> = report.lints.iter().map(|l| l.range.start).collect();
+    assert_eq!(found, [15]);
+}
+
 #[tokio::test]
 async fn cancelling_stops_between_parts_and_failures_keep_the_parts_done() {
     let text = format!("{}\n\n", "Wort ".repeat(3000)).repeat(3);

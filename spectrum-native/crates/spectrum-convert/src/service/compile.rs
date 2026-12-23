@@ -22,6 +22,8 @@ pub struct ConvertOptions {
     /// The app's default Typst, which the new project (pinning none) compiles with; "" for the
     /// built-in one.
     pub typst_version: String,
+    /// Where the bundled CJK fonts are, for the LaTeX a check compiles.
+    pub font_dirs: Vec<PathBuf>,
 }
 
 /// A scratch compile's result: the PDF's bytes when there is one, and what went wrong.
@@ -64,6 +66,7 @@ pub(crate) async fn compile_scratch(
         build.path().join("out"),
     );
     request.engine = engine;
+    request.font_dirs.clone_from(&options.font_dirs);
     request.typst_version =
         (!options.typst_version.is_empty()).then(|| options.typst_version.clone());
     request.typst_inputs = inputs

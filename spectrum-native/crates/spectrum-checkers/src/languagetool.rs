@@ -12,7 +12,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 
 use crate::harper::GrammarReport;
-use crate::masking::{mask, paragraphs};
+use crate::masking::{formula_follows, mask, paragraphs};
 use crate::{DocKind, Fix, Lint, LintSource};
 
 mod server;
@@ -319,6 +319,11 @@ impl LanguageTool {
                 let Some(range) = to_file(source, &part.table, m.offset, m.length) else {
                     continue;
                 };
+                if m.rule.as_ref().is_some_and(|r| r.id == "EN_A_VS_AN")
+                    && formula_follows(source, &prose, range.end)
+                {
+                    continue;
+                }
                 report.lints.push(Lint {
                     fixable: source.get(range.clone()) == prose.get(range.clone()),
                     range,

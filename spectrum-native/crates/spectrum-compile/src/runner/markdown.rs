@@ -5,6 +5,8 @@
 mod cjk;
 mod trace;
 
+pub use cjk::traditional_chinese;
+
 use spectrum_core::notices::compile::Key as K;
 use spectrum_core::{notice_fill, notice_text};
 use std::collections::BTreeMap;

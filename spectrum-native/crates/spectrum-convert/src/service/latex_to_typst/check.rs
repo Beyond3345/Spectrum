@@ -7,9 +7,9 @@ use std::path::Path;
 
 use crate::latex_read::{environments, splice};
 use crate::service::checks::{
-    CheckMessage, Checks, Count, FLOAT_KINDS, LabelCheck, WordCheck, coverage, latex_floats,
-    latex_prose, lost_words, mask_typst, numbered_equations, tally, use_check, without_raw,
-    words_of,
+    CheckMessage, Checks, Count, FLOAT_KINDS, LabelCheck, WordCheck, cited_keys, coverage,
+    latex_floats, latex_prose, lost_words, mask_typst, numbered_equations, tally, use_check,
+    without_raw, words_of,
 };
 use crate::service::compile::{ConvertOptions, compile_scratch, typst_query};
 use crate::to_typst::re::{all, g, opt, re, replace, span};
@@ -203,19 +203,7 @@ impl Recheck {
         .collect();
         let cited = |key: &String| self.bib_keys.contains(key);
         let refs_out: Vec<String> = uses.iter().filter(|r| !cited(r)).cloned().collect();
-        let cites_in: Vec<String> = all(
-            re!(r"\\(?:[A-Za-z]*cite[A-Za-z]*|nocite)\*?((?:\s*\[[^\]]*\])*)\s*\{([^}]*)\}"),
-            &self.whole,
-        )
-        .iter()
-        .flat_map(|m| {
-            g(m, 2)
-                .split(',')
-                .map(|k| crate::js::trim(k).to_owned())
-                .collect::<Vec<_>>()
-        })
-        .filter(|key| !key.is_empty() && key != "*")
-        .collect();
+        let cites_in = cited_keys(&self.whole);
         let mut cites_out: Vec<String> = uses.iter().filter(|r| cited(r)).cloned().collect();
         cites_out.extend(
             all(re!(r#"#cite\((?:<([^>]+)>|label\("([^"]+)"\))"#), &typst)
@@ -262,7 +250,7 @@ impl Recheck {
             ok: false,
         };
         result.ok = result.compiles
-            && result.labels.missing.is_empty()
+            && result.labels.missing.len() + result.words.lost.len() == 0
             && result.references.kept == result.references.source
             && result.citations.kept == result.citations.source
             && result.citations.invented.as_ref().is_none_or(Vec::is_empty)

@@ -6,14 +6,17 @@ use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use regex::{Captures, Regex};
+use spectrum_compile::LatexEngine;
 
 use crate::js::trim;
+use crate::latex_read::environments;
 use crate::service::checks::{
-    CheckMessage, Checks, Count, FLOAT_KINDS, LabelCheck, WordCheck, coverage, last_pass,
-    latex_floats, latex_prose, lost_words, mask_typst, numbered_equations, use_check, words_of,
+    CheckMessage, Checks, Count, FLOAT_KINDS, LabelCheck, WordCheck, cited_keys, cited_pages,
+    coverage, last_pass, latex_floats, latex_prose, lost_words, mask_typst, numbered_equations,
+    use_check, words_of,
 };
 use crate::service::compile::{Compiled, ConvertOptions, compile_scratch, typst_query};
-use crate::to_latex::{re, typst_prose};
+use crate::to_latex::{re, typst_algorithms, typst_prose};
 use crate::typst_read::Uses;
 
 /// One file of the document, for the checks: its Typst and what it uses, and where its LaTeX is.
@@ -37,6 +40,8 @@ pub(crate) struct Recheck {
     pub(super) labels: Vec<String>,
     /// The names the document gives its theorem-like environments.
     pub(super) theorems: Vec<String>,
+    /// What Typst drew into the pictures, whose words the LaTeX has there.
+    pub(super) drawn: Vec<String>,
 }
 
 /// What the LaTeX compile said: each error of its log, that no PDF came of it, and the warnings
@@ -96,7 +101,14 @@ impl Recheck {
         latex: &[String],
         options: &ConvertOptions,
     ) -> Checks {
-        let compiled = compile_scratch(options, staging, &self.out, options.engine, &[]).await;
+        // pdfLaTeX can't write Chinese, whatever the settings ask for
+        let main = crate::tex::read_rel(staging, &self.out).unwrap_or_default();
+        let engine = if options.engine == LatexEngine::PdfLatex && main.contains("{ctex}") {
+            LatexEngine::Auto
+        } else {
+            options.engine
+        };
+        let compiled = compile_scratch(options, staging, &self.out, engine, &[]).await;
         let log = last_pass(&compiled.log);
         let diagnostics = compile_messages(&compiled, log);
         let latex = latex.join("\n");
@@ -124,19 +136,15 @@ impl Recheck {
             .chain(self.files.iter().flat_map(|f| &f.uses.cites))
             .cloned()
             .collect();
-        let listed = |pattern: &Regex, keep_empty: bool| -> Vec<String> {
-            pattern
-                .captures_iter(&latex)
-                .flat_map(|m| {
-                    m[1].split(',')
-                        .map(|t| trim(t).to_owned())
-                        .collect::<Vec<_>>()
-                })
-                .filter(|t| keep_empty || !t.is_empty())
-                .collect()
-        };
-        let refs_out = listed(&REFS, true);
-        let cites_out = listed(&CITES, false);
+        let refs_out: Vec<String> = REFS
+            .captures_iter(&latex)
+            .flat_map(|m| {
+                m[1].split(',')
+                    .map(|t| trim(t).to_owned())
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        let cites_out = cited_keys(&latex);
         // what Typst itself counts in the original: numbered equations and figures by kind
         let found = typst_query(options, &self.root, &self.doc, &[]).await;
         let floats_out = latex_floats(&latex, &self.theorems);
@@ -183,6 +191,7 @@ impl Recheck {
         result.ok = result.compiles
             && !undefined
             && result.labels.missing.is_empty()
+            && result.words.lost.is_empty()
             && result.references.kept == result.references.source
             && result.citations.kept == result.citations.source
             && result.citations.invented.as_ref().is_none_or(Vec::is_empty)
@@ -193,7 +202,7 @@ impl Recheck {
 
     /// The share of the Typst's words the LaTeX has. What each side prints of itself, or keeps
     /// in an argument the masks leave out, is set level first: the and of `\cref{a,b}`, a
-    /// theorem's title, a listing's caption, a link's text; the Typst's units and its outline's
+    /// theorem's title, a listing's caption, a link's text, a citation's page; the Typst's units and its outline's
     /// titles.
     fn words(&self, latex: &str) -> WordCheck {
         let out =
@@ -211,12 +220,30 @@ impl Recheck {
         });
         let out = CAPTION.replace_all(&out, |m: &Captures<'_>| format!(" {} ", &m[1]));
         let out = NOLINKURL.replace_all(&out, |m: &Captures<'_>| format!(" {} ", &m[1]));
+        let out = format!("{out}{}", cited_pages(latex));
         let typst: Vec<String> = self.files.iter().map(|f| typst_prose(&f.text)).collect();
         let typst = typst.join("\n");
         let typst = OUTLINE.replace_all(&typst, " ");
         let typst = UNIT.replace_all(&typst, |m: &Captures<'_>| m[1].to_owned());
-        let before = words_of(&mask_typst(&typst));
-        let after = words_of(&latex_prose(&out, &TEXT_COMMANDS.map(str::to_owned)));
+        let mut before = words_of(&mask_typst(&typst));
+        let mut after = words_of(&latex_prose(&out, &TEXT_COMMANDS.map(str::to_owned)));
+        for drawn in &self.drawn {
+            after.extend(words_of(&mask_typst(&typst_prose(drawn))));
+        }
+        // pseudocode, but for the keywords, which are commands in LaTeX
+        let keyword = |word: &String| ALGORITHM_WORDS.contains(&word.to_lowercase().as_str());
+        for algorithm in self.files.iter().flat_map(|f| typst_algorithms(&f.text)) {
+            before.extend(words_of(&mask_typst(&algorithm)));
+        }
+        for algorithm in environments(latex, &["algorithmic"]) {
+            let said = ALGORITHM_COMMAND.replace_all(&algorithm.body, " ");
+            after.extend(words_of(&latex_prose(
+                &said,
+                &TEXT_COMMANDS.map(str::to_owned),
+            )));
+        }
+        before.retain(|w| !keyword(w));
+        after.retain(|w| !keyword(w));
         WordCheck {
             coverage: coverage(&before, &after),
             lowest_section: None,
@@ -225,6 +252,32 @@ impl Recheck {
     }
 }
 
+static ALGORITHM_COMMAND: LazyLock<Regex> = LazyLock::new(|| {
+    re(
+        r"\\(?:State|If|ElsIf|Else|While|ForAll|For|Repeat|Until|Loop|Function|Procedure|Require|Ensure|Return|Comment|Call|End[A-Z][a-z]+)\b",
+    )
+});
+const ALGORITHM_WORDS: [&str; 19] = [
+    "if",
+    "else",
+    "then",
+    "while",
+    "do",
+    "for",
+    "all",
+    "each",
+    "repeat",
+    "until",
+    "loop",
+    "function",
+    "procedure",
+    "return",
+    "end",
+    "input",
+    "output",
+    "require",
+    "ensure",
+];
 // the commands whose argument the converter keeps as text itself (2.8's TEXT_COMMANDS), and
 // pandoc's #underline, #strike, #highlight, #hide, #sub and #super
 const TEXT_COMMANDS: [&str; 13] = [
@@ -261,8 +314,6 @@ static WARNING: LazyLock<Regex> =
 static LABEL: LazyLock<Regex> = LazyLock::new(|| re(r"\\label\{([^}]+)\}|\blabel=\{([^}]+)\}"));
 static REFS: LazyLock<Regex> =
     LazyLock::new(|| re(r"\\(?:[cC]ref|ref|eqref|autoref|pageref)\*?\{([^}]*)\}"));
-static CITES: LazyLock<Regex> =
-    LazyLock::new(|| re(r"\\(?:[A-Za-z]*cite[A-Za-z]*|nocite)\*?(?:\[[^\]]*\])*\{([^}]*)\}"));
 static UNDEFINED: LazyLock<Regex> = LazyLock::new(|| {
     re(r"There were undefined references|Reference `[^']+' on page \d+ undefined")
 });
@@ -293,6 +344,7 @@ mod tests {
             }],
             labels: Vec::new(),
             theorems: Vec::new(),
+            drawn: Vec::new(),
         };
         let words = check.words(
             "\\section{Results}\nSee \\cref{fig:a,fig:b} for \\qty{4.7}{\\kilo\\ohm}, as the \\textbf{theorem} of Euclid says.\n\\begin{figure}[ht]\\end{figure}",

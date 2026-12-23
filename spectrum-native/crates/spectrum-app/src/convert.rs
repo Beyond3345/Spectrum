@@ -29,6 +29,7 @@ pub use tidy::{TidyReview, settle_change};
 use crate::actions::OpenSettingsPane;
 use crate::runtime::spawn_tokio;
 use crate::settings::catalogue::Pane;
+use crate::workspace::jyutping_compile::bundled_cjk_fonts;
 
 /// What to convert.
 #[derive(Debug, Clone)]
@@ -212,6 +213,9 @@ pub fn tidy_line(tidy: &Tidy, locale: Locale) -> String {
     }
 }
 
+/// How many missing words the sheet lists.
+const LOST_SHOWN: usize = 12;
+
 /// The checks as lines (2.8's `checkLines`): what came through of the original, each counted in both.
 pub fn check_lines(checks: &Checks, locale: Locale) -> Vec<String> {
     let kept = |source: usize, kept: usize, none: Key, some: Key| {
@@ -277,7 +281,15 @@ pub fn check_lines(checks: &Checks, locale: Locale) -> Vec<String> {
             .map_or(Key::ConvertSeeLogs.text(locale), |d| d.message.as_str());
         Key::ConvertNotCompiling.fill(locale, &[("first", &first)])
     };
-    vec![
+    let lost = &checks.words.lost;
+    // never "100 per cent" with a word missing
+    let percent = checks.words.coverage * 100.;
+    let percent = if lost.is_empty() {
+        percent.round()
+    } else {
+        percent.floor().min(99.)
+    };
+    let mut lines = vec![
         compiles,
         kept(
             checks.labels.source,
@@ -303,11 +315,21 @@ pub fn check_lines(checks: &Checks, locale: Locale) -> Vec<String> {
         } else {
             floats.join(Key::ConvertListSeparator.text(locale))
         },
-        Key::ConvertWords.fill(
-            locale,
-            &[("percent", &(checks.words.coverage * 100.).round())],
-        ),
-    ]
+        Key::ConvertWords.fill(locale, &[("percent", &percent)]),
+    ];
+    if !lost.is_empty() {
+        let mut words = lost
+            .iter()
+            .take(LOST_SHOWN)
+            .map(String::as_str)
+            .collect::<Vec<_>>()
+            .join(Key::ConvertListSeparator.text(locale));
+        if lost.len() > LOST_SHOWN {
+            words.push('…');
+        }
+        lines.push(Key::ConvertWordsLost.fill(locale, &[("words", &words)]));
+    }
+    lines
 }
 
 fn names(to: Target) -> (&'static str, &'static str) {
@@ -429,6 +451,7 @@ impl ConvertView {
                         toolchain: (*toolchain).clone(),
                         engine: ask.engine,
                         typst_version: ask.typst_version.clone(),
+                        font_dirs: bundled_cjk_fonts().into_iter().collect(),
                     };
                     spawn_tokio(async move {
                         let on_step = move |step: &str| {
@@ -818,6 +841,12 @@ mod tests {
                 "1 figure",
                 "99 per cent of the words",
             ]
+        );
+        checks.words.coverage = 0.998;
+        checks.words.lost = vec!["source".into(), "bureau".into()];
+        assert_eq!(
+            check_lines(&checks, Locale::EnAu)[6..],
+            ["99 per cent of the words", "Missing words: source, bureau"]
         );
     }
 

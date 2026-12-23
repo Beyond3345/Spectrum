@@ -21,7 +21,7 @@ use check::CheckFile;
 pub(crate) use check::Recheck;
 use pictures::compile_pictures;
 use record::{Record, picture_line};
-use sources::{source_class, swap_extension, tex_sources};
+use sources::{content_of_body, source_class, swap_extension, tex_sources};
 
 use super::Conversion;
 use super::common::{Kept, bib_keys, conversion_record, keep_regions};
@@ -32,8 +32,8 @@ use crate::js::trim;
 use crate::regions::{Region, RegionFile, finish_regions, region_note};
 use crate::tex::{project_files, read_rel, safe_join};
 use crate::to_latex::{
-    Ctx, State, assemble_latex, latex_preamble, mark_typst_input, out_path, prepare_typst, re,
-    typst_facts, typst_path,
+    Ctx, Picture, State, assemble_latex, babel_of, cjk_in, latex_preamble, mark_typst_input,
+    out_path, prepare_typst, re, typst_facts, typst_path,
 };
 use crate::typst_read::{Uses, typst_uses};
 
@@ -112,9 +112,11 @@ fn copy_kept_files(
     staging: &Path,
     files: &BTreeSet<String>,
     bib_path: &str,
+    pictures: &[Picture],
 ) -> Result<(), ConvertError> {
     for rel in files {
-        let drawing = rel.starts_with("diagrams/");
+        let drawing = rel.starts_with("diagrams/")
+            || pictures.iter().any(|p| p.include.as_ref() == Some(rel));
         if swap_extension(rel, ".typ", "").is_some() && !drawing {
             continue;
         }
@@ -258,6 +260,38 @@ pub(super) fn read_project(
     })
 }
 
+/// What the document's language and letters need, and a note of what LaTeX has nothing for.
+fn language(files: &[Converted], bib_text: &str, ctx: &mut Ctx, doc: &str) {
+    let mut text: Vec<&str> = files.iter().map(|f| f.latex.as_str()).collect();
+    let author = ctx.facts.author.clone().unwrap_or_default();
+    text.extend([ctx.title_latex.as_deref().unwrap_or_default(), &author]);
+    // ponytail: a source no one cites counts too; pick the cited entries if that ever matters
+    if ctx.has_bibliography {
+        text.push(bib_text);
+    }
+    let language = ctx.facts.language();
+    let cjk = cjk_in(&text.join("\n"), &language);
+    ctx.cjk = cjk;
+    if let Some(cjk) = cjk {
+        let korean = if cjk.korean {
+            " Spectrum’s font has no Korean letters: name one that does in \\setCJKmainfont."
+        } else {
+            ""
+        };
+        ctx.notes.push(Note::new(
+            doc,
+            None,
+            format!("The document has Chinese, Japanese or Korean text, so the LaTeX loads ctex and compiles with XeLaTeX or LuaLaTeX, not pdfLaTeX.{korean}"),
+        ));
+    } else if babel_of(&ctx.facts).is_none() {
+        ctx.notes.push(Note::new(
+            doc,
+            None,
+            format!("Spectrum has no LaTeX set-up for the document’s language ({language}), so words like Figure and Contents come out in English, and letters LaTeX’s fonts lack may be missing."),
+        ));
+    }
+}
+
 /// pandoc's LaTeX for each file (in its `latex`) put together into the file's LaTeX, the regions
 /// numbered, and the main file's text with its preamble: the regions and that text.
 pub(super) fn finish_project(project: &mut Project, doc: &str) -> (Vec<Region>, String) {
@@ -313,12 +347,32 @@ pub(super) fn finish_project(project: &mut Project, doc: &str) -> (Vec<Region>, 
     let plain = COMMANDS.replace_all(title, "");
     let plain = GROUPING.replace_all(&plain, "");
     ctx.pdf_title = trim(&SPACES.replace_all(&plain, " ")).to_owned();
+    language(prepared, bib_text, ctx, doc);
     let preamble = latex_preamble(ctx);
     let main = format!(
         "{preamble}\n\n\\begin{{document}}\n\n{}\n\\end{{document}}\n",
         prepared[0].latex
     );
     (regions, main)
+}
+
+/// A picture back in its figure as TikZ no longer needs the PDF and the document it was compiled
+/// from.
+fn drop_drawn_again(staging: &Path, ctx: &Ctx, latex_text: &str) {
+    for (pdf, source) in &ctx.tex_sources {
+        let stem = swap_extension(pdf, ".pdf", "").unwrap_or_else(|| pdf.clone());
+        if source.picture.is_none()
+            || !ctx.used.has(&format!("picture:{pdf}"))
+            || latex_text.contains(&stem)
+        {
+            continue;
+        }
+        for rel in [pdf.clone(), format!("{stem}.tex")] {
+            if let Some(path) = safe_join(staging, &rel) {
+                let _ = std::fs::remove_file(path);
+            }
+        }
+    }
 }
 
 /// The Typst document doc of the project at root as a LaTeX project in staging (an empty folder).
@@ -350,7 +404,13 @@ pub async fn typst_to_latex(
         .prefix("spectrum-convert-work-")
         .tempdir()
         .map_err(|e| ConvertError::io("The conversion’s work folder", e))?;
-    copy_kept_files(root, staging, &files, &project.bib_path)?;
+    copy_kept_files(
+        root,
+        staging,
+        &files,
+        &project.bib_path,
+        &project.ctx.pictures,
+    )?;
     if !trim(&project.bib_text).is_empty() {
         let bib = format!("{}\n", trim(&project.bib_text));
         write(staging, "references.bib", bib.as_bytes())?;
@@ -377,24 +437,8 @@ pub async fn typst_to_latex(
     for file in &prepared[1..] {
         write(staging, &file.out, file.latex.as_bytes())?;
     }
-    // a picture back in its figure as TikZ no longer needs the PDF and the document it was
-    // compiled from
     let latex: Vec<String> = prepared.iter().map(|f| f.latex.clone()).collect();
-    let latex_text = latex.join("\n");
-    for (pdf, source) in &ctx.tex_sources {
-        let stem = swap_extension(pdf, ".pdf", "").unwrap_or_else(|| pdf.clone());
-        if source.picture.is_none()
-            || !ctx.used.has(&format!("picture:{pdf}"))
-            || latex_text.contains(&stem)
-        {
-            continue;
-        }
-        for rel in [pdf.clone(), format!("{stem}.tex")] {
-            if let Some(path) = safe_join(staging, &rel) {
-                let _ = std::fs::remove_file(path);
-            }
-        }
-    }
+    drop_drawn_again(staging, &ctx, &latex.join("\n"));
 
     on_step("Checking");
     let recheck = Recheck {
@@ -413,6 +457,13 @@ pub async fn typst_to_latex(
             .collect(),
         labels: ctx.labels.clone(),
         theorems: ctx.facts.theorems.iter().map(|(n, _)| n.clone()).collect(),
+        drawn: ctx
+            .pictures
+            .iter()
+            .filter(|p| p.ok)
+            .filter_map(|p| p.body.as_deref())
+            .map(content_of_body)
+            .collect(),
     };
     let checks = recheck.check(staging, &latex, options).await;
     let record = Record::new(doc, &bib_path, &prepared, &texts, &ctx, &regions, &checks);

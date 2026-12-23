@@ -5,8 +5,11 @@
 //! The output is byte-identical to the JavaScript's, quirks included. Where the JavaScript would have written a
 //! lone UTF-16 surrogate (it lexes a character outside the BMP as two code units), this writes U+FFFD, which is
 //! what Node put in the file when 2.8 saved it.
+//!
+//! [`house_maths`] is what a conversion calls: the port with Spectrum's own rules around it.
 
 mod convert;
+mod house;
 mod macros;
 mod parser;
 mod symbols_a;
@@ -19,8 +22,11 @@ mod writer;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use house::house_maths;
+
 /// TeX maths as Typst maths, or `None` where tex2typst throws (a parse error or a construct it can't write).
-pub(crate) fn tex2typst(tex: &str) -> Option<String> {
+#[cfg(test)]
+fn tex2typst(tex: &str) -> Option<String> {
     let tree = parser::parse_tex(tex)?;
     let tree = macros::expand_predefined_macros(tree)?;
     let typst = convert::convert(&tree)?;
