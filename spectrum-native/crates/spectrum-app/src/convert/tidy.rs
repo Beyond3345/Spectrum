@@ -103,6 +103,69 @@ pub fn settle_change(
     (settled.content, left)
 }
 
+/// A file in the review as it is, and for one being settled what that comes to (`settle_change`).
+type Settled = (FileChange, Option<(Option<String>, Option<FileChange>)>);
+
+/// The files to write for `plan`: path, the text it must still have, the new text.
+fn writes_of(plan: &[Settled]) -> Vec<(String, String, String)> {
+    let accepted = plan.iter().filter_map(|(change, settled)| {
+        let content = settled.as_ref()?.0.clone()?;
+        Some((change.file.clone(), change.original.clone(), content))
+    });
+    accepted.collect()
+}
+
+/// What is left to review once the first `written` of the plan's writes are made: a file whose write
+/// wasn't made stays as it was, so accepting again starts from what is on disk.
+fn left_after(plan: Vec<Settled>, written: usize) -> Vec<FileChange> {
+    let mut nth = 0;
+    let mut left = Vec::new();
+    for (change, settled) in plan {
+        match settled {
+            None => left.push(change),
+            Some((None, rest)) => left.extend(rest),
+            Some((Some(_), rest)) => {
+                nth += 1;
+                if nth <= written {
+                    left.extend(rest);
+                } else {
+                    left.push(change);
+                }
+            }
+        }
+    }
+    left
+}
+
+/// Writes the accepted files into the new project; how many were written, and what stopped it. Every file is
+/// looked at before any is written, so one edited since stops it with nothing changed, and each is written whole.
+fn write_accepted(
+    root: &std::path::Path,
+    writes: &[(String, String, String)],
+    locale: spectrum_i18n::Locale,
+) -> (usize, Result<(), spectrum_core::UserNotice>) {
+    for (rel, was, _) in writes {
+        // the new project may have been opened and edited since
+        if std::fs::read_to_string(root.join(rel)).ok().as_deref() != Some(was.as_str()) {
+            let notice = spectrum_core::UserNotice::new(
+                Key::ConvertChangedSince.fill(locale, &[("file", rel)]),
+                Key::ConvertEditLeftOut.text(locale),
+            );
+            return (0, Err(notice));
+        }
+    }
+    for (written, (rel, _, text)) in writes.iter().enumerate() {
+        if let Err(err) = spectrum_core::write_atomic(&root.join(rel), text.as_bytes()) {
+            let notice = spectrum_core::UserNotice::new(
+                Key::ConvertCouldntWrite.fill(locale, &[("file", rel)]),
+                err.to_string(),
+            );
+            return (written, Err(notice));
+        }
+    }
+    (writes.len(), Ok(()))
+}
+
 /// The review of the AI's edits.
 #[derive(Debug, Clone, Default)]
 pub struct TidyReview {
@@ -167,21 +230,16 @@ impl ConvertView {
             Some(_) => return,
             None => (0..review.files.len()).collect(),
         };
-        let mut writes = Vec::new();
-        let mut left = Vec::new();
-        for (ix, change) in review.files.iter().enumerate() {
-            if !picked.contains(&ix) {
-                left.push(change.clone());
-                continue;
-            }
-            let (content, rest) = settle_change(change, hunk, accept);
-            if let Some(content) = content {
-                writes.push((change.file.clone(), change.original.clone(), content));
-            }
-            left.extend(rest);
-        }
+        let files = review.files.iter().enumerate();
+        let plan: Vec<Settled> = files
+            .map(|(ix, change)| {
+                let settled = picked.contains(&ix).then(|| settle_change(change, hunk, accept));
+                (change.clone(), settled)
+            })
+            .collect();
+        let writes = writes_of(&plan);
         if writes.is_empty() {
-            review.files = left;
+            review.files = left_after(plan, 0);
             if review.files.is_empty() {
                 self.close_review(cx);
             }
@@ -201,23 +259,7 @@ impl ConvertView {
                 )
                 .map_err(|e| e.notice())?;
             }
-            for (rel, was, text) in writes {
-                let path = root.join(&rel);
-                // the new project may have been opened and edited since
-                if std::fs::read_to_string(&path).ok().as_deref() != Some(was.as_str()) {
-                    return Err(spectrum_core::UserNotice::new(
-                        Key::ConvertChangedSince.fill(locale, &[("file", &rel)]),
-                        Key::ConvertEditLeftOut.text(locale),
-                    ));
-                }
-                std::fs::write(&path, text).map_err(|e| {
-                    spectrum_core::UserNotice::new(
-                        Key::ConvertCouldntWrite.fill(locale, &[("file", &rel)]),
-                        e.to_string(),
-                    )
-                })?;
-            }
-            Ok(())
+            Ok(write_accepted(&root, &writes, locale))
         });
         cx.spawn_in(window, async move |this, cx| {
             let done = task.await;
@@ -227,13 +269,18 @@ impl ConvertView {
                 };
                 review.busy = false;
                 match done {
-                    Ok(()) => {
+                    // the files that were written are settled, also when a later one stopped it
+                    Ok((written, stopped)) => {
                         review.checkpointed = true;
-                        review.files = left;
+                        review.files = left_after(plan, written);
                         if review.files.is_empty() {
                             this.close_review(cx);
                         }
+                        if let Err(notice) = stopped {
+                            show_notice(window, cx, &notice, Tone::Error);
+                        }
                     }
+                    // no checkpoint: nothing was written
                     Err(notice) => show_notice(window, cx, &notice, Tone::Error),
                 }
                 cx.notify();
@@ -473,5 +520,62 @@ impl ConvertView {
             body,
         )
         .into_any_element()
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests")]
+    use super::*;
+    use std::os::unix::fs::PermissionsExt as _;
+
+    /// convert-b-29, patterns-03: the second of two accepted files can't be written.
+    #[test]
+    fn an_accept_that_stops_half_way_can_be_tried_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::create_dir(root.join("sub")).unwrap();
+        let change = |file: &str, was: &str| {
+            std::fs::write(root.join(file), was).unwrap();
+            FileChange {
+                file: file.to_owned(),
+                original: was.to_owned(),
+                proposed: was.replace("old", "new"),
+            }
+        };
+        let files = vec![change("a.tex", "a old\n"), change("sub/b.tex", "b old\n")];
+        let read = |file: &str| std::fs::read_to_string(root.join(file)).unwrap();
+        let accept_all = |files: &[FileChange]| {
+            let plan: Vec<Settled> = files
+                .iter()
+                .map(|c| (c.clone(), Some(settle_change(c, None, true))))
+                .collect();
+            let (written, done) =
+                write_accepted(root, &writes_of(&plan), spectrum_i18n::Locale::EnAu);
+            (left_after(plan, written), done)
+        };
+        // neither the file nor its folder can be written
+        let locked = |folder, file| {
+            for (path, mode) in [("sub", folder), ("sub/b.tex", file)] {
+                std::fs::set_permissions(root.join(path), std::fs::Permissions::from_mode(mode))
+                    .unwrap();
+            }
+        };
+        locked(0o555, 0o444);
+        let (left, done) = accept_all(&files);
+        locked(0o755, 0o644);
+        assert!(done.is_err(), "the second file couldn't be written");
+        assert_eq!((read("a.tex"), read("sub/b.tex")), ("a new\n".into(), "b old\n".into()));
+        assert_eq!(left, files[1..], "the first is settled, the second still waits");
+        let (left, done) = accept_all(&left);
+        assert_eq!(done, Ok(()), "accepting again");
+        assert_eq!(read("sub/b.tex"), "b new\n");
+        assert_eq!(left, Vec::new());
+        // one edited since stops it before anything is written
+        let files = vec![change("a.tex", "a2 old\n"), change("sub/b.tex", "b2 old\n")];
+        std::fs::write(root.join("sub/b.tex"), "edited\n").unwrap();
+        let (left, done) = accept_all(&files);
+        assert!(done.is_err());
+        assert_eq!((read("a.tex"), left), ("a2 old\n".into(), files));
     }
 }
