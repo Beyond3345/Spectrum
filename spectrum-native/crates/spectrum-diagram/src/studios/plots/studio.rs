@@ -314,6 +314,74 @@ fn annotation_fields(model: &PlotModel, ann: &Annotation) -> Vec<Field> {
     fields
 }
 
+/// A series' fields: those its kind is drawn from. The code has the rest (a list of points, a
+/// table's columns, each piece's own formula).
+fn series_fields(series: &Series) -> Vec<Field> {
+    use Source::{Fit, Function, Parametric, Polar, Quiver, Signal, Surface};
+    let formula = matches!(
+        series.source,
+        Function | Parametric | Polar | Quiver | Surface
+    );
+    let range = formula || matches!(series.source, Fit | Signal);
+    let mut fields = vec![
+        Field {
+            id: "expr".into(),
+            label: t(Key::Expression).into(),
+            kind: FieldKind::Text,
+            value: FieldValue::Text(series.expr.clone()),
+            fold: None,
+        },
+        Field {
+            id: "from".into(),
+            label: t(Key::From).into(),
+            kind: FieldKind::Text,
+            value: FieldValue::Text(series.from.clone()),
+            fold: None,
+        },
+        Field {
+            id: "to".into(),
+            label: t(Key::To).into(),
+            kind: FieldKind::Text,
+            value: FieldValue::Text(series.to.clone()),
+            fold: None,
+        },
+        Field {
+            id: "legend".into(),
+            label: t(Key::Legend).into(),
+            kind: FieldKind::Text,
+            value: FieldValue::Text(series.legend.clone()),
+            fold: None,
+        },
+        Field {
+            id: "line".into(),
+            label: t(Key::Line).into(),
+            kind: choice(&[
+                ("solid", "Solid"),
+                ("dashed", "Dashed"),
+                ("dotted", "Dotted"),
+                ("dashdotted", "Dash-dot"),
+                ("none", "None"),
+            ]),
+            value: FieldValue::Text(series.line.clone()),
+            fold: Some(t(Key::Look)),
+        },
+        Field {
+            id: "marks".into(),
+            label: t(Key::ShowMarkers).into(),
+            kind: FieldKind::Toggle,
+            value: FieldValue::On(series.marks),
+            fold: Some(t(Key::Look)),
+        },
+    ];
+    fields.retain(|field| match field.id.as_str() {
+        "expr" => formula,
+        "from" | "to" => range,
+        "marks" => series.source != Quiver,
+        _ => true,
+    });
+    fields
+}
+
 impl Studio for Plots {
     fn keeps_differences(&self) -> bool {
         true
@@ -567,56 +635,7 @@ impl Studio for Plots {
         if let Some(series) = model.series.iter().find(|s| &s.id == id) {
             return Some(Inspector {
                 title: t(Key::Series).into(),
-                fields: vec![
-                    Field {
-                        id: "expr".into(),
-                        label: t(Key::Expression).into(),
-                        kind: FieldKind::Text,
-                        value: FieldValue::Text(series.expr.clone()),
-                        fold: None,
-                    },
-                    Field {
-                        id: "from".into(),
-                        label: t(Key::From).into(),
-                        kind: FieldKind::Text,
-                        value: FieldValue::Text(series.from.clone()),
-                        fold: None,
-                    },
-                    Field {
-                        id: "to".into(),
-                        label: t(Key::To).into(),
-                        kind: FieldKind::Text,
-                        value: FieldValue::Text(series.to.clone()),
-                        fold: None,
-                    },
-                    Field {
-                        id: "legend".into(),
-                        label: t(Key::Legend).into(),
-                        kind: FieldKind::Text,
-                        value: FieldValue::Text(series.legend.clone()),
-                        fold: None,
-                    },
-                    Field {
-                        id: "line".into(),
-                        label: t(Key::Line).into(),
-                        kind: choice(&[
-                            ("solid", "Solid"),
-                            ("dashed", "Dashed"),
-                            ("dotted", "Dotted"),
-                            ("dashdotted", "Dash-dot"),
-                            ("none", "None"),
-                        ]),
-                        value: FieldValue::Text(series.line.clone()),
-                        fold: Some(t(Key::Look)),
-                    },
-                    Field {
-                        id: "marks".into(),
-                        label: t(Key::ShowMarkers).into(),
-                        kind: FieldKind::Toggle,
-                        value: FieldValue::On(series.marks),
-                        fold: Some(t(Key::Look)),
-                    },
-                ],
+                fields: series_fields(series),
             });
         }
         let ann = model.annotations.iter().find(|a| &a.id == id)?;

@@ -596,7 +596,9 @@ fn fit_line(
             (lo.min(p.x), hi.max(p.x))
         });
     let domain = if domain.is_empty() {
-        format!("domain={}:{}", exact(lo), exact(hi))
+        // an end that isn't typed is the points' own
+        let end = |typed: &str, own| exact(Expression::constant(typed).unwrap_or(own));
+        format!("domain={}:{}", end(&s.from, lo), end(&s.to, hi))
     } else {
         domain
     };

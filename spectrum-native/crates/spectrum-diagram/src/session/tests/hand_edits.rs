@@ -675,6 +675,65 @@ fn every_field_a_series_shows_changes_the_plot() {
     assert!(idle.is_empty(), "these do nothing: {idle:?}");
 }
 
+/// The same for every kind of series.
+#[test]
+fn no_kind_of_series_shows_a_field_that_does_nothing() {
+    let points = json!({ "id": "p", "source": "points", "points": "1, 2\n3, 4" });
+    let id = ["s1".to_owned()];
+    let fields = |session: &Session| {
+        let (studio, drawing) = (session.studio().unwrap(), session.drawing().unwrap());
+        studio.inspector(drawing, &id).unwrap().fields
+    };
+    let mut idle = Vec::new();
+    for (source, more) in [
+        ("function", json!({ "expr": "x^2", "from": "0", "to": "3" })),
+        (
+            "parametric",
+            json!({ "exprX": "t", "from": "0", "to": "3" }),
+        ),
+        ("polar", json!({ "expr": "1+t", "from": "0", "to": "3" })),
+        (
+            "piecewise",
+            json!({ "pieces": [{ "expr": "x", "from": "0", "to": "1" }] }),
+        ),
+        (
+            "signal",
+            json!({ "signal": "square", "from": "0", "to": "3" }),
+        ),
+        (
+            "signal",
+            json!({ "signal": "sine", "from": "0", "to": "3" }),
+        ),
+        ("quiver", json!({ "exprX": "1", "from": "0", "to": "3" })),
+        ("points", json!({ "points": "1, 2\n3, 4" })),
+        ("fit", json!({ "of": "p" })),
+        ("surface", json!({ "expr": "x+y", "from": "0", "to": "3" })),
+        ("histogram", json!({ "points": "1, 2, 2, 3" })),
+        ("data", json!({ "file": "data.csv", "x": "x", "y": "y" })),
+    ] {
+        let mut series = json!({ "id": "s1", "source": source, "expr": "", "from": "", "to": "" });
+        for (key, value) in more.as_object().unwrap() {
+            series[key] = value.clone();
+        }
+        let series = json!([points, series]);
+        for field in fields(&plot(&series)) {
+            let mut session = plot(&series);
+            let before = session.code().to_owned();
+            let value = match &field.kind {
+                FieldKind::Toggle => FieldValue::On(field.value != FieldValue::On(true)),
+                FieldKind::Choice(_) => FieldValue::Text("dashed".into()),
+                _ if field.id == "from" => FieldValue::Text("0.5".into()),
+                _ => FieldValue::Text("7".into()),
+            };
+            session.set_field(&id, &field.id, &value);
+            if session.code() == before {
+                idle.push(format!("{source} {}", field.id));
+            }
+        }
+    }
+    assert!(idle.is_empty(), "these do nothing: {idle:#?}");
+}
+
 /// diagram-b-10
 #[test]
 fn a_plots_series_can_be_added_from_the_canvas() {
