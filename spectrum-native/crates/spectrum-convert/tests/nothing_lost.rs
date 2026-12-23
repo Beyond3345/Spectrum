@@ -1121,3 +1121,46 @@ async fn a_picture_is_found_both_ways_whatever_its_name_and_folder() {
         assert!(back.text.contains(image), "{image}\n{}", back.text);
     }
 }
+
+// B-320
+const SPREAD_CODE: &str = "def quoll():\n\n\n\n    return 1  \n\n\n\ndef bettong():";
+
+#[tokio::test(flavor = "multi_thread")]
+async fn code_keeps_its_blank_lines_in_typst() {
+    let body = format!(
+        "One.\n\n\n\nTwo.\n\\begin{{verbatim}}\n{SPREAD_CODE}\n\\end{{verbatim}}\n\
+         \\begin{{lstlisting}}[language=Python]\n{SPREAD_CODE}\n\\end{{lstlisting}}\n\
+         \\begin{{lstlisting}}[language=Python, caption={{A listing}}, label={{lst:a}}]\n{SPREAD_CODE}\n\\end{{lstlisting}}\nSee \\ref{{lst:a}}.\n"
+    );
+    let made = converted!(to_typst("\\usepackage{listings}\n", &body));
+    assert!(
+        made.result.checks.ok,
+        "{:?}\n{}",
+        made.result.checks, made.text
+    );
+    // the one in a figure is indented, which Typst takes off again
+    let flush = |text: &str| {
+        text.lines()
+            .map(str::trim_start)
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let (text, code) = (flush(&made.text), flush(SPREAD_CODE));
+    assert_eq!(text.matches(&code).count(), 3, "{}", made.text);
+    assert!(made.text.contains("One.\n\nTwo."), "{}", made.text);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn code_keeps_its_blank_lines_in_latex() {
+    let made = converted!(to_latex(&format!(
+        "One.\n\n\n\nTwo.\n\n```\n{SPREAD_CODE}\n```\n\n```python\n{SPREAD_CODE}\n```\n\n\
+         #figure(\n  ```python\n{SPREAD_CODE}\n  ```,\n  caption: [A listing],\n) <lst:a>\n\nSee @lst:a.\n"
+    )));
+    assert!(
+        made.result.checks.ok,
+        "{:?}\n{}",
+        made.result.checks, made.text
+    );
+    assert_eq!(made.text.matches(SPREAD_CODE).count(), 3, "{}", made.text);
+    assert!(made.text.contains("One.\n\nTwo."), "{}", made.text);
+}

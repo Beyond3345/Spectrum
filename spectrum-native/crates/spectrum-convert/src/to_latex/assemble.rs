@@ -11,6 +11,8 @@ use super::regions::region;
 use super::state::{Ctx, Kind, State, typst_path};
 use crate::floats::graphics_path;
 use crate::js::{is_space, trim};
+use crate::latex_read::literals;
+use crate::tex::tidy_lines;
 
 /// One file's LaTeX being put together: pandoc's pieces, by number, with the file's pre-pass and
 /// the conversion.
@@ -165,8 +167,6 @@ static PAGE_AFTER_TITLE: LazyLock<Regex> = LazyLock::new(|| {
     re(r"(?m)((?:\\end\{titlepage\}|^SPXV\d+X)\n(?:[ \t]*(?:%[^\n]*)?\n)*)[ \t]*\\clearpage\n")
 });
 static PAGES: LazyLock<Regex> = LazyLock::new(|| re(r"\\clearpage(?:\s*\\clearpage)+"));
-static LINE_END_SPACE: LazyLock<Regex> = LazyLock::new(|| re(r"(?m)[ \t]+$"));
-static BLANK_LINES: LazyLock<Regex> = LazyLock::new(|| re(r"\n{3,}"));
 
 impl Assembler<'_> {
     /// A piece's LaTeX, its own blocks in their places; empty for none.
@@ -290,8 +290,7 @@ pub(crate) fn assemble_latex(latex: &str, st: &State, ctx: &mut Ctx) -> String {
     // numbering meet
     let out = PAGE_AFTER_TITLE.replace_all(&out, |m: &Captures<'_>| m[1].to_owned());
     let out = PAGES.replace_all(&out, "\\clearpage");
-    let out = LINE_END_SPACE.replace_all(&out, "");
-    let out = BLANK_LINES.replace_all(&out, "\n\n");
+    let out = tidy_lines(&out, literals);
     format!("{}\n", trim(&out))
 }
 

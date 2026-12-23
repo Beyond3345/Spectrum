@@ -10,6 +10,8 @@ use super::regions::region;
 use super::state::{Graphic, Inline, MetaDate, State};
 use crate::floats::typst_markup;
 use crate::js::trim;
+use crate::tex::tidy_lines;
+use crate::typst_read::{SyntaxKind, find_all, parse_typst};
 
 /// The held pieces in pandoc's Typst, by number, and the text without them.
 fn take_pieces(typst: &str) -> (Vec<Option<String>>, String) {
@@ -206,7 +208,12 @@ pub(crate) fn assemble_typst(typst: &str, st: &State, ctx: &mut Ctx) -> String {
         &out,
         |_| String::new(),
     );
-    let out = replace(re!(r"(?m)[ \t]+$"), &out, |_| String::new());
-    let out = replace(re!(r"\n{3,}"), &out, |_| "\n\n".to_owned());
+    let out = tidy_lines(&out, |text| {
+        let root = parse_typst(text);
+        find_all(&root, &mut |n, _| n.is(SyntaxKind::Raw))
+            .iter()
+            .map(|code| (code.start, code.end))
+            .collect()
+    });
     format!("{}\n", trim(&out))
 }
