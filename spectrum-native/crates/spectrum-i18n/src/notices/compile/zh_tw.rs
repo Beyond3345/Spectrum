@@ -29,6 +29,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::DlNoSlice => "下載的 {name} 沒有適用於這台 Mac 的版本，因此未安裝。",
         Key::CompileStopped => "編譯已停止。",
         Key::CompileTimedOut => "編譯時間過長，已停止。",
+        Key::CompilePrintsTooMuch => "編譯輸出的內容過多，已停止。文件可能陷入了無限迴圈。",
         Key::TooLongToPreview => "內容太長，無法預覽。",
         Key::NoPdf => "沒有產生 PDF。",
         Key::NoLatexEngine => "找不到 LaTeX 編譯引擎。請安裝 {tex}、TeX Live 或 Tectonic。",

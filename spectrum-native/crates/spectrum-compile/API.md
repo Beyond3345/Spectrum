@@ -32,7 +32,7 @@ the crate; the ledger links here.
   caller prepares in between (`token.cancelled().await`, `CompileOutcome::stopped(engine, log)`). Events: `CompileEvent::Engine`,
   `Output(line)`. Outcome: `status` (Succeeded/Failed/Stopped/TimedOut), `engine`, `diagnostics` (project
   paths), `pdf` (build folder), `pdf_copy` (beside the source), `synctex` (hand to `SynctexStore::keep`),
-  `log` (200 kB), `error`, `biber_missing`. `out_dir` is emptied per compile; `<out_dir>-tmp`, `<out_dir>-md`.
+  `log` (500 kB, its middle left out), `error`, `biber_missing`. `out_dir` is emptied per compile; `<out_dir>-tmp`, `<out_dir>-md`.
 - Compile extras (session 3d), as request fields: `cache_dir` (`<cache>/<project id>`; `None` = a scratch build:
   nothing kept, no PDF beside the source), `fresh` (Recompile from scratch), `only_file` (Only the open chapter:
   `\includeonly`, one pass; outcome `only`), `page_colour` (`#rrggbb`; LaTeX by `page_colour_lines(tex, hex)` in

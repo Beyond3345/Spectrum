@@ -13,14 +13,29 @@ use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWriteExt, BufReader};
 use tokio::sync::{mpsc, watch};
 
+use spectrum_core::notice_text;
+use spectrum_core::notices::compile::Key as K;
+
 use crate::{CompileError, CompileEvent};
 
 /// Windows' `CREATE_NO_WINDOW`: every child process gets it, or each would flash a console window.
 #[cfg(windows)]
 pub(crate) const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
-/// A compile's log is kept to this many bytes, as in 2.8; every line still streams.
-pub(crate) const MAX_LOG_BYTES: usize = 200_000;
+/// A compile's log is kept to this many bytes; every line still streams. Past it, the middle goes: the start says
+/// what ran, and the end holds the last pass, which the errors and warnings are read from.
+pub(crate) const MAX_LOG_BYTES: usize = 500_000;
+const LOG_HEAD: usize = 100_000;
+const LOG_TAIL: usize = 300_000;
+
+/// A compile that prints more than this is stopped: it is in a loop.
+const MAX_OUTPUT_BYTES: usize = 200_000_000;
+
+/// A longer line comes in pieces, so output without a line break can't fill the memory.
+const MAX_LINE_BYTES: usize = 64 * 1024;
+
+/// Lines read and not yet taken, at most: past it the program waits.
+const LINES_WAITING: usize = 1024;
 
 /// Stops a compile: [`CancelToken::cancel`] from anywhere, and every program it runs is killed with what it
 /// started.
@@ -174,12 +189,20 @@ impl Drop for GroupGuard {
     }
 }
 
-/// The log of a compile: each line goes to the window as it comes, and into the kept log up to
-/// [`MAX_LOG_BYTES`].
-#[derive(Debug, Default)]
+/// The log of a compile: each line goes to the window as it comes, and into the kept log, whose middle is left out
+/// past [`MAX_LOG_BYTES`].
+#[derive(Debug)]
 pub(crate) struct LogSink {
     events: Option<mpsc::UnboundedSender<CompileEvent>>,
     pub(crate) log: String,
+    /// What the compile may still print.
+    room: usize,
+}
+
+impl Default for LogSink {
+    fn default() -> Self {
+        Self::new(None)
+    }
 }
 
 impl LogSink {
@@ -187,7 +210,13 @@ impl LogSink {
         Self {
             events,
             log: String::new(),
+            room: MAX_OUTPUT_BYTES,
         }
+    }
+
+    /// Whether the compile printed more than [`MAX_OUTPUT_BYTES`].
+    pub(crate) fn is_full(&self) -> bool {
+        self.room == 0
     }
 
     /// One line of output (or of Spectrum's own, `[spectrum note] ...`).
@@ -195,18 +224,42 @@ impl LogSink {
         if let Some(events) = &self.events {
             let _ = events.send(CompileEvent::Output(text.to_owned()));
         }
-        let room = MAX_LOG_BYTES.saturating_sub(self.log.len());
-        if room == 0 {
-            return;
+        self.room = self.room.saturating_sub(text.len() + 1);
+        self.log.push_str(text);
+        self.log.push('\n');
+        if self.log.len() > MAX_LOG_BYTES {
+            self.leave_out_the_middle();
         }
-        let mut end = text.len().min(room);
-        while !text.is_char_boundary(end) {
-            end -= 1;
+    }
+
+    fn leave_out_the_middle(&mut self) {
+        let log = &self.log;
+        let head = log.floor_char_boundary(LOG_HEAD);
+        let head = log[..head].rfind('\n').map_or(head, |at| at + 1);
+        let tail = log.ceil_char_boundary(log.len() - LOG_TAIL);
+        // a line longer than the whole tail is cut inside
+        let tail = log[tail..log.len() - 1]
+            .find('\n')
+            .map_or(tail, |at| tail + at + 1);
+        // where the last pass began, so the log's reader still knows the passes apart
+        let (mut ended, mut began) = (None, None);
+        for line in log[head..tail].lines() {
+            if crate::log_parser::starts_pass(line) {
+                began = Some((ended, line));
+            } else if crate::log_parser::ends_pass(line) {
+                ended = Some(line);
+            }
         }
-        self.log.push_str(&text[..end]);
-        if self.log.len() < MAX_LOG_BYTES {
-            self.log.push('\n');
+        let mut kept =
+            "[spectrum note] This log is very long, so its middle is left out here.\n".to_owned();
+        for line in began
+            .into_iter()
+            .flat_map(|(ended, began)| ended.into_iter().chain([began]))
+        {
+            kept.push_str(&line[..line.floor_char_boundary(1000)]);
+            kept.push('\n');
         }
+        self.log.replace_range(head..tail, &kept);
     }
 
     pub(crate) fn event(&self, event: CompileEvent) {
@@ -232,6 +285,7 @@ pub(crate) struct Spawn<'a> {
 pub(crate) struct Exit {
     /// `None` when it was killed.
     pub(crate) code: Option<i32>,
+    /// Killed at its time limit, or because it printed too much ([`LogSink::is_full`]).
     pub(crate) timed_out: bool,
     pub(crate) stopped: bool,
 }
@@ -282,7 +336,7 @@ pub(crate) async fn run(
             let _ = pipe.write_all(&input).await;
         });
     }
-    let (tx, mut rx) = mpsc::unbounded_channel();
+    let (tx, mut rx) = mpsc::channel(LINES_WAITING);
     let readers = [
         child
             .stdout
@@ -300,7 +354,13 @@ pub(crate) async fn run(
     let (mut timed_out, mut stopped) = (false, false);
     let status = loop {
         tokio::select! {
-            Some(line) = rx.recv() => sink.line(&line),
+            Some(line) = rx.recv() => {
+                sink.line(&line);
+                if sink.is_full() && !timed_out {
+                    timed_out = true;
+                    if let Some(pid) = guard.0 { kill_group(pid); }
+                }
+            }
             status = child.wait() => break status,
             () = &mut deadline, if !timed_out => {
                 timed_out = true;
@@ -328,7 +388,12 @@ pub(crate) async fn run(
         reader.abort();
     }
     let status = status.map_err(|e| CompileError::io("couldn't wait for", &program, e))?;
-    if timed_out {
+    if timed_out && sink.is_full() {
+        sink.line(&format!(
+            "\n[spectrum] {}",
+            notice_text(K::CompilePrintsTooMuch)
+        ));
+    } else if timed_out {
         sink.line(&format!(
             "\n[spectrum] {} was stopped after {}s.",
             name_of(spawn.program),
@@ -346,10 +411,11 @@ pub(crate) async fn run(
     })
 }
 
-async fn lines(stream: impl AsyncRead + Unpin, tx: mpsc::UnboundedSender<String>) {
-    let send = |line: &[u8]| {
+async fn lines(stream: impl AsyncRead + Unpin, tx: mpsc::Sender<String>) {
+    let send = async |line: &[u8]| {
         let text = String::from_utf8_lossy(line);
         tx.send(text.trim_end_matches(['\n', '\r']).to_owned())
+            .await
             .is_ok()
     };
     let mut reader = BufReader::new(stream);
@@ -358,7 +424,7 @@ async fn lines(stream: impl AsyncRead + Unpin, tx: mpsc::UnboundedSender<String>
         let read = reader.fill_buf().await.unwrap_or_default();
         if read.is_empty() {
             if !buf.is_empty() {
-                send(&buf);
+                send(&buf).await;
             }
             return;
         }
@@ -367,18 +433,29 @@ async fn lines(stream: impl AsyncRead + Unpin, tx: mpsc::UnboundedSender<String>
         buf.extend_from_slice(&read[..n]);
         reader.consume(n);
         while let Some(at) = next_file(&buf) {
-            if !send(&buf[..at]) {
+            if !send(&buf[..at]).await {
                 return;
             }
             buf.drain(..=at);
         }
         if ends.is_none() {
+            if buf.len() > MAX_LINE_BYTES {
+                // never inside a letter
+                let at = (buf.len() - 4..buf.len())
+                    .rev()
+                    .find(|at| buf[*at] & 0xC0 != 0x80)
+                    .unwrap_or(buf.len());
+                if !send(&buf[..at]).await {
+                    return;
+                }
+                buf.drain(..at);
+            }
             continue;
         }
         if let Some(end) = broken_letter(&buf) {
             buf.truncate(end);
         } else {
-            if !send(&buf) {
+            if !send(&buf).await {
                 return;
             }
             buf.clear();
@@ -538,20 +615,41 @@ mod tests {
         assert_eq!(env.path(), OsString::from("/usr/bin"));
     }
 
+    /// compile-07: the end is what the errors are read from, so it is the middle that goes.
     #[test]
-    fn log_keeps_its_cap_but_streams_every_line() {
+    fn log_keeps_its_cap_its_start_and_its_end_but_streams_every_line() {
         let (tx, mut rx) = mpsc::unbounded_channel();
         let mut sink = LogSink::new(Some(tx));
-        let long = "é".repeat(MAX_LOG_BYTES);
-        sink.line(&long);
-        sink.line("after");
+        sink.line("first");
+        sink.line(&"é".repeat(MAX_LOG_BYTES));
         assert!(sink.log.len() <= MAX_LOG_BYTES);
-        assert!(!sink.log.contains("after"));
+        sink.line("after");
+        assert!(sink.log.starts_with("first\n"));
+        assert!(sink.log.ends_with("é\nafter\n"));
         let mut count = 0;
         while rx.try_recv().is_ok() {
             count += 1;
         }
-        assert_eq!(count, 2);
+        assert_eq!(count, 3);
+    }
+
+    /// compile-07: a last pass longer than what is kept still counts as the last one.
+    #[test]
+    fn a_long_logs_last_pass_is_still_known() {
+        let mut sink = LogSink::default();
+        for pass in 1..=3 {
+            sink.line("This is pdfTeX, Version 3.14 (TeX Live)");
+            sink.line(&format!("Pass {pass} begins."));
+            for n in 0..20_000 {
+                sink.line(&format!("A line of pass {pass}, number {n}, of the log."));
+            }
+            sink.line(&format!("Pass {pass} ends."));
+            sink.line("Transcript written on main.log.");
+        }
+        assert!(sink.log.len() <= MAX_LOG_BYTES);
+        assert_eq!(sink.log.matches("its middle is left out").count(), 1);
+        let last = crate::last_pass(&sink.log).join("\n");
+        assert!(last.contains("Pass 3 ends.") && !last.contains("Pass 1 begins."));
     }
 
     #[test]
@@ -583,7 +681,7 @@ mod tests {
     #[tokio::test]
     async fn a_letter_broken_over_two_lines_is_whole_again() {
         let out = |bytes: Vec<u8>| async move {
-            let (tx, mut rx) = mpsc::unbounded_channel();
+            let (tx, mut rx) = mpsc::channel(LINES_WAITING);
             lines(bytes.as_slice(), tx).await;
             let mut all = Vec::new();
             while let Some(line) = rx.recv().await {
@@ -617,6 +715,40 @@ mod tests {
         let mut env = Env::default();
         env.set("PATH", "/bin:/usr/bin");
         env
+    }
+
+    /// compile-14: a loop that prints is stopped, and output without a line break comes in pieces.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_program_that_prints_without_end_is_stopped() {
+        let env = env_with_path();
+        for program in ["yes", "yes | tr -d '\\n'"] {
+            let (tx, mut rx) = mpsc::unbounded_channel();
+            let mut sink = LogSink::new(Some(tx));
+            sink.room = 1_000_000;
+            let started = std::time::Instant::now();
+            let exit = run(
+                Spawn {
+                    program: Path::new("sh"),
+                    args: vec!["-c".into(), program.into()],
+                    cwd: Path::new("/"),
+                    env: &env,
+                    limit: Duration::from_secs(20),
+                    stdin: None,
+                    profile: None,
+                },
+                &mut sink,
+                &CancelToken::new(),
+            )
+            .await
+            .unwrap();
+            assert!(exit.timed_out && sink.is_full(), "{program}");
+            assert!(started.elapsed() < Duration::from_secs(15), "{program}");
+            assert!(sink.log.contains(notice_text(K::CompilePrintsTooMuch)));
+            while let Ok(CompileEvent::Output(line)) = rx.try_recv() {
+                assert!(line.len() <= 2 * MAX_LINE_BYTES);
+            }
+        }
     }
 
     #[cfg(unix)]

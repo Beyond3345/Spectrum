@@ -576,7 +576,7 @@ async fn build_with(
         return CompileOutcome::stopped(name, job.take_log());
     }
     if pass.timed_out {
-        return CompileOutcome::timed_out(name, job.take_log());
+        return CompileOutcome::timed_out(name, &mut job.sink);
     }
     // a later TeX pass can make a PDF even when Biber failed
     let mut code = if pass.code == Some(0) {
