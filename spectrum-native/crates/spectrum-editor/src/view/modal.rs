@@ -188,13 +188,17 @@ impl EditorView {
 
     fn vim_key(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let mut vim = self.vim.take().unwrap_or_default();
-        let text = self.document.read(cx).buffer().text();
+        let text = if vim.reads_text(key) {
+            self.document.read(cx).buffer().text()
+        } else {
+            String::new()
+        };
         let Selection { anchor, head } = self.selections.primary();
         let ctx = Ctx {
             text: &text,
             anchor,
             cursor: head,
-            clipboard: cx.read_from_clipboard().and_then(|c| c.text()),
+            clipboard: &|| cx.read_from_clipboard().and_then(|c| c.text()),
             page: self.screen_lines,
         };
         let outcome = vim.key(key, &ctx);
@@ -223,7 +227,7 @@ impl EditorView {
             text: &self.document.read(cx).buffer().text(),
             anchor,
             cursor: head,
-            clipboard: None,
+            clipboard: &|| None,
             page: self.screen_lines,
         });
         cx.notify();

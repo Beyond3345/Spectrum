@@ -422,7 +422,7 @@ impl Vim {
     pub(super) fn read_register(&mut self, ctx: &Ctx) -> Register {
         match self.register.take() {
             Some('+' | '*') => {
-                let text = ctx.clipboard.clone().unwrap_or_default();
+                let text = (ctx.clipboard)().unwrap_or_default();
                 Register {
                     linewise: text.ends_with('\n'),
                     text: text.trim_end_matches('\n').to_owned(),

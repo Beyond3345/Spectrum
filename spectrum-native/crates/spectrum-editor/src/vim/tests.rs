@@ -16,6 +16,7 @@ struct Doc {
     anchor: usize,
     vim: Vim,
     clipboard: Option<String>,
+    clipboard_reads: std::cell::Cell<usize>,
     history: Vec<(String, usize)>,
     grouped: bool,
     dispatched: Vec<&'static str>,
@@ -29,6 +30,7 @@ impl Doc {
             anchor: 0,
             vim: Vim::default(),
             clipboard: None,
+            clipboard_reads: std::cell::Cell::default(),
             history: Vec::new(),
             grouped: false,
             dispatched: Vec::new(),
@@ -65,11 +67,20 @@ impl Doc {
     }
 
     fn key(&mut self, key: &str) {
+        // the view hands over no text for a key that shouldn't need it
+        let text = if self.vim.reads_text(key) {
+            self.text.clone()
+        } else {
+            String::new()
+        };
         let ctx = Ctx {
-            text: &self.text.clone(),
+            text: &text,
             anchor: self.anchor,
             cursor: self.cursor,
-            clipboard: self.clipboard.clone(),
+            clipboard: &|| {
+                self.clipboard_reads.set(self.clipboard_reads.get() + 1);
+                self.clipboard.clone()
+            },
             page: 20,
         };
         let outcome = self.vim.key(key, &ctx);
@@ -392,7 +403,7 @@ fn escape_with_nothing_pending_goes_to_the_editor() {
         text: "abc",
         anchor: 0,
         cursor: 0,
-        clipboard: None,
+        clipboard: &|| None,
         page: 20,
     };
     assert!(!vim.key("escape", &ctx).consumed);
@@ -480,4 +491,15 @@ fn a_selection_made_outside_vim_is_visual_mode() {
     (d.anchor, d.cursor) = (d.anchor + 4, d.cursor + 4);
     d.keys("d");
     assert_eq!(d.text, "new\none 二三 four");
+}
+
+/// editor-09
+#[test]
+fn only_putting_from_the_clipboard_reads_it() {
+    let mut d = Doc::new("one two");
+    d.clipboard = Some("clip".into());
+    d.keys("wihello <esc>yiwp.\"+yy");
+    assert_eq!(d.clipboard_reads.get(), 0);
+    d.keys("\"+p");
+    assert_eq!(d.clipboard_reads.get(), 1);
 }

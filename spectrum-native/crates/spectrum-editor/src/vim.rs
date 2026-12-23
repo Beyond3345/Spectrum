@@ -78,8 +78,8 @@ pub(crate) struct Ctx<'a> {
     /// The primary selection: where it was started, and the cursor.
     pub anchor: usize,
     pub cursor: usize,
-    /// The system clipboard's text, for `"+p`.
-    pub clipboard: Option<String>,
+    /// Reads the system clipboard's text: only `"+p` does.
+    pub clipboard: &'a dyn Fn() -> Option<String>,
     /// Lines on screen, for Ctrl-d and Ctrl-f.
     pub page: usize,
 }
@@ -250,6 +250,11 @@ struct Target {
 impl Vim {
     pub fn mode(&self) -> VimMode {
         self.mode
+    }
+
+    /// Whether [`Vim::key`] reads the text for this key: not for typing in Insert mode.
+    pub(crate) fn reads_text(&self, key: &str) -> bool {
+        self.mode != VimMode::Insert || matches!(key, "escape" | "ctrl-[")
     }
 
     /// What the mode indicator shows after the mode: the command line, or the keys pending.
