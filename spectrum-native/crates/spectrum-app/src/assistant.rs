@@ -134,11 +134,15 @@ struct Running {
     _task: Task<()>,
 }
 
+// independent facts of the panel, not a state machine
+#[allow(clippy::struct_excessive_bools)]
 pub struct AssistantPanel {
     focus_handle: FocusHandle,
     /// The review bar's focus, and how many changes the editor shows (AX3).
     review_focus: FocusHandle,
-    changes: usize,
+    pub(crate) changes: usize,
+    /// The panel was too short for all of it when last drawn (`view.rs`).
+    short: bool,
     input: Entity<TextareaState>,
     pub(crate) entries: Vec<Entry>,
     /// Counts the chats shown: with it the workspace tells one chat's answers from the next one's,
@@ -209,6 +213,7 @@ impl AssistantPanel {
             focus_handle: cx.focus_handle(),
             review_focus: cx.focus_handle(),
             changes: 0,
+            short: false,
             input,
             entries: Vec::new(),
             chat_no: 0,

@@ -416,3 +416,41 @@ fn every_toolbar_button_can_be_reached_in_a_small_window(cx: &mut TestAppContext
         assert!(!shown || b.right() <= end, "{name} is cut off");
     }
 }
+
+/// visual-02
+#[gpui_kit::test]
+fn the_assistants_tabs_can_be_read(cx: &mut TestAppContext) {
+    let mut t = open(&[("main.tex", TEXT)], cx);
+    let _calls = t.assistant();
+    let labels = |t: &mut Loop, width: f32| {
+        t.cx.simulate_resize(size(px(width), px(800.)));
+        t.cx.run_until_parked();
+        ["assistant-tab-label", "references-tab-label"]
+            .map(|l| t.cx.debug_bounds(l).unwrap().size.width)
+    };
+    let whole = labels(&mut t, 2600.);
+    assert_eq!(labels(&mut t, 1280.), whole, "at the default size");
+    assert_eq!(labels(&mut t, 860.), whole, "in the smallest window");
+}
+
+/// visual-17
+#[gpui_kit::test]
+fn the_assistants_send_button_shows_in_the_smallest_window(cx: &mut TestAppContext) {
+    let mut t = open(&[("main.tex", TEXT)], cx);
+    let calls = t.assistant();
+    t.ask();
+    t.answer(&calls, "two", "zwei");
+    t.pause();
+    let changes = t.update(|w, _, cx| w.assistant().unwrap().read(cx).changes);
+    assert!(changes > 0, "the review bar shows");
+    t.cx.simulate_resize(size(px(860.), px(520.)));
+    t.cx.run_until_parked();
+    let panel = t.cx.debug_bounds("assistant-panel").unwrap();
+    let send = t.cx.debug_bounds("assistant-send-button").unwrap();
+    assert!(
+        send.bottom() <= panel.bottom(),
+        "{send:?} is below {panel:?}"
+    );
+    let thread = t.cx.debug_bounds("assistant-thread").unwrap();
+    assert!(thread.size.height >= px(60.), "the thread has {thread:?}");
+}
