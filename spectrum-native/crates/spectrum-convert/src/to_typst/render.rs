@@ -5,15 +5,15 @@ use super::assemble::{Assembler, indent_rest};
 use super::context::Drawn;
 use super::re::{self, re, replace, test};
 use super::state::{
-    Algorithm, BlockKind, Figure, Graphic, ImageSize, Layout, Listing, Panel, PanelLabels, Table,
-    Theorem,
+    Algorithm, BlockKind, CodeFile, Figure, Graphic, ImageSize, Layout, Listing, Panel,
+    PanelLabels, Table, Theorem,
 };
 use super::{commented, typst_label};
 use crate::floats::{
     FigureAlign, FigureLabels, FigureLayout, FigureOptions, FigurePanel, FigureSet, FigureSize,
     SizeMode, figure_set_typst, figure_typst, table_typst, typst_markup,
 };
-use crate::js::{fixed, number, round};
+use crate::js::{fixed, json_string, number, round};
 
 /// A figure or table LaTeX may only put at the top or bottom of a page ([t], [b], [p]) floats
 /// there in Typst too. One it may keep here ([h], [ht]) stays in place: Typst's floats always
@@ -62,6 +62,26 @@ fn language_name(language: &str) -> String {
         _ => return replace(re!(r"[^a-z0-9+#-]"), &lower, |_| String::new()),
     }
     .to_owned()
+}
+
+/// A file's code, read when Typst compiles as LaTeX read it.
+fn code_of_file(file: &CodeFile, language: &str) -> String {
+    let read = format!("read({})", json_string(&format!("/{}", file.path)));
+    let text = if file.first.is_none() && file.last.is_none() {
+        read
+    } else {
+        let last = file.last.map_or(String::new(), |n| format!(", {n}"));
+        format!(
+            "{read}.split(\"\\n\").slice({}{last}).join(\"\\n\")",
+            file.first.unwrap_or(1) - 1
+        )
+    };
+    let lang = if language.is_empty() {
+        String::new()
+    } else {
+        format!(", lang: {}", json_string(language))
+    };
+    format!("raw({text}, block: true{lang})")
 }
 
 fn one_line(text: &str) -> String {
@@ -220,14 +240,18 @@ impl Assembler<'_> {
             .max()
             .unwrap_or(0);
         let fence = "`".repeat(longest.max(3));
-        let block = format!(
-            "{fence}{}\n{}\n{fence}",
-            language_name(&listing.language),
-            listing.code
-        );
+        let language = language_name(&listing.language);
+        let block = match &listing.file {
+            Some(file) => code_of_file(file, &language),
+            None => format!("{fence}{language}\n{}\n{fence}", listing.code),
+        };
         let label = listing.label.as_ref().filter(|l| !l.is_empty());
         if listing.caption.is_none() && label.is_none() {
-            return block;
+            return if listing.file.is_some() {
+                format!("#{block}")
+            } else {
+                block
+            };
         }
         let caption = listing.caption.map_or(String::new(), |n| {
             format!(",\n  caption: [{}]", self.piece_text(Some(n)))

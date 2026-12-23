@@ -106,9 +106,19 @@ pub(crate) struct Table {
     pub notes: Vec<(String, usize)>,
 }
 
+/// A file of the project a listing prints, from its first line to its last.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct CodeFile {
+    pub path: String,
+    pub first: Option<usize>,
+    pub last: Option<usize>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Listing {
     pub code: String,
+    /// The file whose code it prints, in place of its own.
+    pub file: Option<CodeFile>,
     pub language: String,
     /// The caption as LaTeX, until the pre-pass makes it a piece.
     pub caption_source: Option<String>,

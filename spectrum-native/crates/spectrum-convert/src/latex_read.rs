@@ -219,10 +219,119 @@ pub(crate) fn environments(text: &str, names: &[&str]) -> Vec<Env> {
     found
 }
 
+/// The outermost environment whose `\begin{name}` is at i.
+pub(crate) fn environment_at(text: &str, i: usize) -> Option<Env> {
+    let (true, name, body_start) = tag_at(text, i)? else {
+        return None;
+    };
+    // code ends at the first \end of its name, whatever is in it
+    let (close, length) = if CODE_ENVIRONMENTS.contains(&name) {
+        let end = format!("\\end{{{name}}}");
+        (body_start + text[body_start..].find(&end)?, end.len())
+    } else {
+        match_end(text, name, body_start)?
+    };
+    Some(Env {
+        name: name.to_owned(),
+        start: i,
+        body_start,
+        body: text[body_start..close].to_owned(),
+        end: close + length,
+    })
+}
+
+/// The environments whose text is typed as it is.
+pub(crate) const CODE_ENVIRONMENTS: [&str; 11] = [
+    "lstlisting",
+    "verbatim",
+    "verbatim*",
+    "Verbatim",
+    "Verbatim*",
+    "BVerbatim",
+    "BVerbatim*",
+    "LVerbatim",
+    "LVerbatim*",
+    "minted",
+    "alltt",
+];
+
+/// Where text typed as it is ends, when the `\` at i starts some: code (`\verb|…|`, a code
+/// environment) or a web address, `\url{…}` or the first argument of `\href`. A `%` in it is no
+/// comment.
+pub(crate) fn literal_end(text: &str, i: usize) -> Option<usize> {
+    let b = text.as_bytes();
+    let rest = &text[i + 1..];
+    let letters = rest.bytes().take_while(u8::is_ascii_alphabetic).count();
+    let after = i + 1 + letters;
+    let braced = |at: usize| (b.get(at) == Some(&b'{')).then(|| match_brace(text, at));
+    let delimited = |at: usize| {
+        let mark = text[at..].chars().next()?;
+        if mark.is_whitespace() || mark.is_ascii_alphabetic() || matches!(mark, '{' | '}') {
+            return None;
+        }
+        let from = at + mark.len_utf8();
+        let line = text[from..].split('\n').next()?;
+        Some(from + line.find(mark)? + mark.len_utf8())
+    };
+    match &rest[..letters] {
+        "verb" => delimited(after + usize::from(b.get(after) == Some(&b'*'))),
+        "lstinline" | "mintinline" => {
+            let mut at = optional_arg(text, after).map_or(after, |o| o.end);
+            if &rest[..letters] == "mintinline" {
+                at = brace_arg(text, at)?.end;
+            }
+            braced(at).map_or_else(|| delimited(at), |close| Some(close? + 1))
+        }
+        "url" | "nolinkurl" | "path" => braced(after)?.map(|close| close + 1),
+        "href" => {
+            braced(optional_arg(text, after).map_or(after, |o| o.end))?.map(|close| close + 1)
+        }
+        "begin" => {
+            let name = rest.strip_prefix("begin{")?.split('}').next()?;
+            CODE_ENVIRONMENTS.contains(&name).then_some(())?;
+            Some(environment_at(text, i)?.end)
+        }
+        _ => None,
+    }
+}
+
+/// Where the comment whose `%` is at i ends: at its line's end.
+pub(crate) fn comment_end(text: &str, i: usize) -> usize {
+    text[i..].find('\n').map_or(text.len(), |at| i + at)
+}
+
+/// Each stretch of text typed as it is, outside comments: see [`literal_end`].
+pub(crate) fn literals(text: &str) -> Vec<(usize, usize)> {
+    let b = text.as_bytes();
+    let mut found = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'%' => i = comment_end(text, i),
+            b'\\' => {
+                let literal = literal_end(text, i);
+                found.extend(literal.map(|end| (i, end)));
+                i = literal.unwrap_or(i + 2);
+            }
+            _ => i += 1,
+        }
+    }
+    found
+}
+
 /// A span of text to replace: something with a start and an end.
 pub(crate) trait Span {
     fn start(&self) -> usize;
     fn end(&self) -> usize;
+}
+
+impl Span for (usize, usize) {
+    fn start(&self) -> usize {
+        self.0
+    }
+    fn end(&self) -> usize {
+        self.1
+    }
 }
 
 impl Span for Env {
@@ -265,8 +374,14 @@ pub(crate) fn without_comments(text: &str) -> String {
 fn comments(text: &str, blank: bool) -> String {
     let mut out = String::with_capacity(text.len());
     let mut chars = text.char_indices().peekable();
-    while let Some((_, c)) = chars.next() {
+    while let Some((i, c)) = chars.next() {
         if c == '\\' {
+            // a % in code or a web address is no comment
+            if let Some(end) = literal_end(text, i) {
+                out.push_str(&text[i..end]);
+                while chars.next_if(|&(k, _)| k < end).is_some() {}
+                continue;
+            }
             out.push(c);
             // an escaped character is kept, a % too
             if let Some((_, next)) = chars.next() {
@@ -552,6 +667,17 @@ mod tests {
     fn comments_lengths_and_options() {
         assert_eq!(mask_comments("a % b\nc \\% d"), "a    \nc \\% d");
         assert_eq!(without_comments("a % b\r\nc \\% d"), "a \r\nc \\% d");
+        for literal in [
+            "\\url{a%20b}",
+            "\\href{a%20b}{c}",
+            "\\verb|50%|",
+            "\\lstinline[language=C]{a%b}",
+            "\\begin{verbatim}\n5 % 3\n\\end{verbatim}",
+        ] {
+            let text = format!("% \\url{{\n{literal} x % y");
+            assert_eq!(without_comments(&text), format!("\n{literal} x "));
+            assert_eq!(literals(&text).len(), 1, "{literal}");
+        }
         assert_eq!(typst_length("0.5\\linewidth").as_deref(), Some("50%"));
         assert_eq!(typst_length("\\textwidth").as_deref(), Some("100%"));
         assert_eq!(typst_length("3ex").as_deref(), Some("1.5em"));

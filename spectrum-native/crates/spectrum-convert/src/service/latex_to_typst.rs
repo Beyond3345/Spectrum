@@ -17,18 +17,19 @@ use sources::{keeps, plain_author, preamble_with_inputs, typst_bib_style, typst_
 use unknown::{keep_unknown, unknown_commands};
 
 use super::Conversion;
+use super::checks::listing_options;
 use super::common::{Kept, bib_keys, conversion_record, keep_regions};
 use super::compile::{ConvertOptions, compile_scratch, pandoc, pandoc_for};
 use super::notes::{Note, NotesInput, lost_note, write_notes};
 use crate::ConvertError;
 use crate::js::{json_string, trim};
-use crate::latex_read::{environments, mask_comments};
+use crate::latex_read::{environments, key_values, mask_comments};
 use crate::regions::{RegionFile, finish_regions, region_note};
 use crate::tex::{dirname, inline_inputs, project_files, safe_join};
-use crate::to_typst::re::{all, exec, g, re, replace_first, test};
+use crate::to_typst::re::{all, g, re, replace_first, test};
 use crate::to_typst::{
-    Ctx, QueueItem, State, assemble_typst, ast_to_typst, latex_facts, picture_document,
-    prepare_latex, typst_definitions, typst_preamble,
+    Ctx, QueueItem, State, assemble_typst, ast_to_typst, counterparts, latex_facts,
+    picture_document, prepare_latex, typst_definitions, typst_preamble,
 };
 use crate::typst_read::expression_end;
 
@@ -76,12 +77,9 @@ fn labels_of(whole: &str) -> Vec<String> {
     for m in all(re!(r"\\label\s*\{([^}]+)\}"), whole) {
         add(trim(g(&m, 1)));
     }
-    for env in environments(whole, &["lstlisting"]) {
-        if let Some(m) = exec(
-            re!(r"^\s*\[[^\]]*?\blabel\s*=\s*\{?([^,}\]\s]+)"),
-            &env.body,
-        ) {
-            add(g(&m, 1));
+    for options in listing_options(whole) {
+        if let Some(label) = key_values(&options).get("label") {
+            add(label);
         }
     }
     labels
@@ -355,7 +353,7 @@ pub async fn latex_to_typst(
     }
 
     // what the whole document has, \input and \include files too
-    let whole = inline_inputs(root, doc, true);
+    let whole = counterparts(&inline_inputs(root, doc, true));
     let mut ctx = Ctx::new(facts);
     ctx.labels = labels_of(&whole);
     ctx.files = files;

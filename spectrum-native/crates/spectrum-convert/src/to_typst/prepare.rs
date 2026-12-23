@@ -3,12 +3,14 @@
 
 use super::blocks::{block_pass, piece};
 use super::context::{Ctx, Picture};
+use super::counterparts::counterparts;
 use super::inline::inline_pass;
-use super::re::{exec, g, re, replace, replace_first, slice, test};
-use super::state::{BlockKind, Listing, Meta, MetaDate, State};
+use super::re::{exec, g, re, replace_first, rewrite, slice, span, test};
+use super::state::{BlockKind, CodeFile, Listing, Meta, MetaDate, State};
 use crate::js::trim;
 use crate::latex_read::{
-    environments, key_values, mask_comments, optional_arg, splice, without_comments,
+    command_args, environments, key_values, literals, mask_comments, optional_arg, splice,
+    without_comments,
 };
 
 const PICTURES: [&str; 2] = ["tikzpicture", "circuitikz"];
@@ -26,16 +28,19 @@ pub(crate) struct Prepared {
 /// all body.
 pub(crate) fn prepare_latex(source: &str, ctx: &mut Ctx, file: &str, main: bool) -> Prepared {
     let mut st = State::new(file, source);
-    let body = match source.find(BEGIN) {
+    let text = counterparts(source);
+    let body = match text.find(BEGIN) {
         Some(begin) if main => {
-            let end = source.rfind("\\end{document}").unwrap_or(source.len());
-            slice(source, begin + BEGIN.len(), end)
+            let end = text.rfind("\\end{document}").unwrap_or(text.len());
+            slice(&text, begin + BEGIN.len(), end)
         }
-        _ => source,
+        _ => &text,
     };
-    let body = hold_raw(body, &mut st, ctx);
-    let body = hold_verbatim(&body, &mut st);
+    // code first: what looks like a picture or a listing in it is neither
+    let body = hold_verbatim(body, &mut st);
+    let body = hold_raw(&body, &mut st, ctx);
     let body = comments(&body, &mut st);
+    let body = code_files(&body, &mut st, ctx);
     let body = inline_pass(&body, &mut st, ctx);
     let body = block_pass(&body, &mut st, ctx);
     for n in 0..st.blocks.len() {
@@ -101,56 +106,92 @@ fn hold_raw(text: &str, st: &mut State, ctx: &mut Ctx) -> String {
     let masked = mask_comments(text);
     let found = environments(&masked, &["lstlisting", PICTURES[0], PICTURES[1]]);
     splice(text, &found, |env| {
-        let source = &text[env.start..env.end];
+        let source = st.restore(&text[env.start..env.end]);
         if env.name != "lstlisting" {
             ctx.pictures.push(Picture {
-                source: Some(source.to_owned()),
+                line: st.line_of(&source),
+                source: Some(source),
                 env: Some(env.name.clone()),
                 file: st.file.clone(),
-                line: st.line_of(source),
                 ..Picture::default()
             });
             return format!("SPXR{}X", ctx.pictures.len() - 1);
         }
-        let options = optional_arg(text, env.body_start);
-        let start = options.as_ref().map_or(env.body_start, |o| o.end);
-        let code = slice(text, start, env.end - "\\end{lstlisting}".len());
+        let options = optional_arg(&source, "\\begin{lstlisting}".len());
+        let start = options
+            .as_ref()
+            .map_or("\\begin{lstlisting}".len(), |o| o.end);
+        let code = slice(&source, start, source.len() - "\\end{lstlisting}".len());
         let code = replace_first(re!(r"^[ \t]*\n"), code, |_| String::new());
         let code = replace_first(re!(r"\n[ \t]*$"), &code, |_| String::new());
-        let kv = key_values(options.as_ref().map_or("", |o| o.arg.as_str()));
-        st.block(BlockKind::Listing(Listing {
-            code,
-            language: kv
-                .get("language")
-                .map(str::to_owned)
-                .or_else(|| ctx.facts.lst_language.clone())
-                .unwrap_or_default(),
-            caption_source: kv.get("caption").map(str::to_owned),
-            caption: None,
-            label: kv.get("label").map(str::to_owned),
-        }))
+        let options = options.map_or(String::new(), |o| o.arg);
+        listing(&options, code, None, st, ctx)
     })
 }
 
-/// `\verb`, `\lstinline` and the verbatim environments, kept out of every pass and given back for
-/// pandoc.
+/// A listing's token: its code, or the file it prints, with its options.
+fn listing(
+    options: &str,
+    code: String,
+    file: Option<CodeFile>,
+    st: &mut State,
+    ctx: &Ctx,
+) -> String {
+    let kv = key_values(options);
+    st.block(BlockKind::Listing(Listing {
+        code,
+        file,
+        language: kv
+            .get("language")
+            .map(str::to_owned)
+            .or_else(|| ctx.facts.lst_language.clone())
+            .unwrap_or_default(),
+        caption_source: kv.get("caption").map(str::to_owned),
+        caption: None,
+        label: kv.get("label").map(str::to_owned),
+    }))
+}
+
+/// Each `\lstinputlisting`, a listing of a file the project has.
+fn code_files(text: &str, st: &mut State, ctx: &mut Ctx) -> String {
+    rewrite(text, re!(r"\\lstinputlisting(?![A-Za-z])"), |m, t| {
+        let args = command_args(t, span(m).1, "om")?;
+        let name = trim(args.get(1));
+        let Some(path) = ctx.code_file(name) else {
+            ctx.note(
+                st,
+                name,
+                format!(
+                    "The file {name} whose code the document prints is not in the project, so it was left out."
+                ),
+            );
+            return Some((st.raw(""), args.end));
+        };
+        let kv = key_values(args.get(0));
+        let line = |key: &str| kv.get(key).and_then(|n| n.parse().ok()).filter(|n| *n > 0);
+        let file = CodeFile {
+            path,
+            first: line("firstline"),
+            last: line("lastline"),
+        };
+        Some((
+            listing(args.get(0), String::new(), Some(file), st, ctx),
+            args.end,
+        ))
+    })
+}
+
+/// Code (but a listing, which is a block) and web addresses, kept out of every pass and given back
+/// for pandoc.
 pub(crate) fn hold_verbatim(text: &str, st: &mut State) -> String {
-    let mut hold = |m: &super::re::Caps<'_>| st.hold(g(m, 0));
-    let out = replace(
-        re!(r"\\begin\{(verbatim\*?|Verbatim)\}[\s\S]*?\\end\{\1\}"),
-        text,
-        &mut hold,
-    );
-    let out = replace(
-        re!(r"\\(?:verb\*?|lstinline(?:\[[^\]]*\])?)([^\sA-Za-z{])[^\n]*?\1"),
-        &out,
-        &mut hold,
-    );
-    replace(
-        re!(r"\\lstinline(?:\[[^\]]*\])?\{[^{}\n]*\}"),
-        &out,
-        &mut hold,
-    )
+    let mut found = literals(text);
+    // alltt has commands the passes read
+    found.retain(|&(start, _)| {
+        !["\\begin{lstlisting}", "\\begin{alltt}"]
+            .iter()
+            .any(|own| text[start..].starts_with(own))
+    });
+    splice(text, &found, |&(start, end)| st.hold(&text[start..end]))
 }
 
 /// Whether the comment line k stands alone on the side step looks at: the first line that way

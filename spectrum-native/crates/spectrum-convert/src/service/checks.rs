@@ -11,7 +11,7 @@ use spectrum_checkers::{DocKind, mask, prose_words};
 
 use super::unknown::{SETTING, arguments_at, text_args};
 use crate::js::{regex, trim};
-use crate::latex_read::{environments, math_spans};
+use crate::latex_read::{environments, key_values, literals, math_spans, optional_arg};
 
 /// A compile message the checks report.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -238,7 +238,15 @@ pub(crate) fn latex_figures(text: &str) -> usize {
         .sum()
 }
 
-static CAPTIONED: LazyLock<Regex> = LazyLock::new(|| regex(r"^\s*\[[^\]]*caption\s*="));
+/// The options of each `lstlisting` and `\lstinputlisting`, in order.
+pub(crate) fn listing_options(text: &str) -> Vec<String> {
+    static LISTING: LazyLock<Regex> =
+        LazyLock::new(|| regex(r"\\(?:begin\{lstlisting\}|lstinputlisting\b)"));
+    LISTING
+        .find_iter(text)
+        .filter_map(|m| Some(optional_arg(text, m.end())?.arg))
+        .collect()
+}
 
 /// The floats of a LaTeX document by kind, as Typst counts its figures; theorems: the names the
 /// document gives its theorem environments.
@@ -257,9 +265,10 @@ pub(crate) fn latex_floats(text: &str, theorems: &[String]) -> BTreeMap<String, 
         ("table".to_owned(), count(&["table", "table*", "xltabular"])),
         (
             "listing".to_owned(),
-            environments(text, &["lstlisting"])
+            listing_options(text)
                 .iter()
-                .filter(|env| CAPTIONED.is_match(&env.body))
+                .map(|options| key_values(options))
+                .filter(|kv| kv.has("caption"))
                 .count(),
         ),
         ("algorithm".to_owned(), count(&["algorithm"])),
@@ -312,36 +321,25 @@ fn blank(text: &str, spans: &[(usize, usize)]) -> String {
     out
 }
 
-static INLINE_CODE_BLANK: LazyLock<fancy_regex::Regex> = LazyLock::new(|| {
-    crate::js::fancy(
-        r"\\(?:verb\*?|lstinline(?:\[[^\]]*\])?)([^\sA-Za-z{])[^\n]*?\1|\\lstinline(?:\[[^\]]*\])?\{[^{}\n]*\}|\\cmidrule\s*\([lr]*\)",
-    )
-});
+static RULE_TRIM: LazyLock<Regex> = LazyLock::new(|| regex(r"\\cmidrule\s*\([lr]*\)"));
 static PDF_STRING: LazyLock<Regex> = LazyLock::new(|| {
     regex(r"(\\texorpdfstring\s*\{(?:[^{}]|\{[^{}]*\})*\})(\s*\{(?:[^{}]|\{[^{}]*\})*\})")
 });
 
-/// LaTeX with its pictures, code and maths blanked too, which the word check leaves out on both
+/// LaTeX with its pictures, code, web addresses and maths blanked too, which the word check leaves out on both
 /// sides, then masked. texts: commands whose last argument is text, `\fbox{Reset}`, which the mask
 /// would take for a key: their command and other arguments go.
 pub(crate) fn latex_prose(text: &str, texts: &[String]) -> String {
-    let pictures: Vec<(usize, usize)> = environments(
-        text,
-        &[
-            "tikzpicture",
-            "circuitikz",
-            "lstlisting",
-            "verbatim",
-            "algorithmic",
-        ],
-    )
-    .iter()
-    .map(|e| (e.start, e.end))
-    .collect();
-    let mut out = blank(text, &pictures);
-    out = crate::js::replace_all(&INLINE_CODE_BLANK, &out, |c| {
-        " ".repeat(c.get(0).map_or(0, |m| m.as_str().len()))
-    });
+    let pictures: Vec<(usize, usize)> =
+        environments(text, &["tikzpicture", "circuitikz", "algorithmic"])
+            .iter()
+            .map(|e| (e.start, e.end))
+            .collect();
+    let mut out = blank(text, &literals(text));
+    out = blank(&out, &pictures);
+    out = RULE_TRIM
+        .replace_all(&out, |c: &regex::Captures<'_>| " ".repeat(c[0].len()))
+        .into_owned();
     out = PDF_STRING
         .replace_all(&out, |c: &regex::Captures<'_>| {
             format!("{}{}", &c[1], " ".repeat(c[2].len()))

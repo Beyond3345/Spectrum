@@ -130,6 +130,12 @@ impl Ctx {
         vec![self.main_dir.clone(), String::new()]
     }
 
+    /// A file of code the document prints.
+    pub(crate) fn code_file(&self, name: &str) -> Option<String> {
+        let name = name.strip_prefix("./").unwrap_or(name);
+        self.find_file(name, &self.main_dirs())
+    }
+
     /// An image the document names, as a file of the project Typst can read; None (and a note)
     /// when there is none.
     pub(crate) fn image(&mut self, st: &State, src: &str) -> Option<String> {
