@@ -364,27 +364,33 @@ impl WorkspaceView {
                     return;
                 }
                 let after = libbed.source;
-                // in the editor as one change, so one undo takes it back
-                if let Some(ix) = open_ix {
-                    let (range, insert) = change_between(&before, &after);
-                    this.docs[ix].editor.update(cx, |e, cx| {
-                        e.edit(Transaction::new(vec![Edit::new(range, &insert)]), cx)
-                    });
-                } else {
-                    let abs = this.root.join(&main);
-                    cx.background_spawn(async move {
-                        if let Err(error) = spectrum_core::write_atomic(&abs, after.as_bytes()) {
-                            tracing::warn!(%error, "couldn't add the packages");
-                        }
-                    })
-                    .detach();
-                }
                 let detail = tr_fill(
                     cx,
                     R::InsertAddedPackages,
                     &[("packages", &lines.join(", ")), ("name", &name)],
                 );
                 let notice = UserNotice::new(done, detail);
+                // in the editor as one change, so one undo takes it back
+                let Some(ix) = open_ix else {
+                    // not open: said once the file has them, or why it hasn't
+                    let abs = this.root.join(&main);
+                    let write = cx.background_spawn(async move {
+                        spectrum_core::write_atomic(&abs, after.as_bytes())
+                    });
+                    cx.spawn_in(window, async move |_, cx| {
+                        let written = write.await;
+                        let _ = cx.update(|window, cx| match written {
+                            Ok(()) => show_notice(window, cx, &notice, Tone::Success),
+                            Err(err) => show_notice(window, cx, &err.notice(), Tone::Error),
+                        });
+                    })
+                    .detach();
+                    return;
+                };
+                let (range, insert) = change_between(&before, &after);
+                this.docs[ix].editor.update(cx, |e, cx| {
+                    e.edit(Transaction::new(vec![Edit::new(range, &insert)]), cx)
+                });
                 show_notice(window, cx, &notice, Tone::Success);
             });
         });
@@ -519,5 +525,41 @@ impl WorkspaceView {
                 menu
             },
         )
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests")]
+    use super::*;
+    use crate::workspace::tests::open;
+    use gpui_kit::TestAppContext;
+    use std::os::unix::fs::PermissionsExt as _;
+
+    /// panels-17: the main file isn't open and can't be written.
+    #[gpui_kit::test]
+    fn packages_that_could_not_be_added_are_not_said_to_be(cx: &mut TestAppContext) {
+        let main = "\\documentclass{article}\n\\begin{document}\n\\input{one}\n\\end{document}\n";
+        let mut t = open(&[("one.tex", "text\n"), ("thesis/main.tex", main)], cx);
+        t.update(|w, window, cx| {
+            w.close_tab(Path::new("thesis/main.tex"), window, cx);
+            w.main_file = Some("thesis/main.tex".into());
+            w.open(Path::new("one.tex"), window, cx);
+        });
+        t.cx.run_until_parked();
+        let folder = t.root.join("thesis");
+        std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o555)).unwrap();
+        t.update(|w, window, cx| {
+            let wanted = Wanted {
+                packages: vec!["booktabs".to_owned()],
+                ..Wanted::default()
+            };
+            w.ensure_packages(wanted, "Inserted".to_owned(), window, cx);
+        });
+        t.cx.run_until_parked();
+        std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(t.disk("thesis/main.tex"), main, "the write failed");
+        let tone = t.cx.read(|cx| cx.global::<spectrum_ui::LastNotice>().1);
+        assert_eq!(tone, Tone::Error, "it said the packages were added");
     }
 }

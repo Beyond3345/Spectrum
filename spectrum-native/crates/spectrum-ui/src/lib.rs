@@ -19,7 +19,7 @@ pub use controls::{
     FileRow, PalettePill, Segmented, card, key_tag, pane_bar, panel, sidebar_tab_name, sidebar_tabs,
 };
 pub use locale::{locale, set_locale, tr, tr_fill};
-pub use notice::{Tone, ask, confirm, notice_message, show_action, show_notice, show_undo};
+pub use notice::{LastNotice, Tone, ask, confirm, notice_message, show_action, show_notice, show_undo};
 pub use palette::{PaletteEvent, PaletteItem, PaletteText, PaletteView};
 pub use rows::{
     choice_menu, field_box, pick_menu, setting_heading, setting_row, status_chip, toggle,
