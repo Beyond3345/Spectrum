@@ -362,6 +362,7 @@ impl SettingsView {
                     found,
                     div()
                         .flex()
+                        .items_center()
                         .gap(px(6.))
                         .child(status_chip(theme, true, tr(cx, S::Connected)))
                         .child(
@@ -540,6 +541,7 @@ impl SettingsView {
                 found,
                 div()
                     .flex()
+                    .items_center()
                     .gap(px(6.))
                     .child(status_chip(
                         theme,
