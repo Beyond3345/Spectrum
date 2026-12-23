@@ -10,8 +10,9 @@ use spectrum_compile::LatexEngine;
 
 use crate::js::trim;
 use crate::service::checks::{
-    CheckMessage, Checks, Count, FLOAT_KINDS, LabelCheck, WordCheck, coverage, last_pass,
-    latex_floats, latex_prose, lost_words, mask_typst, numbered_equations, use_check, words_of,
+    CheckMessage, Checks, Count, FLOAT_KINDS, LabelCheck, WordCheck, cited_keys, cited_pages,
+    coverage, last_pass, latex_floats, latex_prose, lost_words, mask_typst, numbered_equations,
+    use_check, words_of,
 };
 use crate::service::compile::{Compiled, ConvertOptions, compile_scratch, typst_query};
 use crate::to_latex::{re, typst_prose};
@@ -132,19 +133,15 @@ impl Recheck {
             .chain(self.files.iter().flat_map(|f| &f.uses.cites))
             .cloned()
             .collect();
-        let listed = |pattern: &Regex, keep_empty: bool| -> Vec<String> {
-            pattern
-                .captures_iter(&latex)
-                .flat_map(|m| {
-                    m[1].split(',')
-                        .map(|t| trim(t).to_owned())
-                        .collect::<Vec<_>>()
-                })
-                .filter(|t| keep_empty || !t.is_empty())
-                .collect()
-        };
-        let refs_out = listed(&REFS, true);
-        let cites_out = listed(&CITES, false);
+        let refs_out: Vec<String> = REFS
+            .captures_iter(&latex)
+            .flat_map(|m| {
+                m[1].split(',')
+                    .map(|t| trim(t).to_owned())
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        let cites_out = cited_keys(&latex);
         // what Typst itself counts in the original: numbered equations and figures by kind
         let found = typst_query(options, &self.root, &self.doc, &[]).await;
         let floats_out = latex_floats(&latex, &self.theorems);
@@ -202,7 +199,7 @@ impl Recheck {
 
     /// The share of the Typst's words the LaTeX has. What each side prints of itself, or keeps
     /// in an argument the masks leave out, is set level first: the and of `\cref{a,b}`, a
-    /// theorem's title, a listing's caption, a link's text; the Typst's units and its outline's
+    /// theorem's title, a listing's caption, a link's text, a citation's page; the Typst's units and its outline's
     /// titles.
     fn words(&self, latex: &str) -> WordCheck {
         let out =
@@ -220,6 +217,7 @@ impl Recheck {
         });
         let out = CAPTION.replace_all(&out, |m: &Captures<'_>| format!(" {} ", &m[1]));
         let out = NOLINKURL.replace_all(&out, |m: &Captures<'_>| format!(" {} ", &m[1]));
+        let out = format!("{out}{}", cited_pages(latex));
         let typst: Vec<String> = self.files.iter().map(|f| typst_prose(&f.text)).collect();
         let typst = typst.join("\n");
         let typst = OUTLINE.replace_all(&typst, " ");
@@ -270,8 +268,6 @@ static WARNING: LazyLock<Regex> =
 static LABEL: LazyLock<Regex> = LazyLock::new(|| re(r"\\label\{([^}]+)\}|\blabel=\{([^}]+)\}"));
 static REFS: LazyLock<Regex> =
     LazyLock::new(|| re(r"\\(?:[cC]ref|ref|eqref|autoref|pageref)\*?\{([^}]*)\}"));
-static CITES: LazyLock<Regex> =
-    LazyLock::new(|| re(r"\\(?:[A-Za-z]*cite[A-Za-z]*|nocite)\*?(?:\[[^\]]*\])*\{([^}]*)\}"));
 static UNDEFINED: LazyLock<Regex> = LazyLock::new(|| {
     re(r"There were undefined references|Reference `[^']+' on page \d+ undefined")
 });

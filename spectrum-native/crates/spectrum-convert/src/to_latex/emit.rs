@@ -472,11 +472,15 @@ fn references(run: &[&Node], and: bool, st: &mut State, ctx: &mut Ctx) -> String
         if cited.is_empty() {
             return String::new();
         }
-        let page = cited
-            .iter()
-            .find(|p| p.supplement.is_some_and(|s| !s.is_empty()))
-            .map(|p| supplement(p))
-            .unwrap_or_default();
+        // each source with its own page
+        if cited.len() > 1 && cited.iter().any(|p| !supplement(p).is_empty()) {
+            let sources: Vec<String> = cited
+                .iter()
+                .map(|p| format!("{}{{{}}}", supplement(p), p.name))
+                .collect();
+            return st.inline(format!("\\parencites{}", sources.concat()));
+        }
+        let page = supplement(cited[0]);
         return st.inline(format!("\\parencite{page}{{{}}}", names(&cited)));
     }
     // a run of both goes one at a time
