@@ -234,14 +234,27 @@ pub(crate) fn latex_floats(text: &str, theorems: &[String]) -> BTreeMap<String, 
     ])
 }
 
-/// The words of masked prose, lower case, longer than one letter: a lone letter is a variable more
-/// often than a word.
+/// The characters of the scripts written without spaces, which the spell checker's words leave out.
+static UNSPACED: LazyLock<Regex> = LazyLock::new(|| {
+    regex(r"[\p{Han}\p{Hiragana}\p{Katakana}\p{Thai}\p{Lao}\p{Khmer}\p{Myanmar}]")
+});
+
+/// The words of masked prose, lower case, longer than one letter (a lone letter is a variable more
+/// often than a word), and each Chinese, Japanese or Thai character, in the order they come. Not its
+/// numbers: a quantity is prose on one side and `\qty` or maths on the other.
 pub(crate) fn words_of(masked: &str) -> Vec<String> {
-    prose_words(masked)
+    let mut found: Vec<(usize, String)> = prose_words(masked)
         .into_iter()
-        .map(|r| masked[r].to_lowercase())
-        .filter(|w| w.chars().count() > 1)
-        .collect()
+        .map(|r| (r.start, masked[r].to_lowercase()))
+        .filter(|(_, w)| w.chars().count() > 1)
+        .chain(
+            UNSPACED
+                .find_iter(masked)
+                .map(|m| (m.start(), m.as_str().to_owned())),
+        )
+        .collect();
+    found.sort_by_key(|(at, _)| *at);
+    found.into_iter().map(|(_, word)| word).collect()
 }
 
 /// Typst masked for the word check.
@@ -416,5 +429,9 @@ mod tests {
             &["fbox".to_owned()],
         );
         assert_eq!(words_of(&masked), vec!["press", "reset", "and", "now"]);
+        assert_eq!(
+            words_of("用 BERT 模型。かな"),
+            vec!["用", "bert", "模", "型", "か", "な"]
+        );
     }
 }
