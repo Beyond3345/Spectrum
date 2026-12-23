@@ -9,6 +9,7 @@ mod card;
 mod tests;
 mod view;
 
+use std::collections::HashSet;
 use std::path::PathBuf;
 
 use gpui_kit::{
@@ -65,17 +66,14 @@ pub(crate) struct StandardChange {
 
 /// The lines `new` lacks and the lines it gains, in order (blank lines left out).
 pub(crate) fn changed_lines(old: &str, new: &str) -> (Vec<String>, Vec<String>) {
-    let gone = old
-        .lines()
-        .filter(|l| !l.trim().is_empty() && !new.lines().any(|n| n == *l))
-        .map(str::to_owned)
-        .collect();
-    let came = new
-        .lines()
-        .filter(|l| !l.trim().is_empty() && !old.lines().any(|o| o == *l))
-        .map(str::to_owned)
-        .collect();
-    (gone, came)
+    let lacking = |from: &str, other: &str| {
+        let has: HashSet<&str> = other.lines().collect();
+        from.lines()
+            .filter(|l| !l.trim().is_empty() && !has.contains(l))
+            .map(str::to_owned)
+            .collect()
+    };
+    (lacking(old, new), lacking(new, old))
 }
 
 // independent switches of the panel, not a state machine
@@ -278,7 +276,7 @@ impl ReferenceHelper {
         }
     }
 
-    pub(crate) fn taken(&self) -> std::collections::HashSet<String> {
+    pub(crate) fn taken(&self) -> HashSet<String> {
         self.keys.iter().cloned().collect()
     }
 

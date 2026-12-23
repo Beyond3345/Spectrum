@@ -7,7 +7,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use gpui_kit::{
-    AnyElement, AppContext as _, Context, Entity, Focusable as _, IntoElement, Subscription, Window,
+    AnyElement, AppContext as _, Context, Entity, Focusable as _, IntoElement, Subscription, Task,
+    Window,
 };
 use spectrum_core::UserNotice;
 use spectrum_editor::{Edit, SelectionSet, Transaction};
@@ -26,6 +27,9 @@ use crate::references::{ReferenceHelper, ReferencesEvent};
 use crate::research::{ResearchEvent, ResearchPanel, services};
 use crate::runtime::spawn_tokio;
 
+/// How long typing in the main document pauses before its bibliography setup is read again.
+const SETUP_PAUSE: Duration = Duration::from_millis(600);
+
 /// The Research panel and the Reference Helper, each made when first shown.
 #[derive(Default)]
 pub(super) struct Refs {
@@ -35,6 +39,8 @@ pub(super) struct Refs {
     pub helper_shown: bool,
     pub open: bool,
     subscriptions: Vec<Subscription>,
+    /// Reads the main document's setup again once typing in it pauses.
+    setup_task: Option<Task<()>>,
 }
 
 fn is_document(rel: &Path) -> bool {
@@ -90,7 +96,6 @@ impl WorkspaceView {
         let sub = cx.subscribe_in(&helper, window, Self::on_references_event);
         self.refs.subscriptions.push(sub);
         self.refs.helper = Some(helper.clone());
-        self.read_setup(cx);
         helper
     }
 
@@ -119,6 +124,7 @@ impl WorkspaceView {
     ) {
         if shown {
             let helper = self.reference_helper(window, cx);
+            self.read_setup(cx);
             helper.update(cx, |h, cx| h.focus_input(window, cx));
             self.refs.open = true;
             self.refs.helper_shown = true;
@@ -319,6 +325,26 @@ impl WorkspaceView {
         self.main_file
             .clone()
             .or_else(|| self.open_file.clone().filter(|f| is_document(f)))
+    }
+
+    /// An edit to the main document: its setup is read again once typing pauses, while the helper shows.
+    pub(super) fn setup_edited(&mut self, ix: usize, cx: &mut Context<Self>) {
+        if !self.reference_helper_open() || self.main_target().as_ref() != Some(&self.docs[ix].rel)
+        {
+            return;
+        }
+        self.refs.setup_task = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(SETUP_PAUSE).await;
+            let _ = this.update(cx, Self::read_setup);
+        }));
+    }
+
+    /// Another main document: what the last change did to the old one goes, and its setup is read.
+    pub(super) fn setup_of_new_main(&mut self, cx: &mut Context<Self>) {
+        if let Some(helper) = &self.refs.helper {
+            helper.update(cx, |h, _| h.change = None);
+        }
+        self.read_setup(cx);
     }
 
     /// Reads the main document's bibliography setup for the Reference Helper.

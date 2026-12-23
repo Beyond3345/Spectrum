@@ -1008,6 +1008,7 @@ impl WorkspaceView {
             return;
         }
         self.main_file = Some(rel.to_path_buf());
+        self.setup_of_new_main(cx);
         cx.notify();
         let root = self.root.clone();
         let stored = compile::slashed(rel);

@@ -434,6 +434,7 @@ impl WorkspaceView {
         self.grammar_edited(ix, changes, cx);
         self.todos_edited(cx);
         self.review_edited(cx);
+        self.setup_edited(ix, cx);
         self.edited = true;
         self.schedule_auto_compile(window, cx);
     }

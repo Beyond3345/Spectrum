@@ -585,3 +585,28 @@ fn an_answer_and_its_code_can_be_copied(cx: &mut TestAppContext) {
     assert_eq!(copied("m1-copy"), "Use this:\n\n```latex\n\\alpha\n```");
 }
 
+/// panels-15
+#[gpui_kit::test]
+fn the_reference_helper_follows_the_main_documents_setup(cx: &mut TestAppContext) {
+    let mut t = open(&[("main.tex", TEXT), ("two.tex", "\\cite{b}\n")], cx);
+    t.update(|w, window, cx| w.show_reference_helper(true, window, cx));
+    t.pause();
+    let files = |t: &mut Loop<'_>| {
+        t.update(|w, _, cx| {
+            let h = w.refs.helper.clone().unwrap();
+            format!("{:?}", h.read(cx).setup)
+        })
+    };
+    let before = files(&mut t);
+    t.type_in(
+        "main.tex",
+        "\\bibliographystyle{IEEEtran}\n\\bibliography{refs}\n",
+    );
+    t.pause();
+    assert_ne!(
+        files(&mut t),
+        before,
+        "the setup is as it was before typing"
+    );
+}
+
