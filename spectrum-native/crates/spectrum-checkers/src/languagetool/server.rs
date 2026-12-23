@@ -1,6 +1,7 @@
 //! LanguageTool on this computer, as 2.8's `languageToolService.js`: started by the first check that needs it, on a
 //! free port that answers this computer only, and stopped after 10 minutes without a check, by [`LocalServer::stop`],
-//! and when Spectrum quits (the child is killed when dropped). Nothing goes to LanguageTool's servers.
+//! when Spectrum quits ([`LocalServer::end_for_quit`]) and when it is killed or crashes ([`EndsWithUs`]). Nothing
+//! goes to LanguageTool's servers.
 
 use spectrum_core::notices::checkers::Key as K;
 use spectrum_core::{notice_fill, notice_text};
@@ -46,8 +47,12 @@ impl ServerError {
     }
 }
 
+/// Killed when dropped. In a lock of its own, so quitting reaches it while a start or a check holds the state.
+type Java = Arc<Mutex<tokio::process::Child>>;
+
 struct Running {
-    child: tokio::process::Child,
+    child: Java,
+    _ends: Option<EndsWithUs>,
     url: String,
     lines: Arc<Mutex<VecDeque<String>>>,
     /// No isolated program (an agent, an MCP server) may reach the server.
@@ -62,11 +67,19 @@ struct State {
     stopped: Option<ServerError>,
 }
 
+/// The Java running or starting now, for quitting; none is started once it is `closed`.
+#[derive(Default)]
+struct Latest {
+    java: Weak<Mutex<tokio::process::Child>>,
+    closed: bool,
+}
+
 /// One local LanguageTool server per app. Methods need a Tokio runtime.
 pub struct LocalServer {
     state: tokio::sync::Mutex<State>,
     /// For a status read from the UI thread without waiting.
     running: Mutex<bool>,
+    latest: Mutex<Latest>,
     idle: Duration,
     weak: Weak<Self>,
 }
@@ -115,6 +128,7 @@ impl LocalServer {
         Arc::new_cyclic(|weak| Self {
             state: tokio::sync::Mutex::new(State::default()),
             running: Mutex::new(false),
+            latest: Mutex::default(),
             idle,
             weak: weak.clone(),
         })
@@ -136,7 +150,7 @@ impl LocalServer {
         let mut state = self.state.lock().await;
         state.last_use = Some(Instant::now());
         if let Some(running) = &mut state.running {
-            if matches!(running.child.try_wait(), Ok(None)) {
+            if matches!(running.child.lock().try_wait(), Ok(None)) {
                 return Ok(running.url.clone());
             }
             let details = running
@@ -154,7 +168,7 @@ impl LocalServer {
             });
         }
         let java = java.ok_or(ServerError::NotDownloaded)?;
-        let running = start(java, folder).await?;
+        let running = self.start(java, folder).await?;
         let url = running.url.clone();
         state.running = Some(running);
         state.stopped = None;
@@ -172,11 +186,26 @@ impl LocalServer {
     /// Stops the server, if it runs; it starts again with the next check.
     pub async fn stop(&self) {
         let mut state = self.state.lock().await;
-        if let Some(mut running) = state.running.take() {
-            let _ = running.child.start_kill();
-            let _ = tokio::time::timeout(Duration::from_secs(3), running.child.wait()).await;
+        if let Some(running) = state.running.take() {
+            let _ = running.child.lock().start_kill();
+            let asked = Instant::now();
+            while asked.elapsed() < Duration::from_secs(3)
+                && matches!(running.child.lock().try_wait(), Ok(None))
+            {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
         }
         *self.running.lock() = false;
+    }
+
+    /// Spectrum is quitting, which drops nothing: ends the server at once, one that is still starting too, and
+    /// starts no other. Waits for nothing.
+    pub fn end_for_quit(&self) {
+        let mut latest = self.latest.lock();
+        latest.closed = true;
+        if let Some(java) = latest.java.upgrade() {
+            let _ = java.lock().start_kill();
+        }
     }
 
     fn watch_idle(&self) {
@@ -199,70 +228,130 @@ impl LocalServer {
             }
         });
     }
+
+    async fn start(&self, java: &Path, folder: &Path) -> Result<Running, ServerError> {
+        let port = free_port().map_err(|e| ServerError::Spawn(e.to_string()))?;
+        let own = spectrum_core::net::own_port(port);
+        let mut classpath = PathBuf::from(folder).join("jars").into_os_string();
+        classpath.push(if cfg!(windows) { "\\*" } else { "/*" });
+        let mut command = tokio::process::Command::new(java);
+        command
+            .arg("-Xmx1g")
+            .arg("-cp")
+            .arg(classpath)
+            .args([
+                "org.languagetool.server.HTTPServer",
+                "--port",
+                &port.to_string(),
+            ])
+            .current_dir(folder)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true);
+        // a group of its own, which EndsWithUs ends
+        #[cfg(unix)]
+        command.process_group(0);
+        spectrum_compile::no_window(&mut command);
+        let child = {
+            let mut latest = self.latest.lock();
+            if latest.closed {
+                return Err(ServerError::Spawn("Spectrum is quitting".into()));
+            }
+            let child = command
+                .spawn()
+                .map_err(|e| ServerError::Spawn(e.to_string()))?;
+            let child = Arc::new(Mutex::new(child));
+            latest.java = Arc::downgrade(&child);
+            child
+        };
+        let ends = EndsWithUs::new(&child.lock())
+            .inspect_err(
+                |err| tracing::warn!(%err, "LanguageTool would outlive a crash of Spectrum"),
+            )
+            .ok();
+        let lines = Arc::new(Mutex::new(VecDeque::new()));
+        let (out, err) = {
+            let mut child = child.lock();
+            (child.stdout.take(), child.stderr.take())
+        };
+        if let Some(out) = out {
+            keep_lines(out, lines.clone());
+        }
+        if let Some(err) = err {
+            keep_lines(err, lines.clone());
+        }
+        let url = format!("http://127.0.0.1:{port}");
+        let client = local_client();
+        let deadline = Instant::now() + READY;
+        while Instant::now() < deadline {
+            let ended = child.lock().try_wait();
+            if let Ok(Some(status)) = ended {
+                // give the readers a moment to keep its last words
+                tokio::time::sleep(Duration::from_millis(50)).await;
+                return Err(ServerError::Stopped {
+                    message: status.code().map_or_else(
+                        || notice_text(K::LtStoppedSignal).to_owned(),
+                        |code| notice_fill(K::LtStoppedCode, &[("code", &code)]),
+                    ),
+                    details: lines.lock().iter().cloned().collect::<Vec<_>>().join("\n"),
+                });
+            }
+            let answered = client
+                .get(format!("{url}/v2/languages"))
+                .timeout(Duration::from_secs(2))
+                .send()
+                .await
+                .is_ok_and(|r| r.status().is_success());
+            if answered {
+                return Ok(Running {
+                    child,
+                    _ends: ends,
+                    url,
+                    lines,
+                    _own: own,
+                });
+            }
+            tokio::time::sleep(Duration::from_millis(250)).await;
+        }
+        let _ = child.lock().start_kill();
+        Err(ServerError::TooSlow)
+    }
 }
 
-async fn start(java: &Path, folder: &Path) -> Result<Running, ServerError> {
-    let port = free_port().map_err(|e| ServerError::Spawn(e.to_string()))?;
-    let own = spectrum_core::net::own_port(port);
-    let mut classpath = PathBuf::from(folder).join("jars").into_os_string();
-    classpath.push(if cfg!(windows) { "\\*" } else { "/*" });
-    let mut command = tokio::process::Command::new(java);
-    command
-        .arg("-Xmx1g")
-        .arg("-cp")
-        .arg(classpath)
-        .args([
-            "org.languagetool.server.HTTPServer",
-            "--port",
-            &port.to_string(),
-        ])
-        .current_dir(folder)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
-    spectrum_compile::no_window(&mut command);
-    let mut child = command
-        .spawn()
-        .map_err(|e| ServerError::Spawn(e.to_string()))?;
-    let lines = Arc::new(Mutex::new(VecDeque::new()));
-    if let Some(out) = child.stdout.take() {
-        keep_lines(out, lines.clone());
+/// Ends the server when this process is gone without a word (a crash, Force Quit): its other end is held by this
+/// process alone, and the system closes it.
+///
+/// On a Mac or Linux a shell in the server's own group reads a pipe nothing is written to; when that closes it ends
+/// the group. Being in the group, it keeps the group's number from going to anyone else.
+#[cfg(unix)]
+struct EndsWithUs(#[expect(dead_code, reason = "held for its pipe")] tokio::process::Child);
+
+#[cfg(unix)]
+impl EndsWithUs {
+    fn new(java: &tokio::process::Child) -> std::io::Result<Self> {
+        let group = java
+            .id()
+            .and_then(|pid| i32::try_from(pid).ok())
+            .ok_or_else(|| std::io::Error::other("it ended already"))?;
+        tokio::process::Command::new("/bin/sh")
+            .args(["-c", "read -r _; kill -9 -\"$1\"", "sh", &group.to_string()])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .process_group(group)
+            .spawn()
+            .map(Self)
     }
-    if let Some(err) = child.stderr.take() {
-        keep_lines(err, lines.clone());
+}
+
+/// On Windows a job, whose processes the system ends with its last handle.
+#[cfg(windows)]
+struct EndsWithUs(#[expect(dead_code, reason = "held for its handle")] spectrum_core::EndingJob);
+
+#[cfg(windows)]
+impl EndsWithUs {
+    fn new(java: &tokio::process::Child) -> std::io::Result<Self> {
+        spectrum_core::EndingJob::holding(java).map(Self)
     }
-    let url = format!("http://127.0.0.1:{port}");
-    let client = local_client();
-    let deadline = Instant::now() + READY;
-    while Instant::now() < deadline {
-        if let Ok(Some(status)) = child.try_wait() {
-            // give the readers a moment to keep its last words
-            tokio::time::sleep(Duration::from_millis(50)).await;
-            return Err(ServerError::Stopped {
-                message: status.code().map_or_else(
-                    || notice_text(K::LtStoppedSignal).to_owned(),
-                    |code| notice_fill(K::LtStoppedCode, &[("code", &code)]),
-                ),
-                details: lines.lock().iter().cloned().collect::<Vec<_>>().join("\n"),
-            });
-        }
-        let answered = client
-            .get(format!("{url}/v2/languages"))
-            .timeout(Duration::from_secs(2))
-            .send()
-            .await
-            .is_ok_and(|r| r.status().is_success());
-        if answered {
-            return Ok(Running {
-                child,
-                url,
-                lines,
-                _own: own,
-            });
-        }
-        tokio::time::sleep(Duration::from_millis(250)).await;
-    }
-    let _ = child.start_kill();
-    Err(ServerError::TooSlow)
 }

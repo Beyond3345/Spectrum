@@ -130,3 +130,4 @@ the crate; the ledger links here.
 - `project::{OPENABLE, openable(path), open_file(registry, file, refused) -> (root, rel)}`: 2.8's `openFile` (deepest listed project;
   a carried `.spectrum/project.json` above; a chapter's document folder up to three up; `main.typ`/`main.md`; else its own folder;
   a lone Typst/Markdown file becomes the main file). Blocking.
+- `EndingJob::holding(&child)` (Windows only): a program that ends when this is dropped, and with Spectrum however it ends (a job object).

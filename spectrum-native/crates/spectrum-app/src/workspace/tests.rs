@@ -973,5 +973,47 @@ fn closing_the_project_ends_its_compile(cx: &mut TestAppContext) {
     compile_ends_with(false, cx);
 }
 
+/// checkers-02: with a stand-in for Java, which writes its process id.
+#[cfg(unix)]
+#[gpui_kit::test]
+fn quitting_ends_languagetool_and_saves_the_open_file(cx: &mut TestAppContext) {
+    use std::os::unix::fs::PermissionsExt;
+    let mut t = open(&[("a.md", "One.")], cx);
+    let java = t.base.join("java");
+    std::fs::write(&java, "#!/bin/sh\necho $$ > pid\nexec sleep 60\n").unwrap();
+    std::fs::set_permissions(&java, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let (server, folder) = (
+        t.cx.update(|_, cx| crate::languages::server(cx)),
+        t.base.clone(),
+    );
+    crate::runtime::spawn_detached(async move {
+        let _ = server.ensure(Some(&java), &folder).await;
+    });
+    let pid = (0..500)
+        .find_map(|_| {
+            std::thread::sleep(Duration::from_millis(20));
+            std::fs::read_to_string(t.base.join("pid"))
+                .ok()
+                .filter(|pid| pid.ends_with('\n'))
+        })
+        .expect("Java started");
+    t.type_in("a.md", "Two. ");
+    let asked = std::time::Instant::now();
+    t.cx.cx.update(|cx| drop(crate::quit::on_app_quit(cx)));
+    assert!(asked.elapsed() < Duration::from_millis(500));
+    let ended = (0..100).any(|_| {
+        std::thread::sleep(Duration::from_millis(20));
+        let ps = std::process::Command::new("ps")
+            .args(["-o", "stat=", "-p", pid.trim()])
+            .output()
+            .unwrap();
+        let state = String::from_utf8_lossy(&ps.stdout).trim().to_owned();
+        state.is_empty() || state.starts_with('Z')
+    });
+    assert!(ended, "Java runs on");
+    let saved = std::fs::read_to_string(t.root.join("a.md")).unwrap();
+    assert!(saved.contains("Two."), "{saved}");
+}
+
 mod files;
 mod panels;

@@ -55,6 +55,13 @@ pub fn server(cx: &mut App) -> Arc<LocalServer> {
         .clone()
 }
 
+/// Spectrum is quitting: ends the LanguageTool server it started, if any, without waiting.
+pub fn end_server(cx: &App) {
+    if let Some(server) = cx.try_global::<Languages>().and_then(|s| s.server.as_ref()) {
+        server.end_for_quit();
+    }
+}
+
 /// While anything downloads, the windows are drawn again twice a second so progress shows.
 fn tick(cx: &mut App) {
     let busy = {

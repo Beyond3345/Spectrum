@@ -38,5 +38,6 @@ the crate; the ledger links here.
   bundled_dir) -> DownloadedSpeller`, `prune_dictionaries(data_dir, keep)` (leaves this run's own installs under way alone); `LanguageToolPins::bundled()` (`assets/languagetool.json`: LanguageTool 6.8 + Temurin per
   platform), `install_languagetool(..).await` with `Progress`, `remove_languagetool`, `installed_java`, `languagetool_folder`.
 - `LocalServer::new()` (Arc): `ensure(java, folder).await -> url` (a free localhost port), `touch`, `stop`, `is_running`, `stopped`;
-  stops itself after `IDLE` (10 min) unused. The LanguageTool client never uses a proxy. `languagetool_on(data_dir)` /
+  stops itself after `IDLE` (10 min) unused; `end_for_quit()` ends it at once, without waiting, and starts no other. A crash or a
+  forced quit of Spectrum ends it too (a shell in its process group; a job on Windows). The LanguageTool client never uses a proxy. `languagetool_on(data_dir)` /
   `set_languagetool_on` (`DATA_DIR/languagetool.json`).
