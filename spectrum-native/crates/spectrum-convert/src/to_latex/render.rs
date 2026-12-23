@@ -237,6 +237,11 @@ impl Assembler<'_> {
         caption: Option<usize>,
         label_name: Option<&str>,
     ) -> String {
+        let label_name = label_name.filter(|l| !l.is_empty());
+        // listings reads plain ASCII only under pdfLaTeX
+        if !code.is_ascii() && caption.is_none() && label_name.is_none() {
+            return format!("\\begin{{verbatim}}\n{code}\n\\end{{verbatim}}");
+        }
         let mut options = Vec::new();
         if !language.is_empty() {
             options.push(format!("language={language}"));
@@ -244,7 +249,7 @@ impl Assembler<'_> {
         if caption.is_some() {
             options.push(format!("caption={{{}}}", self.piece_text(caption)));
         }
-        if let Some(l) = label_name.filter(|l| !l.is_empty()) {
+        if let Some(l) = label_name {
             options.push(format!("label={{{l}}}"));
         }
         let options = if options.is_empty() {

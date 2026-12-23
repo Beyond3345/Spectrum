@@ -80,6 +80,8 @@ pub(super) fn inline_code(latex: &str, ctx: &mut Ctx) -> String {
             && let Some(code) = code_text(&arg.arg)
             && let Some(mark) = "|!+@=".chars().find(|c| !code.contains(*c))
             && !code.contains('\n')
+            // listings reads plain ASCII only under pdfLaTeX, and \texttt any letter
+            && (code.is_ascii() || ctx.inline_code.contains_key(&code))
         {
             let written = ctx
                 .inline_code

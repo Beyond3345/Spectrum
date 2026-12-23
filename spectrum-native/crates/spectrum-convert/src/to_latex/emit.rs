@@ -9,6 +9,7 @@ use regex::Regex;
 
 use super::embedded::embedded;
 use super::facts::{is_statement, set_rule};
+use super::figures::listing;
 use super::inline::maths;
 use super::jsre::re;
 use super::state::{Block, Ctx, Kind, Paragraph, State};
@@ -304,6 +305,14 @@ pub(crate) fn emit(markup: &[Node], st: &mut State, ctx: &mut Ctx, top: bool) ->
                     continue;
                 }
                 out.push_str(&maths(node, st, ctx));
+            }
+            // code on lines of its own
+            SyntaxKind::Raw
+                if nodes[i].text().starts_with("```") && nodes[i].text().contains('\n') =>
+            {
+                if let Some(kind) = listing(&nodes[i], None, ctx) {
+                    out.push_str(&st.inline_block(kind));
+                }
             }
             SyntaxKind::Ref => {
                 let (run, and, next) = reference_run(&nodes, i);

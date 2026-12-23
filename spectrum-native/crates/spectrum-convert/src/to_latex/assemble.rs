@@ -8,7 +8,7 @@ use regex::{Captures, Regex};
 use super::inline_code::inline_code;
 use super::jsre::re;
 use super::regions::region;
-use super::state::{Ctx, State};
+use super::state::{Ctx, Kind, State};
 use crate::js::{is_space, trim};
 
 /// One file's LaTeX being put together: pandoc's pieces, by number, with the file's pre-pass and
@@ -181,9 +181,21 @@ impl Assembler<'_> {
             };
             let rendered = self.render_block(record);
             let marked = region(record, rendered, self.st, self.ctx);
+            let code = matches!(record.kind, Kind::Listing { .. });
             out.push_str(&source[last..whole.start]);
+            // a listing starts and ends on lines of its own: LaTeX drops what follows it on one
+            if code && !out.trim_end_matches([' ', '\t']).ends_with('\n') && !out.is_empty() {
+                out.push('\n');
+            }
             out.push_str(&self.resolve(&marked));
             last = whole.end;
+            if code
+                && !source[last..]
+                    .trim_start_matches([' ', '\t'])
+                    .starts_with('\n')
+            {
+                out.push('\n');
+            }
         }
         out.push_str(&source[last..]);
         out

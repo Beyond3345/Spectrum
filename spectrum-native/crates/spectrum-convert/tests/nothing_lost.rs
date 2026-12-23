@@ -514,3 +514,31 @@ async fn pseudocode_in_another_style_keeps_its_lines() {
         );
     }
 }
+
+/// B-316
+#[tokio::test(flavor = "multi_thread")]
+async fn code_outside_a_figure_compiles() {
+    let made = converted!(to_latex(
+        "= Code\n\nBefore.\n\n```\nplain wombat\n```\n\n```python\nprint(\"quokka\") # 5 % 3\n```\n\n\
+         ```rust\nfn numbat() {}\n```\n\n````yaml\nbilby: ```\n````\n\n```cs\nint potoroo;\n```\n\n\
+         - A step: ```c\n  int dunnart;\n  ``` and more.\n\n#raw(\"let kowari = 1\", block: true, lang: \"js\")\n\n\
+         ```py\n# é\n```\n\nAfter `x` and `é`.\n"
+    ));
+    assert!(
+        made.result.checks.ok,
+        "{:?}\n{}",
+        made.result.checks, made.text
+    );
+    for code in [
+        "\nplain wombat\n",
+        "\nprint(\"quokka\") # 5 % 3\n",
+        "\nfn numbat() {}\n",
+        "\nbilby: ```\n",
+        "\nint potoroo;\n",
+        "\nint dunnart;\n",
+        "\nlet kowari = 1\n",
+        "\n# é\n",
+    ] {
+        assert!(made.text.contains(code), "{code} is gone:\n{}", made.text);
+    }
+}

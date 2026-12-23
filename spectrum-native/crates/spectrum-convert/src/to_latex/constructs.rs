@@ -8,7 +8,7 @@ use regex::Regex;
 
 use super::embedded::drawn;
 use super::emit::{PieceOf, is_aligned, line_end, piece};
-use super::figures::{figure_record, grid_record};
+use super::figures::{figure_record, grid_record, listing};
 use super::jsre::re;
 use super::state::{Align, Ctx, Kind, State, TitleItem};
 use super::tables::table_record;
@@ -235,6 +235,9 @@ pub(crate) fn construct(call: &Call<'_>, st: &mut State, ctx: &mut Ctx) -> Optio
     };
     match name {
         "figure" => figure_record(call, st, ctx),
+        "raw" if call.named("block").map(Node::text) == Some("true") => {
+            listing(call.node, None, ctx)
+        }
         "grid" => Some(grid_record(call, st, ctx)),
         "table" => Some(
             table_record(call, None, st, ctx).unwrap_or_else(|| drawn("table", call.node, st, ctx)),

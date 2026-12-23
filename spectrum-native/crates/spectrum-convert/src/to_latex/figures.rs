@@ -14,14 +14,14 @@ use super::state::{Ctx, Figure, Kind, Layout, Panel, Picture, State, rooted, typ
 use super::tables::{Float, table_record};
 use super::values::{columns, written_out};
 use crate::floats::{FigureAlign, FigureSize, SizeMode};
-use crate::js::{is_space, trim};
+use crate::js::trim;
 use crate::typst_read::{
     Call, Node, SyntaxKind, call_of, find_all, markup_of, parse_typst, significant, string_of,
 };
 
-/// The listings language of a Typst raw block's.
-fn listings_language(lang: &str) -> Option<&'static str> {
-    Some(match lang {
+/// The listings language of a Typst raw block's, or "" when listings has none.
+fn listings_language(lang: &str) -> &'static str {
+    match lang {
         "python" | "py" => "Python",
         "c" => "C",
         "cpp" | "c++" => "C++",
@@ -29,20 +29,20 @@ fn listings_language(lang: &str) -> Option<&'static str> {
         "matlab" => "Matlab",
         "bash" | "sh" => "bash",
         "sql" => "SQL",
-        "javascript" | "js" => "JavaScript",
         "html" => "HTML",
         "latex" | "tex" => "TeX",
         "r" => "R",
-        "rust" => "Rust",
         "go" => "Go",
         "ruby" => "Ruby",
         "haskell" => "Haskell",
         "fortran" => "Fortran",
-        "csharp" => "[Sharp]C",
+        "perl" => "Perl",
+        "php" => "PHP",
+        "csharp" | "cs" => "{[Sharp]C}",
         "xml" => "XML",
-        "typst" => "",
-        _ => return None,
-    })
+        // listings stops at a language it hasn't got: JavaScript, Rust, JSON, YAML, Typst
+        _ => "",
+    }
 }
 
 static SCALE: LazyLock<Regex> = LazyLock::new(|| re(r"^(\d+(?:\.\d+)?)%$"));
@@ -151,26 +151,34 @@ fn panels_of(holder: Option<&Node>, name: &str, st: &mut State, ctx: &mut Ctx) -
     out
 }
 
-static RAW_BLOCK: LazyLock<Regex> = LazyLock::new(|| re(r"^```(\w*)\n?([\s\S]*?)\n?\s*```$"));
+/// A raw text's language and its code, trimmed as Typst trims it.
+fn raw_parts(raw: &Node) -> (&str, String) {
+    let of = |kind| raw.children.iter().filter(move |c| c.is(kind));
+    let lines: Vec<&str> = of(SyntaxKind::Text).map(Node::text).collect();
+    (
+        of(SyntaxKind::RawLang).next().map_or("", Node::text),
+        lines.join("\n"),
+    )
+}
 
-/// Code without the indent all its lines share.
-fn dedent(code: &str) -> String {
-    let lines: Vec<&str> = code
-        .strip_prefix('\n')
-        .unwrap_or(code)
-        .split('\n')
-        .collect();
-    let indent = lines
-        .iter()
-        .filter(|l| !trim(l).is_empty())
-        .map(|l| l.len() - l.trim_start_matches(' ').len())
-        .min()
-        .unwrap_or(0);
-    let cut: Vec<String> = lines
-        .iter()
-        .map(|l| l.chars().skip(indent).collect())
-        .collect();
-    cut.join("\n").trim_end_matches(is_space).to_owned()
+/// Code as a listing: a raw text, or `#raw("…", lang: "…")` with its text written out.
+pub(crate) fn listing(code: &Node, caption: Option<usize>, ctx: &mut Ctx) -> Option<Kind> {
+    let (lang, code) = if code.is(SyntaxKind::Raw) {
+        let (lang, code) = raw_parts(code);
+        (lang.to_owned(), code)
+    } else {
+        let call = call_of(Some(code)).filter(|c| c.name.as_deref() == Some("raw"))?;
+        (
+            string_of(call.named("lang")).unwrap_or_default(),
+            string_of(call.positional(0))?,
+        )
+    };
+    ctx.used.add("code");
+    Some(Kind::Listing {
+        language: listings_language(&lang.to_lowercase()).to_owned(),
+        code,
+        caption,
+    })
 }
 
 /// The notes under a table, in the figure's content after it: each `#text[#super[a] ...]`, as its
@@ -222,19 +230,8 @@ pub(crate) fn figure_record(call: &Call<'_>, st: &mut State, ctx: &mut Ctx) -> O
     if algorithm && let Some(kind) = algorithm_record(body, caption, &placement, st, ctx) {
         return Some(kind);
     }
-    if body.is(SyntaxKind::Raw) && !algorithm {
-        let m = RAW_BLOCK.captures(trim(body.text()));
-        ctx.used.add("code");
-        let lang = m
-            .as_ref()
-            .map_or("", |m| m.get(1).map_or("", |g| g.as_str()));
-        return Some(Kind::Listing {
-            language: listings_language(&lang.to_lowercase())
-                .unwrap_or(lang)
-                .to_owned(),
-            code: m.as_ref().map(|m| dedent(&m[2])).unwrap_or_default(),
-            caption,
-        });
+    if !algorithm && let Some(listing) = listing(body, caption, ctx) {
+        return Some(listing);
     }
     let figure = |layout| {
         Some(Kind::Figure(Figure {
