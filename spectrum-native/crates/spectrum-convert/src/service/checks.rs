@@ -213,7 +213,21 @@ pub(crate) fn numbered_equations(text: &str) -> usize {
             .filter(|row| !row.trim().is_empty() && !crate::js::is_match(&NONUMBER, row))
             .count();
     }
+    // and an unnumbered display's lines with a \tag
+    static DISPLAY: LazyLock<Regex> = LazyLock::new(|| regex(r"\\\[[\s\S]*?\\\]|\$\$[\s\S]*?\$\$"));
+    static TAG: LazyLock<Regex> = LazyLock::new(|| regex(r"\\tag\b"));
+    let tags = |part: &str| TAG.find_iter(part).count();
+    let starred = envs.map(|env| format!("{env}*"));
+    let starred: Vec<&str> = starred.iter().map(String::as_str).collect();
     count
+        + environments(text, &starred)
+            .iter()
+            .map(|env| tags(&env.body))
+            .sum::<usize>()
+        + DISPLAY
+            .find_iter(text)
+            .map(|m| tags(m.as_str()))
+            .sum::<usize>()
 }
 
 /// `text.split(re)` for a look-around pattern.
@@ -318,12 +332,41 @@ pub(crate) fn mask_typst(text: &str) -> String {
 
 fn blank(text: &str, spans: &[(usize, usize)]) -> String {
     let mut out = text.to_owned();
-    for &(start, end) in spans.iter().rev() {
-        let start = crate::latex_read::floor_char(&out, start);
-        let end = crate::latex_read::floor_char(&out, end);
-        out.replace_range(start..end, &" ".repeat(end - start));
-    }
+    blank_in(&mut out, spans);
     out
+}
+
+/// Each span of text made spaces, in place: the text keeps its length.
+fn blank_in(text: &mut String, spans: &[(usize, usize)]) {
+    for &(start, end) in spans {
+        let start = crate::latex_read::floor_char(text, start);
+        let end = crate::latex_read::floor_char(text, end);
+        text.replace_range(start..end, &" ".repeat(end - start));
+    }
+}
+
+/// LaTeX with the code it prints blanked, in which nothing is a figure or a citation; a listing's
+/// options stay.
+pub(crate) fn without_code(text: &str) -> String {
+    let code: Vec<(usize, usize)> = literals(text)
+        .into_iter()
+        .filter(|(start, _)| {
+            ["\\url", "\\nolinkurl", "\\path", "\\href"]
+                .iter()
+                .all(|link| !text[*start..].starts_with(link))
+        })
+        .map(|(start, end)| {
+            let listing = "\\begin{lstlisting}";
+            let from = if text[start..].starts_with(listing) {
+                let after = start + listing.len();
+                optional_arg(text, after).map_or(after, |o| o.end)
+            } else {
+                start
+            };
+            (from, end)
+        })
+        .collect();
+    blank(text, &code)
 }
 
 static RULE_TRIM: LazyLock<Regex> = LazyLock::new(|| regex(r"\\cmidrule\s*\([lr]*\)"));
@@ -391,7 +434,7 @@ pub(crate) fn latex_prose(text: &str, texts: &[String]) -> String {
                     spans.push((a.start, a.end));
                 }
             }
-            out = blank(&out, &spans);
+            blank_in(&mut out, &spans);
         }
     }
     let maths = math_spans(&out);

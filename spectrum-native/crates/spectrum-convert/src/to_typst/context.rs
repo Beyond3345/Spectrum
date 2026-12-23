@@ -69,6 +69,8 @@ pub(crate) struct Ctx {
     pub used: BTreeSet<String>,
     pub pictures: Vec<Picture>,
     pub cites_out: Vec<String>,
+    /// The equations left for pandoc to write, each with whether it is a display.
+    pub pandoc_maths: Vec<(String, bool)>,
     /// The unknown commands, whose text the word check counts as the LaTeX's.
     pub unknown_text: Vec<String>,
     pub notes: Vec<Note>,
@@ -149,6 +151,8 @@ impl Ctx {
                 }
             }
         }
+        // a file \import brought in names its pictures from its own folder
+        dirs.push(dirname(&st.file));
         let unreadable = |f: &str| {
             let lower = f.to_lowercase();
             NOT_FOR_TYPST.iter().any(|ext| lower.ends_with(ext))

@@ -806,3 +806,72 @@ async fn an_oddly_named_file_and_a_linked_folder_do_not_stop_a_conversion() {
         assert!(!made.staging.path().join("loop").exists());
     }
 }
+
+// B-170, B-174
+#[tokio::test(flavor = "multi_thread")]
+async fn files_brought_in_by_any_command_are_kept() {
+    let made = converted!(project(
+        "main.tex",
+        &[
+            (
+                "main.tex",
+                "\\documentclass{article}\n\\usepackage{subfiles,import,graphicx}\n% a long comment before the macros: \\input{gone} and 50 % more\n\\newcommand{\\early}{Early}\n\\input{macros} % after\n\\begin{document}\n\\section{Main}\n\\early{} \\bilby.\n\\subfile{sub/one}\n\\import{part/}{two}\n\\subimport{part/}{three.tex}\nEnd.\n\\end{document}\n"
+            ),
+            ("macros.tex", "\\newcommand{\\bilby}{Bilby text}\n"),
+            (
+                "sub/one.tex",
+                "\\documentclass[../main]{subfiles}\n\\begin{document}\n\\section{Sub}\\label{sub}\nWombat text.\n\\end{document}\n"
+            ),
+            (
+                "part/two.tex",
+                "Quokka text, see \\ref{sub}.\n\n\\includegraphics{pic}\n\n\\input{deep/five}\n"
+            ),
+            ("part/three.tex", "Numbat text.\n"),
+            ("part/deep/five.tex", "Kowari text.\n"),
+            (
+                "part/pic.svg",
+                "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"9\" height=\"9\"/>"
+            ),
+        ]
+    ));
+    assert!(
+        made.result.checks.ok,
+        "{:?}\n{}",
+        made.result.checks, made.notes
+    );
+    assert!(made.text.contains("Early Bilby text."), "{}", made.text);
+    let read = |rel: &str| std::fs::read_to_string(made.staging.path().join(rel)).unwrap();
+    assert_eq!(read("sub/one.typ").trim(), "= Sub <sub>\n\nWombat text.");
+    assert!(read("part/two.typ").contains("image(\"/part/pic.svg\""));
+    assert!(read("part/deep/five.typ").contains("Kowari text."));
+    assert!(read("part/three.typ").contains("Numbat text."));
+    assert!(made.result.notes.is_empty(), "{}", made.notes);
+}
+
+// B-175
+#[tokio::test(flavor = "multi_thread")]
+async fn a_picture_shown_as_code_stays_code() {
+    let shown = "\\begin{tikzpicture}\n\\draw (0,0) -- (1,1);\n\\end{tikzpicture}\n\\begin{figure}\\includegraphics{x}\\caption{\\cite{y}}\\end{figure}\n\\begin{equation}a\\label{e}\\end{equation}";
+    let made = converted!(to_typst(
+        "\\usepackage{tikz}",
+        &format!(
+            "\\begin{{verbatim}}\n{shown}\n\\end{{verbatim}}\nInline \\verb|\\begin{{tikzpicture}}\\end{{tikzpicture}}| too."
+        )
+    ));
+    assert!(
+        made.result.checks.ok,
+        "{:?}\n{}",
+        made.result.checks, made.text
+    );
+    assert!(
+        made.text.contains(&format!("```\n{shown}\n```")),
+        "{}",
+        made.text
+    );
+    assert!(
+        made.text
+            .contains("`\\begin{tikzpicture}\\end{tikzpicture}`"),
+        "{}",
+        made.text
+    );
+}

@@ -9,7 +9,7 @@ use crate::latex_read::{environments, splice};
 use crate::service::checks::{
     CheckMessage, Checks, Count, FLOAT_KINDS, LabelCheck, WordCheck, cited_keys, coverage,
     latex_floats, latex_prose, lost_words, mask_typst, numbered_equations, tally, use_check,
-    without_raw, words_of,
+    without_code, without_raw, words_of,
 };
 use crate::service::compile::{ConvertOptions, compile_scratch, typst_query};
 use crate::to_typst::re::{all, g, opt, re, replace, span};
@@ -185,10 +185,11 @@ impl Recheck {
             .cloned()
             .collect();
 
+        let source = without_code(&self.whole);
         // references and citations: each use in the source against each in the output
         let refs_in: Vec<String> = all(
             re!(r"\\(?:[cC]ref|ref|eqref|autoref|pageref|vref|nameref|labelcref)\*?\s*\{([^}]*)\}"),
-            &self.whole,
+            &source,
         )
         .iter()
         .flat_map(|m| {
@@ -208,7 +209,7 @@ impl Recheck {
         .collect();
         let cited = |key: &String| self.bib_keys.contains(key);
         let refs_out: Vec<String> = uses.iter().filter(|r| !cited(r)).cloned().collect();
-        let cites_in = cited_keys(&self.whole);
+        let cites_in = cited_keys(&source);
         let mut cites_out: Vec<String> = uses.iter().filter(|r| cited(r)).cloned().collect();
         cites_out.extend(
             all(re!(r#"#cite\((?:<([^>]+)>|label\("([^"]+)"\))"#), &typst)
@@ -216,7 +217,7 @@ impl Recheck {
                 .map(|m| opt(m, 1).unwrap_or_else(|| g(m, 2)).to_owned()),
         );
 
-        let floats_in = latex_floats(&self.whole, &self.theorems);
+        let floats_in = latex_floats(&source, &self.theorems);
         let kinds = tally(found.as_ref().map_or(&[][..], |f| f.figures.as_slice()));
         let kind = |name: &str| kinds.iter().find(|(k, _)| k == name).map_or(0, |(_, n)| *n);
         let floats: BTreeMap<String, Count> = FLOAT_KINDS
@@ -235,7 +236,7 @@ impl Recheck {
             })
             .collect();
         let equations = Count {
-            source: Some(numbered_equations(&self.whole)),
+            source: Some(numbered_equations(&source)),
             output: found.as_ref().map(|f| f.equations),
         };
         let mut result = Checks {

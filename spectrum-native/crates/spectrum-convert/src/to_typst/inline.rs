@@ -423,14 +423,29 @@ fn page_commands(text: &str, st: &mut State, ctx: &mut Ctx) -> String {
         let arg = brace_arg(t, end(m))?;
         Some((st.block(BlockKind::Bibliography { title: None }), arg.end))
     });
-    rewrite(&out, re!(r"\\(include|input)(?![A-Za-z])"), |m, t| {
-        let arg = brace_arg(t, end(m))?;
-        let block = match ctx.include(st, trim(&arg.arg)) {
+    // \import{chapters/}{one}, from the main file's folder, and \subimport, from its own
+    let out = rewrite(&out, re!(r"\\(?:sub)?import(?![A-Za-z])\*?"), |m, t| {
+        let folder = brace_arg(t, end(m))?;
+        let name = brace_arg(t, folder.end)?;
+        let path = crate::tex::join(trim(&folder.arg), trim(&name.arg));
+        let block = match ctx.include(st, &path) {
             Some(path) => st.block(BlockKind::Include { path }),
             None => st.raw(""),
         };
-        Some((block, arg.end))
-    })
+        Some((block, name.end))
+    });
+    rewrite(
+        &out,
+        re!(r"\\(include|input|subfile)(?![A-Za-z])"),
+        |m, t| {
+            let arg = brace_arg(t, end(m))?;
+            let block = match ctx.include(st, trim(&arg.arg)) {
+                Some(path) => st.block(BlockKind::Include { path }),
+                None => st.raw(""),
+            };
+            Some((block, arg.end))
+        },
+    )
 }
 
 /// Where the group or environment around from ends: the index of its `}` or `\end`, or text's end

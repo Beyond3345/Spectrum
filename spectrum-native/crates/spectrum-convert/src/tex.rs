@@ -180,6 +180,19 @@ pub(crate) fn inline_inputs(root: &Path, main_file: &str, strip_comments: bool) 
     .unwrap_or_default()
 }
 
+/// The text of a file another brings in: a subfile has a preamble of its own, which counts only
+/// when it is compiled alone.
+pub(crate) fn own_body(tex: &str) -> &str {
+    static OWN: LazyLock<Regex> = LazyLock::new(|| {
+        regex(
+            r"^(?:\s|%[^\n]*\n)*\\documentclass[\s\S]*?\\begin\s*\{document\}([\s\S]*?)(?:\\end\s*\{document\}|$)",
+        )
+    });
+    OWN.captures(tex)
+        .and_then(|m| m.get(1))
+        .map_or(tex, |body| body.as_str())
+}
+
 /// One file inlined, or None when it can't be read, so the next place to look gets its turn.
 fn visit(
     root: &Path,
@@ -194,6 +207,9 @@ fn visit(
     }
     let mut tex = read_rel(root, rel)?;
     seen.insert(rel.to_owned());
+    if depth > 0 {
+        tex = own_body(&tex).to_owned();
+    }
     if strip {
         tex = without_comments(&tex);
     }
