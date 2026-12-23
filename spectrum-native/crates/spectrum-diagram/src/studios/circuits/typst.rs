@@ -4,8 +4,9 @@
 //! put back where it was.
 //!
 //! Zap isn't in the offline package cache, so this module is tested by writing code and reading it
-//! back: no Typst compiler runs here.
+//! back, and by compiling its labels with stand-ins for Zap's functions.
 
+mod maths;
 mod parse;
 
 pub use parse::{looks_like_zap, parse};
@@ -19,6 +20,8 @@ use crate::draw::{P, num};
 use crate::format::DiagramCode;
 use crate::i18n::t;
 use crate::studio::{Anchor, RawBlock, StudioError};
+use crate::studios::kit::typst_colour;
+use crate::units::units_as_text;
 use spectrum_ui::i18n::diagram::circuits::Key as K;
 use std::collections::{HashMap, HashSet};
 
@@ -105,14 +108,16 @@ fn ident(name: &str) -> String {
     clean
 }
 
-/// Typst markup as text: the characters that would start markup are escaped.
+/// Typst markup as text: the characters that would start markup or a comment are escaped, and a
+/// mark at the start that would make a list or a heading.
 fn escaped(text: &str) -> String {
     let mut out = String::new();
-    for c in text.chars() {
+    for (i, c) in text.chars().enumerate() {
         if matches!(
             c,
-            '#' | '*' | '_' | '$' | '\u{60}' | '[' | ']' | '<' | '>' | '@' | '~'
-        ) {
+            '\\' | '#' | '*' | '_' | '$' | '\u{60}' | '[' | ']' | '<' | '>' | '@' | '~' | '/'
+        ) || (i == 0 && matches!(c, '-' | '+' | '='))
+        {
             out.push('\\');
         }
         out.push(c);
@@ -120,51 +125,86 @@ fn escaped(text: &str) -> String {
     out
 }
 
-/// TeX maths a label may have as Typst maths: the macros with the same meaning.
-fn typst_maths(text: &str) -> String {
-    let out = text
-        .replace("\\Omega", "Omega")
-        .replace("\\omega", "omega")
-        .replace("\\mu", "mu")
-        .replace("\\ohm", "Omega")
-        .replace("\\times", "times")
-        .replace("\\cdot", "dot");
-    if out.contains('\\') {
-        // a macro Typst doesn't know would not compile; its letters are close enough
-        out.replace('\\', "")
+/// [`escaped`] taken off again.
+fn unescaped(markup: &str) -> String {
+    let mut out = String::new();
+    let mut chars = markup.chars();
+    while let Some(c) = chars.next() {
+        out.extend(if c == '\\' { chars.next() } else { Some(c) });
+    }
+    out
+}
+
+/// TeX maths as Typst has it, in its dollars.
+fn maths_markup(tex: &str) -> String {
+    format!("${}$", maths::to_typst(tex))
+}
+
+/// A text with its own `$…$` as Typst markup: its maths as maths, the rest escaped.
+fn mixed(text: &str) -> String {
+    let parts: Vec<&str> = text.split('$').collect();
+    // a price, not maths
+    if parts.len().is_multiple_of(2) {
+        return escaped(text);
+    }
+    let part = |(i, part): (usize, &&str)| match i % 2 {
+        0 => escaped(part),
+        _ => maths_markup(part),
+    };
+    parts.iter().enumerate().map(part).collect()
+}
+
+/// Text as Typst markup: its own maths and TeX as maths, anything else escaped.
+fn markup(text: &str) -> String {
+    let text = text.trim();
+    if !text.contains('$') && text.contains(['_', '^', '\\']) {
+        maths_markup(text)
     } else {
-        out
+        mixed(text)
     }
 }
 
-/// Text as Typst content: its own maths kept, maths written as maths, anything else escaped.
-fn content(text: &str) -> String {
-    let trimmed = text.trim();
-    if trimmed.contains('$') {
-        trimmed.to_owned()
-    } else if trimmed.contains(['_', '^']) || trimmed.contains('\\') {
-        ["$", &typst_maths(trimmed), "$"].concat()
+/// A part's label as Typst markup: maths, as CircuiTikZ sets it, unless it has `$…$` of its own.
+fn reference(text: &str) -> String {
+    let text = text.trim();
+    if text.contains('$') {
+        mixed(text)
     } else {
-        format!("[{}]", escaped(trimmed))
+        maths_markup(text)
+    }
+}
+
+/// A number as Typst maths reads it whole: `1e3` would be a 1 and a name.
+fn number(text: &str) -> String {
+    if text.chars().all(|c| c.is_ascii_digit() || c == '.') {
+        text.to_owned()
+    } else {
+        quoted(text)
     }
 }
 
 /// A value typed with a unit (4.7<\kilo\ohm> or 10 kΩ), as Typst maths ($4.7 "k"Omega$).
 fn value(text: &str) -> String {
     let trimmed = text.trim();
-    if trimmed.contains('$') {
-        return trimmed.to_owned();
+    if let Some((typed, unit)) = si_typed(trimmed) {
+        return format!("${} {}$", number(typed), unit_typst(unit));
     }
-    if let Some((number, unit)) = si_typed(trimmed) {
-        return ["$", number, " ", &unit_typst(unit), "$"].concat();
-    }
-    if let Some((number, unit)) = trimmed.split_once(' ')
-        && number.parse::<f64>().is_ok()
-        && !unit.is_empty()
+    if let Some((typed, unit)) = trimmed.split_once(' ')
+        && typed.parse::<f64>().is_ok()
+        && !unit.contains(['$', '\\'])
     {
-        return ["$", number, " \"", unit, "\"$"].concat();
+        return format!("${} {}$", number(typed), quoted(unit));
     }
-    content(trimmed)
+    markup(trimmed)
+}
+
+/// Markup as an argument: maths alone needs no brackets.
+fn argument(markup: &str) -> String {
+    if markup.starts_with('$') && markup.ends_with('$') && markup.matches('$').count() == 2 {
+        markup.to_owned()
+    } else {
+        format!("[{markup}]")
+    }
 }
 
 /// The number and unit of a value typed for siunitx's \SI (4.7<\kilo\ohm>).
@@ -175,35 +215,17 @@ fn si_typed(text: &str) -> Option<(&str, &str)> {
         .then(|| (head.trim(), unit.trim()))
 }
 
-/// A siunitx unit as Typst maths: \kilo\ohm is "k"Omega, \micro\ampere is "µ"A.
+/// A siunitx unit as Typst maths: \kilo\ohm is "k"Omega, \micro\ampere is "µA".
 fn unit_typst(unit: &str) -> String {
-    let mut out = String::new();
-    for word in unit.split('\\').filter(|w| !w.is_empty()) {
-        match word {
-            "kilo" => out.push_str("\"k\""),
-            "milli" => out.push_str("\"m\""),
-            "micro" => out.push_str("\"µ\""),
-            "nano" => out.push_str("\"n\""),
-            "pico" => out.push_str("\"p\""),
-            "mega" => out.push_str("\"M\""),
-            "giga" => out.push_str("\"G\""),
-            "tera" => out.push_str("\"T\""),
-            "ohm" => out.push_str("Omega"),
-            "siemens" => out.push('S'),
-            "volt" => out.push('V'),
-            "ampere" => out.push('A'),
-            "watt" => out.push('W'),
-            "farad" => out.push('F'),
-            "henry" => out.push('H'),
-            "second" => out.push('s'),
-            "hertz" => out.push_str("Hz"),
-            "coulomb" => out.push('C'),
-            "percent" => out.push('%'),
-            "degree" => out.push_str("degree"),
-            _ => out.push_str(word),
-        }
-    }
-    out
+    let text = units_as_text(&format!("\\unit{{{unit}}}")).replace('\\', "");
+    let parts: Vec<String> = text
+        .split('Ω')
+        .map(|part| match part {
+            "" => String::new(),
+            part => quoted(part),
+        })
+        .collect();
+    parts.join("Omega")
 }
 
 /// A line of the picture, with the element that wrote it: a raw block follows its anchor's.
@@ -235,7 +257,7 @@ fn zap_part(kind: &str, options: &[String], version: &str) -> Option<ZapPart> {
         "current-source" | "controlled-current-source" => ("isource", false),
         "battery" => ("battery", false),
         "cell" => ("cell", false),
-        "switch-open" | "switch-closing" | "switch-opening" => ("switch", false),
+        "switch-open" | "switch-closed" | "switch-closing" | "switch-opening" => ("switch", false),
         "push-button" => ("button", false),
         "diode" | "schottky" | "zener" | "zener-z" => ("diode", false),
         "led" => ("led", false),
@@ -389,7 +411,7 @@ impl<'a> Writer<'a> {
             .as_ref()
             .map(|label| label.text.trim())
             .filter(|text| !text.is_empty())
-            .map(|text| ["$", &typst_maths(text), "$"].concat());
+            .map(reference);
         let value = path
             .value
             .as_deref()
@@ -407,7 +429,7 @@ impl<'a> Writer<'a> {
     /// A mark's content, as in `i: $i_1$`.
     fn mark(key: char, mark: Option<&Mark>) -> Option<String> {
         let mark = mark.filter(|m| !m.text.trim().is_empty())?;
-        Some(format!("{key}: {}", value(&mark.text)))
+        Some(format!("{key}: {}", argument(&value(&mark.text))))
     }
 
     fn path_line(&mut self, path: &PathPart) -> String {
@@ -485,7 +507,7 @@ impl<'a> Writer<'a> {
         if let Some(text) = node.text.as_deref().filter(|text| !text.trim().is_empty())
             && kind.is_some_and(|p| p.text)
         {
-            args.push(format!("label: {}", content(text)));
+            args.push(format!("label: {}", argument(&markup(text))));
         }
         args.extend(self.turns(node.rotate.unwrap_or(0.), node.flip_x, node.flip_y));
         format!(
@@ -501,17 +523,13 @@ impl<'a> Writer<'a> {
     fn text(&mut self, node: &NodePart) -> String {
         let name = self.name_of(&node.id, node.name.as_deref());
         let raw = node.text.as_deref().unwrap_or_default();
-        let inner = if raw.contains('$') {
-            format!("[{raw}]")
-        } else {
-            format!("[{}]", escaped(raw))
-        };
+        let inner = format!("[{}]", mixed(raw));
         let body = match node
             .colour
             .as_deref()
             .filter(|c| !c.is_empty() && *c != "black")
         {
-            Some(colour) => format!("text(fill: {colour}){inner}"),
+            Some(colour) => format!("text(fill: {}){inner}", typst_colour(colour)),
             None => inner,
         };
         format!(
@@ -527,19 +545,8 @@ impl<'a> Writer<'a> {
     fn block_path(&mut self, path: &PathPart, title: &str) -> String {
         let (lo, hi) = super::canvas::block_box(self.at(&path.a), self.at(&path.b));
         let name = self.name_of(&path.id, path.name.as_deref());
-        let label = path
-            .label
-            .as_ref()
-            .map(|l| l.text.clone())
-            .or_else(|| path.value.clone())
-            .unwrap_or_else(|| title.to_owned());
-        format!(
-            "cetz.draw.rect({}, {}, name: {}, stroke: 0.8pt)\n  cetz.draw.content({name}.center, [{}])",
-            coordinate(lo),
-            coordinate(hi),
-            quoted(&name),
-            escaped(&label),
-        )
+        let label = Self::label(path).unwrap_or_else(|| format!("[{}]", escaped(title)));
+        Self::block(lo, hi, &name, &label)
     }
 
     /// A placed part Zap hasn't: a box round its point.
@@ -550,17 +557,22 @@ impl<'a> Writer<'a> {
             P::new(node.at.x + half, node.at.y + half),
         );
         let name = self.name_of(&node.id, node.name.as_deref());
-        let label = node
-            .name
-            .clone()
-            .or_else(|| node.text.clone())
-            .unwrap_or_else(|| title.to_owned());
+        let label = match (&node.name, &node.text) {
+            (Some(name), _) => escaped(name),
+            (None, Some(text)) => markup(text),
+            (None, None) => escaped(title),
+        };
+        Self::block(lo, hi, &name, &format!("[{label}]"))
+    }
+
+    /// The box, and what is written at its middle: an anchor is named in a string.
+    fn block(lo: P, hi: P, name: &str, label: &str) -> String {
         format!(
-            "cetz.draw.rect({}, {}, name: {}, stroke: 0.8pt)\n  cetz.draw.content({name}.center, [{}])",
+            "cetz.draw.rect({}, {}, name: {}, stroke: 0.8pt)\n  cetz.draw.content({}, {label})",
             coordinate(lo),
             coordinate(hi),
-            quoted(&name),
-            escaped(&label),
+            quoted(name),
+            quoted(&format!("{name}.center")),
         )
     }
 

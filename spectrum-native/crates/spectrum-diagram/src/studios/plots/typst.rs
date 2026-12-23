@@ -4,9 +4,8 @@ use std::fmt::Write;
 
 use crate::draw::text::plain;
 use crate::format::{DiagramCode, js_number};
-use crate::scene::Paint;
 use crate::studio::RawBlock;
-use crate::studios::kit::colour_paint;
+use crate::studios::kit::typst_colour;
 
 use super::annotations::slope_step;
 use super::code::{or, tick_values};
@@ -84,14 +83,6 @@ fn tuple(parts: impl IntoIterator<Item = String>) -> String {
 
 fn array(numbers: impl IntoIterator<Item = f64>) -> String {
     tuple(numbers.into_iter().map(value))
-}
-
-fn colour(text: &str) -> String {
-    if let Paint::Rgb(r, g, b) = colour_paint(text) {
-        format!("rgb(\"#{r:02x}{g:02x}{b:02x}\")")
-    } else {
-        "black".into()
-    }
 }
 
 fn diagram(model: &PlotModel, prefix: &str, indent: usize) -> Result<String, TypstError> {
@@ -290,7 +281,7 @@ fn plot(s: &Series, x: &str, y: &str, errors: &str, label: &str) -> String {
     let paint = if s.colour.is_empty() {
         String::new()
     } else {
-        format!(", color: {}", colour(&s.colour))
+        format!(", color: {}", typst_colour(&s.colour))
     };
     if s.bars || s.source == Source::Histogram {
         let fill = paint.replace(", color:", ", fill:");
@@ -403,7 +394,7 @@ fn mesh(s: &Series, label: &str) -> Result<String, TypstError> {
         let paint = if s.colour.is_empty() {
             String::new()
         } else {
-            format!(", color: {}", colour(&s.colour))
+            format!(", color: {}", typst_colour(&s.colour))
         };
         Ok(format!("lq.quiver({x}, {y}, {grid}{paint}{label})"))
     }
@@ -412,7 +403,7 @@ fn mesh(s: &Series, label: &str) -> Result<String, TypstError> {
 fn annotation(a: &Annotation, model: &PlotModel) -> Vec<String> {
     let start = Expression::constant(&a.at);
     let end = Expression::constant(&a.to);
-    let colour = colour(or(&a.colour, "gray"));
+    let colour = typst_colour(or(&a.colour, "gray"));
     if a.kind == AnnotationKind::Line {
         let Some(x) = start else {
             return Vec::new();

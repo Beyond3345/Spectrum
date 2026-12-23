@@ -369,7 +369,10 @@ impl Studio for Circuits {
                 }),
             }
         }
-        groups.extend(annotate::palette(&sets));
+        // Zap's code has no annotations: one placed there would be gone when the code is read again
+        if drawing.language() != DiagramLanguage::Typst {
+            groups.extend(annotate::palette(&sets));
+        }
         groups
     }
 

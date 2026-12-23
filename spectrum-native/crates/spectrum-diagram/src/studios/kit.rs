@@ -392,6 +392,14 @@ pub(crate) fn colour_paint(value: &str) -> Paint {
     Paint::Rgb(channel(rgb[0]), channel(rgb[1]), channel(rgb[2]))
 }
 
+/// [`colour_paint`] as a Typst colour: Typst's own `green` isn't xcolor's.
+pub(crate) fn typst_colour(value: &str) -> String {
+    match colour_paint(value) {
+        Paint::Rgb(r, g, b) => format!("rgb(\"#{r:02x}{g:02x}{b:02x}\")"),
+        _ => "black".into(),
+    }
+}
+
 // ─── a line's thickness and colour as options (2.8's vectors/code.ts, which Structures shares) ───
 
 /// TikZ's own line widths by name.

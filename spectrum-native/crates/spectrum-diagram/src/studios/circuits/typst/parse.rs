@@ -3,11 +3,13 @@
 //! kept verbatim as a raw block after the element it followed.
 
 use super::super::model::{CircuitModel, Element, End, Mark, NodePart, PathPart, Wire};
-use super::{AFTER, BEFORE, Writer, ZAP};
+use super::maths::to_tex;
+use super::{AFTER, BEFORE, Writer, ZAP, unescaped};
 use crate::draw::P;
 use crate::i18n::t;
 use crate::studio::{Anchor, ParseError, Parsed, RawBlock};
 use crate::studios::kit::spaceless;
+use crate::units::si_unit;
 use serde_json::Map;
 use spectrum_ui::i18n::diagram::circuits::Key as K;
 
@@ -33,9 +35,11 @@ fn point(arg: &str) -> Option<P> {
 /// The arguments of one call, split at the commas outside brackets and strings.
 fn arguments(text: &str) -> Vec<String> {
     let mut parts: Vec<String> = Vec::new();
-    let (mut depth, mut start, mut quote) = (0_i32, 0, false);
+    let (mut depth, mut start, mut quote, mut escaped) = (0_i32, 0, false, false);
     for (i, ch) in text.char_indices() {
         match ch {
+            _ if escaped => escaped = false,
+            '\\' => escaped = true,
             '"' => quote = !quote,
             '(' | '[' | '{' if !quote => depth += 1,
             ')' | ']' | '}' if !quote => depth -= 1,
@@ -123,54 +127,59 @@ fn string(arg: &str) -> Option<String> {
     Some(inner.replace("\\\"", "\"").replace("\\\\", "\\"))
 }
 
-/// A markup content or maths argument as text: a reference, or a value.
-fn content(arg: &str) -> Option<String> {
+/// What an argument holds: `[…]` without its brackets.
+fn inside(arg: &str) -> &str {
     let arg = arg.trim();
-    let inner = arg
-        .strip_prefix('[')
-        .and_then(|text| text.strip_suffix(']'))
-        .unwrap_or(arg);
-    let inner = inner.trim();
-    let maths = |text: &str| -> String {
-        text.replace("Omega", "Ω")
-            .replace("degree", "°")
-            .replace("times", "×")
-            .replace("dot", "·")
-    };
-    let plain = inner
-        .strip_prefix('$')
-        .and_then(|text| text.strip_suffix('$'))
-        .unwrap_or(inner);
-    // a unit as Typst writes it: 10 "k"Omega
-    if let Some((number, rest)) = plain.split_once(" \"")
-        && number.parse::<f64>().is_ok()
-    {
-        let unit = rest.replace('"', "");
-        return Some(format!("{number} {}", maths(&unit)));
-    }
-    (!plain.is_empty()).then(|| maths(plain))
-}
-
-/// A text's markup as it was written: its maths kept, not read as a value.
-fn markup(arg: &str) -> Option<String> {
-    let arg = arg.trim();
-    let inner = arg
-        .strip_prefix('[')
+    arg.strip_prefix('[')
         .and_then(|text| text.strip_suffix(']'))
         .unwrap_or(arg)
-        .trim();
-    (!inner.is_empty()).then(|| inner.to_owned())
+        .trim()
+}
+
+/// Markup as the text it was written from: its maths as TeX, the rest without its escapes.
+fn markup(arg: &str) -> Option<String> {
+    let inner = inside(arg);
+    let parts: Vec<&str> = inner.split('$').collect();
+    if parts.len().is_multiple_of(2) || inner.contains("\\$") {
+        return Some(unescaped(inner));
+    }
+    let part = |(i, part): (usize, &&str)| match i % 2 {
+        0 => unescaped(part),
+        _ => format!("${}$", to_tex(part)),
+    };
+    (!inner.is_empty()).then(|| parts.iter().enumerate().map(part).collect())
+}
+
+/// A markup content or maths argument as text: a reference, or a value.
+fn content(arg: &str) -> Option<String> {
+    let inner = inside(arg);
+    let Some(maths) = inner
+        .strip_prefix('$')
+        .and_then(|text| text.strip_suffix('$'))
+        .filter(|text| !text.contains('$'))
+    else {
+        return markup(inner);
+    };
+    // a unit as Typst writes it: 10 "k"Omega
+    if let Some((number, rest)) = maths.split_once(" \"")
+        && number.parse::<f64>().is_ok()
+    {
+        let unit = rest.replace('"', "").replace("Omega", "Ω");
+        // typed for siunitx: a unit typed as `kΩ` is one string
+        if rest.contains("Omega")
+            && let Some(macros) = si_unit(&unit)
+        {
+            return Some(format!("{number}<{macros}>"));
+        }
+        return Some(format!("{number} {unit}"));
+    }
+    Some(to_tex(maths)).filter(|text| !text.is_empty())
 }
 
 /// A content with a reference and a value a line apart, as the writer makes from a label and a
 /// path's value: the label, and the value.
 fn content_parts(arg: &str) -> (Option<String>, Option<String>) {
-    let arg = arg.trim();
-    let inner = arg
-        .strip_prefix('[')
-        .and_then(|text| text.strip_suffix(']'))
-        .unwrap_or(arg);
-    if let Some((first, rest)) = inner.split_once(r" \ ") {
+    if let Some((first, rest)) = inside(arg).split_once(r" \ ") {
         return (content(first), content(rest));
     }
     (content(arg), None)
