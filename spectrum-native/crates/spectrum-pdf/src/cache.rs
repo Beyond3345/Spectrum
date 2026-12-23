@@ -1,11 +1,11 @@
 //! The tile cache: rendered tiles bounded by their pixel bytes (128 MB by default, landmine #5).
-//! Over budget, it drops tiles the view can't use first (another document, scale or page colour,
+//! Over budget, it drops tiles the view doesn't ask for first, those it can't use before the rest (another document, scale or page colour,
 //! oldest first), then the pages furthest from the one being read. Evicted values are handed back
 //! so the view can free their GPU textures too.
 
 use crate::colour::PageColour;
 use crate::engine::DocId;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// The tile budget in bytes.
 pub const DEFAULT_BUDGET: usize = 128 << 20;
@@ -38,7 +38,10 @@ struct Entry<T> {
 }
 
 pub struct TileCache<T> {
+    /// The budget it was made with.
+    least: usize,
     budget: usize,
+    wanted: HashSet<TileKey>,
     bytes: usize,
     peak: usize,
     clock: u64,
@@ -48,12 +51,21 @@ pub struct TileCache<T> {
 impl<T> TileCache<T> {
     pub fn new(budget: usize) -> Self {
         Self {
+            least: budget,
             budget,
+            wanted: HashSet::new(),
             bytes: 0,
             peak: 0,
             clock: 0,
             entries: HashMap::new(),
         }
+    }
+
+    /// The tiles the view asks for now, `bytes` in all: they are the last to go, and the budget grows to hold them
+    /// with half as much again, so none pushes out another (a full screen of a 6K display wants over 128 MB).
+    pub fn want(&mut self, wanted: HashSet<TileKey>, bytes: usize) {
+        self.wanted = wanted;
+        self.budget = self.least.max(bytes + bytes / 2);
     }
 
     /// Bytes held now.
@@ -113,7 +125,8 @@ impl<T> TileCache<T> {
                 .max_by_key(|(k, e)| {
                     let other =
                         k.doc != focus.doc || k.scale != focus.scale || k.colour != focus.colour;
-                    (other, k.page.abs_diff(focus.page), u64::MAX - e.used)
+                    let spare = !self.wanted.contains(k);
+                    (spare, other, k.page.abs_diff(focus.page), u64::MAX - e.used)
                 })
                 .map(|(k, _)| *k);
             let Some(entry) = victim.and_then(|key| self.entries.remove(&key)) else {
@@ -157,6 +170,8 @@ impl<T> TileCache<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::PageSize;
+    use crate::layout::{Layout, Zoom};
 
     const MB: usize = 1 << 20;
 
@@ -207,6 +222,51 @@ mod tests {
         assert!(evicted.contains(&1) && evicted.contains(&2));
         assert!(cache.contains(&key(1, 5, 2000)));
         assert!(cache.bytes() <= 30 * MB);
+    }
+
+    /// compile-10: a full screen of a 6K display wants 141 MB of an A4 document at Fit width. None of it pushes out
+    /// another tile of it, or the two would be drawn in turn for ever.
+    #[test]
+    fn a_view_over_the_budget_keeps_every_tile_it_wants() {
+        let a4 = PageSize {
+            width: 595.,
+            height: 842.,
+        };
+        let view = (3008., 1692.);
+        let layout = Layout::new(&[a4; 9], Zoom::FitWidth, view);
+        let bucket = layout.bucket(2.);
+        let mut cache = TileCache::new(DEFAULT_BUDGET);
+        let (mut most, mut scroll) = (0, 0.);
+        while scroll < layout.height - view.1 {
+            let page = layout.page_at(scroll) as u32;
+            let tiles: Vec<(TileKey, usize)> = layout
+                .wanted((0., scroll), view, bucket)
+                .iter()
+                .map(|t| {
+                    let key = TileKey {
+                        tile: t.tile,
+                        ..key(1, t.page, bucket)
+                    };
+                    (key, (t.rect.width * t.rect.height * 4) as usize)
+                })
+                .collect();
+            let bytes = tiles.iter().map(|(_, b)| b).sum();
+            most = most.max(bytes);
+            cache.want(tiles.iter().map(|(k, _)| *k).collect(), bytes);
+            for (key, bytes) in &tiles {
+                if !cache.contains(key) {
+                    let focus = Focus {
+                        scale: bucket,
+                        ..focus(page)
+                    };
+                    cache.insert(*key, 0, *bytes, focus);
+                }
+            }
+            assert!(tiles.iter().all(|(k, _)| cache.contains(k)), "at {scroll}");
+            scroll += view.1 / 3.;
+        }
+        assert!(most > DEFAULT_BUDGET, "{most}");
+        assert!(cache.peak() <= most * 3 / 2);
     }
 
     #[test]

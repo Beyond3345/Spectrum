@@ -705,6 +705,11 @@ impl PdfPanel {
             colour: self.colour,
             tile: t.tile,
         };
+        let bytes = wanted
+            .iter()
+            .map(|t| t.rect.width as usize * t.rect.height as usize * 4)
+            .sum();
+        self.cache.want(wanted.iter().map(key).collect(), bytes);
         let busy: HashSet<TileKey> = self.jobs.values().flat_map(|j| j.keys.clone()).collect();
         let in_view = layout.visible(self.scroll.y, self.scroll.y + size.1);
         let mut ready = true;
