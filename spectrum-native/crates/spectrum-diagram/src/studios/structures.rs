@@ -86,6 +86,13 @@ fn solved(drawing: &Drawing) -> String {
         out.push(' ');
         out.push_str(note);
     }
+    if style.deflection.is_some()
+        && solution.status.is_ok()
+        && model.deflections() == model::Deflections::Unknown
+    {
+        out.push(' ');
+        out.push_str(t(K::DeflectionNeedsEi));
+    }
     out
 }
 

@@ -82,8 +82,9 @@ pub(super) fn local_loads(p: [f64; 2], q: [f64; 2], l: f64, bar: bool) -> [f64; 
     f
 }
 
-/// The inverse of a small matrix (the released freedoms of one piece), by Gauss–Jordan.
-pub(super) fn invert_small(m: &[Vec<f64>]) -> Vec<Vec<f64>> {
+/// The inverse of a small matrix (the released freedoms of one piece), by Gauss–Jordan; `Err` is the
+/// freedom nothing holds once the ones before it are let go.
+pub(super) fn invert_small(m: &[Vec<f64>]) -> Result<Vec<Vec<f64>>, usize> {
     let n = m.len();
     let mut a: Vec<Vec<f64>> = m
         .iter()
@@ -103,6 +104,10 @@ pub(super) fn invert_small(m: &[Vec<f64>]) -> Vec<Vec<f64>> {
         }
         a.swap(col, best);
         let pivot = a[col][col];
+        let largest = m.iter().fold(0., |max: f64, row| max.max(row[col].abs()));
+        if pivot.abs() <= largest * 1e-9 {
+            return Err(col);
+        }
         for v in &mut a[col] {
             *v /= pivot;
         }
@@ -116,20 +121,21 @@ pub(super) fn invert_small(m: &[Vec<f64>]) -> Vec<Vec<f64>> {
             }
         }
     }
-    a.into_iter().map(|row| row[n..].to_vec()).collect()
+    Ok(a.into_iter().map(|row| row[n..].to_vec()).collect())
 }
 
-/// Static condensation of the released freedoms: k and f with those rows and columns folded in.
-pub(super) fn condense(k: &M6, f: &[f64; 6], released: &[usize]) -> (M6, [f64; 6]) {
+/// Static condensation of the released freedoms: k and f with those rows and columns folded in;
+/// `Err` is the released freedom that leaves the piece free to move by itself.
+pub(super) fn condense(k: &M6, f: &[f64; 6], released: &[usize]) -> Result<(M6, [f64; 6]), usize> {
     if released.is_empty() {
-        return (*k, *f);
+        return Ok((*k, *f));
     }
     let keep: Vec<usize> = (0..6).filter(|i| !released.contains(i)).collect();
     let rr: Vec<Vec<f64>> = released
         .iter()
         .map(|i| released.iter().map(|j| k[*i][*j]).collect())
         .collect();
-    let inv = invert_small(&rr);
+    let inv = invert_small(&rr).map_err(|loose| released[loose])?;
     let mut kc = [[0.; 6]; 6];
     let mut fc = [0.; 6];
     for &i in &keep {
@@ -155,7 +161,7 @@ pub(super) fn condense(k: &M6, f: &[f64; 6], released: &[usize]) -> (M6, [f64; 6
                 .enumerate()
                 .fold(0., |sum, (a, r)| sum + w[a] * f[*r]);
     }
-    (kc, fc)
+    Ok((kc, fc))
 }
 
 /// Solves A x = b by Gaussian elimination with partial pivoting; `Err` is a column with no

@@ -374,7 +374,7 @@ pub(crate) fn settle_node(model: &Value, node: &str, tolerance: f64) -> Value {
         .map(|n| id(n).to_owned());
     if let Some(other) = other {
         let swap = |n: &str| json!(if n == node { other.as_str() } else { n });
-        let parts = list(&model, "parts")
+        let parts: Vec<Value> = list(&model, "parts")
             .iter()
             .map(|p| match kind(p) {
                 "member" | "dim" => with(
@@ -391,10 +391,19 @@ pub(crate) fn settle_node(model: &Value, node: &str, tolerance: f64) -> Value {
                 },
                 _ => p.clone(),
             })
-            .filter(|p| !(kind(p) == "member" && text(p, "a") == text(p, "b")));
+            .collect();
+        // a member or dimension from the node to itself goes, and what hangs on it
+        let flat: Vec<String> = parts
+            .iter()
+            .filter(|p| matches!(kind(p), "member" | "dim") && text(p, "a") == text(p, "b"))
+            .map(|p| id(p).to_owned())
+            .collect();
+        let gone = hanging(&with_parts(&model, parts.clone()), &flat);
         // two supports on one node: the moved node's goes
         let mut seen: HashSet<String> = HashSet::new();
         let kept: Vec<Value> = parts
+            .into_iter()
+            .filter(|p| !gone.contains(id(p)))
             .filter(|p| kind(p) != "support" || seen.insert(text(p, "node").to_owned()))
             .collect();
         let nodes: Vec<Value> = list(&model, "nodes")

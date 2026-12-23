@@ -204,6 +204,12 @@ fn number(value: &Value, key: &str) -> f64 {
     value.get(key).and_then(Value::as_f64).unwrap_or(0.)
 }
 
+/// A distributed load's near or far end and its value there: "From" may be typed past "To".
+fn dist_end(value: &Value, far: bool) -> (f64, f64) {
+    let ends = [("from", "w1"), ("to", "w2")].map(|(at, w)| (number(value, at), number(value, w)));
+    ends[usize::from(far != (ends[0].0 > ends[1].0))]
+}
+
 fn opt_number(value: &Value, key: &str) -> Option<f64> {
     value.get(key).and_then(Value::as_f64)
 }
@@ -290,10 +296,10 @@ fn part(value: &Value) -> Option<Part> {
         "dist" => Part::Dist(Dist {
             id,
             member: text(value, "member"),
-            from: number(value, "from"),
-            to: number(value, "to"),
-            w1: number(value, "w1"),
-            w2: number(value, "w2"),
+            from: dist_end(value, false).0,
+            to: dist_end(value, true).0,
+            w1: dist_end(value, false).1,
+            w2: dist_end(value, true).1,
             angle: number(value, "angle"),
             perp: flag(value, "perp"),
             projected: flag(value, "projected"),
@@ -655,6 +661,34 @@ pub(crate) fn needs_version5(raw: &Value, style: &Map<String, Value>) -> bool {
                     || has(p, "width")
             })
         })
+}
+
+/// What a drawing's deflections are worth: they hang on EI, which starts as nothing entered.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Deflections {
+    /// Every beam has its EI: lengths.
+    True,
+    /// None has one: multiples of 1/EI.
+    PerEi,
+    /// Neither: some have one, or a spring or a settlement is measured against an EI of 1.
+    Unknown,
+}
+
+impl Model {
+    pub fn deflections(&self) -> Deflections {
+        let entered = |m: &&Member| m.ei.is_some_and(|ei| ei > 0.);
+        let beams: Vec<&Member> = self.members().filter(|m| !m.bar && m.a != m.b).collect();
+        let given = |s: &Support| {
+            matches!(s.kind.as_str(), "spring" | "rotspring") || s.settle.is_some_and(|v| v != 0.)
+        };
+        if beams.iter().all(entered) {
+            Deflections::True
+        } else if beams.iter().any(entered) || self.supports().any(given) {
+            Deflections::Unknown
+        } else {
+            Deflections::PerEi
+        }
+    }
 }
 
 /// 2.8's empty structure.
