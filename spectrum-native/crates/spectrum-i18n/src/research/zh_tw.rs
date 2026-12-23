@@ -782,6 +782,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::TableLineBreak => "儲存格內換行（makecell）",
         Key::TableRuleHint => "按一下列或欄之間以切換框線",
         Key::TablePasteHint => "從 Excel、Numbers 或 CSV 檔案複製列，再貼到儲存格中。",
+        Key::TableClipped => "表格最多 {rows} 列、{cols} 欄，其餘內容未貼上。",
         Key::TableHeaderRow => "標題列",
         Key::TableEscape => "跳脫特殊字元",
         Key::TableOutputs => "LaTeX／Typst {code}／Markdown 管線表格",

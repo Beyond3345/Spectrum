@@ -817,6 +817,8 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::TablePasteHint => {
             "Copy rows from Excel, Numbers or a CSV file, then paste them into a cell."
         }
+        Key::TableClipped => {
+            "The grid takes {rows} rows and {cols} columns, so the rest wasn’t pasted."
         }
         Key::TableHeaderRow => "Header row",
         Key::TableEscape => "Escape special chars",

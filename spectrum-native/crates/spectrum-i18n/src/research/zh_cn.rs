@@ -776,6 +776,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::TableLineBreak => "单元格内换行（makecell）",
         Key::TableRuleHint => "点击行或列之间以切换框线",
         Key::TablePasteHint => "从 Excel、Numbers 或 CSV 文件复制行，再粘贴到单元格中。",
+        Key::TableClipped => "表格最多 {rows} 行、{cols} 列，其余内容未粘贴。",
         Key::TableHeaderRow => "标题行",
         Key::TableEscape => "转义特殊字符",
         Key::TableOutputs => "LaTeX／Typst {code}／Markdown 竖线表格",

@@ -1354,6 +1354,7 @@ crate::area! {
         TableRuleHint,
         /// Paste CSV with nothing to paste.
         TablePasteHint,
+        TableClipped,
         /// The Header row tick.
         TableHeaderRow,
         /// The escape tick.

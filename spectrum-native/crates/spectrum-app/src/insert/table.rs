@@ -52,7 +52,13 @@ pub(super) struct TableTool {
     at: (usize, usize),
     /// Paste CSV found no text on the clipboard.
     paste_hint: bool,
+    /// The last paste had more rows or columns than the grid takes.
+    clipped: bool,
 }
+
+/// The largest grid a paste makes: every cell is a text box of its own, all of them drawn.
+const MOST_ROWS: usize = 100;
+const MOST_COLS: usize = 20;
 
 fn text(state: &Entity<InputState>, cx: &App) -> String {
     state.read(cx).value().to_string()
@@ -88,6 +94,7 @@ impl TableTool {
             span: false,
             at: (0, 0),
             paste_hint: false,
+            clipped: false,
         };
         tool.cells = (0..3)
             .map(|_| (0..3).map(|_| Self::cell(window, cx)).collect())
@@ -166,7 +173,7 @@ impl TableTool {
             return;
         }
         // a cell is one line; a quoted line break becomes a space
-        let block: Vec<Vec<String>> = parse_delimited(typed)
+        let mut block: Vec<Vec<String>> = parse_delimited(typed)
             .into_iter()
             .map(|row| {
                 row.into_iter()
@@ -178,6 +185,16 @@ impl TableTool {
             self.at.0.min(self.cells.len() - 1),
             self.at.1.min(self.cols() - 1),
         );
+        let (rows, cols) = (
+            MOST_ROWS.saturating_sub(r).max(self.cells.len() - r),
+            MOST_COLS.saturating_sub(c).max(self.cols() - c),
+        );
+        self.paste_hint = false;
+        self.clipped = block.len() > rows || block.iter().any(|row| row.len() > cols);
+        block.truncate(rows);
+        for row in &mut block {
+            row.truncate(cols);
+        }
         let values = paste_cells(&self.values(cx), r, c, &block);
         while self.cells.len() < values.len() {
             self.add_row(window, cx);
@@ -797,6 +814,10 @@ impl TableTool {
             .child(grid)
             .when(self.paste_hint, |d| {
                 d.child(note(theme, t(R::TablePasteHint), false))
+            })
+            .when(self.clipped, |d| {
+                let most = [("rows", &MOST_ROWS as _), ("cols", &MOST_COLS as _)];
+                d.child(note(theme, &tr_fill(cx, R::TableClipped, &most), true))
             })
             .child(
                 div()

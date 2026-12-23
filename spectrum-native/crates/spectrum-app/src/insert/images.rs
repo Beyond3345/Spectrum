@@ -15,7 +15,8 @@ use std::sync::Arc;
 pub(crate) struct NewImage {
     /// The file name it will be saved under in `figures/` (before a clash adds `-2`).
     pub name: String,
-    pub bytes: Vec<u8>,
+    /// Shared: the panel asks for its insertion at every redraw, and a photo is megabytes.
+    pub bytes: Arc<[u8]>,
     /// What was done to it, for the tool to say.
     pub note: String,
     /// Drawn in its tile; PDF and EPS have none.
@@ -173,7 +174,7 @@ pub(crate) fn prepare(
     .map(|format| Arc::new(gpui_kit::Image::from_bytes(format, out.clone())));
     Ok(NewImage {
         name: safe_file_name(stem, &ext),
-        bytes: out,
+        bytes: out.into(),
         note,
         preview,
     })
@@ -236,7 +237,7 @@ mod tests {
         let got = prepare("My Plot.png", bytes.clone(), "", Locale::EnAu).unwrap();
         assert_eq!(
             (got.name.as_str(), got.bytes, got.note.as_str()),
-            ("My-Plot.png", bytes, "")
+            ("My-Plot.png", bytes.into(), "")
         );
         assert!(got.preview.is_some());
     }

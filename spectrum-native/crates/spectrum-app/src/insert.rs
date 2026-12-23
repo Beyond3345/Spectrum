@@ -23,6 +23,7 @@ use spectrum_theme::{SpectrumTheme, ToolbarSlot, editor_font_family};
 use spectrum_ui::input::{Sizable as _, Textarea, TextareaState};
 use spectrum_ui::{PillButton, SpectrumIcon, Tone, icon, show_notice, tr, tr_fill};
 use std::path::PathBuf;
+use std::sync::Arc;
 use table::TableTool;
 use widgets::chip;
 
@@ -82,7 +83,7 @@ pub struct InsertRequest {
     /// Typst sub-figures: the house definitions go into the open file.
     pub typst_subfigure: bool,
     /// New images to save first (project path, bytes); never over an existing file.
-    pub save: Vec<(String, Vec<u8>)>,
+    pub save: Vec<(String, Arc<[u8]>)>,
     /// What to say once it's in.
     pub done: String,
 }
