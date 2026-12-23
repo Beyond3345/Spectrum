@@ -103,8 +103,19 @@ fn choice(id: &str, label: Key, options: Options, value: Option<&String>) -> Fie
 
 /// A colour's swatches, after the fallback, and the colour itself when it's typed.
 pub(crate) fn colours(id: &str, label: &str, fallback: &str, value: Option<&String>) -> Field {
+    colours_of(&swatches(), id, label, fallback, value)
+}
+
+/// [`colours`] with swatches of its own.
+pub(crate) fn colours_of(
+    swatches: &[&str],
+    id: &str,
+    label: &str,
+    fallback: &str,
+    value: Option<&String>,
+) -> Field {
     let mut options = vec![(String::new(), fallback.to_owned())];
-    options.extend(swatches().into_iter().map(|s| (s.to_owned(), s.to_owned())));
+    options.extend(swatches.iter().map(|s| ((*s).to_owned(), (*s).to_owned())));
     if let Some(v) = value.filter(|v| !options.iter().any(|(o, _)| o == *v)) {
         options.push((v.clone(), v.clone()));
     }

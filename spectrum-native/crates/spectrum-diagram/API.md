@@ -23,7 +23,8 @@ the crate; the ledger links here.
   "CircuiTikZ"), `draws(drawing)`, `empty_model(mode)`, `new_style(mode, defaults)`, `version(drawing)`,
   `to_code(drawing, raw, context) -> DiagramCode`, `parse(picture, language, current) -> Result<Parsed { drawing, raw:
   Vec<RawBlock> }, ParseError>` (lines it doesn't read come back as raw blocks at their `Anchor`, and are written back
-  verbatim), `recognises(picture, language)` (a file with no drawing), `grid`, `scene(drawing) -> Scene`,
+  verbatim; `Anchor::As(id)` holds a read element's lines as typed, which Graphs writes in place of its own while they
+  still say the same, and `raw_lines` doesn't count), `recognises(picture, language)` (a file with no drawing), `grid`, `scene(drawing) -> Scene`,
   `tools(tab) -> Vec<Tool { id, label, key, kind: ToolKind::{Select, Connect, Place} }>`, `palette(drawing, tab) ->
   Vec<PaletteGroup { label, parts: Vec<Part { tool, label, glyph, aliases }> }>`, `gesture(&mut drawing, &Gesture)`,
   `inspector(drawing, selection) -> Option<Inspector { title, fields }>`, `set_field`, `style_fields` / `set_style`
@@ -134,6 +135,11 @@ the crate; the ledger links here.
   snapshot test adds `composer-circuit*` (its symbols drawn by this Mac's pdflatex).
 
 ## Session 9e: the Graphs & Flow backends (fletcher and Mermaid)
+
+- **`studios::graphs::look`** (B-104): Fill, Line colour, Dashes and Thickness, for one box or arrow or many at once
+  (`fields(model, selection)`, `set_field`; ids `fill`, `stroke`, `dash`, `width`; items that differ show "Choose…").
+  `fill` and `stroke` are `#rrggbb` or an xcolor name or mix (`red!20`), worked out to `rgb(…)` for Typst. Width and
+  Height are in cm. `draw::annotate::colours_of(swatches, id, label, fallback, value)`: the colour field with its own swatches.
 
 - **`studios::graphs::fletcher`** (DC49, 2.8's `modes/fletcher/code.ts` over the backend's `latex/flowchart.js`):
   the Graphs model written as a Typst fletcher diagram, byte for byte 2.8.1's on its three fletcher starters.

@@ -304,8 +304,8 @@ impl Session {
     /// Writes the code again from the drawing, keeping the hand-written lines.
     fn rewrite(&mut self) {
         if let Some(code) = self.drawn(&self.raw) {
+            self.hand = !self.raw.is_empty() && self.drawn(&[]).as_ref() != Some(&code);
             self.code = code;
-            self.hand = !self.raw.is_empty();
             self.paused = None;
         }
         self.changed = true;

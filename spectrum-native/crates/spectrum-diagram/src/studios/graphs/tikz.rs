@@ -6,10 +6,13 @@ use super::geometry::{
     BEND, MATHS_SHAPES, ROUND_SHAPES, SIGN_AT, band_of, dividers, drawing_order, holds, polygon_of,
     state_shape,
 };
+use super::kept::{indented, typed_as};
 use super::model::{CM_PER_UNIT, FlowBox, FlowModel, Link, Side, along, path_points, plain};
+use super::parse::spacing::settled;
+use crate::draw::colour::from_tikz;
 use crate::format::{DiagramCode, js_number, js_round};
 use crate::studio::{Anchor, RawBlock};
-use crate::studios::kit::label_tex;
+use crate::studios::kit::{is_colour, label_tex, tikz_colour};
 use crate::units::maths_packages;
 
 /// A length or coordinate for TikZ: at most three decimals, no trailing zeros, never "-0".
@@ -129,28 +132,10 @@ pub(super) fn text_of(written: &str) -> String {
     .unwrap_or(plain)
 }
 
-/// `#rrggbb` as an xcolor colour written in place, so the picture needs no `\definecolor`.
-fn latex_colour(hex: &str) -> String {
-    let part = |at: usize| {
-        hex.get(at..at + 2)
-            .and_then(|h| u8::from_str_radix(h, 16).ok())
-            .unwrap_or(0)
-    };
-    format!(
-        "{{rgb,255:red,{};green,{};blue,{}}}",
-        part(1),
-        part(3),
-        part(5)
-    )
-}
-
-/// A colour written by [`latex_colour`] back as `#rrggbb`.
-pub(super) fn hex_colour(written: &str) -> Option<String> {
-    let inner = written.strip_prefix("{rgb,255:red,")?.strip_suffix('}')?;
-    let (r, rest) = inner.split_once(";green,")?;
-    let (g, b) = rest.split_once(";blue,")?;
-    let part = |v: &str| v.parse::<u8>().ok();
-    Some(format!("#{:02x}{:02x}{:02x}", part(r)?, part(g)?, part(b)?))
+/// A colour written by [`tikz_colour`] back as the drawing keeps it: `#rrggbb`, or xcolor's own
+/// name or mix as typed. A name xcolor alone doesn't have stays code.
+pub(super) fn colour_of(written: &str) -> Option<String> {
+    from_tikz(written).filter(|colour| is_colour(colour))
 }
 
 fn at(x: f64, y: f64) -> String {
@@ -165,7 +150,7 @@ fn line_options(
 ) -> Vec<String> {
     let mut out = Vec::new();
     if let Some(stroke) = stroke.filter(|s| !s.is_empty()) {
-        out.push(format!("{colour_key}={}", latex_colour(stroke)));
+        out.push(format!("{colour_key}={}", tikz_colour(stroke)));
     }
     if let Some(dash) = dash.filter(|d| !d.is_empty() && *d != "solid") {
         out.push(dash.to_owned());
@@ -247,7 +232,7 @@ pub(super) fn box_lines(b: &FlowBox) -> Vec<String> {
     let colour_option = |key: &str, colour: Option<&str>| {
         colour
             .filter(|c| !c.is_empty())
-            .map_or_else(|| key.to_owned(), |c| format!("{key}={}", latex_colour(c)))
+            .map_or_else(|| key.to_owned(), |c| format!("{key}={}", tikz_colour(c)))
     };
     let mut options = Vec::new();
     if !plain && polygon.is_none() {
@@ -494,6 +479,11 @@ fn raw_at(raw: &[RawBlock], key: &str) -> String {
     out
 }
 
+/// Whether the lines typed say what the studio writes.
+fn says(typed: &[&str], own: &[String]) -> bool {
+    typed.len() == own.len() && typed.iter().zip(own).all(|(t, o)| settled(t) == *o)
+}
+
 /// Raw code between lines of a compound shape is anchored after its nth generated line.
 fn within_box(key: &str) -> Option<(&str, usize)> {
     let (id, line) = key.rsplit_once('@')?;
@@ -512,14 +502,14 @@ pub(super) fn tikz_code(model: &FlowModel, raw: &[RawBlock]) -> DiagramCode {
     let mut body = String::new();
     let opening = raw_at(raw, BEFORE);
     if opening.is_empty() {
-        body.push_str(OPEN);
-        body.push('\n');
+        body.push_str(&indented(raw, BEFORE, OPEN));
     } else {
         body.push_str(&opening);
     }
     body.push_str(&raw_at(raw, ""));
     for b in drawing_order(&model.boxes) {
         let lines = box_lines(b);
+        let lines = typed_as(raw, &b.id, &lines, says).unwrap_or(lines);
         for (i, line) in lines.iter().enumerate() {
             body.push_str(line);
             body.push('\n');
@@ -537,7 +527,9 @@ pub(super) fn tikz_code(model: &FlowModel, raw: &[RawBlock]) -> DiagramCode {
     }
     for link in &model.links {
         if let Some(line) = link_line(link, model) {
-            body.push_str(&line);
+            let own = [line];
+            let typed = typed_as(raw, &link.id, &own, says);
+            body.push_str(typed.as_ref().unwrap_or(&own.to_vec())[0].as_str());
             body.push('\n');
         }
         body.push_str(&raw_at(raw, &link.id));
@@ -554,8 +546,7 @@ pub(super) fn tikz_code(model: &FlowModel, raw: &[RawBlock]) -> DiagramCode {
             append_raw(&mut body, &block.text);
         }
     }
-    body.push_str(CLOSE);
-    body.push('\n');
+    body.push_str(&indented(raw, AFTER, CLOSE));
     body.push_str(&raw_at(raw, AFTER));
     let texts: Vec<&str> = model
         .boxes
@@ -646,14 +637,12 @@ mod tests {
 
     #[test]
     fn colours_go_out_and_back() {
+        assert_eq!(tikz_colour("#ffcc00"), "{rgb,255:red,255;green,204;blue,0}");
         assert_eq!(
-            latex_colour("#ffcc00"),
-            "{rgb,255:red,255;green,204;blue,0}"
-        );
-        assert_eq!(
-            hex_colour("{rgb,255:red,255;green,204;blue,0}").as_deref(),
+            colour_of("{rgb,255:red,255;green,204;blue,0}").as_deref(),
             Some("#ffcc00")
         );
-        assert_eq!(hex_colour("red"), None);
+        assert_eq!(colour_of("red!20").as_deref(), Some("red!20"));
+        assert_eq!(colour_of("RoyalBlue"), None);
     }
 }

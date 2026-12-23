@@ -8,11 +8,12 @@ mod pieces;
 
 use self::node::read_node;
 use self::pieces::{option, options_of, point, split_top_level, stroke_style};
+use super::super::kept::keep_indent;
 use super::super::model::{FlowModel, Link, Side, next_id};
 use super::text::unescape_content;
 use super::{
     AFTER, BEFORE, CLOSE, NODE_STROKE, OPEN, OPTIONS, box_json, edge_lines, fletcher_for, header,
-    link_json,
+    link_json, node_lines, paint,
 };
 use crate::format::Drawing;
 use crate::i18n::t;
@@ -61,6 +62,25 @@ fn keep(raw: &mut Vec<RawBlock>, key: &str, line: &str) {
     }
 }
 
+/// Keeps an element's lines as typed where they aren't, to the letter, what the studio writes.
+fn keep_typed(raw: &mut Vec<RawBlock>, id: &str, typed: &[&str], written: &[String]) {
+    let same = |(typed, own): (&&str, &String)| line_of(typed) == format!("  {own},");
+    if !typed.iter().zip(written).all(same) {
+        raw.push(RawBlock {
+            anchor: Anchor::As(id.to_owned()),
+            text: typed.concat(),
+        });
+    }
+}
+
+/// A colour read back, as the drawing had it: `red!20` where the code has what it works out to.
+fn as_it_was(read: Option<String>, was: Option<&String>) -> Option<String> {
+    match (&read, was) {
+        (Some(read), Some(was)) if paint(was) == paint(read) => Some(was.clone()),
+        _ => read,
+    }
+}
+
 pub fn parse(picture: &str, current: Option<&Drawing>) -> Result<Parsed, ParseError> {
     let current = current
         .map(Drawing::model)
@@ -86,15 +106,17 @@ pub fn parse(picture: &str, current: Option<&Drawing>) -> Result<Parsed, ParseEr
             keep(&mut raw, BEFORE, line);
         }
     }
+    keep_indent(&mut raw, BEFORE, lines[open], OPEN);
     // a diagram's own options (a node stroke, a spacing) replace the one this studio writes
     let mut at = open + 1;
     let mut options = String::new();
-    if at < close && line_of(lines[at]) != NODE_STROKE {
+    if at < close && lines[at].trim() != NODE_STROKE.trim() {
         while at < close && !starts_element(line_of(lines[at])) {
             options.push_str(lines[at]);
             at += 1;
         }
     } else if at < close {
+        keep_indent(&mut raw, OPTIONS, lines[at], NODE_STROKE);
         at += 1;
     }
     if !options.is_empty() {
@@ -107,6 +129,8 @@ pub fn parse(picture: &str, current: Option<&Drawing>) -> Result<Parsed, ParseEr
     let mut anchor = String::new();
     while at < close {
         if let Some((b, used)) = read_node(&lines[at..close], &version, current.as_ref()) {
+            let written = node_lines(&b, &version);
+            keep_typed(&mut raw, &b.id, &lines[at..at + used], &written);
             anchor.clone_from(&b.id);
             model.boxes.push(b);
             at += used;
@@ -115,12 +139,16 @@ pub fn parse(picture: &str, current: Option<&Drawing>) -> Result<Parsed, ParseEr
         if let Some((link, used)) = read_edge(&lines[at..close], &model, current.as_ref()) {
             anchor.clone_from(&link.id);
             model.links.push(link);
+            let written = model.links.last().map(|link| edge_lines(link, &model));
+            let typed = &lines[at..at + used];
+            keep_typed(&mut raw, &anchor, typed, &written.unwrap_or_default());
             at += used;
             continue;
         }
         keep(&mut raw, &anchor, lines[at]);
         at += 1;
     }
+    keep_indent(&mut raw, AFTER, lines[close], CLOSE);
     for line in &lines[close + 1..] {
         keep(&mut raw, AFTER, line);
     }
@@ -361,7 +389,7 @@ fn read_edge(
                 route: route.clone(),
                 heads: draft.heads.clone(),
                 label: draft.label.clone(),
-                stroke: draft.stroke.clone(),
+                stroke: as_it_was(draft.stroke.clone(), was.and_then(|l| l.stroke.as_ref())),
                 dash: draft.dash.clone(),
                 width: draft.width,
                 label_side: draft.label_side.clone(),

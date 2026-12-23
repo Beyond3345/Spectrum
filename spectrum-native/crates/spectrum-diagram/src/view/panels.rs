@@ -724,15 +724,16 @@ impl ComposerView {
         // what the code has that the canvas doesn't draw, kept verbatim
         let raw = editor.session.raw_lines();
         if raw > 0 {
-            panel = panel.child(div().flex().child(tag(
-                theme,
-                if raw == 1 {
-                    t(Key::RawLinePreserved).to_owned()
-                } else {
-                    tf(Key::RawLinesPreserved, &[("n", &raw)])
-                },
-                false,
-            )));
+            panel = panel.child(
+                div()
+                    .text_size(px(10.5))
+                    .text_color(theme.text_secondary)
+                    .child(if raw == 1 {
+                        t(Key::RawLinePreserved).to_owned()
+                    } else {
+                        tf(Key::RawLinesPreserved, &[("n", &raw)])
+                    }),
+            );
         }
         let shown = editor.session.studio().zip(editor.session.drawing());
         if let Some(status) = shown.as_ref().and_then(|(s, d)| s.status(d)) {

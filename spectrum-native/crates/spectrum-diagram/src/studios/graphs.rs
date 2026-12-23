@@ -5,6 +5,7 @@ pub mod fletcher;
 mod geometry;
 mod kept;
 mod layout;
+mod look;
 pub mod mermaid;
 mod model;
 mod parse;
@@ -17,7 +18,7 @@ use crate::studio::{
     CodeContext, Command, Field, FieldKind, FieldValue, Inspector, PaletteGroup, ParseError,
     Parsed, RawBlock, Studio, StudioError, StudioId, Tool, ToolKind,
 };
-use model::{FLETCHER_SHAPES, FlowModel, SHAPES, Side, plain};
+use model::{CM_PER_UNIT, FLETCHER_SHAPES, FlowModel, SHAPES, Side, plain};
 use serde_json::{Value, json};
 use spectrum_ui::i18n::diagram::graphs::Key as K;
 
@@ -347,7 +348,7 @@ impl Studio for Graphs {
         let [id] = selection else {
             return (!selection.is_empty()).then(|| Inspector {
                 title: tf(K::Items, &[("n", &selection.len())]),
-                fields: Vec::new(),
+                fields: look::fields(&model, selection),
             });
         };
         if let Some(b) = model.find(id) {
@@ -373,8 +374,18 @@ impl Studio for Graphs {
                     choices(&shapes),
                     FieldValue::Text(b.shape.clone()),
                 ),
-                field("w", "Width", FieldKind::Number, FieldValue::Number(b.w)),
-                field("h", "Height", FieldKind::Number, FieldValue::Number(b.h)),
+                field(
+                    "w",
+                    "Width (cm)",
+                    FieldKind::Number,
+                    FieldValue::Number(b.w * CM_PER_UNIT),
+                ),
+                field(
+                    "h",
+                    "Height (cm)",
+                    FieldKind::Number,
+                    FieldValue::Number(b.h * CM_PER_UNIT),
+                ),
             ];
             if !geometry::MATHS_SHAPES.contains(&b.shape.as_str())
                 && !plain(&b.shape)
@@ -419,6 +430,7 @@ impl Studio for Graphs {
                 )),
                 _ => {}
             }
+            fields.extend(look::fields(&model, selection));
             return Some(Inspector {
                 title: words::<K>(label).to_owned(),
                 fields,
@@ -426,75 +438,77 @@ impl Studio for Graphs {
         }
         let link = model.links.iter().find(|l| &l.id == id)?;
         let is_loop = link.from == link.to;
+        let mut fields = vec![
+            field(
+                "label",
+                "Label",
+                FieldKind::Text,
+                FieldValue::Text(link.label.clone().unwrap_or_default()),
+            ),
+            if is_loop {
+                field(
+                    "fromSide",
+                    "Loop side",
+                    choices(&SIDES),
+                    FieldValue::Text(link.from_side.id().into()),
+                )
+            } else {
+                field(
+                    "route",
+                    "Route",
+                    choices(&[
+                        ("straight", "Straight"),
+                        ("angled", "Right-angled"),
+                        ("curved", "Curved"),
+                        ("bend", "Bent to one side"),
+                    ]),
+                    FieldValue::Text(link.route.clone()),
+                )
+            },
+            field(
+                "labelPos",
+                "Label along the arrow (%)",
+                FieldKind::Number,
+                FieldValue::Number(100. * link.label_pos.unwrap_or(0.5)),
+            ),
+            field(
+                "sign",
+                "Junction sign",
+                choices(&[("", "None"), ("+", "+"), ("-", "−")]),
+                FieldValue::Text(link.sign.clone().unwrap_or_default()),
+            ),
+            field(
+                "heads",
+                "Arrowheads",
+                choices(&[
+                    ("end", "At the end"),
+                    ("start", "At the start"),
+                    ("both", "Both ends"),
+                    ("none", "None"),
+                ]),
+                FieldValue::Text(link.heads.clone()),
+            ),
+            field(
+                "labelSide",
+                "Label sits",
+                choices(&[
+                    ("", "On the line"),
+                    ("left", "On the left"),
+                    ("right", "On the right"),
+                ]),
+                FieldValue::Text(
+                    link.label_side
+                        .as_deref()
+                        .filter(|s| *s != "on")
+                        .unwrap_or_default()
+                        .into(),
+                ),
+            ),
+        ];
+        fields.extend(look::fields(&model, selection));
         Some(Inspector {
             title: words::<K>("Arrow").into(),
-            fields: vec![
-                field(
-                    "label",
-                    "Label",
-                    FieldKind::Text,
-                    FieldValue::Text(link.label.clone().unwrap_or_default()),
-                ),
-                if is_loop {
-                    field(
-                        "fromSide",
-                        "Loop side",
-                        choices(&SIDES),
-                        FieldValue::Text(link.from_side.id().into()),
-                    )
-                } else {
-                    field(
-                        "route",
-                        "Route",
-                        choices(&[
-                            ("straight", "Straight"),
-                            ("angled", "Right-angled"),
-                            ("curved", "Curved"),
-                            ("bend", "Bent to one side"),
-                        ]),
-                        FieldValue::Text(link.route.clone()),
-                    )
-                },
-                field(
-                    "labelPos",
-                    "Label along the arrow (%)",
-                    FieldKind::Number,
-                    FieldValue::Number(100. * link.label_pos.unwrap_or(0.5)),
-                ),
-                field(
-                    "sign",
-                    "Junction sign",
-                    choices(&[("", "None"), ("+", "+"), ("-", "−")]),
-                    FieldValue::Text(link.sign.clone().unwrap_or_default()),
-                ),
-                field(
-                    "heads",
-                    "Arrowheads",
-                    choices(&[
-                        ("end", "At the end"),
-                        ("start", "At the start"),
-                        ("both", "Both ends"),
-                        ("none", "None"),
-                    ]),
-                    FieldValue::Text(link.heads.clone()),
-                ),
-                field(
-                    "labelSide",
-                    "Label sits",
-                    choices(&[
-                        ("", "On the line"),
-                        ("left", "On the left"),
-                        ("right", "On the right"),
-                    ]),
-                    FieldValue::Text(
-                        link.label_side
-                            .as_deref()
-                            .filter(|s| *s != "on")
-                            .unwrap_or_default()
-                            .into(),
-                    ),
-                ),
-            ],
+            fields,
         })
     }
 
@@ -505,10 +519,15 @@ impl Studio for Graphs {
         field: &str,
         value: &FieldValue,
     ) -> bool {
-        let [id] = selection else {
+        let Ok(model) = read(drawing) else {
             return false;
         };
-        let Ok(model) = read(drawing) else {
+        if let ("fill" | "stroke" | "dash" | "width", FieldValue::Text(text)) = (field, value) {
+            return with_model(drawing, |m| {
+                look::set_field(m, &model, selection, field, text)
+            });
+        }
+        let [id] = selection else {
             return false;
         };
         let shape = model.find(id).map(|b| b.shape.as_str());
@@ -520,10 +539,10 @@ impl Studio for Graphs {
             {
                 Some(json!(shape))
             }
-            // in steps of 2, so the centre stays on the grid
-            (true, "w" | "h", FieldValue::Number(size)) if size.is_finite() => {
-                Some(json!((2. * (size / 2.).round()).clamp(2., 200.)))
-            }
+            // in cm, and in steps of 2 grid units so the centre stays on the grid
+            (true, "w" | "h", FieldValue::Number(cm)) if cm.is_finite() => Some(json!(
+                (2. * (cm / CM_PER_UNIT / 2.).round()).clamp(2., 200.)
+            )),
             (true, "initial", FieldValue::Text(side))
                 if shape.is_some_and(geometry::state_shape)
                     && (side.is_empty() || Side::from_id(side).is_some()) =>

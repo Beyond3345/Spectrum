@@ -5,7 +5,7 @@ use super::super::super::model::{CM_PER_UNIT, FlowBox, FlowModel, Side, new_shap
 use super::super::text::unescape_content;
 use super::super::{MATHS_SHAPES, ROUND_SHAPES, node_lines};
 use super::pieces::{colour, length, option, options_of, point, split_top_level, stroke_style};
-use super::{element_line, reads_back};
+use super::{as_it_was, element_line, reads_back};
 
 /// The piece between the brackets of a content expression, and what wraps it.
 struct Label {
@@ -288,13 +288,16 @@ impl NodeDraft {
             fill: if self.plain || self.dot {
                 None
             } else {
-                self.fill.clone()
+                as_it_was(self.fill.clone(), was.and_then(|b| b.fill.as_ref()))
             },
-            stroke: if self.plain {
-                self.label_stroke.clone()
-            } else {
-                self.stroke.clone()
-            },
+            stroke: as_it_was(
+                if self.plain {
+                    self.label_stroke.clone()
+                } else {
+                    self.stroke.clone()
+                },
+                was.and_then(|b| b.stroke.as_ref()),
+            ),
             dash: if self.plain { None } else { self.dash.clone() },
             width: if self.plain { None } else { self.width },
             wrap: self.wrap,

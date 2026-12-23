@@ -142,6 +142,9 @@ pub enum Anchor {
     /// The studio's own place: an element's id it follows, `""` for the start of the picture, or
     /// any key the studio's `parse` and `to_code` agree on.
     In(String),
+    /// The lines of the element with this id as they were typed, spacing and all, where the canvas
+    /// draws them: written in place of the studio's own while they still say the same.
+    As(String),
 }
 
 /// Lines a studio's `parse` didn't read, kept verbatim (N21): whole lines with their line breaks.
@@ -151,9 +154,12 @@ pub struct RawBlock {
     pub text: String,
 }
 
-/// How many lines the blocks keep, for the "+ N raw lines preserved" badge.
+/// How many lines the blocks keep that the canvas doesn't draw, for the note that says so.
 pub fn raw_lines(raw: &[RawBlock]) -> usize {
-    raw.iter().map(|b| b.text.lines().count()).sum()
+    raw.iter()
+        .filter(|b| !matches!(b.anchor, Anchor::As(_)))
+        .map(|b| b.text.lines().count())
+        .sum()
 }
 
 /// Code read back onto the canvas.

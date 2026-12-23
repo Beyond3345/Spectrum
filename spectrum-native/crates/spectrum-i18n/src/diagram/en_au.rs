@@ -80,8 +80,8 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::ClickAPart => {
             "Click a part to change it, or pick one on the left and click the canvas to place it."
         }
-        Key::RawLinePreserved => "+ 1 raw line preserved",
-        Key::RawLinesPreserved => "+ {n} raw lines preserved",
+        Key::RawLinePreserved => "1 line is kept as code. The canvas doesn’t show it.",
+        Key::RawLinesPreserved => "{n} lines are kept as code. The canvas doesn’t show them.",
         Key::Output => "Output: {output}",
         Key::FindAPart => "Find a part…",
         Key::LiveTypst => "live, through Typst",
