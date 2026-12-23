@@ -564,3 +564,23 @@ fn a_folder_with_its_own_repository_is_left_out_and_named() {
     // and the next backup has nothing new to say or commit
     assert!(!commit(&p.a).committed);
 }
+
+/// patterns-08: the pull stops and a file it had deleted can't be written again (here its name leaves no
+/// room for the temp file's). Saying only "tries again shortly" would leave the project half merged in silence.
+#[cfg(unix)]
+#[test]
+fn a_pull_that_cant_put_a_file_back_names_it() {
+    let long = format!("{}.tex", "n".repeat(246));
+    let p = pair(&[("b.tex", b"b\n"), (&long, b"long\n")]);
+    fs::remove_file(p.a.join(&long)).unwrap();
+    write(&p.a, "b.tex", b"A's b\n");
+    sync(&p.a);
+    commit(&p.b);
+    fetch_origin(&p.b, None).unwrap();
+    write(&p.b, "b.tex", b"typed meanwhile\n");
+    let err = merge(&p.b, false).unwrap_err();
+    assert!(!p.b.join(&long).exists(), "the test's premise");
+    assert!(!err.is_waiting(), "{err}");
+    assert!(err.to_string().contains(&long), "{err}");
+    assert!(err.words().contains(&long), "{}", err.words());
+}

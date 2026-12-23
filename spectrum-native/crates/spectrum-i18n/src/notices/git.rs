@@ -114,6 +114,8 @@ crate::area! {
         RefusalSubmodules,
         /// Git LFS or another filter.
         RefusalLfs,
+        /// A pull stopped part-way for `{error}` and `{files}` couldn't be put back.
+        PullHalfDone,
         /// Backup note: a file left out for its case.
         LeftCase,
         /// Backup note: a file left out as a secret.

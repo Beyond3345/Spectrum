@@ -94,6 +94,9 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         }
         Key::RefusalSubmodules => "这个项目的仓库使用了子模组，Spectrum 无法同步。",
         Key::RefusalLfs => "这个项目的仓库使用了 Git LFS（或其他过滤器），Spectrum 无法同步。",
+        Key::PullHalfDone => {
+            "从 GitHub 拉取时中途停止（{error}），并且无法将这些文件恢复成原来的内容：{files}。检查点“Before pull from GitHub”保留了它们原来的内容。"
+        }
         Key::LeftCase => {
             "“{path}”与另一个文件只有大小写不同，macOS 和 Windows 无法区分。请重命名其中一个"
         }
