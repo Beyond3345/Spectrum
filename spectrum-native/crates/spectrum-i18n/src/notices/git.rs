@@ -120,6 +120,8 @@ crate::area! {
         LeftSecret,
         /// Backup note: a file over GitHub's limit.
         LeftLarge,
+        /// Backup note: a folder left out because it holds a Git repository of its own.
+        LeftRepository,
         /// The settings repository is public.
         SettingsPublic,
         /// The settings repository changed meanwhile.

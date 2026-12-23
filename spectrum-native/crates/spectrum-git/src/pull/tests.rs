@@ -534,3 +534,33 @@ fn a_tree_that_names_the_repository_or_the_folder_above_is_not_pulled() {
         assert!(!p.b.join("ch").exists(), "{bad:?}");
     }
 }
+
+/// core-08: a cloned class or template with its own `.git` inside the project. Git would record only a
+/// pointer to it (or fail, where it has no commit yet), so its files never reach GitHub: it is left out,
+/// and the backup says so.
+#[test]
+fn a_folder_with_its_own_repository_is_left_out_and_named() {
+    let p = pair(&[("main.tex", b"one\n")]);
+    write(&p.a, "uqthesis/uqthesis.cls", b"class\n");
+    let inner = Repository::init(p.a.join("uqthesis")).unwrap();
+    write(&p.a, "empty/notes.txt", b"n\n");
+    Repository::init(p.a.join("empty")).unwrap();
+    let mut index = inner.index().unwrap();
+    index.add_path(Path::new("uqthesis.cls")).unwrap();
+    let tree = inner.find_tree(index.write_tree().unwrap()).unwrap();
+    let who = git2::Signature::now("Octo Cat", "7+octo@users.noreply.github.com").unwrap();
+    inner
+        .commit(Some("HEAD"), &who, &who, "class", &tree, &[])
+        .unwrap();
+    write(&p.a, "main.tex", b"two\n");
+    let done = commit(&p.a);
+    assert!(done.committed);
+    assert_eq!(done.left.len(), 2, "{:?}", done.left);
+    assert!(done.left.iter().any(|l| l.contains("uqthesis")));
+    assert!(done.left.iter().any(|l| l.contains("empty")));
+    let repo = Repository::open(&p.a).unwrap();
+    let tree = repo.head().unwrap().peel_to_tree().unwrap();
+    assert!(tree.get_name("uqthesis").is_none(), "a pointer was recorded");
+    // and the next backup has nothing new to say or commit
+    assert!(!commit(&p.a).committed);
+}

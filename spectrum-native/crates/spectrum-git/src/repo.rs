@@ -411,6 +411,12 @@ pub(crate) fn commit_all(root: &Path, o: &CommitOptions) -> Result<Committed> {
         if in_head && cfg!(windows) && unfit_on_windows(&rel) {
             continue;
         }
+        // a folder with a repository of its own comes as one row: Git would record a pointer to it and
+        // none of its files, or fail where it has no commit yet
+        if let Some(folder) = rel.strip_suffix('/') {
+            left.push(notice_fill(K::LeftRepository, &[("path", &folder)]));
+            continue;
+        }
         let abs = root.join(&rel);
         let Ok(info) = fs::symlink_metadata(&abs) else {
             removes.push(rel);

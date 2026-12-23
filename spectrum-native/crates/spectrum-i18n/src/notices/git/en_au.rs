@@ -108,6 +108,7 @@ pub(super) fn text(key: Key) -> &'static str {
         }
         Key::LeftSecret => "“{path}” looks like a password or key file",
         Key::LeftLarge => "“{path}” is over GitHub’s 100 MB limit",
+        Key::LeftRepository => "the folder “{path}” has a Git repository of its own",
         Key::SettingsPublic => {
             "Your spectrum-settings repository on GitHub is public, so Spectrum won’t put your settings, personas and skills in it. Make it private on GitHub, then sync again."
         }

@@ -101,6 +101,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         }
         Key::LeftSecret => "「{path}」看起來像是密碼或金鑰檔案",
         Key::LeftLarge => "「{path}」超過 GitHub 的 100 MB 上限",
+        Key::LeftRepository => "資料夾「{path}」有自己的 Git 存放庫",
         Key::SettingsPublic => {
             "你在 GitHub 上的 spectrum-settings 存放庫是公開的，因此 Spectrum 不會將你的設定、角色和技能放進去。請在 GitHub 上將它設為私人，然後再同步一次。"
         }
