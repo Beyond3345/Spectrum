@@ -93,6 +93,13 @@ pub enum Stage {
     Failed(String),
 }
 
+impl Stage {
+    /// Downloading or staged: the sheet stays with the version it is about, though a later one is out.
+    fn is_under_way(&self) -> bool {
+        matches!(self, Self::Downloading { .. } | Self::Restart(_))
+    }
+}
+
 /// What Restart to Update hands over to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Handoff {
@@ -445,10 +452,12 @@ pub fn sheet_state(cx: &App) -> Option<(Version, Option<Release>, Stage)> {
     if !u.open {
         return None;
     }
-    let version = u
-        .check
-        .notice(&current())
-        .or_else(|| u.release.as_ref().map(|r| r.version.clone()))?;
+    let held = u.release.as_ref().map(|r| r.version.clone());
+    let version = if u.stage.is_under_way() {
+        held.or_else(|| u.check.notice(&current()))
+    } else {
+        u.check.notice(&current()).or(held)
+    }?;
     Some((version.clone(), release_of(cx, &version), u.stage.clone()))
 }
 
@@ -488,6 +497,54 @@ mod tests {
             hidden.hidden = Some(newer.to_string());
             set(hidden, cx);
             assert_eq!(notice(cx), None);
+        });
+    }
+
+    #[gpui_kit::test]
+    fn a_second_new_version_takes_the_first_ones_place(cx: &mut gpui_kit::TestAppContext) {
+        let version = |patch| Version {
+            minor: current().minor + 1,
+            patch,
+            pre: Vec::new(),
+            ..current()
+        };
+        let first = Release {
+            version: version(1),
+            published_at: None,
+            notes: Vec::new(),
+            asset: spectrum_core::update::manifest::Asset {
+                url: "https://github.com/x/a.tar.gz".into(),
+                sha256: "ab".repeat(32),
+                size: 1,
+            },
+        };
+        let check = || UpdateCheck {
+            version: version(2).to_string(),
+            ..UpdateCheck::default()
+        };
+        for at in [Stage::Ready, Stage::Failed("no".into())] {
+            cx.update(|cx| {
+                show_sheet_for_test(Some(first.clone()), at, cx);
+                set_for_test(check(), cx);
+                flow::fetch_release(false, cx);
+                assert_eq!(
+                    sheet_state(cx),
+                    Some((version(2), None, Stage::Checking)),
+                    "the later version is asked for"
+                );
+            });
+            cx.run_until_parked();
+        }
+        // one that is downloading is finished with first, under its own name
+        let busy = Stage::Downloading { done: 0, total: 1 };
+        cx.update(|cx| {
+            show_sheet_for_test(Some(first.clone()), busy.clone(), cx);
+            set_for_test(check(), cx);
+            flow::fetch_release(true, cx);
+            assert_eq!(
+                sheet_state(cx),
+                Some((version(1), Some(first.clone()), busy))
+            );
         });
     }
 

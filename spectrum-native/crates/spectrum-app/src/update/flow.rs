@@ -21,6 +21,12 @@ fn stage(stage: Stage, cx: &mut App) {
     with(cx, |u| u.stage = stage);
 }
 
+/// The download ended without an update to start: a version that came out meanwhile takes its place.
+fn stopped(ended: Stage, cx: &mut App) {
+    stage(ended, cx);
+    fetch_release(false, cx);
+}
+
 /// Fetches and verifies the noticed version's `latest.json`, once a run (or again with `retry`, when
 /// the sheet opens without it). Without one, or with a bad signature, the sheet offers the release page.
 pub(super) fn fetch_release(retry: bool, cx: &mut App) {
@@ -32,15 +38,15 @@ pub(super) fn fetch_release(retry: bool, cx: &mut App) {
     };
     let have = u.release.as_ref().is_some_and(|r| r.version == version);
     let asked = u.asked_for.as_ref() == Some(&version);
-    if have || (asked && !retry) {
+    // an older version's download, or its restart, is finished with first
+    if have || (asked && !retry) || u.stage.is_under_way() {
         return;
     }
     let url = manifest::manifest_url(&u.url);
     with(cx, |u| {
         u.asked_for = Some(version.clone());
-        if matches!(u.stage, Stage::Checking | Stage::PageOnly(_)) {
-            u.stage = Stage::Checking;
-        }
+        u.stage = Stage::Checking;
+        u.release = None;
     });
     cx.spawn(async move |cx| {
         let fetched =
@@ -66,7 +72,8 @@ pub(super) fn fetch_release(retry: bool, cx: &mut App) {
                 Err(err) => (None, Some(err.to_string())),
             };
             with(cx, |u| {
-                if !matches!(u.stage, Stage::Checking | Stage::PageOnly(_)) {
+                // a later version is asked for by now, or this one is in already
+                if u.asked_for.as_ref() != Some(&version) || u.stage != Stage::Checking {
                     return;
                 }
                 u.stage = match &why {
@@ -163,15 +170,15 @@ pub fn download_and_update(cx: &mut App) {
         let file = match fetched {
             Ok(Ok(file)) => file,
             Ok(Err(download::DownloadError::Cancelled)) => {
-                cx.update(|cx| stage(Stage::Ready, cx));
+                cx.update(|cx| stopped(Stage::Ready, cx));
                 return;
             }
             Ok(Err(err)) => {
-                cx.update(|cx| stage(Stage::Failed(err.words()), cx));
+                cx.update(|cx| stopped(Stage::Failed(err.words()), cx));
                 return;
             }
             Err(err) => {
-                cx.update(|cx| stage(Stage::Failed(err.to_string()), cx));
+                cx.update(|cx| stopped(Stage::Failed(err.to_string()), cx));
                 return;
             }
         };
@@ -187,13 +194,10 @@ pub fn download_and_update(cx: &mut App) {
         let staged: Result<Handoff, String> = Ok(Handoff::Setup(file));
         cx.update(|cx| {
             with(cx, |u| u.cancel = None);
-            stage(
-                match staged {
-                    Ok(handoff) => Stage::Restart(handoff),
-                    Err(why) => Stage::Failed(why),
-                },
-                cx,
-            );
+            match staged {
+                Ok(handoff) => stage(Stage::Restart(handoff), cx),
+                Err(why) => stopped(Stage::Failed(why), cx),
+            }
         });
     })
     .detach();
