@@ -414,12 +414,23 @@ impl WorkspaceView {
         self.docs[ix].lsp_version = 1;
     }
 
-    fn lsp_diagnostics(&mut self, params: &PublishDiagnosticsParams, cx: &mut Context<Self>) {
+    pub(super) fn lsp_diagnostics(
+        &mut self,
+        params: &PublishDiagnosticsParams,
+        cx: &mut Context<Self>,
+    ) {
         self.keep_texlab(&params.uri, &params.diagnostics);
         let ix = (0..self.docs.len()).find(|&ix| {
             file_uri(&self.root.join(&self.docs[ix].rel)).is_ok_and(|uri| uri == params.uri)
         });
         let Some(ix) = ix else { return };
+        // about the text before an edit: the marks there have moved with it, and the next report follows
+        if params
+            .version
+            .is_some_and(|v| v != self.docs[ix].lsp_version)
+        {
+            return;
+        }
         let marks = lsp_marks(
             self.docs[ix].document.read(cx).buffer(),
             &params.diagnostics,
