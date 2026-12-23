@@ -3,12 +3,14 @@
 //! the Spectrum agent's are drawn, its questions answered here, its own model and effort menus, Stop and New
 //! session; the changes it made applied through the workspace (a "Before AI changes" checkpoint first).
 
+use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap};
+use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui_kit::{
     AnyElement, App, AppContext as _, Context, FontWeight, IntoElement, ParentElement,
-    SharedString, Styled, Task, Window, div, prelude::*, px,
+    ScrollHandle, SharedString, Styled, Task, Window, div, prelude::*, px,
 };
 use serde_json::{Value, json};
 use spectrum_ai::acp::{AcpEvent, Persona};
@@ -77,6 +79,9 @@ pub(super) struct LocalState {
     pub(super) leftovers: Vec<super::local_recover::Leftover>,
     /// The hunk J and K move between in that review: (file, hunk) (AX3).
     pub(super) review_cursor: (usize, usize),
+    /// The tab's list, and whether it has yet to show that hunk.
+    pub(super) scroll: ScrollHandle,
+    pub(super) reveal: Rc<Cell<bool>>,
     /// The keep-alive: stops the agent after [`IDLE`] without a turn.
     idle: Option<Task<()>>,
     /// This project's past sessions (AG31), this one's start, and a reopened session's transcript.
@@ -975,6 +980,7 @@ impl AgentPanel {
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
+            .track_scroll(&self.local.scroll)
             .px(px(12.))
             .py(px(10.))
             .flex()

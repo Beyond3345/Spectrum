@@ -20,6 +20,32 @@ pub(crate) fn follow(scroll: &ScrollHandle) {
     }
 }
 
+/// For the row a list's keys are on, as its `on_prepaint`: once `wanted` is set, the list scrolls just enough to
+/// show it.
+pub(crate) fn reveal(
+    scroll: &ScrollHandle,
+    wanted: &Rc<Cell<bool>>,
+) -> impl Fn(Bounds<Pixels>, &mut Window, &mut App) + 'static {
+    let (scroll, wanted) = (scroll.clone(), wanted.clone());
+    move |row, window, cx| {
+        if !wanted.take() {
+            return;
+        }
+        let list = scroll.bounds();
+        let by = if row.top() < list.top() || row.size.height > list.size.height {
+            list.top() - row.top()
+        } else if row.bottom() > list.bottom() {
+            list.bottom() - row.bottom()
+        } else {
+            return;
+        };
+        let mut offset = scroll.offset();
+        offset.y += by;
+        scroll.set_offset(offset);
+        window.defer(cx, |window, _| window.refresh());
+    }
+}
+
 /// The button over the thread's foot that goes back to it, while the user has scrolled away.
 pub(crate) fn latest(
     scroll: &ScrollHandle,
