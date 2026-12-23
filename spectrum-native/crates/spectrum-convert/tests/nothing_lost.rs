@@ -675,6 +675,90 @@ async fn russian_ukrainian_and_greek_compile_with_pdflatex() {
     }
 }
 
+// B-335: \cref's own words, which cleveref has for some languages only
+#[tokio::test(flavor = "multi_thread")]
+async fn references_are_worded_in_the_documents_language() {
+    for (lang, kept) in [
+        (
+            "fr",
+            &["[french,capitalise,noabbrev]{cleveref}", "{Liste}"][..],
+        ),
+        (
+            "ru",
+            &["[russian,capitalise,noabbrev]{cleveref}", "{Листинг}"],
+        ),
+        (
+            "el",
+            &[
+                "\\crefname{section}{Κεφάλαιο}{Κεφάλαιο}",
+                "\\crefname{equation}{Εξίσωση}{Εξίσωση}",
+                "\\crefname{figure}{\\figurename}{\\figurename}",
+                "{Παράθεση}",
+            ],
+        ),
+        ("pl", &["\\crefname{section}{Rozdział}{Rozdział}"]),
+        ("zh", &["\\crefname{figure}{图}{图}", "{和}"]),
+    ] {
+        let source = format!(
+            "#set text(lang: \"{lang}\")\n#set heading(numbering: \"1.\")\n#set math.equation(numbering: \"(1)\")\n= One <s>\n{}#figure(rect(), caption: [A]) <a>\n#figure(rect(), caption: [B]) <b>\n#figure(```py x = 1```, caption: [C]) <c>\n$ x = 1 $ <e>\nSee @s, @a @b, @c and @e.\n",
+            if lang == "zh" { "中文\n" } else { "" }
+        );
+        for engine in [LatexEngine::PdfLatex, LatexEngine::XeLatex] {
+            if lang == "zh" && engine == LatexEngine::PdfLatex {
+                continue;
+            }
+            let made = converted!(to_latex_by(engine, &source));
+            assert!(
+                made.result.checks.ok,
+                "{lang}: {:?}\n{}",
+                made.result.checks, made.text
+            );
+            for words in kept {
+                assert!(made.text.contains(words), "{lang}: {words}\n{}", made.text);
+            }
+        }
+    }
+    let made = converted!(to_latex("= One <s>\nSee @s.\n"));
+    assert!(
+        made.text.contains("[capitalise,noabbrev]{cleveref}") && !made.text.contains("\\crefname"),
+        "{}",
+        made.text
+    );
+}
+
+// B-336
+#[tokio::test(flavor = "multi_thread")]
+async fn a_centred_picture_outside_a_figure_stays_centred() {
+    let made = converted!(to_latex(
+        "Before.\n\n#align(center, image(\"a.png\", width: 40%))\n\nMiddle.\n\n#align(center)[#image(\"b.png\")]\n\n#align(right, image(\"a.png\"))\n\n#image(\"a.png\")\n\nAfter.\n"
+    ));
+    assert!(
+        made.result.checks.ok,
+        "{:?}\n{}",
+        made.result.checks, made.text
+    );
+    // each on its own side, and the one with no alignment as it was
+    let flat = made.text.split_whitespace().collect::<Vec<_>>().join(" ");
+    for (env, picture) in [("center", "a"), ("center", "b"), ("flushright", "a")] {
+        let set = regex::Regex::new(&format!(
+            r"\\begin\{{{env}\}} \{{*\\includegraphics\[[^\]]*\]\{{{picture}\.png\}}\}}* \\end\{{{env}\}}"
+        ))
+        .unwrap();
+        assert_eq!(
+            set.find_iter(&flat).count(),
+            1,
+            "{env} {picture}\n{}",
+            made.text
+        );
+    }
+    assert_eq!(
+        flat.matches("\\includegraphics[").count(),
+        4,
+        "{}",
+        made.text
+    );
+}
+
 // B-319
 #[tokio::test(flavor = "multi_thread")]
 async fn captioned_code_beyond_ascii_compiles_with_every_engine() {

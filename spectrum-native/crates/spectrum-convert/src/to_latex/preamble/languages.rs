@@ -312,7 +312,104 @@ pub(super) fn chinese_words(traditional: bool, bibliography: bool) -> Vec<String
     ] {
         lines.push(format!("\\crefname{{{kind}}}{{{word}}}{{{word}}}"));
     }
+    lines.extend(joined_with("和"));
     lines
+}
+
+/// cleveref's own option for a babel language: its words for \cref in that language, plurals and all.
+pub(super) fn cleveref_option(babel: &str) -> Option<&'static str> {
+    Some(match babel {
+        "ngerman" | "naustrian" => "ngerman",
+        "french" => "french",
+        "spanish" => "spanish",
+        "italian" => "italian",
+        "dutch" => "dutch",
+        "norsk" => "norsk",
+        "danish" => "danish",
+        "swedish" => "swedish",
+        "brazilian" => "brazilian",
+        "russian" => "russian",
+        "ukrainian" => "ukrainian",
+        _ => return None,
+    })
+}
+
+/// Typst's words for a listing, an equation and a section in a babel language.
+fn typst_words(babel: &str) -> Option<[&'static str; 3]> {
+    Some(match babel {
+        "french" => ["Liste", "Équation", "Section"],
+        "ngerman" | "naustrian" => ["Listing", "Gleichung", "Abschnitt"],
+        "spanish" => ["Listado", "Ecuación", "Sección"],
+        "italian" => ["Codice", "Equazione", "Sezione"],
+        "portuguese" => ["Listagem", "Equação", "Secção"],
+        "brazilian" => ["Listagem", "Equação", "Seção"],
+        "dutch" => ["Listing", "Vergelijking", "Hoofdstuk"],
+        "catalan" => ["Llistat", "Equació", "Secció"],
+        "czech" => ["Výpis", "Rovnice", "Kapitola"],
+        "danish" => ["Liste", "Ligning", "Afsnit"],
+        "estonian" => ["List", "Valem", "Peatükk"],
+        "finnish" => ["Listaus", "Yhtälö", "Osio"],
+        "croatian" => ["Kôd", "Jednadžba", "Odjeljak"],
+        "magyar" => ["Listing", "Egyenlet", "Fejezet"],
+        "indonesian" => ["Kode", "Persamaan", "Bagian"],
+        "norsk" => ["Utskrift", "Ligning", "Kapittel"],
+        "nynorsk" => ["Utskrift", "Likning", "Kapittel"],
+        "polish" => ["Listing", "Równanie", "Rozdział"],
+        "romanian" => ["Listă", "Ecuația", "Secțiunea"],
+        "slovak" => ["Výpis", "Rovnica", "Kapitola"],
+        "slovene" => ["Program", "Enačba", "Poglavje"],
+        "swedish" => ["Kodlistning", "Ekvation", "Avsnitt"],
+        "turkish" => ["Liste", "Denklem", "Bölüm"],
+        // which Typst has no words for but the figure's and the table's
+        "belarusian" => ["Лістынг", "Ураўненне", "Раздзел"],
+        "bulgarian" => ["Приложение", "Уравнение", "Раздел"],
+        "greek" => ["Παράθεση", "Εξίσωση", "Κεφάλαιο"],
+        "russian" => ["Листинг", "Уравнение", "Раздел"],
+        "ukrainian" => ["Лістинг", "Рівняння", "Розділ"],
+        _ => return None,
+    })
+}
+
+/// The words of references that neither babel nor cleveref writes in the document's language, as Typst does.
+pub(super) fn reference_words(babel: &str, code: bool) -> Vec<String> {
+    let Some([listing, equation, section]) = typst_words(babel) else {
+        return Vec::new();
+    };
+    let mut lines = Vec::new();
+    let mut named = |kind: &str, word: &str| {
+        lines.push(format!("\\crefname{{{kind}}}{{{word}}}{{{word}}}"));
+    };
+    if cleveref_option(babel).is_none() {
+        named("figure", "\\figurename");
+        named("subfigure", "\\figurename");
+        named("table", "\\tablename");
+        named("equation", equation);
+        named("chapter", "\\chaptername");
+        named("section", section);
+        named("subsection", section);
+        named("subsubsection", section);
+        lines.extend(joined_with(", "));
+    }
+    if code {
+        lines.push(format!("\\renewcommand\\lstlistingname{{{listing}}}"));
+        lines.push("\\crefname{listing}{\\lstlistingname}{\\lstlistingname}".to_owned());
+    }
+    if !lines.is_empty() {
+        lines.insert(
+            0,
+            "% The words of references, in the document's language".to_owned(),
+        );
+    }
+    lines
+}
+
+/// What stands between the numbers of one \cref to several labels, in place of "and" and "to".
+fn joined_with(between: &str) -> [String; 3] {
+    [
+        format!("\\newcommand\\crefpairconjunction{{{between}}}"),
+        format!("\\newcommand\\creflastconjunction{{{between}}}"),
+        "\\newcommand\\crefrangeconjunction{--}".to_owned(),
+    ]
 }
 
 #[cfg(test)]

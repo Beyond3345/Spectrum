@@ -177,6 +177,17 @@ fn title_block(call: &Call<'_>, st: &mut State, ctx: &mut Ctx) -> Option<Kind> {
     Some(Kind::Maketitle { lines })
 }
 
+/// Anything else set in the middle or on the right, which pandoc would write on the left.
+fn aligned(call: &Call<'_>, st: &mut State, ctx: &mut Ctx) -> Option<Kind> {
+    let env = match align_of(call.positional(0)).h.as_deref() {
+        Some("center") => "center",
+        Some("right") => "flushright",
+        _ => return None,
+    };
+    let body = piece(st, ctx, PieceOf::Node(body_of(call, 1)?));
+    Some(Kind::Aligned { env, body })
+}
+
 /// A page of its own: a title page, as the converter writes one,
 /// `#page(numbering: none)[#align(center)[...]]` aligned any way, or any other page's text.
 fn page(call: &Call<'_>, st: &mut State, ctx: &mut Ctx) -> Option<Kind> {
@@ -278,7 +289,7 @@ pub(crate) fn construct(call: &Call<'_>, st: &mut State, ctx: &mut Ctx) -> Optio
                 .is_some_and(|n| n.is(SyntaxKind::None)),
             title: piece(st, ctx, body_of(call, 0).into()),
         }),
-        "align" => title_block(call, st, ctx),
+        "align" => title_block(call, st, ctx).or_else(|| aligned(call, st, ctx)),
         "page" => page(call, st, ctx),
         "outline" => {
             let target = call.named("target").map_or("", Node::text);
