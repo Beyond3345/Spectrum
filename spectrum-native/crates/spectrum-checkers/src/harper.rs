@@ -19,7 +19,7 @@ use harper_core::{DictWordMetadata, Document};
 use parking_lot::Mutex;
 use regex::Regex;
 
-use crate::masking::{formula_follows, mask, never, paragraphs};
+use crate::masking::{formula_follows, markdown_blocks, never, paragraphs, prose_of};
 use crate::{Dialect, DocKind, Fix, Lint, LintSource};
 
 /// Harper reads a long file in parts of about this many characters.
@@ -265,13 +265,7 @@ impl GrammarChecker {
         own_words: &[String],
         cancel: &AtomicBool,
     ) -> GrammarReport {
-        let prose = mask(source, kind);
-        // Harper reads Markdown itself
-        let base = if kind == DocKind::Markdown {
-            source
-        } else {
-            prose.as_str()
-        };
+        let prose = prose_of(source, kind);
 
         let (supplement, supplement_au) =
             self.supplements.get_or_init(|| match &self.dictionaries {
@@ -292,6 +286,11 @@ impl GrammarChecker {
         let mut parts: Vec<Vec<std::ops::Range<usize>>> = Vec::new();
         let mut size = usize::MAX;
         let runs = options.runs.clone().unwrap_or_else(|| paragraphs(&prose));
+        // a Markdown paragraph can be a whole list or table
+        let runs = runs.into_iter().flat_map(|run| match kind {
+            DocKind::Markdown => markdown_blocks(source, &run),
+            _ => vec![run],
+        });
         for run in runs {
             if size >= PART_CHARS {
                 parts.push(Vec::new());
@@ -313,7 +312,11 @@ impl GrammarChecker {
             let mut linter = linter.lock();
             linter.prepare(options.oxford, &words, &key);
             for run in part {
-                for mut f in linter.lint(&run_text(&base[run.clone()]), kind == DocKind::Markdown) {
+                // Harper has rules for headings, which it knows by their #
+                let heading =
+                    kind == DocKind::Markdown && source[run.clone()].trim_start().starts_with('#');
+                let base = if heading { source } else { &prose };
+                for mut f in linter.lint(&run_text(&base[run.clone()]), heading) {
                     f.lint.range = f.lint.range.start + run.start..f.lint.range.end + run.start;
                     found.push(f);
                 }
@@ -338,12 +341,24 @@ impl GrammarChecker {
             })
             .map(|f| f.lint)
             // the checker sometimes reacts to the blanks left where markup was
-            .filter(|l| l.range.is_empty() || !base[l.range.clone()].trim().is_empty())
+            .filter(|l| l.range.is_empty() || !prose[l.range.clone()].trim().is_empty())
             // and to those left where a Chinese term or an emoji was, which its fix would delete
-            .filter(|l| l.suggestions.is_empty() || !OTHER_SCRIPT.is_match(&base[l.range.clone()]))
+            .filter(|l| l.suggestions.is_empty() || !OTHER_SCRIPT.is_match(&prose[l.range.clone()]))
+            // a sentence can start with code, a formula or a citation
+            .filter(|l| {
+                let before = prose[..l.range.start].trim_end().len();
+                kind != DocKind::Markdown
+                    || l.rule != "SentenceCapitalization"
+                    || !source[before..l.range.start].contains(['`', '$', '@', '\\'])
+            })
             .filter(|l| l.rule != "AnA" || !formula_follows(source, &prose, l.range.end))
             .map(|mut l| {
-                l.fixable = source.get(l.range.clone()) == base.get(l.range.clone());
+                let (written, read) = (&source[l.range.clone()], &prose[l.range.clone()]);
+                // a heading's fix writes its # again
+                l.fixable = written == read
+                    || kind == DocKind::Markdown
+                        && written.starts_with('#')
+                        && written.trim_start_matches('#').trim_start() == read.trim_start();
                 l
             })
             .collect();

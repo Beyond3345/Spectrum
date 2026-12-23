@@ -148,6 +148,11 @@ pub(crate) enum Kind {
         blank: bool,
         body: usize,
     },
+    /// A picture in the middle or on the right: `center` or `flushright`.
+    Aligned {
+        env: &'static str,
+        body: usize,
+    },
     Picture {
         picture: usize,
         inline: bool,
@@ -194,6 +199,7 @@ impl Kind {
             Self::Maketitle { .. } => "maketitle",
             Self::Titlepage { .. } => "titlepage",
             Self::Page { .. } => "page",
+            Self::Aligned { env, .. } => env,
             Self::Picture { .. } => "picture",
             Self::Outline(kind) => kind,
             Self::Bibliography => "bibliography",

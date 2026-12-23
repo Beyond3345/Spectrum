@@ -47,7 +47,7 @@ Spectrum is released under the MIT Licence given in [LICENSE](LICENSE). It inclu
 | [codemirror-lang-typst](https://github.com/kxxt/codemirror-lang-typst) 0.6.0 and [@codemirror/lang-markdown](https://github.com/codemirror/lang-markdown) 6.5.2 | bundled into the editor for Typst and Markdown highlighting, folding and completion | Apache 2.0 and MIT |
 | [MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk) (`@modelcontextprotocol/sdk`) 1.32.1, with ajv, ajv-formats, @cfworker/json-schema, fast-deep-equal, fast-uri, json-schema-traverse, zod and zod-to-json-schema | bundled into `mcp.mjs`, the server of Spectrum's tools that local agents start on macOS | MIT; fast-uri is BSD 3-Clause and zod-to-json-schema ISC |
 | [isomorphic-git](https://github.com/isomorphic-git/isomorphic-git) 1.43.3, with async-lock, clean-git-ref, crc-32, diff3, ignore, pako, pify, readable-stream, sha.js, simple-get and the packages they depend on | shipped with the backend, which keeps projects and settings on GitHub through it | MIT; clean-git-ref and crc-32 are Apache 2.0, ieee754 is BSD 3-Clause, pako is MIT AND Zlib and sha.js is MIT AND BSD 3-Clause |
-| [K-Dense scientific agent skills](https://github.com/K-Dense-AI/scientific-agent-skills), 12 skills at commit `593377b` | `skills/`, copied unmodified by `scripts/sync-skills.mjs`, without the scripts that spend an OpenRouter key (`generate_schematic*.py` and `generate_slide_image*.py`); listed below | MIT, see [skills/K-Dense-LICENSE.md](skills/K-Dense-LICENSE.md); one skill is Apache 2.0, see [skills/Apache-2.0.txt](skills/Apache-2.0.txt); the Elsevier files in venue-templates are LPPL 1.3c |
+| [K-Dense scientific agent skills](https://github.com/K-Dense-AI/scientific-agent-skills), 12 skills at commit `593377b` | `skills/`, without the scripts that spend an OpenRouter key (`generate_schematic*.py` and `generate_slide_image*.py`), and with the changes listed below | MIT, see [skills/K-Dense-LICENSE.md](skills/K-Dense-LICENSE.md); one skill is Apache 2.0, see [skills/Apache-2.0.txt](skills/Apache-2.0.txt); the Elsevier files in venue-templates are LPPL 1.3c |
 | [Agent Client Protocol SDK](https://github.com/agentclientprotocol/typescript-sdk) (`@agentclientprotocol/sdk`) 2.8.0 by the Agent Client Protocol contributors | shipped with the backend, which talks to local agents through it | Apache 2.0 |
 | The ACP adapters for Codex (`@agentclientprotocol/codex-acp`), Claude Agent (`@agentclientprotocol/claude-agent-acp`), Pi (`pi-acp`) and ZCode (`zcode-acp-server`) | never bundled: Spectrum downloads the pinned version from the npm registry into its data folder only when the user confirms. The agents themselves are installed separately | the Codex, Claude Agent and ZCode adapters under Apache 2.0 and Pi's under MIT; each keeps its own licence and those of the packages it brings, and each agent its own |
 | Node.js, CodeMirror, PDF.js, Fastify, React, Tauri and the other npm and Cargo dependencies | bundled into the application | their own licences, listed in `package-lock.json` and `src-tauri/Cargo.lock` |
@@ -75,7 +75,7 @@ Spectrum's own word list, `dictionaries/spectrum-extra.dic`, is part of Spectrum
 
 ## Bundled skills
 
-The skills in `skills/` come from [K-Dense-AI/scientific-agent-skills](https://github.com/K-Dense-AI/scientific-agent-skills) at commit `593377bb048752abb0152deab9fbb1083a6087df`, each as its own front matter names its author and licence. `scripts/sync-skills.mjs` copies them, checks every file against that commit and stops on a licence other than MIT or Apache 2.0. `skills/manifest.json` records the same list.
+The skills in `skills/` come from [K-Dense-AI/scientific-agent-skills](https://github.com/K-Dense-AI/scientific-agent-skills) at commit `593377bb048752abb0152deab9fbb1083a6087df`, each as its own front matter names its author and licence. `skills/manifest.json` records the same list.
 
 | Skill | Author | Licence |
 | --- | --- | --- |
@@ -94,6 +94,14 @@ The skills in `skills/` come from [K-Dense-AI/scientific-agent-skills](https://g
 
 In venue-templates, `assets/journals/elsarticle-*.bst` and `assets/journals/elsarticle-template-*.tex` are © Elsevier Ltd under the LaTeX Project Public License 1.3c, as their headers say.
 
-Spectrum's own skills (`spectrum-convert-tidy`, `spectrum-latex`, `spectrum-markdown`, `spectrum-related-work`, `spectrum-typst` and `spectrum-verify-claims`) are part of Spectrum and under its MIT Licence.
+Spectrum changed these files from that commit, so that a skill names only what Spectrum ships. Make the same changes again when the skills are updated:
+
+- `latex-posters`: `SKILL.md` and `references/README.md` draw diagrams in TikZ or Typst in place of the image service; `references/ai_graphics_for_posters.md` is left out.
+- `literature-review`, `research-grants`, `scientific-critical-thinking` (with `references/review_sources.md`): the same in `SKILL.md`. In `literature-review`, the `parallel-cli` web search is named as something to install.
+- `scientific-slides`: `SKILL.md`, `references/script_reference.md` and `references/slide_capabilities.md` build slides in Beamer or PowerPoint only; `references/prompt_writing.md` is left out; the other files name `paper-lookup` for `research-lookup` and the scripts by their path in the skill.
+- `citation-management`: no `scientific-schematics`, `parallel-web` or `pyzotero` skill in `SKILL.md`, `references/core_workflow.md` and `references/citation_validation.md`.
+- `markdown-mermaid-writing`: no `scientific-schematics` section in `SKILL.md`.
+
+Spectrum's own skills (`spectrum-convert-tidy`, `spectrum-import-refine`, `spectrum-latex`, `spectrum-markdown`, `spectrum-related-work`, `spectrum-template-transfer`, `spectrum-typst` and `spectrum-verify-claims`) are part of Spectrum and under its MIT Licence.
 
 If the application is given to anyone else, this file and the licence files it points to must go with it. The application carries them in its `frontend/licences/` folder and shows them in Settings › System › Licences.

@@ -74,6 +74,54 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::RemoveTypstDetail => Some(
             "設為使用這個版本的項目，在重新下載之前將無法編譯。如果它是你的預設版本，預設會改回內置的 Typst。",
         ),
+        Key::KeyboardShortcutsHelp => {
+            Some("按一下快捷鍵，再按下新的按鍵。按 Delete 會移除，按 Escape 則取消。")
+        }
+        Key::SeModelSearchHelp => {
+            Some("支援的 OpenAI 或 Claude API 使用原生網絡搜尋；其他則使用下方的連線")
+        }
+        Key::FolderSyncedDetail => Some(
+            "同步 App 可能會在編譯期間破壞項目。請選擇該資料夾以外的位置；項目仍可備份到 GitHub。",
+        ),
+        Key::BiberInstalled => Some(
+            "Biber {version}，由 Spectrum 下載。內置的 Tectonic 會在 biblatex 使用 Biber 時執行它；TeX Live 與 MiKTeX 使用各自的版本。",
+        ),
+        Key::RemoveBiberDetail => {
+            Some("在重新下載之前，以 biblatex 搭配 Biber 的文件將無法使用內置的 Tectonic 編譯。")
+        }
+        Key::BiberMissing => Some(
+            "內置的 Tectonic 會在 biblatex 使用 Biber 時執行它；它的 biblatex 需要這個版本 · {download}{size}",
+        ),
+        Key::ProjectListNote => Some(
+            "這個項目的清單會隨項目一起移動，並在此項目中取代你的清單。字典會在你要求時從 GitHub 下載；大多小於 6 MB。",
+        ),
+        Key::KeepSettingsRepoHelp => Some(
+            "外觀、編輯器、拼字、快捷鍵、角色、你自己的技能、首頁上的資料夾與標籤顏色，會透過 GitHub 上的 spectrum-settings 跟著你走。API 金鑰、權杖與磁碟上的資料夾則留在各台電腦上。",
+        ),
+        Key::SyncNotShared => {
+            Some("這台電腦的設定不在其中：請到「設定 › 項目」開啟「在每台電腦上使用相同的設定」。")
+        }
+        Key::McpIntro => Some(
+            "你自己的 MCP 伺服器，供 Spectrum 代理程式使用。每個伺服器都會像本地代理程式一樣隔離執行，只在你檢查它或代理程式需要時啟動。它的工具回傳的內容只會被當作資料，絕不會被視為你的指示；可能變更內容的工具會先詢問你。",
+        ),
+        Key::NoPorts => Some(
+            "它無法連線到這台電腦上的任何服務（127.0.0.1）。請加入它需要的服務連接埠，例如 Zotero 的 23119。你允許的本地服務會為任何提出要求的程式做同樣的事：例如 Zotero 的服務可以讀取你的整個資料庫。",
+        ),
+        Key::VarsWindows => Some(
+            "它的環境變數，已為你的 Windows 帳戶加密保存，只提供給這個伺服器。新增、取代或移除任何一個都會將它關閉，直到你再次檢查。",
+        ),
+        Key::VarsWhy => Some(
+            "由於 Spectrum 無法將它們與你的 API 金鑰一起保存，它們存放在 Spectrum 資料夾中只有你的帳戶能讀取的檔案裡：{why}",
+        ),
+        Key::McpFooterWindows => Some(
+            "新加入的伺服器預設為關閉。「檢查」會啟動它並列出它的工具；開啟後即可將工具交給代理程式。如果它的工具日後有變更，在你再次檢查之前，代理程式不會取得任何工具。它無法讀取你的項目或其他檔案，並可連線到網絡上的任何公開位址：在 Windows 上，隔離機制目前還無法將伺服器限制在主機清單內。它也無法連線到這台電腦上的服務（例如 Zotero），因為 Windows 的隔離機制會拒絕電腦本身的所有位址。",
+        ),
+        Key::McpFooterMac => Some(
+            "新加入的伺服器預設為關閉。「檢查」會啟動它並列出它的工具；開啟後即可將工具交給代理程式。如果它的工具日後有變更，在你再次檢查之前，代理程式不會取得任何工具。它無法讀取你的項目或其他檔案，只能透過 HTTPS 連線到你為它列出的主機，以及你加入的這台電腦上的連接埠。以 npx 或 uvx 啟動的伺服器需要它的套件登錄庫（registry.npmjs.org，或 pypi.org 與 files.pythonhosted.org），Spectrum 會在第一次檢查前提供。檢查停止時，會說明伺服器要求了什麼，並提供允許的按鈕。",
+        ),
+        Key::SkIntro => Some(
+            "採用 Agent Skills 格式的指示：一個含有 SKILL.md 的資料夾。助理會看到每個技能的名稱與說明，在需要時才讀取其餘內容；輸入 /skill-id 時則會立即讀取。本地代理程式會在它們的私人主資料夾中取得已開啟的技能。",
+        ),
         _ => None,
     }
 }

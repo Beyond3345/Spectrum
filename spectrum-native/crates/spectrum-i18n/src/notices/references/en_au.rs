@@ -40,6 +40,10 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::ZoteroCouldntExport => "Zotero couldn’t export “{item}” (HTTP {status}).",
         Key::ZoteroPickerHttp => "Zotero’s citation picker answered HTTP {status}.",
         Key::ZoteroItemGone => "That item isn’t in your Zotero library any more.",
+        Key::CouldntWriteTo => "Couldn’t write to {file}: {why}",
+        Key::BibNotUtf8 => {
+            "it isn’t saved as UTF-8 (older files are often Latin-1), so nothing was added. Convert it to UTF-8 first."
+        }
         Key::ZoteroNoCollection => "Zotero didn’t make the collection: {why}.",
         Key::ZoteroKeptChanging => {
             "Zotero kept changing an item while Spectrum added it to the collection. It’s tried again next time."

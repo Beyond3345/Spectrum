@@ -309,3 +309,105 @@ fn a_chinese_word_or_emoji_is_never_offered_for_removal() {
     );
     assert!(report.lints.iter().any(|l| l.fixable), "{report:?}");
 }
+
+/// checkers-09, from the 3.1 audit: a name with accents is no mistake, and the one beside it is still found.
+#[test]
+fn a_name_with_latex_accents_is_no_mistake() {
+    let checker = GrammarChecker::new(Some(&dictionaries()));
+    let words =
+        "研究 Schr\\\"odinger studied a Erd\\H{o}s graph. Poincar\\'e wrote it. \\'Etienne agreed.";
+    let report = check(&checker, words, DocKind::Latex, &GrammarOptions::default());
+    assert!(report.lints.is_empty(), "{:?}", report.lints);
+    let tex = "研究 As Schr\\\"odinger 😀 says, it are a apple.";
+    let report = check(&checker, tex, DocKind::Latex, &GrammarOptions::default());
+    let an = report.lints.iter().find(|l| l.rule == "AnA").unwrap();
+    assert_eq!(&tex[an.range.start..], "a apple.");
+    assert!(an.fixable && report.lints.len() == 2, "{report:?}");
+}
+
+/// checkers-15, from the 3.1 audit.
+#[test]
+fn nothing_is_offered_inside_markdowns_maths_keys_and_raw_latex() {
+    let checker = GrammarChecker::new(Some(&dictionaries()));
+    for markup in [
+        "\\ref{fig:the the}",
+        "[@smith2020; @the the]",
+        "$a an a the the$",
+        "`the the a apple`",
+        "[link](the the)",
+        "\\begin{align} a an a \\end{align}",
+        "\\begin{equation*}\na apple the the\n\\end{equation*}",
+    ] {
+        let source = format!("研究 😀 This is a apple beside {markup} in the text.");
+        let report = check(
+            &checker,
+            &source,
+            DocKind::Markdown,
+            &GrammarOptions::default(),
+        );
+        // the mistake beside it is still found, where it is
+        let found: Vec<(&str, &str)> = report
+            .lints
+            .iter()
+            .map(|l| (l.rule.as_str(), &source[l.range.start..]))
+            .collect();
+        assert_eq!(found.len(), 1, "{markup}: {:?}", report.lints);
+        assert!(
+            found[0].0 == "AnA" && found[0].1.starts_with("a apple beside"),
+            "{markup}: {found:?}"
+        );
+        assert!(report.lints[0].fixable, "{markup}");
+    }
+    // a repeat that runs into a link is shown, without a fix that would break it
+    let source = "We saw the [the cat](https://a.org/b). It are *a apple*.";
+    let report = check(
+        &checker,
+        source,
+        DocKind::Markdown,
+        &GrammarOptions::default(),
+    );
+    let fixable: Vec<(&str, bool)> = report
+        .lints
+        .iter()
+        .map(|l| (l.rule.as_str(), l.fixable))
+        .collect();
+    assert_eq!(
+        fixable,
+        [
+            ("RepeatedWords", false),
+            ("PronounInflectionBe", true),
+            ("AnA", true)
+        ]
+    );
+}
+
+/// Headings keep their own rule, and code can start a sentence.
+#[test]
+fn markdown_headings_and_sentences_that_start_with_code() {
+    let checker = GrammarChecker::new(Some(&dictionaries()));
+    let source = "## Results of the study\n\nIt works. `run` builds it. $x$ is one. @smith says so. *this* is wrong.\n";
+    let report = check(
+        &checker,
+        source,
+        DocKind::Markdown,
+        &GrammarOptions::default(),
+    );
+    let found: Vec<(&str, &str)> = report
+        .lints
+        .iter()
+        .map(|l| (l.rule.as_str(), &source[l.range.clone()]))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            ("UseTitleCase", "## Results of the study"),
+            ("SentenceCapitalization", "this")
+        ]
+    );
+    // which writes the # again
+    assert!(report.lints[0].fixable);
+    assert_eq!(
+        report.lints[0].suggestions,
+        [Fix::Replace("## Results of the Study".to_owned())]
+    );
+}

@@ -10,6 +10,8 @@ use std::time::Duration;
 use futures::StreamExt;
 use regex::Regex;
 use serde::Serialize;
+use spectrum_core::notice_fill;
+use spectrum_core::notices::references::Key as K;
 use spectrum_core::project::read_meta;
 use tokio::sync::Mutex;
 
@@ -213,6 +215,11 @@ impl Resolved {
             .map(|r| r.key.clone())
             .collect()
     }
+}
+
+/// Why an entry didn't go in the `.bib`, for the Add list.
+fn couldnt_write(file: &str, why: &RefError) -> String {
+    notice_fill(K::CouldntWriteTo, &[("file", &file), ("why", why)])
 }
 
 fn duplicate_result(input: &str, existing: &Identity, rec: Option<&Record>) -> ItemResult {
@@ -435,7 +442,7 @@ pub async fn resolve_items(
             Err(e) => results.push(ItemResult::new(
                 input,
                 Status::Error,
-                &format!("Couldn’t write to {}: {e}", ctx.target),
+                &couldnt_write(&ctx.target, &e),
             )),
         }
     }
@@ -508,7 +515,7 @@ pub async fn append_entries(
             results.push(ItemResult::new(
                 &ready.input,
                 Status::Error,
-                &format!("Couldn’t write to {}: {e}", ctx.target),
+                &couldnt_write(&ctx.target, &e),
             ));
             continue;
         }

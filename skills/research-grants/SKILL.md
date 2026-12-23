@@ -3,7 +3,7 @@ name: research-grants
 description: Supports research proposal preparation and review for NSF, NIH, DOE, DARPA, and Taiwan NSTC, including opportunity-specific requirements, aims, review criteria, budgets, broader impacts, forms, and resubmissions. Use for investigator-authored grant development, compliance matrices, and proposal critiques.
 allowed-tools: Read Write Edit Bash
 license: MIT license
-compatibility: Requires network access to verify current opportunities and agency instructions, or supplied dated official documents for a bounded review. Optional figures via scientific-schematics require OPENROUTER_API_KEY and outbound API access.
+compatibility: Requires network access to verify current opportunities and agency instructions, or supplied dated official documents for a bounded review.
 metadata:
   version: "1.5"
   last-reviewed: "2026-10-01"
@@ -64,17 +64,10 @@ Strong proposals often include 1–3 figures (timelines, workflow diagrams, prel
 - Broader impacts activity diagrams
 - NSTC CM03 research architecture diagrams when they clarify the proposed methods
 
-**How to create figures:**
-- **Preferred:** Use the **scientific-schematics** skill (`--doc-type grant`) for AI-generated diagrams from a natural-language description
-- **Alternative:** Build figures in your usual tools (matplotlib, Illustrator, PowerPoint, etc.)
-
-Illustrative optional integration (CLI options checked; no paid generation tested in this refresh). Run from the repository root, with `OPENROUTER_API_KEY` set:
-
-```bash
-python skills/scientific-schematics/scripts/generate_schematic.py "project timeline with Year 1-3 milestones" -o figures/timeline.png --doc-type grant
-```
-
-**Disclosure:** AI schematic generation sends your prompt to [OpenRouter](https://openrouter.ai/) (a third-party API). Do not include unpublished sensitive details unless that transmission is appropriate for your project.
+**How to create figures:** Draw a diagram as source that stays editable: a standalone TikZ `.tex` or a `.typ` file in the project's
+`diagrams/` folder, or Mermaid text for a Markdown document. In Spectrum, `preview_figure` compiles a `.tex` or `.typ`
+figure and shows it, and the user can draw one by hand in the diagram composer.
+Use the plotting code or the data for anything numerical.
 
 ---
 
@@ -288,12 +281,10 @@ from the verified sponsor and earlier institutional deadlines.
 ## Integration with Other Skills
 
 This skill works effectively with:
-- **Scientific Schematics**: Optional AI-generated grant figures (`--doc-type grant`)
 - **Scientific Writing**: For clear, compelling prose
 - **Literature Review**: For comprehensive background sections
 - **Peer Review**: For self-assessment before submission
-- **Research Lookup**: For finding relevant citations and prior work
-- **Data Visualization**: For creating effective figures
+- **Paper Lookup**: For finding relevant citations and prior work
 
 ## Resources
 

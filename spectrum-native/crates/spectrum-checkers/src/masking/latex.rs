@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 
 use regex::bytes::Regex;
 
-use super::{Out, at, char_len, find, find_byte};
+use super::{Out, at, char_len, find, find_byte, letters_end, paragraph_end};
 
 /// One argument: its opening bracket and whether it is prose to keep.
 #[derive(Clone, Copy)]
@@ -57,7 +57,7 @@ pub(super) static SPECS: LazyLock<HashMap<&'static str, Spec>> = LazyLock::new(|
     .collect()
 });
 
-static SKIP_ENVS: LazyLock<HashSet<String>> = LazyLock::new(|| {
+pub(super) static SKIP_ENVS: LazyLock<HashSet<String>> = LazyLock::new(|| {
     "equation align alignat gather multline flalign eqnarray math displaymath verbatim Verbatim lstlisting minted comment tikzpicture filecontents algorithmic algorithmic* lstinline"
         .split(' ')
         .flat_map(|env| [env.to_owned(), format!("{env}*")])
@@ -116,7 +116,14 @@ pub(super) fn group_end(s: &[u8], i: usize) -> Option<usize> {
     let mut j = i;
     while j < s.len() {
         match s[j] {
-            b'\\' => j += 1,
+            b'\\' => match address_end(s, j) {
+                // its % and braces are the address's
+                Some(end) => {
+                    j = end;
+                    continue;
+                }
+                None => j += 1,
+            },
             b'%' => {
                 while j < s.len() && s[j] != b'\n' {
                     j += 1;
@@ -138,6 +145,146 @@ pub(super) fn group_end(s: &[u8], i: usize) -> Option<usize> {
         j += 1;
     }
     None
+}
+
+/// Index just past the address of the `\\url`, `\\href`, `\\nolinkurl` or `\\path` at `i`, in which a bare `%` is
+/// a character and not a comment; None for another command, or an address with no end in its paragraph.
+fn address_end(s: &[u8], i: usize) -> Option<usize> {
+    let name = [&b"url"[..], b"href", b"nolinkurl", b"path"]
+        .into_iter()
+        .find(|name| s[i + 1..].starts_with(name) && !is_letter(at(s, i + 1 + name.len())))?;
+    let skip = |mut k: usize| {
+        while matches!(at(s, k), b' ' | b'\t') {
+            k += 1;
+        }
+        k
+    };
+    let mut open = skip(i + 1 + name.len());
+    if at(s, open) == b'[' {
+        open = skip(group_end(s, open)?);
+    }
+    if at(s, open) != b'{' {
+        return None;
+    }
+    let mut braces = 0i32;
+    let mut j = open;
+    let end = paragraph_end(s, open, s.len());
+    while j < end {
+        match s[j] {
+            b'\\' => j += 1,
+            b'{' => braces += 1,
+            b'}' => {
+                braces -= 1;
+                if braces == 0 {
+                    return Some(j + 1);
+                }
+            }
+            _ => {}
+        }
+        j += 1;
+    }
+    None
+}
+
+/// Accents whose name is a letter: `\\c{c}`, `\\H o`.
+const LETTER_ACCENTS: &[u8] = b"Hckbdruvt";
+/// Letters with a name of their own: `S\\o ren`, `stra\\ss{}e`, `na\\\"{\\i}ve`.
+const NAMED_LETTERS: [&[u8]; 19] = [
+    b"i", b"j", b"o", b"O", b"l", b"L", b"ss", b"SS", b"ae", b"AE", b"oe", b"OE", b"aa", b"AA",
+    b"dh", b"DH", b"th", b"TH", b"ng",
+];
+
+/// Index just past the word at `i` as LaTeX prints it, and whether an accent, a named letter or `\\-` is in it.
+/// `source` is needed for its letters outside ASCII.
+fn word_end(source: &str, i: usize) -> (usize, bool) {
+    let s = source.as_bytes();
+    let mut j = i;
+    let mut marked = false;
+    loop {
+        let letters = letters_end(source, j);
+        if letters > j {
+            j = letters;
+        } else if let Some(end) = accent_end(source, j).or_else(|| {
+            // `{\\"o}`, `{Schr\\"odinger}`: a group with nothing but a part of the word in it
+            let (end, marked) = (at(s, j) == b'{').then(|| word_end(source, j + 1))?;
+            (marked && at(s, end) == b'}').then_some(end + 1)
+        }) {
+            j = end;
+            marked = true;
+        } else if j > i
+            && let mark =
+                usize::from(at(s, j) == b'\'') + 3 * usize::from(s[j..].starts_with("’".as_bytes()))
+            && mark > 0
+            && (letters_end(source, j + mark) > j + mark || accent_end(source, j + mark).is_some())
+        {
+            j += mark;
+        } else {
+            return (j, marked);
+        }
+    }
+}
+
+/// Index just past the accent with its letter, the named letter or the `\\-` at `i`.
+fn accent_end(source: &str, i: usize) -> Option<usize> {
+    let s = source.as_bytes();
+    if at(s, i) != b'\\' {
+        return None;
+    }
+    let next = at(s, i + 1);
+    if next == b'-' {
+        // a place the word may be broken at, inside it
+        return (letters_end(source, i + 2) > i + 2).then_some(i + 2);
+    }
+    let spaces = |mut k: usize| {
+        while matches!(at(s, k), b' ' | b'\t') {
+            k += 1;
+        }
+        k
+    };
+    let mut end = i + 1;
+    if is_letter(next) {
+        while is_letter(at(s, end)) {
+            end += 1;
+        }
+        let name = &s[i + 1..end];
+        if NAMED_LETTERS.contains(&name) {
+            // the {} or the space that ends the name goes with it
+            return Some(if s[end..].starts_with(b"{}") {
+                end + 2
+            } else {
+                let after = spaces(end);
+                if letters_end(source, after) > after {
+                    after
+                } else {
+                    end
+                }
+            });
+        }
+        if name.len() != 1 || !LETTER_ACCENTS.contains(&name[0]) {
+            return None;
+        }
+    } else {
+        // right before its letter: `\= Second` is a tab stop
+        let on = at(s, i + 2);
+        if !b"\"'`^~=.".contains(&next) || on == b' ' || on == b'\t' {
+            return None;
+        }
+        end += 1;
+    }
+    let on = spaces(end);
+    if at(s, on) == b'{' {
+        // one letter, or the two of \\t{oo}
+        let (stop, _) = word_end(source, on + 1);
+        let letters = source.get(on + 1..stop)?;
+        let one = letters.starts_with('\\') || (1..=2).contains(&letters.chars().count());
+        return (one && at(s, stop) == b'}').then_some(stop + 1);
+    }
+    let letter = source.get(on..)?.chars().next()?;
+    if letter == '\\' {
+        return accent_end(source, on);
+    }
+    // the first letter only: the rest of the word goes on after it
+    (letters_end(source, on) > on).then_some(on + letter.len_utf8())
 }
 
 struct Latex<'a> {
@@ -317,6 +464,15 @@ impl Latex<'_> {
             };
         }
         self.out.blank(i, j);
+        if let Some(end) = address_end(s, i) {
+            self.out.blank(j, end);
+            // \\href's text is prose
+            return if name == "href" {
+                self.args(end, &spec("{p}"))
+            } else {
+                end
+            };
+        }
         match SPECS.get(name) {
             Some(spec) => self.args(j, spec),
             None => self.unknown_args(j),
@@ -324,7 +480,9 @@ impl Latex<'_> {
     }
 }
 
-pub(super) fn mask(source: &str) -> String {
+/// `accents`: a word with an accent command in it becomes one `x` (`X` for a capital), as a formula does, for the
+/// checkers can't read it; otherwise the pieces of it stay.
+pub(super) fn mask(source: &str, accents: bool) -> String {
     let s = source.as_bytes();
     let mut m = Latex {
         s,
@@ -346,6 +504,25 @@ pub(super) fn mask(source: &str) -> String {
     }
 
     while i < last {
+        // at the start of a word, once for each
+        if accents && (s[i] >= 0x80 || matches!(s[i], b'\\' | b'{') || s[i].is_ascii_alphabetic()) {
+            let (end, marked) = word_end(source, i);
+            if marked {
+                let capital = source[i..end]
+                    .chars()
+                    .find(|c| c.is_alphabetic())
+                    .is_some_and(char::is_uppercase);
+                m.out.blank(i, end);
+                m.out.0[i] = if capital { b'X' } else { b'x' };
+                i = end;
+                continue;
+            }
+            let letters = letters_end(source, i);
+            if letters > i {
+                i = letters;
+                continue;
+            }
+        }
         match s[i] {
             b'%' if !is_escaped(s, i) => {
                 let stop = find_byte(s, b'\n', i).unwrap_or(s.len());
@@ -404,13 +581,16 @@ mod tests {
     use super::mask;
 
     fn latex_words(tex: &str) -> Vec<String> {
-        words(&mask(tex)).into_iter().map(str::to_owned).collect()
+        words(&mask(tex, false))
+            .into_iter()
+            .map(str::to_owned)
+            .collect()
     }
 
     #[test]
     fn keeps_every_position() {
         let tex = "\\documentclass{article}\n\\begin{document}\nA $x^2$ test, café 研究.\n\\end{document}\n";
-        let masked = mask(tex);
+        let masked = mask(tex, false);
         assert_eq!(masked.len(), tex.len());
         assert!(
             masked
@@ -452,7 +632,10 @@ mod tests {
 
     #[test]
     fn a_line_of_markup_joins_its_neighbours() {
-        let masked = mask("The sentence goes\n\\label{x}\non here.\n\nNext paragraph.");
+        let masked = mask(
+            "The sentence goes\n\\label{x}\non here.\n\nNext paragraph.",
+            false,
+        );
         assert_eq!(
             masked.split('\n').count(),
             4,
@@ -473,14 +656,14 @@ mod tests {
     #[test]
     fn a_group_on_the_line_after_vspace_is_text() {
         let tex = "\\vspace*{30mm}\n{\\LARGE\\bfseries Field notes\\par}\n\\cite{a}{b} after";
-        assert_eq!(mask(tex).len(), tex.len());
+        assert_eq!(mask(tex, false).len(), tex.len());
         assert_eq!(latex_words(tex), ["Field", "notes", "after"]);
     }
 
     #[test]
     fn an_accent_before_a_multibyte_letter_keeps_utf8() {
         let tex = "na\\ïve \\é and \\\\ done";
-        let masked = mask(tex);
+        let masked = mask(tex, false);
         assert_eq!(masked.len(), tex.len());
         assert_eq!(latex_words(tex), ["na", "ve", "and", "done"]);
     }

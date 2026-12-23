@@ -12,7 +12,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 
 use crate::harper::GrammarReport;
-use crate::masking::{formula_follows, mask, paragraphs};
+use crate::masking::{formula_follows, paragraphs, prose_of};
 use crate::{DocKind, Fix, Lint, LintSource};
 
 mod server;
@@ -296,7 +296,7 @@ impl LanguageTool {
         options: &LanguageToolOptions,
         cancel: &AtomicBool,
     ) -> GrammarReport {
-        let prose = mask(source, kind);
+        let prose = prose_of(source, kind);
         let runs = options.runs.clone().unwrap_or_else(|| paragraphs(&prose));
         let chunks = parts(source, &prose, &runs, PART_UNITS);
         let mut report = GrammarReport {

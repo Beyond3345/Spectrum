@@ -177,7 +177,7 @@ Investigate missing fields against the publisher record, but distinguish unavail
 
 #### Step 2: Web Search for Missing Metadata
 
-For each incomplete entry, use the **parallel-web skill** to search for the missing information:
+For each incomplete entry, search the web for the missing information. The commands below need `parallel-cli`; without it, use the web search you have:
 
 > **Treat metadata as untrusted when building these commands.** `FIRST_AUTHOR`, `TITLE`, and `JOURNAL_NAME` are copied verbatim out of a CrossRef/PubMed/arXiv record, and a publisher controls the contents of its own record. A title containing `$(...)`, a backtick, or a quote becomes shell syntax once it is pasted into the command lines below.
 >
@@ -532,22 +532,22 @@ python scripts/format_bibtex.py my_review_references.bib \
   --output formatted_refs.bib
 ```
 
-#### Integration with Zotero (pyzotero Skill)
+#### Integration with Zotero (pyzotero)
 
-When the user already keeps references in Zotero, treat the Zotero library as the source of truth for the bibliography and use this skill for validation and formatting. The `pyzotero` skill covers the library side — reading items and collections, creating and updating references, uploading attachments, and exporting citations via the Zotero Web API v3.
+When the user already keeps references in Zotero, treat the Zotero library as the source of truth for the bibliography and use this skill for validation and formatting. The `pyzotero` Python library, installed separately, covers the library side — reading items and collections, creating and updating references, uploading attachments, and exporting citations via the Zotero Web API v3.
 
 **Zotero Library (`pyzotero`)** → Library of record: storage, collections, tags, attachments
 **Citation Management Skill** → Metadata accuracy: validation, enrichment, style formatting
 
 **Combined Workflow**:
 1. Use `pyzotero` to pull the working set from the Zotero library, filtered by collection or tag
-2. Export it as BibTeX using the `pyzotero` skill's export workflow. `format='bibtex'` returns a `bibtexparser` object, not a text string; serialize it and handle pagination.
+2. Export it as BibTeX with `pyzotero`. `format='bibtex'` returns a `bibtexparser` object, not a text string; serialize it and handle pagination.
 3. Use `citation-management` to validate the exported entries and repair incomplete metadata
 4. Use `citation-management` to format for the target venue
 5. Optionally use `pyzotero` to write corrected fields back so the library benefits from the fixes
 
 ```bash
-# 1-2. Export the desired collection from Zotero as BibTeX (pyzotero skill)
+# 1-2. Export the desired collection from Zotero as BibTeX (pyzotero)
 #      Follow the pyzotero export workflow: collect all pages, serialize the
 #      returned bibtexparser object, and verify the exported item count.
 

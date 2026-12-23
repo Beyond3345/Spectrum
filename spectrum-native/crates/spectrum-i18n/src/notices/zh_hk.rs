@@ -32,6 +32,18 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::DownloadMismatch => Some("下載的檔案與 SHA-256 校驗碼不符，因此已刪除。"),
         Key::UpdateBadAsset => Some("這個更新缺少校驗碼或檔案大小。"),
         Key::SearchBadRegex => Some("不是正則表達式：{error}"),
+        Key::ProjectFolderMoved => {
+            Some("這個項目的資料夾已不在 {path}。它可能已被移動、重新命名或刪除。")
+        }
+        Key::CloudCopy => Some(
+            "這是 Spectrum 1.10 與這台電腦上的「{name}」保持同步的雲端副本。請改從項目清單開啟「{name}」。",
+        ),
+        Key::CloudCopyUnnamed => Some(
+            "這是 Spectrum 1.10 與這台電腦上某個項目保持同步的雲端副本。請改從項目清單開啟該項目。",
+        ),
+        Key::FileNeedsFolder => Some(
+            "Spectrum 會連同檔案所在的資料夾一起開啟，但「{folder}」無法作為項目。請將「{file}」移到它專屬的資料夾中。",
+        ),
         _ => None,
     }
 }

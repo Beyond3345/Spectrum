@@ -2,14 +2,14 @@
 
 The UI's languages; no GPUI. Terms, style and how to add a string: `GLOSSARY.md`.
 
-- `UiLanguage { Auto, EnAu, ZhTw, ZhHk }` (serde `"auto"`, `"en-AU"`, `"zh-TW"`, `"zh-HK"`; settings'
+- `UiLanguage { Auto, EnAu, ZhTw, ZhHk, ZhCn }` (serde `"auto"`, `"en-AU"`, `"zh-TW"`, `"zh-HK"`, `"zh-CN"`; settings'
   `uiLanguage`), `ALL`, `resolve(system: impl FnOnce() -> Vec<String>) -> Locale` (Auto asks
   `system` only then).
-- `Locale { EnAu, ZhTw, ZhHk }`: `ALL`, `fallback()` (`ZhHk` → `ZhTw` → `EnAu`; a regional variant
+- `Locale { EnAu, ZhTw, ZhHk, ZhCn }`: `ALL`, `fallback()` (`ZhHk` → `ZhTw` → `EnAu`, `ZhCn` → `EnAu`; a regional variant
   supplies only its overrides), `tag()`, `native_name()` (the language's own name), `file_suffix()`
-  (`""`, `"-zh-tw"`, `"-zh-hk"`), `from_tag("zh-Hant-HK")` (`None` for one Spectrum hasn't),
+  (`""`, `"-zh-tw"`, `"-zh-hk"`, `"-zh-cn"`), `from_tag("zh-Hant-HK")` (`None` for one Spectrum hasn't),
   `from_system(&tags)` (the first tag Spectrum has, else en-AU: `zh-HK` / `zh-MO` / `yue` → `ZhHk`,
-  `zh-TW` / `zh-Hant` → `ZhTw`; `zh-Hans` and plain `zh` skipped).
+  `zh-TW` / `zh-Hant` → `ZhTw`; `zh-Hans`, `zh-CN` and plain `zh` → `ZhCn`).
 - `system_languages() -> Vec<String>`: macOS `NSLocale.preferredLanguages`, Windows
   `GetUserPreferredUILanguages`, most preferred first.
 - `Message` (an area's key): `ALL`, `entry(locale) -> Option<&str>`, `text(locale) -> &'static str`
@@ -20,5 +20,5 @@ The UI's languages; no GPUI. Terms, style and how to add a string: `GLOSSARY.md`
   `editor`, `pdf`, `agents`, `research` (Research, References, Insights, To-dos, Checkpoints/Versions,
   Insert, GitHub/Git, Review, Convert, Jyutping), `diagram`, `setup` (spectrum-win-setup), `notices`
   (`UserNotice` words from the libraries). The crate-private `area!` macro declares a `Key`, wires its
-  tables and gives it coverage, placeholder and zh-TW style tests.
+  tables and gives it coverage, placeholder and Chinese style tests, and refuses Taiwan words in zh-HK and zh-CN.
 - In views use `spectrum_ui::{tr, tr_fill, locale}`; `spectrum_ui::i18n` re-exports this crate.

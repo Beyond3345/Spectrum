@@ -7,13 +7,15 @@ use spectrum_checkers::catalogue::{Catalogue, DictionaryState, dictionary_state,
 use spectrum_checkers::detect::{
     LanguageRuns, VoteAnswer, script_of, stray_simplified, traditional_of,
 };
-use spectrum_checkers::{Dialect, DocKind, Fix, Lint, LintSource, SpellChecker, prose_words};
+use spectrum_checkers::{
+    Dialect, DocKind, DownloadedSpeller, Fix, Lint, LintSource, joined_words, left_alone,
+};
 use std::ops::Range;
 use std::sync::{Arc, Mutex, PoisonError};
 
 impl Checkers {
     /// A downloaded language's dictionary, when it's on this computer.
-    pub(in crate::workspace) fn other(&self, tag: &str) -> Option<Arc<Mutex<SpellChecker>>> {
+    pub(in crate::workspace) fn other(&self, tag: &str) -> Option<Arc<Mutex<DownloadedSpeller>>> {
         let data = self.data_dir.as_deref()?;
         let mut others = self.others.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(found) = others.get(tag).cloned().flatten() {
@@ -24,10 +26,14 @@ impl Checkers {
             // nothing kept: it may download later in this run
             return None;
         }
-        let opened = spectrum_checkers::install::open_dictionary(data, tag)
-            .map_err(|err| tracing::warn!(%err, tag, "a downloaded dictionary didn't open"))
-            .ok()
-            .map(|c| Arc::new(Mutex::new(c)));
+        let opened = spectrum_checkers::install::open_dictionary(
+            data,
+            tag,
+            super::dictionaries_dir().as_deref(),
+        )
+        .map_err(|err| tracing::warn!(%err, tag, "a downloaded dictionary didn't open"))
+        .ok()
+        .map(|c| Arc::new(Mutex::new(c)));
         others.insert(tag.to_owned(), opened.clone());
         opened
     }
@@ -45,12 +51,14 @@ impl Checkers {
         }
         let checker = self.other(tag)?;
         let checker = checker.lock().unwrap_or_else(PoisonError::into_inner);
-        Some(checker.check(word))
+        Some(checker.is_correct(word))
     }
 
     /// Detection's vote: how many of the words each candidate's dictionary accepts; a dictionary that can be
-    /// downloaded but isn't is missing.
+    /// downloaded but isn't is missing. A word the checks leave alone (NASA, iPhone) has no vote: every dictionary
+    /// would pass it.
     fn vote(&self, words: &[String], candidates: &[String]) -> VoteAnswer {
+        let words: Vec<&String> = words.iter().filter(|w| !left_alone(w)).collect();
         let mut answer = VoteAnswer {
             words: words.len(),
             ..VoteAnswer::default()
@@ -85,13 +93,6 @@ pub(in crate::workspace) fn language_runs(
     checkers
         .detector
         .runs(text, kind, languages, &mut |w, c| Some(checkers.vote(w, c)))
-}
-
-/// Words the checks leave alone in any language: initials, acronyms, anything with a digit.
-fn skip_word(word: &str) -> bool {
-    word.chars().count() < 2
-        || word.chars().any(|c| c.is_ascii_digit())
-        || word.chars().all(|c| !c.is_lowercase())
 }
 
 fn spelling_lint(range: Range<usize>, message: String, tag: &str, suggestions: Vec<Fix>) -> Lint {
@@ -174,9 +175,12 @@ pub(super) fn spell_by_language(
             }
         }
         let own_script = script_in(lang);
-        for word in prose_words(piece) {
+        let joiners = catalogue
+            .entry(lang)
+            .map_or("", |entry| entry.word_chars.as_str());
+        for word in joined_words(piece, joiners) {
             let w = &piece[word.clone()];
-            if skip_word(w) {
+            if left_alone(w) {
                 continue;
             }
             let script = script_of(w);

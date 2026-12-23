@@ -121,6 +121,10 @@ impl Assembler<'_> {
                 let body = self.piece_text(Some(*body));
                 format!("\\clearpage{style}\n{body}\n\\clearpage")
             }
+            Kind::Aligned { env, body } => {
+                let body = self.piece_text(Some(*body));
+                format!("\\begin{{{env}}}\n{}\n\\end{{{env}}}", trim(&body))
+            }
             Kind::Picture { picture, inline } => self.picture(*picture, *inline),
             Kind::Outline(kind) => format!("\\{kind}"),
             Kind::Bibliography => {

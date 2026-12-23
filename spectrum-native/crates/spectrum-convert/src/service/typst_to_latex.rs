@@ -306,6 +306,12 @@ fn language(files: &[Converted], bib_text: &str, ctx: &mut Ctx, doc: &str) {
     let cjk = cjk_in(&text, &language);
     ctx.cjk = cjk;
     ctx.letters = letters_in(&text);
+    // LaTeX's own words are in the document's language even where its text has none of the letters yet
+    match babel_of(&ctx.facts) {
+        Some("greek") => ctx.letters.greek = true,
+        Some("belarusian" | "bulgarian" | "russian" | "ukrainian") => ctx.letters.cyrillic = true,
+        _ => {}
+    }
     let unprinted = no_code_letter(&ctx.letters);
     if cjk.is_none() && !unprinted.is_empty() {
         ctx.notes.push(Note::new(

@@ -4,7 +4,7 @@ description: Edit and fix a LaTeX project in Spectrum. Use when a document will 
 license: MIT
 compatibility: Works with the Spectrum agent and with local agents. The compile and get_log tools come from Spectrum's tools server (local agents on macOS); without them, read the compile log the user sent or ask them to compile.
 metadata:
-  version: "1.0"
+  version: "1.1"
   skill-author: Spectrum
 ---
 
@@ -44,7 +44,7 @@ Spectrum keeps the user's project as plain files: one or more `.tex` documents, 
 - Keep to the project's own style: its indentation, its line breaks (some authors write one sentence per line) and its way of naming labels (`sec:`, `fig:`, `tab:`, `eq:`).
 - Change only what the task needs. Do not reformat files, reorder the preamble or replace packages that work.
 - Never edit anything under `.spectrum`, and never change a compiled PDF.
-- Do not ask for shell escape, `\write18` or `--shell-escape`. Spectrum does not compile with it.
+- Shell escape is off unless the user has chosen Trust this project. Never add `\write18`, `--shell-escape` or a package that needs them (`minted`, `gnuplottex`) by yourself. When the document already needs shell escape, say that Trust this project turns it on and what that allows, and leave the choice to the user.
 - Add a `.bib` entry only from a real source (`fetch_bibtex`, or a DOI the user gave). Never invent a reference, a DOI or a page number.
 - When you add a figure, put the file in the project's figures folder if it has one, and refer to it relative to the main document.
 - When something needs the author's judgement (a claim, a number, a missing figure), leave the text as it is and use `suggest_todo` to say what needs doing.

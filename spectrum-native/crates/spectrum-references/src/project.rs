@@ -8,6 +8,8 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::LazyLock;
 
 use regex::Regex;
+use spectrum_core::notice_text;
+use spectrum_core::notices::references::Key as K;
 use spectrum_core::project::{EntryKind, scan_tree};
 
 use crate::dedupe::BibFile;
@@ -185,12 +187,8 @@ pub(crate) fn read_bibs(root: &Path, files: &[String]) -> Vec<BibFile> {
 /// One entry appended, every existing byte untouched; one blank line between entries, the file's line ending.
 /// A file that isn't UTF-8 is refused: the entry is UTF-8, and one file in two encodings reads right nowhere.
 pub(crate) fn append_entry(file: &Path, entry: &str) -> Result<(), RefError> {
-    let existing = String::from_utf8(fs::read(file).unwrap_or_default()).map_err(|_| {
-        RefError::Invalid(format!(
-            "{} isn’t saved as UTF-8 (older files are often Latin-1), so nothing was added to it. Convert it to UTF-8 first.",
-            file.file_name().unwrap_or_default().to_string_lossy()
-        ))
-    })?;
+    let existing = String::from_utf8(fs::read(file).unwrap_or_default())
+        .map_err(|_| RefError::Invalid(notice_text(K::BibNotUtf8).to_owned()))?;
     let eol = if existing.contains("\r\n") {
         "\r\n"
     } else {

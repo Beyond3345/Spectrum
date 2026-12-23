@@ -20,7 +20,7 @@ pub use opencc::{chinese_forms, stray_simplified, traditional_of};
 
 use crate::DocKind;
 use crate::catalogue::Catalogue;
-use crate::masking::{mask, never, prose_words};
+use crate::masking::{never, prose_of, prose_words};
 
 /// How many of a piece's words the dictionaries vote on.
 const VOTE_WORDS: usize = 40;
@@ -337,7 +337,7 @@ impl Detector {
         languages: &[String],
         vote: &mut Vote<'_>,
     ) -> LanguageRuns {
-        let prose = mask(source, kind);
+        let prose = prose_of(source, kind);
         let found = language_markup(source, kind);
         let pieces = prose_pieces(&prose, &found.ranges);
         let main = found.main.as_deref();

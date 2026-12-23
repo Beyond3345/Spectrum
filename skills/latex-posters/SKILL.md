@@ -2,17 +2,11 @@
 name: latex-posters
 description: "Creates research posters in LaTeX using beamerposter, tikzposter, or baposter. Use for conference posters, academic presentations, multi-column scientific layouts, figure integration, typography, compilation, and PDF preflight."
 allowed-tools: Read Write Edit Bash
-compatibility: Requires a LaTeX distribution with the selected poster class and Poppler for PDF checks. Optional AI schematics require Python 3.10+, requests, network access, and OPENROUTER_API_KEY. baposter needs a separately supplied class file.
+compatibility: Requires a LaTeX distribution with the selected poster class and Poppler for PDF checks. baposter needs a separately supplied class file.
 metadata:
   version: "1.10"
   last-reviewed: "2026-09-30"
   skill-author: K-Dense Inc.
-  openclaw:
-    primaryEnv: OPENROUTER_API_KEY
-    envVars:
-    - name: OPENROUTER_API_KEY
-      required: false
-      description: OpenRouter API key for optional schematic generation and review.
 ---
 
 # LaTeX Research Posters
@@ -54,29 +48,14 @@ Prefer vector PDF for numerical plots, TikZ for precise diagrams, and suitable P
 for photographs or conceptual artwork. Convert SVG to PDF before ordinary
 `\includegraphics`; SVG is not a directly supported pdfLaTeX image format.
 
-Optional AI schematics can help explain a concept. Generate them only when useful;
-there is no required AI-image quota. Keep titles, citations, numerical values, and QR
-codes editable in LaTeX or a deterministic plotting tool. Use official logo assets.
-
-```bash
-# From the skill root; save project output outside the installed skill directory.
-# Illustrative paid call, not executed during this review.
-python scripts/generate_schematic.py \
-  "Conceptual A0 poster diagram: three boxes SAMPLE, MEASURE, ANALYZE connected left to right. Large dark labels on white, generous margins, no numerical results." \
-  -o /path/to/project/figures/methods.png --doc-type poster --iterations 1
-```
-
-The helper uses OpenRouter's `POST /api/v1/images` with Nano Banana 2
-(`google/gemini-3.1-flash-image`) and reviews through `POST /api/v1/chat/completions`
-with `google/gemini-3.7-flash`. It accepts PNG output paths and 1-2 iterations.
-Generation and review both consume API credits. A saved image or an AI score does
-not establish scientific correctness or final print quality. Check the image and
-`*_review_log.json`, including `quality_met` and `termination_reason`.
+Draw a diagram as source that stays editable: a standalone TikZ `.tex` or a `.typ` file in the project's
+`diagrams/` folder, or Mermaid text for a Markdown document. In Spectrum, `preview_figure` compiles a `.tex` or `.typ`
+figure and shows it, and the user can draw one by hand in the diagram composer.
+Keep titles, citations, numerical values, and QR codes editable in LaTeX or a deterministic plotting
+tool. Use official logo assets.
 
 Inspect every figure before assembly: relationships, labels, units, colors, license,
-and accuracy. Check actual placed size, pixel dimensions, and raster PPI. A requested
-“120 pt” font in an image prompt is not a physical typesetting guarantee. See
-[references/ai_graphics_for_posters.md](references/ai_graphics_for_posters.md).
+and accuracy. Check actual placed size, pixel dimensions, and raster PPI.
 
 ### 3. Create the layout
 
@@ -167,8 +146,7 @@ Do not assume `tlmgr install baposter` is available. Obtain a trusted `baposter.
 with its license and record its revision, or use a bundled TeX Live poster package.
 MiKTeX may offer missing packages on demand, depending on its configuration.
 Install Poppler (`pdfinfo`, `pdffonts`, `pdfimages`, `pdftoppm`) through the platform's
-package manager. Optional schematic calls additionally need `requests` and the
-`OPENROUTER_API_KEY` environment variable; never put credential values into poster sources.
+package manager.
 
 ## Supporting material
 

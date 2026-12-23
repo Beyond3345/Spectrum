@@ -11,7 +11,10 @@ mod pictures;
 
 pub(crate) use languages::{Cjk, cjk_in};
 pub(crate) use languages::{Letters, letters_in, no_code_letter};
-use languages::{apa_words, babel, chinese_words, cjk_lines, code_letters, font_lines};
+use languages::{
+    apa_words, babel, chinese_words, cjk_lines, cleveref_option, code_letters, font_lines,
+    reference_words,
+};
 use pictures::{loads, picture_lines};
 
 use super::facts::{Facts, latex_paper};
@@ -496,8 +499,15 @@ pub(crate) fn latex_preamble(ctx: &mut Ctx) -> String {
         format!("  pdfauthor = {{{}}},", escape_tex_text(author)),
         format!("  pdflang   = {{{pdf_lang}}}"),
         "}".to_owned(),
-        "\\usepackage[capitalise,noabbrev]{cleveref} % \\cref{fig:x} writes \"Figure 1.1\" for you; load after hyperref".to_owned(),
+        format!(
+            "\\usepackage[{}capitalise,noabbrev]{{cleveref}} % \\cref{{fig:x}} writes \"Figure 1.1\" for you; load after hyperref",
+            cleveref_option(lang).map_or_else(String::new, |own| format!("{own},"))
+        ),
     ]);
+    let words = reference_words(lang, ctx.used.has("code"));
+    if !words.is_empty() {
+        groups.push(words);
+    }
     if let Some(cjk) = ctx.cjk.filter(|_| f.lang == "zh") {
         groups.push(chinese_words(cjk.traditional, ctx.has_bibliography));
     }

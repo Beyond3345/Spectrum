@@ -11,7 +11,7 @@ use std::sync::{LazyLock, OnceLock};
 
 use regex::Regex;
 
-use crate::masking::{mask, never, prose_words};
+use crate::masking::{never, prose_of, prose_words};
 use crate::{CheckerError, Dialect, DocKind, Lint, LintSource, SpellChecker};
 
 enum Chain {
@@ -43,6 +43,11 @@ fn skip(word: &str) -> bool {
         || word.chars().any(|c| c.is_ascii_digit())
         || ALL_CAPS.is_match(word)
         || CAMEL.is_match(word)
+}
+
+/// Whether the checkers leave `word` alone in every language, so no dictionary has a say about it.
+pub fn left_alone(word: &str) -> bool {
+    skip(&clean(word))
 }
 
 /// A word as the dictionaries spell it: straight apostrophes, none at either end.
@@ -177,7 +182,7 @@ impl EnglishSpeller {
     /// words. From `AussieDic`, which has no such marks, only proper nouns are offered.
     pub fn suggest(&self, word: &str) -> Vec<String> {
         let w = word.replace('’', "'");
-        let mut all: Vec<String> = match &self.chain {
+        let all: Vec<String> = match &self.chain {
             Chain::One(checker) => checker.suggest(&w),
             Chain::Australian { au, aussie, .. } => {
                 let mut found = au.suggest(&w);
@@ -190,20 +195,15 @@ impl EnglishSpeller {
                 found
             }
         };
-        let mut seen = HashSet::new();
-        all.retain(|s| seen.insert(s.clone()));
         let blocked = self.blocked.get_or_init(|| blocked_words(&self.dir));
-        all.into_iter()
-            .filter(|s| self.spell(s) && !is_blocked(blocked, s))
-            .take(8)
-            .collect()
+        offered(all, |s| self.spell(s), blocked)
     }
 
     /// The misspelt words of `source`, masked as `kind`. A word before a full stop is right as
     /// itself or, failing that, with the stop (an abbreviation). Suggestions come from
     /// [`Self::suggest`] when asked for, as in 2.8, since Hunspell can take a while over one.
     pub fn check(&self, source: &str, kind: DocKind) -> Vec<Lint> {
-        let prose = mask(source, kind);
+        let prose = prose_of(source, kind);
         prose_words(&prose)
             .into_iter()
             .filter(|range| {
@@ -229,6 +229,56 @@ impl EnglishSpeller {
             })
             .collect()
     }
+}
+
+/// A downloaded language's speller: its dictionary and Spectrum's supplement, by the rules English is checked by.
+/// Like [`SpellChecker`] it is `Send` but not `Sync`.
+pub struct DownloadedSpeller {
+    checker: SpellChecker,
+    blocked: HashSet<String>,
+}
+
+impl DownloadedSpeller {
+    /// Opens the dictionary in `folder`. `bundled` is the bundled dictionaries' folder, for the supplement.
+    pub(crate) fn open(folder: &Path, bundled: Option<&Path>) -> Result<Self, CheckerError> {
+        let mut checker = SpellChecker::new(
+            &folder.join("dictionary.aff"),
+            &folder.join("dictionary.dic"),
+        )?;
+        if let Some(dir) = bundled {
+            checker.add_dic(&dir.join("spectrum-extra.dic"))?;
+        }
+        Ok(Self {
+            checker,
+            blocked: bundled.map(blocked_words).unwrap_or_default(),
+        })
+    }
+
+    /// Whether `word` passes: left alone, or spelt right.
+    pub fn is_correct(&self, word: &str) -> bool {
+        let word = clean(word);
+        skip(&word) || self.checker.check(&word)
+    }
+
+    /// Up to eight suggestions, each one the dictionary accepts.
+    pub fn suggest(&self, word: &str) -> Vec<String> {
+        let found = self.checker.suggest(&word.replace('’', "'"));
+        offered(found, |s| self.checker.check(s), &self.blocked)
+    }
+}
+
+/// The first eight of `found` to offer: each once, right, and none of SCOWL's never-suggest words.
+fn offered(
+    found: Vec<String>,
+    right: impl Fn(&str) -> bool,
+    blocked: &HashSet<String>,
+) -> Vec<String> {
+    let mut seen = HashSet::new();
+    found
+        .into_iter()
+        .filter(|s| seen.insert(s.clone()) && right(s) && !is_blocked(blocked, s))
+        .take(8)
+        .collect()
 }
 
 /// SCOWL marks slurs with the never-suggest flag (`!`).
@@ -361,5 +411,29 @@ mod tests {
                 .iter()
                 .all(|l| l.source == LintSource::Spelling && l.suggestions.is_empty())
         );
+    }
+
+    /// checkers-08, checkers-09: the words beside an address with `%` in it and a name with accents are still
+    /// checked, at their own places in the source.
+    #[test]
+    fn mistakes_beside_an_address_or_an_accented_name_are_still_found() {
+        let au = EnglishSpeller::open(&dictionaries(), Dialect::EnAu).unwrap();
+        for (tex, wrong) in [
+            (
+                "研究 See \\url{https://ex.org/a%20bcd} for thier 😀 data.",
+                &["thier"][..],
+            ),
+            (
+                "The 薛定諤 Schr\\\"odinger equaton 😀 and Erd\\H{o}s\\footnote{As caf\\'e recieve.} agree wiht it.",
+                &["equaton", "recieve", "wiht"],
+            ),
+        ] {
+            let found: Vec<&str> = au
+                .check(tex, DocKind::Latex)
+                .into_iter()
+                .map(|l| &tex[l.range])
+                .collect();
+            assert_eq!(found, wrong, "{tex}");
+        }
     }
 }

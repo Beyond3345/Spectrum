@@ -4,8 +4,10 @@
 
 mod en_au;
 mod zh_cn;
+mod zh_hk;
 mod zh_tw;
 crate::area! {
+    zh_hk;
     /// A string of this area.
     pub enum Key {
         /// A prompt waiting in Zotero was cancelled.
@@ -58,6 +60,10 @@ crate::area! {
         ZoteroPickerHttp,
         /// An item no longer in the library.
         ZoteroItemGone,
+        /// An entry that couldn't go in the `.bib`.
+        CouldntWriteTo,
+        /// …: the file isn't UTF-8, so nothing is added to it. Follows `CouldntWriteTo`'s colon.
+        BibNotUtf8,
         /// Zotero didn't make the project's collection.
         ZoteroNoCollection,
         /// An item that kept changing while it was added.

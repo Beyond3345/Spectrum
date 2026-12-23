@@ -1,11 +1,12 @@
 //! Markdown: front matter, fenced and indented code, inline code, HTML, maths, URLs and link
 //! targets, images, citations and `{#attributes}` are blanked; link text and prose stay.
 
+use std::ops::Range;
 use std::sync::LazyLock;
 
 use regex::bytes::Regex;
 
-use super::latex::{SPECS, Spec, group_end};
+use super::latex::{SKIP_ENVS, SPECS, Spec, group_end};
 use super::{
     Out, at, at_line_start, find, find_byte, line_end, math_stop, paragraph_end, raw_stop,
     starts_url, url_stop,
@@ -22,7 +23,11 @@ static FRONT: LazyLock<Regex> =
 static FENCE: LazyLock<Regex> = LazyLock::new(|| re(r"\A[ \t]{0,3}(`{3,}|~{3,})"));
 static HEADING: LazyLock<Regex> = LazyLock::new(|| re(r"\A#{1,6}[ \t]+"));
 static QUOTE: LazyLock<Regex> = LazyLock::new(|| re(r"\A[ \t]{0,3}>[ \t]?"));
-static ITEM: LazyLock<Regex> = LazyLock::new(|| re(r"\A[ \t]{0,3}(?:[-*+]|\d+\.)[ \t]+"));
+static ITEM: LazyLock<Regex> = LazyLock::new(|| re(r"\A[ \t]{0,3}(?:[-*+]|\d+[.)])[ \t]+"));
+static NOTE: LazyLock<Regex> = LazyLock::new(|| re(r"\A\[\^[^\]\s]+\]:"));
+/// `* * *`, a line across the page and no list.
+static RULE: LazyLock<Regex> =
+    LazyLock::new(|| re(r"\A(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})\r?(?:\n|\z)"));
 static TAG: LazyLock<Regex> = LazyLock::new(|| re(r"\A</?[A-Za-z][^>]*>"));
 static KEY: LazyLock<Regex> = LazyLock::new(|| re(r"(?-u)\A@\w(?:[\w:.#$%&+?<>~/-]*\w)?"));
 static BRACKET_CITE: LazyLock<Regex> = LazyLock::new(|| re(r"\A\[[^\]]*@[^\]]*\]"));
@@ -76,13 +81,38 @@ fn word_before(s: &[u8], i: usize) -> bool {
         .is_some_and(|c| c.is_alphanumeric() || c == '_')
 }
 
+/// Whether the `*`, `_` or `~` at `i` is one of a run that sets text off (`*so*`, `__so__`, `~~so~~`): not one with
+/// space on both sides, as in 2 * 3, nor a lone `~` or a `_` inside a name.
+fn emphasis_stop(s: &[u8], i: usize) -> Option<usize> {
+    let ch = s[i];
+    let stop = i + s[i..].iter().take_while(|&&b| b == ch).count();
+    let before = i > 0 && !s[i - 1].is_ascii_whitespace();
+    let after = stop < s.len() && !s[stop].is_ascii_whitespace();
+    let letter_after = s
+        .get(stop)
+        .is_some_and(|b| b.is_ascii_alphanumeric() || *b >= 0x80);
+    let marks = match ch {
+        b'_' => !(word_before(s, i) && letter_after),
+        b'~' => stop - i == 2,
+        _ => true,
+    };
+    ((before || after) && marks).then_some(stop)
+}
+
 /// What a line-start construct at `i` blanks, and where scanning goes on; None when there is none.
 fn line_start(s: &[u8], i: usize) -> Option<(usize, usize)> {
     let rest = &s[i..];
     if let Some(fence) = FENCE.captures(rest) {
         let run = fence.get(1)?.as_bytes();
+        // in a list item it closes as far in as it opened
+        let deep = s[..i]
+            .iter()
+            .rev()
+            .take_while(|&&b| b == b' ' || b == b'\t')
+            .count()
+            + 3;
         let close = re(&format!(
-            r"(?m)^[ \t]{{0,3}}{}{{{},}}[ \t]*$",
+            r"(?m)^[ \t]{{0,{deep}}}{}{{{},}}[ \t]*$",
             regex::escape(&char::from(run[0]).to_string()),
             run.len()
         ));
@@ -91,14 +121,81 @@ fn line_start(s: &[u8], i: usize) -> Option<(usize, usize)> {
             .map_or(s.len(), |m| m.end());
         return Some((stop, stop));
     }
-    if rest.len() >= 4 && rest[..4].iter().all(|&b| b == b' ' || b == b'\t') {
-        let stop = line_end(s, i);
-        return Some((stop, stop));
-    }
     [&*HEADING, &*QUOTE, &*ITEM]
         .into_iter()
         .find_map(|r| r.find(rest))
         .map(|m| (i + m.end(), i + m.end()))
+}
+
+static BLOCK: LazyLock<regex::Regex> = LazyLock::new(|| {
+    regex::Regex::new(r"(?m)^[ \t]*(?:#{1,6}[ \t].*\n?|(?:[-*+]|\d+[.)])[ \t]|\|)")
+        .unwrap_or_else(|_| super::never())
+});
+
+/// `run` cut where a list item or a table's row starts and round a heading: each is read on its own, or the end of
+/// one would be a sentence with the start of the next.
+pub(crate) fn blocks(source: &str, run: &Range<usize>) -> Vec<Range<usize>> {
+    let mut cuts = vec![run.start];
+    for m in BLOCK.find_iter(&source[run.clone()]) {
+        cuts.push(run.start + m.start());
+        if m.as_str().trim_start().starts_with('#') {
+            cuts.push(run.start + m.end());
+        }
+    }
+    cuts.push(run.end);
+    cuts.dedup();
+    cuts.windows(2).map(|w| w[0]..w[1]).collect()
+}
+
+/// The list items open where the scan is, which decide whether an indented line is code or text in one of them.
+#[derive(Default)]
+struct Lists {
+    /// The column each open item's text starts at, outermost first.
+    open: Vec<usize>,
+}
+
+impl Lists {
+    /// Whether the line starting at `i` is indented code: four columns further in than the item it is in, after a
+    /// blank line, a heading, or a line with nothing left to read (more code, a comment).
+    fn code_line(&mut self, s: &[u8], i: usize, out: &Out) -> bool {
+        let end = line_end(s, i);
+        let mut column = 0;
+        let mut text = i;
+        while text < end && matches!(s[text], b' ' | b'\t') {
+            column = if s[text] == b'\t' {
+                (column / 4 + 1) * 4
+            } else {
+                column + 1
+            };
+            text += 1;
+        }
+        if s[text..end].iter().all(u8::is_ascii_whitespace) {
+            return false;
+        }
+        let before = s[..i.saturating_sub(1)]
+            .iter()
+            .rposition(|&b| b == b'\n')
+            .map_or(0, |n| n + 1);
+        let blank = |line: &[u8]| line.iter().all(u8::is_ascii_whitespace);
+        let ends_paragraph =
+            i == 0 || blank(&out.0[before..i]) || HEADING.is_match(s[before..i].trim_ascii_start());
+        let rest = &s[text..];
+        let item = ITEM.find(rest).filter(|_| !RULE.is_match(rest));
+        if ends_paragraph || item.is_some() || HEADING.is_match(rest) {
+            while self.open.last().is_some_and(|&at| at > column) {
+                self.open.pop();
+            }
+        }
+        let far = column - self.open.last().map_or(0, |&at| at.min(column)) >= 4;
+        if !far {
+            if let Some(item) = item {
+                self.open.push(column + item.end());
+            } else if NOTE.is_match(rest) {
+                self.open.push(column + 4);
+            }
+        }
+        far && ends_paragraph
+    }
 }
 
 pub(super) fn mask(source: &str) -> String {
@@ -110,7 +207,14 @@ pub(super) fn mask(source: &str) -> String {
         out.blank(0, front.end());
         i = front.end();
     }
+    let mut lists = Lists::default();
     while i < n {
+        if (i == 0 || s[i - 1] == b'\n') && lists.code_line(s, i, &out) {
+            let stop = line_end(s, i);
+            out.blank(i, stop);
+            i = stop;
+            continue;
+        }
         if at_line_start(s, i)
             && let Some((stop, next)) = line_start(s, i)
         {
@@ -134,6 +238,12 @@ pub(super) fn mask(source: &str) -> String {
             } else {
                 i += if at(s, i + 1) == b'$' { 2 } else { 1 };
             }
+        } else if let Some(stop) = matches!(ch, b'*' | b'_' | b'~')
+            .then(|| emphasis_stop(s, i))
+            .flatten()
+        {
+            out.blank(i, stop);
+            i = stop;
         } else if rest.starts_with(b"<!--") {
             let stop = find(s, b"-->", i + 4).map_or(n, |c| c + 3);
             out.blank(i, stop);
@@ -177,6 +287,17 @@ pub(super) fn mask(source: &str) -> String {
                     .map(|m| std::str::from_utf8(m.as_bytes()).unwrap_or_default())
                     .unwrap_or_default();
                 let mut stop = i + command.get(0).map_or(1, |m| m.end());
+                if (name == "begin" || name == "end")
+                    && at(s, stop) == b'{'
+                    && let Some(end) = group_end(s, stop)
+                {
+                    let env = String::from_utf8_lossy(&s[stop + 1..end - 1]).into_owned();
+                    stop = end;
+                    if name == "begin" && SKIP_ENVS.contains(&env) {
+                        let close = format!("\\end{{{env}}}");
+                        stop = find(s, close.as_bytes(), end).map_or(end, |c| c + close.len());
+                    }
+                }
                 if matches!(SPECS.get(name), Some(Spec::Keys)) {
                     while matches!(at(s, stop), b'{' | b'[') {
                         let Some(end) = group_end(s, stop) else { break };

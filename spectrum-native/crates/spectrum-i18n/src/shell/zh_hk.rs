@@ -81,6 +81,45 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::CmUseForAll => Some("套用到所有項目"),
         Key::CmTrust => Some("信任此項目"),
         Key::CmTrustTitle => Some("要信任這個項目嗎？"),
+        Key::RefsNotUpdatedDetail => {
+            Some("{detail} 還原「Before updating references」檢查點即可取消這次移動。")
+        }
+        Key::UnfitInside => {
+            Some("其中的「{name}」：這個名稱無法在 Windows 或同步軟件中使用。請改用其他名稱。")
+        }
+        Key::DeleteFolderTop => {
+            Some("其中的資料夾會移到最上層，項目仍會留在「所有項目」中。不會刪除任何項目。")
+        }
+        Key::RestoreTemplateDetail => {
+            Some("你對它所做的變更會被 Spectrum 內附的原始範本取代。已用它建立的項目不會改變。")
+        }
+        Key::SignInGithubDetail => Some(
+            "你的項目會透過 GitHub 在你的電腦之間同步。請先登入，再從項目的 ··· 選單或「工具 › GitHub」標籤頁備份項目。",
+        ),
+        Key::NoGithubProjectsDetail => Some(
+            "從項目的 ··· 選單選擇「與 GitHub 同步」，即可將它備份到私人存放庫，讓你的其他電腦找到它。",
+        ),
+        Key::LicenceNote => Some(
+            "{licence} · 這個授權與 MIT 不兼容。分享或發布以此範本建立的項目前，請先閱讀其條款。",
+        ),
+        Key::StillOpenLeaving => {
+            Some("{files}\n\n你的工作仍保持開啟。離開項目前請再儲存一次，或將它複製到安全的地方。")
+        }
+        Key::TectonicBuiltIn => {
+            Some("未安裝 TeX：由內置的 Tectonic 編譯，每個套件會在第一次需要時下載。")
+        }
+        Key::ModelsProvidersText => Some(
+            "供助理、自動完成與參考文獻使用的 API 金鑰（OpenAI、Claude、Gemini、DeepSeek⋯）或本地 Ollama 模型。",
+        ),
+        Key::DiskChangedDetail => Some(
+            "這裡有尚未儲存的變更，因此在你選擇之前不會儲存。「保留我的」會先將磁碟上的內容存成檢查點；「使用他們的」可以還原。",
+        ),
+        Key::ImportedTidyDetail => {
+            Some("它會讓項目可以編譯，並清除匯入時留下的內容。每項變更都由你審閱。")
+        }
+        Key::CmTrustMessage => Some(
+            "它的 LaTeX 編譯將不受限制並啟用完整的 shell escape，文件及其套件可以在這台電腦上執行程式。請只信任屬於你或你已檢查過的項目。",
+        ),
         _ => None,
     }
 }

@@ -23,7 +23,7 @@ parallel-cli search "CRISPR sickle cell disease clinical trials treatment" \
   --json --max-results 10 --excerpt-max-chars-total 27000 \
   -o sources/litreview_crispr_scd-general.json
 
-# 3. Search specialized databases using appropriate skills
+# 3. Search specialized databases with the paper-lookup skill
 # - Use PubMed E-utilities and bioRxiv/medRxiv search or date-metadata APIs
 # - Use direct API access for arXiv, Semantic Scholar
 # - Save all pages and counts; document any API caps or failed requests

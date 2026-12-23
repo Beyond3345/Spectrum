@@ -7,6 +7,8 @@ mod latex;
 mod markdown;
 mod typst;
 
+pub(crate) use markdown::blocks as markdown_blocks;
+
 use std::ops::Range;
 use std::sync::LazyLock;
 
@@ -17,10 +19,18 @@ use crate::DocKind;
 /// `source` with its markup blanked, the same length in bytes. Plain text comes back unchanged.
 pub fn mask(source: &str, kind: DocKind) -> String {
     match kind {
-        DocKind::Latex => latex::mask(source),
+        DocKind::Latex => latex::mask(source, false),
         DocKind::Typst => typst::mask(source),
         DocKind::Markdown => markdown::mask(source),
         DocKind::Plain => source.to_owned(),
+    }
+}
+
+/// [`mask`] for the checkers: a word they can't read, as LaTeX's `Schr\"odinger`, is one `x` too, like a formula.
+pub(crate) fn prose_of(source: &str, kind: DocKind) -> String {
+    match kind {
+        DocKind::Latex => latex::mask(source, true),
+        _ => mask(source, kind),
     }
 }
 
@@ -31,9 +41,37 @@ const LETTER: &str =
 static WORD: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(&format!("{LETTER}(?:['’]{LETTER})*")).unwrap_or_else(|_| never()));
 
+static LETTERS: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(&format!(r"\A{LETTER}")).unwrap_or_else(|_| never()));
+
+/// Index just past the letters at `i`, or `i` when there's none.
+fn letters_end(source: &str, i: usize) -> usize {
+    let found = source.get(i..).and_then(|rest| LETTERS.find(rest));
+    i + found.map_or(0, |m| m.end())
+}
+
 /// The words of masked prose for the spell checker, as byte ranges (an apostrophe joins letters).
 pub fn prose_words(masked: &str) -> Vec<Range<usize>> {
     WORD.find_iter(masked).map(|m| m.range()).collect()
+}
+
+/// [`prose_words`], with the words a character of `joiners` stands between made one, as a language's dictionary
+/// writes them (its WORDCHARS: Catalan's `col·legi`, German's `Herz-Lungen`).
+pub fn joined_words(masked: &str, joiners: &str) -> Vec<Range<usize>> {
+    let mut out: Vec<Range<usize>> = Vec::new();
+    for word in prose_words(masked) {
+        if let Some(last) = out.last_mut() {
+            let mut between = masked[last.end..word.start].chars();
+            if let (Some(c), None) = (between.next(), between.next())
+                && joiners.contains(c)
+            {
+                last.end = word.end;
+                continue;
+            }
+        }
+        out.push(word);
+    }
+    out
 }
 
 static PARAGRAPH_BREAK: LazyLock<Regex> =
@@ -235,6 +273,102 @@ mod tests {
             .collect()
     }
 
+    /// checkers-08, from the 3.1 audit.
+    #[test]
+    fn a_percent_sign_in_an_address_hides_nothing() {
+        for (source, kept) in [
+            (
+                "See \\url{https://ex.org/a%20bcd} for thier data 研究 😀 here.\nMore} text.",
+                &["See", "for", "thier", "data", "here", "More", "text"][..],
+            ),
+            (
+                "An \\href{https://ex.org/a%20bcd}{owne} page and \\nolinkurl{x%20y} too.",
+                &["An", "owne", "page", "and", "too"],
+            ),
+            (
+                "Text\\footnote{See \\url{https://ex.org/a%20b} thier.} goes on.",
+                &["Text", "See", "thier", "goes", "on"],
+            ),
+            (
+                "\\author{A \\href{https://ex.org/a%20b}{B} zzz} goes on.",
+                &["goes", "on"],
+            ),
+            (
+                "A \\url{https://ex.org/a\\%20b} and % a comment} here\nthier end.",
+                &["A", "and", "thier", "end"],
+            ),
+            // a comment elsewhere still hides the brace in it
+            (
+                "\\emph{one % two }\nthree} four \\path{a%b} five",
+                &["one", "three", "four", "five"],
+            ),
+        ] {
+            let masked = mask(source, DocKind::Latex);
+            same_shape(source, &masked);
+            assert_eq!(seen(source, DocKind::Latex), kept, "{source}");
+        }
+        assert_eq!(
+            seen(
+                "See \\url{https://ex.org/a%20bcd} for thier data.",
+                DocKind::Markdown
+            ),
+            ["See", "for", "thier", "data"]
+        );
+    }
+
+    /// checkers-09, from the 3.1 audit: a word with an accent command in it is one the checkers can't read, so
+    /// it is left out whole, and the words beside it are read.
+    #[test]
+    fn a_word_with_latex_accents_is_left_out_whole() {
+        for word in [
+            "Schr\\\"odinger",
+            "Schr\\\"{o}dinger",
+            "Schr{\\\"o}dinger",
+            "Schr{\\\"{o}}dinger",
+            "Erd\\H{o}s",
+            "Erd{\\H o}s",
+            "caf\\'e",
+            "Poincar\\'e's",
+            "na\\\"{\\i}ve",
+            "na\\\"\\i ve",
+            "\\v{C}ech",
+            "Fran\\c{c}ois",
+            "Fran\\c cois",
+            "S{\\o}ren",
+            "S\\o ren",
+            "\\O{}rsted",
+            "\\AA ngstr\\\"om",
+            "stra\\ss e",
+            "l'\\'ecole",
+            "\\'Et\\'e",
+            "co\\-op",
+            "Łuk\\'aszé",
+        ] {
+            let source = format!("研究 thier {word} owne 😀 {{\\bf {word}, bothh}} end.");
+            let masked = prose_of(&source, DocKind::Latex);
+            same_shape(&source, &masked);
+            let read: Vec<&str> = prose_words(&masked)
+                .into_iter()
+                .filter(|r| r.len() > 1) // the x in place of the word
+                .map(|r| &source[r])
+                .collect();
+            assert_eq!(read, ["thier", "owne", "bothh", "end"], "{word}");
+        }
+        for (source, kept) in [
+            (
+                "a\\~{}b and 5\\,cm or R\\&D {word}s",
+                "a b and cm or R D word s",
+            ),
+            (
+                "First \\= Second and \\d{key} thing",
+                "First Second and thing",
+            ),
+        ] {
+            let prose = prose_of(source, DocKind::Latex);
+            assert_eq!(words(&prose).join(" "), kept, "{source}");
+        }
+    }
+
     /// checkers-04, from the 3.1 audit.
     #[test]
     fn a_half_open_interval_or_a_quote_in_a_comment_hides_only_its_own_call() {
@@ -258,6 +392,47 @@ mod tests {
             DocKind::Markdown,
         );
         assert!(words.ends_with(&["The", "rest", "is", "read"]), "{words:?}");
+    }
+
+    /// checkers-14, from the 3.1 audit.
+    #[test]
+    fn nested_markdown_lists_are_prose_and_indented_code_is_not() {
+        for (source, kept) in [
+            (
+                "- one\n    - nested itemm 研究\n        - deeper itemm\n\n          more of it\n\nAfter.\n",
+                "one nested itemm deeper itemm more of it After",
+            ),
+            (
+                "1. first\n\n    its second paragraf 😀\n\n2) second\n\n   more\n\n        a_code line\n\nAfter.\n",
+                "first its second paragraf second more After",
+            ),
+            (
+                "- item\n\n      code in it\n\n      more code\n\n  text\n\n    # Heading\n",
+                "item text Heading",
+            ),
+            (
+                "- item\n\n    ```\n    code in it\n\n    ```\n\n    text after\n\nAfter.\n",
+                "item text after After",
+            ),
+            (
+                "Text.\n\n    code one\n\n    code two\n    - code\nText\n    goes on.\n\n\tcode\n",
+                "Text Text goes on",
+            ),
+            ("- item\n\nText.\n\n    code\n", "item Text"),
+            ("* * *\n\n    code\n\n# Heading\n    code\n", "Heading"),
+            (
+                "A note.[^1]\n\n[^1]: The note.\n\n    More of it.\n",
+                "A note The note More of it",
+            ),
+        ] {
+            let masked = mask(source, DocKind::Markdown);
+            same_shape(source, &masked);
+            assert_eq!(
+                seen(source, DocKind::Markdown).join(" "),
+                kept,
+                "{source}{masked}"
+            );
+        }
     }
 
     /// checkers-06, from the 3.1 audit.

@@ -877,6 +877,12 @@ fn every_latex_template_compiles_offline_with_tectonic() {
             .arg(dir.path())
             .arg(&t.main_file)
             .current_dir(dir.path());
+        // as Spectrum does in every compile
+        let fonts = cjk_fonts();
+        if let Some(fonts) = &fonts {
+            run.arg("-Z")
+                .arg(format!("search-path={}", fonts.display()));
+        }
         if let Some((biber, cache)) = &biber {
             let path = std::env::var_os("PATH").unwrap_or_default();
             let dirs = biber
@@ -915,6 +921,15 @@ fn every_latex_template_compiles_offline_with_tectonic() {
         let missing = log
             .lines()
             .find(|l| l.starts_with("Missing character") && !l.contains("nullfont"));
+        // content-09, from the 3.1 audit: the same font on every computer
+        let own_font = match t.id.as_str() {
+            "zh-cn-slides" => "[NotoSansSC-Regular.otf]",
+            id if id.starts_with("zh-cn") => "[NotoSerifSC-Regular.otf]",
+            _ => "",
+        };
+        if fonts.is_some() && !log.contains(own_font) {
+            return Err(Outcome::Failed(format!("not printed in {own_font}")));
+        }
         if !output.status.success()
             || !dir.path().join(stem.with_extension("pdf")).is_file()
             || undefined.is_some()

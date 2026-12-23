@@ -25,7 +25,7 @@ Literature reviews follow a structured, multi-phase workflow:
    - List synonyms, abbreviations, and related terms for each concept
    - Plan Boolean operators (AND, OR, NOT) to combine terms
    - Select complementary bibliographic databases and registries appropriate to the question
-   - **Optionally use parallel-web (`parallel-cli search`) for initial scoping** to quickly gauge the landscape before formal database searches
+   - **Optionally use web search (`parallel-cli search`, if it is installed) for initial scoping** to quickly gauge the landscape before formal database searches
 
 4. **Set Inclusion/Exclusion Criteria**:
    - Date range (e.g., the explicitly historical interval 2015-2024)
@@ -40,7 +40,7 @@ Literature reviews follow a structured, multi-phase workflow:
 
    Select bibliographic databases and registries appropriate for the domain. Use optional web search for scoping and supplementary discovery; record it separately from database exports.
 
-   **Supplementary web discovery (parallel-web):**
+   **Supplementary web discovery (`parallel-cli`, if it is installed):**
    - Use `parallel-cli search` with academic domain filtering for broad scholarly coverage
    - Consider academic-focused and general searches; ranked samples do not guarantee complete retrieval
    ```bash

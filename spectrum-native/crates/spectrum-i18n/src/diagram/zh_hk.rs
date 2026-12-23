@@ -13,6 +13,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::TablesListed => {
             Some("項目中 TeX、Typst、Markdown、CSV 和 TSV 檔案裡的表格會列在這裡。")
         }
+        Key::DataFileGone => Some("項目中沒有 {file}，因此沒有畫在這裡"),
         _ => None,
     }
 }

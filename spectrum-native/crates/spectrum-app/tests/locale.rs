@@ -304,3 +304,42 @@ fn why_the_default_apps_didnt_change_is_told_in_the_uis_language() {
         ]
     );
 }
+
+/// B-322: nothing is added to a `.bib` that isn't UTF-8, and the Add list says why in words the user reads.
+#[test]
+fn why_nothing_was_added_to_a_latin_1_bib_is_told_in_the_uis_language() {
+    use spectrum_references::{ReadyEntry, append_entries};
+
+    let _one = LANGUAGE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let dir = tempfile::tempdir().unwrap();
+    let latin1: &[u8] =
+        b"@book{Muller1999,\n  author = {M\xFCller, J\xF6rg},\n  year = {1999}\n}\n";
+    std::fs::write(dir.path().join("old.bib"), latin1).unwrap();
+    std::fs::write(dir.path().join("main.tex"), "\\bibliography{old}\n").unwrap();
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let said = [Locale::ZhTw, Locale::ZhHk, Locale::ZhCn, Locale::EnAu].map(|locale| {
+        spectrum_core::set_notice_locale(locale);
+        let entry = ReadyEntry {
+            input: "Knuth".into(),
+            bibtex: "@book{Knuth1984,\n  title = {The TeXbook},\n  year = {1984}\n}".into(),
+            key: "Knuth1984".into(),
+            error: String::new(),
+        };
+        let done = runtime
+            .block_on(append_entries(dir.path(), "old.bib", vec![entry]))
+            .unwrap();
+        done.results[0].message.clone()
+    });
+    assert_eq!(
+        said,
+        [
+            "無法寫入 old.bib：它不是以 UTF-8 儲存（較舊的檔案常是 Latin-1），因此沒有加入任何內容。請先將它轉換為 UTF-8。",
+            "無法寫入 old.bib：它不是以 UTF-8 儲存（較舊的檔案常是 Latin-1），因此沒有加入任何內容。請先將它轉換為 UTF-8。",
+            "无法写入 old.bib：它不是以 UTF-8 保存的（较旧的文件常是 Latin-1），因此没有添加任何内容。请先将它转换为 UTF-8。",
+            "Couldn’t write to old.bib: it isn’t saved as UTF-8 (older files are often Latin-1), so nothing was added. Convert it to UTF-8 first.",
+        ]
+    );
+    assert_eq!(std::fs::read(dir.path().join("old.bib")).unwrap(), latin1);
+}

@@ -22,8 +22,8 @@ pub use languagetool::{
     LanguageTool, LanguageToolOptions, LocalServer, ServerError, languagetool_on,
     set_languagetool_on,
 };
-pub use masking::{mask, prose_words};
-pub use spelling::EnglishSpeller;
+pub use masking::{joined_words, mask, prose_words};
+pub use spelling::{DownloadedSpeller, EnglishSpeller, left_alone};
 
 /// Which checker found a [`Lint`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

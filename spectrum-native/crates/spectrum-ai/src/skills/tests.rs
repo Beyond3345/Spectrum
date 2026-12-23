@@ -129,6 +129,55 @@ fn switches_for_every_project_and_one_project() {
     );
 }
 
+/// content-06 to content-08, from the 3.1 audit. A record of what was once deleted may name it.
+#[test]
+fn bundled_skills_name_only_what_ships() {
+    fn files(dir: &Path, out: &mut Vec<PathBuf>) {
+        for entry in std::fs::read_dir(dir).expect("folder").flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                files(&path, out);
+            } else if path.extension().is_some_and(|e| e == "md" || e == "py") {
+                out.push(path);
+            }
+        }
+    }
+    let named = regex::Regex::new(
+        r"(?:^|[^\w./-])((?:skills/[\w-]+/)?(?:scripts|references|assets)/[\w./-]*\w\.\w+)",
+    )
+    .expect("pattern");
+    let not_ours = regex::Regex::new(
+        r"(?i)generate_schematic|generate_slide_image|scientific-schematics|research-lookup|parallel-web skill|openrouter_api|Template transfer ›|Spectrum does not compile with it",
+    )
+    .expect("pattern");
+    let (mut wrong, mut checked) = (Vec::new(), 0);
+    for skill in std::fs::read_dir(seed()).expect("skills").flatten() {
+        if !skill.path().is_dir() {
+            continue;
+        }
+        let mut list = Vec::new();
+        files(&skill.path(), &mut list);
+        for file in list {
+            if file.ends_with("references/security_validation.md") {
+                continue;
+            }
+            let text = std::fs::read_to_string(&file).expect("text");
+            for m in not_ours.find_iter(&text) {
+                wrong.push(format!("{}: {}", file.display(), m.as_str()));
+            }
+            for path in named.captures_iter(&text).map(|c| c[1].to_owned()) {
+                checked += 1;
+                let beside = file.parent().expect("folder").join(&path);
+                if !skill.path().join(&path).exists() && !beside.exists() {
+                    wrong.push(format!("{}: {path}", file.display()));
+                }
+            }
+        }
+    }
+    assert!(checked > 100, "{checked}");
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
 #[test]
 fn own_skills_create_duplicate_edit_delete() {
     let dir = tempfile::tempdir().expect("temp");

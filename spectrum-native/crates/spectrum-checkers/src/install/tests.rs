@@ -112,8 +112,8 @@ async fn a_dictionary_installs_only_after_its_checksums_and_self_test() {
         dictionary_state(data.path(), &good),
         DictionaryState::Downloaded
     );
-    let speller = open_dictionary(data.path(), "xx").unwrap();
-    assert!(speller.check("world") && !speller.check("wrold"));
+    let speller = open_dictionary(data.path(), "xx", None).unwrap();
+    assert!(speller.is_correct("world") && !speller.is_correct("wrold"));
     // a second install replaces the first in place
     install_dictionary(data.path(), &good, &cancel)
         .await
@@ -145,6 +145,23 @@ async fn a_cancelled_download_installs_nothing() {
         dictionary_state(data.path(), &good),
         DictionaryState::Available
     );
+}
+
+/// checkers-13, from the 3.1 audit.
+#[test]
+fn removing_unused_dictionaries_leaves_a_download_under_way_alone() {
+    let data = tempfile::tempdir().unwrap();
+    let root = downloads_dir(data.path());
+    let running = Part(root.join(format!("de.part-{}", unique())));
+    // what a run of Spectrum that has ended left behind
+    let stale = root.join("fr.part-1-abc");
+    for folder in [&running.0, &stale, &root.join("it"), &root.join("pt-PT")] {
+        std::fs::create_dir_all(folder).unwrap();
+        std::fs::write(folder.join("dictionary.aff"), "SET UTF-8\n").unwrap();
+    }
+    assert_eq!(prune_dictionaries(data.path(), &["pt-PT".into()]), ["it"]);
+    assert!(running.0.join("dictionary.aff").is_file());
+    assert!(!stale.exists() && root.join("pt-PT").is_dir());
 }
 
 #[test]
