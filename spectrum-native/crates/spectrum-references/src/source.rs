@@ -9,6 +9,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
+use spectrum_core::notices::references::Key as K;
 
 use crate::bibtex::BibEntry;
 use crate::claims::{ClaimRow, Rating, ReadIn};
@@ -630,7 +631,7 @@ pub fn write_claim(root: &Path, row: &ClaimRow) -> Result<(), RefError> {
     let text = serde_json::to_string_pretty(row)
         .map_err(|e| RefError::Invalid(format!("The claim couldn’t be written: {e}")))?;
     if let Some(dir) = file.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| RefError::io("create", dir, e))?;
+        std::fs::create_dir_all(dir).map_err(|e| RefError::io(K::CouldntCreateFile, dir, e))?;
     }
     Ok(spectrum_core::write_atomic(&file, text.as_bytes())?)
 }

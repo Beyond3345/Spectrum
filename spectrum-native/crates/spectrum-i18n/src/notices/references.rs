@@ -74,5 +74,185 @@ crate::area! {
         ZoteroDidntTakeOne,
         /// A sync with entries refused.
         ZoteroDidntTake,
+        /// Two sentences, one after the other.
+        JoinSentences,
+        /// A file or folder that couldn't be made; `why` is the system's words.
+        CouldntCreateFile,
+        /// A file that couldn't be written.
+        CouldntSaveFile,
+        /// A file that couldn't be deleted.
+        CouldntDeleteFile,
+        /// A file that couldn't be opened.
+        CouldntOpenFile,
+        /// A service that took too long.
+        HostTooSlow,
+        /// A service that couldn't be reached.
+        HostUnreachable,
+        /// …when its name isn't known.
+        ServiceUnreachable,
+        /// A service's HTTP error.
+        HostReturned,
+        /// …with its own words.
+        HostReturnedSaid,
+        /// A service refusing for now.
+        HostLimiting,
+        /// An answer that isn't what the service says it sends.
+        HostUnreadable,
+        /// A link that redirects to something other than http.
+        RedirectNotWeb,
+        /// A link that keeps redirecting.
+        RedirectTooMany,
+        /// A link that isn't a web address.
+        LinkNotHttp,
+        /// A link that would send a password.
+        LinkHasPassword,
+        /// A link to this computer or the network it is on.
+        LinkIsLocal,
+        /// A site that answers programs with a check for people.
+        PageRefused,
+        /// A DOI no registry has.
+        NoRecordForDoi,
+        /// A DOI lookup that failed.
+        DoiHttp,
+        /// An arXiv lookup that failed.
+        ArxivHttp,
+        /// An arXiv ID arXiv doesn't have.
+        NoArxivPaper,
+        /// A page that answered with an error.
+        LinkHttp,
+        /// A link to a file, not a page.
+        LinkNotAPage,
+        /// A page with nothing to cite in it.
+        PageNoCitation,
+        /// …nor a search with anything about it.
+        PageNoCitationFor,
+        /// A Crossref search that failed.
+        CrossrefHttp,
+        /// A search with no results.
+        NoWorks,
+        /// A book search that failed.
+        BookHttp,
+        /// An ISBN no catalogue has.
+        NoBook,
+        /// An editions lookup for something else.
+        NotOpenLibrary,
+        /// An arXiv search that failed.
+        ArxivSearchHttp,
+        /// The Add list: the work is in a `.bib` already.
+        AlreadyIn,
+        /// The Add list: more than one candidate.
+        ChooseWork,
+        /// A `.bib` path that isn't one of the project's.
+        BibNotValid,
+        /// The Add list: BibTeX that doesn't parse.
+        EntryUnreadable,
+        /// Add with nothing typed.
+        PasteSomething,
+        /// The Add list: more than one go takes.
+        OnlyFirst,
+        /// A lookup of plain words.
+        NotAnIdentifier,
+        /// The Add list: an entry typed by hand.
+        NewEntry,
+        /// Where a record came from.
+        SourceWebPage,
+        /// Where a record came from.
+        SourceBibtex,
+        /// Where a record came from.
+        SourceRis,
+        /// An entry's key.
+        KeyCharacters,
+        /// An entry's key.
+        KeyTaken,
+        /// An entry's type.
+        ChooseKind,
+        /// An entry's field.
+        NotAField,
+        /// An entry's field.
+        FieldTooLong,
+        /// An entry's field.
+        BraceUnmatched,
+        /// An entry's title.
+        NeedsTitle,
+        /// A search connection with no key.
+        NeedsKey,
+        /// A Research source with no key.
+        SourceNeedsKey,
+        /// A search connection of another version.
+        UnknownProvider,
+        /// A Research source of another version.
+        UnknownSource,
+        /// A search connection that gave nothing.
+        NoUsableResults,
+        /// A search with no connection.
+        SetUpSearch,
+        /// The DDGS search.
+        DdgsTooSlow,
+        /// The DDGS search; `python` is the program's path.
+        DdgsNoPython,
+        /// The DDGS search.
+        DdgsCouldntRun,
+        /// The DDGS search: its Python package.
+        DdgsMissing,
+        /// The DDGS search.
+        DdgsNothing,
+        /// The DDGS search, with its words.
+        DdgsFailed,
+        /// …when it said nothing.
+        DdgsNoAnswer,
+        /// Find citations with nothing selected.
+        SelectText,
+        /// Find citations: the model's part failed.
+        SuggestPlain,
+        /// Find citations: the search connections failed.
+        SuggestOpenAlex,
+        /// A question to the model.
+        ModelTooSlow,
+        /// The model's sorting of results.
+        ModelUnreadable,
+        /// Sorting results without a model.
+        SortNeedsModel,
+        /// A research session that isn't there.
+        SessionGone,
+        /// A result that isn't in its session.
+        ResultGone,
+        /// A research question.
+        QuestionLength,
+        /// Adding a result that names nothing.
+        ResultNoId,
+        /// Get PDF.
+        PdfNeedsEmail,
+        /// Get PDF.
+        PdfNone,
+        /// Get PDF.
+        PdfNotDownloadable,
+        /// A key no item has.
+        NotInZotero,
+        /// The citation standard set; `way` is the packages and style.
+        SwitchNow,
+        /// …when nothing changed.
+        SwitchAlready,
+        /// The old standard's commands that went.
+        SwitchTookOut,
+        /// `way`: biblatex.
+        SwitchBiblatex,
+        /// `way`: natbib.
+        SwitchBibtex,
+        /// `way`: a Typst style.
+        SwitchTypst,
+        /// A biblatex command with no natbib equal.
+        SwitchByHandOne,
+        /// …more than one.
+        SwitchByHand,
+        /// The citation commands of included files.
+        SwitchInParts,
+        /// MLA with BibTeX.
+        StyleNoBibtex,
+        /// A bibliography set up in an included file.
+        SetupElsewhere,
+        /// BibLaTeX for a class that loads natbib.
+        NatbibLoaded,
+        /// A class whose citation style is fixed.
+        ClassOwnStyle,
     }
 }

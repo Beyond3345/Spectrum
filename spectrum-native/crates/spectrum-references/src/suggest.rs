@@ -6,6 +6,9 @@
 use std::time::Duration;
 
 use serde_json::{Value, json};
+use spectrum_core::notice_fill;
+use spectrum_core::notice_text;
+use spectrum_core::notices::references::Key as K;
 
 use crate::ai::{DATA_RULE, Model, extract_json, untrusted};
 use crate::csl::{Record, summary_of};
@@ -103,9 +106,7 @@ pub async fn suggest_citations(
 ) -> Result<Suggested, RefError> {
     let passage: String = passage.trim().chars().take(4000).collect();
     if passage.is_empty() {
-        return Err(RefError::Invalid(
-            "Select some text in the editor first.".into(),
-        ));
+        return Err(RefError::Invalid(notice_text(K::SelectText).into()));
     }
     let limit = max.clamp(1, 10);
     let model = model.filter(|m| m.configured());
@@ -209,13 +210,8 @@ pub async fn suggest_citations(
         }
     }
     let notes: Vec<String> = [
-        failure.map(|f| {
-            format!(
-                "The model couldn’t be asked, so these are a plain search of the passage’s words, unranked. {f}"
-            )
-        }),
-        search_failure
-            .map(|e| format!("Your search connections gave nothing, so OpenAlex was searched. {e}")),
+        failure.map(|f| notice_fill(K::SuggestPlain, &[("why", &f)])),
+        search_failure.map(|e| notice_fill(K::SuggestOpenAlex, &[("why", &e)])),
     ]
     .into_iter()
     .flatten()

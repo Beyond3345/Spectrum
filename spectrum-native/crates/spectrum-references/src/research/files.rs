@@ -11,6 +11,8 @@ use super::{ResearchResult, ResearchSession, get_session};
 use crate::csl::{Record, base_key, parse_name};
 use crate::error::RefError;
 use crate::http::{Http, encode_component, encode_doi};
+use spectrum_core::notice_text;
+use spectrum_core::notices::references::Key as K;
 
 const MAX_PDF: usize = 50 * 1024 * 1024;
 const PDF_TIMEOUT: Duration = Duration::from_secs(180);
@@ -111,7 +113,7 @@ fn find(session: &ResearchSession, rid: &str) -> Result<usize, RefError> {
         .results
         .iter()
         .position(|r| r.id == rid)
-        .ok_or_else(|| RefError::NotFound("That result isn’t in this session.".into()))
+        .ok_or_else(|| RefError::NotFound(notice_text(K::ResultGone).into()))
 }
 
 /// The result's file, made by `make(path, result, session)` (which writes only a file that isn't there, returning
@@ -128,7 +130,7 @@ async fn keep_file(
     let ix = find(&session, rid)?;
     let (folder, ext) = kind.folder();
     let dir = root.join(folder);
-    std::fs::create_dir_all(&dir).map_err(|e| RefError::io("create", &dir, e))?;
+    std::fs::create_dir_all(&dir).map_err(|e| RefError::io(K::CouldntCreateFile, &dir, e))?;
     let r = session.results[ix].clone();
     let kept = kind.of(&r).to_owned();
     if !kept.is_empty() {
@@ -185,9 +187,9 @@ fn write_new(path: &Path, bytes: &[u8]) -> Result<bool, RefError> {
         Ok(mut f) => f
             .write_all(bytes)
             .map(|()| true)
-            .map_err(|e| RefError::io("save", path, e)),
+            .map_err(|e| RefError::io(K::CouldntSaveFile, path, e)),
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
-        Err(e) => Err(RefError::io("save", path, e)),
+        Err(e) => Err(RefError::io(K::CouldntSaveFile, path, e)),
     }
 }
 
@@ -354,9 +356,9 @@ pub async fn fetch_pdf(
     }
     if links.is_empty() {
         return Err(RefError::NotFound(if !own.is_empty() && email.is_empty() {
-            "No open-access copy is known for this paper. Add your email in Settings › Search & Web so Spectrum can ask Unpaywall.".into()
+            notice_text(K::PdfNeedsEmail).into()
         } else {
-            "No open-access PDF was found for this paper.".into()
+            notice_text(K::PdfNone).into()
         }));
     }
     let (mut not_pdf, mut failure) = (false, None);
@@ -379,10 +381,7 @@ pub async fn fetch_pdf(
     }
     Err(match failure {
         Some(e) if !not_pdf => e,
-        _ => RefError::NotFound(
-            "The open-access copies found aren’t PDFs Spectrum can download. Open the paper’s page instead."
-                .into(),
-        ),
+        _ => RefError::NotFound(notice_text(K::PdfNotDownloadable).into()),
     })
 }
 

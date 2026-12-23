@@ -438,7 +438,7 @@ impl Zotero {
                         .into_iter()
                         .find(|it| item_identity(it).key == citekey)
                         .ok_or_else(|| {
-                            RefError::Zotero(format!("{citekey} isn’t in your Zotero library."))
+                            RefError::Zotero(notice_fill(K::NotInZotero, &[("key", &citekey)]))
                         })?,
                 };
                 let key = if citekey.is_empty() {

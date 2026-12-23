@@ -277,7 +277,10 @@ pub fn tex_includes_bib(sources: &[String], bib_file: &str) -> bool {
 
 /// A `.bib` path the user chose that isn't a project `.bib` (`..`, `.spectrum/`, not `.bib`).
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("That bibliography file isn’t valid.")]
+#[error(
+    "{}",
+    spectrum_core::notice_text(spectrum_core::notices::references::Key::BibNotValid)
+)]
 pub struct BadBibFile;
 
 /// The `.bib` an add goes to: the one asked for; else one the sources load; else `references.bib`; else the

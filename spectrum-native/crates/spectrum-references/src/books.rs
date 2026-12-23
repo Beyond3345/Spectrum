@@ -5,6 +5,9 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 use serde_json::Value;
+use spectrum_core::notice_fill;
+use spectrum_core::notice_text;
+use spectrum_core::notices::references::Key as K;
 
 use crate::csl::{
     BOOK_TYPES, Record, identity_of, parse_name, same_author, str_of, year_issued, year_of,
@@ -132,9 +135,9 @@ impl Resolver {
     async fn json_or_fail(&self, url: &str) -> Result<Option<Value>, RefError> {
         let res = self.http.get(url, "application/json").await?;
         if !res.ok() {
-            return Err(RefError::Lookup(format!(
-                "The book search failed (HTTP {}).",
-                res.status
+            return Err(RefError::Lookup(notice_fill(
+                K::BookHttp,
+                &[("status", &res.status)],
             )));
         }
         Ok(res.json())
@@ -216,7 +219,7 @@ impl Resolver {
             }
         }
         let record =
-            record.ok_or_else(|| RefError::NotFound(format!("No book found for ISBN {isbn}.")))?;
+            record.ok_or_else(|| RefError::NotFound(notice_fill(K::NoBook, &[("isbn", &isbn)])))?;
         Ok(FoundRecord {
             record,
             source: source.into(),
@@ -326,7 +329,7 @@ impl Resolver {
             && work.ends_with('W')
             && work[2..work.len() - 1].chars().all(|c| c.is_ascii_digit());
         if !valid {
-            return Err(RefError::Invalid("That isn’t an Open Library work.".into()));
+            return Err(RefError::Invalid(notice_text(K::NotOpenLibrary).into()));
         }
         let e = self.http.endpoints.clone();
         let mut editions: Vec<Edition> = Vec::new();

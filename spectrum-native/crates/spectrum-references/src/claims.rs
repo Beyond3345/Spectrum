@@ -5,6 +5,7 @@
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use spectrum_core::notices::references::Key as K;
 
 use crate::error::RefError;
 
@@ -130,7 +131,9 @@ pub fn delete_claim(root: &Path, id: &str) -> Result<(), RefError> {
     }
     let file = folder(root).join(format!("{id}.json"));
     match std::fs::remove_file(&file) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(RefError::io("delete", &file, e)),
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            Err(RefError::io(K::CouldntDeleteFile, &file, e))
+        }
         _ => Ok(()),
     }
 }

@@ -344,7 +344,7 @@ impl Zotero {
         }
         match std::fs::remove_file(self.key_file()) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-                Err(RefError::io("remove", &self.key_file(), e))
+                Err(RefError::io(K::CouldntDeleteFile, &self.key_file(), e))
             }
             _ => Ok(()),
         }
@@ -365,7 +365,7 @@ impl Zotero {
     fn write_file(&self, value: &Value) -> Result<(), RefError> {
         let file = self.key_file();
         std::fs::create_dir_all(&self.data_dir)
-            .map_err(|e| RefError::io("create", &self.data_dir, e))?;
+            .map_err(|e| RefError::io(K::CouldntCreateFile, &self.data_dir, e))?;
         let tmp = self
             .data_dir
             .join(format!("zotero.json.{}.tmp", uuid::Uuid::new_v4()));
@@ -379,7 +379,7 @@ impl Zotero {
             .and_then(|mut f| std::io::Write::write_all(&mut f, text.as_bytes()))
             .and_then(|()| std::fs::rename(&tmp, &file));
         let _ = std::fs::remove_file(&tmp);
-        written.map_err(|e| RefError::io("save", &file, e))
+        written.map_err(|e| RefError::io(K::CouldntSaveFile, &file, e))
     }
 
     async fn save_key(&self, key: &str, server_id: &str) -> Result<(), RefError> {

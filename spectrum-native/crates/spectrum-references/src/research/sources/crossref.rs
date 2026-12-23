@@ -3,6 +3,8 @@
 use futures::FutureExt;
 use futures::future::BoxFuture;
 use serde_json::Value;
+use spectrum_core::notice_fill;
+use spectrum_core::notices::references::Key as K;
 
 use super::scholarly::{ScholarHit, from_record};
 use super::{PER_SOURCE, SearchContext, Source};
@@ -54,7 +56,7 @@ impl Source for Crossref {
             let http = &cx.resolver.http;
             let res = http.get(&format!("{}/works?{}", http.endpoints.crossref, query(&params)), "application/json").await?;
             if !res.ok() {
-                return Err(RefError::Lookup(format!("Crossref returned {}.", res.status)));
+                return Err(RefError::Lookup(notice_fill(K::HostReturned, &[("host", &"Crossref"), ("status", &res.status)])));
             }
             let items = res.json().and_then(|v| v.pointer("/message/items").and_then(Value::as_array).cloned()).unwrap_or_default();
             Ok(items

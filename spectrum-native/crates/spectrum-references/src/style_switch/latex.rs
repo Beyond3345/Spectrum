@@ -6,6 +6,9 @@ use std::ops::Range;
 
 use super::{BibSetup, CitationStandard, Switched, apply};
 use crate::error::RefError;
+use spectrum_core::notice_fill;
+use spectrum_core::notice_text;
+use spectrum_core::notices::references::Key as K;
 
 /// Packages that set how citations and the bibliography work; only one way may stay.
 const CITATION_PACKAGES: &[&str] = &[
@@ -489,8 +492,9 @@ fn natbib_from(
                     && found.prints.is_empty())
         };
         if elsewhere {
-            return Err(RefError::Invalid(format!(
-                "The bibliography is set up in {name}, which the main document reads. Change it there."
+            return Err(RefError::Invalid(notice_fill(
+                K::SetupElsewhere,
+                &[("file", &name)],
             )));
         }
         if from.is_none()
@@ -673,10 +677,13 @@ impl Plan<'_> {
             .collect();
         self.edits.extend(edits);
         if !left.is_empty() {
-            self.by_hand.push(format!(
-                "natbib has no {}: change {} by hand.",
-                left.join(", "),
-                if left.len() == 1 { "it" } else { "them" }
+            self.by_hand.push(notice_fill(
+                if left.len() == 1 {
+                    K::SwitchByHandOne
+                } else {
+                    K::SwitchByHand
+                },
+                &[("commands", &left.join(", "))],
             ));
         }
     }
@@ -829,8 +836,9 @@ pub(super) fn switch(
     };
     if biblatex {
         if let Some(NatbibFrom::Class(name) | NatbibFrom::File(name)) = &natbib {
-            return Err(RefError::Invalid(format!(
-                "{name} loads natbib, and BibLaTeX doesn’t work beside it. Choose BibTeX (natbib) instead."
+            return Err(RefError::Invalid(notice_fill(
+                K::NatbibLoaded,
+                &[("name", &name)],
             )));
         }
         to_biblatex(&mut plan, &found, to, &files);
@@ -838,36 +846,32 @@ pub(super) fn switch(
         if let Some(NatbibFrom::Class(name)) = &natbib
             && STYLED_CLASSES.contains(&name.as_str())
         {
-            return Err(RefError::Invalid(format!(
-                "{name} sets its own citation style, so it can’t be changed here."
+            return Err(RefError::Invalid(notice_fill(
+                K::ClassOwnStyle,
+                &[("name", &name)],
             )));
         }
         to_bibtex(&mut plan, &found, to, &files, natbib.as_ref())?;
     }
     let way = if biblatex {
-        format!("BibLaTeX (Biber), style={}", to.biblatex_style())
+        notice_fill(K::SwitchBiblatex, &[("style", &to.biblatex_style())])
     } else {
-        format!(
-            "natbib and BibTeX, {}",
-            to.bibtex_style().unwrap_or_default()
+        notice_fill(
+            K::SwitchBibtex,
+            &[("style", &to.bibtex_style().unwrap_or_default())],
         )
     };
     let new = apply(text, plan.edits);
-    let summary = if new == text {
-        format!("Already {} with {way}.", to.label())
-    } else if plan.removed.is_empty() {
-        format!("Now {} with {way}.", to.label())
-    } else {
-        format!(
-            "Now {} with {way}. Took out {}.",
-            to.label(),
-            plan.removed.join(", ")
-        )
-    };
-    let summary = std::iter::once(summary)
-        .chain(plan.by_hand)
-        .collect::<Vec<_>>()
-        .join(" ");
+    let changed = new != text;
+    let mut more = Vec::new();
+    if changed && !plan.removed.is_empty() {
+        more.push(notice_fill(
+            K::SwitchTookOut,
+            &[("list", &plan.removed.join(", "))],
+        ));
+    }
+    more.extend(plan.by_hand);
+    let summary = super::summary(changed, to, &way, more);
     Ok(Switched { text: new, summary })
 }
 
@@ -958,9 +962,9 @@ fn to_bibtex(
     natbib: Option<&NatbibFrom>,
 ) -> Result<(), RefError> {
     let text = plan.text;
-    let style = to
-        .bibtex_style()
-        .ok_or_else(|| RefError::Invalid(format!("{} has no BibTeX style.", to.label())))?;
+    let style = to.bibtex_style().ok_or_else(|| {
+        RefError::Invalid(notice_fill(K::StyleNoBibtex, &[("standard", &to.label())]))
+    })?;
     let kept = found.packages.iter().find(|p| {
         p.names.len() == 1
                 && p.names[0] == "natbib"
@@ -979,10 +983,7 @@ fn to_bibtex(
     plan.drop_stale(found, true);
     plan.natbib_commands();
     if found.package("biblatex").is_some() && has_parts(plan.m) {
-        plan.by_hand.push(
-            "In the files it includes, change \\parencite and \\autocite to \\citep, and \\textcite to \\citet."
-                .into(),
-        );
+        plan.by_hand.push(notice_text(K::SwitchInParts).into());
     }
     let opts_line = |old: &str| natbib_options(old, to.numeric());
     let styles = find(plan.m, "setcitestyle", 1);

@@ -343,3 +343,63 @@ fn why_nothing_was_added_to_a_latin_1_bib_is_told_in_the_uis_language() {
     );
     assert_eq!(std::fs::read(dir.path().join("old.bib")).unwrap(), latin1);
 }
+
+/// B-337: the references library's own messages are in the UI's language, names and links as they are.
+#[test]
+fn a_lookup_and_a_standard_switch_speak_the_uis_language() {
+    use spectrum_references::{
+        CitationStandard, DocLanguage, Endpoints, Http, RefError, Resolver, switch_standard,
+    };
+
+    let _one = LANGUAGE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let resolver = Resolver::new(Http::new(Endpoints::default()));
+    let said = [Locale::ZhTw, Locale::ZhHk, Locale::ZhCn, Locale::EnAu].map(|locale| {
+        spectrum_core::set_notice_locale(locale);
+        // refused before anything is sent
+        let local = runtime
+            .block_on(resolver.record_from_url("http://127.0.0.1/x"))
+            .unwrap_err();
+        let switched = switch_standard(
+            "\\documentclass{article}\n\\usepackage{cite}\n\\begin{document}\n\\end{document}\n",
+            DocLanguage::Latex,
+            CitationStandard::Apa7,
+            false,
+            &[],
+            &[],
+        )
+        .unwrap();
+        [
+            local.to_string(),
+            RefError::Cancelled.to_string(),
+            switched.summary,
+        ]
+    });
+    assert_eq!(
+        said,
+        [
+            [
+                "該連結指向這台電腦或區域網路，因此沒有開啟。",
+                "已取消。",
+                "已改為 APA 7，使用 natbib 與 BibTeX，apalike。已移除 cite。",
+            ],
+            [
+                "該連結指向這台電腦或區域網絡，因此沒有開啟。",
+                "已取消。",
+                "已改為 APA 7，使用 natbib 與 BibTeX，apalike。已移除 cite。",
+            ],
+            [
+                "该链接指向这台电脑或局域网，因此没有打开。",
+                "已取消。",
+                "已改为 APA 7，使用 natbib 与 BibTeX，apalike。已移除 cite。",
+            ],
+            [
+                "That link points to this computer or the local network, so it wasn’t opened.",
+                "Cancelled.",
+                "Now APA 7 with natbib and BibTeX, apalike. Took out cite.",
+            ],
+        ]
+    );
+}

@@ -7,6 +7,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use serde_json::{Value, json};
+use spectrum_core::notice_fill;
+use spectrum_core::notice_text;
+use spectrum_core::notices::references::Key as K;
 use tokio::sync::Mutex;
 
 use super::sources::{PER_SOURCE, SearchContext, source};
@@ -70,9 +73,9 @@ fn session_file(root: &Path, id: &str) -> Result<PathBuf, RefError> {
 fn read_session(root: &Path, id: &str) -> Result<ResearchSession, RefError> {
     let file = session_file(root, id)?;
     let text = std::fs::read_to_string(&file)
-        .map_err(|_| RefError::NotFound("That research session wasn’t found.".into()))?;
+        .map_err(|_| RefError::NotFound(notice_text(K::SessionGone).into()))?;
     let mut session: ResearchSession = serde_json::from_str(&text)
-        .map_err(|_| RefError::NotFound("That research session wasn’t found.".into()))?;
+        .map_err(|_| RefError::NotFound(notice_text(K::SessionGone).into()))?;
     // the file comes with a shared project: a note or PDF path it keeps counts only in the folder Spectrum
     // keeps such files in, so nothing is made or opened anywhere else
     for r in &mut session.results {
@@ -92,7 +95,7 @@ fn read_session(root: &Path, id: &str) -> Result<ResearchSession, RefError> {
 pub(super) fn write_session(root: &Path, session: &ResearchSession) -> Result<(), RefError> {
     let file = session_file(root, &session.id)?;
     let dir = file.parent().unwrap_or(root);
-    std::fs::create_dir_all(dir).map_err(|e| RefError::io("create", dir, e))?;
+    std::fs::create_dir_all(dir).map_err(|e| RefError::io(K::CouldntCreateFile, dir, e))?;
     let text =
         serde_json::to_string_pretty(session).map_err(|e| RefError::Invalid(e.to_string()))?;
     let tmp = dir.join(format!(".{}.{}.tmp", session.id, uuid::Uuid::new_v4()));
@@ -100,7 +103,7 @@ pub(super) fn write_session(root: &Path, session: &ResearchSession) -> Result<()
         .and_then(|()| std::fs::rename(&tmp, &file))
         .map_err(|e| {
             let _ = std::fs::remove_file(&tmp);
-            RefError::io("save", &file, e)
+            RefError::io(K::CouldntSaveFile, &file, e)
         })
 }
 
@@ -156,7 +159,9 @@ pub fn list_sessions(root: &Path) -> Vec<SessionSummary> {
 
 pub fn delete_session(root: &Path, id: &str) -> Result<(), RefError> {
     match std::fs::remove_file(session_file(root, id)?) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(RefError::io("delete", root, e)),
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            Err(RefError::io(K::CouldntDeleteFile, root, e))
+        }
         _ => Ok(()),
     }
 }
@@ -177,9 +182,7 @@ pub async fn update_session(
     if let Some(q) = &change.question
         && (q.trim().is_empty() || q.chars().count() > 500)
     {
-        return Err(RefError::Invalid(
-            "A question is 1 to 500 characters.".into(),
-        ));
+        return Err(RefError::Invalid(notice_text(K::QuestionLength).into()));
     }
     let limits = [
         ("decision", 0),
@@ -264,7 +267,7 @@ async fn triage(
         .await?;
     let rows = extract_json(&answer)
         .and_then(|v| v.get("results").and_then(Value::as_array).cloned())
-        .ok_or("The model’s answer couldn’t be read.")?;
+        .ok_or(notice_text(K::ModelUnreadable))?;
     Ok(rows
         .iter()
         .filter_map(|row| {
@@ -308,9 +311,7 @@ pub async fn search_research(
 ) -> Result<ResearchSession, RefError> {
     let q = query.question.trim().to_owned();
     if q.is_empty() {
-        return Err(RefError::Invalid(
-            "A question is 1 to 500 characters.".into(),
-        ));
+        return Err(RefError::Invalid(notice_text(K::QuestionLength).into()));
     }
     if let Some(id) = &query.session_id {
         read_session(root, id)?;
@@ -333,7 +334,10 @@ pub async fn search_research(
         async move {
             let outcome = match source(id) {
                 Some(s) => s.search(q, cx).await,
-                None => Err(RefError::Invalid(format!("Unknown source “{id}”."))),
+                None => Err(RefError::Invalid(notice_fill(
+                    K::UnknownSource,
+                    &[("name", &id)],
+                ))),
             };
             (id.clone(), outcome)
         }
@@ -405,7 +409,7 @@ pub async fn search_research(
         let outcome = match services.model {
             _ if unsorted.is_empty() => Ok(Vec::new()),
             Some(m) => triage(&q, &unsorted, m).await,
-            None => Err("Set up a model in Settings › Models to sort the results.".into()),
+            None => Err(notice_text(K::SortNeedsModel).into()),
         };
         run.triage = Some(match outcome {
             Ok(n) => {
@@ -543,7 +547,7 @@ pub async fn add_results(
             let (status, key, message) = outcomes.get(&r.id).cloned().unwrap_or((
                 Status::Error,
                 String::new(),
-                "This result has no DOI, arXiv ID or link to look up.".into(),
+                notice_text(K::ResultNoId).into(),
             ));
             AddedResult {
                 id: r.id.clone(),

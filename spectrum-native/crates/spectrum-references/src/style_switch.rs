@@ -14,6 +14,8 @@ use std::path::Path;
 use crate::error::RefError;
 use crate::project::{folder_of, normalise, safe_join};
 use crate::review::document_files;
+use spectrum_core::notice_fill;
+use spectrum_core::notices::references::Key as K;
 
 /// A bibliography standard the switcher writes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -225,9 +227,9 @@ pub fn switch_standard(
         DocLanguage::Typst => Ok(typst::switch(text, to, bibs)),
         DocLanguage::Latex => {
             if !biblatex && to.bibtex_style().is_none() {
-                return Err(RefError::Invalid(format!(
-                    "{} has no BibTeX style. Choose BibLaTeX (Biber) to use it.",
-                    to.label()
+                return Err(RefError::Invalid(notice_fill(
+                    K::StyleNoBibtex,
+                    &[("standard", &to.label())],
                 )));
             }
             latex::switch(text, to, biblatex, bibs, outside)
@@ -290,6 +292,19 @@ pub fn one_edit(old: &str, new: &str) -> (Range<usize>, String) {
         prefix..old.len() - suffix,
         new[prefix..new.len() - suffix].to_owned(),
     )
+}
+
+/// The status line: the standard, how it is set up, and what else there is to say.
+fn summary(changed: bool, to: CitationStandard, way: &str, more: Vec<String>) -> String {
+    let key = if changed {
+        K::SwitchNow
+    } else {
+        K::SwitchAlready
+    };
+    let first = notice_fill(key, &[("standard", &to.label()), ("way", &way)]);
+    more.into_iter().fold(first, |said, next| {
+        notice_fill(K::JoinSentences, &[("first", &said), ("second", &next)])
+    })
 }
 
 /// Applies non-overlapping replacements (ranges in `text`), in any order.

@@ -9,6 +9,8 @@ use gpui_kit::{
     AnyElement, Context, FontWeight, IntoElement, ParentElement, Render, Styled, Window, div,
     prelude::*, px,
 };
+use spectrum_core::notice_text;
+use spectrum_core::notices::references::Key as K;
 use spectrum_i18n::research::Key as R;
 use spectrum_i18n::{Locale, Message as _};
 use spectrum_references::{
@@ -872,6 +874,9 @@ impl ReferenceHelper {
             ("manual", _) => tr(cx, R::RefSourceManual).to_owned(),
             (_, false) => tr(cx, R::RefNotFoundOnline).to_owned(),
             ("", _) => String::new(),
+            ("the web page", _) => notice_text(K::SourceWebPage).to_owned(),
+            ("the BibTeX you pasted", _) => notice_text(K::SourceBibtex).to_owned(),
+            ("the RIS you pasted", _) => notice_text(K::SourceRis).to_owned(),
             (s, _) if s.starts_with("the ") => tr_fill(cx, R::RefFrom, &[("source", &s)]),
             (s, _) => tr_fill(cx, R::RefFoundOn, &[("source", &s)]),
         };

@@ -7,6 +7,9 @@ use regex::Regex;
 
 use crate::bibtex::is_month_name;
 use crate::text::{fold_ascii, re};
+use spectrum_core::notice_fill;
+use spectrum_core::notice_text;
+use spectrum_core::notices::references::Key as K;
 
 /// An entry before it is written: its type as the card names it, its key ('' for the suggested one) and its
 /// fields in order, their values TeX already.
@@ -594,30 +597,36 @@ pub fn draft_problems<S: std::hash::BuildHasher>(
         draft.key.clone()
     };
     if !valid_key(&key) {
-        out.key = Some("A key can’t hold spaces or any of , { } ( ) \" = # % ~ \\".to_owned());
+        out.key = Some(notice_fill(
+            K::KeyCharacters,
+            &[("characters", &", { } ( ) \" = # % ~ \\")],
+        ));
     } else if taken.contains(&key.to_lowercase()) {
-        out.key = Some(format!("{key} is already used in the project"));
+        out.key = Some(notice_fill(K::KeyTaken, &[("key", &key)]));
     }
     if draft.kind.is_empty() || !draft.kind.chars().all(|c| c.is_ascii_alphabetic()) {
-        out.kind = Some("Choose an entry type".to_owned());
+        out.kind = Some(notice_text(K::ChooseKind).to_owned());
     }
     for (name, value) in &draft.fields {
         let problem = if !field_name_ok(name) {
-            Some("Not a field name")
+            Some(notice_text(K::NotAField).to_owned())
         } else if value.chars().count() > 20_000 {
-            Some("Too long")
+            Some(notice_text(K::FieldTooLong).to_owned())
         } else if !braces_balanced(value) {
-            Some("Each { needs its }")
+            Some(notice_fill(
+                K::BraceUnmatched,
+                &[("open", &"{"), ("close", &"}")],
+            ))
         } else {
             None
         };
         if let Some(p) = problem {
-            out.fields.push((name.clone(), p.to_owned()));
+            out.fields.push((name.clone(), p));
         }
     }
     if draft.get("title").trim().is_empty() && !out.fields.iter().any(|(n, _)| n == "title") {
         out.fields
-            .push(("title".to_owned(), "Give the entry a title".to_owned()));
+            .push(("title".to_owned(), notice_text(K::NeedsTitle).to_owned()));
     }
     out
 }

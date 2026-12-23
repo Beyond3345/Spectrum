@@ -3,6 +3,8 @@
 use std::ops::Range;
 
 use super::{BibSetup, CitationStandard, Switched, apply};
+use spectrum_core::notice_fill;
+use spectrum_core::notices::references::Key as K;
 
 /// Typst's own default when a bibliography names no style.
 const DEFAULT_STYLE: &str = "ieee";
@@ -205,10 +207,7 @@ pub(super) fn switch(text: &str, to: CitationStandard, bibs: &[String]) -> Switc
         }
     }
     let new = apply(text, edits);
-    let summary = if new == text {
-        format!("Already {} (style {value}).", to.label())
-    } else {
-        format!("Now {} (style {value}).", to.label())
-    };
+    let way = notice_fill(K::SwitchTypst, &[("style", &value)]);
+    let summary = super::summary(new != text, to, &way, Vec::new());
     Switched { text: new, summary }
 }

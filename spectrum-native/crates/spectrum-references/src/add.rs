@@ -10,9 +10,9 @@ use std::time::Duration;
 use futures::StreamExt;
 use regex::Regex;
 use serde::Serialize;
-use spectrum_core::notice_fill;
 use spectrum_core::notices::references::Key as K;
 use spectrum_core::project::read_meta;
+use spectrum_core::{notice_fill, notice_text};
 use tokio::sync::Mutex;
 
 use crate::ai::{DATA_RULE, Model, extract_json, untrusted};
@@ -255,7 +255,10 @@ fn duplicate_result(input: &str, existing: &Identity, rec: Option<&Record>) -> I
         ..ItemResult::new(
             input,
             Status::Duplicate,
-            &format!("Already in {} as {}.", existing.file, existing.key),
+            &notice_fill(
+                K::AlreadyIn,
+                &[("file", &existing.file), ("key", &existing.key)],
+            ),
         )
     };
     match rec {
@@ -338,11 +341,7 @@ async fn lookup(resolver: &Resolver, item: &Item, index: &[Identity]) -> Outcome
         Ok(Found::Record(f)) => Outcome::Record(f),
         Ok(Found::Choose(candidates)) => Outcome::Result(ItemResult {
             candidates,
-            ..ItemResult::new(
-                &item.input,
-                Status::Choose,
-                "Several works match. Choose the right one.",
-            )
+            ..ItemResult::new(&item.input, Status::Choose, notice_text(K::ChooseWork))
         }),
         Ok(Found::NotFound(m)) => {
             Outcome::Result(ItemResult::new(&item.input, Status::NotFound, &m))
@@ -454,7 +453,7 @@ pub async fn resolve_items(
         }
         let bibtex = format_entry(&draft, style);
         let path = safe_join(root, &ctx.target)
-            .ok_or_else(|| RefError::Invalid("That bibliography file isn’t valid.".into()))?;
+            .ok_or_else(|| RefError::Invalid(notice_text(K::BibNotValid).into()))?;
         match append_entry(&path, &bibtex) {
             Ok(()) => {
                 ctx.taken.insert(key.to_lowercase());
@@ -513,7 +512,7 @@ pub async fn append_entries(
         };
         let Some(entry) = parsed else {
             let message = if ready.error.is_empty() {
-                "That entry couldn’t be read."
+                notice_text(K::EntryUnreadable)
             } else {
                 ready.error.as_str()
             };
@@ -536,7 +535,7 @@ pub async fn append_entries(
             })
             .into_owned();
         let path = safe_join(root, &ctx.target)
-            .ok_or_else(|| RefError::Invalid("That bibliography file isn’t valid.".into()))?;
+            .ok_or_else(|| RefError::Invalid(notice_text(K::BibNotValid).into()))?;
         if let Err(e) = append_entry(&path, &text) {
             results.push(ItemResult::new(
                 &ready.input,
@@ -672,9 +671,7 @@ pub async fn resolve_references(
 ) -> Result<Resolved, RefError> {
     let items = split_input(input, model).await;
     if items.is_empty() {
-        return Err(RefError::Invalid(
-            "Paste a DOI, link, arXiv ID or title.".into(),
-        ));
+        return Err(RefError::Invalid(notice_text(K::PasteSomething).into()));
     }
     let mut out = resolve_items(
         resolver,
@@ -689,9 +686,7 @@ pub async fn resolve_references(
         out.results.push(ItemResult::new(
             "…",
             Status::Error,
-            &format!(
-                "Only the first {MAX_ITEMS} references were processed. Paste the rest separately."
-            ),
+            &notice_fill(K::OnlyFirst, &[("count", &MAX_ITEMS)]),
         ));
     }
     Ok(out)
@@ -707,9 +702,7 @@ pub async fn add_reference(
 ) -> Result<Resolved, RefError> {
     let item = classify_line(candidate_id);
     if matches!(item.kind, ItemKind::Query | ItemKind::Citation) {
-        return Err(RefError::Invalid(
-            "That isn’t a DOI, arXiv ID, ISBN or link.".into(),
-        ));
+        return Err(RefError::Invalid(notice_text(K::NotAnIdentifier).into()));
     }
     resolve_items(resolver, root, &[item], bib_file, preview, None).await
 }
@@ -724,7 +717,7 @@ pub fn new_entry(root: &Path, bib_file: &str) -> Result<Resolved, RefError> {
     let result = ItemResult {
         draft: Some(draft),
         source: "manual".into(),
-        ..ItemResult::new("New entry", Status::Draft, "")
+        ..ItemResult::new(notice_text(K::NewEntry), Status::Draft, "")
     };
     let mut keys: Vec<String> = ctx.taken.into_iter().collect();
     keys.sort();

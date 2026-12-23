@@ -11,6 +11,9 @@ use regex::Regex;
 use reqwest::header::HeaderMap;
 use serde_json::Value;
 use spectrum_core::net::SharedClient;
+use spectrum_core::notice_fill;
+use spectrum_core::notice_text;
+use spectrum_core::notices::references::Key as K;
 use tokio::sync::Mutex;
 use url::Url;
 
@@ -231,9 +234,9 @@ impl Http {
         let host = Url::parse(url).map(|u| host_port(&u)).unwrap_or_default();
         let failed = |e: &reqwest::Error| {
             RefError::Lookup(if e.is_timeout() {
-                format!("{host} took too long to respond.")
+                notice_fill(K::HostTooSlow, &[("host", &host)])
             } else {
-                format!("Couldn’t reach {host}.")
+                notice_fill(K::HostUnreachable, &[("host", &host)])
             })
         };
         let run = async {
@@ -266,8 +269,9 @@ impl Http {
         tokio::time::timeout(timeout, run)
             .await
             .unwrap_or_else(|_| {
-                Err(RefError::Lookup(format!(
-                    "{host} took too long to respond."
+                Err(RefError::Lookup(notice_fill(
+                    K::HostTooSlow,
+                    &[("host", &host)],
                 )))
             })
     }
@@ -305,7 +309,7 @@ impl Http {
                 .clamp(0.0, 10.0);
             tokio::time::sleep(Duration::from_secs_f64(wait)).await;
         }
-        Err(RefError::Lookup("Couldn’t reach the service.".into()))
+        Err(RefError::Lookup(notice_text(K::ServiceUnreachable).into()))
     }
 
     /// A pasted link, at most 5 redirects, each checked like the link itself; `max` bytes of its body at most.
@@ -346,16 +350,10 @@ impl Http {
             }
             current = Url::parse(&current)
                 .and_then(|base| base.join(&location))
-                .map_err(|_| {
-                    RefError::Lookup(
-                        "That link redirects somewhere that isn’t a web address.".into(),
-                    )
-                })?
+                .map_err(|_| RefError::Lookup(notice_text(K::RedirectNotWeb).into()))?
                 .to_string();
         }
-        Err(RefError::Lookup(
-            "That link redirects too many times.".into(),
-        ))
+        Err(RefError::Lookup(notice_text(K::RedirectTooMany).into()))
     }
 
     /// JSON from a search API (2.8's `getJson`): no redirects, 30 s, the service's own words on an error.
@@ -400,9 +398,9 @@ impl Http {
         let run = async {
             let res = req.send().await.map_err(|e| {
                 RefError::Lookup(if e.is_timeout() {
-                    format!("{host} took too long to respond.")
+                    notice_fill(K::HostTooSlow, &[("host", &host)])
                 } else {
-                    format!("Couldn’t reach {host}.")
+                    notice_fill(K::HostUnreachable, &[("host", &host)])
                 })
             })?;
             let status = res.status().as_u16();
@@ -410,24 +408,26 @@ impl Http {
             let said: String = text.chars().take(200).collect();
             // some (SerpApi, Brave) also say so when the plan's searches have run out: keep what they said
             if status == 429 {
-                return Err(RefError::Lookup(format!(
-                    "{host} is limiting requests, or the plan’s searches have run out: {said}"
+                return Err(RefError::Lookup(notice_fill(
+                    K::HostLimiting,
+                    &[("host", &host), ("said", &said)],
                 )));
             }
             if !(200..300).contains(&status) {
-                return Err(RefError::Lookup(format!(
-                    "{host} returned {status}: {said}"
+                return Err(RefError::Lookup(notice_fill(
+                    K::HostReturnedSaid,
+                    &[("host", &host), ("status", &status), ("said", &said)],
                 )));
             }
-            serde_json::from_str(&text).map_err(|_| {
-                RefError::Lookup(format!("{host} sent an answer that couldn’t be read."))
-            })
+            serde_json::from_str(&text)
+                .map_err(|_| RefError::Lookup(notice_fill(K::HostUnreadable, &[("host", &host)])))
         };
         tokio::time::timeout(timeout, run)
             .await
             .unwrap_or_else(|_| {
-                Err(RefError::Lookup(format!(
-                    "{host} took too long to respond."
+                Err(RefError::Lookup(notice_fill(
+                    K::HostTooSlow,
+                    &[("host", &host)],
                 )))
             })
     }
@@ -435,27 +435,18 @@ impl Http {
     /// A pasted link that may be opened: http or https, no username or password, not this computer or the local
     /// network. ponytail: checks the address before fetching; a DNS answer that changes in between isn't caught.
     pub(crate) async fn assert_public_url(&self, url: &str) -> Result<(), RefError> {
-        let u = Url::parse(url)
-            .map_err(|_| RefError::Blocked("Only http and https links can be looked up.".into()))?;
+        let u =
+            Url::parse(url).map_err(|_| RefError::Blocked(notice_text(K::LinkNotHttp).into()))?;
         if u.scheme() != "http" && u.scheme() != "https" {
-            return Err(RefError::Blocked(
-                "Only http and https links can be looked up.".into(),
-            ));
+            return Err(RefError::Blocked(notice_text(K::LinkNotHttp).into()));
         }
         if !u.username().is_empty() || u.password().is_some() {
-            return Err(RefError::Blocked(
-                "Links containing a username or password aren’t sent to citation services.".into(),
-            ));
+            return Err(RefError::Blocked(notice_text(K::LinkHasPassword).into()));
         }
         if self.endpoints.trusted_hosts().contains(&host_port(&u)) {
             return Ok(());
         }
-        let blocked = || {
-            RefError::Blocked(
-                "That link points to this computer or the local network, so it wasn’t opened."
-                    .into(),
-            )
-        };
+        let blocked = || RefError::Blocked(notice_text(K::LinkIsLocal).into());
         let name = u
             .host_str()
             .unwrap_or("")

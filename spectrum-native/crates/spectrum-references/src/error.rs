@@ -1,7 +1,7 @@
 //! The crate's errors. Their `Display` is the user's copy, as 2.8 words it.
 
-use spectrum_core::notice_text;
 use spectrum_core::notices::references::Key as K;
+use spectrum_core::{notice_fill, notice_text};
 use std::path::{Path, PathBuf};
 
 use spectrum_core::{CoreError, UserNotice};
@@ -30,11 +30,11 @@ pub enum RefError {
     #[error("{0}")]
     Zotero(String),
     /// The user cancelled a prompt waiting in Zotero.
-    #[error("Cancelled.")]
+    #[error("{}", notice_text(K::Cancelled))]
     Cancelled,
-    #[error("Couldn’t {action} {}: {source}", path.display())]
+    #[error("{}", notice_fill(*action, &[("path", &path.display()), ("why", source)]))]
     Io {
-        action: &'static str,
+        action: K,
         path: PathBuf,
         source: std::io::Error,
     },
@@ -43,7 +43,7 @@ pub enum RefError {
 }
 
 impl RefError {
-    pub(crate) fn io(action: &'static str, path: &Path, source: std::io::Error) -> Self {
+    pub(crate) fn io(action: K, path: &Path, source: std::io::Error) -> Self {
         Self::Io {
             action,
             path: path.to_path_buf(),
@@ -63,11 +63,7 @@ impl RefError {
             Self::Io { .. } => notice_text(K::CouldntSave),
             Self::Core(e) => return e.notice(),
         };
-        let detail = match self {
-            Self::Cancelled => notice_text(K::Cancelled).to_owned(),
-            _ => self.to_string(),
-        };
-        let notice = UserNotice::new(title, detail);
+        let notice = UserNotice::new(title, self.to_string());
         match self {
             Self::ZoteroKeyRefused(_) => notice.with_action(notice_text(K::AllowInZotero)),
             _ => notice,
