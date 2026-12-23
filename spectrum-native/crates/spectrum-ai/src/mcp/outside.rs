@@ -81,7 +81,8 @@ impl Offer {
 pub struct OutsideTools {
     /// Project key → its grant.
     grants: Mutex<HashMap<String, Grant>>,
-    port: tokio::sync::OnceCell<u16>,
+    /// The listener's port, which no isolated program may reach.
+    port: tokio::sync::OnceCell<(u16, spectrum_core::net::OwnPort)>,
 }
 
 impl OutsideTools {
@@ -97,7 +98,7 @@ impl OutsideTools {
         server: ToolsServer,
         context: ContextFn,
     ) -> std::io::Result<Offer> {
-        let port = *self.port.get_or_try_init(|| self.listen()).await?;
+        let port = self.port.get_or_try_init(|| self.listen()).await?.0;
         let token = spectrum_core::secret().map_err(|e| std::io::Error::other(e.to_string()))?;
         self.grants.lock().insert(
             key.to_owned(),
@@ -120,19 +121,19 @@ impl OutsideTools {
 
     /// The project's offer, if it is on.
     pub fn offered(&self, key: &str) -> Option<Offer> {
-        let port = *self.port.get()?;
+        let port = self.port.get()?.0;
         self.grants.lock().get(key).map(|g| Offer {
             url: format!("http://127.0.0.1:{port}/mcp"),
             token: g.token.clone(),
         })
     }
 
-    async fn listen(self: &Arc<Self>) -> std::io::Result<u16> {
+    async fn listen(self: &Arc<Self>) -> std::io::Result<(u16, spectrum_core::net::OwnPort)> {
         let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
         let port = listener.local_addr()?.port();
         let weak = Arc::downgrade(self);
         tokio::spawn(accept(listener, weak));
-        Ok(port)
+        Ok((port, spectrum_core::net::own_port(port)))
     }
 
     /// The grant a bearer secret opens (compared in constant time).

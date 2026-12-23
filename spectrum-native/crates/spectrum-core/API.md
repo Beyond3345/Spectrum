@@ -39,7 +39,8 @@ the crate; the ledger links here.
 - `setup`: `prepare_start(&paths, &locations) -> SetupState` (`DATA_DIR/setup.json`; settings.json from 2.8 once,
   other keys to `legacy-storage.json`), `.first_run_due(projects)`, `finish_first_run`.
 - `net`: `http_client()` (every crate's reqwest builder; proxy in use), `SharedClient::new(fn(builder) -> builder).get()`
-  (a crate's kept client, built again after `use_proxy`: LlmClient, PriceCache, MCP by URL, references' `Http`), `client_builder(Option<&Proxy>)`, `discover(&paths)`
+  (a crate's kept client, built again after `use_proxy`: LlmClient, PriceCache, MCP by URL, references' `Http`), `own_port(port) -> OwnPort` (a port Spectrum listens on, until dropped) and `own_ports()`
+  (what no isolated program may reach), `client_builder(Option<&Proxy>)`, `discover(&paths)`
   (typed `network.json`, then `scutil --proxy`, then login shell; blocking), `use_proxy`, `current_proxy`,
   `parse_proxy`, `typed_proxy`, `save_typed_proxy`, `system_proxy`, `shell_proxy`, `bypasses`, `no_proxy_list`;
   `Proxy { server: ProxyServer, no_proxy, source: ProxySource }`. `net::gate`: `SCHOLARLY_HOSTS`, `TOOL_HOSTS`,

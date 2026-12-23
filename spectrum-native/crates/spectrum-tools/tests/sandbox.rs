@@ -379,6 +379,38 @@ async fn held_to_a_list_a_program_reaches_the_gate_and_nothing_else_of_the_netwo
     assert!(out.contains("proxy=[]") && !out.contains("LEAK"), "{out}");
 }
 
+/// ai-04: with the local-port switch on, a program reaches its own gate and any port of this computer, but
+/// never another gate Spectrum has open (it would leave through that gate's wider list).
+#[tokio::test(flavor = "multi_thread")]
+async fn with_local_ports_on_a_program_never_reaches_another_gate_of_spectrums() {
+    if !confines() {
+        return;
+    }
+    let p = place();
+    let wider = spectrum_ai::network::open_gate(GateOptions::default())
+        .await
+        .unwrap();
+    let plain = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let script = format!(
+        "/usr/bin/nc -z -w 2 127.0.0.1 {} 2>/dev/null && echo 'LEAK another gate'\n\
+         /usr/bin/nc -z -w 2 127.0.0.1 {} 2>/dev/null && echo 'local=ok'\n\
+         /usr/bin/curl -s -m 10 -o /dev/null -w 'gate=%{{http_code}}' http://evil.example.net/\n",
+        wider.port(),
+        plain.local_addr().unwrap().port()
+    );
+    let (_, out, _) = run(SpawnOptions {
+        gate: Some(GateOptions {
+            hosts: Some(Arc::new(|| vec!["api.example.com".to_owned()])),
+            ..GateOptions::default()
+        }),
+        loopback: true,
+        ..sh(&p, &script)
+    })
+    .await;
+    assert!(out.contains("local=ok") && out.contains("gate=403"), "{out}");
+    assert!(!out.contains("LEAK"), "{out}");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn the_file_helper_reads_and_writes_the_agents_copy_from_inside_its_isolation() {
     if !confines() {

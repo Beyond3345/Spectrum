@@ -136,6 +136,8 @@ pub struct Gate {
     port: u16,
     asked: Arc<AtomicUsize>,
     tasks: tokio_util::task::AbortOnDropHandle<()>,
+    /// No other isolated program may reach this gate.
+    _own: spectrum_core::net::OwnPort,
 }
 
 impl Gate {
@@ -190,6 +192,7 @@ pub async fn open_gate(options: GateOptions) -> std::io::Result<Gate> {
         port,
         asked,
         tasks: tokio_util::task::AbortOnDropHandle::new(tasks),
+        _own: spectrum_core::net::own_port(port),
     })
 }
 

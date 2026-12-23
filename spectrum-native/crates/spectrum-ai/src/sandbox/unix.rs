@@ -49,7 +49,11 @@ pub(crate) fn spawn(
         gate_port: gate.map(Gate::port),
         local_ports: options.local_ports.clone(),
         loopback: options.loopback,
-        spectrum_ports: options.spectrum_ports.clone(),
+        // the profile's last rule wins, and the program's own gate is Spectrum's too
+        spectrum_ports: spectrum_core::net::own_ports()
+            .into_iter()
+            .filter(|port| Some(*port) != gate.map(Gate::port))
+            .collect(),
     });
     let mut command = Command::new(SANDBOX_EXEC);
     command

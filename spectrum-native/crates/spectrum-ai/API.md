@@ -55,7 +55,7 @@ the crate; the ledger links here.
   change)` (a binary change's bytes, hash-checked, refused if the user changed the file), `rebase_change`, `refresh_draft`, `read_current`,
   `agent_hidden(rel)`, `agent_hidden_name`, `safe_join`, `file_hash`, `unique_id`. `WorkspaceError` (Display = user copy).
 - `sandbox`: `spawn_agent_process(SpawnOptions { command, args, workspace, home, runtime_paths, forbidden_roots, env,
-  offline, gate: Option<GateOptions>, local_ports, loopback, spectrum_ports, windows_worker, windows_tier }) ->
+  offline, gate: Option<GateOptions>, local_ports, loopback, windows_worker, windows_tier }) ->
   AgentChild { stdin, stdout, stderr }` (`wait`, `kill`, `gate_env`, `gate_asked`; dropping it ends the process group).
   macOS: `sandbox_profile(&ProfileOptions)` under sandbox-exec with a watchdog; Windows: spectrum-win-sandbox's worker
   (restricted tier whenever there is a gate). `resolve_executable`, `isolation_available`, `agent_file(&FileHelper,
