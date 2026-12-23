@@ -182,10 +182,33 @@ pub fn jyutping_document(
     })))
 }
 
+/// Where the bytes that aren't UTF-8 are kept in a text: 256 private characters, by the byte.
+const BYTES: u32 = 0x0010_FE00;
+
+/// A file's text, each byte that isn't UTF-8 as a private character, which [`bytes_of`] turns back: an old Latin-1
+/// chapter goes into auto mode's copy as it is.
 fn read_text(path: &Path) -> String {
-    fs::read(path)
-        .map(|b| String::from_utf8_lossy(&b).into_owned())
-        .unwrap_or_default()
+    let bytes = fs::read(path).unwrap_or_default();
+    let mut text = String::with_capacity(bytes.len());
+    for chunk in bytes.utf8_chunks() {
+        text.push_str(chunk.valid());
+        let odd = chunk.invalid().iter();
+        text.extend(odd.filter_map(|b| char::from_u32(BYTES + u32::from(*b))));
+    }
+    text
+}
+
+fn bytes_of(text: &str) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(text.len());
+    let mut buf = [0; 4];
+    for c in text.chars() {
+        let byte = u32::from(c).checked_sub(BYTES);
+        match byte.and_then(|b| u8::try_from(b).ok()) {
+            Some(byte) => bytes.push(byte),
+            None => bytes.extend_from_slice(c.encode_utf8(&mut buf).as_bytes()),
+        }
+    }
+    bytes
 }
 
 /// `base` joined with `path`, with `.` and `..` worked out, as Node's `path.resolve`.
@@ -292,7 +315,7 @@ pub fn write_auto_copy(
         if let Some(dir) = dest.parent() {
             fs::create_dir_all(dir)?;
         }
-        fs::write(&dest, text)?;
+        fs::write(&dest, bytes_of(&text))?;
         Ok(dest)
     };
     let cjk_font = doc.setting.cjk_font();

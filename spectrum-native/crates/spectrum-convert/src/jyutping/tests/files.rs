@@ -131,6 +131,37 @@ fn auto_modes_copy_holds_the_main_file_and_its_chapters_at_their_paths() {
     );
 }
 
+/// compile-13: a chapter that isn't UTF-8 goes into the copy with its own bytes.
+#[test]
+fn auto_modes_copy_keeps_bytes_that_arent_utf_8() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = fs::canonicalize(tmp.path()).unwrap().join("project");
+    fs::create_dir_all(&root).unwrap();
+    let main = root.join("main.tex");
+    let text = "\\documentclass{article}\n\\begin{document}\n行路\n\\input{old}\n\\end{document}\n";
+    fs::write(&main, text).unwrap();
+    fs::write(root.join("old.tex"), b"caf\xe9 \xce\xc4\n").unwrap();
+    let setting = JyutpingSetting::from_value(&json!({ "mode": "auto" })).unwrap();
+    let Some(JyutpingDocument::Auto(doc)) = jyutping_document(&root, &main, Some(&setting)) else {
+        panic!("auto mode applies");
+    };
+    let copy = write_auto_copy(
+        &root,
+        &main,
+        &doc,
+        JyutpingEngine::Xelatex,
+        &tmp.path().join("cache"),
+        Path::new("/fonts"),
+    )
+    .unwrap();
+    let old = fs::read(copy.root.join("old.tex")).unwrap();
+    assert!(
+        old.windows(7).any(|w| w == b"caf\xe9 \xce\xc4"),
+        "{}",
+        old.escape_ascii()
+    );
+}
+
 #[test]
 fn the_preview_cache_key_follows_its_inputs() {
     let source = xjyutping_source(None, &vendor());

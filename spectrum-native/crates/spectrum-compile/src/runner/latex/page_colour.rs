@@ -2,7 +2,7 @@
 //! copy of its main file with a few lines before its `\documentclass` that colour the page, its log naming the
 //! project's files. A copy the request already has (Jyutping's auto mode) gets the lines itself.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use super::super::files::MainFile;
 use super::super::{CompileOutcome, CompileRequest, Job, LatexEngine, SourceCopy};
@@ -46,6 +46,23 @@ pub fn page_colour_lines(tex: &str, hex: &str) -> String {
     ]
     .concat();
     format!("{}{lines}{}", &tex[..at], &tex[at..])
+}
+
+/// The file's bytes with the page colour's lines, or `None` when they change nothing. Each byte is read as one
+/// character and written back as that byte, so a file that isn't UTF-8 keeps its letters.
+fn coloured_file(file: &Path, hex: &str) -> Option<Vec<u8>> {
+    let tex: String = std::fs::read(file)
+        .ok()?
+        .into_iter()
+        .map(char::from)
+        .collect();
+    let coloured = page_colour_lines(&tex, hex);
+    (coloured != tex).then(|| {
+        coloured
+            .chars()
+            .filter_map(|c| u8::try_from(c).ok())
+            .collect()
+    })
 }
 
 /// Where the first `\documentclass` outside a comment starts (`\%` isn't one), as 2.8's
@@ -99,26 +116,22 @@ pub(super) async fn compile_coloured(
     };
     let mut made: Option<PathBuf> = None;
     if let Some(copy) = &request.source_copy {
-        let tex = super::read_text(&copy.main);
-        let coloured = page_colour_lines(&tex, hex);
-        if coloured != tex && std::fs::write(&copy.main, coloured).is_err() {
+        if let Some(coloured) = coloured_file(&copy.main, hex)
+            && std::fs::write(&copy.main, coloured).is_err()
+        {
             tracing::warn!(file = %copy.main.display(), "couldn't colour the copy's page");
         }
-    } else {
-        let tex = super::read_text(&main.abs);
-        let coloured = page_colour_lines(&tex, hex);
-        if coloured != tex {
-            match write_copy(request, main, &coloured) {
-                Ok(copy) => {
-                    made = Some(copy.root.clone());
-                    inner.source_copy = Some(copy);
-                }
-                Err(error) => {
-                    tracing::warn!(%error, "couldn't make the page colour's copy");
-                    job.note(&format!(
-                        "[spectrum warning] The page colour couldn’t be added ({error}), so this compiled without it."
-                    ));
-                }
+    } else if let Some(coloured) = coloured_file(&main.abs, hex) {
+        match write_copy(request, main, &coloured) {
+            Ok(copy) => {
+                made = Some(copy.root.clone());
+                inner.source_copy = Some(copy);
+            }
+            Err(error) => {
+                tracing::warn!(%error, "couldn't make the page colour's copy");
+                job.note(&format!(
+                    "[spectrum warning] The page colour couldn’t be added ({error}), so this compiled without it."
+                ));
             }
         }
     }
@@ -147,7 +160,7 @@ pub(super) async fn compile_coloured(
 fn write_copy(
     request: &CompileRequest,
     main: &MainFile,
-    text: &str,
+    text: &[u8],
 ) -> std::io::Result<SourceCopy> {
     let parent = request.cache_dir.as_ref().map_or_else(
         || std::env::temp_dir().join("spectrum-page-colour"),
@@ -200,6 +213,19 @@ mod tests {
         );
         assert!(out.contains("{rgb}{0,0,0}"));
         assert!(out.ends_with("\\documentclass{article}\n"));
+    }
+
+    /// compile-13: Latin-1 and GBK bytes go into the copy as they are.
+    #[test]
+    fn a_file_that_isnt_utf_8_keeps_its_bytes() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("main.tex");
+        let old = b"% caf\xe9 \xce\xc4\n\\documentclass{article}\ncaf\xe9 \xe4\xb8\xad\n";
+        std::fs::write(&file, old).unwrap();
+        let out = coloured_file(&file, "#ffffff").unwrap();
+        let expected = [&old[..10], LINES_WHITE.as_bytes(), &old[10..]].concat();
+        assert_eq!(out, expected);
+        assert_eq!(coloured_file(&file, "red"), None);
     }
 
     #[test]
