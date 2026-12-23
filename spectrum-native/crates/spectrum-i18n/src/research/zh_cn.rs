@@ -22,13 +22,13 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::ResearchShowDropped => "舍弃 {count}",
         Key::ResearchShowUndecided => "待决定 {count}",
         Key::ResearchQuestionPlaceholder => "你在找什么？",
-        Key::ResearchYearFrom => "起",
-        Key::ResearchYearTo => "迄",
+        Key::ResearchYearFrom => "从",
+        Key::ResearchYearTo => "到",
         Key::ResearchChooseSource => "请选择要搜索的来源。",
         Key::ResearchYearsInvalid => "请输入完整的年份，起始年份不可晚于结束年份。",
         Key::ResearchSearching => "正在搜索…",
-        Key::ResearchResultsOne => "这个会话有 1 笔结果。",
-        Key::ResearchResultsMany => "这个会话有 {count} 笔结果。",
+        Key::ResearchResultsOne => "这个会话有 1 条结果。",
+        Key::ResearchResultsMany => "这个会话有 {count} 条结果。",
         Key::ResearchFailedOne => "1 个来源失败，详见搜索记录。",
         Key::ResearchFailedMany => "{count} 个来源失败，详见搜索记录。",
         Key::ResearchSentences => "{first}{second}",
@@ -64,12 +64,12 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::ResearchRatingPartly => "部分",
         Key::ResearchRatingUnsupported => "无依据",
         Key::ResearchRatingNeedsCite => "需要引用",
-        Key::ResearchRatingNotCheckable => "无法查核",
+        Key::ResearchRatingNotCheckable => "无法核查",
         Key::ResearchCountSupported => "{count} 项有依据",
         Key::ResearchCountPartly => "{count} 项部分有依据",
         Key::ResearchCountUnsupported => "{count} 项无依据",
         Key::ResearchCountNeedsSource => "{count} 项需要来源",
-        Key::ResearchCountNotCheckable => "{count} 项无法查核",
+        Key::ResearchCountNotCheckable => "{count} 项无法核查",
         Key::ResearchReadAbstract => "仅摘要",
         Key::ResearchReadFull => "全文",
         Key::ResearchReadFullPage => "全文，第 {page} 页",
@@ -92,14 +92,14 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::ResearchDrop => "舍弃",
         Key::ResearchOpening => "正在打开…",
         Key::ResearchOpenNote => "打开笔记",
-        Key::ResearchGettingPdf => "正在取得 PDF…",
-        Key::ResearchGetPdf => "取得 PDF",
-        Key::ResearchLedgerVerify => "主张列表（查核主张）",
-        Key::ResearchLedgerEmpty => "尚未查核任何主张。“查核主张”会比对打开的文件与其来源。",
+        Key::ResearchGettingPdf => "正在获取 PDF…",
+        Key::ResearchGetPdf => "获取 PDF",
+        Key::ResearchLedgerVerify => "主张列表（核查主张）",
+        Key::ResearchLedgerEmpty => "尚未核查任何主张。“核查主张”会比对打开的文件与其来源。",
         Key::ResearchSourceFailed => "{source} 失败",
-        Key::ResearchSessionActions => "会话动作",
+        Key::ResearchSessionActions => "会话操作",
         Key::ResearchDraftRelatedWork => "草拟相关研究",
-        Key::ResearchVerifyClaims => "查核主张",
+        Key::ResearchVerifyClaims => "核查主张",
         Key::ResearchDeleteSessionMenu => "删除会话…",
         Key::ResearchAllSessions => "‹ 所有会话",
         Key::ResearchRunsOne => "搜索 1 次，最近一次：{when}",
@@ -122,20 +122,20 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::ResearchClaimsLedgerHeading => "主张列表",
         Key::ResearchRefresh => "刷新",
         Key::ResearchClaimsEmpty => {
-            "“查核主张”会将打开文件中的每项主张与它引用的来源比对，并把结果记录在这里。"
+            "“核查主张”会将打开文件中的每项主张与它引用的来源比对，并把结果记录在这里。"
         }
         Key::ResearchProblemsFirst => "问题优先",
         Key::ResearchCopyAsTable => "复制为表格",
         Key::ResearchCopiedTable => "已将主张复制为表格。",
         Key::ResearchPinned => "已固定：{pinned}／{shown} •",
-        Key::ResearchPinInSettings => "在设居中固定",
+        Key::ResearchPinInSettings => "在设置中固定",
         Key::ResearchAddedTodo => "已加入待办事项",
         Key::SourceApiKey => "{source} API 密钥",
         Key::SourceKeyFailed => "无法保存密钥",
         Key::SourceMore => "+ 来源 {arrow}",
         Key::SourcePresets => "默认组合：",
         Key::SourceZeroKeyCount => "+{count} 免密钥：",
-        Key::SourceOptionalKeyCount => "+{count} 选用密钥（钥匙串／DPAPI）：",
+        Key::SourceOptionalKeyCount => "+{count} 可选密钥（钥匙串／DPAPI）：",
         Key::SourceKeySet => "密钥 ✓",
         Key::SourceAddKey => "加入密钥…",
         Key::SourceUnpin => "取消固定",
@@ -145,26 +145,26 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::SourceCancel => "取消",
         Key::SourcePresetsHeading => "默认组合",
         Key::SourceZeroKeyHeading => "免密钥来源",
-        Key::SourceOptionalKeyHeading => "选用密钥（钥匙串／DPAPI）",
-        Key::SourcePinHelp => "固定的来源会留在上方的按钮列；排列顺序请到“设置 › 搜索与网络”调整。",
+        Key::SourceOptionalKeyHeading => "可选密钥（钥匙串／DPAPI）",
+        Key::SourcePinHelp => "固定的来源会留在上方的按钮行；排列顺序请到“设置 › 搜索与网络”调整。",
         Key::SourcePresetGeneral => "一般",
-        Key::SourcePresetCsEng => "资工与工程",
+        Key::SourcePresetCsEng => "计算机与工程",
         Key::SourcePresetPhysicsAstro => "物理与天文",
-        Key::SourcePresetBiomed => "生医",
+        Key::SourcePresetBiomed => "生物医学",
         Key::SourcePresetBooksHumanities => "书籍与人文",
-        Key::SourcePresetDatasetsCode => "资料集与代码",
+        Key::SourcePresetDatasetsCode => "数据集与代码",
         Key::SourceWeb => "网页",
         Key::ZoteroSearchPlaceholder => "搜索 Zotero",
         Key::ZoteroSyncOff => "在 Zotero 中允许 Spectrum，即可为这个项目保存一个文献集。",
         Key::ZoteroSyncEmpty => "当前还没有要保存到 Zotero 的项目。",
         Key::ZoteroSynced => {
-            "Spectrum › {collection} 已是最新状态（加入 {added} 笔，在 Zotero 中新增 {created} 笔）。"
+            "Spectrum › {collection} 已是最新状态（加入 {added} 条，在 Zotero 中新增 {created} 条）。"
         }
         Key::ZoteroWaiting => "正在等你在 Zotero 中确认…",
         Key::ZoteroDenied => "Zotero 未允许 Spectrum",
         Key::ZoteroPicking => "请在 Zotero 中挑选参考文献…",
         Key::ZoteroSearching => "正在搜索你的文献库…",
-        Key::ZoteroNoMatch => "你的文献库中没有相符的项目。",
+        Key::ZoteroNoMatch => "你的文献库中没有匹配的项目。",
         Key::ZoteroVersion => "Zotero {version} · 本地 API {api}",
         Key::ZoteroApiOn => "已打开",
         Key::ZoteroApiOff => "已关闭",
@@ -176,18 +176,18 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::ZoteroOpen => "Zotero 已打开",
         Key::ZoteroNotOpen => "Zotero 未打开",
         Key::ZoteroCouldntAdd => "无法从 Zotero 加入",
-        Key::ZoteroNoEntry => "Zotero 没有提供这个项目的资料。",
+        Key::ZoteroNoEntry => "Zotero 没有提供这个项目的数据。",
         Key::ZoteroCheckAgain => "再检查一次",
         Key::ZoteroAllow => "在 Zotero 中允许 Spectrum…",
         Key::ZoteroCiteFrom => "从 Zotero 引用…",
         Key::ZoteroSync => "同步文献集",
-        Key::ZoteroDisconnect => "中断连线",
+        Key::ZoteroDisconnect => "中断连接",
         Key::RefInputPlaceholder => "DOI、arXiv ID、链接或文字",
         Key::RefOnStandardChange => "切换标准时（例如 {from} → {to}）：",
         Key::RefLastStandardChange => "上次切换标准（{from} → {to}）：",
         Key::RefOwnStyle => "自定义样式",
         Key::RefLookingUp => "正在查询…",
-        Key::RefAlreadyHas => "“{file}”中已有这笔，引用键为 {key}。",
+        Key::RefAlreadyHas => "“{file}”中已有这条，引用键为 {key}。",
         Key::RefAddedNotIncluded => "已将 {key} 加入“{file}”，但主文件尚未纳入它。",
         Key::RefAuthorsLabel => "作者（以“and”分隔）",
         Key::RefDefaultStandard => "{standard}（默认）",
@@ -210,7 +210,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::RefResolve => "解析为 BibTeX",
         Key::RefNewEntry => "新增条目",
         Key::RefChecksNote => {
-            "先查询 Crossref、arXiv 与 Semantic Scholar；再用快速的 {model} 模型整理标题、引用键与缺漏栏位，并找出 {bib} 中的重复条目"
+            "先查询 Crossref、arXiv 与 Semantic Scholar；再用快速的 {model} 模型整理标题、引用键与缺漏字段，并找出 {bib} 中的重复条目"
         }
         Key::RefDefaultBib => "refs.bib",
         Key::RefTryInput => "试用输入：",
@@ -238,10 +238,10 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::RefAddToCite => "加入“{file}”并 \\cite",
         Key::RefAddTo => "加入“{file}”",
         Key::RefType => "类型：",
-        Key::RefFieldsOpen => "栏位 ▴",
-        Key::RefEditFields => "编辑栏位 ▾",
+        Key::RefFieldsOpen => "字段 ▴",
+        Key::RefEditFields => "编辑字段 ▾",
         Key::RefCopy => "复制",
-        Key::RefEmpty => "找到的每笔参考文献都会以卡片显示在这里，让你在加入 .bib 前先检查。",
+        Key::RefEmpty => "找到的每条参考文献都会以卡片显示在这里，让你在加入 .bib 前先检查。",
         Key::RefAdded => "已加入 {keys}",
         Key::RefOpenDocToCite => "请打开文件并点一下要放引用的位置，然后再引用一次。",
         Key::RefNoMainTitle => "没有主文件",
@@ -279,7 +279,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::RefFieldPlace => "地点",
         Key::RefFieldHowPublished => "发表方式",
         Key::RefFieldUrl => "网址",
-        Key::RefFieldAccessed => "存取日期",
+        Key::RefFieldAccessed => "访问日期",
         Key::RefFieldNote => "附注",
         // ── end group A ──
 
@@ -290,34 +290,34 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::InsightsTabHeadings => "标题",
         Key::InsightsTabFigures => "图",
         Key::InsightsTabTables => "表格",
-        Key::InsightsTabEquations => "方程序",
+        Key::InsightsTabEquations => "方程",
         Key::InsightsTabLabels => "标签",
         Key::InsightsTabCitations => "引用",
         Key::InsightsNoHeadings => "尚无标题",
         Key::InsightsNoFigures => "尚无加上标题的图",
         Key::InsightsNoTables => "尚无加上标题的表格",
-        Key::InsightsNoEquations => "尚无编号的方程序",
+        Key::InsightsNoEquations => "尚无编号的方程",
         Key::InsightsNoLabels => "尚无标签",
         Key::InsightsNothingCited => "尚未引用任何文献",
         Key::InsightsNoTodos => "源代码中没有待办事项",
-        Key::InsightsProblemUnresolvedOne => "1 个参照未指向任何标签",
-        Key::InsightsProblemUnresolvedMany => "{n} 个参照未指向任何标签",
+        Key::InsightsProblemUnresolvedOne => "1 个交叉引用未指向任何标签",
+        Key::InsightsProblemUnresolvedMany => "{n} 个交叉引用未指向任何标签",
         Key::InsightsProblemMissingOne => "1 个引用不在 .bib 中",
         Key::InsightsProblemMissingMany => "{n} 个引用不在 .bib 中",
         Key::InsightsProblemTwiceOne => "1 个标签重复定义",
         Key::InsightsProblemTwiceMany => "{n} 个标签重复定义",
-        Key::InsightsProblemUnusedOne => "1 个标签从未被参照",
-        Key::InsightsProblemUnusedMany => "{n} 个标签从未被参照",
+        Key::InsightsProblemUnusedOne => "1 个标签从未被引用",
+        Key::InsightsProblemUnusedMany => "{n} 个标签从未被引用",
         Key::InsightsListJoin => "、",
         Key::InsightsListLast => "{rest}，以及 {last}",
         Key::InsightsFound => "发现 {problems}。",
         Key::InsightsEstimateWindows => {
-            "估计值：安装 TeX Live 或 MiKTeX，即可用 texcount 取得精确字数。"
+            "估计值：安装 TeX Live 或 MiKTeX，即可用 texcount 获取精确字数。"
         }
-        Key::InsightsEstimateMac => "估计值：安装 MacTeX，即可用 texcount 取得精确字数。",
+        Key::InsightsEstimateMac => "估计值：安装 MacTeX，即可用 texcount 获取精确字数。",
         Key::InsightsEstimateFailed => "估计值：texcount 运行失败（{why}）。",
         Key::InsightsEstimateFailedWindows => {
-            "估计值：texcount 运行失败（{why}）。texcount 需要 Perl：TeX Live 内建 Perl，MiKTeX 则需要 Strawberry Perl 和 texcount 包。"
+            "估计值：texcount 运行失败（{why}）。texcount 需要 Perl：TeX Live 内置 Perl，MiKTeX 则需要 Strawberry Perl 和 texcount 包。"
         }
         Key::InsightsTexcountTimedOut => "运行超过 20 秒，已停止。",
         Key::InsightsTexcountUnread => "无法读取 {name}。",
@@ -327,22 +327,22 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::InsightsCountedTinymistCjk => {
             "由 Tinymist 计算 {doc} 的 PDF：{chars} 个字符，其中 {cjk} 个为中日韩文字。"
         }
-        Key::InsightsEstimatedTypst => "依源代码估计；Tinymist 编译完成后会改为计算 PDF。",
-        Key::InsightsCountedProse => "计算 {doc} 的正文：不含前置资料、代码、数学式和引用。",
+        Key::InsightsEstimatedTypst => "按源代码估计；Tinymist 编译完成后会改为计算 PDF。",
+        Key::InsightsCountedProse => "计算 {doc} 的正文：不含前置元数据、代码、公式和引用。",
         Key::InsightsWords => "字数",
         Key::InsightsReadMinutes => "{n} 分钟",
         Key::InsightsReadTime => "阅读时间",
         Key::InsightsWordsInText => "正文字数",
         Key::InsightsWordsInHeadings => "标题字数",
         Key::InsightsWordsOutsideText => "正文以外字数",
-        Key::InsightsInlineMaths => "行内数学式",
-        Key::InsightsDisplayedMaths => "独立数学式",
+        Key::InsightsInlineMaths => "行内公式",
+        Key::InsightsDisplayedMaths => "行间公式",
         Key::InsightsSubmissionMetadata => "投稿信息",
         Key::InsightsCopy => "复制",
         Key::InsightsCopiedMetadata => "已复制投稿信息",
         Key::InsightsMetaTitle => "题名",
         Key::InsightsMetaAuthors => "作者",
-        Key::InsightsMetaKeywords => "关键字",
+        Key::InsightsMetaKeywords => "关键词",
         Key::InsightsMetaDate => "日期",
         Key::InsightsNoAbstract => "尚无摘要",
         Key::InsightsNotInBib => "不在 .bib 中",
@@ -388,10 +388,10 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::TodoCouldntChangeGroups => "无法变更待办事项分组",
         Key::TodoMarkDone => "将“{text}”标示为已完成",
         Key::TodoMarkNotDone => "将“{text}”标示为未完成",
-        Key::TodoActions => "待办事项动作",
+        Key::TodoActions => "待办事项操作",
         Key::TodoEdit => "编辑",
         Key::TodoAddNote => "新增附注",
-        Key::TodoSendToAgent => "传送给智能体",
+        Key::TodoSendToAgent => "发送给智能体",
         Key::TodoMoveUp => "上移",
         Key::TodoMoveDown => "下移",
         Key::TodoMoveTo => "移到",
@@ -402,7 +402,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::TodoSourceTip => "{file} 第 {line} 行的 {what}",
         Key::TodoPage => "第 {page} 页",
         Key::TodoFilePage => "{name}，第 {page} 页",
-        Key::TodoGroupActions => "分组动作",
+        Key::TodoGroupActions => "分组操作",
         Key::TodoRename => "重命名…",
         Key::TodoColour => "颜色",
         Key::TodoDeleteGroup => "删除分组",
@@ -411,7 +411,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::TodoNothingYet => "这里还没有项目。将待办事项拖到这里即可移入。",
         Key::TodoClearDone => "清除已完成",
         Key::TodoStarterGroups => "建议分组",
-        Key::TodoNewGroup => "新增分组",
+        Key::TodoNewGroup => "新建分组",
         Key::TodoFromComments => "来自文件中的注释",
         Key::TodoFromCommentsHelp => {
             "来自 LaTeX 的 % TODO 和 \\todo、Typst 的 // TODO，以及 Markdown 的 <!-- TODO -->。删除注释即可勾选完成。"
@@ -447,11 +447,11 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::TodoReferenceNotInProject => "它不在这个项目中。",
         Key::TodoAdded => "已将“{text}”加入待办事项",
         Key::TodoAddATodo => "新增待办事项",
-        Key::TodoDeleteNotesOne => "要删除这份 PDF 上的 1 则附注吗？",
-        Key::TodoDeleteNotesMany => "要删除这份 PDF 上的 {n} 则附注吗？",
+        Key::TodoDeleteNotesOne => "要删除这份 PDF 上的 1 条附注吗？",
+        Key::TodoDeleteNotesMany => "要删除这份 PDF 上的 {n} 条附注吗？",
         Key::TodoNotesRemoved => "附注会从项目中移除。",
         Key::TodoDeletedNote => "已删除附注",
-        Key::TodoDeletedNotes => "已删除 {n} 则附注",
+        Key::TodoDeletedNotes => "已删除 {n} 条附注",
         Key::TodoCancel => "取消",
         Key::TodoAdd => "新增",
         Key::TodoCouldntSaveNote => "无法保存附注",
@@ -459,7 +459,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::CheckpointSaving => "保存中…",
         Key::CheckpointSave => "保存检查点",
         Key::CheckpointLabelPlaceholder => "选填标签，例如：已投稿的草稿",
-        Key::CheckpointActions => "检查点动作",
+        Key::CheckpointActions => "检查点操作",
         Key::CheckpointCompareCurrent => "与当前版本比较",
         Key::CheckpointWhatChanged => "变更内容",
         Key::CheckpointRestoreThis => "还原这个检查点…",
@@ -518,7 +518,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::CheckpointSameLineOne => "1 行相同",
         Key::CheckpointSameLines => "{n} 行相同",
         Key::CheckpointReadingFile => "读取中…",
-        Key::CheckpointBinary => "二进位文件，无法预览。",
+        Key::CheckpointBinary => "二进制文件，无法预览。",
         Key::CheckpointUntracked => {
             "检查点不会保存这个文件（文件太大或无法读取），因此无法预览。还原时会将当前的文件另存为“(before restore)”。"
         }
@@ -596,13 +596,13 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::InsertKeyFilesText => {
             "图片会存到 figures/，绝不覆盖已有的文件。PNG、JPEG、PDF 与 EPS 会原样放入；HEIC 照片会转成 JPEG，GIF、WebP、BMP、TIFF 与 SVG 则转成 LaTeX 能读取的 PNG。"
         }
-        Key::InsertKeyLayouts => "单张、子图、格状与各自独立",
+        Key::InsertKeyLayouts => "单张、子图、网格与各自独立",
         Key::InsertKeyLayoutsText => {
-            "“单张”在一个图中放一张图片。“子图”把选中的图片排成一列，共用一行；“格状”则依所选的栏数排成多列。顺序就是你选中的顺序：再按一次图块可将它移除，再按一次则放到最后。"
+            "“单张”在一个图中放一张图片。“子图”把选中的图片排成一行，共用行宽；“网格”则按所选的列数排成多行。顺序就是你选中的顺序：再按一次图块可将它移除，再按一次则放到最后。"
         }
         Key::InsertKeyLetters => "(a)、(b)：子图",
         Key::InsertKeyLettersText => {
-            "一个图只有一个编号与标题，其中的图片以 (a)、(b) 标示，各附简短标题，使用 subcaption 包（当前仍有维护的做法；subfig 与 subfigure 会与它冲突）。搭配 cleveref 时，对图片的标签使用 \\cref 会印出“Figure 2a”。取消勾选字母则只用一个标题。"
+            "一个图只有一个编号与标题，其中的图片以 (a)、(b) 标示，各附简短标题，使用 subcaption 包（当前仍有维护的做法；subfig 与 subfigure 会与它冲突）。搭配 cleveref 时，对图片的标签使用 \\cref 会显示“Figure 2a”。取消勾选字母则只用一个标题。"
         }
         Key::InsertKeySeparate => "各自独立的图",
         Key::InsertKeySeparateText => {
@@ -610,11 +610,11 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         }
         Key::InsertKeyTops => "顶端对齐",
         Key::InsertKeyTopsText => {
-            "同一列中高度不同的图片如何对齐：沿顶端对齐，或（取消勾选时）沿底端对齐，让下方的标题保持在同一高度。"
+            "同一行中高度不同的图片如何对齐：沿顶端对齐，或（取消勾选时）沿底端对齐，让下方的标题保持在同一高度。"
         }
         Key::InsertKeySize => "大小",
         Key::InsertKeySizeText => {
-            "“比例”把宽度设为行宽的一部分，或在一列中设为该图片所占区块的一部分。“宽度”与“高度”以毫米设置确切大小并维持长宽比。“符合方框”会在指定的宽度与高度内尽量放大且不变形（keepaspectratio）。“缩放”则把图片的原始大小乘上倍数。"
+            "“比例”把宽度设为行宽的一部分，或在一行中设为该图片所占区块的一部分。“宽度”与“高度”以毫米设置确切大小并维持长宽比。“符合方框”会在指定的宽度与高度内尽量放大且不变形（keepaspectratio）。“缩放”则把图片的原始大小乘上倍数。"
         }
         Key::InsertKeyCrop => "裁切边缘",
         Key::InsertKeyCropText => {
@@ -630,47 +630,47 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         }
         Key::InsertKeyGrid => "表格编辑区",
         Key::InsertKeyGridText => {
-            "按 Return 会往下移动，到底部时新增一列。从 Excel、Numbers 或 CSV 文件复制的列贴到保存格后，会从该处开始填入，“粘贴 CSV”也是如此。点击两列或两栏之间，或沿着边缘，即可加上或移除线条。"
+            "按 Return 会往下移动，到底部时新增一行。从 Excel、Numbers 或 CSV 文件复制的行粘贴到单元格后，会从该处开始填入，“粘贴 CSV”也是如此。点击两行或两列之间，或沿着边缘，即可加上或移除线条。"
         }
         Key::InsertKeyTabular => return None,
         Key::InsertKeyTabularText => {
-            "LaTeX 内建的表格：每栏的宽度等于该栏最宽的保存格。最适合简短的项目与数字。不需包。"
+            "LaTeX 内置的表格：每列的宽度等于该列最宽的单元格。最适合简短的项目与数字。不需包。"
         }
         Key::InsertKeyTabularx => return None,
         Key::InsertKeyTabularxText => {
-            "宽度刚好等于行宽的表格。其中的“填充 (X)”栏会分摊剩下的宽度并自动换行，适合放句子。使用 tabularx 包，会自动加入。"
+            "宽度刚好等于行宽的表格。其中的“填充 (X)”列会分摊剩下的宽度并自动换行，适合放句子。使用 tabularx 包，会自动加入。"
         }
         Key::InsertKeyXltabular => return None,
         Key::InsertKeyXltabularText => {
-            "与 tabularx 相似，但可以跨越多页：标题栏会在每页顶端重复。它自带标题，因此不会浮动。使用 xltabular 包，会自动加入。"
+            "与 tabularx 相似，但可以跨越多页：标题行会在每页顶端重复。它自带标题，因此不会浮动。使用 xltabular 包，会自动加入。"
         }
         Key::InsertKeyAlign => "L、C、R 与 X",
         Key::InsertKeyAlignText => {
-            "栏中文字的对齐方式。“填充 (X)”用于 tabularx 与 xltabular：该栏会占用多出的宽度并换行。"
+            "列中文字的对齐方式。“填充 (X)”用于 tabularx 与 xltabular：该列会占用多出的宽度并换行。"
         }
         Key::InsertKeySiunitx => return None,
         Key::InsertKeySiunitxText => {
-            "让数字依小数点对齐，使 12.5 位于 3.25 的正上方。Spectrum 会从输入的数字算出该栏的 table-format。数字请直接输入，不要加逗号；标题仍是文字。"
+            "让数字按小数点对齐，使 12.5 位于 3.25 的正上方。Spectrum 会从输入的数字算出该列的 table-format。数字请直接输入，不要加逗号；标题仍是文字。"
         }
-        Key::InsertKeyLines => "Booktabs、格线、简约与无",
+        Key::InsertKeyLines => "Booktabs、网格线、简约与无",
         Key::InsertKeyLinesText => {
-            "Booktabs 绘制期刊常用的横线（\\toprule、\\midrule、\\bottomrule），不画直线。“格线”在每列下方画 \\hline，并在栏与栏之间画线。“简约”只在顶端、标题栏下方与底端画简单的线。“无”则完全不画线。"
+            "Booktabs 绘制期刊常用的横线（\\toprule、\\midrule、\\bottomrule），不画直线。“网格线”在每行下方画 \\hline，并在列与列之间画线。“简约”只在顶端、标题行下方与底端画简单的线。“无”则完全不画线。"
         }
-        Key::InsertKeyMerged => "合并保存格",
+        Key::InsertKeyMerged => "合并单元格",
         Key::InsertKeyMergedText => {
-            "“合并”将保存格与右边的保存格合并（\\multicolumn，内建）；“向下合并”则与下方的合并（\\multirow，来自 multirow 包，会自动加入）。会穿过合并保存格的线会在它的两侧中断。"
+            "“合并”将单元格与右边的单元格合并（\\multicolumn，内置）；“向下合并”则与下方的合并（\\multirow，来自 multirow 包，会自动加入）。会穿过合并单元格的线会在它的两侧中断。"
         }
         Key::InsertKeyShortRule => "短横线",
         Key::InsertKeyShortRuleText => {
-            "只画在该保存格所在栏下方的横线，例如一组栏位的共同标题下方：使用 booktabs 时为 \\cmidrule，否则为 \\cline。"
+            "只画在该单元格所在列下方的横线，例如一组列的共同标题下方：使用 booktabs 时为 \\cmidrule，否则为 \\cline。"
         }
         Key::InsertKeyBreaks => "换行与注释",
         Key::InsertKeyBreaksText => {
-            "打开“保存格内换行”后，保存格中的 \\\\ 会在保存格内换行，透过 makecell。表格注释放在表格下方，宽度与表格相同，透过 threeparttable：以 \\tnote{a} 标示保存格，并以 a: 作为该注释那一行的开头。"
+            "打开“单元格内换行”后，单元格中的 \\\\ 会在单元格内换行，通过 makecell。表格注释放在表格下方，宽度与表格相同，通过 threeparttable：以 \\tnote{a} 标示单元格，并以 a: 作为该注释那一行的开头。"
         }
-        Key::InsertKeyEscape => "跳脱特殊字符",
+        Key::InsertKeyEscape => "转义特殊字符",
         Key::InsertKeyEscapeText => {
-            "让 & % # _ 等字符在保存格中照原样印出。若要输入使用这些字符的 LaTeX 命令，请关闭此选项。"
+            "让 & % # _ 等字符在单元格中照原样输出。若要输入使用这些字符的 LaTeX 命令，请关闭此选项。"
         }
         Key::InsertKeyPlacement => "位置",
         Key::InsertKeyPlacementText => {
@@ -707,14 +707,14 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::FigureTileNew => "新增",
         Key::FigureLayoutSingle => "单张",
         Key::FigureLayoutSub => "子图 (a)(b)",
-        Key::FigureLayoutGrid => "格状（2–4 栏）",
+        Key::FigureLayoutGrid => "网格（2–4 列）",
         Key::FigureLayoutSeparate => "各自独立的图",
         Key::FigureProjectHeading => "项目的图片与图表（点击以选中／重新排序）",
         Key::FigureSelected => "已选中 {count} 个",
         Key::FigureNoneInProject => "项目中还没有图片。",
         Key::FigureMultiLayout => "多图版面",
         Key::FigureAlignTops => "顶端对齐",
-        Key::FigureColumns => "栏数",
+        Key::FigureColumns => "列数",
         Key::FigureLetters => "以 (a)、(b) 标示各图，共用一个标题",
         Key::FigureAltField => "替代文字（无障碍 • Typst PDF/UA-1）",
         Key::FigureAltReady => "已填写",
@@ -742,7 +742,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::FigureNotImageUnnamed => {
             "这不是图片。请使用 PNG、JPEG、PDF、EPS、GIF、WebP、HEIC、BMP、TIFF 或 SVG。"
         }
-        Key::FigureTurnedUpright => "已依此处显示的方向转正：pdfLaTeX 会忽略相机的旋转标记。",
+        Key::FigureTurnedUpright => "已按此处显示的方向转正：pdfLaTeX 会忽略相机的旋转标记。",
         Key::FigureConvertedFrom => "已将 {from} 转换为 LaTeX 能读取的 {format}。",
         Key::FigureConverted => "已转换为 LaTeX 能读取的 {format}。",
         Key::FigureEps => "EPS 会原样放入：pdfLaTeX 编译时会以 epstopdf 转换。",
@@ -757,16 +757,16 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::TableEnvMenu => "环境：{env} ▾",
         Key::TablePreset => "样式：{name}",
         Key::TablePresetBooktabs => return None,
-        Key::TablePresetGrid => "格线",
+        Key::TablePresetGrid => "网格线",
         Key::TablePresetMinimal => "简约",
         Key::TablePresetNone => "无",
         Key::TablePasteCsv => "粘贴 CSV／Excel",
-        Key::TableColumn => "第 {n} 栏：",
+        Key::TableColumn => "第 {n} 列：",
         Key::TableAlignFill => "X（填充）",
-        Key::TableAddRow => "+ 列",
-        Key::TableAddCol => "+ 栏",
-        Key::TableRemoveRow => "− 列",
-        Key::TableRemoveCol => "− 栏",
+        Key::TableAddRow => "+ 行",
+        Key::TableAddCol => "+ 列",
+        Key::TableRemoveRow => "− 行",
+        Key::TableRemoveCol => "− 列",
         Key::TableMerge => "合并（\\multicolumn）",
         Key::TableMergeDown => "向下合并（\\multirow）",
         Key::TableUnmerge => "取消合并",
@@ -775,15 +775,15 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::TableLineBelow => "下框线",
         Key::TableLineBefore => "左框线",
         Key::TableLineAfter => "右框线",
-        Key::TableLineBreak => "保存格内换行（makecell）",
-        Key::TableRuleHint => "点击列或栏之间以切换框线",
-        Key::TablePasteHint => "从 Excel、Numbers 或 CSV 文件复制列，再贴到保存格中。",
-        Key::TableHeaderRow => "标题栏",
-        Key::TableEscape => "跳脱特殊字符",
-        Key::TableOutputs => "LaTeX／Typst {code}／Markdown 管线表格",
-        Key::TableCaptionField => "标题（依 {code} 放在表格上方）",
+        Key::TableLineBreak => "单元格内换行（makecell）",
+        Key::TableRuleHint => "点击行或列之间以切换框线",
+        Key::TablePasteHint => "从 Excel、Numbers 或 CSV 文件复制行，再粘贴到单元格中。",
+        Key::TableHeaderRow => "标题行",
+        Key::TableEscape => "转义特殊字符",
+        Key::TableOutputs => "LaTeX／Typst {code}／Markdown 竖线表格",
+        Key::TableCaptionField => "标题（按 {code} 放在表格上方）",
         Key::TableMultiPage => "跨页",
-        Key::TableRepeatsHeader => "{code} 会重复标题栏",
+        Key::TableRepeatsHeader => "{code} 会重复标题行",
         Key::TableNotes => "表格注释",
         Key::TableInFloat => "放在浮动对象中，附标题与标签",
         Key::InsertFigureFailed => "无法加入图片",
@@ -800,11 +800,11 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::InsertSubsubsection => "子小节",
         Key::InsertItemize => "项目列表",
         Key::InsertEnumerate => "编号列表",
-        Key::InsertEquation => "方程序",
-        Key::InsertAlgorithm => "演算法",
+        Key::InsertEquation => "方程",
+        Key::InsertAlgorithm => "算法",
         Key::InsertCodeListing => "代码列表",
         Key::InsertCitation => "引用",
-        Key::InsertReference => "交互参照",
+        Key::InsertReference => "交叉引用",
         Key::InsertFootnote => "脚注",
         Key::InsertComment => "注释",
         Key::InsertLink => "链接",
@@ -812,9 +812,9 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::InsertEmphasis => "强调",
         Key::InsertStrong => "加重强调",
         Key::InsertList => "列表",
-        Key::InsertMaths => "数学式",
-        Key::InsertBlockMaths => "独立数学式",
-        Key::InsertCodeBlock => "代码区块",
+        Key::InsertMaths => "公式",
+        Key::InsertBlockMaths => "行间公式",
+        Key::InsertCodeBlock => "代码块",
         Key::ReviewTitle => "审阅",
         Key::ReviewCompile => "编译与版面",
         Key::ReviewReferences => "参考文献与资源",
@@ -827,18 +827,18 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::ReviewBriefReferencesLatex => "（未定义／未使用、图片）",
         Key::ReviewBriefReferences => "（引用、标签、图片）",
         Key::ReviewBriefVerify => "（Crossref、arXiv、OpenAlex）",
-        Key::ReviewBriefPrivacy => "（密钥、注记、匿名检查）",
+        Key::ReviewBriefPrivacy => "（密钥、注释、匿名检查）",
         Key::ReviewBriefSubmission => "（字体、PDF 版本、路径）",
         Key::ReviewBriefAccessibility => "（标题、语言、PDF/UA）",
         Key::ReviewBriefAi => "（审稿人的角度）",
-        Key::ReviewAboutCompile => "读取建置记录与 PDF，找出排版与版面问题。",
+        Key::ReviewAboutCompile => "读取构建记录与 PDF，找出排版与版面问题。",
         Key::ReviewAboutReferences => {
-            "只从源代码检查引用、交互参照、参考文献列表与图片路径（不需编译）。"
+            "只从源代码检查引用、交叉引用、参考文献列表与图片路径（不需编译）。"
         }
-        Key::ReviewAboutVerify => "在在线查询每笔参考文献条目，找出错误的资料与撤稿。",
-        Key::ReviewAboutPrivacy => "扫描项目中外泄的密钥、遗留的草稿注记，以及透露作者身分的内容。",
+        Key::ReviewAboutVerify => "在线查询每条参考文献条目，找出错误的数据与撤稿。",
+        Key::ReviewAboutPrivacy => "扫描项目中外泄的密钥、遗留的草稿注释，以及透露作者身份的内容。",
         Key::ReviewAboutSubmission => {
-            "投稿单位与 arXiv 会拒收的项目：字体、PDF 版本、可携的路径、书签与标题顺序。"
+            "投稿单位与 arXiv 会拒收的项目：字体、PDF 版本、可移植的路径、书签与标题顺序。"
         }
         Key::ReviewAboutAccessibility => {
             "屏幕阅读器能从 PDF 读到的内容：标题与语言、没有文字的页面，以及含糊的链接。"
@@ -853,7 +853,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::ReviewTagEdge => "超出页缘的文字",
         Key::ReviewTagTypstCites => return None,
         Key::ReviewTagDuplicateLabels => "重复的标签",
-        Key::ReviewTagBibFields => "缺少的 BibTeX 栏位",
+        Key::ReviewTagBibFields => "缺少的 BibTeX 字段",
         Key::ReviewTagTypstImages => "缺少的 #image 文件",
         Key::ReviewTagMarkdownCites => "[@key] 引用",
         Key::ReviewTagImages => "缺少的图片",
@@ -865,23 +865,23 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::ReviewTagDetails => "标题、作者与年份",
         Key::ReviewTagRetractions => "撤稿",
         Key::ReviewTagKeys => "外泄的密钥与 .env 文件",
-        Key::ReviewTagTodo => "TODO 注记",
-        Key::ReviewTagMetadata => "作者与 PDF 中继资料",
-        Key::ReviewTagLatexTodo => "\\todo 与 TODO 注记",
-        Key::ReviewTagHighlights => "\\hl 荧光标示",
+        Key::ReviewTagTodo => "TODO 注释",
+        Key::ReviewTagMetadata => "作者与 PDF 元数据",
+        Key::ReviewTagLatexTodo => "\\todo 与 TODO 注释",
+        Key::ReviewTagHighlights => "\\hl 高亮标记",
         Key::ReviewTagFonts => "内嵌字体与 Type 3 字体",
         Key::ReviewTagPdfVersion => "PDF 版本",
         Key::ReviewTagCase => "区分大小写的路径",
         Key::ReviewTagAbsolute => "绝对路径",
         Key::ReviewTagBookmarks => "书签与小于 6pt 的文字",
         Key::ReviewTagHeadings => "标题层级",
-        Key::ReviewTagAbstract => "摘要与关键字",
+        Key::ReviewTagAbstract => "摘要与关键词",
         Key::ReviewTagPdfTitle => "PDF 标题与语言",
         Key::ReviewTagNoText => "没有文字的页面",
         Key::ReviewTagLinks => "含糊的链接文字",
         Key::ReviewTagPdfTags => "PDF 标记与替代文字",
         Key::ReviewTagLogic => "逻辑与论点",
-        Key::ReviewTagNotation => "符号与资料",
+        Key::ReviewTagNotation => "符号与数据",
         Key::ReviewTagCitationNeeded => "需要引用",
         Key::ReviewTagLines => "对应到行的意见",
         Key::ReviewSaving => "正在保存…",
@@ -891,17 +891,17 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::ReviewErrorMany => "{count} 个错误",
         Key::ReviewWarningOne => "{count} 个警告",
         Key::ReviewWarningMany => "{count} 个警告",
-        Key::ReviewNoteOne => "{count} 则附注",
-        Key::ReviewNoteMany => "{count} 则附注",
+        Key::ReviewNoteOne => "{count} 条附注",
+        Key::ReviewNoteMany => "{count} 条附注",
         Key::ReviewMajorCount => "{count} 个重大问题",
         Key::ReviewMinorCount => "{count} 个次要问题",
         Key::ReviewNotChecked => "未检查",
-        Key::ReviewCountRetracted => "{count} 笔已撤稿",
-        Key::ReviewCountNotFound => "{count} 笔找不到",
-        Key::ReviewCountDiffersOne => "{count} 笔有差异",
-        Key::ReviewCountDiffersMany => "{count} 笔有差异",
-        Key::ReviewCountNotChecked => "{count} 笔未检查",
-        Key::ReviewCountFound => "{count} 笔已找到",
+        Key::ReviewCountRetracted => "{count} 条已撤稿",
+        Key::ReviewCountNotFound => "{count} 条找不到",
+        Key::ReviewCountDiffersOne => "{count} 条有差异",
+        Key::ReviewCountDiffersMany => "{count} 条有差异",
+        Key::ReviewCountNotChecked => "{count} 条未检查",
+        Key::ReviewCountFound => "{count} 条已找到",
         Key::ReviewPass => "通过",
         Key::ReviewFailed => "失败",
         Key::ReviewRunning => "运行中…",
@@ -937,24 +937,24 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::ReviewCopyReport => "复制报告",
         Key::ReviewCopiedReport => "已复制报告",
         Key::ReviewDoubleBlind => {
-            "双盲审查：作者、\\thanks、所属机构、致谢与 PDF 的 Author 栏位也列入检查"
+            "双盲审查：作者、\\thanks、所属机构、致谢与 PDF 的 Author 字段也列入检查"
         }
         Key::ReviewTagsOption => {
             "标记与替代文字：PDF 需加上标记，每张图片都要有替代文字（默认关闭，因为标准 LaTeX 模板的每张图都无法通过）"
         }
         Key::ReviewNeedsModel => "请先在“设置 › 服务供应商”中设置模型。",
         Key::ReviewFixWithAi => "用 AI 修正",
-        Key::ReviewSendToAgent => "传送给智能体",
+        Key::ReviewSendToAgent => "发送给智能体",
         Key::ReviewDismiss => "跳过",
         Key::ReviewPage => "第 {page} 页",
-        Key::ReviewScreenReader => "屏幕阅读器检视",
+        Key::ReviewScreenReader => "屏幕阅读器查看",
         Key::ReviewFixAll => "全部用 AI 修正",
         Key::ReviewNoProblems => "未发现问题",
         Key::ReviewFieldDiffers => "{field}：.bib 中为“{bib}”，记录中为“{record}”",
         Key::ReviewRetractionFrom => "{label}，来源：{source}",
         Key::ReviewReadAt => "读取自 {source}",
-        Key::ReviewFoundOne => "1 笔条目与记录相符。",
-        Key::ReviewFoundMany => "{count} 笔条目与记录相符。",
+        Key::ReviewFoundOne => "1 条条目与记录相符。",
+        Key::ReviewFoundMany => "{count} 条条目与记录相符。",
         Key::ReviewNoEntries => "没有可检查的条目",
         Key::ReviewNoPoints => "没有提出任何意见",
         Key::ReviewShowInPdf => "在 PDF 中显示",
@@ -964,7 +964,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::ReviewLimits => "本次审阅的限制",
         Key::ReviewReaderEmpty => "这一页没有屏幕阅读器能读取的文字",
         Key::ReviewReaderIntro => {
-            "屏幕阅读器从 {pdf} 读到的文字，依读取顺序列出。这里缺少或顺序错乱的文字，屏幕阅读器读到的也一样。"
+            "屏幕阅读器从 {pdf} 读到的文字，按读取顺序列出。这里缺少或顺序错乱的文字，屏幕阅读器读到的也一样。"
         }
         Key::ReviewPrevious => "上一页",
         Key::ReviewNext => "下一页",
@@ -1013,7 +1013,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::LogsEmptyClean => "没有错误或警告。",
         Key::LogsEmptyFiltered => "上次编译没有这类项目。",
         Key::LogsBiberNeeded => {
-            "这份文件的参考文献使用 biblatex 搭配 Biber。内建的 Tectonic 需要自己的 Biber 才能处理，而 Spectrum 无法自行下载。"
+            "这份文件的参考文献使用 biblatex 搭配 Biber。内置的 Tectonic 需要自己的 Biber 才能处理，而 Spectrum 无法自行下载。"
         }
         Key::LogsBiberDownloading => "正在下载 Biber…",
         Key::LogsBiberDownload => "下载 Biber 并编译",
@@ -1085,9 +1085,9 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::GrammarKindRepetition => "重复",
         Key::GrammarKindSpelling => "拼写",
         Key::GrammarKindStyle => "风格",
-        Key::GrammarKindTypo => "错字",
+        Key::GrammarKindTypo => "错别字",
         Key::GrammarKindUsage => "用法",
-        Key::GrammarKindWordOrder => "词序",
+        Key::GrammarKindWordOrder => "语序",
         Key::ConvertMenuToTypst => "转换成 Typst 项目…",
         Key::ConvertMenuToLatex => "转换成 LaTeX 项目…",
         Key::ConvertCompiles => "可以编译。",
@@ -1095,12 +1095,12 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::ConvertSeeLogs => "请查看记录",
         Key::ConvertNoLabels => "没有标签",
         Key::ConvertLabelsKept => "保留了 {source} 个标签中的 {kept} 个",
-        Key::ConvertNoReferences => "没有交互参照",
-        Key::ConvertReferencesKept => "保留了 {source} 个交互参照中的 {kept} 个",
+        Key::ConvertNoReferences => "没有交叉引用",
+        Key::ConvertReferencesKept => "保留了 {source} 个交叉引用中的 {kept} 个",
         Key::ConvertNoCitations => "没有引用",
         Key::ConvertCitationsKept => "保留了 {source} 个引用中的 {kept} 个",
-        Key::ConvertEquationsOne => "1 个编号方程序",
-        Key::ConvertEquationsMany => "{count} 个编号方程序",
+        Key::ConvertEquationsOne => "1 个编号方程",
+        Key::ConvertEquationsMany => "{count} 个编号方程",
         Key::ConvertEquationsAfter => "{equations}，转换后为 {after}",
         Key::ConvertUnknown => "未知",
         Key::ConvertNoFloats => "没有浮动对象",
@@ -1118,20 +1118,20 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::ConvertListingOne => "1 个代码列表",
         Key::ConvertListingMany => "{count} 个代码列表",
         Key::ConvertListings => "代码列表",
-        Key::ConvertAlgorithmOne => "1 个演算法",
-        Key::ConvertAlgorithmMany => "{count} 个演算法",
-        Key::ConvertAlgorithms => "演算法",
+        Key::ConvertAlgorithmOne => "1 个算法",
+        Key::ConvertAlgorithmMany => "{count} 个算法",
+        Key::ConvertAlgorithms => "算法",
         Key::ConvertTheoremOne => "1 个定理",
         Key::ConvertTheoremMany => "{count} 个定理",
         Key::ConvertTheorems => "定理",
         Key::ConvertWords => "保留了 {percent}% 的文字",
         Key::ConvertWordsLost => "缺少的文字：{words}",
-        Key::ConvertFoldersUnknown => "尚未取得 Spectrum 的文件夹位置。",
+        Key::ConvertFoldersUnknown => "尚未获取 Spectrum 的文件夹位置。",
         Key::ConvertNoEngines => "Spectrum 无法读取编译引擎列表。",
-        Key::ConvertMadeToast => "已建立“{name}”。",
+        Key::ConvertMadeToast => "已创建“{name}”。",
         Key::ConvertEditsNotKept => "AI 的修改未保留：这些修改需在转换窗口中审阅，而窗口已关闭。",
-        Key::ConvertCouldntMake => "无法建立 {target} 项目",
-        Key::ConvertMadeTitle => "已建立“{name}”",
+        Key::ConvertCouldntMake => "无法创建 {target} 项目",
+        Key::ConvertMadeTitle => "已创建“{name}”",
         Key::ConvertDoneAll => {
             "原始内容已全部转换。新项目中的 conversion/notes.md 列出了保留为 PDF 的图片，以及以近似方式转换的部分。"
         }
@@ -1157,15 +1157,15 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::ConvertOpenNew => "打开新项目",
         Key::ConvertAskTitle => "要转换成 {target} 项目吗？",
         Key::ConvertIntro => {
-            "Spectrum 会从这份 {source} 建立新的 {target} 项目，这个项目保持不变。图片会编译成 PDF，并保留源代码在旁；新项目中的 conversion/notes.md 会列出需要检查的地方。"
+            "Spectrum 会从这份 {source} 创建新的 {target} 项目，这个项目保持不变。图片会编译成 PDF，并保留源代码在旁；新项目中的 conversion/notes.md 会列出需要检查的地方。"
         }
         Key::ConvertIntroLatex => {
-            "Spectrum 会从这份 {source} 建立新的 {target} 项目，这个项目保持不变。图片会编译成 PDF，并保留源代码在旁；新项目中的 conversion/notes.md 会列出需要检查的地方。产生的 LaTeX 会用你的 LaTeX 编译引擎编译来检查。"
+            "Spectrum 会从这份 {source} 创建新的 {target} 项目，这个项目保持不变。图片会编译成 PDF，并保留源代码在旁；新项目中的 conversion/notes.md 会列出需要检查的地方。产生的 LaTeX 会用你的 LaTeX 编译引擎编译来检查。"
         }
         Key::ConvertCancel => "取消",
         Key::ConvertConverting => "正在转换…",
         Key::ConvertGo => "转换",
-        Key::ConvertDownloadPandoc => "在设居中下载 pandoc…",
+        Key::ConvertDownloadPandoc => "在设置中下载 pandoc…",
         Key::ConvertStepReading => "读取中",
         Key::ConvertStepConverting => "转换中",
         Key::ConvertStepChecking => "检查中",
@@ -1174,7 +1174,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::ConvertExperimental => "实验性",
         Key::ConvertTidySwitch => "用 AI 模型整理标记的部分",
         Key::ConvertTidyHelp => {
-            "你的快速模型（设置 › 模型）会逐一改写规则只能近似转换的部分（例如标题页、履历页眉、表格），Spectrum 会确认每个回答都保留文字、标签、参照与数学式，而且仍能编译，才会采用。之后由你审阅这些修改。"
+            "你的快速模型（设置 › 模型）会逐一改写规则只能近似转换的部分（例如标题页、履历页眉、表格），Spectrum 会确认每个回答都保留文字、标签、引用与公式，而且仍能编译，才会采用。之后由你审阅这些修改。"
         }
         Key::ConvertChangedSince => "“{file}”在转换后已变更",
         Key::ConvertEditLeftOut => "已跳过这项修改，你的内容不会被覆盖。",
@@ -1191,10 +1191,10 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::JyutpingTitle => "粤拼",
         Key::JyutpingModeOff => "关闭",
         Key::JyutpingModeAuto => "编译时应用",
-        Key::JyutpingModeManual => "写入 .tex 档",
+        Key::JyutpingModeManual => "写入 .tex 文件",
         Key::JyutpingOffHelp => "Spectrum 不会为这个项目加上粤拼。",
         Key::JyutpingAutoHelp => {
-            "Spectrum 每次编译时都会为中文文字加上粤拼，你的 .tex 档不会改变。"
+            "Spectrum 每次编译时都会为中文文字加上粤拼，你的 .tex 文件不会改变。"
         }
         Key::JyutpingUpdatePreamble => "更新导言区",
         Key::JyutpingAddPreamble => "加入导言区",
@@ -1225,7 +1225,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::JyutpingHeightHelp => "粤拼在字上方的高度。",
         Key::JyutpingSpacing => "间距",
         Key::JyutpingSpacingHelp => "字与字之间的距离。可伸缩的部分让各行能左右对齐。",
-        Key::JyutpingFont => "粤拼写型",
+        Key::JyutpingFont => "粤拼字形",
         Key::JyutpingFontOptionHelp => "粤拼使用的字体。",
         Key::JyutpingFontPlaceholder => "字体名称，例如 Songti TC",
         Key::JyutpingFormat => "格式",
@@ -1238,7 +1238,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::JyutpingNatural => "自然",
         Key::JyutpingFixed => "固定",
         Key::JyutpingCellWidthHelp => {
-            "“自动”依区块中最长的粤拼决定宽度，“自然”让每格依需要调整宽度，“固定”则排成格线。"
+            "“自动”按区块中最长的粤拼决定宽度，“自然”让每格按需要调整宽度，“固定”则排成网格线。"
         }
         Key::JyutpingScript => "字体",
         Key::JyutpingScriptSimplified => "简体",
@@ -1261,19 +1261,19 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::JyutpingFancyHelp => "以音高笔画画出声调，与 Visual Jyutping 相同。",
         Key::JyutpingLineBreaks => "保留换行",
         Key::JyutpingLineBreaksHelp => "保留原文的分行，适用于诗词和歌词。",
-        Key::JyutpingDebug => "除错",
-        Key::JyutpingDebugHelp => "记录每段文字是如何判读的。",
+        Key::JyutpingDebug => "调试",
+        Key::JyutpingDebugHelp => "记录每段文字是如何识别的。",
         Key::JyutpingInfo => "xjyutping {version}，{source}。{engine}。",
         Key::JyutpingFromFolder => "来自你的文件夹",
-        Key::JyutpingBuiltIn => "内建",
+        Key::JyutpingBuiltIn => "内置",
         Key::JyutpingPackageMissing => "找不到 xjyutping 包：{error}",
-        Key::JyutpingCopyMissing => "找不到 Spectrum 内建的 xjyutping。",
+        Key::JyutpingCopyMissing => "找不到 Spectrum 内置的 xjyutping。",
         Key::JyutpingReset => "重置为默认值",
         Key::JyutpingDone => "完成",
         Key::JyutpingNoDocument => "没有可加上粤拼的文件",
         Key::JyutpingCouldntChangePreamble => "无法修改导言区",
         Key::JyutpingEngineError => {
-            "粤拼（xjyutping）需要 TeX 发行版中的 XeLaTeX 或 LuaLaTeX，内建 Tectonic 的 LaTeX 版本太旧。请安装 MacTeX、TeX Live 或 MiKTeX，或在“设置 › 编译引擎 › LaTeX”中选择其文件夹。"
+            "粤拼（xjyutping）需要 TeX 发行版中的 XeLaTeX 或 LuaLaTeX，内置 Tectonic 的 LaTeX 版本太旧。请安装 MacTeX、TeX Live 或 MiKTeX，或在“设置 › 编译引擎 › LaTeX”中选择其文件夹。"
         }
         Key::GitFilesOne => "1 个文件",
         Key::GitFilesMany => "{count} 个文件",
@@ -1284,10 +1284,10 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::GitLinesOne => "1 行",
         Key::GitLinesMany => "{count} 行",
         Key::GitUpToDate => "已与 GitHub 同步，没有新内容。",
-        Key::GitFromGitHub => "从 GitHub 取得 {files}。",
-        Key::GitFromGitHubOneCopy => "从 GitHub 取得 {files}，并在你的文件旁留下 1 个冲突副本。",
+        Key::GitFromGitHub => "从 GitHub 获取 {files}。",
+        Key::GitFromGitHubOneCopy => "从 GitHub 获取 {files}，并在你的文件旁留下 1 个冲突副本。",
         Key::GitFromGitHubCopies => {
-            "从 GitHub 取得 {files}，并在你的文件旁留下 {count} 个冲突副本。"
+            "从 GitHub 获取 {files}，并在你的文件旁留下 {count} 个冲突副本。"
         }
         Key::GitSyncedLead => "已同步“{name}”。{summary}",
         Key::GitLinkedLead => "已链接“{name}”。{summary}",
@@ -1295,7 +1295,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::GitToPull => "待拉取：{commits}",
         Key::GitLinkTitle => "要将“{name}”与 GitHub 链接吗？",
         Key::GitLinkBody => {
-            "将从 GitHub 取得 {files}，{conflicts}。在两台电脑上都有变更的文件会保留这台电脑的版本，GitHub 的版本则放在旁边。会先保存检查点。"
+            "将从 GitHub 获取 {files}，{conflicts}。在两台电脑上都有变更的文件会保留这台电脑的版本，GitHub 的版本则放在旁边。会先保存检查点。"
         }
         Key::GitLink => "链接",
         Key::GitDeleteFilesTitle => "确定要删除 {files}？",
@@ -1318,7 +1318,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::GitCouldntMove => "无法移动项目：{error}",
         Key::GitBackUpTitle => "要将“{name}”备份到 GitHub 吗？",
         Key::GitBackUpBody => {
-            "Spectrum 会在你的 GitHub 上为它建立私人仓库，并从此保持更新，让你的其他电脑也能取得。"
+            "Spectrum 会在你的 GitHub 上为它创建私人仓库，并从此保持更新，让你的其他电脑也能获取。"
         }
         Key::GitBackUp => "备份",
         Key::GitSettingsButton => "设置 › GitHub…",
@@ -1331,7 +1331,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::GitNotBackedUpSince => "尚未备份（上次备份：{when}）",
         Key::GitNotBackedUpYet => "尚未备份",
         Key::GitKeepOnGitHub => "将这个项目保存在 GitHub",
-        Key::GitSignInFirst => "项目会透过 GitHub 在你的电脑之间传递。请先登录 GitHub。",
+        Key::GitSignInFirst => "项目会通过 GitHub 在你的电脑之间传递。请先登录 GitHub。",
         Key::GitPanelUpToDate => "已与 GitHub 同步",
         Key::GitNotOnGitHub => "不在 GitHub 上：{left}",
         Key::GitLastChange => "{detail} · GitHub 上次变更：{when}",
@@ -1339,23 +1339,23 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::GitPull => "拉取",
         Key::GitBackUpEllipsis => "备份…",
         Key::GitOpenOnGitHub => "在 GitHub 上打开",
-        Key::GitShared => "共用仓库",
+        Key::GitShared => "共享仓库",
         Key::GitSharedBody => {
             "{name} 是公开的或有其他协作者，所以这个项目的聊天、待办事项、PDF 笔记和研究会话只会留在你的电脑上。也要将它们备份到那里吗？"
         }
         Key::GitBackThemUp => "备份它们",
         Key::GitLeaveThemOut => "不要备份",
         Key::GitLinkBodyPanel => {
-            "这个项目已从你的另一台电脑放上 GitHub，名称为 {name}。链接后即可合并两者：Spectrum 会先显示将从 GitHub 取得的内容，再写入任何文件。"
+            "这个项目已从你的另一台电脑放上 GitHub，名称为 {name}。链接后即可合并两者：Spectrum 会先显示将从 GitHub 获取的内容，再写入任何文件。"
         }
         Key::GitLinkEllipsis => "链接…",
         Key::GitCopyOf => "这是 GitHub 上 {repo} 项目的副本。",
         Key::GitBackUpToGitHub => "备份到 GitHub",
         Key::GitInitialiseOnly => "仅初始化",
         Key::GitCreateBody => {
-            "{copy}Spectrum 会在你的 GitHub 上为这个项目建立私人仓库并保持更新：打开项目时拉取，停止输入一分钟后备份。"
+            "{copy}Spectrum 会在你的 GitHub 上为这个项目创建私人仓库并保持更新：打开项目时拉取，停止输入一分钟后备份。"
         }
-        Key::GitOrLocal => "或只在这台电脑上建立 Git 仓库：",
+        Key::GitOrLocal => "或只在这台电脑上创建 Git 仓库：",
         Key::GitInitialise => "初始化",
         Key::GitSyncing => "正在同步…",
         Key::GitPulling => "正在拉取…",
@@ -1367,7 +1367,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::GitCheckAgain => "重新检查",
         Key::GitReading => "正在读取仓库…",
         Key::GitWhatGoes => {
-            "GitHub 会收到原始档、图片和 .bib，以及项目的设置、聊天、待办事项、PDF 笔记和研究。检查点、编译出的 PDF、TeX 的建置档、看起来像密钥的文件以及超过 100 MB 的文件会留在这台电脑上。"
+            "GitHub 会收到源文件、图片和 .bib，以及项目的设置、聊天、待办事项、PDF 笔记和研究。检查点、编译出的 PDF、TeX 的构建文件、看起来像密钥的文件以及超过 100 MB 的文件会留在这台电脑上。"
         }
         Key::GitConflictCopyOf => "“{file}”的冲突副本",
         Key::GitConflictCopyOfMore => "“{file}”的冲突副本（另有 {count} 个）",
@@ -1386,7 +1386,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::GitCompare => "比较",
         Key::GitDeleteCopy => "删除副本",
         Key::GitCompiling => "“{name}”正在编译，请在完成后再试一次。",
-        Key::GitLabelPlaceholder => "例如：已寄给指导教授",
+        Key::GitLabelPlaceholder => "例如：已寄给导师",
         Key::GitLinesSame => "相同的 {lines}",
         Key::GitSameText => "副本与原始文件的内容相同。",
         Key::GitLabelHelp => "你可以为这次备份加上标签。",

@@ -28,14 +28,14 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         }
         Key::SignedOut => "请先到“设置 › GitHub”登录 GitHub。",
         Key::SignInAgain => "请重新登录 GitHub。",
-        Key::Offline => "无法连线到 GitHub。连线恢复后，Spectrum 会再试一次。",
+        Key::Offline => "无法连接到 GitHub。连接恢复后，Spectrum 会再试一次。",
         Key::CheckpointTitle => "检查点",
         Key::FileProblem => "文件问题",
         Key::OpenGithubSettings => "打开“设置 › GitHub”",
         Key::CaseClash => {
             "“{a}”和“{b}”只有大小写不同，macOS 和 Windows 无法区分。请重命名其中一个。"
         }
-        Key::NotAWindowsName => "“{path}”不能作为 Windows 上的档名。请在你的另一台电脑上重命名。",
+        Key::NotAWindowsName => "“{path}”不能作为 Windows 上的文件名。请在你的另一台电脑上重命名。",
         Key::LinkedFolder => {
             "“{path}”位于链接到项目以外的文件夹中，因此 Spectrum 不会将 GitHub 的变更拉取到其中。请以文件夹替换该链接，或在 GitHub 上也将它排除。"
         }
@@ -61,14 +61,14 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::NotListed => "“{name}”不在项目列表中。",
         Key::NoFreeName => "在 GitHub 上找不到可用的仓库名称。",
         Key::TaskStopped => "GitHub 工作意外停止。",
-        Key::NoAccessTo => "无法存取 {owner}/{repo}。",
-        Key::NoAccess => "无法存取 GitHub 上的该仓库。",
+        Key::NoAccessTo => "无法访问 {owner}/{repo}。",
+        Key::NoAccess => "无法访问 GitHub 上的该仓库。",
         Key::NotAProject => "这个文件夹不是 Spectrum 项目。",
         Key::InSyncFolder => {
             "这个文件夹位于 {provider} 中，而同步 App 会损坏 Git 仓库。请先将它移出 {provider}。"
         }
         Key::OriginUnusable => {
-            "这个项目的仓库已有 Spectrum 无法使用的 origin（SSH 地址或其他服务器），因此 Spectrum 不会更动它。"
+            "这个项目的仓库已有 Spectrum 无法使用的 origin（SSH 地址或其他服务器），因此 Spectrum 不会改动它。"
         }
         Key::PushRaced => "GitHub 拒绝了推送：它在这段期间又有变更。Spectrum 稍后会再试一次。",
         Key::PushRefused => "GitHub 拒绝了推送：{reason}",
@@ -81,7 +81,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::AlreadyHereLink => "“{name}”已在这台电脑上。请改从它的 GitHub 标签页链接。",
         Key::NoOrigin => "这个项目的仓库没有可同步的 origin。",
         Key::RefusalWorktree => {
-            "这个项目的 .git 指向其他位置的仓库（Git worktree 或子模组），Spectrum 无法同步。"
+            "这个项目的 .git 指向其他位置的仓库（Git worktree 或子模块），Spectrum 无法同步。"
         }
         Key::RefusalLocked => {
             "有其他程序正在使用这个项目的 Git 仓库（.git/index.lock 存在）。请在它完成后再试一次。"
@@ -90,9 +90,9 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
             "这个项目的仓库正在进行合并或 rebase。请在 Git 中完成或中止它，然后再试一次。"
         }
         Key::RefusalDetached => {
-            "这个项目的仓库签出的是某个提交而非分支（detached HEAD）。请在 Git 中签出分支，然后再试一次。"
+            "这个项目的仓库检出的是某个提交而非分支（detached HEAD）。请在 Git 中检出分支，然后再试一次。"
         }
-        Key::RefusalSubmodules => "这个项目的仓库使用了子模组，Spectrum 无法同步。",
+        Key::RefusalSubmodules => "这个项目的仓库使用了子模块，Spectrum 无法同步。",
         Key::RefusalLfs => "这个项目的仓库使用了 Git LFS（或其他过滤器），Spectrum 无法同步。",
         Key::LeftCase => {
             "“{path}”与另一个文件只有大小写不同，macOS 和 Windows 无法区分。请重命名其中一个"

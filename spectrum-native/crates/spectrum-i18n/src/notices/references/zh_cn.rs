@@ -31,18 +31,18 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::ZoteroNeedsTenUnknown => {
             "这个版本的 Zotero 可让 Spectrum 读取你的文献库。若要为每个项目保留一个收藏集，需要 Zotero 10。"
         }
-        Key::ZoteroTooSlow => "Zotero 回应时间过长。",
-        Key::ZoteroHttp => "Zotero 回应 HTTP {status}。",
-        Key::BetterBibtexSilent => "Better BibTeX 没有回应。",
+        Key::ZoteroTooSlow => "Zotero 响应时间过长。",
+        Key::ZoteroHttp => "Zotero 响应 HTTP {status}。",
+        Key::BetterBibtexSilent => "Better BibTeX 没有响应。",
         Key::ZoteroRefusedChange => "Zotero 拒绝了这项变更（HTTP {status}）。",
         Key::ZoteroRefusedChangeDetail => "Zotero 拒绝了这项变更（HTTP {status}：{detail}）。",
         Key::ZoteroDidntAllow => "Zotero 没有允许 Spectrum。请再试一次，并选择“Always Allow”。",
         Key::ZoteroNoPermission => "Zotero 无法授予 Spectrum 权限（HTTP {status}）。",
-        Key::ZoteroNoKey => "Zotero 的回应中没有权限信息。",
+        Key::ZoteroNoKey => "Zotero 的响应中没有权限信息。",
         Key::ZoteroCouldntExport => "Zotero 无法导出“{item}”（HTTP {status}）。",
-        Key::ZoteroPickerHttp => "Zotero 的引用选择器回应 HTTP {status}。",
+        Key::ZoteroPickerHttp => "Zotero 的引用选择器响应 HTTP {status}。",
         Key::ZoteroItemGone => "该项目已不在你的 Zotero 文献库中。",
-        Key::ZoteroNoCollection => "Zotero 没有建立收藏集：{why}。",
+        Key::ZoteroNoCollection => "Zotero 没有创建收藏集：{why}。",
         Key::ZoteroKeptChanging => {
             "Spectrum 将项目加入收藏集时，Zotero 一直在变更该项目。下次会再试一次。"
         }

@@ -357,9 +357,10 @@ pub(crate) mod checks {
         matches!(c, '\u{3400}'..='\u{4dbf}' | '\u{4e00}'..='\u{9fff}' | '\u{f900}'..='\u{faff}')
     }
 
-    /// Taiwan's words for computing, written in simplified characters.
+    /// Taiwan's words for computing, written in simplified characters, and what the first
+    /// conversion made of some (線上 as 在线, 設定中 as 设居中).
     pub(crate) fn mainland_words<K: Message>(keys: &[K]) {
-        const TAIWAN: [&str; 16] = [
+        const TAIWAN: [&str; 36] = [
             "连线",
             "透过",
             "原始档",
@@ -376,6 +377,26 @@ pub(crate) mod checks {
             "伺服器",
             "萤幕",
             "资料夹",
+            "存取",
+            "解除安装",
+            "帐单",
+            "晶片",
+            "座标",
+            "乱数",
+            "运算式",
+            "演算法",
+            "转接器",
+            "配接器",
+            "核准",
+            "巨集",
+            "滑鼠",
+            "档名",
+            "内建",
+            "方程序",
+            "保存格",
+            "在在线",
+            "设居中",
+            "投视频",
         ];
         let found: Vec<String> = keys
             .iter()

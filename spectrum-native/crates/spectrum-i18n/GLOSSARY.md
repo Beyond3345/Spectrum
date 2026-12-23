@@ -207,3 +207,61 @@ keys in `<area>/zh_hk.rs` where Hong Kong usage differs from Taiwan:
 | 縮到最小 | 最小化 |
 | 復原 | 還原 |
 | 本機 | 本地 |
+
+## Simplified Chinese (`zh-CN`)
+
+`zh-CN` has a whole table of its own, in mainland words, not zh-TW's in simplified characters. The
+style rules above hold, with “” for quotes and … for an ellipsis. The tests refuse the commonest
+Taiwan words (`mainland_words` in `src/lib.rs`). A table's rows are 行 and its columns 列, the other
+way round from Taiwan; a page's columns stay 栏.
+
+| en-AU | zh-CN |
+|-------|-------|
+| file | 文件 |
+| folder | 文件夹 |
+| default | 默认 |
+| undo | 撤销 |
+| software | 软件 |
+| network | 网络 |
+| connection | 连接 |
+| project | 项目 |
+| session | 会话 |
+| conversation | 对话 |
+| account | 账号 |
+| sign in | 登录 |
+| token (GitHub) | 访问令牌 |
+| adapter | 适配器 |
+| clipboard | 剪贴板 |
+| command palette | 命令面板 |
+| template | 模板 |
+| disk | 磁盘 |
+| binary | 二进制 |
+| image | 图像、图片 |
+| source file | 源文件 |
+| build folder | 构建文件夹 |
+| settings file | 配置文件 |
+| archive file (.zip) | 压缩包 |
+| checksum | 校验和 |
+| release | 发布版 |
+| licence | 许可证 |
+| metadata | 元数据 |
+| function | 函数 |
+| regular expression | 正则表达式 |
+| algorithm | 算法 |
+| cross-reference | 交叉引用 |
+| built in | 内置 |
+| create | 创建 |
+| get, fetch | 获取 |
+| send | 发送 |
+| write, compose | 编写 |
+| view | 查看 |
+| respond, response | 响应 |
+| through, by way of | 通过 |
+| row, column (table) | 行、列 |
+| cell | 单元格 |
+| equation | 方程 |
+| signal | 信号 |
+| support (structures) | 支座 |
+| load (structures) | 荷载 |
+| section (structures) | 截面 |
+| uninstall | 卸载 |

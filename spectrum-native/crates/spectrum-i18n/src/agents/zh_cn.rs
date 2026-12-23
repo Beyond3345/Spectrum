@@ -21,7 +21,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::Done => "完成",
         Key::NotNow => "稍后再说",
         Key::Stop => "停止",
-        Key::Send => "传送",
+        Key::Send => "发送",
         Key::Working => "正在处理…",
         Key::Starting => "正在启动…",
         Key::Stopping => "正在停止…",
@@ -43,26 +43,26 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
             "在 Windows 上，本地智能体会在项目的副本上工作，再由你应用想要的变更：直接编辑和 Spectrum 的工具（编译、大纲、书目）只适用于 Mac。"
         }
         Key::CouldNotStart => "无法启动智能体。",
-        Key::HostAllowed => "已允许。智能体从现在起可以连线到这个主机。",
+        Key::HostAllowed => "已允许。智能体从现在起可以连接到这个主机。",
         Key::AskAgentForTask => {
             "请智能体处理一项任务。它会在项目的隔离副本上工作，再由你应用想要的变更。"
         }
         Key::AskNamedForTask => {
             "请 {name} 处理一项任务。它会在项目的隔离副本上工作，再由你应用想要的变更。"
         }
-        Key::AgentNeedsInput => "智能体需要你的回覆。",
+        Key::AgentNeedsInput => "智能体需要你的回复。",
         Key::NoLocalAgent => "尚未设置本地智能体",
         Key::NoLocalAgentHelp => {
             "Claude Code、Codex、Gemini CLI 和这台电脑上的其他智能体会在这里，于项目的隔离副本中工作。请到“设置 › 智能体”设置一个。"
         }
         Key::SetUpAgents => "设置智能体…",
-        Key::NewSession => "新增会话",
+        Key::NewSession => "新建会话",
         Key::AllowStep => "要允许“{step}”吗？",
         Key::AllowThisStep => "要允许这个步骤吗？",
         Key::Allow => "允许",
-        Key::ApprovePlanAsk => "智能体请你核准它的计划。",
-        Key::Approve => "核准",
-        Key::HostRefused => "智能体无法连线到 {host}：它不在允许的主机列表上。",
+        Key::ApprovePlanAsk => "智能体请你批准它的计划。",
+        Key::Approve => "批准",
+        Key::HostRefused => "智能体无法连接到 {host}：它不在允许的主机列表上。",
         Key::AllowIt => "允许",
         Key::AgentAsksQuestion => "智能体提出了一个问题。",
         Key::Skip => "跳过",
@@ -81,17 +81,17 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::ChooseOrType => "选择，或输入你自己的回答",
         Key::ContinueAtUrl => "前往 {url} 继续。只有在你信任这个智能体和网站时才继续。",
         Key::ContinuedOnWebsite => "我已在网站上继续",
-        Key::Submit => "送出",
+        Key::Submit => "提交",
         // Threads and chats
-        Key::ThreadNameBad => "这个对话串的名称不是 Spectrum 产生的。",
-        Key::ThreadGone => "这个对话串已不存在。",
-        Key::ThreadUnreadable => "无法读取这个对话串的文件。",
-        Key::UntitledThread => "未命名对话串",
+        Key::ThreadNameBad => "这个对话的名称不是 Spectrum 产生的。",
+        Key::ThreadGone => "这个对话已不存在。",
+        Key::ThreadUnreadable => "无法读取这个对话的文件。",
+        Key::UntitledThread => "未命名对话",
         Key::UntitledChat => "未命名聊天",
         Key::ResumeSteps => "智能体已达 25 个步骤的上限而停止。",
         Key::ResumeCut => "回答因模型的输出上限而中断。",
         Key::ResumeStopped => "你已停止智能体。它已完成的部分会保留。",
-        Key::ResumeBudget => "智能体已达这个对话串的 token 预算而停止。它已完成的部分会保留。",
+        Key::ResumeBudget => "智能体已达这个对话的 token 预算而停止。它已完成的部分会保留。",
         Key::ResumeFailed => "运行因请求失败而停止。它已完成的部分会保留。",
         // Agent workspace
         Key::TaskLiteratureSweep => "文献搜索",
@@ -100,8 +100,8 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::TaskManuscriptReview => "稿件审阅",
         Key::TaskVerifyClaims => "查证论点",
         Key::EffortStatus => "推理强度：{effort} • ${cost}",
-        Key::Threads => "对话串",
-        Key::NewThread => "新增对话串",
+        Key::Threads => "对话",
+        Key::NewThread => "新建对话",
         Key::EditChatTitle => "{title}（编辑对话）",
         Key::SpectrumAgentTab => "Spectrum 智能体",
         Key::LocalAgentsTab => "本地智能体",
@@ -143,7 +143,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::ModelHeading => "模型",
         Key::EffortHeading => "推理强度",
         Key::ManageModels => "管理模型…",
-        Key::PlanTip => "先规划再编辑：智能体会先阅读，再请你核准计划",
+        Key::PlanTip => "先规划再编辑：智能体会先阅读，再请你批准计划",
         Key::AddPictures => "加入图片",
         Key::AddPicturesTip => "加入图片（最多 4 张），或在这里粘贴或拖放",
         // The agent's usage row
@@ -161,7 +161,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::TimeWorking => "工作时间",
         Key::AveragePerTurn => "每轮平均",
         Key::LastTurn => "上一轮",
-        Key::ThreadStats => "对话串统计",
+        Key::ThreadStats => "对话统计",
         Key::CachePercent => "缓存 {percent}%",
         Key::CacheHit => "缓存命中率",
         Key::UncachedInput => "未缓存的输入",
@@ -171,10 +171,10 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::CostReported => "服务供应商报告的费用",
         Key::EstimatedCost => "估计费用（{currency}）",
         Key::EstimateNote => {
-            "依你在“设置 › 模型”中设置的价格估计；未设置的则以 models.dev 的美元价格估计。服务供应商的帐单可能不同。"
+            "按你在“设置 › 模型”中设置的价格估计；未设置的则以 models.dev 的美元价格估计。服务供应商的账单可能不同。"
         }
         Key::EstimateNoteCurrencies => {
-            "依你在“设置 › 模型”中设置的价格估计；未设置的则以 models.dev 的美元价格估计。各以其价格的币别计算，不会相加。服务供应商的帐单可能不同。"
+            "按你在“设置 › 模型”中设置的价格估计；未设置的则以 models.dev 的美元价格估计。各以其价格的币种计算，不会相加。服务供应商的账单可能不同。"
         }
         Key::NoCost => "未显示费用：请在“设置 › 模型”中为 {model} 设置价格，即可看到估计。",
         Key::NoCostThisModel => "未显示费用：请在“设置 › 模型”中为这个模型设置价格，即可看到估计。",
@@ -182,7 +182,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::ContextUsed => "已使用 {percent}% 的上下文",
         Key::InTheContext => "上下文中",
         Key::FreeSpace => "剩余空间",
-        Key::ContextNearlyFull => "快满了：下一项任务请开始新的对话串。",
+        Key::ContextNearlyFull => "快满了：下一项任务请开始新的对话。",
         Key::ContextNote => {
             "以上一轮最后一次调用模型时为准，占 models.dev 提供的该模型上下文长度。"
         }
@@ -210,11 +210,11 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::StepSearchWebFor => "在网络上搜索“{about}”",
         Key::StepSearchLiterature => "搜索文献",
         Key::StepSearchLiteratureFor => "在文献中搜索“{about}”",
-        Key::StepGetBibtex => "取得 BibTeX",
-        Key::StepGetBibtexFor => "取得“{about}”的 BibTeX",
+        Key::StepGetBibtex => "获取 BibTeX",
+        Key::StepGetBibtexFor => "获取“{about}”的 BibTeX",
         Key::StepCheckReferences => "对照来源检查参考文献",
         Key::StepReadPaper => "阅读论文",
-        Key::StepRecordClaim => "记录已查核的论点",
+        Key::StepRecordClaim => "记录已核查的论点",
         Key::StepRecordClaimAt => "记录“{about}”处的论点",
         Key::StepLoadSkill => "加载技能",
         Key::StepLoadSkillNamed => "加载技能“{about}”",
@@ -235,8 +235,8 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::NoSettings => "Spectrum 找不到它的设置。",
         Key::ChooseModel => "请在“设置 › AI 服务供应商”中为智能体选择模型。",
         Key::ReviewPlan => "审阅智能体的计划",
-        Key::ApproveAndRun => "核准并运行",
-        Key::ApproveEachFile => "核准，每个文件前先询问",
+        Key::ApproveAndRun => "批准并运行",
+        Key::ApproveEachFile => "批准，每个文件前先询问",
         Key::EditAsText => "以文字编辑",
         Key::KeepPlanning => "继续规划",
         Key::Answer => "回答",
@@ -259,9 +259,9 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         // Assistant chats
         Key::ChatNotDeleted => "无法删除对话：{error}",
         Key::History => "记录",
-        Key::NoMatchingChats => "没有相符的对话",
+        Key::NoMatchingChats => "没有匹配的对话",
         Key::NoChatsYet => "尚无对话",
-        Key::NewChat => "新增对话",
+        Key::NewChat => "新建对话",
         Key::DeleteChat => "删除对话",
         Key::DeleteChatAsk => "要删除“{title}”吗？",
         Key::DeleteChatDetail => {
@@ -299,7 +299,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         }
         Key::CopyCommand => "复制命令",
         Key::CursorAndOthers => "Cursor 和其他智能体",
-        Key::McpEntryHint => "要加入智能体 MCP 设置档的服务器项目。",
+        Key::McpEntryHint => "要加入智能体 MCP 配置文件的服务器项目。",
         Key::CopyConfiguration => "复制设置",
         // Reviewing changes
         Key::AtTheTop => "文件开头",
@@ -314,7 +314,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::KindNew => "新增",
         Key::KindChanged => "已变更",
         Key::KindDelete => "删除",
-        Key::Binary => "二进位档 · {size}",
+        Key::Binary => "二进制文件 · {size}",
         Key::Bytes => "{n} 字节",
         Key::WouldDeleteBin => "智能体会删除这个文件。文件会移到回收站，所以你可以再找回来。",
         Key::WouldDeleteRecycleBin => {
@@ -337,7 +337,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::YouChangedToo => "智能体读取这几行之后，你也修改过它们。",
         // Local agents' cards (spectrum-ai's agents::words, shown in Settings › Agents and the Local agents tab)
         Key::Unconfined => {
-            "在 Windows 上，这个智能体会以你平常的存取权限运行，因为 Windows 的沙箱无法在不开放你的文件的情况下，为 Node 程序提供专属的管道。Spectrum 自己的智能体和编译器仍维持隔离。"
+            "在 Windows 上，这个智能体会以你平常的访问权限运行，因为 Windows 的沙箱无法在不开放你的文件的情况下，为 Node 程序提供专属的管道。Spectrum 自己的智能体和编译器仍维持隔离。"
         }
         Key::DirectFellBack => {
             "Windows 不提供直接编辑，所以这个会话会在副本上工作。再由你应用想要的变更。"
@@ -352,16 +352,16 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::AgoDay => "{n} 天前",
         Key::AgoDays => "{n} 天前",
         Key::KeyWordApiKey => "API 密钥",
-        Key::KeyWordToken => "个人存取令牌",
+        Key::KeyWordToken => "个人访问令牌",
         Key::FoundReady => "它已在隔离环境中启动并打开会话。",
         Key::FoundRefusedKey => "它拒绝了已保存的 {key}。",
-        Key::FoundRefusedLogin => "它拒绝了复制的登录资料。",
+        Key::FoundRefusedLogin => "它拒绝了复制的登录凭据。",
         Key::FoundSignInMethods => "它已启动并要求登录（{methods}）。",
         Key::FoundSignIn => "它已启动并要求登录。",
-        Key::FoundError => "它回覆了错误。",
-        Key::FoundTimeout => "它在 30 秒内没有回应。",
-        Key::FoundExited => "它在回应前就停止了。",
-        Key::FoundNotAcp => "它没有以 ACP 智能体的方式回应。",
+        Key::FoundError => "它回复了错误。",
+        Key::FoundTimeout => "它在 30 秒内没有响应。",
+        Key::FoundExited => "它在响应前就停止了。",
+        Key::FoundNotAcp => "它没有以 ACP 智能体的方式响应。",
         Key::FoundFailed => "测试失败。",
         Key::LastTest => "上次测试（{ago}）：{found}",
         Key::AppWithoutAgent => "已安装 {app}，但它的智能体模式需要 {name} CLI。",
@@ -370,63 +370,63 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::NeedsNotFound => "需要 {name}，但找不到。",
         Key::NotFoundHere => "在这台电脑上找不到。",
         Key::InstalledNeeds => "已安装 {installed}，需要 {needed}。",
-        Key::InstallAdapterLine => "安装 ACP 转接器，即可在这里使用 {name}。",
+        Key::InstallAdapterLine => "安装 ACP 适配器，即可在这里使用 {name}。",
         Key::VersionTested => "版本 {version}，测试时间：{ago}",
         Key::TestedAgo => "测试时间：{ago}",
-        Key::SessionOpenedTested => "已打开会话，测试时间：{ago}。尚未设置密钥或登录资料。",
+        Key::SessionOpenedTested => "已打开会话，测试时间：{ago}。尚未设置密钥或登录凭据。",
         Key::SetUpNotTested => "已设置，尚未测试。",
         Key::RefusedKey => "它拒绝了已保存的 {key}。",
-        Key::RefusedLogin => "它拒绝了复制的登录资料。",
+        Key::RefusedLogin => "它拒绝了复制的登录凭据。",
         Key::AskedSignIn => "它要求登录。",
-        Key::FoundSignInCopyOrKey => "已找到。请登录、复制登录资料或加入密钥。",
+        Key::FoundSignInCopyOrKey => "已找到。请登录、复制登录凭据或加入密钥。",
         Key::FoundAddKey => "已找到。请加入它的 {key}。",
-        Key::StepPlanned => "{name} 会在之后的版本透过它的官方平台连线。",
+        Key::StepPlanned => "{name} 会在之后的版本通过它的官方平台连接。",
         Key::StepNativeExe => {
             "Windows 隔离只会启动原生 .exe 程序。请选择智能体的 .exe，或用它的 Windows 安装程序安装。"
         }
         Key::StepChosenGone => "找不到 {command}。请重新选择 {name} 的程序，或按“自动查找”。",
         Key::StepInstallFirst => "请先安装 {name}。",
-        Key::StepInstallFirstThenAdapter => "请先安装 {name}，再安装转接器。",
+        Key::StepInstallFirstThenAdapter => "请先安装 {name}，再安装适配器。",
         Key::StepAppInstallIt => "{line} 请安装后按“再次检查”。",
         Key::StepInstallCheck => "请安装 {name}，然后按“再次检查”。",
         Key::StepUpdateAdapter => {
-            "这个版本的 Spectrum 使用 {name} 的转接器 {needed}，而当前安装的是 {installed}。请更新它，才能在这里使用 {name}。Spectrum 之后会再测试一次。"
+            "这个版本的 Spectrum 使用 {name} 的适配器 {needed}，而当前安装的是 {installed}。请更新它，才能在这里使用 {name}。Spectrum 之后会再测试一次。"
         }
         Key::StepRefusedKey => "{name} 拒绝了已保存的 {key}。请粘贴新的，然后按“保存密钥”。",
         Key::StepRefusedLoginCommand => {
-            "{name} 拒绝了复制的登录资料：它可能已过期或已退出登录。请在 {terminal} 中再次运行登录命令，然后按“复制现有的登录资料”。"
+            "{name} 拒绝了复制的登录凭据：它可能已过期或已退出登录。请在 {terminal} 中再次运行登录命令，然后按“复制现有的登录凭据”。"
         }
         Key::StepRefusedLogin => {
-            "{name} 拒绝了复制的登录资料：它可能已过期或已退出登录。请重新登录，然后按“复制现有的登录资料”。"
+            "{name} 拒绝了复制的登录凭据：它可能已过期或已退出登录。请重新登录，然后按“复制现有的登录凭据”。"
         }
-        Key::StepLoginFound => "在这台电脑上找到 {name} 的登录资料。请将它复制到 Spectrum。",
+        Key::StepLoginFound => "在这台电脑上找到 {name} 的登录凭据。请将它复制到 Spectrum。",
         Key::StepSignInThenTest => {
-            "请登录、复制登录资料或加入密钥，然后按“测试”。有些智能体不需要这些也能运作。"
+            "请登录、复制登录凭据或加入密钥，然后按“测试”。有些智能体不需要这些也能使用。"
         }
-        Key::StepSignInApp => "请在 {name} App 中登录，然后按“复制现有的登录资料”。",
+        Key::StepSignInApp => "请在 {name} App 中登录，然后按“复制现有的登录凭据”。",
         Key::StepRunSignInOrKey => {
-            "请在 {terminal} 中运行登录命令，然后按“复制现有的登录资料”，或加入你的 {key}。"
+            "请在 {terminal} 中运行登录命令，然后按“复制现有的登录凭据”，或加入你的 {key}。"
         }
-        Key::StepRunSignIn => "请在 {terminal} 中运行登录命令，然后按“复制现有的登录资料”。",
+        Key::StepRunSignIn => "请在 {terminal} 中运行登录命令，然后按“复制现有的登录凭据”。",
         Key::StepAddKey => "请加入你的 {name} {key}，然后按“保存密钥”。",
         Key::StepOpenedKeyOrLogin => {
-            "{name} 已启动并打开会话，但 Spectrum 没有它的密钥或登录资料，所以任务可能会要求登录。请加入你的 {key} 或复制它的登录资料。"
+            "{name} 已启动并打开会话，但 Spectrum 没有它的密钥或登录凭据，所以任务可能会要求登录。请加入你的 {key} 或复制它的登录凭据。"
         }
         Key::StepOpenedKey => {
-            "{name} 已启动并打开会话，但 Spectrum 没有它的密钥或登录资料，所以任务可能会要求登录。请加入你的 {key}。"
+            "{name} 已启动并打开会话，但 Spectrum 没有它的密钥或登录凭据，所以任务可能会要求登录。请加入你的 {key}。"
         }
         Key::StepPressTest => "按“测试”以确认 {name} 能在隔离环境中启动。",
         Key::StepTimeout => {
-            "{name} 在 30 秒内没有回应。请确认它能在 {terminal} 中启动，然后再按一次“测试”。"
+            "{name} 在 30 秒内没有响应。请确认它能在 {terminal} 中启动，然后再按一次“测试”。"
         }
         Key::StepExited => {
-            "{name} 在回应前就停止了。请查看“详细信息”。如果它需要其他文件夹，请在“高级”中加入。"
+            "{name} 在响应前就停止了。请查看“详细信息”。如果它需要其他文件夹，请在“高级”中加入。"
         }
         Key::NoMessage => "没有消息",
-        Key::StepAnsweredError => "{name} 回覆了错误：{detail}",
+        Key::StepAnsweredError => "{name} 回复了错误：{detail}",
         Key::FullStop => "。",
         Key::StepNotAcp => {
-            "这个程序没有以 ACP 智能体的方式回应。请选择正确的程序，或检查启动器的引数。"
+            "这个程序没有以 ACP 智能体的方式响应。请选择正确的程序，或检查启动器的参数。"
         }
         Key::StepKimiArchived => {
             "这是已归档的 Kimi CLI。请安装 Kimi Code，运行 kimi migrate，然后按“测试”。"
@@ -441,7 +441,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::ChipUnavailable => "无法使用",
         Key::ChipNotInstalled => "未安装",
         Key::ChipUpdateNeeded => "需要更新",
-        Key::ChipAdapterNeeded => "需要转接器",
+        Key::ChipAdapterNeeded => "需要适配器",
         Key::ChipReady => "就绪",
         Key::ChipSessionOpened => "已打开会话",
         Key::ChipSignInNeeded => "需要登录",
@@ -492,7 +492,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
             "询问打开中的文件、选区或编译记录。变更会显示在编辑器中，由你接受或拒绝。"
         }
         Key::ReviewSideBySide => "并排审阅",
-        Key::AssistantPlaceholder => "询问这个文件，或选择上方的快速动作",
+        Key::AssistantPlaceholder => "询问这个文件，或选择上方的快捷操作",
         Key::SearchChats => "搜索对话",
         Key::OpenFileFirst => "请先打开文件。",
         Key::NoCompileLog => "还没有编译记录。请先编译。",
@@ -507,14 +507,14 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::AlreadySettled => "这些变更都已处理完毕。",
         Key::MovedOne => "1 项变更已移到 PDF 旁的智能体审阅中。",
         Key::MovedMany => "{n} 项变更已移到 PDF 旁的智能体审阅中。",
-        Key::CreateFileAsk => "要建立 {file} 吗？",
+        Key::CreateFileAsk => "要创建 {file} 吗？",
         Key::CreateFileDetail => {
             "放在项目最上层的简短文件，写下你给智能体的长期指示：拼写、风格、绝对不能动的地方。每次请求时都会提供给助理和 Spectrum 智能体，大多数本地智能体也会自行读取。你可以自由编辑。"
         }
-        Key::Create => "建立",
+        Key::Create => "创建",
         Key::DefaultInstructions => "默认指示",
         Key::EditPersonas => "编辑角色…",
-        Key::CreateAgentsMdTip => "建立 AGENTS.md：你在这个项目中给智能体的长期指示",
+        Key::CreateAgentsMdTip => "创建 AGENTS.md：你在这个项目中给智能体的长期指示",
         Key::AgentsMdInUseAssistant => "AGENTS.md 使用中：每次请求都会提供给助理",
         Key::AgentsMdInUseAgent => "AGENTS.md 使用中：每次请求都会提供给智能体",
         Key::AgentsMdUnusedAssistant => {
@@ -524,7 +524,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
             "AGENTS.md 是随项目而来，或在 Spectrum 之外被修改过：在你使用它之前，不会提供给智能体"
         }
         Key::UseIt => "使用",
-        Key::SkillChipTip => "这个技能会随下一则消息送出；点击即可移除",
+        Key::SkillChipTip => "这个技能会随下一条消息发送；点击即可移除",
         Key::MemoryTip => "项目指示与记忆：AGENTS.md、记住的内容、其他智能体的文件",
         Key::Memory => "记忆",
         Key::NoSkillsOn => "这个项目没有打开任何技能。请到“设置 › 技能”中打开。",
@@ -579,6 +579,6 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::LeaveOut => "排除",
         Key::Reading => "正在读取…",
         Key::ProjectInstructions => "项目指示",
-        Key::ThreadTooLarge => "这个对话串太大，无法保存（超过 5 MB）。请开始新的对话串。",
+        Key::ThreadTooLarge => "这个对话太大，无法保存（超过 5 MB）。请开始新的对话。",
     })
 }
