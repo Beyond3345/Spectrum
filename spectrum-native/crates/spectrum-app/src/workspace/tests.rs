@@ -3,7 +3,7 @@
 #![allow(clippy::unwrap_used, reason = "test helpers")]
 
 use super::WorkspaceView;
-use crate::agent::{AgentPanelEvent, ApplyRequest, Write};
+use crate::agent::{AgentPanelEvent, ApplyRequest};
 use crate::shell::ShellView;
 use gpui_kit::base::Root;
 use gpui_kit::{AppContext as _, Entity, TestAppContext, VisualTestContext, px, size};
@@ -386,7 +386,7 @@ fn an_ai_change_never_reaches_the_file_a_link_names(cx: &mut TestAppContext) {
     t.open_file("notes.tex");
     t.update(|w, window, cx| w.set_agent_open(true, window, cx));
     let panel = t.update(|w, _, _| w.agent().unwrap());
-    let change = |name: &str| Write {
+    let change = |name: &str| crate::agent::Write {
         path: name.to_owned(),
         content: Some("theirs\n".to_owned()),
         base: Some("the user's own\n".to_owned()),
