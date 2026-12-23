@@ -482,14 +482,7 @@ impl ComposerView {
                     let Some(editor) = this.editor_mut() else {
                         return;
                     };
-                    if editor.pane == bounds {
-                        return;
-                    }
-                    editor.pane = bounds;
-                    // a drawing opened is fitted to the window once its size is known
-                    if !editor.fitted && bounds.size.width > px(0.) {
-                        editor.fitted = true;
-                        editor.fit();
+                    if editor.pane != bounds && editor.measured(bounds) {
                         let me = cx.entity().downgrade();
                         cx.defer(move |cx| {
                             let _ = me.update(cx, |_, cx| cx.notify());

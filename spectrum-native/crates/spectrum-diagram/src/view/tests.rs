@@ -1311,3 +1311,21 @@ fn a_drawing_without_parts_has_no_parts_column(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("composer-inspector").is_some());
     assert!(cx.debug_bounds("composer-palette").is_none());
 }
+
+#[gpui_kit::test]
+fn a_drawing_still_fitted_stays_so_when_its_pane_changes(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let (view, cx) = starter(cx, dir.path(), "gate");
+    let zoom = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        cx.read(|cx| view.read(cx).editor().unwrap().view.zoom)
+    };
+    let was = zoom(cx);
+    cx.simulate_resize(gpui_kit::size(gpui_kit::px(700.), gpui_kit::px(420.)));
+    assert!(zoom(cx) < was);
+    // a view of the user's own stays theirs
+    cx.update(|_, cx| view.update(cx, |view, cx| view.zoom_by(1.5, cx)));
+    let own = zoom(cx);
+    cx.simulate_resize(gpui_kit::size(gpui_kit::px(1100.), gpui_kit::px(760.)));
+    assert!((zoom(cx) - own).abs() < 1e-6);
+}

@@ -12,7 +12,7 @@ use crate::preview::Preview;
 use crate::scene::Viewport;
 use crate::session::{Session, Tab};
 use crate::studio::{CodeContext, FieldValue};
-use gpui_kit::{AppContext as _, Context, Focusable as _, Window};
+use gpui_kit::{AppContext as _, Bounds, Context, Focusable as _, Pixels, Window};
 use spectrum_editor::{
     DocumentEvent, Edit, EditorView, Language, SelectionSet, SharedDocument, Transaction,
 };
@@ -91,11 +91,30 @@ impl Editor {
 
     /// The whole drawing in the pane.
     pub(crate) fn fit(&mut self) {
+        self.view = self.whole();
+    }
+
+    fn whole(&self) -> Viewport {
         let size = (
             f32::from(self.pane.size.width),
             f32::from(self.pane.size.height),
         );
-        self.view = Viewport::fit(&self.grid(), self.scene.bounds(), size);
+        Viewport::fit(&self.grid(), self.scene.bounds(), size)
+    }
+
+    /// The canvas's place on screen, as it was just measured. A drawing just opened is fitted to
+    /// it, and one still fitted stays so when the pane changes (a banner over it, the window's
+    /// size). Whether the view changed.
+    pub(crate) fn measured(&mut self, pane: Bounds<Pixels>) -> bool {
+        let whole = !self.fitted || self.view == self.whole();
+        let resized = self.pane.size != pane.size;
+        self.pane = pane;
+        if !(whole && resized && pane.size.width > gpui_kit::px(0.)) {
+            return false;
+        }
+        self.fitted = true;
+        self.fit();
+        true
     }
 }
 
