@@ -3,6 +3,7 @@
 //! It reads a `.typ` file exactly as Typst does, packages, semicolons and all, without evaluating
 //! anything. Spans are byte offsets.
 
+use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::sync::Arc;
 
@@ -303,27 +304,30 @@ fn walk<'a>(
 /// The end (just past) of the expression embedded at the `#` at i in a Typst file's text, as
 /// Typst's parser reads it, with the `;` that ends it; i + 1 when none starts there.
 pub(crate) fn expression_end(source: &str, i: usize) -> usize {
-    expression_end_in(&parse_typst(source), i)
+    expression_ends(&parse_typst(source))
+        .get(&i)
+        .copied()
+        .unwrap_or(i + 1)
 }
 
-/// [`expression_end`] in a tree already parsed.
-pub(crate) fn expression_end_in(root: &Node, i: usize) -> usize {
-    let mut end = i + 1;
-    find_all(root, &mut |n, parent| {
-        if n.kind == SyntaxKind::Hash
-            && n.start == i
-            && let Some(parent) = parent
-            && let Some(k) = n.index_in(parent)
-            && let Some(next) = parent.children.get(k + 1)
-        {
-            end = match parent.children.get(k + 2) {
-                Some(semi) if semi.kind == SyntaxKind::Semicolon => semi.end,
-                _ => next.end,
-            };
+/// [`expression_end`] of every `#` in a tree, by where the `#` is.
+pub(crate) fn expression_ends(root: &Node) -> HashMap<usize, usize> {
+    let mut ends = HashMap::new();
+    find_all(root, &mut |parent, _| {
+        for (k, n) in parent.children.iter().enumerate() {
+            if n.kind == SyntaxKind::Hash
+                && let Some(next) = parent.children.get(k + 1)
+            {
+                let end = match parent.children.get(k + 2) {
+                    Some(semi) if semi.kind == SyntaxKind::Semicolon => semi.end,
+                    _ => next.end,
+                };
+                ends.insert(n.start, end);
+            }
         }
         false
     });
-    end
+    ends
 }
 
 /// What a Typst file names and brings in.

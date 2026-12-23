@@ -2,8 +2,11 @@
 //! (blocks), the typed text standing in for an inline token, the pieces of LaTeX pandoc writes as
 //! Typst, and the text kept out of every pass (held).
 
+use std::sync::OnceLock;
+
 use super::re::{g, re, replace};
 use crate::floats::{FigureSize, TableModel};
+use crate::latex_read::{environments, mask_comments};
 
 /// An inline token's Typst: in markup and in maths.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -230,10 +233,37 @@ pub(crate) struct Meta {
     pub date: MetaDate,
 }
 
+/// What a region's original is in the source.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RegionSource {
+    Table,
+    Titlepage,
+    Algorithm,
+}
+
+impl RegionSource {
+    fn names(self) -> &'static [&'static str] {
+        match self {
+            Self::Table => &[
+                "table",
+                "table*",
+                "tabular",
+                "tabularx",
+                "xltabular",
+                "threeparttable",
+            ],
+            Self::Titlepage => &["titlepage"],
+            Self::Algorithm => &["algorithm", "algorithm*", "algorithmic"],
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct State {
     pub file: String,
     pub source: String,
+    /// The environments a region may come from, read once: see [`State::environments_of`].
+    environments: OnceLock<[Vec<(usize, usize)>; 3]>,
     pub blocks: Vec<BlockKind>,
     pub inlines: Vec<Inline>,
     pub pieces: Vec<String>,
@@ -249,6 +279,25 @@ impl State {
             source: source.to_owned(),
             ..Self::default()
         }
+    }
+
+    /// Where the file's own tables, title pages or algorithms are, comments blanked.
+    pub(crate) fn environments_of(&self, from: RegionSource) -> &[(usize, usize)] {
+        let all = self.environments.get_or_init(|| {
+            let masked = mask_comments(&self.source);
+            [
+                RegionSource::Table,
+                RegionSource::Titlepage,
+                RegionSource::Algorithm,
+            ]
+            .map(|kind| {
+                environments(&masked, kind.names())
+                    .iter()
+                    .map(|env| (env.start, env.end))
+                    .collect()
+            })
+        });
+        &all[from as usize]
     }
 
     /// Holds a construct: its token, a paragraph of its own.
