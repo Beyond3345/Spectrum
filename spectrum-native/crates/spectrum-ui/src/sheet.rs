@@ -257,29 +257,45 @@ impl PillButton {
         self.on_click = Some(Rc::new(f));
         self
     }
-}
 
-impl RenderOnce for PillButton {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = cx.global::<SpectrumTheme>();
-        let (bg, fg, border) = match self.kind {
+    /// Its fill, words and border.
+    fn colours(&self, theme: &SpectrumTheme) -> (Hsla, Hsla, Hsla) {
+        match self.kind {
+            // fading it left white words on pale blue
+            Kind::Primary if self.disabled => (
+                theme.accent_soft,
+                theme.text_secondary,
+                gpui_kit::transparent_black(),
+            ),
             Kind::Primary => (
                 theme.accent_muted,
                 theme.accent_muted_label,
                 theme.accent_muted,
             ),
             Kind::Secondary => (theme.bg_panel, theme.text, theme.border_strong),
-            Kind::Danger => (theme.bg_panel, theme.red, theme.border_strong),
-        };
+            Kind::Danger => (theme.bg_panel, theme.red_text(), theme.border_strong),
+        }
+    }
+}
+
+impl RenderOnce for PillButton {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = cx.global::<SpectrumTheme>();
+        // the words of a primary button that is off stay readable; the others fade
+        let faded = self.disabled && self.kind != Kind::Primary;
+        let (bg, fg, border) = self.colours(theme);
         let (hover, pressed) = if self.kind == Kind::Primary {
             (bg.opacity(0.9), bg.opacity(0.75))
         } else {
             (theme.bg_subtle, theme.bg_selected)
         };
         div()
-            .id(self.id)
+            .debug_selector(|| format!("pill-{}", self.id))
+            .id(self.id.clone())
             .occlude()
             .flex_none()
+            // never wider than its place: the words end in an ellipsis
+            .max_w_full()
             .h(px(28.))
             .px(px(12.))
             .flex()
@@ -297,7 +313,7 @@ impl RenderOnce for PillButton {
             } else {
                 FontWeight::MEDIUM
             })
-            .when(self.disabled, |d| d.opacity(0.45))
+            .when(faded, |d| d.opacity(0.45))
             .when(!self.disabled, |d| {
                 d.cursor_pointer()
                     .hover(move |s| s.bg(hover))
@@ -305,7 +321,7 @@ impl RenderOnce for PillButton {
             })
             .when_some(self.icon, |d, glyph| d.child(icon(glyph, 14., fg)))
             .children(self.glyph)
-            .child(self.label)
+            .child(div().min_w_0().truncate().child(self.label))
             .when_some(self.on_click.filter(|_| !self.disabled), |d, f| {
                 d.key_button(theme).on_click(move |e, w, cx| f(e, w, cx))
             })
@@ -571,6 +587,85 @@ mod tests {
         });
         cx.run_until_parked();
         (view.unwrap(), cx)
+    }
+
+    /// A primary button that is off: its words read on its fill, in both modes.
+    #[gpui_kit::test]
+    fn a_primary_button_that_is_off_can_be_read(cx: &mut TestAppContext) {
+        use gpui_kit::Rgba;
+        let light = |c: Rgba| {
+            let part = |v: f32| {
+                if v <= 0.03928 {
+                    v / 12.92
+                } else {
+                    ((v + 0.055) / 1.055).powf(2.4)
+                }
+            };
+            0.2126 * part(c.r) + 0.7152 * part(c.g) + 0.0722 * part(c.b)
+        };
+        for mode in [ThemeMode::Light, ThemeMode::Dark] {
+            let theme = SpectrumTheme::new(mode, ColourStyle::Spectrum, WindowAppearance::Light);
+            let button = PillButton::primary("off", "Off").disabled(true);
+            let (fill, words, _) = button.colours(&theme);
+            let fill = Rgba::from(theme.bg_panel.blend(fill));
+            let words = Rgba::from(Hsla::from(fill).blend(words));
+            let (a, b) = (light(fill), light(words));
+            let ratio = (a.max(b) + 0.05) / (a.min(b) + 0.05);
+            assert!(ratio >= 4.5, "{mode:?} {ratio:.2}");
+        }
+        cx.run_until_parked();
+    }
+
+    /// A button in a narrow place stays inside it, and a text field's hint ends in an ellipsis.
+    #[gpui_kit::test]
+    fn long_words_end_in_an_ellipsis_in_a_narrow_place(cx: &mut TestAppContext) {
+        struct Narrow(gpui_kit::Entity<crate::input::InputState>);
+        use gpui_kit::component::ElementExt as _;
+        const HINT: &str = "What are you looking for in the papers";
+        impl Render for Narrow {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                div()
+                    .w(px(120.))
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div().debug_selector(|| "place".into()).child(
+                            div().flex().child(
+                                PillButton::secondary("long", "Add 1 kept paper to references.bib")
+                                    .on_click(|_, _, _| {}),
+                            ),
+                        ),
+                    )
+                    .child(
+                        div()
+                            .on_prepaint(crate::fit_hint(&self.0, HINT))
+                            .child(crate::input::Input::new(&self.0)),
+                    )
+            }
+        }
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            cx.set_global(SpectrumTheme::new(
+                ThemeMode::Light,
+                ColourStyle::Spectrum,
+                WindowAppearance::Light,
+            ));
+        });
+        let mut field = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let input = cx.new(|cx| crate::input::InputState::new(window, cx).placeholder(HINT));
+            field = Some(input.clone());
+            let view = cx.new(|_| Narrow(input));
+            gpui_kit::base::Root::new(view, window, cx)
+        });
+        cx.run_until_parked();
+        let shown = cx.read(|cx| {
+            let field = field.unwrap();
+            field.read(cx).presentation().placeholder().to_string()
+        });
+        assert!(shown.ends_with('…') && shown.len() < HINT.len(), "{shown}");
+        let button = cx.debug_bounds("pill-long").unwrap();
+        assert!(button.size.width <= px(120.), "{button:?}");
     }
 
     /// Presses and lets go: a button is pressed when the key comes up.

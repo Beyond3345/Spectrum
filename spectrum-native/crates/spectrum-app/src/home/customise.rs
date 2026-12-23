@@ -316,7 +316,11 @@ impl CustomiseView {
             .child(
                 div()
                     .text_size(px(12.))
-                    .text_color(if bad { theme.red } else { theme.text_tertiary })
+                    .text_color(if bad {
+                        theme.red_text()
+                    } else {
+                        theme.text_tertiary
+                    })
                     .child(tr(cx, if bad { K::NotOneEmoji } else { VIEWER })),
             )
             .child(div().flex().flex_wrap().gap(px(2.)).children(cells))

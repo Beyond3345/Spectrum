@@ -14,7 +14,7 @@ the crate; the ledger links here.
   turns a ring in place of play, `.on_click`, `.on_menu`); `prism_bar(theme)` for brand moments.
 - `Segmented::new(id).item(label).icon_item(icon, name).selected(ix).on_select(|&ix, w, cx|)`; `sidebar_tabs(id, SidebarTab, theme, cx)` (names in the UI language; `sidebar_tab_name(tab, cx)`).
 - `FileRow::new(id, name, glyph, tint).depth(n).folder(open).count(n).badge(label).active().selected().on_click()` (tree row with
-  chevron; `badge`: a mono tag after the name, Blueprint 1's "Main"); `PalettePill::new(id, label).keys(Option<label>).on_click()` (header pill, 300 px giving way to 120); `key_tag(theme, keys)`; `panel(theme)` (16 px), `card(theme)` (12 px), `pane_bar(theme)`.
+  chevron; `badge`: a mono tag after the name, Blueprint 1's "Main"); `PalettePill::new(id, label).keys(Option<label>).on_click()` (header pill, 300 px giving way to 120); `key_tag(theme, keys)`; `panel(theme)` (16 px), `card(theme)` (12 px), `pane_bar(theme)`; `corners(radius, outside)`: the last child of a rounded box whose content can't round its own corners (a diff).
 - `show_notice(window, cx, &UserNotice, Tone)` toast (also kept as the global `LastNotice`, for tests of what was said); `confirm(window, cx, title, message, ok, on_ok)` (red OK);
   `ask(..)` the same with the plain primary OK, for what loses nothing; `question(.., ok, danger, on_answer)` either, for a caller
   that waits: `on_answer(bool, window, cx)` hears Cancel and Escape too.
@@ -44,7 +44,7 @@ the crate; the ledger links here.
   (role Button + `aria_label`) and shows `label` as its tooltip; `.aria_button(label)` names it when it has its own tooltip.
 - Session 11a, Settings' rows: `setting_row(theme, label, help, found, control)` (label over help, control right, hairline; `found`
   tints it for a search), `setting_heading`, `toggle(id, on, label, f)` (the kit's switch), `choice_menu(id, theme, options, selected, f)`,
-  `pick_menu(id, theme, label, options, selected, f)`, `field_box(theme, width)`, `status_chip(theme, ok, text)`.
+  `pick_menu(id, theme, label, options, selected, f)`, `field_box(theme, width)`, `fit_hint(&state, hint)` (the `on_prepaint` of a field's box: its placeholder ends in an ellipsis when it doesn't fit), `status_chip(theme, ok, text)`.
 - Session 11c: `show_undo(window, cx, message, on_undo)` (a toast with Undo; hides itself), 11g-3 `show_action(window, cx, message, label, f)` (any one action, e.g. Name it); `Segmented::fill()`, `.count(ix, n)`
   (a number after a choice's label: the To-dos tab's badge, Open/Done/All, the PDF's Notes).
 - fin-d: `popover_button(id, label, trigger, open, focus, on_open_change, content)`: a quiet button opening a card of

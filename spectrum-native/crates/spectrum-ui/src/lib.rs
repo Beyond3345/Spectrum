@@ -16,7 +16,7 @@ mod sheet;
 
 pub use buttons::{CopyButton, IconButton, SplitButton, TICK, prism_bar};
 pub use controls::{
-    FileRow, PANEL_CORNER, PalettePill, Segmented, card, key_tag, pane_bar, panel,
+    FileRow, PANEL_CORNER, PalettePill, Segmented, card, corners, key_tag, pane_bar, panel,
     sidebar_tab_name, sidebar_tabs,
 };
 pub use locale::{locale, set_locale, tr, tr_fill};
@@ -25,7 +25,7 @@ pub use notice::{
 };
 pub use palette::{PaletteEvent, PaletteItem, PaletteText, PaletteView};
 pub use rows::{
-    choice_menu, field_box, pick_menu, setting_heading, setting_row, status_chip, toggle,
+    choice_menu, field_box, fit_hint, pick_menu, setting_heading, setting_row, status_chip, toggle,
 };
 /// The UI's languages and their tables (one module per area): `tr(cx, i18n::ui::Key::Cancel)`.
 pub use spectrum_i18n as i18n;

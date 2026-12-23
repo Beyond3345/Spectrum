@@ -97,7 +97,7 @@ pub(super) fn button(
         Tone::Reject => base
             .bg(theme.red_soft)
             .active(|s| s.opacity(0.7))
-            .text_color(theme.red)
+            .text_color(theme.red_text())
             .font_family(spectrum_theme::editor_font_family()),
         Tone::Plain => base
             .border_1()

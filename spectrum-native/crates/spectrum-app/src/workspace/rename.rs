@@ -319,12 +319,12 @@ impl WorkspaceView {
                             .child(tr_fill(cx, T::RenameExplain, &[("name", &sheet_state.old)])),
                     )
                     .child(Input::new(&sheet_state.input))
-                    .children(
-                        sheet_state
-                            .error
-                            .clone()
-                            .map(|e| div().text_size(px(12.)).text_color(theme.red).child(e)),
-                    ),
+                    .children(sheet_state.error.clone().map(|e| {
+                        div()
+                            .text_size(px(12.))
+                            .text_color(theme.red_text())
+                            .child(e)
+                    })),
             )
             .child(sheet_actions([
                 PillButton::secondary("rename-cancel", tr(cx, spectrum_ui::i18n::ui::Key::Cancel))

@@ -828,7 +828,7 @@ impl ComposerView {
         div()
             .text_size(px(10.5))
             .text_color(if error {
-                theme.red
+                theme.red_text()
             } else {
                 theme.text_tertiary
             })

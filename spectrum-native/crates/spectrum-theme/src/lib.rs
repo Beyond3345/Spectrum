@@ -107,9 +107,10 @@ fn tint(colour: Hsla, alpha: f32) -> Hsla {
     Hsla { a: alpha, ..colour }
 }
 
-/// Green and amber for words (light, dark), deepened and lightened from the plan's tokens.
+/// Green, amber and red for words (light, dark), deepened and lightened from the plan's tokens.
 const GREEN_TEXT: (u32, u32) = (0x1a_6b2c, 0x58_dc9c);
 const AMBER_TEXT: (u32, u32) = (0x7a_5000, 0xef_bd68);
+const RED_TEXT: (u32, u32) = (0xa6_1e3b, 0xff_aab2);
 
 /// The plan's "12% tinted background when active"; hover sits a little under it.
 const CALM_ACTIVE: f32 = 0.12;
@@ -232,6 +233,11 @@ impl SpectrumTheme {
     /// Amber for words, as [`Self::green_text`].
     pub fn amber_text(&self) -> Hsla {
         self.pick(AMBER_TEXT)
+    }
+
+    /// Red for words, as [`Self::green_text`].
+    pub fn red_text(&self) -> Hsla {
+        self.pick(RED_TEXT)
     }
 
     fn pick(&self, (light, dark): (u32, u32)) -> Hsla {
@@ -441,14 +447,15 @@ mod tests {
         }
     }
 
-    /// Status words in green and amber: 4.5:1 plain and on their soft fill, over every surface
+    /// Status words in green, amber and red: 4.5:1 plain and on their soft fill, over every surface
     /// they sit on, at rest, under the pointer and in a chosen row.
     #[test]
-    fn green_and_amber_words_meet_4_5_to_1() {
+    fn green_amber_and_red_words_meet_4_5_to_1() {
         for theme in both() {
             for (word, hue, soft) in [
                 (theme.green_text(), theme.green, theme.green_soft),
                 (theme.amber_text(), theme.amber, theme.amber_soft),
+                (theme.red_text(), theme.red, theme.red_soft),
             ] {
                 for surface in [theme.bg_panel, theme.bg_app, theme.bg_subtle] {
                     for state in [surface, theme.bg_hover, theme.bg_selected] {
@@ -461,6 +468,24 @@ mod tests {
                     // the table studio's S: a chip on the bar itself, never in a chosen row
                     let ratio = contrast(word, tint(hue, 0.16), surface);
                     assert!(ratio >= 4.5, "dark={} chip {ratio:.2}", theme.dark);
+                }
+            }
+        }
+    }
+
+    /// A tag in a colour the user picked (a folder's count, a project's kind): 4.5:1 on its own tint.
+    #[test]
+    fn words_on_a_tint_of_their_colour_meet_4_5_to_1() {
+        for theme in both() {
+            for slot in ToolbarSlot::ALL {
+                let (light, dark) = slot.colours();
+                let hue = hex(if theme.dark { dark } else { light });
+                let fill = tint(hue, 0.14);
+                let word = theme.words(hue, fill);
+                assert!((word.h - hue.h).abs() < 0.001, "{slot:?} keeps its hue");
+                for surface in [theme.bg_panel, theme.bg_app, theme.bg_subtle] {
+                    let ratio = contrast(word, fill, surface);
+                    assert!(ratio >= 4.5, "{slot:?} dark={} {ratio:.2}", theme.dark);
                 }
             }
         }

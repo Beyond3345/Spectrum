@@ -504,7 +504,7 @@ impl SettingsView {
                         .p(px(8.))
                         .text_size(px(12.))
                         .text_color(if failed.is_some() {
-                            theme.red
+                            theme.red_text()
                         } else {
                             theme.text_tertiary
                         })

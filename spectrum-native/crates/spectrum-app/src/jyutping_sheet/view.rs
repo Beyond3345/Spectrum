@@ -277,7 +277,7 @@ impl JyutpingSheet {
             .when_some(
                 match &self.preview {
                     PreviewState::Failed(why) => Some((
-                        theme.red,
+                        theme.red_text(),
                         tr_fill(cx, Key::JyutpingPreviewFailed, &[("why", why)]),
                     )),
                     PreviewState::Shown(missing) if !missing.is_empty() => Some((
@@ -564,7 +564,12 @@ impl JyutpingSheet {
             .flex_col()
             .gap(px(2.))
             .child(hint(line, theme))
-            .children(problem.map(|p| div().text_size(px(11.5)).text_color(theme.red).child(p)))
+            .children(problem.map(|p| {
+                div()
+                    .text_size(px(11.5))
+                    .text_color(theme.red_text())
+                    .child(p)
+            }))
     }
 }
 

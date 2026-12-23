@@ -254,7 +254,7 @@ impl AgentPanel {
             card = card.child(
                 div()
                     .text_size(px(11.))
-                    .text_color(theme.red)
+                    .text_color(theme.red_text())
                     .child(error.clone()),
             );
         }

@@ -39,7 +39,11 @@ pub(super) fn counts(added: u64, removed: u64, theme: &SpectrumTheme) -> impl In
                 .text_color(theme.green_text())
                 .child(format!("+{added}")),
         )
-        .child(div().text_color(theme.red).child(format!("−{removed}")))
+        .child(
+            div()
+                .text_color(theme.red_text())
+                .child(format!("−{removed}")),
+        )
 }
 
 /// A line of the tab.
@@ -61,7 +65,7 @@ impl CheckpointsPanel {
         let list = self.list.as_deref().unwrap_or_default();
         match row {
             Row::Help => small(tr(cx, K::CheckpointHelp), theme.text_tertiary).into_any_element(),
-            Row::Error(error) => small(error.clone(), theme.red)
+            Row::Error(error) => small(error.clone(), theme.red_text())
                 .py(px(4.))
                 .into_any_element(),
             Row::Reading => div()

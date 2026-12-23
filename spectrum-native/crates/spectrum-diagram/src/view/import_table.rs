@@ -626,7 +626,7 @@ fn body_content(
         body = body.child(
             div()
                 .text_size(px(11.))
-                .text_color(theme.red)
+                .text_color(theme.red_text())
                 .child(sheet.error.clone()),
         );
     }

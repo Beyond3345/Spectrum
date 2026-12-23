@@ -446,7 +446,7 @@ impl Menu {
     ) -> AnyElement {
         let on = self.nav.selected() == Some(ix);
         let colour = if item.destructive {
-            theme.red
+            theme.red_text()
         } else if item.disabled {
             theme.text_tertiary
         } else {

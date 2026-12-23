@@ -99,7 +99,7 @@ impl ComposerView {
                             .items_center()
                             .gap(px(5.))
                             .text_color(if troubled {
-                                theme.red
+                                theme.red_text()
                             } else {
                                 theme.text_secondary
                             })
@@ -152,7 +152,7 @@ impl ComposerView {
         if preview.status == PreviewStatus::Failed && preview.errors.is_empty() {
             notes.push(
                 div()
-                    .text_color(theme.red)
+                    .text_color(theme.red_text())
                     .child(
                         preview
                             .failure

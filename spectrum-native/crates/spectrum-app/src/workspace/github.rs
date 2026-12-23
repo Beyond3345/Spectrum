@@ -744,7 +744,7 @@ impl WorkspaceView {
                         div()
                             .flex()
                             .gap(px(5.))
-                            .text_color(theme.red)
+                            .text_color(theme.red_text())
                             .child(div().font_weight(FontWeight::BOLD).child("−"))
                             .child(original.clone()),
                     )

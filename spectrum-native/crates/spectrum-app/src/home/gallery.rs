@@ -426,7 +426,7 @@ impl GalleryView {
                                 .px(px(5.))
                                 .rounded(px(5.))
                                 .bg(colour.opacity(0.12))
-                                .text_color(colour)
+                                .text_color(theme.words(colour, colour.opacity(0.12)))
                                 .text_size(px(10.))
                                 .child(text),
                         )

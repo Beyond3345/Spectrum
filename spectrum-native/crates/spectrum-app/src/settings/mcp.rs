@@ -613,7 +613,8 @@ impl SettingsView {
             .p(px(8.))
             .rounded(px(8.))
             .bg(theme.red_soft);
-        let error = |text: String| div().text_size(px(11.)).text_color(theme.red).child(text);
+        let red = theme.red_text();
+        let error = |text: String| div().text_size(px(11.)).text_color(red).child(text);
         if refused.is_empty() {
             out = out.child(error(message.to_owned()));
         } else {

@@ -36,7 +36,7 @@ pub(crate) fn chip(
             if on {
                 d.bg(tint.opacity(0.16))
                     .border_color(gpui_kit::transparent_black())
-                    .text_color(tint)
+                    .text_color(theme.words(tint, tint.opacity(0.16)))
                     .font_weight(FontWeight::BOLD)
             } else {
                 d.bg(theme.bg_panel)
@@ -164,7 +164,7 @@ pub(crate) fn note(theme: &SpectrumTheme, text: &str, error: bool) -> Div {
         .items_start()
         .text_size(px(11.))
         .text_color(if error {
-            theme.red
+            theme.red_text()
         } else {
             theme.text_tertiary
         })

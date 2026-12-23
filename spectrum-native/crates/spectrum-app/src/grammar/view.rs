@@ -176,7 +176,7 @@ impl GrammarPanel {
                 return out;
             }
             State::Error(error) => {
-                out.push(text(error.clone(), 11.5, theme.red).into_any_element());
+                out.push(text(error.clone(), 11.5, theme.red_text()).into_any_element());
                 return out;
             }
             State::Done => {}

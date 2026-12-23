@@ -80,7 +80,11 @@ impl AgentPanel {
                         .text_color(theme.green_text())
                         .child(format!("+{added}")),
                 )
-                .child(div().text_color(theme.red).child(format!("−{removed}")))
+                .child(
+                    div()
+                        .text_color(theme.red_text())
+                        .child(format!("−{removed}")),
+                )
                 .when(overlaps, |d| {
                     d.child(
                         div()

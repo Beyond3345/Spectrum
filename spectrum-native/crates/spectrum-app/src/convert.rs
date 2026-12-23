@@ -726,7 +726,7 @@ impl ConvertView {
                     .items_start()
                     .gap(px(6.))
                     .text_size(px(12.))
-                    .text_color(theme.red)
+                    .text_color(theme.red_text())
                     .child(icon(SpectrumIcon::Logs, 12., theme.red))
                     .child(div().flex_1().min_w_0().child(err.clone())),
             );

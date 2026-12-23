@@ -24,6 +24,19 @@ pub fn panel(theme: &SpectrumTheme) -> Div {
 /// panel's top or bottom rounds its own corners there, or pokes out past the panel's.
 pub const PANEL_CORNER: f32 = RADIUS_PANEL - 1.;
 
+/// The last child of a rounded, bordered box whose `overflow_hidden` cuts to a square: covers what fills it at the
+/// corners, outside a radius of `radius`, in `outside`, the colour behind the box. For content that can't round
+/// its own corners, such as a diff's lines.
+pub fn corners(radius: f32, outside: Hsla) -> Div {
+    // a frame around the box, of which only the inside of its own corners is within the box
+    div()
+        .absolute()
+        .inset(px(-radius))
+        .border(px(radius))
+        .border_color(outside)
+        .rounded(px(2. * radius - 1.))
+}
+
 /// A card inside a panel: subtle surface, 12 px corners.
 pub fn card(theme: &SpectrumTheme) -> Div {
     div()

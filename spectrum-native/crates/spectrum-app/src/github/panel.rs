@@ -647,7 +647,7 @@ impl Render for GitHubPanel {
         let error = self
             .error
             .clone()
-            .map(|e| small(e.into(), theme.red).py(px(4.)));
+            .map(|e| small(e.into(), theme.red_text()).py(px(4.)));
         div()
             .size_full()
             .flex()

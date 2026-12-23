@@ -352,7 +352,7 @@ impl SettingsView {
                                 )
                                 .truncate(),
                             )
-                            .children(failed.map(|f| hint(f, theme).text_color(theme.red))),
+                            .children(failed.map(|f| hint(f, theme).text_color(theme.red_text()))),
                     )
                     .children(download)
                     .when(ix > 0, |d| {
@@ -621,7 +621,7 @@ impl SettingsView {
                 div()
                     .px(px(8.))
                     .py(px(4.))
-                    .child(hint(error, theme).text_color(theme.red)),
+                    .child(hint(error, theme).text_color(theme.red_text())),
             );
         }
         out.into_any_element()

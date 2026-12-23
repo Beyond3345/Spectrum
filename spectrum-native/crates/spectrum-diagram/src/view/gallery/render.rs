@@ -313,7 +313,7 @@ impl ComposerView {
                     .text_color(if gallery.error.is_empty() {
                         theme.text_tertiary
                     } else {
-                        theme.red
+                        theme.red_text()
                     })
                     .child(if gallery.error.is_empty() {
                         note.unwrap_or_default()

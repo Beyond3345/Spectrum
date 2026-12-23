@@ -3,9 +3,10 @@
 
 use crate::menu::{MenuButton, MenuEntry, MenuItem};
 use crate::{SpectrumIcon, icon};
+use gpui_kit::base::input::{InputBaseState, InputModeKind};
 use gpui_kit::{
-    AnyElement, App, Div, ElementId, FontWeight, IntoElement, ParentElement, SharedString, Styled,
-    Window, div, prelude::*, px,
+    AnyElement, App, Bounds, Div, ElementId, Entity, FontWeight, IntoElement, ParentElement,
+    Pixels, SharedString, Styled, TruncateFrom, Window, div, prelude::*, px, rems,
 };
 use spectrum_theme::{RADIUS_CONTROL, SpectrumTheme};
 use std::rc::Rc;
@@ -75,6 +76,39 @@ pub fn setting_heading(theme: &SpectrumTheme, text: impl Into<SharedString>) -> 
         .font_weight(FontWeight::BOLD)
         .text_color(theme.text_tertiary)
         .child(text.into())
+}
+
+/// As the `on_prepaint` of the box around a text field: its placeholder `hint` ends in an ellipsis where the field
+/// is too narrow for it (the kit stops it mid-letter). Give the field `hint` as its `aria_label` too.
+pub fn fit_hint<M: InputModeKind>(
+    state: &Entity<InputBaseState<M>>,
+    hint: impl Into<SharedString>,
+) -> impl Fn(Bounds<Pixels>, &mut Window, &mut App) + 'static {
+    let (state, hint) = (state.downgrade(), hint.into());
+    move |_, window, cx| {
+        let (state, hint, font) = (state.clone(), hint.clone(), window.text_style().font());
+        // once drawn, so the field knows its width
+        window.defer(cx, move |window, cx| {
+            let _ = state.update(cx, |state, cx| {
+                let width = state.input_bounds().size.width - px(2.);
+                if width <= px(0.) {
+                    return;
+                }
+                // the kit's text size in a field of its middle size
+                let size = rems(0.875).to_pixels(window.rem_size());
+                let (shown, _) = window.text_system().line_wrapper(font, size).truncate_line(
+                    hint,
+                    width,
+                    "…",
+                    &[],
+                    TruncateFrom::End,
+                );
+                if *state.presentation().placeholder() != shown {
+                    state.set_placeholder(shown, window, cx);
+                }
+            });
+        });
+    }
 }
 
 /// An on/off switch in the accent colour.

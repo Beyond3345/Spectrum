@@ -93,10 +93,9 @@ impl SpectrumTheme {
         self.accent
     }
 
-    /// `colour` for words, icons and rings: darker in light mode, or lighter in dark, until it reads on every
-    /// surface and on its own soft fill.
-    fn readable(&self, colour: Hsla) -> Hsla {
-        let soft = self.colours.accent_soft;
+    /// `colour` for words (the accent for icons and rings too): darker in light mode, or lighter in dark, until it
+    /// reads on every surface and on `soft`, the tint behind it.
+    pub fn words(&self, colour: Hsla, soft: Hsla) -> Hsla {
         let surfaces = [self.bg_panel, self.bg_app, self.bg_subtle];
         let reads = |c: &Hsla| {
             surfaces.iter().all(|s| {
@@ -133,7 +132,7 @@ impl SpectrumTheme {
             self.colours.accent_soft = tint(colour, if self.dark { 0.16 } else { 0.12 });
             self.accent_muted = colour;
             self.accent_muted_label = ink_on(colour);
-            self.colours.accent = self.readable(colour);
+            self.colours.accent = self.words(colour, self.colours.accent_soft);
         }
         self.colours.accent_soft = self.surface_fill(self.colours.accent_soft);
     }
