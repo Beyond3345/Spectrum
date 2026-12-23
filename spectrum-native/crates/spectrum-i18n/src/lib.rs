@@ -85,6 +85,12 @@ macro_rules! area {
                 $crate::checks::mainland_words(<super::$name as $crate::Message>::ALL);
             }
 
+            /// content-03, from the 3.1 audit.
+            #[test]
+            fn hong_kong_uses_its_own_words() {
+                $crate::checks::hong_kong_words(<super::$name as $crate::Message>::ALL);
+            }
+
             #[test]
             fn zh_follows_the_glossary_style() {
                 $crate::checks::zh_style(<super::$name as $crate::Message>::ALL);
@@ -359,7 +365,7 @@ pub(crate) mod checks {
 
     /// Taiwan's words for computing, written in simplified characters, and what the first
     /// conversion made of some (線上 as 在线, 設定中 as 设居中).
-    pub(crate) fn mainland_words<K: Message>(keys: &[K]) {
+    pub(crate) fn taiwan_word_in_mainland(text: &str) -> Option<&'static str> {
         const TAIWAN: [&str; 36] = [
             "连线",
             "透过",
@@ -398,15 +404,62 @@ pub(crate) mod checks {
             "设居中",
             "投视频",
         ];
+        TAIWAN.into_iter().find(|w| text.contains(w))
+    }
+
+    pub(crate) fn mainland_words<K: Message>(keys: &[K]) {
         let found: Vec<String> = keys
             .iter()
             .filter_map(|&key| {
                 let text = key.entry(Locale::ZhCn)?;
-                let word = TAIWAN.iter().find(|w| text.contains(**w))?;
+                let word = taiwan_word_in_mainland(text)?;
                 Some(format!("{key:?} ({word})"))
             })
             .collect();
         assert!(found.is_empty(), "{} strings: {found:?}", found.len());
+    }
+
+    /// The Taiwan word in `text` that GLOSSARY.md's table for Hong Kong replaces.
+    pub(crate) fn taiwan_word_in_hong_kong(text: &str) -> Option<&'static str> {
+        const TAIWAN: [&str; 16] = [
+            "專案",
+            "軟體",
+            "網路",
+            "字型",
+            "螢幕",
+            "內建",
+            "帳號",
+            "線上",
+            "相容",
+            "快速鍵",
+            "規則運算式",
+            "總和檢查碼",
+            "垃圾桶",
+            "縮到最小",
+            "復原",
+            "本機",
+        ];
+        // on a line, not online
+        let text = ["曲線上", "格線上", "在線上"]
+            .iter()
+            .fold(text.to_owned(), |t, on_a_line| t.replace(on_a_line, ""));
+        TAIWAN.into_iter().find(|w| text.contains(w))
+    }
+
+    /// No Taiwan word reaches a Hong Kong reader, from its own table or through the fallback.
+    pub(crate) fn hong_kong_words<K: Message>(keys: &[K]) {
+        let found: Vec<String> = keys
+            .iter()
+            .filter_map(|&key| {
+                let word = taiwan_word_in_hong_kong(key.text(Locale::ZhHk))?;
+                Some(format!("{key:?} ({word})"))
+            })
+            .collect();
+        assert!(
+            found.is_empty(),
+            "{} strings need an entry in zh_hk.rs: {found:?}",
+            found.len()
+        );
     }
 
     /// GLOSSARY.md's rules a test can see: full-width punctuation next to Chinese, no space between

@@ -169,7 +169,8 @@ Each area of the app has its own module (`src/<area>.rs`) and tables (`src/<area
 1. Add a variant to the area's `Key` with a doc line saying where it shows.
 2. Add its words to `en_au.rs` (the compiler insists: that match is exhaustive).
 3. Add the zh-TW words to `zh_tw.rs`, or, until they are written, end that match with
-   `_ => return None,` and the en-AU words show.
+   `_ => return None,` and the en-AU words show. Add the zh-CN words to `zh_cn.rs`, and an entry to
+   `zh_hk.rs` when the zh-TW words hold a term Hong Kong writes another way (its table is below).
 4. A string with values is a template: name each value `{like_this}` in both locales. Never build a
    sentence from pieces; word order differs.
 5. Use it: `tr(cx, i18n::<area>::Key::Thing)` in a view (`spectrum_ui::tr`), or
@@ -187,7 +188,8 @@ its tests.
 ## Hong Kong (`zh-HK`) overrides
 
 `zh-HK` falls back to `zh-TW` (`Locale::ZhHk.fallback() == Some(Locale::ZhTw)`) and only overrides
-keys in `<area>/zh_hk.rs` where Hong Kong usage differs from Taiwan:
+keys in `<area>/zh_hk.rs` where Hong Kong usage differs from Taiwan. A zh-TW string with one of these
+words needs an entry there; the tests name each one that lacks it (`hong_kong_words` in `src/lib.rs`):
 
 | zh-TW | zh-HK |
 |-------|-------|

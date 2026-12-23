@@ -4,8 +4,10 @@
 
 mod en_au;
 mod zh_cn;
+mod zh_hk;
 mod zh_tw;
 crate::area! {
+    zh_hk;
     /// A string of this area.
     pub enum Key {
         /// A prompt waiting in Zotero was cancelled.
