@@ -34,7 +34,11 @@ pub(super) fn counts(added: u64, removed: u64, theme: &SpectrumTheme) -> impl In
         .gap(px(4.))
         .font_family(editor_font_family())
         .text_size(px(11.))
-        .child(div().text_color(theme.green).child(format!("+{added}")))
+        .child(
+            div()
+                .text_color(theme.green_text())
+                .child(format!("+{added}")),
+        )
         .child(div().text_color(theme.red).child(format!("−{removed}")))
 }
 

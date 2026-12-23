@@ -1027,12 +1027,12 @@ impl FigureTool {
                                 .flex()
                                 .gap(px(3.))
                                 .items_center()
-                                .text_color(theme.green)
+                                .text_color(theme.green_text())
                                 .child(icon(SpectrumIcon::Check, 10., theme.green))
                                 .child(tr(cx, R::FigureAltReady))
                         } else if typst {
                             div()
-                                .text_color(theme.amber)
+                                .text_color(theme.amber_text())
                                 .child(tr(cx, R::FigureAltNeeded))
                         } else {
                             div().child(tr(cx, R::FigureAltUsedByTypst))

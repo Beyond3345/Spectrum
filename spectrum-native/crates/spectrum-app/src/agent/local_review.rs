@@ -649,7 +649,7 @@ impl AgentPanel {
                             .children(
                                 h.lines
                                     .iter()
-                                    .map(|l| line(l, "+", theme.green, theme.green_soft)),
+                                    .map(|l| line(l, "+", theme.green_text(), theme.green_soft)),
                             ),
                     );
                 }

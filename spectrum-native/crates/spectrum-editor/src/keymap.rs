@@ -251,7 +251,10 @@ pub fn shortcut_bindings(overrides: &BTreeMap<String, String>, cx: &App) -> Vec<
             keys.extend(["Mod-+".into(), "Shift-Mod-=".into()]);
         }
         for keys in keys.iter().filter_map(|k| to_keystrokes(k, mac)) {
-            for context in s.contexts {
+            // a key the person chose for the app beats the editor's own (⌃K…), which answer nearer the cursor
+            let app_wide = overrides.contains_key(s.id)
+                && s.contexts.iter().any(|c| ["", "Workspace"].contains(c));
+            for context in s.contexts.iter().chain(app_wide.then_some(&EDITOR[0])) {
                 let predicate = (!context.is_empty())
                     .then(|| KeyBindingContextPredicate::parse(context).ok().map(Rc::new))
                     .flatten();

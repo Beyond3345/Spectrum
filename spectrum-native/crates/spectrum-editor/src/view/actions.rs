@@ -3,6 +3,8 @@
 
 use gpui::{App, Context, Div, KeyBinding, actions, prelude::*};
 
+#[cfg(target_os = "macos")]
+use super::find_bar::{FindNext, FindPrevious};
 use super::{EditorView, KEY_CONTEXT, Motion};
 
 actions!(
@@ -37,6 +39,17 @@ actions!(
         Delete,
         DeleteWordLeft,
         DeleteWordRight,
+        /// ⌘⌫: to the start of the row.
+        DeleteToRowStart,
+        /// ⌘⌦: to the end of the row.
+        DeleteToRowEnd,
+        /// ⌃K: to the end of the line, or its line break. The clipboard is left alone.
+        DeleteToLineEnd,
+        /// ⌃O: a line break after the cursor.
+        SplitLine,
+        /// ⌃T: swaps the characters either side of the cursor.
+        Transpose,
+        SelectLine,
         Newline,
         Tab,
         Outdent,
@@ -129,6 +142,31 @@ pub fn init(cx: &mut App) {
         "cmd-c" => Copy, "cmd-x" => Cut, "cmd-v" => Paste,
         "cmd-f" => Find, "cmd-." => ShowFixes, "alt-escape" => ShowCompletions,
     }
+    // the other Mac keys CodeMirror gave 2.8 (its emacsStyleKeymap and standardKeymap). Not ⌥I and ⌥`, its
+    // second and third keys for completions: on a Mac they type the accents of î and è
+    #[cfg(target_os = "macos")]
+    {
+        macro_rules! standard {
+            ($($keys:literal => $action:ident,)*) => {
+                $(bindings.push(KeyBinding::new($keys, $action, Some("Editor && standard")));)*
+            };
+        }
+        standard! {
+            "ctrl-f" => MoveRight, "ctrl-b" => MoveLeft, "ctrl-n" => MoveDown, "ctrl-p" => MoveUp,
+            "ctrl-shift-f" => SelectRight, "ctrl-shift-b" => SelectLeft,
+            "ctrl-shift-n" => SelectDown, "ctrl-shift-p" => SelectUp,
+            "ctrl-shift-a" => SelectToLineStart, "ctrl-shift-e" => SelectToLineEnd,
+            "ctrl-v" => MovePageDown, "ctrl-up" => MovePageUp, "ctrl-down" => MovePageDown,
+            "ctrl-shift-up" => SelectPageUp, "ctrl-shift-down" => SelectPageDown,
+            "cmd-home" => MoveToStart, "cmd-end" => MoveToEnd,
+            "cmd-shift-home" => SelectToStart, "cmd-shift-end" => SelectToEnd,
+            "ctrl-d" => Delete, "ctrl-h" => Backspace, "ctrl-alt-h" => DeleteWordLeft,
+            "cmd-backspace" => DeleteToRowStart, "cmd-delete" => DeleteToRowEnd,
+            "ctrl-k" => DeleteToLineEnd, "ctrl-o" => SplitLine, "ctrl-t" => Transpose,
+            "ctrl-l" => SelectLine,
+            "f3" => FindNext, "shift-f3" => FindPrevious,
+        }
+    }
     #[cfg(not(target_os = "macos"))]
     bind! {
         "ctrl-left" => MoveWordLeft, "ctrl-right" => MoveWordRight,
@@ -147,6 +185,7 @@ pub fn init(cx: &mut App) {
 
 /// Puts the editor's action handlers on its root element.
 pub(super) fn bind(mut root: Div, cx: &mut Context<EditorView>) -> Div {
+    use super::find_bar::{FindNext, FindPrevious};
     macro_rules! moves {
         ($($move:ident $select:ident => $motion:ident,)*) => {
             $(
@@ -187,6 +226,10 @@ pub(super) fn bind(mut root: Div, cx: &mut Context<EditorView>) -> Div {
         Delete => |this, cx| this.delete(true, false, cx),
         DeleteWordLeft => |this, cx| this.delete(false, true, cx),
         DeleteWordRight => |this, cx| this.delete(true, true, cx),
+        DeleteToLineEnd => |this, cx| this.delete_to_line_end(cx),
+        SplitLine => |this, cx| this.split_line(cx),
+        Transpose => |this, cx| this.transpose(cx),
+        SelectLine => |this, cx| this.select_line(cx),
         Newline => |this, cx| this.newline(cx),
         Tab => |this, cx| this.tab(cx),
         Outdent => |this, cx| {
@@ -218,8 +261,17 @@ pub(super) fn bind(mut root: Div, cx: &mut Context<EditorView>) -> Div {
         SelectNextMatch => |this, cx| this.select_next_match(cx),
         SelectAllMatches => |this, cx| this.select_all_matches(cx),
         GoToMatchingBracket => |this, cx| this.go_to_matching_bracket(cx),
+        PreviewFigure => |this, cx| { this.preview_figure(cx); },
+        FindNext => |this, cx| this.find_next(true, cx),
+        FindPrevious => |this, cx| this.find_next(false, cx),
     }
     root.on_action(cx.listener(|this, _: &Find, window, cx| this.deploy_find(window, cx)))
+        .on_action(cx.listener(|this, _: &DeleteToRowStart, window, cx| {
+            this.delete_to_row_edge(false, window, cx);
+        }))
+        .on_action(cx.listener(|this, _: &DeleteToRowEnd, window, cx| {
+            this.delete_to_row_edge(true, window, cx);
+        }))
         .on_action(cx.listener(|this, _: &GoToLine, window, cx| {
             this.ask_for_line(window, cx);
         }))
@@ -248,17 +300,6 @@ pub(super) fn bind(mut root: Div, cx: &mut Context<EditorView>) -> Div {
             this.close_popovers(cx);
             cx.emit(super::LanguageEvent::Format);
         }))
-        .on_action(cx.listener(|this, _: &PreviewFigure, _, cx| {
-            this.preview_figure(cx);
-        }))
-        .on_action(cx.listener(|this, _: &super::find_bar::FindNext, _, cx| {
-            this.find_next(true, cx);
-        }))
-        .on_action(
-            cx.listener(|this, _: &super::find_bar::FindPrevious, _, cx| {
-                this.find_next(false, cx);
-            }),
-        )
 }
 
 impl EditorView {

@@ -3,14 +3,14 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicU32, Ordering};
 use std::time::Duration;
 
 use lsp_types::notification::{Notification as _, PublishDiagnostics, ShowMessage};
 use parking_lot::Mutex;
 use serde_json::{Value, json};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{Notify, mpsc, oneshot};
 
 use crate::framing::{Decoder, encode};
 use crate::{LspError, LspEvent};
@@ -19,11 +19,17 @@ type Reply = Result<Value, LspError>;
 /// Requests waiting for an answer; `None` once the stream has ended.
 type Pending = Arc<Mutex<Option<HashMap<i64, oneshot::Sender<Reply>>>>>;
 
+/// Timeouts one after another, with nothing at all from the server in between, before it counts as hung.
+const HUNG_AFTER: u32 = 3;
+
 /// One running conversation with a server. Dropping it leaves its tasks to end when the stream closes.
 pub(crate) struct Connection {
     out: mpsc::UnboundedSender<Vec<u8>>,
     pending: Pending,
     next_id: AtomicI64,
+    /// Timeouts since the server last sent anything.
+    unanswered: Arc<AtomicU32>,
+    hung: Notify,
 }
 
 impl Connection {
@@ -38,8 +44,10 @@ impl Connection {
         let (out, out_rx) = mpsc::unbounded_channel();
         let pending = Arc::new(Mutex::new(Some(HashMap::new())));
         tokio::spawn(write_loop(writer, out_rx));
+        let unanswered = Arc::new(AtomicU32::new(0));
         tokio::spawn(read_loop(
             reader,
+            Arc::clone(&unanswered),
             Arc::clone(&pending),
             out.clone(),
             settings,
@@ -49,7 +57,14 @@ impl Connection {
             out,
             pending,
             next_id: AtomicI64::new(1),
+            unanswered,
+            hung: Notify::new(),
         })
+    }
+
+    /// Returns once the server has let [`HUNG_AFTER`] requests time out in a row, sending nothing.
+    pub(crate) async fn hung(&self) {
+        self.hung.notified().await;
     }
 
     pub(crate) fn notify(&self, method: &str, params: Value) -> Result<(), LspError> {
@@ -78,11 +93,23 @@ impl Connection {
             connection: self,
             armed: true,
         };
+        let unanswered = self.unanswered.load(Ordering::SeqCst);
         let mut message = json!({ "jsonrpc": "2.0", "id": id, "method": method });
         message["params"] = params;
         self.send(&message)?;
         let reply = tokio::time::timeout(timeout, rx).await;
         let Ok(reply) = reply else {
+            // requests that waited side by side count once, and an answer since starts the count again
+            let more = unanswered + 1;
+            let counted = self.unanswered.compare_exchange(
+                unanswered,
+                more,
+                Ordering::SeqCst,
+                Ordering::SeqCst,
+            );
+            if counted.is_ok() && more == HUNG_AFTER {
+                self.hung.notify_one();
+            }
             return Err(LspError::Timeout(method.to_owned()));
         };
         guard.armed = false;
@@ -137,6 +164,7 @@ async fn write_loop(
 
 async fn read_loop(
     mut reader: impl AsyncRead + Unpin,
+    unanswered: Arc<AtomicU32>,
     pending: Pending,
     out: mpsc::UnboundedSender<Vec<u8>>,
     settings: Value,
@@ -147,7 +175,10 @@ async fn read_loop(
     loop {
         match reader.read(&mut chunk).await {
             Ok(0) | Err(_) => break,
-            Ok(n) => decoder.push(&chunk[..n]),
+            Ok(n) => {
+                unanswered.store(0, Ordering::SeqCst);
+                decoder.push(&chunk[..n]);
+            }
         }
         while let Some(body) = decoder.next_body() {
             match serde_json::from_slice::<Value>(&body) {

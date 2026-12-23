@@ -216,3 +216,24 @@ fn a_key_press_records_as_2_8_wrote_it() {
         }
     }
 }
+
+gpui::actions!(spectrum, [ToggleAssistant]);
+
+/// The editor's own keys (⌃K, ⌃T…) answer nearer the cursor than the workspace's, so a key the person chose
+/// for the workspace is bound in the editor as well.
+#[gpui::test]
+fn a_chosen_key_wins_over_the_editors_own(cx: &mut gpui::TestAppContext) {
+    cx.update(|cx| {
+        let in_editor = |overrides: &BTreeMap<String, String>| {
+            shortcut_bindings(overrides, cx).iter().any(|b| {
+                b.action().name() == "spectrum::ToggleAssistant"
+                    && b.predicate().is_some_and(|p| p.to_string() == "Editor")
+            })
+        };
+        assert!(!in_editor(&BTreeMap::new()));
+        assert!(in_editor(&BTreeMap::from([(
+            "assistant".to_owned(),
+            "Ctrl-k".to_owned()
+        )])));
+    });
+}

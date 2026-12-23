@@ -148,7 +148,9 @@ impl AgentPanel {
             Tone::Plain,
             theme,
         )
-        .when(on, |b| b.bg(theme.green_soft).text_color(theme.green))
+        .when(on, |b| {
+            b.bg(theme.green_soft).text_color(theme.green_text())
+        })
         .tooltip(spectrum_ui::tip(tr(
             cx,
             if on {

@@ -271,7 +271,7 @@ impl InstructionsSheet {
             row = row.child(
                 div()
                     .text_size(px(11.))
-                    .text_color(theme.amber)
+                    .text_color(theme.amber_text())
                     .child(tr_fill(
                         cx,
                         T::OnlyFirstChars,

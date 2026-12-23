@@ -24,6 +24,8 @@ pub enum Reply {
     Sse(String),
     /// The stream so far, then the connection stays open with nothing more.
     SseThenHang(String),
+    /// The pieces of a stream, with a wait after each, then the connection closes.
+    Slow(Duration, Vec<String>),
     /// The stream so far, then the connection drops before the promised length.
     SseThenDrop(String),
     /// A plain answer: status, extra headers, body.
@@ -165,6 +167,13 @@ async fn handle(mut socket: TcpStream, routes: Routes, requests: Arc<Mutex<Vec<R
                 .write_all(format!("{SSE_HEAD}\r\n{text}").as_bytes())
                 .await;
             tokio::time::sleep(Duration::from_secs(60)).await;
+        }
+        Reply::Slow(wait, pieces) => {
+            let _ = socket.write_all(format!("{SSE_HEAD}\r\n").as_bytes()).await;
+            for piece in pieces {
+                let _ = socket.write_all(piece.as_bytes()).await;
+                tokio::time::sleep(wait).await;
+            }
         }
         Reply::SseThenDrop(text) => {
             let promised = text.len() + 1000;

@@ -403,6 +403,8 @@ pub struct Followed {
     /// Whether this computer's settings are in the repository (Settings › GitHub says "Up to date."
     /// or why not); `None` when nothing was followed.
     pub shared: Option<bool>,
+    /// Why a skill of the user's couldn't sync; everything else did.
+    pub skill_failure: Option<String>,
 }
 
 /// One sync of the settings repository at a time: a follow and a template's share both pull and push.
@@ -470,6 +472,7 @@ pub async fn follow(paths: AppPaths, theirs_first: bool) -> Result<Followed, Git
     let quiet = Followed {
         settings: None,
         shared: None,
+        skill_failure: None,
     };
     let _one_at_a_time = SYNCING.lock().await;
     let Some((repo, machine)) = open_repo(&paths).await? else {
@@ -506,8 +509,9 @@ pub async fn follow(paths: AppPaths, theirs_first: bool) -> Result<Followed, Git
     .map_err(|_| GitError::Refused("The settings sync stopped unexpectedly.".into()))??;
     let (settings, wanted, repo) = followed;
     // what the follow wrote (this computer's file, the personas, the templates) goes up now
-    repo.sync(&own_skills).await?;
+    let skill_failure = repo.sync(&own_skills).await?.skill_failure;
     Ok(Followed {
+        skill_failure,
         settings,
         shared: Some(wanted),
     })

@@ -660,3 +660,90 @@ async fn a_failed_skill_update_never_deletes_the_skill_elsewhere() {
     );
     assert!(own.join("my-skill/SKILL.md").is_file(), "gone here too");
 }
+
+/// patterns-10: a skill with a `.venv` or `node_modules` in it: links to files, to folders and to nothing.
+#[cfg(unix)]
+#[test]
+fn links_and_installed_packages_in_a_skill_dont_stop_it_syncing() {
+    use std::os::unix::fs::symlink;
+    let dir = tempfile::tempdir().unwrap();
+    let gh = GitHub::with_bases("http://127.0.0.1:9", "file:///nowhere", "ghp_token").unwrap();
+    let author = Author {
+        name: "The Octocat".into(),
+        email: "583231+octocat@users.noreply.github.com".into(),
+    };
+    let machine = spectrum_git::Machine {
+        id: "mac-id".into(),
+        name: "mac".into(),
+    };
+    let repo =
+        spectrum_git::SettingsRepo::new(&dir.path().join("mac"), gh, "octocat", author, machine);
+    let own = dir.path().join("mac/skills/own");
+    write(&own, "a-skill/SKILL.md", "first");
+    write(&own, "a-skill/scripts/run.py", "print()");
+    write(&own, "a-skill/.venv/lib/site.py", "installed");
+    write(&own, "a-skill/node_modules/x/index.js", "installed");
+    write(&own, "a-skill/scripts/__pycache__/run.pyc", "made");
+    write(&own, "z-skill/SKILL.md", "last");
+    let skill = own.join("a-skill");
+    symlink("SKILL.md", skill.join("linked.md")).unwrap();
+    symlink("scripts", skill.join("linked-folder")).unwrap();
+    symlink("nowhere", skill.join("broken")).unwrap();
+    repo.sync_skills(&own).unwrap();
+    let there = repo.dir.join("skills/a-skill");
+    let item: Value = serde_json::from_slice(&fs::read(there.join("skill.json")).unwrap()).unwrap();
+    let listed: Vec<&String> = item["files"].as_object().unwrap().keys().collect();
+    assert_eq!(listed, ["SKILL.md", "scripts/run.py"]);
+    let mut sent: Vec<_> = fs::read_dir(there.join("files"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    sent.sort();
+    assert_eq!(sent, ["SKILL.md", "scripts"], "only what skill.json lists");
+    assert!(!there.join("files/scripts/__pycache__").exists());
+    assert!(repo.dir.join("skills/z-skill/skill.json").is_file());
+
+    // the other computer's version comes in; the packages installed here stay, links and all
+    fs::write(there.join("files/SKILL.md"), "new").unwrap();
+    let mut item = item;
+    item["files"]["SKILL.md"] = json!("c2a6b03f190dfb2b4aa91f8af8d477a9bc3401dc");
+    fs::write(there.join("skill.json"), item.to_string()).unwrap();
+    repo.sync_skills(&own).unwrap();
+    assert_eq!(fs::read_to_string(skill.join("SKILL.md")).unwrap(), "new");
+    assert!(skill.join(".venv/lib/site.py").is_file());
+    assert!(skill.join("linked.md").is_symlink());
+    assert!(skill.join("broken").is_symlink());
+}
+
+/// One skill that can't be written doesn't keep the others from following.
+#[cfg(unix)]
+#[test]
+fn a_skill_that_cant_be_synced_leaves_the_others_in_step() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let gh = GitHub::with_bases("http://127.0.0.1:9", "file:///nowhere", "ghp_token").unwrap();
+    let author = Author {
+        name: "The Octocat".into(),
+        email: "583231+octocat@users.noreply.github.com".into(),
+    };
+    let machine = spectrum_git::Machine {
+        id: "mac-id".into(),
+        name: "mac".into(),
+    };
+    let repo =
+        spectrum_git::SettingsRepo::new(&dir.path().join("mac"), gh, "octocat", author, machine);
+    let own = dir.path().join("mac/skills/own");
+    write(&own, "a-skill/SKILL.md", "first");
+    write(&own, "a-skill/data.txt", "first");
+    write(&own, "z-skill/SKILL.md", "last");
+    let locked = own.join("a-skill/data.txt");
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+    let said = repo.sync_skills(&own);
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o644)).unwrap();
+    assert!(said.is_err(), "the failure is still told");
+    assert!(repo.dir.join("skills/z-skill/skill.json").is_file());
+    // nothing half-made was agreed: the next sync sends it whole
+    repo.sync_skills(&own).unwrap();
+    let sent = repo.dir.join("skills/a-skill/files/data.txt");
+    assert_eq!(fs::read_to_string(sent).unwrap(), "first");
+}

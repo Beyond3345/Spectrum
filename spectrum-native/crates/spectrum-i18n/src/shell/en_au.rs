@@ -416,6 +416,8 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::SettingsGithub => "Settings › GitHub…",
         Key::CouldntReachGithub => "Couldn’t reach GitHub",
         Key::TryAgain => "Try again",
+        Key::CheckingStopped => "{language} checking and completion stopped working.",
+        Key::StartAgain => "Start again",
         Key::AskingGithub => "Asking GitHub…",
         Key::NoGithubProjects => "No projects on GitHub yet",
         Key::NoGithubProjectsDetail => {

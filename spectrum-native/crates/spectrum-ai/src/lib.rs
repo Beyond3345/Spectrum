@@ -25,6 +25,7 @@ pub mod mcp;
 pub mod memory;
 pub mod network;
 mod ollama;
+mod output;
 pub mod personas;
 mod presets;
 mod prices;

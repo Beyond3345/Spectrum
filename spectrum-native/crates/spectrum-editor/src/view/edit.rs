@@ -3,9 +3,9 @@
 
 use std::ops::Range;
 
-use gpui::{ClipboardItem, Context};
+use gpui::{ClipboardItem, Context, Window};
 
-use super::movement::{after, before, line_at, word_after, word_before};
+use super::movement::{Motion, after, before, line_at, word_after, word_before};
 use super::{EditorEvent, EditorView};
 use crate::display::TAB_SIZE;
 use crate::{Applied, Buffer, Edit, EditKind, Selection, SelectionSet, Transaction};
@@ -121,6 +121,100 @@ impl EditorView {
                 }
             };
             (range, String::new())
+        });
+    }
+
+    /// Deletes what is selected, else from each cursor to where `to` says, else (the cursor is there already)
+    /// the character past it: at a line's edge, the line break.
+    fn delete_to(
+        &mut self,
+        forward: bool,
+        to: impl Fn(&Selection, &Buffer) -> usize,
+        cx: &mut Context<Self>,
+    ) {
+        self.replace_each(EditKind::Other, cx, |s, buffer| {
+            let range = match to(s, buffer) {
+                _ if !s.is_empty() => s.range(),
+                to if forward && to > s.head => s.head..to,
+                to if !forward && to < s.head => to..s.head,
+                _ if forward => s.head..after(buffer, s.head),
+                _ => before(buffer, s.head)..s.head,
+            };
+            (range, String::new())
+        });
+        if self.is_completing() {
+            self.show_completions(false, cx);
+        }
+    }
+
+    pub(super) fn delete_to_line_end(&mut self, cx: &mut Context<Self>) {
+        self.delete_to(
+            true,
+            |s, buffer| buffer.line_range(buffer.offset_to_point(s.head).line).end,
+            cx,
+        );
+    }
+
+    /// To the edge of the row on the screen; backwards the indent goes too.
+    pub(super) fn delete_to_row_edge(
+        &mut self,
+        forward: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let motion = if forward {
+            Motion::LineEnd
+        } else {
+            Motion::LineStart
+        };
+        let mut edges = Vec::with_capacity(self.selections.len());
+        for s in &self.selections.clone() {
+            let edge = self.motion_target(s.head, motion, None, window, cx).0;
+            let buffer = self.document.read(cx).buffer();
+            let start = buffer.line_range(buffer.offset_to_point(s.head).line).start;
+            let indent = !forward && buffer.slice(start..edge).to_string().trim().is_empty();
+            edges.push((s.head, if indent { start } else { edge }));
+        }
+        self.delete_to(
+            forward,
+            |s, _| {
+                edges
+                    .iter()
+                    .find(|(head, _)| *head == s.head)
+                    .map_or(s.head, |(_, edge)| *edge)
+            },
+            cx,
+        );
+    }
+
+    /// A line break in place of each selection, the cursor before it.
+    pub(super) fn split_line(&mut self, cx: &mut Context<Self>) {
+        self.replace_each(EditKind::Other, cx, |s, _| (s.range(), "\n".into()));
+        let cursors = self
+            .selections
+            .iter()
+            .map(|s| Selection::cursor(s.head.saturating_sub(1)))
+            .collect();
+        let primary = self.selections.primary_index();
+        self.set_selections(SelectionSet::new(cursors, primary), cx);
+    }
+
+    /// The characters either side of each cursor change places (the two before it at a line's end), and the
+    /// cursor moves on.
+    pub(super) fn transpose(&mut self, cx: &mut Context<Self>) {
+        self.replace_each(EditKind::Other, cx, |s, buffer| {
+            let line = buffer.line_range(buffer.offset_to_point(s.head).line);
+            let mid = if s.head == line.end {
+                before(buffer, s.head)
+            } else {
+                s.head
+            };
+            let (start, end) = (before(buffer, mid), after(buffer, mid));
+            if start < line.start || start == mid || end == mid || end > line.end {
+                return (s.head..s.head, String::new());
+            }
+            let swapped = format!("{}{}", buffer.slice(mid..end), buffer.slice(start..mid));
+            (start..end, swapped)
         });
     }
 

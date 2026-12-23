@@ -84,7 +84,7 @@ pub(crate) fn run_cli(args: &[String]) -> Result<()> {
         copy_file(&binary, &contents.join(&filename))?;
     }
     let repo = root.parent().context("repository root")?;
-    resources(&root, repo, &target_dir, &contents)?;
+    resources(repo, &target_dir, &contents)?;
     let texlab_version = manifest["texlab"]["version"]
         .as_str()
         .context("TexLab version")?;
@@ -273,30 +273,13 @@ fn engine_asset<'a>(manifest: &'a Value, name: &str) -> Result<(&'a str, &'a Val
     Ok((version, &release["assets"][TARGET]))
 }
 
-fn resources(root: &Path, repo: &Path, cache: &Path, contents: &Path) -> Result<()> {
-    let assets = contents.join("assets");
-    fs::create_dir(&assets)?;
+/// What the app looks for beside its executable. The rest of `assets` is compiled into it.
+fn resources(repo: &Path, cache: &Path, contents: &Path) -> Result<()> {
     for directory in ["dictionaries", "templates", "skills"] {
-        copy_tree(&repo.join(directory), &assets.join(directory))?;
-        // The 3.0 app also looks beside its executable for these three folders.
-        copy_tree(&assets.join(directory), &contents.join(directory))?;
+        copy_tree(&repo.join(directory), &contents.join(directory))?;
     }
-    copy_tree(
-        &repo.join("vendor/xjyutping"),
-        &assets.join("vendor/xjyutping"),
-    )?;
-    copy_tree(
-        &assets.join("vendor/xjyutping"),
-        &contents.join("xjyutping"),
-    )?;
-    copy_file(
-        &root.join("assets/update-key.pub"),
-        &assets.join("update-key.pub"),
-    )?;
-    copy_tree(&root.join("assets/fonts"), &assets.join("fonts"))?;
-    fonts(repo, &cache.join("fonts"), &assets.join("fonts/cjk"))?;
-    copy_tree(&assets.join("fonts/cjk"), &contents.join("fonts/cjk"))?;
-    Ok(())
+    copy_tree(&repo.join("vendor/xjyutping"), &contents.join("xjyutping"))?;
+    fonts(repo, &cache.join("fonts"), &contents.join("fonts/cjk"))
 }
 
 fn fonts(repo: &Path, cache: &Path, dest: &Path) -> Result<()> {
@@ -522,6 +505,42 @@ mod tests {
         );
         assert!(parse(&["--version", "3.0.0/../other"]).is_err());
         assert!(parse(&["--out"]).is_err());
+    }
+
+    /// core-b-06: what the app reads is beside its executable, once.
+    #[test]
+    fn each_resource_goes_in_once() {
+        let base =
+            std::env::temp_dir().join(format!("spectrum-win-resources-{}", std::process::id()));
+        let (repo, contents) = (base.join("repo"), base.join("contents"));
+        let root = repo.join("spectrum-native");
+        for file in [
+            "dictionaries/en.dic",
+            "templates/a.json",
+            "skills/b.md",
+            "vendor/xjyutping/xjyutping.sty",
+            "spectrum-native/assets/update-key.pub",
+            "spectrum-native/assets/fonts/code.ttf",
+        ] {
+            let file = repo.join(file);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, "x").unwrap();
+        }
+        fs::write(root.join("assets/fonts.json"), r#"{"cjk":[]}"#).unwrap();
+        fs::create_dir_all(&contents).unwrap();
+        resources(&repo, &base.join("cache"), &contents).unwrap();
+        let mut made: Vec<String> = fs::read_dir(&contents)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        made.sort();
+        assert_eq!(
+            made,
+            ["dictionaries", "fonts", "skills", "templates", "xjyutping"]
+        );
+        assert!(contents.join("xjyutping/xjyutping.sty").is_file());
+        assert!(contents.join("fonts/cjk").is_dir());
+        fs::remove_dir_all(&base).unwrap();
     }
 
     #[test]

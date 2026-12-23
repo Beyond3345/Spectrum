@@ -548,37 +548,35 @@ impl Templates {
             }
             _ => name.as_str(),
         };
-        let id: String = label
-            .to_lowercase()
-            .chars()
-            .map(|c| {
-                if c.is_ascii_alphanumeric() || c == '_' || c == '-' {
-                    c
-                } else {
-                    '_'
-                }
-            })
-            .collect();
-        let root = self.path(&id)?;
-        let lower = id.to_lowercase();
-        if manifest::raw_list(&self.dir)
-            .0
-            .iter()
-            .any(|t| str_of(t, "id").to_lowercase() == lower)
-        {
-            return Err(CoreError::TemplateExists);
-        }
+        let known = manifest::raw_list(&self.dir).0;
         let reader =
             fs::File::open(zip_file).map_err(|e| CoreError::io("couldn't open", zip_file, e))?;
-        fs::create_dir_all(&self.dir)
-            .map_err(|e| CoreError::io("couldn't create", &self.dir, e))?;
-        match fs::create_dir(&root) {
-            Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {
+        let id = if label.is_ascii() {
+            let id = label.to_ascii_lowercase().replace(
+                |c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-'),
+                "_",
+            );
+            let root = self.path(&id)?;
+            if known.iter().any(|t| str_of(t, "id").to_lowercase() == id) {
                 return Err(CoreError::TemplateExists);
             }
-            Err(err) => return Err(CoreError::io("couldn't create", &root, err)),
-            Ok(()) => {}
-        }
+            fs::create_dir_all(&self.dir)
+                .map_err(|e| CoreError::io("couldn't create", &self.dir, e))?;
+            match fs::create_dir(&root) {
+                Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {
+                    return Err(CoreError::TemplateExists);
+                }
+                Err(err) => return Err(CoreError::io("couldn't create", &root, err)),
+                Ok(()) => id,
+            }
+        } else {
+            // every Chinese letter would be a `_`, so two names of one length would be one id
+            if known.iter().any(|t| str_of(t, "label") == label) {
+                return Err(CoreError::TemplateExists);
+            }
+            self.new_folder(label)?
+        };
+        let root = self.path(&id)?;
         let main = extract_zip(io::BufReader::new(reader), &root)
             .map_err(|err| match err {
                 CoreError::Archive(_) => CoreError::NotZip,

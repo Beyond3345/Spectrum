@@ -11,6 +11,7 @@ use std::ops::Range;
 use std::path::PathBuf;
 
 pub use pinpoint::{find_char_occurrences, format_char_context, pinpoint_in_line};
+pub(crate) use tex::{ends_pass, starts_pass};
 pub use tex::{last_pass, parse_tex_log, project_file};
 pub use typst::parse_typst_diagnostics;
 pub use wrapped::joined_lines;

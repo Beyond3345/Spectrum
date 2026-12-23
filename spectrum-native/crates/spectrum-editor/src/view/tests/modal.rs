@@ -86,6 +86,81 @@ fn emacs_moves_kills_and_yanks(cx: &mut TestAppContext) {
     assert_eq!(spans(&view, cx), [(0, 16)]);
 }
 
+/// The Mac's own editing keys, as 2.8's `CodeMirror` had them.
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn standard_mode_has_the_macs_editing_keys(cx: &mut TestAppContext) {
+    let (view, cx) = editor("hello world\n  next line\nend", cx);
+    cx.update(|_, cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string("mine".into())));
+    cx.simulate_keystrokes("ctrl-f ctrl-f ctrl-b ctrl-n ctrl-p ctrl-d");
+    assert_eq!(text(&view, cx), "hllo world\n  next line\nend");
+    cx.simulate_keystrokes("ctrl-f ctrl-h ctrl-t");
+    assert_eq!(text(&view, cx), "lho world\n  next line\nend");
+    cx.simulate_keystrokes("cmd-backspace");
+    assert_eq!(text(&view, cx), "o world\n  next line\nend");
+    cx.simulate_keystrokes("ctrl-k ctrl-k");
+    assert_eq!(
+        text(&view, cx),
+        "  next line\nend",
+        "the rest of the line, then its line break"
+    );
+    let copied = cx.update(|_, cx| cx.read_from_clipboard().and_then(|c| c.text()));
+    assert_eq!(copied.as_deref(), Some("mine"), "what was copied stays");
+    // the indent goes too, and at a line's start the break before it
+    cx.simulate_keystrokes("alt-right cmd-backspace");
+    assert_eq!(text(&view, cx), " line\nend");
+    cx.simulate_keystrokes("cmd-end ctrl-a cmd-backspace");
+    assert_eq!(text(&view, cx), " lineend");
+    cx.simulate_keystrokes("cmd-home cmd-delete");
+    assert_eq!(text(&view, cx), "");
+    cx.simulate_input("one two");
+    cx.simulate_keystrokes("ctrl-alt-h ctrl-o");
+    assert_eq!(text(&view, cx), "one \n");
+    assert_eq!(
+        spans(&view, cx),
+        [(4, 4)],
+        "the cursor stays before the break"
+    );
+    cx.simulate_keystrokes("ctrl-l");
+    assert_eq!(spans(&view, cx), [(0, 5)]);
+    cx.simulate_keystrokes("ctrl-l ctrl-v");
+    assert_eq!(spans(&view, cx), [(5, 5)]);
+    cx.simulate_keystrokes("ctrl-up ctrl-shift-f ctrl-shift-n");
+    assert_eq!(spans(&view, cx), [(0, 5)]);
+}
+
+/// Each cursor deletes and swaps for itself.
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn the_macs_keys_work_at_every_cursor(cx: &mut TestAppContext) {
+    let (view, cx) = editor("abcd\nefgh", cx);
+    cx.simulate_keystrokes("ctrl-f cmd-alt-down ctrl-t");
+    assert_eq!(text(&view, cx), "bacd\nfegh");
+    cx.simulate_keystrokes("ctrl-k");
+    assert_eq!(text(&view, cx), "ba\nfe");
+    cx.simulate_keystrokes("cmd-backspace");
+    assert_eq!(text(&view, cx), "\n");
+    assert_eq!(spans(&view, cx), [(0, 0), (1, 1)]);
+}
+
+/// Vim and Emacs keep their own keys: none of the Mac's reach through them.
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn the_macs_keys_are_for_standard_mode_alone(cx: &mut TestAppContext) {
+    let (view, cx) = editor("one two\nthree", cx);
+    for mode in [KeyMode::Vim, KeyMode::Emacs] {
+        keys_on(mode, cx);
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        cx.simulate_keystrokes("w cmd-backspace cmd-delete ctrl-alt-h");
+        if mode == KeyMode::Vim {
+            cx.simulate_keystrokes("i ctrl-k ctrl-o");
+        }
+        let left = text(&view, cx).replacen('w', "", usize::from(mode == KeyMode::Emacs));
+        assert!(left.len() == 13, "{mode:?}: {left}");
+    }
+}
+
 /// editor-03, through the window's keys.
 #[gpui::test]
 fn vim_find_on_an_empty_line_does_nothing(cx: &mut TestAppContext) {

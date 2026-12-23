@@ -585,7 +585,11 @@ impl TableTool {
                     )
                     .children(choices.iter().enumerate().map(|(k, letter)| {
                         let on = current == *letter;
-                        let colour = if *letter == "S" { theme.green } else { tint };
+                        let (colour, text) = if *letter == "S" {
+                            (theme.green, theme.green_text())
+                        } else {
+                            (tint, tint)
+                        };
                         let shown = match *letter {
                             "S" if on => "S (siunitx)".to_owned(),
                             "X" if on => fill_label.to_owned(),
@@ -601,7 +605,7 @@ impl TableTool {
                             .cursor_pointer()
                             .when(on, |d| {
                                 d.bg(colour.opacity(0.16))
-                                    .text_color(colour)
+                                    .text_color(text)
                                     .font_weight(FontWeight::BOLD)
                             })
                             .child(shown)

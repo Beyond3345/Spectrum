@@ -48,6 +48,8 @@ crate::area! {
         CompileStopped,
         /// A compile that ran too long.
         CompileTimedOut,
+        /// A compile that printed without end.
+        CompilePrintsTooMuch,
         /// A figure preview over the size limit.
         TooLongToPreview,
         /// A compile that made no PDF.

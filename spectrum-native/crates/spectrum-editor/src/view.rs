@@ -55,6 +55,8 @@ pub use typing::TypingSettings;
 
 /// The key context editor bindings live in.
 pub const KEY_CONTEXT: &str = "Editor";
+/// The same in Standard mode, for the keys Vim and Emacs must not see (`Editor && standard`).
+const STANDARD_CONTEXT: &str = "Editor standard";
 
 /// An image pasted or dropped on the editor, for the Insert figure tool (2.8 sent it there rather
 /// than into the text). A drop has already put the cursor where it landed.
@@ -437,13 +439,13 @@ impl EditorView {
             self.selections = selections;
             cx.emit(EditorEvent::SelectionsChanged);
         }
-        // a closer is stepped over only while the cursor stays on its line, as in CodeMirror
+        // a closer is stepped over only while a cursor stays on its line, as in CodeMirror
         if !self.closed_brackets.is_empty() {
             let buffer = self.document.read(cx).buffer();
-            let line =
-                buffer.line_range(buffer.offset_to_point(self.selections.primary().head).line);
+            let line_of = |at: usize| buffer.offset_to_point(at.min(buffer.len())).line;
+            let lines: Vec<_> = self.selections.iter().map(|s| line_of(s.head)).collect();
             self.closed_brackets
-                .retain(|at| line.start <= *at && *at <= line.end);
+                .retain(|at| lines.contains(&line_of(*at)));
         }
         self.reveal_cursors(cx);
         self.completion_follows_cursor(cx);
@@ -801,7 +803,11 @@ impl Render for EditorView {
             div()
                 .size_full()
                 .track_focus(&self.focus_handle)
-                .key_context(KEY_CONTEXT),
+                .key_context(if KeyMode::get(cx) == KeyMode::Standard {
+                    STANDARD_CONTEXT
+                } else {
+                    KEY_CONTEXT
+                }),
             cx,
         )
         .child(EditorElement::new(cx.entity()));

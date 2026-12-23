@@ -5,6 +5,7 @@
 //!   hover, `definition` the start of the same file, `rename` an edit of its first three characters.
 //! - `didOpen` publishes one diagnostic whose message is `open:<text>`.
 //! - `test/crash` (notification) exits with code 1.
+//! - `test/freeze` (notification) never reads or answers again.
 //! - `$/cancelRequest` shows the message `cancelled <id>`.
 //! - `FAKE_LSP_COUNTER=<file>`: every start after the first in that file exits at once.
 
@@ -77,6 +78,9 @@ fn main() {
                 );
             }
             "test/crash" => std::process::exit(1),
+            "test/freeze" => loop {
+                std::thread::sleep(std::time::Duration::from_secs(60));
+            },
             "$/cancelRequest" => notify(
                 "window/showMessage",
                 &json!({ "type": 3, "message": format!("cancelled {}", params["id"]) }),

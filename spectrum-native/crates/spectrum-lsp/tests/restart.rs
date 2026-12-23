@@ -109,6 +109,33 @@ async fn timeout_cancels_on_the_server() {
     assert!(m.message.starts_with("cancelled "));
 }
 
+/// compile-16
+#[tokio::test]
+async fn a_server_that_hangs_is_started_again() {
+    let root = tempfile::tempdir().unwrap();
+    let (server, mut events) = LanguageServer::start(config(&root)).await.unwrap();
+    let uri = file_uri(&root.path().join("main.typ")).unwrap();
+    // one slow answer, or several at once, isn't a hang
+    let _ = tokio::join!(
+        server.request::<Hang>(()),
+        server.request::<Hang>(()),
+        server.request::<Hang>(()),
+    );
+    assert!(server.document_symbol(&uri).await.is_ok());
+    while events.try_recv().is_ok() {}
+    server.notify::<Freeze>(());
+    for _ in 0..3 {
+        let result = server.document_symbol(&uri).await;
+        assert!(matches!(result, Err(LspError::Timeout(_))), "{result:?}");
+    }
+    let LspEvent::Restarting { attempt: 1, .. } = next(&mut events).await else {
+        panic!("a restart")
+    };
+    assert_eq!(next(&mut events).await, LspEvent::Restarted);
+    assert!(server.document_symbol(&uri).await.is_ok());
+    server.shutdown().await;
+}
+
 #[tokio::test]
 async fn shutdown_is_not_a_crash() {
     let root = tempfile::tempdir().unwrap();
@@ -138,6 +165,12 @@ enum Crash {}
 impl lsp_types::notification::Notification for Crash {
     type Params = ();
     const METHOD: &'static str = "test/crash";
+}
+
+enum Freeze {}
+impl lsp_types::notification::Notification for Freeze {
+    type Params = ();
+    const METHOD: &'static str = "test/freeze";
 }
 
 enum Hang {}

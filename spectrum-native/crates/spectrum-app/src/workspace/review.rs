@@ -253,6 +253,11 @@ impl WorkspaceView {
         }
     }
 
+    /// Drops what the language server said about the files `gone` names.
+    pub(super) fn forget_texlab(&mut self, gone: impl Fn(&str) -> bool) {
+        self.review.texlab.retain(|rel, _| !gone(rel));
+    }
+
     pub(super) fn on_review_event(
         &mut self,
         panel: &Entity<ReviewPanel>,

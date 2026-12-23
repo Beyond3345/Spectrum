@@ -705,12 +705,10 @@ impl WorkspaceView {
         mut rx: tokio::sync::mpsc::UnboundedReceiver<CompileEvent>,
         cx: &mut AsyncApp,
     ) {
-        // a chatty engine prints thousands of lines: one redraw for each batch
+        // a chatty engine prints thousands of lines: one redraw for all that came since the last
         while let Some(first) = rx.recv().await {
             let mut batch = vec![first];
-            while batch.len() < 256
-                && let Ok(next) = rx.try_recv()
-            {
+            while let Ok(next) = rx.try_recv() {
                 batch.push(next);
             }
             let sent = this.update(cx, |this, cx| this.compile_events(id, batch, cx));

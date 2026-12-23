@@ -57,6 +57,14 @@ const FILE_EXTENSIONS: [&str; 11] = [
     "tex", "sty", "cls", "cfg", "def", "clo", "fd", "ltx", "bbl", "aux", "toc",
 ];
 
+pub(crate) fn starts_pass(line: &str) -> bool {
+    PASS_START.is_match(line)
+}
+
+pub(crate) fn ends_pass(line: &str) -> bool {
+    PASS_END.is_match(line)
+}
+
 /// Lines of every TeX pass but the last: their warnings are repeats or stale ("Citation ...
 /// undefined" before BibTeX ran).
 fn earlier_passes(lines: &[String]) -> Vec<bool> {

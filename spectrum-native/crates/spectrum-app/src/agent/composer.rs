@@ -75,7 +75,11 @@ impl AgentPanel {
                     theme.toolbar(ToolbarSlot::Agent).fg,
                 ))
                 .child(div().child(label))
-                .child(div().text_color(theme.green).child(format!("+{added}")))
+                .child(
+                    div()
+                        .text_color(theme.green_text())
+                        .child(format!("+{added}")),
+                )
                 .child(div().text_color(theme.red).child(format!("−{removed}")))
                 .when(overlaps, |d| {
                     d.child(

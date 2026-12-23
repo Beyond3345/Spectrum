@@ -26,6 +26,9 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::DlNoSlice => "The {name} download has no build for this Mac, so it wasn’t installed.",
         Key::CompileStopped => "The compile was stopped.",
         Key::CompileTimedOut => "The compile took too long and was stopped.",
+        Key::CompilePrintsTooMuch => {
+            "The compile printed far too much output and was stopped. The document may be in a loop."
+        }
         Key::TooLongToPreview => "This is too long to preview.",
         Key::NoPdf => "No PDF was produced.",
         Key::NoLatexEngine => "No LaTeX engine found. Install {tex}, TeX Live or Tectonic.",

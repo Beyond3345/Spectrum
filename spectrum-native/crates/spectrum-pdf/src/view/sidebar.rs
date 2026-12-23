@@ -335,10 +335,11 @@ impl PdfPanel {
             self.drop_thumbs(cx);
             self.thumbs_doc = Some((doc.id, self.colour, pixels as u32));
         }
-        // the far ones go first when too many are kept
+        // the far ones go first when too many are kept, never one that is wanted now: it would only be drawn again
         if self.thumbs.len() > KEPT_THUMBS {
             let middle = pages.first().copied().unwrap_or(0);
             let mut held: Vec<usize> = self.thumbs.keys().copied().collect();
+            held.retain(|page| !pages.contains(page));
             held.sort_by_key(|p| std::cmp::Reverse(p.abs_diff(middle)));
             let evicted = held
                 .into_iter()

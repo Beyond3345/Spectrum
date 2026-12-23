@@ -331,7 +331,12 @@ impl CompileOutcome {
         }
     }
 
-    fn timed_out(engine: &str, log: String) -> Self {
+    /// A compile stopped at its time limit, or because it printed without end.
+    fn timed_out(engine: &str, sink: &mut LogSink) -> Self {
+        let log = std::mem::take(&mut sink.log);
+        if sink.is_full() {
+            return Self::failed(engine, notice_text(K::CompilePrintsTooMuch), log);
+        }
         Self {
             status: CompileStatus::TimedOut,
             ..Self::failed(engine, notice_text(K::CompileTimedOut), log)

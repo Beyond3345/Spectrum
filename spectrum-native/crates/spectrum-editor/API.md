@@ -48,7 +48,7 @@ the crate; the ledger links here.
   `set_squiggles(Vec<Squiggle { range, kind: SquiggleKind }>)`, `set_line_markers(Vec<LineMarker { line, kind: MarkerKind }>)`,
   `set_ghost_text(Option<GhostText { offset, text }>)` (may hold several lines).
 - Actions (namespace `editor`): Move*/Select* (Left, Right, Up, Down, WordLeft, WordRight, ToLineStart, ToLineEnd, PageUp,
-  PageDown, ToStart, ToEnd), SelectAll, Backspace, Delete, DeleteWordLeft/Right, Newline, Tab, Outdent, Undo, Redo, Copy, Cut,
+  PageDown, ToStart, ToEnd), SelectAll, Backspace, Delete, DeleteWordLeft/Right, DeleteToRowStart/RowEnd/LineEnd, SplitLine, Transpose, SelectLine (the Mac's Standard-mode keys, bound in `Editor && standard`), Newline, Tab, Outdent, Undo, Redo, Copy, Cut,
   Paste, Fold, Unfold, FoldAll, UnfoldAll, Cancel; 2e: IndentLines, OutdentLines, ToggleComment (`%`, `//`, `<!-- -->`),
   MoveLinesUp/Down, DuplicateLinesUp/Down, DeleteLines, Bold, Italic, Emphasis (2.8's `wrapIn`), SelectNextMatch,
   SelectAllMatches, AddCursorAbove/Below, GoToMatchingBracket.

@@ -158,7 +158,7 @@ impl UniverseView {
                             .text_color(if t.mit_compatible {
                                 theme.text_tertiary
                             } else {
-                                theme.amber
+                                theme.amber_text()
                             })
                             .child(licence),
                     ),

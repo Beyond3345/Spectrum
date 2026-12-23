@@ -99,7 +99,7 @@ pub(crate) fn banner(
     actions: Vec<AnyElement>,
 ) -> Div {
     let (colour, soft) = if warning {
-        (theme.amber, theme.amber_soft)
+        (theme.amber_text(), theme.amber_soft)
     } else {
         (theme.text_secondary, theme.bg_subtle)
     };

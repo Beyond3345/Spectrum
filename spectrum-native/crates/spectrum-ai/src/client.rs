@@ -27,7 +27,9 @@ use crate::{LlmError, Request, StreamEvent};
 pub type EventStream = BoxStream<'static, StreamEvent>;
 
 const DEFAULT_MODEL: &str = "gpt-6-sol";
-const REQUEST_TIMEOUT: Duration = Duration::from_mins(10);
+/// How long a server may send nothing: to the first word (a model being loaded, a long think) and between two.
+/// An answer itself takes as long as it takes.
+const SILENCE: Duration = Duration::from_mins(10);
 const BUSY: [u16; 6] = [429, 500, 502, 503, 504, 529];
 const MAX_RETRIES: u32 = 2;
 /// The longest one wait; a provider that asks for longer is not waited for.
@@ -99,6 +101,7 @@ impl Default for LlmClient {
         Self {
             http: Arc::new(spectrum_core::net::SharedClient::new(|b| {
                 b.redirect(crate::mcp::same_origin_redirects())
+                    .read_timeout(SILENCE)
             })),
             shown: Arc::default(),
             no_cache_key: Arc::default(),
@@ -233,12 +236,7 @@ impl LlmClient {
                 cache_key: cache_key.as_deref(),
             });
             let body = crate::provider::merge(body, &stream_fields);
-            let mut req = self
-                .http
-                .get()
-                .post(provider.url(&url))
-                .timeout(REQUEST_TIMEOUT)
-                .json(&body);
+            let mut req = self.http.get().post(provider.url(&url)).json(&body);
             if !key.is_empty() {
                 for (name, value) in provider.headers(&key) {
                     req = req.header(name, value);

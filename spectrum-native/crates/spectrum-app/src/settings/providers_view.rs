@@ -665,7 +665,7 @@ impl SettingsView {
                     .px(px(8.))
                     .pb(px(6.))
                     .text_size(px(11.))
-                    .text_color(if t.ok { theme.green } else { theme.red })
+                    .text_color(if t.ok { theme.green_text() } else { theme.red })
                     .child(t.message),
             )
         })

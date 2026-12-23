@@ -34,22 +34,21 @@ pub fn hit(letters: &[(char, Option<PageBox>)], x: f32, y: f32) -> Option<usize>
             };
             d(a).total_cmp(&d(b))
         })?;
-    let on_line: Vec<(usize, PageBox)> = letters
+    // the letter nearest across at that height: a line of the next column is at it too
+    let across = |b: &PageBox| (b.x - x).max(x - b.x - b.width).max(0.);
+    let (ix, b) = letters
         .iter()
         .enumerate()
         .filter_map(|(i, (_, b))| b.filter(|b| same_line(&line, b)).map(|b| (i, b)))
-        .collect();
-    let before = on_line
-        .iter()
-        .find(|(_, b)| x < b.x + b.width / 2.)
-        .map(|(i, _)| *i);
-    before.or_else(|| on_line.last().map(|(i, _)| i + 1))
+        .min_by(|(_, a), (_, b)| across(a).total_cmp(&across(b)))?;
+    Some(if x < b.x + b.width / 2. { ix } else { ix + 1 })
 }
 
-/// The word around letter `ix` (letters and digits, with `'` and `-` inside a word).
+/// The word around letter `ix` (letters and digits, with `'`, `-` and a hyphen at a line's end inside a word).
 pub fn word_at(letters: &[(char, Option<PageBox>)], ix: usize) -> std::ops::Range<usize> {
     let ix = ix.min(letters.len().saturating_sub(1));
-    let is_word = |c: char| c.is_alphanumeric() || c == '\'' || c == '’' || c == '-';
+    let is_word =
+        |c: char| c.is_alphanumeric() || c == '\'' || c == '’' || c == '-' || c == '\u{2}';
     if letters.get(ix).is_none_or(|(c, _)| !is_word(*c)) {
         return ix..(ix + 1).min(letters.len());
     }
@@ -105,11 +104,13 @@ pub fn line_at(letters: &[(char, Option<PageBox>)], ix: usize) -> std::ops::Rang
 pub fn text_of(letters: &[(char, Option<PageBox>)]) -> String {
     let mut out = String::new();
     let mut last_cr = false;
-    for (c, _) in letters {
+    for (i, (c, _)) in letters.iter().enumerate() {
         match c {
             '\n' if last_cr => {}
             '\r' | '\n' => out.push('\n'),
-            // PDFium's soft hyphen at a line's end
+            // PDFium's hyphen at a line's end: TeX's own inside a word, so not part of it
+            // ponytail: "well-known" broken at its own hyphen loses it too; the PDF doesn't say which it was
+            '\u{2}' if letters.get(i + 1).is_some_and(|(c, _)| c.is_lowercase()) => {}
             '\u{2}' => out.push('-'),
             c if c.is_control() && *c != '\t' => {}
             c => out.push(*c),
@@ -164,6 +165,35 @@ mod tests {
         assert_eq!(hit(&p, 6., 26.), Some(8));
         assert_eq!(hit(&p, 1., 200.), Some(7), "below the text: the last line");
         assert_eq!(hit(&[], 1., 1.), None);
+    }
+
+    /// compile-11: PDFium gives the left column, then the right one.
+    #[test]
+    fn a_point_past_a_columns_line_stays_in_that_column() {
+        let mut p = page();
+        for (c, b) in page() {
+            p.push((c, b.map(|b| PageBox { x: b.x + 100., ..b })));
+        }
+        assert_eq!(hit(&p, 40., 5.), Some(5), "just past the left line's end");
+        assert_eq!(
+            hit(&p, 40., 26.),
+            Some(9),
+            "past the left column's last line"
+        );
+        assert_eq!(
+            hit(&p, 90., 5.),
+            Some(9),
+            "just before the right line's start"
+        );
+        assert_eq!(hit(&p, 106., 26.), Some(17));
+    }
+
+    #[test]
+    fn a_hyphen_at_a_lines_end_is_left_out_inside_a_word() {
+        let of = |s: &str| -> Letters { s.chars().map(|c| (c, None)).collect() };
+        assert_eq!(text_of(&of("rep\u{2}resentation")), "representation");
+        assert_eq!(text_of(&of("Anglo\u{2}Saxon")), "Anglo-Saxon");
+        assert_eq!(word_at(&of("a rep\u{2}res b"), 3), 2..9);
     }
 
     #[test]

@@ -390,7 +390,11 @@ impl ConvertView {
                 } else {
                     theme.red_soft
                 })
-                .text_color(if accept { theme.green } else { theme.red })
+                .text_color(if accept {
+                    theme.green_text()
+                } else {
+                    theme.red
+                })
                 .whitespace_nowrap()
                 .child(label)
         };

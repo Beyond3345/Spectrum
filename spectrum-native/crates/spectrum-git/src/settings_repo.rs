@@ -55,6 +55,8 @@ pub struct Machine {
 /// the window takes the repository's first).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SettingsRepoState {
+    /// Why a skill couldn't be brought into step; the rest was.
+    pub skill_failure: Option<String>,
     pub ready: bool,
     pub first: bool,
 }
@@ -99,7 +101,12 @@ fn stays(abs: &Path) -> bool {
         || fs::metadata(abs).is_ok_and(|m| m.len() > MAX_FILE_BYTES)
 }
 
-/// A folder's files the repository takes, '/'-separated, with their SHA-1s.
+/// A folder of a skill's that a program fills on each computer, full of links and far too big to send.
+fn installed(name: &str) -> bool {
+    [".venv", "node_modules", "__pycache__"].contains(&name)
+}
+
+/// A folder's files the repository takes, '/'-separated, with their SHA-1s. Links are this computer's alone.
 fn files_of(dir: &Path) -> BTreeMap<String, String> {
     fn walk(dir: &Path, rel: &str, out: &mut BTreeMap<String, String>) {
         for e in fs::read_dir(dir.join(rel)).into_iter().flatten().flatten() {
@@ -111,7 +118,9 @@ fn files_of(dir: &Path) -> BTreeMap<String, String> {
             };
             let Ok(t) = e.file_type() else { continue };
             if t.is_dir() {
-                walk(dir, &item, out);
+                if !installed(&e.file_name().to_string_lossy()) {
+                    walk(dir, &item, out);
+                }
             } else if t.is_file()
                 && !stays(&dir.join(&item))
                 && let Ok(bytes) = fs::read(dir.join(&item))
@@ -141,6 +150,7 @@ fn hash_of_files(files: Option<&BTreeMap<String, String>>) -> Option<String> {
     ))
 }
 
+/// Copies what [`files_of`] lists, less what `keep` refuses.
 fn copy_dir(src: &Path, dest: &Path, keep: &dyn Fn(&Path) -> bool) -> Result<()> {
     fs::create_dir_all(dest).map_err(|e| GitError::io("create", dest, e))?;
     for e in fs::read_dir(src)
@@ -148,9 +158,14 @@ fn copy_dir(src: &Path, dest: &Path, keep: &dyn Fn(&Path) -> bool) -> Result<()>
         .flatten()
     {
         let (from, to) = (e.path(), dest.join(e.file_name()));
-        if e.file_type().is_ok_and(|t| t.is_dir()) {
-            copy_dir(&from, &to, keep)?;
-        } else if keep(&from) {
+        let t = e
+            .file_type()
+            .map_err(|err| GitError::io("read", &from, err))?;
+        if t.is_dir() {
+            if !installed(&e.file_name().to_string_lossy()) {
+                copy_dir(&from, &to, keep)?;
+            }
+        } else if t.is_file() && keep(&from) {
             fs::copy(&from, &to).map_err(|err| GitError::io("copy", &from, err))?;
         }
     }
@@ -168,14 +183,35 @@ fn replace_folder(src: &Path, dir: &Path) -> Result<()> {
         for e in fs::read_dir(dir.join(rel)).into_iter().flatten().flatten() {
             let item = rel.join(e.file_name());
             let (from, to) = (dir.join(&item), staged.join(&item));
-            if e.file_type().is_ok_and(|t| t.is_dir()) {
-                keep_own(dir, staged, &item)?;
-            } else if stays(&from) && !to.exists() {
+            let Ok(t) = e.file_type() else { continue };
+            if t.is_dir() {
+                if !installed(&e.file_name().to_string_lossy()) {
+                    keep_own(dir, staged, &item)?;
+                }
+            } else if t.is_file() && stays(&from) && !to.exists() {
                 // the old folder holds the only copy, so it stays unless this one is made
                 to.parent()
                     .map_or(Ok(()), fs::create_dir_all)
                     .and_then(|()| fs::copy(&from, &to))
                     .map_err(|err| GitError::io("copy", &from, err))?;
+            }
+        }
+        Ok(())
+    }
+    /// The old folder's links and installed packages, moved across once the new one is in.
+    fn move_own(old: &Path, dir: &Path, rel: &Path) -> std::io::Result<()> {
+        for e in fs::read_dir(old.join(rel))? {
+            let e = e?;
+            let item = rel.join(e.file_name());
+            let t = e.file_type()?;
+            if t.is_symlink() || (t.is_dir() && installed(&e.file_name().to_string_lossy())) {
+                let to = dir.join(&item);
+                if to.symlink_metadata().is_err() {
+                    to.parent().map_or(Ok(()), fs::create_dir_all)?;
+                    fs::rename(e.path(), &to)?;
+                }
+            } else if t.is_dir() {
+                move_own(old, dir, &item)?;
             }
         }
         Ok(())
@@ -193,6 +229,14 @@ fn replace_folder(src: &Path, dir: &Path) -> Result<()> {
                 GitError::io("move", &staged, e)
             })
         });
+    if moved.is_ok()
+        && old.exists()
+        && let Err(err) = move_own(&old, dir, Path::new(""))
+    {
+        // the skill is up to date; what couldn't go across stays in the old folder beside it
+        tracing::warn!(%err, folder = %old.display(), "a skill's links or packages stayed behind");
+        return Ok(());
+    }
     let _ = fs::remove_dir_all(if moved.is_ok() { &old } else { &staged });
     moved
 }
@@ -371,12 +415,16 @@ impl SettingsRepo {
     pub async fn sync(&self, own_skills: &Path) -> Result<SettingsRepoState> {
         self.ensure().await?;
         self.pull_and_push().await?;
-        self.sync_skills(own_skills)?;
+        let skill_failure = self.sync_skills(own_skills).err().map(|e| {
+            tracing::warn!(err = %e, "a skill didn't sync");
+            e.to_string()
+        });
         // what the skills' sync wrote goes up now rather than in 30 s
         if self.commit()? {
             self.pull_and_push().await?;
         }
         Ok(SettingsRepoState {
+            skill_failure,
             ready: is_repo(&self.dir),
             first: !self
                 .dir
@@ -500,7 +548,8 @@ impl SettingsRepo {
         Ok((personas, changed))
     }
 
-    /// The user's own skills and skills/<id>/ in the repository brought into step, as personas are.
+    /// The user's own skills and skills/<id>/ in the repository brought into step, as personas are. One that
+    /// fails is left as it was and the others go on; the first failure is returned at the end.
     pub fn sync_skills(&self, own: &Path) -> Result<()> {
         let dir = self.dir.join("skills");
         let state = self.read_state();
@@ -548,6 +597,7 @@ impl SettingsRepo {
             .into_iter()
             .collect();
         let mut agreed = Map::new();
+        let mut failed = None;
         for id in ids {
             let there = repo_items.get(&id);
             let files: Option<BTreeMap<String, String>> = there
@@ -555,6 +605,8 @@ impl SettingsRepo {
                 .and_then(|t| t["files"].as_object())
                 .map(|m| {
                     m.iter()
+                        // an earlier version sent these
+                        .filter(|(k, _)| !k.split('/').any(installed))
                         .filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned())))
                         .collect()
                 });
@@ -572,43 +624,52 @@ impl SettingsRepo {
                 h.clone()
             };
             let item = dir.join(&id);
-            match side {
-                Pick::Ours => {
-                    let at = now_iso();
-                    let _ = fs::remove_dir_all(item.join("files"));
-                    match local.get(&id) {
-                        Some(f) => {
-                            copy_dir(&own.join(&id), &item.join("files"), &|p| !stays(p))?;
-                            write_json(
+            let done = (|| -> Result<()> {
+                match side {
+                    Pick::Ours => {
+                        let at = now_iso();
+                        let _ = fs::remove_dir_all(item.join("files"));
+                        match local.get(&id) {
+                            Some(f) => {
+                                copy_dir(&own.join(&id), &item.join("files"), &|p| !stays(p))?;
+                                write_json(
+                                    &item.join("skill.json"),
+                                    &json!({ "id": id, "updatedAt": at, "by": self.machine.id, "files": f }),
+                                )?;
+                            }
+                            None => write_json(
                                 &item.join("skill.json"),
-                                &json!({ "id": id, "updatedAt": at, "by": self.machine.id, "files": f }),
-                            )?;
+                                &json!({ "id": id, "updatedAt": at, "by": self.machine.id, "deleted": true }),
+                            )?,
                         }
-                        None => write_json(
-                            &item.join("skill.json"),
-                            &json!({ "id": id, "updatedAt": at, "by": self.machine.id, "deleted": true }),
-                        )?,
                     }
-                }
-                Pick::Theirs if files.is_some() => {
-                    // only once every file is there as skill.json lists it
-                    if hash_of_files(Some(&files_of(&item.join("files")))) == t {
-                        fs::create_dir_all(own).map_err(|e| GitError::io("create", own, e))?;
-                        replace_folder(&item.join("files"), &own.join(&id))?;
-                    } else {
-                        now.clone_from(&h);
+                    Pick::Theirs if files.is_some() => {
+                        // only once every file is there as skill.json lists it
+                        if hash_of_files(Some(&files_of(&item.join("files")))) == t {
+                            fs::create_dir_all(own).map_err(|e| GitError::io("create", own, e))?;
+                            replace_folder(&item.join("files"), &own.join(&id))?;
+                        } else {
+                            now.clone_from(&h);
+                        }
                     }
+                    Pick::Theirs => {
+                        let _ = fs::remove_dir_all(own.join(&id));
+                    }
+                    _ => {}
                 }
-                Pick::Theirs => {
-                    let _ = fs::remove_dir_all(own.join(&id));
-                }
-                _ => {}
+                Ok(())
+            })();
+            if let Err(err) = done {
+                failed.get_or_insert(err);
+                // as last agreed, so the next sync tries again
+                now = base.get(&id).and_then(Value::as_str).map(str::to_owned);
             }
             if let Some(now) = now {
                 agreed.insert(id, json!(now));
             }
         }
-        self.write_state("skills", agreed)
+        self.write_state("skills", agreed)?;
+        failed.map_or(Ok(()), Err)
     }
 }
 

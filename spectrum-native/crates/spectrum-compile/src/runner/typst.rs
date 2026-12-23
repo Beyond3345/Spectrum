@@ -8,8 +8,11 @@ mod watch;
 
 use spectrum_core::notices::compile::Key as K;
 use spectrum_core::{notice_fill, notice_text};
+use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use std::sync::{LazyLock, Mutex, PoisonError};
+use std::time::SystemTime;
 
 pub use export::{ExportOutcome, TypstExport, export_typst};
 pub use watch::stop_typst_watch;
@@ -115,6 +118,42 @@ fn kept_source(root: &Path, main_rel: &str, text: &str) -> std::io::Result<PathB
     Ok(file)
 }
 
+/// Every file in the font folders, with its size and time.
+type Fonts = Vec<(PathBuf, u64, Option<SystemTime>)>;
+
+fn fonts_in(folders: impl IntoIterator<Item = PathBuf>) -> Fonts {
+    let mut found = Vec::new();
+    let mut folders: Vec<PathBuf> = folders.into_iter().collect();
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+            if entry.file_type().is_ok_and(|t| t.is_dir()) {
+                folders.push(entry.path());
+            } else if let Ok(meta) = std::fs::metadata(entry.path()) {
+                found.push((entry.path(), meta.len(), meta.modified().ok()));
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
+/// Stops the project's kept Typst when it can't know the fonts there are now: it reads them once, when it starts.
+/// Compiling from scratch starts a new one whatever changed (a font installed on the computer).
+fn stop_with_old_fonts(job: &Job<'_>) {
+    static SEEN: LazyLock<Mutex<HashMap<PathBuf, Fonts>>> = LazyLock::new(Mutex::default);
+    let root = job.root();
+    let folders = job.tools.typst_fonts.iter().cloned();
+    let fonts = fonts_in(folders.chain([root.join("fonts")]));
+    let mut seen = SEEN.lock().unwrap_or_else(PoisonError::into_inner);
+    let changed = seen.get(root) != Some(&fonts);
+    if changed {
+        seen.insert(root.to_path_buf(), fonts);
+    }
+    if changed || job.request.fresh {
+        watch::stop_typst_watch(Some(root));
+    }
+}
+
 /// The kept watcher's answer for a project's compile, or `None` to compile once in a fresh Typst.
 async fn watched(
     job: &Job<'_>,
@@ -130,6 +169,7 @@ async fn watched(
         None => main.abs.clone(),
         Some(text) => kept_source(root, &main.rel, text).ok()?,
     };
+    stop_with_old_fonts(job);
     let mut args = common.to_vec();
     args.push(input.into());
     watch::compile(
@@ -146,8 +186,8 @@ async fn watched(
     .await
 }
 
-/// Compiles `main` (or `source`, a Markdown document's Typst, in its place) and copies the PDF beside the main
-/// file. A request with a `cache_dir` goes through the project's kept `typst watch`.
+/// Compiles `main` (or `source`, a Markdown document's Typst, in its place). A request with a `cache_dir` goes
+/// through the project's kept `typst watch` and gets its PDF beside the main file.
 pub(super) async fn compile(
     job: &mut Job<'_>,
     main: &MainFile,
@@ -179,7 +219,7 @@ pub(super) async fn compile(
             let seconds = DEFAULT_LIMIT.as_secs();
             let note = notice_fill(K::TypstStoppedAfter, &[("seconds", &seconds)]);
             job.note(&format!("\n[spectrum] {note}"));
-            return CompileOutcome::timed_out("typst", job.take_log());
+            return CompileOutcome::timed_out("typst", &mut job.sink);
         }
         Some(watch::Watched::Done { code, log, pdf }) => {
             for line in log.lines() {
@@ -227,7 +267,7 @@ pub(super) async fn compile(
                 return CompileOutcome::stopped("typst", job.take_log());
             }
             if exit.timed_out {
-                return CompileOutcome::timed_out("typst", job.take_log());
+                return CompileOutcome::timed_out("typst", &mut job.sink);
             }
             exit.code
         }
@@ -245,13 +285,13 @@ pub(super) async fn compile(
         outcome.exit_code = code;
         return outcome;
     }
-    let pdf_copy = match files::copy_pdf(root, &built, &main.dir().join(format!("{base}.pdf"))) {
-        Ok(copy) => Some(copy),
-        Err(warning) => {
-            job.note(&warning);
-            None
-        }
-    };
+    // a scratch build's PDF stays in its build folder, as a LaTeX one's does
+    let beside = main.dir().join(format!("{base}.pdf"));
+    let pdf_copy = request
+        .cache_dir
+        .is_some()
+        .then(|| files::copy_pdf(root, &built, &beside))
+        .and_then(|copied| copied.map_err(|warning| job.note(&warning)).ok());
     CompileOutcome {
         status: if code == Some(0) {
             CompileStatus::Succeeded
