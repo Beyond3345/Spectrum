@@ -35,7 +35,10 @@ the crate; the ledger links here.
   was typed into it), `settle(before, &mut after, &mut raw) -> Vec<(old id, new id)>` (called after every canvas change
   while there are raw blocks, for a studio whose blocks follow its own anchors: Graphs gives a new box a name the kept
   lines don't use and drops their arrows to a box that has gone). Every method is pure; the frame does the rest.
-  `Field { id, label, kind: FieldKind::{Text, Value, Number, Choice, Toggle}, value: FieldValue }`: names and letters
+  `Field { id, label, kind: FieldKind::{Text, Value, Number, Choice, Toggle, Lines, Colour, File, Column}, value:
+  FieldValue }`: `Lines` is a box of several lines, `Colour(swatches)` a menu with a well (the kit's picker) and a box
+  for any colour (`studios::kit::typed_colour` reads it; make one with `annotate::colour_field` / `colours_of`), `File`
+  and `Column { file, optional }` the project's data files and their columns, which the frame lists. Names and letters
   are `Text` fields (editable, their defaults from `ComposerDefaults::from_settings`), typed values are `Value`
   (siunitx by default). `Studios::{new, get, for_drawing, recognise}`, `frame_version(drawing)`, `StudioId::{name,
   slot, for_mode}`, `CodeContext { typst_version }`.
@@ -86,7 +89,10 @@ the crate; the ledger links here.
   dropped on), `sheets` / `sheet_drawn` (TeX a canvas wants drawn: `Sheet { key, tex }` → `DrawnSheet { pages, log }`
   of vector shapes, compiled by `PreviewCompiler::draw_sheet`), `use_settings(&AppSettings)` (called when the composer
   opens and when Settings change). `Field.fold`: rows with the same fold sit under one heading, open when something
-  in them is set. `SETS_FOLD`: Style rows under this fold are a drawing's symbol sets, and the palette ends with
+  in them is set, or as `opens_fold(drawing, selection)` says. `hint(drawing, selection, field) -> FieldHint { note,
+  placeholder }`: the line under a field and what its empty box says. `items(drawing) -> Vec<(id, name)>`: a menu of
+  the drawing's parts at the top of the inspector, with the commands under it, for parts that are hard to click or draw
+  nothing yet (Plots). `SETS_FOLD`: Style rows under this fold are a drawing's symbol sets, and the palette ends with
   "Symbol sets…". `Session::run`; `Session::open` writes a drawn file again when an older build's writer wrote it
   differently and marks it changed (2.8's needsSave). `ComposerView::select(ids, cx)`.
 - **`draw`** (shared by 9d/9e): `P` (grid steps, y up; `on_canvas`, `from_canvas`), `GRID_CM` (0.25), `GRID_PX`,
@@ -103,6 +109,10 @@ the crate; the ledger links here.
     parts drawn by the user's own TeX, one page each, kept as vector shapes.
   - `draw::sets` (the symbol sets' TeX: `set(id)`, `pic_definition`, `shape_definitions(keys)`, `fluid_levels`, …),
     `draw::colour` (`tikz_colour`, `from_tikz`, `paint`, `tint`, `is_colour`).
+- **`studios::plots`' form** (`form.rs`, 2.8.1's): `series_fields` / `set_series` / `as_kind` (another kind keeps what
+  was typed in the fields both have), `axes_fields` / `set_axes`, `group_fields`. In a group the ids are a panel's,
+  `p0-s1` and `p0-axis` (`place`, `target`, `panel_mut`), and `canvas::panel_rects` is where each is drawn; the plot
+  around the panels is never changed. Commands `add-series`, `add-annotation`.
 - **`studios::circuits::Circuits`** (`Circuits::new()`, in `studios::built_in()`): 2.8's `circuitikz` mode. Its model
   is 2.8's JSON (`{ elements, junctions, subcircuits }`; `subcircuits` is left out when there are none, so a drawing
   without blocks is saved exactly as before); the CircuiTikZ writer is byte for byte 2.8.1's on its 1188 dumped cases

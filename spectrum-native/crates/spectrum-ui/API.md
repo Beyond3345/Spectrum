@@ -23,7 +23,7 @@ the crate; the ledger links here.
   `fuzzy::rank(query, items, paths) -> Vec<FuzzyMatch { index, score, ranges }>` (nucleo, byte ranges).
 - `shortcut_label(action, contexts, window)`, `IconName` (Lucide),
   `TitleBar`, `titlebar_options(title)`, `TITLE_BAR_HEIGHT`, `title_bar_row()` (a TitleBar's one child: its parts give way in a
-  narrow window instead of clipping; the kit's bar never shrinks); re-exports `input::{Input, InputState, InputEvent}`,
+  narrow window instead of clipping; the kit's bar never shrinks); re-exports `input::{Input, InputState, InputEvent}`, `color_picker::{ColorPicker, ColorPickerState, ColorPickerEvent}`,
   `menu::{ContextMenuExt, DropdownMenu, PopupMenu, PopupMenuItem, menu_icon(SpectrumIcon)}`, `slider::{Slider, SliderState,
   SliderEvent, SliderValue}`, `resizable::{h_resizable (no resting hairline), resizable_panel, ResizableState}`.
 - Session 11e, menus without a mouse: `menu::MenuButton::new(id, trigger).label(name).anchor(Anchor).max_height(h)` with

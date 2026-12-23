@@ -5,7 +5,12 @@ use super::*;
 use serde_json::json;
 
 /// A drawing as its file, opened.
-fn drawn(language: DiagramLanguage, pkg: Option<&str>, style: &Value, model: &Value) -> Session {
+pub(super) fn drawn(
+    language: DiagramLanguage,
+    pkg: Option<&str>,
+    style: &Value,
+    model: &Value,
+) -> Session {
     drawn_file(language, pkg, style, model, false)
 }
 
@@ -250,7 +255,7 @@ fn a_percent_sign_in_a_circuit_label_is_not_a_comment() {
 }
 
 /// A TikZ document's page, in points; `None` without pdfLaTeX.
-fn page(code: &str) -> Option<(f32, f32)> {
+pub(super) fn page(code: &str) -> Option<(f32, f32)> {
     let dir = tempfile::tempdir().unwrap();
     let source = format!("\\pdfobjcompresslevel=0\n{code}");
     std::fs::write(dir.path().join("t.tex"), source).unwrap();
@@ -621,7 +626,7 @@ fn an_object_with_brackets_bars_or_a_matrix_compiles_and_reads_back() {
 
 // ─── plots ───
 
-fn plot(series: &Value) -> Session {
+pub(super) fn plot(series: &Value) -> Session {
     drawn(
         DiagramLanguage::Tikz,
         Some("pgfplots"),
@@ -796,7 +801,15 @@ fn no_kind_of_series_shows_a_field_that_does_nothing() {
             let before = session.code().to_owned();
             let value = match &field.kind {
                 FieldKind::Toggle => FieldValue::On(field.value != FieldValue::On(true)),
-                FieldKind::Choice(_) => FieldValue::Text("dashed".into()),
+                // any option it doesn't have; the list of a fit's series can be one long
+                FieldKind::Choice(options) => {
+                    let now = field.value.text();
+                    match options.iter().find(|(v, _)| *v != now) {
+                        Some((v, _)) => FieldValue::Text(v.clone()),
+                        None => continue,
+                    }
+                }
+                FieldKind::Colour(_) => FieldValue::Text("teal".into()),
                 _ if field.id == "from" => FieldValue::Text("0.5".into()),
                 _ => FieldValue::Text("7".into()),
             };

@@ -7,6 +7,7 @@
 //! into the open plot.
 
 use std::collections::HashSet;
+use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
 use gpui_kit::{
@@ -25,14 +26,45 @@ use crate::format::drawn_text;
 use crate::i18n::{t, tf};
 use crate::session::Session;
 use crate::studio::{CodeContext, StudioId};
-use crate::studios::plots::import::plain;
+use crate::studios::plots::form;
+use crate::studios::plots::import::{columns_of, is_semicolon_csv, plain};
 use crate::studios::plots::model::PlotModel;
 use crate::studios::plots::table_import::{
     ImportedTable, extract_tables_from_document, table_format,
 };
 
 /// The documents a project's tables can be in.
-const DOCUMENTS: [&str; 6] = ["tex", "ltx", "typ", "md", "csv", "tsv"];
+const DOCUMENTS: &[&str] = &["tex", "ltx", "typ", "md", "csv", "tsv"];
+
+/// The files a plot can read its data from (2.8's).
+const DATA_FILES: &[&str] = &["csv", "tsv", "dat", "txt"];
+
+/// A data file of the project: its path with "/" from the root, and what its first lines say.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct DataFile {
+    pub(crate) path: String,
+    pub(crate) columns: Vec<String>,
+    /// A .csv split by semicolons, with decimal commas.
+    pub(crate) semicolons: bool,
+}
+
+/// The project's data files. Only the start of each is read: the columns are named there.
+pub(super) fn data_files(root: &Path) -> Vec<DataFile> {
+    let read = |path: PathBuf| {
+        let mut start = Vec::new();
+        let file = std::fs::File::open(&path).ok()?;
+        file.take(64 * 1024).read_to_end(&mut start).ok()?;
+        let text = String::from_utf8_lossy(&start);
+        let path = relative(root, &path);
+        Some(DataFile {
+            columns: columns_of(&path, &text),
+            semicolons: is_semicolon_csv(&path, &text),
+            path,
+        })
+    };
+    let files = documents_in(root, DATA_FILES).into_iter();
+    files.filter_map(read).collect()
+}
 
 /// Folders that hold build output or a tool's cache, never a document to import from.
 const SKIPPED: [&str; 7] = [
@@ -100,7 +132,7 @@ impl ProjectTable {
 }
 
 /// Whether a file's extension is one the scanner reads.
-fn scanned(path: &Path) -> bool {
+fn scanned(path: &Path, extensions: &[&str]) -> bool {
     let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
         return false;
     };
@@ -110,7 +142,7 @@ fn scanned(path: &Path) -> bool {
     path.extension()
         .and_then(|extension| extension.to_str())
         .is_some_and(|extension| {
-            DOCUMENTS
+            extensions
                 .iter()
                 .any(|document| document.eq_ignore_ascii_case(extension))
         })
@@ -124,7 +156,7 @@ fn skipped_folder(name: &str) -> bool {
 }
 
 /// Every document under root the scanner reads, sorted so the list keeps its order.
-fn documents_in(root: &Path) -> Vec<PathBuf> {
+fn documents_in(root: &Path, extensions: &[&str]) -> Vec<PathBuf> {
     let mut documents = Vec::new();
     let mut folders = vec![root.to_path_buf()];
     while let Some(folder) = folders.pop() {
@@ -140,7 +172,7 @@ fn documents_in(root: &Path) -> Vec<PathBuf> {
                 if !skipped_folder(&entry.file_name().to_string_lossy()) {
                     folders.push(path);
                 }
-            } else if kind.is_file() && scanned(&path) {
+            } else if kind.is_file() && scanned(&path, extensions) {
                 documents.push(path);
             }
         }
@@ -173,7 +205,7 @@ pub(super) fn scan_project_tables(
             tables.extend(tables_of(&file, text, true));
         }
     }
-    for path in documents_in(root) {
+    for path in documents_in(root, DOCUMENTS) {
         let file = relative(root, &path);
         if !listed.insert(file.clone()) {
             continue;
@@ -210,6 +242,8 @@ pub(super) struct ImportSheet {
     ys: Vec<usize>,
     /// Why the last import was refused, shown in the sheet.
     error: String,
+    /// The panel of a group the table goes in.
+    panel: Option<usize>,
 }
 
 impl ImportSheet {
@@ -222,6 +256,8 @@ impl ImportSheet {
             x: 0,
             ys: Vec::new(),
             error: String::new(),
+            // a group's table goes in a panel, never in the plot around them, which isn't drawn
+            panel: Some(0),
         }
     }
 
@@ -313,7 +349,12 @@ impl ImportSheet {
             .map_err(|error| tf(Key::PlotDataUnreadable, &[("error", &error)]))?;
         chosen
             .table
-            .import_into(&mut model, self.header, self.x, &self.ys)
+            .import_into(
+                form::panel_mut(&mut model, self.panel),
+                self.header,
+                self.x,
+                &self.ys,
+            )
             .map_err(|error| error.to_string())?;
         drawing.set_model(
             serde_json::to_value(&model)
@@ -361,7 +402,15 @@ impl ComposerView {
         }
         self.import_scan = self.import_scan.wrapping_add(1);
         let mine = self.import_scan;
-        self.import = Some(ImportSheet::loading());
+        let panel = self.editor().and_then(|editor| {
+            let model = editor.session.drawing()?.model().clone();
+            let model: PlotModel = serde_json::from_value(model).ok()?;
+            form::target(&model, &editor.selection)
+        });
+        self.import = Some(ImportSheet {
+            panel,
+            ..ImportSheet::loading()
+        });
         let root = self.options.root.clone();
         let open = self.open_document.clone();
         let scanning = cx.background_spawn(async move {
@@ -1073,5 +1122,32 @@ B & 0.2 \\
         let refused = sheet.apply(&mut session).unwrap_err();
         assert!(refused.contains("hand-written"), "{refused}");
         assert_eq!(session.code(), was);
+    }
+
+    /// B-327: the plot around a group's panels isn't drawn.
+    #[test]
+    fn a_groups_table_goes_in_the_selected_panel() {
+        let mut group = open_plot(&plot_text()).drawing().unwrap().clone();
+        let one = group.model().clone();
+        let mut around = one.clone();
+        around["panels"] = serde_json::json!([one, one]);
+        group.set_model(around);
+        let mut session = open_plot(&crate::format::diagram_file_text(&group, "", None));
+        let model = |session: &Session| -> PlotModel {
+            serde_json::from_value(session.drawing().unwrap().model().clone()).unwrap()
+        };
+        let before = model(&session);
+        let sheet = ImportSheet {
+            panel: Some(1),
+            ..sheet_with(vec![one_table("sales.md", MARKDOWN)])
+        };
+        sheet.apply(&mut session).unwrap();
+        let after = model(&session);
+        assert_eq!(after.panels[0], before.panels[0]);
+        assert_eq!(
+            after.panels[1].series.last().unwrap().source,
+            Source::Points
+        );
+        assert_eq!(after.series, before.series);
     }
 }

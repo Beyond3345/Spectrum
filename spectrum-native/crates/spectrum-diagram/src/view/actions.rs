@@ -70,6 +70,17 @@ impl Editor {
         }
     }
 
+    /// Whether the drawing has this part. One that draws nothing (a formula half typed) still has
+    /// its fields.
+    pub(crate) fn shows(&self, id: &str) -> bool {
+        self.scene.item(id).is_some()
+            || self
+                .session
+                .studio()
+                .zip(self.session.drawing())
+                .is_some_and(|(s, d)| s.inspector(d, &[id.to_owned()]).is_some())
+    }
+
     /// The whole drawing in the pane.
     pub(crate) fn fit(&mut self) {
         let size = (
@@ -154,6 +165,10 @@ impl ComposerView {
             code_view,
             find,
             fields: Vec::new(),
+            areas: Vec::new(),
+            wells: Vec::new(),
+            data: None,
+            data_task: None,
             fields_for: String::new(),
             fields_of: Vec::new(),
             field_subscriptions: Vec::new(),
@@ -191,7 +206,7 @@ impl ComposerView {
         let known: Vec<String> = editor
             .selection
             .iter()
-            .filter(|id| editor.scene.item(id).is_some())
+            .filter(|id| editor.shows(id))
             .cloned()
             .collect();
         editor.selection = known;

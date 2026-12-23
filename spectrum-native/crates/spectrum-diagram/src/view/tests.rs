@@ -775,3 +775,164 @@ fn a_failed_mermaid_render_explains_why_and_disables_stale_output(cx: &mut TestA
     cx.run_until_parked();
     assert!(!dir.path().join("figures/flow.pdf").exists());
 }
+
+/// Types into the inspector's box for `field` and leaves with Return.
+fn type_in(view: &Entity<ComposerView>, field: &str, text: &str, cx: &mut VisualTestContext) {
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        let editor = view.read(cx).editor().unwrap();
+        let field = editor.fields.iter().find(|f| f.id == field).unwrap();
+        let input = field.input.clone();
+        input.update(cx, |input, cx| {
+            input.set_value("", window, cx);
+            input.focus_handle(cx).focus(window, cx);
+        });
+    });
+    cx.run_until_parked();
+    cx.simulate_input(text);
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+}
+
+fn code_of(view: &Entity<ComposerView>, cx: &mut VisualTestContext) -> String {
+    cx.read(|cx| view.read(cx).session().unwrap().code().to_owned())
+}
+
+/// B-101, B-326: a series added, made another kind and coloured in the inspector.
+#[gpui_kit::test]
+fn a_plot_is_built_in_the_inspector(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join("diagrams")).unwrap();
+    std::fs::write(dir.path().join("load.csv"), "t;v\n0,5;1\n1,5;3\n").unwrap();
+    let text = crate::catalogue::starter("plot")
+        .and_then(crate::catalogue::Starter::file_text)
+        .unwrap();
+    std::fs::write(dir.path().join("diagrams/p.tex"), text).unwrap();
+    let (view, _, cx) = composer(cx, dir.path(), Some("diagrams/p.tex"));
+    // each step rests, so it is one of its own for Undo
+    let rests = |cx: &mut VisualTestContext| {
+        cx.executor().advance_clock(Duration::from_millis(500));
+        cx.run_until_parked();
+    };
+    cx.update(|window, cx| {
+        view.update(cx, |v, cx| {
+            assert_eq!(v.editor().unwrap().selection, [""; 0]);
+            v.run_command("add-series", window, cx);
+            assert_eq!(v.editor().unwrap().selection, ["s2"]);
+        });
+    });
+    cx.run_until_parked();
+    // a formula half typed draws nothing, and its boxes stay
+    type_in(&view, "expr", "sin(", cx);
+    cx.read(|cx| assert_eq!(view.read(cx).editor().unwrap().selection, ["s2"]));
+    type_in(&view, "expr", "sin(x)", cx);
+    rests(cx);
+    let plain = code_of(&view, cx);
+    assert!(plain.contains("{sin(x)}"), "{plain}");
+
+    // the colour is under the fold
+    cx.update(|_, cx| {
+        view.update(cx, |v, cx| {
+            let editor = v.editor_mut().unwrap();
+            let fields = editor.inspected().unwrap().fields;
+            let fold = fields.iter().find(|f| f.id == "colour").unwrap().fold;
+            assert!(!super::panels::fold_open(editor, fold.unwrap(), &fields));
+            editor.folds.insert(fold.unwrap().to_owned(), true);
+            cx.notify();
+        });
+    });
+    // a colour is typed in any of its forms; what isn't one is refused with a note
+    type_in(&view, "colour", "1F4E9C", cx);
+    let code = code_of(&view, cx);
+    assert!(code.contains("red,31;green,78;blue,156"), "{code}");
+    cx.read(|cx| {
+        let editor = view.read(cx).editor().unwrap();
+        let colour = editor.fields.iter().find(|f| f.id == "colour").unwrap();
+        assert_eq!(colour.input.read(cx).value().as_ref(), "#1f4e9c");
+        let well = editor.wells[0].1.read(cx).value();
+        assert_eq!(well.map(super::widgets::hex).as_deref(), Some("#1f4e9c"));
+    });
+    rests(cx);
+    let coloured = code_of(&view, cx);
+    type_in(&view, "colour", "blu", cx);
+    assert_eq!(code_of(&view, cx), coloured);
+    let refused = |view: &Entity<ComposerView>, cx: &VisualTestContext| {
+        cx.read(|cx| {
+            let fields = &view.read(cx).editor().unwrap().fields;
+            fields.iter().any(|f| f.refused.is_some())
+        })
+    };
+    assert!(refused(&view, cx));
+    // one picked in the well: the box says it, and it is one step to undo
+    let well = cx.read(|cx| view.read(cx).editor().unwrap().wells[0].1.clone());
+    cx.update(|window, cx| {
+        let teal = gpui_kit::rgb(0x0000_8080).into();
+        well.update(cx, |well, cx| well.select_color(teal, window, cx));
+    });
+    cx.run_until_parked();
+    assert!(code_of(&view, cx).contains("red,0;green,128;blue,128"));
+    assert!(!refused(&view, cx));
+    cx.read(|cx| {
+        let editor = view.read(cx).editor().unwrap();
+        let colour = editor.fields.iter().find(|f| f.id == "colour").unwrap();
+        assert_eq!(colour.input.read(cx).value().as_ref(), "#008080");
+    });
+    rests(cx);
+    cx.update(|window, cx| view.update(cx, |v, cx| v.step(true, window, cx)));
+    assert_eq!(code_of(&view, cx), coloured);
+    cx.update(|window, cx| view.update(cx, |v, cx| v.step(true, window, cx)));
+    assert_eq!(code_of(&view, cx), plain);
+
+    // another kind brings its own boxes; a data file is found, and split as it is written
+    let pick = |id: &str, value: &str, cx: &mut VisualTestContext| {
+        cx.update(|window, cx| {
+            view.update(cx, |v, cx| {
+                let fields = v.editor().unwrap().inspected().unwrap().fields;
+                let field = fields.iter().find(|f| f.id == id).unwrap();
+                v.option_picked(field, value.to_owned(), window, cx);
+            });
+        });
+        cx.run_until_parked();
+    };
+    cx.update(|_, cx| view.update(cx, |v, cx| v.select(&["s2".into()], cx)));
+    cx.run_until_parked();
+    pick("kind", "points", cx);
+    cx.read(|cx| assert_eq!(view.read(cx).editor().unwrap().areas.len(), 1));
+    pick("kind", "data", cx);
+    let files = cx.read(|cx| view.read(cx).editor().unwrap().data.clone().unwrap());
+    assert_eq!(files[0].path, "load.csv");
+    assert_eq!(files[0].columns, ["t", "v"]);
+    pick("file", "load.csv", cx);
+    pick("x", "t", cx);
+    pick("y", "v", cx);
+    let code = code_of(&view, cx);
+    assert!(code.contains("x={t}, y={v}, col sep=semicolon"), "{code}");
+}
+
+/// B-326: a flowchart's fill takes any colour, for several boxes at once.
+#[gpui_kit::test]
+fn a_flowcharts_colour_is_typed_in_the_inspector(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join("diagrams")).unwrap();
+    std::fs::write(dir.path().join("diagrams/f.tex"), flowchart()).unwrap();
+    let (view, _, cx) = composer(cx, dir.path(), Some("diagrams/f.tex"));
+    let boxes: Vec<String> = cx.read(|cx| {
+        let editor = view.read(cx).editor().unwrap();
+        let ids = editor.scene.items.iter().filter(|i| !i.line);
+        ids.take(2).map(|i| i.id.clone()).collect()
+    });
+    cx.update(|_, cx| view.update(cx, |v, cx| v.select(&boxes[..1], cx)));
+    type_in(&view, "fill", "Teal!20", cx);
+    assert_eq!(code_of(&view, cx).matches("fill=teal!20").count(), 1);
+    // two that differ: an empty box left alone clears neither
+    cx.update(|_, cx| view.update(cx, |v, cx| v.select(&boxes, cx)));
+    type_in(&view, "fill", "", cx);
+    assert_eq!(code_of(&view, cx).matches("fill=teal!20").count(), 1);
+    type_in(&view, "fill", "#abc", cx);
+    let code = code_of(&view, cx);
+    assert_eq!(
+        code.matches("red,170;green,187;blue,204").count(),
+        2,
+        "{code}"
+    );
+}

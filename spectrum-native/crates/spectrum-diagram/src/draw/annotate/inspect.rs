@@ -119,7 +119,7 @@ pub(crate) fn colours_of(
     if let Some(v) = value.filter(|v| !options.iter().any(|(o, _)| o == *v)) {
         options.push((v.clone(), v.clone()));
     }
-    field(id, label, FieldKind::Choice(options), text(value))
+    field(id, label, FieldKind::Colour(options), text(value))
 }
 
 /// The rows the annotation's shape takes, in 2.8's order.
@@ -327,7 +327,7 @@ pub fn set_field(a: &mut Annotation, field: &str, value: &FieldValue) -> bool {
                 a.size = ((size - 0.5).abs() > 1e-9).then_some(size);
             }
         }
-        (FieldKind::Choice(options), FieldValue::Text(t)) if matches!(field, "colour" | "fill") => {
+        (FieldKind::Colour(options), FieldValue::Text(t)) => {
             let typed = t.trim();
             if !typed.is_empty() && !is_colour(typed) && !options.iter().any(|(o, _)| o == typed) {
                 return false;

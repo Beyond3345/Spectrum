@@ -46,10 +46,17 @@ pub(crate) fn tag_button(
     on: bool,
     f: impl Fn(&ClickEvent, &mut gpui_kit::Window, &mut gpui_kit::App) + 'static,
 ) -> Stateful<Div> {
-    let (hover, pressed) = (theme.bg_hover, theme.bg_selected);
+    let (hover, pressed, focus) = (theme.bg_hover, theme.bg_selected, theme.accent);
     tag(theme, label, on)
         .id(id)
         .occlude()
+        .tab_index(0)
+        .role(gpui_kit::Role::Button)
+        .focus_visible(move |s| s.border_color(focus))
+        // a click leaves the keys with the drawing
+        .on_mouse_down(gpui_kit::MouseButton::Left, |_, window, _| {
+            window.prevent_default();
+        })
         .cursor_pointer()
         .hover(move |s| s.bg(hover))
         .active(move |s| s.bg(pressed))
@@ -123,7 +130,7 @@ pub(crate) fn banner(
         .children(actions)
 }
 
-fn hex(colour: Hsla) -> String {
+pub(crate) fn hex(colour: Hsla) -> String {
     let c = Rgba::from(colour);
     #[allow(
         clippy::cast_possible_truncation,

@@ -3,23 +3,35 @@
 //! rows, or the drawing's own style when nothing is selected).
 
 use super::canvas::{CanvasColours, paint_glyph};
-use super::widgets::{alpha, heading, tag, tag_button};
+use super::import_table::{DataFile, data_files};
+use super::widgets::{alpha, heading, hex, tag, tag_button};
 use super::{ComposerView, Editor, FieldInput};
 use crate::draw::sets::{Names, set_status};
 use crate::i18n::{t, tf};
+use crate::scene::Paint;
 use crate::studio::{Field, FieldKind, FieldValue, Inspector, Part, SETS_FOLD, StudioId};
+use crate::studios::kit::{colour_paint, typed_colour};
 use gpui_kit::{
-    AnyElement, Context, Div, FontWeight, IntoElement, ParentElement, SharedString, Styled, Window,
-    canvas, div, prelude::*, px,
+    AnyElement, Context, Div, Entity, FontWeight, Hsla, IntoElement, MouseButton, ParentElement,
+    SharedString, Styled, Subscription, Window, canvas, div, prelude::*, px,
 };
 use spectrum_editor::keymap;
 use spectrum_theme::{SpectrumTheme, editor_font_family};
+use spectrum_ui::color_picker::{ColorPicker, ColorPickerEvent, ColorPickerState};
 use spectrum_ui::i18n::diagram::Key;
-use spectrum_ui::input::{Input, InputEvent, InputState};
+use spectrum_ui::input::{Input, InputEvent, InputState, Sizable as _, Textarea, TextareaState};
 use spectrum_ui::{PillButton, SpectrumIcon, choice_menu, toggle};
 
 const PALETTE_WIDTH: f32 = 208.;
 const INSPECTOR_WIDTH: f32 = 196.;
+/// Two ends of a range, or two sides, on one row.
+const PAIRS: [(&str, &str); 5] = [
+    ("from", "to"),
+    ("yFrom", "yTo"),
+    ("xmin", "xmax"),
+    ("ymin", "ymax"),
+    ("width", "height"),
+];
 const MAC: bool = cfg!(target_os = "macos");
 
 impl Editor {
@@ -58,15 +70,56 @@ impl Editor {
 
 /// A fold is as the user left it, else open when something in it is set.
 pub(super) fn fold_open(editor: &Editor, fold: &str, fields: &[Field]) -> bool {
-    editor.folds.get(fold).copied().unwrap_or_else(|| {
+    let shown = editor.session.studio().zip(editor.session.drawing());
+    let by_itself = || shown.and_then(|(s, d)| s.opens_fold(d, &editor.selection));
+    editor.folds.get(fold).copied().or_else(by_itself).unwrap_or_else(|| {
         fields.iter().filter(|f| f.fold == Some(fold)).any(|f| {
-            matches!((&f.kind, &f.value), (FieldKind::Text | FieldKind::Value | FieldKind::Choice(_), FieldValue::Text(t)) if !t.is_empty())
+            matches!((&f.kind, &f.value), (FieldKind::Text | FieldKind::Value | FieldKind::Choice(_) | FieldKind::Colour(_), FieldValue::Text(t)) if !t.is_empty())
         })
     })
 }
 
 fn typed(kind: &FieldKind) -> bool {
-    matches!(kind, FieldKind::Text | FieldKind::Value | FieldKind::Number)
+    matches!(
+        kind,
+        FieldKind::Text
+            | FieldKind::Value
+            | FieldKind::Number
+            | FieldKind::Lines
+            | FieldKind::Colour(_)
+            | FieldKind::File
+    )
+}
+
+/// Picked from a menu.
+fn options_shown(kind: &FieldKind) -> bool {
+    matches!(
+        kind,
+        FieldKind::Choice(_) | FieldKind::Colour(_) | FieldKind::File | FieldKind::Column { .. }
+    )
+}
+
+/// A data file with no header names its columns by their place.
+fn column_name(column: &str) -> String {
+    match column.parse::<usize>() {
+        Ok(n) => tf(Key::ColumnN, &[("n", &(n + 1))]),
+        Err(_) => column.to_owned(),
+    }
+}
+
+/// What a colour's box and well hold: nothing where several items differ.
+fn colour_text(field: &Field) -> String {
+    typed_colour(&field.value.text()).unwrap_or_default()
+}
+
+fn colour_of(value: &str) -> Option<Hsla> {
+    match (value.is_empty(), colour_paint(value)) {
+        (false, Paint::Rgb(r, g, b)) => {
+            let [r, g, b] = [r, g, b].map(u32::from);
+            Some(gpui_kit::rgb((r << 16) | (g << 8) | b).into())
+        }
+        _ => None,
+    }
 }
 
 impl ComposerView {
@@ -101,10 +154,41 @@ impl ComposerView {
             return self.sync_fields(window, cx);
         }
         let mut inputs = Vec::new();
+        let mut areas = Vec::new();
+        let mut wells = Vec::new();
         let mut subscriptions = Vec::new();
-        for field in fields {
-            let value = field.value.text();
-            let input = cx.new(|cx| InputState::new(window, cx).default_value(value));
+        let data = fields.iter().any(|f| f.kind == FieldKind::File);
+        let shown = editor.session.studio().zip(editor.session.drawing());
+        let hints: Vec<&'static str> = fields
+            .iter()
+            .map(|f| shown.map_or("", |(s, d)| s.hint(d, &editor.selection, &f.id).placeholder))
+            .collect();
+        for (field, placeholder) in fields.into_iter().zip(hints) {
+            let id = field.id.clone();
+            let mut value = field.value.text();
+            let mut placeholder = placeholder;
+            match &field.kind {
+                FieldKind::File => continue,
+                FieldKind::Lines => {
+                    let (area, heard) = Self::area(&id, value, window, cx);
+                    subscriptions.push(heard);
+                    areas.push((id, area));
+                    continue;
+                }
+                FieldKind::Colour(_) => {
+                    value = colour_text(field);
+                    placeholder = "blue!15";
+                    let (well, heard) = Self::well(&id, &value, window, cx);
+                    subscriptions.push(heard);
+                    wells.push((id.clone(), well));
+                }
+                _ => {}
+            }
+            let input = cx.new(|cx| {
+                InputState::new(window, cx)
+                    .placeholder(placeholder)
+                    .default_value(value)
+            });
             let (id, kind) = (field.id.clone(), field.kind.clone());
             subscriptions.push(cx.subscribe_in(
                 &input,
@@ -123,10 +207,24 @@ impl ComposerView {
                         (FieldKind::Value, InputEvent::PressEnter { .. } | InputEvent::Blur) => {
                             FieldValue::Text(text)
                         }
+                        (
+                            FieldKind::Colour(_),
+                            InputEvent::PressEnter { .. } | InputEvent::Blur,
+                        ) => {
+                            this.colour_typed(&id, &text, window, cx);
+                            return;
+                        }
+                        (FieldKind::Colour(_), InputEvent::Change) => {
+                            if let Some(field) = this.boxed(&id) {
+                                field.typed = typed_colour(&text);
+                                // leaving the box says it changed, as it was
+                                field.refused = field.refused.take().filter(|r| *r == text);
+                            }
+                            return;
+                        }
                         // until then it waits for whatever reads the drawing first (a save)
                         (FieldKind::Value, InputEvent::Change) => {
-                            let fields = this.editor_mut().map(|e| e.fields.iter_mut());
-                            if let Some(field) = fields.and_then(|mut f| f.find(|f| f.id == id)) {
+                            if let Some(field) = this.boxed(&id) {
                                 field.typed = Some(text);
                             }
                             return;
@@ -140,14 +238,79 @@ impl ComposerView {
                 id: field.id.clone(),
                 input,
                 typed: None,
+                refused: None,
             });
+        }
+        if data {
+            self.look_for_data(cx);
         }
         if let Some(editor) = self.editor_mut() {
             editor.fields = inputs;
+            editor.areas = areas;
+            editor.wells = wells;
             editor.fields_of.clone_from(&editor.selection);
             editor.fields_for = key;
             editor.field_subscriptions = subscriptions;
         }
+    }
+
+    fn boxed(&mut self, id: &str) -> Option<&mut FieldInput> {
+        let fields = &mut self.editor_mut()?.fields;
+        fields.iter_mut().find(|f| f.id == id)
+    }
+
+    /// A box of several lines for a field, and what hears it.
+    fn area(
+        id: &str,
+        value: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> (Entity<TextareaState>, Subscription) {
+        let area = cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .auto_grow(3, 10)
+                .default_value(value)
+        });
+        let at = id.to_owned();
+        let heard = cx.subscribe_in(
+            &area,
+            window,
+            move |this, area, event: &InputEvent, window, cx| {
+                if matches!(event, InputEvent::Change) {
+                    let text = FieldValue::Text(area.read(cx).value().to_string());
+                    this.field_typed(&at, &text, window, cx);
+                }
+            },
+        );
+        (area, heard)
+    }
+
+    /// A colour's well, the kit's own picker, and what hears it.
+    fn well(
+        id: &str,
+        value: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> (Entity<ColorPickerState>, Subscription) {
+        let well = cx.new(|cx| {
+            let state = ColorPickerState::new(window, cx);
+            match colour_of(value) {
+                Some(colour) => state.default_value(colour),
+                None => state,
+            }
+        });
+        let at = id.to_owned();
+        let heard = cx.subscribe_in(
+            &well,
+            window,
+            move |this, _, event: &ColorPickerEvent, window, cx| {
+                // a line has no see-through colours here: xcolor mixes with white
+                let ColorPickerEvent::Change(colour) = event;
+                let text = colour.map(hex).unwrap_or_default();
+                this.field_typed(&at, &FieldValue::Text(text), window, cx);
+            },
+        );
+        (well, heard)
     }
 
     /// Before anything reads the drawing: a value still being typed in the inspector is in it.
@@ -157,6 +320,46 @@ impl ComposerView {
         }
     }
 
+    /// Lists the project's data files, off the UI thread.
+    fn look_for_data(&mut self, cx: &mut Context<Self>) {
+        let root = self.options.root.clone();
+        let looking = cx.background_spawn(async move { data_files(&root) });
+        let task = cx.spawn(async move |this, cx| {
+            let files = looking.await;
+            let _ = this.update(cx, |this, cx| {
+                if let Some(editor) = this.editor_mut() {
+                    editor.data = Some(files);
+                }
+                cx.notify();
+            });
+        });
+        if let Some(editor) = self.editor_mut() {
+            editor.data_task = Some(task);
+        }
+    }
+
+    /// A colour's box was left: what is typed is taken, or refused with a note under it.
+    fn colour_typed(&mut self, id: &str, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(editor) = self.editor_mut() else {
+            return;
+        };
+        let was = editor.inspected();
+        let was = was.and_then(|i| i.fields.into_iter().find(|f| f.id == id));
+        let colour = typed_colour(text);
+        if let Some(field) = editor.fields.iter_mut().find(|f| f.id == id) {
+            field.refused = colour.is_none().then(|| text.to_owned());
+        }
+        match (colour, was) {
+            // the box is empty where several items differ: leaving it must not clear them
+            (Some(colour), Some(was)) if colour != colour_text(&was) => {
+                self.field_typed(id, &FieldValue::Text(colour), window, cx);
+            }
+            _ => cx.notify(),
+        }
+    }
+
+    /// Sets a field, then has every other box say what its own holds now (another kind of series
+    /// brings its formula, a swatch its colour).
     fn field_typed(
         &mut self,
         field: &str,
@@ -169,6 +372,7 @@ impl ComposerView {
         };
         if let Some(taken) = editor.fields.iter_mut().find(|f| f.id == field) {
             taken.typed = None;
+            taken.refused = None;
         }
         if editor.selection.is_empty() {
             self.set_style(field, value, window, cx);
@@ -179,20 +383,37 @@ impl ComposerView {
         let Some(editor) = self.editor() else {
             return;
         };
-        let written = editor
-            .inspected()
-            .and_then(|i| i.fields.into_iter().find(|f| f.id == field))
-            .filter(|f| f.kind == FieldKind::Value)
-            .map(|f| f.value.text());
-        let input = editor
-            .fields
-            .iter()
-            .find(|f| f.id == field)
-            .map(|f| f.input.clone());
-        if let (Some(written), Some(input)) = (written, input)
-            && input.read(cx).value().as_ref() != written
-        {
-            input.update(cx, |state, cx| state.set_value(written, window, cx));
+        let now = editor.inspected().map_or_else(Vec::new, |i| i.fields);
+        for f in now {
+            let colour = matches!(f.kind, FieldKind::Colour(_));
+            if f.id == field && !(colour || f.kind == FieldKind::Value) {
+                continue;
+            }
+            let holds = if colour {
+                colour_text(&f)
+            } else {
+                f.value.text()
+            };
+            let Some(editor) = self.editor() else {
+                return;
+            };
+            let boxed = editor.fields.iter().find(|b| b.id == f.id);
+            let boxed = boxed.filter(|b| b.typed.is_none()).map(|b| b.input.clone());
+            let area = editor.areas.iter().find(|(id, _)| *id == f.id);
+            let area = area.map(|(_, area)| area.clone());
+            let well = editor.wells.iter().find(|(id, _)| *id == f.id);
+            let well = well.map(|(_, well)| well.clone());
+            if let Some(input) = boxed.filter(|i| i.read(cx).value().as_ref() != holds) {
+                input.update(cx, |state, cx| state.set_value(holds.clone(), window, cx));
+            }
+            if let Some(area) = area.filter(|a| a.read(cx).value().as_ref() != holds) {
+                area.update(cx, |state, cx| state.set_value(holds.clone(), window, cx));
+            }
+            if let Some((well, colour)) = well.zip(colour_of(&holds))
+                && well.read(cx).value().map(hex) != Some(hex(colour))
+            {
+                well.update(cx, |state, cx| state.set_value(colour, window, cx));
+            }
         }
     }
 
@@ -423,8 +644,14 @@ impl ComposerView {
         theme: &SpectrumTheme,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let focus = theme.accent;
         div()
             .id(SharedString::from(format!("fold-{fold}")))
+            .tab_index(0)
+            .role(gpui_kit::Role::Button)
+            .aria_expanded(open)
+            .focus_visible(move |s| s.border_color(focus))
+            .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
             .flex()
             .items_center()
             .gap(px(5.))
@@ -477,19 +704,194 @@ impl ComposerView {
                 cx.listener(move |this, _, window, cx| this.run_command(&id, window, cx)),
             )
         });
+        // a plot's axes are picked for their fields, and can't go
+        let shown = editor.session.studio().zip(editor.session.drawing());
+        let goes = shown.is_some_and(|(studio, drawing)| {
+            studio.items(drawing).is_empty()
+                || studio.remove(&mut drawing.clone(), &editor.selection)
+        });
+        let delete = tag_button(
+            theme,
+            "command-delete",
+            t(Key::Delete),
+            false,
+            cx.listener(|this, _, window, cx| this.remove(window, cx)),
+        );
         div()
             .flex()
             .flex_wrap()
             .gap(px(5.))
             .children(buttons)
-            .child(tag_button(
-                theme,
-                "command-delete",
-                t(Key::Delete),
-                false,
-                cx.listener(|this, _, window, cx| this.remove(window, cx)),
-            ))
+            .children((goes && !editor.selection.is_empty()).then_some(delete))
             .into_any_element()
+    }
+
+    /// The drawing's parts in a menu, for one that is hard to click or draws nothing yet, over what
+    /// can be added to it.
+    fn items_menu(
+        editor: &Editor,
+        items: Vec<(String, String)>,
+        theme: &SpectrumTheme,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let (ids, names): (Vec<String>, Vec<String>) = items.into_iter().unzip();
+        let chosen = match editor.selection.as_slice() {
+            [] => Some(0),
+            [id] => ids.iter().position(|i| i == id),
+            _ => None,
+        };
+        let view = cx.entity().downgrade();
+        let menu = choice_menu(
+            "inspector-items",
+            theme,
+            names.into_iter().map(SharedString::from).collect(),
+            chosen,
+            move |ix, window, cx| {
+                let picked: Vec<String> = ids
+                    .get(ix)
+                    .filter(|id| !id.is_empty())
+                    .cloned()
+                    .into_iter()
+                    .collect();
+                let _ = view.update(cx, |this, cx| {
+                    this.take_typed(window, cx);
+                    this.select(&picked, cx);
+                });
+            },
+        );
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .child(Self::menu_box(theme, menu))
+            .child(Self::command_row(editor, theme, cx))
+            .into_any_element()
+    }
+
+    fn menu_box(theme: &SpectrumTheme, menu: impl IntoElement) -> Div {
+        div()
+            .max_w_full()
+            .overflow_hidden()
+            .rounded(px(6.))
+            .border_1()
+            .border_color(theme.border)
+            .bg(theme.bg_panel)
+            .child(menu)
+    }
+
+    /// A field's box, in the code's own type.
+    fn text_box(theme: &SpectrumTheme, input: impl IntoElement) -> Div {
+        div()
+            .w_full()
+            .rounded(px(6.))
+            .border_1()
+            .border_color(theme.bg_code_border)
+            .bg(theme.bg_code)
+            .font_family(editor_font_family())
+            .text_size(px(11.5))
+            .child(input)
+    }
+
+    /// A small line under a field.
+    fn note(theme: &SpectrumTheme, text: String, error: bool) -> Div {
+        div()
+            .text_size(px(10.5))
+            .text_color(if error {
+                theme.red
+            } else {
+                theme.text_tertiary
+            })
+            .child(text)
+    }
+
+    /// The menu a field picks from: its options and the one it has. A data file and its columns
+    /// are the project's.
+    fn options_of(editor: &Editor, field: &Field) -> Option<Vec<(String, String)>> {
+        let known = editor.data.as_deref().unwrap_or_default();
+        let mut options: Vec<(String, String)> = match &field.kind {
+            FieldKind::Choice(options) | FieldKind::Colour(options) => {
+                return Some(options.clone());
+            }
+            FieldKind::File => known
+                .iter()
+                .map(|f| (f.path.clone(), f.path.clone()))
+                .collect(),
+            FieldKind::Column { file, optional } => {
+                let none = optional.then(|| (String::new(), t(Key::NoColumn).to_owned()));
+                let columns = known.iter().find(|f| f.path == *file);
+                let columns = columns.map_or(&[][..], |f| f.columns.as_slice());
+                let named = columns.iter().map(|c| (c.clone(), column_name(c)));
+                none.into_iter().chain(named).collect()
+            }
+            _ => return None,
+        };
+        // one that has gone from the project still says what it was
+        let value = field.value.text();
+        if !value.is_empty() && !options.iter().any(|(v, _)| *v == value) {
+            options.push((value.clone(), value));
+        }
+        Some(options)
+    }
+
+    /// What is under a field: what the studio says of it, and what the frame knows about it.
+    fn notes(editor: &Editor, field: &Field, theme: &SpectrumTheme) -> Vec<Div> {
+        let shown = editor.session.studio().zip(editor.session.drawing());
+        let hint = shown.map(|(s, d)| s.hint(d, &editor.selection, &field.id).note);
+        let mut notes: Vec<Div> = hint
+            .filter(|note| !note.is_empty())
+            .map(|note| Self::note(theme, note, false))
+            .into_iter()
+            .collect();
+        let boxed = editor.fields.iter().find(|f| f.id == field.id);
+        if boxed.is_some_and(|f| f.refused.is_some()) {
+            notes.push(Self::note(theme, t(Key::NotAColour).into(), true));
+        }
+        if let (FieldKind::File, Some(files)) = (&field.kind, &editor.data) {
+            let path = field.value.text();
+            let chosen = files.iter().find(|f: &&DataFile| f.path == path);
+            if files.is_empty() {
+                notes.push(Self::note(theme, t(Key::NoDataFiles).into(), false));
+            } else if chosen.is_some_and(|f| f.columns.is_empty()) {
+                notes.push(Self::note(theme, t(Key::NoColumns).into(), true));
+            }
+        }
+        notes
+    }
+
+    /// An option picked in a field's menu. A .csv split by semicolons has its separator set with it.
+    pub(super) fn option_picked(
+        &mut self,
+        field: &Field,
+        value: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let data = self.editor().and_then(|e| e.data.as_ref());
+        let split = field.kind == FieldKind::File
+            && data.is_some_and(|d| d.iter().any(|f| f.path == value && f.semicolons));
+        self.field_typed(&field.id, &FieldValue::Text(value), window, cx);
+        if split {
+            let semicolon = FieldValue::Text("semicolon".into());
+            self.field_typed("sep", &semicolon, window, cx);
+        }
+    }
+
+    fn field_label(field: &Field, theme: &SpectrumTheme) -> Div {
+        div()
+            .max_w_full()
+            .flex()
+            .items_center()
+            .gap(px(4.))
+            .text_color(theme.text_tertiary)
+            .child(if field.label.ends_with('=') {
+                field.label.clone()
+            } else {
+                tf(Key::FieldLabel, &[("label", &field.label)])
+            })
+            // the plan's "Value (siunitx)": what's typed goes in as \qty
+            .when(field.kind == FieldKind::Value, |d| {
+                d.child(tag(theme, "siunitx", false))
+            })
     }
 
     fn field_row(
@@ -499,61 +901,66 @@ impl ComposerView {
         theme: &SpectrumTheme,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let label = div()
-            .max_w_full()
-            .flex()
-            .items_center()
-            .gap(px(4.))
-            .text_color(theme.text_tertiary)
-            .child(tf(Key::FieldLabel, &[("label", &field.label)]))
-            // the plan's "Value (siunitx)": what's typed goes in as \qty
-            .when(field.kind == FieldKind::Value, |d| {
-                d.child(tag(theme, "siunitx", false))
-            });
+        let label = Self::field_label(field, theme);
         let id = field.id.clone();
+        let options = Self::options_of(editor, field);
+        let chosen = options.as_ref().and_then(|options| {
+            let value = field.value.text();
+            options.iter().position(|(v, _)| *v == value)
+        });
+        // a choice too long to sit beside its label goes under it, so nothing leaves the panel
+        let named = options.as_ref().zip(chosen).map(|(o, ix)| &o[ix].1);
+        let length = named.map_or(0, |name| name.chars().count());
+        let menu = options.map(|options| {
+            let (values, labels): (Vec<String>, Vec<String>) = options.into_iter().unzip();
+            let view = cx.entity().downgrade();
+            let field = field.clone();
+            let menu = choice_menu(
+                SharedString::from(format!("field-{id}")),
+                theme,
+                labels.into_iter().map(SharedString::from).collect(),
+                chosen,
+                move |ix, window, cx| {
+                    let Some(value) = values.get(ix).cloned() else {
+                        return;
+                    };
+                    let _ = view.update(cx, |this, cx| {
+                        this.option_picked(&field, value, window, cx);
+                    });
+                },
+            );
+            Self::menu_box(theme, menu).into_any_element()
+        });
+        let boxed = editor.fields.iter().find(|f| f.id == field.id);
+        let boxed = boxed.map(|f| Self::text_box(theme, Input::new(&f.input).appearance(false)));
+        let mut under = None;
         let control: AnyElement = match &field.kind {
             FieldKind::Text | FieldKind::Value | FieldKind::Number => {
-                let Some(input) = editor.fields.iter().find(|f| f.id == field.id) else {
+                boxed.unwrap_or_else(div).into_any_element()
+            }
+            FieldKind::Lines => {
+                let Some((_, area)) = editor.areas.iter().find(|(id, _)| *id == field.id) else {
                     return div().into_any_element();
                 };
-                div()
-                    .w_full()
-                    .rounded(px(6.))
-                    .border_1()
-                    .border_color(theme.bg_code_border)
-                    .bg(theme.bg_code)
-                    .font_family(editor_font_family())
-                    .text_size(px(11.5))
-                    .child(Input::new(&input.input).appearance(false))
-                    .into_any_element()
+                Self::text_box(theme, Textarea::new(area).appearance(false)).into_any_element()
             }
-            FieldKind::Choice(options) => {
-                let labels: Vec<SharedString> =
-                    options.iter().map(|(_, l)| l.clone().into()).collect();
-                let values: Vec<String> = options.iter().map(|(v, _)| v.clone()).collect();
-                let chosen = values.iter().position(|v| *v == field.value.text());
-                let view = cx.entity().downgrade();
-                div()
-                    .rounded(px(6.))
-                    .border_1()
-                    .border_color(theme.border)
-                    .bg(theme.bg_panel)
-                    .child(choice_menu(
-                        SharedString::from(format!("field-{id}")),
-                        theme,
-                        labels,
-                        chosen,
-                        move |ix, window, cx| {
-                            let Some(value) = values.get(ix).cloned() else {
-                                return;
-                            };
-                            let id = id.clone();
-                            let _ = view.update(cx, |this, cx| {
-                                this.field_typed(&id, &FieldValue::Text(value), window, cx);
-                            });
-                        },
-                    ))
-                    .into_any_element()
+            FieldKind::Choice(_)
+            | FieldKind::File
+            | FieldKind::Column { .. }
+            | FieldKind::Colour(_) => {
+                let well = editor.wells.iter().find(|(id, _)| *id == field.id);
+                under = well.zip(boxed).map(|((_, well), input)| {
+                    let well = ColorPicker::new(well)
+                        .small()
+                        .accessibility_label(t(Key::AnyColour));
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .child(well)
+                        .child(input.flex_1().min_w_0())
+                });
+                menu.unwrap_or_else(|| div().into_any_element())
             }
             FieldKind::Toggle => {
                 let on = field.value == FieldValue::On(true);
@@ -574,19 +981,8 @@ impl ComposerView {
             }
         };
         let row = div().flex().gap(px(6.)).text_size(px(11.5));
-        // a choice too long to sit beside its label goes under it, so nothing leaves the panel
-        let chosen = match &field.kind {
-            FieldKind::Choice(options) => options
-                .iter()
-                .find(|(value, _)| *value == field.value.text())
-                .map_or(0, |(_, label)| label.chars().count()),
-            _ => 0,
-        };
-        let beside = match field.kind {
-            FieldKind::Toggle => true,
-            FieldKind::Choice(_) => field.label.chars().count() + chosen <= 22,
-            _ => false,
-        };
+        let beside = field.kind == FieldKind::Toggle
+            || (options_shown(&field.kind) && field.label.chars().count() + length <= 22);
         let row = if beside {
             row.flex_wrap()
                 .items_center()
@@ -600,6 +996,19 @@ impl ComposerView {
                 .child(label)
                 .child(div().flex().max_w_full().overflow_hidden().child(control))
                 .into_any_element()
+        };
+        let notes = Self::notes(editor, field, theme);
+        let row = if under.is_some() || !notes.is_empty() {
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(3.))
+                .child(row)
+                .children(under)
+                .children(notes)
+                .into_any_element()
+        } else {
+            row
         };
         // a Symbol sets row says what it adds and whether that clashes with the preamble (DC24)
         match field.id.strip_prefix("set:") {
@@ -627,16 +1036,7 @@ impl ComposerView {
             .zip(editor.session.drawing())
             .is_some_and(|(s, d)| s.sets_in_use(d).iter().any(|u| u == set));
         let (note, clash) = set_status(set, in_use, project.map(|(p, l)| (p, l)));
-        let hint = |text: String, error: bool| {
-            div()
-                .text_size(px(10.5))
-                .text_color(if error {
-                    theme.red
-                } else {
-                    theme.text_tertiary
-                })
-                .child(text)
-        };
+        let hint = |text: String, error: bool| Self::note(theme, text, error);
         let error = clash.as_ref().is_some_and(|c| !c.fixed);
         div()
             .flex()
@@ -644,6 +1044,46 @@ impl ComposerView {
             .gap(px(2.))
             .child(hint(note, error))
             .children(clash.map(|c| hint(c.message.to_owned(), !c.fixed)))
+    }
+
+    /// The fields one under another, each fold under its line, the two ends of a range side by side.
+    fn rows(
+        editor: &Editor,
+        all: &[Field],
+        project: Option<&(Names, Names)>,
+        theme: &SpectrumTheme,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let mut rows = Vec::new();
+        let mut last_fold = None;
+        let mut fields = all.iter().peekable();
+        while let Some(field) = fields.next() {
+            let open = field.fold.is_none_or(|fold| fold_open(editor, fold, all));
+            if let Some(fold) = field.fold.filter(|_| field.fold != last_fold) {
+                rows.push(Self::fold_row(fold, open, theme, cx).into_any_element());
+            }
+            last_fold = field.fold;
+            if !open {
+                continue;
+            }
+            let row = Self::field_row(editor, field, project, theme, cx);
+            let ends = |next: &&Field| PAIRS.contains(&(field.id.as_str(), next.id.as_str()));
+            rows.push(match fields.next_if(ends) {
+                Some(other) => {
+                    let other = Self::field_row(editor, other, project, theme, cx);
+                    let half = |row| div().flex_1().min_w_0().child(row);
+                    div()
+                        .flex()
+                        .items_end()
+                        .gap(px(6.))
+                        .child(half(row))
+                        .child(half(other))
+                        .into_any_element()
+                }
+                None => row,
+            });
+        }
+        rows
     }
 
     pub(super) fn inspector(
@@ -682,6 +1122,16 @@ impl ComposerView {
                     .on_click(cx.listener(|this, _, _, cx| this.open_import_table(cx))),
             );
         }
+        let items = editor
+            .session
+            .studio()
+            .zip(editor.session.drawing())
+            .filter(|_| editor.session.can_draw())
+            .map_or_else(Vec::new, |(studio, drawing)| studio.items(drawing));
+        let listed = !items.is_empty();
+        if listed {
+            panel = panel.child(Self::items_menu(editor, items, theme, cx));
+        }
         match editor.inspected() {
             Some(inspector) => {
                 let title = if editor.selection.is_empty() {
@@ -694,20 +1144,9 @@ impl ComposerView {
                 };
                 panel = panel.child(heading(hue, title));
                 if editor.session.can_draw() {
-                    let mut last_fold = None;
-                    for field in &inspector.fields {
-                        let open = field
-                            .fold
-                            .is_none_or(|fold| fold_open(editor, fold, &inspector.fields));
-                        if let Some(fold) = field.fold.filter(|_| field.fold != last_fold) {
-                            panel = panel.child(Self::fold_row(fold, open, theme, cx));
-                        }
-                        last_fold = field.fold;
-                        if open {
-                            panel = panel.child(Self::field_row(editor, field, project, theme, cx));
-                        }
-                    }
-                    if !editor.selection.is_empty() {
+                    panel =
+                        panel.children(Self::rows(editor, &inspector.fields, project, theme, cx));
+                    if !listed && !editor.selection.is_empty() {
                         panel = panel.child(Self::command_row(editor, theme, cx));
                     }
                 }

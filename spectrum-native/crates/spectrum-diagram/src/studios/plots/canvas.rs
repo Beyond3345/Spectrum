@@ -14,10 +14,10 @@ use super::series::{fit_points, least_squares, near, waveform_points};
 use super::typst_data::sample_series;
 use crate::draw::text::plain;
 use crate::scene::{Dash, GridSpec, Item, Paint, Pt, Rect, Scene, Shape, Stroke};
-use crate::studios::kit::to_precision;
+use crate::studios::kit::{colour_paint, to_precision};
 
-pub(crate) const PANEL_W: f32 = 8.0;
-pub(crate) const PANEL_H: f32 = 5.4;
+const PANEL_W: f32 = 8.0;
+const PANEL_H: f32 = 5.4;
 
 const SERIES_PALETTE: [(u8, u8, u8); 6] = [
     (31, 78, 156),
@@ -227,10 +227,11 @@ pub(crate) fn compute_bounds(model: &PlotModel) -> Bounds {
         min_y -= 1.;
         max_y += 1.;
     }
-    let x0 = number(&model.xmin).and_then(map_x).unwrap_or(min_x);
-    let x1 = number(&model.xmax).and_then(map_x).unwrap_or(max_x);
-    let y0 = number(&model.ymin).and_then(map_y).unwrap_or(min_y);
-    let y1 = number(&model.ymax).and_then(map_y).unwrap_or(max_y);
+    let limit = |text: &str| number(text).or_else(|| Expression::constant(text));
+    let x0 = limit(&model.xmin).and_then(map_x).unwrap_or(min_x);
+    let x1 = limit(&model.xmax).and_then(map_x).unwrap_or(max_x);
+    let y0 = limit(&model.ymin).and_then(map_y).unwrap_or(min_y);
+    let y1 = limit(&model.ymax).and_then(map_y).unwrap_or(max_y);
     Bounds {
         x0: x0.min(x1),
         x1: x0.max(x1),
@@ -243,10 +244,8 @@ pub(crate) fn compute_bounds(model: &PlotModel) -> Bounds {
 }
 
 fn series_paint(s: &Series, index: usize) -> Paint {
-    if !s.colour.is_empty()
-        && let Some(paint) = Paint::hex(&s.colour)
-    {
-        return paint;
+    if !s.colour.is_empty() {
+        return colour_paint(&s.colour);
     }
     let (r, g, b) = SERIES_PALETTE[index % SERIES_PALETTE.len()];
     Paint::Rgb(r, g, b)
@@ -656,7 +655,7 @@ fn annotation_item(
     let paint = if ann.colour.is_empty() {
         Paint::Hue
     } else {
-        Paint::hex(&ann.colour).unwrap_or(Paint::Hue)
+        colour_paint(&ann.colour)
     };
     let at_val = number(&ann.at).or_else(|| Expression::constant(&ann.at));
     let mut shapes = Vec::new();
@@ -753,32 +752,40 @@ fn annotation_item(
 fn render_panel(prefix: &str, model: &PlotModel, rect: Rect, items: &mut Vec<Item>) {
     let bounds = compute_bounds(model);
     items.push(axis_item(&format!("{prefix}axis"), model, rect, bounds));
-    for (ix, s) in model.series.iter().enumerate() {
-        if let Some(item) = series_item(s, ix, model, rect, bounds) {
-            items.push(item);
-        }
+    let start = items.len();
+    let series = model.series.iter().enumerate();
+    items.extend(series.filter_map(|(ix, s)| series_item(s, ix, model, rect, bounds)));
+    let annotations = model.annotations.iter();
+    items.extend(annotations.filter_map(|a| annotation_item(a, model, rect, bounds)));
+    // two panels can each have an s1
+    for item in &mut items[start..] {
+        item.id.insert_str(0, prefix);
     }
-    for ann in &model.annotations {
-        if let Some(item) = annotation_item(ann, model, rect, bounds) {
-            items.push(item);
-        }
+}
+
+/// The frame of the plot, or of each panel of a group.
+pub(crate) fn panel_rects(model: &PlotModel) -> Vec<Rect> {
+    if model.panels.is_empty() {
+        return vec![Rect::new(-PANEL_W / 2., -PANEL_H / 2., PANEL_W, PANEL_H)];
     }
+    let cols = model.group_width();
+    let (pw, ph, gap) = (5.2_f32, 3.6_f32, 1.1_f32);
+    (0..model.panels.len())
+        .map(|ix| {
+            let (r, c) = (ix / cols, ix % cols);
+            Rect::new(c as f32 * (pw + gap), r as f32 * (ph + gap), pw, ph)
+        })
+        .collect()
 }
 
 pub(crate) fn scene(model: &PlotModel) -> Scene {
     let mut items = Vec::new();
+    let rects = panel_rects(model);
     if model.panels.is_empty() {
-        let rect = Rect::new(-PANEL_W / 2., -PANEL_H / 2., PANEL_W, PANEL_H);
-        render_panel("", model, rect, &mut items);
-    } else {
-        let cols = model.group_width();
-        let (pw, ph, gap) = (5.2_f32, 3.6_f32, 1.1_f32);
-        for (idx, panel) in model.panels.iter().enumerate() {
-            let r = idx / cols;
-            let c = idx % cols;
-            let rect = Rect::new(c as f32 * (pw + gap), r as f32 * (ph + gap), pw, ph);
-            render_panel(&format!("p{idx}-"), panel, rect, &mut items);
-        }
+        render_panel("", model, rects[0], &mut items);
+    }
+    for (ix, (panel, rect)) in model.panels.iter().zip(rects).enumerate() {
+        render_panel(&format!("p{ix}-"), panel, rect, &mut items);
     }
     Scene { items }
 }

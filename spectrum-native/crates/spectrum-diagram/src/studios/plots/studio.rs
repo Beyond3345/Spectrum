@@ -1,9 +1,9 @@
 //! Plots & Data Studio (`StudioId::Plots`, Blueprint 9D — DC42, DC43, N16).
 
-use super::canvas::{PANEL_H, PANEL_W, compute_bounds, grid as plot_grid, scene as plot_scene};
+use super::canvas::{compute_bounds, grid as plot_grid, panel_rects, scene as plot_scene};
 use super::code::{fallback, to_pgfplots};
-use super::eval::number;
-use super::model::{Annotation, AnnotationKind, PlotModel, Series, Source};
+use super::form::{self, AXIS, SOURCES};
+use super::model::{Annotation, AnnotationKind, MAX_SERIES, PlotModel, Series, Source};
 use super::parse::{pgfplots as parse_pgfplots, typst as parse_typst};
 use super::series::exact;
 use super::typst::to_typst;
@@ -11,15 +11,15 @@ use crate::format::{DiagramCode, DiagramLanguage, Drawing, js_number};
 use crate::i18n::{t, tf};
 use crate::scene::{Gesture, GridSpec, Pt, Rect, Scene};
 use crate::studio::{
-    CodeContext, Command, ComposerDefaults, Field, FieldKind, FieldValue, Inspector, PaletteGroup,
-    ParseError, Parsed, RawBlock, Studio, StudioError, StudioId, Tool, ToolKind,
+    CodeContext, Command, ComposerDefaults, Field, FieldHint, FieldKind, FieldValue, Inspector,
+    PaletteGroup, ParseError, Parsed, RawBlock, Studio, StudioError, StudioId, Tool, ToolKind,
 };
 use crate::studios::kit::is_colour;
 use serde_json::{Map, Value};
 use spectrum_ui::i18n::diagram::plots::Key;
 
 /// `en`'s words in the UI's locale (`diagram::plots`).
-fn words(en: &str) -> &str {
+pub(super) fn words(en: &str) -> &str {
     crate::i18n::words::<Key>(en)
 }
 
@@ -41,20 +41,23 @@ fn save(drawing: &mut Drawing, model: &PlotModel) {
     }
 }
 
-fn next_annotation_id(model: &PlotModel) -> String {
-    let mut n = 1_u64;
-    loop {
-        let id = format!("a{n}");
-        if !model.annotations.iter().any(|a| a.id == id) {
-            return id;
-        }
-        n += 1;
-    }
+/// The x a click at `pt` in the plot's frame means.
+fn domain_x(model: &PlotModel, rect: Rect, pt: Pt) -> String {
+    js_number(compute_bounds(model).x_at(rect, pt))
 }
 
-fn domain_x(model: &PlotModel, pt: Pt) -> String {
-    let rect = Rect::new(-PANEL_W / 2., -PANEL_H / 2., PANEL_W, PANEL_H);
-    js_number(compute_bounds(model).x_at(rect, pt))
+/// The panel a click is in, or the nearest, and its frame.
+fn panel_at(model: &PlotModel, pt: Pt) -> (Option<usize>, Rect) {
+    let away = |rect: &Rect| {
+        let dx = (rect.x - pt.x).max(pt.x - rect.x - rect.w).max(0.);
+        let dy = (rect.y - pt.y).max(pt.y - rect.y - rect.h).max(0.);
+        dx.hypot(dy)
+    };
+    let rects = panel_rects(model).into_iter().enumerate();
+    let (ix, rect) = rects
+        .min_by(|(_, a), (_, b)| away(a).total_cmp(&away(b)))
+        .unwrap_or_default();
+    ((!model.panels.is_empty()).then_some(ix), rect)
 }
 
 /// The far end of a secant or area from `at`, before it is set.
@@ -62,7 +65,7 @@ fn beyond(at: &str, reach: f64) -> String {
     exact(fallback(at, 0.) + reach)
 }
 
-fn choice(options: &[(&str, &str)]) -> FieldKind {
+pub(super) fn choice(options: &[(&str, &str)]) -> FieldKind {
     FieldKind::Choice(
         options
             .iter()
@@ -88,7 +91,7 @@ const PLACES: [(&str, &str); 5] = [
     ("right", "Right"),
 ];
 
-fn series_label(index: usize, series: &Series) -> String {
+pub(super) fn series_label(index: usize, series: &Series) -> String {
     if series.source == Source::Function {
         let expr = if series.expr.trim().is_empty() {
             "x"
@@ -97,7 +100,18 @@ fn series_label(index: usize, series: &Series) -> String {
         };
         tf(Key::SeriesFunction, &[("n", &(index + 1)), ("expr", &expr)])
     } else {
-        tf(Key::SeriesN, &[("n", &(index + 1))])
+        let kind = SOURCES.iter().find(|(source, ..)| *source == series.source);
+        let kind = words(kind.map_or("", |(_, _, label)| label));
+        tf(Key::SeriesKind, &[("n", &(index + 1)), ("kind", &kind)])
+    }
+}
+
+/// A shading goes on a series that draws one line; the other annotations on a function.
+fn holds(s: &Series, functions_only: bool) -> bool {
+    match s.source {
+        Source::Function => true,
+        Source::Piecewise | Source::Quiver | Source::Surface => false,
+        _ => !functions_only,
     }
 }
 
@@ -107,7 +121,7 @@ fn curve_choice(model: &PlotModel, functions_only: bool) -> FieldKind {
             .series
             .iter()
             .enumerate()
-            .filter(|(_, s)| !functions_only || s.source == Source::Function)
+            .filter(|(_, s)| holds(s, functions_only))
             .map(|(index, s)| (s.id.clone(), series_label(index, s)))
             .collect(),
     )
@@ -117,7 +131,7 @@ fn first_curve(model: &PlotModel, functions_only: bool) -> String {
     model
         .series
         .iter()
-        .find(|s| !functions_only || s.source == Source::Function)
+        .find(|s| holds(s, functions_only))
         .map_or_else(String::new, |s| s.id.clone())
 }
 
@@ -143,7 +157,12 @@ impl CurveIndex {
     fn of(model: &PlotModel) -> Self {
         Self {
             reach: compute_bounds(model).reach(),
-            ids: model.series.iter().map(|s| s.id.clone()).collect(),
+            ids: model
+                .series
+                .iter()
+                .filter(|s| holds(s, false))
+                .map(|s| s.id.clone())
+                .collect(),
             functions: model
                 .series
                 .iter()
@@ -298,88 +317,74 @@ fn annotation_fields(model: &PlotModel, ann: &Annotation) -> Vec<Field> {
         } else {
             ann.place.as_str()
         };
-        fields.push(annotation_field(
-            "place",
-            "Label goes",
-            choice(&PLACES),
-            place,
-        ));
+        let mut field = annotation_field("place", "Label goes", choice(&PLACES), place);
+        field.fold = Some(annotation_fold(ann));
+        fields.push(field);
     }
-    fields.push(annotation_field(
-        "colour",
-        "Colour",
-        FieldKind::Text,
-        &ann.colour,
-    ));
+    fields.push(form::colour_field(&ann.colour, annotation_fold(ann)));
     fields
 }
 
-/// A series' fields: those its kind is drawn from. The code has the rest (a list of points, a
-/// table's columns, each piece's own formula).
-fn series_fields(series: &Series) -> Vec<Field> {
-    use Source::{Fit, Function, Parametric, Polar, Quiver, Signal, Surface};
-    let formula = matches!(
-        series.source,
-        Function | Parametric | Polar | Quiver | Surface
-    );
-    let range = formula || matches!(series.source, Fit | Signal);
-    let mut fields = vec![
-        Field {
-            id: "expr".into(),
-            label: t(Key::Expression).into(),
-            kind: FieldKind::Text,
-            value: FieldValue::Text(series.expr.clone()),
-            fold: None,
-        },
-        Field {
-            id: "from".into(),
-            label: t(Key::From).into(),
-            kind: FieldKind::Text,
-            value: FieldValue::Text(series.from.clone()),
-            fold: None,
-        },
-        Field {
-            id: "to".into(),
-            label: t(Key::To).into(),
-            kind: FieldKind::Text,
-            value: FieldValue::Text(series.to.clone()),
-            fold: None,
-        },
-        Field {
-            id: "legend".into(),
-            label: t(Key::Legend).into(),
-            kind: FieldKind::Text,
-            value: FieldValue::Text(series.legend.clone()),
-            fold: None,
-        },
-        Field {
-            id: "line".into(),
-            label: t(Key::Line).into(),
-            kind: choice(&[
-                ("solid", "Solid"),
-                ("dashed", "Dashed"),
-                ("dotted", "Dotted"),
-                ("dashdotted", "Dash-dot"),
-                ("none", "None"),
-            ]),
-            value: FieldValue::Text(series.line.clone()),
-            fold: Some(t(Key::Look)),
-        },
-        Field {
-            id: "marks".into(),
-            label: t(Key::ShowMarkers).into(),
-            kind: FieldKind::Toggle,
-            value: FieldValue::On(series.marks),
-            fold: Some(t(Key::Look)),
-        },
-    ];
-    fields.retain(|field| match field.id.as_str() {
-        "expr" => formula,
-        "from" | "to" => range,
-        "marks" => series.source != Quiver,
-        _ => true,
-    });
+fn annotation_fold(ann: &Annotation) -> &'static str {
+    if matches!(ann.kind, AnnotationKind::Point | AnnotationKind::Label) {
+        t(Key::LabelFold)
+    } else {
+        t(Key::Colour)
+    }
+}
+
+fn annotation_hint(model: &PlotModel, ann: &Annotation, field: &str) -> FieldHint {
+    let functions = model.series.iter().any(|s| s.source == Source::Function);
+    let note = match field {
+        "kind" if !functions => t(Key::NoFunctionHint),
+        "to" if ann.kind == AnnotationKind::Area => t(Key::AreaHint),
+        _ => "",
+    };
+    FieldHint {
+        note: note.into(),
+        placeholder: "",
+    }
+}
+
+/// What an id in one plot is.
+enum Part<'a> {
+    Axes,
+    Series(&'a Series),
+    Annotation(&'a Annotation),
+}
+
+fn part<'a>(plot: &'a PlotModel, id: &str) -> Option<Part<'a>> {
+    if id == AXIS {
+        return Some(Part::Axes);
+    }
+    let series = plot.series.iter().find(|s| s.id == id).map(Part::Series);
+    let annotation = || plot.annotations.iter().find(|a| a.id == id);
+    series.or_else(|| annotation().map(Part::Annotation))
+}
+
+fn si_units(drawing: &Drawing) -> bool {
+    drawing.style().get("siUnits") == Some(&Value::Bool(true))
+}
+
+fn set_si_units(drawing: &mut Drawing, value: &FieldValue) -> bool {
+    let FieldValue::On(on) = value else {
+        return false;
+    };
+    let mut style = drawing.style().clone();
+    style.insert("siUnits".into(), Value::Bool(*on));
+    drawing.set_style(style);
+    true
+}
+
+/// Whether the field is one of these and, where it is a choice, the value one of its options.
+fn offered(fields: &[Field], field: &str, value: &FieldValue) -> bool {
     fields
+        .iter()
+        .find(|f| f.id == field)
+        .is_some_and(|f| match &f.kind {
+            FieldKind::Choice(options) => options.iter().any(|(v, _)| *v == value.text()),
+            _ => true,
+        })
 }
 
 impl Studio for Plots {
@@ -468,8 +473,7 @@ impl Studio for Plots {
         if drawing.language() == DiagramLanguage::Typst {
             to_typst(&model, raw).map_err(|err| StudioError::Unsupported(err.to_string()))
         } else {
-            let si = drawing.style().get("siUnits") == Some(&Value::Bool(true));
-            Ok(to_pgfplots(&model, si, raw))
+            Ok(to_pgfplots(&model, si_units(drawing), raw))
         }
     }
 
@@ -560,71 +564,134 @@ impl Studio for Plots {
         })
     }
 
-    fn commands(&self, _: &Drawing, _: &[String]) -> Vec<Command> {
-        Vec::new()
+    fn items(&self, drawing: &Drawing) -> Vec<(String, String)> {
+        let Some(model) = read(drawing) else {
+            return Vec::new();
+        };
+        let mut items = Vec::new();
+        let mut plot = |ix: Option<usize>, plot: &PlotModel| {
+            let named = |name: String| match ix {
+                Some(p) => tf(Key::InPanel, &[("n", &(p + 1)), ("name", &name)]),
+                None => name,
+            };
+            items.push((form::id_in(ix, AXIS), named(t(Key::Axes).into())));
+            for (at, s) in plot.series.iter().enumerate() {
+                items.push((form::id_in(ix, &s.id), named(series_label(at, s))));
+            }
+            for a in &plot.annotations {
+                let kind = KINDS.iter().find(|(k, _)| *k == a.kind.key());
+                let name = format!("{}: {}", words(kind.map_or("", |(_, l)| l)), a.at);
+                items.push((form::id_in(ix, &a.id), named(name)));
+            }
+        };
+        if model.panels.is_empty() {
+            plot(None, &model);
+            return items;
+        }
+        for (ix, panel) in model.panels.iter().enumerate() {
+            plot(Some(ix), panel);
+        }
+        items.insert(0, (String::new(), t(Key::AllPanels).into()));
+        items
     }
 
-    fn run(&self, _: &mut Drawing, _: &[String], _: &str) -> Option<Vec<String>> {
-        None
+    fn commands(&self, drawing: &Drawing, selection: &[String]) -> Vec<Command> {
+        let Some(model) = read(drawing) else {
+            return Vec::new();
+        };
+        let plot = form::panel(&model, form::target(&model, selection));
+        let command = |id: &str, label: Key| Command {
+            id: id.into(),
+            label: t(label).into(),
+            key: None,
+        };
+        let mut commands = Vec::new();
+        if plot.series.len() < MAX_SERIES {
+            commands.push(command("add-series", Key::AddSeries));
+        }
+        commands.push(command("add-annotation", Key::AddAnnotation));
+        commands
+    }
+
+    fn run(
+        &self,
+        drawing: &mut Drawing,
+        selection: &[String],
+        command: &str,
+    ) -> Option<Vec<String>> {
+        let mut model = read(drawing)?;
+        let ix = form::target(&model, selection);
+        let plot = form::panel_mut(&mut model, ix);
+        let id = match command {
+            "add-series" if plot.series.len() < MAX_SERIES => {
+                let id = form::next_id("s", plot.series.iter().map(|s| &s.id));
+                plot.series.push(Series::new(id.clone()));
+                id
+            }
+            "add-annotation" => {
+                let id = form::next_id("a", plot.annotations.iter().map(|a| &a.id));
+                let on = first_curve(plot, true);
+                let bounds = compute_bounds(plot);
+                let at = bounds.one_or_near(false);
+                plot.annotations.push(Annotation {
+                    id: id.clone(),
+                    kind: if on.is_empty() {
+                        AnnotationKind::Line
+                    } else {
+                        AnnotationKind::Point
+                    },
+                    series: on,
+                    to: beyond(&at, bounds.reach()),
+                    at,
+                    ..Annotation::default()
+                });
+                id
+            }
+            _ => return None,
+        };
+        save(drawing, &model);
+        Some(vec![form::id_in(ix, &id)])
     }
 
     fn gesture(&self, drawing: &mut Drawing, gesture: &Gesture) -> Option<Vec<String>> {
         let mut model = read(drawing)?;
-        let ann = match gesture {
-            Gesture::Place { tool, at } => {
-                let kind = match tool.as_str() {
-                    "line" => AnnotationKind::Line,
-                    "tangent" => AnnotationKind::Tangent,
-                    "secant" => AnnotationKind::Secant,
-                    "point" => AnnotationKind::Point,
-                    "label" => AnnotationKind::Label,
-                    "area" => AnnotationKind::Area,
-                    _ => return None,
-                };
-                let x = domain_x(&model, *at);
-                let to = if matches!(kind, AnnotationKind::Area | AnnotationKind::Secant) {
-                    beyond(&x, compute_bounds(&model).reach())
-                } else {
-                    String::new()
-                };
-                Annotation {
-                    id: next_annotation_id(&model),
-                    kind,
-                    series: first_curve(
-                        &model,
-                        !matches!(kind, AnnotationKind::Area | AnnotationKind::Line),
-                    ),
-                    at: x,
-                    to,
-                    text: if kind == AnnotationKind::Label {
-                        "Note".into()
-                    } else {
-                        String::new()
-                    },
-                    ..Annotation::default()
-                }
-            }
+        let (tool, first, last) = match gesture {
+            Gesture::Place { tool, at } => (tool, *at, None),
             Gesture::Draw { tool, points } if points.len() >= 2 => {
-                let kind = match tool.as_str() {
-                    "area" => AnnotationKind::Area,
-                    "secant" => AnnotationKind::Secant,
-                    _ => return None,
-                };
-                Annotation {
-                    id: next_annotation_id(&model),
-                    kind,
-                    series: first_curve(&model, kind != AnnotationKind::Area),
-                    at: domain_x(&model, points[0]),
-                    to: domain_x(&model, points[points.len() - 1]),
-                    ..Annotation::default()
-                }
+                (tool, points[0], points.last().copied())
             }
             _ => return None,
         };
-        let id = ann.id.clone();
-        model.annotations.push(ann);
+        let kind = AnnotationKind::from_key(tool)?;
+        let ranged = matches!(kind, AnnotationKind::Area | AnnotationKind::Secant);
+        if last.is_some() && !ranged {
+            return None;
+        }
+        let (ix, rect) = panel_at(&model, first);
+        let plot = form::panel_mut(&mut model, ix);
+        let at = domain_x(plot, rect, first);
+        let to = match last {
+            Some(last) => domain_x(plot, rect, last),
+            None if ranged => beyond(&at, compute_bounds(plot).reach()),
+            None => String::new(),
+        };
+        let id = form::next_id("a", plot.annotations.iter().map(|a| &a.id));
+        let functions_only = !matches!(kind, AnnotationKind::Area | AnnotationKind::Line);
+        plot.annotations.push(Annotation {
+            id: id.clone(),
+            kind,
+            series: first_curve(plot, functions_only),
+            at,
+            to,
+            text: if kind == AnnotationKind::Label {
+                "Note".into()
+            } else {
+                String::new()
+            },
+            ..Annotation::default()
+        });
         save(drawing, &model);
-        Some(vec![id])
+        Some(vec![form::id_in(ix, &id)])
     }
 
     fn inspector(&self, drawing: &Drawing, selection: &[String]) -> Option<Inspector> {
@@ -632,16 +699,51 @@ impl Studio for Plots {
         let [id] = selection else {
             return None;
         };
-        if let Some(series) = model.series.iter().find(|s| &s.id == id) {
-            return Some(Inspector {
-                title: t(Key::Series).into(),
-                fields: series_fields(series),
-            });
-        }
-        let ann = model.annotations.iter().find(|a| &a.id == id)?;
+        let (ix, id) = form::place(&model, id)?;
+        let plot = form::panel(&model, ix);
+        let (title, fields) = match part(plot, id)? {
+            Part::Axes => {
+                let si = ix.is_none().then(|| si_units(drawing));
+                (Key::Axes, form::axes_fields(plot, si))
+            }
+            Part::Series(s) => (Key::Series, form::series_fields(s, plot)),
+            Part::Annotation(a) => (Key::Annotation, annotation_fields(plot, a)),
+        };
         Some(Inspector {
-            title: t(Key::Annotation).into(),
-            fields: annotation_fields(&model, ann),
+            title: t(title).into(),
+            fields,
+        })
+    }
+
+    fn hint(&self, drawing: &Drawing, selection: &[String], field: &str) -> FieldHint {
+        let Some(model) = read(drawing) else {
+            return FieldHint::default();
+        };
+        let [id] = selection else {
+            return form::axes_hint(field);
+        };
+        let Some((ix, id)) = form::place(&model, id) else {
+            return FieldHint::default();
+        };
+        let plot = form::panel(&model, ix);
+        match part(plot, id) {
+            Some(Part::Series(s)) => form::series_hint(s, plot, field),
+            Some(Part::Annotation(a)) => annotation_hint(plot, a, field),
+            _ => form::axes_hint(field),
+        }
+    }
+
+    fn opens_fold(&self, drawing: &Drawing, selection: &[String]) -> Option<bool> {
+        let model = read(drawing)?;
+        let [id] = selection else {
+            return Some(model.options_expanded());
+        };
+        let (ix, id) = form::place(&model, id)?;
+        let plot = form::panel(&model, ix);
+        Some(match part(plot, id)? {
+            Part::Axes => plot.options_expanded(),
+            Part::Series(s) => s.options_expanded(),
+            Part::Annotation(a) => !(a.colour.is_empty() && a.place.is_empty()),
         })
     }
 
@@ -652,45 +754,39 @@ impl Studio for Plots {
         field: &str,
         value: &FieldValue,
     ) -> bool {
-        let Some(mut model) = read(drawing) else {
+        let (Some(inspector), Some(mut model)) =
+            (self.inspector(drawing, selection), read(drawing))
+        else {
             return false;
         };
-        let [id] = selection else {
+        if !offered(&inspector.fields, field, value) {
             return false;
-        };
-        let curves = CurveIndex::of(&model);
-        let mut changed = false;
-        if let Some(series) = model.series.iter_mut().find(|s| &s.id == id) {
-            match (field, value) {
-                ("expr", FieldValue::Text(v)) => {
-                    series.expr.clone_from(v);
-                    changed = true;
-                }
-                ("from", FieldValue::Text(v)) => {
-                    series.from.clone_from(v);
-                    changed = true;
-                }
-                ("to", FieldValue::Text(v)) => {
-                    series.to.clone_from(v);
-                    changed = true;
-                }
-                ("legend", FieldValue::Text(v)) => {
-                    series.legend.clone_from(v);
-                    changed = true;
-                }
-                ("line", FieldValue::Text(v)) => {
-                    series.line.clone_from(v);
-                    changed = true;
-                }
-                ("marks", FieldValue::On(on)) => {
-                    series.marks = *on;
-                    changed = true;
-                }
-                _ => {}
-            }
-        } else if let Some(ann) = model.annotations.iter_mut().find(|a| &a.id == id) {
-            changed = edit_annotation(ann, field, value, &curves);
         }
+        if field == "siUnits" {
+            return set_si_units(drawing, value);
+        }
+        let Some((ix, id)) = selection.first().and_then(|id| form::place(&model, id)) else {
+            return false;
+        };
+        let plot = form::panel_mut(&mut model, ix);
+        let changed = if id == AXIS {
+            form::set_axes(plot, field, value)
+        } else if let Some(at) = plot.series.iter().position(|s| s.id == id) {
+            if field == "kind" {
+                let kind = value.text();
+                let kind = SOURCES.iter().find(|(_, key, _)| *key == kind);
+                if let Some((kind, ..)) = kind {
+                    plot.series[at] = form::as_kind(&plot.series[at], *kind, plot);
+                }
+                kind.is_some()
+            } else {
+                form::set_series(&mut plot.series[at], field, value)
+            }
+        } else {
+            let curves = CurveIndex::of(plot);
+            let ann = plot.annotations.iter_mut().find(|a| a.id == id);
+            ann.is_some_and(|ann| edit_annotation(ann, field, value, &curves))
+        };
         if changed {
             save(drawing, &model);
         }
@@ -701,69 +797,37 @@ impl Studio for Plots {
         let Some(model) = read(drawing) else {
             return Vec::new();
         };
-        let text = |id: &str, label: &str, val: &str| Field {
-            id: id.into(),
-            label: words(label).into(),
-            kind: FieldKind::Text,
-            value: FieldValue::Text(val.to_owned()),
-            fold: None,
-        };
-        let si = drawing.style().get("siUnits") == Some(&Value::Bool(true));
-        vec![
-            text("title", "Title", &model.title),
-            text("xlabel", "x label", &model.xlabel),
-            text("ylabel", "y label", &model.ylabel),
-            text("xmin", "x min", &model.xmin),
-            text("xmax", "x max", &model.xmax),
-            text("ymin", "y min", &model.ymin),
-            text("ymax", "y max", &model.ymax),
-            Field {
-                id: "grid".into(),
-                label: t(Key::Grid).into(),
-                kind: choice(&[("major", "Major"), ("both", "Both"), ("none", "None")]),
-                value: FieldValue::Text(model.grid.clone()),
-                fold: None,
-            },
-            Field {
-                id: "siUnits".into(),
-                label: t(Key::SiUnits).into(),
-                kind: FieldKind::Toggle,
-                value: FieldValue::On(si),
-                fold: None,
-            },
-        ]
+        let si = si_units(drawing);
+        if model.panels.is_empty() {
+            form::axes_fields(&model, Some(si))
+        } else {
+            form::group_fields(&model, si)
+        }
     }
 
     fn set_style(&self, drawing: &mut Drawing, field: &str, value: &FieldValue) -> bool {
-        if field == "siUnits"
-            && let FieldValue::On(on) = value
-        {
-            let mut style = drawing.style().clone();
-            style.insert("siUnits".into(), Value::Bool(*on));
-            drawing.set_style(style);
-            return true;
+        if !offered(&self.style_fields(drawing), field, value) {
+            return false;
+        }
+        if field == "siUnits" {
+            return set_si_units(drawing, value);
         }
         let Some(mut model) = read(drawing) else {
             return false;
         };
-        let FieldValue::Text(val) = value else {
-            return false;
+        let changed = if field == "groupColumns" {
+            let columns = form::number_of(value).filter(|n| *n >= 1.);
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let columns = columns.map(|n| (n.round() as usize).min(model.panels.len()));
+            model.group_columns = columns.or(model.group_columns);
+            columns.is_some()
+        } else {
+            form::set_axes(&mut model, field, value)
         };
-        match field {
-            "title" => model.title.clone_from(val),
-            "xlabel" => model.xlabel.clone_from(val),
-            "ylabel" => model.ylabel.clone_from(val),
-            "xmin" if val.is_empty() || number(val).is_some() => model.xmin.clone_from(val),
-            "xmax" if val.is_empty() || number(val).is_some() => model.xmax.clone_from(val),
-            "ymin" if val.is_empty() || number(val).is_some() => model.ymin.clone_from(val),
-            "ymax" if val.is_empty() || number(val).is_some() => model.ymax.clone_from(val),
-            "grid" if matches!(val.as_str(), "major" | "both" | "none") => {
-                model.grid.clone_from(val);
-            }
-            _ => return false,
+        if changed {
+            save(drawing, &model);
         }
-        save(drawing, &model);
-        true
+        changed
     }
 
     fn copy(&self, _: &Drawing, _: &[String]) -> Option<Value> {
@@ -778,9 +842,25 @@ impl Studio for Plots {
         let Some(mut model) = read(drawing) else {
             return false;
         };
-        let before = model.annotations.len();
-        model.annotations.retain(|a| !ids.contains(&a.id));
-        if model.annotations.len() == before {
+        let mut changed = false;
+        for id in ids {
+            let Some((ix, id)) = form::place(&model, id) else {
+                continue;
+            };
+            let plot = form::panel_mut(&mut model, ix);
+            let before = plot.series.len() + plot.annotations.len();
+            plot.series.retain(|s| s.id != id);
+            // what hung on a series goes with it; a reference line hangs on none
+            plot.annotations.retain(|a| {
+                let on = |series: &str| a.kind != AnnotationKind::Line && series == id;
+                a.id != id && !on(&a.series) && !on(&a.series2)
+            });
+            for fit in plot.series.iter_mut().filter(|s| s.of == id) {
+                fit.of.clear();
+            }
+            changed |= plot.series.len() + plot.annotations.len() != before;
+        }
+        if !changed {
             return false;
         }
         save(drawing, &model);

@@ -135,6 +135,13 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::FigureReady => "圖片已在「插入圖片」中準備好。",
         Key::NoCaption => "沒有標題",
         Key::ColumnN => "第 {n} 欄",
+        Key::NotAColour => "這不是顏色。請輸入 #1f4e9c、red 之類的名稱，或 blue!15 之類的混色。",
+        Key::AnyColour => "任何顏色",
+        Key::NoColumn => "無",
+        Key::NoDataFiles => "專案中沒有 .csv、.tsv、.dat 或 .txt 檔案。",
+        Key::NoColumns => {
+            "找不到欄位。.csv 以逗號或分號分隔讀取，.tsv 以定位字元分隔，其他檔案以空格分隔。"
+        }
         Key::ChooseTable => "請先選擇一個表格。",
         Key::PlotWaitsForCode => "這個繪圖在程式碼讀回之前無法修改。",
         Key::PlotHandLines => {

@@ -44,6 +44,11 @@ pub mod input {
     pub use gpui_kit::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
 }
 
+/// A colour of any kind: the kit's palette, sliders and hex box behind a swatch.
+pub mod color_picker {
+    pub use gpui_kit::component::color_picker::{ColorPicker, ColorPickerEvent, ColorPickerState};
+}
+
 /// Popup menus: the kit's menu types and triggers, and Spectrum's keyboard-operated `MenuButton`.
 pub mod menu;
 

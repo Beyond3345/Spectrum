@@ -138,6 +138,15 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::FigureReady => "The figure is ready in Insert figure.",
         Key::NoCaption => "No caption",
         Key::ColumnN => "Column {n}",
+        Key::NotAColour => {
+            "Not a colour. Type #1f4e9c, a name such as red, or a mix such as blue!15."
+        }
+        Key::AnyColour => "Any colour",
+        Key::NoColumn => "None",
+        Key::NoDataFiles => "No .csv, .tsv, .dat or .txt files in the project.",
+        Key::NoColumns => {
+            "No columns found. A .csv is read split by commas or semicolons, a .tsv by tabs and other files by spaces."
+        }
         Key::ChooseTable => "Choose a table first.",
         Key::PlotWaitsForCode => "This plot can’t take changes until its code reads back.",
         Key::PlotHandLines => {
