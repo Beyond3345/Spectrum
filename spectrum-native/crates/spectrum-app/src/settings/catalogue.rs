@@ -1577,13 +1577,16 @@ pub fn fields(pane: Pane, locale: Locale) -> Vec<Field> {
                 S::SeMainModel.text(locale),
                 search_model
             ),
-            text!(
-                S::SeEndpoint.text(locale),
-                "",
-                "searchEndpoint",
-                S::SeMainModels.text(locale),
-                search_endpoint
-            ),
+            Field {
+                label: S::SeEndpoint.text(locale),
+                help: "",
+                keys: &["searchEndpoint"],
+                kind: Kind::Text {
+                    get: |s| s.search_endpoint.clone(),
+                    set: |s, v| super::providers::set_search_endpoint(s, &v),
+                    placeholder: S::SeMainModels.text(locale),
+                },
+            },
             secret!(S::SeKey.text(locale), "", "searchApiKey", search_api_key),
         ],
         Pane::Zotero => vec![

@@ -15,6 +15,8 @@ pub enum ModelRole {
     Fast,
     Vision,
     References,
+    /// The model's own web search, and what Research asks a model (2.8's search model).
+    Search,
 }
 
 impl ModelRole {
@@ -22,7 +24,7 @@ impl ModelRole {
     /// model allows, vision at the model's recommended level.
     pub fn effort(self, settings: &AppSettings) -> Effort {
         match self {
-            Self::Main => settings.reasoning_effort.into(),
+            Self::Main | Self::Search => settings.reasoning_effort.into(),
             Self::Fast | Self::References => Effort::Fast,
             Self::Vision => Effort::Default,
         }
@@ -138,6 +140,13 @@ pub fn role_config_refs(settings: &AppSettings, role: ModelRole) -> LlmConfig {
             &s.references_endpoint,
             &s.references_api_key,
             &s.references_model,
+        ),
+        // it has no provider setting: its address says which it is
+        ModelRole::Search => (
+            &String::new(),
+            &s.search_endpoint,
+            &s.search_api_key,
+            &s.search_model,
         ),
     };
     if endpoint.is_empty() {
@@ -292,6 +301,30 @@ mod tests {
             ModelRole::Main.effort(&s2),
             Effort::Level(crate::EffortLevel::Max)
         );
+    }
+
+    #[test]
+    fn the_search_model_is_the_main_one_until_it_is_set() {
+        let mut s = settings();
+        assert_eq!(
+            role_config_refs(&s, ModelRole::Search),
+            role_config_refs(&s, ModelRole::Main)
+        );
+        s.search_model = "claude-haiku-5-5".into();
+        let search = role_config_refs(&s, ModelRole::Search);
+        assert_eq!(
+            (search.endpoint.as_str(), search.model.as_str()),
+            (s.llm_endpoint.as_str(), "claude-haiku-5-5")
+        );
+        assert_eq!(search.api_key, "spectrum-key:main");
+        // on another host: its own key, never the main one's
+        s.search_endpoint = "https://api.openai.com/v1/responses".into();
+        assert_eq!(role_config_refs(&s, ModelRole::Search).api_key, "");
+        s.search_api_key = "spectrum-key:search".into();
+        let search = role_config_refs(&s, ModelRole::Search);
+        assert_eq!(search.endpoint, s.search_endpoint);
+        assert_eq!(search.api_key, "spectrum-key:search");
+        assert_eq!(search.provider, None);
     }
 
     #[test]

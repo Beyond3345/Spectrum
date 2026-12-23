@@ -350,7 +350,7 @@ impl ResearchPanel {
                     resolver: &loaded.resolver,
                     search: loaded.search.as_ref(),
                     zotero: Some(&zotero),
-                    model: loaded.model.as_ref(),
+                    model: loaded.search_model.as_ref(),
                 };
                 search_research(&root, &query, &loaded.keys, services)
                     .await
@@ -760,7 +760,7 @@ impl ResearchPanel {
                 spectrum_references::suggest_citations(
                     &loaded.resolver,
                     loaded.search.as_ref(),
-                    loaded.model.as_ref(),
+                    loaded.search_model.as_ref(),
                     &passage,
                     5,
                 )

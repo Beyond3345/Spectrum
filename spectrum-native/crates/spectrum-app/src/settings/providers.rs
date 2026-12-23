@@ -441,6 +441,23 @@ fn leaves_host(p: Option<&Preset>, from: &str, to: &str) -> bool {
     host_of(to) != from_host || (https(from) && !https(to))
 }
 
+/// The search model's endpoint as typed. Without one it is the main model's, so its key is tied to that.
+pub fn set_search_endpoint(s: &mut AppSettings, value: &str) {
+    let or_main = |e: &str| {
+        let e = if e.trim().is_empty() {
+            &s.llm_endpoint
+        } else {
+            e
+        };
+        e.to_owned()
+    };
+    let (from, to) = (or_main(&s.search_endpoint), or_main(value));
+    if leaves_host(preset_for_endpoint(&from), &from, &to) {
+        s.search_api_key.clear();
+    }
+    value.trim().clone_into(&mut s.search_endpoint);
+}
+
 /// The main model's endpoint as typed: another provider's address switches to that provider.
 fn main_endpoint(s: &mut AppSettings, value: &str) {
     let current = preset_of(s);
@@ -764,6 +781,38 @@ mod tests {
         assert!(is_hidden(&s, "openai", "a"));
         set_hidden(&mut s, "openai", "a", false);
         assert!(s.hidden_models.is_empty());
+    }
+
+    /// settings-13: the search model's key goes only to the host it was entered for.
+    #[test]
+    fn a_new_search_endpoint_never_gets_the_old_ones_key() {
+        let at = |endpoint: &str| AppSettings {
+            llm_endpoint: "https://main.host/v1".into(),
+            search_endpoint: endpoint.into(),
+            search_api_key: "spectrum-key:a".into(),
+            ..AppSettings::default()
+        };
+        let left = |from: &str, to: &str| {
+            let mut s = at(from);
+            set_search_endpoint(&mut s, to);
+            assert_eq!(s.search_endpoint, to);
+            s.search_api_key
+        };
+        for (from, to) in [
+            ("https://a.host/v1", "https://b.host/v1"),
+            ("https://a.host/v1", "http://a.host/v1"),
+            // empty is the main model's
+            ("", "https://b.host/v1"),
+            ("https://a.host/v1", ""),
+        ] {
+            assert_eq!(left(from, to), "", "{from} to {to}");
+        }
+        for (from, to) in [
+            ("https://a.host/v1", "https://a.host/v1/responses"),
+            ("", "https://main.host/v1/responses"),
+        ] {
+            assert_eq!(left(from, to), "spectrum-key:a", "{from} to {to}");
+        }
     }
 
     /// settings-09: a key goes only to the host it was entered for.

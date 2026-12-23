@@ -16,6 +16,9 @@ pub(crate) struct Loaded {
     pub search: Option<SearchConfig>,
     pub keys: ResearchKeys,
     pub model: Option<Model>,
+    /// What sorts Research's results and suggests papers, as in 2.8: the search model, which is the main one
+    /// until it is set.
+    pub search_model: Option<Model>,
 }
 
 /// Blocking: the settings file and the keychain. Without paths (a test), the defaults and no keys.
@@ -27,6 +30,7 @@ pub(crate) fn load(paths: Option<&AppPaths>) -> Loaded {
             search: None,
             keys: ResearchKeys::default(),
             model: None,
+            search_model: None,
         };
     };
     let settings =
@@ -36,13 +40,17 @@ pub(crate) fn load(paths: Option<&AppPaths>) -> Loaded {
         .inspect_err(|err| tracing::warn!(%err, "can't read the search connections' keys"))
         .ok()
         .filter(|c| !c.connections.is_empty());
-    let model = spectrum_ai::role_config(&settings, ModelRole::References, &keys)
-        .ok()
-        .map(|config| Model {
-            client: LlmClient::new(),
-            config,
-        })
-        .filter(Model::configured);
+    let of = |role| {
+        spectrum_ai::role_config(&settings, role, &keys)
+            .ok()
+            .map(|config| Model {
+                client: LlmClient::new(),
+                config,
+            })
+            .filter(Model::configured)
+    };
+    let model = of(ModelRole::References);
+    let search_model = of(ModelRole::Search);
     Loaded {
         resolver: Resolver {
             http: Http::default(),
@@ -51,6 +59,7 @@ pub(crate) fn load(paths: Option<&AppPaths>) -> Loaded {
         keys: ResearchKeys::from_settings(&settings, &keys),
         search,
         model,
+        search_model,
         settings,
     }
 }

@@ -74,8 +74,9 @@ pub struct Connection {
 pub struct SearchConfig {
     pub provider: String,
     pub connections: Vec<Connection>,
-    /// The main model: its provider (which decides the API), its key and its base address. A `llm` connection
-    /// has no key of its own (2.8 sent the main model's config beside the connections).
+    /// The search model, which is the main one until the user sets another: its provider (which decides the
+    /// API), its key and its base address. A `llm` connection has no key of its own (2.8 sent this config
+    /// beside the connections).
     pub model: LlmConfig,
 }
 
@@ -126,7 +127,7 @@ impl SearchConfig {
             });
         }
         // the model's own search goes to the provider the user set up, through the proxy in use
-        let model = spectrum_ai::role_config(settings, ModelRole::Main, keys)
+        let model = spectrum_ai::role_config(settings, ModelRole::Search, keys)
             .inspect_err(|err| tracing::warn!(%err, "can't read the search model's key"))
             .unwrap_or_default();
         Ok(Self {
@@ -812,6 +813,14 @@ mod tests {
         assert_eq!(config.model.api_key, "sk-main-123456");
         assert_eq!(config.model.model, "gpt-5");
         assert_eq!(config.model.provider.as_deref(), Some("openai"));
+        // a search model of the user's own takes its place
+        let own = AppSettings {
+            search_model: "gpt-5-mini".into(),
+            ..settings
+        };
+        let searching = SearchConfig::from_settings(&own, &KeyStore::new(Fake::default())).unwrap();
+        assert_eq!(searching.model.model, "gpt-5-mini");
+        assert_eq!(searching.model.api_key, "sk-main-123456");
         assert!(
             config
                 .redact("the key sk-main-123456 was refused")
