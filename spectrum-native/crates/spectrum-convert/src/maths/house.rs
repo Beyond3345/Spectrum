@@ -147,9 +147,40 @@ const NOTHING: TypstToken = TypstToken::new(Symbol, "\"\"");
 /// TeX maths as Typst maths that compiles and keeps its value; None where tex2typst throws. A
 /// command nothing here knows is printed as a word, and named in `unknown`.
 pub(crate) fn house_maths(tex: &str, unknown: &mut Vec<String>) -> Option<String> {
-    let mut tree = macros::expand_predefined_macros(parser::parse_tex(tex)?)?;
+    // tex2typst halves a character past U+FFFF, such as the letter 𝑥, so a private one stands in
+    let mut wide: Vec<char> = Vec::new();
+    let tex: String = tex
+        .chars()
+        .map(|c| {
+            if c.len_utf16() == 1 {
+                return c;
+            }
+            let n = wide.iter().position(|w| *w == c).unwrap_or_else(|| {
+                wide.push(c);
+                wide.len() - 1
+            });
+            stand_in(n).unwrap_or(c)
+        })
+        .collect();
+    let mut tree = macros::expand_predefined_macros(parser::parse_tex(&tex)?)?;
     name_unknown(&mut tree, unknown);
-    writer::write(&tidy(convert::convert(&tree)?, false))
+    let written = writer::write(&tidy(convert::convert(&tree)?, false))?;
+    Some(
+        written
+            .chars()
+            .map(|c| {
+                let n = (c as usize).checked_sub(STAND_INS as usize);
+                n.and_then(|n| wide.get(n).copied()).unwrap_or(c)
+            })
+            .collect(),
+    )
+}
+
+const STAND_INS: char = '\u{E000}';
+
+fn stand_in(n: usize) -> Option<char> {
+    let n = u32::try_from(n).ok().filter(|n| *n < 0x1900)?;
+    char::from_u32(STAND_INS as u32 + n)
 }
 
 fn is_known(name: &str) -> bool {

@@ -9,8 +9,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use regex::Regex;
 use serde_json::Value;
 
+use super::notes::Note;
 use crate::js::regex;
 use crate::latex_read::{line_at, without_comments};
+use crate::tex::safe_join;
 
 /// The record a conversion from `from` ("latex" or "typst") left in the project at root, which a
 /// conversion back reads to restore what the other language has no words for. None when there is
@@ -148,6 +150,34 @@ pub(crate) fn bib_keys(text: &str) -> Vec<String> {
             )
         })
         .map(|m| m[2].to_owned())
+        .collect()
+}
+
+/// Copies files the new project keeps, and notes each one that couldn't be.
+pub(crate) fn copy_files<'a>(
+    root: &Path,
+    staging: &Path,
+    files: impl IntoIterator<Item = &'a String>,
+) -> Vec<Note> {
+    let copy = |rel: &str| {
+        let outside = || std::io::Error::from(std::io::ErrorKind::InvalidInput);
+        let from = safe_join(root, rel).ok_or_else(outside)?;
+        let to = safe_join(staging, rel).ok_or_else(outside)?;
+        if let Some(dir) = to.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        std::fs::copy(from, to)
+    };
+    files
+        .into_iter()
+        .filter_map(|rel| {
+            let error = copy(rel).err()?;
+            Some(Note::new(
+                rel,
+                None,
+                format!("Spectrum couldn’t copy this file to the new project: {error}."),
+            ))
+        })
         .collect()
 }
 

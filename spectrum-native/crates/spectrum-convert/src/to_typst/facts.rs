@@ -14,6 +14,21 @@ pub(crate) struct TheoremStyle {
     pub display: String,
     /// plain, definition or remark.
     pub style: String,
+    /// `\newtheorem*`: no number.
+    pub starred: bool,
+}
+
+/// A theorem-like environment's function in Typst: its name, but for characters a Typst name
+/// can't have, `theorem*` or `thm:main`.
+pub(crate) fn theorem_function(name: &str) -> String {
+    let named = name
+        .replace('*', "-star")
+        .replace(|c: char| !c.is_alphanumeric() && c != '-' && c != '_', "-");
+    if named.starts_with(char::is_alphabetic) {
+        named
+    } else {
+        format!("env-{named}")
+    }
 }
 
 /// A colour the document defines with `\definecolor`.
@@ -201,6 +216,7 @@ fn theorems(text: &str) -> Vec<(String, TheoremStyle)> {
             } else {
                 "plain".to_owned()
             },
+            starred: opt(&m, 2).is_some_and(|star| !star.is_empty()),
         };
         let name = trim(parsed.get(0)).to_owned();
         match found.iter_mut().find(|(n, _)| *n == name) {

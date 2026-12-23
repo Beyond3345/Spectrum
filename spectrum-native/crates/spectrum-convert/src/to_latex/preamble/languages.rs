@@ -1,12 +1,14 @@
 //! The document's language in the preamble: babel's name for it, and ctex with a font for Chinese,
 //! Japanese or Korean text, which the LaTeX engines have none for by themselves.
 
+use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
 use regex::Regex;
 
 use super::super::jsre::re;
 use super::commented;
+use crate::latex_read::literals;
 
 /// babel's name for a language and region, where every engine can write it with the house fonts.
 pub(super) fn babel(lang: &str) -> Option<&'static str> {
@@ -41,6 +43,12 @@ pub(super) fn babel(lang: &str) -> Option<&'static str> {
         "sl" => "slovene",
         "sv" => "swedish",
         "tr" => "turkish",
+        // with the fonts of `font_lines`
+        "be" => "belarusian",
+        "bg" => "bulgarian",
+        "el" => "greek",
+        "ru" => "russian",
+        "uk" => "ukrainian",
         _ => return None,
     })
 }
@@ -72,6 +80,181 @@ pub(crate) fn cjk_in(text: &str, lang: &str) -> Option<Cjk> {
         traditional_font: all_traditional,
         korean: KOREAN.is_match(&text),
     })
+}
+
+/// The words biblatex-apa has to be given for a babel language it stops at.
+pub(super) fn apa_words(babel: &str) -> Option<&'static str> {
+    match babel {
+        "australian" => Some("british"),
+        "magyar" => Some("hungarian"),
+        "belarusian" | "bulgarian" | "croatian" | "indonesian" | "polish" | "slovak"
+        | "ukrainian" => Some("english"),
+        _ => None,
+    }
+}
+
+/// The alphabets the house fonts have no letters for, and the letters in the document's code.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Letters {
+    pub cyrillic: bool,
+    pub greek: bool,
+    pub in_code: BTreeSet<char>,
+}
+
+/// Which of them the LaTeX has.
+pub(crate) fn letters_in(text: &str) -> Letters {
+    static COMMENT: LazyLock<Regex> = LazyLock::new(|| re(r"(?m)(^|[^\\])%.*$"));
+    static CYRILLIC: LazyLock<Regex> = LazyLock::new(|| re(r"\p{Cyrillic}"));
+    static GREEK: LazyLock<Regex> = LazyLock::new(|| re(r"\p{Greek}"));
+    let in_code: BTreeSet<char> = literals(text)
+        .into_iter()
+        .map(|(start, end)| &text[start..end])
+        .filter(|code| code.starts_with("\\lstinline") || code.starts_with("\\begin{lstlisting}"))
+        .flat_map(str::chars)
+        .filter(|c| !c.is_ascii())
+        .collect();
+    let of = |script: &Regex| {
+        script.is_match(&COMMENT.replace_all(text, "$1"))
+            || in_code
+                .iter()
+                .any(|c| script.is_match(c.encode_utf8(&mut [0; 4])))
+    };
+    Letters {
+        cyrillic: of(&CYRILLIC),
+        greek: of(&GREEK),
+        in_code,
+    }
+}
+
+/// The fonts for pdfLaTeX, and for the Unicode engines where Latin Modern has not the letters.
+pub(super) fn font_lines(letters: &Letters, lang: &str) -> Vec<String> {
+    let Letters {
+        cyrillic, greek, ..
+    } = *letters;
+    let encodings = match (cyrillic, greek) {
+        (false, false) => "T1",
+        (true, false) => "T1,T2A",
+        (false, true) => "LGR,T1",
+        (true, true) => "LGR,T1,T2A",
+    };
+    let mut lines = vec![
+        commented("\\usepackage{iftex}", "tells which TeX engine is running"),
+        commented("\\ifPDFTeX", "for pdfLaTeX only:"),
+        commented(
+            &format!("  \\usepackage[{encodings}]{{fontenc}}"),
+            "proper accented letters, and text that copies cleanly from the PDF",
+        ),
+    ];
+    if greek {
+        lines.push(commented(
+            "  \\usepackage{textalpha}",
+            "Greek letters among others",
+        ));
+        if lang == "greek" {
+            lines.push(commented(
+                "  \\AtBeginDocument{\\addto\\extrasgreek{\\latintext}\\latintext}",
+                "babel's Greek would turn Latin letters Greek",
+            ));
+        }
+    }
+    if !cyrillic {
+        // which has no Cyrillic: the default font does
+        lines.push(commented(
+            "  \\usepackage{lmodern}",
+            "Latin Modern, a crisp scalable version of the default font",
+        ));
+    }
+    if cyrillic || greek {
+        lines.push(commented(
+            "\\else",
+            "XeLaTeX, LuaLaTeX and Tectonic: a font with these letters",
+        ));
+        lines.push("  \\usepackage{fontspec}".to_owned());
+        for (family, [upright, bold, italic, both]) in [
+            ("main", ["rm", "bx", "ti", "bi"]),
+            ("sans", ["ss", "sx", "si", "so"]),
+            ("mono", ["tt", "tb", "it", "tx"]),
+        ] {
+            lines.push(format!(
+                "  \\set{family}font{{cmun}}[Extension=.otf,UprightFont=*{upright},BoldFont=*{bold},ItalicFont=*{italic},BoldItalicFont=*{both}]"
+            ));
+        }
+        lines.push("\\fi".to_owned());
+    } else {
+        lines.push(commented(
+            "\\fi",
+            "XeLaTeX, LuaLaTeX and Tectonic already use Unicode fonts",
+        ));
+    }
+    lines
+}
+
+/// Signs of code that a typewriter font lacks, printed in maths.
+const SIGNS: [(char, &str); 20] = [
+    ('≤', "\\leq"),
+    ('≥', "\\geq"),
+    ('≠', "\\neq"),
+    ('≈', "\\approx"),
+    ('≡', "\\equiv"),
+    ('−', "-"),
+    ('∞', "\\infty"),
+    ('∈', "\\in"),
+    ('∉', "\\notin"),
+    ('∀', "\\forall"),
+    ('∃', "\\exists"),
+    ('∧', "\\wedge"),
+    ('∨', "\\vee"),
+    ('∪', "\\cup"),
+    ('∩', "\\cap"),
+    ('⇒', "\\Rightarrow"),
+    ('⇐', "\\Leftarrow"),
+    ('↔', "\\leftrightarrow"),
+    ('∑', "\\sum"),
+    ('✓', "\\checkmark"),
+];
+
+/// listings reads bytes under pdfLaTeX and mixes letters up elsewhere, so each letter of the code
+/// beyond ASCII is named to it.
+pub(super) fn code_letters(letters: &Letters) -> Vec<String> {
+    if letters.in_code.is_empty() {
+        return Vec::new();
+    }
+    let named: String = letters
+        .in_code
+        .iter()
+        .map(|c| match SIGNS.iter().find(|(sign, _)| sign == c) {
+            Some((_, latex)) => format!("{{{c}}}{{{{${latex}$}}}}1"),
+            None => format!("{{{c}}}{{{{\\codeletter{{{c}}}}}}}1"),
+        })
+        .collect();
+    let wide: String = letters.in_code.iter().filter(|c| **c > 'ÿ').collect();
+    vec![
+        "% The letters in the code that aren't plain ASCII, which listings has to be told of".to_owned(),
+        "\\ifPDFTeX".to_owned(),
+        "  \\newcommand{\\codeletter}[1]{\\ifcsname u8:\\detokenize{#1}\\endcsname\\csname u8:\\detokenize{#1}\\endcsname\\else?\\fi}".to_owned(),
+        "\\else".to_owned(),
+        "  \\newcommand{\\codeletter}[1]{#1}".to_owned(),
+        // listings only knows its own list of letters, up to ÿ
+        format!("  \\makeatletter\\def\\codeletters#1#2#3\\codeletters{{\\def\\lst@DefEC{{#1#2{wide}#3}}}}\\expandafter\\codeletters\\lst@DefEC\\codeletters\\makeatother"),
+        "\\fi".to_owned(),
+        format!("\\lstset{{literate={named}}}"),
+    ]
+}
+
+/// The letters of the code pdfLaTeX has nothing for, which it prints as `?`.
+pub(crate) fn no_code_letter(letters: &Letters) -> String {
+    static KNOWN: LazyLock<Regex> = LazyLock::new(|| {
+        re(
+            r"^[\u{A0}-\u{17F}\u{218}-\u{21B}\u{400}-\u{45F}\u{490}\u{491}\p{Greek}–—‘’‚“”„†‡•…‰‹›€№™←↑→↓√]$",
+        )
+    });
+    letters
+        .in_code
+        .iter()
+        .filter(|c| {
+            !KNOWN.is_match(c.encode_utf8(&mut [0; 4])) && SIGNS.iter().all(|(sign, _)| sign != *c)
+        })
+        .collect()
 }
 
 /// ctex, with the font Spectrum brings to every compile, else TeX's own.

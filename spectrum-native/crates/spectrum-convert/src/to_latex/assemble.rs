@@ -8,7 +8,8 @@ use regex::{Captures, Regex};
 use super::inline_code::inline_code;
 use super::jsre::re;
 use super::regions::region;
-use super::state::{Ctx, Kind, State};
+use super::state::{Ctx, Kind, State, typst_path};
+use crate::floats::graphics_path;
 use crate::js::{is_space, trim};
 
 /// One file's LaTeX being put together: pandoc's pieces, by number, with the file's pre-pass and
@@ -18,6 +19,10 @@ pub(super) struct Assembler<'a> {
     pub st: &'a State,
     pub ctx: &'a mut Ctx,
 }
+
+static PICTURE: LazyLock<Regex> =
+    LazyLock::new(|| re(r"(\\includegraphics\[[^\]]*keepaspectratio\])\{([^{}]+)\}"));
+static ESCAPED: LazyLock<Regex> = LazyLock::new(|| re(r"\\([%#&_$])"));
 
 const START: &str = "SPXPIECESTART";
 const END: &str = "SPXPIECEEND";
@@ -82,6 +87,7 @@ fn take_pieces(latex: &str) -> (Vec<Option<String>>, String) {
     (pieces, text)
 }
 
+static ENDS_WORD: LazyLock<Regex> = LazyLock::new(|| re(r"\\[A-Za-z]+$"));
 static TEXT_SPACES: LazyLock<Regex> =
     LazyLock::new(|| re(r"\\text\{\s+([^{}]*?)\s*\}|\\text\{([^{}]*?)\s+\}"));
 static LEFT_DOT: LazyLock<Regex> = LazyLock::new(|| re(r"\\left\.\s*\\left"));
@@ -133,6 +139,11 @@ fn tidy(latex: &str) -> String {
     let out = LEFT_DOT.replace_all(&out, "\\bigl");
     let out = RIGHT_DOT.replace_all(&out, |m: &Captures<'_>| format!("\\bigr{}", &m[1]));
     let out = out.replace('≕', "\\eqqcolon ");
+    // a picture of no size outside a figure, as wide as one in a figure
+    let out = out.replace(
+        "\\pandocbounded{\\includegraphics[keepaspectratio]",
+        "{\\includegraphics[width=0.75\\linewidth]",
+    );
     let out = items_on_their_lines(&out);
     let out = ITEM.replace_all(&out, "  \\item");
     URL_END
@@ -211,9 +222,16 @@ impl Assembler<'_> {
             out = INLINE_TOKEN
                 .replace_all(&out, |m: &Captures<'_>| {
                     let n = m.get(1).or(m.get(2)).or(m.get(3));
-                    n.and_then(|n| n.as_str().parse::<usize>().ok())
+                    let mut latex = n
+                        .and_then(|n| n.as_str().parse::<usize>().ok())
                         .and_then(|n| self.st.inlines.get(n).cloned())
-                        .unwrap_or_else(|| "undefined".to_owned())
+                        .unwrap_or_else(|| "undefined".to_owned());
+                    // a letter after a command would be read as more of its name
+                    let next = m.get(0).and_then(|whole| out[whole.end()..].chars().next());
+                    if next.is_some_and(|c| c.is_ascii_alphabetic()) && ENDS_WORD.is_match(&latex) {
+                        latex.push_str("{}");
+                    }
+                    latex
                 })
                 .into_owned();
         }
@@ -224,12 +242,27 @@ impl Assembler<'_> {
 /// The file's LaTeX: pandoc's text with the pieces taken out, each block in its token's place,
 /// each inline token's LaTeX in its place.
 pub(crate) fn assemble_latex(latex: &str, st: &State, ctx: &mut Ctx) -> String {
-    let (pieces, text) = take_pieces(&tidy(latex));
+    // pandoc's pictures, those of no figure: named from the project's folder, and without the
+    // escapes of text, which \includegraphics can't read
+    let latex = PICTURE.replace_all(latex, |m: &Captures<'_>| {
+        let path = typst_path(&ESCAPED.replace_all(&m[2], "$1"), &st.file);
+        format!("{}{{{}}}", &m[1], graphics_path(&path))
+    });
+    let (pieces, text) = take_pieces(&tidy(&latex));
     let mut a = Assembler { pieces, st, ctx };
     // the title block's text, which \maketitle and the preamble print
     if let Some(title) = st.title_piece {
         let title = a.piece_text(Some(title));
         a.ctx.title_latex = Some(title);
+    }
+    let edge = |edge: Option<(char, usize)>, a: &mut Assembler<'_>| {
+        let (side, piece) = edge?;
+        let text = a.piece_text(Some(piece));
+        Some((side, a.inlines(&text).replace('\n', " ")))
+    };
+    if st.header_piece.is_some() || st.footer_piece.is_some() {
+        a.ctx.header_latex = edge(st.header_piece, &mut a);
+        a.ctx.footer_latex = edge(st.footer_piece, &mut a);
     }
     let out = a.resolve(&text);
     let out = a.inlines(&out);

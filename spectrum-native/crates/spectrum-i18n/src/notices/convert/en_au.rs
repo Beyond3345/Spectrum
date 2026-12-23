@@ -20,6 +20,7 @@ pub(super) fn text(key: Key) -> &'static str {
         }
         Key::PandocCouldntRead => "pandoc couldn’t read the document.",
         Key::PandocCouldntReadWhy => "pandoc couldn’t read the document: {why}",
+        Key::PandocCouldntReadFile => "pandoc couldn’t read “{file}”: {why}",
         Key::TypstMissing => "Typst isn’t available in this copy of Spectrum.",
         Key::NoBegin => {
             "“{file}” has no \\begin{document}, so it isn’t a LaTeX document Spectrum can convert."

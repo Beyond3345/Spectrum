@@ -3,6 +3,7 @@
 //! It reads a `.typ` file exactly as Typst does, packages, semicolons and all, without evaluating
 //! anything. Spans are byte offsets.
 
+use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::sync::Arc;
 
@@ -35,14 +36,6 @@ impl Node {
 
     pub(crate) fn is(&self, kind: SyntaxKind) -> bool {
         self.kind == kind
-    }
-
-    /// This node's place among its parent's children.
-    pub(crate) fn index_in(&self, parent: &Node) -> Option<usize> {
-        parent
-            .children
-            .iter()
-            .position(|c| c.start == self.start && c.end == self.end && c.kind == self.kind)
     }
 }
 
@@ -303,27 +296,30 @@ fn walk<'a>(
 /// The end (just past) of the expression embedded at the `#` at i in a Typst file's text, as
 /// Typst's parser reads it, with the `;` that ends it; i + 1 when none starts there.
 pub(crate) fn expression_end(source: &str, i: usize) -> usize {
-    expression_end_in(&parse_typst(source), i)
+    expression_ends(&parse_typst(source))
+        .get(&i)
+        .copied()
+        .unwrap_or(i + 1)
 }
 
-/// [`expression_end`] in a tree already parsed.
-pub(crate) fn expression_end_in(root: &Node, i: usize) -> usize {
-    let mut end = i + 1;
-    find_all(root, &mut |n, parent| {
-        if n.kind == SyntaxKind::Hash
-            && n.start == i
-            && let Some(parent) = parent
-            && let Some(k) = n.index_in(parent)
-            && let Some(next) = parent.children.get(k + 1)
-        {
-            end = match parent.children.get(k + 2) {
-                Some(semi) if semi.kind == SyntaxKind::Semicolon => semi.end,
-                _ => next.end,
-            };
+/// [`expression_end`] of every `#` in a tree, by where the `#` is.
+pub(crate) fn expression_ends(root: &Node) -> HashMap<usize, usize> {
+    let mut ends = HashMap::new();
+    find_all(root, &mut |parent, _| {
+        for (k, n) in parent.children.iter().enumerate() {
+            if n.kind == SyntaxKind::Hash
+                && let Some(next) = parent.children.get(k + 1)
+            {
+                let end = match parent.children.get(k + 2) {
+                    Some(semi) if semi.kind == SyntaxKind::Semicolon => semi.end,
+                    _ => next.end,
+                };
+                ends.insert(n.start, end);
+            }
         }
         false
     });
-    end
+    ends
 }
 
 /// What a Typst file names and brings in.
@@ -341,13 +337,14 @@ pub(crate) struct Uses {
     pub includes: Vec<String>,
     /// The local files it `#import`s, as written.
     pub imports: Vec<String>,
-    /// Its bibliography's file and style.
+    /// Its bibliography's files and style.
     pub bibliography: Option<Bibliography>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Bibliography {
-    pub path: Option<String>,
+    /// As written; none when it isn't text, such as a variable's name.
+    pub paths: Vec<String>,
     pub style: Option<String>,
 }
 
@@ -408,7 +405,14 @@ pub(crate) fn typst_uses(source: &str) -> Uses {
             .iter()
             .find(|c| c.name.as_deref() == Some("bibliography"))
             .map(|c| Bibliography {
-                path: string_of(c.positional(0)),
+                paths: match c.positional(0) {
+                    Some(files) if files.is(SyntaxKind::Array) => files
+                        .children
+                        .iter()
+                        .filter_map(|n| string_of(Some(n)))
+                        .collect(),
+                    file => string_of(file).into_iter().collect(),
+                },
                 style: string_of(c.named("style")),
             }),
     }
@@ -469,7 +473,7 @@ mod tests {
         assert_eq!(
             uses.bibliography,
             Some(Bibliography {
-                path: Some("refs.bib".into()),
+                paths: vec!["refs.bib".into()],
                 style: Some("apa".into())
             })
         );

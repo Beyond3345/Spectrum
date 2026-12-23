@@ -8,7 +8,7 @@ use std::path::Path;
 use serde_json::Value;
 
 use crate::js::trim;
-use crate::latex_read::{floor_char, without_comments};
+use crate::latex_read::{floor_char, mask_comments};
 use crate::tex::{basename, join, normalize, read_rel};
 use crate::to_typst::re::{all, exec, g, js, opt, re, replace, replace_first, slice, span, test};
 use crate::to_typst::{Drawn, Facts};
@@ -22,8 +22,7 @@ pub(super) fn preamble_with_inputs(
 ) -> String {
     let mut out = String::new();
     let mut last = 0;
-    // 2.8 read each \input's place in the preamble without its comments, and so do we
-    for m in all(re!(r"\\input\s*\{([^}]+)\}"), &without_comments(preamble)) {
+    for m in all(re!(r"\\input\s*\{([^}]+)\}"), &mask_comments(preamble)) {
         let (start, end) = span(&m);
         let name = trim(g(&m, 1));
         let name = if test(re!(r"\.\w+$"), name) {

@@ -2,14 +2,15 @@
 //! as a block or a token, the document's own functions are expanded, rules and comments are taken
 //! out, and everything else stays as written.
 
+use std::borrow::Cow;
 use std::fmt::Write as _;
 use std::sync::LazyLock;
 
 use regex::Regex;
 
 use super::embedded::embedded;
-use super::facts::{is_statement, set_rule};
-use super::figures::listing;
+use super::facts::{PAGE_NUMBER, edge_markup, is_statement, set_rule};
+use super::figures::{listing, raw_parts};
 use super::inline::maths;
 use super::jsre::re;
 use super::state::{Block, Ctx, Kind, Paragraph, State};
@@ -17,7 +18,7 @@ use super::units::units;
 use crate::js::trim;
 use crate::latex_read::escape_tex_text;
 use crate::typst_read::{
-    Node, SyntaxKind, find_all, label_name, markup_of, markup_text, parse_typst,
+    Node, SyntaxKind, call_of, find_all, label_name, markup_of, markup_text, parse_typst,
 };
 
 /// One Typst file made ready for pandoc.
@@ -92,6 +93,10 @@ pub(crate) fn prepare_typst(source: &str, ctx: &mut Ctx, file: &str) -> Prepared
     {
         st.title_piece = Some(piece(&mut st, ctx, PieceOf::Text(&title)));
     }
+    if st.file == ctx.main {
+        st.header_piece = page_edge(ctx.facts.header.clone().as_ref(), &mut st, ctx);
+        st.footer_piece = page_edge(ctx.facts.footer.clone().as_ref(), &mut st, ctx);
+    }
     let mut input = body;
     input.push('\n');
     for (n, markup) in st.pieces.iter().enumerate() {
@@ -101,6 +106,30 @@ pub(crate) fn prepare_typst(source: &str, ctx: &mut Ctx, file: &str) -> Prepared
         );
     }
     Prepared { input, state: st }
+}
+
+/// A page's header or footer as a piece, its page number LaTeX's, and where it stands.
+fn page_edge(edge: Option<&Node>, st: &mut State, ctx: &mut Ctx) -> Option<(char, usize)> {
+    let text = edge_markup(edge?)?;
+    let root = parse_typst(trim(&text));
+    let aligned = match &root.children[..] {
+        [hash, call] if hash.is(SyntaxKind::Hash) => call_of(Some(call))
+            .filter(|c| c.name.as_deref() == Some("align"))
+            .and_then(|c| {
+                let inside = c.bodies.first().copied().or(c.positional(1))?;
+                let side = match c.positional(0)?.text() {
+                    side if side.contains("right") || side.contains("end") => 'R',
+                    side if side.contains("center") => 'C',
+                    _ => 'L',
+                };
+                Some((side, edge_markup(inside)?))
+            }),
+        _ => None,
+    };
+    let (side, text) = aligned.unwrap_or(('L', text));
+    let number = st.inline("\\thepage");
+    let text = PAGE_NUMBER.replace_all(trim(&text), number.as_str());
+    Some((side, piece(st, ctx, PieceOf::Text(&text))))
 }
 
 /// A piece of markup pandoc writes on its own, which its construct puts in its place: its number.
@@ -240,6 +269,17 @@ pub(crate) fn line_end(node: &Node) -> bool {
     }
 }
 
+/// Code in its line, with one backtick at each end, or as LaTeX when a backtick is in it.
+fn code_in_line(raw: &Node, st: &mut State) -> String {
+    let (_, code) = raw_parts(raw);
+    if code.contains('`') {
+        let code = escape_tex_text(&code).replace('`', "\\textasciigrave{}");
+        st.inline(format!("\\texttt{{{code}}}"))
+    } else {
+        format!("`{code}`")
+    }
+}
+
 /// Markup nodes as pandoc's input: each house construct held as a block or a token, the
 /// document's own functions expanded, rules and comments taken out, everything else as written.
 /// top: a file's own markup, where the statements before its first text are the preamble's facts.
@@ -295,6 +335,7 @@ pub(crate) fn emit(markup: &[Node], st: &mut State, ctx: &mut Ctx, top: bool) ->
                     out.push_str(&st.inline_block(Block {
                         kind: Kind::Equation {
                             numbered,
+                            tag: None,
                             maths,
                             aligned: is_aligned(node.text()),
                         },
@@ -313,6 +354,10 @@ pub(crate) fn emit(markup: &[Node], st: &mut State, ctx: &mut Ctx, top: bool) ->
                 if let Some(kind) = listing(&nodes[i], None, ctx) {
                     out.push_str(&st.inline_block(kind));
                 }
+            }
+            // code in its line with more backticks than one, which pandoc takes for a block
+            SyntaxKind::Raw if nodes[i].text().starts_with("```") => {
+                out.push_str(&code_in_line(&nodes[i], st));
             }
             SyntaxKind::Ref => {
                 let (run, and, next) = reference_run(&nodes, i);
@@ -432,14 +477,13 @@ fn reference_run(nodes: &[Node], i: usize) -> (Vec<&Node>, bool, usize) {
 fn references(run: &[&Node], and: bool, st: &mut State, ctx: &mut Ctx) -> String {
     struct Part<'a> {
         name: &'a str,
-        supplement: Option<&'a str>,
+        supplement: Option<&'a Node>,
     }
     let parts: Vec<Part<'_>> = run
         .iter()
         .map(|r| Part {
             name: r.children.first().map_or("", |m| &m.text()[1..]),
-            supplement: markup_of(r.children.iter().find(|c| c.is(SyntaxKind::ContentBlock)))
-                .map(Node::text),
+            supplement: r.children.iter().find(|c| c.is(SyntaxKind::ContentBlock)),
         })
         .collect();
     let names = |list: &[&Part<'_>]| list.iter().map(|p| p.name).collect::<Vec<_>>().join(",");
@@ -450,12 +494,6 @@ fn references(run: &[&Node], and: bool, st: &mut State, ctx: &mut Ctx) -> String
             names(&parts.iter().collect::<Vec<_>>())
         ));
     }
-    let supplement = |p: &Part<'_>| {
-        p.supplement
-            .filter(|s| !s.is_empty())
-            .map(|s| format!("[{s}]"))
-            .unwrap_or_default()
-    };
     if !known.iter().any(|k| *k) && !and {
         let cited: Vec<&Part<'_>> = parts
             .iter()
@@ -482,30 +520,78 @@ fn references(run: &[&Node], and: bool, st: &mut State, ctx: &mut Ctx) -> String
             return String::new();
         }
         // each source with its own page
-        if cited.len() > 1 && cited.iter().any(|p| !supplement(p).is_empty()) {
-            let sources: Vec<String> = cited
-                .iter()
-                .map(|p| format!("{}{{{}}}", supplement(p), p.name))
-                .collect();
-            return st.inline(format!("\\parencites{}", sources.concat()));
+        let paged = |p: &&Part<'_>| p.supplement.is_some_and(|s| s.text() != "[]");
+        if cited.len() > 1 && cited.iter().any(paged) {
+            let sources: Vec<_> = cited.iter().map(|p| (p.supplement, p.name)).collect();
+            return citation("\\parencites", &sources, st, ctx);
         }
-        let page = supplement(cited[0]);
-        return st.inline(format!("\\parencite{page}{{{}}}", names(&cited)));
+        let keys = names(&cited);
+        return citation("\\parencite", &[(cited[0].supplement, &keys)], st, ctx);
     }
     // a run of both goes one at a time
+    let first = st.inlines.len();
     let each: Vec<String> = parts
         .iter()
         .zip(&known)
         .map(|(p, known)| {
             if *known {
-                return format!("\\cref{{{}}}", p.name);
+                return st.inline(format!("\\cref{{{}}}", p.name));
             }
             if !ctx.bib_keys.contains(p.name) {
-                return escape_tex_text(p.name);
+                return st.inline(escape_tex_text(p.name));
             }
             ctx.cites_out.push(p.name.to_owned());
-            format!("\\parencite{}{{{}}}", supplement(p), p.name)
+            citation("\\parencite", &[(p.supplement, p.name)], st, ctx)
         })
         .collect();
-    st.inline(each.join(if and { " and " } else { " " }))
+    let between = if and { " and " } else { " " };
+    // one token, but where a page is pandoc's to write
+    if st.inlines.len() == first + parts.len() {
+        let run = st.inlines.split_off(first).join(between);
+        return st.inline(run);
+    }
+    each.join(between)
+}
+
+/// A citation as pandoc's input: the command and its keys as tokens, each source's page between
+/// them as markup, so pandoc writes what TeX would read as code (`&`, `%`).
+pub(crate) fn citation(
+    command: &str,
+    sources: &[(Option<&Node>, &str)],
+    st: &mut State,
+    ctx: &mut Ctx,
+) -> String {
+    let mut out = String::new();
+    let mut latex = command.to_owned();
+    for (page, key) in sources {
+        let page = page.and_then(|p| markup_text(Some(p))).unwrap_or_default();
+        let page = trim(&page);
+        let plain = |c: char| c.is_alphanumeric() || " .,:;()~-–".contains(c);
+        if !page.is_empty() && page.chars().all(plain) {
+            let _ = write!(latex, "[{page}]");
+        } else if !page.is_empty() {
+            // a bracket of its own would end the option
+            let (open, close) = if page.contains(['[', ']']) {
+                ("[{", "}]")
+            } else {
+                ("[", "]")
+            };
+            let open = st.inline(format!("{latex}{open}"));
+            let text = emit_text(page, st, ctx);
+            out.push_str(&open);
+            out.push_str(&apart(&text));
+            close.clone_into(&mut latex);
+        }
+        let _ = write!(latex, "{{{key}}}");
+    }
+    out + &st.inline(latex)
+}
+
+/// Text to stand between two tokens: `*` and `_` against a letter are only characters in Typst.
+pub(crate) fn apart(text: &str) -> Cow<'_, str> {
+    if text.starts_with(['*', '_']) || text.ends_with(['*', '_']) {
+        Cow::Owned(format!("#[{text}]"))
+    } else {
+        Cow::Borrowed(text)
+    }
 }

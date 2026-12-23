@@ -4,6 +4,7 @@
 use super::assemble::{Assembler, indent_rest};
 use super::commented;
 use super::context::Drawn;
+use super::facts::theorem_function;
 use super::re::{self, re, replace, test};
 use super::state::{
     Algorithm, BlockKind, CodeFile, Figure, Graphic, ImageSize, Layout, Listing, Panel,
@@ -368,7 +369,7 @@ impl Assembler<'_> {
         let call = match theorem.name.as_str() {
             "proof" => format!("#proof{}", named("name")),
             "solution" => "#solution".to_owned(),
-            name => format!("#{name}{}", named("title")),
+            name => format!("#{}{}", theorem_function(name), named("title")),
         };
         let body = if body.contains('\n') {
             format!("[\n{body}\n]")

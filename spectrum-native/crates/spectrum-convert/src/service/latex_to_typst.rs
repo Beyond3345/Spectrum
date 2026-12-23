@@ -18,15 +18,15 @@ use sources::{keeps, plain_author, preamble_with_inputs, typst_bib_style, typst_
 use unknown::{keep_unknown, unknown_commands};
 
 use super::Conversion;
-use super::checks::listing_options;
-use super::common::{Kept, bib_keys, conversion_record, keep_regions};
+use super::checks::{listing_options, without_code};
+use super::common::{Kept, bib_keys, conversion_record, copy_files, keep_regions};
 use super::compile::{ConvertOptions, compile_scratch, pandoc, pandoc_for};
 use super::notes::{Note, NotesInput, lost_note, write_notes};
 use crate::ConvertError;
 use crate::js::{json_string, trim};
 use crate::latex_read::{environments, key_values, mask_comments};
 use crate::regions::{RegionFile, finish_regions, region_note};
-use crate::tex::{dirname, inline_inputs, project_files, safe_join};
+use crate::tex::{dirname, inline_inputs, own_body, project_files, safe_join};
 use crate::to_typst::re::{all, g, re, replace_first, test};
 use crate::to_typst::{
     Ctx, Labels, QueueItem, State, assemble_typst, ast_to_typst, counterparts, latex_facts,
@@ -134,7 +134,8 @@ fn prepare_files(
         } else {
             read(root, &src)?
         };
-        let kept = keep_regions(&text, &src, previous);
+        let own = if main { &text } else { own_body(&text) };
+        let kept = keep_regions(own, &src, previous);
         let ready = prepare_latex(&kept.text, ctx, &src, main);
         prepared.push(File {
             src,
@@ -203,7 +204,7 @@ async fn compile_pictures(
 }
 
 fn json(text: &str) -> Result<Value, ConvertError> {
-    serde_json::from_str(text).map_err(|e| super::compile::pandoc_failed(&e.to_string()))
+    serde_json::from_str(text).map_err(|e| super::compile::pandoc_failed(&e.to_string(), None))
 }
 
 /// Each file read by pandoc and written as Typst, the held constructs still tokens.
@@ -222,6 +223,7 @@ async fn pandoc_files(
             &file.input,
             &["--from=latex-auto_identifiers+raw_tex", "--to=json"],
             work,
+            &file.src,
         )
         .await?;
         let detected = unknown_commands(&json(&raw)?);
@@ -231,6 +233,7 @@ async fn pandoc_files(
             &input,
             &["--from=latex-auto_identifiers", "--to=json"],
             work,
+            &file.src,
         )
         .await?;
         let ast = ast_to_typst(&json(&read)?, &file.state, ctx);
@@ -240,6 +243,7 @@ async fn pandoc_files(
                 &ast.to_string(),
                 &["--from=json", "--to=typst", "--wrap=preserve", "--eol=lf"],
                 work,
+                &file.src,
             )
             .await?,
         );
@@ -373,7 +377,7 @@ pub async fn latex_to_typst(
     }
     let bib_text = bib_texts.join("\n\n");
     ctx.bib_keys = bib_keys(&bib_text).into_iter().collect();
-    ctx.labels = Labels::new(&labels_of(&whole), &ctx.bib_keys);
+    ctx.labels = Labels::new(&labels_of(&without_code(&whole)), &ctx.bib_keys);
     ctx.queue.push(QueueItem {
         src: doc.to_owned(),
         out: crate::to_typst::typ_path(doc),
@@ -406,15 +410,9 @@ pub async fn latex_to_typst(
         .filter(|f| test(re!(r"(?i)\.(?:tex|ltx)$"), f))
         .cloned()
         .collect();
-    for rel in ctx.files.iter().filter(|rel| keeps(rel, &docs)) {
-        let (Some(from), Some(to)) = (safe_join(root, rel), safe_join(staging, rel)) else {
-            continue;
-        };
-        if let Some(dir) = to.parent() {
-            std::fs::create_dir_all(dir).map_err(io(rel))?;
-        }
-        std::fs::copy(from, to).map_err(io(rel))?;
-    }
+    let kept = ctx.files.iter().filter(|rel| keeps(rel, &docs));
+    let uncopied = copy_files(root, staging, kept);
+    ctx.notes.extend(uncopied);
     if !trim(&bib_text).is_empty() {
         write(staging, "refs.bib", format!("{}\n", trim(&bib_text)))?;
     }

@@ -3,18 +3,20 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, LazyLock, OnceLock};
 
 use regex::Regex;
 
 use super::facts::Facts;
 use super::jsre::re;
-use super::preamble::Cjk;
+use super::preamble::{Cjk, Letters};
 use crate::floats::{FigureAlign, FigureSize, TableModel};
 use crate::regions::RegionDraft;
 use crate::service::Note;
 use crate::service::common::line_of;
-use crate::typst_read::{Node, SyntaxKind, args_of, find_all, string_of};
+use crate::typst_read::{
+    Node, SyntaxKind, args_of, expression_ends, find_all, parse_typst, string_of,
+};
 
 /// An alignment, `center + horizon` or `right`: across the page left, center, right or none
 /// given, and down it top, horizon or bottom.
@@ -113,6 +115,8 @@ pub(crate) enum Kind {
     },
     Equation {
         numbered: bool,
+        /// What stands in the number's place.
+        tag: Option<usize>,
         maths: usize,
         aligned: bool,
     },
@@ -236,6 +240,8 @@ pub(crate) struct Paragraph {
 pub(crate) struct State {
     pub file: String,
     pub source: Arc<str>,
+    /// Where each embedded expression of the source ends, read once: see [`State::expression_end`].
+    ends: OnceLock<HashMap<usize, usize>>,
     pub blocks: Vec<Block>,
     pub inlines: Vec<String>,
     /// Each piece's markup, which pandoc writes on its own and its construct puts in its place.
@@ -250,6 +256,8 @@ pub(crate) struct State {
     pub paragraphs: Vec<Paragraph>,
     pub body_node: Option<(usize, usize, SyntaxKind)>,
     pub title_piece: Option<usize>,
+    pub header_piece: Option<(char, usize)>,
+    pub footer_piece: Option<(char, usize)>,
 }
 
 impl State {
@@ -257,6 +265,7 @@ impl State {
         Self {
             file: file.to_owned(),
             source,
+            ends: OnceLock::new(),
             blocks: Vec::new(),
             inlines: Vec::new(),
             pieces: Vec::new(),
@@ -267,6 +276,8 @@ impl State {
             paragraphs: Vec::new(),
             body_node: None,
             title_piece: None,
+            header_piece: None,
+            footer_piece: None,
         }
     }
 
@@ -297,6 +308,14 @@ impl State {
     /// Whether node is one of this file's own (not from a function's expansion).
     pub(crate) fn owns(&self, node: &Node) -> bool {
         Arc::ptr_eq(node.source(), &self.source)
+    }
+
+    /// The end of the expression embedded at the `#` at i in the file.
+    pub(crate) fn expression_end(&self, i: usize) -> usize {
+        let ends = self
+            .ends
+            .get_or_init(|| expression_ends(&parse_typst(&self.source)));
+        ends.get(&i).copied().unwrap_or(i + 1)
     }
 
     /// The line of a node in its file; None for one from a function's expansion.
@@ -368,6 +387,10 @@ impl Used {
 
 /// One conversion: the facts of the preamble and everything the files' pre-passes and writers
 /// share.
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "separate facts, one to a field"
+)]
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Ctx {
     pub facts: Facts,
@@ -400,7 +423,13 @@ pub(crate) struct Ctx {
     pub pdf_title: String,
     /// The LaTeX holds text only a CJK font can write.
     pub cjk: Option<Cjk>,
+    pub letters: Letters,
     pub regions: Vec<RegionDraft>,
+    /// Reading a file the document imports, of which only the definitions count.
+    pub importing: bool,
+    /// The head and the foot of every page, at its left, centre or right: `L`, `C`, `R`.
+    pub header_latex: Option<(char, String)>,
+    pub footer_latex: Option<(char, String)>,
 }
 
 impl Ctx {

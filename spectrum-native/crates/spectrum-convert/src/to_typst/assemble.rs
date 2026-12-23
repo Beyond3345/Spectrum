@@ -4,6 +4,7 @@
 
 use super::TODAY;
 use super::context::Ctx;
+use super::maths::unread_maths;
 use super::re::{g, re, replace, test, utf16_len};
 use super::regions::region;
 use super::state::{Graphic, Inline, MetaDate, State};
@@ -175,7 +176,7 @@ impl Assembler<'_> {
 /// The file's Typst: pandoc's text with the held pieces taken out, each block rendered by the
 /// house writers in its token's place, and each inline token's text in its place.
 pub(crate) fn assemble_typst(typst: &str, st: &State, ctx: &mut Ctx) -> String {
-    let (pieces, text) = take_pieces(typst);
+    let (pieces, text) = take_pieces(&unread_maths(typst, st, ctx));
     let mut a = Assembler { pieces, st, ctx };
     // the title block's text, which \maketitle and the preamble's #set document print
     if let Some(meta) = st.meta {

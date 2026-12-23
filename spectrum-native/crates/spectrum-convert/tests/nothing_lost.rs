@@ -11,6 +11,7 @@
 #[path = "support.rs"]
 mod support;
 
+use spectrum_compile::LatexEngine;
 use spectrum_convert::{Conversion, ConvertError, latex_to_typst, typst_to_latex};
 use std::path::Path;
 use support::Tools;
@@ -35,7 +36,7 @@ fn pictures(root: &Path) {
         0x41, 0x54, 0x78, 0x9c, 0x63, 0xf8, 0xcf, 0xc0, 0xf0, 0x1f, 0, 5, 0, 1, 0xff, 0x89, 0x99,
         0x3d, 0x1d, 0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
     ];
-    for name in ["a.png", "b.png"] {
+    for name in ["a.png", "b.png", "50% duty.png", "a#2.png"] {
         std::fs::write(root.join(name), PNG).unwrap();
     }
     std::fs::write(
@@ -50,8 +51,12 @@ async fn converted(main: &str, source: &str, tools: &Tools) -> Result<Converted,
     let root = tempfile::tempdir().unwrap();
     pictures(root.path());
     std::fs::write(root.path().join(main), source).unwrap();
+    converted_at(root.path(), main, tools).await
+}
+
+async fn converted_at(root: &Path, main: &str, tools: &Tools) -> Result<Converted, ConvertError> {
     let staging = tempfile::tempdir().unwrap();
-    let (from, to, options) = (root.path(), staging.path(), &tools.options);
+    let (from, to, options) = (root, staging.path(), &tools.options);
     let result = if Path::new(main).extension().is_some_and(|e| e == "tex") {
         latex_to_typst(from, main, to, options, &|_| {}).await?
     } else {
@@ -84,14 +89,20 @@ async fn to_typst(packages: &str, body: &str) -> Option<Result<Converted, Conver
 
 /// A Typst document converted to LaTeX.
 async fn to_latex(source: &str) -> Option<Result<Converted, ConvertError>> {
+    to_latex_by(LatexEngine::Auto, source).await
+}
+
+/// A Typst document converted to LaTeX, compiled by this engine.
+async fn to_latex_by(engine: LatexEngine, source: &str) -> Option<Result<Converted, ConvertError>> {
     let _slot = SLOTS.acquire().await.unwrap();
-    let tools = match support::latex_tools() {
+    let mut tools = match support::latex_tools() {
         Ok(tools) => tools,
         Err(reason) => {
             support::skipped(&reason);
             return None;
         }
     };
+    tools.options.engine = engine;
     Some(converted("main.typ", source, &tools).await)
 }
 
@@ -540,5 +551,470 @@ async fn code_outside_a_figure_compiles() {
         "\n# é\n",
     ] {
         assert!(made.text.contains(code), "{code} is gone:\n{}", made.text);
+    }
+}
+
+// B-160, B-318
+#[tokio::test(flavor = "multi_thread")]
+async fn a_citations_page_is_written_as_text_not_as_code() {
+    let made = converted!(to_latex(
+        "As in @smith[pp. 5 & 6, 50% of it]. Then @smith[*chap* 3_a, #emph[ibid] x\\]y] and #cite(<jones>, supplement: [p. 3 & 50%], form: \"prose\"). Two: @smith[p. 1 & 2] @jones[50%].\n\n#figure(table(columns: 1, [a]), caption: [Per @smith[p. 9 & 10].])\n\n#cite(<jones>, supplement: \"p. 7 #\")\n\n#bibliography(\"refs.bib\")\n"
+    ));
+    assert!(made.result.checks.ok, "{}\n{}", made.notes, made.text);
+    for cited in [
+        r"\parencite[pp. 5 \& 6, 50\% of it]{smith}",
+        r"\parencite[{\textbf{chap} 3\_a, \emph{ibid} x{]}y}]{smith}",
+        r"\textcite[p. 3 \& 50\%]{jones}",
+        r"\parencites[p. 1 \& 2]{smith}[50\%]{jones}",
+        r"\caption{Per \parencite[p. 9 \& 10]{smith}.}",
+        r"\parencite[p. 7 \#]{jones}",
+    ] {
+        assert!(made.text.contains(cited), "{cited}\n{}", made.text);
+    }
+}
+
+// B-161
+#[tokio::test(flavor = "multi_thread")]
+async fn code_keeps_its_language_and_its_backticks() {
+    let made = converted!(to_latex(
+        "#figure(\n```c++\nint main() { return 0; } // 50%\n```, caption: [Cpp])\n\nText with ```c++ int x;``` and ``` y ` z ``` inline.\n\n#figure(kind: raw, caption: [Bracketed])[\n  ```c#\n  int y;\n  ```\n]\n"
+    ));
+    assert!(made.result.checks.ok, "{}\n{}", made.notes, made.text);
+    for code in [
+        "[language=C++, caption={Cpp}]\nint main() { return 0; } // 50%\n",
+        r"\lstinline|int x;|",
+        r"\lstinline|y ` z |",
+        "[language={[Sharp]C}, caption={Bracketed}]\nint y;\n",
+    ] {
+        assert!(made.text.contains(code), "{code}\n{}", made.text);
+    }
+}
+
+// B-162
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cell_stands_where_the_table_says() {
+    let made = converted!(to_latex(
+        "#table(columns: 3, table.cell(x: 2, y: 0)[Last], [One], [Two], [a], [b], [c])\n\n#table(columns: 3, stroke: none, table.header([A], [B], [C]), table.cell(x: 1)[mid], [p], table.cell(y: 3)[row three], [red], [right], [z], table.footer([end]))\n"
+    ));
+    assert!(made.result.checks.ok, "{}\n{}", made.notes, made.text);
+    for row in [
+        "One & Two & Last",
+        "A & B & C",
+        "p & mid & red",
+        "right & z & ",
+        "row three & ",
+        "end & ",
+    ] {
+        assert!(made.text.contains(row), "{row}\n{}", made.text);
+    }
+}
+
+// B-163
+#[tokio::test(flavor = "multi_thread")]
+async fn the_pages_rules_are_written_or_noted() {
+    let made = converted!(to_latex(
+        "#set page(paper: \"a5\", margin: (left: 3cm, right: 2cm, top: 1cm), columns: 2, flipped: true, header: [Draft & notes #h(1fr)Ann], footer: align(center)[Page #context counter(page).display()])\n#set text(font: \"Georgia\", fill: red)\n#show \"foo\": [bar]\n#show heading: set text(fill: blue)\n#set heading(numbering: \"1.1\")\n= One\nWords here.\n#set text(fill: green)\nMore words.\n"
+    ));
+    assert!(made.result.checks.ok, "{}\n{}", made.notes, made.text);
+    for kept in [
+        "a5paper,landscape,twocolumn]",
+        "margin=25mm,left=3cm,right=2cm,top=1cm]",
+        r"\fancyhead[L]{Draft \& notes \hfill{}Ann}",
+        r"\fancyfoot[C]{Page \thepage}",
+    ] {
+        assert!(made.text.contains(kept), "{kept}\n{}", made.text);
+    }
+    for (line, rule) in [
+        (2, "#set text(font: \"Georgia\", fill: red)"),
+        (3, "#show \"foo\": [bar]"),
+        (4, "#show heading: set text(fill: blue)"),
+        (8, "#set text(fill: green)"),
+    ] {
+        let note = made.result.notes.iter().find(|n| n.text.contains(rule));
+        assert_eq!(note.expect(rule).line, Some(line), "{rule}");
+    }
+    assert!(!made.notes.contains("#set heading"), "{}", made.notes);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn margins_by_the_spine_compile() {
+    let made = converted!(to_latex(
+        "#set page(margin: (inside: 3cm, rest: 2cm))\n= One\nWords here.\n"
+    ));
+    assert!(made.result.checks.ok, "{}\n{}", made.notes, made.text);
+    assert!(
+        made.text.contains("[margin=2cm,twoside,inner=3cm]"),
+        "{}",
+        made.text
+    );
+}
+
+// B-317
+#[tokio::test(flavor = "multi_thread")]
+async fn russian_ukrainian_and_greek_compile_with_pdflatex() {
+    for (lang, babel, text) in [
+        ("ru", "russian", "Привет, мир"),
+        ("uk", "ukrainian", "Їжак і ґанок"),
+        ("el", "greek", "Γειά σου Κόσμε"),
+        ("en", "australian", "The words мир and κόσμος"),
+    ] {
+        let source = format!(
+            "#set text(lang: \"{lang}\")\n#outline()\n= {text}\n{text}: *{text}*, _{text}_, `{text}`, café. See @smith.\n\n#bibliography(\"refs.bib\")\n"
+        );
+        let made = converted!(to_latex_by(LatexEngine::PdfLatex, &source));
+        assert!(
+            made.result.checks.ok,
+            "{lang}: {:?}\n{}",
+            made.result.checks, made.text
+        );
+        assert!(
+            made.text.contains(&format!("[{babel}]{{babel}}")),
+            "{}",
+            made.text
+        );
+    }
+}
+
+// B-319
+#[tokio::test(flavor = "multi_thread")]
+async fn captioned_code_beyond_ascii_compiles_with_every_engine() {
+    for engine in [LatexEngine::PdfLatex, LatexEngine::XeLatex] {
+        let made = converted!(to_latex_by(
+            engine,
+            "#figure(```python\nprint(\"Привет ≤ é → κ ☃\") # ключ\n```, caption: [Код]) <c>\n\nSee @c and ```py x = \"é\"```.\n"
+        ));
+        assert!(
+            made.result.checks.ok,
+            "{engine:?}: {:?}\n{}",
+            made.result.checks, made.text
+        );
+        assert!(
+            made.text.contains(
+                "[language=Python, caption={Код}, label={c}]\nprint(\"Привет ≤ é → κ ☃\") # ключ\n"
+            ),
+            "{}",
+            made.text
+        );
+        assert!(made.notes.contains("each of these: ☃."), "{}", made.notes);
+    }
+}
+
+/// A project with these files, its main one converted.
+async fn project(main: &str, files: &[(&str, &str)]) -> Option<Result<Converted, ConvertError>> {
+    let _slot = SLOTS.acquire().await.unwrap();
+    let tools = match support::latex_tools() {
+        Ok(tools) => tools,
+        Err(reason) => {
+            support::skipped(&reason);
+            return None;
+        }
+    };
+    let root = tempfile::tempdir().unwrap();
+    pictures(root.path());
+    for (rel, text) in files {
+        let path = root.path().join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    Some(converted_at(root.path(), main, &tools).await)
+}
+
+// B-172
+#[tokio::test(flavor = "multi_thread")]
+async fn citations_are_kept_wherever_the_bibliography_is_named() {
+    const LEE: &str = "@book{lee,author={Lee, Cy},title={Three},year={2022},publisher={P}}\n";
+    let made = converted!(project(
+        "paper/main.typ",
+        &[
+            (
+                "paper/main.typ",
+                "= A\nSee @smith and @lee.\n#include \"end.typ\"\n"
+            ),
+            (
+                "paper/end.typ",
+                "#bibliography((\"../refs.bib\", \"more.bib\"), style: \"ieee\")\n"
+            ),
+            ("paper/more.bib", LEE),
+        ]
+    ));
+    assert!(
+        made.result.checks.ok,
+        "{:?}\n{}",
+        made.result.checks, made.text
+    );
+    for kept in [r"\parencite{smith}", r"\parencite{lee}", "style=ieee"] {
+        assert!(made.text.contains(kept), "{kept}\n{}", made.text);
+    }
+    let made = converted!(project(
+        "main.typ",
+        &[
+            (
+                "main.typ",
+                "= A\nSee @lee.\n#bibliography((\"works.yml\", \"gone.bib\"))\n"
+            ),
+            (
+                "works.yml",
+                "lee:\n  type: book\n  title: Three\n  author: Lee, Cy\n  date: 2022\n"
+            ),
+        ]
+    ));
+    assert!(!made.result.checks.ok);
+    assert!(
+        made.notes
+            .contains("works.yml is in Typst’s own YAML format"),
+        "{}",
+        made.notes
+    );
+}
+
+// B-173
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn an_oddly_named_file_and_a_linked_folder_do_not_stop_a_conversion() {
+    let _slot = SLOTS.acquire().await.unwrap();
+    let tools = match support::latex_tools() {
+        Ok(tools) => tools,
+        Err(reason) => return support::skipped(&reason),
+    };
+    let (root, away) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    pictures(root.path());
+    pictures(away.path());
+    let write = |rel: &str, text: &str| std::fs::write(root.path().join(rel), text).unwrap();
+    write("Screenshot 10:32.png", "x");
+    write("a\\b.txt", "x");
+    write("main.typ", "= A\n#image(\"figs/a.png\")\n");
+    write(
+        "main.tex",
+        "\\documentclass{article}\\usepackage{graphicx}\\begin{document}\\section{A}\\includegraphics{figs/a.png}\\end{document}",
+    );
+    let link =
+        |to: &Path, rel: &str| std::os::unix::fs::symlink(to, root.path().join(rel)).unwrap();
+    link(away.path(), "figs");
+    link(root.path(), "loop");
+    link(Path::new("/nowhere/at/all"), "broken.txt");
+    for main in ["main.typ", "main.tex"] {
+        let made = converted_at(root.path(), main, &tools).await.unwrap();
+        assert!(
+            made.result.checks.ok,
+            "{:?}\n{}",
+            made.result.checks, made.text
+        );
+        assert!(made.staging.path().join("figs/a.png").is_file());
+        assert!(made.staging.path().join("Screenshot 10:32.png").is_file());
+        let note = made.result.notes.iter().find(|n| n.file == "broken.txt");
+        assert!(note.is_some(), "{}", made.notes);
+        assert!(!made.staging.path().join("loop").exists());
+    }
+}
+
+// B-170, B-174
+#[tokio::test(flavor = "multi_thread")]
+async fn files_brought_in_by_any_command_are_kept() {
+    let made = converted!(project(
+        "main.tex",
+        &[
+            (
+                "main.tex",
+                "\\documentclass{article}\n\\usepackage{subfiles,import,graphicx}\n% a long comment before the macros: \\input{gone} and 50 % more\n\\newcommand{\\early}{Early}\n\\input{macros} % after\n\\begin{document}\n\\section{Main}\n\\early{} \\bilby.\n\\subfile{sub/one}\n\\import{part/}{two}\n\\subimport{part/}{three.tex}\nEnd.\n\\end{document}\n"
+            ),
+            ("macros.tex", "\\newcommand{\\bilby}{Bilby text}\n"),
+            (
+                "sub/one.tex",
+                "\\documentclass[../main]{subfiles}\n\\begin{document}\n\\section{Sub}\\label{sub}\nWombat text.\n\\end{document}\n"
+            ),
+            (
+                "part/two.tex",
+                "Quokka text, see \\ref{sub}.\n\n\\includegraphics{pic}\n\n\\input{deep/five}\n"
+            ),
+            ("part/three.tex", "Numbat text.\n"),
+            ("part/deep/five.tex", "Kowari text.\n"),
+            (
+                "part/pic.svg",
+                "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"9\" height=\"9\"/>"
+            ),
+        ]
+    ));
+    assert!(
+        made.result.checks.ok,
+        "{:?}\n{}",
+        made.result.checks, made.notes
+    );
+    assert!(made.text.contains("Early Bilby text."), "{}", made.text);
+    let read = |rel: &str| std::fs::read_to_string(made.staging.path().join(rel)).unwrap();
+    assert_eq!(read("sub/one.typ").trim(), "= Sub <sub>\n\nWombat text.");
+    assert!(read("part/two.typ").contains("image(\"/part/pic.svg\""));
+    assert!(read("part/deep/five.typ").contains("Kowari text."));
+    assert!(read("part/three.typ").contains("Numbat text."));
+    assert!(made.result.notes.is_empty(), "{}", made.notes);
+}
+
+// B-171
+#[tokio::test(flavor = "multi_thread")]
+async fn an_unnumbered_theorem_takes_no_number_and_its_star_no_harm() {
+    let made = converted!(to_typst(
+        "\\usepackage{amsthm}\\newtheorem{theorem}{Theorem}[section]\\newtheorem*{theorem*}{Theorem}\\theoremstyle{remark}\\newtheorem*{remark}{Remark}",
+        "\\begin{theorem}\\label{t}One.\\end{theorem}\n\\begin{theorem*}Starred.\\end{theorem*}\n\\begin{remark}[Named]Three.\\end{remark}\n\\begin{theorem}Two, by \\ref{t}.\\end{theorem}"
+    ));
+    assert!(made.result.checks.ok, "{}\n{}", made.notes, made.text);
+    for typst in [
+        "#let theorem = theorem-like([Theorem], body-style: emph)\n",
+        "#let theorem-star = theorem-like([Theorem], body-style: emph, number: none)\n",
+        "#let remark = theorem-like([Remark], head-style: emph, number: none)\n",
+        "#theorem-star[Starred.]",
+        "numbering: number, outlined: false",
+    ] {
+        assert!(made.text.contains(typst), "{typst}\n{}", made.text);
+    }
+    let back = converted!(to_latex(&made.text));
+    assert!(back.result.checks.ok, "{}\n{}", back.notes, back.text);
+    assert!(
+        back.text.contains("\\newtheorem*{remark}{Remark}"),
+        "{}",
+        back.text
+    );
+}
+
+// B-175
+#[tokio::test(flavor = "multi_thread")]
+async fn a_picture_shown_as_code_stays_code() {
+    let shown = "\\begin{tikzpicture}\n\\draw (0,0) -- (1,1);\n\\end{tikzpicture}\n\\begin{figure}\\includegraphics{x}\\caption{\\cite{y}}\\end{figure}\n\\begin{equation}a\\label{e}\\end{equation}";
+    let made = converted!(to_typst(
+        "\\usepackage{tikz}",
+        &format!(
+            "\\begin{{verbatim}}\n{shown}\n\\end{{verbatim}}\nInline \\verb|\\begin{{tikzpicture}}\\end{{tikzpicture}}| too."
+        )
+    ));
+    assert!(
+        made.result.checks.ok,
+        "{:?}\n{}",
+        made.result.checks, made.text
+    );
+    assert!(
+        made.text.contains(&format!("```\n{shown}\n```")),
+        "{}",
+        made.text
+    );
+    assert!(
+        made.text
+            .contains("`\\begin{tikzpicture}\\end{tikzpicture}`"),
+        "{}",
+        made.text
+    );
+}
+
+// B-164, B-165
+#[tokio::test(flavor = "multi_thread")]
+async fn cases_letters_and_maths_in_text_stay_maths() {
+    let made = converted!(to_typst(
+        "\\usepackage{amsmath,mathtools}",
+        "$x \\text{ if $y>0$ and } z$, $\\mbox{when \\(k\\) is}$, $\\text{cost \\$5}$.\n\\[ f = \\begin{dcases} \\frac{1}{2} & \\text{if $x>0$}\\\\ 0 & \\text{\\emph{else}}\\end{dcases} \\]\n\\[ \\begin{rcases} a\\\\ b\\end{rcases} = \\begin{cases*} 1 & if $x$ \\\\ 2 & else\\end{cases*} \\]\n\\[ 𝑥^2 + 𝛼 \\]"
+    ));
+    assert!(made.result.checks.ok, "{}\n{}", made.notes, made.text);
+    for maths in [
+        "$x \" if \" y > 0 \" and \" z$, $\"when \" k \" is\"$, $\"cost $5\"$",
+        "f = cases(display(1/2) & display(\"if \" x > 0), display(0) & display(\"else\"))",
+        "lr(mat(delim: #none, align: #left, a; b)}) = cases(1 & \"if \" x, 2 & \"else\")",
+        "𝑥^2 + 𝛼",
+    ] {
+        assert!(made.text.contains(maths), "{maths}\n{}", made.text);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_equation_typst_cannot_have_is_printed_as_latex_and_noted() {
+    let made = converted!(to_typst(
+        "\\usepackage{amsmath}",
+        "Before.\n\\[ \\begin{zoo} \\frac{1}{2} \\end{zoo} \\]\nAfter $\\begin{zoo} b \\end{zoo}$ it."
+    ));
+    assert!(made.result.checks.compiles, "{}\n{}", made.notes, made.text);
+    assert!(
+        made.text
+            .contains("$ #raw(\"\\\\begin{zoo} \\\\frac{1}{2} \\\\end{zoo}\") $"),
+        "{}",
+        made.text
+    );
+    let noted = |n: &&spectrum_convert::Note| n.text.contains("can’t write this equation");
+    assert_eq!(
+        made.result.notes.iter().filter(noted).count(),
+        2,
+        "{}",
+        made.notes
+    );
+}
+
+// B-176
+#[tokio::test(flavor = "multi_thread")]
+async fn a_tag_stands_where_the_number_would() {
+    let made = converted!(to_typst(
+        "\\usepackage{amsmath}",
+        "\\begin{equation}a = b \\tag{B}\\label{q}\\end{equation}\n\\begin{align}a &= b \\tag*{X}\\\\ c &= d \\label{r}\\end{align}\n\\[ x = y \\tag{$\\star$} \\]\nSee \\eqref{q} and \\eqref{r}."
+    ));
+    assert!(made.result.checks.ok, "{}\n{}", made.notes, made.text);
+    for maths in [
+        "#math.equation(block: true, numbering: _ => [(B)], $ a = b $) <q>#counter(math.equation).update(n => n - 1)",
+        "numbering: _ => [X], $ a &= b $)",
+        "$ c &= d $ <r>",
+        "numbering: _ => [$\"(\"star.op\")\"$], $ x = y $)",
+    ] {
+        assert!(made.text.contains(maths), "{maths}\n{}", made.text);
+    }
+    let back = converted!(to_latex(&made.text));
+    assert!(back.text.contains("a = b \\tag{B}"), "{}", back.text);
+    assert!(back.text.contains("\\tag*{X}"), "{}", back.text);
+    assert!(back.result.checks.ok, "{}\n{}", back.notes, back.text);
+}
+
+// B-166, B-167
+#[tokio::test(flavor = "multi_thread")]
+async fn multiplied_units_and_words_after_a_number_stay_what_they_are() {
+    let made = converted!(to_typst(
+        "\\usepackage{siunitx}",
+        "\\qty{2}{\\metre\\second}, \\qty{3}{\\kilo\\watt\\hour}, \\qty{1}{\\kilogram\\metre\\per\\second\\squared}, \\qty{4}{\\tesla\\metre}, \\qty{5}{\\pascal\\cubic\\metre}, $x = \\qty{6}{\\milli\\pascal\\second}$."
+    ));
+    assert!(made.result.checks.ok, "{}\n{}", made.notes, made.text);
+    let typed = "2~m·s, 3~kWh, 1~kg·m/s², 4~T·m, 5~Pa·m³, $x = 6 thin \"mPas\"$.";
+    assert!(made.text.contains(typed), "{}", made.text);
+    let back = converted!(to_latex(&made.text));
+    assert!(back.result.checks.ok, "{}\n{}", back.notes, back.text);
+    for unit in [
+        "\\qty{2}{\\metre\\second}",
+        "\\qty{3}{\\kilo\\watt\\hour}",
+        "\\tesla\\metre}",
+        "\\pascal\\metre\\cubed}",
+        "\\milli\\pascal\\second}",
+    ] {
+        assert!(back.text.contains(unit), "{unit}\n{}", back.text);
+    }
+    let words = converted!(to_latex(
+        "Has 16~bits, 3~mins, 4 cats, 5~mask, 2~m²K, 7~N·m and 8~kHz."
+    ));
+    let made = "Has 16~bits, 3~mins, 4 cats, 5~mask, \\qty{2}{\\metre\\squared\\kelvin}, \\qty{7}{\\newton\\metre} and \\qty{8}{\\kilo\\hertz}.";
+    assert!(words.text.contains(made), "{}", words.text);
+}
+
+// B-169, and a picture of no figure, which was looked for where LaTeX runs
+#[tokio::test(flavor = "multi_thread")]
+async fn a_picture_is_found_both_ways_whatever_its_name_and_folder() {
+    let made = converted!(project(
+        "main.typ",
+        &[
+            (
+                "main.typ",
+                "= A\n\n#figure(image(\"50% duty.png\"), caption: [One])\n\nText.\n\n#image(\"/a#2.png\", width: 3cm)\n\n#include \"parts/one.typ\"\n"
+            ),
+            (
+                "parts/one.typ",
+                "#image(\"../b.png\")\n\n#image(\"/50% duty.png\")\n"
+            ),
+        ]
+    ));
+    assert!(made.result.checks.ok, "{}\n{}", made.notes, made.text);
+    let back = converted!(project(
+        "main.tex",
+        &[("main.tex", &made.text), ("parts/one.tex", "Text.")]
+    ));
+    assert!(back.result.checks.ok, "{}\n{}", back.notes, back.text);
+    for image in ["image(\"/50% duty.png\"", "image(\"/a#2.png\""] {
+        assert!(back.text.contains(image), "{image}\n{}", back.text);
     }
 }

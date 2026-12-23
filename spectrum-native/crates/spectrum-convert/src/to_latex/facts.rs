@@ -143,6 +143,7 @@ const BUILT_IN: &[&str] = &[
 pub(crate) struct Theorem {
     pub display: String,
     pub style: &'static str,
+    pub numbered: bool,
 }
 
 /// A package the document imports: where from, the import as written, and the names it brings in.
@@ -172,7 +173,14 @@ pub(crate) struct Facts {
     pub title: Option<String>,
     pub author: Option<String>,
     pub paper: String,
+    /// A page of its own size: `paperwidth=…` and `paperheight=…`.
+    pub sheet: Vec<String>,
     pub margin: Option<String>,
+    pub landscape: bool,
+    pub two_columns: bool,
+    /// What stands at the head and the foot of every page: its markup and the file it is in.
+    pub header: Option<Node>,
+    pub footer: Option<Node>,
     /// The page numbering's pattern; None for `numbering: none`.
     pub numbering: Option<String>,
     pub size: f64,
@@ -207,7 +215,12 @@ impl Default for Facts {
             title: None,
             author: None,
             paper: "a4".into(),
+            sheet: Vec::new(),
             margin: None,
+            landscape: false,
+            two_columns: false,
+            header: None,
+            footer: None,
             numbering: Some("1".into()),
             size: 11.0,
             lang: "en".into(),
@@ -241,6 +254,20 @@ pub(crate) fn typst_facts() -> Facts {
 static LENGTH: LazyLock<Regex> = LazyLock::new(|| re(r"^\d*\.?\d+(?:mm|cm|pt|in|em)$"));
 static FRACTION: LazyLock<Regex> = LazyLock::new(|| re(r"^\d*\.?\d+fr$"));
 static SHARE: LazyLock<Regex> = LazyLock::new(|| re(r"^(\d*\.?\d+)%$"));
+
+/// LaTeX's class or geometry option for a Typst paper, where it has one.
+pub(crate) fn latex_paper(paper: &str) -> Option<String> {
+    static SERIES: LazyLock<Regex> = LazyLock::new(|| re(r"^(?:iso-)?([abc][0-6])$"));
+    match paper {
+        "us-letter" => Some("letterpaper".to_owned()),
+        "us-legal" => Some("legalpaper".to_owned()),
+        "us-executive" => Some("executivepaper".to_owned()),
+        _ => match paper.strip_prefix("jis-b") {
+            Some(n @ ("0" | "1" | "2" | "3" | "4" | "5" | "6")) => Some(format!("b{n}j")),
+            _ => SERIES.captures(paper).map(|m| format!("{}paper", &m[1])),
+        },
+    }
+}
 
 /// A Typst length as TeX writes it: 25mm, 1.5cm, 12pt; 1fr as `\fill`.
 pub(crate) fn tex_length(value: &str) -> Option<String> {
@@ -411,6 +438,165 @@ fn is_none(node: &Node) -> bool {
     node.is(SyntaxKind::None)
 }
 
+static MARGINS: LazyLock<Regex> = LazyLock::new(|| {
+    re(
+        r"^(?:\d*\.?\d+(?:mm|cm|pt|in|em)|auto|\((?:\s*(?:left|right|top|bottom|x|y|rest|inside|outside):\s*\d*\.?\d+(?:mm|cm|pt|in|em)\s*,?)+\s*\))$",
+    )
+});
+/// The number of a page in its header or footer.
+pub(super) static PAGE_NUMBER: LazyLock<Regex> =
+    LazyLock::new(|| re(r"#context\s+counter\(page\)\.display\([^()]*\)"));
+
+/// A header or a footer as markup, a call as `#align(…)[…]`.
+pub(super) fn edge_markup(node: &Node) -> Option<String> {
+    if matches!(node.kind, SyntaxKind::FuncCall | SyntaxKind::Contextual) {
+        return Some(format!("#{}", node.text()));
+    }
+    markup_text(Some(node))
+}
+
+/// A header or a footer the LaTeX can have: text, with nothing for Typst to work out but the page's
+/// number.
+fn is_plain(node: &Node) -> bool {
+    edge_markup(node).is_some_and(|text| {
+        let text = PAGE_NUMBER.replace_all(&text, "1");
+        find_all(&crate::typst_read::parse_typst(&text), &mut |n, _| {
+            is_scripting(n.kind)
+                || call_of(Some(n)).is_some_and(|c| {
+                    !matches!(
+                        c.name.as_deref(),
+                        Some("align" | "h" | "text" | "emph" | "strong" | "smallcaps" | "link")
+                    )
+                })
+        })
+        .is_empty()
+    })
+}
+
+/// A set rule's arguments the LaTeX says nothing of, as written.
+fn left_out(rule: &Call<'_>) -> Vec<String> {
+    let written = |name: &str, v: &Node| match rule.name.as_deref().unwrap_or("") {
+        "document" => matches!(name, "title" | "author"),
+        "page" => match name {
+            "paper" => string_of(Some(v)).is_some_and(|p| latex_paper(&p).is_some()),
+            "margin" => MARGINS.is_match(v.text()),
+            "columns" => matches!(v.text(), "1" | "2"),
+            "flipped" => v.is(SyntaxKind::Bool),
+            "numbering" => true,
+            "header" | "footer" => {
+                matches!(v.kind, SyntaxKind::None | SyntaxKind::Auto) || is_plain(v)
+            }
+            "width" | "height" => LENGTH.is_match(v.text()),
+            _ => false,
+        },
+        "text" => match name {
+            "size" => SIZE_PT.is_match(v.text()),
+            "lang" | "region" | "number-width" => true,
+            // Typst's own, and the fonts the house brings to Chinese
+            "font" => v
+                .text()
+                .trim_start_matches('(')
+                .starts_with("\"Libertinus Serif\""),
+            _ => false,
+        },
+        "par" => name == "justify",
+        "heading" => {
+            name == "supplement"
+                || (name == "numbering"
+                    && (is_none(v)
+                        || matches!(
+                            v.text(),
+                            "\"1\"" | "\"1.1\"" | "\"1.\"" | "\"1.1.\"" | "\"A.1\""
+                        )))
+        }
+        "math.equation" => name == "numbering" && (is_none(v) || v.text().contains("(1")),
+        "figure" => name == "numbering" && (v.text() == "\"1\"" || v.text().contains("(\"1.1\")")),
+        "figure.caption" => name == "position",
+        "bibliography" => matches!(name, "title" | "style"),
+        "raw" => name == "tab-size",
+        _ => false,
+    };
+    rule.args
+        .iter()
+        .filter_map(|a| {
+            let value = a.value?;
+            match a.name.as_deref() {
+                Some(name) if written(name, value) => None,
+                Some(name) => Some(format!("{name}: {}", value.text())),
+                None => Some(value.text().to_owned()),
+            }
+        })
+        .collect()
+}
+
+/// The show rules whose look the house LaTeX has by itself, as the house Typst writes them.
+static WRITTEN_SHOWS: LazyLock<Regex> = LazyLock::new(|| {
+    re(concat!(
+        r"^show (?:heading\.where\(level: 1\): (?:set heading\(supplement: |it => pagebreak\(weak: true\) \+ it$",
+        r"|it => \{ (?:counter\([^{}]*\)\.update\(0\) )+it \}$)",
+        r#"|figure\.where\(kind: "theorem"\): it => align\(start, it\.body\)$"#,
+        r#"|figure\.where\(kind: (?:table|raw|"algorithm")\): set (?:figure\.caption\(position: top\)|block\(breakable: true\))$"#,
+        r"|figure: set block\(breakable: true\)$|table: set text\(number-width: ",
+        r#"|figure\.caption\.where\(kind: "subfigure"\): |figure: it => \{ if it\.kind != "subfigure" "#,
+        r"|ref: it => \{ let panel = it\.element |raw\.where\(block: true\): it => block\()"
+    ))
+});
+static SPACES: LazyLock<Regex> = LazyLock::new(|| re(r"(?:\s+//.*|\s+)+"));
+
+/// A set or show rule on one line, shortened.
+fn shown(text: &str) -> String {
+    let line = SPACES.replace_all(trim(text), " ");
+    if line.chars().count() > 90 {
+        format!("{}…", line.chars().take(89).collect::<String>())
+    } else {
+        line.into_owned()
+    }
+}
+
+/// Notes what a set or show rule asks for that the LaTeX doesn't have. `in_body`: where only a page's
+/// numbering and the appendix are read.
+pub(crate) fn note_rule(node: &Node, in_body: bool, st: &State, ctx: &mut Ctx) {
+    let text = if node.is(SyntaxKind::ShowRule) {
+        let line = SPACES.replace_all(trim(node.text()), " ");
+        if WRITTEN_SHOWS.is_match(&line) {
+            return;
+        }
+        shown(&line)
+    } else {
+        let Some(rule) = set_rule(node) else { return };
+        let mut left = left_out(&rule);
+        if in_body {
+            let page = rule.name.as_deref() == Some("page");
+            left = rule
+                .args
+                .iter()
+                .filter(|a| !(page && a.name.as_deref() == Some("numbering")))
+                .filter_map(|a| {
+                    let value = a.value?.text();
+                    Some(
+                        a.name
+                            .as_ref()
+                            .map_or_else(|| value.to_owned(), |n| format!("{n}: {value}")),
+                    )
+                })
+                .collect();
+        }
+        if left.is_empty() {
+            return;
+        }
+        shown(&format!(
+            "set {}({})",
+            rule.name.as_deref().unwrap_or_default(),
+            left.join(", ")
+        ))
+    };
+    ctx.note(
+        st,
+        node.text(),
+        format!("The rule #{text} was left out: Spectrum doesn’t write it in LaTeX."),
+    );
+}
+
 /// A `#set` read into the facts.
 fn read_set(node: &Node, facts: &mut Facts) {
     let Some(rule) = set_rule(node) else { return };
@@ -435,11 +621,32 @@ fn read_set(node: &Node, facts: &mut Facts) {
             if let Some(paper) = string_of(value("paper")) {
                 facts.paper = paper;
             }
-            if let Some(margin) = value("margin") {
-                facts.margin = Some(margin.text().to_owned());
+            for (name, option) in [("width", "paperwidth"), ("height", "paperheight")] {
+                if let Some(length) = value(name).filter(|v| LENGTH.is_match(v.text())) {
+                    facts.sheet.retain(|s| !s.starts_with(option));
+                    facts.sheet.push(format!("{option}={}", length.text()));
+                }
+            }
+            if let Some(margin) = value("margin").filter(|m| MARGINS.is_match(m.text())) {
+                facts.margin = Some(margin.text().to_owned()).filter(|m| m != "auto");
+            }
+            if let Some(columns) = value("columns") {
+                facts.two_columns = columns.text() == "2";
+            }
+            if let Some(flipped) = value("flipped") {
+                facts.landscape = flipped.text() == "true";
+            }
+            if let Some(header) = value("header") {
+                facts.header = Some(header.clone()).filter(is_plain);
             }
             if let Some(numbering) = value("numbering") {
                 facts.numbering = string_of(Some(numbering));
+            }
+            if let Some(footer) = value("footer") {
+                facts.footer = Some(footer.clone()).filter(is_plain);
+                if is_none(footer) {
+                    facts.numbering = None;
+                }
             }
         }
         Some("text") => {
@@ -492,6 +699,7 @@ fn read_let(node: &Node, file: &str, facts: &mut Facts) {
         let theorem = Theorem {
             display: display.to_owned(),
             style,
+            numbered: !like.named("number").is_some_and(is_none),
         };
         match facts.theorems.iter_mut().find(|(n, _)| n == bound.text()) {
             Some(slot) => slot.1 = theorem,
@@ -517,7 +725,10 @@ fn read_let(node: &Node, file: &str, facts: &mut Facts) {
 /// One `#set`, `#show`, `#let` or `#import` read into the facts.
 pub(crate) fn read_statement(node: &Node, st: &State, ctx: &mut Ctx) {
     match node.kind {
-        SyntaxKind::SetRule => read_set(node, &mut ctx.facts),
+        SyntaxKind::SetRule => {
+            note_rule(node, false, st, ctx);
+            read_set(node, &mut ctx.facts);
+        }
         SyntaxKind::ShowRule => {
             if CHAPTER.is_match(node.text()) {
                 ctx.facts.report = true;
@@ -536,6 +747,8 @@ pub(crate) fn read_statement(node: &Node, st: &State, ctx: &mut Ctx) {
                         "The rule #{first} styles the whole document with a function, which was left out."
                     ),
                 );
+            } else {
+                note_rule(node, false, st, ctx);
             }
         }
         SyntaxKind::ModuleImport => {

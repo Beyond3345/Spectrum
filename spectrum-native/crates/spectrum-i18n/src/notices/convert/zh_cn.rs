@@ -23,6 +23,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         }
         Key::PandocCouldntRead => "pandoc 无法读取这个文档。",
         Key::PandocCouldntReadWhy => "pandoc 无法读取这个文档：{why}",
+        Key::PandocCouldntReadFile => "pandoc 无法读取“{file}”：{why}",
         Key::TypstMissing => "这份 Spectrum 中没有 Typst。",
         Key::NoBegin => "“{file}”没有 \\begin{document}，因此不是 Spectrum 可以转换的 LaTeX 文档。",
         Key::Beamer => {

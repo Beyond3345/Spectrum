@@ -332,9 +332,11 @@ pub(crate) fn si_unit(source: &str) -> Option<String> {
         }
     };
     if above.is_empty() {
-        return Some(below.iter().map(|u| write(u, -1)).collect());
+        return Some(joined(
+            &below.iter().map(|u| write(u, -1)).collect::<Vec<_>>(),
+        ));
     }
-    let top: String = above.iter().map(|u| write(u, 1)).collect();
+    let top = joined(&above.iter().map(|u| write(u, 1)).collect::<Vec<_>>());
     if below.is_empty() {
         return Some(top);
     }
@@ -377,6 +379,19 @@ pub(crate) fn si_quantity(number: &str, unit: &str) -> Option<Quantity> {
         text: format!("{value}{gap}{u}"),
         maths: format!("{inside}{thin}{}", json_string(&u)),
     })
+}
+
+/// Units multiplied: run together where that reads back as the same units (kWh), else with a dot
+/// between them (m·s, since ms is a millisecond).
+fn joined(units: &[String]) -> String {
+    let run = units.concat();
+    let same = symbol_run(&run).is_some_and(|read| {
+        read.len() == units.len()
+            && units.iter().zip(&read).all(|(unit, read)| {
+                symbol_run(unit).is_some_and(|one| matches!(&one[..], [one] if one == read))
+            })
+    });
+    if same { run } else { units.join("·") }
 }
 
 /// `\ang`'s argument as typed text: 22.5° or 1°2′3″ (in maths too, as text).
@@ -436,6 +451,7 @@ static PREFIX_SYMBOLS: LazyLock<Vec<(&str, &str)>> = LazyLock::new(|| {
     out
 });
 
+#[derive(PartialEq)]
 struct Symbol {
     prefix: &'static str,
     unit: &'static str,
@@ -447,14 +463,26 @@ fn js_len(s: &str) -> usize {
     s.encode_utf16().count()
 }
 
+/// The units people write with nothing between them. Any others need a dot or a power there, or
+/// words read as units: bits, mins.
+const RUN_TOGETHER: [(&str, &str); 5] = [
+    ("watt", "hour"),
+    ("ampere", "hour"),
+    ("volt", "ampere"),
+    ("newton", "metre"),
+    ("pascal", "second"),
+];
+
 /// A run of unit symbols (kWh, µs², K⁻¹) by longest match, whole symbols first; None if one
 /// doesn't read.
 fn symbol_run(run: &str) -> Option<Vec<Symbol>> {
-    let mut out = Vec::new();
+    let mut out: Vec<Symbol> = Vec::new();
     let mut i = 0;
+    let mut dot = false;
     while i < run.len() {
         let rest = &run[i..];
         if rest.starts_with('·') || rest.starts_with('⋅') {
+            dot = true;
             i += rest.chars().next().map_or(1, char::len_utf8);
             continue;
         }
@@ -477,6 +505,12 @@ fn symbol_run(run: &str) -> Option<Vec<Symbol>> {
             }
         }
         let (_, bytes, prefix, unit) = best?;
+        if let Some(before) = out.last().filter(|before| !dot && before.power == 1)
+            && !(prefix.is_empty() && RUN_TOGETHER.contains(&(before.unit, unit)))
+        {
+            return None;
+        }
+        dot = false;
         i += bytes;
         let rest = &run[i..];
         let minus = rest.starts_with('⁻');

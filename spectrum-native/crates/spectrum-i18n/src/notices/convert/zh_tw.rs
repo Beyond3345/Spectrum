@@ -23,6 +23,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         }
         Key::PandocCouldntRead => "pandoc 無法讀取這份文件。",
         Key::PandocCouldntReadWhy => "pandoc 無法讀取這份文件：{why}",
+        Key::PandocCouldntReadFile => "pandoc 無法讀取「{file}」：{why}",
         Key::TypstMissing => "這份 Spectrum 沒有 Typst。",
         Key::NoBegin => {
             "「{file}」沒有 \\begin{document}，因此不是 Spectrum 可以轉換的 LaTeX 文件。"

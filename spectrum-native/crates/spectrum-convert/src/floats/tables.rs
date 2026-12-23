@@ -181,6 +181,8 @@ static KEYED: LazyLock<Regex> = LazyLock::new(|| {
 pub fn escape_cell(text: &str) -> String {
     let mut out = String::new();
     let mut math = false;
+    // maths a single $ opened, where $$ closes it and opens the next
+    let mut single = false;
     let mut i = 0;
     while let Some(ch) = text[i..].chars().next() {
         let next = text[i + ch.len_utf8()..].chars().next();
@@ -201,7 +203,7 @@ pub fn escape_cell(text: &str) -> String {
             }
         } else if ch == '$' {
             // $$ opens or closes display maths as a pair
-            let pair = next == Some('$');
+            let pair = next == Some('$') && !(math && single);
             let len = if pair { 2 } else { 1 };
             let open_end = i + len;
             let close = text[open_end..]
@@ -222,6 +224,7 @@ pub fn escape_cell(text: &str) -> String {
             });
             if !money {
                 math = !math;
+                single = math && !pair;
             }
             i += len;
         } else {

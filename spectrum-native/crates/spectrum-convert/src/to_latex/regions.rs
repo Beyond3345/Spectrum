@@ -12,7 +12,6 @@ use crate::floats::TableLines;
 use crate::js::{is_match, trim};
 use crate::latex_read::line_at;
 use crate::regions::{Format, REGION_LINES, marker_line, new_region};
-use crate::typst_read::expression_end;
 
 // what the title page rule writes itself, in a Typst title block; any other call is beyond it
 static TITLE_RULE: LazyLock<Regex> =
@@ -35,7 +34,7 @@ fn typst_original(record: &Block, st: &State, names: &[&str]) -> Option<(String,
         .iter()
         .filter_map(|name| line_text.find(&format!("#{name}(")))
         .min()?;
-    let end = expression_end(source, line_start + at);
+    let end = st.expression_end(line_start + at);
     let after: String = source.get(end..)?.chars().take(200).collect();
     let label = LABEL.find(&after).map_or(0, |m| m.end());
     Some((source[line_start + at..end + label].to_owned(), line))
@@ -254,5 +253,28 @@ mod tests {
             text,
             "% spectrum:region r1 start kind=table-layout\nTABLE\n% spectrum:region r1 end"
         );
+    }
+
+    #[test]
+    fn a_long_document_reads_its_source_once() {
+        use std::fmt::Write as _;
+        // B-168: 2,000 tables took minutes, as each parsed the whole document again
+        let mut source = String::new();
+        for i in 0..2000 {
+            let _ = writeln!(source, "#table(columns: 2, [a{i}], [b])\n");
+        }
+        let mut ctx = Ctx {
+            main: "main.typ".to_owned(),
+            ..Ctx::default()
+        };
+        let state = prepare_typst(&source, &mut ctx, "main.typ").state;
+        let started = std::time::Instant::now();
+        for (i, block) in state.blocks.iter().enumerate() {
+            let (_, original, line) = flagged(block, &state).expect("a table with grid lines");
+            assert_eq!(original, format!("#table(columns: 2, [a{i}], [b])"));
+            assert_eq!(line, 2 * i + 1);
+        }
+        assert_eq!(state.blocks.len(), 2000);
+        assert!(started.elapsed().as_secs() < 20, "{:?}", started.elapsed());
     }
 }

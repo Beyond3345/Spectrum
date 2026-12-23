@@ -42,12 +42,40 @@ pub(super) fn latex_text(text: &str, markup: bool) -> String {
     }
 }
 
+/// A typed label without what LaTeX or cleveref can't have in one.
+pub(super) fn latex_label(label: &str) -> String {
+    label.replace(['%', '#', '\\', '{', '}', '~', '^', '&', '$', ','], "-")
+}
+
+/// A picture's path in `\includegraphics`, where a % would start a comment and a # a parameter.
+pub(crate) fn graphics_path(path: &str) -> String {
+    let mut out = String::with_capacity(path.len());
+    for c in path.chars() {
+        match c {
+            '%' => out.push_str("\\csname @percentchar\\endcsname "),
+            '#' => out.push_str("\\csname c_hash_str\\endcsname "),
+            // the space after a command's name is no part of the path
+            ' ' if out.ends_with(' ') => out.push_str("\\space "),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+/// The path [`graphics_path`] wrote.
+pub(crate) fn plain_path(written: &str) -> String {
+    written
+        .replace("\\csname @percentchar\\endcsname ", "%")
+        .replace("\\csname c_hash_str\\endcsname ", "#")
+        .replace("\\space ", " ")
+}
+
 pub(super) fn label_line(label: &str, indent: &str) -> Vec<String> {
     let label = trim(label);
     if label.is_empty() {
         Vec::new()
     } else {
-        vec![format!("{indent}\\label{{{label}}}")]
+        vec![format!("{indent}\\label{{{}}}", latex_label(label))]
     }
 }
 
@@ -131,8 +159,9 @@ pub fn figure_set_latex(f: &FigureSet) -> String {
     };
     let graphic = |path: &str| {
         let image = format!(
-            "\\includegraphics[{}]{{{path}}}",
-            graphics_options(&f.size, false)
+            "\\includegraphics[{}]{{{}}}",
+            graphics_options(&f.size, false),
+            graphics_path(path)
         );
         if f.align == FigureAlign::Top {
             format!("\\vtop{{\\vskip0pt\\hbox{{{image}}}}}")
@@ -216,7 +245,7 @@ pub fn figure_latex(o: &FigureOptions) -> String {
         &format!(
             "\\includegraphics[{}]{{{}}}",
             graphics_options(size, true),
-            o.path
+            graphics_path(&o.path)
         ),
     )
 }
@@ -248,5 +277,8 @@ pub fn diagram_image_latex(o: &FigureOptions) -> String {
         .width
         .map(|w| format!("[width={}]", width_arg(w)))
         .unwrap_or_default();
-    figure_float(o, &format!("\\includegraphics{options}{{{}}}", o.path))
+    figure_float(
+        o,
+        &format!("\\includegraphics{options}{{{}}}", graphics_path(&o.path)),
+    )
 }

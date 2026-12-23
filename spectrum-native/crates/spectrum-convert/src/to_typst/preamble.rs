@@ -4,6 +4,7 @@
 use super::commented;
 use super::context::{Ctx, Picture};
 use super::facts::Facts;
+use super::facts::theorem_function;
 use super::re::{g, re, replace_first};
 use crate::js::{json_string, number, to_fixed};
 
@@ -325,14 +326,29 @@ pub(crate) fn typst_definitions(ctx: &Ctx) -> String {
         .filter(|(name, _)| ctx.used.contains(&format!("theorem:{name}")))
         .collect();
     if !theorems.is_empty() {
+        // the unnumbered ones print no number and take none
+        let starred = theorems.iter().any(|(_, theorem)| theorem.starred);
+        let (parameter, numbering, number) = if starred {
+            (
+                ", number: theorem-number",
+                "number",
+                "#name#if number != none [ #context counter(figure.where(kind: \"theorem\")).display(number)]",
+            )
+        } else {
+            (
+                "",
+                "theorem-number",
+                "#name #context counter(figure.where(kind: \"theorem\")).display(theorem-number)",
+            )
+        };
         lines.extend(
             [
                 "// Theorem-like environments, all sharing one counter per section: Theorem 2.1, Example 2.2, ...",
                 "#let theorem-number = n => numbering(\"1.1\", counter(heading).get().first(), n)",
-                "#let theorem-like(name, head-style: strong, body-style: body => body) = (title: none, body) => figure(",
-                "  kind: \"theorem\", supplement: name, numbering: theorem-number, outlined: false,",
+                &format!("#let theorem-like(name, head-style: strong, body-style: body => body{parameter}) = (title: none, body) => figure("),
+                &format!("  kind: \"theorem\", supplement: name, numbering: {numbering}, outlined: false,"),
                 "  [",
-                "    #head-style[#name #context counter(figure.where(kind: \"theorem\")).display(theorem-number)#if title != none [ (#title)].]",
+                &format!("    #head-style[{number}#if title != none [ (#title)].]"),
                 "    #body-style(body)",
                 "  ],",
                 ")",
@@ -347,8 +363,14 @@ pub(crate) fn typst_definitions(ctx: &Ctx) -> String {
                 "remark" => ", head-style: emph",
                 _ => "",
             };
+            let number = if theorem.starred {
+                ", number: none"
+            } else {
+                ""
+            };
             lines.push(format!(
-                "#let {name} = theorem-like([{}]{style})",
+                "#let {} = theorem-like([{}]{style}{number})",
+                theorem_function(name),
                 theorem.display
             ));
         }

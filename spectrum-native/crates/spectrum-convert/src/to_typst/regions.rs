@@ -5,20 +5,12 @@
 
 use super::context::Ctx;
 use super::re::{all, g, js, re, replace, test};
-use super::state::{BlockKind, State};
+use super::state::{BlockKind, RegionSource, State};
 use crate::js::trim;
 use crate::latex_read::{Env, command_args, environments, line_at, mask_comments};
 use crate::regions::{Format, REGION_LINES, marker_line, new_region};
 
 const BEGIN: &str = "\\begin{document}";
-const TABLES: [&str; 6] = [
-    "table",
-    "table*",
-    "tabular",
-    "tabularx",
-    "xltabular",
-    "threeparttable",
-];
 const TABULARS: [(&str, &str); 4] = [
     ("tabular", "om"),
     ("tabular*", "mom"),
@@ -54,15 +46,11 @@ fn approximated_latex(original: &str) -> bool {
 
 /// The k-th of a file's held records of one kind is the k-th such environment in its source,
 /// comments blanked: the pre-pass holds them in document order. (original, line), or None.
-fn latex_original(n: usize, st: &State, names: &[&str]) -> Option<(String, usize)> {
+fn latex_original(n: usize, st: &State, from: RegionSource) -> Option<(String, usize)> {
     let kind = st.blocks[n].name();
     let k = st.blocks[..n].iter().filter(|b| b.name() == kind).count();
-    let envs = environments(&mask_comments(&st.source), names);
-    let env = envs.get(k)?;
-    Some((
-        st.source[env.start..env.end].to_owned(),
-        line_at(&st.source, env.start),
-    ))
+    let &(start, end) = st.environments_of(from).get(k)?;
+    Some((st.source[start..end].to_owned(), line_at(&st.source, start)))
 }
 
 /// The kind of region a held record makes, with its original and line, or None when the rules
@@ -70,7 +58,7 @@ fn latex_original(n: usize, st: &State, names: &[&str]) -> Option<(String, usize
 fn flagged(n: usize, st: &State) -> Option<(&'static str, String, usize)> {
     match &st.blocks[n] {
         BlockKind::Titlepage { .. } => {
-            let (original, line) = latex_original(n, st, &["titlepage"])?;
+            let (original, line) = latex_original(n, st, RegionSource::Titlepage)?;
             let body = replace(
                 re!(r"\\(?:begin|end)\s*\{(?:titlepage|center)\}"),
                 &mask_comments(&original),
@@ -86,12 +74,11 @@ fn flagged(n: usize, st: &State) -> Option<(&'static str, String, usize)> {
                 .then_some(("titlepage", original, line))
         }
         BlockKind::Algorithm(algorithm) if algorithm.source.is_some() => {
-            let names = ["algorithm", "algorithm*", "algorithmic"];
-            let (original, line) = latex_original(n, st, &names)?;
+            let (original, line) = latex_original(n, st, RegionSource::Algorithm)?;
             Some(("unknown-environment", original, line))
         }
         BlockKind::Table(_) => {
-            let (original, line) = latex_original(n, st, &TABLES)?;
+            let (original, line) = latex_original(n, st, RegionSource::Table)?;
             approximated_latex(&mask_comments(&original)).then_some((
                 "table-layout",
                 original,
@@ -365,4 +352,34 @@ pub(crate) fn mark_latex_input(
         last = marked.span.end;
     }
     format!("{}{out}{}{}", &input[..from], &body[last..], &input[to..])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::to_typst::prepare_latex;
+
+    #[test]
+    fn a_long_document_blanks_its_comments_once() {
+        use std::fmt::Write as _;
+        // B-168: each table read the whole document again
+        let mut source = "\\begin{document}\n".to_owned();
+        for i in 0..2000 {
+            let _ = writeln!(
+                source,
+                "\\begin{{tabular}}{{l|l}} a{i} & b \\end{{tabular}} % \\begin{{table}}\n"
+            );
+        }
+        source.push_str("\\end{document}\n");
+        let mut ctx = Ctx::default();
+        let state = prepare_latex(&source, &mut ctx, "main.tex", true).state;
+        let started = std::time::Instant::now();
+        for i in 0..state.blocks.len() {
+            let (_, original, line) = flagged(i, &state).expect("a table with a rule");
+            let table = format!("\\begin{{tabular}}{{l|l}} a{i} & b \\end{{tabular}}");
+            assert_eq!((original, line), (table, 2 * i + 2));
+        }
+        assert_eq!(state.blocks.len(), 2000);
+        assert!(started.elapsed().as_secs() < 20, "{:?}", started.elapsed());
+    }
 }

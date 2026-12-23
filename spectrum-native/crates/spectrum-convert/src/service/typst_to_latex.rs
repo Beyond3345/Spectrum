@@ -25,7 +25,7 @@ use record::{Record, picture_line};
 use sources::{content_of_body, source_class, swap_extension, tex_sources};
 
 use super::Conversion;
-use super::common::{Kept, bib_keys, conversion_record, keep_regions};
+use super::common::{Kept, bib_keys, conversion_record, copy_files, keep_regions};
 use super::compile::{ConvertOptions, pandoc, pandoc_for};
 use super::notes::{Note, NotesInput, lost_note, write_notes};
 use crate::ConvertError;
@@ -33,8 +33,8 @@ use crate::js::trim;
 use crate::regions::{Region, RegionFile, finish_regions, region_note};
 use crate::tex::{project_files, read_rel, safe_join};
 use crate::to_latex::{
-    Ctx, Picture, State, assemble_latex, babel_of, cjk_in, latex_preamble, mark_typst_input,
-    out_path, prepare_typst, re, typst_facts, typst_path,
+    Ctx, Picture, State, assemble_latex, babel_of, cjk_in, latex_preamble, letters_in,
+    mark_typst_input, no_code_letter, out_path, prepare_typst, re, typst_facts, typst_path,
 };
 use crate::typst_read::{Uses, typst_uses};
 
@@ -105,31 +105,20 @@ fn document_files(
 
 /// The files the new project keeps: images and data, the Typst drawings as the source of their
 /// pictures.
-fn copy_kept_files(
-    root: &Path,
-    staging: &Path,
-    files: &BTreeSet<String>,
-    bib_path: &str,
-    pictures: &[Picture],
-) -> Result<(), ConvertError> {
-    for rel in files {
+fn kept_files<'a>(
+    files: &'a BTreeSet<String>,
+    bib_paths: &'a [String],
+    pictures: &'a [Picture],
+) -> impl Iterator<Item = &'a String> {
+    files.iter().filter(move |rel| {
         let drawing = rel.starts_with("diagrams/")
             || pictures.iter().any(|p| p.include.as_ref() == Some(rel));
         if swap_extension(rel, ".typ", "").is_some() && !drawing {
-            continue;
+            return false;
         }
         let compiled_here = swap_extension(rel, ".pdf", ".typ").is_some_and(|t| files.contains(&t));
-        if rel == bib_path || (compiled_here && !drawing) {
-            continue;
-        }
-        let from = safe_join(root, rel).ok_or_else(|| not_read(rel))?;
-        let to = safe_join(staging, rel).ok_or_else(|| not_read(rel))?;
-        if let Some(dir) = to.parent() {
-            std::fs::create_dir_all(dir).map_err(written(rel))?;
-        }
-        std::fs::copy(from, to).map_err(written(rel))?;
-    }
-    Ok(())
+        !bib_paths.contains(rel) && (drawing || !compiled_here)
+    })
 }
 
 /// Code in a sentence as the LaTeX the project was converted from had it, by its text; the first
@@ -169,7 +158,8 @@ pub(super) struct Project {
     /// Each file's Typst, as the project has it.
     pub texts: Vec<String>,
     pub uses: Vec<Uses>,
-    pub bib_path: String,
+    /// The .bib files it cites from, which become one.
+    pub bib_paths: Vec<String>,
     pub bib_text: String,
 }
 
@@ -196,18 +186,12 @@ pub(super) fn read_project(
             labels.push(label.clone());
         }
     }
-    let bib_path = uses[0]
-        .bibliography
-        .as_ref()
-        .and_then(|b| b.path.as_deref())
-        .unwrap_or("refs.bib")
-        .trim_start_matches('/')
-        .to_owned();
-    let bib_text = if files.contains(&bib_path) {
-        read(&bib_path)?
-    } else {
-        String::new()
-    };
+    let (bib_paths, bib_notes) = bibliography_files(&order, &uses, files);
+    let bib_texts = bib_paths
+        .iter()
+        .map(|path| read(path))
+        .collect::<Result<Vec<_>, _>>()?;
+    let bib_text = bib_texts.join("\n\n");
     let mut ctx = Ctx {
         facts: typst_facts(),
         main: doc.to_owned(),
@@ -216,13 +200,16 @@ pub(super) fn read_project(
         files: files.clone(),
         tex_sources: tex_sources(root, files, previous.as_ref()),
         inline_code: recorded_inline_code(previous.as_ref()),
+        notes: bib_notes,
         ..Ctx::default()
     };
     // the definitions a local #import brings in come first
     for name in &uses[0].imports {
         let rel = typst_path(name, doc);
         if files.contains(&rel) {
+            ctx.importing = true;
             prepare_typst(&read(&rel)?, &mut ctx, &rel);
+            ctx.importing = false;
         }
     }
     let mut prepared: Vec<Converted> = Vec::new();
@@ -253,9 +240,56 @@ pub(super) fn read_project(
         files: prepared,
         texts,
         uses,
-        bib_path,
+        bib_paths,
         bib_text,
     })
+}
+
+/// The .bib files the document cites from, whichever of its files names them, and a note of each
+/// source the LaTeX can't have.
+fn bibliography_files(
+    order: &[String],
+    uses: &[Uses],
+    files: &BTreeSet<String>,
+) -> (Vec<String>, Vec<Note>) {
+    let (mut found, mut notes) = (Vec::new(), Vec::new());
+    let mut named = false;
+    for (rel, uses) in order.iter().zip(uses) {
+        let Some(bibliography) = &uses.bibliography else {
+            continue;
+        };
+        named = true;
+        if bibliography.paths.is_empty() {
+            let text = "Spectrum can’t read which file #bibliography names here, so its sources were left out.";
+            notes.push(Note::new(rel, None, text));
+        }
+        for name in &bibliography.paths {
+            let path = typst_path(name, rel);
+            let lost = if !files.contains(&path) {
+                format!(
+                    "The bibliography {path} isn’t in the project, so its sources were left out."
+                )
+            } else if swap_extension(&path, ".yml", "")
+                .or(swap_extension(&path, ".yaml", ""))
+                .is_some()
+            {
+                format!(
+                    "The bibliography {path} is in Typst’s own YAML format, which LaTeX can’t read, so its sources were left out. Save them as a .bib file to keep them."
+                )
+            } else {
+                if !found.contains(&path) {
+                    found.push(path);
+                }
+                continue;
+            };
+            notes.push(Note::new(rel, None, lost));
+        }
+    }
+    // cited without a #bibliography
+    if !named && files.contains("refs.bib") {
+        found.push("refs.bib".to_owned());
+    }
+    (found, notes)
 }
 
 /// What the document's language and letters need, and a note of what LaTeX has nothing for.
@@ -268,8 +302,18 @@ fn language(files: &[Converted], bib_text: &str, ctx: &mut Ctx, doc: &str) {
         text.push(bib_text);
     }
     let language = ctx.facts.language();
-    let cjk = cjk_in(&text.join("\n"), &language);
+    let text = text.join("\n");
+    let cjk = cjk_in(&text, &language);
     ctx.cjk = cjk;
+    ctx.letters = letters_in(&text);
+    let unprinted = no_code_letter(&ctx.letters);
+    if cjk.is_none() && !unprinted.is_empty() {
+        ctx.notes.push(Note::new(
+            doc,
+            None,
+            format!("pdfLaTeX prints a question mark in the code for each of these: {unprinted}. XeLaTeX and LuaLaTeX print them where the font has them."),
+        ));
+    }
     if let Some(cjk) = cjk {
         let korean = if cjk.korean {
             " Spectrum’s font has no Korean letters: name one that does in \\setCJKmainfont."
@@ -326,10 +370,10 @@ pub(super) fn finish_project(project: &mut Project, doc: &str) -> (Vec<Region>, 
             "The Typst cites sources but has no #bibliography, so the LaTeX ends with its bibliography.",
         ));
     }
-    let style = uses[0]
-        .bibliography
-        .as_ref()
-        .and_then(|b| b.style.as_deref());
+    let style = uses
+        .iter()
+        .filter_map(|u| u.bibliography.as_ref())
+        .find_map(|b| b.style.as_deref());
     bib_style(style).clone_into(&mut ctx.bib_style);
     "references.bib".clone_into(&mut ctx.bib_file);
     if prepared.iter().any(|f| MATHTOOLS.is_match(&f.latex)) {
@@ -338,6 +382,13 @@ pub(super) fn finish_project(project: &mut Project, doc: &str) -> (Vec<Region>, 
     // pandoc's #underline, #strike and #highlight
     if prepared.iter().any(|f| SOUL.is_match(&f.latex)) {
         ctx.used.add("soul");
+    }
+    // a picture outside a figure
+    if prepared
+        .iter()
+        .any(|f| f.latex.contains("\\includegraphics"))
+    {
+        ctx.used.add("graphicx");
     }
     let title = ctx
         .title_latex
@@ -400,13 +451,9 @@ pub async fn typst_to_latex(
         .prefix("spectrum-convert-work-")
         .tempdir()
         .map_err(ConvertError::work_folder)?;
-    copy_kept_files(
-        root,
-        staging,
-        &files,
-        &project.bib_path,
-        &project.ctx.pictures,
-    )?;
+    let kept = kept_files(&files, &project.bib_paths, &project.ctx.pictures);
+    let uncopied = copy_files(root, staging, kept);
+    project.ctx.notes.extend(uncopied);
     if !trim(&project.bib_text).is_empty() {
         let bib = format!("{}\n", trim(&project.bib_text));
         write(staging, "references.bib", bib.as_bytes())?;
@@ -416,7 +463,7 @@ pub async fn typst_to_latex(
         let input = mark_typst_input(&file.input, &mut file.state, &mut project.ctx);
         let args = ["--from=typst", "--to=latex", "--wrap=preserve"];
         // pandoc ends its lines as the system does; the rules read them as \n
-        file.latex = pandoc(&executable, &input, &args, work.path())
+        file.latex = pandoc(&executable, &input, &args, work.path(), &file.src)
             .await?
             .replace("\r\n", "\n");
     }
@@ -426,7 +473,7 @@ pub async fn typst_to_latex(
         files: prepared,
         texts,
         uses,
-        bib_path,
+        bib_paths,
         ..
     } = project;
     write(staging, &prepared[0].out, main.as_bytes())?;
@@ -462,7 +509,16 @@ pub async fn typst_to_latex(
             .collect(),
     };
     let checks = recheck.check(staging, &latex, options).await;
-    let record = Record::new(doc, &bib_path, &prepared, &texts, &ctx, &regions, &checks);
+    let bibliography = bib_paths.join(", ");
+    let record = Record::new(
+        doc,
+        &bibliography,
+        &prepared,
+        &texts,
+        &ctx,
+        &regions,
+        &checks,
+    );
     let record_text =
         serde_json::to_string_pretty(&record).map_err(|e| ConvertError::record(&e))?;
     let record = serde_json::to_value(&record).unwrap_or(Value::Null);

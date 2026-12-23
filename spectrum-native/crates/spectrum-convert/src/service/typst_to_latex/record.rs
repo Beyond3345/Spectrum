@@ -11,7 +11,7 @@ use crate::regions::Region;
 use crate::service::checks::{Checks, WordCheck};
 use crate::service::common::{APP_VERSION, iso_now, title_pages};
 use crate::to_latex::{Ctx, Kind, Picture};
-use crate::typst_read::{expression_end_in, parse_typst};
+use crate::typst_read::{expression_ends, parse_typst};
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -141,7 +141,7 @@ fn file_title_pages(file: &Converted, text: &str) -> Vec<TitlePage> {
             })
             .collect();
     }
-    let root = parse_typst(text);
+    let ends = expression_ends(&parse_typst(text));
     let mut sources = Vec::new();
     for block in &file.state.blocks {
         let (Kind::Titlepage { .. }, Some(line)) = (&block.kind, block.line.filter(|l| *l > 0))
@@ -152,7 +152,7 @@ fn file_title_pages(file: &Converted, text: &str) -> Vec<TitlePage> {
         let source = text
             .get(start..)
             .and_then(|rest| rest.find('#'))
-            .map(|at| &text[start + at..expression_end_in(&root, start + at)])
+            .and_then(|at| text.get(start + at..*ends.get(&(start + at))?))
             .filter(|s| !s.is_empty());
         match source {
             Some(source) => sources.push(source.to_owned()),

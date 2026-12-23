@@ -14,7 +14,7 @@ use super::state::{Ctx, Figure, Kind, Layout, Panel, Picture, State, rooted, typ
 use super::tables::{Float, table_record};
 use super::values::{columns, written_out};
 use crate::floats::{FigureAlign, FigureSize, SizeMode};
-use crate::js::trim;
+use crate::js::{is_space, trim};
 use crate::typst_read::{
     Call, Node, SyntaxKind, call_of, find_all, markup_of, parse_typst, significant, string_of,
 };
@@ -38,7 +38,7 @@ fn listings_language(lang: &str) -> &'static str {
         "fortran" => "Fortran",
         "perl" => "Perl",
         "php" => "PHP",
-        "csharp" | "cs" => "{[Sharp]C}",
+        "csharp" | "cs" | "c#" => "{[Sharp]C}",
         "xml" => "XML",
         // listings stops at a language it hasn't got: JavaScript, Rust, JSON, YAML, Typst
         _ => "",
@@ -151,21 +151,31 @@ fn panels_of(holder: Option<&Node>, name: &str, st: &mut State, ctx: &mut Ctx) -
     out
 }
 
-/// A raw text's language and its code, trimmed as Typst trims it.
-fn raw_parts(raw: &Node) -> (&str, String) {
+/// A raw text's language and its code, trimmed as Typst trims it. Today's Typst ends the language at
+/// its last letter, so that ```` ```c++ ```` is C with a first line of `++`; it warns that it will end
+/// at the first space, which is what was meant.
+pub(super) fn raw_parts(raw: &Node) -> (String, String) {
     let of = |kind| raw.children.iter().filter(move |c| c.is(kind));
-    let lines: Vec<&str> = of(SyntaxKind::Text).map(Node::text).collect();
-    (
-        of(SyntaxKind::RawLang).next().map_or("", Node::text),
-        lines.join("\n"),
-    )
+    let tag = of(SyntaxKind::RawLang).next();
+    let mut lang = tag.map_or("", Node::text).to_owned();
+    let mut lines: Vec<&str> = of(SyntaxKind::Text).map(Node::text).collect();
+    if let Some(first) = of(SyntaxKind::Text).next()
+        && tag.is_some_and(|t| t.end == first.start)
+    {
+        let rest = first.text().find(is_space).unwrap_or(first.text().len());
+        lang.push_str(&first.text()[..rest]);
+        lines[0] = first.text()[rest..].trim_start_matches(is_space);
+        if lines[0].is_empty() {
+            lines.remove(0);
+        }
+    }
+    (lang, lines.join("\n"))
 }
 
 /// Code as a listing: a raw text, or `#raw("…", lang: "…")` with its text written out.
 pub(crate) fn listing(code: &Node, caption: Option<usize>, ctx: &mut Ctx) -> Option<Kind> {
     let (lang, code) = if code.is(SyntaxKind::Raw) {
-        let (lang, code) = raw_parts(code);
-        (lang.to_owned(), code)
+        raw_parts(code)
     } else {
         let call = call_of(Some(code)).filter(|c| c.name.as_deref() == Some("raw"))?;
         (
@@ -214,7 +224,16 @@ fn table_notes(after: &[Node], st: &mut State, ctx: &mut Ctx) -> Vec<(String, us
 /// A figure: an image, a table, a listing, pseudocode, sub-figures, a composer diagram, or a
 /// drawing in Typst.
 pub(crate) fn figure_record(call: &Call<'_>, st: &mut State, ctx: &mut Ctx) -> Option<Kind> {
-    let body = call.positional(0)?;
+    // code alone in the brackets after the call, as `#figure(caption: […])[ ```…``` ]` has it
+    let alone = || {
+        let mut inside = significant(markup_of(call.bodies.first().copied())?);
+        inside.retain(|n| !n.is(SyntaxKind::Parbreak));
+        match inside[..] {
+            [only] if only.is(SyntaxKind::Raw) => Some(only),
+            _ => None,
+        }
+    };
+    let body = call.positional(0).or_else(alone)?;
     let caption = call
         .named("caption")
         .map(|c| piece(st, ctx, PieceOf::Node(c)));
@@ -458,11 +477,13 @@ fn shares(widths: &[String]) -> Vec<f64> {
 pub(crate) fn grid_record(call: &Call<'_>, st: &mut State, ctx: &mut Ctx) -> Kind {
     let written = written_out(call, &ctx.facts);
     let widths = columns(call.named("columns"), &ctx.facts);
-    // a cell over several columns or rows needs Typst's own layout
+    // a cell over several columns or rows, or at a place of its own, needs Typst's own layout
     let merged = find_all(call.node, &mut |n, _| {
         call_of(Some(n)).is_some_and(|c| {
             c.name.as_deref() == Some("grid.cell")
-                && (c.named("colspan").is_some() || c.named("rowspan").is_some())
+                && ["colspan", "rowspan", "x", "y"]
+                    .iter()
+                    .any(|name| c.named(name).is_some())
         })
     });
     let (Some(written), Some(mut widths), true) = (written, widths, merged.is_empty()) else {

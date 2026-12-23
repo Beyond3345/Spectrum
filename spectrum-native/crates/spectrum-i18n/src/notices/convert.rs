@@ -30,8 +30,10 @@ crate::area! {
         PandocTooOld,
         /// pandoc failed without a word.
         PandocCouldntRead,
-        /// …: with its first line.
+        /// …: with what it said.
         PandocCouldntReadWhy,
+        /// …: with the file of the document and what it said.
+        PandocCouldntReadFile,
         /// No Typst to check the conversion with.
         TypstMissing,
         /// A .tex file that isn't a whole document.
