@@ -466,7 +466,7 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::UpToDate => "You’re up to date",
         Key::UpToDateDetail => "Spectrum {version} is the newest version.",
         Key::NewerSpectrumOut => "A newer Spectrum is out",
-        Key::YouHaveVerified => "You have {current} • Verified release ({size})",
+        Key::YouHaveVerified => "You have {current} • Signed release ({size})",
         Key::YouHaveReleasePage => {
             "You have {current} • The release page has the installers and what’s new"
         }
@@ -484,7 +484,7 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::CheckingRelease => "Checking the signed release…",
         Key::ReadyToDownload => "Ready to download",
         Key::VerifiedBySpectrum => {
-            "Downloaded and verified by Spectrum itself • Projects & settings untouched"
+            "Spectrum downloads and verifies it itself • Projects & settings untouched"
         }
         Key::DownloadingUpdate => "Downloading & verifying update…",
         Key::ReadyToInstall => "Verified and ready to install",
@@ -667,5 +667,8 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::CmCouldntDownloadBiber => "Couldn’t download Biber",
         Key::CmOnlyChapter => "Only {chapter}",
         Key::CmWholeDocument => "Whole document",
+        Key::SignedBadge => "✓ Signed by Spectrum",
+        Key::NeedsRepair => "Needs repair",
+        Key::RepairAndOpen => "Repair and Open",
     }
 }

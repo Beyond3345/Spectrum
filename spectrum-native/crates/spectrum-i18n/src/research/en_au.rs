@@ -1462,5 +1462,9 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::GitClose => "Close",
         Key::GitCompareTitle => "{file} and its conflict copy",
         // ── end group D ──
+        Key::JyutpingFontNotFound => "Font not found",
+        Key::JyutpingMissingCharacters => {
+            "The Chinese font has no {characters}, so the preview leaves them out. Try another font."
+        }
     }
 }

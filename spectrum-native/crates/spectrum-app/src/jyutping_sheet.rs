@@ -98,7 +98,8 @@ pub struct Info {
 pub enum PreviewState {
     Idle,
     Compiling,
-    Shown,
+    /// Drawn; the characters the font lacks, which it leaves out.
+    Shown(String),
     Failed(String),
 }
 
@@ -149,6 +150,20 @@ impl Focusable for JyutpingSheet {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus_handle.clone()
     }
+}
+
+/// The characters a compile's log says the font lacks, each once.
+fn missing_characters(diagnostics: &[spectrum_compile::Diagnostic]) -> String {
+    let mut missing = String::new();
+    for c in diagnostics
+        .iter()
+        .filter_map(spectrum_compile::Diagnostic::missing_char)
+    {
+        if !missing.contains(c) {
+            missing.push(c);
+        }
+    }
+    missing
 }
 
 /// The engine the preview compiles with: `LuaLaTeX` when it's the project's, else `XeLaTeX`.
@@ -499,7 +514,9 @@ impl JyutpingSheet {
                     return Err(String::new());
                 }
                 match &outcome.pdf {
-                    Some(pdf) => crate::workspace::draw_pdf_page(pdf, 1.0).await,
+                    Some(pdf) => crate::workspace::draw_pdf_page(pdf, 1.0)
+                        .await
+                        .map(|image| (image, missing_characters(&outcome.diagnostics))),
                     None => Err(outcome.error.clone().unwrap_or_else(|| failed.to_owned())),
                 }
             })
@@ -507,9 +524,9 @@ impl JyutpingSheet {
             .unwrap_or_else(|e| Err(e.to_string()));
             let _ = this.update(cx, |this, cx| {
                 match drawn {
-                    Ok(image) => {
+                    Ok((image, missing)) => {
                         this.image = Some(image);
-                        this.preview = PreviewState::Shown;
+                        this.preview = PreviewState::Shown(missing);
                     }
                     Err(why) if why.is_empty() => return,
                     Err(why) => this.preview = PreviewState::Failed(why),
@@ -565,6 +582,17 @@ impl JyutpingSheet {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// visual-18: what the font lacks is named, each character once.
+    #[test]
+    fn the_characters_a_font_lacks_come_from_the_log() {
+        let log = "Missing character: There is no 粵 (U+7CB5) in font LMRoman10-Regular!\n\
+                   Missing character: There is no 語 (U+8A9E) in font LMRoman10-Regular!\n\
+                   Missing character: There is no 粵 (U+7CB5) in font LMRoman10-Regular!\n";
+        let found = spectrum_compile::parse_tex_log(log, std::path::Path::new("/p"));
+        assert_eq!(missing_characters(&found), "粵語");
+        assert_eq!(missing_characters(&[]), "");
+    }
 
     #[test]
     fn the_preview_uses_lualatex_only_when_the_project_does() {

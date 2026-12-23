@@ -45,7 +45,12 @@ pub fn sheet(theme: &SpectrumTheme, cx: &App) -> Option<AnyElement> {
                 .flex_col()
                 .gap(px(12.))
                 .px(px(20.))
-                .child(header(theme, &version, release.is_some(), cx))
+                .child(header(
+                    theme,
+                    &version,
+                    release.is_some().then(|| mark(&stage)),
+                    cx,
+                ))
                 .child(notes(theme, &version, release.as_ref(), cx))
                 .child(card(theme, release.as_ref(), &stage, cx)),
         )
@@ -63,7 +68,15 @@ pub fn sheet(theme: &SpectrumTheme, cx: &App) -> Option<AnyElement> {
     )
 }
 
-fn header(theme: &SpectrumTheme, version: &Version, verified: bool, cx: &App) -> impl IntoElement {
+/// What is known of a release whose signed manifest was read: the file itself is checked once it is here.
+pub(crate) fn mark(stage: &Stage) -> K {
+    match stage {
+        Stage::Restart(_) => K::VerifiedBadge,
+        _ => K::SignedBadge,
+    }
+}
+
+fn header(theme: &SpectrumTheme, version: &Version, mark: Option<K>, cx: &App) -> impl IntoElement {
     let sage = theme.toolbar(ToolbarSlot::Diagram);
     div()
         .flex()
@@ -83,7 +96,7 @@ fn header(theme: &SpectrumTheme, version: &Version, verified: bool, cx: &App) ->
                 .text_color(theme.text_secondary)
                 .child(format!("{} → {version}", current())),
         )
-        .children(verified.then(|| badge(tr(cx, K::VerifiedBadge), sage)))
+        .children(mark.map(|mark| badge(tr(cx, mark), sage)))
 }
 
 fn notes(
@@ -289,6 +302,17 @@ fn actions(theme: &SpectrumTheme, version: &Version, stage: &Stage, cx: &App) ->
 
 #[cfg(test)]
 mod tests {
+    /// visual-19: nothing is called verified before the file is here.
+    #[test]
+    fn a_release_is_verified_once_downloaded() {
+        use super::{K, Stage, mark};
+        assert_eq!(mark(&Stage::Ready), K::SignedBadge);
+        let half = Stage::Downloading { done: 1, total: 2 };
+        assert_eq!(mark(&half), K::SignedBadge);
+        let here = Stage::Restart(super::super::Handoff::Setup("s.exe".into()));
+        assert_eq!(mark(&here), K::VerifiedBadge);
+    }
+
     #[test]
     fn sizes_read_as_the_plan_shows_them() {
         assert_eq!(super::megabytes(44_123_456), "42.1 MB");

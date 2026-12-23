@@ -2435,5 +2435,9 @@ crate::area! {
         /// Compare sheet: its title.
         GitCompareTitle,
         // ── end group D ──
+        /// The font menu, when the font set isn't one that is there.
+        JyutpingFontNotFound,
+        /// Under the preview, when the font lacks some of its characters.
+        JyutpingMissingCharacters,
     }
 }

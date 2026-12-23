@@ -1228,5 +1228,11 @@ crate::area! {
         CmOnlyChapter,
         /// The bar over a chapter compiled alone: its button.
         CmWholeDocument,
+        /// The mark on an update whose signed release was read, before its download.
+        SignedBadge,
+        /// On the card of a project whose folder is there but whose project file is damaged or gone.
+        NeedsRepair,
+        /// That card's menu: writes the project file again and opens the project.
+        RepairAndOpen,
     }
 }

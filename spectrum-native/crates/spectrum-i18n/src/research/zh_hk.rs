@@ -55,6 +55,10 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::GitMovedToBin => Some("已將「{name}」移到廢紙簍。"),
         Key::GitBinFailed => Some("無法移到廢紙簍（{why}）。刪除後無法還原。"),
         Key::GitRecycleBinFailed => Some("無法移到資源回收筒（{why}）。刪除後無法還原。"),
+        Key::JyutpingFontNotFound => Some("找不到字體"),
+        Key::JyutpingMissingCharacters => {
+            Some("這個中文字體沒有 {characters}，預覽中不會顯示。請改用其他字體。")
+        }
         _ => None,
     }
 }

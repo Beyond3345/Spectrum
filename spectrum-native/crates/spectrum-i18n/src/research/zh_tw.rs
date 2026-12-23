@@ -1399,5 +1399,9 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::GitClose => "關閉",
         Key::GitCompareTitle => "「{file}」與其衝突副本",
         // ── end group D ──
+        Key::JyutpingFontNotFound => "找不到字型",
+        Key::JyutpingMissingCharacters => {
+            "這個中文字型沒有 {characters}，預覽中不會顯示。請改用其他字型。"
+        }
     })
 }

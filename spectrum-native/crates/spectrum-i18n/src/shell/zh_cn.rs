@@ -448,7 +448,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::UpToDate => "你使用的是最新版本",
         Key::UpToDateDetail => "Spectrum {version} 是最新版本。",
         Key::NewerSpectrumOut => "有更新版本的 Spectrum",
-        Key::YouHaveVerified => "你当前使用的是 {current} • 已验证的版本（{size}）",
+        Key::YouHaveVerified => "你当前使用的是 {current} • 已签名的版本（{size}）",
         Key::YouHaveReleasePage => "你当前使用的是 {current} • 发布页面提供安装程序与新功能说明",
         Key::UpdateReady => "Spectrum {version} 已可更新",
         Key::Later => "稍后",
@@ -461,7 +461,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::SavedBeforeRestart => "重新启动前会保存所有变更的文件 • 项目与设置不受影响",
         Key::CheckingRelease => "正在检查已签名的版本…",
         Key::ReadyToDownload => "可以下载",
-        Key::VerifiedBySpectrum => "由 Spectrum 自行下载并验证 • 项目与设置不受影响",
+        Key::VerifiedBySpectrum => "下载与验证均由 Spectrum 自行完成 • 项目与设置不受影响",
         Key::DownloadingUpdate => "正在下载并验证更新…",
         Key::ReadyToInstall => "已验证，可以安装",
         Key::UpdateDidntFinish => "更新未完成",
@@ -636,5 +636,8 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::CmOnlyChapter => "只有“{chapter}”",
         Key::CmWholeDocument => "整份文件",
         Key::ToolsGithub => return None,
+        Key::SignedBadge => "✓ 由 Spectrum 签名",
+        Key::NeedsRepair => "需要修复",
+        Key::RepairAndOpen => "修复并打开",
     })
 }

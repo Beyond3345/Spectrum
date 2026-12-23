@@ -111,3 +111,20 @@ fn the_palette_ranks_commands_by_name() {
     let found = spectrum_ui::fuzzy::rank("nf", &labels, false);
     assert_eq!(labels[found[0].index], "New file…");
 }
+
+/// visual-14: Stop compiling is listed only while something compiles.
+#[gpui_kit::test]
+fn stop_compiling_needs_a_compile(cx: &mut gpui_kit::TestAppContext) {
+    let t = crate::workspace::tests::open(&[("one.tex", "one\n")], cx);
+    let shell = t.shell.clone();
+    let mut listed = |compiling: bool| {
+        t.workspace
+            .update(t.cx, |w, cx| w.set_compiling(compiling, cx));
+        t.cx.update(|window, cx| {
+            let (_, actions, _) = shell.read(cx).commands(window, cx);
+            actions.iter().any(|a| a.partial_eq(&StopCompile))
+        })
+    };
+    assert!(!listed(false));
+    assert!(listed(true));
+}

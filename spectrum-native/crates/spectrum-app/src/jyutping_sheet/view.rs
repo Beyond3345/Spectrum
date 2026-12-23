@@ -217,7 +217,8 @@ impl JyutpingSheet {
         let shown = selected.map_or_else(
             || match &self.info {
                 Some(Err(_)) => tr(cx, Key::JyutpingFontsFailed).into(),
-                _ => tr(cx, Key::JyutpingLoading).into(),
+                Some(Ok(_)) => tr(cx, Key::JyutpingFontNotFound).into(),
+                None => tr(cx, Key::JyutpingLoading).into(),
             },
             |ix| labels[ix].clone(),
         );
@@ -275,16 +276,22 @@ impl JyutpingSheet {
             .child(surface)
             .when_some(
                 match &self.preview {
-                    PreviewState::Failed(why) => Some(why.clone()),
+                    PreviewState::Failed(why) => Some((
+                        theme.red,
+                        tr_fill(cx, Key::JyutpingPreviewFailed, &[("why", why)]),
+                    )),
+                    PreviewState::Shown(missing) if !missing.is_empty() => Some((
+                        theme.orange,
+                        tr_fill(
+                            cx,
+                            Key::JyutpingMissingCharacters,
+                            &[("characters", missing)],
+                        ),
+                    )),
                     _ => None,
                 },
-                |d, why| {
-                    d.child(
-                        div()
-                            .text_size(px(11.5))
-                            .text_color(theme.red)
-                            .child(tr_fill(cx, Key::JyutpingPreviewFailed, &[("why", &why)])),
-                    )
+                |d, (colour, words)| {
+                    d.child(div().text_size(px(11.5)).text_color(colour).child(words))
                 },
             )
     }

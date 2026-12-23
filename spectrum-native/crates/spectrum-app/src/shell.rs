@@ -27,7 +27,8 @@ use spectrum_i18n::{Locale, Message};
 use spectrum_theme::{ColourStyle, SidebarTab, SpectrumTheme, ThemeMode, ToolbarSlot, ToolsTab};
 use spectrum_ui::tr;
 use spectrum_ui::{
-    Icon, PaletteEvent, PaletteItem, PaletteText, PaletteView, SpectrumIcon, shortcut_label,
+    Icon, IconName, PaletteEvent, PaletteItem, PaletteText, PaletteView, SpectrumIcon,
+    shortcut_label,
 };
 use std::borrow::Cow;
 use std::path::PathBuf;
@@ -193,7 +194,7 @@ pub fn commands(locale: Locale) -> Vec<Command> {
         c(
             K::CmdStopCompile,
             K::SectionProject,
-            SpectrumIcon::Compile.into(),
+            IconName::Square.into(),
             Tint::Compile,
             Box::new(StopCompile),
             WORKSPACE,
@@ -744,7 +745,10 @@ impl ShellView {
             ScreenKind::Workspace => &["Spectrum Workspace FileTree"],
             ScreenKind::ThemePreview | ScreenKind::FirstRun => &["Spectrum"],
         };
-        let commands = commands_for(kind, spectrum_ui::locale(cx));
+        let mut commands = commands_for(kind, spectrum_ui::locale(cx));
+        if !self.workspace().is_some_and(|w| w.read(cx).is_compiling()) {
+            commands.retain(|c| !c.action.partial_eq(&StopCompile));
+        }
         let theme = cx.global::<SpectrumTheme>();
         let items = commands
             .iter()

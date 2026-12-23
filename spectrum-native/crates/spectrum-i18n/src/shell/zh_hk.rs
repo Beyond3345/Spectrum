@@ -67,7 +67,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::ProjectNamePlaceholder => Some("項目名稱"),
         Key::CouldntMakeProject => Some("無法建立項目"),
         Key::SavedBeforeRestart => Some("重新啟動前會儲存所有變更的檔案 • 項目與設定不受影響"),
-        Key::VerifiedBySpectrum => Some("由 Spectrum 自行下載並驗證 • 項目與設定不受影響"),
+        Key::VerifiedBySpectrum => Some("下載與驗證皆由 Spectrum 自行完成 • 項目與設定不受影響"),
         Key::StateBuiltIn => Some("內置"),
         Key::MarkdownPandoc => Some("內置即時預覽；PDF 可透過 Pandoc、LaTeX 或 Typst 產生。"),
         Key::MarkdownNoPandoc => Some("內置即時預覽；PDF 可透過 LaTeX 或 Typst 產生。"),
