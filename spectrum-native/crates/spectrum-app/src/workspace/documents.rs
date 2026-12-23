@@ -19,6 +19,7 @@ use spectrum_i18n::shell::Key as K;
 use spectrum_ui::{Tone, show_notice, tr, tr_fill};
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 /// 2.8 saved a file this long after the last keystroke.
@@ -30,6 +31,8 @@ pub(super) struct OpenDoc {
     pub editor: Entity<EditorView>,
     /// The file's text as last read or written, hashed: tells our own saves from outside changes.
     pub disk: u64,
+    /// The newest text written, and the turn its writes take: see `write_in_turn`.
+    pub written: Arc<Mutex<Written>>,
     /// The file was removed outside the app: marked in its tab, and not put back by a save
     /// unless the user asks.
     pub deleted: bool,
@@ -78,6 +81,41 @@ fn write_saved(abs: &Path, text: &str, own: bool) -> Result<(), spectrum_core::C
     } else {
         spectrum_core::write_atomic(abs, text.as_bytes())
     }
+}
+
+/// The newest text of an open file that was written: the document's version and the text's hash.
+#[derive(Default)]
+pub(super) struct Written {
+    version: u64,
+    hash: Option<u64>,
+}
+
+/// One write of an open file at a time, and never an older text after a newer one: a save still
+/// waiting for a slow disk when a later save or the quit's write is done isn't made at all. `Ok(false)`
+/// is that case. Quitting so waits for a write under way.
+fn write_in_turn(
+    turn: &Mutex<Written>,
+    abs: &Path,
+    text: &str,
+    own: bool,
+    version: u64,
+) -> Result<bool, spectrum_core::CoreError> {
+    let mut last = turn.lock().unwrap_or_else(PoisonError::into_inner);
+    if last.version > version {
+        return Ok(false);
+    }
+    write_saved(abs, text, own)?;
+    *last = Written {
+        version,
+        hash: Some(text_hash(text)),
+    };
+    Ok(true)
+}
+
+/// The hash of the newest text written, for `OpenDoc::disk`: `ours` unless a newer write is done.
+fn newest(turn: &Mutex<Written>, ours: u64) -> u64 {
+    let last = turn.lock().unwrap_or_else(PoisonError::into_inner);
+    last.hash.unwrap_or(ours)
 }
 
 /// Replaces a document's text with a file's, changing only what differs so the cursor and the
@@ -270,6 +308,7 @@ impl WorkspaceView {
             document,
             editor,
             disk,
+            written: Arc::default(),
             deleted: false,
             marks: Marks::default(),
             lsp_version: 0,
@@ -346,10 +385,11 @@ impl WorkspaceView {
         let told = spectrum_ai::instructions::read_by(&super::compile::slashed(&doc.rel))
             .map(|_| (super::compile::slashed(&doc.rel), text.clone()));
         let document = doc.document.downgrade();
+        let turn = doc.written.clone();
         cx.spawn_in(window, async move |this, cx| {
             let written = cx
                 .background_executor()
-                .spawn(async move { write_saved(&abs, &text, own) })
+                .spawn(async move { write_in_turn(&turn, &abs, &text, own, version) })
                 .await;
             this.update_in(cx, |this, window, cx| {
                 let ix = this
@@ -357,9 +397,13 @@ impl WorkspaceView {
                     .iter()
                     .position(|d| d.document.downgrade() == document);
                 match (written, ix) {
-                    (Ok(()), Some(ix)) => {
+                    // a newer text was written meanwhile: saved if nothing was typed since that
+                    (Ok(false), Some(ix)) => {
+                        !this.docs[ix].document.read(cx).document().is_dirty()
+                    }
+                    (Ok(true), Some(ix)) => {
                         let doc = &mut this.docs[ix];
-                        doc.disk = hash;
+                        doc.disk = newest(&doc.written, hash);
                         doc.deleted = false;
                         // typed into while it was written: still unsaved
                         if doc.document.read(cx).document().version() == version {
@@ -372,7 +416,7 @@ impl WorkspaceView {
                         cx.notify();
                         true
                     }
-                    (Ok(()), None) => true,
+                    (Ok(_), None) => true,
                     (Err(err), _) => {
                         show_notice(window, cx, &err.notice(), Tone::Error);
                         false
@@ -455,9 +499,10 @@ impl WorkspaceView {
                 failed.push((doc.rel.clone(), why.clone()));
                 continue;
             }
-            let text = state.buffer().file_text();
-            match write_saved(&self.root.join(&doc.rel), &text, state.all_own()) {
-                Ok(()) => {
+            let (text, version) = (state.buffer().file_text(), state.document().version());
+            let abs = self.root.join(&doc.rel);
+            match write_in_turn(&doc.written, &abs, &text, state.all_own(), version) {
+                Ok(_) => {
                     doc.disk = text_hash(&text);
                     doc.document.update(cx, SharedDocument::mark_saved);
                 }
