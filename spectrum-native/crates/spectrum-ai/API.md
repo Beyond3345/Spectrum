@@ -165,7 +165,7 @@ the crate; the ledger links here.
 
 ### 11g-2 additions
 - `agent::{review_pdf(toolchain, root, changes, Side, state, &ToolContext, &cancel) -> Built, write_copy, Side}`: the
-  review's PDF before/after on a copy (AG24).
+  review's PDF before/after on a copy (AG24), each side with its own `changes`.
 - `agents::LocalSession::{is_connected(), settle(rel, Option<Vec<u8>>)}`: keep-alive and applied/rejected files as the
   copy's base (AG34). `PriceCache::cached()`: prices on disk only (auto prices off).
 - `model_choices(&AppSettings)`; `role_config_refs` fills empty main-model parts from `SPECTRUM_LLM_*` / `DATA_DIR/.env`.
