@@ -713,3 +713,99 @@ fn a_forms_text_stays_when_the_other_fields_are_made_afresh(cx: &mut gpui_kit::T
         [("my-skill/SKILL.md".into(), "Not saved".to_owned())]
     );
 }
+
+/// settings-17: a shortcut waiting for its keys stops as soon as something else is used.
+#[gpui_kit::test]
+fn recording_a_shortcut_ends_when_the_focus_goes_elsewhere(cx: &mut gpui_kit::TestAppContext) {
+    let mut t = crate::workspace::tests::open(&[("one.tex", "one\n")], cx);
+    let view = settings_view(Pane::Shortcuts, &mut t);
+    let id = spectrum_editor::keymap::SHORTCUTS[0].id;
+    let record = |t: &mut crate::workspace::tests::Loop<'_>| {
+        t.cx.update(|window, cx| {
+            view.update(cx, |v, cx| v.start_recording(id, window, cx));
+        });
+        t.cx.run_until_parked();
+        assert_eq!(t.cx.read(|cx| view.read(cx).state.recording), Some(id));
+    };
+    // the search box, then what is typed there
+    record(&mut t);
+    t.cx.update(|window, cx| {
+        let search = view.read(cx).search.clone();
+        search.update(cx, |s, cx| s.focus(window, cx));
+    });
+    t.cx.simulate_input("pdf");
+    let typed =
+        t.cx.read(|cx| view.read(cx).search.read(cx).value().to_string());
+    assert_eq!(typed, "pdf", "the keys never reached the search box");
+    // another pane
+    t.cx.update(|window, cx| view.update(cx, |v, cx| v.search_for("", window, cx)));
+    record(&mut t);
+    t.cx.update(|window, cx| view.update(cx, |v, cx| v.show(Pane::Editor, window, cx)));
+    let (recording, shortcuts) = t.cx.read(|cx| {
+        let v = view.read(cx);
+        (v.state.recording, v.settings.shortcuts.clone())
+    });
+    assert_eq!((recording, shortcuts), (None, BTreeMap::new()));
+}
+
+/// settings-18 and -19: what was started in Settings goes on, and shows, when Settings opens again.
+#[gpui_kit::test]
+fn settings_that_are_still_working_come_back(cx: &mut gpui_kit::TestAppContext) {
+    let mut t = crate::workspace::tests::open(&[("one.tex", "one\n")], cx);
+    let view = settings_view(Pane::GitHub, &mut t);
+    let code = (
+        "ABCD-1234".to_owned(),
+        "https://github.com/login/device".into(),
+    );
+    t.cx.update(|_, cx| {
+        view.update(cx, |v, _| {
+            v.state.device_cancel = Some(std::sync::Arc::default());
+            v.state.device = Some(code.clone());
+        });
+    });
+    t.cx.dispatch_action(super::CloseSettings);
+    // changed meanwhile, from elsewhere
+    let file = t.cx.read(|cx| view.read(cx).paths.settings_file());
+    update_app_settings(&file, |s| s.openalex_email = "me@example.org".into()).unwrap();
+    let again = settings_view(Pane::GitHub, &mut t);
+    let (device, email) = t.cx.read(|cx| {
+        let v = again.read(cx);
+        (v.state.device.clone(), v.settings.openalex_email.clone())
+    });
+    assert_eq!(
+        device,
+        Some(code),
+        "the sign-in was dropped with the old view"
+    );
+    assert_eq!(email, "me@example.org");
+    // nothing under way: made afresh
+    t.cx.update(|_, cx| again.update(cx, |v, _| v.state.device_cancel = None));
+    t.cx.dispatch_action(super::CloseSettings);
+    let fresh = settings_view(Pane::GitHub, &mut t);
+    assert_ne!(fresh.entity_id(), again.entity_id());
+    t.cx.update(|_, cx| {
+        fresh.update(cx, |v, _| {
+            v.state.downloading = Some(("Pandoc".into(), 1, Some(2)))
+        });
+    });
+    t.cx.dispatch_action(super::CloseSettings);
+    let working = settings_view(Pane::Engines, &mut t);
+    assert_eq!(working.entity_id(), fresh.entity_id(), "the download too");
+}
+
+/// settings-20
+#[gpui_kit::test]
+fn prices_just_fetched_are_the_ones_shown(cx: &mut gpui_kit::TestAppContext) {
+    let mut t = crate::workspace::tests::open(&[("one.tex", "one\n")], cx);
+    let view = settings_view(Pane::Models, &mut t);
+    let list = |synced_at| spectrum_ai::PriceList {
+        synced_at: Some(synced_at),
+        ..spectrum_ai::PriceList::default()
+    };
+    for at in [1, 2] {
+        super::providers_view::use_prices(&list(at));
+        let shown =
+            t.cx.update(|_, cx| view.update(cx, |_, cx| super::SettingsView::kept_prices(cx)));
+        assert_eq!(shown.and_then(|l| l.synced_at), Some(at));
+    }
+}

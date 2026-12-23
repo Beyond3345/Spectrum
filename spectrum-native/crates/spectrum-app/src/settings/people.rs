@@ -97,31 +97,57 @@ impl SettingsView {
                     Err(err) => tracing::error!(%err, "the sign-in didn't run"),
                 }
                 this.forget_fields("github-");
-                this.state.device = None;
+                this.stop_device_sign_in();
                 cx.notify();
             });
         })
         .detach();
     }
 
+    /// Ends the device sign-in: its code goes, and its polling stops.
+    fn stop_device_sign_in(&mut self) {
+        if let Some(cancel) = self.state.device_cancel.take() {
+            cancel.store(true, Ordering::Relaxed);
+        }
+        self.state.device = None;
+    }
+
     /// GitHub's device sign-in: shows the code, waits until it is entered, then keeps the token.
     fn github_device(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.state.device_cancel.is_some() {
+            return;
+        }
         let cancel = Arc::new(AtomicBool::new(false));
         self.state.device_cancel = Some(cancel.clone());
+        // cancelled, or signed in with a token, meanwhile: another sign-in may be on its way by now
+        let stopped = {
+            let cancel = cancel.clone();
+            move || cancel.load(Ordering::Relaxed)
+        };
+        cx.notify();
         cx.spawn_in(window, async move |this, cx| {
             let started = spawn_tokio(start_device_sign_in(GITHUB_WEB)).await;
             let mut code = match started {
                 Ok(Ok(code)) => code,
-                Ok(Err(err)) => {
-                    let _ = this.update_in(cx, |_, window, cx| {
-                        Self::say(window, cx, &err.notice(), Tone::Error);
+                failed => {
+                    let _ = this.update_in(cx, |this, window, cx| {
+                        if stopped() {
+                            return;
+                        }
+                        this.state.device_cancel = None;
+                        cx.notify();
+                        if let Ok(Err(err)) = failed {
+                            Self::say(window, cx, &err.notice(), Tone::Error);
+                        }
                     });
                     return;
                 }
-                Err(_) => return,
             };
             let shown = (code.user_code.clone(), code.verification_uri.clone());
             let _ = this.update(cx, |this, cx| {
+                if stopped() {
+                    return;
+                }
                 cx.open_url(&shown.1);
                 this.state.device = Some(shown);
                 cx.notify();
@@ -130,7 +156,14 @@ impl SettingsView {
                 spawn_tokio(async move { wait_for_device(GITHUB_WEB, &mut code, &cancel).await })
                     .await;
             let _ = this.update_in(cx, |this, window, cx| {
+                if stopped() {
+                    return;
+                }
                 this.state.device = None;
+                // the sign-in goes on until its token is in: `github_token` ends it
+                if !matches!(polled, Ok(Ok(DevicePoll::Token(_)))) {
+                    this.state.device_cancel = None;
+                }
                 cx.notify();
                 match polled {
                     Ok(Ok(DevicePoll::Token(token))) => this.github_token(token, window, cx),
@@ -144,7 +177,7 @@ impl SettingsView {
                             UserNotice::new(tr(cx, S::GitHubSaidNo), tr(cx, S::GitHubSaidNoDetail));
                         Self::say(window, cx, &notice, Tone::Error);
                     }
-                    Ok(Ok(DevicePoll::Failed(why))) if why != "Cancelled." => {
+                    Ok(Ok(DevicePoll::Failed(why))) => {
                         let notice = UserNotice::new(tr(cx, S::CantSignIn), why);
                         Self::say(window, cx, &notice, Tone::Error);
                     }
@@ -395,15 +428,12 @@ impl SettingsView {
             match &device {
                 Some(_) => PillButton::secondary("github-cancel", tr(cx, S::Cancel))
                     .on_click(cx.listener(|this, _, _, cx| {
-                        if let Some(c) = &this.state.device_cancel {
-                            c.store(true, Ordering::Relaxed);
-                        }
-                        this.state.device = None;
+                        this.stop_device_sign_in();
                         cx.notify();
                     }))
                     .into_any_element(),
                 None => PillButton::primary("github-in", tr(cx, S::SignIn))
-                    .disabled(!status.device_sign_in)
+                    .disabled(!status.device_sign_in || self.state.device_cancel.is_some())
                     .on_click(cx.listener(|this, _, window, cx| this.github_device(window, cx)))
                     .into_any_element(),
             },

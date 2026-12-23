@@ -4,8 +4,8 @@
 
 use super::SettingsView;
 use gpui_kit::{
-    AnyElement, Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, div,
-    prelude::*, px,
+    AnyElement, Context, FontWeight, IntoElement, ParentElement, SharedString, Styled,
+    Subscription, Window, div, prelude::*, px,
 };
 #[cfg(test)]
 pub(crate) use spectrum_editor::keymap::shortcut_words;
@@ -70,11 +70,21 @@ pub(crate) fn clash(
 }
 
 impl SettingsView {
-    fn start_recording(&mut self, id: &'static str, cx: &mut Context<Self>) {
+    /// Records until keys are taken, or the focus goes anywhere else: a field, a pane, another window.
+    pub(super) fn start_recording(
+        &mut self,
+        id: &'static str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.state.recording = Some(id);
         self.state.record_problem = None;
+        self.focus_handle.focus(window, cx);
+        let left = cx.on_blur(&self.focus_handle, window, |this, _, cx| {
+            this.stop_recording(cx);
+        });
         let this = cx.entity().downgrade();
-        self.state.recorder = Some(cx.intercept_keystrokes(move |event, _, cx| {
+        let keys = cx.intercept_keystrokes(move |event, window, cx| {
             let keystroke = event.keystroke.clone();
             let plain = !keystroke.modifiers.modified();
             let handled = this
@@ -82,6 +92,10 @@ impl SettingsView {
                     let Some(id) = this.state.recording else {
                         return false;
                     };
+                    if !this.focus_handle.is_focused(window) {
+                        this.stop_recording(cx);
+                        return false;
+                    }
                     let binding = match keystroke.key.as_str() {
                         "escape" if plain => {
                             this.stop_recording(cx);
@@ -119,11 +133,12 @@ impl SettingsView {
             if handled {
                 cx.stop_propagation();
             }
-        }));
+        });
+        self.state.recorder = Some(Subscription::join(left, keys));
         cx.notify();
     }
 
-    fn stop_recording(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn stop_recording(&mut self, cx: &mut Context<Self>) {
         self.state.recording = None;
         self.state.recorder = None;
         cx.notify();
@@ -225,11 +240,11 @@ impl SettingsView {
                     .cursor_pointer()
                     .hover(move |st| st.bg(hover))
                     .child(shown)
-                    .on_click(cx.listener(move |this, _, _, cx| {
+                    .on_click(cx.listener(move |this, _, window, cx| {
                         if this.state.recording == Some(id) {
                             this.stop_recording(cx);
                         } else {
-                            this.start_recording(id, cx);
+                            this.start_recording(id, window, cx);
                         }
                     }));
                 let label = shortcut_label(s, locale);

@@ -58,6 +58,7 @@ impl SettingsView {
         if self.state.downloading.is_some() {
             return;
         }
+        let installing = matches!(job, Job::Install(_));
         let engine = match &job {
             Job::Install(e) | Job::Remove(e) => e.clone(),
         };
@@ -66,6 +67,8 @@ impl SettingsView {
             other => other.name().to_owned(),
         };
         self.state.downloading = Some((name.clone(), 0, None));
+        let cancel = CancelToken::new();
+        self.state.download_cancel = installing.then(|| cancel.clone());
         cx.notify();
         let tools = crate::workspace::toolchain(cx);
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<DownloadEvent>();
@@ -87,7 +90,6 @@ impl SettingsView {
             }
         })
         .detach();
-        let installing = matches!(job, Job::Install(_));
         // what runs the engine stops first: Windows can't replace or delete a running program
         let mut stopping = Vec::new();
         match &engine {
@@ -99,6 +101,7 @@ impl SettingsView {
         }
         let restart = matches!(engine, EngineDownload::Tinymist);
         let unreadable = tr(cx, S::EnginesUnreadable);
+        let asked_to_stop = cancel.clone();
         cx.spawn_in(window, async move |this, cx| {
             let result = match tools.await {
                 Some(tools) => spawn_tokio(async move {
@@ -113,10 +116,9 @@ impl SettingsView {
                     };
                     let downloader = Downloader::new(tools.engines.clone(), manifest);
                     match job {
-                        Job::Install(e) => downloader
-                            .install(&e, Some(tx), &CancelToken::new())
-                            .await
-                            .map(|_| ()),
+                        Job::Install(e) => {
+                            downloader.install(&e, Some(tx), &cancel).await.map(|_| ())
+                        }
                         Job::Remove(e) => downloader.remove(&e).await,
                     }
                     .map_err(|e| e.to_string())
@@ -128,6 +130,7 @@ impl SettingsView {
             };
             let _ = this.update_in(cx, |this, window, cx| {
                 this.state.downloading = None;
+                this.state.download_cancel = None;
                 let (title, tone) = match (&result, installing) {
                     (Ok(()), true) => (
                         tr_fill(cx, S::Downloaded, &[("name", &name)]),
@@ -143,8 +146,11 @@ impl SettingsView {
                         Tone::Error,
                     ),
                 };
-                let detail = result.err().unwrap_or_default();
-                Self::say(window, cx, &UserNotice::new(title, detail), tone);
+                // a download the user stopped needs no word about it
+                if result.is_ok() || !asked_to_stop.is_cancelled() {
+                    let detail = result.err().unwrap_or_default();
+                    Self::say(window, cx, &UserNotice::new(title, detail), tone);
+                }
                 crate::workspace::forget_toolchain(cx);
                 this.load_engines(cx);
                 if restart {
@@ -155,15 +161,33 @@ impl SettingsView {
         .detach();
     }
 
-    fn busy_chip(&self, theme: &SpectrumTheme) -> Option<AnyElement> {
-        self.state.downloading.as_ref().map(|(name, got, total)| {
-            #[allow(clippy::cast_precision_loss)]
-            let text = match total {
-                Some(t) if *t > 0 => format!("{name}: {:.0}%", *got as f64 * 100.0 / *t as f64),
-                _ => format!("{name}…"),
-            };
-            status_chip(theme, false, text)
-        })
+    /// How far the download has got, and its Cancel.
+    fn busy_chip(&self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let (name, got, total) = self.state.downloading.as_ref()?;
+        #[allow(clippy::cast_precision_loss)]
+        let text = match total {
+            Some(t) if *t > 0 => format!("{name}: {:.0}%", *got as f64 * 100.0 / *t as f64),
+            _ => format!("{name}…"),
+        };
+        let cancel = self.state.download_cancel.as_ref().map(|_| {
+            PillButton::secondary("engine-cancel", tr(cx, S::Cancel)).on_click(cx.listener(
+                |this, _, _, cx| {
+                    if let Some(cancel) = this.state.download_cancel.take() {
+                        cancel.cancel();
+                    }
+                    cx.notify();
+                },
+            ))
+        });
+        Some(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .child(status_chip(theme, false, text))
+                .children(cancel)
+                .into_any_element(),
+        )
     }
 
     #[allow(clippy::too_many_lines)] // the version, the downloads and Tinymist, as drawn
@@ -297,7 +321,7 @@ impl SettingsView {
             div()
                 .flex()
                 .gap(px(6.))
-                .children(self.busy_chip(theme))
+                .children(self.busy_chip(theme, cx))
                 .child(tinymist_button),
         ));
         out.into_any_element()
@@ -364,7 +388,7 @@ impl SettingsView {
             div()
                 .flex()
                 .gap(px(6.))
-                .children(self.busy_chip(theme))
+                .children(self.busy_chip(theme, cx))
                 .child(button),
         )
         .into_any_element()
@@ -439,7 +463,7 @@ impl SettingsView {
             div()
                 .flex()
                 .gap(px(6.))
-                .children(self.busy_chip(theme))
+                .children(self.busy_chip(theme, cx))
                 .child(control),
         )
         .into_any_element()

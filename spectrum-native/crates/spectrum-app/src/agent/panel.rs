@@ -538,6 +538,9 @@ impl AgentPanel {
                 if let Some(own) = own {
                     this.own_prices = own;
                 }
+                if let Some(prices) = &prices {
+                    crate::settings::providers_view::use_prices(prices);
+                }
                 if prices.is_some() {
                     this.prices = prices;
                 }

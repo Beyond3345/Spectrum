@@ -17,7 +17,7 @@ mod mcp_setup;
 mod opening;
 mod people;
 mod providers;
-mod providers_view;
+pub(crate) mod providers_view;
 mod rows;
 mod shortcuts;
 mod skills;
@@ -173,6 +173,7 @@ impl SettingsView {
     pub fn show(&mut self, pane: Pane, window: &mut Window, cx: &mut Context<Self>) {
         if self.pane != pane {
             self.commit_typed(window, cx);
+            self.stop_recording(cx);
             self.pane = pane;
             self.refresh_fields();
             self.scroll.set_offset(gpui_kit::point(px(0.), px(0.)));
@@ -189,6 +190,7 @@ impl SettingsView {
     }
 
     fn set_query(&mut self, query: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.stop_recording(cx);
         if query.trim().is_empty() {
             self.found = None;
         } else {
@@ -269,6 +271,11 @@ impl SettingsView {
     ) -> Result<(), spectrum_core::CoreError> {
         self.commit_typed(window, cx);
         write_changes(&self.paths.settings_file(), &self.unwritten)
+    }
+
+    /// Whether something the user started here is still going: a sign-in to GitHub, an engine's download.
+    pub(crate) fn has_work(&self) -> bool {
+        self.state.device_cancel.is_some() || self.state.downloading.is_some()
     }
 
     /// Another computer's settings were taken in (the settings repository): shown here at once. They

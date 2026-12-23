@@ -38,6 +38,14 @@ enum PricesState {
 
 static PRICES: OnceLock<Mutex<PricesState>> = OnceLock::new();
 
+/// A list just fetched takes the place of the one read from the file.
+pub(crate) fn use_prices(list: &spectrum_ai::PriceList) {
+    let state = PRICES.get_or_init(|| Mutex::new(PricesState::Idle));
+    if let Ok(mut slot) = state.lock() {
+        *slot = PricesState::Ready(Arc::new(list.clone()));
+    }
+}
+
 /// A context length as the model rows show it: `128k`, `200k`, `1M`, `1.2M`. Whole millions have
 /// no decimal; thousands round to the nearest thousand, and a length just under a million reads 1M.
 fn format_context(tokens: u64) -> String {
@@ -289,7 +297,7 @@ fn set_currency(settings: &mut AppSettings, currency: Currency) {
 impl SettingsView {
     /// models.dev's kept prices (its context lengths), started on the first Models render. `None`
     /// while the read is on its way; the next frame draws the tags.
-    fn kept_prices(cx: &mut Context<Self>) -> Option<Arc<spectrum_ai::PriceList>> {
+    pub(super) fn kept_prices(cx: &mut Context<Self>) -> Option<Arc<spectrum_ai::PriceList>> {
         let state = PRICES.get_or_init(|| Mutex::new(PricesState::Idle));
         {
             let Ok(mut slot) = state.lock() else {
@@ -323,7 +331,10 @@ impl SettingsView {
                         .unwrap_or_default()
                 })
                 .await;
-            if let Ok(mut slot) = state.lock() {
+            // a list fetched meanwhile is newer than the file that was read
+            if let Ok(mut slot) = state.lock()
+                && matches!(*slot, PricesState::Loading)
+            {
                 *slot = PricesState::Ready(Arc::new(list));
             }
             let _ = this.update(cx, |_, cx| cx.notify());
@@ -1212,7 +1223,13 @@ impl SettingsView {
                     })
                     .await;
                     let _ = cx.update(|window, cx| {
-                        let (title, tone) = if got.is_ok() {
+                        // without an answer the list is the old one, with why in `error`
+                        let fetched = got.ok().filter(|list| list.error.is_none());
+                        if let Some(list) = &fetched {
+                            use_prices(list);
+                            cx.refresh_windows();
+                        }
+                        let (title, tone) = if fetched.is_some() {
                             (tr(cx, S::TookPrices), Tone::Success)
                         } else {
                             (tr(cx, S::CantTakePrices), Tone::Error)

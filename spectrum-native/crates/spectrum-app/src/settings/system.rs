@@ -44,6 +44,8 @@ pub(crate) struct PaneState {
     pub engines: Option<EngineList>,
     /// The engine downloading or being removed, and how far a download has got.
     pub downloading: Option<(String, u64, Option<u64>)>,
+    /// Stops that download (a removal can't be stopped).
+    pub download_cancel: Option<spectrum_compile::CancelToken>,
     pub dictionary: Option<Vec<String>>,
     pub github: Option<spectrum_git::github::AuthStatus>,
     /// This computer's name (`computer.json`).

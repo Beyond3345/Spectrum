@@ -834,9 +834,22 @@ impl ShellView {
         let view = if let Some((view, _)) = &self.settings {
             view.clone()
         } else {
-            self.closed_settings = None;
-            let view = cx.new(|cx| SettingsView::new(self.paths.clone(), window, cx));
-            let sub = cx.subscribe_in(&view, window, Self::on_settings);
+            // one that is still signing in or downloading comes back, to finish and show how far it is
+            let kept = self
+                .closed_settings
+                .take()
+                .filter(|(view, _)| view.read(cx).has_work());
+            let (view, sub) = if let Some((view, sub)) = kept {
+                let file = self.paths.settings_file();
+                if let Ok(settings) = spectrum_core::settings::load_app_settings(&file) {
+                    view.update(cx, |v, cx| v.take_settings(settings, cx));
+                }
+                (view, sub)
+            } else {
+                let view = cx.new(|cx| SettingsView::new(self.paths.clone(), window, cx));
+                let sub = cx.subscribe_in(&view, window, Self::on_settings);
+                (view, sub)
+            };
             self.settings = Some((view.clone(), sub));
             view
         };
