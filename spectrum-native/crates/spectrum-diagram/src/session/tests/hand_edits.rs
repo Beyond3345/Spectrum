@@ -583,6 +583,42 @@ fn two_objects_never_share_a_cell_of_a_commutative_diagram() {
     }
 }
 
+/// diagram-a-17
+#[test]
+fn an_object_with_brackets_bars_or_a_matrix_compiles_and_reads_back() {
+    let matrix = "\\begin{smallmatrix} a & b \\\\ c & d \\end{smallmatrix}";
+    let texts = ["[X,Y]", "|G|", "[A, B] & 5%", matrix];
+    let mut session = starter("commutative-square");
+    for (id, text) in ["c1", "c2", "c3", "c4"].into_iter().zip(texts) {
+        set(&mut session, id, "text", text);
+    }
+    set(&mut session, "a1", "label", "[f, g] 5%");
+    set(&mut session, "a2", "label", "|h| & k");
+    let code = session.code().to_owned();
+    // the same picture, read again
+    typed(
+        &mut session,
+        "\\begin{tikzcd}\n",
+        "\\begin{tikzcd}\n% mine\n",
+    );
+    let model = session.drawing().unwrap().model();
+    let read: Vec<_> = (model["cells"].as_array().unwrap().iter())
+        .map(|c| c["text"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(read, texts, "{code}");
+    let labels = model["arrows"].to_string();
+    assert!(labels.contains("\"[f, g] 5%\"") && labels.contains("\"|h| & k\""));
+    // (a small matrix is amsmath's)
+    let whole = code.replacen(
+        "\\begin{document}",
+        "\\usepackage{amsmath}\n\\begin{document}",
+        1,
+    );
+    if page(&whole).is_none() {
+        eprintln!("skipped: needs pdfLaTeX");
+    }
+}
+
 // ─── plots ───
 
 fn plot(series: &Value) -> Session {

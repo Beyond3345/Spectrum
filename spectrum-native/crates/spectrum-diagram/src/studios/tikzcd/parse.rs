@@ -11,7 +11,7 @@ mod syntax;
 
 use self::options::{Spec, read_options};
 use self::syntax::{matching, split_rows, split_top, unbalanced, without_comments};
-use super::code::code;
+use super::code::{code, object_tex};
 use super::model::{Arrow, Cell, Model, js_trim};
 use crate::i18n::{t, words};
 use crate::studio::{ParseError, Parsed};
@@ -192,7 +192,16 @@ fn read_cell(text: &str) -> (String, Vec<Spec>) {
         }
     }
     object.push_str(rest);
-    (label_text(js_trim(&object)), specs)
+    (object_text(js_trim(&object)), specs)
+}
+
+/// An object as it was typed, without the braces [`object_tex`] put round it.
+fn object_text(tex: &str) -> String {
+    let inner = tex.strip_prefix('{').and_then(|t| t.strip_suffix('}'));
+    inner
+        .map(label_text)
+        .filter(|text| object_tex(text) == tex)
+        .unwrap_or_else(|| label_text(tex))
 }
 
 /// An `\arrow` or `\ar` command at the start of `text`, with its bracket's span.

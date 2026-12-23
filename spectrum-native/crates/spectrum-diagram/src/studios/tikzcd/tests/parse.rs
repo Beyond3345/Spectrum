@@ -279,3 +279,22 @@ A \arrow[r, "f"] & B
     assert_eq!(model.cells.len(), 2);
     assert_eq!(code_of(&model, &parsed.raw).body, document);
 }
+
+/// Braces go round what tikz-cd would read as its own, and only then.
+#[test]
+fn an_objects_braces_are_the_codes_own() {
+    use super::super::code::object_tex;
+    for (text, tex) in [
+        ("[X,Y]", "{[X,Y]}"),
+        ("|G|", "{|G|}"),
+        ("|[draw]| A", "|[draw]| A"),
+        ("{A}", "{A}"),
+        ("H^1[2]", "H^1[2]"),
+    ] {
+        assert_eq!(object_tex(text), tex);
+        let model = read(&format!(
+            "\\begin{{tikzcd}}\nB \\\\\n{tex} & C\n\\end{{tikzcd}}\n"
+        ));
+        assert_eq!(model.cells[1].text, text);
+    }
+}
