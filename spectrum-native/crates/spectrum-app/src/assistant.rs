@@ -648,7 +648,7 @@ pub fn provider_source(paths: Option<AppPaths>, locale: spectrum_ui::Locale) -> 
     Rc::new(move |role, request| {
         let paths = paths.clone();
         let (tx, rx) = futures::channel::mpsc::unbounded();
-        let pump = crate::runtime::spawn_tokio(async move {
+        let pump = crate::runtime::spawn_until_dropped(async move {
             let found = tokio::task::spawn_blocking(move || -> Result<_, String> {
                 let paths = paths.ok_or_else(|| T::NoSettings.text(locale).to_owned())?;
                 let settings = spectrum_core::settings::load_app_settings(&paths.settings_file())

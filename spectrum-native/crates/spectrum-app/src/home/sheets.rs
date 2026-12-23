@@ -7,7 +7,7 @@ use super::customise::CustomiseView;
 use super::gallery::GalleryView;
 use super::universe::UniverseView;
 use super::{HomeView, Kind, Place, ProjectCard};
-use crate::runtime::spawn_tokio;
+use crate::runtime::{spawn_tokio, spawn_until_dropped};
 use gpui_kit::{
     AppContext, Context, Entity, IntoElement, ParentElement, SharedString, Styled, Task, Window,
     div, px,
@@ -92,7 +92,7 @@ pub(crate) fn templates_dir() -> PathBuf {
 }
 
 /// 2.8's blank projects for Typst and Markdown; LaTeX's is the Simple document.
-fn blank_project(
+pub(super) fn blank_project(
     paths: &AppPaths,
     parent: &Path,
     name: &str,
@@ -459,7 +459,7 @@ impl HomeView {
         let (paths, parent) = (self.paths.clone(), self.new_location());
         let (tx, mut rx) = futures::channel::mpsc::unbounded::<String>();
         let job = cx.spawn_in(window, async move |this, cx| {
-            let made = spawn_tokio(async move {
+            let made = spawn_until_dropped(async move {
                 spectrum_core::import::import_arxiv(&paths, &parent, &typed, "", move |p| {
                     let line = match p.percent() {
                         Some(pc) => K::DownloadingPercent.fill(locale, &[("percent", &pc)]),

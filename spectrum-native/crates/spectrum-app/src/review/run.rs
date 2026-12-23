@@ -10,7 +10,7 @@ use spectrum_references::review::{
 };
 
 use super::{AiProgress, Check, ReviewPanel};
-use crate::runtime::spawn_tokio;
+use crate::runtime::spawn_until_dropped;
 use spectrum_i18n::Message as _;
 use spectrum_i18n::research::Key as R;
 use spectrum_ui::tr;
@@ -28,7 +28,7 @@ impl ReviewPanel {
         self.set_step(Check::Verify, tr(cx, R::ReviewLookingUp), cx);
         let locale = spectrum_ui::locale(cx);
         self.verify_task = Some(cx.spawn(async move |this, cx| {
-            let work = spawn_tokio(async move {
+            let work = spawn_until_dropped(async move {
                 let (choice, resolver) = tokio::task::spawn_blocking(move || {
                     let choice = verify_entries(&root, &doc);
                     (

@@ -34,7 +34,9 @@ pub fn init() -> Result<(), RuntimeError> {
     Ok(())
 }
 
-/// Runs `fut` on the Tokio runtime and awaits its result from any executor (GPUI's included).
+/// Runs `fut` on the Tokio runtime and awaits its result from any executor (GPUI's included). It runs to
+/// its end even when the caller stops waiting, so a write is never cut off half way: for what a Cancel
+/// should stop, see [`spawn_until_dropped`].
 pub async fn spawn_tokio<F, T>(fut: F) -> Result<T, RuntimeError>
 where
     F: Future<Output = T> + Send + 'static,
@@ -46,6 +48,25 @@ where
         let _ = tx.send(fut.await);
     });
     rx.await.map_err(|_| RuntimeError::TaskCancelled)
+}
+
+/// [`spawn_tokio`] for what may stop at any await (a download, a question to a model): dropping the
+/// returned future stops the work too.
+pub async fn spawn_until_dropped<F, T>(fut: F) -> Result<T, RuntimeError>
+where
+    F: Future<Output = T> + Send + 'static,
+    T: Send + 'static,
+{
+    struct Stop(tokio::task::AbortHandle);
+    impl Drop for Stop {
+        fn drop(&mut self) {
+            self.0.abort();
+        }
+    }
+    let runtime = TOKIO.get().ok_or(RuntimeError::NotInitialised)?;
+    let task = runtime.spawn(fut);
+    let _stop = Stop(task.abort_handle());
+    task.await.map_err(|_| RuntimeError::TaskCancelled)
 }
 
 /// Starts `fut` on the Tokio runtime and lets it run on its own, from any thread.
@@ -70,6 +91,24 @@ mod tests {
             42
         }));
         assert_eq!(out.unwrap(), 42);
+    }
+
+    #[test]
+    fn work_whose_caller_stops_waiting_stops_too() {
+        use futures::FutureExt as _;
+        init().unwrap();
+        let (tx, rx) = std::sync::mpsc::channel::<()>();
+        let mut work = Box::pin(spawn_until_dropped(async move {
+            tokio::time::sleep(std::time::Duration::from_mins(5)).await;
+            let _ = tx.send(());
+        }));
+        assert!(work.as_mut().now_or_never().is_none(), "started");
+        let started = std::time::Instant::now();
+        drop(work);
+        // the sender goes with the work: nothing was sent, and it didn't wait the five minutes
+        let ended = rx.recv_timeout(std::time::Duration::from_secs(10));
+        assert_eq!(ended, Err(std::sync::mpsc::RecvTimeoutError::Disconnected));
+        assert!(started.elapsed().as_secs() < 10);
     }
 
     #[test]
