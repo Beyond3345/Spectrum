@@ -623,3 +623,51 @@ async fn a_redirect_to_another_host_gets_neither_key_nor_prompt() {
         got[0].body
     );
 }
+
+fn chat_words(count: usize) -> Vec<String> {
+    let mut pieces =
+        vec!["data: {\"choices\":[{\"delta\":{\"content\":\"word \"}}]}\n\n".to_owned(); count];
+    pieces.push("data: [DONE]\n\n".into());
+    pieces
+}
+
+/// The events of a call to `path`, on a clock that jumps from wait to wait once the first word is in.
+async fn run_fast(s: &Server, path: &str) -> Vec<StreamEvent> {
+    let mut stream = LlmClient::new().stream(config(s, path, None, "m"), request());
+    let mut events: Vec<_> = stream.next().await.into_iter().collect();
+    tokio::time::pause();
+    events.extend(stream.collect::<Vec<_>>().await);
+    events
+}
+
+/// A model on a laptop can write for longer than ten minutes: only silence ends an answer.
+#[tokio::test]
+async fn an_answer_may_take_longer_than_ten_minutes() {
+    let s = Server::start().await;
+    let minute = Duration::from_mins(1);
+    s.route(
+        "/v1/chat/completions",
+        vec![Reply::Slow(minute, chat_words(15))],
+    );
+    let events = run_fast(&s, "/v1/chat/completions").await;
+    assert_eq!(text(&events), "word ".repeat(15), "{events:?}");
+    assert!(matches!(events.last(), Some(StreamEvent::Stop { .. })));
+}
+
+#[tokio::test]
+async fn an_answer_that_falls_silent_is_given_up() {
+    let s = Server::start().await;
+    s.route(
+        "/v1/chat/completions",
+        vec![Reply::Slow(Duration::from_hours(1), chat_words(1))],
+    );
+    let events = run_fast(&s, "/v1/chat/completions").await;
+    assert_eq!(text(&events), "word ");
+    assert!(
+        matches!(
+            events.last(),
+            Some(StreamEvent::Error(LlmError::Broken { .. }))
+        ),
+        "{events:?}"
+    );
+}
