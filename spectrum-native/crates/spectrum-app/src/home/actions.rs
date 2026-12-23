@@ -95,6 +95,17 @@ impl HomeView {
         );
         let sync = p.clone();
         if p.missing {
+            let menu = if p.damaged {
+                menu.item(item(
+                    entity,
+                    tr(cx, K::RepairAndOpen),
+                    move |this, w, cx| {
+                        this.open_project(&c, w, cx);
+                    },
+                ))
+            } else {
+                menu
+            };
             return menu
                 .item(item(entity, tr(cx, K::Locate), move |this, w, cx| {
                     this.locate(&a, w, cx);

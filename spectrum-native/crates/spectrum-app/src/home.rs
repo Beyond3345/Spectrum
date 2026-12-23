@@ -293,7 +293,15 @@ impl HomeView {
     }
 
     fn open_project(&mut self, project: &ProjectCard, window: &mut Window, cx: &mut Context<Self>) {
-        if project.missing {
+        if project.damaged {
+            let (file, root) = (self.paths.registry_file(), project.path.clone());
+            self.background(
+                window,
+                cx,
+                move || spectrum_core::project::open_folder(&file, &root),
+                |_, (root, _), _, cx| cx.emit(HomeEvent::Open(root)),
+            );
+        } else if project.missing {
             let notice = UserNotice::new(
                 tr_fill(cx, K::CantOpenProject, &[("name", &project.name)]),
                 tr_fill(cx, K::FolderNotAt, &[("path", &tilde(&project.path))]),

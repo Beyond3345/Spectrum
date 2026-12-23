@@ -418,6 +418,9 @@ impl HomeView {
     }
 
     fn project_meta(&self, p: &ProjectCard, searching: bool, cx: &App) -> (String, bool) {
+        if p.damaged {
+            return (tr(cx, K::NeedsRepair).into(), true);
+        }
         if p.missing {
             return (tr(cx, K::FolderMissing).into(), true);
         }

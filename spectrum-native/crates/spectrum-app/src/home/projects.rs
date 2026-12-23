@@ -64,6 +64,8 @@ pub struct ProjectCard {
     pub archived: bool,
     /// The folder was moved or deleted outside the app; the registry still lists it.
     pub missing: bool,
+    /// Its folder is there, but its `project.json` is damaged or gone (`missing` too): opening writes a new one.
+    pub damaged: bool,
 }
 
 impl ProjectCard {
@@ -103,6 +105,7 @@ pub fn load_projects(paths: &AppPaths) -> Result<Vec<ProjectCard>, UserNotice> {
                 archived: entry.archived,
                 ..ProjectMeta::default()
             });
+            let damaged = missing && entry.path.is_dir();
             meta.template_draft.is_none().then_some(ProjectCard {
                 id: entry.id,
                 name: meta.name,
@@ -113,6 +116,7 @@ pub fn load_projects(paths: &AppPaths) -> Result<Vec<ProjectCard>, UserNotice> {
                 tags: meta.tags,
                 archived: meta.archived,
                 missing,
+                damaged,
             })
         })
         .collect();
@@ -319,6 +323,7 @@ mod tests {
             tags: Vec::new(),
             archived: false,
             missing: false,
+            damaged: false,
         }
     }
 
@@ -336,9 +341,13 @@ mod tests {
         assert_eq!(cards[1].kind(), Kind::Latex);
         assert!(!cards[1].missing && cards[1].pdf().is_none());
 
+        // the folder is there, its project.json isn't one any more
+        fs::write(project::meta_file(&thesis), "{ not json").unwrap();
+        assert!(load_projects(&paths).unwrap()[1].damaged);
+
         fs::remove_dir_all(&thesis).unwrap();
         let cards = load_projects(&paths).unwrap();
-        assert!(cards[1].missing);
+        assert!(cards[1].missing && !cards[1].damaged);
         assert_eq!(cards[1].name, "thesis-2026");
     }
 
@@ -397,5 +406,39 @@ mod tests {
         assert_eq!(time_ago(iso, at(base + 400 * 86_400)), "1 year ago");
         assert_eq!(time_ago("not a date", at(base)), "");
         assert_eq!(parse_iso("1970-01-02T00:00:00Z"), Some(86_400));
+    }
+
+    /// B-324: a click on the card of a project whose `project.json` is damaged repairs and opens it.
+    #[gpui_kit::test]
+    fn a_damaged_project_opens_repaired(cx: &mut gpui_kit::TestAppContext) {
+        use gpui_kit::AppContext as _;
+        let t = crate::workspace::tests::open(&[("one.tex", "one\n")], cx);
+        let base = t.root.parent().unwrap().to_path_buf();
+        let paths = AppPaths::new(base.join("data"), base.join("logs"), base.join("Spectrum"));
+        let thesis = new_project(&paths, "Thesis").unwrap();
+        fs::write(project::meta_file(&thesis), "{ not json").unwrap();
+        let card = load_projects(&paths).unwrap().remove(0);
+        let home =
+            t.cx.update(|window, cx| cx.new(|cx| crate::home::HomeView::new(paths, window, cx)));
+        let opened = std::rc::Rc::new(std::cell::RefCell::new(None));
+        let _sub = t.cx.update(|_, cx| {
+            let opened = opened.clone();
+            cx.subscribe(&home, move |_, event: &crate::home::HomeEvent, _| {
+                let crate::home::HomeEvent::Open(root) = event;
+                *opened.borrow_mut() = Some(root.clone());
+            })
+        });
+        t.cx.update(|window, cx| home.update(cx, |h, cx| h.open_project(&card, window, cx)));
+        for _ in 0..400 {
+            t.cx.run_until_parked();
+            if opened.borrow().is_some() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let opened = opened.borrow().clone();
+        assert_eq!(opened, Some(fs::canonicalize(&thesis).unwrap()));
+        let meta = project::read_meta(&thesis).unwrap().unwrap();
+        assert_eq!((meta.name.as_str(), meta.id), ("Thesis", card.id));
     }
 }
