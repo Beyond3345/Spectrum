@@ -16,10 +16,13 @@ on:
       - 'templates/**'
       - '.github/workflows/native-v3.yml'
   workflow_dispatch:
+  # native-v3-release.yml waits for it
+  workflow_call:
 
 # a newer push cancels a run still going, so only the latest commit is reported
 concurrency:
-  group: native-v3-${{ github.ref }}
+  # in a called run these are the caller's names, so the release has a group of its own
+  group: native-v3-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 # the gate runs crates' build scripts, so it can only read

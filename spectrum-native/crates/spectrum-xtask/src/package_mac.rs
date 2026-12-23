@@ -71,6 +71,7 @@ fn build(version: &str) -> Result<()> {
         .args([
             "build",
             "--release",
+            "--locked",
             "-p",
             "spectrum-app",
             "--bin",
@@ -85,6 +86,7 @@ fn build(version: &str) -> Result<()> {
         .args([
             "build",
             "--release",
+            "--locked",
             "-p",
             "spectrum-tools",
             "--target",
@@ -143,8 +145,8 @@ fn ditto(from: &Path, to: &Path) -> Result<()> {
     run(Command::new("ditto").arg(from).arg(to))
 }
 
-/// An engine's executable for [`TARGET`], kept in `target/engines`: 2.8's sidecar build when it
-/// reports the manifest's version, else the manifest's archive, checked against its SHA-256.
+/// An engine's executable for [`TARGET`], out of the manifest's archive. The archive is kept in
+/// `target/engines` and checked against its SHA-256 on every build.
 fn engine(name: &str, manifest: &serde_json::Value) -> Result<PathBuf> {
     let (version, asset) = if name == "typst" {
         let built_in = manifest["typst"]["builtIn"]
@@ -159,27 +161,15 @@ fn engine(name: &str, manifest: &serde_json::Value) -> Result<PathBuf> {
         let version = manifest[name]["version"].as_str().context("version")?;
         (version, &manifest[name]["assets"][TARGET])
     };
-    let dir = workspace().join("target/engines").join(TARGET);
-    let kept = dir.join(format!("{name}-{version}"));
-    if kept.is_file() {
-        return Ok(kept);
-    }
-    std::fs::create_dir_all(&dir)?;
-    for checkout in [workspace().join(".."), main_checkout()?] {
-        let sidecar = checkout
-            .join("src-tauri/binaries")
-            .join(format!("{name}-{TARGET}"));
-        if sidecar.is_file() && reports_version(&sidecar, version) {
-            eprintln!("{name} {version}: 2.8's {}", sidecar.display());
-            std::fs::copy(&sidecar, &kept)?;
-            return Ok(kept);
-        }
-    }
     let (Some(url), Some(sha256)) = (asset["url"].as_str(), asset["sha256"].as_str()) else {
         bail!("engines.json has no {name} for {TARGET}");
     };
-    let archive = dir.join(format!("{name}-download"));
-    download(url, sha256, &archive)?;
+    let dir = workspace().join("target/engines").join(TARGET);
+    std::fs::create_dir_all(&dir)?;
+    let archive = dir.join(format!("{name}-{version}.archive"));
+    if !is_pinned(&archive, sha256) {
+        download(url, sha256, &archive)?;
+    }
     let unpack = dir.join(format!("{name}-unpack"));
     let _ = std::fs::remove_dir_all(&unpack);
     std::fs::create_dir_all(&unpack)?;
@@ -188,22 +178,16 @@ fn engine(name: &str, manifest: &serde_json::Value) -> Result<PathBuf> {
         .arg(&archive)
         .arg("-C")
         .arg(&unpack))?;
+    let kept = dir.join(format!("{name}-{version}"));
     let found = find_file(&unpack, name).with_context(|| format!("no {name} in {url}"))?;
     std::fs::copy(found, &kept)?;
     std::fs::remove_dir_all(&unpack)?;
-    std::fs::remove_file(&archive)?;
-    ensure!(
-        reports_version(&kept, version),
-        "{name} from {url} isn't {version}"
-    );
     Ok(kept)
 }
 
-fn reports_version(program: &Path, version: &str) -> bool {
-    Command::new(program)
-        .arg("--version")
-        .output()
-        .is_ok_and(|out| String::from_utf8_lossy(&out.stdout).contains(version))
+/// Whether `file` is there with the SHA-256 the manifest pins.
+fn is_pinned(file: &Path, sha256: &str) -> bool {
+    sha256_file(file).is_ok_and(|got| got.eq_ignore_ascii_case(sha256))
 }
 
 fn find_file(dir: &Path, name: &str) -> Option<PathBuf> {

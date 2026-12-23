@@ -187,7 +187,7 @@ fn build(root: &Path, target_dir: &Path, version: &str, native: bool) -> Result<
             }
         }
         cargo
-            .args(["build", "--release", "--target", TARGET])
+            .args(["build", "--release", "--locked", "--target", TARGET])
             .env("SPECTRUM_VERSION", version)
             .env("CARGO_TARGET_DIR", target_dir)
             .current_dir(root);

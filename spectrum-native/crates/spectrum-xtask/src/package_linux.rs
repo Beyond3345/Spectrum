@@ -23,7 +23,7 @@ pub(crate) fn run_cli(args: &[String]) -> Result<()> {
     );
 
     let pdfium_lib = pdfium::fetch(TARGET)?;
-    build(&root, &target_dir)?;
+    build(&root, &target_dir, &config.version)?;
 
     fs::create_dir_all(&config.out)?;
     let scratch = Stage::new(&config.out)?;
@@ -37,6 +37,14 @@ pub(crate) fn run_cli(args: &[String]) -> Result<()> {
         make_executable(&dst)?;
     }
     copy_file(&pdfium_lib, &contents.join("libpdfium.so"))?;
+    let printed = Command::new(contents.join("spectrum"))
+        .arg("--version")
+        .output()?;
+    let printed = String::from_utf8_lossy(&printed.stdout);
+    ensure!(
+        printed.trim() == format!("Spectrum {}", config.version),
+        "the packaged app printed {printed:?}"
+    );
     fs::write(contents.join("spectrum-version.txt"), &config.version)?;
 
     let manifest: Value = read_json(&root.join("assets/engines.json"))?;
@@ -127,7 +135,7 @@ impl Options {
     }
 }
 
-fn build(root: &Path, target_dir: &Path) -> Result<()> {
+fn build(root: &Path, target_dir: &Path, version: &str) -> Result<()> {
     run(Command::new(env!("CARGO"))
         .args([
             "build",
@@ -140,6 +148,8 @@ fn build(root: &Path, target_dir: &Path) -> Result<()> {
             "-p",
             "spectrum-tools",
         ])
+        // else a beta's app would say it is the version in Cargo.toml, and never hear of the next one
+        .env("SPECTRUM_VERSION", version)
         .env("CARGO_TARGET_DIR", target_dir)
         .current_dir(root))
 }

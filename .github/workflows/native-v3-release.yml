@@ -15,7 +15,12 @@ env:
   CARGO_INCREMENTAL: '0'
 
 jobs:
+  # a tag on a commit whose tests fail never ships
+  gate:
+    uses: ./.github/workflows/native-v3.yml
+
   package:
+    needs: gate
     strategy:
       fail-fast: false
       matrix:
@@ -81,7 +86,9 @@ jobs:
         working-directory: spectrum-native
         run: |
           version="${GITHUB_REF_NAME#v}"
-          cargo xtask make-manifest --version "$version" --repo "$GITHUB_REPOSITORY" \
+          # what's new, for the app's update question: this version's part of the changelog
+          awk -v v="$version" '/^## /{on = ($2 == v)} on' ../CHANGELOG.md > notes.md
+          cargo xtask make-manifest --version "$version" --repo "$GITHUB_REPOSITORY" --notes notes.md \
             --mac "dist/Spectrum_${version}_aarch64.app.tar.gz" \
             --win "dist/Spectrum_${version}_x64-setup.exe" \
             --linux "dist/Spectrum_${version}_x86_64-linux.tar.gz" --out dist/latest.json
