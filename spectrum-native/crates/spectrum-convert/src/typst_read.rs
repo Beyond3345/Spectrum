@@ -341,13 +341,14 @@ pub(crate) struct Uses {
     pub includes: Vec<String>,
     /// The local files it `#import`s, as written.
     pub imports: Vec<String>,
-    /// Its bibliography's file and style.
+    /// Its bibliography's files and style.
     pub bibliography: Option<Bibliography>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Bibliography {
-    pub path: Option<String>,
+    /// As written; none when it isn't text, such as a variable's name.
+    pub paths: Vec<String>,
     pub style: Option<String>,
 }
 
@@ -408,7 +409,14 @@ pub(crate) fn typst_uses(source: &str) -> Uses {
             .iter()
             .find(|c| c.name.as_deref() == Some("bibliography"))
             .map(|c| Bibliography {
-                path: string_of(c.positional(0)),
+                paths: match c.positional(0) {
+                    Some(files) if files.is(SyntaxKind::Array) => files
+                        .children
+                        .iter()
+                        .filter_map(|n| string_of(Some(n)))
+                        .collect(),
+                    file => string_of(file).into_iter().collect(),
+                },
                 style: string_of(c.named("style")),
             }),
     }
@@ -469,7 +477,7 @@ mod tests {
         assert_eq!(
             uses.bibliography,
             Some(Bibliography {
-                path: Some("refs.bib".into()),
+                paths: vec!["refs.bib".into()],
                 style: Some("apa".into())
             })
         );

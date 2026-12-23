@@ -109,7 +109,7 @@ fn copy_kept_files(
     root: &Path,
     staging: &Path,
     files: &BTreeSet<String>,
-    bib_path: &str,
+    bib_paths: &[String],
     pictures: &[Picture],
 ) -> Result<(), ConvertError> {
     for rel in files {
@@ -119,7 +119,7 @@ fn copy_kept_files(
             continue;
         }
         let compiled_here = swap_extension(rel, ".pdf", ".typ").is_some_and(|t| files.contains(&t));
-        if rel == bib_path || (compiled_here && !drawing) {
+        if bib_paths.contains(rel) || (compiled_here && !drawing) {
             continue;
         }
         let from = safe_join(root, rel).ok_or_else(|| not_read(rel))?;
@@ -169,7 +169,8 @@ pub(super) struct Project {
     /// Each file's Typst, as the project has it.
     pub texts: Vec<String>,
     pub uses: Vec<Uses>,
-    pub bib_path: String,
+    /// The .bib files it cites from, which become one.
+    pub bib_paths: Vec<String>,
     pub bib_text: String,
 }
 
@@ -196,18 +197,12 @@ pub(super) fn read_project(
             labels.push(label.clone());
         }
     }
-    let bib_path = uses[0]
-        .bibliography
-        .as_ref()
-        .and_then(|b| b.path.as_deref())
-        .unwrap_or("refs.bib")
-        .trim_start_matches('/')
-        .to_owned();
-    let bib_text = if files.contains(&bib_path) {
-        read(&bib_path)?
-    } else {
-        String::new()
-    };
+    let (bib_paths, bib_notes) = bibliography_files(&order, &uses, files);
+    let bib_texts = bib_paths
+        .iter()
+        .map(|path| read(path))
+        .collect::<Result<Vec<_>, _>>()?;
+    let bib_text = bib_texts.join("\n\n");
     let mut ctx = Ctx {
         facts: typst_facts(),
         main: doc.to_owned(),
@@ -216,6 +211,7 @@ pub(super) fn read_project(
         files: files.clone(),
         tex_sources: tex_sources(root, files, previous.as_ref()),
         inline_code: recorded_inline_code(previous.as_ref()),
+        notes: bib_notes,
         ..Ctx::default()
     };
     // the definitions a local #import brings in come first
@@ -255,9 +251,56 @@ pub(super) fn read_project(
         files: prepared,
         texts,
         uses,
-        bib_path,
+        bib_paths,
         bib_text,
     })
+}
+
+/// The .bib files the document cites from, whichever of its files names them, and a note of each
+/// source the LaTeX can't have.
+fn bibliography_files(
+    order: &[String],
+    uses: &[Uses],
+    files: &BTreeSet<String>,
+) -> (Vec<String>, Vec<Note>) {
+    let (mut found, mut notes) = (Vec::new(), Vec::new());
+    let mut named = false;
+    for (rel, uses) in order.iter().zip(uses) {
+        let Some(bibliography) = &uses.bibliography else {
+            continue;
+        };
+        named = true;
+        if bibliography.paths.is_empty() {
+            let text = "Spectrum can’t read which file #bibliography names here, so its sources were left out.";
+            notes.push(Note::new(rel, None, text));
+        }
+        for name in &bibliography.paths {
+            let path = typst_path(name, rel);
+            let lost = if !files.contains(&path) {
+                format!(
+                    "The bibliography {path} isn’t in the project, so its sources were left out."
+                )
+            } else if swap_extension(&path, ".yml", "")
+                .or(swap_extension(&path, ".yaml", ""))
+                .is_some()
+            {
+                format!(
+                    "The bibliography {path} is in Typst’s own YAML format, which LaTeX can’t read, so its sources were left out. Save them as a .bib file to keep them."
+                )
+            } else {
+                if !found.contains(&path) {
+                    found.push(path);
+                }
+                continue;
+            };
+            notes.push(Note::new(rel, None, lost));
+        }
+    }
+    // cited without a #bibliography
+    if !named && files.contains("refs.bib") {
+        found.push("refs.bib".to_owned());
+    }
+    (found, notes)
 }
 
 /// What the document's language and letters need, and a note of what LaTeX has nothing for.
@@ -273,6 +316,15 @@ fn language(files: &[Converted], bib_text: &str, ctx: &mut Ctx, doc: &str) {
     let text = text.join("\n");
     let cjk = cjk_in(&text, &language);
     ctx.cjk = cjk;
+    ctx.letters = letters_in(&text);
+    let unprinted = no_code_letter(&ctx.letters);
+    if cjk.is_none() && !unprinted.is_empty() {
+        ctx.notes.push(Note::new(
+            doc,
+            None,
+            format!("pdfLaTeX prints a question mark in the code for each of these: {unprinted}. XeLaTeX and LuaLaTeX print them where the font has them."),
+        ));
+    }
     if let Some(cjk) = cjk {
         let korean = if cjk.korean {
             " Spectrum’s font has no Korean letters: name one that does in \\setCJKmainfont."
@@ -312,15 +364,6 @@ pub(super) fn finish_project(project: &mut Project, doc: &str) -> (Vec<Region>, 
             .iter_mut()
             .map(|f| RegionFile {
                 src: &f.src,
-    ctx.letters = letters_in(&text);
-    let unprinted = no_code_letter(&ctx.letters);
-    if cjk.is_none() && !unprinted.is_empty() {
-        ctx.notes.push(Note::new(
-            doc,
-            None,
-            format!("pdfLaTeX prints a question mark in the code for each of these: {unprinted}. XeLaTeX and LuaLaTeX print them where the font has them."),
-        ));
-    }
                 out: &f.out,
                 text: &mut f.latex,
             })
@@ -338,10 +381,10 @@ pub(super) fn finish_project(project: &mut Project, doc: &str) -> (Vec<Region>, 
             "The Typst cites sources but has no #bibliography, so the LaTeX ends with its bibliography.",
         ));
     }
-    let style = uses[0]
-        .bibliography
-        .as_ref()
-        .and_then(|b| b.style.as_deref());
+    let style = uses
+        .iter()
+        .filter_map(|u| u.bibliography.as_ref())
+        .find_map(|b| b.style.as_deref());
     bib_style(style).clone_into(&mut ctx.bib_style);
     "references.bib".clone_into(&mut ctx.bib_file);
     if prepared.iter().any(|f| MATHTOOLS.is_match(&f.latex)) {
@@ -416,7 +459,7 @@ pub async fn typst_to_latex(
         root,
         staging,
         &files,
-        &project.bib_path,
+        &project.bib_paths,
         &project.ctx.pictures,
     )?;
     if !trim(&project.bib_text).is_empty() {
@@ -438,7 +481,7 @@ pub async fn typst_to_latex(
         files: prepared,
         texts,
         uses,
-        bib_path,
+        bib_paths,
         ..
     } = project;
     write(staging, &prepared[0].out, main.as_bytes())?;
@@ -474,7 +517,16 @@ pub async fn typst_to_latex(
             .collect(),
     };
     let checks = recheck.check(staging, &latex, options).await;
-    let record = Record::new(doc, &bib_path, &prepared, &texts, &ctx, &regions, &checks);
+    let bibliography = bib_paths.join(", ");
+    let record = Record::new(
+        doc,
+        &bibliography,
+        &prepared,
+        &texts,
+        &ctx,
+        &regions,
+        &checks,
+    );
     let record_text =
         serde_json::to_string_pretty(&record).map_err(|e| ConvertError::record(&e))?;
     let record = serde_json::to_value(&record).unwrap_or(Value::Null);

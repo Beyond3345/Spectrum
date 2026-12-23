@@ -698,3 +698,68 @@ async fn captioned_code_beyond_ascii_compiles_with_every_engine() {
         assert!(made.notes.contains("each of these: ☃."), "{}", made.notes);
     }
 }
+
+/// A project with these files, its main one converted.
+async fn project(main: &str, files: &[(&str, &str)]) -> Option<Result<Converted, ConvertError>> {
+    let _slot = SLOTS.acquire().await.unwrap();
+    let tools = match support::latex_tools() {
+        Ok(tools) => tools,
+        Err(reason) => {
+            support::skipped(&reason);
+            return None;
+        }
+    };
+    let root = tempfile::tempdir().unwrap();
+    pictures(root.path());
+    for (rel, text) in files {
+        let path = root.path().join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    Some(converted_at(root.path(), main, &tools).await)
+}
+
+// B-172
+#[tokio::test(flavor = "multi_thread")]
+async fn citations_are_kept_wherever_the_bibliography_is_named() {
+    const LEE: &str = "@book{lee,author={Lee, Cy},title={Three},year={2022},publisher={P}}\n";
+    let made = converted!(project(
+        "paper/main.typ",
+        &[
+            (
+                "paper/main.typ",
+                "= A\nSee @smith and @lee.\n#include \"end.typ\"\n"
+            ),
+            (
+                "paper/end.typ",
+                "#bibliography((\"../refs.bib\", \"more.bib\"), style: \"ieee\")\n"
+            ),
+            ("paper/more.bib", LEE),
+        ]
+    ));
+    assert!(
+        made.result.checks.ok,
+        "{:?}\n{}",
+        made.result.checks, made.text
+    );
+    for kept in [r"\parencite{smith}", r"\parencite{lee}", "style=ieee"] {
+        assert!(made.text.contains(kept), "{kept}\n{}", made.text);
+    }
+    let made = converted!(project(
+        "main.typ",
+        &[
+            ("main.typ", "= A\nSee @lee.\n#bibliography((\"works.yml\", \"gone.bib\"))\n"),
+            (
+                "works.yml",
+                "lee:\n  type: book\n  title: Three\n  author: Lee, Cy\n  date: 2022\n"
+            ),
+        ]
+    ));
+    assert!(!made.result.checks.ok);
+    assert!(
+        made.notes
+            .contains("works.yml is in Typst’s own YAML format"),
+        "{}",
+        made.notes
+    );
+}
