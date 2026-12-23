@@ -55,6 +55,8 @@ pub use typing::TypingSettings;
 
 /// The key context editor bindings live in.
 pub const KEY_CONTEXT: &str = "Editor";
+/// The same in Standard mode, for the keys Vim and Emacs must not see (`Editor && standard`).
+const STANDARD_CONTEXT: &str = "Editor standard";
 
 /// An image pasted or dropped on the editor, for the Insert figure tool (2.8 sent it there rather
 /// than into the text). A drop has already put the cursor where it landed.
@@ -801,7 +803,11 @@ impl Render for EditorView {
             div()
                 .size_full()
                 .track_focus(&self.focus_handle)
-                .key_context(KEY_CONTEXT),
+                .key_context(if KeyMode::get(cx) == KeyMode::Standard {
+                    STANDARD_CONTEXT
+                } else {
+                    KEY_CONTEXT
+                }),
             cx,
         )
         .child(EditorElement::new(cx.entity()));

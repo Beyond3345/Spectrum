@@ -78,6 +78,19 @@ impl EditorView {
         self.edit_own(Transaction::new(edits), cx);
     }
 
+    /// `selectLine`: the whole lines the selections touch, their line breaks too.
+    pub(crate) fn select_line(&mut self, cx: &mut Context<Self>) {
+        let buffer = self.document.read(cx).buffer();
+        let head = self.selections.primary().head;
+        let lines: Vec<Selection> = line_blocks(buffer, &self.selections)
+            .into_iter()
+            .map(|block| block_range(buffer, block))
+            .map(|r| Selection::new(r.start, r.end))
+            .collect();
+        let primary = lines.iter().rposition(|l| l.start() <= head).unwrap_or(0);
+        self.set_selections(SelectionSet::new(lines, primary), cx);
+    }
+
     /// `moveLineUp` / `moveLineDown`: each block of lines trades places with the line beside it.
     pub(crate) fn move_lines(&mut self, up: bool, cx: &mut Context<Self>) {
         let buffer = self.document.read(cx).buffer();

@@ -370,7 +370,10 @@ impl EditorView {
                     .with_selections(SelectionSet::cursor(head));
                 self.edit_own(tx, cx);
             }
-            "ctrl-t" => self.transpose(cx),
+            "ctrl-t" => {
+                self.collapse_to_head(cx);
+                self.transpose(cx);
+            }
             "alt-u" | "alt-l" | "alt-c" => self.case_word(key, cx),
             // the view keeps the cursor in sight already
             "ctrl-l" => {}
@@ -406,31 +409,6 @@ impl EditorView {
             .with_selections(SelectionSet::cursor(range.start));
         self.edit_own(tx, cx);
         self.emacs.killing = true;
-    }
-
-    /// `C-t`: the characters either side of the cursor change places (the two before it at a
-    /// line's end), and the cursor moves on.
-    fn transpose(&mut self, cx: &mut Context<Self>) {
-        let buffer = self.document.read(cx).buffer();
-        let head = self.selections.primary().head;
-        let line = buffer.line_range(buffer.offset_to_point(head).line);
-        let mid = if head == line.end {
-            super::movement::before(buffer, head)
-        } else {
-            head
-        };
-        let start = super::movement::before(buffer, mid);
-        let end = super::movement::after(buffer, mid);
-        if start < line.start || start == mid || end == mid || end > line.end {
-            return;
-        }
-        let (a, b) = (
-            buffer.slice(start..mid).to_string(),
-            buffer.slice(mid..end).to_string(),
-        );
-        let tx = Transaction::new(vec![Edit::new(start..end, &format!("{b}{a}"))])
-            .with_selections(SelectionSet::cursor(end));
-        self.edit_own(tx, cx);
     }
 
     /// `M-u` `M-l` `M-c`: the word after the cursor in capitals, small letters, or capitalised.
