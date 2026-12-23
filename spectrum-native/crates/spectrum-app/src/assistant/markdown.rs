@@ -736,7 +736,9 @@ fn render_block(
                 div()
                     .flex()
                     .when(header, |d| {
-                        d.font_weight(FontWeight::SEMIBOLD).bg(theme.bg_subtle)
+                        d.font_weight(FontWeight::SEMIBOLD)
+                            .bg(theme.bg_subtle)
+                            .rounded_t(px(9.))
                     })
                     .border_b_1()
                     .border_color(theme.border)

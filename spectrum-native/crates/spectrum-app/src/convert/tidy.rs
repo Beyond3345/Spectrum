@@ -393,7 +393,7 @@ impl ConvertView {
                 .text_color(if accept {
                     theme.green_text()
                 } else {
-                    theme.red
+                    theme.red_text()
                 })
                 .whitespace_nowrap()
                 .child(label)
@@ -479,7 +479,7 @@ impl ConvertView {
                         .children(h.lines.iter().map(|l| line("+", l, theme.green_soft))),
                 );
             }
-            list = list.child(card);
+            list = list.child(card.child(spectrum_ui::corners(RADIUS_CARD, theme.bg_panel)));
         }
         let body = div()
             .flex_1()

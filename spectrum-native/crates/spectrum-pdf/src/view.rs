@@ -950,6 +950,7 @@ impl Render for PdfPanel {
             .flex()
             .flex_col()
             .bg(theme.bg_panel)
+            .rounded(px(PANEL_CORNER))
             .child(self.toolbar(&theme, window, cx))
             .child(
                 div().flex_1().min_h_0().flex().children(sidebar).child(

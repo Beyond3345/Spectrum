@@ -657,8 +657,9 @@ pub(super) fn pill(
         .h(px(24.))
         .px(px(9.))
         .flex()
+        // an icon given after the words is drawn before them
         .flex_row_reverse()
-        .justify_end()
+        .justify_start()
         .items_center()
         .gap(px(5.))
         .rounded_full()

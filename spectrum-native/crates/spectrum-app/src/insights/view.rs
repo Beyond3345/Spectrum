@@ -413,6 +413,8 @@ impl InsightsPanel {
         body = body
             .child(section_title(tr(cx, K::InsightsWords), &theme))
             .child(Self::kv(
+                // "Words outside text" on one line; the values are numbers
+                130.,
                 detail
                     .into_iter()
                     .filter_map(|(l, v)| v.map(|v| (l, grouped(v))))
@@ -469,7 +471,12 @@ impl InsightsPanel {
         body.into_any_element()
     }
 
-    fn kv(rows: Vec<(&'static str, String)>, theme: &SpectrumTheme) -> impl IntoElement {
+    /// Labels in a column `label` wide, each with its value.
+    fn kv(
+        label: f32,
+        rows: Vec<(&'static str, String)>,
+        theme: &SpectrumTheme,
+    ) -> impl IntoElement {
         div()
             .flex()
             .flex_col()
@@ -481,7 +488,7 @@ impl InsightsPanel {
                     .text_size(px(11.))
                     .child(
                         div()
-                            .w(px(96.))
+                            .w(px(label))
                             .flex_none()
                             .text_color(theme.text_tertiary)
                             .child(l),
@@ -527,6 +534,7 @@ impl InsightsPanel {
                     ),
             )
             .child(Self::kv(
+                96.,
                 vec![
                     (tr(cx, K::InsightsMetaTitle), shown(&meta.title)),
                     (
@@ -867,6 +875,7 @@ impl InsightsPanel {
             .border_t_1()
             .border_color(theme.border)
             .bg(theme.bg_subtle)
+            .rounded_b(px(spectrum_ui::PANEL_CORNER))
             .child(
                 div()
                     .flex_1()

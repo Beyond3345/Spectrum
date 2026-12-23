@@ -70,7 +70,7 @@ pub(crate) fn kind_tag(theme: &SpectrumTheme, kind: Kind) -> impl IntoElement {
         .py(px(1.))
         .rounded(px(5.))
         .bg(tint.opacity(0.12))
-        .text_color(tint)
+        .text_color(theme.words(tint, tint.opacity(0.12)))
         .text_size(px(11.))
         .font_weight(FontWeight::SEMIBOLD)
         .child(kind.mark())
@@ -365,7 +365,7 @@ impl HomeView {
                     .gap(px(8.))
                     .child(
                         div()
-                            .min_w(px(44.))
+                            .min_w_0()
                             .text_size(px(16.))
                             .font_weight(FontWeight::BOLD)
                             .truncate()
@@ -443,7 +443,7 @@ impl HomeView {
         let grid = self.layout() == Layout::Grid;
         let (meta, missing) = self.project_meta(p, searching, cx);
         let meta_colour = if missing {
-            theme.red
+            theme.red_text()
         } else {
             theme.text_tertiary
         };
@@ -652,7 +652,7 @@ impl HomeView {
             .py(px(1.))
             .rounded(px(5.))
             .bg(tint.opacity(0.14))
-            .text_color(tint)
+            .text_color(theme.words(tint, tint.opacity(0.14)))
             .text_size(px(11.))
             .child(count_of(cx, count, K::ProjectsOne, K::ProjectsMany));
         let name = div()

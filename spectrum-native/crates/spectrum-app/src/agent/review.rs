@@ -539,7 +539,7 @@ impl AgentPanel {
                     cx,
                 ));
             }
-            list = list.child(card);
+            list = list.child(card.child(spectrum_ui::corners(RADIUS_CARD, theme.bg_panel)));
         }
         let header = div()
             .flex_none()

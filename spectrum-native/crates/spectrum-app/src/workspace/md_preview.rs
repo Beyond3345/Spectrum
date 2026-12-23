@@ -618,8 +618,10 @@ impl Render for MarkdownPreview {
                     .justify_center()
                     .child(
                         img(path.clone())
+                            // as wide as the pane, and no taller than that makes it
                             .w_full()
-                            .h(px(240.))
+                            .h_full()
+                            .max_h(px(240.))
                             .object_fit(ObjectFit::Contain),
                     )
                     .into_any_element(),

@@ -436,13 +436,14 @@ pub(crate) fn text_area(
     div()
         .w_full()
         .min_h(px(72.))
-        .p(px(8.))
+        // the field has room of its own at the sides
+        .py(px(4.))
         .rounded(px(spectrum_theme::RADIUS_CONTROL))
         .border_1()
         .border_color(theme.border_strong)
         .bg(theme.bg_panel)
         .text_size(px(12.))
-        .child(spectrum_ui::input::Textarea::new(area))
+        .child(spectrum_ui::input::Textarea::new(area).appearance(false))
 }
 
 /// A row for something a later part of 3.0 brings: it says so rather than offering a dead control.

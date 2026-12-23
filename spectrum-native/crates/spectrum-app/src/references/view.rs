@@ -46,6 +46,8 @@ fn boxed(
         .flex_1()
         .min_w_0()
         .h(px(26.))
+        .flex()
+        .items_center()
         .rounded(px(8.))
         .border_1()
         .border_color(theme.border)
@@ -185,6 +187,7 @@ impl ReferenceHelper {
             .items_center()
             .gap(px(5.))
             .bg(theme.bg_subtle)
+            .rounded_t(px(spectrum_ui::PANEL_CORNER))
             .border_b_1()
             .border_color(theme.border)
             .child(
@@ -199,36 +202,45 @@ impl ReferenceHelper {
                     .child(tr(cx, R::RefTabHelper)),
             )
             .child(
+                // the words wrap by themselves, so the close button never has a line of its own
                 div()
                     .ml_auto()
+                    .min_w_0()
                     .flex()
-                    .flex_wrap()
                     .items_center()
-                    .gap(px(3.))
-                    .text_size(px(10.5))
-                    .text_color(theme.text_secondary)
-                    .child(tr(cx, R::RefQuickModel))
-                    .child(code(&model, theme))
-                    .child("•")
+                    .gap(px(4.))
                     .child(
                         div()
-                            .id("auto-cite")
+                            .min_w_0()
                             .flex()
+                            .flex_wrap()
                             .items_center()
                             .gap(px(3.))
-                            .cursor_pointer()
-                            .hover(|s| s.text_color(theme.text))
-                            .child(tr(cx, R::RefAutoInsert))
-                            .child(code("\\cite", theme))
-                            .child(tr(cx, if on { R::RefOn } else { R::RefOff }))
-                            .on_click(
-                                cx.listener(move |this, _, _, cx| this.set_auto_cite(!on, cx)),
+                            .text_size(px(10.5))
+                            .text_color(theme.text_secondary)
+                            .child(tr(cx, R::RefQuickModel))
+                            .child(code(&model, theme))
+                            .child("•")
+                            .child(
+                                div()
+                                    .id("auto-cite")
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(3.))
+                                    .cursor_pointer()
+                                    .hover(|s| s.text_color(theme.text))
+                                    .child(tr(cx, R::RefAutoInsert))
+                                    .child(code("\\cite", theme))
+                                    .child(tr(cx, if on { R::RefOn } else { R::RefOff }))
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.set_auto_cite(!on, cx);
+                                    })),
                             ),
                     )
                     .child(
                         div()
                             .id("references-close")
-                            .ml(px(4.))
+                            .flex_none()
                             .size(px(20.))
                             .flex()
                             .items_center()
@@ -821,6 +833,7 @@ impl ReferenceHelper {
             .items_center()
             .gap(px(5.))
             .bg(theme.bg_subtle)
+            .rounded_t(px(9.))
             .border_b_1()
             .border_color(theme.border)
             .child(type_menu)
@@ -924,7 +937,7 @@ impl ReferenceHelper {
                         div()
                             .w_full()
                             .text_size(px(10.5))
-                            .text_color(theme.red)
+                            .text_color(theme.red_text())
                             .child(p)
                     }))
             });
@@ -1056,6 +1069,7 @@ impl ReferenceHelper {
                     .into_any_element()
             })
             .collect();
+        let dot = || div().text_color(theme.text_tertiary).child("·");
         let mut types = div()
             .flex()
             .flex_wrap()
@@ -1066,35 +1080,31 @@ impl ReferenceHelper {
                     .text_color(theme.text_tertiary)
                     .child(tr(cx, R::RefType)),
             );
-        for (k, q) in quick.into_iter().enumerate() {
-            if k > 0 {
-                types = types.child(div().text_color(theme.text_tertiary).child("·"));
-            }
-            types = types.child(q);
+        for q in quick {
+            // each with its dot after it, so no line starts with one
+            types = types.child(div().flex_none().flex().gap_x(px(3.)).child(q).child(dot()));
         }
-        types = types
-            .child(div().text_color(theme.text_tertiary).child("·"))
-            .child(
-                div()
-                    .id(("edit-fields", ix))
-                    .cursor_pointer()
-                    .text_color(theme.text_secondary)
-                    .hover(|s| s.text_color(theme.text))
-                    .child(tr(
-                        cx,
-                        if editing {
-                            R::RefFieldsOpen
-                        } else {
-                            R::RefEditFields
-                        },
-                    ))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        if let Some(card) = this.cards.get_mut(ix) {
-                            card.editing = !card.editing;
-                        }
-                        cx.notify();
-                    })),
-            );
+        types = types.child(
+            div()
+                .id(("edit-fields", ix))
+                .cursor_pointer()
+                .text_color(theme.text_secondary)
+                .hover(|s| s.text_color(theme.text))
+                .child(tr(
+                    cx,
+                    if editing {
+                        R::RefFieldsOpen
+                    } else {
+                        R::RefEditFields
+                    },
+                ))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if let Some(card) = this.cards.get_mut(ix) {
+                        card.editing = !card.editing;
+                    }
+                    cx.notify();
+                })),
+        );
         let footer = div()
             .px(px(10.))
             .py(px(6.))
@@ -1103,6 +1113,7 @@ impl ReferenceHelper {
             .items_center()
             .gap(px(6.))
             .bg(theme.bg_panel)
+            .rounded_b(px(9.))
             .border_t_1()
             .border_color(theme.border)
             .child(div().flex_1().min_w(px(0.)).child(types))

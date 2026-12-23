@@ -645,7 +645,10 @@ impl AgentPanel {
                                         ),
                                     ),
                             )
-                            .children(gone.iter().map(|l| line(l, "−", theme.red, theme.red_soft)))
+                            .children(
+                                gone.iter()
+                                    .map(|l| line(l, "−", theme.red_text(), theme.red_soft)),
+                            )
                             .children(
                                 h.lines
                                     .iter()
@@ -654,7 +657,7 @@ impl AgentPanel {
                     );
                 }
             }
-            out = out.child(card);
+            out = out.child(card.child(spectrum_ui::corners(RADIUS_CARD, theme.bg_panel)));
         }
         Some(out.into_any_element())
     }

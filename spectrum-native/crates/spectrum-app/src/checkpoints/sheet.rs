@@ -84,7 +84,7 @@ fn status(status: ChangeStatus, theme: &SpectrumTheme, cx: &App) -> AnyElement {
             theme.green_text(),
             theme.green_soft,
         ),
-        ChangeStatus::Removed => (K::CheckpointStatusRemoved, theme.red, theme.red_soft),
+        ChangeStatus::Removed => (K::CheckpointStatusRemoved, theme.red_text(), theme.red_soft),
         ChangeStatus::Modified => (
             K::CheckpointStatusChanged,
             theme.amber_text(),
@@ -275,6 +275,7 @@ impl CheckpointsPanel {
                                     .child(view),
                             ),
                     )
+                    .child(spectrum_ui::corners(10., theme.bg_panel))
                     .into_any_element()
             }
         };
