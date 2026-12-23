@@ -113,6 +113,8 @@ pub(crate) enum Kind {
     },
     Equation {
         numbered: bool,
+        /// What stands in the number's place.
+        tag: Option<usize>,
         maths: usize,
         aligned: bool,
     },

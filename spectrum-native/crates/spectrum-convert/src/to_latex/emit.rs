@@ -324,6 +324,7 @@ pub(crate) fn emit(markup: &[Node], st: &mut State, ctx: &mut Ctx, top: bool) ->
                     out.push_str(&st.inline_block(Block {
                         kind: Kind::Equation {
                             numbered,
+                            tag: None,
                             maths,
                             aligned: is_aligned(node.text()),
                         },

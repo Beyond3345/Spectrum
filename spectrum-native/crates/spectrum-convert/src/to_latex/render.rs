@@ -76,9 +76,10 @@ impl Assembler<'_> {
             } => self.heading(*level, *numbered, *title, block_label),
             Kind::Equation {
                 numbered,
+                tag,
                 maths,
                 aligned,
-            } => self.equation(*numbered, *maths, *aligned, block_label),
+            } => self.equation(*numbered, *tag, *maths, *aligned, block_label),
             Kind::Figure(figure) => self.figure(figure, block_label),
             Kind::Table(table) => self.table(table, block_label),
             Kind::Listing {
@@ -348,6 +349,7 @@ impl Assembler<'_> {
     fn equation(
         &mut self,
         numbered: bool,
+        tag: Option<usize>,
         maths: usize,
         aligned: bool,
         label_name: Option<&str>,
@@ -375,8 +377,16 @@ impl Assembler<'_> {
         if !numbered {
             return format!("\\[\n  {body}\n\\]");
         }
+        let tag = tag.map_or(String::new(), |words| {
+            let words = self.piece_text(Some(words));
+            let words = trim(&words);
+            match words.strip_prefix('(').and_then(|w| w.strip_suffix(')')) {
+                Some(inside) => format!(" \\tag{{{inside}}}"),
+                None => format!(" \\tag*{{{words}}}"),
+            }
+        });
         format!(
-            "\\begin{{equation}}{}\n  {body}\n\\end{{equation}}",
+            "\\begin{{equation}}{}\n  {body}{tag}\n\\end{{equation}}",
             label(label_name)
         )
     }

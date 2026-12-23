@@ -255,8 +255,16 @@ pub(crate) fn construct(call: &Call<'_>, st: &mut State, ctx: &mut Ctx) -> Optio
             let numbered = call
                 .named("numbering")
                 .map_or(ctx.facts.equation_numbers, |n| !n.is(SyntaxKind::None));
+            // `_ => [(B)]`, the same words whatever the number
+            let tag = call
+                .named("numbering")
+                .filter(|n| n.is(SyntaxKind::Closure))
+                .and_then(|n| markup_of(n.children.last()))
+                .filter(|words| find_all(words, &mut |n, _| n.is(SyntaxKind::Hash)).is_empty())
+                .cloned();
             Some(Kind::Equation {
                 numbered,
+                tag: tag.map(|words| piece(st, ctx, PieceOf::Text(words.text()))),
                 maths: piece(st, ctx, PieceOf::Node(maths)),
                 aligned: is_aligned(maths.text()),
             })

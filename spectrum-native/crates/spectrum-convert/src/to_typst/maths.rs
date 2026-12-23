@@ -6,11 +6,12 @@ use serde_json::{Value, json};
 use super::ast::raw;
 use super::context::Ctx;
 use super::facts::Colour;
-use super::re::{exec, g, opt, re, replace, rewrite, span, test};
+use super::re::{all, exec, g, opt, re, replace, rewrite, span, test};
 use super::state::State;
 use super::typst_colour;
-use crate::js::trim;
-use crate::latex_read::{brace_arg, optional_arg};
+use crate::floats::typst_markup;
+use crate::js::{json_string, trim};
+use crate::latex_read::{brace_arg, environment_at, optional_arg};
 use crate::maths::house_maths;
 
 /// A maths environment's lines, split at `\\` outside braces and nested environments.
@@ -133,18 +134,10 @@ fn plain_commands(tex: &str) -> String {
     let t = rewrite(&t, re!(r"\\vphantom(?![A-Za-z])"), |m, s| {
         Some((String::new(), brace_arg(s, span(m).1)?.end))
     });
-    let t = rewrite(&t, re!(r"\\tag(\*?)(?![A-Za-z])"), |m, s| {
-        let tag = brace_arg(s, span(m).1)?;
-        let text = if g(m, 1).is_empty() {
-            format!("({})", tag.arg)
-        } else {
-            tag.arg
-        };
-        Some((format!("\\qquad\\text{{{text}}}"), tag.end))
-    });
+    let t = case_environments(&t);
     rewrite(
         &t,
-        re!(r"\\(mbox|hbox|text(?:normal|rm|up|md|sc|bf|it|sl|sf|tt)|emph)(?![A-Za-z])"),
+        re!(r"\\(mbox|hbox|text(?:normal|rm|up|md|sc|bf|it|sl|sf|tt)?|emph)(?![A-Za-z])"),
         |m, s| {
             let text = brace_arg(s, span(m).1)?;
             if text.arg.is_empty() {
@@ -155,11 +148,117 @@ fn plain_commands(tex: &str) -> String {
                 "textit" | "textsl" | "emph" => "\\mathit",
                 "textsf" => "\\mathsf",
                 "texttt" => "\\mathtt",
-                _ => return Some((format!("\\text{{{}}}", text.arg), text.end)),
+                _ => "",
             };
-            Some((format!("{font}{{\\text{{{}}}}}", text.arg), text.end))
+            let parts: String = text_parts(&text.arg)
+                .into_iter()
+                .map(|(maths, part)| match (maths, font) {
+                    (true, _) => format!("{{{}}}", plain_commands(part)),
+                    (_, "") => format!("\\text{{{}}}", one_font(part)),
+                    _ => format!("{font}{{\\text{{{}}}}}", one_font(part)),
+                })
+                .collect();
+            Some((parts, text.end))
         },
     )
+}
+
+/// Text without a change of font inside it, which Typst's text in maths can't have.
+fn one_font(text: &str) -> String {
+    let font = re!(r"\\(?:emph|mbox|hbox|text[a-z]*)\s*\{([^{}]*)\}");
+    let mut out = text.to_owned();
+    while test(font, &out) {
+        out = replace(font, &out, |m| g(m, 1).to_owned());
+    }
+    out
+}
+
+/// Text in maths split at the maths in it, `if $x$ is` or `if \(x\) is`: each part, and whether it
+/// is maths.
+fn text_parts(text: &str) -> Vec<(bool, &str)> {
+    let whole = vec![(false, text)];
+    let mut parts = Vec::new();
+    let mut from = 0;
+    for m in all(re!(r"(?<!\\)\$([^$]+)(?<!\\)\$|\\\(([\s\S]+?)\\\)"), text) {
+        let (start, end) = span(&m);
+        // a brace half in the text and half in the maths can't be split
+        let maths = opt(&m, 1).unwrap_or_else(|| g(&m, 2));
+        if maths.matches('{').count() != maths.matches('}').count() {
+            return whole;
+        }
+        parts.push((false, &text[from..start]));
+        parts.push((true, opt_slice(text, start, end)));
+        from = end;
+    }
+    parts.push((false, &text[from..]));
+    if parts
+        .iter()
+        .any(|(maths, part)| !maths && part.matches('{').count() != part.matches('}').count())
+    {
+        return whole;
+    }
+    parts.retain(|(_, part)| !part.is_empty());
+    parts
+}
+
+/// The maths between the delimiters of `$x$` or `\(x\)`.
+fn opt_slice(text: &str, start: usize, end: usize) -> &str {
+    let width = if text[start..].starts_with('$') { 1 } else { 2 };
+    &text[start + width..end - width]
+}
+
+/// mathtools' cases, which are `cases` in display style or with the brace on the right, and the
+/// starred ones whose conditions are text.
+fn case_environments(tex: &str) -> String {
+    rewrite(tex, re!(r"\\begin\{(d?)(r?)cases(\*?)\}"), |m, s| {
+        let (display, right, star) = (g(m, 1), g(m, 2), g(m, 3));
+        if display.is_empty() && right.is_empty() && star.is_empty() {
+            return None;
+        }
+        let (start, _) = span(m);
+        let env = environment_at(s, start)?;
+        let rows: Vec<String> = math_lines(&env.body)
+            .into_iter()
+            .map(|row| {
+                let cells: Vec<String> = cells_of(row)
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, cell)| {
+                        if i > 0 && !star.is_empty() {
+                            format!("\\text{{{}}}", trim(cell))
+                        } else if display.is_empty() || trim(cell).is_empty() {
+                            cell.to_owned()
+                        } else {
+                            format!("{{\\displaystyle {}}}", case_environments(cell))
+                        }
+                    })
+                    .collect();
+                cells.join(" & ")
+            })
+            .collect();
+        let rows = rows.join(" \\\\ ");
+        let cases = if right.is_empty() {
+            format!("\\begin{{cases}}{rows}\\end{{cases}}")
+        } else {
+            format!("\\left.\\begin{{array}}{{ll}}{rows}\\end{{array}}\\right\\}}")
+        };
+        Some((cases, env.end))
+    })
+}
+
+/// A row's cells, split at each `&` outside braces and environments.
+fn cells_of(row: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut from = 0;
+    loop {
+        let end = scope_end(row, from);
+        out.push(&row[from..end]);
+        if row.as_bytes().get(end) != Some(&b'&') {
+            break;
+        }
+        from = end + 1;
+    }
+    out
 }
 
 /// [`read_maths`] in a document that defines no colours.
@@ -172,6 +271,12 @@ pub(crate) fn typst_maths(tex: &str) -> Option<String> {
 /// can't read it. colours: the document's own. left: what Typst can't have, for a note.
 fn read_maths(tex: &str, colours: &[(String, Colour)], left: &mut Vec<String>) -> Option<String> {
     let t = coloured(&plain_commands(tex), colours, left);
+    // tex2typst would lose what follows a style that opens a group
+    let t = replace(
+        re!(r"\{\s*(?=\\(?:display|text)style(?![A-Za-z]))"),
+        &t,
+        |_| "{{}".to_owned(),
+    );
     let t = rewrite(
         &t,
         re!(r"\\x((?:left|right|leftright|Left|Right|Leftright)arrow|mapsto)(?![A-Za-z])"),
@@ -238,6 +343,29 @@ struct Line {
     tex: String,
     label: Option<String>,
     numbered: bool,
+    /// What `\tag` prints in the number's place, as Typst.
+    tag: Option<String>,
+}
+
+/// A line's `\tag` taken out of its TeX, as Typst prints it.
+fn take_tag(tex: &str) -> (String, Option<String>) {
+    let mut tag = None;
+    let rest = rewrite(tex, re!(r"\\tag(\*?)(?![A-Za-z])"), |m, s| {
+        let arg = brace_arg(s, span(m).1)?;
+        let text = if g(m, 1).is_empty() {
+            format!("({})", arg.arg)
+        } else {
+            arg.arg
+        };
+        tag = Some(if text.contains(['$', '\\', '{']) {
+            let maths = read_maths(&format!("\\text{{{text}}}"), &[], &mut Vec::new());
+            maths.map_or_else(|| typst_markup(&text), |maths| format!("${maths}$"))
+        } else {
+            typst_markup(&text)
+        });
+        Some((String::new(), arg.end))
+    });
+    (rest, tag)
 }
 
 /// Maths as a node: tex2typst's Typst, or pandoc's own maths node when it can't read it. What it
@@ -259,17 +387,64 @@ fn math(tex: &str, block: bool, st: &State, ctx: &mut Ctx) -> Value {
     match read {
         Some(typst) if block => raw(&format!("$ {typst} $")),
         Some(typst) => raw(&format!("${typst}$")),
-        None => json!({
-            "t": "Math",
-            "c": [{ "t": if block { "DisplayMath" } else { "InlineMath" } }, tex]
-        }),
+        None => {
+            // between marks, so that what pandoc can't read either is seen: see `unread_maths`
+            ctx.pandoc_maths.push((tex.to_owned(), block));
+            let kind = if block { "DisplayMath" } else { "InlineMath" };
+            json!({ "t": "Span", "c": [["", [], []], [
+                raw(&format!("/*SPXM{}*/", ctx.pandoc_maths.len() - 1)),
+                { "t": "Math", "c": [{ "t": kind }, tex] },
+                raw("/*SPXM*/"),
+            ]] })
+        }
     }
 }
 
-fn labelled(node: Value, group: &[Line], ctx: &Ctx) -> Vec<Value> {
-    let mut out = vec![node];
+/// The maths pandoc was given: its marks taken out, and an equation pandoc couldn't read, which it
+/// writes as text, printed as its LaTeX, with a note.
+pub(super) fn unread_maths(typst: &str, st: &State, ctx: &mut Ctx) -> String {
+    replace(re!(r"/\*SPXM(\d+)\*/([\s\S]*?)/\*SPXM\*/"), typst, |m| {
+        let written = g(m, 2);
+        if !trim(written).starts_with("\\$") {
+            return written.to_owned();
+        }
+        let n: usize = g(m, 1).parse().unwrap_or(usize::MAX);
+        let Some((tex, block)) = ctx.pandoc_maths.get(n).cloned() else {
+            return written.to_owned();
+        };
+        ctx.note(
+            st,
+            &tex,
+            "Spectrum can’t write this equation in Typst, so its LaTeX is printed as it is.",
+        );
+        let code = json_string(trim(&tex));
+        if block {
+            format!("$ #raw({code}) $")
+        } else {
+            format!("$#raw({code})$")
+        }
+    })
+}
+
+/// A display with its number, or its `\tag`, and its label.
+fn numbered_maths(node: Value, group: &[Line], ctx: &Ctx) -> Vec<Value> {
+    let tag = group.iter().find_map(|l| l.tag.as_ref());
+    let mut out = match tag {
+        Some(tag) => vec![
+            raw(&format!(
+                "#math.equation(block: true, numbering: _ => [{tag}], "
+            )),
+            node,
+            raw(")"),
+        ],
+        None => vec![node],
+    };
     if let Some(label) = group.iter().find_map(|l| l.label.as_ref()) {
         out.push(raw(&format!(" <{}>", ctx.labels.typst(label))));
+    }
+    if tag.is_some() {
+        // a tag takes no number, which Typst counts all the same
+        out.push(raw("#counter(math.equation).update(n => n - 1)"));
     }
     out
 }
@@ -295,12 +470,17 @@ pub(crate) fn maths(display: bool, tex: &str, st: &State, ctx: &mut Ctx) -> Vec<
     let label = re!(r"\\label\s*\{([^}]*)\}");
     let lines: Vec<Line> = sources
         .into_iter()
-        .map(|line| Line {
-            tex: replace(label, line, |_| String::new()),
-            label: exec(label, line)
-                .map(|m| trim(g(&m, 1)).to_owned())
-                .filter(|l| !l.is_empty()),
-            numbered: numbered && !test(re!(r"\\(?:nonumber|notag)(?![A-Za-z])"), line),
+        .map(|line| {
+            let (tex, tag) = take_tag(&replace(label, line, |_| String::new()));
+            Line {
+                tex,
+                label: exec(label, line)
+                    .map(|m| trim(g(&m, 1)).to_owned())
+                    .filter(|l| !l.is_empty()),
+                numbered: tag.is_some()
+                    || numbered && !test(re!(r"\\(?:nonumber|notag)(?![A-Za-z])"), line),
+                tag,
+            }
         })
         .collect();
     let join = |group: &[Line]| {
@@ -321,7 +501,7 @@ pub(crate) fn maths(display: bool, tex: &str, st: &State, ctx: &mut Ctx) -> Vec<
     }
     ctx.equations = true;
     if count == 1 {
-        return labelled(math(&join(&lines), true, st, ctx), &lines, ctx);
+        return numbered_maths(math(&join(&lines), true, st, ctx), &lines, ctx);
     }
     // Typst numbers a whole equation, so each numbered line becomes one, with the unnumbered
     // lines before it
@@ -349,7 +529,11 @@ pub(crate) fn maths(display: bool, tex: &str, st: &State, ctx: &mut Ctx) -> Vec<
         if i > 0 {
             out.push(raw("\n"));
         }
-        out.extend(labelled(math(&join(group), true, st, ctx), group, ctx));
+        out.extend(numbered_maths(
+            math(&join(group), true, st, ctx),
+            group,
+            ctx,
+        ));
     }
     out
 }

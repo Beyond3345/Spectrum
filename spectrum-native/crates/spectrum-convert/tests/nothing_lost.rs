@@ -901,3 +901,65 @@ async fn a_picture_shown_as_code_stays_code() {
         made.text
     );
 }
+
+// B-164, B-165
+#[tokio::test(flavor = "multi_thread")]
+async fn cases_letters_and_maths_in_text_stay_maths() {
+    let made = converted!(to_typst(
+        "\\usepackage{amsmath,mathtools}",
+        "$x \\text{ if $y>0$ and } z$, $\\mbox{when \\(k\\) is}$, $\\text{cost \\$5}$.\n\\[ f = \\begin{dcases} \\frac{1}{2} & \\text{if $x>0$}\\\\ 0 & \\text{\\emph{else}}\\end{dcases} \\]\n\\[ \\begin{rcases} a\\\\ b\\end{rcases} = \\begin{cases*} 1 & if $x$ \\\\ 2 & else\\end{cases*} \\]\n\\[ 𝑥^2 + 𝛼 \\]"
+    ));
+    assert!(made.result.checks.ok, "{}\n{}", made.notes, made.text);
+    for maths in [
+        "$x \" if \" y > 0 \" and \" z$, $\"when \" k \" is\"$, $\"cost $5\"$",
+        "f = cases(display(1/2) & display(\"if \" x > 0), display(0) & display(\"else\"))",
+        "lr(mat(delim: #none, align: #left, a; b)}) = cases(1 & \"if \" x, 2 & \"else\")",
+        "𝑥^2 + 𝛼",
+    ] {
+        assert!(made.text.contains(maths), "{maths}\n{}", made.text);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_equation_typst_cannot_have_is_printed_as_latex_and_noted() {
+    let made = converted!(to_typst(
+        "\\usepackage{amsmath}",
+        "Before.\n\\[ \\begin{zoo} \\frac{1}{2} \\end{zoo} \\]\nAfter $\\begin{zoo} b \\end{zoo}$ it."
+    ));
+    assert!(made.result.checks.compiles, "{}\n{}", made.notes, made.text);
+    assert!(
+        made.text
+            .contains("$ #raw(\"\\\\begin{zoo} \\\\frac{1}{2} \\\\end{zoo}\") $"),
+        "{}",
+        made.text
+    );
+    let noted = |n: &&spectrum_convert::Note| n.text.contains("can’t write this equation");
+    assert_eq!(
+        made.result.notes.iter().filter(noted).count(),
+        2,
+        "{}",
+        made.notes
+    );
+}
+
+// B-176
+#[tokio::test(flavor = "multi_thread")]
+async fn a_tag_stands_where_the_number_would() {
+    let made = converted!(to_typst(
+        "\\usepackage{amsmath}",
+        "\\begin{equation}a = b \\tag{B}\\label{q}\\end{equation}\n\\begin{align}a &= b \\tag*{X}\\\\ c &= d \\label{r}\\end{align}\n\\[ x = y \\tag{$\\star$} \\]\nSee \\eqref{q} and \\eqref{r}."
+    ));
+    assert!(made.result.checks.ok, "{}\n{}", made.notes, made.text);
+    for maths in [
+        "#math.equation(block: true, numbering: _ => [(B)], $ a = b $) <q>#counter(math.equation).update(n => n - 1)",
+        "numbering: _ => [X], $ a &= b $)",
+        "$ c &= d $ <r>",
+        "numbering: _ => [$\"(\"star.op\")\"$], $ x = y $)",
+    ] {
+        assert!(made.text.contains(maths), "{maths}\n{}", made.text);
+    }
+    let back = converted!(to_latex(&made.text));
+    assert!(back.text.contains("a = b \\tag{B}"), "{}", back.text);
+    assert!(back.text.contains("\\tag*{X}"), "{}", back.text);
+    assert!(back.result.checks.ok, "{}\n{}", back.notes, back.text);
+}
