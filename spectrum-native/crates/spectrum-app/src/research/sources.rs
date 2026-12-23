@@ -239,7 +239,7 @@ impl ResearchPanel {
             .child(
                 tag(
                     ("src", ix),
-                    source_label(id, cx),
+                    "",
                     if on {
                         Look::Text(source_hue(id, theme).text)
                     } else {
@@ -249,7 +249,8 @@ impl ResearchPanel {
                 )
                 .flex_shrink(1.)
                 .min_w_0()
-                .truncate()
+                .gap(px(0.))
+                .child(div().min_w_0().truncate().child(source_label(id, cx)))
                 .when(!on, |d| d.line_through().text_color(theme.text_tertiary))
                 .on_click(cx.listener(move |this, _, window, cx| {
                     if this.keyed.contains(id) || !source(id).is_some_and(Source::needs_key) {
