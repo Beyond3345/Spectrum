@@ -4,6 +4,8 @@
 use futures::FutureExt;
 use futures::future::BoxFuture;
 use serde_json::Value;
+use spectrum_core::notice_fill;
+use spectrum_core::notices::references::Key as K;
 
 use super::scholarly::plain;
 use super::{PER_SOURCE, SearchContext, Source, tidy};
@@ -188,11 +190,13 @@ impl Source for PubMed {
                 .timeout(std::time::Duration::from_secs(30))
                 .send()
                 .await
-                .map_err(|_| RefError::Lookup("Couldn’t reach PubMed.".into()))?;
+                .map_err(|_| {
+                    RefError::Lookup(notice_fill(K::HostUnreachable, &[("host", &"PubMed")]))
+                })?;
             if !res.status().is_success() {
-                return Err(RefError::Lookup(format!(
-                    "PubMed returned {}.",
-                    res.status().as_u16()
+                return Err(RefError::Lookup(notice_fill(
+                    K::HostReturned,
+                    &[("host", &"PubMed"), ("status", &res.status().as_u16())],
                 )));
             }
             Ok(parse_pubmed(&res.text().await.unwrap_or_default()))

@@ -27,36 +27,32 @@ fn are(n: usize) -> &'static str {
     if n > 1 { "are" } else { "is" }
 }
 
-/// The `.bib` files `doc` loads, found in the project (or any `.bib` of that name, as `BIBINPUTS` would), else
-/// every `.bib`; with their entries. Blocking.
-pub fn verify_entries(root: &Path, doc: &str) -> BibChoice {
+/// The `.bib` files `doc` names, each with the project's files it is: the one at that path (LaTeX looks in the
+/// main file's folder, then the project's; Typst and Markdown in the file's own), else every one of that name,
+/// as the user's own `BIBINPUTS` might find it. Blocking.
+pub(crate) fn loaded_bibs(root: &Path, doc: &str, all: &[String]) -> Vec<(String, Vec<String>)> {
     let doc = normalise(doc);
-    let all: Vec<String> = project_files(root)
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|p| is_ext(p, "bib"))
-        .collect();
-    let mut named: Vec<String> = Vec::new();
+    let mut named: Vec<(String, Vec<String>)> = Vec::new();
     for file in document_files(root, &doc) {
         let Some(text) = safe_join(root, &file).and_then(|p| std::fs::read_to_string(p).ok())
         else {
             continue;
         };
-        // a LaTeX \bibliography is found from the main file's folder, Typst's from its own file's
-        let (listed, from) = if is_ext(&file, "typ") {
+        let latex = !is_ext(&file, "typ") && !is_ext(&file, "md") && !is_ext(&file, "markdown");
+        let (listed, from) = if latex {
+            (
+                detect_setup(&text, DocLanguage::Latex).bib_files,
+                folder_of(&doc),
+            )
+        } else if is_ext(&file, "typ") {
             (
                 detect_setup(&text, DocLanguage::Typst).bib_files,
-                folder_of(&file).to_owned(),
-            )
-        } else if is_ext(&file, "md") || is_ext(&file, "markdown") {
-            (
-                front_matter_bibliography(&text).unwrap_or_default(),
-                folder_of(&file).to_owned(),
+                folder_of(&file),
             )
         } else {
             (
-                detect_setup(&text, DocLanguage::Latex).bib_files,
-                folder_of(&doc).to_owned(),
+                front_matter_bibliography(&text).unwrap_or_default(),
+                folder_of(&file),
             )
         };
         for name in listed {
@@ -69,22 +65,39 @@ pub fn verify_entries(root: &Path, doc: &str) -> BibChoice {
                 Some(rest) => normalise(rest),
                 None => normalise(&format!("{from}{name}")),
             };
-            if !named.contains(&at) {
-                named.push(at);
+            if named.iter().any(|(n, _)| *n == at) {
+                continue;
             }
+            let root_at = normalise(&name);
+            let base = at.rsplit('/').next().unwrap_or(&at).to_lowercase();
+            let hits = if all.contains(&at) {
+                vec![at.clone()]
+            } else if latex && all.contains(&root_at) {
+                vec![root_at]
+            } else {
+                all.iter()
+                    .filter(|f| f.rsplit('/').next().unwrap_or(f).to_lowercase() == base)
+                    .cloned()
+                    .collect()
+            };
+            named.push((at, hits));
         }
     }
+    named
+}
+
+/// The `.bib` files `doc` loads ([`loaded_bibs`]), else every `.bib`; with their entries. Blocking.
+pub fn verify_entries(root: &Path, doc: &str) -> BibChoice {
+    let doc = normalise(doc);
+    let all: Vec<String> = project_files(root)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|p| is_ext(p, "bib"))
+        .collect();
+    let named = loaded_bibs(root, &doc, &all);
     let mut bibs: Vec<String> = Vec::new();
     let mut missing: Vec<String> = Vec::new();
-    for at in &named {
-        let base = at.rsplit('/').next().unwrap_or(at).to_lowercase();
-        let hits: Vec<&String> = if all.contains(at) {
-            all.iter().filter(|f| *f == at).collect()
-        } else {
-            all.iter()
-                .filter(|f| f.rsplit('/').next().unwrap_or(f).to_lowercase() == base)
-                .collect()
-        };
+    for (at, hits) in &named {
         if hits.is_empty() {
             missing.push(at.clone());
         }

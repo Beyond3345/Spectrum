@@ -205,15 +205,15 @@ pub(crate) fn append_entry(file: &Path, entry: &str) -> Result<(), RefError> {
         format!("{eol}{eol}")
     };
     if let Some(dir) = file.parent() {
-        fs::create_dir_all(dir).map_err(|e| RefError::io("create", dir, e))?;
+        fs::create_dir_all(dir).map_err(|e| RefError::io(K::CouldntCreateFile, dir, e))?;
     }
     let mut f = fs::OpenOptions::new()
         .create(true)
         .append(true)
         .open(file)
-        .map_err(|e| RefError::io("open", file, e))?;
+        .map_err(|e| RefError::io(K::CouldntOpenFile, file, e))?;
     f.write_all(format!("{sep}{}{eol}", entry.replace('\n', eol)).as_bytes())
-        .map_err(|e| RefError::io("write to", file, e))
+        .map_err(|e| RefError::io(K::CouldntSaveFile, file, e))
 }
 
 #[cfg(test)]

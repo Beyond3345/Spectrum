@@ -272,6 +272,12 @@ async fn a_typst_version_downloads_verifies_and_installs_then_removes() {
 #[tokio::test]
 async fn pandoc_comes_out_of_a_zip_s_bin_folder() {
     let mut s = Setup::new();
+    // checkers-18: what a crash of an earlier run left, and one of 2.8's
+    let tmp = s.engines_dir().join("tmp");
+    for id in ["1-1766530000", "1b4e28ba-2fa1-4d3b-883f-0016d3cca427"] {
+        std::fs::create_dir_all(tmp.join(id).join("bin")).unwrap();
+        std::fs::write(tmp.join(format!("{id}.part")), "half").unwrap();
+    }
     let zip = archive(
         &s.root,
         "pandoc.zip",

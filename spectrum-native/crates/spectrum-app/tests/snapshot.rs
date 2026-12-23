@@ -2011,7 +2011,7 @@ The measurements agree with the model to within two per cent.
                 let helper = helper.unwrap();
                 cx.update_window(window.into(), |_, window, cx| {
                     helper.update(cx, |h, cx| {
-                        h.set_document(&main, spectrum_references::DocLanguage::Latex, cx);
+                        h.set_document(&main, spectrum_references::DocLanguage::Latex, &[], cx);
                         h.show_resolved(sample_draft(), window, cx);
                     });
                 })

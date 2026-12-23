@@ -7,6 +7,8 @@ use std::fmt::Write as _;
 use futures::FutureExt;
 use futures::future::BoxFuture;
 use serde_json::Value;
+use spectrum_core::notice_fill;
+use spectrum_core::notices::references::Key as K;
 
 use super::extra::{arr, display, doi, per, s};
 use super::scholarly::plain;
@@ -45,9 +47,9 @@ impl Source for KeyedSource {
         async move {
             let key = cx.keys.source_key(self.id);
             if key.is_empty() {
-                return Err(RefError::Invalid(format!(
-                    "{} needs your API key. Add it under + Sources.",
-                    self.label
+                return Err(RefError::Invalid(notice_fill(
+                    K::SourceNeedsKey,
+                    &[("name", &self.label)],
                 )));
             }
             let http = &cx.resolver.http;

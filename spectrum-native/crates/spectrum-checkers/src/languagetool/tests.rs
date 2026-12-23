@@ -299,3 +299,121 @@ async fn cancelling_stops_between_parts_and_failures_keep_the_parts_done() {
         .await;
     assert!(error.failure.unwrap().contains("500: broken"));
 }
+
+/// A stand-in for Java in `folder`: it writes its process id to `pid` and answers on the port it is given.
+#[cfg(unix)]
+fn stand_in_java(folder: &std::path::Path) -> std::path::PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+
+    let java = folder.join("java");
+    let script = "#!/bin/sh\necho $$ > pid\nfor a; do port=$a; done\nexec python3 -c 'import http.server,sys\n\
+class H(http.server.BaseHTTPRequestHandler):\n  def do_GET(s): s.send_response(200); s.end_headers(); s.wfile.write(b\"[]\")\n  \
+def log_message(*a): pass\nhttp.server.HTTPServer((\"127.0.0.1\", int(sys.argv[1])), H).serve_forever()' \"$port\"\n";
+    std::fs::write(&java, script).unwrap();
+    std::fs::set_permissions(&java, std::fs::Permissions::from_mode(0o755)).unwrap();
+    java
+}
+
+/// Whether the process of the stand-in in `folder` runs on, given two seconds to end.
+#[cfg(unix)]
+fn runs_on(folder: &std::path::Path) -> bool {
+    let pid = std::fs::read_to_string(folder.join("pid")).unwrap();
+    (0..40).all(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        let ps = std::process::Command::new("ps")
+            .args(["-o", "stat=", "-p", pid.trim()])
+            .output()
+            .unwrap();
+        let state = String::from_utf8_lossy(&ps.stdout).trim().to_owned();
+        !state.is_empty() && !state.starts_with('Z')
+    })
+}
+
+/// checkers-02: quitting drops nothing, so the server is ended by hand, and only the one Spectrum started.
+#[cfg(unix)]
+#[tokio::test]
+async fn quitting_ends_the_server_it_started_and_no_other() {
+    let (ours, theirs) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let java = stand_in_java(ours.path());
+    // a LanguageTool the user runs themselves
+    let _own = tokio::process::Command::new(stand_in_java(theirs.path()))
+        .args(["org.languagetool.server.HTTPServer", "--port", "0"])
+        .current_dir(theirs.path())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    let server = LocalServer::new();
+    server.ensure(Some(&java), ours.path()).await.unwrap();
+    let asked = std::time::Instant::now();
+    server.end_for_quit();
+    assert!(asked.elapsed() < std::time::Duration::from_millis(100));
+    assert!(!runs_on(ours.path()), "Java runs on");
+    // a check still under way can't start it again
+    std::fs::remove_file(ours.path().join("pid")).unwrap();
+    assert!(server.ensure(Some(&java), ours.path()).await.is_err());
+    assert!(!ours.path().join("pid").exists());
+    assert!(runs_on(theirs.path()), "the user's own server was ended");
+}
+
+/// Quitting while the server is still starting: it doesn't answer yet, and is ended all the same.
+#[cfg(unix)]
+#[tokio::test]
+async fn quitting_ends_a_server_that_is_still_starting() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = tempfile::tempdir().unwrap();
+    let java = dir.path().join("java");
+    std::fs::write(&java, "#!/bin/sh\necho $$ > pid\nexec sleep 60\n").unwrap();
+    std::fs::set_permissions(&java, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let server = LocalServer::new();
+    let (starting, folder) = (server.clone(), dir.path().to_path_buf());
+    let start = tokio::spawn(async move { starting.ensure(Some(&java), &folder).await });
+    while !std::fs::read_to_string(dir.path().join("pid")).is_ok_and(|p| p.ends_with('\n')) {
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    server.end_for_quit();
+    assert!(!runs_on(dir.path()), "Java runs on");
+    assert!(start.await.unwrap().is_err());
+}
+
+/// Run by [`a_spectrum_that_is_killed_takes_the_server_with_it`] in a process of its own.
+#[cfg(unix)]
+#[tokio::test]
+#[ignore = "kills its own process"]
+async fn is_killed_with_the_server_running() {
+    let Some(folder) = std::env::var_os("SPECTRUM_TEST_LT") else {
+        return;
+    };
+    let folder = std::path::PathBuf::from(folder);
+    let server = LocalServer::new();
+    server
+        .ensure(Some(&stand_in_java(&folder)), &folder)
+        .await
+        .unwrap();
+    // as Force Quit does
+    let me = std::process::id().to_string();
+    let _ = std::process::Command::new("kill")
+        .args(["-9", &me])
+        .status();
+    std::thread::sleep(std::time::Duration::from_secs(10));
+}
+
+/// checkers-02: a crash and Force Quit run nothing of Spectrum's.
+#[cfg(unix)]
+#[test]
+fn a_spectrum_that_is_killed_takes_the_server_with_it() {
+    use std::os::unix::process::ExitStatusExt;
+
+    let dir = tempfile::tempdir().unwrap();
+    let ended = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--ignored",
+            "--exact",
+            "languagetool::tests::is_killed_with_the_server_running",
+        ])
+        .env("SPECTRUM_TEST_LT", dir.path())
+        .status()
+        .unwrap();
+    assert_eq!(ended.signal(), Some(9));
+    assert!(!runs_on(dir.path()), "Java runs on");
+}

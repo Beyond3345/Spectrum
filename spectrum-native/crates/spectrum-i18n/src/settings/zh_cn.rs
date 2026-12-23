@@ -138,7 +138,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::EnOpenLogs => "编译失败时打开记录",
         Key::EnUnderlineBoxes => "为过满与欠满的方框加上下划线",
         Key::EnUnderlineBoxesHelp => "也在源代码中标示，而不只列在记录中",
-        Key::EnInterpretErrors => "记录错误消息",
+        Key::EnInterpretErrors => "记录中的错误消息",
         Key::EnInterpretErrorsHelp => "默认为缺少字符与常见 TeX 错误显示白话说明",
         Key::EnInterpretErrorsInterpreted => "白话说明",
         Key::EnInterpretErrorsOriginal => "原始消息",

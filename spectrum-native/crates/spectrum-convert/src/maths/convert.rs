@@ -210,6 +210,12 @@ fn func_call(
     let first = convert(args.first()?)?;
     let class =
         |name: &'static str, first: TypstNode| TypstNode::func("class", vec![text(name), first]);
+    // every argument. The first isn't converted again: twice a level is 2ⁿ times, n levels down
+    let all = |first: TypstNode| {
+        let mut out = vec![first];
+        out.extend(convert_all(args.get(1..)?)?);
+        Some(out)
+    };
     Some(match head.value.as_str() {
         // \sqrt[3]{x} -> root(3, x)
         "\\sqrt" if data.is_some() => TypstNode::func("root", vec![convert(data?)?, first]),
@@ -267,7 +273,7 @@ fn func_call(
             braket(&head.value, first)
         }
         // \frac{a}{b} -> a / b
-        "\\frac" => TypstNode::Fraction(convert_all(args)?.into_iter().map(bracketed).collect()),
+        "\\frac" => TypstNode::Fraction(all(first)?.into_iter().map(bracketed).collect()),
         // \mathbb{R} -> RR
         "\\mathbb" if is_mathbb_capital(&node.to_tex_string()) => {
             TypstToken::owned(Symbol, first.head().value.repeat(2)).node()
@@ -276,7 +282,7 @@ fn func_call(
         "\\mathrm" if node.to_tex_string() == "\\mathrm{d}" => sym("dif"),
         _ => TypstNode::FuncCall {
             head: token_to_typst(head)?,
-            args: convert_all(args)?,
+            args: all(first)?,
             options: Vec::new(),
         },
     })

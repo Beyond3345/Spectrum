@@ -11,6 +11,8 @@ use super::{ResearchResult, ResearchSession, get_session};
 use crate::csl::{Record, base_key, parse_name};
 use crate::error::RefError;
 use crate::http::{Http, encode_component, encode_doi};
+use spectrum_core::notice_text;
+use spectrum_core::notices::references::Key as K;
 
 const MAX_PDF: usize = 50 * 1024 * 1024;
 const PDF_TIMEOUT: Duration = Duration::from_secs(180);
@@ -74,25 +76,31 @@ fn stem_of(r: &ResearchResult) -> String {
     } else {
         r.in_bib.clone()
     };
+    let clean = file_stem(&stem);
+    if clean.is_empty() {
+        file_stem(&r.id)
+    } else {
+        clean
+    }
+}
+
+/// A key as a file name: letters (of any script, so two authors' `王2020` and `李2020` stay apart) and digits,
+/// the rest as `-`; never a Windows device name. Get PDF saves under it and the agent finds the paper by it.
+pub(crate) fn file_stem(key: &str) -> String {
     let mut clean = String::new();
-    for c in stem.chars() {
-        if c.is_ascii_alphanumeric() || c == '_' || c == '-' {
+    for c in key.chars() {
+        if c.is_alphanumeric() || c == '_' || c == '-' {
             clean.push(c);
         } else if !clean.ends_with('-') {
             clean.push('-');
         }
     }
     let clean = clean.trim_matches('-');
-    let clean = if clean.is_empty() {
-        r.id.as_str()
-    } else {
-        clean
-    };
     let head = clean.split('.').next().unwrap_or("").to_lowercase();
     let device = ["con", "prn", "aux", "nul"].contains(&head.as_str())
         || ((head.starts_with("com") || head.starts_with("lpt"))
             && head.len() == 4
-            && head[3..].chars().all(|c| c.is_ascii_digit()));
+            && head.ends_with(|c: char| c.is_ascii_digit()));
     if device {
         format!("{}_{}", &clean[..3], &clean[3..])
     } else {
@@ -105,7 +113,7 @@ fn find(session: &ResearchSession, rid: &str) -> Result<usize, RefError> {
         .results
         .iter()
         .position(|r| r.id == rid)
-        .ok_or_else(|| RefError::NotFound("That result isn’t in this session.".into()))
+        .ok_or_else(|| RefError::NotFound(notice_text(K::ResultGone).into()))
 }
 
 /// The result's file, made by `make(path, result, session)` (which writes only a file that isn't there, returning
@@ -122,7 +130,7 @@ async fn keep_file(
     let ix = find(&session, rid)?;
     let (folder, ext) = kind.folder();
     let dir = root.join(folder);
-    std::fs::create_dir_all(&dir).map_err(|e| RefError::io("create", &dir, e))?;
+    std::fs::create_dir_all(&dir).map_err(|e| RefError::io(K::CouldntCreateFile, &dir, e))?;
     let r = session.results[ix].clone();
     let kept = kind.of(&r).to_owned();
     if !kept.is_empty() {
@@ -179,9 +187,9 @@ fn write_new(path: &Path, bytes: &[u8]) -> Result<bool, RefError> {
         Ok(mut f) => f
             .write_all(bytes)
             .map(|()| true)
-            .map_err(|e| RefError::io("save", path, e)),
+            .map_err(|e| RefError::io(K::CouldntSaveFile, path, e)),
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
-        Err(e) => Err(RefError::io("save", path, e)),
+        Err(e) => Err(RefError::io(K::CouldntSaveFile, path, e)),
     }
 }
 
@@ -348,9 +356,9 @@ pub async fn fetch_pdf(
     }
     if links.is_empty() {
         return Err(RefError::NotFound(if !own.is_empty() && email.is_empty() {
-            "No open-access copy is known for this paper. Add your email in Settings › Search & Web so Spectrum can ask Unpaywall.".into()
+            notice_text(K::PdfNeedsEmail).into()
         } else {
-            "No open-access PDF was found for this paper.".into()
+            notice_text(K::PdfNone).into()
         }));
     }
     let (mut not_pdf, mut failure) = (false, None);
@@ -373,10 +381,7 @@ pub async fn fetch_pdf(
     }
     Err(match failure {
         Some(e) if !not_pdf => e,
-        _ => RefError::NotFound(
-            "The open-access copies found aren’t PDFs Spectrum can download. Open the paper’s page instead."
-                .into(),
-        ),
+        _ => RefError::NotFound(notice_text(K::PdfNotDownloadable).into()),
     })
 }
 
@@ -402,6 +407,11 @@ mod tests {
             ..r.clone()
         };
         assert_eq!(stem_of(&keyed), "con_");
+        let keyed = ResearchResult {
+            in_bib: "王2020".into(),
+            ..ResearchResult::default()
+        };
+        assert_eq!(stem_of(&keyed), "王2020");
         let session = ResearchSession {
             question: "transformers".into(),
             runs: vec![super::super::ResearchRun {

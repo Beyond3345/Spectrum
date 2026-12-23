@@ -305,3 +305,18 @@ fn json_ld_supplies_author_date_and_publisher() {
     assert_eq!(read(r#"<script type="application/ld+json">broken</script><title>Fallback</title><time datetime="2026-06-20"></time>"#, url).record.unwrap().issued[2], 20);
     assert!(read(r#"<title>No date</title><script type="application/ld+json">{"@type":"Article","url":"https://other.test/story","headline":"Other story","datePublished":"2000-01-01"}</script>"#, url).record.unwrap().issued.is_empty());
 }
+
+/// references-09: a big script on the page is past what a backtracking pattern can cross, and it panicked.
+#[test]
+fn a_page_with_a_megabyte_of_script_is_read() {
+    let page = |filler: &str| {
+        format!(
+            "<meta name=\"citation_title\" content=\"Fast Widgets\"><script>{filler}</script>\
+             <pre>@article{{doe, title={{Fast Widgets}}, author={{Doe, Jane and Roe, Kim}}, year={{2019}}}}</pre>"
+        )
+    };
+    for filler in ["x = 1;".to_owned(), "a<b;".repeat(500_000)] {
+        let record = read(&page(&filler), "https://example.org/p").record;
+        assert_eq!(record.map(|r| r.author.len()), Some(2));
+    }
+}

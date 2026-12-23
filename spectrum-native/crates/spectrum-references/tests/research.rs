@@ -616,3 +616,103 @@ async fn a_kept_path_outside_its_own_folder_is_not_used() {
         "research/papers/mine.pdf"
     );
 }
+
+/// references-23: a source that isn't told the years gave its ten best, and all of them could be too old.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_years_reach_every_source() {
+    // DOAJ, DBLP and ERIC take no years, so more is asked for: the old ones come first here
+    let server = Server::start(|req| {
+        let year = |i: usize| if i < 20 { 1990 } else { 2018 };
+        let rows = |n: &str| 0..n.parse::<usize>().unwrap().min(40);
+        let body = match req.path.as_str() {
+            "/dblp/search/publ/api" => serde_json::json!({ "result": { "hits": { "hit": rows(req.q("h")).map(|i| serde_json::json!({ "info": { "title": format!("Dblp {i}"), "year": year(i).to_string() } })).collect::<Vec<_>>() } } }),
+            "/eric/" => serde_json::json!({ "response": { "docs": rows(req.q("rows")).map(|i| serde_json::json!({ "id": i.to_string(), "title": format!("Eric {i}"), "publicationdateyear": year(i) })).collect::<Vec<_>>() } }),
+            p if p.starts_with("/doaj/") => serde_json::json!({ "results": rows(req.q("pageSize")).map(|i| serde_json::json!({ "bibjson": { "title": format!("Doaj {i}"), "year": year(i).to_string() } })).collect::<Vec<_>>() }),
+            _ => serde_json::json!({}),
+        };
+        json(200, &body.to_string())
+    })
+    .await;
+    let resolver = Resolver::new(Http::new(Endpoints::local(&server.base)));
+    let services = Services {
+        resolver: &resolver,
+        search: None,
+        zotero: None,
+        model: None,
+    };
+    let dir = project();
+    let query = ResearchQuery {
+        question: "attention".into(),
+        sources: sources(&[
+            "dblp",
+            "eric",
+            "doaj",
+            "inspire",
+            "hal",
+            "datacite",
+            "openlibrary",
+        ]),
+        year_from: Some(2017),
+        year_to: Some(2020),
+        preprints: true,
+        ..ResearchQuery::default()
+    };
+    let session = search_research(dir.path(), &query, &ResearchKeys::default(), services)
+        .await
+        .unwrap();
+    for id in ["dblp", "eric", "doaj"] {
+        assert_eq!(session.runs[0].per_source[id].count, 10, "{id}");
+    }
+    assert_eq!(
+        server.hits("/inspire/")[0].q("q"),
+        "(attention) and date 2017->2020"
+    );
+    assert_eq!(
+        server.hits("/hal/")[0].q("fq"),
+        "producedDateY_i:[2017 TO 2020]"
+    );
+    assert_eq!(
+        server.hits("/datacite/")[0].q("query"),
+        "(attention) AND publicationYear:[2017 TO 2020]"
+    );
+    assert_eq!(
+        server.hits("/openlibrary/")[0].q("q"),
+        "attention first_publish_year:[2017 TO 2020]"
+    );
+}
+
+/// references-20: the model is the default search connection, and without a key it can't search.
+#[tokio::test(flavor = "multi_thread")]
+async fn citations_are_found_when_the_search_connections_cant() {
+    let server = mock(false).await;
+    let resolver = Resolver::new(Http::new(Endpoints::local(&server.base)));
+    let connection = |provider: &str| Connection {
+        provider: provider.into(),
+        ..Connection::default()
+    };
+    let suggest = async |connections: Vec<Connection>| {
+        let config = SearchConfig {
+            provider: "llm".into(),
+            connections,
+            ..SearchConfig::default()
+        };
+        spectrum_references::suggest_citations(&resolver, Some(&config), None, "attention", 3)
+            .await
+            .unwrap()
+    };
+    let out = suggest(vec![connection("llm")]).await;
+    assert!(!out.papers.is_empty());
+    assert_eq!(out.note, None);
+    // a connection the user added that fails is said
+    let out = suggest(vec![connection("llm"), connection("exa")]).await;
+    assert!(!out.papers.is_empty());
+    assert!(out.note.unwrap().contains("Exa needs an API key"));
+    // nothing but OpenAlex was asked
+    assert!(
+        server
+            .requests
+            .lock()
+            .iter()
+            .all(|r| r.path == "/openalex/works")
+    );
+}

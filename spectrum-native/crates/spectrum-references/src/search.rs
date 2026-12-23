@@ -11,6 +11,9 @@ use serde_json::{Value, json};
 use spectrum_ai::{LlmConfig, ModelRole};
 use spectrum_core::AppSettings;
 use spectrum_core::keystore::{KeyStore, SecretStore};
+use spectrum_core::notice_fill;
+use spectrum_core::notice_text;
+use spectrum_core::notices::references::Key as K;
 use tokio::sync::Semaphore;
 
 use crate::csl::{Name, Record, issued_from_date, parse_name, str_of, year_of};
@@ -135,6 +138,17 @@ impl SearchConfig {
             connections,
             model,
         })
+    }
+
+    /// These connections without a `llm` one its model can't search for (no key, or no web search of its own):
+    /// it is the default whether or not a model is set up. `None` when nothing is left.
+    pub(crate) fn usable(&self) -> Option<Self> {
+        let model_searches = spectrum_ai::web_search::request(&self.model, "").is_ok();
+        let mut config = self.clone();
+        config
+            .connections
+            .retain(|c| c.provider != "llm" || model_searches);
+        (!config.connections.is_empty()).then_some(config)
     }
 
     /// Known providers once each, the default first.
@@ -266,7 +280,10 @@ async fn records(
     let e = &http.endpoints;
     let need_key = |name: &str| {
         if c.api_key.is_empty() {
-            Err(RefError::Lookup(format!("{name} needs an API key")))
+            Err(RefError::Lookup(notice_fill(
+                K::NeedsKey,
+                &[("name", &name)],
+            )))
         } else {
             Ok(())
         }
@@ -490,8 +507,9 @@ async fn records(
         }
         "llm" => native::search(http, model, q, limit, references).await,
         "ddgs" => search_ddgs(q, limit).await,
-        other => Err(RefError::Lookup(format!(
-            "Unknown search provider \"{other}\""
+        other => Err(RefError::Lookup(notice_fill(
+            K::UnknownProvider,
+            &[("name", &other)],
         ))),
     }
 }
@@ -535,16 +553,20 @@ async fn search_ddgs(q: &str, limit: usize) -> Result<Vec<WebHit>, RefError> {
     let run = tokio::time::timeout(std::time::Duration::from_secs(30), command.output()).await;
     let output = match run {
         Err(_) => {
-            return Err(RefError::Lookup(
-                "DDGS took too long to answer. Try again.".into(),
-            ));
+            return Err(RefError::Lookup(notice_text(K::DdgsTooSlow).into()));
         }
         Ok(Err(e)) if e.kind() == std::io::ErrorKind::NotFound => {
-            return Err(RefError::Lookup(format!(
-                "Python wasn’t found ({shown}). Install Python 3, then: {shown} -m pip install ddgs"
+            return Err(RefError::Lookup(notice_fill(
+                K::DdgsNoPython,
+                &[("python", &shown)],
             )));
         }
-        Ok(Err(e)) => return Err(RefError::Lookup(format!("Couldn’t run {shown}: {e}"))),
+        Ok(Err(e)) => {
+            return Err(RefError::Lookup(notice_fill(
+                K::DdgsCouldntRun,
+                &[("python", &shown), ("why", &e)],
+            )));
+        }
         Ok(Ok(out)) => out,
     };
     ddgs_answer(&String::from_utf8_lossy(&output.stdout), &shown)
@@ -555,29 +577,36 @@ fn ddgs_answer(out: &str, python: &str) -> Result<Vec<WebHit>, RefError> {
     let last = out.trim().lines().last().unwrap_or_default();
     let Ok(answer) = serde_json::from_str::<Value>(last) else {
         let said: String = out.trim().chars().take(300).collect();
-        return Err(RefError::Lookup(format!(
-            "DDGS failed: {}",
-            if said.is_empty() {
-                format!("{python} gave no answer")
-            } else {
-                said
-            }
+        return Err(RefError::Lookup(notice_fill(
+            K::DdgsFailed,
+            &[(
+                "why",
+                &if said.is_empty() {
+                    notice_fill(K::DdgsNoAnswer, &[("python", &python)])
+                } else {
+                    said
+                },
+            )],
         )));
     };
-    match (s(&answer, "/error").as_str(), s(&answer, "/message").as_str()) {
+    match (
+        s(&answer, "/error").as_str(),
+        s(&answer, "/message").as_str(),
+    ) {
         ("", _) => Ok(arr(&answer, "/results")
             .into_iter()
             .map(|i| page(&s(i, "/title"), &s(i, "/href"), &s(i, "/body"), ""))
             .collect()),
-        ("missing", _) => Err(RefError::Lookup(format!(
-            "DDGS isn’t installed for {python}. Install it with: {python} -m pip install ddgs"
+        ("missing", _) => Err(RefError::Lookup(notice_fill(
+            K::DdgsMissing,
+            &[("python", &python)],
         ))),
-        ("DDGSException", "No results found.") => Err(RefError::Lookup(
-            "DDGS found nothing. The search engines behind it may be limiting requests: try again in a minute, or reword the search.".into(),
-        )),
-        (error, message) => Err(RefError::Lookup(format!(
-            "DDGS failed: {}",
-            if message.is_empty() { error } else { message }
+        ("DDGSException", "No results found.") => {
+            Err(RefError::Lookup(notice_text(K::DdgsNothing).into()))
+        }
+        (error, message) => Err(RefError::Lookup(notice_fill(
+            K::DdgsFailed,
+            &[("why", &if message.is_empty() { error } else { message })],
         ))),
     }
 }
@@ -593,12 +622,12 @@ where
         let provider = c.provider.clone();
         match run(c).await {
             Ok(found) if !found.is_empty() => return Ok(found),
-            Ok(_) => errors.push(format!("{provider}: No usable results.")),
+            Ok(_) => errors.push(format!("{provider}: {}", notice_text(K::NoUsableResults))),
             Err(e) => errors.push(format!("{provider}: {}", config.redact(&e.to_string()))),
         }
     }
     Err(RefError::Lookup(if errors.is_empty() {
-        "Set up a search connection in Settings › Search & Web.".into()
+        notice_text(K::SetUpSearch).into()
     } else {
         errors.join(" · ")
     }))
@@ -628,7 +657,7 @@ pub async fn reference_records(
         async move {
             let hits = if !target_url.is_empty() && c.provider == "exa" {
                 if c.api_key.is_empty() {
-                    return Err(RefError::Lookup("Exa needs an API key".into()));
+                    return Err(RefError::Lookup(notice_fill(K::NeedsKey, &[("name", &"Exa")])));
                 }
                 let body = json!({ "urls": [target_url], "text": { "maxCharacters": 1000 } });
                 let data = http.get_json(&format!("{}/contents", http.endpoints.exa), &[("x-api-key", c.api_key.as_str())], Some(&body)).await?;

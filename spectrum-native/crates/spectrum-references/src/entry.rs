@@ -7,6 +7,9 @@ use regex::Regex;
 
 use crate::bibtex::is_month_name;
 use crate::text::{fold_ascii, re};
+use spectrum_core::notice_fill;
+use spectrum_core::notice_text;
+use spectrum_core::notices::references::Key as K;
 
 /// An entry before it is written: its type as the card names it, its key ('' for the suggested one) and its
 /// fields in order, their values TeX already.
@@ -261,6 +264,13 @@ const VERBATIM: &[&str] = &[
     "archiveprefix",
     "primaryclass",
     "howpublished",
+    // keys of other entries: with a \_ they name none
+    "crossref",
+    "xref",
+    "xdata",
+    "ids",
+    "related",
+    "entryset",
 ];
 
 // the order fields are written in; others follow in the order they came
@@ -300,28 +310,29 @@ const ORDER: &[&str] = &[
     "note",
 ];
 
-static MATHS_SPLIT: LazyLock<Regex> = LazyLock::new(|| re(r"\$[^$]*\$"));
+// a link's address, a command or a character escaped already, and `$…$`
+static AS_TYPED: LazyLock<Regex> =
+    LazyLock::new(|| re(r"(?s)\\(?:url|nolinkurl|path|href)\s*\{[^{}]*\}|\\.|\$(?:\\.|[^$\\])*\$"));
 
-/// `& % # _` typed bare escaped (not inside `$…$`, nor one escaped already), so a hand-typed title compiles.
+/// `& % # _` typed bare escaped (not inside `$…$` or a `\url{…}`, nor one escaped already), so a hand-typed title
+/// compiles. Doing it again changes nothing.
 pub fn tex_value(name: &str, value: &str) -> String {
     if VERBATIM.contains(&name.to_ascii_lowercase().as_str()) {
         return value.to_owned();
     }
     let escape = |part: &str| {
         let mut out = String::with_capacity(part.len());
-        let mut prev = None;
         for c in part.chars() {
-            if "&%#_".contains(c) && prev != Some('\\') {
+            if "&%#_".contains(c) {
                 out.push('\\');
             }
             out.push(c);
-            prev = Some(c);
         }
         out
     };
     let mut out = String::new();
     let mut last = 0;
-    for m in MATHS_SPLIT.find_iter(value) {
+    for m in AS_TYPED.find_iter(value) {
         out.push_str(&escape(&value[last..m.start()]));
         out.push_str(m.as_str());
         last = m.end();
@@ -451,10 +462,11 @@ pub fn format_entry(draft: &Draft, style: Style) -> String {
             });
         }
         if get(&f, "year").is_none()
-            && let Some(d) = get(&f, "date")
-                .filter(|d| d.len() >= 4 && d[..4].chars().all(|c| c.is_ascii_digit()))
+            && let Some(y) = get(&f, "date")
+                .and_then(|d| d.get(..4))
+                .filter(|y| y.chars().all(|c| c.is_ascii_digit()))
         {
-            let y = d[..4].to_owned();
+            let y = y.to_owned();
             put(&mut f, "year", y);
         }
         let notes: Vec<String> = [
@@ -585,30 +597,36 @@ pub fn draft_problems<S: std::hash::BuildHasher>(
         draft.key.clone()
     };
     if !valid_key(&key) {
-        out.key = Some("A key can’t hold spaces or any of , { } ( ) \" = # % ~ \\".to_owned());
+        out.key = Some(notice_fill(
+            K::KeyCharacters,
+            &[("characters", &", { } ( ) \" = # % ~ \\")],
+        ));
     } else if taken.contains(&key.to_lowercase()) {
-        out.key = Some(format!("{key} is already used in the project"));
+        out.key = Some(notice_fill(K::KeyTaken, &[("key", &key)]));
     }
     if draft.kind.is_empty() || !draft.kind.chars().all(|c| c.is_ascii_alphabetic()) {
-        out.kind = Some("Choose an entry type".to_owned());
+        out.kind = Some(notice_text(K::ChooseKind).to_owned());
     }
     for (name, value) in &draft.fields {
         let problem = if !field_name_ok(name) {
-            Some("Not a field name")
+            Some(notice_text(K::NotAField).to_owned())
         } else if value.chars().count() > 20_000 {
-            Some("Too long")
+            Some(notice_text(K::FieldTooLong).to_owned())
         } else if !braces_balanced(value) {
-            Some("Each { needs its }")
+            Some(notice_fill(
+                K::BraceUnmatched,
+                &[("open", &"{"), ("close", &"}")],
+            ))
         } else {
             None
         };
         if let Some(p) = problem {
-            out.fields.push((name.clone(), p.to_owned()));
+            out.fields.push((name.clone(), p));
         }
     }
     if draft.get("title").trim().is_empty() && !out.fields.iter().any(|(n, _)| n == "title") {
         out.fields
-            .push(("title".to_owned(), "Give the entry a title".to_owned()));
+            .push(("title".to_owned(), notice_text(K::NeedsTitle).to_owned()));
     }
     out
 }

@@ -47,6 +47,25 @@ pub(crate) fn parse_typst(source: &str) -> Node {
     build(&root, &mut at, &source)
 }
 
+/// How deep the tree of a document Spectrum converts goes: some 60 content blocks inside each other. What walks the
+/// tree calls itself at each level, on a worker's 2 MB stack.
+const MAX_DEPTH: usize = 250;
+
+/// Whether a Typst file nests deeper than [`MAX_DEPTH`], found without calling itself.
+pub(crate) fn too_deep(source: &str) -> bool {
+    let root = typst_syntax::parse(source);
+    let mut open = vec![(&root, 0)];
+    while let Some((node, depth)) = open.pop() {
+        if depth > MAX_DEPTH {
+            // dropping a tree goes down it too, so this one stays
+            std::mem::forget(root);
+            return true;
+        }
+        open.extend(node.children().map(|child| (child, depth + 1)));
+    }
+    false
+}
+
 fn build(node: &SyntaxNode, at: &mut usize, source: &Arc<str>) -> Node {
     let start = *at;
     let message = (node.kind() == SyntaxKind::Error)

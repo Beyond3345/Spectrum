@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use super::emit::{PieceOf, line_end, piece};
+use super::emit::{PieceOf, line_end, line_piece};
 use super::facts::{Facts, is_statement, package_of};
 use super::jsre::re;
 use super::state::{AlgLine, Ctx, Kind, State};
@@ -233,7 +233,7 @@ pub(crate) fn algorithm_record(
                     "Ensure"
                 }
                 .to_owned(),
-                text: Some(piece(st, ctx, PieceOf::Text(&io[2]))),
+                text: Some(line_piece(st, ctx, PieceOf::Text(&io[2]))),
                 ..AlgLine::default()
             });
             continue;
@@ -250,7 +250,7 @@ pub(crate) fn algorithm_record(
         // a comment at the end of the line
         let mut comment = None;
         if let Some(c) = COMMENT.captures(text) {
-            comment = Some(piece(st, ctx, PieceOf::Text(&c[1])));
+            comment = Some(line_piece(st, ctx, PieceOf::Text(&c[1])));
             text = &text[..c.get(0).map_or(text.len(), |m| m.start())];
         }
         // an end written out (*end if*) closes its block, as the indentation would have
@@ -275,7 +275,7 @@ pub(crate) fn algorithm_record(
                 .map(|m| {
                     m.iter()
                         .skip(1)
-                        .map(|g| piece(st, ctx, PieceOf::Text(g.map_or("", |g| g.as_str()))))
+                        .map(|g| line_piece(st, ctx, PieceOf::Text(g.map_or("", |g| g.as_str()))))
                         .collect()
                 })
                 .unwrap_or_default();
@@ -300,7 +300,7 @@ pub(crate) fn algorithm_record(
         lines.push(AlgLine {
             command: "State".to_owned(),
             returns: ret.is_some(),
-            text: Some(piece(st, ctx, PieceOf::Text(said))),
+            text: Some(line_piece(st, ctx, PieceOf::Text(said))),
             comment,
             level,
             ..AlgLine::default()

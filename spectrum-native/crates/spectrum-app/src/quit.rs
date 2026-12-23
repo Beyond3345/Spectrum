@@ -107,7 +107,8 @@ pub fn quit(cx: &mut App) {
     }
 }
 
-/// The Dock's Quit, logging out, `cx.quit()`: write what can be written and end the compiles. Nothing can stop it now.
+/// The Dock's Quit, logging out, `cx.quit()`: write what can be written and end the compiles and
+/// LanguageTool. Nothing can stop it now.
 pub fn on_app_quit(cx: &mut App) -> impl Future<Output = ()> + use<> {
     let failed = flush_all(cx);
     if !failed.is_empty() {
@@ -115,6 +116,7 @@ pub fn on_app_quit(cx: &mut App) -> impl Future<Output = ()> + use<> {
     }
     spectrum_compile::stop_typst_watch(None);
     spectrum_compile::stop_preamble_formats();
+    crate::languages::end_server(cx);
     let runners = crate::workspace::close_all(cx);
     // GPUI gives it a moment, enough to end the engines and take their temporary folders away
     async move {

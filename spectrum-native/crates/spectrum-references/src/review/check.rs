@@ -10,7 +10,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::bibtex::BibEntry;
-use crate::csl::{Record, str_of, summary_of, year_of};
+use crate::csl::{Record, same_author, str_of, summary_of, surname, year_of};
 use crate::dedupe::bib_identity;
 use crate::detect::{Item, ItemKind};
 use crate::error::RefError;
@@ -67,22 +67,6 @@ pub(crate) fn title_level(a: &str, b: &str) -> Level {
     }
 }
 
-/// The surname of a name as a `.bib`, a record or a model writes it, folded.
-pub(crate) fn surname(name: &str) -> String {
-    let text = latex_to_text(name).replace(['{', '}'], "");
-    let text = text.trim();
-    let family = if text.contains(',') {
-        text.split(',').next().unwrap_or("")
-    } else {
-        text
-    };
-    normalise_title(family)
-        .split(' ')
-        .next_back()
-        .unwrap_or("")
-        .to_owned()
-}
-
 static AND: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)\s+and\s+"));
 
 fn first_author_of(field: &str) -> String {
@@ -96,13 +80,8 @@ pub(crate) struct Compared {
 }
 
 pub(crate) fn compare(want: (&str, &str, &str), got: (&str, &str, &str)) -> Compared {
-    let author = (!want.1.is_empty() && !got.1.is_empty()).then(|| {
-        if want.1 == got.1 {
-            Level::Same
-        } else {
-            Level::Differs
-        }
-    });
+    let author =
+        same_author(want.1, got.1).map(|same| if same { Level::Same } else { Level::Differs });
     let year = match (want.2.parse::<i64>(), got.2.parse::<i64>()) {
         (Ok(a), Ok(b)) => Some(match (a - b).abs() {
             0 => Level::Same,
@@ -277,7 +256,7 @@ fn updates_of(work: &Value) -> (Option<Notice>, Vec<Notice>) {
     (retraction, notices)
 }
 
-fn row(entry: &BibEntry, file: &str, line: usize, status: CheckStatus) -> CheckRow {
+pub(super) fn row(entry: &BibEntry, file: &str, line: usize, status: CheckStatus) -> CheckRow {
     CheckRow {
         key: entry.key.clone(),
         file: file.into(),
@@ -359,6 +338,8 @@ fn finish(
     r
 }
 
+const WEB: &[&str] = &["online", "electronic", "www", "misc", "software", "manual"];
+
 /// One entry checked: `file` and `line` say where it is, for click-to-jump.
 pub async fn check_entry(
     resolver: &Resolver,
@@ -376,7 +357,15 @@ pub async fn check_entry(
     let author = first_author_of(author_field);
     let want = (title.as_str(), author.as_str(), id.year.as_str());
     let mut r = row(entry, file, line, CheckStatus::Unchecked);
-    match check_inner(resolver, &id, want, r.clone(), !entry.get("url").is_empty()).await {
+    // OpenAlex lists works, not pages and packages: missing there says nothing about one
+    let url = entry.get("url");
+    if id.doi.is_empty() && id.arxiv.is_empty() && !url.is_empty() && WEB.contains(&&*entry.kind) {
+        r.note = format!(
+            "A web page or software with no DOI to look up: open its link to check it ({url})."
+        );
+        return r;
+    }
+    match check_inner(resolver, &id, want, r.clone(), !url.is_empty()).await {
         Ok(done) => done,
         Err((read, e)) => {
             r.read = read;
@@ -672,6 +661,19 @@ mod tests {
             first_author_of("Ashish Vaswani and Noam Shazeer"),
             "vaswani"
         );
+        // references-14: a suffix is no surname, and a Chinese name is one name however it is cut
+        assert_eq!(surname("John Smith Jr."), "smith");
+        assert_eq!(surname("Smith III, John"), "smith");
+        let same = |a: &str, b: &str| {
+            compare(("T", &surname(a), ""), ("T", &surname(b), "")).author == Some(Level::Same)
+        };
+        for written in ["王小明", "王, 小明", "小明 王", "王 小明", "王"] {
+            assert!(same(written, "小明 王"), "{written}");
+        }
+        assert!(!same("李小明", "小明 王"));
+        // two scripts can't be compared, so nothing is said to differ
+        let c = compare(("T", &surname("王小明"), ""), ("T", "wang", ""));
+        assert_eq!(c.author, None);
         let c = compare(("T", "doe", "2020"), ("T", "doe", "2021"));
         assert_eq!((c.author, c.year), (Some(Level::Same), Some(Level::Near)));
     }

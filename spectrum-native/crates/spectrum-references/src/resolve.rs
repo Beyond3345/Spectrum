@@ -7,6 +7,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use regex::Regex;
 use serde_json::Value;
+use spectrum_core::notice_fill;
+use spectrum_core::notice_text;
+use spectrum_core::notices::references::Key as K;
 
 use crate::csl::{Record, normalise_author, str_of, year_of};
 use crate::detect::{Item, ItemKind, clean_doi};
@@ -18,9 +21,6 @@ use crate::text::{clean_text, normalise_title, re};
 
 const CSL_JSON: &str = "application/vnd.citationstyles.csl+json";
 const MAX_HTML_BYTES: usize = 3 * 1024 * 1024;
-const NO_PAGE: &str =
-    "That site didn’t return the page. Open it in a browser and paste the DOI instead.";
-
 /// Now as JavaScript's `toISOString` writes it.
 pub(crate) fn iso_now() -> String {
     let secs = SystemTime::now()
@@ -256,13 +256,17 @@ impl Resolver {
             return Ok(rec);
         }
         if status == 404 && res.status == 404 {
-            return Err(RefError::NotFound(format!(
-                "No record found for DOI {doi}."
+            return Err(RefError::NotFound(notice_fill(
+                K::NoRecordForDoi,
+                &[("doi", &doi)],
             )));
         }
-        Err(RefError::Lookup(format!(
-            "Couldn’t fetch the details for DOI {doi} (HTTP {}).",
-            if res.ok() { status } else { res.status }
+        Err(RefError::Lookup(notice_fill(
+            K::DoiHttp,
+            &[
+                ("doi", &doi),
+                ("status", &if res.ok() { status } else { res.status }),
+            ],
         )))
     }
 
@@ -271,13 +275,13 @@ impl Resolver {
         let url = format!("{}/api/query?id_list={id}", self.http.endpoints.arxiv);
         let res = self.http.get(&url, "application/atom+xml").await?;
         if !res.ok() {
-            return Err(RefError::Lookup(format!(
-                "arXiv lookup failed (HTTP {}).",
-                res.status
+            return Err(RefError::Lookup(notice_fill(
+                K::ArxivHttp,
+                &[("status", &res.status)],
             )));
         }
         let (doi, record) = crate::arxiv::arxiv_record_from_atom(&res.text(), id)
-            .ok_or_else(|| RefError::NotFound(format!("No arXiv paper found with ID {id}.")))?;
+            .ok_or_else(|| RefError::NotFound(notice_fill(K::NoArxivPaper, &[("id", &id)])))?;
         if !doi.is_empty()
             && let Ok(mut published) = Box::pin(self.record_from_doi(&clean_doi(&doi))).await
         {
@@ -307,17 +311,17 @@ impl Resolver {
             )
             .await?;
         if res.status == 404 || res.status == 410 {
-            return Err(RefError::NotFound(format!(
-                "Couldn’t open that link (HTTP {}).",
-                res.status
+            return Err(RefError::NotFound(notice_fill(
+                K::LinkHttp,
+                &[("status", &res.status)],
             )));
         }
         // 202/203 and friends are bot checks and interstitials, not the page
         if res.status != 200 {
             return Err(RefError::Lookup(if res.ok() {
-                NO_PAGE.into()
+                notice_text(K::PageRefused).into()
             } else {
-                format!("Couldn’t open that link (HTTP {}).", res.status)
+                notice_fill(K::LinkHttp, &[("status", &res.status)])
             }));
         }
         let content_type = res.header("content-type").to_lowercase();
@@ -325,13 +329,10 @@ impl Resolver {
             && !content_type.contains("html")
             && !content_type.contains("xml")
         {
-            return Err(RefError::NotFound(
-                "That link isn’t a web page with citation details.".into(),
-            ));
+            return Err(RefError::NotFound(notice_text(K::LinkNotAPage).into()));
         }
-        let found = read_html_citation(&res.text(), &final_url, &iso_now()).ok_or_else(|| {
-            RefError::NotFound("Couldn’t find citation details on that page.".into())
-        })?;
+        let found = read_html_citation(&res.text(), &final_url, &iso_now())
+            .ok_or_else(|| RefError::NotFound(notice_text(K::PageNoCitation).into()))?;
         if !found.doi.is_empty() {
             match self.record_from_doi(&found.doi).await {
                 Ok(record)
@@ -347,11 +348,11 @@ impl Resolver {
         if !found.arxiv.is_empty() {
             return self.record_from_arxiv(&found.arxiv).await;
         }
-        let record = found.record.ok_or_else(|| {
-            RefError::NotFound("Couldn’t find citation details on that page.".into())
-        })?;
+        let record = found
+            .record
+            .ok_or_else(|| RefError::NotFound(notice_text(K::PageNoCitation).into()))?;
         if record.kind == "webpage" && is_challenge(&record, &final_url) {
-            return Err(RefError::Lookup(NO_PAGE.into()));
+            return Err(RefError::Lookup(notice_text(K::PageRefused).into()));
         }
         Ok(record)
     }
@@ -406,9 +407,7 @@ impl Resolver {
             }
         }
         record.ok_or_else(|| {
-            failure.unwrap_or_else(|| {
-                RefError::NotFound("Couldn’t find citation details for that page.".into())
-            })
+            failure.unwrap_or_else(|| RefError::NotFound(notice_text(K::PageNoCitationFor).into()))
         })
     }
 
@@ -425,9 +424,9 @@ impl Resolver {
         );
         let res = self.http.get(&url, "application/json").await?;
         if !res.ok() {
-            return Err(RefError::Lookup(format!(
-                "Crossref search failed (HTTP {}).",
-                res.status
+            return Err(RefError::Lookup(notice_fill(
+                K::CrossrefHttp,
+                &[("status", &res.status)],
             )));
         }
         let mut items: Vec<Record> = res
@@ -481,7 +480,7 @@ impl Resolver {
         if hits.is_empty() {
             return match (failure, &self.search) {
                 (Some(e), None) => Err(e),
-                _ => Ok(Found::NotFound("No matching works found.".into())),
+                _ => Ok(Found::NotFound(notice_text(K::NoWorks).into())),
             };
         }
         let Some(pick) = pick_candidate(q, &hits) else {

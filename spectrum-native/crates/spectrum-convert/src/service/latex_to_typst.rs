@@ -137,6 +137,9 @@ fn prepare_files(
         let own = if main { &text } else { own_body(&text) };
         let kept = keep_regions(own, &src, previous);
         let ready = prepare_latex(&kept.text, ctx, &src, main);
+        if ctx.too_big {
+            return Err(ConvertError::refused_with(K::TooBig, &[("file", &src)]));
+        }
         prepared.push(File {
             src,
             out,
@@ -203,8 +206,14 @@ async fn compile_pictures(
     Ok(())
 }
 
-fn json(text: &str) -> Result<Value, ConvertError> {
-    serde_json::from_str(text).map_err(|e| super::compile::pandoc_failed(&e.to_string(), None))
+/// pandoc's JSON of `file`. The parser goes 128 levels deep and no further, so what nests too deep is refused here.
+fn json(text: &str, file: &str) -> Result<Value, ConvertError> {
+    serde_json::from_str(text).map_err(|e| match e.to_string() {
+        why if why.starts_with("recursion limit exceeded") => {
+            ConvertError::refused_with(K::TooDeep, &[("file", &file)])
+        }
+        why => super::compile::pandoc_failed(&why, Some(file)),
+    })
 }
 
 /// Each file read by pandoc and written as Typst, the held constructs still tokens.
@@ -226,7 +235,7 @@ async fn pandoc_files(
             &file.src,
         )
         .await?;
-        let detected = unknown_commands(&json(&raw)?);
+        let detected = unknown_commands(&json(&raw, &file.src)?);
         let input = keep_unknown(&file.input, &detected, &file.src, &mut file.state, ctx);
         let read = pandoc(
             executable,
@@ -236,7 +245,7 @@ async fn pandoc_files(
             &file.src,
         )
         .await?;
-        let ast = ast_to_typst(&json(&read)?, &file.state, ctx);
+        let ast = ast_to_typst(&json(&read, &file.src)?, &file.state, ctx);
         written.push(
             pandoc(
                 executable,
@@ -502,6 +511,7 @@ pub async fn latex_to_typst(
             checks: &checks,
             notes: &ctx.notes,
             pictures: &picture_lines(&ctx),
+            today: &options.today,
         },
     )?;
     write(

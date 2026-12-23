@@ -28,8 +28,14 @@ fn column_spec(spec: &str) -> Vec<Column> {
             break;
         }
         s = re::replace(re!(r"\*\s*\{(\d+)\}\s*\{([^{}]*)\}"), &s, |m| {
-            // ponytail: 2.8 repeated without a limit; a thousand columns is past any table
-            g(m, 2).repeat(g(m, 1).parse::<usize>().unwrap_or(0).min(1000))
+            // one more than a table may have, so tabular_model refuses it, and no more
+            let times = g(m, 1).parse::<usize>().unwrap_or(crate::MAX_COLUMNS + 1);
+            let longest = if s.len() > 10 * crate::MAX_COLUMNS {
+                1
+            } else {
+                crate::MAX_COLUMNS + 1
+            };
+            g(m, 2).repeat(times.min(longest))
         });
     }
     let column = |align: &str, width: &str| Column {
@@ -163,7 +169,11 @@ fn table_rows(body: &str) -> Vec<Row> {
                 .as_ref()
                 .and_then(|r| exec(re!(r"^\s*(\d+)\s*-\s*(\d+)\s*$"), &r.arg))
             {
-                let column = |n: usize| g(&columns, n).parse::<i64>().unwrap_or(i64::MAX) - 1;
+                // a rule past the last column is drawn to it
+                let column = |n: usize| match g(&columns, n).parse::<i64>() {
+                    Ok(n) => n.min(1000) - 1,
+                    Err(_) => 999,
+                };
                 rules.push(Rule::Part(column(1), column(2)));
             }
             rest = &rest[end..];
@@ -317,6 +327,7 @@ fn tabular_model(tab: &Env, st: &mut State, ctx: &mut Ctx) -> Tabular {
         .and_then(|a| a.args.last().cloned().flatten())
         .unwrap_or_default();
     let spec = column_spec(&columns);
+    ctx.too_big |= spec.len() > crate::MAX_COLUMNS;
     let mut rows_text = tab.body[args.as_ref().map_or(0, |a| a.end)..].to_owned();
     let (mut caption, mut label) = (None, None);
     if tab.name == "xltabular" {

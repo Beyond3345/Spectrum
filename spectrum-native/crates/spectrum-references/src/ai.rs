@@ -7,6 +7,8 @@ use futures::StreamExt;
 use serde_json::Value;
 pub(crate) use spectrum_ai::agent::{DATA_RULE, untrusted};
 use spectrum_ai::{Effort, LlmClient, LlmConfig, Message, Request, StreamEvent};
+use spectrum_core::notice_text;
+use spectrum_core::notices::references::Key as K;
 
 /// The first whole JSON object or array in a model's answer (code fences allowed), or `None`.
 pub(crate) fn extract_json(text: &str) -> Option<Value> {
@@ -85,7 +87,7 @@ impl Model {
         };
         tokio::time::timeout(timeout, run)
             .await
-            .unwrap_or_else(|_| Err("The model took too long to answer.".into()))
+            .unwrap_or_else(|_| Err(notice_text(K::ModelTooSlow).into()))
     }
 }
 

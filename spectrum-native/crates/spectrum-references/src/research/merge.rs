@@ -8,6 +8,7 @@ use regex::Regex;
 use sha1::{Digest, Sha1};
 
 use super::ResearchResult;
+use crate::csl::{same_author, surname};
 use crate::dedupe::{Identity, find_duplicate};
 use crate::text::{normalise_title, re};
 
@@ -271,17 +272,7 @@ fn own_doi(doi: &str, preprint: bool) -> String {
 pub fn mark_in_bib(results: &mut [ResearchResult], index: &[Identity]) {
     for r in results.iter_mut() {
         let id = identity(r);
-        let first_author = r
-            .authors
-            .first()
-            .map(|a| {
-                normalise_title(a)
-                    .split(' ')
-                    .next_back()
-                    .unwrap_or("")
-                    .to_owned()
-            })
-            .unwrap_or_default();
+        let first_author = r.authors.first().map(|a| surname(a)).unwrap_or_default();
         let want = Identity {
             doi: id.doi.clone(),
             arxiv: id.arxiv.clone(),
@@ -298,7 +289,7 @@ pub fn mark_in_bib(results: &mut [ResearchResult], index: &[Identity]) {
                 let ey: i64 = e.year.parse().unwrap_or(0);
                 let (a, b) = (own_doi(&e.doi, false), own_doi(&id.doi, id.preprint));
                 e.title == id.title
-                    && e.first_author == first_author
+                    && same_author(&e.first_author, &first_author) == Some(true)
                     && ey != 0
                     && (ey - id.year).abs() <= 3
                     && !(!a.is_empty() && !b.is_empty() && a != b)

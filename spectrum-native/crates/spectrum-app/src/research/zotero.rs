@@ -8,7 +8,7 @@ use gpui_kit::{
 };
 use spectrum_core::UserNotice;
 use spectrum_i18n::research::Key as R;
-use spectrum_references::{SyncOptions, SyncOutcome};
+use spectrum_references::{RefError, SyncOptions, SyncOutcome};
 use spectrum_theme::{SidebarTab, SpectrumTheme};
 use spectrum_ui::{PillButton, SpectrumIcon, Tone, card, icon, show_notice, tr, tr_fill};
 
@@ -64,17 +64,19 @@ impl ResearchPanel {
         cx.spawn_in(window, async move |this, cx| {
             let out = spawn_tokio(async move { zotero.authorise().await })
                 .await
-                .map_err(|e| e.to_string())
-                .and_then(|r| r.map_err(|e| e.to_string()));
+                .map_err(|e| e.to_string());
             let _ = this.update_in(cx, |this, window, cx| {
                 this.busy = None;
                 this.zotero_note.clear();
-                match out {
-                    Ok(status) => {
+                match out.and_then(|r| match r {
+                    Err(RefError::Cancelled) => Ok(None),
+                    r => r.map(Some).map_err(|e| e.to_string()),
+                }) {
+                    Ok(None) => {}
+                    Ok(Some(status)) => {
                         this.zotero_status = Some(status);
                         this.zotero_sync(Vec::new(), cx);
                     }
-                    Err(e) if e.contains("Cancelled") || e.contains("cancelled") => {}
                     Err(e) => {
                         let notice = UserNotice::new(tr(cx, R::ZoteroDenied), e);
                         show_notice(window, cx, &notice, Tone::Error);

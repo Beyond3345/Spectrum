@@ -19,14 +19,14 @@ mod trust;
 mod warm_up;
 
 pub use blocked::blocked_notes;
-pub use encoding::OldEncoding;
+pub use encoding::{OldEncoding, decode_named};
 pub use engines::{
     Asset, DownloadError, DownloadEvent, Downloader, EngineDownload, EngineList, EngineManifest,
     Engines, OnDemand, PandocFound, PandocList, PandocMinimum, PandocRelease, Release, TARGET,
     TinymistRelease, TypstAvailable, TypstList, TypstRelease, TypstReleases, at_least, bundled_dir,
-    extract_archive, fetch_asset, find_executable, find_file, remove_all, rename_over, sha256_file,
-    system_search_path, unix_search_path, verify_sha256, version_of, windows_search_path,
-    with_tex_folder,
+    clear_stopped, extract_archive, fetch_asset, find_executable, find_file, remove_all,
+    rename_over, sha256_file, system_search_path, unix_search_path, verify_sha256, version_of,
+    windows_search_path, with_tex_folder,
 };
 pub use error::CompileError;
 pub use log_parser::{

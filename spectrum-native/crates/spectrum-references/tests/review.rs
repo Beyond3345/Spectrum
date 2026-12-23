@@ -142,3 +142,25 @@ async fn verify_citations_reads_each_entrys_record() {
         (CheckStatus::NotFound, "arXiv has no paper 2101.00002.")
     );
 }
+
+/// references-13
+#[tokio::test(flavor = "multi_thread")]
+async fn a_web_page_is_not_called_missing() {
+    let server = Server::start(|_| json(200, r#"{"results":[]}"#)).await;
+    let resolver = Resolver::new(Http::new(Endpoints::local(&server.base)));
+    let bib = "@online{page, title={A page}, url={https://x.test/a}}\n@software{tool, title={A tool}, url={https://x.test/b}}\n@misc{both, title={Notes}, url={https://x.test/c}}\n@article{paper, title={A paper}, url={https://x.test/d}}\n@misc{none, title={Nothing}}";
+    let entries: Vec<_> = parse_bib_entries(bib)
+        .into_iter()
+        .map(|e| (e, "refs.bib".to_owned(), 1))
+        .collect();
+    let rows = check_references(&resolver, &entries).await;
+    for (row, link) in rows.iter().zip(["a", "b", "c"]) {
+        assert_eq!(row.status, CheckStatus::Unchecked, "{row:?}");
+        assert!(
+            row.note.contains(&format!("https://x.test/{link}")),
+            "{row:?}"
+        );
+    }
+    assert_eq!(rows[3].status, CheckStatus::NotFound);
+    assert_eq!(rows[4].status, CheckStatus::NotFound);
+}

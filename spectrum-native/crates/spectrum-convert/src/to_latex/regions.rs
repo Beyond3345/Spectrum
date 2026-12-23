@@ -217,7 +217,8 @@ mod tests {
             "% spectrum:region r1 start kind=unknown-environment\n% TODO(spectrum): #callout is a function of this document; its text was kept without its look."
         );
         assert_eq!(markers.len(), 6);
-        assert_eq!(marked.matches("SPXB").count(), 6);
+        // the markers and the name set in the middle (B-339)
+        assert_eq!(marked.matches("SPXB").count(), 7);
     }
 
     #[test]

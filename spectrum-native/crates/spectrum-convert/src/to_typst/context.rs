@@ -75,6 +75,8 @@ pub(crate) struct Ctx {
     /// The unknown commands, whose text the word check counts as the LaTeX's.
     pub unknown_text: Vec<String>,
     pub notes: Vec<Note>,
+    /// A table has more columns than [`crate::MAX_COLUMNS`].
+    pub too_big: bool,
     pub nocite_all: bool,
     pub equations: bool,
     pub tables: bool,

@@ -10,8 +10,9 @@ use crate::csl::{Name, Record, parse_name, year_issued};
 use crate::formatted::parse_formatted;
 use crate::text::{clean_text, fre, re};
 
-// SICI DOIs may hold "<digits::…>"; any other "<" (an HTML tag) ends the DOI
-pub(crate) const DOI_PATTERN: &str = r#"\b(10\.\d{4,9}/(?:[^\s"<>]|<\d+::[^\s"<>]*>)+)"#;
+// SICI DOIs may hold "<digits::…>"; any other "<" (an HTML tag) ends the DOI, and so do Chinese, Japanese or
+// Korean text and its punctuation, which may also stand right before it
+pub(crate) const DOI_PATTERN: &str = r#"(?-u:\b)(10\.\d{4,9}/(?:[^\s"<>“”‘’…\u{3000}-\u{30ff}\u{3400}-\u{9fff}\u{ac00}-\u{d7a3}\u{f900}-\u{faff}\u{ff00}-\u{ffef}]|<\d+::[^\s"<>]*>)+)"#;
 const ARXIV_NEW: &str = r"\d{2}(?:0[1-9]|1[0-2])\.\d{4,5}";
 const ARXIV_OLD: &str = r"[a-z-]+(?:\.[a-z]{2})?/\d{7}";
 
@@ -31,7 +32,8 @@ pub(crate) static ARXIV_LABELLED_RE: LazyLock<Regex> = LazyLock::new(|| {
         r"(?i)arxiv(?:\s*preprint)?(?:\s*arxiv)?\s*[:.]?\s*({ARXIV_NEW}|{ARXIV_OLD})"
     ))
 });
-static URL_RE: LazyLock<Regex> = LazyLock::new(|| re(r#"(?i)(?:https?://|www\.)[^\s<>"]+"#));
+static URL_RE: LazyLock<Regex> =
+    LazyLock::new(|| re(r#"(?i)(?:https?://|www\.)[^\s<>"，。；：、！？」』】》”’]+"#));
 static ARXIV_DOI: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)^10\.48550/arxiv\.(.+)$"));
 static DOI_SUFFIX: LazyLock<Regex> =
     LazyLock::new(|| re(r"(?i)/(?:abstract|full|pdf|epdf|html|fulltext)$"));
@@ -66,6 +68,9 @@ pub(crate) fn trim_trailing(text: &str) -> String {
                 s.pop();
             }
             Some(')') if count('(') < count(')') => {
+                s.pop();
+            }
+            Some('）') if count('（') < count('）') => {
                 s.pop();
             }
             Some(']') if count('[') < count(']') => {
@@ -246,6 +251,9 @@ pub fn isbn_of(raw: &str) -> String {
         .collect::<String>()
         .to_uppercase();
     let digits = |s: &str| s.chars().all(|c| c.is_ascii_digit());
+    if !d.is_ascii() {
+        return String::new();
+    }
     if d.len() == 10 && digits(&d[..9]) && (d.ends_with('X') || digits(&d[9..])) {
         let sum: u32 = d
             .chars()
@@ -269,7 +277,7 @@ pub fn isbn_of(raw: &str) -> String {
 }
 
 static ISBN_LABELLED: LazyLock<Regex> =
-    LazyLock::new(|| re(r"(?i)\bISBN(?:-1[03])?:?\s*([\dX][\dX\s-]{8,16}[\dX])"));
+    LazyLock::new(|| re(r"(?i)(?-u:\b)ISBN(?:-1[03])?[:：]?\s*([\dX][\dX\s-]{8,16}[\dX])"));
 static ISBN_ALONE: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)^([\dX][\dX\s-]{8,16}[\dX])$"));
 
 fn isbn_in(line: &str) -> String {

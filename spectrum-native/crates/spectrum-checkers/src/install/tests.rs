@@ -262,3 +262,53 @@ def log_message(*a): pass\nhttp.server.HTTPServer((\"127.0.0.1\", int(sys.argv[1
     remove_languagetool(&data).await.unwrap();
     assert_eq!(installed_java(&data, &pins), None);
 }
+
+/// checkers-18: a copy that can't be put in place leaves the working one there.
+#[tokio::test]
+async fn an_install_that_cannot_be_put_in_place_keeps_the_old_copy() {
+    let data = tempfile::tempdir().unwrap();
+    let target = data.path().join("6.8");
+    std::fs::create_dir_all(&target).unwrap();
+    std::fs::write(target.join("installed.json"), "works").unwrap();
+    // the second rename fails: there is nothing to move
+    let part = data.path().join("6.8.part-1-a");
+    assert!(put_in_place(&part, &target).await.is_err());
+    assert_eq!(
+        std::fs::read_to_string(target.join("installed.json")).unwrap(),
+        "works"
+    );
+    assert_eq!(std::fs::read_dir(data.path()).unwrap().count(), 1);
+}
+
+/// checkers-18: what a crash left of a download goes with the next one, and nothing else does.
+#[test]
+fn a_new_languagetool_download_clears_what_stopped_ones_left() {
+    let data = tempfile::tempdir().unwrap();
+    let root = data.path().join("languagetool");
+    let ours = format!("6.8.part-{}", unique());
+    let stay = [
+        "6.8",
+        "notes",
+        "6.8.part-mine",
+        "my 6.8.part-1-a",
+        "6.8.part-1-xyz",
+        "研究 😀.old-1-a",
+        ours.as_str(),
+    ];
+    let left = [
+        "6.8.part-123-18a0f",
+        "6.7.old-9-1b",
+        "6.old-77-abc",
+        "6.8.part-1b4e28ba-2fa1-4d3b-883f-0016d3cca427",
+    ];
+    for name in stay.iter().chain(&left) {
+        std::fs::create_dir_all(root.join(name).join("jars")).unwrap();
+    }
+    clear_leftovers(&root);
+    for name in stay {
+        assert!(root.join(name).is_dir(), "{name}");
+    }
+    for name in left {
+        assert!(!root.join(name).exists(), "{name}");
+    }
+}

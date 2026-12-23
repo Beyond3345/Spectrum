@@ -38,8 +38,10 @@ pub(crate) fn prose_of(source: &str, kind: DocKind) -> String {
 // sentence, not a word Hunspell could check
 const LETTER: &str =
     r"[\p{L}\p{M}--[\p{Han}\p{Hiragana}\p{Katakana}\p{Thai}\p{Lao}\p{Khmer}\p{Myanmar}]]+";
-static WORD: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(&format!("{LETTER}(?:['’]{LETTER})*")).unwrap_or_else(|_| never()));
+static WORD: LazyLock<Regex> = LazyLock::new(|| {
+    let part = format!(r"(?:{LETTER}|\p{{N}})+");
+    Regex::new(&format!("{part}(?:['’]{part})*")).unwrap_or_else(|_| never())
+});
 
 static LETTERS: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(&format!(r"\A{LETTER}")).unwrap_or_else(|_| never()));
@@ -50,9 +52,13 @@ fn letters_end(source: &str, i: usize) -> usize {
     i + found.map_or(0, |m| m.end())
 }
 
-/// The words of masked prose for the spell checker, as byte ranges (an apostrophe joins letters).
+/// The words of masked prose for the spell checker, as byte ranges (an apostrophe joins letters). One with a digit in
+/// it (`utf8`, `IPv6`, 10km) is a name or a unit, and none of its letters are a word.
 pub fn prose_words(masked: &str) -> Vec<Range<usize>> {
-    WORD.find_iter(masked).map(|m| m.range()).collect()
+    WORD.find_iter(masked)
+        .filter(|m| !m.as_str().contains(char::is_numeric))
+        .map(|m| m.range())
+        .collect()
 }
 
 /// [`prose_words`], with the words a character of `joiners` stands between made one, as a language's dictionary
@@ -183,14 +189,16 @@ fn char_len(b: u8) -> usize {
     }
 }
 
-/// Index just past the URL starting at `i`: up to whitespace, `)`, `]` or `>`.
+/// Index just past the URL starting at `i`: up to whitespace, `)`, `]` or `>`, or Chinese or Japanese (U+3000 to
+/// U+9FFF and the full-width forms), which is written straight after an address.
 fn url_stop(s: &[u8], i: usize, end: usize) -> usize {
     let mut j = i;
     while j < end
         && !matches!(
             s[j],
-            b' ' | b'\t' | b'\n' | b'\r' | 0x0B | 0x0C | b')' | b']' | b'>'
+            b' ' | b'\t' | b'\n' | b'\r' | 0x0B | 0x0C | b')' | b']' | b'>' | 0xE3..=0xE9
         )
+        && !(s[j] == 0xEF && matches!(at(s, j + 1), 0xBC | 0xBD))
     {
         j += 1;
     }
@@ -447,5 +455,97 @@ mod tests {
         }
         let words = seen("We tested #product and the rest is read.\n", DocKind::Typst);
         assert!(words.ends_with(&["rest", "is", "read"]), "{words:?}");
+    }
+
+    /// checkers-16
+    #[test]
+    fn a_word_that_touches_a_digit_is_none() {
+        let text = "研究 utf8, sha256sum, IPv6 and 10km 😀 with 3 apples, x2y.";
+        assert_eq!(words(text), ["and", "with", "apples"]);
+        // a joiner doesn't make one of the letters beside it
+        let joined = joined_words("utf8-lang und Herz-Lungen", "-");
+        assert_eq!(joined.len(), 3, "{joined:?}");
+    }
+
+    /// checkers-17
+    #[test]
+    fn latex_code_and_formulas_are_not_prose() {
+        for (source, kept) in [
+            (
+                "The \\lstinline|foo_bar baz| 研究 call \\lstinline[language=C]{int foo} ends.",
+                &["The", "call", "ends"][..],
+            ),
+            (
+                "The \\mintinline{python}{def foo bar} 😀 call \\mintinline[breaklines]{c}|int foo| ends.",
+                &["The", "call", "ends"],
+            ),
+            (
+                "Burn \\ce{2 H2 + O2 -> 2 H2O} here.",
+                &["Burn", "x", "here"],
+            ),
+            (
+                "One \\begin{IEEEeqnarray}{rCl} foo bar &=& baz \\end{IEEEeqnarray} two \\begin{dmath*} foo bar \\end{dmath*} three.",
+                &["One", "two", "three"],
+            ),
+            (
+                "One \\begin{alltt} foo bar \\end{alltt} two \\begin{tikzcd} foo bar \\end{tikzcd} three.",
+                &["One", "two", "three"],
+            ),
+            (
+                "\\begin{tabular}[t]{ll l} one \\end{tabular} \\begin{tabular*}{5 cm}[t]{l l} two \\end{tabular*} \\begin{tabularx}{5 cm}[t]{l X} three \\end{tabularx}",
+                &["one", "two", "three"],
+            ),
+        ] {
+            let masked = mask(source, DocKind::Latex);
+            same_shape(source, &masked);
+            assert_eq!(words(&masked), kept, "{source}");
+        }
+    }
+
+    /// checkers-18
+    #[test]
+    fn the_title_before_the_document_is_prose() {
+        let source = "\\documentclass{article}\n% \\title{Olde words}\n\\newcommand{\\mytitle}{no words}\n\\title[Short 研究]{A thier title\\thanks{With \\emph{owne} help 😀} of $n$\\\\ parts}\n\\author{A Nother and B Zzz}\n\\begin{document}\n\\maketitle\nThe rest.\n\\end{document}\n";
+        let masked = mask(source, DocKind::Latex);
+        assert_eq!(masked.len(), source.len());
+        assert_eq!(
+            seen(source, DocKind::Latex),
+            [
+                "Short", "A", "thier", "title", "With", "owne", "help", "of", "n", "parts", "The",
+                "rest"
+            ]
+        );
+        // a paragraph of its own, so the first sentence isn't read with it
+        let paragraphs = paragraphs(&masked);
+        assert_eq!(paragraphs.len(), 2, "{masked:?}");
+    }
+
+    /// checkers-18
+    #[test]
+    fn code_in_a_markdown_link_and_an_address_before_chinese() {
+        for (source, kept) in [
+            (
+                "See [`foo_bar` thier 研究](https://ex.org/a_b) and [the $x$ [one]][ref] end.",
+                &["See", "thier", "and", "the", "one", "end"][..],
+            ),
+            (
+                "A [![built `foo_bar`](badge.svg)](https://ex.org) 😀 here.",
+                &["A", "built", "here"],
+            ),
+            (
+                "A ![plot of `foo_bar`](a.png) here.",
+                &["A", "plot", "of", "here"],
+            ),
+            (
+                "见https://ex.org/a，然後 thier data；及 https://ex.org/b研究 owne.",
+                &["thier", "data", "owne"],
+            ),
+        ] {
+            let masked = mask(source, DocKind::Markdown);
+            same_shape(source, &masked);
+            assert_eq!(words(&masked), kept, "{source}");
+        }
+        let typst = mask("见https://ex.org/a，然後 thier data.", DocKind::Typst);
+        assert_eq!(typst.trim_start_matches(['见', ' ']), "，然後 thier data.");
     }
 }

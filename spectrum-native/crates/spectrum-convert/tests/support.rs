@@ -151,6 +151,7 @@ pub fn tools() -> Result<Tools, String> {
             engine: LatexEngine::Auto,
             typst_version: String::new(),
             font_dirs: Vec::new(),
+            today: "2026-11-29".to_owned(),
         },
         data,
     })

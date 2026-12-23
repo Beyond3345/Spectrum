@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
-use regex::Regex;
+use regex::{Captures, Regex};
 
 use crate::js::regex;
 use crate::latex_read::without_comments;
@@ -256,6 +256,30 @@ fn visit(
     }
     parts.push(tex[last..].to_owned());
     Some(parts.join("\n"))
+}
+
+/// Text without spaces at the ends of its lines or more than one blank line running, its code left as it is. code: where
+/// the code of a text is.
+pub(crate) fn tidy_lines(text: &str, code: impl Fn(&str) -> Vec<(usize, usize)>) -> String {
+    static LINE_END_SPACE: LazyLock<Regex> = LazyLock::new(|| regex(r"(?m)[ \t]+$"));
+    static BLANK_LINES: LazyLock<Regex> = LazyLock::new(|| regex(r"\n{3,}"));
+    let mut out = text.to_owned();
+    for (rule, with) in [(&LINE_END_SPACE, ""), (&BLANK_LINES, "\n\n")] {
+        let code = code(&out);
+        let tidied = rule.replace_all(&out, |m: &Captures<'_>| {
+            let whole = m.get(0).map_or(0..0, |w| w.range());
+            if code
+                .iter()
+                .any(|(from, to)| (*from..*to).contains(&whole.start))
+            {
+                m[0].to_owned()
+            } else {
+                with.to_owned()
+            }
+        });
+        out = tidied.into_owned();
+    }
+    out
 }
 
 #[cfg(test)]

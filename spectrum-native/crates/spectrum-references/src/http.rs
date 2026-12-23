@@ -4,16 +4,21 @@
 
 use std::fmt::Write as _;
 use std::net::IpAddr;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 
+use regex::Regex;
 use reqwest::header::HeaderMap;
 use serde_json::Value;
 use spectrum_core::net::SharedClient;
+use spectrum_core::notice_fill;
+use spectrum_core::notice_text;
+use spectrum_core::notices::references::Key as K;
 use tokio::sync::Mutex;
 use url::Url;
 
 use crate::error::RefError;
+use crate::text::re;
 
 /// The base address of every service, without a trailing slash.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -132,6 +137,11 @@ fn host_port(u: &Url) -> String {
     }
 }
 
+static CHARSET: LazyLock<Regex> = LazyLock::new(|| re(r#"charset\s*=\s*["']?([\w:.-]+)"#));
+static PAGE_CHARSET: LazyLock<Regex> = LazyLock::new(|| {
+    re(r#"(?i)<(?:meta\b[^>]*?\bcharset|\?xml\b[^>]*?\bencoding)\s*=\s*["']?\s*([\w:.-]+)"#)
+});
+
 /// An answer read whole.
 #[derive(Debug, Clone)]
 pub(crate) struct Reply {
@@ -145,8 +155,21 @@ impl Reply {
         (200..300).contains(&self.status)
     }
 
+    /// The body in the encoding its header or the page itself names, else as UTF-8.
     pub fn text(&self) -> String {
-        String::from_utf8_lossy(&self.body).into_owned()
+        let kind = self.header("content-type").to_lowercase();
+        let named = |re: &Regex, text: &str| {
+            re.captures(text)
+                .and_then(|c| spectrum_compile::decode_named(&self.body, &c[1]))
+        };
+        named(&CHARSET, &kind)
+            .or_else(|| {
+                let page = kind.is_empty() || kind.contains("html") || kind.contains("xml");
+                let top = &self.body[..self.body.len().min(4096)];
+                page.then(|| named(&PAGE_CHARSET, &String::from_utf8_lossy(top)))
+                    .flatten()
+            })
+            .unwrap_or_else(|| String::from_utf8_lossy(&self.body).into_owned())
     }
 
     pub fn json(&self) -> Option<Value> {
@@ -211,9 +234,9 @@ impl Http {
         let host = Url::parse(url).map(|u| host_port(&u)).unwrap_or_default();
         let failed = |e: &reqwest::Error| {
             RefError::Lookup(if e.is_timeout() {
-                format!("{host} took too long to respond.")
+                notice_fill(K::HostTooSlow, &[("host", &host)])
             } else {
-                format!("Couldn’t reach {host}.")
+                notice_fill(K::HostUnreachable, &[("host", &host)])
             })
         };
         let run = async {
@@ -246,8 +269,9 @@ impl Http {
         tokio::time::timeout(timeout, run)
             .await
             .unwrap_or_else(|_| {
-                Err(RefError::Lookup(format!(
-                    "{host} took too long to respond."
+                Err(RefError::Lookup(notice_fill(
+                    K::HostTooSlow,
+                    &[("host", &host)],
                 )))
             })
     }
@@ -285,7 +309,7 @@ impl Http {
                 .clamp(0.0, 10.0);
             tokio::time::sleep(Duration::from_secs_f64(wait)).await;
         }
-        Err(RefError::Lookup("Couldn’t reach the service.".into()))
+        Err(RefError::Lookup(notice_text(K::ServiceUnreachable).into()))
     }
 
     /// A pasted link, at most 5 redirects, each checked like the link itself; `max` bytes of its body at most.
@@ -326,16 +350,10 @@ impl Http {
             }
             current = Url::parse(&current)
                 .and_then(|base| base.join(&location))
-                .map_err(|_| {
-                    RefError::Lookup(
-                        "That link redirects somewhere that isn’t a web address.".into(),
-                    )
-                })?
+                .map_err(|_| RefError::Lookup(notice_text(K::RedirectNotWeb).into()))?
                 .to_string();
         }
-        Err(RefError::Lookup(
-            "That link redirects too many times.".into(),
-        ))
+        Err(RefError::Lookup(notice_text(K::RedirectTooMany).into()))
     }
 
     /// JSON from a search API (2.8's `getJson`): no redirects, 30 s, the service's own words on an error.
@@ -380,9 +398,9 @@ impl Http {
         let run = async {
             let res = req.send().await.map_err(|e| {
                 RefError::Lookup(if e.is_timeout() {
-                    format!("{host} took too long to respond.")
+                    notice_fill(K::HostTooSlow, &[("host", &host)])
                 } else {
-                    format!("Couldn’t reach {host}.")
+                    notice_fill(K::HostUnreachable, &[("host", &host)])
                 })
             })?;
             let status = res.status().as_u16();
@@ -390,24 +408,26 @@ impl Http {
             let said: String = text.chars().take(200).collect();
             // some (SerpApi, Brave) also say so when the plan's searches have run out: keep what they said
             if status == 429 {
-                return Err(RefError::Lookup(format!(
-                    "{host} is limiting requests, or the plan’s searches have run out: {said}"
+                return Err(RefError::Lookup(notice_fill(
+                    K::HostLimiting,
+                    &[("host", &host), ("said", &said)],
                 )));
             }
             if !(200..300).contains(&status) {
-                return Err(RefError::Lookup(format!(
-                    "{host} returned {status}: {said}"
+                return Err(RefError::Lookup(notice_fill(
+                    K::HostReturnedSaid,
+                    &[("host", &host), ("status", &status), ("said", &said)],
                 )));
             }
-            serde_json::from_str(&text).map_err(|_| {
-                RefError::Lookup(format!("{host} sent an answer that couldn’t be read."))
-            })
+            serde_json::from_str(&text)
+                .map_err(|_| RefError::Lookup(notice_fill(K::HostUnreadable, &[("host", &host)])))
         };
         tokio::time::timeout(timeout, run)
             .await
             .unwrap_or_else(|_| {
-                Err(RefError::Lookup(format!(
-                    "{host} took too long to respond."
+                Err(RefError::Lookup(notice_fill(
+                    K::HostTooSlow,
+                    &[("host", &host)],
                 )))
             })
     }
@@ -415,27 +435,18 @@ impl Http {
     /// A pasted link that may be opened: http or https, no username or password, not this computer or the local
     /// network. ponytail: checks the address before fetching; a DNS answer that changes in between isn't caught.
     pub(crate) async fn assert_public_url(&self, url: &str) -> Result<(), RefError> {
-        let u = Url::parse(url)
-            .map_err(|_| RefError::Blocked("Only http and https links can be looked up.".into()))?;
+        let u =
+            Url::parse(url).map_err(|_| RefError::Blocked(notice_text(K::LinkNotHttp).into()))?;
         if u.scheme() != "http" && u.scheme() != "https" {
-            return Err(RefError::Blocked(
-                "Only http and https links can be looked up.".into(),
-            ));
+            return Err(RefError::Blocked(notice_text(K::LinkNotHttp).into()));
         }
         if !u.username().is_empty() || u.password().is_some() {
-            return Err(RefError::Blocked(
-                "Links containing a username or password aren’t sent to citation services.".into(),
-            ));
+            return Err(RefError::Blocked(notice_text(K::LinkHasPassword).into()));
         }
         if self.endpoints.trusted_hosts().contains(&host_port(&u)) {
             return Ok(());
         }
-        let blocked = || {
-            RefError::Blocked(
-                "That link points to this computer or the local network, so it wasn’t opened."
-                    .into(),
-            )
-        };
+        let blocked = || RefError::Blocked(notice_text(K::LinkIsLocal).into());
         let name = u
             .host_str()
             .unwrap_or("")
@@ -522,6 +533,41 @@ pub(crate) fn query(pairs: &[(&str, &str)]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// references-19
+    #[test]
+    fn a_page_is_read_in_the_encoding_it_names() {
+        let read = |kind: &str, head: &str, body: &[u8]| {
+            let mut headers = HeaderMap::new();
+            headers.insert("content-type", kind.parse().unwrap());
+            let body = [head.as_bytes(), body].concat();
+            let reply = Reply {
+                status: 200,
+                headers,
+                body,
+            };
+            reply.text()[head.len()..].to_owned()
+        };
+        let gbk = b"\xcd\xf5\xd0\xa1\xc3\xf7";
+        assert_eq!(read("text/html; charset=GBK", "", gbk), "王小明");
+        for head in [
+            "<meta charset=\"gb2312\">",
+            "<META http-equiv=Content-Type content=\"text/html; charset=gb2312\">",
+            "<?xml version=\"1.0\" encoding='GBK'?>",
+        ] {
+            assert_eq!(read("text/html", head, gbk), "王小明", "{head}");
+        }
+        assert_eq!(
+            read("text/html; charset=\"Big5\"", "", b"\xa4\xa4\xa4\xe5"),
+            "中文"
+        );
+        // the server's word before the page's, and UTF-8 when neither says or the name is unknown
+        let utf8 = "王小明".as_bytes();
+        let meta = "<meta charset=\"gbk\">";
+        assert_eq!(read("text/html; charset=utf-8", meta, utf8), "王小明");
+        assert_eq!(read("text/html", "", utf8), "王小明");
+        assert_eq!(read("text/html; charset=made-up", "", utf8), "王小明");
+    }
 
     #[test]
     fn private_addresses_are_known() {

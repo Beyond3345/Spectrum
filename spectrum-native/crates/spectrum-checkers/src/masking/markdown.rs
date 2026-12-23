@@ -99,6 +99,34 @@ fn emphasis_stop(s: &[u8], i: usize) -> Option<usize> {
     ((before || after) && marks).then_some(stop)
 }
 
+/// Index of the `]` that closes the `[` at `open`, in its paragraph: brackets in between come in pairs, and none in
+/// code or after a backslash counts.
+fn bracket_close(s: &[u8], open: usize, n: usize) -> Option<usize> {
+    let end = paragraph_end(s, open, n);
+    let mut depth = 0usize;
+    let mut j = open;
+    while j < end {
+        match s[j] {
+            b'\\' => j += 1,
+            b'`' => {
+                let run = s[j..end].iter().take_while(|&&b| b == b'`').count();
+                j = raw_stop(s, j, end).unwrap_or(j + run);
+                continue;
+            }
+            b'[' => depth += 1,
+            b']' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(j);
+                }
+            }
+            _ => {}
+        }
+        j += 1;
+    }
+    None
+}
+
 /// What a line-start construct at `i` blanks, and where scanning goes on; None when there is none.
 fn line_start(s: &[u8], i: usize) -> Option<(usize, usize)> {
     let rest = &s[i..];
@@ -207,9 +235,17 @@ pub(super) fn mask(source: &str) -> String {
         out.blank(0, front.end());
         i = front.end();
     }
-    let mut lists = Lists::default();
+    scan(s, i, n, 0, &mut Lists::default(), &mut out);
+    out.finish()
+}
+
+/// How deep a link's text or an image's description is read inside another's: a badge in a link is one.
+const DEEP: u8 = 3;
+
+/// Blanks what isn't prose in `i..n`, the text of a link or image when `deep` isn't 0.
+fn scan(s: &[u8], mut i: usize, n: usize, deep: u8, lists: &mut Lists, out: &mut Out) {
     while i < n {
-        if (i == 0 || s[i - 1] == b'\n') && lists.code_line(s, i, &out) {
+        if (i == 0 || s[i - 1] == b'\n') && lists.code_line(s, i, out) {
             let stop = line_end(s, i);
             out.blank(i, stop);
             i = stop;
@@ -254,7 +290,7 @@ pub(super) fn mask(source: &str) -> String {
             i = stop;
         } else if let Some(alt_end) = rest
             .starts_with(b"![")
-            .then(|| find_byte(s, b']', i + 2))
+            .then(|| bracket_close(s, i + 1, n))
             .flatten()
             .filter(|&e| at(s, e + 1) == b'(')
         {
@@ -262,6 +298,9 @@ pub(super) fn mask(source: &str) -> String {
             let stop = paren_stop(s, alt_end + 1, n);
             out.blank(i, i + 2);
             out.blank(alt_end, stop);
+            if deep < DEEP {
+                scan(s, i + 2, alt_end, deep + 1, lists, out);
+            }
             i = stop;
         } else if let Some(key) = (ch == b'@' && !word_before(s, i))
             .then(|| KEY.find(&s[i..n.min(i + 200)]))
@@ -271,7 +310,7 @@ pub(super) fn mask(source: &str) -> String {
             out.blank(i, i + key.end());
             i += key.end();
         } else if ch == b'[' {
-            i = bracket(s, i, &mut out);
+            i = bracket(s, i, n, deep, lists, out);
         } else if let Some(attr) = (ch == b'{').then(|| ATTRIBUTES.find(rest)).flatten() {
             out.blank(i, i + attr.end());
             i += attr.end();
@@ -314,37 +353,28 @@ pub(super) fn mask(source: &str) -> String {
             i += 1;
         }
     }
-    out.finish()
 }
 
 /// A `[`: a bracketed citation, a link's or a reference link's text (kept), or just a bracket.
-fn bracket(s: &[u8], i: usize, out: &mut Out) -> usize {
-    let n = s.len();
+fn bracket(s: &[u8], i: usize, n: usize, deep: u8, lists: &mut Lists, out: &mut Out) -> usize {
     if let Some(cite) = BRACKET_CITE.find(&s[i..]) {
         out.blank(i, i + cite.end());
         return i + cite.end();
     }
-    let Some(text_end) = find_byte(s, b']', i + 1) else {
+    let Some(text_end) = bracket_close(s, i, n) else {
         return i + 1;
     };
-    match at(s, text_end + 1) {
-        b'(' => {
-            let stop = paren_stop(s, text_end + 1, n);
-            out.blank(i, i + 1);
-            out.blank(text_end, stop);
-            stop
-        }
-        b'[' => {
-            out.blank(i, i + 1);
-            if let Some(ref_end) = find_byte(s, b']', text_end + 2) {
-                out.blank(text_end, ref_end + 1);
-                ref_end + 1
-            } else {
-                text_end + 1
-            }
-        }
-        _ => i + 1,
+    let stop = match at(s, text_end + 1) {
+        b'(' => paren_stop(s, text_end + 1, n),
+        b'[' => find_byte(s, b']', text_end + 2).map_or(text_end + 1, |end| end + 1),
+        _ => return i + 1,
+    };
+    out.blank(i, i + 1);
+    out.blank(text_end, stop);
+    if deep < DEEP {
+        scan(s, i + 1, text_end, deep + 1, lists, out);
     }
+    stop
 }
 
 #[cfg(test)]

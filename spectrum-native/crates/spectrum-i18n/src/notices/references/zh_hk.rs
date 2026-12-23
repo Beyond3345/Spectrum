@@ -13,6 +13,12 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::ZoteroNeedsTenUnknown => Some(
             "這個版本的 Zotero 可讓 Spectrum 讀取你的文獻庫。若要為每個項目保留一個收藏集，需要 Zotero 10。",
         ),
+        Key::LinkIsLocal => Some("該連結指向這台電腦或區域網絡，因此沒有開啟。"),
+        Key::KeyTaken => Some("{key} 已在項目中使用"),
+        Key::SetUpSearch => Some("請在「設定 › 搜尋與網絡」中設定搜尋連線。"),
+        Key::PdfNeedsEmail => Some(
+            "目前找不到這篇論文的開放取用版本。請在「設定 › 搜尋與網絡」中加入你的電子郵件，讓 Spectrum 向 Unpaywall 查詢。",
+        ),
         _ => None,
     }
 }

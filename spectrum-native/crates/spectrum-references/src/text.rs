@@ -163,6 +163,12 @@ pub fn normalise_title(s: &str) -> String {
     out
 }
 
+/// A character of a Chinese, Japanese or Korean word.
+pub(crate) fn is_cjk(c: char) -> bool {
+    matches!(c, '々' | '\u{3041}'..='\u{3096}' | '\u{30a1}'..='\u{30fa}' | 'ー' | '\u{3400}'..='\u{4dbf}'
+        | '\u{4e00}'..='\u{9fff}' | '\u{ac00}'..='\u{d7a3}' | '\u{f900}'..='\u{faff}' | '\u{20000}'..='\u{3ffff}')
+}
+
 /// Whitespace runs as one space, ends trimmed.
 pub(crate) fn squash(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
@@ -250,7 +256,8 @@ fn greek_entity(name: &str) -> Option<String> {
         .map(|(c, _)| c.to_string())
 }
 
-/// HTML entities decoded (`&amp;`, `&#8211;`, `&uuml;`); an unknown one stays as written.
+/// HTML entities decoded (`&amp;`, `&#8211;`, `&uuml;`); an unknown one stays as written, and so does one
+/// without its semicolon unless a space follows (a link's `&reg=2`).
 pub fn decode_entities(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
     let mut rest = value;
@@ -261,6 +268,7 @@ pub fn decode_entities(value: &str) -> String {
             .char_indices()
             .take(32)
             .find(|(_, c)| !(c.is_ascii_alphanumeric() || *c == '#'))
+            .filter(|(_, c)| *c == ';' || c.is_whitespace())
             .map(|(i, _)| i);
         if let Some((e, v)) = end.and_then(|e| entity(&tail[..e]).map(|v| (e, v))) {
             out.push_str(&v);

@@ -30,6 +30,8 @@ pub struct ConvertOptions {
     pub typst_version: String,
     /// Where the bundled CJK fonts are, for the LaTeX a check compiles.
     pub font_dirs: Vec<PathBuf>,
+    /// The user's own date, `2026-11-29`, which the notes give. The record keeps the time in UTC.
+    pub today: String,
 }
 
 /// A scratch compile's result: the PDF's bytes when there is one, and what went wrong.
@@ -232,9 +234,44 @@ pub(crate) async fn pandoc_for(options: &ConvertOptions) -> Result<PathBuf, Conv
     Ok(executable)
 }
 
+/// How long pandoc may read one file. A thesis takes seconds; tables or roots 30 deep would take hours, as pandoc
+/// reads each level twice.
+const PANDOC_LIMIT: Duration = Duration::from_secs(60);
+
 /// Run Pandoc in its sandbox with piped input and output, keeping diagnostics separate. file: the
-/// document's file the input was made from.
+/// document's file the input was made from. It is stopped after [`PANDOC_LIMIT`].
 pub(crate) async fn pandoc(
+    executable: &Path,
+    input: &str,
+    args: &[&str],
+    work: &Path,
+    file: &str,
+) -> Result<String, ConvertError> {
+    within(
+        PANDOC_LIMIT,
+        file,
+        run_pandoc(executable, input, args, work, file),
+    )
+    .await
+}
+
+/// `reading` of `file`, dropped, and pandoc with it, when `limit` is over.
+async fn within(
+    limit: Duration,
+    file: &str,
+    reading: impl Future<Output = Result<String, ConvertError>>,
+) -> Result<String, ConvertError> {
+    tokio::time::timeout(limit, reading)
+        .await
+        .unwrap_or_else(|_| {
+            Err(ConvertError::Tool(notice_fill(
+                K::PandocTooSlow,
+                &[("file", &file)],
+            )))
+        })
+}
+
+async fn run_pandoc(
     executable: &Path,
     input: &str,
     args: &[&str],
@@ -302,6 +339,33 @@ mod tests {
             input
         );
         assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 1);
+    }
+
+    // B-282: nothing stopped a pandoc that never ends
+    #[tokio::test]
+    async fn a_pandoc_that_never_ends_is_stopped() {
+        let temp = tempfile::tempdir().unwrap();
+        let (executable, pid) = (temp.path().join("pandoc"), temp.path().join("pid"));
+        let script = format!("#!/bin/sh\necho $$ > '{}'\nexec sleep 600\n", pid.display());
+        std::fs::write(&executable, script).unwrap();
+        std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let reading = run_pandoc(&executable, "x", &[], temp.path(), "a.tex");
+        let said = within(Duration::from_secs(2), "a.tex", reading).await;
+        assert!(said.unwrap_err().to_string().contains("“a.tex”"));
+        let pid = std::fs::read_to_string(pid).unwrap();
+        let running = || {
+            let mut ps = std::process::Command::new("ps");
+            ps.args(["-o", "stat=", "-p", pid.trim()]);
+            let said = String::from_utf8(ps.output().unwrap().stdout).unwrap();
+            !said.trim().is_empty() && !said.starts_with('Z')
+        };
+        for _ in 0..50 {
+            if !running() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        panic!("pandoc still runs");
     }
 
     // B-177: only "Error at (line 4, column 1):" was kept, a line of the text made for pandoc

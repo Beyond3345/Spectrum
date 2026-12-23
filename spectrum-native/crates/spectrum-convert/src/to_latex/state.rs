@@ -259,6 +259,8 @@ pub(crate) struct State {
     pub depth: usize,
     /// How deep in the document's own values, which 2.8 followed without end.
     pub values: usize,
+    /// In a cell, a caption or a title, which can hold no environment such as `center`.
+    pub in_line: bool,
     pub paragraphs: Vec<Paragraph>,
     pub body_node: Option<(usize, usize, SyntaxKind)>,
     pub title_piece: Option<usize>,
@@ -279,6 +281,7 @@ impl State {
             body: false,
             depth: 0,
             values: 0,
+            in_line: false,
             paragraphs: Vec::new(),
             body_node: None,
             title_piece: None,
@@ -410,6 +413,8 @@ pub(crate) struct Ctx {
     /// The keys cited in the output.
     pub cites_out: Vec<String>,
     pub notes: Vec<Note>,
+    /// A table or a grid is too big to convert ([`crate::MAX_COLUMNS`]).
+    pub too_big: bool,
     /// The project's files, which an `#include` must be one of.
     pub files: BTreeSet<String>,
     pub tex_sources: BTreeMap<String, TexSource>,

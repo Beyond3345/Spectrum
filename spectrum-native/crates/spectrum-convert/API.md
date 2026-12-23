@@ -16,7 +16,8 @@ table writers. Depends on spectrum-core, spectrum-compile, spectrum-checkers (ma
   ConvertedProject { root, meta, conversion }`: 2.8's route. It makes a new project named
   "<name> (Typst)" or "<name> (LaTeX)", with `main_file` set; the source is untouched. A wrong
   extension or a missing document is `ConvertError::Refused`.
-- `ConvertOptions { toolchain: Toolchain, engine: LatexEngine, typst_version, font_dirs }` (`font_dirs`: the bundled CJK fonts, for the LaTeX a check compiles).
+- `ConvertOptions { toolchain: Toolchain, engine: LatexEngine, typst_version, font_dirs, today }` (`font_dirs`: the bundled CJK fonts, for the LaTeX a check compiles; `today`: the user's own date, for the notes).
+- Refused with a plain message: a file nested too deeply (about 60 levels), a table or grid of over 1,000 columns or 100,000 cells. pandoc is stopped after a minute on one file.
 - `Conversion { main_file, checks: Checks, notes: Vec<Note>, record: Value, regions: Vec<Region> }`.
   `.recheck(dir, &options).await -> Checks` runs the checks again on an edited copy (the AI
   tidying's safety net).

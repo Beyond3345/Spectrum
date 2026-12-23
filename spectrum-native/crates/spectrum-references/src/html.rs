@@ -10,9 +10,7 @@ use url::Url;
 use crate::bibtex::parse_bib_entries;
 use crate::csl::{Name, Record, issued_from_date, parse_name};
 use crate::detect::{DOI_RE, clean_doi, strip_version};
-use crate::text::{
-    clean_text, decode_entities, fre, latex_to_text, match_brace, normalise_title, re,
-};
+use crate::text::{clean_text, decode_entities, latex_to_text, match_brace, normalise_title, re};
 
 static META: LazyLock<Regex> = LazyLock::new(|| re(r#"(?i)<meta\b(?:[^>"']|"[^"]*"|'[^']*')*>"#));
 static ATTR: LazyLock<Regex> =
@@ -206,10 +204,12 @@ struct Exported {
     issued: Vec<i64>,
 }
 
-static SCRIPT_STYLE: LazyLock<fancy_regex::Regex> =
-    LazyLock::new(|| fre(r"(?is)<(script|style)\b[^>]*>.*?</\1>"));
-static EXPORT_BLOCK: LazyLock<fancy_regex::Regex> =
-    LazyLock::new(|| fre(r"(?is)<(pre|code|button)\b[^>]*>(.*?)</\1>"));
+// each tag spelt out: a back-reference needs a backtracking pattern, which gives up on a page's big scripts
+static SCRIPT_STYLE: LazyLock<Regex> =
+    LazyLock::new(|| re(r"(?is)<script\b[^>]*>.*?</script>|<style\b[^>]*>.*?</style>"));
+static EXPORT_BLOCK: LazyLock<Regex> = LazyLock::new(|| {
+    re(r"(?is)<pre\b[^>]*>(.*?)</pre>|<code\b[^>]*>(.*?)</code>|<button\b[^>]*>(.*?)</button>")
+});
 static AND: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)^\s+and\s+"));
 
 /// Some paper pages leave the authors out of their metadata but show a complete BibTeX export.
@@ -218,8 +218,10 @@ fn exported_citation(html: &str, title: &str) -> Option<Exported> {
         return None;
     }
     let visible = SCRIPT_STYLE.replace_all(html, "").into_owned();
-    for block in EXPORT_BLOCK.captures_iter(visible.as_str()).flatten() {
-        let Some(inner) = block.get(2) else { continue };
+    for block in EXPORT_BLOCK.captures_iter(&visible) {
+        let Some(inner) = block.iter().skip(1).flatten().next() else {
+            continue;
+        };
         let entries = parse_bib_entries(&clean_text(inner.as_str()));
         let Some(entry) = entries
             .into_iter()

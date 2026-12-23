@@ -8,7 +8,7 @@ use regex::Regex;
 use super::algorithm::algorithm_record;
 use super::constructs::{align_of, body_of, filled, split_at};
 use super::embedded::{drawn, drawn_note};
-use super::emit::{PieceOf, label_after, piece};
+use super::emit::{PieceOf, label_after, line_piece, piece};
 use super::jsre::re;
 use super::state::{Ctx, Figure, Kind, Layout, Panel, Picture, State, rooted, typst_path};
 use super::tables::{Float, table_record};
@@ -141,7 +141,7 @@ fn panels_of(holder: Option<&Node>, name: &str, st: &mut State, ctx: &mut Ctx) -
         let path = image_of(call.positional(0), &st.file).map(|(path, _)| path);
         let caption = call
             .named("caption")
-            .map(|c| piece(st, ctx, PieceOf::Node(c)));
+            .map(|c| line_piece(st, ctx, PieceOf::Node(c)));
         out.push(Panel {
             path: path.unwrap_or_default(),
             caption,
@@ -236,7 +236,7 @@ pub(crate) fn figure_record(call: &Call<'_>, st: &mut State, ctx: &mut Ctx) -> O
     let body = call.positional(0).or_else(alone)?;
     let caption = call
         .named("caption")
-        .map(|c| piece(st, ctx, PieceOf::Node(c)));
+        .map(|c| line_piece(st, ctx, PieceOf::Node(c)));
     let placement = match call.named("placement").map(Node::text) {
         Some("auto") => "tbp",
         Some("top") => "t",
@@ -305,7 +305,7 @@ pub(crate) fn figure_record(call: &Call<'_>, st: &mut State, ctx: &mut Ctx) -> O
             Some("horizon") => FigureAlign::Centre,
             _ => FigureAlign::Bottom,
         };
-        let columns = columns(grid.named("columns"), &ctx.facts)
+        let columns = columns(grid.named("columns"), ctx)
             .filter(|widths| !widths.is_empty())
             .map_or(panels.len(), |widths| widths.len());
         return figure(Layout::Sub {
@@ -476,7 +476,7 @@ fn shares(widths: &[String]) -> Vec<f64> {
 /// by side, or a plain grid as a tabular; a picture when only Typst can tell its cells.
 pub(crate) fn grid_record(call: &Call<'_>, st: &mut State, ctx: &mut Ctx) -> Kind {
     let written = written_out(call, &ctx.facts);
-    let widths = columns(call.named("columns"), &ctx.facts);
+    let widths = columns(call.named("columns"), ctx);
     // a cell over several columns or rows, or at a place of its own, needs Typst's own layout
     let merged = find_all(call.node, &mut |n, _| {
         call_of(Some(n)).is_some_and(|c| {
@@ -539,7 +539,11 @@ pub(crate) fn grid_record(call: &Call<'_>, st: &mut State, ctx: &mut Ctx) -> Kin
         let mut lines = Vec::new();
         for i in 0..left.len().max(right.len()) {
             let mut side = |lines: &[Option<PieceOf<'_>>]| {
-                lines.get(i).copied().flatten().map(|of| piece(st, ctx, of))
+                lines
+                    .get(i)
+                    .copied()
+                    .flatten()
+                    .map(|of| line_piece(st, ctx, of))
             };
             let l = side(&left);
             lines.push((l, side(&right)));
@@ -561,11 +565,14 @@ pub(crate) fn grid_record(call: &Call<'_>, st: &mut State, ctx: &mut Ctx) -> Kin
         aligns.push('l');
     }
     let wraps = cells.iter().any(|c| long(c));
+    // a minipage each, or the cells of a tabular
+    let minipages = blocks || (shared && wraps);
+    let write = if minipages { piece } else { line_piece };
     let cells = cells
         .iter()
-        .map(|c| piece(st, ctx, PieceOf::Node(cell_markup(c).unwrap_or(c))))
+        .map(|c| write(st, ctx, PieceOf::Node(cell_markup(c).unwrap_or(c))))
         .collect();
-    if blocks || (shared && wraps) {
+    if minipages {
         return Kind::Columns {
             widths: shares(&widths),
             align: aligns,

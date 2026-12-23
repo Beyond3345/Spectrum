@@ -112,3 +112,31 @@ fn symbols_spaces_and_failures() {
     assert_eq!(t("\\left( x"), None);
     assert_eq!(t("x^"), None);
 }
+
+// B-282: an argument was converted twice, so each level doubled the time (22 roots took 14 s)
+#[test]
+fn nested_commands_convert_once_a_level() {
+    for (open, close) in [
+        ("\\sqrt{", "}"),
+        ("\\overline{", "}"),
+        ("\\frac{1}{", "}"),
+        ("\\frac{", "}{2}"),
+    ] {
+        let started = std::time::Instant::now();
+        assert!(
+            t(&format!("{}x{}", open.repeat(60), close.repeat(60))).is_some(),
+            "{open}"
+        );
+        assert!(started.elapsed().as_secs() < 5, "{open}");
+    }
+    // deeper than any formula: not parsed, and no crash
+    assert_eq!(
+        t(&format!(
+            "{}x{}",
+            "\\left(".repeat(20_000),
+            "\\right)".repeat(20_000)
+        )),
+        None
+    );
+    assert_eq!(t(&"\\sqrt".repeat(20_000)), None);
+}

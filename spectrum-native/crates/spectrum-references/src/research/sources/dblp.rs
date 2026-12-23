@@ -8,7 +8,7 @@ use regex::Regex;
 use serde_json::Value;
 
 use super::scholarly::{arxiv_of_url, plain};
-use super::{PER_SOURCE, SearchContext, Source, tidy};
+use super::{SearchContext, Source, tidy};
 use crate::csl::str_of;
 use crate::error::RefError;
 use crate::http::query;
@@ -83,7 +83,7 @@ impl Source for Dblp {
     ) -> BoxFuture<'a, Result<Vec<ResearchResult>, RefError>> {
         async move {
             let http = &cx.resolver.http;
-            let h = PER_SOURCE.to_string();
+            let h = super::extra::per_unfiltered(cx).to_string();
             let url = format!(
                 "{}/search/publ/api?{}",
                 http.endpoints.dblp,

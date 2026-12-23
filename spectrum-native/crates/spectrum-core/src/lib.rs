@@ -28,3 +28,5 @@ pub use locale::{notice_fill, notice_locale, notice_text, notices, set_notice_lo
 pub use paths::AppPaths;
 pub use random::secret;
 pub use settings::{AppSettings, ProjectSettings};
+#[cfg(windows)]
+pub use win32::EndingJob;

@@ -1121,3 +1121,110 @@ async fn a_picture_is_found_both_ways_whatever_its_name_and_folder() {
         assert!(back.text.contains(image), "{image}\n{}", back.text);
     }
 }
+
+// B-320
+const SPREAD_CODE: &str = "def quoll():\n\n\n\n    return 1  \n\n\n\ndef bettong():";
+
+#[tokio::test(flavor = "multi_thread")]
+async fn code_keeps_its_blank_lines_in_typst() {
+    let body = format!(
+        "One.\n\n\n\nTwo.\n\\begin{{verbatim}}\n{SPREAD_CODE}\n\\end{{verbatim}}\n\
+         \\begin{{lstlisting}}[language=Python]\n{SPREAD_CODE}\n\\end{{lstlisting}}\n\
+         \\begin{{lstlisting}}[language=Python, caption={{A listing}}, label={{lst:a}}]\n{SPREAD_CODE}\n\\end{{lstlisting}}\nSee \\ref{{lst:a}}.\n"
+    );
+    let made = converted!(to_typst("\\usepackage{listings}\n", &body));
+    assert!(
+        made.result.checks.ok,
+        "{:?}\n{}",
+        made.result.checks, made.text
+    );
+    // the one in a figure is indented, which Typst takes off again
+    let flush = |text: &str| {
+        text.lines()
+            .map(str::trim_start)
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let (text, code) = (flush(&made.text), flush(SPREAD_CODE));
+    assert_eq!(text.matches(&code).count(), 3, "{}", made.text);
+    assert!(made.text.contains("One.\n\nTwo."), "{}", made.text);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn code_keeps_its_blank_lines_in_latex() {
+    let made = converted!(to_latex(&format!(
+        "One.\n\n\n\nTwo.\n\n```\n{SPREAD_CODE}\n```\n\n```python\n{SPREAD_CODE}\n```\n\n\
+         #figure(\n  ```python\n{SPREAD_CODE}\n  ```,\n  caption: [A listing],\n) <lst:a>\n\nSee @lst:a.\n"
+    )));
+    assert!(
+        made.result.checks.ok,
+        "{:?}\n{}",
+        made.result.checks, made.text
+    );
+    assert_eq!(made.text.matches(SPREAD_CODE).count(), 3, "{}", made.text);
+    assert!(made.text.contains("One.\n\nTwo."), "{}", made.text);
+}
+
+// B-339
+#[tokio::test(flavor = "multi_thread")]
+async fn text_in_the_middle_or_on_the_right_stays_there() {
+    let made = converted!(to_latex(
+        "#align(center)[A centred *quokka*.]\n\n#align(right)[Sydney \\ 3 May]\n\n\
+         #align(center, text(size: 14pt)[Big wombat])\n\n#align(center)[\n  First bilby.\n\n  Second bilby.\n]\n\n\
+         + An item\n\n  #align(center)[in the list]\n\n  Still in it.\n\n+ #align(right)[bettong]\n\n  - deeper\n\n    #align(center)[down there]\n\n+ Last\n\n\
+         #align(left)[A plain numbat.]\n"
+    ));
+    assert!(
+        made.result.checks.ok,
+        "{:?}\n{}",
+        made.result.checks, made.text
+    );
+    let flat = made.text.split_whitespace().collect::<Vec<_>>().join(" ");
+    for set in [
+        "\\begin{center} A centred \\textbf{quokka}. \\end{center}",
+        "\\begin{flushright} Sydney\\\\ 3 May \\end{flushright}",
+        "\\begin{center} Big wombat \\end{center}",
+        "\\begin{center} First bilby. Second bilby. \\end{center}",
+        "\\begin{center} in the list \\end{center} Still in it. \\item",
+        "\\begin{flushright} bettong \\end{flushright}",
+        "\\begin{center} down there \\end{center} \\end{itemize}",
+    ] {
+        assert!(flat.contains(set), "{set}\n{}", made.text);
+    }
+    assert_eq!(flat.matches("\\begin{center}").count(), 5, "{}", made.text);
+    assert_eq!(
+        flat.matches("\\begin{enumerate}").count(),
+        1,
+        "{}",
+        made.text
+    );
+}
+
+// B-339: `center` in a cell, a caption or a title doesn't compile, a picture's (since B-336) neither
+#[tokio::test(flavor = "multi_thread")]
+async fn what_is_aligned_inside_a_line_compiles() {
+    let made = converted!(to_latex(
+        "= #align(center)[Quolls]\n\n\
+         #table(columns: 2, [#align(center)[numbat]], align(right)[dunnart], [#align(center, image(\"a.png\"))], [z])\n\n\
+         #grid(columns: (1fr, 1fr), align(left)[left potoroo], [#align(right)[right potoroo]])\n\n\
+         #grid(columns: (1fr, auto), [Ann], [#align(right)[2026]])\n\n\
+         #figure(image(\"a.png\"), caption: [#align(center)[A capped quoll]])\n\n\
+         Text#footnote[#align(right)[noted]] and #box(align(center)[in a box]) and #box[#align(center)[boxed]] here.\n"
+    ));
+    assert!(
+        made.result.checks.ok,
+        "{:?}\n{}",
+        made.result.checks, made.text
+    );
+    for word in [
+        "numbat",
+        "dunnart",
+        "right potoroo",
+        "2026",
+        "A capped quoll",
+        "noted",
+        "boxed",
+    ] {
+        assert!(made.text.contains(word), "{word}\n{}", made.text);
+    }
+}

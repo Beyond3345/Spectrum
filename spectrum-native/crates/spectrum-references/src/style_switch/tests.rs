@@ -46,7 +46,7 @@ See @knuth. // see https://example.com/bibliography(x)
 ";
 
 fn latex(text: &str, to: CitationStandard, biblatex: bool) -> String {
-    switch_standard(text, DocLanguage::Latex, to, biblatex, &[])
+    switch_standard(text, DocLanguage::Latex, to, biblatex, &[], &[])
         .map(|s| s.text)
         .unwrap_or_default()
 }
@@ -139,6 +139,7 @@ fn apa_to_ieee_rewrites_the_package_and_drops_the_stale_mapping() {
         CitationStandard::Ieee,
         true,
         &[],
+        &[],
     )
     .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(
@@ -163,6 +164,7 @@ Text \\parencite{knuth}.
         DocLanguage::Latex,
         CitationStandard::Ieee,
         true,
+        &[],
         &[],
     )
     .unwrap_or_else(|e| panic!("{e}"));
@@ -221,6 +223,7 @@ Text \\cite{knuth}.
         CitationStandard::Apa7,
         true,
         &["sources.bib".into()],
+        &[],
     )
     .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(
@@ -260,7 +263,14 @@ fn mixed_package_lists_keep_their_other_packages() {
 
 #[test]
 fn mla_needs_biblatex() {
-    let err = switch_standard(PLAIN, DocLanguage::Latex, CitationStandard::Mla, false, &[]);
+    let err = switch_standard(
+        PLAIN,
+        DocLanguage::Latex,
+        CitationStandard::Mla,
+        false,
+        &[],
+        &[],
+    );
     assert!(err.is_err_and(|e| e.to_string().contains("BibLaTeX")));
 }
 
@@ -272,7 +282,7 @@ fn typst_bibliography_takes_the_style() {
         "Typst's default"
     );
     for to in CitationStandard::ALL {
-        let out = switch_standard(TYPST, DocLanguage::Typst, to, true, &[])
+        let out = switch_standard(TYPST, DocLanguage::Typst, to, true, &[], &[])
             .unwrap_or_else(|e| panic!("{e}"));
         assert!(
             out.text.contains(&format!(
@@ -292,7 +302,7 @@ fn typst_bibliography_takes_the_style() {
             (Some(to), vec!["refs.bib".to_owned()])
         );
         for next in CitationStandard::ALL {
-            let again = switch_standard(&out.text, DocLanguage::Typst, next, false, &[])
+            let again = switch_standard(&out.text, DocLanguage::Typst, next, false, &[], &[])
                 .unwrap_or_else(|e| panic!("{e}"));
             assert_eq!(
                 detect_setup(&again.text, DocLanguage::Typst).standard,
@@ -308,6 +318,7 @@ fn typst_bibliography_takes_the_style() {
         CitationStandard::Nature,
         true,
         &[],
+        &[],
     )
     .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(
@@ -320,6 +331,7 @@ fn typst_bibliography_takes_the_style() {
         CitationStandard::Acs,
         true,
         &["refs.bib".into()],
+        &[],
     )
     .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(
@@ -369,8 +381,15 @@ fn citation_commands_follow_the_package() {
 \\printbibliography
 \\end{document}
 ";
-    let done = switch_standard(text, DocLanguage::Latex, CitationStandard::Ieee, false, &[])
-        .unwrap_or_else(|e| panic!("{e}"));
+    let done = switch_standard(
+        text,
+        DocLanguage::Latex,
+        CitationStandard::Ieee,
+        false,
+        &[],
+        &[],
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
     assert!(
         done.text.contains(
             "\\Citet{a} and \\citep[see][p.~2]{b}, \\citeyearpar{c}. % \\textcite{d}\n\\footcite{e} \\parencites{f}{g} \\cite{h}\n"
@@ -402,7 +421,155 @@ fn citation_commands_follow_the_package() {
         CitationStandard::Apa7,
         false,
         &[],
+        &[],
     )
     .unwrap_or_else(|e| panic!("{e}"));
     assert!(back.summary.contains("In the files it includes"));
+}
+
+fn with_outside(
+    text: &str,
+    biblatex: bool,
+    outside: &[(&str, &str)],
+) -> Result<Switched, RefError> {
+    let outside: Vec<(String, String)> = outside
+        .iter()
+        .map(|(n, t)| ((*n).to_owned(), (*t).to_owned()))
+        .collect();
+    let to = CitationStandard::Ieee;
+    switch_standard(text, DocLanguage::Latex, to, biblatex, &[], &outside)
+}
+
+/// references-16: these classes load natbib, and a second load with options stops LaTeX.
+#[test]
+fn a_class_that_loads_natbib_keeps_it() {
+    let doc = PLAIN.replace("{article}", "{elsarticle}");
+    let out = latex(&doc, CitationStandard::Apa7, false);
+    assert!(!out.contains("{natbib}"), "{out}");
+    assert!(
+        out.contains("\\setcitestyle{authoryear,round}\n\\begin{document}"),
+        "{out}"
+    );
+    let next = latex(&out, CitationStandard::Ieee, false);
+    assert!(
+        next.contains("\\setcitestyle{numbers,square,sort&compress}\n") && !next.contains("round"),
+        "{next}"
+    );
+    assert_eq!(latex(&next, CitationStandard::Ieee, false), next);
+    // biblatex can't be loaded beside natbib
+    let refused = with_outside(&doc, true, &[]).unwrap_err().notice().detail;
+    assert!(refused.contains("elsarticle"), "{refused}");
+    // unless the class is told not to load it
+    let without = PLAIN.replace("{article}", "[natbib=false]{acmart}");
+    assert!(latex(&without, CitationStandard::Apa7, true).contains("{biblatex}"));
+    // a class or style of the project's own may load it only sometimes: loading it bare never clashes
+    let own = PLAIN.replace("{article}", "{thesis}");
+    let class = ("thesis.cls", "\\RequirePackage[round]{natbib}[2009/11/07]");
+    let out = with_outside(&own, false, &[class]).unwrap().text;
+    assert!(
+        out.contains("\\usepackage{natbib}\n\\setcitestyle{numbers,"),
+        "{out}"
+    );
+    assert_eq!(with_outside(&out, false, &[class]).unwrap().text, out);
+}
+
+/// references-16: a second citation package or bibliography beside the one an included file sets up.
+#[test]
+fn a_setup_in_an_included_file_is_said() {
+    let doc = BARE.replace("\\usepackage{graphicx}", "\\input{preamble}");
+    for setup in [
+        "\\usepackage[style=apa]{biblatex}",
+        "\\addbibresource{refs.bib}",
+        "\\bibliography{refs}",
+    ] {
+        for biblatex in [true, false] {
+            let refused = with_outside(&doc, biblatex, &[("preamble.tex", setup)]);
+            let said = refused.unwrap_err().notice().detail;
+            assert!(said.contains("preamble.tex"), "{said}");
+        }
+    }
+    let part = (
+        "preamble.tex",
+        "\\usepackage{amsmath}\n% \\usepackage{natbib}",
+    );
+    assert!(with_outside(&doc, false, &[part]).is_ok());
+
+    let dir = tempfile::tempdir().unwrap();
+    for (name, text) in [
+        (
+            "main.tex",
+            "\\documentclass{thesis}\\usepackage{own,amsmath}\\input{preamble}",
+        ),
+        ("preamble.tex", "\\usepackage{natbib}"),
+        ("thesis.cls", "class"),
+        ("own.sty", "style"),
+    ] {
+        std::fs::write(dir.path().join(name), text).unwrap();
+    }
+    let mut names: Vec<String> = setup_files(dir.path(), "main.tex")
+        .into_iter()
+        .map(|f| f.0)
+        .collect();
+    names.sort();
+    assert_eq!(names, ["own.sty", "preamble.tex", "thesis.cls"]);
+}
+
+/// references-16: a line's options go to every package on it.
+#[test]
+fn a_mixed_line_loses_the_options_of_the_package_taken_out() {
+    let doc = NATBIB.replace("[round]{natbib}", "[round,colorlinks]{natbib,hyperref}");
+    let out = latex(&doc, CitationStandard::Ieee, false);
+    assert!(
+        out.contains("\\usepackage[colorlinks]{hyperref}\n"),
+        "{out}"
+    );
+    let doc = NATBIB.replace("[round]{natbib}", "[round]{natbib,hyperref}");
+    let out = latex(&doc, CitationStandard::Ieee, true);
+    assert!(out.contains("\\usepackage{hyperref}\n"), "{out}");
+}
+
+/// Every switched document compiles, for the classes TeX Live has that load natbib. Needs `pdflatex`:
+/// `cargo test --workspace --lib switched_documents_compile -- --ignored`.
+#[test]
+#[ignore = "needs TeX Live"]
+fn switched_documents_compile() {
+    let bib = "@article{knuth,author={Knuth, Donald},title={On things},journal={J},year={1984},volume={1},pages={1--2}}";
+    for class in [
+        "elsarticle",
+        "acmart",
+        "revtex4-1",
+        "revtex4-2",
+        "aastex701",
+        "asmeconf",
+        "article",
+    ] {
+        for to in [CitationStandard::Apa7, CitationStandard::Ieee] {
+            let dir = tempfile::tempdir().unwrap();
+            let doc = PLAIN.replace("{article}", &format!("{{{class}}}"));
+            // Nature first, so a setup the switch made is switched again
+            let once = latex(&doc, CitationStandard::Nature, false);
+            std::fs::write(dir.path().join("main.tex"), latex(&once, to, false)).unwrap();
+            std::fs::write(dir.path().join("refs.bib"), bib).unwrap();
+            for program in ["pdflatex", "bibtex", "pdflatex", "pdflatex"] {
+                let mut command = std::process::Command::new(program);
+                if program == "pdflatex" {
+                    command.arg("-interaction=nonstopmode");
+                }
+                let out = command
+                    .arg("main")
+                    .current_dir(dir.path())
+                    .output()
+                    .unwrap();
+                let said = String::from_utf8_lossy(&out.stdout);
+                let wrong: Vec<&str> = said
+                    .lines()
+                    .filter(|l| l.starts_with('!') || l.contains("Illegal, another"))
+                    .collect();
+                assert!(wrong.is_empty(), "{class} {to:?} {program}: {wrong:?}");
+            }
+            assert!(dir.path().join("main.pdf").is_file(), "{class} {to:?}");
+        }
+    }
+    let fixed = PLAIN.replace("{article}", "{jmlr}");
+    assert!(with_outside(&fixed, false, &[]).is_err());
 }

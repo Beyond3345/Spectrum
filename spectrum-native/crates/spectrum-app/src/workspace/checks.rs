@@ -30,7 +30,7 @@ use spectrum_ui::{show_action, tr, tr_fill};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 /// Typing pauses this long before the spelling and grammar checks run.
 const CHECK_PAUSE: Duration = Duration::from_millis(350);
@@ -150,6 +150,9 @@ pub(super) fn suggestions(
     })
 }
 
+/// A downloaded dictionary; of one that isn't here or didn't open, when its folder last changed.
+type Opened = Result<Arc<Mutex<DownloadedSpeller>>, Option<SystemTime>>;
+
 /// The spelling and grammar checkers, loaded once per run and again for another English.
 pub(super) struct Checkers {
     /// `None` when the dictionaries aren't found.
@@ -157,8 +160,8 @@ pub(super) struct Checkers {
     pub grammar: GrammarChecker,
     /// Which listed language each paragraph is in (session 5d).
     detector: Detector,
-    /// Downloaded dictionaries, opened when first needed (`None`: broken).
-    others: Mutex<HashMap<String, Option<Arc<Mutex<DownloadedSpeller>>>>>,
+    /// Downloaded dictionaries, opened when first needed.
+    others: Mutex<HashMap<String, Opened>>,
     data_dir: Option<PathBuf>,
 }
 
@@ -789,6 +792,24 @@ mod tests {
             .unwrap()
             .suggest("col·leggi");
         assert_eq!(offered, ["col·legi"]);
+
+        // checkers-18: a dictionary that didn't open isn't opened again for every word, only once it is replaced
+        let folder = downloads_dir(data.path()).join("de");
+        let good = std::fs::read(folder.join("dictionary.aff")).unwrap();
+        checkers.others.lock().unwrap().clear();
+        std::fs::remove_file(folder.join("dictionary.aff")).unwrap();
+        std::fs::create_dir(folder.join("dictionary.aff")).unwrap();
+        assert!(checkers.other("de").is_none());
+        assert!(
+            checkers.others.lock().unwrap().contains_key("de"),
+            "remembered"
+        );
+        std::fs::remove_dir(folder.join("dictionary.aff")).unwrap();
+        std::fs::write(folder.join("dictionary.aff"), good).unwrap();
+        assert!(checkers.other("de").is_some());
+        // nor is one that isn't downloaded looked for in its folder again
+        assert!(checkers.other("fr").is_none());
+        assert!(checkers.others.lock().unwrap().contains_key("fr"));
     }
 
     #[test]

@@ -645,7 +645,7 @@ fn submission_readiness() {
 
 #[test]
 fn texlab_adds_what_the_scan_missed_and_gaps_say_compile_first() {
-    let later = format!("{METHOD}Again \\ref{{sec:nowhere}} and \\subref{{sec:later}}.\n");
+    let later = format!("{METHOD}Again \\ref{{sec:nowhere}} and \\fullref{{sec:later}}.\n");
     let mut i = paper(false, false);
     i.files[1].1 = Some(later.clone());
     let line = 4;
@@ -754,4 +754,97 @@ fn markdown_and_typst_run_their_subsets() {
         "Can’t find the image “figs/a.png”",
         "main.typ:3",
     );
+}
+
+fn record(file: &str, key: &str, kind: &str, fields: &[&str]) -> BibRecord {
+    BibRecord {
+        file: file.into(),
+        line: 1,
+        key: key.into(),
+        kind: kind.into(),
+        fields: fields.iter().map(|f| (*f).to_owned()).collect(),
+        doi: String::new(),
+        title: String::new(),
+        duplicate_of: None,
+    }
+}
+
+/// references-15: a template holds the bibliography, and keys are in Chinese.
+#[test]
+fn typst_keys_are_found_with_no_bibliography_named_and_in_chinese() {
+    let typ = "#import \"template.typ\": paper\n#show: paper.with(bib: \"refs.bib\")\n@王2020 與見@knuth84。另見@王2020。mail a@knuth.com\n= 緒論 <緒論>\n見@緒論，@不在\n";
+    let mut i = input(&[("main.typ", Some(typ)), ("refs.bib", Some(""))]);
+    i.doc = "main.typ".into();
+    i.bib = Some(vec![
+        record("refs.bib", "王2020", "misc", &[]),
+        record("refs.bib", "knuth84", "misc", &[]),
+    ]);
+    let found = brief(&run_review(&i), Group::References);
+    assert_eq!(found.len(), 1, "{found:#?}");
+    assert!(found[0].1.contains("“不在”"), "{found:#?}");
+    // pandoc's keys may be Chinese too
+    let md = "如 [@王2020；@knuth84] 與 @knuth84，見 @不在。\n";
+    let mut i = input(&[("paper.md", Some(md)), ("refs.bib", Some(""))]);
+    i.doc = "paper.md".into();
+    i.bib = Some(vec![
+        record("refs.bib", "王2020", "misc", &[]),
+        record("refs.bib", "knuth84", "misc", &[]),
+    ]);
+    let found = brief(&run_review(&i), Group::References);
+    assert_eq!(found.len(), 1, "{found:#?}");
+    assert!(found[0].1.contains("“不在”"), "{found:#?}");
+}
+
+/// references-27
+#[test]
+fn every_way_to_refer_counts_and_a_crossref_brings_its_fields() {
+    let tex = r"\documentclass{article}\begin{document}
+\hyperref[fig:a]{the figure}, \crefrange{fig:b}{fig:c}, \subref{fig:d}
+\cites(see)[1]{one}[2]{two, three}{four} \textcites{five}{six} text {seven}
+\begin{figure}\caption{A}\label{fig:a}\end{figure}
+\begin{figure}\caption{B}\label{fig:b}\end{figure}
+\begin{figure}\caption{C}\label{fig:c}\end{figure}
+\begin{figure}\caption{D}\label{fig:d}\end{figure}
+\bibliography{refs}\end{document}";
+    let mut i = input(&[("main.tex", Some(tex)), ("refs.bib", Some(""))]);
+    let mut bib: Vec<BibRecord> = ["one", "two", "three", "four", "five"]
+        .iter()
+        .map(|k| record("refs.bib", k, "misc", &[]))
+        .collect();
+    bib.push(record(
+        "refs.bib",
+        "six",
+        "inproceedings",
+        &["author", "title", "crossref"],
+    ));
+    i.bib = Some(bib.clone());
+    assert_eq!(brief(&run_review(&i), Group::References), []);
+    // what the parent can't give is still asked for, and xdata may give anything
+    bib[5] = record("refs.bib", "six", "inproceedings", &["author", "crossref"]);
+    bib[4] = record("refs.bib", "five", "article", &["xdata"]);
+    i.bib = Some(bib);
+    let found = brief(&run_review(&i), Group::References);
+    assert_eq!(found.len(), 1, "{found:#?}");
+    assert_eq!(found[0].1, "The inproceedings entry “six” has no title");
+}
+
+/// references-28
+#[test]
+fn a_dismissed_check_comes_back_when_it_changes() {
+    let row = |file: &str, status| {
+        let entry = &crate::bibtex::parse_bib_entries("@misc{a, title={T}}")[0];
+        CheckRow {
+            status,
+            ..check::row(entry, file, 1, status)
+        }
+    };
+    let ids: HashSet<String> = [
+        row("a.bib", CheckStatus::Differs),
+        row("a.bib", CheckStatus::Retracted),
+        row("b.bib", CheckStatus::Differs),
+    ]
+    .iter()
+    .map(exist_id)
+    .collect();
+    assert_eq!(ids.len(), 3);
 }

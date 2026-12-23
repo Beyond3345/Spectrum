@@ -7,6 +7,8 @@ use crate::error::RefError;
 use crate::http::{Http, USER_AGENT};
 use crate::text::squash;
 use crate::xml::{Node, parse};
+use spectrum_core::notice_fill;
+use spectrum_core::notices::references::Key as K;
 
 /// Words a search leaves out: arXiv finds nothing for one when every word must match.
 pub(crate) const STOPWORDS: &[&str] = &[
@@ -135,11 +137,11 @@ pub async fn search_arxiv(
         .timeout(std::time::Duration::from_secs(30))
         .send()
         .await
-        .map_err(|_| RefError::Lookup("Couldn’t reach arXiv.".into()))?;
+        .map_err(|_| RefError::Lookup(notice_fill(K::HostUnreachable, &[("host", &"arXiv")])))?;
     if !res.status().is_success() {
-        return Err(RefError::Lookup(format!(
-            "arXiv search failed: {}",
-            res.status().as_u16()
+        return Err(RefError::Lookup(notice_fill(
+            K::ArxivSearchHttp,
+            &[("status", &res.status().as_u16())],
         )));
     }
     let xml = res.text().await.unwrap_or_default();
