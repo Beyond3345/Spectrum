@@ -4,6 +4,7 @@
 
 use std::time::SystemTime;
 
+use gpui_kit::base::ElementExt as _;
 use gpui_kit::{
     AnyElement, App, ClipboardItem, Context, FontWeight, Hsla, IntoElement, KeyDownEvent,
     ParentElement, Render, Styled, Window, div, prelude::*, px,
@@ -16,7 +17,8 @@ use spectrum_theme::{SidebarTab, SpectrumTheme, ToolbarSlot};
 use spectrum_ui::input::Input;
 use spectrum_ui::menu::PopupMenuItem;
 use spectrum_ui::{
-    IconButton, PillButton, SpectrumIcon, card, icon, icon_menu_button, locale, tr, tr_fill,
+    IconButton, PillButton, SpectrumIcon, card, fit_hint, icon, icon_menu_button, locale, tr,
+    tr_fill,
 };
 
 use super::sources::chip;
@@ -189,7 +191,14 @@ impl ResearchPanel {
             .flex()
             .flex_col()
             .gap(px(8.))
-            .child(field(&self.question, theme).debug_selector(|| "research-question".into()))
+            .child(
+                field(&self.question, theme)
+                    .on_prepaint(fit_hint(
+                        &self.question,
+                        tr(cx, R::ResearchQuestionPlaceholder),
+                    ))
+                    .debug_selector(|| "research-question".into()),
+            )
             .child(
                 div()
                     .debug_selector(|| "research-sources".into())
@@ -376,13 +385,15 @@ impl ResearchPanel {
             .child(
                 div()
                     .flex()
+                    // where a long word has no room beside it, + Cite goes below the title
+                    .flex_wrap()
                     .items_start()
                     .gap(px(8.))
                     .child(
                         div()
                             .id(("result-title", ix))
                             .flex_1()
-                            .min_w_0()
+                            .min_w(px(110.))
                             .text_size(px(11.5))
                             .font_weight(FontWeight::BOLD)
                             .text_color(theme.text)
@@ -1070,26 +1081,44 @@ impl ResearchPanel {
                                         })),
                                 )
                             })
-                            .child(div().flex_1())
                             .child(
-                                IconButton::plain(("claim-todo", ix), SpectrumIcon::Todo, theme)
-                                    .compact()
-                                    .tooltip(tr(cx, R::ResearchAddTodo))
-                                    .on_click(cx.listener(move |_, _, _, cx| {
-                                        cx.emit(ResearchEvent::AddTodo {
-                                            text: todo.clone(),
-                                            file: todo_file.clone(),
-                                            line,
-                                        });
-                                    })),
-                            )
-                            .child(
-                                IconButton::plain(("claim-delete", ix), SpectrumIcon::Trash, theme)
-                                    .compact()
-                                    .tooltip(tr(cx, R::ResearchDelete))
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.delete_claim(&id, cx);
-                                    })),
+                                div()
+                                    .ml_auto()
+                                    .flex_none()
+                                    .flex()
+                                    .gap(px(8.))
+                                    .child(
+                                        IconButton::plain(
+                                            ("claim-todo", ix),
+                                            SpectrumIcon::Todo,
+                                            theme,
+                                        )
+                                        .compact()
+                                        .tooltip(tr(cx, R::ResearchAddTodo))
+                                        .on_click(
+                                            cx.listener(move |_, _, _, cx| {
+                                                cx.emit(ResearchEvent::AddTodo {
+                                                    text: todo.clone(),
+                                                    file: todo_file.clone(),
+                                                    line,
+                                                });
+                                            }),
+                                        ),
+                                    )
+                                    .child(
+                                        IconButton::plain(
+                                            ("claim-delete", ix),
+                                            SpectrumIcon::Trash,
+                                            theme,
+                                        )
+                                        .compact()
+                                        .tooltip(tr(cx, R::ResearchDelete))
+                                        .on_click(
+                                            cx.listener(move |this, _, _, cx| {
+                                                this.delete_claim(&id, cx);
+                                            }),
+                                        ),
+                                    ),
                             ),
                     )
             });

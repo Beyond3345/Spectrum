@@ -574,7 +574,8 @@ impl TableTool {
                     .flex_wrap()
                     .justify_center()
                     .items_center()
-                    .gap(px(2.))
+                    .gap(px(1.))
+                    .px(px(3.))
                     .text_size(px(9.5))
                     .text_color(theme.text_secondary)
                     .when(c > 0, |d| d.border_l_1().border_color(theme.border))
@@ -588,7 +589,7 @@ impl TableTool {
                         let (colour, text) = if *letter == "S" {
                             (theme.green, theme.green_text())
                         } else {
-                            (tint, tint)
+                            (tint, theme.words(tint, tint.opacity(0.16)))
                         };
                         let shown = match *letter {
                             "S" if on => "S (siunitx)".to_owned(),
@@ -600,7 +601,7 @@ impl TableTool {
                         div()
                             .id(("align", c * 10 + k))
                             .debug_selector(|| selector)
-                            .px(px(3.))
+                            .px(px(2.5))
                             .rounded(px(4.))
                             .cursor_pointer()
                             .when(on, |d| {
@@ -654,7 +655,8 @@ impl TableTool {
                         .flex_shrink(1.)
                         .min_w(px(48.))
                         .h(px(30.))
-                        .px(px(6.))
+                        // the field keeps its own room at the sides
+                        .px(px(1.))
                         .flex()
                         .items_center()
                         .text_size(px(11.))

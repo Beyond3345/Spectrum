@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+use gpui_kit::base::ElementExt as _;
 use gpui_kit::{
     AnyElement, App, Context, IntoElement, ParentElement, SharedString, Styled, Window, div, px,
 };
@@ -11,7 +12,7 @@ use spectrum_ai::mcp::{McpServer, NewServer};
 use spectrum_i18n::settings::Key as S;
 use spectrum_theme::SpectrumTheme;
 use spectrum_ui::input::Input;
-use spectrum_ui::{PillButton, field_box, setting_row, toggle, tr, tr_fill};
+use spectrum_ui::{PillButton, field_box, fit_hint, setting_row, toggle, tr, tr_fill};
 
 use super::mcp::{Listed, McpChange, allow, hint};
 use super::mcp_check::{self, CheckState};
@@ -321,13 +322,10 @@ impl SettingsView {
             let change = McpChange::Variables(n.clone(), BTreeMap::from([(var, Some(value))]));
             this.mcp_change(change, false, window, cx);
         }));
-        let mut out = div().flex().flex_col().child(setting_row(
-            theme,
-            tr(cx, S::EnvVars),
-            help,
-            false,
-            div(),
-        ));
+        let mut out = div()
+            .flex()
+            .flex_col()
+            .child(setting_row(theme, tr(cx, S::EnvVars), help, false, div()).border_b_0());
         out = out.child(
             div().px(px(8.)).pb(px(6.)).child(
                 div()
@@ -347,7 +345,7 @@ impl SettingsView {
                     .px(px(8.))
                     .pb(px(6.))
                     .text_size(px(11.))
-                    .text_color(theme.red)
+                    .text_color(theme.red_text())
                     .child(tr_fill(cx, S::VarsWhy, &[("why", why)])),
             );
         }
@@ -416,13 +414,16 @@ impl SettingsView {
         div()
             .flex()
             .flex_col()
-            .child(setting_row(
-                theme,
-                tr(cx, S::AddServer),
-                tr(cx, S::AddServerHelp),
-                false,
-                div(),
-            ))
+            .child(
+                setting_row(
+                    theme,
+                    tr(cx, S::AddServer),
+                    tr(cx, S::AddServerHelp),
+                    false,
+                    div(),
+                )
+                .border_b_0(),
+            )
             .child(
                 div()
                     .px(px(8.))
@@ -431,12 +432,20 @@ impl SettingsView {
                     .items_center()
                     .gap(px(6.))
                     .child(field_box(theme, 120.).child(Input::new(&name).appearance(false)))
-                    .child(field_box(theme, 280.).child(Input::new(&command).appearance(false)))
-                    .children(
-                        hosts.map(|h| {
-                            field_box(theme, 220.).child(Input::new(&h).appearance(false))
-                        }),
+                    .child(
+                        field_box(theme, 280.)
+                            .on_prepaint(fit_hint(&command, tr(cx, S::McpCommandHint)))
+                            .child(
+                                Input::new(&command)
+                                    .appearance(false)
+                                    .aria_label(tr(cx, S::McpCommandHint)),
+                            ),
                     )
+                    .children(hosts.map(|h| {
+                        field_box(theme, 220.)
+                            .on_prepaint(fit_hint(&h, hosts_hint))
+                            .child(Input::new(&h).appearance(false).aria_label(hosts_hint))
+                    }))
                     .child(add),
             )
             .child(div().px(px(8.)).py(px(8.)).child(hint(footer, theme)))

@@ -142,6 +142,28 @@ fn mark_image(ink: gpui_kit::Hsla, cx: &App) -> Option<Arc<Image>> {
     )))
 }
 
+/// The open file in the title bar. With less than 56 px it wraps under the row, out of sight: "…" or "m…" says
+/// nothing.
+fn file_name(file: String) -> impl IntoElement {
+    div()
+        .min_w_0()
+        .h(px(18.))
+        .line_height(px(18.))
+        .pr(px(8.))
+        .overflow_hidden()
+        .flex()
+        .flex_wrap()
+        .child(div().flex_none().w(px(1.)).h_full())
+        .child(
+            div()
+                .flex_grow(1.)
+                .flex_basis(px(56.))
+                .min_w_0()
+                .truncate()
+                .child(file),
+        )
+}
+
 impl WorkspaceView {
     /// The mark beside "Spectrum": pastel bars in Spectrum style, one colour in Simple.
     fn mark(&self, theme: &SpectrumTheme) -> AnyElement {
@@ -195,7 +217,7 @@ impl WorkspaceView {
             )
             .child("—")
             .child(self.switcher_button(theme, cx))
-            .child(div().min_w_0().truncate().child(file));
+            .child(file_name(file));
         let pill = PalettePill::new("palette-pill", tr(cx, K::SearchPill))
             .keys(shortcut_label(
                 &ShowCommandPalette,
