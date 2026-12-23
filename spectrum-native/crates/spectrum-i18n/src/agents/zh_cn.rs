@@ -438,6 +438,9 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::SourceApp => "在 {app} App 中找到",
         Key::SourceFoundAuto => "自动找到",
         Key::SourceFoundIn => "在 {place} 中找到",
+        Key::PlannedWorkBuddy => {
+            "WorkBuddy 需要已注册的应用密钥，但桌面应用不能存放这种密钥，因此会在之后的版本通过它的官方平台连接，并支持远程使用。"
+        }
         Key::ChipPlanned => "规划中",
         Key::ChipUnavailable => "无法使用",
         Key::ChipNotInstalled => "未安装",

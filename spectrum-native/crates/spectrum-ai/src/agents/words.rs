@@ -167,15 +167,21 @@ fn app_without_agent(a: &AgentEntry, locale: Locale) -> String {
     )
 }
 
+/// Why this agent can't be used here, for its card.
+pub fn unavailable(p: &Profile, locale: Locale) -> Option<String> {
+    if p.planned.is_some() {
+        // WorkBuddy is the one planned agent
+        return Some(T::PlannedWorkBuddy.text(locale).to_owned());
+    }
+    p.unavailable().map(str::to_owned)
+}
+
 /// The closed card's one line.
 #[allow(clippy::too_many_lines)]
 pub fn status_line(a: &AgentEntry, locale: Locale) -> String {
     let p = a.profile;
-    if let Some(planned) = p.planned {
-        return first_sentence(planned.trim_start_matches("Planned. "));
-    }
-    if let Some(why) = p.unavailable() {
-        return first_sentence(why);
+    if let Some(why) = unavailable(p, locale) {
+        return first_sentence(&why);
     }
     let t = |key: T| key.text(locale).to_owned();
     if !a.supported {

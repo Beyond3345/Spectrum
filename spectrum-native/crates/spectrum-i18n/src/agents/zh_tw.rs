@@ -372,7 +372,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::NeedsNotFound => "需要 {name}，但找不到。",
         Key::NotFoundHere => "在這台電腦上找不到。",
         Key::InstalledNeeds => "已安裝 {installed}，需要 {needed}。",
-        Key::InstallAdapterLine => "安裝 ACP 轉接器，即可在這裡使用 {name}。",
+        Key::InstallAdapterLine => "安裝 ACP 配接器，即可在這裡使用 {name}。",
         Key::VersionTested => "版本 {version}，測試時間：{ago}",
         Key::TestedAgo => "測試時間：{ago}",
         Key::SessionOpenedTested => "已開啟工作階段，測試時間：{ago}。尚未設定金鑰或登入資料。",
@@ -388,11 +388,11 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         }
         Key::StepChosenGone => "找不到 {command}。請重新選擇 {name} 的程式，或按「自動尋找」。",
         Key::StepInstallFirst => "請先安裝 {name}。",
-        Key::StepInstallFirstThenAdapter => "請先安裝 {name}，再安裝轉接器。",
+        Key::StepInstallFirstThenAdapter => "請先安裝 {name}，再安裝配接器。",
         Key::StepAppInstallIt => "{line} 請安裝後按「再次檢查」。",
         Key::StepInstallCheck => "請安裝 {name}，然後按「再次檢查」。",
         Key::StepUpdateAdapter => {
-            "這個版本的 Spectrum 使用 {name} 的轉接器 {needed}，而目前安裝的是 {installed}。請更新它，才能在這裡使用 {name}。Spectrum 之後會再測試一次。"
+            "這個版本的 Spectrum 使用 {name} 的配接器 {needed}，而目前安裝的是 {installed}。請更新它，才能在這裡使用 {name}。Spectrum 之後會再測試一次。"
         }
         Key::StepRefusedKey => "{name} 拒絕了已儲存的 {key}。請貼上新的，然後按「儲存金鑰」。",
         Key::StepRefusedLoginCommand => {
@@ -440,11 +440,14 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::SourceApp => "在 {app} App 中找到",
         Key::SourceFoundAuto => "自動找到",
         Key::SourceFoundIn => "在 {place} 中找到",
+        Key::PlannedWorkBuddy => {
+            "WorkBuddy 需要已註冊的應用程式金鑰，但桌面應用程式不能存放這種金鑰，因此會在之後的版本透過它的官方平台連線，並支援遠端使用。"
+        }
         Key::ChipPlanned => "規劃中",
         Key::ChipUnavailable => "無法使用",
         Key::ChipNotInstalled => "未安裝",
         Key::ChipUpdateNeeded => "需要更新",
-        Key::ChipAdapterNeeded => "需要轉接器",
+        Key::ChipAdapterNeeded => "需要配接器",
         Key::ChipReady => "就緒",
         Key::ChipSessionOpened => "已開啟工作階段",
         Key::ChipSignInNeeded => "需要登入",

@@ -451,6 +451,9 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::SourceApp => "Found in the {app} app",
         Key::SourceFoundAuto => "Found automatically",
         Key::SourceFoundIn => "Found in {place}",
+        Key::PlannedWorkBuddy => {
+            "WorkBuddy needs a registered application secret that cannot live in a desktop app, so it will connect through its official platform with remote support in a later release."
+        }
         Key::ChipPlanned => "Planned",
         Key::ChipUnavailable => "Unavailable",
         Key::ChipNotInstalled => "Not installed",

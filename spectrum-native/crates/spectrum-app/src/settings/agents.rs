@@ -87,7 +87,7 @@ pub(crate) fn state_chip(theme: &SpectrumTheme, entry: &AgentEntry, cx: &App) ->
     let (fg, bg) = match tone {
         AgentTone::Good => (theme.green_text(), theme.green_soft),
         AgentTone::Warn => (theme.amber_text(), theme.amber_soft),
-        AgentTone::Bad => (theme.red, theme.red_soft),
+        AgentTone::Bad => (theme.red_text(), theme.red_soft),
         AgentTone::Plain => (theme.text_secondary, theme.bg_hover),
     };
     div()
@@ -578,7 +578,7 @@ impl SettingsView {
         let p = entry.profile;
         let busy = self.state.agents.busy.is_some();
         let mut out = div().flex().flex_col();
-        if let Some(why) = p.unavailable() {
+        if let Some(why) = words::unavailable(p, spectrum_ui::locale(cx)) {
             return out
                 .child(setting_row(
                     theme,

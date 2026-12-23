@@ -742,6 +742,8 @@ crate::area! {
         SourceFoundAuto,
         /// Where the program came from: a folder.
         SourceFoundIn,
+        /// The planned agent's card: why it can't be used yet.
+        PlannedWorkBuddy,
         /// A card's state chip and a group's heading.
         ChipPlanned,
         /// A card's state chip and a group's heading.

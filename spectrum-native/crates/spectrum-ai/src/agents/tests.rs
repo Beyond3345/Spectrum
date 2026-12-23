@@ -754,3 +754,23 @@ done
     let dropped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| drop(session)));
     assert!(dropped.is_ok(), "dropping the session panicked");
 }
+
+/// The planned agent's card is in the UI's language; the protocol's own refusal stays English.
+#[test]
+fn the_planned_agent_says_why_in_every_language() {
+    use spectrum_i18n::Locale;
+    let p = profile("workbuddy").unwrap();
+    let english = words::unavailable(p, Locale::EnAu).unwrap();
+    assert_eq!(p.planned.unwrap(), format!("Planned. {english}"));
+    assert_eq!(
+        super::profiles::PROFILES
+            .iter()
+            .filter(|p| p.planned.is_some())
+            .count(),
+        1
+    );
+    for locale in [Locale::ZhTw, Locale::ZhHk, Locale::ZhCn] {
+        let why = words::unavailable(p, locale).unwrap();
+        assert!(!why.contains("registered"), "{why}");
+    }
+}
