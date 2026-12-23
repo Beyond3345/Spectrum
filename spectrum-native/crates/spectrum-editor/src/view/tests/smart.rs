@@ -24,6 +24,30 @@ fn maths_and_brackets_pair_and_step_over(cx: &mut TestAppContext) {
     assert_eq!(text(&view, cx), "Let $x$ and \\frac{1} \\");
 }
 
+/// editor-07
+#[gpui::test]
+fn every_cursor_steps_over_its_own_closer(cx: &mut TestAppContext) {
+    let (view, cx) = editor("a \nb x", cx);
+    let cursors = |at: &[usize]| {
+        let all = at.iter().map(|p| Selection::cursor(*p)).collect();
+        SelectionSet::new(all, 1)
+    };
+    let two = cursors(&[2, 5]);
+    cx.update(|_, cx| view.update(cx, |v, cx| v.set_selections(two, cx)));
+    // the second cursor is before a letter, where a bracket brings no closer
+    cx.simulate_input("(");
+    assert_eq!(text(&view, cx), "a ()\nb (x");
+    cx.simulate_input("y)");
+    assert_eq!(text(&view, cx), "a (y)\nb (y)x");
+
+    let (view, cx) = editor("a \nb ", cx);
+    let two = cursors(&[2, 5]);
+    cx.update(|_, cx| view.update(cx, |v, cx| v.set_selections(two, cx)));
+    cx.simulate_input("(x)");
+    assert_eq!(text(&view, cx), "a (x)\nb (x)");
+    assert_eq!(spans(&view, cx), [(5, 5), (11, 11)]);
+}
+
 #[gpui::test]
 fn a_selection_is_wrapped(cx: &mut TestAppContext) {
     let (view, cx) = editor("x^2 here", cx);

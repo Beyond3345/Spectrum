@@ -20,7 +20,7 @@ pub(crate) struct Typed {
 }
 
 impl Typed {
-    fn insert(at: usize, text: impl Into<String>, cursor_after: usize) -> Self {
+    pub(crate) fn insert(at: usize, text: impl Into<String>, cursor_after: usize) -> Self {
         Self {
             range: at..at,
             text: text.into(),

@@ -439,13 +439,13 @@ impl EditorView {
             self.selections = selections;
             cx.emit(EditorEvent::SelectionsChanged);
         }
-        // a closer is stepped over only while the cursor stays on its line, as in CodeMirror
+        // a closer is stepped over only while a cursor stays on its line, as in CodeMirror
         if !self.closed_brackets.is_empty() {
             let buffer = self.document.read(cx).buffer();
-            let line =
-                buffer.line_range(buffer.offset_to_point(self.selections.primary().head).line);
+            let line_of = |at: usize| buffer.offset_to_point(at.min(buffer.len())).line;
+            let lines: Vec<_> = self.selections.iter().map(|s| line_of(s.head)).collect();
             self.closed_brackets
-                .retain(|at| line.start <= *at && *at <= line.end);
+                .retain(|at| lines.contains(&line_of(*at)));
         }
         self.reveal_cursors(cx);
         self.completion_follows_cursor(cx);

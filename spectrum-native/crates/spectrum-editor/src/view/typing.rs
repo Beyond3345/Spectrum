@@ -132,15 +132,23 @@ impl EditorView {
             return;
         }
         let buffer = self.document.read(cx).buffer();
-        let brackets: Option<Vec<(Typed, Option<usize>)>> = self
+        let brackets: Vec<Option<(Typed, Option<usize>)>> = self
             .selections
             .iter()
             .map(|s| bracket_input(language, buffer, s.head, text, &self.closed_brackets))
             .collect();
-        let Some(brackets) = brackets else {
+        if brackets.iter().all(Option::is_none) {
             self.type_text(text, cx);
             return;
-        };
+        }
+        // each cursor for itself: one steps over its closer where another only types the letter
+        let brackets: Vec<(Typed, Option<usize>)> = brackets
+            .into_iter()
+            .zip(&self.selections)
+            .map(|(typed, s)| {
+                typed.unwrap_or_else(|| (Typed::insert(s.head, text.to_owned(), text.len()), None))
+            })
+            .collect();
         // where the closers land once every earlier cursor's pair is in
         let mut shift = 0;
         let mut added = Vec::new();
