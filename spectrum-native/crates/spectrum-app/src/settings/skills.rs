@@ -81,6 +81,20 @@ fn card(theme: &SpectrumTheme) -> gpui_kit::Div {
         .border_color(theme.border)
 }
 
+/// A group of `spectrum_ai`'s `SKILL_GROUPS` in the UI's language.
+fn group_name(group: &str, cx: &App) -> &'static str {
+    tr(
+        cx,
+        match group {
+            "Research" => S::SkGroupResearch,
+            "Review" => S::SkGroupReview,
+            "Submission" => S::SkGroupSubmission,
+            "Your skills" => S::SkGroupYours,
+            _ => S::SkGroupWriting,
+        },
+    )
+}
+
 impl SettingsView {
     /// The open project, whose own skill choices Settings can change (the shell sets it).
     pub fn set_project(&mut self, project: Option<PathBuf>, cx: &mut Context<Self>) {
@@ -510,7 +524,7 @@ impl SettingsView {
                     );
                 }
                 for (group, skills) in groups {
-                    out = out.child(setting_heading(theme, group.to_uppercase()));
+                    out = out.child(setting_heading(theme, group_name(group, cx).to_uppercase()));
                     for skill in skills {
                         out = out.child(self.skill_card(skill, in_project, theme, cx));
                     }
