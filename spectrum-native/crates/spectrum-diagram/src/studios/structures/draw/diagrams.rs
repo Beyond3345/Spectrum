@@ -7,7 +7,7 @@ use super::{
 };
 use crate::studios::kit::labels::{Anchor, Label};
 use crate::studios::kit::{P, js_hypot};
-use crate::studios::structures::model::{Member, forward, sign};
+use crate::studios::structures::model::{Deflections, Member, forward, sign};
 use crate::studios::structures::solve::{
     Piece, displacement_at, eval_poly, extremes_inside, forces_at, roots_inside,
 };
@@ -332,6 +332,21 @@ impl Builder<'_> {
         }
     }
 
+    /// The unit the deflections are labelled in; `None` where the drawing doesn't say enough of its
+    /// stiffnesses for a value.
+    fn deflection_unit(&self) -> Option<String> {
+        let mut si = self.si.borrow_mut();
+        let length = si.unit(self.length_unit());
+        match self.model.deflections() {
+            Deflections::True => Some(length),
+            Deflections::PerEi => {
+                let force = si.unit(self.force_unit());
+                Some(format!("{force}\\,{length}$^3/EI$"))
+            }
+            Deflections::Unknown => None,
+        }
+    }
+
     /// A horizontal beam's diagrams, stacked under it on the same scale.
     pub(super) fn beam_diagrams(&self, above: &[Item]) -> Vec<Block> {
         let xs: Vec<f64> = self
@@ -397,6 +412,7 @@ impl Builder<'_> {
                     Ink::Member,
                 ));
             }
+            let unit = self.deflection_unit();
             let mut labels = Vec::new();
             for (m, curve) in self.all.iter().zip(&curves) {
                 let Some(peak) = curve
@@ -411,14 +427,17 @@ impl Builder<'_> {
                 }
                 let d = P::new(0., sign(peak.1));
                 let at = P::new(on_axis(m, peak.0).x, peak.1 * h);
+                if unit.is_none() {
+                    continue;
+                }
                 let tex = self.si.borrow_mut().num(&self.fmt(peak.1));
                 labels.push(optional(at.plus(d.times(0.08)), tex, d, at));
             }
             items.extend(declutter(labels));
-            let unit_tex = self.si.borrow_mut().unit(self.length_unit());
+            let unit = unit.map_or_else(String::new, |unit| format!(" ({unit})"));
             items.push(Item::text(
                 P::new(min_x - 0.25, 0.),
-                format!("$\\delta$ ({unit_tex})"),
+                format!("$\\delta${unit}"),
                 Anchor::East,
             ));
             let e = extent_of(&items);
@@ -554,22 +573,25 @@ impl Builder<'_> {
         }
         // a truss's EA is relative, so its deflections are to scale only against each other:
         // its values aren't labelled
-        let true_deflections = self.all.iter().any(|m| !m.bar);
+        let value = self
+            .deflection_unit()
+            .filter(|_| self.all.iter().any(|m| !m.bar))
+            .map(|unit| match self.model.deflections() {
+                Deflections::PerEi => {
+                    let size = self.si.borrow_mut().num(&self.fmt(size));
+                    format!("$\\delta_{{\\max}} = {}$\\,{unit}", size.trim_matches('$'))
+                }
+                _ => self.equals("\\delta_{\\max}", size, self.length_unit()),
+            });
         if let Some(owner) = owner
             && size > 0.
             && h != 0.
             && !h.is_nan()
-            && true_deflections
+            && let Some(value) = value
         {
             let peak = place(self.all[owner], largest);
             let d = unit(largest.1);
-            items.push(Item::label(
-                peak.plus(d.times(0.08)),
-                self.equals("\\delta_{\\max}", size, self.length_unit()),
-                d,
-                peak,
-                None,
-            ));
+            items.push(Item::label(peak.plus(d.times(0.08)), value, d, peak, None));
         }
         let times = match self.style.deflection {
             Some(Deflection::Times(times)) => format!(" ($\\times {}$)", self.fmt(times)),

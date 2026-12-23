@@ -352,10 +352,14 @@ fn slide(model: &Value, part: &str, d: P, grid: f64) -> Option<Value> {
             let along = along
                 .min(length - load.from.max(load.to))
                 .max(-load.from.min(load.to));
-            vec![
-                ("from", Some(json!(within(load.from + along, length)))),
-                ("to", Some(json!(within(load.to + along, length)))),
-            ]
+            // as the drawing has them, which may be the far end first
+            let raw = find(model, part)?;
+            ["from", "to"]
+                .map(|end| {
+                    let was = raw.get(end).and_then(Value::as_f64).unwrap_or(0.);
+                    (end, Some(json!(within(was + along, length))))
+                })
+                .into()
         }
         ModelPart::Dim(dim) => {
             let (a, b) = (read.node(&dim.a)?.at, read.node(&dim.b)?.at);

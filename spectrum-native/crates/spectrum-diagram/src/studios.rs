@@ -21,6 +21,6 @@ pub fn built_in() -> Studios {
         Arc::new(circuits::Circuits::new()),
         Arc::new(structures::Structures),
         Arc::new(maths::Maths),
-        Arc::new(plots::Plots),
+        Arc::new(plots::Plots::default()),
     ])
 }

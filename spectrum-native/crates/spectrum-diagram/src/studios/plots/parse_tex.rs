@@ -290,7 +290,8 @@ fn series(text: &str, index: usize) -> Result<Option<(Series, bool)>, ParseError
         || key("draw") == "none"
         || content.starts_with("fill between")
         || content.ends_with(r"\closedcycle")
-        || (forget && key("samples") == "2")
+        // a tangent or a secant, straight or, on a log axis, sampled
+        || (forget && (key("samples") == "2" || content.contains("{spxf")))
     {
         return Ok(None);
     }

@@ -20,7 +20,7 @@ use spectrum_theme::{SpectrumTheme, editor_font_family};
 use spectrum_ui::color_picker::{ColorPicker, ColorPickerEvent, ColorPickerState};
 use spectrum_ui::i18n::diagram::Key;
 use spectrum_ui::input::{Input, InputEvent, InputState, Sizable as _, Textarea, TextareaState};
-use spectrum_ui::{PillButton, SpectrumIcon, choice_menu, toggle};
+use spectrum_ui::{IconLabel as _, PillButton, SpectrumIcon, choice_menu, toggle};
 
 const PALETTE_WIDTH: f32 = 208.;
 const INSPECTOR_WIDTH: f32 = 196.;
@@ -437,6 +437,7 @@ impl ComposerView {
             .w(px(40.))
             .h(px(16.))
         });
+        let focus = theme.accent;
         div()
             .id(SharedString::from(format!("part-{}", part.tool)))
             .flex()
@@ -453,6 +454,9 @@ impl ComposerView {
             } else {
                 theme.bg_panel
             })
+            .tab_index(0)
+            .aria_button(part.label.clone())
+            .focus_visible(move |s| s.border_color(focus))
             .cursor_pointer()
             .hover(|s| s.border_color(hue))
             .text_size(px(10.5))
@@ -462,10 +466,13 @@ impl ComposerView {
                 div()
                     .w_full()
                     .text_center()
-                    .truncate()
+                    // what tells two parts apart is often the end of the name
+                    .line_clamp(2)
+                    .text_ellipsis()
                     .child(part.label.clone()),
             )
-            .on_click(cx.listener(move |this, _, _, cx| this.pick_tool(&tool, cx)))
+            .tooltip(spectrum_ui::tip(part.label.clone()))
+            .on_click(cx.listener(move |this, _, window, cx| this.pick_tool(&tool, window, cx)))
             .into_any_element()
     }
 
@@ -477,6 +484,7 @@ impl ComposerView {
         theme: &SpectrumTheme,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
+        let focus = theme.accent;
         // more than three side by side have no room for their names
         let columns = u16::try_from(tools.len().clamp(1, 3)).unwrap_or(1);
         div()
@@ -502,7 +510,13 @@ impl ComposerView {
                 div()
                     .id(SharedString::from(format!("tool-{}", tool.id)))
                     .min_w_0()
-                    .py(px(3.))
+                    .py(px(2.))
+                    .border_1()
+                    .border_color(gpui_kit::transparent_black())
+                    .tab_index(0)
+                    .aria_button(label.clone())
+                    .aria_selected(on)
+                    .focus_visible(move |s| s.border_color(focus))
                     .rounded(px(5.))
                     .text_center()
                     .text_size(px(11.))
@@ -512,18 +526,22 @@ impl ComposerView {
                     .when(on, |d| d.bg(theme.bg_panel))
                     .text_color(if on { theme.text } else { theme.text_secondary })
                     .child(label)
-                    .on_click(cx.listener(move |this, _, _, cx| this.pick_tool(&id, cx)))
+                    .on_click(
+                        cx.listener(move |this, _, window, cx| this.pick_tool(&id, window, cx)),
+                    )
             }))
     }
 
+    /// The parts column: none where the tab has no parts and no tools (a gate, a Mohr's circle).
     pub(super) fn palette(
         &self,
         editor: &Editor,
         theme: &SpectrumTheme,
         cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
+    ) -> Option<AnyElement> {
         let panel = div()
             .id("composer-palette")
+            .debug_selector(|| "composer-palette".into())
             .w(px(PALETTE_WIDTH))
             .flex_none()
             .h_full()
@@ -534,19 +552,20 @@ impl ComposerView {
             .border_r_1()
             .border_color(theme.border)
             .bg(theme.bg_app);
-        let (Some(studio), Some(drawing)) = (editor.session.studio(), editor.session.drawing())
-        else {
-            return panel;
-        };
+        let (studio, drawing) = (editor.session.studio()?, editor.session.drawing()?);
+        let tools = studio.tools(editor.studio_tab);
+        let groups = studio.palette(drawing, editor.studio_tab);
+        if tools.is_empty() && groups.is_empty() {
+            return None;
+        }
         let slot = studio.id().slot();
         let hue = theme.toolbar(slot).text;
         // glyphs are drawn in the panel's own colours, whatever the canvas's
         let colours = CanvasColours::new(theme, theme.is_dark(), slot, cx);
         let editable = editor.session.can_draw();
 
-        let switch = self.tool_switch(editor, studio.tools(editor.studio_tab), theme, cx);
+        let switch = (!tools.is_empty()).then(|| self.tool_switch(editor, tools, theme, cx));
 
-        let groups = studio.palette(drawing, editor.studio_tab);
         let query = editor.find.read(cx).value().trim().to_lowercase();
         // the switch and the search stay put; the parts scroll between them and Symbol sets…
         // a plot has no parts to find
@@ -559,7 +578,7 @@ impl ComposerView {
                 .text_size(px(11.5))
                 .child(Input::new(&editor.find).appearance(false))
         });
-        let panel = panel.child(switch).children(find);
+        let panel = panel.children(switch).children(find);
         let mut parts = div()
             .id("composer-palette-parts")
             .flex_1()
@@ -617,7 +636,7 @@ impl ComposerView {
             .any(|f| f.fold == Some(SETS_FOLD));
         let panel = panel.child(parts);
         if editable && has_sets {
-            return panel.child(
+            let panel = panel.child(
                 tag_button(
                     theme,
                     "symbol-sets",
@@ -628,8 +647,9 @@ impl ComposerView {
                 .w_full()
                 .text_center(),
             );
+            return Some(panel.into_any_element());
         }
-        panel
+        Some(panel.into_any_element())
     }
 
     /// Shows the drawing's Style with one of its folds open.
@@ -704,7 +724,7 @@ impl ComposerView {
             let id = command.id.clone();
             tag_button(
                 theme,
-                SharedString::from(format!("command-{}", command.id)),
+                SharedString::from(format!("command-{id}")),
                 label,
                 false,
                 cx.listener(move |this, _, window, cx| {
@@ -712,6 +732,8 @@ impl ComposerView {
                     this.run_command(&id, window, cx);
                 }),
             )
+            // a long one takes a second line
+            .max_w_full()
         });
         // a plot's axes are picked for their fields, and can't go
         let shown = editor.session.studio().zip(editor.session.drawing());
@@ -1126,6 +1148,7 @@ impl ComposerView {
             .text;
         let mut panel = div()
             .id("composer-inspector")
+            .debug_selector(|| "composer-inspector".into())
             .w(px(INSPECTOR_WIDTH))
             .flex_none()
             .h_full()
@@ -1184,7 +1207,11 @@ impl ComposerView {
                     div()
                         .text_size(px(11.5))
                         .text_color(theme.text_tertiary)
-                        .child(t(Key::ClickAPart)),
+                        .child(t(if editor.has_parts() {
+                            Key::ClickAPart
+                        } else {
+                            Key::ClickAPartHere
+                        })),
                 );
             }
         }

@@ -283,3 +283,11 @@ fn sigma_z_and_the_names() {
         "version 5 only with a name of its own"
     );
 }
+
+#[test]
+fn a_typed_stress_keeps_its_figures() {
+    let typed = json!({ "sigmaX": 123_456, "sigmaY": 1234, "tauXY": 0.12345 });
+    let code = code(&json!({}), &typed);
+    assert!(code.contains("(123456, 0.12345)"), "{code}");
+    assert!(code.contains("(1234, -0.12345)"), "{code}");
+}

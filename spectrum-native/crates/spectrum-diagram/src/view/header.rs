@@ -40,7 +40,7 @@ impl Editor {
     fn status(&self) -> &'static str {
         if self.disk != Disk::InStep {
             t(Key::NotSaved)
-        } else if self.session.is_changed() || self.saving {
+        } else if self.session.is_changed() || self.saving.is_some() {
             t(Key::Saving)
         } else {
             t(Key::Saved)
@@ -292,7 +292,7 @@ impl ComposerView {
                     t.paste(clip, w, cx);
                 }))
                 .item(item(t(Key::Duplicate), selected, |t, w, cx| {
-                    let clip = t.editor().and_then(|e| e.session.copy(&e.selection));
+                    let clip = t.editor_mut().and_then(|e| e.session.copy(&e.selection));
                     t.paste(clip, w, cx);
                 }))
                 .item(item(t(Key::DeleteSelection), selected, |t, w, cx| {
@@ -310,8 +310,9 @@ impl ComposerView {
                     cx.emit(ComposerEvent::OpenSettings);
                 }))
                 .item(item(t(Key::NewDiagram), true, |t, w, cx| {
-                    t.flush();
-                    t.show_gallery(w, cx);
+                    if t.flush_or_say(w, cx) {
+                        t.show_gallery(w, cx);
+                    }
                 }))
                 .separator()
                 .item(item(t(Key::DeleteDiagram), true, |t, w, cx| {
@@ -395,6 +396,26 @@ impl ComposerView {
                 ],
             ));
         }
+        let shown = session.studio().zip(session.drawing());
+        if let Some(why) = shown.and_then(|(studio, drawing)| studio.sheets_failed(drawing)) {
+            out.push(banner(
+                theme,
+                true,
+                tf(Key::SymbolsNotDrawn, &[("why", &why)]),
+                vec![button(
+                    "retry-symbols",
+                    t(Key::TryAgain),
+                    |this, _, cx| {
+                        if let Some(studio) = this.editor().and_then(|e| e.session.studio()) {
+                            studio.retry_sheets();
+                        }
+                        this.ask_sheets(cx);
+                        cx.notify();
+                    },
+                    cx,
+                )],
+            ));
+        }
         if !session.drawable() {
             let why = match (session.opened(), editor.parent_studio(), session.language()) {
                 (_, _, DiagramLanguage::Mermaid) => t(Key::MermaidAsText).to_owned(),
@@ -454,6 +475,7 @@ impl ComposerView {
             colours,
             overlay,
         };
+        let focus = theme.accent;
         let weak = cx.entity().downgrade();
         let surface = canvas(
             move |bounds, _, cx| {
@@ -461,14 +483,7 @@ impl ComposerView {
                     let Some(editor) = this.editor_mut() else {
                         return;
                     };
-                    if editor.pane == bounds {
-                        return;
-                    }
-                    editor.pane = bounds;
-                    // a drawing opened is fitted to the window once its size is known
-                    if !editor.fitted && bounds.size.width > px(0.) {
-                        editor.fitted = true;
-                        editor.fit();
+                    if editor.pane != bounds && editor.measured(bounds) {
                         let me = cx.entity().downgrade();
                         cx.defer(move |cx| {
                             let _ = me.update(cx, |_, cx| cx.notify());
@@ -488,6 +503,9 @@ impl ComposerView {
             .flex_1()
             .min_h(px(120.))
             .overflow_hidden()
+            .border_1()
+            .border_color(gpui_kit::transparent_black())
+            .focus_visible(move |s| s.border_color(focus))
             .on_action(cx.listener(Self::on_undo))
             .on_action(cx.listener(Self::on_redo))
             .on_action(cx.listener(Self::on_copy))
@@ -497,6 +515,8 @@ impl ComposerView {
             .on_action(cx.listener(Self::on_delete))
             .on_action(cx.listener(Self::on_select_all))
             .on_action(cx.listener(Self::on_cancel))
+            .on_action(cx.listener(Self::on_next_item))
+            .on_action(cx.listener(Self::on_previous_item))
             .on_key_down(cx.listener(Self::canvas_key))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::canvas_down))
             .on_mouse_down(MouseButton::Middle, cx.listener(Self::canvas_down))
@@ -505,11 +525,6 @@ impl ComposerView {
             .on_mouse_up(MouseButton::Middle, cx.listener(Self::canvas_up))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::canvas_up))
             .on_scroll(cx.listener(|this, event, _, cx| this.canvas_scroll(event, cx)))
-            .on_hover(cx.listener(|this, over: &bool, _, _| {
-                if let Some(editor) = this.editor_mut() {
-                    editor.hover = *over;
-                }
-            }))
             .child(surface)
             .child(self.canvas_controls(editor, theme, cx))
     }
@@ -643,7 +658,7 @@ impl ComposerView {
         };
         let mut row = div().flex_1().min_h_0().flex();
         if drawing {
-            row = row.child(self.palette(editor, theme, cx));
+            row = row.children(self.palette(editor, theme, cx));
         }
         row = row.child(
             div()

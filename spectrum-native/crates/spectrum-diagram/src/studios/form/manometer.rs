@@ -313,6 +313,12 @@ pub(crate) fn manometer_drawing(values: &Values, style: &Map<String, Value>) -> 
         gauge(&end.name, dp);
     } else if end.open && !start.open {
         gauge(&start.name, -dp);
+    } else if start.open && end.open && dp.abs() > 1e-6 {
+        // both ends are at the air's pressure, whatever the heights come to
+        lines.push(format!(
+            "Both ends are open, but the columns differ by {}: check the heights",
+            write(dp.abs())
+        ));
     } else {
         lines.push(format!(
             "$P_{{{}}} - P_{{{}}} = $ {}",

@@ -492,6 +492,11 @@ pub(crate) fn run(
                     Shift::Left => Shift::Right,
                     Shift::Right => Shift::Left,
                 });
+                // it bows to the same side of the picture, now the other side of the arrow
+                arrow.bend = arrow.bend.map(|b| match b {
+                    Bend::Left => Bend::Right,
+                    Bend::Right => Bend::Left,
+                });
                 changed = true;
             }
             _ => {}

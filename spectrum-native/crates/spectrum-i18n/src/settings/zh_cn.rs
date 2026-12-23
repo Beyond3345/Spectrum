@@ -217,7 +217,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::CoMinimap => "小地图",
         Key::CoMinimapHelp => "在角落显示整张图的小型概览",
         Key::CoToolKeys => "工具按键",
-        Key::CoToolKeysHelp => "指针位于图上时有效",
+        Key::CoToolKeysHelp => "点击图面或选取零件、工具后有效",
         Key::CoNewDrawings => "新图",
         Key::CoMixSets => "其他包的符号",
         Key::CoMixSetsHelp => "在图中加入“符号集…”按钮，以使用其他种类的符号",

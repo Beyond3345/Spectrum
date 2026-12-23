@@ -3,8 +3,8 @@ use super::eval::{Expression, Variables, domain};
 use super::import::{Separator, delimited, separator_of};
 use super::model::{PlotModel, Series, Source};
 use super::series::{
-    Point, fit_points, histogram, least_squares, points_of, signal_parameters, smooth_through,
-    waveform_points,
+    Point, fit_points, fit_range, histogram, least_squares, line_samples, points_of,
+    signal_parameters, smooth_through, waveform_points,
 };
 
 /// Sampled geometry. A missing coordinate marks a gap in a curve.
@@ -54,17 +54,15 @@ pub fn sample_series(s: &Series, model: &PlotModel) -> Vec<Sample> {
             let Some((intercept, slope)) = least_squares(&points, s.origin) else {
                 return Vec::new();
             };
-            let (lo, hi) = points
-                .iter()
-                .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| {
-                    (lo.min(p.x), hi.max(p.x))
-                });
-            [
+            let (lo, hi) = fit_range(&points, model);
+            let (lo, hi) = (
                 Expression::constant(&s.from).unwrap_or(lo),
                 Expression::constant(&s.to).unwrap_or(hi),
-            ]
-            .map(|x| sample(x, Some(intercept + slope * x)))
-            .into()
+            );
+            abscissae(model, lo, hi, line_samples(model))
+                .into_iter()
+                .map(|x| sample(x, Some(intercept + slope * x)))
+                .collect()
         }
         Source::Signal if matches!(s.signal.as_str(), "sine" | "rectified") => {
             let (amp, period) = signal_parameters(s);
@@ -113,6 +111,15 @@ pub fn sample_series(s: &Series, model: &PlotModel) -> Vec<Sample> {
     }
 }
 
+/// `count` places from `a` to `b`, evenly spaced as the x axis has them.
+pub(crate) fn abscissae(model: &PlotModel, a: f64, b: f64, count: u32) -> Vec<f64> {
+    if model.xmode == "log" && a > 0. && b > 0. {
+        domain(a.ln(), b.ln(), count).map(f64::exp).collect()
+    } else {
+        domain(a, b, count).collect()
+    }
+}
+
 fn curve(s: &Series, model: &PlotModel) -> Vec<Sample> {
     let default = match s.source {
         Source::Polar => "1",
@@ -128,12 +135,8 @@ fn curve(s: &Series, model: &PlotModel) -> Vec<Sample> {
     );
     let count = s.sample_count(100, 10_000);
     if s.source == Source::Function {
-        let abscissae: Box<dyn Iterator<Item = f64>> = if model.xmode == "log" && a > 0. && b > 0. {
-            Box::new(domain(a.ln(), b.ln(), count).map(f64::exp))
-        } else {
-            Box::new(domain(a, b, count))
-        };
-        return abscissae
+        return abscissae(model, a, b, count)
+            .into_iter()
             .map(|x| {
                 sample(
                     x,
@@ -180,7 +183,7 @@ pub(crate) fn data_separator(s: &Series) -> Separator {
         })
 }
 
-fn inline_points(s: &Series) -> Vec<Sample> {
+pub(super) fn inline_points(s: &Series) -> Vec<Sample> {
     let separator = data_separator(s);
     let rows = delimited(&s.inline, separator);
     let Some(head) = rows.first() else {

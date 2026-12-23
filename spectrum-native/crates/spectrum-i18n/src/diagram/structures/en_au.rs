@@ -37,6 +37,7 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::UpAndDown => "up and down",
         Key::ByTurning => "by turning",
         Key::LoadOnNothing => "A load sits on nothing the structure carries, so it is left out.",
+        Key::DeflectionNeedsEi => "Enter EI for every beam to label the deflections.",
         Key::MomentOnHinge => {
             "The moment at {point} has nothing to turn: every member end there is hinged."
         }
@@ -66,7 +67,7 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::JointY => "y ({unit})",
         Key::StartReleased => "Start released",
         Key::EndReleased => "End released",
-        Key::EIRelative => "EI (relative)",
+        Key::EIOf => "EI ({unit})",
         Key::EARelative => "EA (relative)",
         Key::Drawn => "Drawn",
         Key::Straight => "Straight",

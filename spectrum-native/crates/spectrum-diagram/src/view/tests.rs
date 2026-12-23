@@ -461,7 +461,7 @@ fn a_circuit_opens_on_the_canvas_with_its_folds_commands_and_symbol_sets(cx: &mu
     // the wire tool stays for the next wire; the file is saved with what changed
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.pick_tool("wire", cx);
+            view.pick_tool("wire", window, cx);
             let editor = view.editor_mut().unwrap();
             editor.trace = vec![
                 crate::scene::Pt::new(60., 0.),
@@ -579,6 +579,85 @@ fn a_value_typed_in_the_inspector_is_saved_without_return(cx: &mut TestAppContex
     assert!(saved.contains("\\qty{10}{\\kilo\\ohm}"), "{saved}");
     // the value is the picked resistor's alone
     assert_eq!(saved.matches(", a={").count(), 1, "{saved}");
+}
+
+/// The texts of the copies kept beside the ladder.
+fn kept_copies(root: &Path) -> Vec<String> {
+    std::fs::read_dir(root.join("diagrams"))
+        .unwrap()
+        .flatten()
+        .filter(|entry| {
+            entry
+                .file_name()
+                .to_string_lossy()
+                .contains("conflicted copy")
+        })
+        .map(|entry| std::fs::read_to_string(entry.path()).unwrap())
+        .collect()
+}
+
+/// patterns-04: the copy's name is another file's already.
+#[gpui_kit::test]
+fn a_diagram_closed_after_its_file_changed_is_kept_though_the_copys_name_is_taken(
+    cx: &mut TestAppContext,
+) {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("diagrams/ladder.tex");
+    let (view, resistors, cx) = ladder(cx, dir.path());
+    typing_a_value(&view, &resistors[..1], "10", cx);
+    std::fs::write(&file, "changed outside").unwrap();
+    // the names this second and the next ones would give
+    let now = chrono::Local::now();
+    for later in 0..4 {
+        let when = (now + chrono::Duration::seconds(later)).format("%Y-%m-%d %H%M%S");
+        let taken = crate::files::conflict_copy("diagrams/ladder.tex", &when.to_string());
+        std::fs::write(dir.path().join(taken), "someone else's").unwrap();
+    }
+    cx.update(|_, cx| view.update(cx, |v, _| v.flush()));
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "changed outside");
+    let mine = |text: &String| text.contains("a={$10$}");
+    let copies = kept_copies(dir.path());
+    assert_eq!(copies.iter().filter(|c| mine(c)).count(), 1, "{copies:?}");
+    assert_eq!(copies.len(), 5, "none of the others was written over");
+
+    // closing goes through it more than once (quit, then the window): still one copy
+    std::thread::sleep(Duration::from_millis(1100));
+    cx.update(|_, cx| view.update(cx, |v, _| v.flush()));
+    let copies = kept_copies(dir.path());
+    assert_eq!(copies.iter().filter(|c| mine(c)).count(), 1, "{copies:?}");
+}
+
+/// patterns-04: neither the file nor a copy can be written.
+#[cfg(unix)]
+#[gpui_kit::test]
+fn a_diagram_that_cannot_be_kept_says_so_and_stays_open(cx: &mut TestAppContext) {
+    use std::os::unix::fs::PermissionsExt as _;
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("diagrams");
+    let (view, resistors, cx) = ladder(cx, dir.path());
+    typing_a_value(&view, &resistors[..1], "10", cx);
+    std::fs::write(folder.join("ladder.tex"), "changed outside").unwrap();
+    let allow =
+        |mode| std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(mode)).unwrap();
+    allow(0o555);
+    let failed = cx.update(|_, cx| view.update(cx, |v, _| v.flush()));
+    let closes = cx.update(|window, cx| view.update(cx, |v, cx| v.flush_or_say(window, cx)));
+    allow(0o755);
+    let (file, why) = failed.expect("the app's quit hears of it");
+    assert_eq!(file, folder.join("ladder.tex"));
+    assert_ne!(why, "");
+    assert!(!closes, "the window stays");
+    let said = cx.update(|_, cx| cx.global::<spectrum_ui::LastNotice>().0.title.clone());
+    assert_eq!(said, "Couldn’t save ladder.tex");
+    // the banner offers the ways out, and the drawing is still here to save
+    cx.update(|_, cx| {
+        let editor = view.read(cx).editor().unwrap();
+        assert_eq!(editor.disk, super::Disk::ChangedOutside);
+        assert!(editor.session.is_changed());
+    });
+    // once it can be written, closing keeps it
+    assert!(cx.update(|window, cx| view.update(cx, |v, cx| v.flush_or_say(window, cx))));
+    assert_eq!(kept_copies(dir.path()).len(), 1);
 }
 
 /// diagram-a-03: the audit of 3.1.
@@ -1039,4 +1118,293 @@ fn a_flowcharts_colour_is_typed_in_the_inspector(cx: &mut TestAppContext) {
         2,
         "{code}"
     );
+}
+
+/// A starter of the gallery open on the canvas.
+fn starter<'a>(
+    cx: &'a mut TestAppContext,
+    root: &Path,
+    name: &str,
+) -> (Entity<ComposerView>, &'a mut VisualTestContext) {
+    let text = crate::catalogue::starter(name)
+        .and_then(crate::catalogue::Starter::file_text)
+        .unwrap();
+    std::fs::write(root.join("starter.tex"), text).unwrap();
+    let (view, _, cx) = composer(cx, root, Some("starter.tex"));
+    (view, cx)
+}
+
+#[gpui_kit::test]
+fn a_long_choice_keeps_its_chevron_and_a_long_command_stays_in_the_panel(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let (view, cx) = starter(cx, dir.path(), "gate");
+    let long = "Hinge at the top edge (A), stop at the bottom (B)";
+    let panel = cx.debug_bounds("composer-inspector").unwrap();
+    let chevron = cx.debug_bounds("chevron-field-hinge").expect(long);
+    assert!(chevron.right() < panel.right(), "{chevron:?} in {panel:?}");
+    drop(view);
+
+    let (view, cx) = starter(cx, dir.path(), "vector-projections");
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            let editor = view.editor().unwrap();
+            let all: Vec<String> = editor.scene.items.iter().map(|i| i.id.clone()).collect();
+            view.select(&all, cx);
+        });
+    });
+    cx.run_until_parked();
+    let panel = cx.debug_bounds("composer-inspector").unwrap();
+    let button = cx.debug_bounds("command-mirror:x").unwrap();
+    assert!(button.right() < panel.right(), "{button:?} in {panel:?}");
+}
+
+/// Every text on the canvas.
+fn drawn_texts(view: &Entity<ComposerView>, cx: &mut VisualTestContext) -> Vec<String> {
+    use crate::scene::Shape;
+    cx.update(|_, cx| {
+        let items = &view.read(cx).editor().unwrap().scene.items;
+        let shapes = items.iter().flat_map(|item| &item.shapes);
+        let texts = shapes.filter_map(|shape| match shape {
+            Shape::Text { text, .. } => Some(text.clone()),
+            _ => None,
+        });
+        texts.collect()
+    })
+}
+
+#[gpui_kit::test]
+fn a_series_from_a_file_is_drawn_or_the_canvas_says_why_not(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("load.csv"), "time,load\n0,5\n1,6\n7,2\n").unwrap();
+    let (view, cx) = starter(cx, dir.path(), "plot");
+    let id = cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.run_command("add-series", window, cx);
+            view.set_field("kind", &FieldValue::Text("data".into()), window, cx);
+            view.editor().unwrap().selection[0].clone()
+        })
+    });
+    cx.run_until_parked();
+    let none = "No data file chosen".to_owned();
+    assert!(drawn_texts(&view, cx).contains(&none));
+    let set = |field: &'static str, value: &'static str, cx: &mut VisualTestContext| {
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| {
+                view.set_field(field, &FieldValue::Text(value.into()), window, cx);
+            });
+        });
+        cx.run_until_parked();
+    };
+    set("file", "load.csv", cx);
+    set("x", "time", cx);
+    set("y", "load", cx);
+    let texts = drawn_texts(&view, cx);
+    // the axis reaches the file's last x
+    assert!(texts.contains(&"7".to_owned()), "{texts:?}");
+    assert!(!texts.contains(&none), "{texts:?}");
+    let drawn = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| {
+            let items = &view.read(cx).editor().unwrap().scene.items;
+            items.iter().any(|item| item.id == id && item.line)
+        })
+    };
+    assert!(drawn(cx));
+    // the code still reads the file
+    assert!(code_of(&view, cx).contains("load.csv"));
+    // gone from the project, it says so at the next compile
+    std::fs::remove_file(dir.path().join("load.csv")).unwrap();
+    cx.update(|window, cx| view.update(cx, |view, cx| view.compile(window, cx)));
+    cx.run_until_parked();
+    let texts = drawn_texts(&view, cx);
+    let gone = "load.csv isn’t in the project, so it isn’t drawn here";
+    assert!(texts.iter().any(|t| t == gone), "{texts:?}");
+    assert!(!drawn(cx));
+}
+
+#[gpui_kit::test]
+fn a_click_on_a_curve_of_a_group_shows_its_fields_and_its_axes_change_the_code(
+    cx: &mut TestAppContext,
+) {
+    let dir = tempfile::tempdir().unwrap();
+    let group = serde_json::json!({
+        "language": "tikz", "pkg": "pgfplots", "version": 5, "style": {},
+        "model": { "series": [], "panels": [
+            { "series": [{ "id": "s1", "expr": "x" }] },
+            { "series": [{ "id": "s1", "expr": "x^3" }] },
+        ] },
+    });
+    let group = Drawing::from_json(&group.to_string()).unwrap();
+    let text = crate::format::diagram_file_text(&group, "", None);
+    std::fs::write(dir.path().join("g.tex"), text).unwrap();
+    let (view, _, cx) = composer(cx, dir.path(), Some("g.tex"));
+    let curve = cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            let editor = view.editor().unwrap();
+            let curve = editor.scene.items.iter().find(|item| item.line).unwrap();
+            let id = curve.id.clone();
+            view.select(std::slice::from_ref(&id), cx);
+            id
+        })
+    });
+    let fields = cx.update(|_, cx| view.read(cx).editor().unwrap().inspected().unwrap().fields);
+    assert!(fields.iter().any(|f| f.id == "expr"), "{curve}");
+    for (id, field, value) in [("p0-axis", "title", "Mine"), ("p0-axis", "xmin", "-7")] {
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| {
+                view.select(&[id.into()], cx);
+                view.set_field(field, &FieldValue::Text(value.into()), window, cx);
+            });
+        });
+        assert!(code_of(&view, cx).contains(value), "{field}");
+    }
+}
+
+#[gpui_kit::test]
+fn a_symbol_tex_cannot_draw_says_why_and_is_tried_again_when_asked(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let (view, cx) = starter(cx, dir.path(), "common-emitter");
+    let failed = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| {
+            let session = &view.read(cx).editor().unwrap().session;
+            let (studio, drawing) = (session.studio().unwrap(), session.drawing().unwrap());
+            studio.sheets_failed(drawing)
+        })
+    };
+    assert_eq!(failed(cx).as_deref(), Some("No TeX in this test."));
+    // the banner's button asks again
+    let at = cx.debug_bounds("retry-symbols").unwrap().center();
+    cx.simulate_click(at, gpui_kit::Modifiers::default());
+    cx.run_until_parked();
+    assert_eq!(failed(cx).as_deref(), Some("No TeX in this test."));
+    // nothing is asked for until then, so a change doesn't compile them all again
+    let asked = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| {
+            let session = &view.read(cx).editor().unwrap().session;
+            let (studio, drawing) = (session.studio().unwrap(), session.drawing().unwrap());
+            studio.sheets(drawing).len()
+        })
+    };
+    assert_eq!(asked(cx), 0);
+    cx.update(|_, cx| {
+        let session = &view.read(cx).editor().unwrap().session;
+        session.studio().unwrap().retry_sheets();
+    });
+    assert!(asked(cx) > 0);
+}
+
+#[gpui_kit::test]
+fn import_table_lists_the_document_as_it_is_when_the_sheet_opens(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let (view, cx) = starter(cx, dir.path(), "plot");
+    let text = std::rc::Rc::new(std::cell::RefCell::new(String::new()));
+    let open = text.clone();
+    cx.update(|_, cx| {
+        view.update(cx, |view, _| {
+            view.set_open_document(move |_| Some(("notes.md".into(), open.borrow().clone())));
+        });
+    });
+    // typed after the composer opened
+    *text.borrow_mut() = "| Year | Sales |\n| --- | --- |\n| 2021 | 10 |\n".into();
+    cx.update(|_, cx| view.update(cx, ComposerView::open_import_table));
+    cx.run_until_parked();
+    cx.update(|window, cx| view.update(cx, |view, cx| view.apply_import(window, cx)));
+    cx.run_until_parked();
+    assert!(code_of(&view, cx).contains("2021"));
+}
+
+#[gpui_kit::test]
+fn the_canvas_is_used_from_the_keyboard_alone(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("flow.tex"), flowchart()).unwrap();
+    let (view, _, cx) = composer(cx, dir.path(), Some("flow.tex"));
+    let state = |cx: &mut VisualTestContext| {
+        cx.update(|window, cx| {
+            let editor = view.read(cx).editor().unwrap();
+            let on = editor.canvas_focus.is_focused(window);
+            (editor.selection.clone(), editor.scene.items.clone(), on)
+        })
+    };
+    // the drawing has the keys as it opens, with the pointer nowhere near it
+    let (selection, items, on) = state(cx);
+    assert!(on && selection.is_empty());
+    cx.simulate_keystrokes("tab");
+    assert_eq!(state(cx).0, [items[0].id.clone()]);
+    cx.simulate_keystrokes("tab");
+    assert_eq!(state(cx).0, [items[1].id.clone()]);
+    cx.simulate_keystrokes("shift-tab right");
+    let moved = state(cx).1;
+    assert!(moved[0].bounds.x > items[0].bounds.x, "an arrow nudges it");
+    // past the last item the key leaves the drawing
+    for _ in 0..items.len() {
+        cx.simulate_keystrokes("tab");
+    }
+    let (selection, _, on) = state(cx);
+    assert!(!on && selection.is_empty());
+    // Return on a part of the palette, then on the drawing, places it
+    cx.update(|window, cx| {
+        let canvas = view.read(cx).editor().unwrap().canvas_focus.clone();
+        canvas.focus(window, cx);
+        window.focus_prev(cx);
+    });
+    cx.simulate_keystrokes("enter");
+    // a button answers as the key comes up
+    cx.simulate_event(gpui_kit::KeyUpEvent {
+        keystroke: gpui_kit::Keystroke::parse("enter").unwrap(),
+    });
+    let tool = cx.read(|cx| view.read(cx).editor().unwrap().tool.clone());
+    assert!(tool != "select" && state(cx).2, "{tool}");
+    assert_eq!(state(cx).1.len(), items.len());
+    cx.simulate_keystrokes("enter");
+    assert_eq!(state(cx).1.len(), items.len() + 1);
+}
+
+#[gpui_kit::test]
+fn a_save_asked_for_during_another_waits_and_takes_what_is_new(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("diagrams/ladder.tex");
+    let (view, resistors, cx) = ladder(cx, dir.path());
+    let second = cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.select(&resistors[..1], cx);
+            view.run_command("turn", window, cx);
+            // nobody waits for this one
+            drop(view.save(false, window, cx));
+            view.select(&resistors[1..], cx);
+            view.run_command("turn", window, cx);
+            view.save(false, window, cx)
+        })
+    });
+    cx.run_until_parked();
+    assert!(cx.foreground_executor().block_test(second));
+    let session = cx.read(|cx| {
+        let session = view.read(cx).session().unwrap();
+        (session.file_text(), session.is_changed())
+    });
+    assert_eq!(session, (std::fs::read_to_string(&file).unwrap(), false));
+}
+
+#[gpui_kit::test]
+fn a_drawing_without_parts_has_no_parts_column(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let (_view, cx) = starter(cx, dir.path(), "gate");
+    assert!(cx.debug_bounds("composer-inspector").is_some());
+    assert!(cx.debug_bounds("composer-palette").is_none());
+}
+
+#[gpui_kit::test]
+fn a_drawing_still_fitted_stays_so_when_its_pane_changes(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let (view, cx) = starter(cx, dir.path(), "gate");
+    let zoom = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        cx.read(|cx| view.read(cx).editor().unwrap().view.zoom)
+    };
+    let was = zoom(cx);
+    cx.simulate_resize(gpui_kit::size(gpui_kit::px(700.), gpui_kit::px(420.)));
+    assert!(zoom(cx) < was);
+    // a view of the user's own stays theirs
+    cx.update(|_, cx| view.update(cx, |view, cx| view.zoom_by(1.5, cx)));
+    let own = zoom(cx);
+    cx.simulate_resize(gpui_kit::size(gpui_kit::px(1100.), gpui_kit::px(760.)));
+    assert!((zoom(cx) - own).abs() < 1e-6);
 }

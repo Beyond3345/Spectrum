@@ -271,3 +271,129 @@ fn converting_units_keeps_the_answer_of_a_spring_left_at_its_default() {
         "{before:.2} kN became {after:.2} kN"
     );
 }
+
+/// diagram-b-03: BC drawn last, so both its ends slide.
+#[test]
+fn a_member_that_slides_at_both_ends_is_unstable() {
+    let member = |id: &str, a: &str, b: &str| serde_json::json!({ "id": id, "kind": "member", "a": a, "b": b });
+    for (up, way) in [(false, "up and down"), (true, "sideways")] {
+        let at = |s: f64| if up { (0., s) } else { (s, 0.) };
+        let nodes =
+            [("A", 0.), ("B", 2.), ("C", 4.), ("D", 6.)].map(|(id, s)| (id, at(s).0, at(s).1));
+        let mut model = structure(
+            &nodes,
+            &serde_json::json!([
+                member("m1", "A", "B"),
+                member("m2", "C", "D"),
+                member("m3", "B", "C"),
+                { "id": "s1", "kind": "support", "node": "A", "type": "fixed" },
+                { "id": "s2", "kind": "support", "node": "D", "type": "fixed" },
+                { "id": "p1", "kind": "force", "on": { "node": "B" }, "value": 10, "angle": -90 }
+            ]),
+        );
+        for n in [1, 2] {
+            model["nodes"][n]["shear"] = serde_json::json!(true);
+        }
+        let solution = solve(&Model::read(&model));
+        let text = solution.status.text();
+        assert!(
+            matches!(solution.status, Status::Unstable { .. })
+                && text.contains("member BC")
+                && text.contains(way),
+            "{text}"
+        );
+        let code = structure_code(&model, &serde_json::Map::new());
+        assert!(!code.body.contains("NaN"), "{}", code.body);
+        // one end sliding is held by the other
+        model["nodes"][1]["shear"] = serde_json::json!(false);
+        assert!(solve(&Model::read(&model)).status.is_ok());
+    }
+}
+
+/// diagram-b-05
+#[test]
+fn a_joint_dropped_on_its_neighbour_takes_the_members_loads_along() {
+    let model = structure(
+        &[("A", 0., 0.), ("B", 4., 0.), ("C", 4., 0.)],
+        &serde_json::json!([
+            { "id": "m1", "kind": "member", "a": "A", "b": "B" },
+            { "id": "m2", "kind": "member", "a": "B", "b": "C" },
+            { "id": "s1", "kind": "support", "node": "A", "type": "fixed" },
+            { "id": "p1", "kind": "force", "on": { "member": "m2", "at": 0 }, "value": 7, "angle": -90 },
+            { "id": "p2", "kind": "dist", "member": "m2", "from": 0, "to": 0, "w1": 5, "w2": 5, "angle": -90 },
+            { "id": "p3", "kind": "dim", "a": "B", "b": "C", "dir": "h", "offset": -1 },
+            { "id": "p4", "kind": "dim", "a": "A", "b": "B", "dir": "h", "offset": -1 },
+            { "id": "p5", "kind": "force", "on": { "node": "B" }, "value": 3, "angle": -90 }
+        ]),
+    );
+    let after = super::edit::settle_node(&model, "B", 0.1);
+    let ids: Vec<&str> = after["parts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["m1", "s1", "p4", "p5"]);
+    assert_eq!(after["parts"][3]["on"]["node"], "C");
+}
+
+/// diagram-b-06
+#[test]
+fn a_load_typed_far_end_first_is_the_same_load() {
+    let with = |from: f64, to: f64, w1: f64, w2: f64| {
+        let model = structure(
+            &[("A", 0., 0.), ("B", 6., 0.)],
+            &serde_json::json!([
+                { "id": "m1", "kind": "member", "a": "A", "b": "B" },
+                { "id": "s1", "kind": "support", "node": "A", "type": "pin" },
+                { "id": "s2", "kind": "support", "node": "B", "type": "roller" },
+                { "id": "p1", "kind": "dist", "member": "m1", "from": from, "to": to, "w1": w1,
+                    "w2": w2, "angle": -90 }
+            ]),
+        );
+        let solution = solve(&Model::read(&model));
+        assert!(solution.status.is_ok(), "{}", solution.status.text());
+        structure_code(&model, &serde_json::Map::new()).body
+    };
+    assert_eq!(with(4., 2., 3., 6.), with(2., 4., 6., 3.));
+}
+
+/// diagram-b-08
+#[test]
+fn deflections_are_lengths_only_once_ei_is_entered() {
+    let style = serde_json::json!({ "deflection": "fit" });
+    let code = |ei: &[Option<f64>; 2], settle: f64, up: f64| {
+        let model = structure(
+            &[("A", 0., 0.), ("B", 3., 0.), ("C", 6., up)],
+            &serde_json::json!([
+                { "id": "m1", "kind": "member", "a": "A", "b": "B", "EI": ei[0] },
+                { "id": "m2", "kind": "member", "a": "B", "b": "C", "EI": ei[1] },
+                { "id": "s1", "kind": "support", "node": "A", "type": "pin" },
+                { "id": "s2", "kind": "support", "node": "C", "type": "roller", "settle": settle },
+                { "id": "p1", "kind": "force", "on": { "node": "B" }, "value": 10, "angle": -90 }
+            ]),
+        );
+        structure_code(&model, style.as_object().unwrap()).body
+    };
+    // PL³/48EI = 45/EI
+    for up in [0., 3.] {
+        let none = code(&[None, None], 0., up);
+        assert!(none.contains("kN\\,m$^3/EI$"), "{none}");
+        assert!(up > 0. || none.contains("$-45$"), "{none}");
+        let all = code(&[Some(1000.), Some(1000.)], 0., up);
+        assert!(!all.contains("EI"), "{all}");
+        assert!(
+            up > 0. || (all.contains("$-0.045$") && all.contains("$\\delta$ (m)")),
+            "{all}"
+        );
+        for unsure in [
+            code(&[Some(2.), None], 0., up),
+            code(&[None, None], 0.01, up),
+        ] {
+            let labelled = unsure.contains("EI")
+                || unsure.contains("$\\delta$ (")
+                || unsure.contains("delta_");
+            assert!(!labelled, "{unsure}");
+        }
+    }
+}

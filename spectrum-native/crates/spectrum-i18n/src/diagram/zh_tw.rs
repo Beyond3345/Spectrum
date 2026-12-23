@@ -82,6 +82,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::DrawingStyle => "繪圖樣式",
         Key::SelectedHeading => "已選取：{name}",
         Key::NothingSelected => "未選取任何項目",
+        Key::ClickAPartHere => "按一下零件即可修改。",
         Key::ClickAPart => "按一下零件即可修改，或從左側選一個零件，再按一下畫布放置。",
         Key::RawLinePreserved => "有 1 行保留為程式碼，畫布上不會顯示。",
         Key::RawLinesPreserved => "有 {n} 行保留為程式碼，畫布上不會顯示。",
@@ -148,6 +149,8 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::NotAColour => "這不是顏色。請輸入 #1f4e9c、red 之類的名稱，或 blue!15 之類的混色。",
         Key::AnyColour => "任何顏色",
         Key::NoColumn => "無",
+        Key::DataFileGone => "專案中沒有 {file}，因此沒有畫在這裡",
+        Key::DataFileTooBig => "{file} 太大，無法畫在這裡。請看預覽。",
         Key::NoDataFiles => "專案中沒有 .csv、.tsv、.dat 或 .txt 檔案。",
         Key::NoColumns => {
             "找不到欄位。.csv 以逗號或分號分隔讀取，.tsv 以定位字元分隔，其他檔案以空格分隔。"
@@ -207,6 +210,8 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::CheckingPreamble => "正在檢查你的導言區⋯",
         Key::ClashesWith => "與導言區中的 {with} 衝突",
         Key::SetReady => "就緒",
+        Key::SymbolsNotDrawn => "部分符號在此只顯示為虛線框。{why}",
+        Key::TryAgain => "再試一次",
         Key::TexMissedSymbol => "TeX 沒有繪製所有要求的符號。",
         Key::NeedsDocumentLines => {
             "檔案需要將 \\begin{document} 與 \\end{document} 各自放在單獨一行。"

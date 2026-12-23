@@ -13,7 +13,7 @@ use crate::runtime::spawn_tokio;
 use crate::shell::Paths;
 use futures::future::BoxFuture;
 use gpui_kit::{
-    AnyWindowHandle, AppContext as _, Bounds, Context, Entity, Subscription, Task, WeakEntity,
+    AnyWindowHandle, App, AppContext as _, Bounds, Context, Entity, Subscription, Task, WeakEntity,
     Window, WindowBackgroundAppearance, WindowBounds, WindowOptions, px, size,
 };
 use sheets::with_folder;
@@ -317,9 +317,13 @@ impl WorkspaceView {
             ..WindowOptions::default()
         };
         // the document open in the editor, unsaved changes and all, so Import table… lists its tables first
-        let open_document = self
-            .active()
-            .map(|d| (slashed(&d.rel), d.document.read(cx).buffer().text()));
+        let workspace = cx.weak_entity();
+        let open_document = move |cx: &App| {
+            let workspace = workspace.upgrade()?;
+            let open = workspace.read(cx).active()?;
+            let text = open.document.read(cx).buffer().text();
+            Some((slashed(&open.rel), text))
+        };
         let opened = gpui_kit::open_window(window_options, cx, |window, cx| {
             cx.new(|cx| {
                 let mut view = ComposerView::new(options, file, window, cx);

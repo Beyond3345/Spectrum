@@ -112,6 +112,9 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::ValuesHint => "所有数字都会计入，用什么分隔都可以。",
         Key::Bins => "直条数量",
         Key::PiecesLabel => "分段：每行一组式子、起点、终点",
+        Key::FormulaUnread => {
+            "无法读懂 {formula}，因此没有画出来。请写成 2*x + sin(x) 这样的式子。"
+        }
         Key::PiecesHint => "每行一段，例如 x^2, 0, 2 表示 x 从 0 到 2 的 x²。",
         Key::ThroughPoints => "拟合的点来自",
         Key::ThroughOrigin => "通过原点",
@@ -119,6 +122,8 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::PointsRange => "点的范围",
         Key::FitEquation => "y = {equation}，没有自定义图例时用作图例。",
         Key::FitNeedsPoints => "需要两个 x 不同的点。",
+        Key::NoFileChosen => "尚未选择数据文件",
+        Key::NoNumbersInFile => "在 {file} 中找不到该系列的数字",
         Key::DataFileLabel => "文件",
         Key::XColumn => "x 列",
         Key::YColumn => "y 列",

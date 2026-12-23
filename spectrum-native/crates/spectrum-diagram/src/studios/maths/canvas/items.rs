@@ -6,7 +6,7 @@ use crate::format::js_number;
 use crate::scene::{Item as SceneItem, Paint, Pt, Rect, Shape};
 use crate::studios::kit::{P, Thickness, colour_paint};
 use crate::studios::maths::code::{eq_line_ends, tick_values};
-use crate::studios::maths::model::{Axes, Frame, Item, TextStyle, right_corners, written};
+use crate::studios::maths::model::{Axes, EqLine, Frame, Item, TextStyle, right_corners, written};
 use crate::studios::maths::sketch::plain;
 
 impl Painter<'_> {
@@ -118,6 +118,41 @@ impl Painter<'_> {
         Self::item(&axes.id, shapes, &[on(x0, y0), on(x1, y1)], true)
     }
 
+    /// A line that misses the frame, which the file draws nothing of: a faint stub at the frame's
+    /// corner nearest to it, along it, so it can still be picked and put right.
+    fn stray_line(&self, line: &EqLine, panel: &str, frame: Frame) -> SceneItem {
+        let away = |p: &P| (line.a * p.x + line.b * p.y + line.c).abs();
+        let corner = [
+            P::new(frame.min_x, frame.min_y),
+            P::new(frame.max_x, frame.min_y),
+            P::new(frame.min_x, frame.max_y),
+            P::new(frame.max_x, frame.max_y),
+        ]
+        .into_iter()
+        .min_by(|p, q| away(p).total_cmp(&away(q)))
+        .unwrap_or_default();
+        let n = line.a.hypot(line.b);
+        let along = if n > 0. {
+            P::new(-line.b / n / 2., line.a / n / 2.)
+        } else {
+            P::new(0.5, 0.)
+        };
+        let ends = [
+            self.world(P::new(corner.x - along.x, corner.y - along.y), panel),
+            self.world(P::new(corner.x + along.x, corner.y + along.y), panel),
+        ];
+        let shape = Shape::Line {
+            points: ends.to_vec(),
+            stroke: LineStroke {
+                paint: Paint::Muted,
+                dash: LineDash::Dashed,
+                ..LineStroke::INK
+            },
+            heads: (false, false),
+        };
+        Self::item(&line.id, vec![shape], &ends, true)
+    }
+
     #[allow(clippy::too_many_lines, reason = "one arm for each kind of item")]
     pub(super) fn other(&self, item: &Item, panel: &str, frame: Frame) -> Option<SceneItem> {
         let at = |id: &str| self.world(self.place(id), panel);
@@ -203,7 +238,9 @@ impl Painter<'_> {
                 if v.dist(a) < 1e-9 || v.dist(b) < 1e-9 {
                     return None;
                 }
-                let r = angle.radius.unwrap_or(0.6);
+                // TikZ's angle radius is the paper's, whatever the picture's scale
+                let paper = 1. / self.style.scale;
+                let r = angle.radius.unwrap_or(0.6) * paper;
                 let from = (a.y - v.y).atan2(a.x - v.x).to_degrees();
                 let mut to = (b.y - v.y).atan2(b.x - v.x).to_degrees();
                 while to <= from {
@@ -218,14 +255,14 @@ impl Painter<'_> {
                 }];
                 if angle.double == Some(true) {
                     shapes.push(Shape::Line {
-                        points: self.arc(v, r + 0.07, from, to, panel),
+                        points: self.arc(v, r + 0.07 * paper, from, to, panel),
                         stroke,
                         heads: (false, false),
                     });
                 }
                 if let Some(label) = written(angle.label.as_ref()) {
                     let mid = ((from + to) / 2.).to_radians();
-                    let e = r + 0.25;
+                    let e = r + 0.25 * paper;
                     let centre =
                         self.world(P::new(v.x + e * mid.cos(), v.y + e * mid.sin()), panel);
                     shapes.push(self.label(centre, &label.text, None, &label.look, Paint::Ink));
@@ -266,7 +303,9 @@ impl Painter<'_> {
                 Self::item(&circle.id, shapes, &spine, true)
             }
             Item::EqLine(line) => {
-                let (a, b) = eq_line_ends(line.a, line.b, line.c, frame)?;
+                let Some((a, b)) = eq_line_ends(line.a, line.b, line.c, frame) else {
+                    return Some(self.stray_line(line, panel, frame));
+                };
                 let (a, b) = (self.world(a, panel), self.world(b, panel));
                 let stroke = self.look(&line.stroke);
                 let mut shapes = vec![Shape::Line {

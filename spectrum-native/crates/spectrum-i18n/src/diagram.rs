@@ -164,6 +164,8 @@ crate::area! {
         NothingSelected,
         /// The inspector with nothing selected.
         ClickAPart,
+        /// The same where there are no parts on the left to pick.
+        ClickAPartHere,
         /// The inspector's tag for code the canvas doesn't draw.
         RawLinePreserved,
         /// The inspector's tag for code the canvas doesn't draw.
@@ -292,6 +294,10 @@ crate::area! {
         NoColumn,
         /// Under a data file.
         NoDataFiles,
+        /// On a plot's canvas, for a data file that can't be read.
+        DataFileGone,
+        /// On a plot's canvas, for a data file of many megabytes.
+        DataFileTooBig,
         /// Under a data file.
         NoColumns,
         /// Import refused.
@@ -382,6 +388,10 @@ crate::area! {
         SetReady,
         /// Drawing the symbols fails.
         TexMissedSymbol,
+        /// Banner over a circuit TeX couldn't draw the symbols of; `why` is a sentence.
+        SymbolsNotDrawn,
+        /// Button of that banner.
+        TryAgain,
         /// The canvas waits for TikZ code without its document lines.
         NeedsDocumentLines,
         /// The canvas waits for code its studio doesn't read.

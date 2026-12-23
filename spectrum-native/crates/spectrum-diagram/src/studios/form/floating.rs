@@ -220,6 +220,8 @@ pub(crate) fn floating_drawing(values: &Values, style: &Map<String, Value>) -> D
         Some(gm) if gm > 0. => "stable",
         Some(_) => "unstable",
     };
+    // as dense as the liquid: it stays wherever it is put
+    let level = !r.floats && (r.fraction - 1.).abs() < 1e-9;
     let gm = r.gm.unwrap_or(f64::NAN);
     let parts = if r.floats {
         vec![
@@ -239,6 +241,11 @@ pub(crate) fn floating_drawing(values: &Values, style: &Map<String, Value>) -> D
                 si.equals(&format!("{g_name}{m_name}"), &fmt_to(gm, 3), "m")
             ),
         ]
+    } else if level {
+        vec![format!(
+            "Neutrally buoyant: RD {}, the same as the liquid’s",
+            fmt(f.rd)
+        )]
     } else {
         vec![format!(
             "It sinks: RD {} is not less than the liquid’s {}",
@@ -268,6 +275,8 @@ pub(crate) fn floating_drawing(values: &Values, style: &Map<String, Value>) -> D
                 fmt(r.kg),
                 fmt(gm)
             )
+        } else if level {
+            "Neutrally buoyant".into()
         } else {
             "It sinks".into()
         },

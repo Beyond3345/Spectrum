@@ -756,12 +756,6 @@ pub fn block_key(block: &str, key: &str) -> String {
     format!("{block}/{key}")
 }
 
-/// The key is of a line inside one of the model's blocks.
-fn in_block(model: &CircuitModel, key: &str) -> bool {
-    let name = key.split_once('/').map(|(name, _)| name);
-    name.is_some_and(|name| model.subcircuits.iter().any(|def| def.name == name))
-}
-
 fn annotation_line(a: &Annotation) -> Line<'_> {
     Line {
         after: &a.id,
@@ -847,10 +841,11 @@ pub fn circuit_code(model: &CircuitModel, style: CircuitStyle, raw: &[RawBlock])
             placed.insert(line.after);
         }
     }
-    // lines that followed something no longer drawn; a block's own are in its definition
+    // lines that followed something no longer drawn; a block's own are in its
+    // definition, and go with it
     for block in raw {
         if let Anchor::In(key) = &block.anchor
-            && !(placed.contains(key.as_str()) || in_block(model, key))
+            && !(placed.contains(key.as_str()) || key.contains('/'))
         {
             body.push(block.text.trim_end_matches('\n').to_owned());
         }
@@ -898,9 +893,17 @@ mod tests {
     use super::*;
     use serde_json::{Map, Value};
 
+    /// 2.8's cases, but for its bare `Ω`, which stopped pdfLaTeX (B-314).
     pub(crate) fn fixture() -> Value {
-        serde_json::from_str(include_str!("../../../tests/fixtures/circuits.json"))
-            .unwrap_or(Value::Null)
+        let mut fixture: Value =
+            serde_json::from_str(include_str!("../../../tests/fixtures/circuits.json"))
+                .unwrap_or(Value::Null);
+        for case in fixture["cases"].as_array_mut().into_iter().flatten() {
+            if let Some(body) = case["code"]["body"].as_str() {
+                case["code"]["body"] = body.replace('Ω', "\\ensuremath{\\Omega}").into();
+            }
+        }
+        fixture
     }
 
     #[test]

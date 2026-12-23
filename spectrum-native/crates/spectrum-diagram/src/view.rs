@@ -22,6 +22,7 @@ use crate::preview::{Preview, PreviewCompiler};
 use crate::scene::{Pt, Scene, Viewport};
 use crate::session::{Session, Tab};
 use crate::studio::{ComposerDefaults, Studios};
+use futures::future::Shared;
 use gallery::Gallery;
 use gpui_kit::{
     App, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, KeyBinding,
@@ -50,6 +51,8 @@ gpui_kit::actions!(
         DeleteSelection,
         SelectAll,
         Cancel,
+        NextItem,
+        PreviousItem,
         SaveDiagram,
         CompileDiagram,
         CreateDiagram,
@@ -95,6 +98,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("delete", DeleteSelection, canvas),
         KeyBinding::new("backspace", DeleteSelection, canvas),
         KeyBinding::new("escape", Cancel, canvas),
+        KeyBinding::new("tab", NextItem, canvas),
+        KeyBinding::new("shift-tab", PreviousItem, canvas),
         KeyBinding::new("enter", CreateDiagram, gallery),
         KeyBinding::new("down", NextStarter, gallery),
         KeyBinding::new("up", PreviousStarter, gallery),
@@ -236,8 +241,7 @@ pub(crate) struct Editor {
     /// The points clicked so far with a point-by-point tool, and where the pointer is.
     pub trace: Vec<Pt>,
     pub trace_to: Pt,
-    /// The pointer is over the drawing: where the tool keys answer.
-    pub hover: bool,
+    /// The drawing has the keyboard: when its keys and the tool keys answer.
     pub canvas_focus: FocusHandle,
     pub code: Entity<SharedDocument>,
     pub code_view: Entity<EditorView>,
@@ -250,6 +254,8 @@ pub(crate) struct Editor {
     /// The project's data files, once a field asked for one.
     pub data: Option<Vec<DataFile>>,
     pub data_task: Option<Task<()>>,
+    /// The data files the canvas has asked for.
+    data_read: std::collections::HashSet<String>,
     pub fields_for: String,
     /// The selection the boxes were made for: a value still in one of them is its.
     pub fields_of: Vec<String>,
@@ -268,7 +274,10 @@ pub(crate) struct Editor {
     pub edited_note: bool,
     /// Deleted here: nothing saves it back.
     pub gone: bool,
-    pub saving: bool,
+    /// The text a closing window kept in a copy beside the file: it isn't kept twice.
+    pub kept: Option<String>,
+    /// The save being written, until it is done.
+    pub saving: Option<Shared<Task<bool>>>,
     pub reparse_task: Option<Task<()>>,
     pub commit_task: Option<Task<()>>,
     pub refresh_task: Option<Task<()>>,
@@ -284,6 +293,8 @@ pub(crate) enum Screen {
     Editor(Box<Editor>),
 }
 
+type OpenDocument = Box<dyn Fn(&App) -> Option<(String, String)>>;
+
 pub struct ComposerView {
     focus_handle: FocusHandle,
     pub(crate) options: ComposerOptions,
@@ -292,9 +303,9 @@ pub struct ComposerView {
     /// The tool a new drawing opens with, when the gallery found it through one of its symbols.
     pub(crate) first_tool: Option<String>,
     pub(crate) thumbs: widgets::Thumbs,
-    /// The editor's document as it is there, unsaved changes and all: Import table… lists its
-    /// tables first. Set by the app through `ComposerView::set_open_document`.
-    pub(crate) open_document: Option<(String, String)>,
+    /// Asks for the editor's document as it is there, unsaved changes and all: Import table… lists
+    /// its tables first. Set by the app through `ComposerView::set_open_document`.
+    pub(crate) open_document: Option<OpenDocument>,
     /// The packages and TikZ libraries the project's preamble loads, for the Symbol sets rows' clash
     /// notes (DC24); `None` until the app has read them.
     pub(crate) project_loads: Option<(HashSet<String>, HashSet<String>)>,
@@ -343,13 +354,21 @@ impl ComposerView {
             load: None,
             // a window closed, a project left or the app quitting: what isn't saved is written
             _subscriptions: vec![
-                cx.on_release(|this: &mut Self, _| this.flush()),
+                cx.on_release(|this: &mut Self, _| {
+                    this.flush();
+                }),
                 cx.on_app_quit(|this: &mut Self, _| {
                     this.flush();
                     async {}
                 }),
             ],
         };
+        // the close button: a diagram that can't be written or kept stays open, and says so
+        let this = cx.weak_entity();
+        window.on_window_should_close(cx, move |window, cx| {
+            this.update(cx, |this, cx| this.flush_or_say(window, cx))
+                .unwrap_or(true)
+        });
         match file {
             Some(rel) => view.open(rel, window, cx),
             None => view.show_gallery(window, cx),
@@ -374,10 +393,14 @@ impl ComposerView {
         )
     }
 
-    /// The project document open in the editor, as it is there (unsaved changes and all), so
-    /// Import table… lists its tables first. None when no document is open.
-    pub fn set_open_document(&mut self, document: Option<(String, String)>) {
-        self.open_document = document;
+    /// How to ask for the project document open in the editor (its path from the root and its text,
+    /// unsaved changes and all; none open: `None`). Import table… asks each time it opens, and
+    /// lists its tables first.
+    pub fn set_open_document(
+        &mut self,
+        document: impl Fn(&App) -> Option<(String, String)> + 'static,
+    ) {
+        self.open_document = Some(Box::new(document));
     }
 
     /// The packages and TikZ libraries the project's preamble loads (empty for a project that isn't

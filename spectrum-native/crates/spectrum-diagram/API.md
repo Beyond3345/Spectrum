@@ -60,7 +60,7 @@ the crate; the ledger links here.
 - `ComposerView::new(ComposerOptions { root, settings_file, studios, compiler, typst_version, typst_document,
   typst_built_in }, file: Option<String>, window, cx)`: the window's root (the gallery for `None`). `open(rel)`,
   `file()`, `title()`, `tab()`, `set_tab(Tab::{Draw, Code})`, `session()`, `preview_state()`, `save(overwrite) ->
-  Task<bool>`, `flush()` (also on release and on quit), `use_settings(&AppSettings)`. Emits `ComposerEvent::{Saved(rel),
+  Task<bool>`, `flush() -> Option<(PathBuf, String)>` (also on release and on quit; `Some`: the file that could be neither written nor kept in a copy, and why), `use_settings(&AppSettings)`. Emits `ComposerEvent::{Saved(rel),
   Insert { rel, language }, OpenSettings, Showing(Option<rel>)}`. `bind_keys(cx)`, `KEY_CONTEXT`.
 - Tests: `cargo test -p spectrum-diagram` (format round-trips on 2.8's compat fixtures and all 92 starters, code ↔
   canvas, the view with a stub compiler); `SPECTRUM_SNAPSHOT=1 cargo test -p spectrum-diagram --test snapshot` writes
@@ -87,7 +87,9 @@ the crate; the ledger links here.
   `run` (Turn, Flip: buttons in the inspector, each with its plain key over the canvas; the frame also runs
   `"settle"` when a drag of the selection or of a handle ends, for a studio whose items take hold of what they are
   dropped on), `sheets` / `sheet_drawn` (TeX a canvas wants drawn: `Sheet { key, tex }` → `DrawnSheet { pages, log }`
-  of vector shapes, compiled by `PreviewCompiler::draw_sheet`), `use_settings(&AppSettings)` (called when the composer
+  of vector shapes, compiled by `PreviewCompiler::draw_sheet`; `sheets_failed(drawing)` is
+  the banner's reason and `retry_sheets` its Try again), `data_files(drawing)` / `data_file_read(file, text or
+  why not)` (a plot's data files: the frame reads each, and again at every compile), `use_settings(&AppSettings)` (called when the composer
   opens and when Settings change). `Field.fold`: rows with the same fold sit under one heading, open when something
   in them is set, or as `opens_fold(drawing, selection)` says. `hint(drawing, selection, field) -> FieldHint { note,
   placeholder }`: the line under a field and what its empty box says. `items(drawing) -> Vec<(id, name)>`: a menu of
@@ -105,7 +107,7 @@ the crate; the ledger links here.
     `reshape`, `is_behind`, `uses_arrows`, `patterns_used`, `pattern_definition`, `uses_2_5`, `text_keys`.
     `annotate::parse::read::{Cursor, grid, split}` (crate-wide) read a line of TikZ.
   - `draw::symbols`: `SymbolStore` (`sheets(options, wanted)`, `drawn(key, sheet)`, `symbol(options, id) ->
-    Arc<Symbol { shapes, outline, pins, length }>`, `error()`), `SymbolRequest`, `SymbolKind::{Path, Node, Pic}`:
+    Arc<Symbol { shapes, outline, pins, length }>`, `failure(options, id)`, `retry()`), `SymbolRequest`, `SymbolKind::{Path, Node, Pic}`:
     parts drawn by the user's own TeX, one page each, kept as vector shapes.
   - `draw::sets` (the symbol sets' TeX: `set(id)`, `pic_definition`, `shape_definitions(keys)`, `fluid_levels`, …),
     `draw::colour` (`tikz_colour`, `from_tikz`, `paint`, `tint`, `is_colour`).
@@ -148,11 +150,14 @@ the crate; the ledger links here.
 
 - **`studios::graphs::look`** (B-104): Fill, Line colour, Dashes and Thickness, for one box or arrow or many at once
   (`fields(model, selection)`, `set_field`; ids `fill`, `stroke`, `dash`, `width`; items that differ show "Choose…").
-  `fill` and `stroke` are `#rrggbb` or an xcolor name or mix (`red!20`), worked out to `rgb(…)` for Typst. Width and
+  `fill` and `stroke` are `#rrggbb` or an xcolor name or mix (`red!20`), worked out to `rgb(…)` for Typst. Typed in the
+  code, dvipsnames' colours (`kit::is_typed_colour`), TikZ's `thick` and its kin, and Typst's `yellow`, `1pt + red` are read too. Width and
   Height are in cm. `draw::annotate::colours_of(swatches, id, label, fallback, value)`: the colour field with its own swatches.
 
 - **`studios::graphs::fletcher`** (DC49, 2.8's `modes/fletcher/code.ts` over the backend's `latex/flowchart.js`):
   the Graphs model written as a Typst fletcher diagram, byte for byte 2.8.1's on its three fletcher starters.
+  Two differences since (B-268): a label on the line says `label-side: center`, and an arrow whose sides aren't the
+  ones facing each other names them (`<n1.south>`), a curved one bending as deep and to the same side as the canvas's.
   `fletcher_for(typst_version) -> "0.5.8" | "0.5.5"`, `code(model, raw, typst_version) -> Result<DiagramCode,
   StudioError>` (the import line follows the project's Typst version), `parse(picture, current: Option<&Drawing>) ->
   Result<Parsed, ParseError>` (every node and edge is written again, and only a line that comes back exactly is taken;
@@ -165,7 +170,8 @@ the crate; the ledger links here.
   `empty_model()`, `code(model)`, `parse(picture)`; and the render/export helpers of `render.ts` and `pdf.ts`:
   `config(dark)` and `SECURE` (the keys a diagram's own `%%{init}%%` line or front matter may not widen, dropped at
   any depth by `applied(dark, code)`), `svg_size(svg)`, `image_svg(svg)` (the SVG at its own width and height and
-  with no container style, before it is rasterised), `RASTER_SCALE`, `png_size(png)` and `png_to_pdf(png, scale)`
+  with no container style, before it is rasterised), `RASTER_SCALE` (less for a side over 8,192 px), `png_size(png)` and `png_to_pdf(png, scale)`
   (one PDF page at the picture's CSS size, the PNG's pixels embedded as a Flate-compressed image).
   `draw_png(code) -> Result<Vec<u8>, String>` (11g-1: a Markdown ```mermaid block as the compile keeps it, light,
-  by the Mermaid CLI; blocking).
+  by the Mermaid CLI; blocking, 60 s at most). The CLI is looked for on `spectrum_compile::system_search_path()`,
+  which it also runs with (B-269).

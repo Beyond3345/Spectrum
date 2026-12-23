@@ -241,7 +241,7 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::CoMinimap => "Minimap",
         Key::CoMinimapHelp => "A small overview of the whole drawing in a corner",
         Key::CoToolKeys => "Tool keys",
-        Key::CoToolKeysHelp => "Work while the pointer is over the drawing",
+        Key::CoToolKeysHelp => "Work once the drawing is clicked, or a part or tool is picked",
         Key::CoNewDrawings => "New drawings",
         Key::CoMixSets => "Symbols from other packages",
         Key::CoMixSetsHelp => "A Symbol sets… button for other kinds of symbol in a drawing",

@@ -144,7 +144,8 @@ pub fn pick_menu(
     selected: Option<usize>,
     f: impl Fn(usize, &mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
-    let current: SharedString = label.into();
+    let (id, current): (ElementId, SharedString) = (id.into(), label.into());
+    let chevron = format!("chevron-{id}");
     let pick: Pick = Rc::new(f);
     let entries = options.into_iter().enumerate().map(|(ix, label)| {
         let pick = pick.clone();
@@ -157,13 +158,19 @@ pub fn pick_menu(
     MenuButton::new(
         id,
         div()
+            .min_w_0()
             .flex()
             .items_center()
             .gap(px(6.))
             .text_size(px(12.))
             .text_color(theme.text)
-            .child(current)
-            .child(icon(SpectrumIcon::ChevronDown, 11., theme.text_tertiary)),
+            // with little room the words are cut, never the chevron that says it is a menu
+            .child(div().min_w_0().truncate().child(current))
+            .child(div().flex_none().debug_selector(|| chevron).child(icon(
+                SpectrumIcon::ChevronDown,
+                11.,
+                theme.text_tertiary,
+            ))),
     )
     .max_height(360.)
     .items(entries)

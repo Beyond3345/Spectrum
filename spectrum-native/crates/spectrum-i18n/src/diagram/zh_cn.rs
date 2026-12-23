@@ -80,6 +80,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::DrawingStyle => "绘图样式",
         Key::SelectedHeading => "已选中：{name}",
         Key::NothingSelected => "未选中任何项目",
+        Key::ClickAPartHere => "点击零件即可修改。",
         Key::ClickAPart => "点击零件即可修改，或从左侧选一个零件，再点击画布放置。",
         Key::RawLinePreserved => "有 1 行保留为代码，画布上不会显示。",
         Key::RawLinesPreserved => "有 {n} 行保留为代码，画布上不会显示。",
@@ -146,6 +147,8 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::NotAColour => "这不是颜色。请输入 #1f4e9c、red 之类的名称，或 blue!15 之类的混色。",
         Key::AnyColour => "任意颜色",
         Key::NoColumn => "无",
+        Key::DataFileGone => "项目中没有 {file}，因此没有画在这里",
+        Key::DataFileTooBig => "{file} 太大，无法画在这里。请看预览。",
         Key::NoDataFiles => "项目中没有 .csv、.tsv、.dat 或 .txt 文件。",
         Key::NoColumns => {
             "找不到列。.csv 按逗号或分号分隔读取，.tsv 按制表符分隔，其他文件按空格分隔。"
@@ -205,6 +208,8 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::CheckingPreamble => "正在检查你的导言区…",
         Key::ClashesWith => "与导言区中的 {with} 冲突",
         Key::SetReady => "就绪",
+        Key::SymbolsNotDrawn => "部分符号在此只显示为虚线框。{why}",
+        Key::TryAgain => "重试",
         Key::TexMissedSymbol => "TeX 没有绘制所有要求的符号。",
         Key::NeedsDocumentLines => {
             "文件需要将 \\begin{document} 与 \\end{document} 各自放在单独一行。"

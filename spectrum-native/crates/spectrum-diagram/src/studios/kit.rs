@@ -197,10 +197,60 @@ pub(crate) fn escape_tex(text: &str, chars: &str) -> String {
     }
 }
 
+const fn greek(c: char) -> bool {
+    matches!(c, '\u{370}'..='\u{3ff}' | '\u{1f00}'..='\u{1fff}')
+}
+
+/// A letter or sign pdfLaTeX's fonts don't have as a character (Ω, θ, ≤, →), as the command that prints
+/// it: `\ensuremath{\Omega}`, which text and maths both take. A Greek word stays as typed, for a
+/// document that is set in Greek.
+pub(crate) fn with_signs(text: &str) -> String {
+    if text.is_ascii() {
+        return text.to_owned();
+    }
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len());
+    let mut at = 0;
+    while at < chars.len() {
+        let run = chars[at..].iter().take_while(|c| greek(**c)).count();
+        let end = at + run.max(1);
+        for c in &chars[at..end] {
+            match crate::draw::text::sign_name(*c).filter(|_| run <= 2) {
+                Some(name) => out.extend(["\\ensuremath{\\", name, "}"]),
+                None => out.push(*c),
+            }
+        }
+        at = end;
+    }
+    out
+}
+
+/// [`with_signs`] undone: the signs as characters.
+pub(crate) fn without_signs(written: &str) -> String {
+    let mut out = String::with_capacity(written.len());
+    let mut rest = written;
+    while let Some((before, after)) = rest.split_once("\\ensuremath{\\") {
+        out.push_str(before);
+        let sign = after
+            .split_once('}')
+            .and_then(|(name, after)| Some((crate::draw::text::sign_of(name)?, after)));
+        if let Some((sign, after)) = sign {
+            out.push(sign);
+            rest = after;
+        } else {
+            out.push_str("\\ensuremath{\\");
+            rest = after;
+        }
+    }
+    out + rest
+}
+
 /// A label as typed, safe to write between braces: what would end the group or the line early (a
 /// bare `%`, `#` or `&`, a brace or `$` with no partner, a `\` with nothing after it) gets its
-/// backslash. TeX the label brings of its own is left alone, so escaping twice changes nothing.
+/// backslash, and a sign pdfLaTeX has no character for its command. TeX the label brings of its own is
+/// left alone, so escaping twice changes nothing.
 pub(crate) fn label_tex(text: &str) -> String {
+    let text = &with_signs(text);
     let table = text.contains("\\begin{");
     let mut escape = Vec::new();
     let mut open = Vec::new();
@@ -236,7 +286,8 @@ pub(crate) fn label_tex(text: &str) -> String {
 /// A label as it was typed, from what [`label_tex`] wrote; TeX it wouldn't have written stays.
 pub(crate) fn label_text(written: &str) -> String {
     let mut plain = String::with_capacity(written.len());
-    let mut chars = written.chars().peekable();
+    let signs = without_signs(written);
+    let mut chars = signs.chars().peekable();
     while let Some(c) = chars.next() {
         if c != '\\' {
             plain.push(c);
@@ -277,6 +328,84 @@ const XCOLORS: [(&str, [f64; 3]); 19] = [
     ("violet", [0.5, 0., 0.5]),
 ];
 
+/// The names xcolor's `dvipsnames` option adds, as RGB from 0 to 1. The app never writes one itself, as
+/// a document may not load them; typed in the code, they are read and shown.
+const DVIPS: [(&str, [f64; 3]); 68] = [
+    ("GreenYellow", [0.85, 1., 0.31]),
+    ("Yellow", [1., 1., 0.]),
+    ("Goldenrod", [1., 0.9, 0.16]),
+    ("Dandelion", [1., 0.71, 0.16]),
+    ("Apricot", [1., 0.68, 0.48]),
+    ("Peach", [1., 0.5, 0.3]),
+    ("Melon", [1., 0.54, 0.5]),
+    ("YellowOrange", [1., 0.58, 0.]),
+    ("Orange", [1., 0.39, 0.13]),
+    ("BurntOrange", [1., 0.49, 0.]),
+    ("Bittersweet", [0.76, 0.01, 0.]),
+    ("RedOrange", [1., 0.23, 0.13]),
+    ("Mahogany", [0.65, 0., 0.]),
+    ("Maroon", [0.68, 0., 0.]),
+    ("BrickRed", [0.72, 0., 0.]),
+    ("Red", [1., 0., 0.]),
+    ("OrangeRed", [1., 0., 0.5]),
+    ("RubineRed", [1., 0., 0.87]),
+    ("WildStrawberry", [1., 0.04, 0.61]),
+    ("Salmon", [1., 0.47, 0.62]),
+    ("CarnationPink", [1., 0.37, 1.]),
+    ("Magenta", [1., 0., 1.]),
+    ("VioletRed", [1., 0.19, 1.]),
+    ("Rhodamine", [1., 0.18, 1.]),
+    ("Mulberry", [0.64, 0.08, 0.98]),
+    ("RedViolet", [0.59, 0., 0.66]),
+    ("Fuchsia", [0.45, 0.01, 0.92]),
+    ("Lavender", [1., 0.52, 1.]),
+    ("Thistle", [0.88, 0.41, 1.]),
+    ("Orchid", [0.68, 0.36, 1.]),
+    ("DarkOrchid", [0.6, 0.2, 0.8]),
+    ("Purple", [0.55, 0.14, 1.]),
+    ("Plum", [0.5, 0., 1.]),
+    ("Violet", [0.21, 0.12, 1.]),
+    ("RoyalPurple", [0.25, 0.1, 1.]),
+    ("BlueViolet", [0.1, 0.05, 0.96]),
+    ("Periwinkle", [0.43, 0.45, 1.]),
+    ("CadetBlue", [0.38, 0.43, 0.77]),
+    ("CornflowerBlue", [0.35, 0.87, 1.]),
+    ("MidnightBlue", [0., 0.44, 0.57]),
+    ("NavyBlue", [0.06, 0.46, 1.]),
+    ("RoyalBlue", [0., 0.5, 1.]),
+    ("Blue", [0., 0., 1.]),
+    ("Cerulean", [0.06, 0.89, 1.]),
+    ("Cyan", [0., 1., 1.]),
+    ("ProcessBlue", [0.04, 1., 1.]),
+    ("SkyBlue", [0.38, 1., 0.88]),
+    ("Turquoise", [0.15, 1., 0.8]),
+    ("TealBlue", [0.12, 0.98, 0.64]),
+    ("Aquamarine", [0.18, 1., 0.7]),
+    ("BlueGreen", [0.15, 1., 0.67]),
+    ("Emerald", [0., 1., 0.5]),
+    ("JungleGreen", [0.01, 1., 0.48]),
+    ("SeaGreen", [0.31, 1., 0.5]),
+    ("Green", [0., 1., 0.]),
+    ("ForestGreen", [0., 0.88, 0.]),
+    ("PineGreen", [0., 0.75, 0.16]),
+    ("LimeGreen", [0.5, 1., 0.]),
+    ("YellowGreen", [0.56, 1., 0.26]),
+    ("SpringGreen", [0.74, 1., 0.24]),
+    ("OliveGreen", [0., 0.6, 0.]),
+    ("RawSienna", [0.55, 0., 0.]),
+    ("Sepia", [0.3, 0., 0.]),
+    ("Brown", [0.4, 0., 0.]),
+    ("Tan", [0.86, 0.58, 0.44]),
+    ("Gray", [0.5, 0.5, 0.5]),
+    ("Black", [0., 0., 0.]),
+    ("White", [1., 1., 1.]),
+];
+
+/// A colour by its name as typed: those of dvipsnames start with a capital.
+fn named(name: &str) -> Option<[f64; 3]> {
+    DVIPS.iter().find(|(n, _)| *n == name).map(|(_, c)| *c)
+}
+
 fn xcolor(name: &str) -> Option<[f64; 3]> {
     XCOLORS.iter().find(|(n, _)| *n == name).map(|(_, c)| *c)
 }
@@ -310,11 +439,19 @@ pub(crate) fn spaceless(line: &str) -> String {
 /// A colour the code can write as it is: `#rrggbb`, or xcolor's own names with their mixes
 /// (`blue!15`, `red!30!yellow`); never a name xcolor alone doesn't have, or a word that's no colour.
 pub(crate) fn is_colour(value: &str) -> bool {
+    is_colour_of(value, |name| xcolor(name).is_some())
+}
+
+/// A colour typed in the code: one of [`is_colour`]'s, or one with a dvipsnames name (`RoyalBlue`).
+pub(crate) fn is_typed_colour(value: &str) -> bool {
+    is_colour_of(value, |name| xcolor(name).or(named(name)).is_some())
+}
+
+fn is_colour_of(value: &str, known: impl Fn(&str) -> bool) -> bool {
     if is_hex(value) {
         return true;
     }
-    // ^[a-z]+(?:![0-9]{1,3}(?:\.[0-9]+)?(?:![a-z]+)?)*$ with every name one of xcolor's
-    let name = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_lowercase());
+    // ^name(?:![0-9]{1,3}(?:\.[0-9]+)?(?:!name)?)*$
     let percent = |part: &str| {
         let (whole, decimals) = part
             .split_once('.')
@@ -327,7 +464,7 @@ pub(crate) fn is_colour(value: &str) -> bool {
         if ix % 2 == 1 {
             percent(part)
         } else {
-            name(part) && xcolor(part).is_some()
+            known(part)
         }
     })
 }
@@ -378,12 +515,12 @@ pub(crate) fn colour_paint(value: &str) -> Paint {
         return paint;
     }
     let grey = [0.5, 0.5, 0.5];
-    let lower = value.to_lowercase();
-    let mut parts = lower.split('!');
+    let known = |name: &str| named(name).or_else(|| xcolor(&name.to_lowercase()));
+    let mut parts = value.split('!');
     let first = parts.next().unwrap_or_default();
     let rest: Vec<&str> = parts.collect();
     // the colour so far, and how much of it there is over white
-    let mut rgb = xcolor(first).unwrap_or(grey);
+    let mut rgb = known(first).unwrap_or(grey);
     let mut strength = if first == "white" { 0. } else { 1. };
     for pair in rest.chunks(2) {
         let p = pair[0].parse::<f64>().unwrap_or(0.).min(100.) / 100.;
@@ -391,7 +528,7 @@ pub(crate) fn colour_paint(value: &str) -> Paint {
         if other == "white" {
             strength *= p;
         } else {
-            let second = xcolor(other).unwrap_or(grey);
+            let second = known(other).unwrap_or(grey);
             for k in 0..3 {
                 rgb[k] = p * (rgb[k] * strength + 1. - strength) + (1. - p) * second[k];
             }
@@ -605,6 +742,14 @@ mod tests {
             ("C:\\", "C:\\ "),
             ("\\frac{a}{b}", "\\frac{a}{b}"),
             ("50\\%", "50\\%"),
+            // pdfLaTeX has no character for these (B-314)
+            (
+                "R ≈ 10 Ω?",
+                "R \\ensuremath{\\approx} 10 \\ensuremath{\\Omega}?",
+            ),
+            ("$k\u{2126}$", "$k\\ensuremath{\\Omega}$"),
+            ("θμ", "\\ensuremath{\\theta}\\ensuremath{\\mu}"),
+            ("Ταχύτητα → 90°", "Ταχύτητα \\ensuremath{\\to} 90°"),
             (
                 "$\\begin{matrix}a & b\\end{matrix}$",
                 "$\\begin{matrix}a & b\\end{matrix}$",
@@ -615,6 +760,8 @@ mod tests {
             assert_eq!(label_tex(&label_text(written)), written, "{typed}");
         }
         assert_eq!(label_text("R\\#1 \\{x"), "R#1 {x");
+        assert_eq!(label_text("5\\%\\ensuremath{\\Omega}"), "5%Ω");
+        assert_eq!(label_text("\\ensuremath{\\foo}"), "\\ensuremath{\\foo}");
         assert_eq!(label_text("$\\{1, 2\\}$"), "$\\{1, 2\\}$");
     }
 }

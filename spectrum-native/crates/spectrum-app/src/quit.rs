@@ -28,7 +28,10 @@ pub fn flush_all(cx: &mut App) -> Vec<(PathBuf, String)> {
                     failed.extend(shell.flush(window, cx));
                 });
             } else if let Ok(composer) = view.downcast::<spectrum_diagram::ComposerView>() {
-                composer.update(cx, |composer, _| composer.flush());
+                composer.update(cx, |composer, cx| {
+                    failed.extend(composer.flush());
+                    cx.notify();
+                });
             }
         });
     }

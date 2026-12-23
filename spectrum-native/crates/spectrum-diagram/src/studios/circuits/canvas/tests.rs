@@ -121,7 +121,7 @@ fn tex_s_own_symbol_is_drawn_turned_with_its_part() {
         }),
     );
     let shapes = Shapes::new(&style, &store);
-    assert_eq!(store.error(), None);
+    assert_eq!(store.failure(&style.symbol_options(), "resistor"), None);
     assert!(shapes.symbol("resistor", &[]).is_some());
     assert_eq!(
         shapes.shape("resistor", &[]).length.map(f64::round),

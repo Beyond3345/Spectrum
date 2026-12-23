@@ -6,7 +6,7 @@
 mod edge;
 pub(super) mod spacing;
 
-use self::edge::read_edge;
+use self::edge::Edges;
 use self::spacing::settled;
 use super::geometry::{MATHS_SHAPES, ROUND_SHAPES, drawing_order};
 use super::kept::keep_indent;
@@ -444,6 +444,7 @@ pub(super) fn parse(picture: &str, current: Option<&Value>) -> Result<Parsed, Pa
         }
     }
     let mut model = FlowModel::default();
+    let mut edges = Edges::new(current.as_ref());
     let mut anchor = String::new();
     let body = &lines[open + 1..close];
     let (indices, written): (Vec<_>, Vec<_>) = body
@@ -477,7 +478,7 @@ pub(super) fn parse(picture: &str, current: Option<&Value>) -> Result<Parsed, Pa
                 i = indices[next - 1] + 1;
                 continue;
             }
-            if let Some(read) = read_edge(candidates[next], &model, current.as_ref()) {
+            if let Some(read) = edges.read(candidates[next], &model) {
                 anchor.clone_from(&read.id);
                 keep_typed(&mut raw, &read.id, &body[i..=i], &candidates[next..=next]);
                 model.links.push(read);

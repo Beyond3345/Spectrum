@@ -75,6 +75,8 @@ fn the_2_0_fixture_still_opens_and_writes_as_it_did() {
     round_trips("vectors-1", &fixtures["figures/vectors-1.tex"]);
 }
 
+/// But for two cases of diagram-b-26 (an axis with over sixty ticks),
+/// which hold what 3.1 writes instead.
 #[test]
 fn every_case_2_8_wrote_is_written_the_same() {
     let cases: Vec<Value> =

@@ -693,6 +693,33 @@ pub(super) fn as_kind(s: &Series, kind: Source, model: &PlotModel) -> Series {
 
 // ─── the notes ───
 
+/// What to say of a formula in `field` that can't be read: it isn't drawn, and pgfplots refuses it.
+fn unread(s: &Series, field: &str) -> Option<String> {
+    let typed: Vec<&String> = match field {
+        "expr" => vec![&s.expr],
+        "exprX" => vec![&s.expr_x],
+        _ => s.pieces.iter().map(|p| &p.expr).collect(),
+    };
+    let mut typed = typed.into_iter().map(|text| text.trim());
+    let bad = typed.find(|text| !text.is_empty() && Expression::parse(text).is_none())?;
+    Some(tf(Key::FormulaUnread, &[("formula", &bad)]))
+}
+
+/// The first formula of the plot that can't be read, for the inspector's foot.
+pub(super) fn unread_formula(model: &PlotModel) -> Option<String> {
+    let of = |s: &Series| match s.source {
+        Source::Function | Source::Polar | Source::Surface => unread(s, "expr"),
+        Source::Parametric | Source::Quiver => unread(s, "exprX").or_else(|| unread(s, "expr")),
+        Source::Piecewise => unread(s, "pieces"),
+        _ => None,
+    };
+    let mut all = model
+        .series
+        .iter()
+        .chain(model.panels.iter().flat_map(|p| &p.series));
+    all.find_map(of)
+}
+
 pub(super) fn series_hint(s: &Series, model: &PlotModel, field: &str) -> FieldHint {
     let note = match (field, s.source) {
         ("points", Source::Points) => {
@@ -707,9 +734,12 @@ pub(super) fn series_hint(s: &Series, model: &PlotModel, field: &str) -> FieldHi
             note
         }
         ("points", _) => t(Key::ValuesHint).into(),
+        ("expr" | "exprX" | "pieces", _) if unread(s, field).is_some() => {
+            unread(s, field).unwrap_or_default()
+        }
         ("pieces", _) => t(Key::PiecesHint).into(),
         ("of", _) if !has_points(model) => t(Key::PointsFirst).into(),
-        ("of", _) => fit_equation(s, model, 4).map_or_else(
+        ("of", _) => fit_equation(s, model, 4, false).map_or_else(
             || t(Key::FitNeedsPoints).into(),
             |eq| tf(Key::FitEquation, &[("equation", &eq)]),
         ),

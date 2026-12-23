@@ -148,7 +148,7 @@ pub fn no_window(command: &mut tokio::process::Command) {
 }
 
 /// Kills a process group (Unix: the child was its leader) or, on Windows, the tree under the process.
-pub(crate) fn kill_group(pid: u32) {
+pub fn kill_group(pid: u32) {
     #[cfg(unix)]
     unix::kill_group(pid);
     #[cfg(windows)]

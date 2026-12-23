@@ -725,3 +725,41 @@ fn every_catalogue_word_reads_in_zh_tw() {
         assert!(known(word), "{word:?} has no circuits key");
     }
 }
+
+#[test]
+fn a_block_has_no_pin_inside_its_symbol_and_goes_with_its_last_instance() {
+    let studio = Circuits::new();
+    let mut drawing = empty();
+    let at = Pt::new(0., 0.);
+    let place = |drawing: &mut Drawing, tool: &str| {
+        let tool = tool.into();
+        studio.gesture(drawing, &Gesture::Place { tool, at })
+    };
+    let nmos = place(&mut drawing, "part:nmos").unwrap_or_default();
+    let block = studio.run(&mut drawing, &nmos, "group").unwrap_or_default();
+    let model = read(&drawing).unwrap_or_default();
+    let shapes = studio.shapes(&style_of(&drawing));
+    let pins = shapes.shape("nmos", &[]).pins.len();
+    assert_eq!(model.subcircuits[0].pins.len(), pins, "one each");
+    // cut, then pasted: the block is gone meanwhile
+    let clip = studio.copy(&drawing, &block).unwrap_or_default();
+    assert!(studio.remove(&mut drawing, &block));
+    assert_eq!(read(&drawing).unwrap_or_default().subcircuits, []);
+    // the name is another block's by the paste
+    let r = draw(
+        &studio,
+        &mut drawing,
+        "part:resistor",
+        &[(20., 0.), (28., 0.)],
+    );
+    assert!(studio.run(&mut drawing, &[r], "group").is_some());
+    let pasted = studio.paste(&mut drawing, &clip);
+    let after = read(&drawing).unwrap_or_default();
+    assert_eq!(after.subcircuits.len(), 2);
+    let sub = after.find(&pasted[0]).and_then(Element::sub_circuit);
+    let def = sub.and_then(|s| after.subcircuit(&s.kind));
+    assert_eq!(
+        def.map(|d| &d.elements),
+        Some(&model.subcircuits[0].elements)
+    );
+}

@@ -6,6 +6,7 @@ use super::Key;
 pub(super) fn text(key: Key) -> Option<&'static str> {
     match key {
         Key::KindData => Some("數據檔案"),
+        Key::NoFileChosen => Some("尚未選擇數據檔案"),
         _ => None,
     }
 }

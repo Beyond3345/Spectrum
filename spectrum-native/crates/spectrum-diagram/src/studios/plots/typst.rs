@@ -204,7 +204,7 @@ fn typst_ticks(text: &str) -> Option<String> {
 
 fn series(s: &Series, model: &PlotModel) -> Result<Vec<String>, TypstError> {
     let legend = if s.legend.is_empty() && s.source == Source::Fit {
-        fit_equation(s, model, 4).map_or_else(String::new, |eq| format!("y = {eq}"))
+        fit_equation(s, model, 4, false).map_or_else(String::new, |eq| format!("y = {eq}"))
     } else {
         s.legend.clone()
     };

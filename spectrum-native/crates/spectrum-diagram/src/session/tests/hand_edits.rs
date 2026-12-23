@@ -2,6 +2,7 @@
 //! regressions the 3.1 audit found (its ids are beside each test).
 
 use super::*;
+use crate::studios::kit::num;
 use serde_json::json;
 
 /// A drawing as its file, opened.
@@ -51,7 +52,7 @@ fn starter(id: &str) -> Session {
 }
 
 /// `from` typed over as `to` in the Code tab, and read back.
-fn typed(session: &mut Session, from: &str, to: &str) {
+pub(super) fn typed(session: &mut Session, from: &str, to: &str) {
     assert!(
         session.code().contains(from),
         "{from} isn't in:\n{}",
@@ -339,7 +340,16 @@ fn plain_characters_in_a_label_print_in_every_studio() {
     let cells = square.drawing().unwrap().model()["cells"].to_string();
     assert!(cells.contains("\"B & 5% }\""), "{cells}");
 
-    for session in [circuit, beam, vectors, plot, flowchart, square] {
+    let mut manometer = starter("manometer");
+    manometer.set_style("endName", &FieldValue::Text("A & B".into()));
+    let mut mohr = starter("mohr");
+    mohr.set_style("unit", &FieldValue::Text("N/mm^2".into()));
+    assert!(manometer.code().contains("A \\& B"), "{}", manometer.code());
+    assert!(mohr.code().contains("N/mm^2"), "{}", mohr.code());
+
+    for session in [
+        circuit, beam, vectors, plot, flowchart, square, manometer, mohr,
+    ] {
         assert!(session.can_draw(), "{}", session.code());
         if page(session.code()).is_none() {
             eprintln!("skipped: needs pdfLaTeX");
@@ -931,6 +941,55 @@ fn a_coordinate_typed_by_hand_gives_way_when_its_point_is_moved() {
     );
 }
 
+/// diagram-b-24
+#[test]
+fn a_place_typed_another_way_moves_the_point() {
+    let at = |session: &Session, key: &str| {
+        let point = &session.drawing().unwrap().model()["points"][1];
+        point[key].as_f64().unwrap()
+    };
+    for (place, x, y) in [
+        ("30:4", 3.4641, 2.),
+        ("90:2cm", 0., 2.),
+        ("1cm,2", 1., 2.),
+        ("15 mm, -1in", 1.5, -2.54),
+        ("2*2,{sqrt(3)}", 4., 1.73205),
+        ("1e1,2", 10., 2.),
+    ] {
+        let mut session = vectors();
+        let typed_line = format!("\\coordinate (A) at ({place});");
+        typed(&mut session, "\\coordinate (A) at (4,1);", &typed_line);
+        let near = |a: f64, b: f64| (a - b).abs() < 1e-4;
+        let (now_x, now_y) = (at(&session, "x"), at(&session, "y"));
+        assert!(
+            near(now_x, x) && near(now_y, y),
+            "{place}: {now_x}, {now_y}"
+        );
+        assert!(session.code().contains(&typed_line), "{}", session.code());
+        moved(&mut session, "v2", 4., -8.);
+        assert_eq!(lines_with(&session, "\\coordinate (A)"), 1);
+        let (x, y) = (at(&session, "x"), at(&session, "y"));
+        let written = format!("\\coordinate (A) at ({},{});", num(x), num(y));
+        assert!(
+            session.code().contains(&written),
+            "{written}\n{}",
+            session.code()
+        );
+    }
+    // what the canvas can't work out stays the code's, and says so
+    for place in ["{4*cos(30)},2", "$(O)+(1,1)$", "O", "1em,2"] {
+        let mut session = vectors();
+        let typed_line = format!("\\coordinate (A) at ({place});");
+        typed(&mut session, "\\coordinate (A) at (4,1);", &typed_line);
+        assert!(near_four(at(&session, "x")), "{place}");
+        assert_eq!(session.raw_lines(), 1, "{place}");
+    }
+}
+
+fn near_four(x: f64) -> bool {
+    (x - 4.).abs() < 1e-9
+}
+
 /// diagram-b-23
 #[test]
 fn a_vector_coloured_by_hand_goes_when_it_is_deleted() {
@@ -1120,6 +1179,87 @@ fn a_fill_typed_in_the_code_is_on_the_canvas() {
             (lines_with(&session, "(n1) at"), session.raw_lines()),
             (1, 0)
         );
+    }
+}
+
+/// B-328: names the studio doesn't write itself, in TikZ and in Typst.
+#[test]
+fn a_look_typed_by_name_is_on_the_canvas() {
+    let model = two_boxes().drawing().unwrap().model().clone();
+    let typst = || drawn(DiagramLanguage::Typst, None, &json!({}), &model);
+    let tikz = [
+        (
+            "rectangle, ",
+            "rectangle, fill=RoyalBlue, ",
+            "fill",
+            json!("RoyalBlue"),
+        ),
+        (
+            "draw, ",
+            "draw=OliveGreen!50, ",
+            "stroke",
+            json!("OliveGreen!50"),
+        ),
+        ("rectangle, ", "rectangle, thick, ", "width", json!(0.8)),
+    ];
+    let fletcher = [
+        (
+            "name: <n1>",
+            "fill: yellow, name: <n1>",
+            "fill",
+            json!("#ffdc00"),
+        ),
+        (
+            "name: <n1>",
+            "name: <n1>, fill: red",
+            "fill",
+            json!("#ff4136"),
+        ),
+        (
+            "name: <n1>",
+            "stroke: blue, name: <n1>",
+            "stroke",
+            json!("#0074d9"),
+        ),
+        (
+            "name: <n1>",
+            "stroke: 1pt + blue, name: <n1>",
+            "stroke",
+            json!("#0074d9"),
+        ),
+        ("name: <n1>", "stroke: 2pt, name: <n1>", "width", json!(2.0)),
+        (
+            "name: <n1>",
+            "stroke: (paint: green, dash: \"dashed\"), name: <n1>",
+            "stroke",
+            json!("#2ecc40"),
+        ),
+    ];
+    let cases = tikz.map(|c| (two_boxes(), c));
+    for (mut session, (from, to, field, value)) in
+        cases.into_iter().chain(fletcher.map(|c| (typst(), c)))
+    {
+        let whole = session.scene().items.len();
+        typed(&mut session, from, to);
+        assert_eq!(session.raw_lines(), 0, "{to}");
+        assert_eq!(session.scene().items.len(), whole, "{to}");
+        let model = session.drawing().unwrap().model().clone();
+        assert_eq!(model["boxes"][0][field], value, "{to}");
+        // as typed until its own box changes
+        moved(&mut session, "n2", 0., 4.);
+        assert!(session.code().contains(to), "{}", session.code());
+        moved(&mut session, "n1", 0., 4.);
+        let model = session.drawing().unwrap().model().clone();
+        assert_eq!(model["boxes"][0][field], value, "{to}");
+        assert_eq!(lines_with(&session, "n1"), 2, "{}", session.code());
+    }
+    for (mut session, from, to) in [
+        (two_boxes(), "\\draw[", "\\draw[very thick, "),
+        (typst(), "\"->\")", "\"->\", stroke: 1.2pt)"),
+    ] {
+        typed(&mut session, from, to);
+        assert_eq!(session.raw_lines(), 0, "{to}");
+        assert_eq!(session.drawing().unwrap().model()["links"][0]["width"], 1.2);
     }
 }
 

@@ -7,11 +7,12 @@ use crate::format::DiagramLanguage;
 use crate::i18n::{t, tf};
 use crate::preview::{PreviewJob, PreviewStatus, draw_mermaid, draw_page, page_png};
 use crate::studios::graphs::mermaid::Picture;
+use futures::FutureExt as _;
 use gpui_kit::{AppContext as _, Context, Task, Window};
 use spectrum_core::{UserNotice, write_atomic};
 use spectrum_ui::i18n::diagram::Key;
 use spectrum_ui::{Tone, show_notice};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 /// The preview's picture, in pixels per point: sharp on a 2× screen at the pane's size.
@@ -47,9 +48,17 @@ impl ComposerView {
         if editor.gone {
             return Task::ready(true);
         }
-        if !overwrite
-            && (!editor.session.is_changed() || editor.disk != Disk::InStep || editor.saving)
-        {
+        // one at a time: this one starts from what that one leaves on disk
+        if let Some(running) = editor.saving.clone() {
+            return cx.spawn_in(window, async move |this, cx| {
+                running.await;
+                match this.update_in(cx, |this, window, cx| this.save(overwrite, window, cx)) {
+                    Ok(saving) => saving.await,
+                    Err(_) => false,
+                }
+            });
+        }
+        if !overwrite && (!editor.session.is_changed() || editor.disk != Disk::InStep) {
             return Task::ready(!editor.session.is_changed());
         }
         let text = editor.session.file_text();
@@ -57,7 +66,6 @@ impl ComposerView {
             editor.session.mark_saved();
             return Task::ready(true);
         }
-        editor.saving = true;
         let rel = editor.rel.clone();
         let base = (!overwrite).then(|| editor.on_disk.clone());
         let write = {
@@ -65,46 +73,60 @@ impl ComposerView {
             cx.background_spawn(async move { files::save(&root, &rel, &text, base.as_deref()) })
         };
         cx.notify();
-        cx.spawn_in(window, async move |this, cx| {
-            let written = write.await;
-            this.update_in(cx, |this, window, cx| {
-                let Some(editor) = this.editor_mut().filter(|e| e.rel == rel) else {
-                    return false;
-                };
-                editor.saving = false;
-                let saved = match written {
-                    Ok(Saved::Written) => {
-                        editor.disk = Disk::InStep;
-                        // typed on while it was being written: the next save takes that
-                        if editor.session.file_text() == text {
-                            editor.session.mark_saved();
+        let saving = cx
+            .spawn_in(window, async move |this, cx| {
+                let written = write.await;
+                this.update_in(cx, |this, window, cx| {
+                    let Some(editor) = this.editor_mut().filter(|e| e.rel == rel) else {
+                        return false;
+                    };
+                    editor.saving = None;
+                    let saved = match written {
+                        Ok(Saved::Written) => {
+                            editor.disk = Disk::InStep;
+                            // typed on while it was being written: the next save takes that
+                            if editor.session.file_text() == text {
+                                editor.session.mark_saved();
+                            }
+                            editor.on_disk = text;
+                            cx.emit(ComposerEvent::Saved(rel));
+                            true
                         }
-                        editor.on_disk = text;
-                        cx.emit(ComposerEvent::Saved(rel));
-                        true
-                    }
-                    Ok(Saved::ChangedOutside) => {
-                        editor.disk = Disk::ChangedOutside;
-                        false
-                    }
-                    Ok(Saved::DeletedOutside) => {
-                        editor.disk = Disk::DeletedOutside;
-                        false
-                    }
-                    Err(why) => {
-                        let notice = UserNotice::new(
-                            tf(Key::CouldntSave, &[("name", &files::name_of(&rel))]),
-                            why,
-                        );
-                        show_notice(window, cx, &notice, Tone::Error);
-                        false
-                    }
-                };
-                cx.notify();
-                saved
+                        Ok(Saved::ChangedOutside) => {
+                            editor.disk = Disk::ChangedOutside;
+                            false
+                        }
+                        Ok(Saved::DeletedOutside) => {
+                            editor.disk = Disk::DeletedOutside;
+                            false
+                        }
+                        Err(why) => {
+                            let notice = UserNotice::new(
+                                tf(Key::CouldntSave, &[("name", &files::name_of(&rel))]),
+                                why,
+                            );
+                            show_notice(window, cx, &notice, Tone::Error);
+                            false
+                        }
+                    };
+                    cx.notify();
+                    saved
+                })
+                .unwrap_or(false)
             })
-            .unwrap_or(false)
+            .shared();
+        // it ends on its own, whoever asked for it stops waiting (a newer compile)
+        cx.spawn({
+            let saving = saving.clone();
+            async move |_, _| {
+                saving.await;
+            }
         })
+        .detach();
+        if let Some(editor) = self.editor_mut() {
+            editor.saving = Some(saving.clone());
+        }
+        cx.spawn(async move |_, _| saving.await)
     }
 
     /// Save and compile the preview.
@@ -114,6 +136,7 @@ impl ComposerView {
 
     /// Saves, then compiles the saved file. A newer request replaces the previous preview task.
     pub(crate) fn compile(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.ask_data(true, cx);
         let compiler = self.options.compiler.clone();
         let typst_version = self.options.typst_version.clone();
         let root = self.options.root.clone();
@@ -123,7 +146,7 @@ impl ComposerView {
         };
         let mermaid = editor.session.language() == DiagramLanguage::Mermaid;
         // The in-flight Mermaid save renders when it finishes and picks up edits made meanwhile.
-        if editor.gone || (mermaid && editor.saving) {
+        if editor.gone || (mermaid && editor.saving.is_some()) {
             return;
         }
         editor.compile_run += 1;
@@ -227,28 +250,55 @@ impl ComposerView {
     }
 
     /// The window is closing: what isn't saved is written now, and a save the file refused
-    /// (changed outside) is kept beside it.
-    pub fn flush(&mut self) {
+    /// (changed outside) is kept beside it, once. Returns the file and why when neither could
+    /// be done: the drawing is only in this window then.
+    pub fn flush(&mut self) -> Option<(PathBuf, String)> {
         let root = self.options.root.clone();
-        let Some(editor) = self.editor_mut() else {
-            return;
-        };
+        let editor = self.editor_mut()?;
         self_stop(editor);
         editor.take_typed();
         if editor.gone || !editor.session.is_changed() {
-            return;
+            return None;
         }
         let text = editor.session.file_text();
-        if let Ok(Saved::Written) = files::save(&root, &editor.rel, &text, Some(&editor.on_disk)) {
-            editor.on_disk = text;
-            editor.session.mark_saved();
-        } else {
-            let when = chrono::Local::now().format("%Y-%m-%d %H%M%S").to_string();
-            let copy = files::conflict_copy(&editor.rel, &when);
-            if let Err(error) = files::create(&root, &copy, &text) {
-                tracing::error!(%error, file = %copy, "couldn't keep the unsaved diagram");
+        if editor.kept.as_ref() == Some(&text) {
+            return None;
+        }
+        match files::save(&root, &editor.rel, &text, Some(&editor.on_disk)) {
+            Ok(Saved::Written) => {
+                editor.on_disk = text;
+                editor.session.mark_saved();
+                return None;
+            }
+            // a window that stays open shows what happened to its file
+            Ok(Saved::ChangedOutside) => editor.disk = Disk::ChangedOutside,
+            Ok(Saved::DeletedOutside) => editor.disk = Disk::DeletedOutside,
+            Err(_) => {}
+        }
+        let when = chrono::Local::now().format("%Y-%m-%d %H%M%S").to_string();
+        match files::keep_copy(&root, &editor.rel, &text, &when) {
+            Ok(_) => {
+                editor.kept = Some(text);
+                None
+            }
+            Err(error) => {
+                tracing::error!(%error, file = %editor.rel, "couldn't keep the unsaved diagram");
+                Some((root.join(&editor.rel), error))
             }
         }
+    }
+
+    /// [`Self::flush`] where there is a window to say it in. False: the drawing couldn't be
+    /// written or kept, so what was about to close or leave it shouldn't.
+    pub(crate) fn flush_or_say(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some((file, why)) = self.flush() else {
+            return true;
+        };
+        let name = file.file_name().unwrap_or_default().to_string_lossy();
+        let notice = UserNotice::new(tf(Key::CouldntSave, &[("name", &name)]), why);
+        show_notice(window, cx, &notice, Tone::Error);
+        cx.notify();
+        false
     }
 
     /// Insert as figure: saved first, then handed to the editor's Insert figure.

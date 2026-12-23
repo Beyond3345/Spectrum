@@ -18,7 +18,7 @@ use super::model::{Annotation, AnnotationKind, MAX_SERIES, PlotModel, Series, So
 use super::{parse, starters};
 
 fn plot_studios() -> crate::studio::Studios {
-    crate::studio::Studios::new(vec![std::sync::Arc::new(super::Plots)])
+    crate::studio::Studios::new(vec![std::sync::Arc::new(super::Plots::default())])
 }
 
 fn plot_model(session: &crate::session::Session) -> PlotModel {
@@ -175,7 +175,7 @@ fn legacy_point_fit_and_waveform_helpers() {
         .unwrap()
         .model;
     assert_eq!(
-        fit_equation(&model.series[1], &model, 4).as_deref(),
+        fit_equation(&model.series[1], &model, 4, true).as_deref(),
         Some("5.533x")
     );
     let wave = |signal: &str, period: &str| {
@@ -599,7 +599,7 @@ fn plots_studio_opens_renders_edits_and_round_trips_starters() {
     use crate::studio::{CodeContext, FieldValue, Studio, Studios};
     use std::sync::Arc;
 
-    let studios = Studios::new(vec![Arc::new(super::Plots)]);
+    let studios = Studios::new(vec![Arc::new(super::Plots::default())]);
     for id in [
         "plot",
         "signal-sketch",
@@ -627,7 +627,11 @@ fn plots_studio_opens_renders_edits_and_round_trips_starters() {
         assert!(!session.scene().items.is_empty(), "{id}: non-empty scene");
         let drawing = session.drawing().unwrap();
         let expected_tab = usize::from(matches!(id, "bode-magnitude" | "grading-curve"));
-        assert_eq!(super::Plots.tab_of(drawing), expected_tab, "{id}");
+        assert_eq!(
+            super::Plots::default().tab_of(drawing),
+            expected_tab,
+            "{id}"
+        );
     }
 
     let file = catalogue::starter("plot").unwrap().file_text().unwrap();
@@ -665,7 +669,7 @@ fn annotation_tools_place_tangents_secants_areas_and_labels() {
         CodeContext::default(),
     );
 
-    let tools = super::Plots.tools(0);
+    let tools = super::Plots::default().tools(0);
     for (id, kind) in [
         ("tangent", ToolKind::Place),
         ("secant", ToolKind::Draw),
@@ -780,7 +784,7 @@ fn annotation_inspector_edits_fields_and_code_round_trips() {
         })
         .unwrap()
         .remove(0);
-    let inspector = super::Plots
+    let inspector = super::Plots::default()
         .inspector(session.drawing().unwrap(), std::slice::from_ref(&label_id))
         .unwrap();
     let fields: Vec<&str> = inspector.fields.iter().map(|f| f.id.as_str()).collect();
@@ -905,7 +909,7 @@ fn annotation_curves_prefer_functions_over_data() {
         serde_json::to_value(&mixed).unwrap(),
         &[],
     );
-    super::Plots
+    super::Plots::default()
         .gesture(
             &mut drawing,
             &Gesture::Place {
@@ -921,7 +925,7 @@ fn annotation_curves_prefer_functions_over_data() {
 #[test]
 fn shaded_areas_render_for_curves_data_and_bands() {
     let grading = starters::grading_curve();
-    let scene = super::canvas::scene(&grading);
+    let scene = super::canvas::scene(&grading, &super::files::Files::default());
     assert!(scene.items.iter().any(|item| item.id == "a1"));
 
     let data = PlotModel {
@@ -956,7 +960,7 @@ fn shaded_areas_render_for_curves_data_and_bands() {
         ],
         ..PlotModel::default()
     };
-    let scene = super::canvas::scene(&data);
+    let scene = super::canvas::scene(&data, &super::files::Files::default());
     for id in ["range", "band"] {
         assert!(scene.items.iter().any(|item| item.id == id), "{id}");
     }
@@ -1009,7 +1013,7 @@ fn every_plot_label_has_a_key() {
         serde_json::to_value(&model).unwrap(),
         &[],
     );
-    let plots = super::Plots;
+    let plots = super::Plots::default();
     let mut shown = words(plots.style_fields(&drawing));
     for id in kinds.iter().chain(&["s1"]) {
         let inspector = plots.inspector(&drawing, &[(*id).to_owned()]).unwrap();

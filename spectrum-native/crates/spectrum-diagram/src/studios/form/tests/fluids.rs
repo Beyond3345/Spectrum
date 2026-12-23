@@ -608,3 +608,29 @@ fn style_and_file() {
         "mohr: still version 1"
     );
 }
+
+#[test]
+fn the_results_say_which_wall_and_what_cannot_be() {
+    let none = json!({});
+    let tank = |a: f64, depth: f64| {
+        body(
+            "tank",
+            &json!({ "a": a, "angle": 0, "depth": depth }),
+            &none,
+        )
+    };
+    assert!(tank(9., 1.).contains("over the rear wall"));
+    assert!(tank(-9., 1.).contains("over the front wall"));
+    assert!(tank(3., 0.2).contains("the front of the floor is dry"));
+    assert!(tank(-3., 0.2).contains("the rear of the floor is dry"));
+
+    let block = body("floating", &json!({ "bodyRD": 1, "fluid": "water" }), &none);
+    assert!(
+        block.contains("Neutrally buoyant") && !block.contains("sinks"),
+        "{block}"
+    );
+
+    let open = json!({ "startEnd": "open", "endEnd": "open" });
+    let open = body("manometer", &open, &none);
+    assert!(open.contains("Both ends are open"), "{open}");
+}

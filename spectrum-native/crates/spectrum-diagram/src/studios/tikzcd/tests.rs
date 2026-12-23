@@ -8,9 +8,10 @@ mod starters;
 use super::code::code;
 use super::examples::{exact_sequence, pullback, square};
 use super::model::{
-    Arrow, Cell, Kind, Loop, Model, Shift, Side, connect, copy, direction, hook_end, label_sides,
-    next_id, paste, remove,
+    Arrow, Bend, Cell, Kind, Loop, Model, Shift, Side, connect, copy, direction, hook_end,
+    label_sides, next_id, paste, remove,
 };
+use crate::{DiagramLanguage, Drawing};
 
 fn labelled(id: &str, from: &str, to: &str, label: &str) -> Arrow {
     Arrow {
@@ -311,4 +312,32 @@ fn the_starters_are_2_8s_own() {
     assert_eq!(pullback().arrows.len(), 7);
     assert_eq!(exact_sequence().cells.len(), 5);
     assert_eq!(exact_sequence().arrows.len(), 4);
+}
+
+#[test]
+fn a_reversed_arrow_keeps_its_place() {
+    let bowed = Arrow {
+        bend: Some(Bend::Left),
+        shift: Some(Shift::Left),
+        ..Arrow::new("a1", "c1", "c2")
+    };
+    let model = Model {
+        arrows: vec![bowed],
+        ..two()
+    };
+    let mut drawing = Drawing::new(
+        DiagramLanguage::Tikz,
+        Some("tikz-cd"),
+        serde_json::Map::new(),
+        model.to_value(),
+        &[],
+    );
+    let ids = ["a1".to_owned()];
+    super::studio::run(&mut drawing, &ids, "reverse").unwrap();
+    let arrow = &super::studio::read(&drawing).unwrap().arrows[0];
+    assert_eq!((arrow.from.as_str(), arrow.to.as_str()), ("c2", "c1"));
+    assert_eq!(
+        (arrow.bend, arrow.shift),
+        (Some(Bend::Right), Some(Shift::Right))
+    );
 }

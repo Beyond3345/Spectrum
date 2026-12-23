@@ -109,6 +109,9 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::ValuesHint => "Every number is counted, however they are separated.",
         Key::Bins => "Number of bars",
         Key::PiecesLabel => "Pieces: y, from, to on each line",
+        Key::FormulaUnread => {
+            "Can’t read {formula}, so it isn’t drawn. Write it like 2*x + sin(x)."
+        }
         Key::PiecesHint => "One piece a line, such as x^2, 0, 2 for x² where x is from 0 to 2.",
         Key::ThroughPoints => "Through the points of",
         Key::ThroughOrigin => "Through the origin",
@@ -116,6 +119,8 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::PointsRange => "Points’ range",
         Key::FitEquation => "y = {equation}, the legend when it has none of its own.",
         Key::FitNeedsPoints => "Needs two points with different x.",
+        Key::NoFileChosen => "No data file chosen",
+        Key::NoNumbersInFile => "No numbers found for this series in {file}",
         Key::DataFileLabel => "File",
         Key::XColumn => "x column",
         Key::YColumn => "y column",

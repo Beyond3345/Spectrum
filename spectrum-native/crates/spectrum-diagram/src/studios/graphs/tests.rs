@@ -315,8 +315,8 @@ fn fletcher_drawings_open_edit_and_round_trip_through_a_session() {
 
     // a comment typed into the code is kept, and survives the next canvas edit
     let edited = session.code().replace(
-        "  edge(<n1>, <n2>, \"->\", bend: 20deg, label: [a]),\n",
-        "  edge(<n1>, <n2>, \"->\", bend: 20deg, label: [a]),\n  // my note\n",
+        "  edge(<n1>, <n2>, \"->\", bend: 20deg, label: [a], label-side: center),\n",
+        "  edge(<n1>, <n2>, \"->\", bend: 20deg, label: [a], label-side: center),\n  // my note\n",
     );
     session.type_code(&edited);
     assert!(session.reparse());
@@ -501,8 +501,10 @@ fn a_line_changed_by_hand_is_kept_rather_than_rewritten() {
     let read = read_diagram_file(&fixture("figures/diagram-1.tex"));
     let drawing = read.drawing.unwrap();
     // a node with an option this studio doesn't write: the whole line stays the user's
-    let edited =
-        picture(&read.code).replace("\\node[draw, ellipse,", "\\node[draw, ellipse, thick,");
+    let edited = picture(&read.code).replace(
+        "\\node[draw, ellipse,",
+        "\\node[draw, ellipse, opacity=0.5,",
+    );
     let parsed = Graphs
         .parse(&edited, DiagramLanguage::Tikz, Some(&drawing))
         .unwrap();
@@ -513,7 +515,7 @@ fn a_line_changed_by_hand_is_kept_rather_than_rewritten() {
     );
     // and the arrow from it, which has no box to start from now
     let kept: String = parsed.raw.iter().map(|b| b.text.as_str()).collect();
-    assert!(kept.contains("thick,") && kept.contains("(n5.south) -- (n6.north)"));
+    assert!(kept.contains("opacity=0.5,") && kept.contains("(n5.south) -- (n6.north)"));
     let mut again = drawing.clone();
     again.set_model(parsed.model);
     assert_eq!(
@@ -697,3 +699,52 @@ fn copy_paste_and_delete_take_their_arrows_along() {
 }
 
 mod tikz_parity;
+
+#[test]
+fn a_long_flowchart_reads_back_with_every_arrow_its_own() {
+    let boxes: Vec<Value> = (0..400)
+        .map(|i| json!({ "id": format!("n{i}"), "shape": "rectangle", "x": 0, "y": i * 8, "w": 8, "h": 4, "text": format!("{i}") }))
+        .collect();
+    let links: Vec<Value> = (1..400)
+        .map(|i| {
+            json!({ "id": format!("e{i}"), "from": format!("n{}", i - 1), "to": format!("n{i}"),
+            "fromSide": "b", "toSide": "t", "route": "straight", "heads": "end" })
+        })
+        .collect();
+    let model = json!({ "boxes": boxes, "links": links });
+    let read = super::model::FlowModel::read(&model).unwrap();
+    let body: Vec<String> = (read.boxes.iter())
+        .flat_map(super::tikz::box_lines)
+        .chain(
+            read.links
+                .iter()
+                .map(|l| super::tikz::link_line(l, &read).unwrap()),
+        )
+        .collect();
+    let picture = |body: &[String]| {
+        format!(
+            "{}\n{}\n{}\n",
+            super::tikz::OPEN,
+            body.join("\n"),
+            super::tikz::CLOSE
+        )
+    };
+    let ids = |body: &[String]| -> Vec<String> {
+        let parsed = super::parse::parse(&picture(body), Some(&model)).unwrap();
+        let links = parsed.model["links"].as_array().unwrap().clone();
+        links
+            .iter()
+            .map(|l| l["id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let as_was: Vec<String> = read.links.iter().map(|l| l.id.clone()).collect();
+    assert_eq!(ids(&body), as_was);
+    // read in another order each is still the arrow it was, and one drawn twice is a new one
+    let mut other = body.clone();
+    let last = other.pop().unwrap();
+    other.insert(read.boxes.len(), last.clone());
+    other.push(last);
+    let ids = ids(&other);
+    assert_eq!((ids[0].as_str(), ids[1].as_str()), ("e399", "e1"));
+    assert_eq!(ids[399], "e400");
+}

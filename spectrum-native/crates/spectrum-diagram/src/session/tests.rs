@@ -3,6 +3,7 @@
 
 mod hand_edits;
 mod plot_form;
+mod plot_maths;
 
 use super::*;
 use crate::format::tests::fixtures;
@@ -250,6 +251,51 @@ fn code_that_does_not_parse_pauses_the_canvas_on_its_last_scene() {
     session.type_code(&broken.replace("{Start;", "{Go};"));
     assert!(session.reparse() && session.can_draw());
     assert_eq!(session.drawing().unwrap().model()["boxes"][0]["text"], "Go");
+}
+
+/// diagram-a-21: the canvas acts in the quarter second before the typing is read back.
+#[test]
+fn a_canvas_change_right_after_typing_keeps_what_was_typed() {
+    let nudge = Gesture::Move {
+        ids: vec!["n1".into()],
+        dx: 4.,
+        dy: 0.,
+    };
+    let text_of = |session: &Session, n: usize| {
+        session.drawing().unwrap().model()["boxes"][n]["text"].clone()
+    };
+    let mut session = open(&flowchart(), "diagrams/diagram-1.tex");
+    let first = session.code().to_owned();
+    let typed = first.replace("{Start};", "{Go};");
+    assert_ne!(typed, first);
+    session.type_code(&typed);
+    session.gesture(&nudge).unwrap();
+    assert!(session.code().contains("{Go};"), "{}", session.code());
+    assert_eq!(text_of(&session, 0), "Go");
+    // the move and the typing are a step each
+    assert!(session.undo());
+    assert_eq!(session.code(), typed);
+    assert!(session.undo());
+    assert_eq!(session.code(), first);
+
+    // a copy takes the item as it was typed, and Undo right after typing takes the typing back
+    session.type_code(&typed);
+    let clip = session.copy(&["n1".into()]).unwrap();
+    assert_eq!(session.paste(&clip), ["n7"]);
+    assert_eq!(text_of(&session, 6), "Go");
+    session.commit();
+    let before = session.code().to_owned();
+    session.type_code(&before.replace("{Go};", "{Went};"));
+    assert!(session.undo());
+    assert_eq!(session.code(), before);
+
+    // typing that doesn't read back isn't written over: the canvas waits, as it would have
+    let broken = before.replace("{Go};", "{Go;");
+    session.type_code(&broken);
+    assert_eq!(session.gesture(&nudge), None);
+    assert_eq!(session.paste(&clip), Vec::<String>::new());
+    assert_eq!(session.code(), broken);
+    assert!(session.paused().is_some());
 }
 
 #[test]

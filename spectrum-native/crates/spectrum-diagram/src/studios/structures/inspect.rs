@@ -154,7 +154,7 @@ fn part_fields(drawing: &Drawing, part: &Value) -> (String, Vec<Field>) {
                 out.push(toggle("release1", "End released", release(1)));
                 out.push(number(
                     "EI",
-                    "EI (relative)",
+                    tf(K::EIOf, &[("unit", &format!("{force}\u{a0}{length}²"))]),
                     part.get("EI").and_then(Value::as_f64).unwrap_or(1.),
                 ));
             }
@@ -423,8 +423,9 @@ fn part_sets(
             )]
         }
         ("EI" | "EA", FieldValue::Number(n)) if *n > 0. && n.is_finite() => {
+            // an EI of 1 is entered as any other: without one, deflections are in 1/EI
             #[allow(clippy::float_cmp, reason = "exactly 1 is the default, left out")]
-            let kept = (*n != 1.).then(|| js(*n));
+            let kept = (field == "EI" || *n != 1.).then(|| js(*n));
             vec![(if field == "EI" { "EI" } else { "EA" }, kept)]
         }
         ("bend", FieldValue::Text(shape)) => {

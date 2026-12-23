@@ -111,6 +111,18 @@ pub(crate) fn conflict_copy(rel: &str, when: &str) -> String {
     format!("{folder}{slash}{stem} (conflicted copy {when}){ext}")
 }
 
+/// Keeps `text` beside `rel` under its conflict name, or the next free one when another file has
+/// that name. The file it made.
+pub(crate) fn keep_copy(root: &Path, rel: &str, text: &str, when: &str) -> Result<String, String> {
+    let mut copy = conflict_copy(rel, when);
+    let mut n = 1;
+    while !create(root, &copy, text)? {
+        n += 1;
+        copy = conflict_copy(rel, &format!("{when} {n}"));
+    }
+    Ok(copy)
+}
+
 /// What deleting a diagram takes: its file, the PDF or PNG made from it beside it, and its folder
 /// when nothing else is left there; and the documents that still take it in.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -184,7 +196,6 @@ pub(crate) fn delete_plan(root: &Path, rel: &str) -> DeletePlan {
                 .any(|ext| lower.ends_with(ext))
                 && (folder.is_empty() || !path.starts_with(&inside))
         })
-        .take(60)
         .filter(|path| fs::read_to_string(abs(root, path)).is_ok_and(|text| names(&text, &stem)))
         .collect();
     DeletePlan {
@@ -328,6 +339,10 @@ mod tests {
     #[test]
     fn delete_takes_the_picture_and_names_who_still_uses_it() {
         let dir = project();
+        // a long project: the documents before the one that uses it don't hide it
+        for n in 0..70 {
+            fs::write(dir.path().join(format!("a{n}.tex")), "x").unwrap();
+        }
         let plan = delete_plan(dir.path(), "diagrams/amp.tex");
         assert_eq!(plan.files, ["diagrams/amp.tex", "diagrams/amp.pdf"]);
         assert_eq!(plan.folder, None, "amp-2 is still there");

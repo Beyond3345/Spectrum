@@ -150,6 +150,37 @@ const SYMBOLS: &[(&str, &str)] = &[
     ("rightleftharpoons", "⇌"),
 ];
 
+/// The command that prints a sign pdfLaTeX has no character for (Ω, θ, ≤, →); `None` for any other
+/// character, and for those LaTeX alone has no command for.
+pub(crate) fn sign_name(sign: char) -> Option<&'static str> {
+    // these look as typed: \epsilon and \phi print another shape
+    let own = match sign {
+        '\u{2126}' => Some("Omega"),
+        'μ' => Some("mu"),
+        'ε' => Some("varepsilon"),
+        'φ' => Some("varphi"),
+        _ => None,
+    };
+    let known = matches!(sign, '\u{370}'..='\u{3ff}' | '\u{2100}'..='\u{2bff}');
+    own.or_else(|| {
+        let mut buffer = [0; 4];
+        let shown: &str = sign.encode_utf8(&mut buffer);
+        let named = SYMBOLS.iter().find(|(_, s)| known && *s == shown);
+        named.map(|(name, _)| *name)
+    })
+    // amssymb's
+    .filter(|name| !matches!(*name, "nexists" | "twoheadrightarrow"))
+}
+
+/// [`sign_name`] the other way.
+pub(crate) fn sign_of(name: &str) -> Option<char> {
+    if name == "mu" {
+        return Some('μ');
+    }
+    let sign = SYMBOLS.iter().find(|(n, _)| *n == name)?.1.chars().next()?;
+    (sign_name(sign) == Some(name)).then_some(sign)
+}
+
 fn regex(pattern: &str) -> Option<Regex> {
     Regex::new(pattern).ok()
 }

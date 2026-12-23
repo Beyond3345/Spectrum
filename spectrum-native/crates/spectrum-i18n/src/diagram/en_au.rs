@@ -77,6 +77,7 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::DrawingStyle => "DRAWING STYLE",
         Key::SelectedHeading => "SELECTED: {name}",
         Key::NothingSelected => "NOTHING SELECTED",
+        Key::ClickAPartHere => "Click a part to change it.",
         Key::ClickAPart => {
             "Click a part to change it, or pick one on the left and click the canvas to place it."
         }
@@ -153,6 +154,8 @@ pub(super) fn text(key: Key) -> &'static str {
         }
         Key::AnyColour => "Any colour",
         Key::NoColumn => "None",
+        Key::DataFileGone => "{file} isn’t in the project, so it isn’t drawn here",
+        Key::DataFileTooBig => "{file} is too big to draw here. The preview shows it.",
         Key::NoDataFiles => "No .csv, .tsv, .dat or .txt files in the project.",
         Key::NoColumns => {
             "No columns found. A .csv is read split by commas or semicolons, a .tsv by tabs and other files by spaces."
@@ -216,6 +219,8 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::CheckingPreamble => "Checking your preamble…",
         Key::ClashesWith => "Clashes with {with} in your preamble",
         Key::SetReady => "Ready",
+        Key::SymbolsNotDrawn => "Some symbols are only dashed boxes here. {why}",
+        Key::TryAgain => "Try again",
         Key::TexMissedSymbol => "TeX did not draw every requested symbol.",
         Key::NeedsDocumentLines => {
             "The file needs \\begin{document} and \\end{document} on lines of their own."

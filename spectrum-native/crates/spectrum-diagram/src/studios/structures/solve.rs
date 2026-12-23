@@ -371,7 +371,25 @@ pub(crate) fn solve(model: &Model) -> Solution {
             .map(|(_, dof)| *dof)
             .collect()
         };
-        let (kept_k, kept_f) = condense(&k, &f, &released);
+        let (kept_k, kept_f) = match condense(&k, &f, &released) {
+            Ok(kept) => kept,
+            Err(loose) => {
+                let way = DIRECTIONS[match loose {
+                    2 | 5 => 2,
+                    // across the member: up and down, or sideways where it stands
+                    _ => usize::from(e.c.abs() >= e.s.abs()),
+                }];
+                let member = model.member_name(e.member);
+                let (name, name_shown) =
+                    said(K::MemberNamed, &[("name", &member)], &[("name", &member)]);
+                let (text, shown) = said(
+                    K::SolveUnstable,
+                    &[("point", &name), ("way", &way.text(Locale::EnAu))],
+                    &[("point", &name_shown), ("way", &t(way))],
+                );
+                return failed(Status::Unstable { text, node: None }, shown, notes);
+            }
+        };
         let t = transform(&e);
         let (a, b) = (dofs[e.nodes[0]], dofs[e.nodes[1]]);
         let map = [a[0], a[1], a[2], b[0], b[1], b[2]];
@@ -636,9 +654,10 @@ pub(crate) fn solve(model: &Model) -> Solution {
                 .iter()
                 .map(|i| released.iter().map(|j| k[*i][*j]).collect())
                 .collect();
-            let inv = invert_small(&rr);
-            for (a, r) in released.iter().enumerate() {
-                d[*r] = inv[a].iter().zip(&rhs).fold(0., |sum, (v, b)| sum + v * b);
+            // `condense` has inverted this one
+            let inv = invert_small(&rr).unwrap_or_default();
+            for (row, r) in inv.iter().zip(released) {
+                d[*r] = row.iter().zip(&rhs).fold(0., |sum, (v, b)| sum + v * b);
             }
         }
         let p: Vec<f64> = (0..6)
@@ -700,7 +719,7 @@ pub(crate) fn solve(model: &Model) -> Solution {
         .iter()
         .fold(load, |max, r| max.max(js_hypot(r.force.x, r.force.y)));
     let tiny = force_scale * 1e-6;
-    if tx.abs() + ty.abs() > tiny * 10. || tm.abs() > tiny * 10. * lc {
+    if (tx + ty + tm).is_nan() || tx.abs() + ty.abs() > tiny * 10. || tm.abs() > tiny * 10. * lc {
         let (text, shown) = said(K::SolveUnbalanced, &[], &[]);
         return failed(Status::Error(text), shown, notes);
     }

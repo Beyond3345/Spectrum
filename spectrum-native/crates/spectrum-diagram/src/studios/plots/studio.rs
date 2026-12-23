@@ -1,7 +1,8 @@
 //! Plots & Data Studio (`StudioId::Plots`, Blueprint 9D — DC42, DC43, N16).
 
-use super::canvas::{compute_bounds, grid as plot_grid, panel_rects, scene as plot_scene};
+use super::canvas::{Bounds, compute_bounds, grid as plot_grid, panel_rects, scene as plot_scene};
 use super::code::{fallback, to_pgfplots};
+use super::files::Files;
 use super::form::{self, AXIS, SOURCES};
 use super::model::{Annotation, AnnotationKind, MAX_SERIES, PlotModel, Series, Source};
 use super::parse::{pgfplots as parse_pgfplots, typst as parse_typst};
@@ -23,7 +24,10 @@ pub(super) fn words(en: &str) -> &str {
     crate::i18n::words::<Key>(en)
 }
 
-pub struct Plots;
+#[derive(Default)]
+pub struct Plots {
+    files: Files,
+}
 
 fn is_plots(drawing: &Drawing) -> bool {
     drawing.mode() == "pgfplots"
@@ -39,11 +43,6 @@ fn save(drawing: &mut Drawing, model: &PlotModel) {
     if let Ok(value) = serde_json::to_value(model) {
         drawing.set_model(value);
     }
-}
-
-/// The x a click at `pt` in the plot's frame means.
-fn domain_x(model: &PlotModel, rect: Rect, pt: Pt) -> String {
-    js_number(compute_bounds(model).x_at(rect, pt))
 }
 
 /// The panel a click is in, or the nearest, and its frame.
@@ -154,9 +153,9 @@ struct CurveIndex {
 }
 
 impl CurveIndex {
-    fn of(model: &PlotModel) -> Self {
+    fn of(model: &PlotModel, bounds: Bounds) -> Self {
         Self {
-            reach: compute_bounds(model).reach(),
+            reach: bounds.reach(),
             ids: model
                 .series
                 .iter()
@@ -510,7 +509,21 @@ impl Studio for Plots {
     }
 
     fn scene(&self, drawing: &Drawing) -> Scene {
-        read(drawing).map_or_else(Scene::default, |m| plot_scene(&m))
+        read(drawing).map_or_else(Scene::default, |m| {
+            plot_scene(&self.files.drawn(&m), &self.files)
+        })
+    }
+
+    fn data_files(&self, drawing: &Drawing) -> Vec<String> {
+        read(drawing).map_or_else(Vec::new, |model| Files::wanted(&model))
+    }
+
+    fn data_file_read(&self, file: &str, text: Result<String, String>) {
+        self.files.read(file, text);
+    }
+
+    fn status(&self, drawing: &Drawing) -> Option<String> {
+        form::unread_formula(&read(drawing)?)
     }
 
     fn tools(&self, _: usize) -> Vec<Tool> {
@@ -625,6 +638,7 @@ impl Studio for Plots {
     ) -> Option<Vec<String>> {
         let mut model = read(drawing)?;
         let ix = form::target(&model, selection);
+        let bounds = compute_bounds(form::panel(&self.files.drawn(&model), ix));
         let plot = form::panel_mut(&mut model, ix);
         let id = match command {
             "add-series" if plot.series.len() < MAX_SERIES => {
@@ -635,7 +649,6 @@ impl Studio for Plots {
             "add-annotation" => {
                 let id = form::next_id("a", plot.annotations.iter().map(|a| &a.id));
                 let on = first_curve(plot, true);
-                let bounds = compute_bounds(plot);
                 let at = bounds.one_or_near(false);
                 plot.annotations.push(Annotation {
                     id: id.clone(),
@@ -672,11 +685,14 @@ impl Studio for Plots {
             return None;
         }
         let (ix, rect) = panel_at(&model, first);
+        let bounds = compute_bounds(form::panel(&self.files.drawn(&model), ix));
         let plot = form::panel_mut(&mut model, ix);
-        let at = domain_x(plot, rect, first);
+        // the x a click in the plot's frame means
+        let x_at = |pt| js_number(bounds.x_at(rect, pt));
+        let at = x_at(first);
         let to = match last {
-            Some(last) => domain_x(plot, rect, last),
-            None if ranged => beyond(&at, compute_bounds(plot).reach()),
+            Some(last) => x_at(last),
+            None if ranged => beyond(&at, bounds.reach()),
             None => String::new(),
         };
         let id = form::next_id("a", plot.annotations.iter().map(|a| &a.id));
@@ -772,6 +788,7 @@ impl Studio for Plots {
         let Some((ix, id)) = selection.first().and_then(|id| form::place(&model, id)) else {
             return false;
         };
+        let bounds = compute_bounds(form::panel(&self.files.drawn(&model), ix));
         let plot = form::panel_mut(&mut model, ix);
         let changed = if id == AXIS {
             form::set_axes(plot, field, value)
@@ -787,7 +804,7 @@ impl Studio for Plots {
                 form::set_series(&mut plot.series[at], field, value)
             }
         } else {
-            let curves = CurveIndex::of(plot);
+            let curves = CurveIndex::of(plot, bounds);
             let ann = plot.annotations.iter_mut().find(|a| a.id == id);
             ann.is_some_and(|ann| edit_annotation(ann, field, value, &curves))
         };

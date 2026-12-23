@@ -38,7 +38,7 @@ pub use preview::{
     MATHS_PREAMBLE, PREVIEW_MAX, Rgb, compile_preview, maths_document, preview_dir,
     preview_document,
 };
-pub use process::{CancelToken, no_window};
+pub use process::{CancelToken, kill_group, no_window};
 pub use runner::{
     BibTool, CompileEvent, CompileOutcome, CompileRequest, CompileStatus, ExportOutcome,
     LatexEngine, MarkdownEngine, Runner, SourceCopy, Toolchain, Trust, TypstExport, compile,

@@ -6,6 +6,7 @@
 //! PNGs go to `target/snapshots/composer-*.png` (or `$SPECTRUM_SNAPSHOT_DIR`): the gallery and a
 //! diagram on the canvas and as code, at the window's default size and its smallest (860 × 520),
 //! light and dark. macOS only. The preview's picture needs PDFium (`cargo xtask fetch-pdfium`).
+//! `SPECTRUM_SNAPSHOT_ONLY=plot,draw` keeps to the pictures with one of these in their names.
 //! `SPECTRUM_SNAPSHOT_LOCALE=zh-TW` draws them in Traditional Chinese (files end in `-zh-tw`).
 
 #![allow(clippy::unwrap_used)]
@@ -177,7 +178,16 @@ mod mac {
         )
     }
 
+    /// Whether the pictures whose names hold this are asked for (`SPECTRUM_SNAPSHOT_ONLY=plot,draw`).
+    fn wanted(name: &str) -> bool {
+        std::env::var("SPECTRUM_SNAPSHOT_ONLY")
+            .map_or(true, |only| only.split(',').any(|part| name.contains(part)))
+    }
+
     fn save(cx: &mut VisualTestAppContext, window: WindowHandle<Root>, name: &str) {
+        if !wanted(name) {
+            return;
+        }
         // an offscreen window draws only when asked, and the canvas fits to the size it measured
         for _ in 0..3 {
             cx.capture_screenshot(window.into()).unwrap();
@@ -382,7 +392,13 @@ mod mac {
         let open_page = printed(root, &plot, "form-open", pdf);
         let opened = "diagrams/form-open.tex";
         std::fs::write(root.join(opened), plot.file_text()).unwrap();
+        // a file that isn't there: the canvas says so
+        let file = FieldValue::Text("old-readings.csv".into());
+        assert!(plot.set_field(&data, "file", &file));
+        let gone = "diagrams/form-gone.tex";
+        std::fs::write(root.join(gone), plot.file_text()).unwrap();
         for (name, rel, picked) in [
+            ("data-gone", gone, Vec::new()),
             ("axes", rel, Vec::new()),
             ("axes-open", opened, Vec::new()),
             ("function-open", rel, on("s1").to_vec()),

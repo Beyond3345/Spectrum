@@ -6,11 +6,12 @@
 use super::edit::{self, Ids};
 use super::geometry::{Locator, ShapeOf, Turn, find_junctions, place_node_offset, wire_path};
 use super::model::{
-    CataloguePart, CircuitModel, Element, End, Mark, PathPart, SubCircuit, SubCircuitPart,
-    SubCircuitPin, Wire, part,
+    CataloguePart, CircuitModel, Element, End, Mark, NodePart, PathPart, SubCircuit,
+    SubCircuitPart, SubCircuitPin, Wire, part,
 };
 use crate::draw::{P, annotate};
 use crate::format::js_round;
+use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
 /// The next free definition name: `sub1`, `sub2`, …
@@ -42,12 +43,11 @@ fn picked<'a>(model: &'a CircuitModel, ids: &Ids) -> Vec<&'a Element> {
 /// Every point a selected element touches, once per element: a pin, an end or a wire's end.
 fn touches(locator: &Locator, el: &Element) -> Vec<P> {
     match el {
-        Element::Node(node) => locator
-            .pins(el)
-            .into_iter()
-            .map(|pin| pin.at)
-            .chain(std::iter::once(node.at))
-            .collect(),
+        Element::Node(NodePart { at, .. }) | Element::SubCircuit(SubCircuitPart { at, .. }) => {
+            let pins: Vec<P> = locator.pins(el).into_iter().map(|pin| pin.at).collect();
+            // the middle of a transistor isn't a place a wire goes to
+            if pins.is_empty() { vec![*at] } else { pins }
+        }
         Element::Path(path) => vec![locator.pos(&path.a), locator.pos(&path.b)],
         Element::Wire(wire) => wire
             .points
@@ -59,12 +59,6 @@ fn touches(locator: &Locator, el: &Element) -> Vec<P> {
                 Some(vec![locator.pos(first), locator.pos(last)])
             })
             .unwrap_or_default(),
-        Element::SubCircuit(sub) => locator
-            .pins(el)
-            .into_iter()
-            .map(|pin| pin.at)
-            .chain(std::iter::once(sub.at))
-            .collect(),
         Element::Annotation(_) => Vec::new(),
     }
 }
@@ -101,6 +95,88 @@ fn edges(locator: &Locator, selection: &[&Element]) -> Vec<P> {
     edge.sort_by(|a, b| b.at.y.total_cmp(&a.at.y).then(a.at.x.total_cmp(&b.at.x)));
     edge.dedup_by(|a, b| same(a.at, b.at));
     edge.into_iter().map(|edge| edge.at).collect()
+}
+
+/// The blocks the drawing's instances stand for, the ones inside another block too.
+pub fn placed_blocks(model: &CircuitModel) -> HashSet<String> {
+    model
+        .all_elements()
+        .filter_map(|el| Some(el.sub_circuit()?.kind.clone()))
+        .collect()
+}
+
+/// Leaves out the blocks whose last instance was just deleted. `before`: [`placed_blocks`] as it was,
+/// so a block the code defines and never places stays.
+pub fn forget_unplaced(model: &mut CircuitModel, mut before: HashSet<String>) {
+    loop {
+        let placed = placed_blocks(model);
+        // a block left out takes with it the instances it held
+        let gone = |def: &SubCircuit| before.contains(&def.name) && !placed.contains(&def.name);
+        let Some(at) = model.subcircuits.iter().position(gone) else {
+            return;
+        };
+        let def = model.subcircuits.remove(at);
+        before.extend(
+            def.elements
+                .iter()
+                .filter_map(|el| Some(el.sub_circuit()?.kind.clone())),
+        );
+    }
+}
+
+/// Copied elements, with the blocks they stand for: those can be gone from the drawing by the
+/// paste (a Cut takes a block's last instance).
+#[derive(Default, Serialize, Deserialize)]
+pub struct Clip {
+    pub elements: Vec<Element>,
+    #[serde(default)]
+    pub subcircuits: Vec<SubCircuit>,
+}
+
+impl Clip {
+    pub fn new(model: &CircuitModel, elements: Vec<Element>) -> Self {
+        let mut only = CircuitModel {
+            elements,
+            junctions: Vec::new(),
+            subcircuits: model.subcircuits.clone(),
+        };
+        let all = only.subcircuits.iter().map(|def| def.name.clone());
+        let all = all.collect();
+        forget_unplaced(&mut only, all);
+        Self {
+            elements: only.elements,
+            subcircuits: only.subcircuits,
+        }
+    }
+
+    /// The elements to paste, the blocks they stand for put in the drawing where it hasn't them:
+    /// under another name when that one is another block's by now.
+    pub fn onto(mut self, model: &mut CircuitModel) -> Vec<Element> {
+        let mut named: HashMap<String, String> = HashMap::new();
+        let follow = |elements: &mut [Element], named: &HashMap<String, String>| {
+            for el in elements {
+                if let Element::SubCircuit(sub) = el
+                    && let Some(name) = named.get(&sub.kind)
+                {
+                    sub.kind.clone_from(name);
+                }
+            }
+        };
+        for mut def in self.subcircuits {
+            follow(&mut def.elements, &named);
+            match model.subcircuit(&def.name) {
+                Some(have) if *have == def => continue,
+                Some(_) => {
+                    let name = next_name(model);
+                    named.insert(std::mem::replace(&mut def.name, name.clone()), name);
+                }
+                None => {}
+            }
+            model.subcircuits.push(def);
+        }
+        follow(&mut self.elements, &named);
+        self.elements
+    }
 }
 
 /// The point a model point has in the block's frame.

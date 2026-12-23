@@ -59,6 +59,8 @@ crate::area! {
         LoadOnNothing,
         /// A note beside the solver's status.
         MomentOnHinge,
+        /// The deflected shape is drawn without values: some beam has no EI entered.
+        DeflectionNeedsEi,
         /// The inspector's title for what's selected.
         Parts,
         /// The inspector's title for what's selected.
@@ -111,8 +113,8 @@ crate::area! {
         StartReleased,
         /// A row or fold of the inspector.
         EndReleased,
-        /// A row or fold of the inspector.
-        EIRelative,
+        /// A row of the inspector with its unit ({unit}: kN m²).
+        EIOf,
         /// A row or fold of the inspector.
         EARelative,
         /// A row or fold of the inspector.

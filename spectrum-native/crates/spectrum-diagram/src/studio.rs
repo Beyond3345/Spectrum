@@ -282,7 +282,7 @@ pub struct PaletteGroup {
 pub struct Command {
     pub id: String,
     pub label: String,
-    /// A plain key that runs it while the pointer is over the drawing (`r`); upper case is with
+    /// A plain key that runs it while the drawing has the keyboard (`r`); upper case is with
     /// Shift (`R`).
     pub key: Option<&'static str>,
 }
@@ -458,6 +458,23 @@ pub trait Studio: Send + Sync {
     /// A sheet came back: drawn, or why TeX couldn't draw it (user copy). The frame then asks
     /// for the scene again.
     fn sheet_drawn(&self, _key: &str, _sheet: Result<&DrawnSheet, &str>) {}
+
+    /// Why a symbol this drawing has couldn't be drawn (user copy).
+    fn sheets_failed(&self, _drawing: &Drawing) -> Option<String> {
+        None
+    }
+
+    /// The user asked to try again: what couldn't be drawn is in [`Studio::sheets`] once more.
+    fn retry_sheets(&self) {}
+
+    /// The data files this drawing's canvas draws from, as paths from the project's root. The
+    /// frame reads each, and again whenever it compiles.
+    fn data_files(&self, _drawing: &Drawing) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// A data file was read, or why it wasn't (user copy). The frame then asks for the scene again.
+    fn data_file_read(&self, _file: &str, _text: Result<String, String>) {}
 
     /// The canvas's grid for this drawing.
     fn grid(&self, _drawing: &Drawing) -> GridSpec {

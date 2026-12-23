@@ -2,6 +2,7 @@
 //! only indented, spaced another way or given `fill=yellow` at its end is still read as the drawing's.
 
 use super::{DASHES, options};
+use crate::studios::kit::with_signs;
 
 /// Whether the writer has a space between `last` and `c` inside `within`'s brackets (`None`:
 /// along the path itself); `typed`: the line has one.
@@ -60,9 +61,20 @@ pub(super) fn spaced(line: &str) -> String {
     out
 }
 
-/// The line in the writer's spacing, with its fill, dashes and thickness where the writer has them.
+/// TikZ's own names for a line's thickness, as the writer has them.
+const WIDTHS: [(&str, &str); 7] = [
+    ("ultra thin", "line width=0.1pt"),
+    ("very thin", "line width=0.2pt"),
+    ("thin", "line width=0.4pt"),
+    ("semithick", "line width=0.6pt"),
+    ("thick", "line width=0.8pt"),
+    ("very thick", "line width=1.2pt"),
+    ("ultra thick", "line width=1.6pt"),
+];
+
+/// The line in the writer's spacing and with its commands for signs (`≤`), with its fill, dashes and thickness where the writer has them.
 pub(in crate::studios::graphs) fn settled(line: &str) -> String {
-    let line = spaced(line);
+    let line = with_signs(&spaced(line));
     ordered(&line).unwrap_or(line)
 }
 
@@ -82,6 +94,11 @@ fn ordered(line: &str) -> Option<String> {
         None
     })?;
     let mut list = options(&rest[..close]);
+    for option in &mut list {
+        if let Some((_, width)) = WIDTHS.iter().find(|(name, _)| name == option) {
+            *option = width;
+        }
+    }
     let look = |o: &str| match o {
         _ if o.starts_with("fill=") => Some(if node { 0 } else { 4 }),
         _ if DASHES.contains(&o) => Some(2),
@@ -113,8 +130,16 @@ mod tests {
     fn a_look_typed_anywhere_is_where_the_studio_writes_it() {
         for (typed, written) in [
             (
+                "\\node[draw] (n1) at (1,2) {R ≥ 5};",
+                "\\node[draw] (n1) at (1,2) {R \\ensuremath{\\ge} 5};",
+            ),
+            (
                 "\\node[draw, rectangle, minimum width=2cm, align=center, line width=0.8pt, dashed, fill=red!20] (n1) at (1,2) {[a, b]};",
                 "\\node[draw, rectangle, fill=red!20, dashed, line width=0.8pt, minimum width=2cm, align=center] (n1) at (1,2) {[a, b]};",
+            ),
+            (
+                "\\draw[thick, -{Stealth}] (n1) -- (n2);",
+                "\\draw[-{Stealth}, line width=0.8pt] (n1) -- (n2);",
             ),
             (
                 "\\draw[dotted, -{Stealth}, draw=red] (n1) -- (n2);",
